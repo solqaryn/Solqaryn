@@ -1,3 +1,10 @@
+## 2026-11-28 — QA-FN-05 punto 10: conversión de pedido a factura CERTIFICADA
+
+- Run 46190056752/job 141118572936 SUCCESS sobre d983c73feb79f358f4c24bea5543e92215407578: 25 marcadores históricos verificados, esquema físico aprobado, 23/23 comprobaciones físicas PASS y QA10_PEDIDO_FACTURA_LIVE_CERTIFICATE=PASS. Conversión real previa 46188526476 desde navegador autenticado; pedido 5, venta 5, factura 5 vinculados; HNL 200.00 total y saldo, cero pagos, reserva 2 consumida, existencias 8 a 6, Kardex y movimiento pendiente únicos, aislamiento A/B y revocación IAM acreditados.
+- Render LIVE 0a44f4ec66a9db97609203b8f5896e5697e3dc04, Vercel READY c8499a43, equivalencia funcional comprobada antes y después. Cinco gates causales aprobados. Recuperación íntegramente de lectura; no se duplicaron documentos ni se modificaron datos, esquema o código funcional.
+- Certificado: [QA-FN-05 punto 10](./docs/evidencias/QA_FN_05_PUNTO_10_PEDIDO_FACTURA_CERTIFICACION_2026-11-28.md). Cierre exclusivo de este control, sin intervención en DEV, MAIN, Skills, automatizaciones ni punto 12.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 10: corregir lectura segura de evidencia histórica
 
 - Run 46189830613/job 141117862817: Scope Lock aprobado; GitHub CLI rechazó la descarga del log histórico por secuencias de control de terminal antes de conectar a Aiven. El mensaje exige la opción explícita de lectura. No hubo nuevas escrituras ni documentos.
