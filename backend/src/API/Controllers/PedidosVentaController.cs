@@ -72,6 +72,21 @@ public sealed class PedidosVentaController : ControllerBase
         return Ok(ApiResponse<PedidoVentaDto>.Ok(pedido, "Pedido de venta confirmado y reserva de inventario activada correctamente."));
     }
 
+    [HttpPost("{id:int}/facturar")]
+    [RequierePermiso(ModuloSistema.Ventas, AccionPermiso.Confirmar)]
+    public async Task<IActionResult> Facturar(int id, [FromBody] FacturarPedidoVentaDto dto,
+        [FromServices] IVentaService ventas, [FromServices] IPermisoService permisos)
+    {
+        var empresa = TenantPermissionContext.GetAuthorizedEmpresaId(HttpContext);
+        await permisos.VerificarPermisoAsync(empresa, ModuloSistema.Ventas, AccionPermiso.Ver);
+        await permisos.VerificarPermisoAsync(empresa, ModuloSistema.Ventas, AccionPermiso.Crear);
+        await permisos.VerificarPermisoAsync(empresa, ModuloSistema.Facturacion, AccionPermiso.Crear);
+        await permisos.VerificarPermisoAsync(empresa, ModuloSistema.Facturacion, AccionPermiso.Ver);
+        await permisos.VerificarPermisoAsync(empresa, ModuloSistema.MovimientosInventario, AccionPermiso.Confirmar);
+        var venta = await ventas.FacturarPedidoAsync(id, dto);
+        return Ok(ApiResponse<VentaDto>.Ok(venta, "Pedido facturado; no se ha registrado ningún cobro."));
+    }
+
     [HttpPost("{id:int}/anular")]
     [RequierePermiso(ModuloSistema.Ventas, AccionPermiso.Anular)]
     public async Task<IActionResult> Anular(int id, [FromBody] AnularPedidoVentaDto dto)

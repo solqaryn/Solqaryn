@@ -19,6 +19,8 @@ public interface ICalculoService
     Task<List<ImpuestoAplicadoDto>> CalcularImpuestosCheckoutPublicoAsync(
         List<DetalleCalculoInput> preciosBase, List<DetalleCalculoInput> preciosVigentes, DateTime fechaUtc);
 
+    Task<List<ImpuestoAplicadoDto>> CalcularImpuestosPedidoAsync(List<DetalleCalculoInput> preciosAcordados, int clienteId);
+
     Task<ResultadoCalculoDto> CalcularCompraAsync(
         List<DetalleCalculoInput> detalles,
         int? proveedorId);

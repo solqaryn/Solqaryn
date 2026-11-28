@@ -12,6 +12,9 @@ public sealed class PedidoVentaDto
     public string? ClienteDocumentoSnapshot { get; set; }
     public string? Observaciones { get; set; }
     public EstadoPedidoVenta Estado { get; set; }
+    public bool Facturado { get; set; }
+    public int? VentaId { get; set; }
+    public int? FacturaId { get; set; }
     public decimal Total { get; set; }
     public decimal Subtotal { get; set; }
     public Solqaryn.Domain.ValueObjects.FiscalCheckoutSnapshot? FiscalCheckout { get; set; }
@@ -80,4 +83,10 @@ public sealed class AsignacionReservaPedidoDto
 public sealed class AnularPedidoVentaDto
 {
     public string Motivo { get; set; } = string.Empty;
+}
+
+public sealed class FacturarPedidoVentaDto
+{
+    public string MetodoPago { get; set; } = string.Empty;
+    public decimal? TotalEsperado { get; set; }
 }

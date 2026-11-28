@@ -327,6 +327,14 @@ public class CalculoService : ICalculoService
             clienteId: null, proveedorId: null, detallesNetos: preciosVigentes, fechaUtc: fechaUtc);
     }
 
+    public Task<List<ImpuestoAplicadoDto>> CalcularImpuestosPedidoAsync(List<DetalleCalculoInput> preciosAcordados, int clienteId)
+    {
+        if (clienteId <= 0 || preciosAcordados.Count == 0)
+            throw new BusinessRuleException("El pedido requiere cliente y líneas válidos.");
+        var bruto = RedondearMoneda(preciosAcordados.Sum(CalcularSubtotalLinea));
+        return CalcularImpuestosAsync(preciosAcordados, OperacionImpuesto.Venta, bruto, bruto, 0, clienteId, proveedorId: null);
+    }
+
     private async Task<List<ImpuestoAplicadoDto>> CalcularImpuestosAsync(
         List<DetalleCalculoInput> detalles,
         OperacionImpuesto operacion,

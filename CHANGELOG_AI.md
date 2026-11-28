@@ -1,3 +1,10 @@
+## 2026-11-28 — QA-FN-05 punto 10: integración pedido a factura (candidata a certificación)
+
+- Añade POST /pedidos-venta/{id}/facturar con autorización efectiva de Ventas, Facturación e Inventario, y acción de detalle con método previsto, confirmación explícita y enlace a la factura. Bloquea el pedido y su reserva física; crea venta, factura y cuenta pendiente dentro de la transacción existente, consume stock reservado una sola vez y registra Kardex/auditoría. Replay por reserva única y total/método concordantes; no registra pago.
+- Conserva snapshot fiscal checkout (descuentos por línea e impuestos del documento), moneda/identidad tenant y envío; para cotización aceptada no se aumenta el total acordado. Pedidos históricos sin snapshot fiscal, variantes con trazabilidad específica o importes no representables requieren revisión antes de emitir. No inventa identificadores de promoción que no fueron persistidos. Distribución fiscal de factura conserva el contrato canónico de prorrateo del ERP. Bloquea cancelación/reversión separada que dejaría inconsistentes factura/reserva/stock. Sin nueva migración ni intervención en prevención de cobros duplicados del punto 12.
+- Pruebas dirigidas: MySQL descartable A/B con fiscalidad histórica, cambio de tasa, rollback por auditoría, reintento concurrente, reserva física y ausencia de pagos; unitarias de conciliación y navegador de permisos/acción. Pendiente evidencia de CI, despliegue y prueba operativa real en QA; no declarar certificado hasta obtenerla.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 8: descuentos e impuestos certificados
 
 - Run 46185189673/job 141103405788 SUCCESS con QA_CHECKOUT_FISCAL_LIVE_CERTIFICATE=PASS, persistencia real del borrador 4 y lectura ERP A/B. Verifica descuento público 20.00, subtotal 180.00, impuesto adicional 27.00, incluido 18.18, envío 37.25 y total 244.25. Tras cambiar tasa sintética, nueva cotización 253.25, snapshot histórico idéntico y cotización obsoleta rechazada. IAM, pedido y catálogo fiscal sintético retirados, FK preservadas y empresa de ensayo eliminada.

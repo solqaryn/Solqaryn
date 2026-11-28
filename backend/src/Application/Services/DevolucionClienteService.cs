@@ -17,8 +17,9 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
     private readonly IAuditoriaService _auditoria;
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IReservaInventarioRepository? _reservasPedido;
 
-    public DevolucionClienteService(IDevolucionClienteRepository repository, IVentaRepository ventas, IFacturaRepository facturas, IAuditoriaService auditoria, ICurrentUserService currentUser, IUnitOfWork unitOfWork)
+    public DevolucionClienteService(IDevolucionClienteRepository repository, IVentaRepository ventas, IFacturaRepository facturas, IAuditoriaService auditoria, ICurrentUserService currentUser, IUnitOfWork unitOfWork, IReservaInventarioRepository? reservasPedido = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _ventas = ventas ?? throw new ArgumentNullException(nameof(ventas));
@@ -26,6 +27,7 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
         _auditoria = auditoria ?? throw new ArgumentNullException(nameof(auditoria));
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
+        _reservasPedido = reservasPedido;
     }
 
     public async Task<PagedResult<DevolucionClienteDto>> GetPagedAsync(DevolucionClienteFiltroDto filtro)
@@ -68,6 +70,8 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
                 }
 
                 var venta = await _ventas.GetByIdForUpdateAsync(dto.VentaId) ?? throw new ResourceNotFoundException($"Venta con Id {dto.VentaId} no encontrada.");
+                if (_reservasPedido is not null && await _reservasPedido.TienePedidoParaVentaAsync(venta.Id))
+                    throw new BusinessRuleException("La devolución de un pedido facturado requiere un flujo fiscal y físico integrado.");
                 Factura? factura = null;
                 if (dto.FacturaId.HasValue)
                 {

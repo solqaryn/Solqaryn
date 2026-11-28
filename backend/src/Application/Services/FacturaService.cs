@@ -14,6 +14,7 @@ public class FacturaService : IFacturaService
     private readonly IEmpresaConfiguracionService _empresaConfiguracionService;
     private readonly IMovimientoFinancieroRepository? _movimientoFinancieroRepository;
     private readonly IEmpresaDocumentoIdentity? _empresaDocumentoIdentity;
+    private readonly IReservaInventarioRepository? _reservasPedido;
 
     public FacturaService(IFacturaRepository repository, IEmpresaConfiguracionService empresaConfiguracionService)
         : this(repository, empresaConfiguracionService, null)
@@ -24,12 +25,14 @@ public class FacturaService : IFacturaService
         IFacturaRepository repository,
         IEmpresaConfiguracionService empresaConfiguracionService,
         IMovimientoFinancieroRepository? movimientoFinancieroRepository,
-        IEmpresaDocumentoIdentity? empresaDocumentoIdentity = null)
+        IEmpresaDocumentoIdentity? empresaDocumentoIdentity = null,
+        IReservaInventarioRepository? reservasPedido = null)
     {
         _repository = repository;
         _empresaConfiguracionService = empresaConfiguracionService;
         _movimientoFinancieroRepository = movimientoFinancieroRepository;
         _empresaDocumentoIdentity = empresaDocumentoIdentity;
+        _reservasPedido = reservasPedido;
     }
 
     public async Task<FacturaDto?> GetByIdAsync(int id)
@@ -161,6 +164,9 @@ public class FacturaService : IFacturaService
             throw new BusinessRuleException("Los estados de pago se calculan automáticamente al registrar pagos.");
         if (nuevoEstado == EstadoFactura.Anulada)
             throw new BusinessRuleException("La anulación debe ejecutarse desde el flujo transaccional de la venta para revertir inventario.");
+        if (nuevoEstado == EstadoFactura.Cancelada && _reservasPedido is not null &&
+            await _reservasPedido.TienePedidoParaVentaAsync(factura.VentaId))
+            throw new BusinessRuleException("La factura de un pedido requiere un flujo de reversión comercial y física integrado.");
         if (!TransicionPermitida(factura.Estado, nuevoEstado))
             throw new BusinessRuleException($"No se permite cambiar una factura de {factura.Estado} a {nuevoEstado}.");
 

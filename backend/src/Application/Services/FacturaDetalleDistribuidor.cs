@@ -10,7 +10,15 @@ namespace Solqaryn.Application.Services;
 /// </summary>
 public static class FacturaDetalleDistribuidor
 {
-    public static void Aplicar(Factura factura)
+    public static void Aplicar(Factura factura) => AplicarCore(factura, null);
+
+    public static void AplicarDesdePedido(Factura factura, IReadOnlyList<decimal> descuentosPorLinea)
+    {
+        ArgumentNullException.ThrowIfNull(descuentosPorLinea);
+        AplicarCore(factura, descuentosPorLinea);
+    }
+
+    private static void AplicarCore(Factura factura, IReadOnlyList<decimal>? descuentosExactos)
     {
         ArgumentNullException.ThrowIfNull(factura);
 
@@ -43,8 +51,12 @@ public static class FacturaDetalleDistribuidor
         var pesosBrutos = detalles
             .Select(d => Redondear(Math.Max(0, d.Subtotal)))
             .ToArray();
-        var productosPorLinea = Distribuir(importeProductos, pesosBrutos);
-        var descuentosPorLinea = Distribuir(descuento, productosPorLinea);
+        var productosPorLinea = descuentosExactos is null ? Distribuir(importeProductos, pesosBrutos) : pesosBrutos;
+        var descuentosPorLinea = descuentosExactos?.ToArray() ?? Distribuir(descuento, productosPorLinea);
+        if (descuentosExactos is not null && (productosPorLinea.Sum() != importeProductos ||
+            descuentosPorLinea.Length != detalles.Count || descuentosPorLinea.Sum() != descuento ||
+            descuentosPorLinea.Where((m, i) => m < 0 || Redondear(m) != m || m > productosPorLinea[i]).Any()))
+            throw new BusinessRuleException("Los descuentos históricos por línea no concilian con el pedido.");
         var impuestosIncluidosPorLinea = Distribuir(impuestoIncluido, productosPorLinea);
         var pesosImpuestoAdicional = productosPorLinea
             .Select((monto, i) => Redondear(Math.Max(0, monto - descuentosPorLinea[i])))

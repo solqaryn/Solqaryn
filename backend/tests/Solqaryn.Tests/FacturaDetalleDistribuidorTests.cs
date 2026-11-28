@@ -101,6 +101,17 @@ public class FacturaDetalleDistribuidorTests
         Assert.Contains("impuestos", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void DesdePedido_ConservaDescuentosDistintosPorLinea_YTotal()
+    {
+        var factura = CrearFactura(237.25m, 20m, 45.18m, 37.25m, 244.25m, 100m, 100m);
+        FacturaDetalleDistribuidor.AplicarDesdePedido(factura, new[] { 20m, 0m });
+        Assert.Equal(new[] { 20m, 0m }, factura.Detalles.Select(x => x.Descuento));
+        Assert.Equal(45.18m, factura.Detalles.Sum(x => x.Impuesto));
+        Assert.Equal(244.25m, factura.Detalles.Sum(x => x.TotalLinea) + factura.CostoEnvio);
+        Assert.Throws<BusinessRuleException>(() => FacturaDetalleDistribuidor.AplicarDesdePedido(factura, new[] { 19m, 0m }));
+    }
+
     private static Factura CrearFactura(
         decimal importeBruto,
         decimal descuento,

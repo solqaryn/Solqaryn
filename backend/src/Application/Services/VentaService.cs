@@ -9,7 +9,7 @@ using CatalogoMetodoPago = Solqaryn.Domain.Entities.Catalogos.MetodoPago;
 
 namespace Solqaryn.Application.Services;
 
-public class VentaService : IVentaService
+public partial class VentaService : IVentaService
 {
     private readonly IVentaRepository _ventaRepository;
     private readonly IClienteRepository _clienteRepository;
@@ -26,6 +26,11 @@ public class VentaService : IVentaService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
     private readonly ITipoClientePredeterminadoResolver _predeterminadoResolver;
+    private readonly IKardexMovimientoWriter _kardex;
+    private readonly IPedidoVentaRepository? _pedidos;
+    private readonly IReservaInventarioRepository? _reservasPedido;
+    private readonly IExistenciaVarianteConcurrencyService? _existenciasPedido;
+    private readonly IPreparacionPedidoVentaRepository? _preparacionesPedido;
 
     public VentaService(
         IVentaRepository ventaRepository,
@@ -43,7 +48,11 @@ public class VentaService : IVentaService
         IAuditoriaService auditoria,
         ITipoClientePredeterminadoResolver predeterminadoResolver,
         IKardexMovimientoWriter? kardexMovimientoWriter = null,
-        IEmpresaDocumentoIdentity? empresaDocumentoIdentity = null)
+        IEmpresaDocumentoIdentity? empresaDocumentoIdentity = null,
+        IPedidoVentaRepository? pedidos = null,
+        IReservaInventarioRepository? reservasPedido = null,
+        IExistenciaVarianteConcurrencyService? existenciasPedido = null,
+        IPreparacionPedidoVentaRepository? preparacionesPedido = null)
     {
         _ventaRepository = ventaRepository;
         _clienteRepository = clienteRepository;
@@ -51,8 +60,12 @@ public class VentaService : IVentaService
         _productoVarianteRepository = productoVarianteRepository;
         _inventarioConcurrency = inventarioConcurrency;
         _facturaRepository = facturaRepository;
-        _ventaKardexMovimientoRegistrar = new VentaKardexMovimientoRegistrar(
-            kardexMovimientoWriter ?? new KardexMovimientoWriter(movimientoInventarioRepository));
+        _kardex = kardexMovimientoWriter ?? new KardexMovimientoWriter(movimientoInventarioRepository);
+        _ventaKardexMovimientoRegistrar = new VentaKardexMovimientoRegistrar(_kardex);
+        _pedidos = pedidos;
+        _reservasPedido = reservasPedido;
+        _existenciasPedido = existenciasPedido;
+        _preparacionesPedido = preparacionesPedido;
         _movimientoFinancieroRepository = movimientoFinancieroRepository;
         _empresaConfiguracionService = empresaConfiguracionService;
         _empresaDocumentoIdentity = empresaDocumentoIdentity;
@@ -253,103 +266,115 @@ public class VentaService : IVentaService
                 });
             }
 
-            await _movimientoFinancieroRepository.AddAsync(new MovimientoFinanciero
-            {
-                Tipo = TipoMovimientoFinanciero.Ingreso,
-                Categoria = CategoriaMovimientoFinanciero.Venta,
-                Concepto = $"Venta {venta.NumeroVenta} - {venta.ClienteNombre}",
-                Monto = venta.Total,
-                Estado = venta.EstadoPago == EstadoPago.Pagado
-                    ? EstadoMovimientoFinanciero.Pagado
-                    : EstadoMovimientoFinanciero.Pendiente,
-                MetodoPagoId = venta.MetodoPagoId,
-                MetodoPagoCatalogo = venta.MetodoPagoCatalogo,
-                MetodoPago = venta.MetodoPagoCatalogo is null ? null : DerivarMetodoPagoLegacy(venta.MetodoPagoCatalogo),
-                EsAutomatico = true,
-                ModuloOrigen = "Venta",
-                ReferenciaId = venta.Id,
-                VentaId = venta.Id,
-                CreadoPorUsuarioId = _currentUser.UsuarioId,
-                CreadoPorNombreUsuario = _currentUser.NombreUsuario
-            });
-
-            venta.Estado = EstadoDocumento.Confirmada;
-            venta.ConfirmadoPorUsuarioId = _currentUser.UsuarioId;
-            venta.ConfirmadoPorNombreUsuario = _currentUser.NombreUsuario;
-            venta.FechaConfirmacion = DateTime.UtcNow;
-            _ventaRepository.Update(venta);
-
-            var factura = new Factura
-            {
-                VentaId = venta.Id,
-                NumeroFactura = CrearNumeroTemporal("FAC"),
-                Estado = EstadoFactura.Emitida,
-                Moneda = empresa.Moneda,
-                EmpresaNombre = empresa.NombreComercial,
-                EmpresaRTN = empresa.RTN,
-                EmpresaTelefono = empresa.Telefono,
-                EmpresaCorreo = empresa.Correo,
-                EmpresaDireccion = empresa.Direccion,
-                ClienteNombre = venta.ClienteNombre,
-                ClienteTelefono = venta.ClienteTelefono,
-                ClienteIdentidadORTN = venta.ClienteIdentidadORTN,
-                ClienteCorreo = venta.ClienteCorreo,
-                ClienteDireccion = venta.ClienteDireccion,
-                VendedorUsuarioId = _currentUser.UsuarioId ?? 0,
-                VendedorNombreUsuario = _currentUser.NombreCompleto ?? _currentUser.NombreUsuario ?? "—",
-                GeneradaPorUsuarioId = _currentUser.UsuarioId,
-                GeneradaPorNombreUsuario = _currentUser.NombreCompleto ?? _currentUser.NombreUsuario,
-                ImporteBruto = venta.ImporteBruto,
-                Subtotal = venta.Subtotal,
-                Descuento = venta.Descuento,
-                Impuesto = venta.Impuesto,
-                CostoEnvioId = venta.CostoEnvioId,
-                CostoEnvioNombreSnapshot = venta.CostoEnvioNombreSnapshot,
-                CostoEnvioDepartamentoSnapshot = venta.CostoEnvioDepartamentoSnapshot,
-                CostoEnvioCiudadSnapshot = venta.CostoEnvioCiudadSnapshot,
-                CostoEnvioZonaSnapshot = venta.CostoEnvioZonaSnapshot,
-                CostoEnvioModalidadSnapshot = venta.CostoEnvioModalidadSnapshot,
-                CostoEnvioMontoSnapshot = venta.CostoEnvioMontoSnapshot,
-                CostoEnvio = venta.CostoEnvio,
-                EnvioExonerado = venta.EnvioExonerado,
-                MotivoExoneracionEnvio = venta.MotivoExoneracionEnvio,
-                Total = venta.Total,
-                SaldoPendiente = venta.Total,
-                MetodoPagoCodigoSnapshot = venta.MetodoPagoCatalogo?.Codigo,
-                MetodoPagoNombreSnapshot = venta.MetodoPagoCatalogo?.Nombre,
-                Detalles = venta.Detalles.Select(d => new FacturaDetalle
-                {
-                    ProductoId = d.ProductoId,
-                    ProductoVarianteId = d.ProductoVarianteId,
-                    ProductoNombre = d.ProductoNombreSnapshot,
-                    ProductoMarca = d.ProductoMarcaSnapshot,
-                    ProductoModelo = d.ProductoModeloSnapshot,
-                    VarianteColor = d.ProductoColorSnapshot,
-                    VarianteTalla = d.ProductoTallaSnapshot,
-                    VarianteSku = d.ProductoSkuSnapshot,
-                    Cantidad = d.Cantidad,
-                    PrecioUnitario = d.PrecioUnitario,
-                    Subtotal = d.Subtotal
-                }).ToList()
-            };
-
-            await _facturaRepository.AddAsync(factura);
-            await _facturaRepository.SaveChangesAsync();
-
-            factura.NumeroFactura = $"FAC-{factura.Id:D6}";
-            _facturaRepository.Update(factura);
-
-            await _calculoService.RegistrarUsoVentaAsync(
-                venta.Id, venta.ClienteId,
-                venta.DescuentosAplicados.ToList(),
-                venta.ImpuestosAplicados.ToList());
-
-            await _ventaRepository.SaveChangesAsync();
+            await EmitirConfirmacionAsync(venta, empresa);
         });
 
         var actualizada = await _ventaRepository.GetByIdAsync(id);
         await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Confirmar, $"Venta confirmada: {actualizada!.NumeroVenta}", id);
         return ToDto(actualizada);
+    }
+
+    // The direct sale and confirmed order share the canonical issuance transaction.
+    private async Task<Factura> EmitirConfirmacionAsync(Venta venta, EmpresaConfiguracion empresa,
+        PedidoVenta? pedido = null, IReadOnlyList<decimal>? descuentosExactos = null)
+    {
+        await _movimientoFinancieroRepository.AddAsync(new MovimientoFinanciero
+        {
+            Tipo = TipoMovimientoFinanciero.Ingreso,
+            Categoria = CategoriaMovimientoFinanciero.Venta,
+            Concepto = $"Venta {venta.NumeroVenta} - {venta.ClienteNombre}",
+            Monto = venta.Total,
+            Estado = venta.EstadoPago == EstadoPago.Pagado
+                ? EstadoMovimientoFinanciero.Pagado
+                : EstadoMovimientoFinanciero.Pendiente,
+            MetodoPagoId = venta.MetodoPagoId,
+            MetodoPagoCatalogo = venta.MetodoPagoCatalogo,
+            MetodoPago = venta.MetodoPagoCatalogo is null ? null : DerivarMetodoPagoLegacy(venta.MetodoPagoCatalogo),
+            EsAutomatico = true,
+            ModuloOrigen = "Venta",
+            ReferenciaId = venta.Id,
+            VentaId = venta.Id,
+            CreadoPorUsuarioId = _currentUser.UsuarioId,
+            CreadoPorNombreUsuario = _currentUser.NombreUsuario
+        });
+
+        venta.Estado = EstadoDocumento.Confirmada;
+        venta.ConfirmadoPorUsuarioId = _currentUser.UsuarioId;
+        venta.ConfirmadoPorNombreUsuario = _currentUser.NombreUsuario;
+        venta.FechaConfirmacion = DateTime.UtcNow;
+        _ventaRepository.Update(venta);
+
+        var factura = new Factura
+        {
+            VentaId = venta.Id,
+            NumeroFactura = CrearNumeroTemporal("FAC"),
+            Estado = EstadoFactura.Emitida,
+            Moneda = empresa.Moneda,
+            Referencia = pedido is null ? null : $"PED-{pedido.Id}",
+            EmpresaNombre = empresa.NombreComercial,
+            EmpresaRTN = empresa.RTN,
+            EmpresaTelefono = empresa.Telefono,
+            EmpresaCorreo = empresa.Correo,
+            EmpresaDireccion = empresa.Direccion,
+            ClienteNombre = venta.ClienteNombre,
+            ClienteTelefono = venta.ClienteTelefono,
+            ClienteIdentidadORTN = venta.ClienteIdentidadORTN,
+            ClienteCorreo = venta.ClienteCorreo,
+            ClienteDireccion = venta.ClienteDireccion,
+            VendedorUsuarioId = _currentUser.UsuarioId ?? 0,
+            VendedorNombreUsuario = _currentUser.NombreCompleto ?? _currentUser.NombreUsuario ?? "—",
+            GeneradaPorUsuarioId = _currentUser.UsuarioId,
+            GeneradaPorNombreUsuario = _currentUser.NombreCompleto ?? _currentUser.NombreUsuario,
+            ImporteBruto = venta.ImporteBruto,
+            Subtotal = venta.Subtotal,
+            Descuento = venta.Descuento,
+            Impuesto = venta.Impuesto,
+            CostoEnvioId = venta.CostoEnvioId,
+            CostoEnvioNombreSnapshot = venta.CostoEnvioNombreSnapshot,
+            CostoEnvioDepartamentoSnapshot = venta.CostoEnvioDepartamentoSnapshot,
+            CostoEnvioCiudadSnapshot = venta.CostoEnvioCiudadSnapshot,
+            CostoEnvioZonaSnapshot = venta.CostoEnvioZonaSnapshot,
+            CostoEnvioModalidadSnapshot = venta.CostoEnvioModalidadSnapshot,
+            CostoEnvioMontoSnapshot = venta.CostoEnvioMontoSnapshot,
+            CostoEnvio = venta.CostoEnvio,
+            EnvioExonerado = venta.EnvioExonerado,
+            MotivoExoneracionEnvio = venta.MotivoExoneracionEnvio,
+            Total = venta.Total,
+            SaldoPendiente = venta.Total,
+            MetodoPagoCodigoSnapshot = venta.MetodoPagoCatalogo?.Codigo,
+            MetodoPagoNombreSnapshot = venta.MetodoPagoCatalogo?.Nombre,
+            Detalles = venta.Detalles.Select(d => new FacturaDetalle
+            {
+                ProductoId = d.ProductoId,
+                ProductoVarianteId = d.ProductoVarianteId,
+                ProductoNombre = d.ProductoNombreSnapshot,
+                ProductoMarca = d.ProductoMarcaSnapshot,
+                ProductoModelo = d.ProductoModeloSnapshot,
+                VarianteColor = d.ProductoColorSnapshot,
+                VarianteTalla = d.ProductoTallaSnapshot,
+                VarianteSku = d.ProductoSkuSnapshot,
+                Cantidad = d.Cantidad,
+                PrecioUnitario = d.PrecioUnitario,
+                Subtotal = d.Subtotal
+            }).ToList()
+        };
+
+        if (descuentosExactos is null)
+            await _facturaRepository.AddAsync(factura);
+        else
+            await _facturaRepository.AddDesdePedidoAsync(factura, descuentosExactos);
+        await _facturaRepository.SaveChangesAsync();
+
+        factura.NumeroFactura = $"FAC-{factura.Id:D6}";
+        _facturaRepository.Update(factura);
+
+        await _calculoService.RegistrarUsoVentaAsync(
+            venta.Id, venta.ClienteId,
+            venta.DescuentosAplicados.ToList(),
+            venta.ImpuestosAplicados.ToList());
+
+        await _ventaRepository.SaveChangesAsync();
+        return factura;
     }
 
     public async Task<VentaDto?> AnularAsync(int id, string motivo)
@@ -365,6 +390,8 @@ public class VentaService : IVentaService
 
             if (venta.Estado != EstadoDocumento.Confirmada)
                 throw new BusinessRuleException("Solo se pueden anular ventas confirmadas.");
+            if (_reservasPedido is not null && await _reservasPedido.TienePedidoParaVentaAsync(venta.Id))
+                throw new BusinessRuleException("La venta de un pedido requiere un flujo de reversión fiscal y física integrado.");
 
             var demanda = venta.Detalles
                 .Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad))

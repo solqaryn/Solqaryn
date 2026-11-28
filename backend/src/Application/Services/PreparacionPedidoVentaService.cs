@@ -122,6 +122,9 @@ public sealed class PreparacionPedidoVentaService : IPreparacionPedidoVentaServi
         {
             var entity = await _preparaciones.GetByIdForUpdateAsync(id)
                 ?? throw new ResourceNotFoundException($"Preparación con Id {id} no encontrada.");
+            if (accion == AccionPermiso.Anular &&
+                (await _reservas.GetByPedidoVentaIdAsync(entity.PedidoVentaId, tracking: true))?.VentaId is not null)
+                throw new BusinessRuleException("No puede cancelarse la preparación de un pedido facturado sin reversión integrada.");
             var estadoAnterior = entity.Estado;
             mutacion(entity, usuarioId, DateTime.UtcNow);
             entity.ActualizadoPorUsuarioId = usuarioId;

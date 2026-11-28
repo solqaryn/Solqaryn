@@ -156,6 +156,8 @@ public sealed class ReservaInventarioService : IReservaInventarioService
             "Reserva consumida correctamente.",
             async (reserva, usuarioId, ahora) =>
             {
+                if (reserva.PedidoVentaId.HasValue)
+                    throw new BusinessRuleException("La reserva de un pedido se consume al facturarlo, no por separado.");
                 if (reserva.Estado != EstadoReservaInventario.Activa)
                     throw new BusinessRuleException("Solo una reserva activa puede consumirse.");
 

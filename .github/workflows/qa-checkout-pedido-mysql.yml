@@ -7,6 +7,11 @@ on:
       - 'backend/src/Domain/Entities/PedidoVenta.cs'
       - 'backend/src/Infrastructure/Persistence/AppDbContext.cs'
       - 'backend/tests/Solqaryn.Tests/QaCheckoutPedidoMySqlTests.cs'
+      - 'backend/tests/Solqaryn.Tests/QaPedidoFacturaMySqlTests.cs'
+      - 'backend/src/Application/Services/VentaService*.cs'
+      - 'backend/src/Application/Services/PedidoVentaService.cs'
+      - 'backend/src/Application/Services/FacturaDetalleDistribuidor.cs'
+      - 'backend/src/Infrastructure/Repositories/ReservaInventarioRepository.cs'
       - '.github/workflows/qa-checkout-pedido-mysql.yml'
   workflow_dispatch:
 permissions:
@@ -41,7 +46,7 @@ jobs:
           dotnet-version: '10.0.401'
       - name: Pedido, replay, importes y acceso A/B
         working-directory: backend
-        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaCheckoutPedidoMySqlTests' --logger "trx;LogFileName=qa-checkout-pedido.trx"
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaCheckoutPedidoMySqlTests|FullyQualifiedName~QaPedidoFacturaMySqlTests' --logger "trx;LogFileName=qa-checkout-pedido.trx"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

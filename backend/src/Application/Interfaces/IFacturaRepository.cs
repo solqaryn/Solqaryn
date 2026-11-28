@@ -21,6 +21,7 @@ public interface IFacturaRepository
     Task<Factura?> GetByIdParaEnlacePublicoValidadoAsync(int id);
 
     Task AddAsync(Factura factura);
+    Task AddDesdePedidoAsync(Factura factura, IReadOnlyList<decimal> descuentosPorLinea);
     void Update(Factura factura);
     Task<bool> SaveChangesAsync();
 }

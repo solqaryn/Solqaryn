@@ -20,6 +20,7 @@ public sealed class PedidoVentaService : IPedidoVentaService
     private readonly IReservaInventarioRepository? _reservaRepository;
     private readonly IProductoVarianteRepository? _variantes;
     private readonly IExistenciaVarianteConcurrencyService? _existencias;
+    private readonly IVentaRepository? _ventas;
 
     public PedidoVentaService(
         IPedidoVentaRepository repository,
@@ -29,7 +30,8 @@ public sealed class PedidoVentaService : IPedidoVentaService
         IUnitOfWork unitOfWork,
         IReservaInventarioRepository? reservaRepository = null,
         IProductoVarianteRepository? variantes = null,
-        IExistenciaVarianteConcurrencyService? existencias = null)
+        IExistenciaVarianteConcurrencyService? existencias = null,
+        IVentaRepository? ventas = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _cotizacionRepository = cotizacionRepository ?? throw new ArgumentNullException(nameof(cotizacionRepository));
@@ -39,6 +41,7 @@ public sealed class PedidoVentaService : IPedidoVentaService
         _reservaRepository = reservaRepository;
         _variantes = variantes;
         _existencias = existencias;
+        _ventas = ventas;
     }
 
     public async Task<PedidoVentaDto> GetByIdAsync(int id)
@@ -49,7 +52,19 @@ public sealed class PedidoVentaService : IPedidoVentaService
         var pedido = await _repository.GetByIdAsync(id, asNoTracking: true)
             ?? throw new ResourceNotFoundException($"Pedido de venta con Id {id} no encontrado.");
 
-        return MapToDto(pedido);
+        var dto = MapToDto(pedido);
+        if (_reservaRepository is not null && pedido.Estado == EstadoPedidoVenta.Confirmado)
+        {
+            var reserva = await _reservaRepository.GetByPedidoVentaIdAsync(pedido.Id);
+            if (reserva?.VentaId is int ventaId)
+            {
+                dto.Facturado = true;
+                var venta = _ventas is null ? null : await _ventas.GetByIdAsync(ventaId);
+                dto.VentaId = venta?.Id;
+                dto.FacturaId = venta?.Factura?.Id;
+            }
+        }
+        return dto;
     }
 
     public async Task<PagedResult<PedidoVentaDto>> GetPagedAsync(PedidoVentaFiltroDto request)
@@ -186,7 +201,8 @@ public sealed class PedidoVentaService : IPedidoVentaService
 
             if (pedido.Estado == EstadoPedidoVenta.Confirmado)
             {
-                if (reservaExistente is null || reservaExistente.Estado != EstadoReservaInventario.Activa)
+                if (reservaExistente is null || (reservaExistente.Estado != EstadoReservaInventario.Activa &&
+                    !(reservaExistente.Estado == EstadoReservaInventario.Consumida && reservaExistente.VentaId.HasValue)))
                     throw new BusinessRuleException("El pedido confirmado no tiene una reserva automática activa consistente.");
                 ValidarReplayReserva(reservaExistente, asignaciones);
                 return;
@@ -341,6 +357,9 @@ public sealed class PedidoVentaService : IPedidoVentaService
         {
             var pedido = await RequerirForUpdateAsync(id);
             var estadoAnterior = pedido.Estado;
+            if (_reservaRepository is not null &&
+                (await _reservaRepository.GetByPedidoVentaIdAsync(id, tracking: true))?.VentaId is not null)
+                throw new BusinessRuleException("El pedido ya fue facturado; no puede anularse independientemente.");
             mutacion(pedido, usuarioId, nombre);
             _repository.Update(pedido);
             await _repository.SaveChangesAsync();

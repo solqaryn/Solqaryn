@@ -35,6 +35,8 @@ public class FacturaRepository : IFacturaRepository
         }
         return await ConIncludes().FirstOrDefaultAsync(f => f.Id == id);
     }
-    public async Task AddAsync(Factura factura){FacturaDetalleDistribuidor.Aplicar(factura);await _context.Facturas.AddAsync(factura);} public void Update(Factura factura)=>_context.Facturas.Update(factura); public async Task<bool> SaveChangesAsync()=>await _context.SaveChangesAsync()>0;
+    public async Task AddAsync(Factura factura){FacturaDetalleDistribuidor.Aplicar(factura);await _context.Facturas.AddAsync(factura);}
+    public async Task AddDesdePedidoAsync(Factura factura, IReadOnlyList<decimal> descuentosPorLinea){FacturaDetalleDistribuidor.AplicarDesdePedido(factura, descuentosPorLinea);await _context.Facturas.AddAsync(factura);}
+     public void Update(Factura factura)=>_context.Facturas.Update(factura); public async Task<bool> SaveChangesAsync()=>await _context.SaveChangesAsync()>0;
     private bool TieneAccesoPublicoValidado(int facturaId){var items=_httpContextAccessor?.HttpContext?.Items;return items is not null&&items.TryGetValue(PublicInvoiceAccessContext.FacturaIdKey,out var value)&&value is int autorizado&&autorizado==facturaId;}
 }
