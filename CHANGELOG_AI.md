@@ -1,3 +1,10 @@
+## 2026-11-28 — QA-FN-05 punto 12: corrección causal de tres gates
+
+- Evidencia: commit 1edbd7ea; CI y MySQL cobros aprobados. Barrido 4/4 matrices con POST devoluciones-clientes 500 y notas-credito-cliente 409. La lectura general de FacturaRepository había cambiado a no-tracking, separando un grafo que consumidores transaccionales añaden por navegación. Se restituye tracking para consumidores y se trasladan auditorías de anulación/cambio de estado a la misma transacción bloqueada, evitando la prelectura que impediría adquirir el agregado nuevo. Prueba MySQL de ambos consumidores reales, sin recrear venta/factura, y auditoría de anulación.
+- V7: respaldo, restauración, modelo EF y ALTER pasaron; escritura de prueba falló SQL 1449 por identidad DEFINER no presente en la copia. Reconstituir únicamente identidades ausentes observadas de los triggers UPDATE de FacturaPagos, con cuenta local bloqueada y permisos limitados a la copia. Se mantienen triggers y DEFINER intactos, se prueban par válido/inválido, rollback y huellas de todas las tablas. No se toca IAM de Aiven ni se aplica V7 al origen.
+- V4 histórico: el workflow exigía 112 registros de migración, pero QA ya tiene 115 y V4 aplicada. Se verifica snapshot inmutable con parser validado; con marcador V4 presente se valida contrato completo V1-V4 y deltas conocidos en copia, sin DDL; si se restaura baseline V3 exacta, conserva ensayo V4 original. No confundir regresión aplicada con nueva migración. Pendientes resultados de gates correctivos; sin certificación ni despliegues todavía.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 12: prevención de cobros duplicados (desarrollo y gates)
 
 - Alcance exclusivo QA: cobro ERP de factura, sin alterar DEV/MAIN, automatizaciones ni certificaciones previas. Identidad UUID por solicitud, hash persistente y huella de datos; replay sin nuevo pago ni nueva auditoría, conflicto con datos diferentes, saldo esperado opcional para concurrencia desde la pantalla. Bloqueo transaccional venta → factura antes de leer saldo, incluyendo anulación y cambio de estado. Auditoría estricta en la misma transacción.

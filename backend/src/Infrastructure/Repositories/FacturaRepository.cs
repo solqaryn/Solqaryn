@@ -17,7 +17,9 @@ public class FacturaRepository : IFacturaRepository
     public FacturaRepository(AppDbContext context, IUsuarioScopeService usuarioScope, IHttpContextAccessor? httpContextAccessor = null) { _context=context; _usuarioScope=usuarioScope; _httpContextAccessor=httpContextAccessor; }
     private IQueryable<Factura> ConIncludes()=>_context.Facturas.Include(f=>f.Detalles).Include(f=>f.Pagos).ThenInclude(p=>p.MetodoPagoCatalogo).Include(f=>f.Pagos).ThenInclude(p=>p.Banco).Include(f=>f.Venta).ThenInclude(v=>v!.MetodoPagoCatalogo).Include(f=>f.Venta).ThenInclude(v=>v!.DescuentosAplicados).Include(f=>f.Venta).ThenInclude(v=>v!.ImpuestosAplicados);
     private static IQueryable<Factura> AplicarAlcance(IQueryable<Factura> query, UsuarioScopeActual? alcance){ if(alcance is null)return query.Where(_=>false); return alcance.EsAdministrador?query:query.Where(f=>f.VendedorUsuarioId==alcance.UsuarioId||f.GeneradaPorUsuarioId==alcance.UsuarioId||(f.Venta!=null&&f.Venta.CreadoPorUsuarioId==alcance.UsuarioId)); }
-    public async Task<Factura?> GetByIdAsync(int id){var a=await _usuarioScope.ObtenerActualAsync(); if(a is null&&TieneAccesoPublicoValidado(id)) return await GetByIdParaEnlacePublicoValidadoAsync(id); return await AplicarAlcance(ConIncludes().AsNoTracking(),a).FirstOrDefaultAsync(f=>f.Id==id);}
+    // Other transactional document services reuse this tracked aggregate as a principal.
+    // Never detach it: adding a return or credit note must not reinsert the invoice/sale graph.
+    public async Task<Factura?> GetByIdAsync(int id){var a=await _usuarioScope.ObtenerActualAsync(); if(a is null&&TieneAccesoPublicoValidado(id)) return await GetByIdParaEnlacePublicoValidadoAsync(id); return await AplicarAlcance(ConIncludes().AsTracking(),a).FirstOrDefaultAsync(f=>f.Id==id);}
     // Lock the sale before the invoice, matching the sale cancellation order.
     // Read committed ensures the aggregate is loaded AFTER acquiring both locks.
     public async Task<T> EjecutarOperacionAsync<T>(int facturaId, Func<Factura, Task<T>> operacion)

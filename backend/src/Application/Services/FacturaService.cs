@@ -195,6 +195,7 @@ public class FacturaService : IFacturaService
             if (pago.Anulado)
                 throw new BusinessRuleException("El pago ya se encuentra anulado.");
 
+            var anterior = new { factura.Estado, factura.TotalPagado, factura.SaldoPendiente };
             pago.Anulado = true;
             pago.FechaAnulacion = DateTime.UtcNow;
             pago.AnuladoPorUsuarioId = usuarioId;
@@ -205,6 +206,11 @@ public class FacturaService : IFacturaService
             RecalcularPago(factura);
             await SincronizarMovimientoVentaAsync(factura);
             await _repository.SaveChangesAsync();
+            if (_auditoria is not null)
+                await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Facturacion, AccionPermiso.Anular,
+                    $"Pago {pagoId} anulado en factura {factura.NumeroFactura}.", pagoId, entidad: "FacturaPago",
+                    valoresAnteriores: anterior,
+                    valoresNuevos: new { dto.Motivo, factura.Estado, factura.TotalPagado, factura.SaldoPendiente });
             return await ToDtoAsync(factura);
         });
     }
@@ -217,8 +223,6 @@ public class FacturaService : IFacturaService
     {
         return await _repository.EjecutarOperacionAsync(facturaId, async factura =>
         {
-
-
             if (!Enum.TryParse<EstadoFactura>(dto.Estado?.Trim(), true, out var nuevoEstado))
                 throw new BusinessRuleException("El estado de factura no es válido.");
             if (nuevoEstado is EstadoFactura.Pagada or EstadoFactura.ParcialmentePagada)
@@ -231,6 +235,7 @@ public class FacturaService : IFacturaService
             if (!TransicionPermitida(factura.Estado, nuevoEstado))
                 throw new BusinessRuleException($"No se permite cambiar una factura de {factura.Estado} a {nuevoEstado}.");
 
+            var estadoAnterior = factura.Estado;
             factura.Estado = nuevoEstado;
             if (nuevoEstado == EstadoFactura.Cancelada)
             {
@@ -244,6 +249,11 @@ public class FacturaService : IFacturaService
             }
 
             await _repository.SaveChangesAsync();
+            if (_auditoria is not null)
+                await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Facturacion, AccionPermiso.CambiarEstado,
+                    $"Estado de factura {factura.NumeroFactura} actualizado de {estadoAnterior} a {factura.Estado}.",
+                    factura.Id, entidad: "Factura", valoresAnteriores: new { Estado = estadoAnterior },
+                    valoresNuevos: new { factura.Estado, dto.Motivo });
             return await ToDtoAsync(factura);
         });
     }

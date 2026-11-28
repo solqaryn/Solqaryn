@@ -75,6 +75,11 @@ public sealed class QaFacturaPagoIdempotenciaMySqlTests
                 var venta=new Venta { NumeroVenta="QA-V-"+tenant,ClienteId=cliente.Id,ClienteNombre=cliente.Nombre,
                     Estado=EstadoDocumento.Confirmada,EstadoPago=EstadoPago.Pendiente,MetodoPagoId=metodo.Id,
                     MetodoPago=MetodoPago.Efectivo,Total=300m,Subtotal=300m,ImporteBruto=300m,CreadoPorUsuarioId=actor };
+                var producto = new Producto { Nombre="Producto QA cobro "+tenant, Precio=300m, Costo=100m, Cantidad=5 };
+                db.Productos.Add(producto);
+                await db.SaveChangesAsync();
+                venta.Detalles.Add(new VentaDetalle { ProductoId=producto.Id, Cantidad=1, PrecioUnitario=300m,
+                    Subtotal=300m, CostoUnitarioSnapshot=100m, ProductoNombreSnapshot=producto.Nombre });
                 db.Ventas.Add(venta);
                 await db.SaveChangesAsync();
                 var factura=new Factura { VentaId=venta.Id,NumeroFactura="QA-F-"+tenant,EmpresaNombre="QA cobros",
@@ -139,6 +144,52 @@ public sealed class QaFacturaPagoIdempotenciaMySqlTests
                 Assert.Equal(auditCount,await db.RegistrosAuditoria.CountAsync(x=>x.EmpresaId==tenant &&
                     x.Modulo==ModuloSistema.Facturacion && x.Accion==AccionPermiso.Aplicar && x.ReferenciaId==invoice));
             }
+            // Actual shared repository callers must retain the existing invoice graph.
+            // Both operations used to fail after GetByIdAsync became no-tracking.
+            int ventaA, detalleA;
+            var authRead=Authority(a);
+            await using(var db=new AppDbContext(options,httpContextAccessor:authRead))
+            {
+                var repoFacturas=new FacturaRepository(db,scope.Object,authRead);
+                var original=await repoFacturas.GetByIdAsync(fa);
+                Assert.NotNull(original);
+                Assert.Equal(EntityState.Unchanged,db.Entry(original!).State);
+                ventaA=original.VentaId;
+                detalleA=await db.VentaDetalles.Where(d=>d.VentaId==ventaA).Select(d=>d.Id).SingleAsync();
+            }
+            var authReturn=Authority(a);
+            await using(var db=new AppDbContext(options,httpContextAccessor:authReturn))
+            {
+                var audit=new AuditoriaService(new AuditoriaRepository(db),current.Object,authReturn,NullLogger<AuditoriaService>.Instance);
+                var devoluciones=new DevolucionClienteService(new DevolucionClienteRepository(db,scope.Object),
+                    new VentaRepository(db,current.Object,scope.Object),new FacturaRepository(db,scope.Object,authReturn),
+                    audit,current.Object,new UnitOfWork(db),new ReservaInventarioRepository(db));
+                var creada=await devoluciones.CrearAsync(new CreateDevolucionClienteDto {
+                    VentaId=ventaA,FacturaId=fa,Detalles=new List<CreateDevolucionClienteDetalleDto>{
+                        new(){VentaDetalleId=detalleA,Cantidad=1,Resolucion=TipoResolucionDevolucionCliente.CreditoAFavor}
+                    }},Key());
+                Assert.Equal(fa,creada.FacturaId);
+                Assert.Equal(ventaA,creada.VentaId);
+                Assert.Single(creada.Detalles);
+                Assert.Equal(1,await db.Set<DevolucionCliente>().CountAsync(x=>x.FacturaId==fa));
+                Assert.Single(await db.Facturas.ToListAsync());
+                Assert.Single(await db.Ventas.ToListAsync());
+            }
+            var authCredit=Authority(a);
+            await using(var db=new AppDbContext(options,httpContextAccessor:authCredit))
+            {
+                var audit=new AuditoriaService(new AuditoriaRepository(db),current.Object,authCredit,NullLogger<AuditoriaService>.Instance);
+                var notas=new NotaCreditoClienteService(new NotaCreditoClienteRepository(db),new FacturaRepository(db,scope.Object,authCredit),
+                    current.Object,new UnitOfWork(db),audit);
+                var creada=await notas.CreateAsync(new CreateNotaCreditoClienteDto {FacturaId=fa,MontoCredito=1m,Motivo="QA regresión de cobro"});
+                Assert.Equal(fa,creada.FacturaId);
+                Assert.Equal(ventaA,creada.VentaId);
+                Assert.Equal(1m,creada.MontoCredito);
+                Assert.Equal(1,await db.Set<NotaCreditoCliente>().CountAsync(x=>x.FacturaId==fa));
+                Assert.Single(await db.Facturas.ToListAsync());
+                Assert.Single(await db.Ventas.ToListAsync());
+            }
+
             var k=Key();
             var same=await Task.WhenAll(Apply(a,fa,Request(k,100m,300m)),Apply(a,fa,Request(k,100m,300m)));
             Assert.Equal(100m,same[0].TotalPagado);
@@ -168,6 +219,10 @@ public sealed class QaFacturaPagoIdempotenciaMySqlTests
             var authA=Authority(a);
             await using(var db=new AppDbContext(options,httpContextAccessor:authA))
                 await Service(db,authA).AnularPagoAsync(fa,same[0].Pagos.Single().Id,new AnularFacturaPagoDto{Motivo="QA"},actor,"fixture_cobros");
+            await using(var db=new AppDbContext(options,httpContextAccessor:authA))
+                Assert.Equal(1,await db.RegistrosAuditoria.CountAsync(x=>x.EmpresaId==a &&
+                    x.Modulo==ModuloSistema.Facturacion && x.Accion==AccionPermiso.Anular &&
+                    x.ReferenciaId==same[0].Pagos.Single().Id));
             Assert.Equal(200m,(await Apply(a,fa,Request(k,100m))).TotalPagado);
             await Check(a,fa,200m,5,4,EstadoMovimientoFinanciero.Pendiente,5);
             await Apply(b,fb,Request(k,100m,300m));

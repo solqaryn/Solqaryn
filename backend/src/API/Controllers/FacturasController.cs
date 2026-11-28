@@ -99,27 +99,7 @@ public class FacturasController : ControllerBase
     [RequierePermiso(ModuloSistema.Facturacion, AccionPermiso.Anular)]
     public async Task<IActionResult> AnularPago(int id, int pagoId, [FromBody] AnularFacturaPagoDto dto)
     {
-        var anterior = await _facturaService.GetByIdAsync(id);
         var factura = await _facturaService.AnularPagoAsync(id, pagoId, dto, ObtenerUsuarioId(), ObtenerNombreUsuario());
-        await _auditoria.RegistrarAsync(
-            ModuloSistema.Facturacion,
-            AccionPermiso.Anular,
-            $"Pago {pagoId} anulado en factura {factura.NumeroFactura}.",
-            pagoId,
-            entidad: "FacturaPago",
-            valoresAnteriores: anterior is null ? null : new
-            {
-                anterior.Estado,
-                anterior.TotalPagado,
-                anterior.SaldoPendiente
-            },
-            valoresNuevos: new
-            {
-                dto.Motivo,
-                factura.Estado,
-                factura.TotalPagado,
-                factura.SaldoPendiente
-            });
         return Ok(ApiResponse<FacturaDto>.Ok(factura, "Pago anulado correctamente."));
     }
 
@@ -127,16 +107,7 @@ public class FacturasController : ControllerBase
     [RequierePermiso(ModuloSistema.Facturacion, AccionPermiso.CambiarEstado)]
     public async Task<IActionResult> CambiarEstado(int id, [FromBody] CambiarEstadoFacturaDto dto)
     {
-        var anterior = await _facturaService.GetByIdAsync(id);
         var factura = await _facturaService.CambiarEstadoAsync(id, dto, ObtenerUsuarioId(), ObtenerNombreUsuario());
-        await _auditoria.RegistrarAsync(
-            ModuloSistema.Facturacion,
-            AccionPermiso.CambiarEstado,
-            $"Estado de factura {factura.NumeroFactura} actualizado de {anterior?.Estado ?? "N/D"} a {factura.Estado}.",
-            id,
-            entidad: "Factura",
-            valoresAnteriores: anterior is null ? null : new { anterior.Estado },
-            valoresNuevos: new { factura.Estado, dto.Motivo });
         return Ok(ApiResponse<FacturaDto>.Ok(factura, "Estado actualizado correctamente."));
     }
 
