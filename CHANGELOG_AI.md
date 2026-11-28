@@ -1,3 +1,10 @@
+## 2026-11-28 — QA-FN-05 punto 8: prueba fiscal real desplegada
+
+- Cinco gates exactos de 041cff088b9855ddfbb3384d90e3cde6975a4ba0 aprobados: 46183476176, 46183476118, 46183476103, 46183476102 y 46183476098. Render dep-dc5j6nm1egvs73c5642g LIVE y Vercel dpl_7aKuCfad6wXs5nhF2PEoocJGf9vg READY, ambos sobre ese SHA. Readiness QA HTTP 200, database connected, no-store.
+- Publica una prueba de alcance exclusivo QA, de ejecución única, contra la API real a través de Vercel. Datos sintéticos identificados: promoción 10%, impuesto adicional 15%, incluido 10%, contraste B, persistencia fiscal del borrador, rechazo de total manipulado y resumen obsoleto, lectura ERP A/B, conservación del snapshot tras cambiar exclusivamente el impuesto sintético y limpieza por FK. Falla cerrado si existen reglas activas del comercio que impidan una expectativa independiente; no desactiva reglas preexistentes. Sin DDL, cobro, factura, reserva ni confirmación.
+- Certificación operativa pendiente del resultado explícito QA_CHECKOUT_FISCAL_LIVE_CERTIFICATE=PASS y verificación externa de versiones después de la prueba. Sin cambios de código funcional, DEV ni MAIN.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 8: fiscalidad del checkout público (candidato)
 
 - Reutiliza cálculo tributario canónico con bases exactas por producto antes/después de promociones públicas. No duplica descuentos, no grava el envío adicional; impuesto incluido informativo e impuesto adicional sumado. Revalida huella SHA-256 y total del resumen antes de crear. No confía en importes del navegador ni concede exenciones no verificadas.

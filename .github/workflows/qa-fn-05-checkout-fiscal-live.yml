@@ -1,0 +1,51 @@
+name: QA - FN-05 fiscal checkout desplegado
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn-05-checkout-fiscal-live.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  fiscal-live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '041cff088b9855ddfbb3384d90e3cde6975a4ba0' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: QA
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock QA and certified deployed source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          node scripts/verify-project-scope.mjs
+          git diff --exit-code 041cff088b9855ddfbb3384d90e3cde6975a4ba0 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          for run in 46183476176 46183476118 46183476103 46183476102 46183476098; do
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$run" | jq -e '.head_sha == "041cff088b9855ddfbb3384d90e3cde6975a4ba0" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          done
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq .commit.sha)" = "$GITHUB_SHA"
+          python3 -m py_compile .github/qa/qa-fn-05-checkout-fiscal-live.py
+      - name: Install QA SQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mysql-client apache2-utils
+      - name: Certify fiscal quote, immutable draft, ERP isolation and exact cleanup
+        env:
+          EXPECTED_DEPLOYED_SHA: '041cff088b9855ddfbb3384d90e3cde6975a4ba0'
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 .github/qa/qa-fn-05-checkout-fiscal-live.py
