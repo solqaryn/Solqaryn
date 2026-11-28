@@ -1,3 +1,10 @@
+## 2026-11-28 — QA-FN-05 punto 10: prueba real desplegada de conversión (pendiente de resultado)
+
+- Render LIVE dep-dc5jod0u01pc7390t7u0 y Vercel READY dpl_6UYGzKueaRNmWSk3D48iA6LiV7N9 sobre 0a44f4ec66a9db97609203b8f5896e5697e3dc04; cinco gates exactos 46186678756, 46186678776, 46186678866, 46186678792 y 46186678745 aprobados.
+- Prueba dirigida de ejecución única: empresa y usuarios sintéticos aislados A/B, pedido originado en cotización, confirmación/reserva, emisión desde Chromium real sin mocks ni cobros, replay, rechazo de total incorrecto y acceso cruzado, comprobación SQL del vínculo pedido/venta/factura, saldo íntegro, stock y Kardex. Revoca exclusivamente IAM sintético y desactiva empresas, preservando documentos de ensayo para auditoría. Snapshot fiscal histórico/rollback concurrente acreditados por integración MySQL descartable, no se repite el checkout del punto 8.
+- Solo CI y evidencia, sin cambios de código funcional, esquema, DEV/MAIN, punto 12 ni cobros. Pendiente marcador QA10_PEDIDO_FACTURA_LIVE_CERTIFICATE=PASS y atestación de despliegues posterior.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 10: integración pedido a factura (candidata a certificación)
 
 - Añade POST /pedidos-venta/{id}/facturar con autorización efectiva de Ventas, Facturación e Inventario, y acción de detalle con método previsto, confirmación explícita y enlace a la factura. Bloquea el pedido y su reserva física; crea venta, factura y cuenta pendiente dentro de la transacción existente, consume stock reservado una sola vez y registra Kardex/auditoría. Replay por reserva única y total/método concordantes; no registra pago.

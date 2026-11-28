@@ -1,0 +1,62 @@
+name: QA - FN-05 punto 10 pedido a factura real
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn-05-pedido-factura-live.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  pedido-factura-live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0a44f4ec66a9db97609203b8f5896e5697e3dc04' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: QA
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock QA, exact deployed source and five causal gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          node scripts/verify-project-scope.mjs
+          git diff --exit-code 0a44f4ec66a9db97609203b8f5896e5697e3dc04 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          for run in 46186678756 46186678776 46186678866 46186678792 46186678745; do
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$run" | jq -e '.head_sha == "0a44f4ec66a9db97609203b8f5896e5697e3dc04" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          done
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq .commit.sha)" = "$GITHUB_SHA"
+          python3 -m py_compile .github/qa/qa-fn-05-pedido-factura-live.py
+          node --check .github/qa/qa-fn-05-pedido-factura-ui.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install QA SQL client and BCrypt
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mysql-client apache2-utils
+      - name: Prepare Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Authentic browser conversion, physical Aiven QA and revocation
+        env:
+          EXPECTED_DEPLOYED_SHA: '0a44f4ec66a9db97609203b8f5896e5697e3dc04'
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 .github/qa/qa-fn-05-pedido-factura-live.py
