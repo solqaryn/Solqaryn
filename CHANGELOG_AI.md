@@ -1,3 +1,10 @@
+## 2026-11-28 — QA-FN-05 punto 10: corrección del Scope Lock de la prueba desplegada
+
+- Run 46188098152, job 141112448507: falló exclusivamente el Scope Lock por terminología inglesa retirada en una etiqueta diagnóstica del script. La fase de ejecución funcional quedó omitida; no se conectó a Aiven ni se crearon fixtures.
+- Sustituye únicamente la etiqueta por terminología canónica en español y fija el disparador de ejecución única al padre exacto 432818a5c94931007cd6d6c6d2c78d3d793c86ec. Conserva el Scope Lock sin excepciones, los cinco gates causales, SHA desplegado, permisos, comprobaciones físicas, revocación y restricciones QA. No modifica aplicación, esquema, Skills, DEV, MAIN ni otros puntos.
+- Pendiente nueva ejecución real y evidencia explícita QA10_PEDIDO_FACTURA_LIVE_CERTIFICATE=PASS.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 10: prueba real desplegada de conversión (pendiente de resultado)
 
 - Render LIVE dep-dc5jod0u01pc7390t7u0 y Vercel READY dpl_6UYGzKueaRNmWSk3D48iA6LiV7N9 sobre 0a44f4ec66a9db97609203b8f5896e5697e3dc04; cinco gates exactos 46186678756, 46186678776, 46186678866, 46186678792 y 46186678745 aprobados.

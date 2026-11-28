@@ -232,7 +232,7 @@ COMMIT;
 SELECT @c,@p,@v,@w;""","seed isolated ERP stock and customer").split("\t")
     require(len(vals)==4 and all(x.isdigit() and int(x)>0 for x in vals),"Fixture identities")
     client,product,variant,warehouse=map(int,vals)
-    check(f"SELECT COUNT(*) FROM Productos p JOIN ProductoVariantes v ON v.ProductoId=p.Id JOIN ExistenciasVariante e ON e.ProductoVarianteId=v.Id JOIN Almacenes w ON w.Id=e.AlmacenId JOIN Sucursales s ON s.Id=w.SucursalId WHERE p.Id={product} AND p.EmpresaId={ea} AND v.Id={variant} AND v.EmpresaId={ea} AND e.EmpresaId={ea} AND s.EmpresaId={ea} AND w.Id={warehouse} AND e.StockFisico=8 AND e.StockReservado=0;","owned physical inventory")
+    check(f"SELECT COUNT(*) FROM Productos p JOIN ProductoVariantes v ON v.ProductoId=p.Id JOIN ExistenciasVariante e ON e.ProductoVarianteId=v.Id JOIN Almacenes w ON w.Id=e.AlmacenId JOIN Sucursales s ON s.Id=w.SucursalId WHERE p.Id={product} AND p.EmpresaId={ea} AND v.Id={variant} AND v.EmpresaId={ea} AND e.EmpresaId={ea} AND s.EmpresaId={ea} AND w.Id={warehouse} AND e.StockFisico=8 AND e.StockReservado=0;","existencias fisicas de la empresa")
     quote={"clienteId":client,"observaciones":"Fixture QA punto 10 "+prefix,"detalles":[{"productoId":product,"productoVarianteId":variant,"cantidad":2,"precioUnitario":100}]}
     qid=ident(data(invoke("/cotizaciones","QUOTE",quote,201)))
     invoke(f"/cotizaciones/{qid}/enviar","QUOTE_SEND")

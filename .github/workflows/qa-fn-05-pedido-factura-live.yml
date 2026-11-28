@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pedido-factura-live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0a44f4ec66a9db97609203b8f5896e5697e3dc04' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '432818a5c94931007cd6d6c6d2c78d3d793c86ec' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: QA
