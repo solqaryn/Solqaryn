@@ -1,3 +1,11 @@
+## 2026-11-28 — QA-FN-05 punto 10: recuperación física de conversión ya realizada
+
+- Run 46188526476/job 141113780352: Scope Lock, preparación, conexión QA, login A/B, confirmación/reserva, facturación real Chromium, lectura de pedido/factura, replay, aislamiento y revocación IAM PASS. Falló la primera consulta SQL posterior: MySQL 1054 / 42S22, total calculado no persistido en PedidosVenta.
+- Revisa todos los controles posteriores contra el modelo EF: total de pedido derivado del detalle, estados numéricos de pedido/reserva y estados textuales de venta/factura/Kardex/movimiento financiero. Centraliza la comprobación física y amplía cardinalidad de detalles, salida única y saldo sin pagos. No cambia código funcional.
+- Recuperación de solo lectura de los documentos sintéticos anteriores: exige ventana UTC, pareja de empresas, roles, actores, correlación de cotización y vínculo único pedido/venta/factura. Comprueba tipos y columnas físicos y ejecuta únicamente SELECT en transacciones READ ONLY. No genera otra factura ni cobros, no modifica permisos/datos/esquema, DEV/MAIN ni punto 12.
+- Cierre condicionado al marcador QA10_PEDIDO_FACTURA_LIVE_CERTIFICATE=PASS de recuperación y atestación de despliegues.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 10: corrección del Scope Lock de la prueba desplegada
 
 - Run 46188098152, job 141112448507: falló exclusivamente el Scope Lock por terminología inglesa retirada en una etiqueta diagnóstica del script. La fase de ejecución funcional quedó omitida; no se conectó a Aiven ni se crearon fixtures.

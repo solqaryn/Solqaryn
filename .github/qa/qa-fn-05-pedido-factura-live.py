@@ -53,6 +53,7 @@ print("RENDER_SHA_REQUIRES_EXTERNAL_ATTESTATION", flush=True)
 
 require(expected_sha == "0a44f4ec66a9db97609203b8f5896e5697e3dc04", "Unexpected deployed SHA")
 from decimal import Decimal
+from qa10_pedido_factura_persistencia import verificar_persistencia
 prefix = "qa10" + secrets.token_hex(5)
 a,b=(prefix+"A",prefix+"B")
 names="('"+a+"','"+b+"')"
@@ -267,19 +268,7 @@ SELECT @c,@p,@v,@w;""","seed isolated ERP stock and customer").split("\t")
     amount(invoice,"saldoPendiente",200)
     amount(invoice,"totalPagado",0)
     invoke(f"/facturas/{fid}","FOREIGN_INVOICE_DENIED",expected=(403,404),method="GET",token=tb,eid=eb)
-    check(f"SELECT COUNT(*) FROM PedidosVenta WHERE Id={oid} AND EmpresaId={ea} AND Estado=2 AND Total=200;","confirmed order")
-    check(f"SELECT COUNT(*) FROM Ventas WHERE EmpresaId={ea} AND Id={vid} AND Total=200 AND EstadoPago=1;","linked sale")
-    check(f"SELECT COUNT(*) FROM Facturas WHERE EmpresaId={ea} AND Id={fid} AND VentaId={vid} AND Total=200 AND SaldoPendiente=200 AND TotalPagado=0 AND Estado=1 AND Moneda='HNL' AND Referencia='PED-{oid}';","linked invoice")
-    check(f"SELECT COUNT(*) FROM Ventas WHERE EmpresaId={ea};","unique sale")
-    check(f"SELECT COUNT(*) FROM Facturas WHERE EmpresaId={ea};","unique invoice")
-    check(f"SELECT COUNT(*) FROM ReservasInventario r JOIN ReservaInventarioDetalles d ON d.ReservaInventarioId=r.Id WHERE r.PedidoVentaId={oid} AND r.VentaId={vid} AND r.Estado=2 AND d.ProductoVarianteId={variant} AND d.AlmacenId={warehouse} AND d.CantidadReservada=2 AND d.CantidadConsumida=2;","consumed reservation")
-    check(f"SELECT COUNT(*) FROM ExistenciasVariante WHERE EmpresaId={ea} AND ProductoVarianteId={variant} AND AlmacenId={warehouse} AND StockFisico=6 AND StockReservado=0;","stock consumed exactly once")
-    check(f"SELECT COUNT(*) FROM Productos p JOIN ProductoVariantes v ON v.ProductoId=p.Id WHERE p.Id={product} AND p.EmpresaId={ea} AND v.Id={variant} AND v.EmpresaId={ea} AND p.Cantidad=6 AND v.Cantidad=6;","aggregate stock")
-    check(f"SELECT COUNT(*) FROM MovimientosInventario WHERE VentaId={vid} AND ProductoId={product} AND AlmacenId={warehouse} AND Tipo=2 AND Cantidad=2;","one physical exit")
-    check(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE VentaId={vid} AND Estado=1 AND Monto=200;","pending receivable")
-    check(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE VentaId={vid};","unique financial movement")
-    check(f"SELECT COUNT(*) FROM FacturaPagos WHERE FacturaId={fid};","no payment","0")
-    check(f"SELECT (SELECT COUNT(*) FROM Ventas WHERE EmpresaId={eb})+(SELECT COUNT(*) FROM Facturas WHERE EmpresaId={eb});","foreign tenant untouched","0")
+    verificar_persistencia(check,ea,eb,oid,qid,client,vid,fid,product,variant,warehouse)
     print(f"QA10_AIVEN_CONVERSION=PASS order={oid} sale={vid} invoice={fid} total=200 reserve=2 stock=6 payments=0 replay=PASS isolation=PASS",flush=True)
 finally:
     if created:

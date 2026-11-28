@@ -1,4 +1,4 @@
-name: QA - FN-05 punto 10 pedido a factura real
+name: QA - FN-05 punto 10 recuperacion fisica de factura
 on:
   push:
     branches: [qa]
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pedido-factura-live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '432818a5c94931007cd6d6c6d2c78d3d793c86ec' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '075cbd0423918f3b5ee55a0a2861509cc265377b' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: QA
@@ -35,22 +35,24 @@ jobs:
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq .commit.sha)" = "$GITHUB_SHA"
           python3 -m py_compile .github/qa/qa-fn-05-pedido-factura-live.py
           node --check .github/qa/qa-fn-05-pedido-factura-ui.mjs
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24.21.0'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Install QA SQL client and BCrypt
+          python3 -m py_compile .github/qa/qa10_pedido_factura_persistencia.py .github/qa/qa-fn-05-pedido-factura-recovery.py
+          gh api repos/solqaryn/Solqaryn/actions/runs/46188526476 | jq -e '.head_sha == "075cbd0423918f3b5ee55a0a2861509cc265377b" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141113780352 | jq -e '.run_id == 46188526476 and .conclusion == "failure" and ([.steps[] | select(.number == 3 or .number == 4 or .number == 5 or .number == 6) | .conclusion] == ["success","success","success","success"]) and ([.steps[] | select(.number == 7) | .conclusion] == ["failure"])' >/dev/null
+          evidence="$(mktemp)"
+          trap 'rm -f "$evidence"' EXIT
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141113780352/logs > "$evidence"
+          for marker in QA10_RENDER_READY=PASS QA10_PROXY_READY=PASS QA10_LOGIN_A=PASS QA10_LOGIN_B=PASS QA10_CONFIRM_RESERVE=PASS QA10_WRONG_TOTAL_REJECTED=PASS QA10_AUTHENTIC_BROWSER_CONVERSION=PASS QA10_ORDER_FACTURADO=PASS QA10_REPLAY=PASS QA10_FOREIGN_CONFIRMED_DENIED=PASS QA10_TENANT_SPOOF_DENIED=PASS QA10_INVOICE_READ=PASS QA10_FOREIGN_INVOICE_DENIED=PASS QA10_FIXTURE_IAM_REVOKED_AUDIT_RETAINED=PASS; do
+            grep -Fq "$marker" "$evidence"
+          done
+          grep -Fq 'RuntimeError: SQL stage failed: confirmed order; MySQL code=1054; SQLSTATE=42S22' "$evidence"
+          echo QA10_PREVIOUS_FUNCTIONAL_EVIDENCE=PASS
+      - name: Install QA SQL client
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y mysql-client apache2-utils
-      - name: Prepare Chromium
-        working-directory: frontend
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
-      - name: Authentic browser conversion, physical Aiven QA and revocation
+          sudo apt-get install -y mysql-client
+      - name: Recover exact previous conversion using read-only SQL
         env:
+          QA10_RECOVERY_RUN: '46188526476'
           EXPECTED_DEPLOYED_SHA: '0a44f4ec66a9db97609203b8f5896e5697e3dc04'
           DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
           DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
@@ -59,4 +61,4 @@ jobs:
           DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          python3 .github/qa/qa-fn-05-pedido-factura-live.py
+          python3 .github/qa/qa-fn-05-pedido-factura-recovery.py
