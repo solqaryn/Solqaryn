@@ -82,30 +82,17 @@ public class FacturasController : ControllerBase
     [RequierePermiso(ModuloSistema.Facturacion, AccionPermiso.Aplicar)]
     public async Task<IActionResult> RegistrarPago(int id, [FromBody] RegistrarFacturaPagoDto dto)
     {
-        var anterior = await _facturaService.GetByIdAsync(id);
         var factura = await _facturaService.RegistrarPagoAsync(id, dto, ObtenerUsuarioId(), ObtenerNombreUsuario());
-        await _auditoria.RegistrarAsync(
-            ModuloSistema.Facturacion,
-            AccionPermiso.Aplicar,
-            $"Pago registrado en factura {factura.NumeroFactura}.",
-            id,
-            entidad: "FacturaPago",
-            valoresAnteriores: anterior is null ? null : new
-            {
-                anterior.Estado,
-                anterior.TotalPagado,
-                anterior.SaldoPendiente
-            },
-            valoresNuevos: new
-            {
-                dto.Monto,
-                dto.MetodoPago,
-                dto.Referencia,
-                factura.Estado,
-                factura.TotalPagado,
-                factura.SaldoPendiente
-            });
-        return Ok(ApiResponse<FacturaDto>.Ok(factura, "Pago registrado correctamente."));
+        return Ok(ApiResponse<FacturaDto>.Ok(factura, "Solicitud de cobro confirmada."));
+    }
+
+    [HttpPost("{id:int}/pagos/recuperar")]
+    [RequierePermiso(ModuloSistema.Facturacion, AccionPermiso.Aplicar)]
+    public async Task<IActionResult> RecuperarPago(int id, [FromBody] RecuperarFacturaPagoDto dto)
+    {
+        var factura = await _facturaService.RecuperarPagoAsync(id, dto.ClaveIdempotencia);
+        if (factura is null) return NotFound(ApiResponse<object>.Fail("Solicitud de cobro no registrada."));
+        return Ok(ApiResponse<FacturaDto>.Ok(factura, "Solicitud de cobro recuperada."));
     }
 
     [HttpPost("{id:int}/pagos/{pagoId:int}/anular")]

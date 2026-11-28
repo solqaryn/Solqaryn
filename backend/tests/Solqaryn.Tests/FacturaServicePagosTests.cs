@@ -21,7 +21,7 @@ public class FacturaServicePagosTests
 
         var resultado = await service.RegistrarPagoAsync(
             factura.Id,
-            new RegistrarFacturaPagoDto { Monto = 100m, MetodoPago = "Transferencia" },
+            new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 100m, MetodoPago = "Transferencia" },
             7,
             "tester");
 
@@ -42,7 +42,7 @@ public class FacturaServicePagosTests
 
         var resultado = await service.RegistrarPagoAsync(
             factura.Id,
-            new RegistrarFacturaPagoDto { Monto = 300m, MetodoPago = "Efectivo" },
+            new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 300m, MetodoPago = "Efectivo" },
             7,
             "tester");
 
@@ -61,7 +61,7 @@ public class FacturaServicePagosTests
         var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             service.RegistrarPagoAsync(
                 factura.Id,
-                new RegistrarFacturaPagoDto { Monto = 300.01m, MetodoPago = "Efectivo" },
+                new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 300.01m, MetodoPago = "Efectivo" },
                 7,
                 "tester"));
 
@@ -77,7 +77,7 @@ public class FacturaServicePagosTests
 
         var resultado = await service.RegistrarPagoAsync(
             factura.Id,
-            new RegistrarFacturaPagoDto { Monto = 350m, MetodoPago = "Efectivo" },
+            new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 350m, MetodoPago = "Efectivo" },
             7,
             "tester");
 
@@ -104,7 +104,7 @@ public class FacturaServicePagosTests
         var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             service.RegistrarPagoAsync(
                 factura.Id,
-                new RegistrarFacturaPagoDto { Monto = 100m, MetodoPago = "Transferencia", Referencia = "   " },
+                new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 100m, MetodoPago = "Transferencia", Referencia = "   " },
                 7,
                 "tester"));
 
@@ -121,8 +121,7 @@ public class FacturaServicePagosTests
 
         var resultado = await service.RegistrarPagoAsync(
             factura.Id,
-            new RegistrarFacturaPagoDto
-            {
+            new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"),
                 Monto = 100m,
                 MetodoPago = "Transferencia",
                 Referencia = "  TRX-001  "
@@ -144,7 +143,7 @@ public class FacturaServicePagosTests
         var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             service.RegistrarPagoAsync(
                 factura.Id,
-                new RegistrarFacturaPagoDto { Monto = 100m, MetodoPago = "Transferencia" },
+                new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 100m, MetodoPago = "Transferencia" },
                 7,
                 "tester"));
 
@@ -162,7 +161,7 @@ public class FacturaServicePagosTests
         var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             service.RegistrarPagoAsync(
                 factura.Id,
-                new RegistrarFacturaPagoDto { Monto = 100m, MetodoPago = "Transferencia", BancoId = 999 },
+                new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 100m, MetodoPago = "Transferencia", BancoId = 999 },
                 7,
                 "tester"));
 
@@ -179,7 +178,7 @@ public class FacturaServicePagosTests
 
         var resultado = await service.RegistrarPagoAsync(
             factura.Id,
-            new RegistrarFacturaPagoDto { Monto = 100m, MetodoPago = "Transferencia", BancoId = 5 },
+            new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 100m, MetodoPago = "Transferencia", BancoId = 5 },
             7,
             "tester");
 
@@ -201,7 +200,7 @@ public class FacturaServicePagosTests
 
         await service.RegistrarPagoAsync(
             factura.Id,
-            new RegistrarFacturaPagoDto { Monto = 100m, MetodoPago = "Transferencia" },
+            new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 100m, MetodoPago = "Transferencia" },
             7,
             "tester");
 
@@ -259,6 +258,8 @@ public class FacturaServicePagosTests
 
         var repository = new Mock<IFacturaRepository>();
         repository.Setup(x => x.GetByIdAsync(factura.Id)).ReturnsAsync(factura);
+        repository.Setup(x => x.EjecutarOperacionAsync<FacturaDto>(factura.Id, It.IsAny<Func<Factura, Task<FacturaDto>>>()))
+            .Returns((int _, Func<Factura, Task<FacturaDto>> op) => op(factura));
         repository.Setup(x => x.SaveChangesAsync()).ReturnsAsync(true);
         repository.Setup(x => x.GetMetodoPagoPorCodigoONombreAsync("Efectivo"))
             .ReturnsAsync(CrearMetodoPago(1, "EFECTIVO", "Efectivo"));
@@ -272,7 +273,7 @@ public class FacturaServicePagosTests
 
         await service.RegistrarPagoAsync(
             factura.Id,
-            new RegistrarFacturaPagoDto { Monto = factura.Total, MetodoPago = "Efectivo" },
+            new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = factura.Total, MetodoPago = "Efectivo" },
             7,
             "tester");
 
@@ -290,6 +291,51 @@ public class FacturaServicePagosTests
 
         Assert.Equal(EstadoMovimientoFinanciero.Pendiente, movimiento.Estado);
         movimientoRepository.Verify(x => x.Update(movimiento), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task MismoCobro_ConservaRegistro_YRechazaCambioDeImporte()
+    {
+        var factura = CrearFactura(300m);
+        var (service, repository) = CrearServicio(factura);
+        var dto = new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 100m, SaldoEsperado = 300m, MetodoPago = "Efectivo" };
+        var primero = await service.RegistrarPagoAsync(factura.Id, dto, 7, "tester");
+        var replay = await service.RegistrarPagoAsync(factura.Id, dto, 7, "tester");
+        Assert.Equal(primero.TotalPagado, replay.TotalPagado);
+        Assert.Single(factura.Pagos);
+        dto.Monto = 101m;
+        await Assert.ThrowsAsync<ConflictException>(() => service.RegistrarPagoAsync(factura.Id, dto, 7, "tester"));
+        Assert.Equal(100m, factura.TotalPagado);
+        repository.Verify(x => x.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task ClaveObligatoria_YSaldoObsoleto_NoCreanPago()
+    {
+        var factura = CrearFactura(300m);
+        var (service, repository) = CrearServicio(factura);
+        var dto = new RegistrarFacturaPagoDto { Monto = 100m, MetodoPago = "Efectivo" };
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.RegistrarPagoAsync(factura.Id, dto, 7, "tester"));
+        dto.ClaveIdempotencia = Guid.NewGuid().ToString("D");
+        dto.SaldoEsperado = 299m;
+        await Assert.ThrowsAsync<ConflictException>(() => service.RegistrarPagoAsync(factura.Id, dto, 7, "tester"));
+        Assert.Empty(factura.Pagos);
+        repository.Verify(x => x.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task ReplayDeCobroAnulado_NoVuelveAAplicarlo()
+    {
+        var factura = CrearFactura(300m);
+        var (service, repository) = CrearServicio(factura);
+        var dto = new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 100m, MetodoPago = "Efectivo" };
+        await service.RegistrarPagoAsync(factura.Id, dto, 7, "tester");
+        factura.Pagos.Single().Id = 31;
+        await service.AnularPagoAsync(factura.Id, 31, new AnularFacturaPagoDto { Motivo = "QA" }, 7, "tester");
+        var replay = await service.RegistrarPagoAsync(factura.Id, dto, 7, "tester");
+        Assert.Equal(0m, replay.TotalPagado);
+        Assert.True(Assert.Single(replay.Pagos).Anulado);
+        repository.Verify(x => x.SaveChangesAsync(), Times.Exactly(2));
     }
 
     private static Factura CrearFactura(decimal total) => new()
@@ -322,6 +368,8 @@ public class FacturaServicePagosTests
     {
         var repository = new Mock<IFacturaRepository>();
         repository.Setup(x => x.GetByIdAsync(factura.Id)).ReturnsAsync(factura);
+        repository.Setup(x => x.EjecutarOperacionAsync<FacturaDto>(factura.Id, It.IsAny<Func<Factura, Task<FacturaDto>>>()))
+            .Returns((int _, Func<Factura, Task<FacturaDto>> op) => op(factura));
         repository.Setup(x => x.SaveChangesAsync()).ReturnsAsync(true);
         repository.Setup(x => x.GetMetodoPagoPorCodigoONombreAsync(It.IsAny<string>()))
             .ReturnsAsync((string valor) => valor.Trim().Equals("Transferencia", StringComparison.OrdinalIgnoreCase)

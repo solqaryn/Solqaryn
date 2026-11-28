@@ -1,3 +1,6 @@
+using System.Data;
+using Microsoft.EntityFrameworkCore.Storage;
+using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Services;
@@ -14,7 +17,55 @@ public class FacturaRepository : IFacturaRepository
     public FacturaRepository(AppDbContext context, IUsuarioScopeService usuarioScope, IHttpContextAccessor? httpContextAccessor = null) { _context=context; _usuarioScope=usuarioScope; _httpContextAccessor=httpContextAccessor; }
     private IQueryable<Factura> ConIncludes()=>_context.Facturas.Include(f=>f.Detalles).Include(f=>f.Pagos).ThenInclude(p=>p.MetodoPagoCatalogo).Include(f=>f.Pagos).ThenInclude(p=>p.Banco).Include(f=>f.Venta).ThenInclude(v=>v!.MetodoPagoCatalogo).Include(f=>f.Venta).ThenInclude(v=>v!.DescuentosAplicados).Include(f=>f.Venta).ThenInclude(v=>v!.ImpuestosAplicados);
     private static IQueryable<Factura> AplicarAlcance(IQueryable<Factura> query, UsuarioScopeActual? alcance){ if(alcance is null)return query.Where(_=>false); return alcance.EsAdministrador?query:query.Where(f=>f.VendedorUsuarioId==alcance.UsuarioId||f.GeneradaPorUsuarioId==alcance.UsuarioId||(f.Venta!=null&&f.Venta.CreadoPorUsuarioId==alcance.UsuarioId)); }
-    public async Task<Factura?> GetByIdAsync(int id){var a=await _usuarioScope.ObtenerActualAsync(); if(a is null&&TieneAccesoPublicoValidado(id)) return await GetByIdParaEnlacePublicoValidadoAsync(id); return await AplicarAlcance(ConIncludes(),a).FirstOrDefaultAsync(f=>f.Id==id);}
+    public async Task<Factura?> GetByIdAsync(int id){var a=await _usuarioScope.ObtenerActualAsync(); if(a is null&&TieneAccesoPublicoValidado(id)) return await GetByIdParaEnlacePublicoValidadoAsync(id); return await AplicarAlcance(ConIncludes().AsNoTracking(),a).FirstOrDefaultAsync(f=>f.Id==id);}
+    // Lock the sale before the invoice, matching the sale cancellation order.
+    // Read committed ensures the aggregate is loaded AFTER acquiring both locks.
+    public async Task<T> EjecutarOperacionAsync<T>(int facturaId, Func<Factura, Task<T>> operacion)
+    {
+        var empresa = _context.AuthorizedEmpresaId;
+        if (empresa is not > 0) throw new ForbiddenAccessException("Empresa no autorizada.");
+        var alcance = await _usuarioScope.ObtenerActualAsync()
+            ?? throw new ForbiddenAccessException("Usuario no autorizado.");
+        if (_context.Database.CurrentTransaction is not null ||
+            _context.ChangeTracker.Entries().Any(e => e.Entity is Factura or FacturaPago or Venta or MovimientoFinanciero))
+            throw new InvalidOperationException("La operación de factura requiere un agregado no rastreado y una transacción propia.");
+
+        await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+        try
+        {
+            var ventaId = await AplicarAlcance(_context.Facturas.AsNoTracking(), alcance)
+                .Where(f => f.Id == facturaId && EF.Property<int?>(f, "EmpresaId") == empresa)
+                .Select(f => (int?)f.VentaId).SingleOrDefaultAsync();
+            if (ventaId is not > 0 ||
+                !await BloquearAsync("SELECT Id FROM Ventas WHERE Id=@id AND EmpresaId=@empresa AND Eliminado=0 FOR UPDATE", ventaId.Value, empresa.Value, tx) ||
+                !await BloquearAsync("SELECT Id FROM Facturas WHERE Id=@id AND EmpresaId=@empresa FOR UPDATE", facturaId, empresa.Value, tx))
+                throw new ResourceNotFoundException("Factura no encontrada.");
+
+            var factura = await AplicarAlcance(ConIncludes().AsTracking(), alcance)
+                .SingleOrDefaultAsync(f => f.Id == facturaId && f.VentaId == ventaId &&
+                    EF.Property<int?>(f, "EmpresaId") == empresa)
+                ?? throw new ResourceNotFoundException("Factura no encontrada.");
+            var resultado = await operacion(factura);
+            await tx.CommitAsync();
+            return resultado;
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    private async Task<bool> BloquearAsync(string sql, int id, int empresa, IDbContextTransaction tx)
+    {
+        await using var cmd = _context.Database.GetDbConnection().CreateCommand();
+        cmd.Transaction = tx.GetDbTransaction();
+        cmd.CommandText = sql;
+        var pId = cmd.CreateParameter(); pId.ParameterName = "@id"; pId.Value = id; cmd.Parameters.Add(pId);
+        var pEmpresa = cmd.CreateParameter(); pEmpresa.ParameterName = "@empresa"; pEmpresa.Value = empresa; cmd.Parameters.Add(pEmpresa);
+        return await cmd.ExecuteScalarAsync() is not null;
+    }
+
     public async Task<Factura?> GetByVentaIdAsync(int ventaId){var a=await _usuarioScope.ObtenerActualAsync();return await AplicarAlcance(ConIncludes(),a).FirstOrDefaultAsync(f=>f.VentaId==ventaId);}
     public async Task<List<Factura>> GetAllAsync(){var a=await _usuarioScope.ObtenerActualAsync();return await AplicarAlcance(ConIncludes(),a).OrderByDescending(f=>f.FechaEmision).ToListAsync();}
     public async Task<CatalogoMetodoPago?> GetMetodoPagoPorCodigoONombreAsync(string valor){var n=valor.Trim().ToUpper();return await _context.Set<CatalogoMetodoPago>().AsTracking().FirstOrDefaultAsync(m=>m.Activo&&!m.Eliminado&&(m.Codigo.ToUpper()==n||m.Nombre.ToUpper()==n));}

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { Factura, FacturaPago } from '../../core/models/factura.model';
@@ -13,8 +13,8 @@ import { FacturaPagosComponent } from './factura-pagos.component';
 
 describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
   const pago = { id: 3, anulado: false } as FacturaPago;
-  const factura = { id: 1, estado: 'Emitida', numeroFactura: 'QA-1', moneda: 'USD', saldoPendiente: 100, pagos: [pago] } as Factura;
-  const service = { registrarPago: vi.fn(), anularPago: vi.fn() };
+  const factura = { id: 1, estado: 'Emitida', numeroFactura: 'QA-1', moneda: 'USD', saldoPendiente: 100, cobroIdempotente: true, pagos: [pago] } as Factura;
+  const service = { registrarPago: vi.fn(), recuperarPago: vi.fn(), anularPago: vi.fn() };
   const permisos = { puede: vi.fn(() => true) };
   const tenant = { empresaIdVerificada: () => 1 };
   const snack = { open: vi.fn() };
@@ -22,6 +22,7 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
   let component: FacturaPagosComponent;
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.removeItem('solqaryn.cobro-pendiente.v1:1:1');
     permisos.puede.mockReturnValue(true);
     TestBed.configureTestingModule({ providers: [{ provide: PermisosRuntimeService, useValue: permisos }] });
     component = TestBed.runInInjectionContext(() => new FacturaPagosComponent(
@@ -50,6 +51,24 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     expect(component.pago.monto).toBe(50);
     expect(component.guardando()).toBe(false);
     expect(snack.open).toHaveBeenCalledWith('Pago rechazado.', 'Cerrar', { duration: 5000 });
+  });
+  it('reutiliza la clave después de una respuesta perdida y solo la elimina al confirmar', () => {
+    service.registrarPago.mockReturnValueOnce(throwError(() => ({ status: 0 })));
+    component.registrarPago();
+    const original = service.registrarPago.mock.calls[0][1];
+    expect(original.claveIdempotencia).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(original.saldoEsperado).toBe(100);
+    expect(component.pagoPendiente()).toBe(true);
+    service.registrarPago.mockReturnValueOnce(of({ success: true, data: { ...factura, saldoPendiente: 50 } }));
+    component.registrarPago();
+    expect(service.registrarPago.mock.calls[1][1].claveIdempotencia).toBe(original.claveIdempotencia);
+    expect(component.pagoPendiente()).toBe(false);
+    expect(sessionStorage.getItem('solqaryn.cobro-pendiente.v1:1:1')).toBeNull();
+  });
+  it('no envía cobros a un backend sin soporte idempotente', () => {
+    component.factura.set({ ...factura, cobroIdempotente: false });
+    component.registrarPago();
+    expect(service.registrarPago).not.toHaveBeenCalled();
   });
   it('no inicia pago online en una moneda distinta a la de la factura', () => {
     component.pagoOnline = { monto: 50, moneda: 'HNL', proveedor: 'demo' };

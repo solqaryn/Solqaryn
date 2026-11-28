@@ -8,6 +8,7 @@ public interface IFacturaService
     Task<FacturaDto?> GetByVentaIdAsync(int ventaId);
     Task<List<FacturaDto>> GetAllAsync();
     Task<FacturaDto> RegistrarPagoAsync(int facturaId, RegistrarFacturaPagoDto dto, int? usuarioId, string? nombreUsuario);
+    Task<FacturaDto?> RecuperarPagoAsync(int facturaId, string? claveIdempotencia);
     Task<FacturaDto> AnularPagoAsync(int facturaId, int pagoId, AnularFacturaPagoDto dto, int? usuarioId, string? nombreUsuario);
     Task<FacturaDto> CambiarEstadoAsync(int facturaId, CambiarEstadoFacturaDto dto, int? usuarioId, string? nombreUsuario);
 

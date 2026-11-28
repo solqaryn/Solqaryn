@@ -5371,6 +5371,10 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("ClaveIdempotenciaHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<string>("CreadoPorNombreUsuario")
                         .HasColumnType("longtext");
 
@@ -5391,6 +5395,10 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
                     b.Property<DateTime>("FechaPago")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("HuellaSolicitud")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
 
                     b.Property<int>("MetodoPago")
                         .HasColumnType("int");
@@ -5437,6 +5445,10 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.HasIndex("MetodoPagoId")
                         .HasDatabaseName("IX_FacturaPagos_MetodoPagoId");
 
+                    b.HasIndex("FacturaId", "ClaveIdempotenciaHash")
+                        .IsUnique()
+                        .HasDatabaseName("UX_FacturaPagos_Factura_ClaveIdempotencia");
+
                     b.HasIndex("FacturaId", "FechaPago");
 
                     b.HasIndex("EmpresaId", "Id")
@@ -5449,7 +5461,10 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.HasIndex("EmpresaId", "MetodoPagoId")
                         .HasDatabaseName("IX_QAC3_15");
 
-                    b.ToTable("FacturaPagos", (string)null);
+                    b.ToTable("FacturaPagos", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FacturaPagos_Idempotencia_Atomica", "((`ClaveIdempotenciaHash` IS NULL AND `HuellaSolicitud` IS NULL) OR (`ClaveIdempotenciaHash` IS NOT NULL AND `HuellaSolicitud` IS NOT NULL AND CHAR_LENGTH(`ClaveIdempotenciaHash`) = 64 AND CHAR_LENGTH(`HuellaSolicitud`) = 64))");
+                        });
                 });
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.FacturaProveedor", b =>

@@ -51,6 +51,8 @@ export class FacturaPagosComponent implements OnInit {
   readonly cargando = signal(true);
   readonly cargandoCatalogos = signal(true);
   readonly guardando = signal(false);
+  readonly pagoPendiente = signal(false);
+  readonly almacenamientoSeguro = signal(true);
   readonly anulandoId = signal<number | null>(null);
   readonly metodosPago = signal<MetodoPago[]>([]);
   readonly bancos = signal<BancoLookup[]>([]);
@@ -105,6 +107,7 @@ export class FacturaPagosComponent implements OnInit {
         this.pagoOnline.monto = saldo;
         this.cargando.set(false);
         this.cargarPagosOnline();
+        this.comprobarCobroPendiente(respuesta.data);
       },
       error: (error) => {
         this.cargando.set(false);
@@ -164,34 +167,104 @@ export class FacturaPagosComponent implements OnInit {
     return Math.round((this.pago.monto - factura.saldoPendiente) * 100) / 100;
   }
 
+  private claveSesion(empresa: number, factura: number): string {
+    return `solqaryn.cobro-pendiente.v1:${empresa}:${factura}`;
+  }
+
+  private comprobarCobroPendiente(factura: Factura): void {
+    this.pagoPendiente.set(false);
+    const empresa = this.tenantContext.empresaIdVerificada();
+    if (!empresa || factura.cobroIdempotente !== true) return;
+    try {
+      const pendiente = sessionStorage.getItem(this.claveSesion(empresa, factura.id));
+      this.almacenamientoSeguro.set(true);
+      if (pendiente) {
+        this.pagoPendiente.set(true);
+        this.pago.monto = 0;
+        this.recuperarPago();
+      }
+    } catch {
+      this.almacenamientoSeguro.set(false);
+    }
+  }
+
+  recuperarPago(): void {
+    const factura = this.factura();
+    const empresa = this.tenantContext.empresaIdVerificada();
+    if (!factura || !empresa || this.guardando() || factura.cobroIdempotente !== true ||
+        !this.permisos.puede('Facturacion', 'Aplicar')) return;
+    const storageKey = this.claveSesion(empresa, factura.id);
+    let clave: string | null;
+    try { clave = sessionStorage.getItem(storageKey); }
+    catch { this.almacenamientoSeguro.set(false); return; }
+    if (!clave) return;
+    this.guardando.set(true);
+    this.facturaService.recuperarPago(factura.id, clave).subscribe({
+      next: (respuesta) => {
+        this.guardando.set(false);
+        if (respuesta.success && respuesta.data?.id === factura.id && respuesta.data.cobroIdempotente === true &&
+            this.factura()?.id === factura.id && this.tenantContext.empresaIdVerificada() === empresa)
+          this.confirmarCobro(respuesta.data, storageKey, clave!);
+      },
+      error: (error) => {
+        this.guardando.set(false);
+        this.snackBar.open(error.status === 404
+          ? 'No hay un cobro confirmado con esa clave. Reintenta con los datos originales.'
+          : 'No se pudo verificar el cobro. Conserva la solicitud pendiente.', 'Cerrar', { duration: 7000 });
+      }
+    });
+  }
+
+  private confirmarCobro(factura: Factura, storageKey: string, clave: string): void {
+    try {
+      if (sessionStorage.getItem(storageKey) === clave) sessionStorage.removeItem(storageKey);
+      this.pagoPendiente.set(false);
+    } catch { this.almacenamientoSeguro.set(false); }
+    this.factura.set(factura);
+    const saldo = Math.max(0, factura.saldoPendiente);
+    this.pago = this.nuevoPago(saldo);
+    this.pagoOnline.monto = saldo;
+    this.normalizarMetodoPago();
+    this.guardando.set(false);
+    this.snackBar.open('Solicitud de cobro confirmada. Consulta el historial actualizado.', 'Cerrar', { duration: 3500 });
+  }
+
   registrarPago(): void {
     const factura = this.factura();
-    if (!factura || !this.puedeRegistrar()) return;
-
+    const empresa = this.tenantContext.empresaIdVerificada();
+    if (!factura || !empresa || !this.puedeRegistrar()) return;
+    const storageKey = this.claveSesion(empresa, factura.id);
+    let clave: string;
+    try {
+      clave = sessionStorage.getItem(storageKey) ?? globalThis.crypto.randomUUID();
+      sessionStorage.setItem(storageKey, clave);
+      this.pagoPendiente.set(true);
+    } catch {
+      this.almacenamientoSeguro.set(false);
+      this.snackBar.open('No se pudo conservar la clave del cobro. No se envió la solicitud.', 'Cerrar', { duration: 6000 });
+      return;
+    }
     this.guardando.set(true);
     this.facturaService.registrarPago(factura.id, {
       ...this.pago,
+      claveIdempotencia: clave,
+      saldoEsperado: factura.saldoPendiente,
       bancoId: this.pago.bancoId || undefined,
       referencia: this.pago.referencia?.trim() || undefined,
       observaciones: this.pago.observaciones?.trim() || undefined
     }).subscribe({
       next: (respuesta) => {
-        if (!respuesta.success || !respuesta.data || respuesta.data.id !== factura.id) {
-          this.guardando.set(false);
-          this.snackBar.open(respuesta.message || 'No se pudo registrar el pago.', 'Cerrar', { duration: 5000 });
+        this.guardando.set(false);
+        if (!respuesta.success || !respuesta.data || respuesta.data.id !== factura.id || respuesta.data.cobroIdempotente !== true) {
+          this.snackBar.open(respuesta.message || 'No se pudo confirmar el cobro. Reintenta la misma solicitud.', 'Cerrar', { duration: 5000 });
           return;
         }
-        this.factura.set(respuesta.data);
-        const saldo = Math.max(0, respuesta.data.saldoPendiente);
-        this.pago = this.nuevoPago(saldo);
-        this.pagoOnline.monto = saldo;
-        this.normalizarMetodoPago();
-        this.guardando.set(false);
-        this.snackBar.open('Pago registrado correctamente.', 'Cerrar', { duration: 3500 });
+        if (this.factura()?.id !== factura.id || this.tenantContext.empresaIdVerificada() !== empresa) return;
+        this.confirmarCobro(respuesta.data, storageKey, clave);
       },
       error: (error) => {
         this.guardando.set(false);
-        this.snackBar.open(error.error?.message ?? 'No se pudo registrar el pago.', 'Cerrar', { duration: 5000 });
+        this.snackBar.open(error.error?.message ?? 'No se pudo confirmar el cobro. Reintenta la misma solicitud.', 'Cerrar', { duration: 5000 });
       }
     });
   }
@@ -326,7 +399,7 @@ export class FacturaPagosComponent implements OnInit {
   puedeRegistrar(): boolean {
     const factura = this.factura();
     const metodo = this.metodoSeleccionado();
-    if (!factura || !metodo || !this.permisos.puede('Facturacion', 'Aplicar') || !this.tenantContext.empresaIdVerificada() ||
+    if (!factura || factura.cobroIdempotente !== true || !this.almacenamientoSeguro() || !metodo || !this.permisos.puede('Facturacion', 'Aplicar') || !this.tenantContext.empresaIdVerificada() ||
         this.cargando() || this.cargandoCatalogos() || this.guardando() || this.anulandoId() !== null || this.iniciandoOnline() ||
         !Number.isFinite(this.pago.monto)) return false;
     if (['Anulada', 'Cancelada'].includes(factura.estado) || factura.saldoPendiente <= 0 || this.pago.monto <= 0) return false;

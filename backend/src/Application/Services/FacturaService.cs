@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
@@ -15,6 +19,7 @@ public class FacturaService : IFacturaService
     private readonly IMovimientoFinancieroRepository? _movimientoFinancieroRepository;
     private readonly IEmpresaDocumentoIdentity? _empresaDocumentoIdentity;
     private readonly IReservaInventarioRepository? _reservasPedido;
+    private readonly IAuditoriaService? _auditoria;
 
     public FacturaService(IFacturaRepository repository, IEmpresaConfiguracionService empresaConfiguracionService)
         : this(repository, empresaConfiguracionService, null)
@@ -26,13 +31,15 @@ public class FacturaService : IFacturaService
         IEmpresaConfiguracionService empresaConfiguracionService,
         IMovimientoFinancieroRepository? movimientoFinancieroRepository,
         IEmpresaDocumentoIdentity? empresaDocumentoIdentity = null,
-        IReservaInventarioRepository? reservasPedido = null)
+        IReservaInventarioRepository? reservasPedido = null,
+        IAuditoriaService? auditoria = null)
     {
         _repository = repository;
         _empresaConfiguracionService = empresaConfiguracionService;
         _movimientoFinancieroRepository = movimientoFinancieroRepository;
         _empresaDocumentoIdentity = empresaDocumentoIdentity;
         _reservasPedido = reservasPedido;
+        _auditoria = auditoria;
     }
 
     public async Task<FacturaDto?> GetByIdAsync(int id)
@@ -62,60 +69,111 @@ public class FacturaService : IFacturaService
         int? usuarioId,
         string? nombreUsuario)
     {
-        var factura = await ObtenerOperableAsync(facturaId);
+        var clave = HashClave(dto.ClaveIdempotencia);
         var montoRecibido = Math.Round(dto.Monto, 2, MidpointRounding.AwayFromZero);
         if (montoRecibido <= 0)
             throw new BusinessRuleException("El monto del pago debe ser mayor que cero.");
 
-        var metodoPagoCatalogo = await ResolverMetodoPagoAsync(dto.MetodoPago);
-        var referencia = Normalizar(dto.Referencia, 120);
-        if (metodoPagoCatalogo.RequiereReferencia && string.IsNullOrWhiteSpace(referencia))
-            throw new BusinessRuleException("Debe indicar la referencia para el método de pago seleccionado.");
-
-        var banco = await ResolverBancoAsync(dto.BancoId, metodoPagoCatalogo.RequiereBanco);
-
-        RecalcularPago(factura);
-        if (factura.SaldoPendiente <= 0)
-            throw new BusinessRuleException("La factura ya se encuentra pagada.");
-
-        var montoAplicado = montoRecibido;
-        var cambio = 0m;
-        if (montoRecibido > factura.SaldoPendiente)
+        var huella = Hash(JsonSerializer.Serialize(new
         {
-            if (!metodoPagoCatalogo.PermiteCambio)
-                throw new BusinessRuleException("El pago no puede superar el saldo pendiente de la factura para el método de pago seleccionado.");
-
-            montoAplicado = factura.SaldoPendiente;
-            cambio = Math.Round(montoRecibido - montoAplicado, 2, MidpointRounding.AwayFromZero);
-        }
-
-        factura.Pagos.Add(new FacturaPago
-        {
-            FechaPago = dto.FechaPago?.ToUniversalTime() ?? DateTime.UtcNow,
-            Monto = montoAplicado,
-            MontoRecibido = montoRecibido,
-            Cambio = cambio,
-            MetodoPagoId = metodoPagoCatalogo.Id,
-            MetodoPagoCatalogo = metodoPagoCatalogo,
-            MetodoPago = DerivarMetodoPagoLegacy(metodoPagoCatalogo),
-            MetodoPagoCodigoSnapshot = metodoPagoCatalogo.Codigo,
-            MetodoPagoNombreSnapshot = metodoPagoCatalogo.Nombre,
-            BancoId = banco?.Id,
-            Banco = banco,
-            BancoCodigoSnapshot = banco?.Codigo,
-            BancoNombreSnapshot = banco?.Nombre,
-            Referencia = referencia,
+            Version = 1,
+            Monto = montoRecibido.ToString("F2", CultureInfo.InvariantCulture),
+            Metodo = dto.MetodoPago?.Trim().ToUpperInvariant(),
+            Banco = dto.BancoId is > 0 ? dto.BancoId : null,
+            Referencia = Normalizar(dto.Referencia, 120),
             Observaciones = Normalizar(dto.Observaciones, 500),
-            CreadoPorUsuarioId = usuarioId,
-            CreadoPorNombreUsuario = Normalizar(nombreUsuario, 150)
-        });
+            Fecha = dto.FechaPago?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)
+        }));
 
-        RecalcularPago(factura);
-        await SincronizarMovimientoVentaAsync(factura);
-        _repository.Update(factura);
-        await _repository.SaveChangesAsync();
-        return await ToDtoAsync(factura);
+        return await _repository.EjecutarOperacionAsync(facturaId, async factura =>
+        {
+            var existente = factura.Pagos.SingleOrDefault(p => p.ClaveIdempotenciaHash == clave);
+            if (existente is not null)
+            {
+                if (!string.Equals(existente.HuellaSolicitud, huella, StringComparison.Ordinal))
+                    throw new ConflictException("La clave ya corresponde a una solicitud de cobro diferente.");
+                return await ToDtoAsync(factura);
+            }
+
+            VerificarOperable(factura);
+            var anterior = new { factura.Estado, factura.TotalPagado, factura.SaldoPendiente };
+            var metodoPagoCatalogo = await ResolverMetodoPagoAsync(dto.MetodoPago);
+            var referencia = Normalizar(dto.Referencia, 120);
+            if (metodoPagoCatalogo.RequiereReferencia && string.IsNullOrWhiteSpace(referencia))
+                throw new BusinessRuleException("Debe indicar la referencia para el método de pago seleccionado.");
+
+            var banco = await ResolverBancoAsync(dto.BancoId, metodoPagoCatalogo.RequiereBanco);
+
+            RecalcularPago(factura);
+            if (factura.SaldoPendiente <= 0)
+                throw new BusinessRuleException("La factura ya se encuentra pagada.");
+
+            if (dto.SaldoEsperado.HasValue && dto.SaldoEsperado.Value != factura.SaldoPendiente)
+                throw new ConflictException("El saldo cambió. Consulta la factura antes de confirmar otro cobro.");
+
+            var montoAplicado = montoRecibido;
+            var cambio = 0m;
+            if (montoRecibido > factura.SaldoPendiente)
+            {
+                if (!metodoPagoCatalogo.PermiteCambio)
+                    throw new BusinessRuleException("El pago no puede superar el saldo pendiente de la factura para el método de pago seleccionado.");
+
+                montoAplicado = factura.SaldoPendiente;
+                cambio = Math.Round(montoRecibido - montoAplicado, 2, MidpointRounding.AwayFromZero);
+            }
+
+            var pago = new FacturaPago
+            {
+                ClaveIdempotenciaHash = clave,
+                HuellaSolicitud = huella,
+                FechaPago = dto.FechaPago?.ToUniversalTime() ?? DateTime.UtcNow,
+                Monto = montoAplicado,
+                MontoRecibido = montoRecibido,
+                Cambio = cambio,
+                MetodoPagoId = metodoPagoCatalogo.Id,
+                MetodoPagoCatalogo = metodoPagoCatalogo,
+                MetodoPago = DerivarMetodoPagoLegacy(metodoPagoCatalogo),
+                MetodoPagoCodigoSnapshot = metodoPagoCatalogo.Codigo,
+                MetodoPagoNombreSnapshot = metodoPagoCatalogo.Nombre,
+                BancoId = banco?.Id,
+                Banco = banco,
+                BancoCodigoSnapshot = banco?.Codigo,
+                BancoNombreSnapshot = banco?.Nombre,
+                Referencia = referencia,
+                Observaciones = Normalizar(dto.Observaciones, 500),
+                CreadoPorUsuarioId = usuarioId,
+                CreadoPorNombreUsuario = Normalizar(nombreUsuario, 150)
+            };
+            factura.Pagos.Add(pago);
+
+            RecalcularPago(factura);
+            await SincronizarMovimientoVentaAsync(factura);
+            await _repository.SaveChangesAsync();
+            if (_auditoria is not null)
+                await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Facturacion, AccionPermiso.Aplicar,
+                    $"Pago registrado en factura {factura.NumeroFactura}.", factura.Id, entidad: "FacturaPago",
+                    valoresAnteriores: anterior, valoresNuevos: new { PagoId = pago.Id, dto.Monto, dto.MetodoPago, dto.Referencia,
+                        factura.Estado, factura.TotalPagado, factura.SaldoPendiente });
+            return await ToDtoAsync(factura);
+        });
     }
+
+    public Task<FacturaDto?> RecuperarPagoAsync(int facturaId, string? claveIdempotencia)
+    {
+        var clave = HashClave(claveIdempotencia);
+        return _repository.EjecutarOperacionAsync<FacturaDto?>(facturaId, async factura =>
+            factura.Pagos.Any(p => p.ClaveIdempotenciaHash == clave) ? await ToDtoAsync(factura) : null);
+    }
+
+    private static string HashClave(string? clave)
+    {
+        if (!Guid.TryParseExact(clave, "D", out var uuid) || uuid == Guid.Empty)
+            throw new BusinessRuleException("Se requiere una clave de idempotencia UUID válida.");
+        return Hash(uuid.ToString("D"));
+    }
+
+    private static string Hash(string valor) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(valor)));
 
     public async Task<FacturaDto> AnularPagoAsync(
         int facturaId,
@@ -124,29 +182,31 @@ public class FacturaService : IFacturaService
         int? usuarioId,
         string? nombreUsuario)
     {
-        var factura = await ObtenerOperableAsync(facturaId);
-        var motivo = Normalizar(dto.Motivo, 500);
-        if (string.IsNullOrWhiteSpace(motivo))
-            throw new BusinessRuleException("Debe indicar el motivo de anulación del pago.");
+        return await _repository.EjecutarOperacionAsync(facturaId, async factura =>
+        {
+            VerificarOperable(factura);
+            var motivo = Normalizar(dto.Motivo, 500);
+            if (string.IsNullOrWhiteSpace(motivo))
+                throw new BusinessRuleException("Debe indicar el motivo de anulación del pago.");
 
-        var pago = factura.Pagos.FirstOrDefault(p => p.Id == pagoId);
-        if (pago is null)
-            throw new BusinessRuleException("El pago indicado no pertenece a la factura.");
-        if (pago.Anulado)
-            throw new BusinessRuleException("El pago ya se encuentra anulado.");
+            var pago = factura.Pagos.FirstOrDefault(p => p.Id == pagoId);
+            if (pago is null)
+                throw new BusinessRuleException("El pago indicado no pertenece a la factura.");
+            if (pago.Anulado)
+                throw new BusinessRuleException("El pago ya se encuentra anulado.");
 
-        pago.Anulado = true;
-        pago.FechaAnulacion = DateTime.UtcNow;
-        pago.AnuladoPorUsuarioId = usuarioId;
-        pago.AnuladoPorNombreUsuario = Normalizar(nombreUsuario, 150);
-        pago.MotivoAnulacion = motivo;
-        pago.FechaActualizacion = DateTime.UtcNow;
+            pago.Anulado = true;
+            pago.FechaAnulacion = DateTime.UtcNow;
+            pago.AnuladoPorUsuarioId = usuarioId;
+            pago.AnuladoPorNombreUsuario = Normalizar(nombreUsuario, 150);
+            pago.MotivoAnulacion = motivo;
+            pago.FechaActualizacion = DateTime.UtcNow;
 
-        RecalcularPago(factura);
-        await SincronizarMovimientoVentaAsync(factura);
-        _repository.Update(factura);
-        await _repository.SaveChangesAsync();
-        return await ToDtoAsync(factura);
+            RecalcularPago(factura);
+            await SincronizarMovimientoVentaAsync(factura);
+            await _repository.SaveChangesAsync();
+            return await ToDtoAsync(factura);
+        });
     }
 
     public async Task<FacturaDto> CambiarEstadoAsync(
@@ -155,36 +215,37 @@ public class FacturaService : IFacturaService
         int? usuarioId,
         string? nombreUsuario)
     {
-        var factura = await _repository.GetByIdAsync(facturaId)
-            ?? throw new BusinessRuleException("Factura no encontrada.");
-
-        if (!Enum.TryParse<EstadoFactura>(dto.Estado?.Trim(), true, out var nuevoEstado))
-            throw new BusinessRuleException("El estado de factura no es válido.");
-        if (nuevoEstado is EstadoFactura.Pagada or EstadoFactura.ParcialmentePagada)
-            throw new BusinessRuleException("Los estados de pago se calculan automáticamente al registrar pagos.");
-        if (nuevoEstado == EstadoFactura.Anulada)
-            throw new BusinessRuleException("La anulación debe ejecutarse desde el flujo transaccional de la venta para revertir inventario.");
-        if (nuevoEstado == EstadoFactura.Cancelada && _reservasPedido is not null &&
-            await _reservasPedido.TienePedidoParaVentaAsync(factura.VentaId))
-            throw new BusinessRuleException("La factura de un pedido requiere un flujo de reversión comercial y física integrado.");
-        if (!TransicionPermitida(factura.Estado, nuevoEstado))
-            throw new BusinessRuleException($"No se permite cambiar una factura de {factura.Estado} a {nuevoEstado}.");
-
-        factura.Estado = nuevoEstado;
-        if (nuevoEstado == EstadoFactura.Cancelada)
+        return await _repository.EjecutarOperacionAsync(facturaId, async factura =>
         {
-            var motivo = Normalizar(dto.Motivo, 500);
-            if (string.IsNullOrWhiteSpace(motivo))
-                throw new BusinessRuleException("Debe indicar el motivo de cancelación.");
-            factura.FechaAnulacion = DateTime.UtcNow;
-            factura.AnuladaPorUsuarioId = usuarioId;
-            factura.AnuladaPorNombreUsuario = Normalizar(nombreUsuario, 150);
-            factura.MotivoAnulacion = motivo;
-        }
 
-        _repository.Update(factura);
-        await _repository.SaveChangesAsync();
-        return await ToDtoAsync(factura);
+
+            if (!Enum.TryParse<EstadoFactura>(dto.Estado?.Trim(), true, out var nuevoEstado))
+                throw new BusinessRuleException("El estado de factura no es válido.");
+            if (nuevoEstado is EstadoFactura.Pagada or EstadoFactura.ParcialmentePagada)
+                throw new BusinessRuleException("Los estados de pago se calculan automáticamente al registrar pagos.");
+            if (nuevoEstado == EstadoFactura.Anulada)
+                throw new BusinessRuleException("La anulación debe ejecutarse desde el flujo transaccional de la venta para revertir inventario.");
+            if (nuevoEstado == EstadoFactura.Cancelada && _reservasPedido is not null &&
+                await _reservasPedido.TienePedidoParaVentaAsync(factura.VentaId))
+                throw new BusinessRuleException("La factura de un pedido requiere un flujo de reversión comercial y física integrado.");
+            if (!TransicionPermitida(factura.Estado, nuevoEstado))
+                throw new BusinessRuleException($"No se permite cambiar una factura de {factura.Estado} a {nuevoEstado}.");
+
+            factura.Estado = nuevoEstado;
+            if (nuevoEstado == EstadoFactura.Cancelada)
+            {
+                var motivo = Normalizar(dto.Motivo, 500);
+                if (string.IsNullOrWhiteSpace(motivo))
+                    throw new BusinessRuleException("Debe indicar el motivo de cancelación.");
+                factura.FechaAnulacion = DateTime.UtcNow;
+                factura.AnuladaPorUsuarioId = usuarioId;
+                factura.AnuladaPorNombreUsuario = Normalizar(nombreUsuario, 150);
+                factura.MotivoAnulacion = motivo;
+            }
+
+            await _repository.SaveChangesAsync();
+            return await ToDtoAsync(factura);
+        });
     }
 
     public async Task<FacturaDto?> GetByIdParaEnlacePublicoValidadoAsync(int id)
@@ -193,13 +254,10 @@ public class FacturaService : IFacturaService
         return factura is null ? null : await ToDtoAsync(factura);
     }
 
-    private async Task<Factura> ObtenerOperableAsync(int id)
+    private static void VerificarOperable(Factura factura)
     {
-        var factura = await _repository.GetByIdAsync(id)
-            ?? throw new BusinessRuleException("Factura no encontrada.");
         if (factura.Estado is EstadoFactura.Anulada or EstadoFactura.Cancelada)
             throw new BusinessRuleException("No se pueden registrar operaciones sobre una factura anulada o cancelada.");
-        return factura;
     }
 
     private async Task<CatalogoMetodoPago> ResolverMetodoPagoAsync(string valor)
@@ -367,6 +425,7 @@ public class FacturaService : IFacturaService
 
         return new FacturaDto
         {
+            CobroIdempotente = true,
             Id = f.Id,
             VentaId = f.VentaId,
             NumeroVentaOrigen = f.Venta?.NumeroVenta ?? string.Empty,

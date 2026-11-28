@@ -66,7 +66,20 @@ v5_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId
 require(v5_marker in ("0", "1"), "Unexpected V5 marker")
 checkout_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128183000_QaCheckoutPedidoV6'")
 require(checkout_marker in ("0", "1") and (checkout_marker == "0" or v5_marker == "1"), "Unexpected checkout migration marker")
-history = 113 + int(v5_marker) + int(checkout_marker)
+payment_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128211500_QaFacturaPagoIdempotenciaV7'")
+require(payment_marker in ("0", "1") and (payment_marker == "0" or checkout_marker == "1"), "Unexpected V7 marker")
+history = 113 + int(v5_marker) + int(checkout_marker) + int(payment_marker)
+payment_cols = query("SELECT CONCAT(COLUMN_NAME,':',COLUMN_TYPE,':',IS_NULLABLE) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='FacturaPagos' AND COLUMN_NAME IN ('ClaveIdempotenciaHash','HuellaSolicitud') ORDER BY COLUMN_NAME")
+payment_idx = query("SELECT CONCAT(SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='FacturaPagos' AND INDEX_NAME='UX_FacturaPagos_Factura_ClaveIdempotencia' ORDER BY SEQ_IN_INDEX")
+payment_check = query("SELECT CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.CONSTRAINT_SCHEMA=DATABASE() AND t.TABLE_NAME='FacturaPagos' AND t.CONSTRAINT_NAME='CK_FacturaPagos_Idempotencia_Atomica'")
+if payment_marker == "1":
+    require(payment_cols == ["ClaveIdempotenciaHash:varchar(64):YES", "HuellaSolicitud:varchar(64):YES"], "V7 columns mismatch")
+    require(payment_idx == ["1:FacturaId:0", "2:ClaveIdempotenciaHash:0"], "V7 unique index mismatch")
+    normalize_v7 = lambda v: re.sub(r"[\s`()]", "", v).lower()
+    require(len(payment_check)==1 and normalize_v7(payment_check[0]) == normalize_v7("YES:((`ClaveIdempotenciaHash` IS NULL AND `HuellaSolicitud` IS NULL) OR (`ClaveIdempotenciaHash` IS NOT NULL AND `HuellaSolicitud` IS NOT NULL AND CHAR_LENGTH(`ClaveIdempotenciaHash`) = 64 AND CHAR_LENGTH(`HuellaSolicitud`) = 64))"), "V7 check mismatch")
+else:
+    require(not payment_cols and not payment_idx and not payment_check, "Unrecorded V7 schema changes")
+print("QA_FACTURA_PAGO_SCHEMA=" + ("PASS" if payment_marker == "1" else "PENDING"))
 checkout_columns = query("SELECT CONCAT(COLUMN_NAME,':',COLUMN_TYPE,':',IS_NULLABLE) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PedidosVenta' AND COLUMN_NAME IN ('CostoEnvio','MonedaCheckout','TarifaEnvioCheckout','EntregaCheckoutJson')")
 checkout_checks = query("SELECT CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.CONSTRAINT_SCHEMA=DATABASE() AND t.TABLE_NAME='PedidosVenta' AND t.CONSTRAINT_NAME='CK_PedidosVenta_Checkout_Atomico'")
 if checkout_marker == "1":
@@ -119,6 +132,8 @@ new_fks |= {(t, "FK_QAC3_"+t+"_Empresa") for t in v3_tables} | {(e["child"], e["
 new_indexes |= {(t, "UX_QAC3_"+t+"_OwnerId") for t in v3_tables} | {(e["child"], e["ix"]) for e in v3_edges} | {(k["table"], k["index"]) for k in v3["extra"]}
 new_fks |= {(t, "FK_QACT_"+t+"_Empresa") for t in v4_tables} | {(e["child"], e["fk"]) for e in v4_edges}
 new_indexes |= {(t, "UX_QACT_"+t+"_OwnerId") for t in v4_tables} | {(e["child"], e["ix"]) for e in v4_edges}
+if payment_marker == "1":
+    new_indexes.add(("FacturaPagos", "UX_FacturaPagos_Factura_ClaveIdempotencia"))
 fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME<>'CategoriasGalerias' ORDER BY TABLE_NAME,CONSTRAINT_NAME")
 filtered_fks = [r for r in fk_rows if tuple(r.split("|")[:2]) not in new_fks]
 require(digest(filtered_fks) == expected_fks, "Unapproved FK topology delta")

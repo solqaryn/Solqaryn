@@ -28,13 +28,22 @@
       </mat-card>
     </div>
 
+    @if (item.cobroIdempotente !== true || !almacenamientoSeguro()) {
+      <p role="alert">El registro seguro de cobros no está disponible. Actualiza la sesión cuando el servidor esté sincronizado.</p>
+    }
+    @if (pagoPendiente()) {
+      <mat-card class="formulario">
+        <p role="status">Existe una solicitud de cobro pendiente de confirmación. Recupera el resultado o reintenta con los datos originales; no registres otro abono hasta resolverla.</p>
+        <button mat-stroked-button type="button" [disabled]="guardando()" (click)="recuperarPago()">Recuperar cobro pendiente</button>
+      </mat-card>
+    }
     @if (!['Anulada', 'Cancelada'].includes(item.estado) && item.saldoPendiente > 0) {
       <mat-card class="formulario">
         <h2>Registrar pago</h2>
         <div class="campos">
           <mat-form-field appearance="outline">
             <mat-label>Monto recibido</mat-label>
-            <input matInput type="number" min="0.01" [attr.max]="metodoSeleccionado()?.permiteCambio ? null : item.saldoPendiente" step="0.01" [(ngModel)]="pago.monto">
+            <input matInput type="number" min="0.01" [attr.max]="metodoSeleccionado()?.permiteCambio ? null : item.saldoPendiente" step="0.01" [disabled]="guardando()" [(ngModel)]="pago.monto">
             <span matTextPrefix>{{ item.moneda }}&nbsp;</span>
             @if (cambioEstimado() > 0) {
               <mat-hint>Cambio estimado: {{ cambioEstimado() | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</mat-hint>
@@ -43,7 +52,7 @@
 
           <mat-form-field appearance="outline">
             <mat-label>Método de pago</mat-label>
-            <mat-select [(ngModel)]="pago.metodoPago" [disabled]="cargandoCatalogos()" (selectionChange)="onMetodoPagoChange()">
+            <mat-select [(ngModel)]="pago.metodoPago" [disabled]="cargandoCatalogos() || guardando()" (selectionChange)="onMetodoPagoChange()">
               @for (metodo of metodosPago(); track metodo.id) {
                 <mat-option [value]="metodo.codigo">{{ metodo.nombre }}</mat-option>
               }
@@ -53,7 +62,7 @@
 
           <mat-form-field appearance="outline">
             <mat-label>Referencia{{ metodoSeleccionado()?.requiereReferencia ? ' *' : '' }}</mat-label>
-            <input matInput maxlength="120" [required]="metodoSeleccionado()?.requiereReferencia ?? false" [(ngModel)]="pago.referencia">
+            <input matInput maxlength="120" [required]="metodoSeleccionado()?.requiereReferencia ?? false" [disabled]="guardando()" [(ngModel)]="pago.referencia">
             @if (metodoSeleccionado()?.requiereReferencia) {
               <mat-hint>Obligatoria para este método.</mat-hint>
             }
@@ -62,7 +71,7 @@
           @if (metodoSeleccionado()?.requiereBanco) {
             <mat-form-field appearance="outline">
               <mat-label>Banco *</mat-label>
-              <mat-select [(ngModel)]="pago.bancoId" required>
+              <mat-select [disabled]="guardando()" [(ngModel)]="pago.bancoId" required>
                 @for (banco of bancos(); track banco.id) {
                   <mat-option [value]="banco.id">{{ banco.nombre }} ({{ banco.codigo }})</mat-option>
                 }
@@ -72,7 +81,7 @@
 
           <mat-form-field appearance="outline" class="observaciones">
             <mat-label>Observaciones</mat-label>
-            <textarea matInput rows="3" maxlength="500" [(ngModel)]="pago.observaciones"></textarea>
+            <textarea matInput rows="3" maxlength="500" [disabled]="guardando()" [(ngModel)]="pago.observaciones"></textarea>
           </mat-form-field>
         </div>
 
@@ -81,7 +90,7 @@
           @else {
             <ng-container>
               <mat-icon>payments</mat-icon>
-              <span>Registrar pago</span>
+              <span>{{ pagoPendiente() ? 'Reintentar cobro' : 'Registrar pago' }}</span>
             </ng-container>
           }
         </button>

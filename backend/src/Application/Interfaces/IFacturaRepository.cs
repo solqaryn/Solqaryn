@@ -7,6 +7,7 @@ namespace Solqaryn.Application.Interfaces;
 public interface IFacturaRepository
 {
     Task<Factura?> GetByIdAsync(int id);
+    Task<T> EjecutarOperacionAsync<T>(int facturaId, Func<Factura, Task<T>> operacion);
     Task<Factura?> GetByVentaIdAsync(int ventaId);
     Task<List<Factura>> GetAllAsync();
     Task<CatalogoMetodoPago?> GetMetodoPagoPorCodigoONombreAsync(string valor);

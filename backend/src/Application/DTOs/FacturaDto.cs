@@ -42,6 +42,8 @@ public class FacturaPagoDto
 
 public class RegistrarFacturaPagoDto
 {
+    public string? ClaveIdempotencia { get; set; }
+    public decimal? SaldoEsperado { get; set; }
     /// <summary>Importe entregado/recibido. Si el método permite cambio puede superar el saldo pendiente.</summary>
     public decimal Monto { get; set; }
     public string MetodoPago { get; set; } = "Efectivo";
@@ -49,6 +51,11 @@ public class RegistrarFacturaPagoDto
     public string? Referencia { get; set; }
     public string? Observaciones { get; set; }
     public DateTime? FechaPago { get; set; }
+}
+
+public class RecuperarFacturaPagoDto
+{
+    public string? ClaveIdempotencia { get; set; }
 }
 
 public class AnularFacturaPagoDto
@@ -64,6 +71,7 @@ public class CambiarEstadoFacturaDto
 
 public class FacturaDto
 {
+    public bool CobroIdempotente { get; set; }
     public int Id { get; set; }
     public int VentaId { get; set; }
     public string NumeroVentaOrigen { get; set; } = string.Empty;

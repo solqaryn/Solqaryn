@@ -32,6 +32,10 @@ public class FacturaPago : AuditableEntity
     public string? Referencia { get; set; }
     public string? Observaciones { get; set; }
 
+    // Null only for historical payments created before V7.
+    public string? ClaveIdempotenciaHash { get; set; }
+    public string? HuellaSolicitud { get; set; }
+
     public bool Anulado { get; set; }
     public DateTime? FechaAnulacion { get; set; }
     public int? AnuladoPorUsuarioId { get; set; }

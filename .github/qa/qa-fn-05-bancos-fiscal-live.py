@@ -1,5 +1,6 @@
 """QA banking and fiscal residual probes. Internal ledger and synthetic documents only."""
 import sys
+import uuid
 import hashlib
 mode = sys.argv[1] if len(sys.argv) == 2 else ""
 if mode not in ("bancos", "fiscal", "erp"):
@@ -559,20 +560,20 @@ SELECT @cliente;""","create isolated ERP customer")
                 require(invoice["empresaNombre"]==key and invoice["empresaRTN"]==key.upper() and invoice["moneda"]==currency,"Invoice API identity mismatch")
                 partial=40
                 rest=expected_sale_total-partial
-                payment={"monto":partial,"metodoPago":prefix.upper(),"referencia":key+"-P1","observaciones":"Cobro ERP sintetico QA sin cargo externo"}
+                payment={"claveIdempotencia":str(uuid.uuid4()),"saldoEsperado":float(expected_sale_total),"monto":partial,"metodoPago":prefix.upper(),"referencia":key+"-P1","observaciones":"Cobro ERP sintetico QA sin cargo externo"}
                 paid=data(invoke(token,eid,side,f"/facturas/{invoice_id}/pagos","PAYMENT_PARTIAL",payment))
                 number(paid,"totalPagado",partial)
                 number(paid,"saldoPendiente",rest)
                 require(paid["estado"]=="ParcialmentePagada","Partial invoice state mismatch")
                 require(sql(f"SELECT COUNT(*) FROM FacturaPagos WHERE EmpresaId={eid} AND FacturaId={invoice_id} AND Monto={partial} AND Anulado=0 AND MetodoPagoId={method};","partial payment physical")=="1","Partial payment missing")
                 require(sql(f"SELECT COUNT(*) FROM Ventas WHERE Id={vid} AND EmpresaId={eid} AND EstadoPago='Parcial';","partial sale payment")=="1","Partial sale state mismatch")
-                full=data(invoke(token,eid,side,f"/facturas/{invoice_id}/pagos","PAYMENT_BALANCE",dict(payment,monto=float(rest),referencia=key+"-P2")))
+                full=data(invoke(token,eid,side,f"/facturas/{invoice_id}/pagos","PAYMENT_BALANCE",dict(payment,claveIdempotencia=str(uuid.uuid4()),saldoEsperado=float(rest),monto=float(rest),referencia=key+"-P2")))
                 number(full,"totalPagado",expected_sale_total)
                 number(full,"saldoPendiente",0)
                 require(full["estado"]=="Pagada","Paid invoice state mismatch")
                 require(sql(f"SELECT COUNT(*) FROM MovimientosFinancieros WHERE EmpresaId={eid} AND VentaId={vid} AND ModuloOrigen='Venta' AND Estado='Pagado' AND Monto={expected_sale_total};","paid ledger")=="1","Ledger payment synchronization missing")
                 require(sql(f"SELECT COUNT(*) FROM Ventas WHERE Id={vid} AND EmpresaId={eid} AND EstadoPago='Pagado';","paid sale")=="1","Sale payment synchronization missing")
-                invoke(token,eid,side,f"/facturas/{invoice_id}/pagos","PAYMENT_PAID_REJECTED",dict(payment,monto=1,referencia=key+"-EXCESS"),expected=denied)
+                invoke(token,eid,side,f"/facturas/{invoice_id}/pagos","PAYMENT_PAID_REJECTED",dict(payment,claveIdempotencia=str(uuid.uuid4()),saldoEsperado=0,monto=1,referencia=key+"-EXCESS"),expected=denied)
                 pid=sql(f"SELECT Id FROM FacturaPagos WHERE EmpresaId={eid} AND FacturaId={invoice_id} AND Referencia='{key}-P2' AND Anulado=0;","balance payment identity")
                 require(pid.isdigit(),"Balance payment missing or duplicated")
                 cancelled=data(invoke(token,eid,side,f"/facturas/{invoice_id}/pagos/{pid}/anular","PAYMENT_REVERSE",{"motivo":"Reversion sintetica QA"}))
@@ -598,8 +599,8 @@ SELECT @cliente;""","create isolated ERP customer")
             for token,eid,side in identities:
                 foreign_invoice=invoices["B" if side=="A" else "A"]
                 invoke(token,eid,side,f"/facturas/{foreign_invoice}","INVOICE_FOREIGN_READ",expected=(403,404),method="GET")
-                invoke(token,eid,side,f"/facturas/{foreign_invoice}/pagos","PAYMENT_FOREIGN",{"monto":1,"metodoPago":prefix.upper(),"referencia":prefix+"-FOREIGN"},expected=denied)
-            invoke(to,eb,"OP",f"/facturas/{invoices['B']}/pagos","PAYMENT_OPERATOR_DENIED",{"monto":1,"metodoPago":prefix.upper()},expected=403)
+                invoke(token,eid,side,f"/facturas/{foreign_invoice}/pagos","PAYMENT_FOREIGN",{"claveIdempotencia":str(uuid.uuid4()),"monto":1,"metodoPago":prefix.upper(),"referencia":prefix+"-FOREIGN"},expected=denied)
+            invoke(to,eb,"OP",f"/facturas/{invoices['B']}/pagos","PAYMENT_OPERATOR_DENIED",{"claveIdempotencia":str(uuid.uuid4()),"monto":1,"metodoPago":prefix.upper()},expected=403)
             for side in ("A","B"):
                 require(sql(f"SELECT COUNT(*) FROM FacturaPagos WHERE FacturaId={invoices[side]};","final payment count")=="2","Denied payment modified invoice")
             print("QA_ERP_INTERNAL_COLLECTION_AB=PASS",flush=True)

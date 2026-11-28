@@ -21,6 +21,7 @@ public static class CanonicalMySqlPhysicalContract
         await QaCommercialOwnershipV3.InstallFreshPhysicalAsync(db, cancellationToken);
         await QaCommercialOwnershipV4.InstallFreshPhysicalAsync(db, cancellationToken);
         await VerifyFreshCheckoutPedidoAsync(db, cancellationToken);
+        await VerifyFreshFacturaPagoAsync(db, cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }
@@ -129,6 +130,36 @@ public static class CanonicalMySqlPhysicalContract
         await db.Database.ExecuteSqlRawAsync(
             "INSERT IGNORE INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
             new object[] { "20261128183000_QaCheckoutPedidoV6", "10.0.12" }, ct);
+    }
+
+    private static async Task VerifyFreshFacturaPagoAsync(AppDbContext db, CancellationToken ct)
+    {
+        var count = await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS Value FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='FacturaPagos' AND IS_NULLABLE='YES'
+                AND COLUMN_TYPE='varchar(64)' AND COLUMN_NAME IN ('ClaveIdempotenciaHash','HuellaSolicitud')
+            """).SingleAsync(ct);
+        var ix = await db.Database.SqlQueryRaw<string>("""
+            SELECT CONCAT(SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE) AS Value
+            FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+                AND TABLE_NAME='FacturaPagos' AND INDEX_NAME='UX_FacturaPagos_Factura_ClaveIdempotencia'
+            """).ToListAsync(ct);
+        var check = await db.Database.SqlQueryRaw<string>("""
+            SELECT c.CHECK_CLAUSE AS Value FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t
+            JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA
+                AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME
+            WHERE t.CONSTRAINT_SCHEMA=DATABASE() AND t.TABLE_NAME='FacturaPagos'
+                AND t.CONSTRAINT_NAME='CK_FacturaPagos_Idempotencia_Atomica' AND t.ENFORCED='YES'
+            """).SingleAsync(ct);
+        static string Normalize(string value) =>
+            string.Concat(value.Where(c => !char.IsWhiteSpace(c) && c != '`' && c != '(' && c != ')')).ToLowerInvariant();
+        if (count != 2 || !ix.OrderBy(s => s).SequenceEqual(new[] { "1:FacturaId:0", "2:ClaveIdempotenciaHash:0" }) ||
+            Normalize(check) != Normalize("((`ClaveIdempotenciaHash` IS NULL AND `HuellaSolicitud` IS NULL) OR (`ClaveIdempotenciaHash` IS NOT NULL AND `HuellaSolicitud` IS NOT NULL AND CHAR_LENGTH(`ClaveIdempotenciaHash`) = 64 AND CHAR_LENGTH(`HuellaSolicitud`) = 64))") ||
+            await db.Set<Solqaryn.Domain.Entities.FacturaPago>().IgnoreQueryFilters().AnyAsync(ct))
+            throw new InvalidOperationException("Fresh payment schema must match V7 and contain no payments.");
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT IGNORE INTO `__EFMigrationsHistory` (`MigrationId`,`ProductVersion`) VALUES ({0},{1})",
+            new object[] { "20261128211500_QaFacturaPagoIdempotenciaV7", "10.0.12" }, ct);
     }
 
     private static async Task SeedTipoClientePredeterminadoAsync(

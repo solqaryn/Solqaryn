@@ -1,0 +1,50 @@
+name: QA - FN-05 punto 12 cobros idempotentes MySQL
+on:
+  push:
+    branches: [qa]
+    paths:
+      - 'backend/src/Application/Services/FacturaService.cs'
+      - 'backend/src/Infrastructure/Repositories/FacturaRepository.cs'
+      - 'backend/src/Infrastructure.Migrations/Migrations/*QaFacturaPagoIdempotenciaV7.cs'
+      - 'backend/tests/Solqaryn.Tests/QaFacturaPagoIdempotenciaMySqlTests.cs'
+      - '.github/workflows/qa-fn-05-cobros-mysql.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cobros:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          test "$GITHUB_REF" = refs/heads/qa
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+      - name: Cobros, replay, concurrencia, rollback y acceso A/B
+        working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaFacturaPagoIdempotenciaMySqlTests' --logger "trx;LogFileName=qa-cobros.trx"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-cobros-trx
+          path: backend/tests/Solqaryn.Tests/TestResults/qa-cobros.trx
+          retention-days: 14

@@ -1,3 +1,10 @@
+## 2026-11-28 — QA-FN-05 punto 12: prevención de cobros duplicados (desarrollo y gates)
+
+- Alcance exclusivo QA: cobro ERP de factura, sin alterar DEV/MAIN, automatizaciones ni certificaciones previas. Identidad UUID por solicitud, hash persistente y huella de datos; replay sin nuevo pago ni nueva auditoría, conflicto con datos diferentes, saldo esperado opcional para concurrencia desde la pantalla. Bloqueo transaccional venta → factura antes de leer saldo, incluyendo anulación y cambio de estado. Auditoría estricta en la misma transacción.
+- V7 aditiva para FacturaPagos (dos columnas nullable, índice único por factura/clave y restricción de pareja). Históricos sin mutación. Snapshot Oracle, bootstrap y auditoría física ajustados. Sin aplicación en Aiven hasta respaldo, restore, ensayo exacto y gates aprobados.
+- UI conserva únicamente UUID en sessionStorage, bloquea backend incompatible, recupera cobro pendiente y no crea otra clave hasta confirmar. Pruebas unitarias, integración MySQL descartable y consumidores actualizados. Workflow de ensayo V7 restaura el respaldo en loopback, compara huellas de datos/esquema y verifica índice/constraint. Pendiente resultado CI, aplicación segura, despliegue QA y certificación real; no se declara certificado.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 10: conversión de pedido a factura CERTIFICADA
 
 - Run 46190056752/job 141118572936 SUCCESS sobre d983c73feb79f358f4c24bea5543e92215407578: 25 marcadores históricos verificados, esquema físico aprobado, 23/23 comprobaciones físicas PASS y QA10_PEDIDO_FACTURA_LIVE_CERTIFICATE=PASS. Conversión real previa 46188526476 desde navegador autenticado; pedido 5, venta 5, factura 5 vinculados; HNL 200.00 total y saldo, cero pagos, reserva 2 consumida, existencias 8 a 6, Kardex y movimiento pendiente únicos, aislamiento A/B y revocación IAM acreditados.

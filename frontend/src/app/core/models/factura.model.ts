@@ -56,6 +56,8 @@ export interface FacturaPago {
 }
 
 export interface RegistrarFacturaPago {
+  claveIdempotencia?: string;
+  saldoEsperado?: number;
   fechaPago?: string;
   monto: number;
   metodoPago: string;
@@ -65,6 +67,7 @@ export interface RegistrarFacturaPago {
 }
 
 export interface Factura {
+  cobroIdempotente?: boolean;
   id: number;
   ventaId: number;
   numeroVentaOrigen: string;

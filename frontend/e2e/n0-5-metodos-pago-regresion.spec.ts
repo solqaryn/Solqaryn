@@ -102,6 +102,7 @@ test.describe('ERP N0.5 — regresión relacional de métodos de pago', () => {
   test('pagos aplica reglas de efectivo, transferencia, tarjeta, referencia, banco e histórico', async ({ page }) => {
     const facturaBase = {
       id: 88,
+      cobroIdempotente: true,
       numeroFactura: 'F-000088',
       clienteNombre: 'Cliente N0.5',
       estado: 'Emitida',

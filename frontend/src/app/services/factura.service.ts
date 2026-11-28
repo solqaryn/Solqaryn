@@ -43,6 +43,10 @@ export class FacturaService {
     return this.http.post<ApiResponse<Factura>>(`${this.apiUrl}/${id}/pagos`, pago);
   }
 
+  recuperarPago(id: number, claveIdempotencia: string): Observable<ApiResponse<Factura>> {
+    return this.http.post<ApiResponse<Factura>>(`${this.apiUrl}/${id}/pagos/recuperar`, { claveIdempotencia });
+  }
+
   anularPago(id: number, pagoId: number, motivo: string): Observable<ApiResponse<Factura>> {
     return this.http.post<ApiResponse<Factura>>(`${this.apiUrl}/${id}/pagos/${pagoId}/anular`, { motivo });
   }

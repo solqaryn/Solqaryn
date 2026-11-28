@@ -42,13 +42,14 @@ public class FacturaMetodoPagoServiceTests
             MetodoPagoNombreSnapshot = "Transferencia bancaria"
         };
         repo.Setup(r => r.GetByIdAsync(20)).ReturnsAsync(factura);
+        repo.Setup(x => x.EjecutarOperacionAsync<FacturaDto>(20, It.IsAny<Func<Factura, Task<FacturaDto>>>()))
+            .Returns((int _, Func<Factura, Task<FacturaDto>> op) => op(factura));
         repo.Setup(r => r.GetMetodoPagoPorCodigoONombreAsync("Transferencia bancaria")).ReturnsAsync(catalogo);
         repo.Setup(r => r.SaveChangesAsync()).ReturnsAsync(true);
         empresa.Setup(e => e.GetActivaAsync()).ReturnsAsync(new EmpresaConfiguracionDto());
 
         var service = new FacturaService(repo.Object, empresa.Object);
-        var dto = await service.RegistrarPagoAsync(20, new RegistrarFacturaPagoDto
-        {
+        var dto = await service.RegistrarPagoAsync(20, new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"),
             Monto = 25m,
             MetodoPago = "Transferencia bancaria",
             Referencia = "REF-1"
@@ -114,6 +115,8 @@ public class FacturaMetodoPagoServiceTests
             }
         };
         repo.Setup(r => r.GetByIdAsync(20)).ReturnsAsync(factura);
+        repo.Setup(x => x.EjecutarOperacionAsync<FacturaDto>(20, It.IsAny<Func<Factura, Task<FacturaDto>>>()))
+            .Returns((int _, Func<Factura, Task<FacturaDto>> op) => op(factura));
         empresa.Setup(e => e.GetActivaAsync()).ReturnsAsync(new EmpresaConfiguracionDto());
 
         var service = new FacturaService(repo.Object, empresa.Object);
@@ -142,13 +145,15 @@ public class FacturaMetodoPagoServiceTests
             EmpresaNombre = "Storefront"
         };
         repo.Setup(r => r.GetByIdAsync(20)).ReturnsAsync(factura);
+        repo.Setup(x => x.EjecutarOperacionAsync<FacturaDto>(20, It.IsAny<Func<Factura, Task<FacturaDto>>>()))
+            .Returns((int _, Func<Factura, Task<FacturaDto>> op) => op(factura));
         repo.Setup(r => r.GetMetodoPagoPorCodigoONombreAsync("Cripto"))
             .ReturnsAsync((CatalogoMetodoPago?)null);
 
         var service = new FacturaService(repo.Object, empresa.Object);
         var error = await Assert.ThrowsAsync<BusinessRuleException>(() => service.RegistrarPagoAsync(
             20,
-            new RegistrarFacturaPagoDto { Monto = 25m, MetodoPago = "Cripto" },
+            new RegistrarFacturaPagoDto { ClaveIdempotencia = Guid.NewGuid().ToString("D"), Monto = 25m, MetodoPago = "Cripto" },
             7,
             "tester"));
 

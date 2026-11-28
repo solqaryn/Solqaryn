@@ -359,7 +359,7 @@ test.describe('Fase 7 — pruebas, validación integral y cierre', () => {
 
     const pagoParcial = await request.post(`${API_URL}/facturas/${factura.id}/pagos`, {
       headers: headers(),
-      data: { monto: 100, metodoPago: 'Efectivo', referencia: `PARCIAL-${suffix}` }
+      data: { claveIdempotencia: crypto.randomUUID(), saldoEsperado: 130, monto: 100, metodoPago: 'Efectivo', referencia: `PARCIAL-${suffix}` }
     });
     expect(pagoParcial.status(), await pagoParcial.text()).toBe(200);
     const facturaParcial = await dataOf(pagoParcial);
@@ -368,7 +368,7 @@ test.describe('Fase 7 — pruebas, validación integral y cierre', () => {
 
     const pagoFinal = await request.post(`${API_URL}/facturas/${factura.id}/pagos`, {
       headers: headers(),
-      data: { monto: 30, metodoPago: 'Transferencia', referencia: `TOTAL-${suffix}` }
+      data: { claveIdempotencia: crypto.randomUUID(), saldoEsperado: 30, monto: 30, metodoPago: 'Transferencia', referencia: `TOTAL-${suffix}` }
     });
     expect(pagoFinal.status(), await pagoFinal.text()).toBe(200);
     const facturaPagada = await dataOf(pagoFinal);
