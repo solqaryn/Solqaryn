@@ -268,3 +268,10 @@ Sanitización de imágenes: `backend/src/Infrastructure/Services/ImagenUploadSec
 
 - `docs/evidencias/QA_FN_05_CHECKOUT_PEDIDO_CERTIFICACION_2026-11-28.md`: cierre de los cinco controles QA, migración, despliegues, pedido real, limpieza y límites.
 - `.github/qa/qa-fn-05-pedido-real-live.py` y `.github/workflows/qa-fn-05-pedido-real-live.yml`: prueba y recuperación QA de una sola ejecución; no relanzar mutaciones sin nuevo procedimiento autorizado.
+
+## QA-FN-05: fiscalidad del checkout público
+
+- `backend/src/Application/Services/CheckoutTiendaService.cs` y `CalculoService.cs`: cálculo fiscal canónico del precio público sin duplicar descuentos; `backend/src/Domain/ValueObjects/FiscalCheckoutSnapshot.cs`: desglose persistido en JSON V6.
+- `backend/tests/Solqaryn.Tests/QaCheckoutPublicFiscalTests.cs` y `QaCheckoutPedidoMySqlTests.cs`: cálculo, históricos, MySQL y aislamiento.
+- `.github/qa/qa-fn-05-checkout-fiscal-live.py` y `.github/workflows/qa-fn-05-checkout-fiscal-live.yml`: ensayo real de ejecución única, con limpieza verificada; no relanzar mutaciones sin autorización y nuevo procedimiento.
+- `docs/evidencias/QA_FN_05_PUNTO_08_FISCAL_CHECKOUT_CERTIFICACION_2026-11-28.md`: certificado técnico y operativo del punto 8.

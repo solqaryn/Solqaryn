@@ -1,3 +1,9 @@
+## 2026-11-28 — QA-FN-05 punto 8: descuentos e impuestos certificados
+
+- Run 46185189673/job 141103405788 SUCCESS con QA_CHECKOUT_FISCAL_LIVE_CERTIFICATE=PASS, persistencia real del borrador 4 y lectura ERP A/B. Verifica descuento público 20.00, subtotal 180.00, impuesto adicional 27.00, incluido 18.18, envío 37.25 y total 244.25. Tras cambiar tasa sintética, nueva cotización 253.25, snapshot histórico idéntico y cotización obsoleta rechazada. IAM, pedido y catálogo fiscal sintético retirados, FK preservadas y empresa de ensayo eliminada.
+- Cinco gates exactos del código 041cff08 aprobados. Render LIVE 041cff08, Vercel READY 32ca8b82, equivalencia funcional y readiness QA HTTP 200. Cierre técnico y operativo del punto 8 en [certificado](docs/evidencias/QA_FN_05_PUNTO_08_FISCAL_CHECKOUT_CERTIFICACION_2026-11-28.md). Sin migraciones ni cambios funcionales en este cierre. Exenciones particulares requieren cotización personalizada; puntos 10 y 12 permanecen pendientes, sin intervención DEV/MAIN.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 8: prueba fiscal real desplegada
 
 - Cinco gates exactos de 041cff088b9855ddfbb3384d90e3cde6975a4ba0 aprobados: 46183476176, 46183476118, 46183476103, 46183476102 y 46183476098. Render dep-dc5j6nm1egvs73c5642g LIVE y Vercel dpl_7aKuCfad6wXs5nhF2PEoocJGf9vg READY, ambos sobre ese SHA. Readiness QA HTTP 200, database connected, no-store.

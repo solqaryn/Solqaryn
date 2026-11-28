@@ -182,3 +182,7 @@ Implementación independiente de la rama QA: modelo EF y migración Oracle `2026
 ## QA-FN-05: checkout comercial durable certificado (2026-11-28)
 
 En QA, V6 `20261128183000_QaCheckoutPedidoV6` aplicada y verificada (historial EF 115). Checkout público registra PedidoVenta en Borrador con snapshot de importes/envío, idempotencia, recibo protegido y lectura ERP aislada por empresa. Evidencia API, MySQL, A/B y limpieza: run 46181529540 (etapas funcionales PASS) y 46182209196 SUCCESS. Render/Vercel operativos con equivalencia funcional. Cinco controles cerrados en [la certificación](docs/evidencias/QA_FN_05_CHECKOUT_PEDIDO_CERTIFICACION_2026-11-28.md). No implica cobro real, confirmación, reserva, factura ni cierre integral QA-FN-05. DEV y MAIN sin cambios.
+
+## QA-FN-05 punto 8: descuentos e impuestos certificados (2026-11-28)
+
+En QA el checkout reutiliza el motor tributario del ERP con precios base y vigentes de promociones públicas, conserva el desglose fiscal versionado en el JSON V6 y revalida su huella y total antes de crear. Impuestos incluidos informativos y adicionales sumados; el recibo y ERP leen el snapshot inmutable. Evidencia causal: cinco gates sobre 041cff08 y run 46185189673 SUCCESS, pedido sintético 4, aislamiento A/B, cambio de tasa sin alterar históricos y limpieza completa. [Certificación del punto 8](docs/evidencias/QA_FN_05_PUNTO_08_FISCAL_CHECKOUT_CERTIFICACION_2026-11-28.md). No implica exención automática, emisión de factura ni cobro. Sin cambios a puntos 10/12, DEV o MAIN.
