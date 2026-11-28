@@ -1,3 +1,11 @@
+## 2026-11-28 — QA-FN-05 punto 10: corregir lectura segura de evidencia histórica
+
+- Run 46189830613/job 141117862817: Scope Lock aprobado; GitHub CLI rechazó la descarga del log histórico por secuencias de control de terminal antes de conectar a Aiven. El mensaje exige la opción explícita de lectura. No hubo nuevas escrituras ni documentos.
+- Descarga autenticada con la opción documentada por el propio error, exclusivamente a fichero temporal eliminado por trap; nunca imprime el log crudo. Valida 25 marcadores únicos en orden, con timestamp y coincidencia exacta del mensaje, no comandos mostrados por el runner. Autoprueba de evidencia válida, ausente, duplicada, desordenada y comando en lugar de resultado. Los 25 marcadores se contrastaron contra el log real del job 141113780352.
+- Revisión de persistencia contra entidades y configuraciones EF, propiedad empresarial V1/V2/V4 y distribuidor de líneas de factura. La recuperación conserva todas las consultas en transacciones READ ONLY, verifica esquema y vínculo anterior y registra el resultado de todos los controles independientes antes de decidir éxito/fallo; no omite ningún control ni declara éxito parcial.
+- No cambia aplicación, infraestructura, esquema, permisos, Skills, DEV, MAIN ni punto 12. Pendiente resultado físico y certificación.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 10: recuperación física de conversión ya realizada
 
 - Run 46188526476/job 141113780352: Scope Lock, preparación, conexión QA, login A/B, confirmación/reserva, facturación real Chromium, lectura de pedido/factura, replay, aislamiento y revocación IAM PASS. Falló la primera consulta SQL posterior: MySQL 1054 / 42S22, total calculado no persistido en PedidosVenta.

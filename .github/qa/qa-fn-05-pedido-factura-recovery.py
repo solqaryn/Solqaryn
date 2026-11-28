@@ -136,12 +136,31 @@ fields=raw[0].split("\t")
 require(len(fields)==8 and all(x.isdigit() and int(x)>0 for x in fields),"Invalid persisted identities")
 oid,qid,client,product,variant,vid,fid,warehouse=map(int,fields)
 print(f"QA10_PREVIOUS_RUN_CHAIN=PASS run=46188526476 order={oid} sale={vid} invoice={fid}",flush=True)
-verificar_persistencia(check,ea,eb,oid,qid,client,vid,fid,product,variant,warehouse)
-check(f"""SELECT (SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario IN {names} AND Activo=1)
+# Evaluate every independent assertion, reporting all failures in one run.
+checks=[]
+def collect(query,stage,want="1"):
+    checks.append((query,stage,want))
+verificar_persistencia(collect,ea,eb,oid,qid,client,vid,fid,product,variant,warehouse)
+collect(f"""SELECT (SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario IN {names} AND Activo=1)
 +(SELECT COUNT(*) FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId WHERE u.NombreUsuario IN {names} AND ue.Activa=1)
 +(SELECT COUNT(*) FROM RolPermisos rp JOIN Roles r ON r.Id=rp.RolId WHERE r.Nombre IN {names})
 +(SELECT COUNT(*) FROM Roles WHERE Nombre IN {names} AND Activo=1)
 +(SELECT COUNT(*) FROM Empresas WHERE Nombre IN {names} AND Activa=1);""","revocacion de accesos","0")
+# Preserve fail-closed semantics, but diagnose every check rather than stopping
+# at the first SQL error. No raw database values except aggregate counts.
+errors=[]
+for query,stage,want in checks:
+    try:
+        observed=sql(query,stage)
+        if observed!=want:
+            safe_observed=observed if observed.isdigit() else "non-numeric"
+            raise RuntimeError(f"{stage}: expected count {want}, observed {safe_observed}")
+        print("QA10_SQL_PASS="+stage,flush=True)
+    except RuntimeError as exc:
+        errors.append(stage)
+        print("QA10_SQL_FAIL="+str(exc),flush=True)
+require(not errors,"Physical recovery failed for "+str(len(errors))+" of "+str(len(checks))+" checks: "+", ".join(errors))
+print(f"QA10_PHYSICAL_CHECKS=PASS count={len(checks)}",flush=True)
 print(f"QA10_AIVEN_CONVERSION_RECOVERY=PASS run=46188526476 order={oid} sale={vid} invoice={fid} total=200 reserve=2 stock=6 payments=0",flush=True)
 print("QA10_FIXTURE_IAM_REVOKED_AUDIT_RETAINED=PASS",flush=True)
 print("QA10_PEDIDO_FACTURA_LIVE_CERTIFICATE=PASS",flush=True)
