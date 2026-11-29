@@ -1,3 +1,9 @@
+## 2026-11-29 — QA-FN-05: ensayo desplegado integral autorizado
+
+- Se interpreta la respuesta del propietario a la solicitud de autorización como aprobación limitada a la empresa pública 1 de QA, una operación sintética, sin cargos externos y con retención contable/auditoría. Preflight fail-closed y prueba causal sobre SHA técnico 34c778a8, intento único anclado a f8d135412c7aee6297ce58423f332a4e8bc13be8.
+- Se publica workflow específico y scripts de prueba real: API pública, reserva ERP, navegador de facturación, recuperación del cobro parcial y liquidación concurrente de la misma factura, controles A/B y lectura física independiente. Roles temporales sin administración; desactivación exacta de accesos y catálogos sintéticos, preservación de documentos. Sin modificar fuentes funcionales, DDL, infraestructura, DEV/MAIN, Skills o automatizaciones. Pendiente resultado y certificación. [Plan y alcance](./docs/evidencias/QA_FN_05_CHECKOUT_ERP_INTEGRAL_PLAN_2026-11-29.md).
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05 checkout a cobro ERP: certificación técnica y preflight
 
 - SHA 34c778a85b39bd884b5c202f0dbb5b3bf0cab2a3: cuatro runs 46258127485, 46258127555, 46258127450, 46258127605 SUCCESS; siete jobs aprobados. Integración MySQL real descartable: total L 244.25, dos pagos, saldo cero, existencias 6, aislamiento PASS. Preflight desplegado aprobado sin escrituras; empresa pública 1 sin documentos comerciales al momento de la lectura. Oracle EF10 V7 y checkout aprobados, historial 116.
