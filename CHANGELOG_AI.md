@@ -1,3 +1,10 @@
+## 2026-11-28 — QA-FN-05 punto 12, etapa 3: ensayo correctivo del respaldo V7 CERTIFICADO
+
+- Run 46195824532/job 141136663250 SUCCESS sobre 8b75118a87fdce3e4a63782e73b3ef1c7244b64b; Scope Lock aprobado. Aiven QA MySQL 8.4.11, respaldo AES-256, hashes comprobados durante CI, restauración exacta de 138 tablas; migración V7 local de 115 a 116 registros de historial. Par válido aceptado, inválido rechazado, rollback comprobado, datos históricos y esquema ajeno a V7 preservados; QA_ORIGINAL_DB_WRITES=0.
+- Artefacto cifrado 15283717993 activo, expira 2026-12-05T22:21:34Z. SHA-256 del ZIP b320324bf505df0b75c9640772708adface79aba1dbf23e47cef6907b7ed065d coincidente entre carga y metadatos GitHub. SQL ensayado 1ebea29a2da4676d035aa2605c1fb28a312fed0fe2f9943aa4e0d33237f21bdc. Cierre verifica logs/metadatos, no descarga ni descifra nuevamente el respaldo.
+- [Certificado de etapa 3](./docs/evidencias/QA_FN_05_PUNTO_12_ENSAYO_RESPALDO_V7_CERTIFICACION_2026-11-28.md). Siguiente etapa separada: aplicación segura V7 en Aiven QA con autorización específica, respaldo fresco y plan de recuperación verificado. No se ejecutan DDL, despliegues ni pruebas reales de cobros. Sin cambios funcionales, DEV/MAIN, Skills o automatizaciones.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 12: validación correctiva CI CERTIFICADA (etapa, no cierre operativo)
 
 - Evidencia causal del SHA `8b75118a87fdce3e4a63782e73b3ef1c7244b64b` en QA: siete workflows SUCCESS, sin fallos: CI 46195824535; cobros MySQL 46195824600; barrido integral 46195824538; ensayo V7 46195824532; regresión V4 46195824614; esquema Oracle 46195824510; certificación viva 46195824525. Scope Lock QA aprobado (job 141136663840). Backend 2556/2556 sin fallos ni omitidas; frontend lint/compilación/regresiones aprobados; barrido cuatro matrices de cuatro resoluciones y 20 tests Playwright aprobados; prueba MySQL dirigida 1/1 (replay, concurrencia, rollback, aislamiento y regresión de devolución/nota de crédito).
