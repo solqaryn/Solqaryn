@@ -1,3 +1,10 @@
+## 2026-11-29 — QA punto 9.3: persistencia V8 y almacenamiento privado, certificación técnica en CI
+
+- SHA causal 3e006d0159029b732fa386feda77ea22e18a944f; Scope Lock QA exacto, 2587/2587 backend, 32/32 dirigidas de sucursales, 77/77 Chromium, cero fallos y omitidas en pruebas backend/dirigidas. Recuperadas las nueve pruebas SQLite. MySQL V8 descartable, propiedad A/B, concurrencia, auditoría, retiro y contrato de storage simulado aprobados. MySQL y migración originales intactos. Se comprueban los runs 46279346420, 46279346467, 46279346437, 46279346446, 46279346501 y 46279346423 SUCCESS. Run 46279346452 in_progress al registrar el cierre técnico; el barrido anterior 46278267216 consta con todos sus jobs SUCCESS. El diff correctivo no toca frontend ni rutas. Su resultado final no sustituye las pruebas dirigidas de persistencia.
+- [Certificado técnico 9.3](./docs/evidencias/QA_GALERIAS_SUCURSALES_PERSISTENCIA_V8_CERTIFICACION_2026-11-29.md). Vercel personal READY 3e006d01, Render personal LIVE en versión anterior. Se acredita sólo el desarrollo y pruebas de persistencia/contrato, no V8 aplicada, privacidad efectiva Cloudinary ni flujo desplegado; estos controles son obligatorios en 9.5/9.6. Siguiente etapa 9.4, no iniciada aquí. No se retira requisito general de galerías ni se reabre QA-FN-05.
+- Changeset documental exclusivo: comprobante, evidencia de implementación, índice y bitácora. No se cambia código, pruebas, workflows, base, infraestructura, otros módulos, Skills, DEV/MAIN o automatizaciones. Rollback por revert en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA punto 9.3: corrección exclusiva de compatibilidad SQLite
 
 - Run 46278267397, job 141394364941, SHA 9a7d5263b249be34a643ed37613bc59e9c08c8cd: compilación y auditoría aprobadas; 2577 pruebas aprobadas, 9 fallidas, cero omitidas. Las nueve fallaron al crear el esquema SQLite por ausencia de JSON_LENGTH. Scope Lock exacto aprobado en job 141394364837.
