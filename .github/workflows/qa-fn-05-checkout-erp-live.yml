@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   integral-live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b1a761987b7110a81522d99d23d0abdb0e71ea36' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0d0908f01590cc6eebc27c5e146499d403fd0620' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: QA
@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = "b1a761987b7110a81522d99d23d0abdb0e71ea36"
+          test "$(git rev-parse HEAD^)" = "0d0908f01590cc6eebc27c5e146499d403fd0620"
           git diff --exit-code 85752167993bdaca54b9c0d40dbcd56ca0eeab5a HEAD -- backend/src frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           git diff --exit-code 34c778a85b39bd884b5c202f0dbb5b3bf0cab2a3 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq .commit.sha)" = "$GITHUB_SHA"
@@ -50,6 +50,10 @@ jobs:
           grep -Eq '^[-0-9T:.]+Z QA_INT_FIXTURES_REVOKED_AUDIT_RETAINED=PASS$' "$evidence"
           grep -Fq "TypeError: 'int' object is not callable" "$evidence"
           if grep -Eq '^[-0-9T:.]+Z QA_INT_(CONFIRM_RESERVE|BROWSER_CONVERSION|AIVEN_CHAIN)=PASS' "$evidence"; then exit 1; fi
+          gh api repos/solqaryn/Solqaryn/actions/runs/46259760794 | jq -e '.head_sha == "0d0908f01590cc6eebc27c5e146499d403fd0620" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure" and .run_attempt == 1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141336511408/logs > "$evidence"
+          grep -Eq '^[-0-9T:.]+Z RuntimeError: SQL stage failed: retained draft identity; MySQL code=1054; SQLSTATE=42S22$' "$evidence"
+          if grep -Eq '^[-0-9T:.]+Z QA_INT_(RESUME_READONLY|RESTORED_EXACT_FIXTURES|CONFIRM_RESERVE|BROWSER_CONVERSION|AIVEN_CHAIN)=PASS' "$evidence"; then exit 1; fi
           python3 -m py_compile .github/qa/qa-fn-05-checkout-erp-live.py
           python3 - <<'PY'
           import ast

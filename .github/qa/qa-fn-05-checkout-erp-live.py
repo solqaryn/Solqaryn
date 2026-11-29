@@ -45,7 +45,10 @@ def sql(statement, stage):
         diagnostic = re.search(r"ERROR ([0-9]{4})(?: \(([A-Z0-9]{5})\))?", result.stderr)
         code = diagnostic.group(1) if diagnostic else "unknown"
         state = diagnostic.group(2) if diagnostic and diagnostic.group(2) else "unknown"
-        raise RuntimeError(f"SQL stage failed: {stage}; MySQL code={code}; SQLSTATE={state}")
+        column=re.search(r"Unknown column '([A-Za-z0-9_.]+)'",result.stderr)
+        line_markers=re.findall(r"^QA_INT_SQL_LINE=([0-9]+)$",result.stdout,re.M)
+        extra=("; column="+column.group(1) if column else "")+("; source_line="+line_markers[-1] if line_markers else "")
+        raise RuntimeError(f"SQL stage failed: {stage}; MySQL code={code}; SQLSTATE={state}"+extra)
     return result.stdout.strip()
 require(sql("SELECT DATABASE(), SUBSTRING_INDEX(CURRENT_USER(),'@',1);","identity").split("\t")==["solqaryn_qa","solqaryn_qa_user"],"QA database identity mismatch")
 expected_sha = os.environ.get("EXPECTED_DEPLOYED_SHA", "")
@@ -195,23 +198,126 @@ def check(query,stage,want="1"):
 def read_only(statement, stage):
     return sql("START TRANSACTION READ ONLY;\n"+statement+"\nCOMMIT;",stage)
 
+def prepare_sql_contract():
+    # Parse SQL literals from the actual script without executing its code.
+    # PREPARE resolves names and statement syntax against Aiven; no EXECUTE.
+    import ast
+    tree=ast.parse(pathlib.Path(__file__).read_text(encoding="utf-8"))
+    nodes=[]
+    def walk(node):
+        if isinstance(node,ast.FunctionDef) and node.name=="prepare_sql_contract":
+            return
+        if isinstance(node,ast.JoinedStr):
+            nodes.append(node)
+            return
+        if isinstance(node,ast.Constant) and isinstance(node.value,str):
+            nodes.append(node)
+            return
+        for child in ast.iter_child_nodes(node):
+            walk(child)
+    walk(tree)
+    def render(node):
+        if isinstance(node,ast.Constant):
+            return node.value
+        parts=[]
+        for part in node.values:
+            if isinstance(part,ast.Constant):
+                parts.append(part.value)
+            else:
+                value=part.value
+                name=value.id if isinstance(value,ast.Name) else ""
+                parts.append({"table":"__QA_TABLE__","col":"__QA_COL__","column":"__QA_COLUMN__",
+                              "names":"('QA_A','QA_B')","old_names":"('QA_OLD_A','QA_OLD_B')"}.get(name,"1"))
+        return "".join(parts)
+    def expand(statement):
+        if "FROM __QA_TABLE__" not in statement:
+            return [statement.replace("__QA_TABLE__","Facturas")]
+        if "__QA_COL__" in statement:
+            return [statement.replace("__QA_TABLE__",t).replace("__QA_COL__",c) for t,c in
+                    (("Usuarios","NombreUsuario"),("Roles","Nombre"))]
+        if "__QA_COLUMN__" in statement:
+            # The actual FK table/column pairs are checked by the read-only
+            # discovery loop before mutation; compile a representative pair too.
+            return [statement.replace("__QA_TABLE__","PedidosVenta").replace("__QA_COLUMN__","Id")]
+        tables=("Descuentos","Impuestos") if "Eliminado=0" in statement else ("PedidosVenta","Ventas","Facturas","FacturaPagos")
+        return [statement.replace("__QA_TABLE__",t) for t in tables]
+    statements=[]
+    seen=set()
+    for node in sorted(nodes,key=lambda n:n.lineno):
+        raw=render(node).strip()
+        if not re.match(r"^(?:SELECT\s|UPDATE\s|INSERT INTO\s|DELETE\s|START TRANSACTION(?:\s|;))",raw,re.I):
+            continue
+        for item in raw.split(";"):
+            item=item.strip()
+            if not item or re.fullmatch(r"(?:START TRANSACTION(?: READ ONLY)?|COMMIT)",item,re.I):
+                continue
+            require(re.match(r"^(?:SELECT|UPDATE|INSERT INTO|DELETE)\s",item,re.I) is not None,
+                    "Unexpected SQL template at line "+str(node.lineno))
+            for statement in expand(item):
+                if statement not in seen:
+                    statements.append((node.lineno,statement))
+                    seen.add(statement)
+    require(len(statements)>=65,"Incomplete SQL template coverage")
+    for offset in range(0,len(statements),12):
+        batch=[]
+        for line,statement in statements[offset:offset+12]:
+            hex_sql=statement.encode("utf-8").hex()
+            batch.extend([f"SELECT 'QA_INT_SQL_LINE={line}';",
+                          f"SET @qa_int_stmt=CONVERT(0x{hex_sql} USING utf8mb4);",
+                          "PREPARE qa_int_plan FROM @qa_int_stmt;",
+                          "DEALLOCATE PREPARE qa_int_plan;"])
+        sql("\n".join(batch),"compile SQL templates "+str(offset+1)+"-"+str(min(offset+12,len(statements))))
+    print(f"QA_INT_SQL_PREPARE_ALL=PASS statements={len(statements)} writes=0",flush=True)
+
 def physical_preflight():
     required={
-        "Facturas":{"Id","EmpresaId","VentaId","Total","TotalPagado","SaldoPendiente","Estado"},
-        "FacturaPagos":{"Id","EmpresaId","FacturaId","ClaveIdempotenciaHash","HuellaSolicitud","Monto","MontoRecibido","Cambio","MetodoPagoId","Anulado","Referencia","BancoId"},
-        "Ventas":{"Id","EmpresaId","Estado","EstadoPago","Total"},
+        "Clientes":{"Id","Activo","EmpresaId","Nombre","Correo","CreadoPorNombreUsuario"},
+        "PedidosVenta":{"Id","EmpresaId","ClienteId","Estado","CotizacionId","CostoEnvio","MonedaCheckout","TarifaEnvioCheckout","IdempotencyKey","IdempotencyFingerprint","EntregaCheckoutJson","CreadoPorNombreUsuario","ClienteNombreSnapshot"},
+        "PedidoVentaDetalles":{"Id","EmpresaId","PedidoVentaId","ProductoId","ProductoVarianteId","Cantidad","PrecioUnitario","ProductoSkuSnapshot"},
+        "Ventas":{"Id","EmpresaId","ClienteId","Total","Estado","EstadoPago"},
+        "Facturas":{"Id","EmpresaId","VentaId","Referencia","Moneda","Descuento","Impuesto","CostoEnvio","Total","TotalPagado","SaldoPendiente","Estado"},
+        "FacturaDetalles":{"FacturaId","ProductoId","ProductoVarianteId","Cantidad","PrecioUnitario","TotalLinea"},
+        "VentaImpuestos":{"VentaId","ImpuestoId","TasaSnapshot","MontoAplicado"},
+        "FacturaPagos":{"Id","EmpresaId","FacturaId","MetodoPagoId","BancoId","ClaveIdempotenciaHash","HuellaSolicitud","Monto","MontoRecibido","Cambio","Referencia","Anulado"},
+        "ReservasInventario":{"Id","PedidoVentaId","VentaId","Estado"},
+        "ReservaInventarioDetalles":{"ReservaInventarioId","ProductoVarianteId","AlmacenId","CantidadReservada","CantidadConsumida"},
+        "Productos":{"Id","EmpresaId","Nombre","Activo","Eliminado","Cantidad","Precio","Costo"},
+        "ProductoVariantes":{"Id","EmpresaId","ProductoId","Sku","Activo","Eliminado","EsTecnica","Cantidad","Precio","Costo"},
+        "ExistenciasVariante":{"EmpresaId","ProductoVarianteId","AlmacenId","StockFisico","StockReservado","StockTransito"},
+        "Sucursales":{"Id","EmpresaId","Codigo","Nombre","Activa","Eliminado"},
+        "Almacenes":{"Id","SucursalId","Codigo","Nombre","Activo","Eliminado"},
+        "MetodosPago":{"Id","EmpresaId","Codigo","Nombre","Activo","Eliminado"},
+        "Descuentos":{"Id","EmpresaId","Nombre","Activo","Eliminado","Valor","UsosRealizados"},
+        "DescuentoProductos":{"EmpresaId","DescuentoId","ProductoId"},
+        "Impuestos":{"Id","EmpresaId","Codigo","Activo","Eliminado","Tasa","IncluidoEnPrecio"},
+        "ImpuestoProductos":{"EmpresaId","ImpuestoId","ProductoId"},
+        "ImpuestoOperaciones":{"EmpresaId","ImpuestoId","Operacion"},
+        "CostosEnvio":{"EmpresaId","Nombre","Activo","Eliminado","Monto"},
+        "RegistrosAuditoria":{"EmpresaId","Modulo","Accion","Entidad","ReferenciaId","Resultado","ValoresNuevos"},
+        "MovimientosInventario":{"VentaId","ProductoId","AlmacenId","Tipo","Cantidad","ProductoVarianteId","StockAnterior","StockNuevo"},
         "MovimientosFinancieros":{"Id","EmpresaId","VentaId","ModuloOrigen","Estado","Monto","EsAutomatico","Tipo","Categoria"},
-        "RegistrosAuditoria":{"EmpresaId","Modulo","Accion","Entidad","ReferenciaId","Resultado","ValoresNuevos"}
+        "Empresas":{"Id","Nombre","Activa"},
+        "EmpresaConfiguraciones":{"Activa","NombreComercial","NombreVisibleSistema","Moneda"},
+        "ConfigEmpresas":{"EmpresaId","Moneda"},
+        "Usuarios":{"Id","NombreUsuario","NombreCompleto","PasswordHash","RolId","Activo","Bloqueado","Eliminado","FechaCreacion"},
+        "UsuarioEmpresas":{"UsuarioId","EmpresaId","RolId","Activa","FechaCreacion","FechaActualizacion"},
+        "Roles":{"Id","Nombre","NombreNormalizado","Descripcion","EsSistema","EsAdministrador","Ambito","EmpresaId","Activo","Eliminado","FechaCreacion"},
+        "RolPermisos":{"RolId","PermisoId"},
+        "Permisos":{"Id","Codigo","Ambito","Activo","Eliminado"}
     }
     missing=[]
+    catalog=read_only("SELECT TABLE_NAME,COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE();","physical column contract")
+    physical={}
+    for row in catalog.splitlines():
+        table,column=row.split("\t")
+        physical.setdefault(table,set()).add(column)
     for table,columns in required.items():
-        actual=set(read_only(f"SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{table}';","physical column contract").splitlines())
-        missing.extend(table+"."+c for c in sorted(columns-actual))
+        missing.extend(table+"."+c for c in sorted(columns-physical.get(table,set())))
     require(not missing,"Physical contract mismatch: "+",".join(missing))
     require(read_only("SELECT COUNT(*) FROM __EFMigrationsHistory;","history")=="116","Unexpected migration history")
     require(read_only("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128211500_QaFacturaPagoIdempotenciaV7';","V7 applied")=="1","V7 absent")
     require(read_only("SELECT CONCAT(SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='FacturaPagos' AND INDEX_NAME='UX_FacturaPagos_Factura_ClaveIdempotencia' ORDER BY SEQ_IN_INDEX;","unique index")=="1:FacturaId:0\n2:ClaveIdempotenciaHash:0","V7 index mismatch")
-    print("QA12_PHYSICAL_SCHEMA=PASS",flush=True)
+    print(f"QA_INT_PHYSICAL_SCHEMA=PASS tables={len(required)} columns={sum(map(len,required.values()))}",flush=True)
 
 def state(doc, paid, count, active, stage):
     eid,vid,fid,method,code=doc
@@ -307,6 +413,7 @@ require(not os.sys.argv[1:],"Unexpected argument")
 wait_ready(backend,"QA_INT_RENDER_READY")
 wait_ready(proxy,"QA_INT_PROXY_READY")
 physical_preflight()
+prepare_sql_contract()
 owner,matched=store()
 require(owner==1 and matched,"Public owner must remain QA company 1")
 require(read_only("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128183000_QaCheckoutPedidoV6';","V6")=="1","V6 absent")
@@ -346,7 +453,7 @@ FROM PedidosVenta p JOIN Clientes c ON c.Id=p.ClienteId AND c.EmpresaId=p.Empres
 WHERE p.Id={oid} AND p.EmpresaId=1 AND p.CotizacionId IS NULL
 AND CHAR_LENGTH(p.IdempotencyFingerprint)=64 AND JSON_VALID(p.EntregaCheckoutJson)=1
 AND p.CreadoPorNombreUsuario='storefront-invitado' AND p.ClienteNombreSnapshot='{guest}'
-AND c.Nombre='{guest}' AND c.Correo='{email}' AND c.Activo=0 AND c.Eliminado=0;""","retained draft identity").split("\t")
+AND c.Nombre='{guest}' AND c.Correo='{email}' AND c.Activo=0;""","retained draft identity").split("\t")
 require(len(row)==6 and row[0].isdigit() and re.fullmatch(r"checkout-[0-9a-f]{64}",row[1]) and row[2]=="1" and money(row[3])==money("37.25") and row[4]=="HNL" and row[5]==t1,"Original draft no longer matches")
 cid=int(row[0]); scoped=row[1]
 pid=one_id(f"SELECT Id FROM Productos WHERE EmpresaId=1 AND Nombre='{pa}' AND Activo=0 AND Eliminado=0 AND Cantidad=8 AND Precio=100 AND Costo=30;","retained product")

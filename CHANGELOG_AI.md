@@ -1,3 +1,9 @@
+## 2026-11-29 — QA-FN-05: corregir consulta de reanudación y validar contrato SQL completo
+
+- Run 46259760794/job 141336511408: MySQL 1054/42S22 antes de escrituras. El snapshot Oracle EF10 y entidades canónicas confirman que Clientes no tiene Eliminado; se mantiene Activo y todo el control de identidad. No es una migración pendiente.
+- Se verifican 33 tablas y 212 referencias de columnas contra snapshot y esquema físico, se añade PREPARE/DEALLOCATE de las plantillas SQL sin EXECUTE y diagnóstico seguro de línea/columna. Reanudación de pedido 6 sólo si toda la evidencia de intentos anteriores y preflight pasa. No se crean pedidos adicionales ni se altera cobertura. Sin cambios de aplicación, DDL, infraestructura, DEV/MAIN, Skills o automatizaciones. [Evidencia](./docs/evidencias/QA_FN_05_CHECKOUT_ERP_INTEGRAL_PLAN_2026-11-29.md).
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05: corregir prueba desplegada y reanudar pedido 6
 
 - Run 46259230051/job 141334832339: checkout y persistencia reales aprobados, método de pago creado; TypeError por colisión de nombre de función con variable de bucle. IAM anterior revocado. Se corrige la colisión, se añade verificación AST y se reanuda exclusivamente el pedido original 6/prefijo qaint3e9b2922ea, con controles de lectura previa y sin crear un nuevo pedido ni método de pago.
