@@ -489,6 +489,13 @@ public class AppDbContext : DbContext
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         QaCommercialOwnershipModel.Configure(modelBuilder, this);
+        // SQLite se utiliza en pruebas relacionales; sus funciones JSON y la
+        // representación del tipo array difieren de MySQL. Conservar el mismo
+        // límite y validación de forma, sin alterar el CHECK ni la migración V8 de Oracle.
+        if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+            modelBuilder.Entity<SucursalGaleria>().ToTable("SucursalesGalerias", t =>
+                t.HasCheckConstraint("CK_SucursalesGalerias_Estado",
+                    "length(`Version`) = 32 AND (CASE WHEN json_valid(`ImagenesJson`) = 1 AND json_valid(`PendientesRetiroJson`) = 1 THEN json_type(`ImagenesJson`) = 'array' AND json_array_length(`ImagenesJson`) <= 5 AND json_type(`PendientesRetiroJson`) = 'array' AND json_array_length(`PendientesRetiroJson`) <= 50 ELSE 0 END)"));
         // La autoridad pública de tienda y el contexto de lectura comercial
         // nunca autorizan fotografías privadas de sucursales.
         modelBuilder.Entity<SucursalGaleria>().HasQueryFilter(g => AuthorizedEmpresaId.HasValue &&

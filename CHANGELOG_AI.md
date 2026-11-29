@@ -1,3 +1,10 @@
+## 2026-11-29 — QA punto 9.3: corrección exclusiva de compatibilidad SQLite
+
+- Run 46278267397, job 141394364941, SHA 9a7d5263b249be34a643ed37613bc59e9c08c8cd: compilación y auditoría aprobadas; 2577 pruebas aprobadas, 9 fallidas, cero omitidas. Las nueve fallaron al crear el esquema SQLite por ausencia de JSON_LENGTH. Scope Lock exacto aprobado en job 141394364837.
+- Se configura únicamente el CHECK de SucursalGaleria para el proveedor SQLite (length, json_valid, json_type array, json_array_length y CASE seguro); se mantienen versión de 32 caracteres, máximo 5 fotos y 50 retiros, forma y JSON válido. MySQL conserva su CHECK, snapshot y migración V8 intactos. Prueba relacional SQLite nueva: creación de esquema, límites exactos, rechazo por CHECK de nueve estados inválidos y preservación de fila. No se cambian los tests previamente fallidos ni se relajan restricciones.
+- No se modifica API/DTO, RBAC/tenancy, datos, esquema vivo, proveedor real, workflows, infraestructura ni otras galerías. Los triggers existentes de qa pueden lanzar regresiones automáticamente por la publicación; no se relanzan manualmente controles aprobados. Pendiente el resultado causal del nuevo commit; no se certifica anticipadamente. Rollback por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA punto 9.3: persistencia V8 y almacenamiento privado de sucursales
 
 - Base a284b9441c531d14788feead872d8ab689505cb3; Scope Lock exacto y CI 2578/2578 revalidados. Se agregan V8, tabla y FK compuesta de propiedad, snapshot, índice del padre, bootstrap descartable, repositorio con lock/transacción/versión/auditoría y adaptador Cloudinary authenticated con prefijo QA, sanitización y descarga acotada. No se activan DI ni endpoints. Se mantienen el filtro exclusivo de autoridad privada y el bloqueo de mutaciones EF directas; no se alteran consumidores ni galerías ajenos.
