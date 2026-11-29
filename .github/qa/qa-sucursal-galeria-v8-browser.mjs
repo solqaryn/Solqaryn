@@ -28,11 +28,12 @@ try{
     mark('LOGIN');
     const path='/api/sucursales/'+spec.branch+'/galeria/empresas/'+spec.tenant;
     function scoped(r,method){const u=new URL(r.url());return u.origin===base&&u.pathname===path&&r.request().method()===method&&r.request().headers()['x-empresa-id']===String(spec.tenant);}
-    let leak=false,writes=0,reads=0;
+    let leak=false,writes=0,reads=0,galleryWrites=0;
     page.on('request',req=>{
         const u=new URL(req.url());
         if(u.origin!==base&&u.pathname.includes('/sucursales/'+spec.branch+'/'))leak=true;
         if(u.origin===base&&u.pathname==='/api/sucursales/'+spec.branch&&req.method()!=='GET')writes++;
+        if(u.origin===base&&u.pathname===path&&req.method()!=='GET')galleryWrites++;
         if(u.origin===base&&u.pathname.startsWith(path+'/imagenes/')&&req.headers()['authorization']?.startsWith('Bearer ')&&req.headers()['x-empresa-id']===String(spec.tenant))reads++;
     });
     stage='OPEN';
@@ -48,11 +49,24 @@ try{
     check(reads>=5&&!leak);
     await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth),{timeout:10000}).toBeLessThanOrEqual(2);
     check(await g.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+    await expect(g.locator('.gallery-item')).toHaveCount(5);
+    const thumbs=g.locator('.gallery-item img');
+    const initial=await thumbs.evaluateAll(imgs=>imgs.map(i=>i.src));
+    check(initial.length===5&&new Set(initial).size===5);
+    await expect(g.locator('.gallery-item.principal img')).toHaveAttribute('src',initial[0]);
     mark('PRIVATE_BLOBS_LAYOUT');
     stage='EDIT';
     await g.getByRole('button',{name:'Hacer portada de foto 2',exact:true}).click();
+    await expect(thumbs.nth(0)).toHaveAttribute('src',initial[1]);
+    await expect(thumbs.nth(1)).toHaveAttribute('src',initial[0]);
+    await expect(thumbs.nth(4)).toHaveAttribute('src',initial[4]);
     await g.getByRole('button',{name:'Quitar foto 5',exact:true}).click();
     await expect(g.getByText('4 de 5',{exact:true})).toBeVisible();
+    await expect(thumbs).toHaveCount(4);
+    await expect(thumbs.nth(0)).toHaveAttribute('src',initial[1]);
+    await expect(thumbs.nth(3)).toHaveAttribute('src',initial[3]);
+    await expect(g.getByRole('button',{name:'Agregar foto JPG, PNG o WebP'})).toBeVisible();
+    mark('STANDARD_EDIT_ORDER');
     const image=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=120;c.height=80;const x=c.getContext('2d');x.fillStyle='#467ca2';x.fillRect(0,0,120,80);return c.toDataURL('image/png').split(',')[1];});
     await g.locator('input[type=file]').setInputFiles({name:'qa-sucursal.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
     await expect(g.getByText('5 de 5',{exact:true})).toBeVisible();
@@ -73,9 +87,36 @@ try{
     check(read.status()===200&&(await read.json()).data.version===result.data.version);
     await expect(g.getByText('5 de 5',{exact:true})).toBeVisible();
     await expect.poll(()=>g.locator('img').evaluateAll(imgs=>imgs.length===5&&imgs.every(i=>i.src.startsWith('blob:')&&i.complete&&i.naturalWidth>0)),{timeout:90000}).toBe(true);
-    check(!leak&&writes===0);
+    check(!leak&&writes===0&&galleryWrites===1);
     const out=join(process.env.RUNNER_TEMP,'qa96-gallery-evidence');await mkdir(out,{recursive:true});
     await g.screenshot({path:join(out,'gallery-'+spec.side+'.png')});
-    mark('RELOAD_LAYOUT');mark('CERTIFICATE');
+    mark('RELOAD_LAYOUT');
+    stage='READONLY_DETAIL';
+    await page.goto(base+'/sucursales');
+    await page.getByRole('button',{name:'Ver '+spec.name,exact:true}).click();
+    const detail=page.getByRole('dialog');
+    const readonlyGallery=detail.getByRole('region',{name:'Galería de sucursal'});
+    await expect(readonlyGallery.getByText('5 de 5',{exact:true})).toBeVisible();
+    const viewer=readonlyGallery.locator('app-galeria-lectura');
+    await expect(viewer.getByText('Foto 1 de 5',{exact:true})).toBeVisible();
+    const hero=viewer.locator('.hero-img');
+    await expect(hero).toHaveAttribute('src',/^blob:/);
+    await expect.poll(()=>hero.evaluate(i=>i.complete&&i.naturalWidth>0)).toBe(true);
+    const cover=await hero.getAttribute('src');
+    const next=viewer.getByRole('button',{name:'Ver fotografía 2',exact:true});
+    await next.click();
+    await expect(next).toHaveAttribute('aria-pressed','true');
+    await expect(viewer.getByText('Foto 2 de 5',{exact:true})).toBeVisible();
+    await expect(hero).not.toHaveAttribute('src',cover);
+    await expect(hero).toHaveAttribute('src',/^blob:/);
+    await expect.poll(()=>hero.evaluate(i=>i.complete&&i.naturalWidth>0)).toBe(true);
+    await expect(readonlyGallery.locator('input[type=file]')).toHaveCount(0);
+    await expect(readonlyGallery.getByRole('button',{name:'Guardar fotos',exact:true})).toHaveCount(0);
+    check(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+    check(!leak&&writes===0&&galleryWrites===1&&reads>=10);
+    await readonlyGallery.screenshot({path:join(out,'gallery-detail-'+spec.side+'.png')});
+    await detail.getByRole('button',{name:'Cerrar',exact:true}).click();
+    await expect(detail).toHaveCount(0);
+    mark('READONLY_DETAIL');mark('CERTIFICATE');
 }catch{console.log('QA96_UI_'+stage+'_'+spec.side+'=FAIL');process.exitCode=1;}
 finally{await ctx.close();await browser.close();}

@@ -14,4 +14,10 @@ Cambios frontend Angular 22.2.1/SCSS/Material existentes y tests. Sin dependenci
 
 QA CI existente: compilación/lint, unitarias Sucursales y consulta institucional (incluye solo lectura con Editar, descarga blobs, revocación, tarjeta de carga y modal ancho), categorías y regresión navegador Sucursales 1280/390 (miniatura única acotada, interacción edición y guardado, detalle con foto principal, selección, ausencia de escrituras, proxy y contexto, sin desbordamiento). Capturas sintéticas. Acreditar Vercel personal READY y prueba desplegada antes de cierre. Revisar también Categorías en escritorio/móvil y Producto como referencia, sin afirmar cobertura de módulos no inspeccionados. Si falla, corregir la causa causal. Reversión por revert ordinario en qa. No tocar DEV, MAIN, skills ni automatizaciones.
 
-Estado: implementación de la primera entrega preparada; publicación y pruebas pendientes.
+## Avance causal 2026-11-29
+
+- CI 46324909208 SUCCESS sobre `ca4f6f5ca08dd6bf3b98666d662e4527b10b3c14`: 79 pruebas de navegador, 1280/390 aprobadas al primer intento, sin flaky; Scope Lock, lint, unitarias y build aprobados. Certificación viva 46324909239 SUCCESS, readiness/proxy/noindex/DB PASS.
+- Vercel personal `solqaryn_qa`, dpl_3CsFFvQLRPmZZZwqNRuTK41M48DP READY con SHA exacto `ca4f6f5ca08dd6bf3b98666d662e4527b10b3c14`, alias QA activo. Render personal `srv-dc3390c0916s73fi7q30`, dep-dc6ang4ipgvc73cbg21g LIVE `8208d88d251b497b5135e3266dc41a4d080d8dc0`; comparación de backend y render.yaml sin cambios. No redeploy ni DDL necesarios.
+- Revalidación única de navegador autenticado A/B sobre interfaz vigente, con verificador de fixtures ya certificado: orden observado, tarjeta de carga, persistencia, visor/selección en detalle sin edición, ausencia de escrituras del CRUD y del detalle, capturas sintéticas y revocación. Reanclada al SHA causal; comprobar readback de despliegues tras ejecución. Sin cambios de aplicación ni contratos.
+
+Estado: regresión CI y correspondencia de despliegues acreditadas. Prueba autenticada desplegada pendiente de resultado; Categorías/Productos y demás módulos con imágenes pendientes de revisión, cierre final pendiente.

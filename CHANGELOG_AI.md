@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: iniciar validación desplegada del estándar visual de sucursales
+
+- CI 46324909208 SUCCESS (79/79, cero flaky) y live 46324909239 SUCCESS sobre ca4f6f5ca08dd6bf3b98666d662e4527b10b3c14. Scope Lock QA aprobado. Vercel personal dpl_3CsFFvQLRPmZZZwqNRuTK41M48DP READY con ese SHA y alias QA; Render personal dep-dc6ang4ipgvc73cbg21g LIVE 8208d88d251b497b5135e3266dc41a4d080d8dc0, backend/render.yaml equivalentes por diff. Sin despliegue backend ni DDL.
+- Reanclar una única ejecución del verificador 9.6 a la revisión causal de QA. Conservar gates históricos/actuales, identidad, autenticación A/B, privacidad, auditoría y limpieza. Añadir orden renderizado, tarjeta de carga y visor real de solo lectura, selección, blobs, ausencia de mutaciones y capturas de galerías sintéticas. Actions fijadas a pins ya usados en QA CI. Sin cambios de código productivo, API, datos comerciales, servicios, migraciones, DEV/MAIN, Skills ni automatizaciones DEV. Prueba desplegada pendiente de resultado y readback; restantes módulos y cierre pendientes. Reversión por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: estabilizar regresión visual de galería de sucursal
 
 - Run 46322674811/job 141534216227: 78 PASS y 1 flaky a 390 px. Traza del artefacto 15335111466 acredita PUT HTTP 200 con `Orden=e:aaaa…` y `n:0` frente a respuesta simulada con `bbbb…`/`cccc…`; el componente rechaza correctamente la discrepancia. La segunda acción posicional se ejecutó antes de observar el nuevo orden renderizado.
