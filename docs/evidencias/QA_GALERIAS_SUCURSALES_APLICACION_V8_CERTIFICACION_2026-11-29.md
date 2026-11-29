@@ -13,3 +13,7 @@ Fecha: 2026-11-29. Repositorio solqaryn/Solqaryn, rama qa, modo QA_MANUAL_OWNER,
 - Vercel personal solqaryn_qa: dpl_DmPKvcijaKrohTuQ1wpLJmeZAPmK READY sobre el mismo SHA, cuenta personal y Git ref qa verificados.
 - Workflow de smoke exclusivamente lectura de disponibilidad y rechazo anónimo de la ruta galería, readiness, proxy QA, storefront y noindex. No acredita por sí solo GET autenticado, privacidad real del proveedor, carga/orden/retirada o aislamiento funcional A/B; estos controles siguen pendientes en 9.6. No declarar 9.5 completo hasta evidencia LIVE/READY y comprobación de activación. Si se detecta un problema, deshabilitar sólo la galería y conservar V8 y los datos; no degradar auth.
 - No se alteran otros servicios, datos, Cloudinary, IAM, DEV, MAIN, skills ni automatizaciones.
+
+## Actualización de sincronización
+
+Run 46286281157 SUCCESS; cierre de 9.5 en [certificado de despliegue](./QA_GALERIAS_SUCURSALES_DESPLIEGUE_CERTIFICACION_2026-11-29.md). Controles funcionales autenticados y privacidad real permanecen en 9.6.

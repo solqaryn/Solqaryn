@@ -1,3 +1,9 @@
+## 2026-11-29 — QA 9.5: cierre de migración segura y sincronización de galerías de sucursales
+
+- Run 46286281157/job 141419541415 SUCCESS, 7/7 pasos sobre d4dfec3669ab113663ce8aae6cd363b859e1c546; Scope Lock y evidencia causal de V8 aplicada, readiness, mantenimiento OFF, proxy QA, storefront/noindex y rechazo anónimo aprobados (QA95_SYNC_SMOKE=PASS). Render personal dep-dc65fbvf3r2c7390of6g LIVE sobre 8db9b8a9; Vercel personal dpl_E7mbJ7JAEnSZxQ5DQFaKeqHTWjda READY sobre d4dfec3669ab113663ce8aae6cd363b859e1c546, equivalencia de backend/frontend comprobada. 9.5 CERTIFICADA en migración, configuración desplegada y disponibilidad. [Certificado](./docs/evidencias/QA_GALERIAS_SUCURSALES_DESPLIEGUE_CERTIFICACION_2026-11-29.md).
+- 9.6 sigue pendiente: acceso autenticado efectivo, A/B, flujo visual y almacenamiento privado real; no confundir 401 con habilitación autenticada. No repetir DDL ni reabrir QA-FN-05 ni cerrar el requisito funcional general de sucursales. Changeset exclusivamente documental, sin cambios de código, datos, servicios, IAM, DEV/MAIN, Skills o automatizaciones. Reversión documental por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA 9.5: certificar aplicación V8 y solicitar activación en Render personal
 
 - Run 46285289924/job 141416436226 SUCCESS exacto 8db9b8a9e6c30828ec7d7a51ac27b306e302aaa5; QA_V8_LIVE_MIGRATION=PASS, historial 117, tablas 139, datos/esquema/IAM preservados. Respaldo fresco recuperable 15319193705 (digest 208042d22888c4e94fc07355c0720b0f240348aa235e50f5602540aa15313da9); ensayo 46283583728 SUCCESS. 9.5.1 y 9.5.2 certificados. [Certificado](./docs/evidencias/QA_GALERIAS_SUCURSALES_APLICACION_V8_CERTIFICACION_2026-11-29.md).

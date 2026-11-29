@@ -1,0 +1,16 @@
+# QA 9.5 — Certificación de migración segura, activación desplegada y sincronización
+
+Fecha: 2026-11-29. Repositorio solqaryn/Solqaryn, rama qa, modo QA_MANUAL_OWNER, PROJECT_SCOPE_LOCK=STRICT. Skill QA canónica coincide con instalada; versiones verificadas (Angular 22.2.1, ASP.NET Core 10, EF Core 10.0.12, Oracle 10.0.9).
+
+## Evidencia causal y alcance de certificación
+
+- 9.5.1 y 9.5.2: ensayo 46283583728 y aplicación única 46285289924/job 141416436226 SUCCESS sobre 8db9b8a9e6c30828ec7d7a51ac27b306e302aaa5. QA_V8_LIVE_MIGRATION=PASS. Historial 117, tablas 139, datos históricos y esquema ajeno preservados, huella de grants de la cuenta QA preservada, PK/FKs/CHECK verificados. Respaldo cifrado descargado y verificado: artefacto 15319193705. [Certificado de aplicación](./QA_GALERIAS_SUCURSALES_APLICACION_V8_CERTIFICACION_2026-11-29.md). No repetir DDL.
+- 9.5.3 y 9.5.4: Render personal, servicio srv-dc3390c0916s73fi7q30, repo y rama qa, Auto-Deploy Off. Cambio aceptado de SucursalGaleria__Enabled=true y Maintenance__Enabled=false; despliegue dep-dc65fbvf3r2c7390of6g confirmado LIVE por consulta directa a Render, SHA 8db9b8a9e6c30828ec7d7a51ac27b306e302aaa5. Contrato de 28 claves administradas y migraciones automáticas deshabilitadas sin cambios. Se certifica activación de configuración desplegada, no el acceso autenticado efectivo ni operaciones de fotos.
+- 9.5.5: Vercel personal proyecto solqaryn_qa, dpl_DmPKvcijaKrohTuQ1wpLJmeZAPmK READY sobre el mismo SHA de Render; dpl_E7mbJ7JAEnSZxQ5DQFaKeqHTWjda READY sobre d4dfec3669ab113663ce8aae6cd363b859e1c546. Git ref qa y cuenta personal acreditados. Diff de cinco archivos respecto al SHA de Render limitado a workflow de smoke y documentación; sin diferencias de backend/frontend, contratos, migraciones ni scripts de aplicación. Equivalencia funcional de ambos despliegues demostrada por diff y paso CI.
+- 9.5.6: run 46286281157/job 141419541415 SUCCESS, siete pasos SUCCESS sobre d4dfec3669ab113663ce8aae6cd363b859e1c546. Scope Lock y evidencias causales aprobados; QA95_V8_CAUSAL_LIVE_MIGRATION=PASS, QA95_RENDER_READY_AND_MAINTENANCE_OFF=PASS, QA95_RENDER_ANONYMOUS_DENIED=PASS, QA95_VERCEL_PROXY_QA=PASS, QA95_VERCEL_STOREFRONT=PASS, QA95_VERCEL_ANONYMOUS_DENIED=PASS, QA95_SYNC_SMOKE=PASS. Readiness real 200 y DB conectada; proxy con binding QA, login/storefront/noindex y rechazo 401 de ruta de galería sin credenciales. Estado LIVE/READY de plataformas corroborado externamente.
+
+## Resolución
+
+9.5 CERTIFICADA en su alcance de migración, configuración desplegada, disponibilidad y sincronización QA. No confundir rechazo anónimo con prueba de habilitación mediante GET autenticado. 9.6 permanece pendiente: prueba auténtica de galería autorizada, permisos y aislamiento A/B, carga/portada/orden/retirada, descarga privada real Cloudinary y rechazo de acceso directo, UI desplegada y cierre funcional/documental definitivo del requisito de sucursales. No se declara 9.6 aprobada ni se inicia otro módulo.
+
+Recuperación: conservar V8 y respaldo verificado; ante fallo de galería deshabilitar el flag en el servicio QA y verificar disponibilidad, sin Down destructivo ni pérdida de datos. No se alteran código, migraciones, datos, servicios, secrets, Cloudinary, DEV, MAIN, skills ni automatizaciones en este changeset exclusivamente documental.
