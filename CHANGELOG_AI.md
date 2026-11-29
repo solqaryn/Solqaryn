@@ -1,3 +1,10 @@
+## 2026-11-29 — QA-FN-05 punto 12: CERTIFICADO Y CERRADO (etapas 6 y 7)
+
+- Run 46256563257/job 141326398738, intento 1, SUCCESS 10/10 pasos, sin omisiones, SHA 9eff53ca175edba5c4b581d54d97b72e95928677, rama qa. Scope Lock, equivalencia funcional, Node 24.21.0/npm 11.19.0, Chromium y evidencia causal de sincronización aprobados. Marcador QA12_COBROS_LIVE_FUNCTIONAL_CERTIFICATE=PASS a las 11:21:45 UTC.
+- Prueba real A/B de concurrencia, replay, conflictos de claves, recuperación del navegador tras pérdida de respuesta, abonos iguales legítimos, saldo obsoleto, factura pagada, sobrepago, anulación, permisos, aislamiento y auditoría aprobados. Readback físico Aiven: A factura 6, 5 filas/4 activas, L 200 abonados y saldo L 100; B factura 7, 1 fila activa, L 100 abonados y saldo L 200; auditoría preservada y accesos de fixtures revocados.
+- Render personal LIVE dep-dc5r9hd6e07s73br1e20 sobre 85752167; Vercel personal READY dpl_HqdnwxFnCdw885s9wAv6TgxvXL5H sobre 9eff53ca. Equivalencia funcional con 8b75118a acreditada; sin cambios en aplicación, DDL o configuración de infraestructura. Se cierra exclusivamente punto 12 (7/7), no todo QA-FN-05. [Certificado definitivo](./docs/evidencias/QA_FN_05_PUNTO_12_COBROS_CERTIFICACION_DEFINITIVA_2026-11-29.md). DEV, MAIN, Skills y automatizaciones intactas.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05 punto 12, etapa 6: corrección de toolchain del navegador
 
 - Run 46230280763/job 141244325369 falló en preinstall antes de iniciar la prueba real (paso 7 skipped): Node 24.22.3/npm 11.19.1 frente a 24.21.0/11.19.0. Scope Lock y evidencia causal de sincronización aprobados. No hubo escrituras de fixtures en ese intento.
