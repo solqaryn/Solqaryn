@@ -1,3 +1,9 @@
+## 2026-11-29 — QA-FN-05: corregir descarga causal y separar preflight de solo lectura
+
+- Run 46260611922/job 141339183980: Scope Lock aprobado, fallo de GH CLI por secuencias de terminal sin opción requerida; etapa de escritura omitida. Corrección puntual de descarga a archivo, 11/11 filtros históricos comprobados contra logs reales y control causal del nuevo fallo.
+- Paso independiente de preflight en modo solo lectura MySQL y salida antes de escrituras, revalidación previa a reanudar el pedido 6. No duplicar documentos ni flexibilizar aserciones. Sin cambios de aplicación, migraciones, infraestructura, DEV/MAIN, Skills ni automatizaciones. [Evidencia](./docs/evidencias/QA_FN_05_CHECKOUT_ERP_INTEGRAL_PLAN_2026-11-29.md).
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05: corregir consulta de reanudación y validar contrato SQL completo
 
 - Run 46259760794/job 141336511408: MySQL 1054/42S22 antes de escrituras. El snapshot Oracle EF10 y entidades canónicas confirman que Clientes no tiene Eliminado; se mantiene Activo y todo el control de identidad. No es una migración pendiente.

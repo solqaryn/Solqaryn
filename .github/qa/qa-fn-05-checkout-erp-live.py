@@ -19,6 +19,7 @@ import re
 import secrets
 import signal
 import subprocess
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -35,10 +36,15 @@ require(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REF") == "refs
 require(os.environ.get("DB_NAME") == "solqaryn_qa" and os.environ.get("DB_USER") == "solqaryn_qa_user", "QA database identity required")
 require(os.environ.get("DB_HOST") == "solqaryn-mysql-solqaryn.h.aivencloud.com" and os.environ.get("DB_PORT") == "14402" and bool(os.environ.get("DB_PASSWORD")), "QA database binding mismatch")
 require(os.environ["DB_PORT"].isdigit(), "Invalid port")
+require(sys.argv[1:] in ([],["--preflight-only"]),"Unexpected argument")
+preflight_only=sys.argv[1:]==["--preflight-only"]
 env = {k:v for k,v in os.environ.items() if k not in ("DB_PASSWORD","MYSQL_PWD","GH_TOKEN","GITHUB_TOKEN")}
 env["MYSQL_PWD"]=os.environ["DB_PASSWORD"]
 args = ["mysql","--protocol=TCP","--ssl-mode=REQUIRED","--connect-timeout=12","-h",os.environ["DB_HOST"],"-P",os.environ["DB_PORT"],"-u",os.environ["DB_USER"],os.environ["DB_NAME"],"--batch","--skip-column-names","--raw"]
 def sql(statement, stage):
+    # Each mysql invocation has its own session; read-only preflight cannot execute DML.
+    if preflight_only:
+        statement="SET SESSION TRANSACTION READ ONLY;\n"+statement
     result = subprocess.run(args,input=statement,text=True,capture_output=True,env=env,timeout=45)
     if result.returncode != 0:
         # Do not print raw SQL, error text or connection details.
@@ -409,7 +415,6 @@ OR BINARY LOWER(TRIM(e.Nombre))=BINARY LOWER(TRIM(c.NombreVisibleSistema)))) ORD
     raise RuntimeError("Public storefront owner not uniquely established; no fixtures created")
 
 require(os.environ.get("AUTHORIZED_QA_OWNER")=="1" and os.environ.get("RESUME_QA_ORDER")=="6","Explicit QA resume authority required")
-require(not os.sys.argv[1:],"Unexpected argument")
 wait_ready(backend,"QA_INT_RENDER_READY")
 wait_ready(proxy,"QA_INT_PROXY_READY")
 physical_preflight()
@@ -494,6 +499,10 @@ def verify_fiscal(f,extra=27,rate=15):
     require(tax[tax_add]["incluidoEnPrecio"] is False and money(tax[tax_add]["tasa"])==rate and money(tax[tax_add]["baseImponible"])==180 and money(tax[tax_add]["monto"])==extra,"Additional tax mismatch")
     require(tax[tax_inc]["incluidoEnPrecio"] is True and money(tax[tax_inc]["tasa"])==10 and money(tax[tax_inc]["baseImponible"])==Decimal("181.82") and money(tax[tax_inc]["monto"])==Decimal("18.18"),"Included tax mismatch")
     require(len(f["lineas"])==1 and f["lineas"][0]["productoId"]==pid and f["lineas"][0]["productoVarianteId"]==vid and f["lineas"][0]["unidades"]==2 and money(f["lineas"][0]["precioBase"])==100 and money(f["lineas"][0]["precioUnitario"])==90,"Fiscal line mismatch")
+
+if preflight_only:
+    print("QA_INT_NO_WRITE_PREFLIGHT=PASS order=6",flush=True)
+    sys.exit(0)
 
 created=False
 try:

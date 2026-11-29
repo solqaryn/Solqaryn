@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   integral-live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0d0908f01590cc6eebc27c5e146499d403fd0620' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '63a3f4c353edf3921d65f4268de9eb01e8797663' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: QA
@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = "0d0908f01590cc6eebc27c5e146499d403fd0620"
+          test "$(git rev-parse HEAD^)" = "63a3f4c353edf3921d65f4268de9eb01e8797663"
           git diff --exit-code 85752167993bdaca54b9c0d40dbcd56ca0eeab5a HEAD -- backend/src frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           git diff --exit-code 34c778a85b39bd884b5c202f0dbb5b3bf0cab2a3 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq .commit.sha)" = "$GITHUB_SHA"
@@ -51,9 +51,15 @@ jobs:
           grep -Fq "TypeError: 'int' object is not callable" "$evidence"
           if grep -Eq '^[-0-9T:.]+Z QA_INT_(CONFIRM_RESERVE|BROWSER_CONVERSION|AIVEN_CHAIN)=PASS' "$evidence"; then exit 1; fi
           gh api repos/solqaryn/Solqaryn/actions/runs/46259760794 | jq -e '.head_sha == "0d0908f01590cc6eebc27c5e146499d403fd0620" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure" and .run_attempt == 1' >/dev/null
-          gh api repos/solqaryn/Solqaryn/actions/jobs/141336511408/logs > "$evidence"
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/141336511408/logs > "$evidence"
           grep -Eq '^[-0-9T:.]+Z RuntimeError: SQL stage failed: retained draft identity; MySQL code=1054; SQLSTATE=42S22$' "$evidence"
           if grep -Eq '^[-0-9T:.]+Z QA_INT_(RESUME_READONLY|RESTORED_EXACT_FIXTURES|CONFIRM_RESERVE|BROWSER_CONVERSION|AIVEN_CHAIN)=PASS' "$evidence"; then exit 1; fi
+          gh api repos/solqaryn/Solqaryn/actions/runs/46260611922 | jq -e '.head_sha == "63a3f4c353edf3921d65f4268de9eb01e8797663" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure" and .run_attempt == 1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141339183980 | jq -e '.run_id == 46260611922 and .conclusion == "failure" and any(.steps[]; .number == 3 and .conclusion == "failure") and any(.steps[]; .number == 7 and .conclusion == "skipped")' >/dev/null
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/141339183980/logs > "$evidence"
+          grep -Eq '^[-0-9T:.]+Z SOLQARYN PROJECT SCOPE GATE OK:' "$evidence"
+          grep -Eq '^[-0-9T:.]+Z the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway$' "$evidence"
+          echo QA_INT_HISTORICAL_LOGS_VERIFIED=PASS
           python3 -m py_compile .github/qa/qa-fn-05-checkout-erp-live.py
           python3 - <<'PY'
           import ast
@@ -87,6 +93,22 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y mysql-client apache2-utils
+      - name: Validar contrato SQL y pedido 6 en sesion de solo lectura
+        env:
+          EXPECTED_DEPLOYED_SHA: '85752167993bdaca54b9c0d40dbcd56ca0eeab5a'
+          AUTHORIZED_QA_OWNER: '1'
+          RESUME_QA_ORDER: '6'
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq .commit.sha)" = "$GITHUB_SHA"
+          unset GH_TOKEN
+          python3 .github/qa/qa-fn-05-checkout-erp-live.py --preflight-only
       - uses: actions/setup-node@v4
         with:
           node-version: '24.21.0'
