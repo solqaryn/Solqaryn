@@ -1,3 +1,9 @@
+## 2026-11-29 — QA 9.5: ensayo V8 aprobado y aplicación única autorizada
+
+- Run 46283583728 SUCCESS, SHA 0aaa452b676023f177fe4abff08f34621989f39a, Scope Lock, respaldo y restore exacto 138 tablas/116 migraciones, V8 local 139/117, CHECK canónico, propiedad y datos preservados; artefacto 15319525640 digest verificado. Propietario autoriza aplicar V8, activar galería y desplegar QA personal.
+- Se prepara aplicación de intento único anclada al padre, mantenimiento institucional obligatorio, respaldo fresco cifrado publicado y revalidado, ensayo exacto con SHA256 certificado, paridad de filas/esquema/IAM y ausencia de sesiones antes/después. DDL únicamente V8 existente; si falla conservar mantenimiento y respaldo; no Down destructivo ni reintento ciego. Recuperación por restauración verificada bajo autorización si procede. Activación sólo después del marcador QA_V8_LIVE_MIGRATION=PASS. No cambios de aplicación, DEV/MAIN, skills ni automatizaciones.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA punto 9.5: corregir comparación CHECK del ensayo V8
 
 - Run 46283035529/job 141409295748, SHA 95078916731c7ca7fa2251f94731e614276feac4: Scope Lock, respaldo cifrado, restauración de 138 tablas con historial 116, huella IAM de origen, cero escrituras remotas y aplicación EF V8 local aprobados hasta el verificador de CHECK (RuntimeError: V8 CHECK differs). Los controles anteriores al CHECK incluyen preservación de datos/esquema, historial 117, columnas, índices y FKs.
