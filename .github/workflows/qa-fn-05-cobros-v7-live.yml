@@ -1,0 +1,68 @@
+name: QA - FN-05 punto 12 prueba real de cobros concurrentes
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-fn-05-cobros-v7-live.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  cobros-live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '85752167993bdaca54b9c0d40dbcd56ca0eeab5a' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: QA
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y evidencias causales del despliegue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = "85752167993bdaca54b9c0d40dbcd56ca0eeab5a"
+          git diff --exit-code 8b75118a87fdce3e4a63782e73b3ef1c7244b64b HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq .commit.sha)" = "$GITHUB_SHA"
+          gh api repos/solqaryn/Solqaryn/actions/runs/46228274509 | jq -e '.head_sha == "85752167993bdaca54b9c0d40dbcd56ca0eeab5a" and .head_branch == "qa" and .status == "completed" and .conclusion == "success" and .run_attempt == 1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141238121760 | jq -e '.run_id == 46228274509 and .conclusion == "success" and ([.steps[].conclusion] | all(. == "success"))' >/dev/null
+          evidence="$(mktemp)"
+          trap 'rm -f "$evidence"' EXIT
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/141238121760/logs > "$evidence"
+          for marker in QA12_V7_CAUSAL_LIVE_MIGRATION=PASS QA12_RENDER_READY_AND_MAINTENANCE_OFF=PASS QA12_VERCEL_PROXY_QA=PASS QA12_SYNC_SMOKE=PASS; do
+            grep -Eq "^[0-9T:.-]+Z ${marker}$" "$evidence"
+          done
+          python3 -m py_compile .github/qa/qa-fn-05-cobros-v7-live.py
+          node --check .github/qa/qa-fn-05-cobros-v7-ui.mjs
+          echo QA12_SYNC_CAUSAL_EVIDENCE=PASS
+      - name: Instalar cliente MySQL y herramienta BCrypt
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mysql-client apache2-utils
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador real de QA
+        run: |
+          npm ci --prefix frontend
+          cd frontend
+          npx playwright install --with-deps chromium
+      - name: Prueba real A/B de cobros internos y recuperacion de navegador
+        env:
+          EXPECTED_DEPLOYED_SHA: '85752167993bdaca54b9c0d40dbcd56ca0eeab5a'
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 .github/qa/qa-fn-05-cobros-v7-live.py
