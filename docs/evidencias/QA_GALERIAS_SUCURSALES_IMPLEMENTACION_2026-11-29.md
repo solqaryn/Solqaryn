@@ -61,3 +61,7 @@ Impacto: sólo capa API y DI, componente/formulario/servicio de sucursales, test
 ## Resultado de 9.4 — certificación técnica causal (2026-11-29)
 
 9.4 CERTIFICADA TÉCNICAMENTE: runs 46280800349, 46280800364, 46280800357 y 46280800388 SUCCESS sobre 2f8d151e; run correctivo 46281942803 SUCCESS sobre 3fe18426634746f9b9712ac2ec985e4fd73ef9ab, cuatro jobs y Scope Lock aprobados. El diff correctivo sólo cambia configuración local del barrido y bitácora. [Certificado técnico](./QA_GALERIAS_SUCURSALES_UI_API_CERTIFICACION_2026-11-29.md). Siguiente etapa 9.5: respaldo, ensayo V8 y despliegues QA; sin activación ni migración real certificadas todavía.
+
+## 9.5 — Respaldo y ensayo V8 (iniciado, sin DDL remoto)
+
+Se prepara exclusivamente el ensayo sobre copia restaurada de QA con el workflow qa-sucursal-galeria-v8-ef-rehearsal.yml, usando el patrón de respaldo cifrado ya validado para V7 y un verificador propio de la galería. V8 original no cambia. La copia deberá acreditar historial 116→117, tablas 138→139, preservación de datos/esquema, claves, CHECK, ausencia de backfill y huella de grants de origen sin cambio durante el respaldo. Resultado pendiente de CI. No se aplica la migración viva, no se activa el flag ni se despliegan servicios antes de los gates de seguridad. Recuperación previa a activación mediante respaldo verificado y reconciliación de objetos; Down falla cerrado.

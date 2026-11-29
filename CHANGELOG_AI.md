@@ -1,3 +1,9 @@
+## 2026-11-29 — QA punto 9.5: preparar respaldo cifrado y ensayo exacto V8
+
+- Base b431772b8b8c1799e6a80ba9fb87f9409064b15f, 9.4 certificada técnicamente; Scope Lock y CI causal conservados por equivalencia documental. Se agrega workflow exclusivo de QA, con binding Aiven QA 8.4.11, respaldo transaccional cifrado y hashes, manifiesto de filas, restore aislado y EF Oracle exacto V7→V8. Verificador local exige historial 116→117, tablas 138→139, huellas de filas y esquema histórico sin cambios, índice y FK compuesta de dueño, CHECK y cero backfill. Comprueba grants del usuario de origen antes/después del respaldo mediante lecturas; sin DDL remoto.
+- Artefacto cifrado por 14 días, sin volcar plaintext ni credenciales. Este ensayo no autoriza aplicación real, que requiere resultado causal, respaldo fresco/recuperable, mantenimiento, paridad de datos/IAM, autorización específica y plan de recuperación. Sin cambios de código de aplicación, migración original, flags, Render/Vercel, Aiven, Cloudinary, Skills, DEV/MAIN ni automatizaciones. Rollback de este changeset por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA punto 9.4: certificación técnica UI/API
 
 - SHA causal 3fe18426634746f9b9712ac2ec985e4fd73ef9ab; barrido 46281942803 SUCCESS, cuatro jobs y Scope Lock exacto aprobados. Los cuatro gates restantes del SHA 2f8d151e constan SUCCESS; equivalencia del código, pruebas y migraciones acreditada por diff exclusivamente de workflow de barrido y bitácora. Se certifica 9.4 técnica, no activación desplegada ni almacenamiento Cloudinary real.
