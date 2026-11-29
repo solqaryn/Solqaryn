@@ -1,84 +1,55 @@
-# Reglas obligatorias de colaboración — SOLQARYN
+# Reglas obligatorias de colaboración — SOLQARYN (QA)
 
-Este archivo es vinculante para Javier Mejía, ChatGPT/VAEP y cualquier agente autorizado.
+Este archivo es vinculante para el propietario y cualquier agente autorizado que intervenga manualmente en QA.
 
 ## Gate obligatorio
 
 ```text
+PLATFORM=SOLQARYN
 PROJECT_ID=SOLQARYN
 REPOSITORY=solqaryn/Solqaryn
-BRANCH=dev
-AUTOMATION_AUTHORITY=VAEP_CONTRACT
-VAEP_CONTRACT_FILE=docs/VAEP_AUTHORITY.md
-ROADMAP_MASTER=PLAN_MAESTRO_SOLQARYN
-ROADMAP_MASTER_GOOGLE_DOC_ID=1YdQlNJ312HuziyKb9E-GEt55dcgSmuFGgfsHxyzPUaw
-EXECUTION_MODEL=TASKS_ONLY
+BRANCH=qa
+OPERATION_MODE=QA_MANUAL_OWNER
 CONTEXT_MODE=CURRENT_STATE_ONLY
+PROJECT_SCOPE_LOCK=STRICT
 ```
 
-Antes de analizar, editar, ejecutar o publicar trabajo VAEP, leer `docs/VAEP_AUTHORITY.md`, `docs/PROJECT_SCOPE_LOCK.md` y el HEAD vivo de `dev`.
+Antes de analizar, editar, ejecutar o publicar, aplicar la única Skill local de SOLQARYN, leer los contratos de alcance de QA, comprobar el HEAD exacto de `qa` y acreditar el control de identidad y seguridad de esta rama conforme a dicha Skill.
 
-## Autoridad única
+## Autoridad y separación de entornos
 
-- Existe un solo Plan Maestro de roadmap y arquitectura objetivo: Google Doc `PLAN MAESTRO SOLQARYN` (`1YdQlNJ312HuziyKb9E-GEt55dcgSmuFGgfsHxyzPUaw`).
-- `docs/VAEP_AUTHORITY.md` es el contrato operativo de ejecución de VAEP; no crea un segundo roadmap ni una versión paralela del Plan Maestro.
-- El trabajo se decide exclusivamente desde el Plan Maestro vigente, el estado vivo y las dependencias técnicas actuales.
-- Planes, fases, filas, protocolos, handoffs, prompts, issues, receipts o decisiones históricas no imponen restricciones, dependencias ni orden de ejecución.
-- `Notas SOLQARYN_DEV.docx` es sólo bandeja de observaciones; una nota no es ejecutable hasta que el propietario la apruebe y se incorpore al único Plan Maestro.
-- Git, CHANGELOG, BITACORA, Issues, artifacts y receipts son evidencia; no son autoridad de planificación.
-- Si una superficie operativa contradice al Plan Maestro vigente o al contrato operativo, debe corregirse o neutralizarse.
+- QA es exclusivamente un entorno de intervención manual autorizada por el propietario. El alcance de cada intervención se limita a la orden vigente, el estado vivo de QA y sus dependencias técnicas reales.
+- Las automatizaciones y el trabajo ordinario de DEV son independientes de QA. No ejecutar, administrar, reactivar, copiar ni trasladar automatizaciones a QA. La autorización manual QA no modifica su gobierno ni habilita intervenciones en otras ramas.
+- Los modelos de ejecución, contratos, horarios, planes, roles y mecanismos de coordinación retirados no constituyen autoridad operativa. No se utilizan como requisito de ejecución o cierre en QA.
+- La Skill canónica vigente y los contratos de QA rigen la intervención manual. Las referencias históricas contradictorias no autorizan actuar fuera de QA ni sustituyen los controles técnicos de identidad, seguridad o CI.
+- Git, CHANGELOG, issues, artefactos y resultados son evidencia verificable; no amplían por sí mismos la autorización del propietario.
+- No usar un workflow, lease, microtarea o bloqueo operativo de DEV como prerrequisito de QA. No sustituir pruebas de QA por evidencias de DEV ni viceversa.
 
-## Modelo vigente
+## Responsabilidades y recursos autorizados
 
-VAEP opera `TASKS_ONLY`.
+- El propietario autoriza el alcance, las operaciones delicadas y los recursos de QA.
+- Los agentes autorizados realizan diagnóstico, correcciones, revisión, pruebas, integración, certificación y documentación exclusivamente dentro del alcance aprobado.
+- Para Render y Vercel se utilizan únicamente las cuentas personales y los servicios/proyectos QA identificados y autorizados por el propietario. La base de datos y los recursos externos deben corresponder inequívocamente a QA.
+- Antes de usar un recurso, comprobar su identidad, entorno y permisos. La disponibilidad técnica no implica autorización; ante duda, aplicar fail-closed.
+- Mantener un único responsable por alcance de escritura y preservar el trabajo concurrente. No crear leases ni tareas de automatización para una intervención manual QA.
 
-- Las diez automatizaciones programadas son los únicos ejecutores/controllers del runtime VAEP.
-- Cinco automatizaciones primarias actúan como `BUILDER_CLOSER`.
-- Cinco automatizaciones supervisoras actúan como `VERIFIER_RECOVERY_SECONDARY_BUILDER`.
-- Ejecución directa es el camino operativo.
-- No se fabrica filler/busywork.
-- El orden de trabajo lo determina exclusivamente el plan maestro vigente y sus dependencias actuales.
+## Ejecución, calidad y cierre
 
-## Ownership
-
-Todo write-scope directo exige lease operativo conforme al MAESTRO. Un solo writer por scope. Un owner con lease fresco y progreso material no se duplica; un lease sin ejecución viva o sin progreso material puede ser tomado conforme a las reglas de takeover.
-
-Una supervisora que encuentra la primaria trabajando correctamente ejecuta QA/review/gates/prearm o scope seguro independiente. Si encuentra ausencia, stall o deuda accionable, toma ownership y desarrolla/corrige directamente.
-
-## Equipo
-
-- Javier Mejía: propietario, autorización final y responsable operativo de las cinco tareas Primary `:00/:12/:24/:36/:48`.
-- Alex Morales: responsable operativo de las cinco tareas Supervisor `:05/:17/:29/:41/:53`.
-- Javier y Alex son los dos miembros humanos del workspace ChatGPT Business `SOLQARYN`.
-- Las conexiones externas utilizadas por VAEP deben apuntar a recursos corporativos SOLQARYN; no se usan cuentas personales como fuente de datos o infraestructura.
-- ChatGPT/VAEP: controller, developer directo, QA, REVIEW_FIRST, integración, CI, certificación, rollup y failover.
-- Otros agentes: sólo dentro del scope y permisos vigentes de SOLQARYN.
-
-## Ejecución y recovery
-
-Regla obligatoria: `DEFECT_RECOVERY_FIRST + FIRST_DETECTOR_OWNS_RECOVERY + NO_REJECT_QUEUE`.
-
-1. Cada tarea activa relee HEAD, leases, dependencias y deuda fresca.
-2. Respeta un owner directo fresco; si no existe, adquiere/toma lease y ejecuta el gap material más corto al cierre.
-3. REVIEW_FIRST, tests, corrección, exact-head gates y P0/P1=0 son obligatorios para `LISTO`.
-4. Un defecto interno reparable se resuelve same-run cuando exista acción segura.
-5. Tras recovery, desbloquear dependencias y continuar cierre/promoción same-run.
-
-## ACTIVE_REAL y LISTO
-
-`ACTIVE_REAL` exige run identificable + lease fresco exclusivo + actividad técnica útil/material reciente.
-
-Un trigger, workflow, planner, lease sin progreso o declaración no es `ACTIVE_REAL`.
-
-`LISTO` sólo lo declara VAEP/controller con REVIEW_FIRST + DoD + tests/gates causales aplicables + P0=0/P1=0 + evidencia exact-head/readback verificable.
+1. Revalidar HEAD, alcance, dependencias, evidencia causal y controles de seguridad antes de editar o publicar.
+2. Acreditar el Scope Lock de QA mediante `node scripts/verify-project-scope.mjs` en un checkout real del HEAD o evidencia equivalente aprobada en GitHub Actions; para cambios únicamente documentales, demostrar la equivalencia pertinente respecto a la evidencia causal anterior.
+3. Aplicar REVIEW_FIRST, pruebas dirigidas, regresiones proporcionales, verificación de seguridad y aislamiento multiempresa, y P0/P1=0 en el alcance cuando corresponda. Corregir defectos comprobados sin desactivar controles ni inventar evidencia.
+4. Para migraciones exigir respaldo verificable, ensayo sobre copia restaurada, preservación de datos e IAM, pruebas de regresión/aislamiento, plan de recuperación, SHA fijo y autorización. Para despliegues comprobar destino, rama, dependencias, compatibilidad, SHA LIVE, readiness y pruebas funcionales auténticas.
+5. Declarar LISTO o CERTIFICADO sólo cuando la evidencia causal del HEAD o equivalencia demostrada, los controles aplicables y el readback sean suficientes. Una compilación o un trigger no equivalen a certificación funcional.
+6. Registrar los changesets intencionales en `CHANGELOG_AI.md`, actualizar la documentación correspondiente si cambia la realidad y conservar trazabilidad y rollback.
 
 ## Git, entornos y producción
 
-- El trabajo ordinario se realiza en `dev`.
-- `main`, PROD, datos productivos, dominios, certificados, secretos e infraestructura productiva requieren autorización vigente y explícita del propietario.
+- Publicar sólo en `qa` durante una intervención manual QA autorizada.
+- No modificar `dev`, `main`, producción, recursos de otros entornos, automatizaciones o sus configuraciones desde este modo.
 - No force-push, reset destructivo ni reescritura de historia compartida.
-- Revalidar HEAD antes de publicar y preservar trabajo concurrente.
-- La libertad del plan maestro para rediseñar o reemplazar comportamiento no elimina controles de seguridad, integridad de datos, RBAC, tenancy, auditoría ni protección de secretos.
+- Revalidar HEAD antes de publicar; preservar trabajo concurrente y aplicar fail-closed si no puede acreditarse la identidad o el alcance.
+- La autorización de QA no habilita cambios productivos, dominios, certificados, secretos ni infraestructura de otros entornos.
+- Mantener los controles de seguridad, integridad de datos, RBAC, aislamiento multiempresa, auditoría y protección de secretos.
 
 ## Bloqueo estricto de alcance del proyecto
 
@@ -92,4 +63,4 @@ EXTERNAL_SKILL_REGISTRY=docs/REGISTRO_REFERENCIAS_SKILLS_SOLQARYN.md
 LOCAL_SKILL_COUNT=1
 ```
 
-Regla vinculante: este archivo sólo puede interpretarse con contexto de SOLQARYN. Está prohibido usar contexto de otros proyectos salvo autorización explícita del propietario o una entrada ACTIVE en la allowlist versionada. Ante duda, aplicar fail-closed y permanecer dentro de `solqaryn/Solqaryn`.
+Regla vinculante: este archivo sólo puede interpretarse con contexto de SOLQARYN. Está prohibido usar contexto de otros proyectos salvo autorización explícita del propietario o una entrada ACTIVE en la allowlist versionada. No se modifican los validadores de seguridad ni se eliminan archivos exigidos por ellos para ocultar inconsistencias documentales. Ante duda, aplicar fail-closed y permanecer dentro de la rama autorizada de `solqaryn/Solqaryn`.
