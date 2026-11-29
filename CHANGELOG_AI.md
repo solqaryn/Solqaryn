@@ -1,3 +1,10 @@
+## 2026-11-29 — QA-FN-05: certificación definitiva del mantenimiento Node.js 24 de GitHub Actions
+
+- SHA 049c11c866c4ff7f9113957d8697960505ef743a: runs 46263109640, 46263109658, 46263109627 y 46263109625 SUCCESS, siete jobs y todos sus pasos aprobados, cero advertencias Node20 en los siete logs. Run 46263109628 SKIPPED esperado por condición de intento único. Scope Lock, 2556 pruebas backend, 77 pruebas Chromium, integración MySQL descartable y cinco artefactos aprobados; cuatro acciones oficiales fijadas por SHA y 17 referencias actualizadas.
+- Aiven Oracle EF10 V6/V7, historial 116, QA_DATABASE_WRITES=0 en auditoría de esquema; empresa pública 1 conserva un pedido, una venta, una factura y dos pagos. Campos V7, índice único y CHECK verificados. Render LIVE y Vercel READY con equivalencia funcional. Certificación integral original vigente. Advertencias previas CS8604/CS0108/CS0618/EF1002 fuera de alcance, documentadas sin afirmar ausencia de riesgo.
+- Mantenimiento certificado y cerrado exclusivamente en los cinco workflows del recorrido; sin repetir cobros ni cambios funcionales, DDL, infraestructura, DEV/MAIN, Skills o automatizaciones. [Evidencia](./docs/evidencias/QA_FN_05_NODE24_ACTIONS_2026-11-29.md).
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05: mantenimiento preventivo del runtime de GitHub Actions
 
 - Se corrige la advertencia Node20 del run 46261570384 mediante 17 referencias en cinco workflows causales QA: checkout v7.0.1, setup-node v7.1.0, setup-dotnet v6.1.0 y upload-artifact v7.0.2, fijados por SHA verificado; los cuatro action.yml declaran node24. Se conserva el stack, los parámetros y la totalidad de gates y controles.
