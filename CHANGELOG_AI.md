@@ -1,3 +1,9 @@
+## 2026-11-29 — QA punto 9.4: corrección exclusiva del barrido integral
+
+- Base 2f8d151e06b81bbed799f6ad2bea4239eed3c0a1; run 46280800372: cuatro jobs fallidos (141402281255, 141402281523, 141402281633, 141402281656) tras Scope Lock aprobado, bootstrap fresh y readiness. Los 16 casos fallan por HTTP 503 en la misma ruta de edición de sucursal, debido al flag de galería deshabilitado en la API local. Los runs 46280800349, 46280800364, 46280800357 y 46280800388 constan SUCCESS sobre esa base.
+- Cambio exclusivo de .github/workflows/qa-responsive-audit.yml: tras bootstrap local V8, configurar SucursalGaleria__Enabled=true y Cloudinary__EnvironmentPrefix=solqaryn_qa sólo en el proceso API del runner, con verificación de credenciales ficticias existentes. La lectura de galerías vacías consulta MySQL descartable y no llama al proveedor. Se conserva el Scope Lock, la matriz íntegra y los controles HTTP/console/geometry. No se altera código de aplicación, API/DTO, esquema, auth, RBAC, secretos, flags desplegados, Render/Vercel/Aiven/Cloudinary, Skills, DEV/MAIN, otras galerías ni automatizaciones. No se ha certificado el nuevo resultado; rollback por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA punto 9.4: interfaz y API privada de galerías de sucursales
 
 - Base cc8983e0d01057710fbfaaafcb94bb3e88e3387b; Scope Lock causal 3e006d01 por equivalencia documental; 9.3 técnico conservado y barrido 46279346452 con cuatro jobs aprobados. Se agrega controlador exclusivo con GET/PUT multipart/GET blob, permisos Sucursales Ver/Editar y coincidencia de empresa de ruta con autoridad, membresía revalidada, no-store/no-sniff, límite multipart y DI privada. Flag ausente/false, exige prefijo QA; no se activa ni contacta tabla nueva/Cloudinary mientras está deshabilitado.
