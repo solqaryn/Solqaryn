@@ -1,3 +1,10 @@
+## 2026-11-28 — QA-FN-05 punto 12, etapa 4: aplicación segura V7 CERTIFICADA
+
+- Run 46227082070/job 141234461779 SUCCESS sobre 56951d00bc4947404b1842a565391815fdc05ae4; 21/21 pasos aprobados, sin omisiones. Mantenimiento efectivo, respaldo fresco cifrado, restore 138 tablas, SQL exacto 1ebea29a2da4676d035aa2605c1fb28a312fed0fe2f9943aa4e0d33237f21bdc, ensayo y paridad previos aprobados. Artefacto recuperable 15295454933, no expirado, SHA-256 ZIP 7c6d508b9ddf87b4c4a7659ab2a1ac20f3a20216486c44433a421b76985270d3, descargado y contrastado en CI.
+- DDL V7 aplicado una sola vez en Aiven QA MySQL 8.4.11. Historial 115→116, dos columnas nullable, índice único y CHECK acreditados; datos históricos, IAM y demás esquema preservados. QA_COBROS_V7_SOURCE_AFTER=PASS; QA_FACTURA_PAGO_SCHEMA=PASS; QA_COBROS_V7_LIVE_MIGRATION=PASS. [Certificado etapa 4](./docs/evidencias/QA_FN_05_PUNTO_12_APLICACION_V7_CERTIFICACION_2026-11-28.md).
+- Siguiente etapa autorizada: sincronización exclusivamente QA de Render y Vercel. Se incorpora un control de disponibilidad y reapertura sin cobros ni mutaciones comerciales, ligado al SHA causal de V7 y al padre exacto. No se toca código funcional, esquema, DEV/MAIN, Skills o automatizaciones. No se declara etapa 5 aprobada antes de readiness, proxy y SHA vivo acreditados.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 12, etapa 4: mantenimiento desplegado y nueva aplicación única V7
 
 - El propietario confirma Render en verde; lectura del servicio QA personal verifica dep-dc5qvl6c6qcc73a3jmng LIVE sobre 2a70d689b2c323de32224d4df7cc9e8f60d28bbc, Auto-Deploy Off. Configuración Maintenance__Enabled=true solicitada en intervención anterior; migraciones automáticas desactivadas por contrato Staging. No se declara mantenimiento efectivo hasta verificar HTTP 503 institucional.
