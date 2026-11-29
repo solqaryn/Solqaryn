@@ -1,3 +1,9 @@
+## 2026-11-29 — QA punto 9.5: corregir comparación CHECK del ensayo V8
+
+- Run 46283035529/job 141409295748, SHA 95078916731c7ca7fa2251f94731e614276feac4: Scope Lock, respaldo cifrado, restauración de 138 tablas con historial 116, huella IAM de origen, cero escrituras remotas y aplicación EF V8 local aprobados hasta el verificador de CHECK (RuntimeError: V8 CHECK differs). Los controles anteriores al CHECK incluyen preservación de datos/esquema, historial 117, columnas, índices y FKs.
+- Se sustituye sólo la comparación textual manual por comparación exacta de metadatos MySQL contra una restricción independiente con la expresión íntegra esperada, materializada en una tabla de referencia local descartable. Ambas deben estar ENFORCED; se exige limpieza y ausencia de drift posterior; se conserva diagnóstico de metadatos si difieren. No cambia V8 original, workflow, controles de seguridad, datos, IAM, flags ni servicios; DEV/MAIN, Skills y automatizaciones intactos. Certificación pendiente de la nueva ejecución. Rollback por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA punto 9.5: preparar respaldo cifrado y ensayo exacto V8
 
 - Base b431772b8b8c1799e6a80ba9fb87f9409064b15f, 9.4 certificada técnicamente; Scope Lock y CI causal conservados por equivalencia documental. Se agrega workflow exclusivo de QA, con binding Aiven QA 8.4.11, respaldo transaccional cifrado y hashes, manifiesto de filas, restore aislado y EF Oracle exacto V7→V8. Verificador local exige historial 116→117, tablas 138→139, huellas de filas y esquema histórico sin cambios, índice y FK compuesta de dueño, CHECK y cero backfill. Comprueba grants del usuario de origen antes/después del respaldo mediante lecturas; sin DDL remoto.

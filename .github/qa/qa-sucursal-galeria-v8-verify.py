@@ -104,10 +104,32 @@ else:
         "FK_SucursalesGalerias_Owner:2:SucursalId:Sucursales:Id:RESTRICT:RESTRICT",
         "FK_SucursalesGalerias_Sucursales_SucursalId:1:SucursalId:Sucursales:Id:RESTRICT:RESTRICT"
     } and len(fks)==4,"V8 foreign keys differ")
-    check=scalar("SELECT CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='SucursalesGalerias' AND t.CONSTRAINT_NAME='CK_SucursalesGalerias_Estado' AND t.CONSTRAINT_TYPE='CHECK'","V8 check")
-    normalize=lambda x: re.sub(r"[\s`()]","",re.sub(r"_utf8mb[34]","",x,flags=re.I)).lower()
-    expected="YES:CHAR_LENGTH(Version) = 32 AND JSON_VALID(ImagenesJson) AND JSON_TYPE(ImagenesJson) = 'ARRAY' AND JSON_LENGTH(ImagenesJson) <= 5 AND JSON_VALID(PendientesRetiroJson) AND JSON_TYPE(PendientesRetiroJson) = 'ARRAY' AND JSON_LENGTH(PendientesRetiroJson) <= 50"
-    require(normalize(check)==normalize(expected),"V8 CHECK differs")
+    # MySQL rewrites CHECK expressions when storing them in the data dictionary.
+    # Compare with an independently defined reference on the SAME local server,
+    # instead of stripping tokens from the expression (which can hide differences).
+    def read_check(t, constraint):
+        return scalar(f"SELECT CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='{t}' AND t.CONSTRAINT_NAME='{constraint}' AND t.CONSTRAINT_TYPE='CHECK'","V8 check "+t)
+    check=read_check(table,"CK_SucursalesGalerias_Estado")
+    reference="qa_v8_check_reference"
+    require(reference not in names(),"Reference fixture already exists")
+    run("""CREATE TABLE `qa_v8_check_reference` (
+        `Version` varchar(32) NOT NULL,
+        `ImagenesJson` longtext NOT NULL,
+        `PendientesRetiroJson` longtext NOT NULL,
+        CONSTRAINT `CK_qa_v8_check_reference` CHECK (CHAR_LENGTH(`Version`) = 32 AND JSON_VALID(`ImagenesJson`) AND JSON_TYPE(`ImagenesJson`) = 'ARRAY' AND JSON_LENGTH(`ImagenesJson`) <= 5 AND JSON_VALID(`PendientesRetiroJson`) AND JSON_TYPE(`PendientesRetiroJson`) = 'ARRAY' AND JSON_LENGTH(`PendientesRetiroJson`) <= 50)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""","Create disposable reference CHECK")
+    try:
+        expected=read_check(reference,"CK_qa_v8_check_reference")
+        require(check.startswith("YES:") and expected.startswith("YES:"),"V8 CHECK not enforced")
+        if check!=expected:
+            # Schema-only metadata, no rows or credentials.
+            print("V8 CHECK actual:",repr(check),flush=True)
+            print("V8 CHECK expected:",repr(expected),flush=True)
+        require(check==expected,"V8 CHECK differs from canonical reference")
+    finally:
+        run("DROP TABLE `qa_v8_check_reference`;","Remove disposable reference CHECK")
+    require(names()==sorted([*orig["columns"],table]) and schema()==orig["schema"],"Reference fixture cleanup/schema drift")
+    print("QA_SUCURSAL_V8_CHECK_CANONICAL=PASS",flush=True)
     require(scalar("SELECT ENGINE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='SucursalesGalerias'","V8 engine")=="InnoDB","Wrong storage engine")
     require(scalar("SELECT COUNT(*) FROM SucursalesGalerias","Initial gallery rows")=="0","Unexpected gallery data/backfill")
     print("QA_SUCURSAL_V8_EXACT_REHEARSAL=PASS history=117 tables=139 historical_data=preserved other_constraints=preserved owner_fk=verified",flush=True)
