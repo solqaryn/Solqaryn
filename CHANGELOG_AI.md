@@ -1,3 +1,9 @@
+## 2026-11-29 — QA-FN-05: certificación definitiva checkout, pedido, factura y cobro ERP
+
+- Run 46261570384/job 141342224036, SHA 47c8db86c1f6f86cd2e7751de8a5af86fc90fd78: SUCCESS, 11/11 pasos aprobados, preflight físico 33 tablas/212 columnas y 113 sentencias preparadas sin ejecución. Marcador QA_CHECKOUT_PEDIDO_COBRO_INTEGRAL_LIVE_CERTIFICATE=PASS a 12:27:14 UTC. Pedido 6, venta 8, factura 8; HNL 244.25 pagados en dos cobros, saldo cero, reserva consumida, existencias 6, un movimiento financiero y dos auditorías de cobro. Replays, recuperación en Chromium, concurrencia, aislamiento y revocación con readback posterior aprobados.
+- Etapas 6 y 7 certificadas; 7/7 cerradas exclusivamente para este recorrido. Render LIVE y Vercel READY, equivalencia funcional confirmada. Se preserva la operación sintética autorizada, sin nuevos documentos ni cargos. Cierre documental sin cambios de aplicación, DDL, infraestructura, DEV/MAIN, skills o automatizaciones. [Certificado definitivo](./docs/evidencias/QA_FN_05_CHECKOUT_ERP_INTEGRAL_CERTIFICACION_DEFINITIVA_2026-11-29.md).
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05: separar sesión de lectura y compilador SQL sin ejecución
 
 - Run 46261153015/job 141340915930: evidencia causal y 33 tablas/212 columnas aprobadas; MySQL 1792/25006 al preparar UPDATE dentro de sesión READ ONLY, etapa de escrituras omitida. Separación de sesión de compilación con protocolo cerrado PREPARE/DEALLOCATE y sin EXECUTE; el resto del preflight conserva READ ONLY. Pruebas locales aisladas 10/10 y regresión del colector completo en CI.

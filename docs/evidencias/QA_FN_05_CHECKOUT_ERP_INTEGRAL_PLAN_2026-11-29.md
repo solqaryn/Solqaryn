@@ -1,6 +1,6 @@
 # QA-FN-05 — Recorrido integral checkout, pedido, factura y cobro ERP
 
-Estado: EN VALIDACION. Alcance manual exclusivo rama qa; autorización del propietario del 29 de noviembre de 2026. No se reabre ningún punto previamente certificado.
+Estado: CERTIFICADO Y CERRADO (7/7 etapas). [Certificación definitiva](./QA_FN_05_CHECKOUT_ERP_INTEGRAL_CERTIFICACION_DEFINITIVA_2026-11-29.md). Alcance manual exclusivo rama qa; autorización del propietario del 29 de noviembre de 2026. No se reabre ningún punto previamente certificado.
 
 ## Análisis y diseño
 
@@ -50,3 +50,7 @@ Run 46260611922/job 141339183980, SHA 63a3f4c353edf3921d65f4268de9eb01e8797663: 
 ## Corrección del modo de preparación SQL — 29 de noviembre de 2026
 
 Run 46261153015/job 141340915930, SHA 8828b8d031862c8164d62051b589186f24922a32: Scope Lock, recuperación de evidencia, sintaxis Python, readiness y contrato físico Aiven 33 tablas/212 columnas aprobados. Paso 5 rechazado en preparación de SQL de línea 512 (UPDATE Empresas de reactivación sintética), error MySQL 1792/25006; la sesión READ ONLY rechaza PREPARE de DML incluso sin EXECUTE. Paso 8 omitido; sin nuevas escrituras. Se conserva READ ONLY para toda lectura del preflight. Exclusivamente para la compilación se abre una sesión READ WRITE independiente por lote; se acepta una gramática cerrada de cuatro comandos por sentencia: marcador SELECT, SET de texto hexadecimal, PREPARE y DEALLOCATE PREPARE. No existe EXECUTE ni envío directo del DML a MySQL por esa ruta. No cambia la configuración global ni se ejecuta DDL. Ensayo local aislado de 10 casos con subprocess simulado aprobado: modo de sesión, lotes y rechazo de comandos extra. CI repite esos casos sobre las funciones del archivo real y recorre el colector AST completo con subprocess simulado, antes de conectar Aiven. Evidencia del último fallo contrastada con los logs reales. El preflight físico y la validación integral del pedido 6 se mantienen; sin crear pedidos nuevos ni modificar aplicación, infraestructura, Skills, automatizaciones o ramas ajenas. Certificación pendiente de resultado funcional.
+
+## Cierre definitivo — 29 de noviembre de 2026
+
+Run 46261570384/job 141342224036, SHA 47c8db86c1f6f86cd2e7751de8a5af86fc90fd78, intento 1: SUCCESS, 11/11 pasos aprobados; marcador QA_CHECKOUT_PEDIDO_COBRO_INTEGRAL_LIVE_CERTIFICATE=PASS. Se completó el recorrido del pedido 6 a venta 8 y factura 8, total HNL 244.25, dos cobros, saldo cero, reserva consumida y stock 6, aislamiento A/B y auditoría. Revocación y lectura física posterior aprobadas. Render LIVE y Vercel READY con equivalencia funcional verificada. Etapas 6 y 7 certificadas; quedan cerradas las siete etapas de este punto, sin reabrir otros controles. Se retienen los documentos sintéticos y no se repite la operación. [Certificado definitivo](./QA_FN_05_CHECKOUT_ERP_INTEGRAL_CERTIFICACION_DEFINITIVA_2026-11-29.md).
