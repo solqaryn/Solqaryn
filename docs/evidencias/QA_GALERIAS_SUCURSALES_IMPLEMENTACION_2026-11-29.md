@@ -77,3 +77,7 @@ Ensayo y aplicación única real certificados por runs 46283583728 y 46285289924
 ## 9.6 — Certificación funcional real iniciada (2026-11-29)
 
 Workflow dirigido qa-sucursal-galeria-v8-live.yml con dos empresas/sucursales sintéticas y rol de solo lectura, API y navegador real de QA, permisos y aislamiento, portada/orden, cinco fotografías, descarga privada, rechazo CDN sin firma en cloud QA documentado, retirada y revocación de fixtures. Pruebas visuales en escritorio/móvil sin mocks. Sin escrituras en registros de clientes ni cambios V8. Confirmación de retiro mediante adaptador y API, no inspección independiente de Admin API. Estado EN VALIDACIÓN hasta evidencias causales y cierre documental.
+
+## 9.6 — Regresión correctiva multipart aprobada
+
+Los cinco gates causales están aprobados: 46287322290 (intento 2), 46287322305, 46287322358 y 46287322301 sobre c62e5ef35aca84eb1c45c119799bc5a92ec37eec, y auditor Oracle 46291543085 sobre 8208d88d251b497b5135e3266dc41a4d080d8dc0. Equivalencia de código acreditada. Render personal QA despliegue dep-dc6ang4ipgvc73cbg21g solicitado sobre 8208d88d251b497b5135e3266dc41a4d080d8dc0; Vercel personal READY en igual revisión. Se reancla el workflow funcional al nuevo despliegue, sin retirar pruebas ni modificar V8. Certificación funcional y documental definitiva pendiente de evidencia desplegada.

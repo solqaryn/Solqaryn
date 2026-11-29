@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b163e803961d8931acd359fcf7eccec028013804' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '8208d88d251b497b5135e3266dc41a4d080d8dc0' && github.run_attempt == 1
     name: QA galeria privada sucursales A/B API y navegador real
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -22,15 +22,22 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Scope Lock, paridad y certificacion 9.5
+      - name: Scope Lock, paridad y regresion correctiva 9.6
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = "b163e803961d8931acd359fcf7eccec028013804"
+          test "$(git rev-parse HEAD^)" = "8208d88d251b497b5135e3266dc41a4d080d8dc0"
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
-          git diff --exit-code 8db9b8a9e6c30828ec7d7a51ac27b306e302aaa5 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          git diff --exit-code 8208d88d251b497b5135e3266dc41a4d080d8dc0 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md .github/qa/qa-commercial-schema-v4.py .github/workflows/qa-schema-recovery.yml
+          git diff --exit-code c62e5ef35aca84eb1c45c119799bc5a92ec37eec 8208d88d251b497b5135e3266dc41a4d080d8dc0 -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          gh api repos/solqaryn/Solqaryn/actions/runs/46287322290 | jq -e '.head_sha == "c62e5ef35aca84eb1c45c119799bc5a92ec37eec" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/46287322305 | jq -e '.head_sha == "c62e5ef35aca84eb1c45c119799bc5a92ec37eec" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/46287322358 | jq -e '.head_sha == "c62e5ef35aca84eb1c45c119799bc5a92ec37eec" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/46287322301 | jq -e '.head_sha == "c62e5ef35aca84eb1c45c119799bc5a92ec37eec" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/46291543085 | jq -e '.head_sha == "8208d88d251b497b5135e3266dc41a4d080d8dc0" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/46286967802 | jq -e '.head_sha == "b01eb4416488ffd40186b2c6d798962e05612075" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/46285289924 | jq -e '.head_sha == "8db9b8a9e6c30828ec7d7a51ac27b306e302aaa5" and .head_branch == "qa" and .conclusion == "success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/46286281157 | jq -e '.head_sha == "d4dfec3669ab113663ce8aae6cd363b859e1c546" and .head_branch == "qa" and .conclusion == "success"' >/dev/null
           python3 -m py_compile .github/qa/qa-sucursal-galeria-v8-live.py
@@ -52,7 +59,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Certificar galeria real, privacidad y revocacion de fixtures
         env:
-          EXPECTED_DEPLOYED_SHA: '8db9b8a9e6c30828ec7d7a51ac27b306e302aaa5'
+          EXPECTED_DEPLOYED_SHA: '8208d88d251b497b5135e3266dc41a4d080d8dc0'
           DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
           DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
           DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}

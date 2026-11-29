@@ -1,3 +1,9 @@
+## 2026-11-29 — QA 9.6: regresiones correctivas aprobadas y recertificación desplegada
+
+- SHA c62e5ef35aca84eb1c45c119799bc5a92ec37eec: compilación/pruebas intento 2 (46287322290), galería V8 (46287322305), barrido integral (46287322358) y certificación viva (46287322301) SUCCESS. Auditor Oracle correctivo 46291543085 SUCCESS sobre 8208d88d251b497b5135e3266dc41a4d080d8dc0, historial 117 y baseline preservado. Diff c62e5ef3→8208d88d limitado al auditor y bitácora; código backend/frontend equivalente. Scope Lock y gobernanza QA acreditados.
+- Render personal QA dep-dc6ang4ipgvc73cbg21g solicitado sobre 8208d88d251b497b5135e3266dc41a4d080d8dc0; Vercel personal dpl_279AviAt71T4VAjKEJkbr68Q7uef READY sobre ese SHA. Se reancla la ejecución única de 9.6 a la versión correctiva y se exigen cinco gates causales, equivalencia, V8 aplicada y el fallo previo. Se conserva toda la cobertura funcional, privacidad y limpieza; sólo diagnóstico categórico de error de escritura sin valores sensibles. No repetir DDL ni cambiar flags, servicios ajenos, DEV/MAIN, skills o automatizaciones. Cierre definitivo pendiente de LIVE y prueba real aprobada; rollback por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA 9.6: fijar parche MySQL de referencia Oracle
 
 - 46287322290 intento 2 SUCCESS (único job visual relanzado). Auditor 46288429716/job 141426271718 abortó en QA_V8_REFERENCE_PATCH_MISMATCH: etiqueta flotante mysql:8.4 resolvió un parche distinto al exigido 8.4.11. Se fija mysql:8.4.11 para el servicio descartable, conservando el guard exacto y la auditoría remota read-only. No hubo DDL ni cambios de aplicación. Rollback por revert ordinario en qa.

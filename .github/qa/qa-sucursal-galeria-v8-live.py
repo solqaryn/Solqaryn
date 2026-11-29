@@ -51,7 +51,7 @@ print("EXPECTED_RENDER_SHA=" + expected_sha, flush=True)
 print("RENDER_SHA_REQUIRES_EXTERNAL_ATTESTATION", flush=True)
 
 
-require(expected_sha == "8db9b8a9e6c30828ec7d7a51ac27b306e302aaa5", "Unexpected deployed SHA")
+require(expected_sha == "8208d88d251b497b5135e3266dc41a4d080d8dc0", "Unexpected deployed SHA")
 require(sql("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129152000_QaSucursalGaleriaV8';","V8 marker")=="1","V8 missing")
 require(sql("SELECT COUNT(*) FROM __EFMigrationsHistory;","migration count")=="117","Unexpected migration history")
 from decimal import Decimal
@@ -203,6 +203,24 @@ def gallery_write(route, label, token, tenant, version, order, files=(), expecte
         response=error
     with response:
         statuses=(expected,) if isinstance(expected,int) else expected
+        if response.status not in statuses:
+            category="unclassified"
+            try:
+                diagnostic=json.loads(response.read(65536))
+                if isinstance(diagnostic,dict):
+                    message=str(diagnostic.get("message") or diagnostic.get("detail") or diagnostic.get("title") or "").lower()
+                    errors=diagnostic.get("errors")
+                    if isinstance(errors,dict):
+                        category="model_binding_validation"
+                    elif "almacenamiento privado" in message:
+                        category="private_provider"
+                    elif "galería cambió" in message:
+                        category="version_conflict"
+                    elif "fotograf" in message or "imagen" in message:
+                        category="image_business_rule"
+            except (ValueError,UnicodeError):
+                pass
+            print("QA96_WRITE_DIAGNOSTIC="+category,flush=True)
         require(response.status in statuses,f"{label}: expected HTTP {statuses}, got {response.status}")
         require(response.headers.get("X-Solqaryn-Environment")=="QA",label+": wrong proxy environment")
         value=data(json.load(response)) if response.status==200 else None
