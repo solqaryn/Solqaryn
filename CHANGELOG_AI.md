@@ -1,3 +1,9 @@
+## 2026-11-29 — QA-FN-05 checkout a cobro ERP: certificación técnica y preflight
+
+- SHA 34c778a85b39bd884b5c202f0dbb5b3bf0cab2a3: cuatro runs 46258127485, 46258127555, 46258127450, 46258127605 SUCCESS; siete jobs aprobados. Integración MySQL real descartable: total L 244.25, dos pagos, saldo cero, existencias 6, aislamiento PASS. Preflight desplegado aprobado sin escrituras; empresa pública 1 sin documentos comerciales al momento de la lectura. Oracle EF10 V7 y checkout aprobados, historial 116.
+- Etapas 4 y 5 certificadas; etapa 6 pendiente de autorización específica de empresa de ensayo para retención de documentos sintéticos, etapa 7 pendiente. Sin modificación de aplicación, infraestructura, esquema, DEV/MAIN, Skills o automatizaciones. [Evidencia](./docs/evidencias/QA_FN_05_CHECKOUT_ERP_INTEGRAL_PLAN_2026-11-29.md).
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05: corrección puntual del Scope Lock de integración
 
 - Revisados los logs de los cuatro jobs fallidos del commit db208d6f. Causa común confirmada en el mensaje final de QaCheckoutPedidoCobroIntegralMySqlTests.cs (línea 344): terminología inglesa retirada del dominio de inventario. Se reemplaza por `existencias`; verificación estática de los patrones vigentes en el archivo corregido, sin modificar el control de identidad ni reducir cobertura.
