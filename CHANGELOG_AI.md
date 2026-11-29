@@ -1,3 +1,10 @@
+## 2026-11-29 — QA-FN-05 punto 1.1: consolidación causal de evidencias CERTIFICADA
+
+- HEAD examinado 56ddad521c41de5a3fdc0225577a5d08ff145a89; 14 filas de evidencia funcional con logs y estados de jobs comprobados, ancestros y diferencias revisados, y puente de regresiones de propiedad MySQL, fiscalidad, checkout y cobro. Se distingue evidencia histórica de equivalencia exacta; no se afirma repetición viva de escenarios antiguos en el HEAD.
+- SHA técnico 049c11c866c4ff7f9113957d8697960505ef743a: siete jobs SUCCESS, 2556/2556 backend, 77/77 Chromium, auditoría física V7 con 116 migraciones y cero escrituras, integración MySQL, disponibilidad y preflight aprobados; job comercial único SKIPPED esperado. Scope Lock comprobado por equivalencia diferencial de tres documentos, sin nueva ejecución integral. Render personal LIVE 85752167 y Vercel personal READY 56ddad52; equivalencia de aplicación acreditada.
+- [Comprobante del punto 1.1](./docs/evidencias/QA_FN_05_CONSOLIDACION_CAUSAL_2026-11-29.md). Se certifica exclusivamente la consolidación, no QA-FN-05 general ni proveedor externo (1.2) o cierre documental general (2). No se altera registro activo, código, esquema, pruebas, infraestructura, Skills, DEV/MAIN ni automatizaciones. Sin operaciones comerciales nuevas.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: alineación documental de AGENTS.md con la intervención manual autorizada
 
 - Se retiran de AGENTS.md las declaraciones operativas del modelo VAEP/TASKS_ONLY, las diez tareas Primary/Supervisor, sus horarios, leases y autoridades de planificación retiradas. AGENTS.md declara BRANCH=qa y OPERATION_MODE=QA_MANUAL_OWNER conforme a la Skill QA vigente; separa QA manual de DEV automatizado, mantiene PROJECT_SCOPE_LOCK=STRICT, autorización, seguridad, trazabilidad y cierre por evidencia causal.
