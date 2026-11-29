@@ -73,3 +73,7 @@ Ensayo y aplicación única real certificados por runs 46283583728 y 46285289924
 ## Resultado de 9.5 — certificación de despliegue y sincronización (2026-11-29)
 
 9.5 CERTIFICADA en su alcance de migración segura y despliegues: 46285289924 y 46286281157 SUCCESS; Render LIVE dep-dc65fbvf3r2c7390of6g con configuración galería true/mantenimiento false, Vercel READY dpl_E7mbJ7JAEnSZxQ5DQFaKeqHTWjda; equivalencia de backend/frontend demostrada, readiness y proxy QA 200, rechazo anónimo 401. [Certificado de despliegue](./QA_GALERIAS_SUCURSALES_DESPLIEGUE_CERTIFICACION_2026-11-29.md). La verificación autenticada de activación y la privacidad real del proveedor no están acreditadas por el smoke; permanecen en 9.6 junto al recorrido funcional A/B y cierre definitivo. No repetir DDL ni abrir otro módulo.
+
+## 9.6 — Certificación funcional real iniciada (2026-11-29)
+
+Workflow dirigido qa-sucursal-galeria-v8-live.yml con dos empresas/sucursales sintéticas y rol de solo lectura, API y navegador real de QA, permisos y aislamiento, portada/orden, cinco fotografías, descarga privada, rechazo CDN sin firma en cloud QA documentado, retirada y revocación de fixtures. Pruebas visuales en escritorio/móvil sin mocks. Sin escrituras en registros de clientes ni cambios V8. Confirmación de retiro mediante adaptador y API, no inspección independiente de Admin API. Estado EN VALIDACIÓN hasta evidencias causales y cierre documental.
