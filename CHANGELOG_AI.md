@@ -1,3 +1,10 @@
+## 2026-11-29 — QA-FN-05: recorrido integral checkout a cobro ERP, validación inicial
+
+- Autorizado exclusivamente este alcance QA manual. Se analizan los certificados separados checkout/fiscal/10/12 y se detecta la brecha causal: cotización o venta directa en las pruebas de conversión/cobros, no el mismo pedido público. Se agrega prueba integral con controlador checkout, servicios/repositorios reales y MySQL descartable, confirmación/reserva, factura con snapshot histórico, abono/replay y pago completo, aislamiento y readback financiero/inventario/auditoría.
+- Preflight QA desplegado sólo lectura: readiness y proxy, identidad Aiven, V7 e identificación del propietario público configurado. No escribir en ese tenant hasta acreditar autorización específica de aislamiento/retención de documentos sintéticos; no modificar identidad pública ni borrar histórico comercial. Sin cargos externos.
+- [Diseño y criterios de cierre](./docs/evidencias/QA_FN_05_CHECKOUT_ERP_INTEGRAL_PLAN_2026-11-29.md). Pendiente resultado del gate técnico, preflight y prueba integral desplegada. No se modifica código funcional, esquema, infraestructura, DEV/MAIN, Skills o automatizaciones.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05 punto 12: CERTIFICADO Y CERRADO (etapas 6 y 7)
 
 - Run 46256563257/job 141326398738, intento 1, SUCCESS 10/10 pasos, sin omisiones, SHA 9eff53ca175edba5c4b581d54d97b72e95928677, rama qa. Scope Lock, equivalencia funcional, Node 24.21.0/npm 11.19.0, Chromium y evidencia causal de sincronización aprobados. Marcador QA12_COBROS_LIVE_FUNCTIONAL_CERTIFICATE=PASS a las 11:21:45 UTC.

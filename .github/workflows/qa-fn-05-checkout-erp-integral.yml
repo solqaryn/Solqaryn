@@ -1,0 +1,122 @@
+name: QA - FN-05 checkout pedido factura cobro integral
+on:
+  push:
+    branches: [qa]
+    paths:
+      - 'backend/tests/Solqaryn.Tests/QaCheckoutPedidoCobroIntegralMySqlTests.cs'
+      - '.github/workflows/qa-fn-05-checkout-erp-integral.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  integracion:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y equivalencia del codigo certificado
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          node scripts/verify-project-scope.mjs
+          git diff --exit-code 9eff53ca175edba5c4b581d54d97b72e95928677 HEAD -- backend/src frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+      - name: Checkout controlador real a factura y cobros sobre MySQL descartable
+        working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaCheckoutPedidoCobroIntegralMySqlTests' --logger "trx;LogFileName=qa-checkout-erp-integral.trx" --logger "console;verbosity=normal"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-checkout-erp-integral-trx
+          path: backend/tests/Solqaryn.Tests/TestResults/qa-checkout-erp-integral.trx
+          retention-days: 14
+          if-no-files-found: warn
+  preflight-desplegado:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: QA
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          node scripts/verify-project-scope.mjs
+          sudo apt-get update -qq
+          sudo apt-get install -y mysql-client
+      - name: Verificar runtime y propietario publico sin escrituras
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "$DB_HOST" = solqaryn-mysql-solqaryn.h.aivencloud.com
+          test "$DB_PORT" = 14402
+          test "$DB_NAME" = solqaryn_qa
+          test "$DB_USER" = solqaryn_qa_user
+          test -n "$DB_PASSWORD"
+          for base in https://solqaryn.onrender.com https://solqarynqa-nu.vercel.app/api; do
+            curl --fail --silent --show-error --retry 3 --retry-delay 8 --max-time 70 "$base/health/ready" | jq -e '.status == "ready" and .database == "connected"' >/dev/null
+          done
+          headers="$(mktemp)"
+          trap 'rm -f "$headers"' EXIT
+          curl --fail --silent --show-error --max-time 45 -D "$headers" -o /dev/null https://solqarynqa-nu.vercel.app/api/health/ready
+          tr -d '\r' < "$headers" | grep -Eiq '^x-solqaryn-environment: QA$'
+          export MYSQL_PWD="$DB_PASSWORD"
+          unset DB_PASSWORD
+          mysql_qa() { mysql --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" --batch --skip-column-names --raw; }
+          identity="$(mysql_qa <<'SQL'
+          START TRANSACTION READ ONLY;
+          SELECT CONCAT(DATABASE(),':',SUBSTRING_INDEX(CURRENT_USER(),'@',1));
+          SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128211500_QaFacturaPagoIdempotenciaV7';
+          SELECT COUNT(*) FROM __EFMigrationsHistory;
+          COMMIT;
+          SQL
+          )"
+          test "$identity" = "$(printf 'solqaryn_qa:solqaryn_qa_user\n1\n116')"
+          owner="$(mysql_qa <<'SQL'
+          START TRANSACTION READ ONLY;
+          SELECT DISTINCT e.Id FROM Empresas e WHERE e.Activa=1 AND EXISTS(SELECT 1 FROM EmpresaConfiguraciones c WHERE c.Activa=1 AND (LOWER(TRIM(e.Nombre))=LOWER(TRIM(c.NombreComercial)) OR LOWER(TRIM(e.Nombre))=LOWER(TRIM(c.NombreVisibleSistema))));
+          COMMIT;
+          SQL
+          )"
+          [[ "$owner" =~ ^[1-9][0-9]*$ ]] || { echo QA_INTEGRAL_PUBLIC_OWNER_NOT_UNIQUE; exit 1; }
+          mysql_qa <<SQL
+          START TRANSACTION READ ONLY;
+          SELECT CONCAT('QA_INTEGRAL_PUBLIC_OWNER_ID=',Id) FROM Empresas WHERE Id=$owner AND Activa=1;
+          SELECT CONCAT('QA_INTEGRAL_PUBLIC_OWNER_ORDERS=',COUNT(*)) FROM PedidosVenta WHERE EmpresaId=$owner;
+          SELECT CONCAT('QA_INTEGRAL_PUBLIC_OWNER_SALES=',COUNT(*)) FROM Ventas WHERE EmpresaId=$owner;
+          SELECT CONCAT('QA_INTEGRAL_PUBLIC_OWNER_INVOICES=',COUNT(*)) FROM Facturas WHERE EmpresaId=$owner;
+          SELECT CONCAT('QA_INTEGRAL_PUBLIC_OWNER_PAYMENTS=',COUNT(*)) FROM FacturaPagos WHERE EmpresaId=$owner;
+          SELECT CONCAT('QA_INTEGRAL_PUBLIC_OWNER_FISCAL_CURRENCY_MATCH=',COUNT(*)) FROM ConfigEmpresas e JOIN EmpresaConfiguraciones c ON c.Activa=1 AND c.Moneda=e.Moneda WHERE e.EmpresaId=$owner;
+          COMMIT;
+          SQL
+          unset MYSQL_PWD
+          echo QA_INTEGRAL_DEPLOYED_READONLY_PREFLIGHT=PASS
