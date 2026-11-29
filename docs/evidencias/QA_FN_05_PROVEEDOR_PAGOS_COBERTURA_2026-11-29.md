@@ -1,6 +1,6 @@
 # QA-FN-05 — Punto 1.2: cobertura y límites del proveedor de pagos de prueba
 
-Fecha: 2026-11-29. Rama exclusiva qa, repositorio solqaryn/Solqaryn, modo QA_MANUAL_OWNER autorizado. **Cobertura técnica simulada y bloqueo seguro de tarjeta acreditados; delimitación completada. Sandbox externo auténtico: NO CERTIFICADO, no configurado en el código vigente.** No se declara que haya existido una transacción con una pasarela externa ni se cierra QA-FN-05 general. Si la integración externa auténtica se mantiene como criterio obligatorio del punto 1.2, el único bloqueo de este alcance es la selección y autorización de un proveedor sandbox y su posterior implementación/certificación. Si el propietario acepta la delimitación al simulador y al cobro interno ya certificado, podrá cerrarse el punto 1.2 con esa exclusión explícita. No se cambia el registro general en esta intervención.
+Fecha: 2026-11-29. Rama exclusiva qa, repositorio solqaryn/Solqaryn, modo QA_MANUAL_OWNER autorizado. **Estado vigente: PUNTO 1.2 CERTIFICADO Y CERRADO — alternativa A autorizada expresamente por el propietario.** Cobro interno ERP y cobertura técnica simulada acreditados, tarjeta externa deshabilitada. Sandbox externo auténtico: NO CERTIFICADO, excluido deliberadamente hasta futura implementación autorizada. El dictamen de cierre se registra en la sección 7; las secciones 1–6 conservan la evidencia de la delimitación previa. No se cierra QA-FN-05 general.
 
 ## 1. Identidad y causalidad
 
@@ -45,10 +45,43 @@ Los ocho casos de N78D (cinco Fact y una Theory de tres entradas) y el caso de t
 - Vercel personal, proyecto prj_BIjoIFQz2oSHCosjj7lcc5blck9E: dpl_F71cwxkpmp5XQ5395LrydqqkXPuN READY, rama qa y SHA f9f0857816e5c859814b80ee101fd568fe3879fa verificados. El target de Vercel es publicación del propio proyecto QA, no MAIN/PROD de SOLQARYN.
 - No se emite cargo, pedido adicional, mensaje, nueva escritura en Aiven, webhook ni solicitud a pasarela; no se modifica configuración de infraestructura. Este changeset agrega evidencia y bitácora, no despliega manualmente ni altera controles. Un build automático de Vercel por cambios documentales puede ocurrir sin modificación funcional.
 
-## 6. Dictamen y criterio de cierre pendiente
+## 6. Dictamen previo y criterio de cierre (decisión resuelta en sección 7)
 
 La cobertura existente de simulación y el comportamiento seguro cuando no hay proveedor quedan acreditados y delimitados. No hay base para declarar autenticación, creación de sesión, aprobación/rechazo/cancelación, confirmación firmada, recuperación, liquidación o conciliación de un sandbox externo reales. No se promete ausencia de duplicidad de cargos externos a través de reintentos, múltiples instancias o pérdida de respuesta; el test de una invocación al mock no demuestra esas garantías. No se deben inferir credenciales, URLs, contratos comerciales, selección de proveedor, ni autorizar cargos reales.
 
 Decisión necesaria si se exige cierre integral del punto 1.2: el propietario puede aceptar expresamente que la certificación QA-FN-05 se limita a cobro interno y simulación del contrato, manteniendo pasarela externa deshabilitada y fuera de la certificación; o identificar y autorizar un proveedor sandbox específico. En este último caso se debe diseñar e implementar el adaptador y contrato correspondiente, aislamiento tenant, claves de prueba gestionadas server-side, verificación de sesión y webhook, idempotencia duradera, reconciliación de estado e importes, pruebas auténticas de sandbox y rechazo/cancelación sin cargos reales. No solicitar secretos en el chat. No se incorpora una dependencia de otro proveedor sin esa decisión.
 
 **Alcance:** exclusivamente punto 1.2. No se reabre 1.1 ni se ejecuta cierre documental general de QA-FN-05, ni se modifica registro activo, código, tests, schema, IAM, datos, secrets, workflows, Skills, automatizaciones, DEV o MAIN. Rollback documental mediante revert ordinario en qa. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+## 7. Certificación definitiva del punto 1.2 — alternativa A autorizada
+
+Fecha: 2026-11-29. El propietario acepta expresamente la alternativa A: certificar el cobro interno ERP y la cobertura del proveedor simulado, manteniendo la pasarela externa deshabilitada para una futura implementación autorizada. Queda resuelta la decisión registrada en la sección 6. **PUNTO 1.2 CERTIFICADO Y CERRADO en el alcance autorizado.** La exclusión de la pasarela externa es deliberada, no una prueba aprobada de sandbox real. Este dictamen no ejecuta el cierre documental general de QA-FN-05.
+
+### Análisis, diseño y desarrollo
+
+- El diseño existente separa el cobro interno ERP, el puerto IPagoOnlineProvider y el checkout público de tarjeta. Las simulaciones de proveedor sólo viven en pruebas; no se instala ni registra un proveedor ficticio en el runtime de QA. Se preserva el cierre seguro en ausencia de integración.
+- Revisión de las implementaciones y pruebas descritas en las secciones 2–4: los criterios de la alternativa A ya están implementados. No se identificó un cambio funcional necesario para ese alcance. Se conserva código, interfaces, DTO, rutas, capas, permisos, persistencia, transacciones, datos de tarjeta, gestión de secretos y observabilidad; no se agrega un camino paralelo, ni se cambia arquitectura o dependencia. La decisión de no reprogramar evita introducir regresiones y repetir un desarrollo aprobado.
+- Se revalida el código de configuración: endpointCheckoutTarjeta nulo y allowlist vacía, botón Tarjeta no disponible deshabilitado y ninguna implementación concreta registrada en Program.cs. Se verifican los cinco Fact y los tres casos de Theory de N78DPagoOnlineServiceTests (blob 469e8165d1a466b672513aa440da33a2973aeafb), y el Fact de denegación multiempresa (blob 726ab4bfc0596d0bebc1f1056aa6ceb032ff72a8), incluidos por el filtro no Integration del CI. No se declara extracción de resultados individuales del TRX ni ejecución nueva.
+
+### Verificación causal final
+
+HEAD examinado: 9c73b681167926b5a30d445c5c26dcc8b1c8f0e9. La Skill instalada coincide con la canónica QA y las versiones de stack permanecen intactas. El SHA técnico 049c11c866c4ff7f9113957d8697960505ef743a es ancestro del HEAD (4 commits, 0 divergentes, 5 archivos cambiados, todos documentales). Validador de Scope Lock sin cambio: blob e003275cec569cb44ea1fc5057d4ce692f21283b. Documentos del delta inspeccionados sin patrones de identidad retirados. AGENTS.md mantiene el modo QA y PROJECT_SCOPE_LOCK=STRICT. Se acredita equivalencia documental del gate 46263109640/job 141346988717, no una nueva ejecución integral.
+
+| Evidencia | Resultado revalidado |
+|---|---|
+| [CI 46263109640](https://github.com/solqaryn/Solqaryn/actions/runs/46263109640), jobs 141346988830 y 141346988849 | Backend 2556/2556, 0 fallos y 0 omitidas; Chromium 77/77; marcador de tarjeta fail-closed y caso storefront-fase6.spec.ts:311 comprobados en log. |
+| [Cobro interno ERP 46256563257](https://github.com/solqaryn/Solqaryn/actions/runs/46256563257), job 141326398738 | QA12_COBROS_LIVE_FUNCTIONAL_CERTIFICATE=PASS y QA12_FIXTURE_IAM_REVOKED_AUDIT_RETAINED=PASS. SHA 9eff53ca175edba5c4b581d54d97b72e95928677: 15 commits, 17 archivos, sin cambios posteriores de aplicación. |
+| [Recorrido integral 46261570384](https://github.com/solqaryn/Solqaryn/actions/runs/46261570384), job 141342224036 | QA_INT_AIVEN_CHAIN=PASS y QA_CHECKOUT_PEDIDO_COBRO_INTEGRAL_LIVE_CERTIFICATE=PASS; dos cobros internos, total HNL 244.25, saldo cero, persistencia y auditoría. SHA 47c8db86c1f6f86cd2e7751de8a5af86fc90fd78: 6 commits, 12 archivos, exclusivamente workflows y documentos. |
+| Render personal QA | dep-dc5r9hd6e07s73br1e20 LIVE; SHA 85752167993bdaca54b9c0d40dbcd56ca0eeab5a; 17 commits, 21 archivos hasta HEAD, únicamente pruebas, arneses QA, workflows y documentos; sin cambio funcional desplegable. |
+| Vercel personal QA | dpl_HXj8zWeyxTYo5E2GHJHk46XPi9CM READY, rama qa, SHA 9c73b681167926b5a30d445c5c26dcc8b1c8f0e9. |
+
+Los resultados corresponden a pruebas anteriores, revalidadas mediante logs y equivalencia de código. No se realizan nuevos cobros, migraciones, escrituras en base, llamadas a pasarela, emisión de mensajes ni despliegues manuales. No se afirma certificación de un sandbox real ni se amplía la autorización a MAIN/PROD.
+
+### Estado de cierre
+
+- Punto 1.1: conserva su certificación causal.
+- Punto 1.2: CERTIFICADO Y CERRADO, alternativa A; sin pendientes internos en este alcance.
+- Pasarela externa: implementación futura expresamente excluida de la certificación actual, permanece deshabilitada. Cualquier activación requiere nuevo alcance autorizado, adaptador real, credenciales sandbox seguras, idempotencia duradera y confirmación/conciliación verificadas.
+- Punto 2: cierre documental definitivo de QA-FN-05, permanece pendiente y fuera de esta intervención. No se retira el registro general ni se reabre otro punto.
+
+Únicamente se actualizan este comprobante y CHANGELOG_AI.md. No se cambia código de aplicación, pruebas, esquema, datos, IAM, secretos, Skills, automatizaciones, workflows, configuración Render/Vercel, DEV o MAIN. La publicación puede provocar un build automático de Vercel por el cambio documental. Rollback por revert ordinario de este changeset exclusivamente en qa. MAPA_ARQUITECTURA: SIN_CAMBIO.

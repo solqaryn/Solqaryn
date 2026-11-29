@@ -1,3 +1,10 @@
+## 2026-11-29 — QA-FN-05 punto 1.2: CERTIFICADO Y CERRADO, alternativa A autorizada
+
+- El propietario acepta expresamente la cobertura existente de cobro ERP y proveedor simulado, dejando fuera la pasarela externa. Se revisa diseño y desarrollo vigente: el contrato simulado y el bloqueo seguro ya están implementados; no se requieren nuevos cambios funcionales para el alcance aprobado. Tarjeta externa permanece deshabilitada, sin certificar sandbox auténtico.
+- HEAD examinado 9c73b681167926b5a30d445c5c26dcc8b1c8f0e9; Skill y versiones verificadas, 049c11c8 ancestro con cinco archivos sólo documentales, Scope Lock por equivalencia. Logs revalidados: 46263109640 backend 2556/2556, Chromium 77/77, tarjeta fail-closed; 46256563257 cobros ERP PASS y 46261570384 recorrido integral PASS. Render personal LIVE 85752167, Vercel personal READY 9c73b681 y continuidad funcional acreditada. No se afirma nueva ejecución ni prueba externa.
+- [Certificación definitiva del punto 1.2](./docs/evidencias/QA_FN_05_PROVEEDOR_PAGOS_COBERTURA_2026-11-29.md#7-certificación-definitiva-del-punto-12--alternativa-a-autorizada). Sólo comprobante y bitácora; no se modifica registro general, código, pruebas, base, workflows, Skills, infraestructura, DEV/MAIN ni automatizaciones. Punto 2 permanece pendiente.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05 punto 1.2: cobertura simulada acreditada y sandbox externo delimitado
 
 - HEAD QA f9f0857816e5c859814b80ee101fd568fe3879fa; comparación con 049c11c8 exclusivamente documental, Scope Lock causal y versiones verificados. Se revisan ocho casos N78D de proveedor simulado y un caso de alcance multiempresa, filtro no Integration y log global 2556/2556 sin omitidas, lint de seguridad y caso explícito de tarjeta deshabilitada dentro de 77/77 Chromium; seguridad de canal móvil/escritorio acreditada en sus marcadores históricos. No se afirma extracción del TRX individual ni nueva ejecución.
