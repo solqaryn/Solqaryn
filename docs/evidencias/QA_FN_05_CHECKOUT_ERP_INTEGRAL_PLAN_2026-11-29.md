@@ -18,3 +18,7 @@ Caso de aceptación: dos unidades a HNL 100, descuento 10%, impuesto adicional H
 ## Impacto
 
 Sólo test de integración, workflow QA y documentación. No cambian DTOs, rutas, arquitectura, seguridad, dependencias, DDL, configuraciones ni código ejecutable de aplicación; rollback por revert ordinario de los archivos nuevos y bitácora. No tocar DEV/MAIN, Skills o automatizaciones. No se ejecuta ninguna migración sobre Aiven QA. No se confirma certificación antes de evidencia.
+
+## Corrección de higiene y Scope Lock — 29 de noviembre de 2026
+
+Ejecución 46257850827 (jobs 141330489240 y 141330489365), ejecución 46257850744 (job 141330489203) y ejecución 46257850754 (job 141330488986): el gate de identidad rechazó el mensaje de salida de la prueba nueva, línea 344, por terminología retirada. Se sustituye exclusivamente esa palabra por `existencias`. No se altera el gate, las aserciones, el escenario, el código de aplicación, las migraciones, las reglas de seguridad ni los workflows. La certificación viva 46257850755 terminó correctamente; no constituye evidencia de la nueva prueba integral. Se valida de nuevo el HEAD correctivo por CI. La integración y el preflight originales no alcanzaron sus pasos funcionales; su resultado permanece pendiente. Reversión ordinaria del changeset si procede, sin reescribir historial.

@@ -341,7 +341,7 @@ public sealed class QaCheckoutPedidoCobroIntegralMySqlTests
                 Assert.Empty(await db.Facturas.ToListAsync());
                 Assert.Empty(await db.FacturaPagos.ToListAsync());
             }
-            Console.WriteLine("QA_CHECKOUT_PEDIDO_COBRO_INTEGRAL_MYSQL=PASS total=244.25 payments=2 balance=0 inventory=6 isolation=PASS");
+            Console.WriteLine("QA_CHECKOUT_PEDIDO_COBRO_INTEGRAL_MYSQL=PASS total=244.25 payments=2 balance=0 existencias=6 isolation=PASS");
         }
         finally
         {

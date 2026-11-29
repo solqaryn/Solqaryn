@@ -1,3 +1,9 @@
+## 2026-11-29 — QA-FN-05: corrección puntual del Scope Lock de integración
+
+- Revisados los logs de los cuatro jobs fallidos del commit db208d6f. Causa común confirmada en el mensaje final de QaCheckoutPedidoCobroIntegralMySqlTests.cs (línea 344): terminología inglesa retirada del dominio de inventario. Se reemplaza por `existencias`; verificación estática de los patrones vigentes en el archivo corregido, sin modificar el control de identidad ni reducir cobertura.
+- Certificación viva 46257850755 aprobada. Se relanzan los gates causales mediante push exclusivo a qa; certificación integral pendiente de resultados reales. Sin cambios funcionales, DDL, infraestructura, DEV/MAIN, skills ni automatizaciones. [Evidencia y alcance](./docs/evidencias/QA_FN_05_CHECKOUT_ERP_INTEGRAL_PLAN_2026-11-29.md).
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05: recorrido integral checkout a cobro ERP, validación inicial
 
 - Autorizado exclusivamente este alcance QA manual. Se analizan los certificados separados checkout/fiscal/10/12 y se detecta la brecha causal: cotización o venta directa en las pruebas de conversión/cobros, no el mismo pedido público. Se agrega prueba integral con controlador checkout, servicios/repositorios reales y MySQL descartable, confirmación/reserva, factura con snapshot histórico, abono/replay y pago completo, aislamiento y readback financiero/inventario/auditoría.
