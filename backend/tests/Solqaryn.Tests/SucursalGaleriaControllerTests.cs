@@ -137,6 +137,50 @@ public sealed class SucursalGaleriaControllerTests
         Assert.False(stream.CanRead);
     }
 
+    [Theory]
+    [InlineData(5, true)]
+    [InlineData(6, false)]
+    public async Task MultipartReal_AdmiteCincoFotosYRechazaExceso(int cantidad, bool valido)
+    {
+        var limites = typeof(SucursalGaleriaController).GetMethod(nameof(SucursalGaleriaController.Guardar))!
+            .GetCustomAttribute<RequestFormLimitsAttribute>()!;
+        using var multipart = new MultipartFormDataContent("solqaryn-qa-regresion-multipart");
+        multipart.Add(new StringContent(FotoId), "Version");
+        for (var i = 0; i < cantidad; i++)
+            multipart.Add(new StringContent($"n:{i}"), "Orden");
+        for (var i = 0; i < cantidad; i++)
+        {
+            var archivo = new ByteArrayContent(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
+            archivo.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+            multipart.Add(archivo, "Archivos", $"foto-{i}.png");
+        }
+        // Ejercita el parser HTTP real, no un DTO construido a mano.
+        var bytes = await multipart.ReadAsByteArrayAsync();
+        using var body = new MemoryStream(bytes);
+        var http = new DefaultHttpContext();
+        http.Request.ContentType = multipart.Headers.ContentType!.ToString();
+        http.Request.ContentLength = bytes.Length;
+        http.Request.Body = body;
+        var parser = new Microsoft.AspNetCore.Http.Features.FormFeature(http.Request,
+            new Microsoft.AspNetCore.Http.Features.FormOptions
+            {
+                ValueCountLimit = limites.ValueCountLimit,
+                MultipartBodyLengthLimit = limites.MultipartBodyLengthLimit
+            });
+        if (!valido)
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => parser.ReadFormAsync(CancellationToken.None));
+            return;
+        }
+        var form = await parser.ReadFormAsync(CancellationToken.None);
+        Assert.Equal(FotoId, form["Version"].ToString());
+        Assert.Equal(cantidad, form["Orden"].Count);
+        Assert.Equal(cantidad, form.Files.Count);
+        Assert.All(form.Files, archivo => Assert.Equal("Archivos", archivo.Name));
+        Assert.Equal(Enumerable.Range(0, cantidad).Select(i => $"n:{i}").ToArray(),
+            form["Orden"].ToArray());
+    }
+
     [Fact]
     public void ContratoHttp_AutenticacionRbacEmpresaYLimiteMultipart()
     {
@@ -163,6 +207,7 @@ public sealed class SucursalGaleriaControllerTests
         Assert.Contains("multipart/form-data", guardar.GetCustomAttribute<ConsumesAttribute>()!.ContentTypes);
         Assert.Equal(ActualizarSucursalGaleriaDto.MaxRequestBytes,
             guardar.GetCustomAttribute<RequestFormLimitsAttribute>()!.MultipartBodyLengthLimit);
+        Assert.Equal(11, guardar.GetCustomAttribute<RequestFormLimitsAttribute>()!.ValueCountLimit);
         Assert.Equal(ActualizarSucursalGaleriaDto.MaxRequestBytes,
             Convert.ToInt64(guardar.CustomAttributes.Single(x => x.AttributeType == typeof(RequestSizeLimitAttribute)).ConstructorArguments[0].Value));
     }

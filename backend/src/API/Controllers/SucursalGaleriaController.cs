@@ -30,7 +30,10 @@ public sealed class SucursalGaleriaController(
     [HttpPut]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(ActualizarSucursalGaleriaDto.MaxRequestBytes)]
-    [RequestFormLimits(MultipartBodyLengthLimit = ActualizarSucursalGaleriaDto.MaxRequestBytes, ValueCountLimit = 8)]
+    // ASP.NET Core contabiliza cada sección multipart, incluidos los archivos:
+    // una versión, hasta cinco referencias de orden y hasta cinco archivos.
+    [RequestFormLimits(MultipartBodyLengthLimit = ActualizarSucursalGaleriaDto.MaxRequestBytes,
+        ValueCountLimit = 1 + 2 * ActualizarSucursalGaleriaDto.MaxImagenes)]
     [RequierePermiso(ModuloSistema.Sucursales, AccionPermiso.Editar, VincularEmpresaRuta = true)]
     public async Task<IActionResult> Guardar(int sucursalId, int empresaId,
         [FromForm] ActualizarSucursalGaleriaDto dto, CancellationToken ct)
