@@ -1,3 +1,11 @@
+## 2026-11-28 — QA-FN-05 punto 12, etapa 4: aplicación segura V7 autorizada y preflight condicionado
+
+- Autorización del propietario para aplicar exclusivamente 20261128211500_QaFacturaPagoIdempotenciaV7 en Aiven QA, no para sincronizar despliegues todavía. HEAD previo 04a3df213367be5705422afbb13c8a4f9fbee12a, equivalencia documental con siete gates SUCCESS del SHA 8b75118a87fdce3e4a63782e73b3ef1c7244b64b, ensayo V7 y artefacto 15283717993 verificados.
+- Nuevo procedimiento de un solo intento ligado al padre exacto y Environment QA. Valida Scope Lock, gates, esquema vivo V6 y evidencia del ensayo. Render QA se observó LIVE sobre 0a44f4ec, mantenimiento desactivado. Si no existe respuesta 503 de mantenimiento institucional, preflight informa bloqueo explícito y omite todos los pasos de respaldo/aplicación; no equivale a migración aprobada.
+- Con mantenimiento real: respaldo fresco cifrado y restore exacto, publicación y descarga del artefacto recuperable, comparación del SQL con SHA256 ensayado 1ebea29a2da4676d035aa2605c1fb28a312fed0fe2f9943aa4e0d33237f21bdc, ensayo EF V7 local, huellas de todas las tablas y esquema origen/copia, ausencia de otras sesiones, hash de grants del usuario QA, aplicación única y readback completo. Si falla, preservar respaldo y mantenimiento, no reintentar DDL ni ejecutar Down/restore destructivo sin diagnóstico y autorización.
+- No se cambian modelo, permisos, infraestructura Aiven compartida, Render/Vercel, DEV/MAIN, Skills ni automatizaciones. Pendiente evidencia explícita QA_COBROS_V7_LIVE_MIGRATION=PASS; preflight verde sin ese marcador no certifica la etapa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 12, etapa 3: ensayo correctivo del respaldo V7 CERTIFICADO
 
 - Run 46195824532/job 141136663250 SUCCESS sobre 8b75118a87fdce3e4a63782e73b3ef1c7244b64b; Scope Lock aprobado. Aiven QA MySQL 8.4.11, respaldo AES-256, hashes comprobados durante CI, restauración exacta de 138 tablas; migración V7 local de 115 a 116 registros de historial. Par válido aceptado, inválido rechazado, rollback comprobado, datos históricos y esquema ajeno a V7 preservados; QA_ORIGINAL_DB_WRITES=0.
