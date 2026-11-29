@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: recuperar inicio de la validación desplegada de galerías
+
+- Run 46325783142/job 141544115777 FAILURE en Set up job: GitHub rechazó la referencia truncada de actions/setup-node; no se ejecutaron checkout, Scope Lock ni pruebas, ni se crearon fixtures. Restaurar el SHA completo 949feb2413d6458794dcd2491c4babbbce0c15c1, idéntico al pin aprobado por QA CI 46324909208. Revisar los tres pins completos de Actions frente al CI aprobado.
+- Reanclar la ejecución única a HEAD 90ec3f1dff41bc383ee6adc2ba5405a7a395325d conservando paridad con el SHA causal ca4f6f5ca08dd6bf3b98666d662e4527b10b3c14, Scope Lock obligatorio antes de credenciales y todas las pruebas A/B/privacidad/limpieza. Equivalencia de aplicación y gobernanza acreditada por comparación de commits; no se certifica el nuevo SHA hasta el gate real. Sin modificar el verificador, código de aplicación, datos, infraestructura, DEV/MAIN ni automatizaciones DEV. Reversión por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: iniciar validación desplegada del estándar visual de sucursales
 
 - CI 46324909208 SUCCESS (79/79, cero flaky) y live 46324909239 SUCCESS sobre ca4f6f5ca08dd6bf3b98666d662e4527b10b3c14. Scope Lock QA aprobado. Vercel personal dpl_3CsFFvQLRPmZZZwqNRuTK41M48DP READY con ese SHA y alias QA; Render personal dep-dc6ang4ipgvc73cbg21g LIVE 8208d88d251b497b5135e3266dc41a4d080d8dc0, backend/render.yaml equivalentes por diff. Sin despliegue backend ni DDL.

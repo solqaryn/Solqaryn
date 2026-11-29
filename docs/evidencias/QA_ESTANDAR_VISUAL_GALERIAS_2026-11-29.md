@@ -21,3 +21,8 @@ QA CI existente: compilación/lint, unitarias Sucursales y consulta instituciona
 - Revalidación única de navegador autenticado A/B sobre interfaz vigente, con verificador de fixtures ya certificado: orden observado, tarjeta de carga, persistencia, visor/selección en detalle sin edición, ausencia de escrituras del CRUD y del detalle, capturas sintéticas y revocación. Reanclada al SHA causal; comprobar readback de despliegues tras ejecución. Sin cambios de aplicación ni contratos.
 
 Estado: regresión CI y correspondencia de despliegues acreditadas. Prueba autenticada desplegada pendiente de resultado; Categorías/Productos y demás módulos con imágenes pendientes de revisión, cierre final pendiente.
+
+
+## Corrección de inicialización
+
+Run [46325783142](https://github.com/solqaryn/Solqaryn/actions/runs/46325783142), job 141544115777, FAILURE exclusivamente en Set up job por pin truncado de actions/setup-node. No se ejecutaron pruebas ni mutaciones. Pin completo restaurado desde qa-ci.yml; anclaje de ejecución única actualizado al padre inmediato, sin cambiar el verificador ni los gates causales. Pendiente de nueva ejecución y Scope Lock causal.
