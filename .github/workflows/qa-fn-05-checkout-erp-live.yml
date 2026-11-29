@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   integral-live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '63a3f4c353edf3921d65f4268de9eb01e8797663' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '8828b8d031862c8164d62051b589186f24922a32' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: QA
@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = "63a3f4c353edf3921d65f4268de9eb01e8797663"
+          test "$(git rev-parse HEAD^)" = "8828b8d031862c8164d62051b589186f24922a32"
           git diff --exit-code 85752167993bdaca54b9c0d40dbcd56ca0eeab5a HEAD -- backend/src frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           git diff --exit-code 34c778a85b39bd884b5c202f0dbb5b3bf0cab2a3 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq .commit.sha)" = "$GITHUB_SHA"
@@ -59,6 +59,13 @@ jobs:
           gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/141339183980/logs > "$evidence"
           grep -Eq '^[-0-9T:.]+Z SOLQARYN PROJECT SCOPE GATE OK:' "$evidence"
           grep -Eq '^[-0-9T:.]+Z the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway$' "$evidence"
+          gh api repos/solqaryn/Solqaryn/actions/runs/46261153015 | jq -e '.head_sha == "8828b8d031862c8164d62051b589186f24922a32" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure" and .run_attempt == 1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141340915930 | jq -e '.run_id == 46261153015 and .conclusion == "failure" and any(.steps[]; .number == 5 and .conclusion == "failure") and any(.steps[]; .number == 8 and .conclusion == "skipped")' >/dev/null
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/141340915930/logs > "$evidence"
+          grep -Eq '^[-0-9T:.]+Z QA_INT_CAUSAL_EVIDENCE=PASS$' "$evidence"
+          grep -Eq '^[-0-9T:.]+Z QA_INT_PHYSICAL_SCHEMA=PASS tables=33 columns=212$' "$evidence"
+          grep -Eq '^[-0-9T:.]+Z RuntimeError: SQL stage failed: compile SQL templates 49-60; MySQL code=1792; SQLSTATE=25006; source_line=512$' "$evidence"
+          if grep -Eq '^[-0-9T:.]+Z QA_INT_(RESUME_READONLY|RESTORED_EXACT_FIXTURES|CONFIRM_RESERVE|BROWSER_CONVERSION|AIVEN_CHAIN)=PASS' "$evidence"; then exit 1; fi
           echo QA_INT_HISTORICAL_LOGS_VERIFIED=PASS
           python3 -m py_compile .github/qa/qa-fn-05-checkout-erp-live.py
           python3 - <<'PY'
@@ -85,6 +92,53 @@ jobs:
           bindings.visit(ast.parse(Path('.github/qa/qa-fn-05-checkout-erp-live.py').read_text()))
           assert not bindings.functions & bindings.assigned, sorted(bindings.functions & bindings.assigned)
           print('QA_INT_NO_FUNCTION_SHADOWING=PASS')
+          PY
+          python3 - <<'PY'
+          import ast
+          import re
+          from pathlib import Path
+          from types import SimpleNamespace
+          from unittest.mock import Mock
+          source=Path('.github/qa/qa-fn-05-checkout-erp-live.py')
+          tree=ast.parse(source.read_text(encoding='utf-8'))
+          functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('require','sql','prepare_sql_contract')]
+          assert len(functions)==3
+          runner=Mock(return_value=SimpleNamespace(returncode=0,stdout='1\n',stderr=''))
+          env={'preflight_only':True,'subprocess':SimpleNamespace(run=runner),'args':['mysql'],'env':{},'re':re,'pathlib':__import__('pathlib'),'__file__':str(source)}
+          exec(compile(ast.Module(body=functions,type_ignores=[]),str(source),'exec'),env)
+          sql=env['sql']
+          statement="UPDATE Empresas SET Activa=1 WHERE Id=99"
+          batch="\n".join(["SELECT 'QA_INT_SQL_LINE=512';","SET @qa_int_stmt=CONVERT(0x"+statement.encode().hex()+" USING utf8mb4);","PREPARE qa_int_plan FROM @qa_int_stmt;","DEALLOCATE PREPARE qa_int_plan;"])
+          for command,mode in [('SELECT 1;',False),(batch,True),(batch+'\n'+batch,True)]:
+              assert sql(command,'local regression',prepare_only=mode)=='1'
+              sent=runner.call_args.kwargs['input']
+              assert sent=='SET SESSION TRANSACTION READ '+('WRITE' if mode else 'ONLY')+';\n'+command
+          for invalid in (batch+'\nEXECUTE qa_int_plan;',batch+'\nUPDATE Empresas SET Activa=1;',batch.replace('DEALLOCATE PREPARE','EXECUTE'),'UPDATE Empresas SET Activa=1;',batch.replace('0x','0X')):
+              count=runner.call_count
+              try:
+                  sql(invalid,'local regression',prepare_only=True)
+              except RuntimeError as e:
+                  assert str(e)=='Unsafe SQL prepare batch'
+              else:
+                  raise AssertionError('Unsafe compile input accepted')
+              assert runner.call_count==count
+          env['preflight_only']=False
+          assert sql('SELECT 1;','local regression')=='1'
+          assert runner.call_args.kwargs['input']=='SELECT 1;'
+          assert sql(batch,'local regression',prepare_only=True)=='1'
+          assert runner.call_args.kwargs['input'].startswith('SET SESSION TRANSACTION READ WRITE;\n')
+          # Exercise the actual AST collector and all generated batches with a
+          # mocked mysql subprocess. No database connection or business writes.
+          env['preflight_only']=True
+          runner.reset_mock()
+          env['print']=lambda *args,**kwargs: None
+          env['prepare_sql_contract']()
+          assert runner.call_count>=6
+          for item in runner.call_args_list:
+              sent=item.kwargs['input']
+              assert sent.startswith('SET SESSION TRANSACTION READ WRITE;\n')
+              assert not re.search(r'^EXECUTE\b',sent,re.M|re.I)
+          print('QA_INT_SQL_COMPILER_REGRESSION=PASS')
           PY
           node --check .github/qa/qa-fn-05-checkout-erp-conversion-ui.mjs
           node --check .github/qa/qa-fn-05-checkout-erp-payment-ui.mjs

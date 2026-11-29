@@ -1,3 +1,9 @@
+## 2026-11-29 — QA-FN-05: separar sesión de lectura y compilador SQL sin ejecución
+
+- Run 46261153015/job 141340915930: evidencia causal y 33 tablas/212 columnas aprobadas; MySQL 1792/25006 al preparar UPDATE dentro de sesión READ ONLY, etapa de escrituras omitida. Separación de sesión de compilación con protocolo cerrado PREPARE/DEALLOCATE y sin EXECUTE; el resto del preflight conserva READ ONLY. Pruebas locales aisladas 10/10 y regresión del colector completo en CI.
+- Conserva pedido 6, controles funcionales, evidencia causal, seguridad y retención de documentos; sin cambios de aplicación, DDL, infraestructura, DEV/MAIN, Skills ni automatizaciones. [Evidencia](./docs/evidencias/QA_FN_05_CHECKOUT_ERP_INTEGRAL_PLAN_2026-11-29.md).
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05: corregir descarga causal y separar preflight de solo lectura
 
 - Run 46260611922/job 141339183980: Scope Lock aprobado, fallo de GH CLI por secuencias de terminal sin opción requerida; etapa de escritura omitida. Corrección puntual de descarga a archivo, 11/11 filtros históricos comprobados contra logs reales y control causal del nuevo fallo.

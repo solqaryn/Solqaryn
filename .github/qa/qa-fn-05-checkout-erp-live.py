@@ -41,9 +41,17 @@ preflight_only=sys.argv[1:]==["--preflight-only"]
 env = {k:v for k,v in os.environ.items() if k not in ("DB_PASSWORD","MYSQL_PWD","GH_TOKEN","GITHUB_TOKEN")}
 env["MYSQL_PWD"]=os.environ["DB_PASSWORD"]
 args = ["mysql","--protocol=TCP","--ssl-mode=REQUIRED","--connect-timeout=12","-h",os.environ["DB_HOST"],"-P",os.environ["DB_PORT"],"-u",os.environ["DB_USER"],os.environ["DB_NAME"],"--batch","--skip-column-names","--raw"]
-def sql(statement, stage):
-    # Each mysql invocation has its own session; read-only preflight cannot execute DML.
-    if preflight_only:
+def sql(statement, stage, prepare_only=False):
+    if prepare_only:
+        # MySQL rejects preparation of DML in a read-only session.
+        # This connection accepts only a fixed, non-executing compiler protocol.
+        pattern=(r"(?:SELECT 'QA_INT_SQL_LINE=[0-9]+';\n"
+                 r"SET @qa_int_stmt=CONVERT\(0x[0-9a-f]+ USING utf8mb4\);\n"
+                 r"PREPARE qa_int_plan FROM @qa_int_stmt;\n"
+                 r"DEALLOCATE PREPARE qa_int_plan;(?:\n|$))+")
+        require(re.fullmatch(pattern,statement) is not None,"Unsafe SQL prepare batch")
+        statement="SET SESSION TRANSACTION READ WRITE;\n"+statement
+    elif preflight_only:
         statement="SET SESSION TRANSACTION READ ONLY;\n"+statement
     result = subprocess.run(args,input=statement,text=True,capture_output=True,env=env,timeout=45)
     if result.returncode != 0:
@@ -272,7 +280,7 @@ def prepare_sql_contract():
                           f"SET @qa_int_stmt=CONVERT(0x{hex_sql} USING utf8mb4);",
                           "PREPARE qa_int_plan FROM @qa_int_stmt;",
                           "DEALLOCATE PREPARE qa_int_plan;"])
-        sql("\n".join(batch),"compile SQL templates "+str(offset+1)+"-"+str(min(offset+12,len(statements))))
+        sql("\n".join(batch),"compile SQL templates "+str(offset+1)+"-"+str(min(offset+12,len(statements))),prepare_only=True)
     print(f"QA_INT_SQL_PREPARE_ALL=PASS statements={len(statements)} writes=0",flush=True)
 
 def physical_preflight():
