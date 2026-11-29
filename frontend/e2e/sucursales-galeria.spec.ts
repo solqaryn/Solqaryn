@@ -55,9 +55,21 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     expect(await galeria.locator('img').evaluateAll(imgs => imgs.every(i => (i as HTMLImageElement).src.startsWith('blob:')))).toBe(true);
     expect(peticiones.length).toBe(2);
     expect(peticiones.every(p => p.url.startsWith(ruta) && p.auth === 'Bearer e2e-galeria-sucursal' && p.empresa === '1')).toBe(true);
-    await galeria.getByRole('button', { name: 'Hacer portada de foto 2' }).click();
+    const fotosIniciales = galeria.locator('img');
+    const portadaInicial = (await fotosIniciales.nth(0).getAttribute('src'))!;
+    const segundaInicial = (await fotosIniciales.nth(1).getAttribute('src'))!;
+    expect(portadaInicial).toMatch(/^blob:/);
+    expect(segundaInicial).toMatch(/^blob:/);
+    expect(segundaInicial).not.toBe(portadaInicial);
+    await galeria.getByRole('button', { name: 'Hacer portada de foto 2', exact: true }).click();
+    // La acción siguiente es posicional: esperar el nuevo orden renderizado,
+    // no sólo la finalización del clic que cambia la portada.
+    await expect(fotosIniciales.nth(0)).toHaveAttribute('src', segundaInicial);
+    await expect(fotosIniciales.nth(1)).toHaveAttribute('src', portadaInicial);
     await galeria.getByRole('button', { name: 'Quitar foto 2', exact: true }).click();
     await expect(galeria.getByText('1 de 5', { exact: true })).toBeVisible();
+    await expect(fotosIniciales).toHaveCount(1);
+    await expect(fotosIniciales.first()).toHaveAttribute('src', segundaInicial);
     const miniatura = galeria.locator('.gallery-item');
     await expect(miniatura).toHaveCount(1);
     await expect(galeria.getByRole('button', { name: 'Agregar foto JPG, PNG o WebP' })).toBeVisible();

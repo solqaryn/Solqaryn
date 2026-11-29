@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: estabilizar regresión visual de galería de sucursal
+
+- Run 46322674811/job 141534216227: 78 PASS y 1 flaky a 390 px. Traza del artefacto 15335111466 acredita PUT HTTP 200 con `Orden=e:aaaa…` y `n:0` frente a respuesta simulada con `bbbb…`/`cccc…`; el componente rechaza correctamente la discrepancia. La segunda acción posicional se ejecutó antes de observar el nuevo orden renderizado.
+- Corrección exclusiva de `sucursales-galeria.spec.ts`: comprobar identidad blob y nuevo orden tras cambiar portada y verificar la identidad conservada tras quitar. Se preservan mensaje de éxito, payload, aislamiento, pruebas de 1280/390 y `--fail-on-flaky-tests`; sin esperas fijas, reintentos adicionales ni cambios de aplicación, backend, infraestructura, datos, DEV/MAIN, Skills o automatizaciones. Regresión causal pendiente. Reversión por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: primera entrega del estándar visual de galerías según Productos
 
 - Extraer estilos de edición de Productos a `frontend/src/styles/_gallery-standard.scss`; adoptar en sucursales y categorías, tarjetas cuadradas, portada, contador, carga integrada, acciones y responsive. Sucursales: galería al inicio del formulario, vista de consulta con imagen principal/miniaturas, modo soloLectura fail-closed incluso con Editar. Componente visual puro y plantilla optativa en consulta institucional; categorías conserva su fuente. Sin alterar API, blobs/tenancy/RBAC, V8, datos ni operaciones certificadas.
