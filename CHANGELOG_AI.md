@@ -1,3 +1,10 @@
+## 2026-11-28 — QA-FN-05 punto 12, etapa 4: mantenimiento desplegado y nueva aplicación única V7
+
+- El propietario confirma Render en verde; lectura del servicio QA personal verifica dep-dc5qvl6c6qcc73a3jmng LIVE sobre 2a70d689b2c323de32224d4df7cc9e8f60d28bbc, Auto-Deploy Off. Configuración Maintenance__Enabled=true solicitada en intervención anterior; migraciones automáticas desactivadas por contrato Staging. No se declara mantenimiento efectivo hasta verificar HTTP 503 institucional.
+- Run 46223807026 SUCCESS únicamente de preflight V6, con marcador QA_COBROS_V7_APPLY_BLOCKED_MAINTENANCE_OFF y pasos de respaldo/DDL omitidos. No hubo escrituras por esa ejecución. Se reancla el procedimiento al padre exacto 2a70d689b2c323de32224d4df7cc9e8f60d28bbc, intento único, y se verifica HTTP 503 también antes de las consultas largas. Ausencia de mantenimiento termina ahora en fallo explícito, no verde con omisión.
+- Siete gates causales de 8b75118a aprobados y artefacto previo 15283717993 no expirado, digest verificado. Se mantienen sin cambios respaldo fresco cifrado, restauración, SQL de hash ensayado, paridad del origen, ausencia de sesiones concurrentes, DDL único y readback posterior. No se modifica ninguna migración, modelo, IAM o aplicación; no se levanta mantenimiento ni se toca Vercel hasta obtener QA_COBROS_V7_LIVE_MIGRATION=PASS. Sin intervención en DEV, MAIN, Skills o automatizaciones.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 12, etapa 4: aplicación segura V7 autorizada y preflight condicionado
 
 - Autorización del propietario para aplicar exclusivamente 20261128211500_QaFacturaPagoIdempotenciaV7 en Aiven QA, no para sincronizar despliegues todavía. HEAD previo 04a3df213367be5705422afbb13c8a4f9fbee12a, equivalencia documental con siete gates SUCCESS del SHA 8b75118a87fdce3e4a63782e73b3ef1c7244b64b, ensayo V7 y artefacto 15283717993 verificados.

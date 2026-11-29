@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   verify-restore:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '04a3df213367be5705422afbb13c8a4f9fbee12a' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '2a70d689b2c323de32224d4df7cc9e8f60d28bbc' && github.run_attempt == 1
     name: QA respaldo recuperable, ensayo y aplicacion de cobros V7
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -69,7 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$(git rev-parse HEAD^)" = "04a3df213367be5705422afbb13c8a4f9fbee12a"
+          test "$(git rev-parse HEAD^)" = "2a70d689b2c323de32224d4df7cc9e8f60d28bbc"
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --exit-code 8b75118a87fdce3e4a63782e73b3ef1c7244b64b HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md .github/qa/qa-cobros-v7-verify.py .github/qa/qa-checkout-v6-verify.py .github/qa/qa-commercial-schema-v4.py .github/workflows/qa-fn-05-cobros-v7-ef-rehearsal.yml
           for id in 46195824535 46195824600 46195824538 46195824532 46195824614 46195824510 46195824525; do
@@ -128,14 +128,6 @@ jobs:
         id: preflight
         run: |
           set -euo pipefail
-          python3 .github/qa/qa-commercial-schema-v4.py --live
-          export MYSQL_PWD="$DB_PASSWORD"
-          qsource(){ mysql --protocol=TCP --connect-timeout=12 --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -Nse "$1" "$DB_NAME"; }
-          test "$(qsource 'SELECT COUNT(*) FROM __EFMigrationsHistory')" = 115
-          test "$(qsource "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128183000_QaCheckoutPedidoV6'")" = 1
-          test "$(qsource "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128211500_QaFacturaPagoIdempotenciaV7'")" = 0
-          unset MYSQL_PWD
-          echo QA_COBROS_V7_LIVE_BASELINE=PASS
           check_maintenance() {
             local body code
             body="$(mktemp)"
@@ -148,10 +140,24 @@ jobs:
             return 1
           }
           if ! check_maintenance; then
+            echo QA_COBROS_V7_APPLY_BLOCKED_MAINTENANCE_OFF
+            echo "QA V7: maintenance not confirmed; DDL NOT EXECUTED." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo QA_COBROS_V7_MAINTENANCE_HTTP=PASS
+          python3 .github/qa/qa-commercial-schema-v4.py --live
+          export MYSQL_PWD="$DB_PASSWORD"
+          qsource(){ mysql --protocol=TCP --connect-timeout=12 --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -Nse "$1" "$DB_NAME"; }
+          test "$(qsource 'SELECT COUNT(*) FROM __EFMigrationsHistory')" = 115
+          test "$(qsource "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128183000_QaCheckoutPedidoV6'")" = 1
+          test "$(qsource "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128211500_QaFacturaPagoIdempotenciaV7'")" = 0
+          unset MYSQL_PWD
+          echo QA_COBROS_V7_LIVE_BASELINE=PASS
+          if ! check_maintenance; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo QA_COBROS_V7_APPLY_BLOCKED_MAINTENANCE_OFF
             echo "QA V7: source preflight passed; DDL NOT EXECUTED (maintenance required)." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            exit 1
           fi
           sleep 30
           check_maintenance
