@@ -1,3 +1,8 @@
+## 2026-11-29 — QA 9.6: reparar sintaxis YAML del auditor V8
+
+- Run 46288366151, SHA c9186efab2b223e427511ba81540551d94408ab3: fallo de validación del workflow antes de crear jobs; no hubo ejecución ni escrituras. Reconstrucción del YAML desde la versión previa y el paso local de canonicalización, eliminando interpolación accidental del sufijo durante generación; se conserva íntegro el auditor y el SQL de solo lectura, sin cambios de aplicación. Rollback por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA 9.6: reconciliar auditor Oracle con V8 aplicada
 
 - SHA c62e5ef35aca84eb1c45c119799bc5a92ec37eec: backend Release y parser multipart real aprobados (46287322290/backend); persistencia 46287322305, barrido 46287322358 y certificación viva 46287322301 SUCCESS. Frontend job 141422802410 registra 78 PASS + 1 flaky (galería móvil; timeout esperando confirmación, aprobado al retry); se relanza únicamente ese job sobre el mismo SHA, sin desactivar el control flaky ni modificar frontend. Oracle 46287322324/job 141422802057 falla Unexpected migration history en verificador V4, que no reconoce V8 ya aplicada mediante 46285289924 SUCCESS.
