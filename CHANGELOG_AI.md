@@ -1,3 +1,9 @@
+## 2026-11-29 — QA punto 9.3: persistencia V8 y almacenamiento privado de sucursales
+
+- Base a284b9441c531d14788feead872d8ab689505cb3; Scope Lock exacto y CI 2578/2578 revalidados. Se agregan V8, tabla y FK compuesta de propiedad, snapshot, índice del padre, bootstrap descartable, repositorio con lock/transacción/versión/auditoría y adaptador Cloudinary authenticated con prefijo QA, sanitización y descarga acotada. No se activan DI ni endpoints. Se mantienen el filtro exclusivo de autoridad privada y el bloqueo de mutaciones EF directas; no se alteran consumidores ni galerías ajenos.
+- [Diseño y estado del punto 9](./docs/evidencias/QA_GALERIAS_SUCURSALES_IMPLEMENTACION_2026-11-29.md). Se agregan pruebas dirigidas de migración V8 MySQL descartable, bloqueo A/B, concurrencia y auditoría atómica, transporte simulado, sanitización 15 MiB y workflow limitado a qa con servicio MySQL local sin secretos. CI causales pendientes; no se declara certificación. Ninguna migración, almacenamiento real, dato, configuración, automatización, Skill, DEV ni MAIN se modifica. Rollback preactivación por revert; una futura migración aplicada exige respaldo verificado, no Down destructivo. Mapa de componentes en PROJECT_INDEX actualizado. Sin cambio de capas o arquitectura principal.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA punto 9: contrato y reglas de aplicación de galerías de sucursales
 
 - Base fbd6ce66, sólo QA. Diagnóstico: la sucursal tiene CRUD tenant-aware pero no galería; las fotos de categorías son públicas. Se incorpora el estado SucursalGaleria, DTO, puertos de persistencia/almacenamiento privado, servicio y pruebas específicas, máximo cinco, versión, portada/orden, 15 MiB y denegación de dueño ajeno/ausente/eliminado. Respuesta sin locators públicos, descarga por ID vigente, marcas de retiro y compensación segura (no borrar objetos con commit incierto).

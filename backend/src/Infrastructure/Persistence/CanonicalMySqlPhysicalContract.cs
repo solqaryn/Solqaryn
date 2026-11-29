@@ -22,6 +22,7 @@ public static class CanonicalMySqlPhysicalContract
         await QaCommercialOwnershipV4.InstallFreshPhysicalAsync(db, cancellationToken);
         await VerifyFreshCheckoutPedidoAsync(db, cancellationToken);
         await VerifyFreshFacturaPagoAsync(db, cancellationToken);
+        await QaSucursalGaleriaSchema.InstallFreshPhysicalAsync(db, cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }

@@ -1,0 +1,55 @@
+name: QA - Sucursales galeria privada V8
+on:
+  push:
+    branches: [qa]
+    paths:
+      - 'backend/src/Infrastructure/Persistence/**Sucursal*.cs'
+      - 'backend/src/Infrastructure/Persistence/AppDbContext.cs'
+      - 'backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs'
+      - 'backend/src/Infrastructure.Migrations/Migrations/*QaSucursalGaleriaV8.cs'
+      - 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs'
+      - 'backend/src/Infrastructure/Repositories/SucursalGaleriaRepository.cs'
+      - 'backend/src/Infrastructure/Services/CloudinarySucursalGaleriaStorage.cs'
+      - 'backend/tests/Solqaryn.Tests/*SucursalGaleria*Tests.cs'
+      - '.github/workflows/qa-sucursal-galeria-persistencia.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  persistencia:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          test "$GITHUB_REF" = refs/heads/qa
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Galeria sucursales - migracion descartable, aislamiento, concurrencia, auditoria y storage simulado
+        working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~SucursalGaleria' --logger "trx;LogFileName=qa-sucursal-galeria.trx"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-sucursal-galeria-trx
+          path: backend/tests/Solqaryn.Tests/TestResults/qa-sucursal-galeria.trx
+          retention-days: 14
+          if-no-files-found: warn

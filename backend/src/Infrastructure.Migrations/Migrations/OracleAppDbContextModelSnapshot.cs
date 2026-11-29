@@ -9705,10 +9705,47 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.HasIndex("EmpresaId")
                         .HasDatabaseName("IX_Sucursales_EmpresaId");
 
+                    b.HasIndex("EmpresaId", "Id")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Sucursales_EmpresaId_Id");
+
                     b.HasIndex("Activa", "Eliminado")
                         .HasDatabaseName("IX_Sucursales_Estado");
 
                     b.ToTable("Sucursales", (string)null);
+                });
+
+            modelBuilder.Entity("Solqaryn.Domain.Entities.SucursalGaleria", b =>
+                {
+                    b.Property<int>("EmpresaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SucursalId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ImagenesJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("PendientesRetiroJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("EmpresaId", "SucursalId");
+
+                    b.HasIndex("SucursalId")
+                        .HasDatabaseName("IX_SucursalesGalerias_SucursalId");
+
+                    b.ToTable("SucursalesGalerias", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SucursalesGalerias_Estado", "CHAR_LENGTH(`Version`) = 32 AND JSON_VALID(`ImagenesJson`) AND JSON_TYPE(`ImagenesJson`) = 'ARRAY' AND JSON_LENGTH(`ImagenesJson`) <= 5 AND JSON_VALID(`PendientesRetiroJson`) AND JSON_TYPE(`PendientesRetiroJson`) = 'ARRAY' AND JSON_LENGTH(`PendientesRetiroJson`) <= 50");
+                        });
                 });
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.Suscripcion", b =>
@@ -13342,6 +13379,21 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .WithMany()
                         .HasForeignKey("EmpresaId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Solqaryn.Domain.Entities.SucursalGaleria", b =>
+                {
+                    b.HasOne("Solqaryn.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solqaryn.Domain.Entities.Sucursal", null)
+                        .WithMany()
+                        .HasForeignKey("SucursalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.Suscripcion", b =>

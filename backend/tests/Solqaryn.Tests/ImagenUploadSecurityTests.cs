@@ -147,6 +147,18 @@ public class ImagenUploadSecurityTests
         Assert.Equal(600, codecProducto.Info.Height);
     }
 
+    [Fact]
+    public async Task SucursalGaleria_Admite15MiB_Recodifica_YMantieneLimiteDeProducto()
+    {
+        var archivo = CrearPngConComentarios((int)ActualizarSucursalGaleriaDto.MaxBytesPorImagen);
+        using var segura = await ImagenUploadSecurity.ProcesarGaleriaSucursalAsync(archivo);
+        Assert.True(segura.Contenido.Length < 64 * 1024);
+        Assert.Equal("image/png", segura.ContentType);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => ImagenUploadSecurity.ProcesarAsync(archivo));
+        var exceso = CrearArchivo(new byte[ActualizarSucursalGaleriaDto.MaxBytesPorImagen + 1], "foto.png", "image/png");
+        await Assert.ThrowsAsync<BusinessRuleException>(() => ImagenUploadSecurity.ProcesarGaleriaSucursalAsync(exceso));
+    }
+
     private static IFormFile CrearPngConComentarios(int longitud)
     {
         var basePng = CrearImagen(32, 24, "foto.png", "image/png", "png");

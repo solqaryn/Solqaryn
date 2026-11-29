@@ -55,6 +55,8 @@ public sealed class SucursalConfiguration : IEntityTypeConfiguration<Sucursal>
             .HasDatabaseName("UX_Sucursales_Codigo_Activo");
         builder.HasIndex(x => x.EmpresaId)
             .HasDatabaseName("IX_Sucursales_EmpresaId");
+        builder.HasIndex(x => new { x.EmpresaId, x.Id }).IsUnique()
+            .HasDatabaseName("UX_Sucursales_EmpresaId_Id");
         builder.HasIndex(x => new { x.Activa, x.Eliminado })
             .HasDatabaseName("IX_Sucursales_Estado");
     }

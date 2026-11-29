@@ -178,8 +178,18 @@ public class AppDbContext : DbContext
     public DbSet<DashboardKpiConfiguracion> DashboardKpiConfiguraciones => Set<DashboardKpiConfiguracion>();
     public DbSet<MensajeOutbox> MensajesOutbox => Set<MensajeOutbox>();
 
+    // La galería privada sólo se muta mediante su repositorio transaccional;
+    // no permitir writes EF directos que omitan versión, lock o auditoría.
+    private void ExigirEscriturasGaleriaPorRepositorio()
+    {
+        if (ChangeTracker.Entries<SucursalGaleria>().Any(e =>
+            e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            throw new ForbiddenAccessException("Use la operación transaccional de galería de sucursal.");
+    }
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        ExigirEscriturasGaleriaPorRepositorio();
         if (CommercialRequestRequiresTenant && ChangeTracker.Entries().Any(e =>
             (e.Entity is CategoriaGaleria || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
@@ -192,6 +202,7 @@ public class AppDbContext : DbContext
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        ExigirEscriturasGaleriaPorRepositorio();
         await QaCommercialOwnershipModel.ValidateWritesAsync(this, cancellationToken);
         var cacheSegments = DetectarInvalidacionesStorefront();
 
@@ -478,6 +489,11 @@ public class AppDbContext : DbContext
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         QaCommercialOwnershipModel.Configure(modelBuilder, this);
+        // La autoridad pública de tienda y el contexto de lectura comercial
+        // nunca autorizan fotografías privadas de sucursales.
+        modelBuilder.Entity<SucursalGaleria>().HasQueryFilter(g => AuthorizedEmpresaId.HasValue &&
+            g.EmpresaId == AuthorizedEmpresaId && Set<Sucursal>().Any(s =>
+                s.Id == g.SucursalId && s.EmpresaId == g.EmpresaId && !s.Eliminado));
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.HasAnnotation(RelationalAnnotationNames.MaxIdentifierLength, 64);
