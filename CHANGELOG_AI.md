@@ -1,3 +1,9 @@
+## 2026-11-29 — QA punto 9.4: certificación técnica UI/API
+
+- SHA causal 3fe18426634746f9b9712ac2ec985e4fd73ef9ab; barrido 46281942803 SUCCESS, cuatro jobs y Scope Lock exacto aprobados. Los cuatro gates restantes del SHA 2f8d151e constan SUCCESS; equivalencia del código, pruebas y migraciones acreditada por diff exclusivamente de workflow de barrido y bitácora. Se certifica 9.4 técnica, no activación desplegada ni almacenamiento Cloudinary real.
+- [Certificado](./docs/evidencias/QA_GALERIAS_SUCURSALES_UI_API_CERTIFICACION_2026-11-29.md); implementación e índice actualizados. Siguiente 9.5, respaldo y ensayo exacto antes de aplicación segura; no se cierra requisito general ni se reabre QA-FN-05. Sin cambios de código, servicios, datos, Skills, DEV/MAIN o automatizaciones.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA punto 9.4: corrección exclusiva del barrido integral
 
 - Base 2f8d151e06b81bbed799f6ad2bea4239eed3c0a1; run 46280800372: cuatro jobs fallidos (141402281255, 141402281523, 141402281633, 141402281656) tras Scope Lock aprobado, bootstrap fresh y readiness. Los 16 casos fallan por HTTP 503 en la misma ruta de edición de sucursal, debido al flag de galería deshabilitado en la API local. Los runs 46280800349, 46280800364, 46280800357 y 46280800388 constan SUCCESS sobre esa base.
