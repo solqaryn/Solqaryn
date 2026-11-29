@@ -1,3 +1,10 @@
+## 2026-11-29 — QA-FN-05 punto 1.2: cobertura simulada acreditada y sandbox externo delimitado
+
+- HEAD QA f9f0857816e5c859814b80ee101fd568fe3879fa; comparación con 049c11c8 exclusivamente documental, Scope Lock causal y versiones verificados. Se revisan ocho casos N78D de proveedor simulado y un caso de alcance multiempresa, filtro no Integration y log global 2556/2556 sin omitidas, lint de seguridad y caso explícito de tarjeta deshabilitada dentro de 77/77 Chromium; seguridad de canal móvil/escritorio acreditada en sus marcadores históricos. No se afirma extracción del TRX individual ni nueva ejecución.
+- provider-test es un mock, no sandbox real; endpointCheckoutTarjeta=null, allowlist vacía y composición DI sin adaptador concreto. Render personal LIVE 85752167 y Vercel personal READY f9f08578 con equivalencia funcional. Cobertura técnica y delimitación acreditadas; sandbox externo no certificado. Cierre 1.2 condicionado a aceptación explícita de exclusión o selección/autorización de sandbox y prueba real, sin cargos.
+- [Comprobante del punto 1.2](./docs/evidencias/QA_FN_05_PROVEEDOR_PAGOS_COBERTURA_2026-11-29.md). No se cierra QA-FN-05 general, no se reabre 1.1 ni se modifica registro activo, código, esquema, workflows, secretos, infraestructura, datos, Skills, DEV/MAIN o automatizaciones.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05 punto 1.1: consolidación causal de evidencias CERTIFICADA
 
 - HEAD examinado 56ddad521c41de5a3fdc0225577a5d08ff145a89; 14 filas de evidencia funcional con logs y estados de jobs comprobados, ancestros y diferencias revisados, y puente de regresiones de propiedad MySQL, fiscalidad, checkout y cobro. Se distingue evidencia histórica de equivalencia exacta; no se afirma repetición viva de escenarios antiguos en el HEAD.
