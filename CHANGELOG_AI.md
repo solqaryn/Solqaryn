@@ -1,3 +1,9 @@
+## 2026-11-29 — QA 9.5: corregir exclusivamente descarga verificable del respaldo V8
+
+- Run 46284704828/job 141414580334, SHA 8eea8f3cd7c85786bb59744185dacc3a7afe9401: Scope Lock y mantenimiento efectivo PASS; respaldo fresco, restore 138/116, ensayo EF V8 139/117, CHECK, datos/IAM y publicación del artefacto 15319332691 aprobados. Falló actions/download-artifact@v4: No artifacts found for ID: 15319332691, pese a que el artefacto figura no expirado con digest sha256:52570b77593bc2f2d139db2c6387f00977580140e1bd2038ed66cc7c28753264. Paso de DDL remoto SKIPPED; no se emitió QA_V8_SOURCE_DDL_STARTED, QA_ORIGINAL_DB_WRITES=0.
+- Se reemplaza únicamente la descarga interna por REST GitHub autenticado con token actions:read, ID exacto, metadata causal (run/SHA/rama/digest), reintentos limitados, hash SHA256 del ZIP, miembros esperados y comparación de los seis archivos con el respaldo/SQL local. No se omite verificación de recuperación. Reanclaje de intento único al padre fallido, previa evidencia de DDL omitido; se mantienen mantenimiento, respaldo fresco, ensayo, SQL certificado, paridad/IAM, guard de sesiones y verificación antes/después. Sin cambios de migración, aplicación, datos, flags, servicios, DEV/MAIN, Skills ni automatizaciones. Rollback por revert ordinario en qa; si falla DDL, conservar mantenimiento y respaldo, no reintentar a ciegas.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA 9.5: ensayo V8 aprobado y aplicación única autorizada
 
 - Run 46283583728 SUCCESS, SHA 0aaa452b676023f177fe4abff08f34621989f39a, Scope Lock, respaldo y restore exacto 138 tablas/116 migraciones, V8 local 139/117, CHECK canónico, propiedad y datos preservados; artefacto 15319525640 digest verificado. Propietario autoriza aplicar V8, activar galería y desplegar QA personal.

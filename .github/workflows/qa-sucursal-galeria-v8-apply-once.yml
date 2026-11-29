@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   verify-restore:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0aaa452b676023f177fe4abff08f34621989f39a' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '8eea8f3cd7c85786bb59744185dacc3a7afe9401' && github.run_attempt == 1
     name: QA respaldo fresco, ensayo y aplicacion unica V8
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -71,9 +71,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "0aaa452b676023f177fe4abff08f34621989f39a"
+          test "$(git rev-parse HEAD^)" = "8eea8f3cd7c85786bb59744185dacc3a7afe9401"
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --exit-code 0aaa452b676023f177fe4abff08f34621989f39a HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md .github/qa/qa-sucursal-galeria-v8-verify.py .github/qa/qa-checkout-v6-verify.py
+          git diff --exit-code 8eea8f3cd7c85786bb59744185dacc3a7afe9401 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md .github/qa
+          gh api repos/solqaryn/Solqaryn/actions/runs/46284704828 | jq -e '.head_sha == "8eea8f3cd7c85786bb59744185dacc3a7afe9401" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/46284704828/jobs | jq -e '.jobs[] | select(.id == 141414580334) | (.steps | any(.name == "Descargar respaldo publicado" and .conclusion == "failure")) and (.steps | any(.name == "Aplicar V8 una sola vez sobre Aiven QA" and .conclusion == "skipped"))' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/46283583728 | jq -e '.head_sha == "0aaa452b676023f177fe4abff08f34621989f39a" and .head_branch == "qa" and .conclusion == "success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/15319525640 | jq -e '.expired == false and .digest == "sha256:d69bc839698484bdf15df6d8f54f9e42cacbf2a64477face6d544e5bbdc89e5a" and .workflow_run.id == 46283583728' >/dev/null
           check() {
@@ -265,11 +268,59 @@ jobs:
             ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-source-grants.sha256
           retention-days: 14
           if-no-files-found: error
-      - name: Descargar respaldo publicado
-        uses: actions/download-artifact@v4
-        with:
-          name: qa-sucursal-galeria-v8-pre-migration-${{ github.run_id }}
-          path: ${{ runner.temp }}/qa-v8-published
+      - name: Descargar respaldo publicado por ID autenticado y verificar ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_ARTIFACT: ${{ steps.recovery.outputs.artifact-id }}
+          RECOVERY_DIGEST: ${{ steps.recovery.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$RECOVERY_ARTIFACT" =~ ^[0-9]+$ ]]
+          digest="${RECOVERY_DIGEST#sha256:}"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          dest="$RUNNER_TEMP/qa-v8-published"
+          mkdir -p "$dest"
+          zip="$dest/recovery.zip"
+          # El artefacto puede estar publicado antes de quedar accesible al
+          # mecanismo de descarga. REST autenticado, ID exacto y reintentos
+          # acotados; nunca sustituir la copia recuperable por un archivo local.
+          verified=false
+          for attempt in $(seq 1 6); do
+            rm -f "$zip"
+            if gh api "repos/solqaryn/Solqaryn/actions/artifacts/$RECOVERY_ARTIFACT" | jq -e --arg id "$RECOVERY_ARTIFACT" --arg rid "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg digest "sha256:$digest" '(.id|tostring)==$id and .expired==false and .size_in_bytes>0 and .digest==$digest and .name==("qa-sucursal-galeria-v8-pre-migration-"+$rid) and (.workflow_run.id|tostring)==$rid and .workflow_run.head_sha==$sha and .workflow_run.head_branch=="qa"' >/dev/null &&
+               gh api "repos/solqaryn/Solqaryn/actions/artifacts/$RECOVERY_ARTIFACT/zip" > "$zip" &&
+               printf '%s  %s\n' "$digest" "$zip" | sha256sum -c -; then
+              verified=true
+              break
+            fi
+            echo "QA_V8_RECOVERY_DOWNLOAD_RETRY attempt=$attempt"
+            if [ "$attempt" -lt 6 ]; then sleep "$((attempt*5))"; fi
+          done
+          test "$verified" = true
+          python3 - <<'PY'
+          import pathlib, os, shutil, zipfile
+          dest=pathlib.Path(os.environ["RUNNER_TEMP"])/"qa-v8-published"
+          expected={"solqaryn-qa-oracle-backup/"+n for n in ("qa.sql.enc","qa-plaintext.sha256","qa-encrypted.sha256","qa-rowcounts.json","qa-source-grants.sha256")}
+          expected.add("qa-sucursal-galeria-v8-exact.sql")
+          with zipfile.ZipFile(dest/"recovery.zip") as archive:
+              files=[i for i in archive.infolist() if not i.is_dir()]
+              if len(files)!=len(expected) or {i.filename for i in files}!=expected:
+                  raise RuntimeError("Unexpected recovery archive members")
+              for item in files:
+                  target=dest/item.filename
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  with archive.open(item) as src, target.open("xb") as out:
+                      shutil.copyfileobj(src,out)
+          PY
+          original="$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          published="$dest/solqaryn-qa-oracle-backup"
+          (cd "$published"; sha256sum -c qa-encrypted.sha256)
+          for file in qa.sql.enc qa-plaintext.sha256 qa-encrypted.sha256 qa-rowcounts.json qa-source-grants.sha256; do
+            cmp "$published/$file" "$original/$file"
+          done
+          cmp "$dest/qa-sucursal-galeria-v8-exact.sql" "$RUNNER_TEMP/qa-sucursal-galeria-v8-exact.sql"
+          echo QA_V8_RECOVERY_DOWNLOAD_VERIFIED=PASS
 
       - name: Aplicar V8 una sola vez sobre Aiven QA
         env:
