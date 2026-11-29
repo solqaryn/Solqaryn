@@ -1,3 +1,8 @@
+## 2026-11-29 — QA 9.6: fijar parche MySQL de referencia Oracle
+
+- 46287322290 intento 2 SUCCESS (único job visual relanzado). Auditor 46288429716/job 141426271718 abortó en QA_V8_REFERENCE_PATCH_MISMATCH: etiqueta flotante mysql:8.4 resolvió un parche distinto al exigido 8.4.11. Se fija mysql:8.4.11 para el servicio descartable, conservando el guard exacto y la auditoría remota read-only. No hubo DDL ni cambios de aplicación. Rollback por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA 9.6: reparar sintaxis YAML del auditor V8
 
 - Run 46288366151, SHA c9186efab2b223e427511ba81540551d94408ab3: fallo de validación del workflow antes de crear jobs; no hubo ejecución ni escrituras. Reconstrucción del YAML desde la versión previa y el paso local de canonicalización, eliminando interpolación accidental del sufijo durante generación; se conserva íntegro el auditor y el SQL de solo lectura, sin cambios de aplicación. Rollback por revert ordinario en qa.
