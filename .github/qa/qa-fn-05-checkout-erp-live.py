@@ -1,4 +1,4 @@
-"""QA FN05 integral: one authorized public-company synthetic chain, no external charges."""
+"""QA FN05 integral: resume exact retained draft, no new checkout or external charges."""
 import hashlib
 import uuid
 import threading
@@ -58,8 +58,12 @@ print("RENDER_SHA_REQUIRES_EXTERNAL_ATTESTATION", flush=True)
 
 require(expected_sha == "85752167993bdaca54b9c0d40dbcd56ca0eeab5a", "Unexpected deployed SHA")
 from decimal import Decimal
-prefix="qaint"+secrets.token_hex(5)
-a,b=prefix+"A",prefix+"B"
+prefix="qaint3e9b2922ea"
+actor_prefix="qaint"+secrets.token_hex(5)
+a,b=actor_prefix+"A",actor_prefix+"B"
+old_a,old_b=prefix+"A",prefix+"B"
+old_names=f"('{old_a}','{old_b}')"
+method_name=old_a
 names=f"('{a}','{b}')"
 def grant(code):
     require(re.fullmatch(r"[A-Z.]+",code) is not None,"Unexpected grant")
@@ -67,7 +71,7 @@ def grant(code):
     require(value.isdigit(),"Missing unique active shipping permission")
     return int(value)
 
-grants=tuple(grant(x) for x in ("METODOSPAGO.CREAR","METODOSPAGO.VER","VENTAS.VER","VENTAS.CREAR","VENTAS.CONFIRMAR","VENTAS.APROBAR","FACTURACION.VER","FACTURACION.CREAR","FACTURACION.APLICAR","MOVIMIENTOSINVENTARIO.CONFIRMAR"))
+grants=tuple(grant(x) for x in ("METODOSPAGO.VER","VENTAS.VER","VENTAS.CREAR","VENTAS.CONFIRMAR","VENTAS.APROBAR","FACTURACION.VER","FACTURACION.CREAR","FACTURACION.APLICAR","MOVIMIENTOSINVENTARIO.CONFIRMAR"))
 def new_password():
     return "Qa!7" + secrets.token_urlsafe(32)
 passwords={n:new_password() for n in (a,b)}
@@ -180,7 +184,7 @@ def login(name, password, label, expected=200):
 
 
 
-def ident(obj):
+def persisted_identity(obj):
     require(isinstance(obj,dict) and type(obj.get("id")) is int and obj["id"]>0,"Missing persisted identity")
     return obj["id"]
 def amount(obj,key,value):
@@ -297,160 +301,117 @@ OR BINARY LOWER(TRIM(e.Nombre))=BINARY LOWER(TRIM(c.NombreVisibleSistema)))) ORD
     if len(matches)==1: return int(matches[0]),True
     if len(active)==1: return int(active[0]),False
     raise RuntimeError("Public storefront owner not uniquely established; no fixtures created")
-def product(e,name):
-    return f"""INSERT INTO Productos (EmpresaId,Nombre,Marca,Modelo,TipoInventario,Cantidad,Costo,Precio,UmbralStockBajo,Activo,EsDestacado,Eliminado,FechaCreacion,FechaActualizacion)
-VALUES ({e},'{name}','','',1,8,30,100,1,1,0,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));"""
-def variant(e,p,name):
-    return f"""INSERT INTO ProductoVariantes (EmpresaId,ProductoId,Sku,Cantidad,UmbralStockBajo,Costo,Precio,Activo,Eliminado,EsTecnica,FechaCreacion,FechaActualizacion)
-VALUES ({e},{p},'{name}',8,1,30,100,1,0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));"""
-def tariff(e,name,city,money):
-    return f"""INSERT INTO CostosEnvio (EmpresaId,Nombre,Departamento,Ciudad,Zona,Modalidad,Monto,Prioridad,EsPredeterminado,Activo,Eliminado,FechaCreacion,FechaActualizacion)
-VALUES ({e},'{name}','{d}','{city}','{z}','{mode}',{money},0,0,1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));"""
 
-
-require(os.environ.get("AUTHORIZED_QA_OWNER")=="1","Explicit company 1 authority required")
+require(os.environ.get("AUTHORIZED_QA_OWNER")=="1" and os.environ.get("RESUME_QA_ORDER")=="6","Explicit QA resume authority required")
 require(not os.sys.argv[1:],"Unexpected argument")
 wait_ready(backend,"QA_INT_RENDER_READY")
 wait_ready(proxy,"QA_INT_PROXY_READY")
 physical_preflight()
 owner,matched=store()
-require(owner==1 and matched,"Public owner must be exactly authorized QA company 1")
+require(owner==1 and matched,"Public owner must remain QA company 1")
 require(read_only("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128183000_QaCheckoutPedidoV6';","V6")=="1","V6 absent")
 require(read_only("SELECT COUNT(*) FROM ConfigEmpresas e JOIN EmpresaConfiguraciones c ON c.Activa=1 AND c.Moneda=e.Moneda WHERE e.EmpresaId=1 AND c.Moneda='HNL';","currency identity")=="1","Public fiscal currency mismatch")
 currency="HNL"
-for table in ("PedidosVenta","Ventas","Facturas","FacturaPagos"):
-    require(read_only(f"SELECT COUNT(*) FROM {table} WHERE EmpresaId=1;","authorized empty baseline")=="0","Company 1 commercial baseline changed: "+table)
-for table in ("Descuentos","Impuestos"):
-    require(read_only(f"SELECT COUNT(*) FROM {table} WHERE EmpresaId=1 AND Activo=1 AND Eliminado=0;","active fiscal baseline")=="0","Existing active rule: "+table)
+oid=6
 pa=prefix+"-A"; pb=prefix+"-B"; branch=prefix+"-S"; warehouse=prefix+"-W"
 t0=prefix+"-ZERO"; t1=prefix+"-PAID"; tb_tariff=prefix+"-FOREIGN"
-tb=tb_tariff
 d=prefix+"-D"; c0=prefix+"-C0"; c1=prefix+"-C1"; z=prefix+"-Z"; mode=prefix+"-M"
 guest=prefix+"-INV"; email=prefix+"@example.invalid"
-key=secrets.token_hex(32); badkey=secrets.token_hex(32); wrongkey=secrets.token_hex(32)
-def digest(k): return "checkout-"+hashlib.sha256(("invitado:"+k).encode()).hexdigest()
-scoped=digest(key); rejected=digest(badkey); keys="'"+scoped+"','"+rejected+"'"
-for table,field,values in (("Empresas","Nombre",[pb]),("Roles","Nombre",[a,b]),("Usuarios","NombreUsuario",[a,b]),("Sucursales","Codigo",[branch]),("Almacenes","Codigo",[warehouse]),("Productos","Nombre",[pa,pb]),("ProductoVariantes","Sku",[pa,pb]),("CostosEnvio","Nombre",[t0,t1,tb]),("Descuentos","Nombre",[prefix+"-DISC",prefix+"-B-DISC"]),("Impuestos","Codigo",[prefix+"-ADD",prefix+"-INC",prefix+"-B-TAX"]),("MetodosPago","Codigo",[prefix.upper()])):
-    literal=",".join("'"+x+"'" for x in values)
-    require(n(f"SELECT COUNT(*) FROM {table} WHERE {field} IN ({literal});","fixture collision "+table)==0,"Fixture collision")
-require(n(f"SELECT COUNT(*) FROM Clientes WHERE Nombre='{guest}' OR Correo='{email}';","guest collision")==0,"Guest collision")
-require(n(f"SELECT COUNT(*) FROM PedidosVenta WHERE IdempotencyKey IN ({keys});","order collision")==0,"Order collision")
-print(f"QA_INT_AUTHORIZED_OWNER_PREFLIGHT=PASS owner={owner} prefix={prefix} run={os.environ['GITHUB_RUN_ID']}",flush=True)
+code=prefix.upper()
+money=lambda x: Decimal(str(x))
+# All identifiers come from the original run's exact namespace and retained order.
+# A changed baseline is a hard stop before any write, not a new checkout.
+def ro_check(query,stage,want="1"):
+    require(read_only(query,stage)==want,stage+" mismatch")
+def one_id(query,stage):
+    value=read_only(query,stage)
+    require(value.isdigit() and int(value)>0,stage+": expected unique positive ID")
+    return int(value)
+ro_check("SELECT COUNT(*) FROM PedidosVenta WHERE EmpresaId=1;","single original order")
+for table in ("Ventas","Facturas","FacturaPagos"):
+    ro_check(f"SELECT COUNT(*) FROM {table} WHERE EmpresaId=1;","no downstream documents "+table,"0")
+for table in ("Descuentos","Impuestos"):
+    ro_check(f"SELECT COUNT(*) FROM {table} WHERE EmpresaId=1 AND Activo=1 AND Eliminado=0;","unchanged fiscal baseline "+table,"0")
+for table,col in (("Usuarios","NombreUsuario"),("Roles","Nombre")):
+    ro_check(f"SELECT COUNT(*) FROM {table} WHERE {col} IN {names};","fresh IAM collision "+table,"0")
+ro_check(f"SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario IN {old_names} AND Activo=0 AND Bloqueado=1;","old users revoked","2")
+ro_check(f"SELECT COUNT(*) FROM Roles WHERE Nombre IN {old_names} AND Activo=0;","old roles revoked","2")
+ro_check(f"SELECT COUNT(*) FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId WHERE u.NombreUsuario IN {old_names} AND ue.Activa=1;","old memberships revoked","0")
+ro_check(f"SELECT COUNT(*) FROM RolPermisos rp JOIN Roles r ON r.Id=rp.RolId WHERE r.Nombre IN {old_names};","old grants revoked","0")
+eb=one_id(f"SELECT Id FROM Empresas WHERE Nombre='{pb}' AND Activa=0 AND Id<>1;","retained B company")
+for table in ("PedidosVenta","Ventas","Facturas","FacturaPagos"):
+    ro_check(f"SELECT COUNT(*) FROM {table} WHERE EmpresaId={eb};","B baseline "+table,"0")
+row=read_only(f"""SELECT p.ClienteId,p.IdempotencyKey,p.Estado,p.CostoEnvio,p.MonedaCheckout,p.TarifaEnvioCheckout
+FROM PedidosVenta p JOIN Clientes c ON c.Id=p.ClienteId AND c.EmpresaId=p.EmpresaId
+WHERE p.Id={oid} AND p.EmpresaId=1 AND p.CotizacionId IS NULL
+AND CHAR_LENGTH(p.IdempotencyFingerprint)=64 AND JSON_VALID(p.EntregaCheckoutJson)=1
+AND p.CreadoPorNombreUsuario='storefront-invitado' AND p.ClienteNombreSnapshot='{guest}'
+AND c.Nombre='{guest}' AND c.Correo='{email}' AND c.Activo=0 AND c.Eliminado=0;""","retained draft identity").split("\t")
+require(len(row)==6 and row[0].isdigit() and re.fullmatch(r"checkout-[0-9a-f]{64}",row[1]) and row[2]=="1" and money(row[3])==money("37.25") and row[4]=="HNL" and row[5]==t1,"Original draft no longer matches")
+cid=int(row[0]); scoped=row[1]
+pid=one_id(f"SELECT Id FROM Productos WHERE EmpresaId=1 AND Nombre='{pa}' AND Activo=0 AND Eliminado=0 AND Cantidad=8 AND Precio=100 AND Costo=30;","retained product")
+vid=one_id(f"SELECT Id FROM ProductoVariantes WHERE EmpresaId=1 AND ProductoId={pid} AND Sku='{pa}' AND Activo=0 AND Eliminado=0 AND EsTecnica=1 AND Cantidad=8 AND Precio=100 AND Costo=30;","retained variant")
+wid=one_id(f"""SELECT w.Id FROM Almacenes w JOIN Sucursales s ON s.Id=w.SucursalId WHERE s.EmpresaId=1 AND s.Codigo='{branch}' AND s.Nombre='{branch}' AND s.Activa=0 AND s.Eliminado=0 AND w.Codigo='{warehouse}' AND w.Nombre='{warehouse}' AND w.Activo=0 AND w.Eliminado=0;""","retained warehouse")
+discount_id=one_id(f"SELECT Id FROM Descuentos WHERE EmpresaId=1 AND Nombre='{prefix}-DISC' AND Activo=0 AND Eliminado=0 AND Valor=10 AND UsosRealizados=0;","retained discount")
+tax_add=one_id(f"SELECT Id FROM Impuestos WHERE EmpresaId=1 AND Codigo='{prefix}-ADD' AND Activo=0 AND Eliminado=0 AND Tasa=15 AND IncluidoEnPrecio=0;","retained additional tax")
+tax_inc=one_id(f"SELECT Id FROM Impuestos WHERE EmpresaId=1 AND Codigo='{prefix}-INC' AND Activo=0 AND Eliminado=0 AND Tasa=10 AND IncluidoEnPrecio=1;","retained included tax")
+method_id=one_id(f"SELECT Id FROM MetodosPago WHERE EmpresaId=1 AND Codigo='{code}' AND Nombre='{method_name}' AND Activo=0 AND Eliminado=0;","retained payment method")
+ro_check(f"SELECT COUNT(*) FROM CostosEnvio WHERE EmpresaId=1 AND Nombre='{t0}' AND Activo=0 AND Eliminado=0 AND Monto=0;","retained zero tariff")
+ro_check(f"SELECT COUNT(*) FROM CostosEnvio WHERE EmpresaId=1 AND Nombre='{t1}' AND Activo=0 AND Eliminado=0 AND Monto=37.25;","retained paid tariff")
+ro_check(f"SELECT COUNT(*) FROM DescuentoProductos WHERE EmpresaId=1 AND DescuentoId={discount_id} AND ProductoId={pid};","discount scope")
+ro_check(f"SELECT COUNT(*) FROM ImpuestoProductos WHERE EmpresaId=1 AND ImpuestoId IN ({tax_add},{tax_inc}) AND ProductoId={pid};","tax scope","2")
+ro_check(f"SELECT COUNT(*) FROM ImpuestoOperaciones WHERE EmpresaId=1 AND ImpuestoId IN ({tax_add},{tax_inc}) AND Operacion=1;","tax operation","2")
+ro_check(f"SELECT COUNT(*) FROM PedidoVentaDetalles WHERE PedidoVentaId={oid};","single original detail")
+ro_check(f"SELECT COUNT(*) FROM PedidoVentaDetalles WHERE PedidoVentaId={oid} AND EmpresaId=1 AND ProductoId={pid} AND ProductoVarianteId={vid} AND Cantidad=2 AND PrecioUnitario=90 AND ProductoSkuSnapshot='{pa}';","original checkout detail")
+ro_check(f"SELECT COUNT(*) FROM ExistenciasVariante WHERE EmpresaId=1 AND ProductoVarianteId={vid} AND AlmacenId={wid} AND StockFisico=8 AND StockReservado=0 AND StockTransito=0;","unchanged physical stock")
+ro_check(f"SELECT COUNT(*) FROM Clientes WHERE Nombre='{guest}' OR Correo='{email}';","unique guest")
+ro_check(f"SELECT COUNT(*) FROM PedidosVenta WHERE IdempotencyKey='{scoped}';","unique original key")
+# Check every FK to the two retained records, not just the absence of invoices.
+for parent,parent_id,allowed in (("PedidosVenta",oid,{"PedidoVentaDetalles"}),("Clientes",cid,{"PedidosVenta"})):
+    refs=read_only(f"""SELECT DISTINCT TABLE_NAME,COLUMN_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='{parent}' AND REFERENCED_COLUMN_NAME='Id';""","downstream reference catalog").splitlines()
+    require(bool(refs),"Missing FK metadata")
+    for refrow in refs:
+        table,column=refrow.split("\t")
+        require(re.fullmatch(r"[A-Za-z0-9_]+",table) and re.fullmatch(r"[A-Za-z0-9_]+",column),"Invalid catalog identifier")
+        if table not in allowed:
+            ro_check(f"SELECT COUNT(*) FROM {table} WHERE {column}={parent_id};","no downstream effect "+table,"0")
+persisted_fiscal=read_only(f"SELECT JSON_EXTRACT(EntregaCheckoutJson,'$.Fiscal') FROM PedidosVenta WHERE Id={oid} AND EmpresaId=1 AND IdempotencyKey='{scoped}';","retained fiscal")
+stored=json.loads(persisted_fiscal)
+require(stored["Version"]==1 and money(stored["ImporteProductos"])==200 and money(stored["TotalDescuento"])==20 and money(stored["ImpuestoIncluido"])==money("18.18") and money(stored["ImpuestoAdicional"])==27,"Retained fiscal mismatch")
+print(f"QA_INT_RESUME_READONLY=PASS original_run=46259230051 owner=1 order={oid} prefix={prefix} sales=0 invoices=0 payments=0",flush=True)
+def verify_fiscal(f,extra=27,rate=15):
+    require(isinstance(f,dict) and f["version"]==1 and money(f["importeProductos"])==200 and money(f["subtotal"])==180 and money(f["totalDescuento"])==20 and money(f["impuestoIncluido"])==Decimal("18.18") and money(f["impuestoAdicional"])==extra,"Fiscal breakdown mismatch")
+    tax={x["impuestoId"]:x for x in f["impuestos"]}
+    require(set(tax)=={tax_add,tax_inc},"Unexpected or foreign tax rule")
+    require(tax[tax_add]["incluidoEnPrecio"] is False and money(tax[tax_add]["tasa"])==rate and money(tax[tax_add]["baseImponible"])==180 and money(tax[tax_add]["monto"])==extra,"Additional tax mismatch")
+    require(tax[tax_inc]["incluidoEnPrecio"] is True and money(tax[tax_inc]["tasa"])==10 and money(tax[tax_inc]["baseImponible"])==Decimal("181.82") and money(tax[tax_inc]["monto"])==Decimal("18.18"),"Included tax mismatch")
+    require(len(f["lineas"])==1 and f["lineas"][0]["productoId"]==pid and f["lineas"][0]["productoVarianteId"]==vid and f["lineas"][0]["unidades"]==2 and money(f["lineas"][0]["precioBase"])==100 and money(f["lineas"][0]["precioUnitario"])==90,"Fiscal line mismatch")
+
 created=False
 try:
     created=True
-    values=sql(f"""START TRANSACTION;
-INSERT INTO Empresas (Nombre,Activa,FechaCreacion,FechaActualizacion) VALUES ('{pb}',{1 if matched else 0},UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-SET @eb=LAST_INSERT_ID();
-INSERT INTO Sucursales (EmpresaId,Codigo,Nombre,Activa,Eliminado,ZonaHoraria,FechaCreacion,FechaActualizacion)
-VALUES ({owner},'{branch}','{branch}',1,0,'America/Tegucigalpa',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-SET @s=LAST_INSERT_ID();
-INSERT INTO Almacenes (SucursalId,Codigo,Nombre,Tipo,Activo,Eliminado,FechaCreacion,FechaActualizacion)
-VALUES (@s,'{warehouse}','{warehouse}',1,1,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-SET @w=LAST_INSERT_ID();
-{product(owner,pa)}
-SET @pa=LAST_INSERT_ID();
-{variant(owner,"@pa",pa)}
-SET @va=LAST_INSERT_ID();
-INSERT INTO ExistenciasVariante (EmpresaId,ProductoVarianteId,AlmacenId,StockFisico,StockReservado,StockTransito,StockMinimo,FechaCreacion,FechaActualizacion)
-VALUES ({owner},@va,@w,8,0,0,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
-{product("@eb",pb)}
-SET @pb=LAST_INSERT_ID();
-{variant("@eb","@pb",pb)}
-SET @vb=LAST_INSERT_ID();
-{tariff(owner,t0,c0,0)}
-{tariff(owner,t1,c1,37.25)}
-{tariff("@eb",tb,c0,999)}
-INSERT INTO Descuentos (EmpresaId,Nombre,Tipo,Valor,RequiereAprobacion,Acumulable,Prioridad,UsosRealizados,Activo,Eliminado,FechaCreacion) VALUES ({owner},'{prefix}-DISC',1,10,0,0,1,0,1,0,UTC_TIMESTAMP(6));
-SET @disc=LAST_INSERT_ID();
-INSERT INTO DescuentoProductos (EmpresaId,DescuentoId,ProductoId) VALUES ({owner},@disc,@pa);
-INSERT INTO Descuentos (EmpresaId,Nombre,Tipo,Valor,RequiereAprobacion,Acumulable,Prioridad,UsosRealizados,Activo,Eliminado,FechaCreacion) VALUES (@eb,'{prefix}-B-DISC',1,50,0,0,0,0,1,0,UTC_TIMESTAMP(6));
-INSERT INTO Impuestos (EmpresaId,Nombre,Codigo,Tipo,Tasa,IncluidoEnPrecio,SeCalculaAntesDescuento,Acumulativo,Prioridad,RequiereRetencion,Activo,Eliminado,FechaCreacion) VALUES ({owner},'{prefix}-ADD','{prefix}-ADD',1,15,0,0,1,1,0,1,0,UTC_TIMESTAMP(6));
-SET @add=LAST_INSERT_ID();
-INSERT INTO ImpuestoProductos (EmpresaId,ImpuestoId,ProductoId) VALUES ({owner},@add,@pa);
-INSERT INTO ImpuestoOperaciones (EmpresaId,ImpuestoId,Operacion) VALUES ({owner},@add,1);
-INSERT INTO Impuestos (EmpresaId,Nombre,Codigo,Tipo,Tasa,IncluidoEnPrecio,SeCalculaAntesDescuento,Acumulativo,Prioridad,RequiereRetencion,Activo,Eliminado,FechaCreacion) VALUES ({owner},'{prefix}-INC','{prefix}-INC',1,10,1,0,1,2,0,1,0,UTC_TIMESTAMP(6));
-SET @inc=LAST_INSERT_ID();
-INSERT INTO ImpuestoProductos (EmpresaId,ImpuestoId,ProductoId) VALUES ({owner},@inc,@pa);
-INSERT INTO ImpuestoOperaciones (EmpresaId,ImpuestoId,Operacion) VALUES ({owner},@inc,1);
-INSERT INTO Impuestos (EmpresaId,Nombre,Codigo,Tipo,Tasa,IncluidoEnPrecio,SeCalculaAntesDescuento,Acumulativo,Prioridad,RequiereRetencion,Activo,Eliminado,FechaCreacion) VALUES (@eb,'{prefix}-B-TAX','{prefix}-B-TAX',1,99,0,0,1,0,0,1,0,UTC_TIMESTAMP(6));
-SET @bt=LAST_INSERT_ID();
-INSERT INTO ImpuestoOperaciones (EmpresaId,ImpuestoId,Operacion) VALUES (@eb,@bt,1);
-COMMIT;
-SELECT @eb,@pa,@va,@pb,@vb,@disc,@add,@inc,@bt,@w;""","create checkout fixtures").split("\t")
-    require(len(values)==10 and all(v.isdigit() and int(v)>0 for v in values),"Invalid fixture IDs")
-    eb,pid,vid,foreign_pid,foreign_vid,discount_id,tax_add,tax_inc,tax_foreign,wid=map(int,values)
-    require(eb!=owner and pid!=foreign_pid and vid!=foreign_vid,"Fixture scope collision")
-    require(store()[0]==owner,"Public storefront authority changed")
-
-    checkout={"items":[{"productoId":pid,"productoVarianteId":vid,"unidades":2}],"envio":{"departamento":d,"ciudad":c1,"zona":z,"modalidad":mode}}
-    q=data(call("/tienda/checkout/validar","QA_ORDER_QUOTE",body=checkout,method="POST"))
-    money=lambda x: Decimal(str(x))
-    require(money(q["subtotal"])==180 and money(q["costoEnvio"])==Decimal("37.25") and money(q["total"])==Decimal("244.25") and q["tarifaEnvio"]==t1,"Quote totals mismatch")
-    require(len(q["lineas"])==1 and q["lineas"][0]["productoId"]==pid and q["lineas"][0]["productoVarianteId"]==vid and money(q["lineas"][0]["precioUnitario"])==90 and q["lineas"][0]["unidades"]==2,"Quote line mismatch")
-    def verify_fiscal(f,extra=27,rate=15):
-        require(isinstance(f,dict) and f["version"]==1 and money(f["importeProductos"])==200 and money(f["subtotal"])==180 and money(f["totalDescuento"])==20 and money(f["impuestoIncluido"])==Decimal("18.18") and money(f["impuestoAdicional"])==extra,"Fiscal breakdown mismatch")
-        tax={x["impuestoId"]:x for x in f["impuestos"]}
-        require(set(tax)=={tax_add,tax_inc},"Unexpected or foreign tax rule")
-        require(tax[tax_add]["incluidoEnPrecio"] is False and money(tax[tax_add]["tasa"])==rate and money(tax[tax_add]["baseImponible"])==180 and money(tax[tax_add]["monto"])==extra,"Additional tax mismatch")
-        require(tax[tax_inc]["incluidoEnPrecio"] is True and money(tax[tax_inc]["tasa"])==10 and money(tax[tax_inc]["baseImponible"])==Decimal("181.82") and money(tax[tax_inc]["monto"])==Decimal("18.18"),"Included tax mismatch")
-        require(len(f["lineas"])==1 and f["lineas"][0]["productoId"]==pid and f["lineas"][0]["productoVarianteId"]==vid and f["lineas"][0]["unidades"]==2 and money(f["lineas"][0]["precioBase"])==100 and money(f["lineas"][0]["precioUnitario"])==90,"Fiscal line mismatch")
-    verify_fiscal(q.get("fiscal"))
-    require(re.fullmatch(r"[0-9a-f]{64}",q.get("huellaFiscal") or "") is not None,"Missing fiscal fingerprint")
-    print("QA_FISCAL_QUOTE_DISCOUNT_INCLUDED_ADDITIONAL=PASS",flush=True)
-    print("QA_ORDER_SERVER_PRICES=PASS",flush=True)
-    foreign={"items":[{"productoId":foreign_pid,"productoVarianteId":foreign_vid,"unidades":1}],"envio":checkout["envio"]}
-    call("/tienda/checkout/validar","QA_ORDER_FOREIGN_PRODUCT_DENIED",409,body=foreign,method="POST")
-    order={"nombre":guest,"telefono":"00000000","correo":email,"notas":prefix+" synthetic QA; no fulfillment","checkout":checkout,"subtotalEsperado":180,"envioEsperado":37.25,"monedaEsperada":currency,"huellaFiscalEsperada":q["huellaFiscal"],"totalEsperado":244.25,"lineasEsperadas":[{"productoId":pid,"productoVarianteId":vid,"unidades":2,"precioUnitario":90}]}
-    path="/tienda/cuenta/pedidos/checkout"
-    altered=dict(order,totalEsperado=180)
-    call(path,"QA_ORDER_TAMPER_REJECTED",409,body=altered,method="POST",order_key=badkey)
-    require(n(f"SELECT COUNT(*) FROM PedidosVenta WHERE IdempotencyKey='{rejected}';","rejected order")==0 and n(f"SELECT COUNT(*) FROM Clientes WHERE Nombre='{guest}' OR Correo='{email}';","rejected guest")==0,"Rejected request mutated data")
-    receipt=data(call(path,"QA_ORDER_CREATE",201,body=order,method="POST",order_key=key))
-    oid=receipt.get("id")
-    require(isinstance(oid,int) and oid>0,"Missing order identifier")
-    def verify_receipt(v):
-        require(v["id"]==oid and v["estado"]=="Borrador" and money(v["subtotal"])==180 and money(v["costoEnvio"])==Decimal("37.25") and money(v["total"])==Decimal("244.25") and v["moneda"]==currency and v["tarifaEnvio"]==t1,"Receipt values mismatch")
-        verify_fiscal(v.get("fiscal"))
-        line=v["lineas"]
-        require(len(line)==1 and line[0]["productoId"]==pid and line[0]["productoVarianteId"]==vid and money(line[0]["cantidad"])==2 and money(line[0]["precioUnitario"])==90 and money(line[0]["total"])==180,"Receipt line mismatch")
-    verify_receipt(receipt)
-    verify_receipt(data(call(path,"QA_ORDER_REPLAY",body=order,method="POST",order_key=key)))
-    call(path,"QA_ORDER_KEY_CONFLICT",409,body=altered,method="POST",order_key=key)
-    # AuthLogin has a minimum limit of 5/min; never retry a mutation.
-    time.sleep(65)
-    verify_receipt(data(call(path+"/"+str(oid),"QA_ORDER_RECEIPT",order_key=key)))
-    call(path+"/"+str(oid),"QA_ORDER_NO_KEY_DENIED",401)
-    call(path+"/"+str(oid),"QA_ORDER_WRONG_KEY_DENIED",404,order_key=wrongkey)
-    row=sql(f"""SELECT p.Id,p.ClienteId,p.Estado,p.CostoEnvio,p.MonedaCheckout,p.TarifaEnvioCheckout
-FROM PedidosVenta p JOIN Clientes c ON c.Id=p.ClienteId
-WHERE p.EmpresaId={owner} AND p.IdempotencyKey='{scoped}' AND p.CotizacionId IS NULL
-AND CHAR_LENGTH(p.IdempotencyFingerprint)=64 AND JSON_VALID(p.EntregaCheckoutJson)=1
-AND p.CreadoPorNombreUsuario='storefront-invitado' AND p.ClienteNombreSnapshot='{guest}'
-AND c.EmpresaId={owner} AND c.Nombre='{guest}' AND c.Correo='{email}' AND c.Activo=1;""","durable order").split("\t")
-    require(len(row)==6 and row[0]==str(oid) and row[1].isdigit() and row[2]=="1" and money(row[3])==Decimal("37.25") and row[4]==currency and row[5]==t1,"Persistent order mismatch")
-    cid=int(row[1])
-    persisted_fiscal=sql(f"SELECT JSON_EXTRACT(EntregaCheckoutJson,'$.Fiscal') FROM PedidosVenta WHERE Id={oid} AND EmpresaId={owner} AND IdempotencyKey='{scoped}';","stored fiscal")
-    stored=json.loads(persisted_fiscal)
-    require(stored["Version"]==1 and money(stored["ImporteProductos"])==200 and money(stored["TotalDescuento"])==20 and money(stored["ImpuestoIncluido"])==Decimal("18.18") and money(stored["ImpuestoAdicional"])==27,"Persisted fiscal snapshot mismatch")
-    require(n(f"SELECT COUNT(*) FROM Descuentos WHERE Id={discount_id} AND EmpresaId={owner} AND UsosRealizados=0;","discount not consumed")==1,"Draft consumed a promotion")
-    require(n(f"SELECT COUNT(*) FROM PedidosVenta WHERE IdempotencyKey IN ({keys});","order uniqueness")==1,"Duplicate order")
-    require(n(f"SELECT COUNT(*) FROM Clientes WHERE Nombre='{guest}' OR Correo='{email}';","client uniqueness")==1,"Duplicate guest")
-    require(n(f"SELECT COUNT(*) FROM PedidoVentaDetalles WHERE PedidoVentaId={oid};","line cardinality")==1,"Duplicate detail")
-    require(n(f"SELECT COUNT(*) FROM PedidoVentaDetalles WHERE PedidoVentaId={oid} AND ProductoId={pid} AND ProductoVarianteId={vid} AND Cantidad=2 AND PrecioUnitario=90 AND ProductoSkuSnapshot='{pa}';","durable detail")==1,"Persistent detail mismatch")
-    require(n(f"SELECT COUNT(*) FROM ExistenciasVariante WHERE EmpresaId={owner} AND ProductoVarianteId={vid} AND StockFisico=8 AND StockReservado=0 AND StockTransito=0;","stock preservation")==1,"Draft modified stock")
-    # No linked reservations, preparations, invoices, cash or other downstream rows.
-    for parent,ident,allowed in (("PedidosVenta",oid,{"PedidoVentaDetalles"}),("Clientes",cid,{"PedidosVenta"})):
-        refs=sql(f"""SELECT DISTINCT TABLE_NAME,COLUMN_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
-WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='{parent}' AND REFERENCED_COLUMN_NAME='Id';""","downstream reference catalog").splitlines()
-        require(bool(refs),"Missing FK metadata")
-        for refrow in refs:
-            table,column=refrow.split("\t")
-            require(re.fullmatch(r"[A-Za-z0-9_]+",table) and re.fullmatch(r"[A-Za-z0-9_]+",column),"Invalid catalog identifier")
-            if table not in allowed:
-                require(n(f"SELECT COUNT(*) FROM {table} WHERE {column}={ident};","downstream "+table)==0,"Unexpected linked effect: "+table)
-    print(f"QA_ORDER_PERSISTENCE=PASS order_id={oid} detail_count=1 stock_unchanged=YES",flush=True)
-
+    # Reopen only exact fixture catalog rows from the failed attempt. The old
+    # identities and their grants remain revoked; no commercial row is changed here.
+    sql(f"""START TRANSACTION;
+UPDATE Empresas SET Activa=1 WHERE Id={eb} AND Nombre='{pb}' AND Activa=0;
+UPDATE Sucursales SET Activa=1 WHERE EmpresaId=1 AND Codigo='{branch}' AND Nombre='{branch}' AND Activa=0;
+UPDATE Almacenes w JOIN Sucursales s ON w.SucursalId=s.Id SET w.Activo=1 WHERE w.Id={wid} AND s.EmpresaId=1 AND s.Codigo='{branch}' AND w.Codigo='{warehouse}' AND w.Activo=0;
+UPDATE Productos SET Activo=1 WHERE Id={pid} AND EmpresaId=1 AND Nombre='{pa}' AND Activo=0;
+UPDATE ProductoVariantes SET Activo=1 WHERE Id={vid} AND EmpresaId=1 AND ProductoId={pid} AND Sku='{pa}' AND Activo=0;
+UPDATE Clientes SET Activo=1 WHERE Id={cid} AND EmpresaId=1 AND Nombre='{guest}' AND Correo='{email}' AND Activo=0;
+UPDATE Descuentos SET Activo=1 WHERE Id={discount_id} AND EmpresaId=1 AND Nombre='{prefix}-DISC' AND Activo=0;
+UPDATE Impuestos SET Activo=1 WHERE EmpresaId=1 AND Id IN ({tax_add},{tax_inc}) AND Codigo IN ('{prefix}-ADD','{prefix}-INC') AND Activo=0;
+UPDATE CostosEnvio SET Activo=1 WHERE EmpresaId=1 AND Nombre IN ('{t0}','{t1}') AND Activo=0;
+UPDATE MetodosPago SET Activo=1 WHERE Id={method_id} AND EmpresaId=1 AND Codigo='{code}' AND Nombre='{method_name}' AND Activo=0;
+COMMIT;""","restore only exact retained synthetic fixtures")
+    require(store()==(1,True),"Public authority changed")
+    ro_check(f"SELECT COUNT(*) FROM Clientes WHERE Id={cid} AND EmpresaId=1 AND Activo=1;","retained client ready")
+    ro_check(f"SELECT COUNT(*) FROM Productos p JOIN ProductoVariantes v ON v.ProductoId=p.Id AND v.EmpresaId=p.EmpresaId WHERE p.Id={pid} AND p.EmpresaId=1 AND p.Activo=1 AND v.Id={vid} AND v.Activo=1;","retained product ready")
+    ro_check(f"SELECT COUNT(*) FROM Almacenes w JOIN Sucursales s ON w.SucursalId=s.Id WHERE w.Id={wid} AND s.EmpresaId=1 AND s.Activa=1 AND w.Activo=1;","retained warehouse ready")
+    ro_check(f"SELECT COUNT(*) FROM Impuestos WHERE EmpresaId=1 AND Id IN ({tax_add},{tax_inc}) AND Activo=1;","retained tax ready","2")
+    ro_check(f"SELECT COUNT(*) FROM MetodosPago WHERE Id={method_id} AND EmpresaId=1 AND Activo=1;","retained method ready")
+    print("QA_INT_RESTORED_EXACT_FIXTURES=PASS",flush=True)
     # Only temporary, tenant-scoped non-administrator roles with explicit grants.
     # The actor creates the invoice and can read its own documents.
     statements=["START TRANSACTION;"]
@@ -475,9 +436,8 @@ WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFEREN
     invoke(opath,"ORDER_FOREIGN_DENIED",expected=(403,404),method="GET",token=token_b,tenant=eb)
     invoke(opath,"ORDER_SPOOF_DENIED",expected=403,method="GET",token=token_b,tenant=owner)
     call(opath,"QA_INT_ORDER_ANONYMOUS_DENIED",401)
-    code=prefix.upper()
-    method_id=ident(data(invoke("/metodos-pago","METHOD",{"nombre":a,"codigo":code,"tipo":"Efectivo","activo":True},201)))
-    check(f"SELECT COUNT(*) FROM MetodosPago WHERE Id={method_id} AND EmpresaId={owner} AND Codigo='{code}';","payment method owner")
+    check(f"SELECT COUNT(*) FROM MetodosPago WHERE Id={method_id} AND EmpresaId={owner} AND Codigo='{code}' AND Activo=1;","retained payment method owner")
+    print("QA_INT_REUSED_METHOD=PASS",flush=True)
     request={"metodoPago":code,"totalEsperado":244.25}
     invoke(opath+"/facturar","DRAFT_DENIED",request,(400,409,422))
     invoke(opath+"/facturar","FOREIGN_CONVERSION_DENIED",request,(403,404),token=token_b,tenant=eb)
@@ -493,7 +453,7 @@ WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFEREN
     sql(f"UPDATE Impuestos SET Tasa=20 WHERE Id={tax_add} AND EmpresaId={owner} AND Codigo='{prefix}-ADD' AND Tasa=15;","test tax only")
     time.sleep(65)
     safe_env={k:v for k,v in os.environ.items() if k not in ("DB_PASSWORD","MYSQL_PWD","GH_TOKEN","GITHUB_TOKEN")}
-    browser_spec={"base":proxy.removesuffix("/api"),"user":a,"password":passwords[a],"tenant":owner,"order":oid,"methodName":a,"methodCode":code,"total":244.25}
+    browser_spec={"base":proxy.removesuffix("/api"),"user":a,"password":passwords[a],"tenant":owner,"order":oid,"methodName":method_name,"methodCode":code,"total":244.25}
     browser=subprocess.run(["node",".github/qa/qa-fn-05-checkout-erp-conversion-ui.mjs"],input=json.dumps(browser_spec),text=True,capture_output=True,timeout=220,env=safe_env)
     if browser.returncode:
         stage=re.search(r"QA_INT_CONVERSION_FAILED_STAGE=([a-z_]+)",browser.stderr)
@@ -537,7 +497,7 @@ WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFEREN
     print(f"QA_INT_DOCUMENTS=PASS company={owner} order={oid} sale={sale_id} invoice={invoice_id}",flush=True)
     # Browser writes exactly one real partial payment and loses only the response.
     time.sleep(65)
-    browser_spec={"base":proxy.removesuffix("/api"),"user":a,"password":passwords[a],"tenant":owner,"invoice":invoice_id,"methodName":a,"methodCode":code,"reference":prefix+"-BROWSER","amount":100,"before":0,"balance":244.25}
+    browser_spec={"base":proxy.removesuffix("/api"),"user":a,"password":passwords[a],"tenant":owner,"invoice":invoice_id,"methodName":method_name,"methodCode":code,"reference":prefix+"-BROWSER","amount":100,"before":0,"balance":244.25}
     browser=subprocess.run(["node",".github/qa/qa-fn-05-checkout-erp-payment-ui.mjs"],input=json.dumps(browser_spec),text=True,capture_output=True,timeout=220,env=safe_env)
     if browser.returncode:
         stage=re.search(r"QA_INT_PAYMENT_FAILED_STAGE=([a-z_]+)",browser.stderr)
@@ -580,7 +540,7 @@ UPDATE Roles SET Activo=0 WHERE Nombre IN {names};
 UPDATE Descuentos SET Activo=0 WHERE EmpresaId=1 AND Nombre='{prefix}-DISC';
 UPDATE Impuestos SET Activo=0 WHERE EmpresaId=1 AND Codigo IN ('{prefix}-ADD','{prefix}-INC');
 UPDATE CostosEnvio SET Activo=0 WHERE EmpresaId=1 AND Nombre IN ('{t0}','{t1}');
-UPDATE MetodosPago SET Activo=0 WHERE EmpresaId=1 AND Codigo='{prefix.upper()}' AND Nombre='{a}';
+UPDATE MetodosPago SET Activo=0 WHERE EmpresaId=1 AND Codigo='{prefix.upper()}' AND Nombre='{method_name}';
 UPDATE Productos SET Activo=0 WHERE EmpresaId=1 AND Nombre='{pa}';
 UPDATE ProductoVariantes v JOIN Productos p ON p.Id=v.ProductoId AND p.EmpresaId=v.EmpresaId SET v.Activo=0 WHERE v.EmpresaId=1 AND v.Sku='{pa}' AND p.Nombre='{pa}';
 UPDATE Clientes SET Activo=0 WHERE EmpresaId=1 AND Nombre='{guest}' AND Correo='{email}' AND CreadoPorNombreUsuario='storefront-invitado';
@@ -598,10 +558,11 @@ COMMIT;""","revoke exact temporary IAM and public fixtures; retain accounting")
 +(SELECT COUNT(*) FROM Impuestos WHERE EmpresaId=1 AND Codigo IN ('{prefix}-ADD','{prefix}-INC') AND Activo=1)
 +(SELECT COUNT(*) FROM Descuentos WHERE EmpresaId=1 AND Nombre='{prefix}-DISC' AND Activo=1)
 +(SELECT COUNT(*) FROM CostosEnvio WHERE EmpresaId=1 AND Nombre IN ('{t0}','{t1}') AND Activo=1)
-+(SELECT COUNT(*) FROM MetodosPago WHERE EmpresaId=1 AND Codigo='{prefix.upper()}' AND Nombre='{a}' AND Activo=1)
++(SELECT COUNT(*) FROM MetodosPago WHERE EmpresaId=1 AND Codigo='{prefix.upper()}' AND Nombre='{method_name}' AND Activo=1)
 +(SELECT COUNT(*) FROM Clientes WHERE EmpresaId=1 AND Nombre='{guest}' AND Correo='{email}' AND Activo=1)
 +(SELECT COUNT(*) FROM Almacenes w JOIN Sucursales s ON w.SucursalId=s.Id WHERE s.EmpresaId=1 AND s.Codigo='{branch}' AND w.Codigo='{warehouse}' AND w.Activo=1)
 +(SELECT COUNT(*) FROM Sucursales WHERE EmpresaId=1 AND Codigo='{branch}' AND Activa=1);""","revocation readback","0")
+        ro_check(f"SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario IN {old_names} AND Activo=0 AND Bloqueado=1;","original users still revoked","2")
         require(store()==(1,True),"Public owner changed during cleanup")
         print("QA_INT_FIXTURES_REVOKED_AUDIT_RETAINED=PASS",flush=True)
 # Post-revocation independent readback must still retain the exact chain.

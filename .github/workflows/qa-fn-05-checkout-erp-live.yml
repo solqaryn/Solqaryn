@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   integral-live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f8d135412c7aee6297ce58423f332a4e8bc13be8' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b1a761987b7110a81522d99d23d0abdb0e71ea36' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: QA
@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = "f8d135412c7aee6297ce58423f332a4e8bc13be8"
+          test "$(git rev-parse HEAD^)" = "b1a761987b7110a81522d99d23d0abdb0e71ea36"
           git diff --exit-code 85752167993bdaca54b9c0d40dbcd56ca0eeab5a HEAD -- backend/src frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           git diff --exit-code 34c778a85b39bd884b5c202f0dbb5b3bf0cab2a3 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq .commit.sha)" = "$GITHUB_SHA"
@@ -41,7 +41,41 @@ jobs:
           gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/141331360625/logs > "$evidence"
           grep -Eq '^[-0-9T:.]+Z QA_INTEGRAL_DEPLOYED_READONLY_PREFLIGHT=PASS$' "$evidence"
           grep -Eq '^[-0-9T:.]+Z QA_INTEGRAL_PUBLIC_OWNER_ID=1$' "$evidence"
+          gh api repos/solqaryn/Solqaryn/actions/runs/46259230051 | jq -e '.head_sha == "b1a761987b7110a81522d99d23d0abdb0e71ea36" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure" and .run_attempt == 1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141334832339 | jq -e '.run_id == 46259230051 and .conclusion == "failure" and any(.steps[]; .number == 7 and .conclusion == "failure")' >/dev/null
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/141334832339/logs > "$evidence"
+          grep -Eq '^[-0-9T:.]+Z QA_INT_AUTHORIZED_OWNER_PREFLIGHT=PASS owner=1 prefix=qaint3e9b2922ea run=46259230051$' "$evidence"
+          grep -Eq '^[-0-9T:.]+Z QA_ORDER_PERSISTENCE=PASS order_id=6 detail_count=1 stock_unchanged=YES$' "$evidence"
+          grep -Eq '^[-0-9T:.]+Z QA_INT_METHOD=PASS$' "$evidence"
+          grep -Eq '^[-0-9T:.]+Z QA_INT_FIXTURES_REVOKED_AUDIT_RETAINED=PASS$' "$evidence"
+          grep -Fq "TypeError: 'int' object is not callable" "$evidence"
+          if grep -Eq '^[-0-9T:.]+Z QA_INT_(CONFIRM_RESERVE|BROWSER_CONVERSION|AIVEN_CHAIN)=PASS' "$evidence"; then exit 1; fi
           python3 -m py_compile .github/qa/qa-fn-05-checkout-erp-live.py
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          class ModuleBindings(ast.NodeVisitor):
+              def __init__(self):
+                  self.functions=set()
+                  self.assigned=set()
+              def visit_FunctionDef(self,node):
+                  self.functions.add(node.name)
+              visit_AsyncFunctionDef=visit_FunctionDef
+              def visit_Name(self,node):
+                  if isinstance(node.ctx,ast.Store):
+                      self.assigned.add(node.id)
+              def visit_ClassDef(self,node):
+                  pass
+              def visit_Lambda(self,node):
+                  pass
+              def visit_ListComp(self,node):
+                  pass
+              visit_SetComp=visit_DictComp=visit_GeneratorExp=visit_ListComp
+          bindings=ModuleBindings()
+          bindings.visit(ast.parse(Path('.github/qa/qa-fn-05-checkout-erp-live.py').read_text()))
+          assert not bindings.functions & bindings.assigned, sorted(bindings.functions & bindings.assigned)
+          print('QA_INT_NO_FUNCTION_SHADOWING=PASS')
+          PY
           node --check .github/qa/qa-fn-05-checkout-erp-conversion-ui.mjs
           node --check .github/qa/qa-fn-05-checkout-erp-payment-ui.mjs
           echo QA_INT_CAUSAL_EVIDENCE=PASS
@@ -68,10 +102,11 @@ jobs:
           npx --no-install playwright install --with-deps chromium
           node -e 'const {chromium}=require("playwright"); (async()=>{const browser=await chromium.launch({headless:true});try{const page=await browser.newPage();await page.goto("about:blank");}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)})'
           echo QA_INT_BROWSER_PREFLIGHT=PASS
-      - name: Prueba unica autorizada empresa publica 1, checkout a cobro interno
+      - name: Reanudar pedido QA 6, confirmacion factura y cobro interno
         env:
           EXPECTED_DEPLOYED_SHA: '85752167993bdaca54b9c0d40dbcd56ca0eeab5a'
           AUTHORIZED_QA_OWNER: '1'
+          RESUME_QA_ORDER: '6'
           DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
           DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
           DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}

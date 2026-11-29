@@ -1,3 +1,9 @@
+## 2026-11-29 — QA-FN-05: corregir prueba desplegada y reanudar pedido 6
+
+- Run 46259230051/job 141334832339: checkout y persistencia reales aprobados, método de pago creado; TypeError por colisión de nombre de función con variable de bucle. IAM anterior revocado. Se corrige la colisión, se añade verificación AST y se reanuda exclusivamente el pedido original 6/prefijo qaint3e9b2922ea, con controles de lectura previa y sin crear un nuevo pedido ni método de pago.
+- Actores temporales nuevos, catálogos propios exactos, evidencia causal y guard de intento único. Se conserva cobertura de factura, cobros y auditoría; sin cambios de aplicación, esquema, infraestructura, DEV/MAIN, Skills ni automatizaciones. [Evidencia](./docs/evidencias/QA_FN_05_CHECKOUT_ERP_INTEGRAL_PLAN_2026-11-29.md).
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05: ensayo desplegado integral autorizado
 
 - Se interpreta la respuesta del propietario a la solicitud de autorización como aprobación limitada a la empresa pública 1 de QA, una operación sintética, sin cargos externos y con retención contable/auditoría. Preflight fail-closed y prueba causal sobre SHA técnico 34c778a8, intento único anclado a f8d135412c7aee6297ce58423f332a4e8bc13be8.
