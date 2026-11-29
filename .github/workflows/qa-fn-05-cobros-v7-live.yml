@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   cobros-live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '85752167993bdaca54b9c0d40dbcd56ca0eeab5a' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4cf11a1cefb67a33ffc3a615df86dd0e4d6d0892' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: QA
@@ -27,7 +27,10 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = "85752167993bdaca54b9c0d40dbcd56ca0eeab5a"
+          test "$(git rev-parse HEAD^)" = "4cf11a1cefb67a33ffc3a615df86dd0e4d6d0892"
+          git diff --exit-code 4cf11a1cefb67a33ffc3a615df86dd0e4d6d0892 HEAD -- .github/qa backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          gh api repos/solqaryn/Solqaryn/actions/runs/46230280763 | jq -e '.head_sha == "4cf11a1cefb67a33ffc3a615df86dd0e4d6d0892" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure" and .run_attempt == 1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141244325369 | jq -e '.run_id == 46230280763 and .conclusion == "failure" and any(.steps[]; .number == 6 and .conclusion == "failure") and any(.steps[]; .number == 7 and .conclusion == "skipped")' >/dev/null
           git diff --exit-code 8b75118a87fdce3e4a63782e73b3ef1c7244b64b HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq .commit.sha)" = "$GITHUB_SHA"
           gh api repos/solqaryn/Solqaryn/actions/runs/46228274509 | jq -e '.head_sha == "85752167993bdaca54b9c0d40dbcd56ca0eeab5a" and .head_branch == "qa" and .status == "completed" and .conclusion == "success" and .run_attempt == 1' >/dev/null
@@ -47,14 +50,23 @@ jobs:
           sudo apt-get install -y mysql-client apache2-utils
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '24.21.0'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Preparar navegador real de QA
         run: |
+          set -euo pipefail
+          test "$(node --version)" = v24.21.0
+          if [ "$(npm --version)" != 11.19.0 ]; then
+            npm install --global npm@11.19.0
+            hash -r
+          fi
+          test "$(npm --version)" = 11.19.0
           npm ci --prefix frontend
           cd frontend
-          npx playwright install --with-deps chromium
+          npx --no-install playwright install --with-deps chromium
+          node -e 'const {chromium}=require("playwright"); (async()=>{const browser=await chromium.launch({headless:true});try{const page=await browser.newPage();await page.goto("about:blank");}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)})'
+          echo QA12_BROWSER_PREFLIGHT=PASS
       - name: Prueba real A/B de cobros internos y recuperacion de navegador
         env:
           EXPECTED_DEPLOYED_SHA: '85752167993bdaca54b9c0d40dbcd56ca0eeab5a'

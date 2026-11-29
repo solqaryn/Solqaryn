@@ -1,3 +1,10 @@
+## 2026-11-29 — QA-FN-05 punto 12, etapa 6: corrección de toolchain del navegador
+
+- Run 46230280763/job 141244325369 falló en preinstall antes de iniciar la prueba real (paso 7 skipped): Node 24.22.3/npm 11.19.1 frente a 24.21.0/11.19.0. Scope Lock y evidencia causal de sincronización aprobados. No hubo escrituras de fixtures en ese intento.
+- Se fija Node 24.21.0, npm 11.19.0 con comprobación explícita, instalación reproducible y arranque headless de Chromium previo a operaciones. Nuevo intento único anclado al padre exacto 4cf11a1cefb67a33ffc3a615df86dd0e4d6d0892 y evidencia de omisión del intento anterior. Se conserva la prueba íntegra, el SHA de Render, el ambiente QA y la equivalencia de código y scripts. Render personal LIVE sobre 85752167; Vercel personal READY sobre 4cf11a1c (cambios no funcionales). Pendiente marcador QA12_COBROS_LIVE_FUNCTIONAL_CERTIFICATE=PASS, readback y certificación.
+- Sin cambios de aplicación, esquema, permisos, infraestructura, DEV/MAIN, Skills ni automatizaciones.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-28 — QA-FN-05 punto 12, etapa 5: sincronización Render/Vercel CERTIFICADA
 
 - Run 46228274509/job 141238121760 SUCCESS, 7/7 pasos aprobados sobre 85752167993bdaca54b9c0d40dbcd56ca0eeab5a. Readiness, mantenimiento OFF, rechazo anónimo, proxy QA, login, tienda y noindex aprobados. Render personal dep-dc5r9hd6e07s73br1e20 LIVE y Vercel personal dpl_2ruU5ZKq5rrHpQUhHhqf6CqBDNPZ READY sobre el mismo SHA; equivalencia funcional con 8b75118a87fdce3e4a63782e73b3ef1c7244b64b. [Certificado etapa 5](./docs/evidencias/QA_FN_05_PUNTO_12_SINCRONIZACION_CERTIFICACION_2026-11-28.md).
