@@ -43,7 +43,7 @@ describe('SucursalGaleria: validación y contexto privado', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  async function montar(empresaId = 7, permiteEditar = true) {
+  async function montar(empresaId = 7, permiteEditar = true, soloLectura = false) {
     const contexto = signal<TenantContextoVerificado | null>({ usuarioId: 2, empresaId: 7, rolId: 1, rolNombre: 'QA', esAdministrador: false });
     const editar = signal(permiteEditar);
     const guardar = vi.fn((_s: number, _e: number, _v: string, _o: string[], _f: File[]) =>
@@ -65,6 +65,7 @@ describe('SucursalGaleria: validación y contexto privado', () => {
     const fixture = TestBed.createComponent(SucursalGaleriaComponent);
     fixture.componentRef.setInput('empresaId', empresaId);
     fixture.componentRef.setInput('sucursalId', 4);
+    fixture.componentRef.setInput('soloLectura', soloLectura);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -105,6 +106,45 @@ describe('SucursalGaleria: validación y contexto privado', () => {
     expect(componente.modificada()).toBe(false);
     await componente.guardar();
     expect(api.guardar).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  it('presenta un detalle de solo lectura incluso con permiso de edición y conserva blobs privados', async () => {
+    const { fixture, componente, api } = await montar(7, true, true);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(componente.puedeVer()).toBe(true);
+    expect(componente.puedeEditar()).toBe(false);
+    expect(root.querySelector('app-galeria-lectura')).not.toBeNull();
+    expect(root.querySelector('input[type=file]')).toBeNull();
+    expect(root.querySelector('[aria-label="Quitar foto 1"]')).toBeNull();
+    const hero = root.querySelector('.hero-img') as HTMLImageElement;
+    expect(hero.getAttribute('src')).toBe('blob:qa-sucursal-1');
+    const siguiente = root.querySelector('button[aria-label="Ver fotografía 2"]') as HTMLButtonElement;
+    siguiente.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.hero-img')?.getAttribute('src')).toBe('blob:qa-sucursal-2');
+    expect(siguiente.getAttribute('aria-pressed')).toBe('true');
+    componente.mover(1, 0);
+    componente.quitar(0);
+    await componente.guardar();
+    expect(api.guardar).not.toHaveBeenCalled();
+    expect(componente.fotos().map(f => f.id)).toEqual([a, b]);
+    fixture.destroy();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:qa-sucursal-1');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:qa-sucursal-2');
+  });
+
+  it('muestra miniaturas y tarjeta de carga sin alterar el límite de fotos', async () => {
+    const { fixture, componente } = await montar();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('.gallery-item')).toHaveLength(2);
+    expect(root.querySelector('.gallery-item.principal .badge-principal')?.textContent).toContain('Portada');
+    expect(root.querySelector('.gallery-upload')?.textContent).toContain('Agregar foto');
+    expect(root.querySelector('input[type=file]')?.hasAttribute('hidden')).toBe(true);
+    componente.quitar(0);
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.gallery-item')).toHaveLength(1);
+    expect(root.querySelector('.gallery-item.principal')).not.toBeNull();
     fixture.destroy();
   });
 

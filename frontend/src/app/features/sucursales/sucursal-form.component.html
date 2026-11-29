@@ -18,6 +18,19 @@
       <span class="visually-hidden">Cargando sucursal</span>
     </div>
   } @else {
+    @if (galeriaPropietaria(); as propietario) {
+      @if (form.controls.empresaId.value === propietario.empresaId) {
+        <app-sucursal-galeria [sucursalId]="propietario.id" [empresaId]="propietario.empresaId" [bloqueada]="saving()"></app-sucursal-galeria>
+        @if (galeria()?.modificada()) {
+          <p class="page-subtitle" role="status">Guarda o descarta las fotografías antes de guardar los datos de la sucursal.</p>
+        }
+      } @else {
+        <p class="page-subtitle" role="status">Guarda la empresa propietaria y vuelve a abrir la sucursal para gestionar fotografías.</p>
+      }
+    } @else {
+      <p class="page-subtitle">Guarda primero la sucursal. Después podrás agregar hasta cinco fotografías privadas desde su edición.</p>
+    }
+
     <section aria-labelledby="identificacion-heading">
       <h2 id="identificacion-heading">Identificación</h2>
       <div class="form-grid two-cols">
@@ -98,19 +111,6 @@
         </mat-form-field>
       </div>
     </section>
-
-    @if (galeriaPropietaria(); as propietario) {
-      @if (form.controls.empresaId.value === propietario.empresaId) {
-        <app-sucursal-galeria [sucursalId]="propietario.id" [empresaId]="propietario.empresaId" [bloqueada]="saving()"></app-sucursal-galeria>
-        @if (galeria()?.modificada()) {
-          <p class="page-subtitle" role="status">Guarda o descarta las fotografías antes de guardar los datos de la sucursal.</p>
-        }
-      } @else {
-        <p class="page-subtitle" role="status">Guarda la empresa propietaria y vuelve a abrir la sucursal para gestionar fotografías.</p>
-      }
-    } @else {
-      <p class="page-subtitle">Guarda primero la sucursal. Después podrás agregar hasta cinco fotografías privadas desde su edición.</p>
-    }
 
     @if (errorMessage()) {
       <div class="form-error" role="alert">

@@ -1,47 +1,53 @@
-<section class="galeria" aria-label="Galería de sucursal">
-  <div class="galeria-cabecera">
-    <h2>Fotografías de la sucursal</h2>
-    @if (puedeVer() && disponible()) { <span class="contador">{{ fotos().length }} de {{ maxFotos }}</span> }
+<section class="galeria" [class.solo-lectura]="soloLectura()" aria-label="Galería de sucursal">
+  <div class="gallery-header">
+    <div>
+      <h2>Fotografías de la sucursal</h2>
+      @if (puedeVer()) {
+        <p>{{ puedeEditar() ? 'Opcionales y privadas. La primera fotografía es la portada. Guarda las fotos por separado de los datos de la sucursal.' : 'Fotografías privadas de solo lectura.' }}</p>
+      }
+    </div>
+    @if (puedeVer() && disponible()) { <span class="counter">{{ fotos().length }} de {{ maxFotos }}</span> }
   </div>
   @if (!puedeVer()) {
     <p class="ayuda">No tienes acceso a las fotografías de esta sucursal.</p>
   } @else {
-    <p class="ayuda">Opcionales y privadas. La primera fotografía es la portada. Guarda las fotos por separado de los datos de la sucursal.</p>
     @if (cargando()) {
       <p role="status" aria-live="polite">Cargando fotografías…</p>
     } @else if (disponible()) {
-      @if (fotos().length === 0) {
-        <p class="vacio">Todavía no hay fotografías. Agrega imágenes que ayuden a identificar la sucursal.</p>
+      @if (!puedeEditar()) {
+        <app-galeria-lectura [imagenes]="fotos()"></app-galeria-lectura>
       } @else {
-        <ol class="fotos">
+        @if (fotos().length === 0) {
+          <p class="ayuda">Todavía no hay fotografías. Agrega imágenes que ayuden a identificar la sucursal.</p>
+        }
+        <input #entrada id="sucursal-galeria-archivos" type="file" multiple accept=".jpg,.jpeg,.png,.webp" aria-label="Agregar fotografías" aria-describedby="sucursal-galeria-limite" hidden [disabled]="!editable() || fotos().length >= maxFotos" (change)="seleccionar($event)">
+        <ol class="gallery-grid">
           @for (foto of fotos(); track foto.url; let i = $index) {
-            <li>
-              <img [src]="foto.url" [alt]="'Fotografía ' + (i + 1) + (i === 0 ? ', portada' : '')" width="240" height="160">
-              <div class="foto-titulo">
-                <span>Foto {{ i + 1 }}</span>
-                @if (i === 0) { <strong>Portada</strong> }
-                @if (foto.archivo) { <small>Nueva</small> }
+            <li class="foto">
+              <div class="gallery-item" [class.principal]="i === 0">
+                <img [src]="foto.url" [alt]="'Fotografía ' + (i + 1) + (i === 0 ? ', portada' : '')" width="240" height="240" decoding="async">
+                @if (i === 0) { <span class="badge-principal">Portada</span> }
+                @if (foto.archivo) { <span class="badge-nueva">Nueva</span> }
               </div>
-              @if (puedeEditar()) {
-                <div class="foto-acciones">
-                  @if (i > 0) {
-                    <button mat-button type="button" [disabled]="!editable()" (click)="mover(i, 0)" [attr.aria-label]="'Hacer portada de foto ' + (i + 1)">Hacer portada</button>
-                  }
-                  <button mat-icon-button type="button" [disabled]="!editable() || i === 0" (click)="mover(i, i - 1)" [attr.aria-label]="'Mover foto ' + (i + 1) + ' antes'"><mat-icon>arrow_upward</mat-icon></button>
-                  <button mat-icon-button type="button" [disabled]="!editable() || i === fotos().length - 1" (click)="mover(i, i + 1)" [attr.aria-label]="'Mover foto ' + (i + 1) + ' después'"><mat-icon>arrow_downward</mat-icon></button>
-                  <button mat-icon-button type="button" [disabled]="!editable()" (click)="quitar(i)" [attr.aria-label]="'Quitar foto ' + (i + 1)"><mat-icon>delete_outline</mat-icon></button>
-                </div>
-              }
+              <div class="foto-acciones" role="group" [attr.aria-label]="'Acciones de foto ' + (i + 1)">
+                @if (i > 0) {
+                  <button mat-icon-button type="button" [disabled]="!editable()" (click)="mover(i, 0)" title="Hacer portada" [attr.aria-label]="'Hacer portada de foto ' + (i + 1)"><mat-icon>star_outline</mat-icon></button>
+                }
+                <button mat-icon-button type="button" [disabled]="!editable() || i === 0" (click)="mover(i, i - 1)" title="Mover antes" [attr.aria-label]="'Mover foto ' + (i + 1) + ' antes'"><mat-icon>arrow_back</mat-icon></button>
+                <button mat-icon-button type="button" [disabled]="!editable() || i === fotos().length - 1" (click)="mover(i, i + 1)" title="Mover después" [attr.aria-label]="'Mover foto ' + (i + 1) + ' después'"><mat-icon>arrow_forward</mat-icon></button>
+                <button mat-icon-button type="button" [disabled]="!editable()" (click)="quitar(i)" title="Quitar fotografía" [attr.aria-label]="'Quitar foto ' + (i + 1)"><mat-icon>delete_outline</mat-icon></button>
+              </div>
+            </li>
+          }
+          @if (fotos().length < maxFotos) {
+            <li class="foto">
+              <button class="gallery-upload" type="button" [disabled]="!editable()" (click)="entrada.click()" aria-describedby="sucursal-galeria-limite">
+                <mat-icon aria-hidden="true">add_photo_alternate</mat-icon><strong>Agregar foto</strong><span>JPG, PNG o WebP</span>
+              </button>
             </li>
           }
         </ol>
-      }
-      @if (puedeEditar()) {
-        <div class="carga">
-          <label for="sucursal-galeria-archivos">Agregar fotografías</label>
-          <input id="sucursal-galeria-archivos" type="file" multiple accept=".jpg,.jpeg,.png,.webp" aria-describedby="sucursal-galeria-limite" [disabled]="!editable() || fotos().length >= maxFotos" (change)="seleccionar($event)">
-          <span id="sucursal-galeria-limite" class="ayuda">JPG, PNG o WebP · hasta 15 MB por archivo. Se optimizan antes del envío.</span>
-        </div>
+        <p id="sucursal-galeria-limite" class="ayuda">JPG, PNG o WebP · hasta 15 MB por archivo. Se optimizan antes del envío.</p>
         @if (modificada()) { <p class="ayuda" role="status">Hay cambios de fotografías sin guardar.</p> }
         @if (retiros()) { <p role="status">Fotografías pendientes de retirar del almacenamiento: {{ retiros() }}.</p> }
         <div class="galeria-acciones">

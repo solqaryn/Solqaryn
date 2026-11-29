@@ -18,20 +18,20 @@
   </mat-form-field>
 
   <section class="category-gallery" aria-labelledby="category-gallery-title">
-    <div class="gallery-heading">
+    <div class="gallery-header">
       <div>
         <h2 id="category-gallery-title">Imágenes de la categoría</h2>
         <p>Agrega hasta cinco fotografías. La primera será la portada de la tienda.</p>
       </div>
-      <span class="gallery-count">{{ imagenes().length }} / {{ maxImagenes }}</span>
+      <span class="counter">{{ imagenes().length }}/{{ maxImagenes }} fotos</span>
     </div>
     @if (galeriaDisponible()) {
       <div class="gallery-grid">
         @for (imagen of imagenes(); track imagen.url; let i = $index) {
-          <div class="gallery-item">
+          <div class="gallery-item" [class.principal]="i === 0">
             <img [src]="imagen.url" [alt]="'Fotografía ' + (i + 1) + ' de la categoría'">
             @if (i === 0) {
-              <span class="cover-label">Portada</span>
+              <span class="badge-principal">Portada</span>
             }
             <div class="gallery-actions">
               @if (i !== 0) {
@@ -44,8 +44,8 @@
         @if (imagenes().length < maxImagenes) {
           <button class="gallery-upload" type="button" [disabled]="saving() || preparando() || loading()" (click)="selectorImagenes.click()">
             <mat-icon>add_photo_alternate</mat-icon>
-            <strong>{{ preparando() ? 'Preparando…' : 'Agregar imágenes' }}</strong>
-            <small>JPG, PNG, WebP</small>
+            <strong>{{ preparando() ? 'Preparando…' : 'Agregar foto' }}</strong>
+            <span>JPG, PNG o WebP</span>
           </button>
         }
       </div>

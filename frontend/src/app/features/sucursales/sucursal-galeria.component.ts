@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { GaleriaLecturaComponent } from '../../shared/galeria-lectura/galeria-lectura.component';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom, forkJoin, Subject, takeUntil } from 'rxjs';
@@ -43,7 +44,7 @@ export function estadoSucursalValido(res: ApiResponse<SucursalGaleria>): boolean
 @Component({
   selector: 'app-sucursal-galeria',
   standalone: true,
-  imports: [MatButtonModule, MatIconModule],
+  imports: [MatButtonModule, MatIconModule, GaleriaLecturaComponent],
   templateUrl: './sucursal-galeria.component.html',
   styleUrl: './sucursal-galeria.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -52,6 +53,7 @@ export class SucursalGaleriaComponent implements OnInit, OnDestroy {
   readonly sucursalId = input.required<number>();
   readonly empresaId = input.required<number>();
   readonly bloqueada = input(false);
+  readonly soloLectura = input(false);
   private readonly api = inject(SucursalGaleriaService);
   private readonly tenant = inject(TenantContextService);
   private readonly permisos = inject(PermisosRuntimeService);
@@ -76,7 +78,7 @@ export class SucursalGaleriaComponent implements OnInit, OnDestroy {
   readonly puedeVer = computed(() => !!this.contexto && !this.destroyRef.destroyed &&
     this.contexto === this.tenant.contextoVerificado() &&
     this.contexto.empresaId === this.empresaId() && this.permisos.puede('Sucursales', 'Ver'));
-  readonly puedeEditar = computed(() => this.puedeVer() && this.permisos.puede('Sucursales', 'Editar'));
+  readonly puedeEditar = computed(() => !this.soloLectura() && this.puedeVer() && this.permisos.puede('Sucursales', 'Editar'));
   readonly editable = computed(() => this.puedeEditar() && this.disponible() && !this.ocupada() && !this.bloqueada());
 
   constructor() {
@@ -153,7 +155,9 @@ export class SucursalGaleriaComponent implements OnInit, OnDestroy {
       if (!estadoSucursalValido(res)) throw new Error('Estado de galería inválido.');
       await this.hidratar(res.data, g);
     } catch {
-      if (this.vigente(g)) this.error.set('No se pudo cargar la galería. Puedes guardar los datos de la sucursal y reintentar las fotos después.');
+      if (this.vigente(g)) this.error.set(this.soloLectura()
+        ? 'No se pudo cargar la galería. Puedes recargar las fotografías.'
+        : 'No se pudo cargar la galería. Puedes guardar los datos de la sucursal y reintentar las fotos después.');
     } finally {
       if (this.vigente(g)) this.cargando.set(false);
     }

@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, TemplateRef, ViewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
@@ -7,10 +7,11 @@ import { ConsultaRegistroDialog, ConsultaRegistroDirective, mostrarValorConsulta
 @Component({
   standalone: true,
   imports: [ConsultaRegistroDirective],
-  template: '<button type="button" [appConsultaRegistro]="registro">Ver</button>'
+  template: '<ng-template #galeria>Galería de prueba</ng-template><button type="button" [appConsultaRegistro]="registro">Ver</button>'
 })
 class ConsultaHost {
-  registro = { titulo: 'Registro de prueba', campos: { Nombre: 'Ana', Activo: true, Cantidad: 0 } };
+  @ViewChild('galeria', { static: true }) galeria!: TemplateRef<unknown>;
+  registro: import('./consulta-registro').ConsultaRegistro = { titulo: 'Registro de prueba', campos: { Nombre: 'Ana', Activo: true, Cantidad: 0 } };
 }
 
 describe('Consulta de registros', () => {
@@ -44,5 +45,12 @@ describe('Consulta de registros', () => {
       data: fixture.componentInstance.registro, restoreFocus: true, closeOnNavigation: true, disableClose: true, width: '640px'
     }));
     expect(open.mock.calls[0][1].data.campos).not.toBe(fixture.componentInstance.registro.campos);
+    fixture.componentInstance.registro = { ...fixture.componentInstance.registro, galeriaPrivada: fixture.componentInstance.galeria };
+    fixture.detectChanges();
+    button.click();
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenLastCalledWith(ConsultaRegistroDialog, expect.objectContaining({
+      width: '960px', data: expect.objectContaining({ galeriaPrivada: fixture.componentInstance.galeria })
+    }));
   });
 });

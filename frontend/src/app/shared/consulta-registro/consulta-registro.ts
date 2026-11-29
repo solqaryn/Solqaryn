@@ -1,4 +1,6 @@
-import { Component, Directive, DestroyRef, Injector, ChangeDetectionStrategy, effect, inject, input, signal } from '@angular/core';
+import { Component, Directive, DestroyRef, Injector, TemplateRef, ChangeDetectionStrategy, effect, inject, input, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { GaleriaLecturaComponent } from '../galeria-lectura/galeria-lectura.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -14,6 +16,7 @@ export interface ConsultaRegistro {
   titulo: string;
   campos: Readonly<Record<string, ValorConsulta>>;
   categoriaId?: number;
+  galeriaPrivada?: TemplateRef<unknown>;
 }
 
 export function mostrarValorConsulta(valor: ValorConsulta): string {
@@ -30,33 +33,33 @@ export function mostrarValorConsulta(valor: ValorConsulta): string {
 @Component({
   selector: 'app-consulta-registro-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, NgTemplateOutlet, GaleriaLecturaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ data.titulo }}</h2>
     <mat-dialog-content>
       <p class="consulta-nota"><mat-icon aria-hidden="true">visibility</mat-icon> Información de solo lectura</p>
+      <div class="consulta-overview" [class.con-galeria]="!!data.categoriaId || !!data.galeriaPrivada">
+        @if (data.galeriaPrivada; as galeria) {
+          <ng-container [ngTemplateOutlet]="galeria"></ng-container>
+        } @else if (data.categoriaId) {
+          <section class="consulta-galeria" aria-label="Imágenes de la categoría">
+            <h3>Imágenes de la categoría</h3>
+            @if (cargando()) {
+              <div role="status"><mat-spinner diameter="24"></mat-spinner> Cargando imágenes…</div>
+            } @else if (errorGaleria()) {
+              <p role="alert">No fue posible consultar las imágenes. Cierra y vuelve a abrir el detalle para reintentar.</p>
+            } @else {
+              <app-galeria-lectura [imagenes]="imagenes()"></app-galeria-lectura>
+            }
+          </section>
+        }
       <dl class="consulta-campos">
         @for (campo of campos; track campo[0]) {
           <div><dt>{{ campo[0] }}</dt><dd>{{ mostrar(campo[1]) }}</dd></div>
         }
       </dl>
-      @if (data.categoriaId) {
-        <section class="consulta-galeria" aria-label="Imágenes de la categoría">
-          <h3>Imágenes de la categoría</h3>
-          @if (cargando()) {
-            <div role="status"><mat-spinner diameter="24"></mat-spinner> Cargando imágenes…</div>
-          } @else if (errorGaleria()) {
-            <p role="alert">No fue posible consultar las imágenes. Cierra y vuelve a abrir el detalle para reintentar.</p>
-          } @else {
-            <div class="galeria">
-              @for (imagen of imagenes(); track imagen.id; let i = $index) {
-                <figure><img [src]="imagen.url" [alt]="'Imagen ' + (i + 1) + ' de la categoría'" loading="lazy"><figcaption>{{ i === 0 ? 'Portada' : 'Imagen ' + (i + 1) }}</figcaption></figure>
-              } @empty { <p>No hay imágenes registradas.</p> }
-            </div>
-          }
-        </section>
-      }
+      </div>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" mat-dialog-close>Cerrar</button>
@@ -69,10 +72,10 @@ export function mostrarValorConsulta(valor: ValorConsulta): string {
     .consulta-campos div{min-width:0;padding:12px 0;border-bottom:1px solid var(--color-border,rgba(127,127,127,.25))}
     dt{font-size:.8rem;font-weight:500;color:var(--color-text-secondary,inherit);margin:0 0 5px}
     dd{margin:0;font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap}
-    .consulta-galeria{margin-top:22px}.consulta-galeria h3{font-size:1rem;margin:0 0 12px}
-    .galeria{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:12px}
-    figure{margin:0;min-width:0}img{display:block;width:100%;aspect-ratio:1;object-fit:contain;border:1px solid var(--color-border,rgba(127,127,127,.25));border-radius:8px}
-    figcaption{font-size:.8rem;margin-top:4px;overflow-wrap:anywhere}
+    .consulta-overview.con-galeria{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:clamp(16px,3vw,32px);align-items:start}
+    .consulta-overview > *{min-width:0}
+    .consulta-galeria h3{font-size:1rem;margin:0 0 12px}
+    @media(max-width:760px){.consulta-overview.con-galeria{grid-template-columns:minmax(0,1fr)}}
     @media(max-width:480px){.consulta-campos{grid-template-columns:1fr}}
   `]
 })
@@ -121,7 +124,7 @@ export class ConsultaRegistroDirective {
     const tenant = this.injector.get(TenantContextService);
     if (!tenant.tieneContextoVerificado()) return;
     const registro = this.appConsultaRegistro();
-    this.injector.get(MatDialog).open(ConsultaRegistroDialog, modalInstitucional(registro.categoriaId ? 'l' : 'm', {
+    this.injector.get(MatDialog).open(ConsultaRegistroDialog, modalInstitucional(registro.categoriaId || registro.galeriaPrivada ? 'l' : 'm', {
       data: { ...registro, campos: { ...registro.campos } },
       autoFocus: 'dialog'
     }));

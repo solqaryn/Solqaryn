@@ -58,6 +58,14 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await galeria.getByRole('button', { name: 'Hacer portada de foto 2' }).click();
     await galeria.getByRole('button', { name: 'Quitar foto 2', exact: true }).click();
     await expect(galeria.getByText('1 de 5', { exact: true })).toBeVisible();
+    const miniatura = galeria.locator('.gallery-item');
+    await expect(miniatura).toHaveCount(1);
+    await expect(galeria.getByRole('button', { name: 'Agregar foto JPG, PNG o WebP' })).toBeVisible();
+    const cuadro = await miniatura.boundingBox();
+    expect(cuadro).not.toBeNull();
+    expect(cuadro!.width).toBeLessThan(210);
+    expect(Math.abs(cuadro!.width - cuadro!.height)).toBeLessThan(3);
+    await page.screenshot({ path: testInfo.outputPath('galeria-sucursal-miniatura-unica.png') });
     const base64 = await page.evaluate(() => {
       const canvas = document.createElement('canvas');
       canvas.width = 80; canvas.height = 60;
@@ -87,5 +95,32 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await expect(galeria.locator('img')).toHaveCount(0);
     await expect(galeria.getByRole('button', { name: 'Guardar fotos', exact: true })).toHaveCount(0);
     expect(escrituras).toBe(1);
+
+    // El detalle de solo lectura conserva el contexto privado y no permite guardar.
+    sinServicio = false;
+    await page.goto('/sucursales');
+    await page.getByRole('button', { name: 'Ver Sucursal QA', exact: true }).click();
+    const detalle = page.getByRole('dialog');
+    const lectura = detalle.getByRole('region', { name: 'Galería de sucursal' });
+    await expect(lectura.getByText('2 de 5', { exact: true })).toBeVisible();
+    const visor = lectura.locator('app-galeria-lectura');
+    await expect(visor.getByText('Foto 1 de 2', { exact: true })).toBeVisible();
+    const principal = visor.locator('.hero-img');
+    await expect(principal).toHaveAttribute('src', /^blob:/);
+    const origen = await principal.getAttribute('src');
+    const segunda = visor.getByRole('button', { name: 'Ver fotografía 2', exact: true });
+    await segunda.click();
+    await expect(segunda).toHaveAttribute('aria-pressed', 'true');
+    await expect(visor.getByText('Foto 2 de 2', { exact: true })).toBeVisible();
+    await expect(principal).not.toHaveAttribute('src', origen!);
+    await expect(lectura.locator('input[type=file]')).toHaveCount(0);
+    await expect(lectura.getByRole('button', { name: 'Guardar fotos' })).toHaveCount(0);
+    expect(peticiones.every(p => p.url.startsWith(ruta) && p.auth === 'Bearer e2e-galeria-sucursal' && p.empresa === '1')).toBe(true);
+    expect(await detalle.evaluate(el => el.scrollWidth <= el.clientWidth + 2)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('galeria-sucursal-detalle.png') });
+    await detalle.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(detalle).toHaveCount(0);
+    expect(escrituras).toBe(1);
+    expect(datosGuardados).toBe(0);
   });
 }

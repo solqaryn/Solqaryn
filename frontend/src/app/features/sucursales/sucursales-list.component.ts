@@ -1,6 +1,7 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { firstValueFrom } from 'rxjs';
+import { SucursalGaleriaComponent } from './sucursal-galeria.component';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
 import { HttpClient } from '@angular/common/http';
@@ -34,7 +35,7 @@ interface EmpresaOpcion {
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-sucursales-list',
   standalone: true,
-  imports: [ConsultaRegistroDirective,
+  imports: [ConsultaRegistroDirective, SucursalGaleriaComponent,
     FormsModule,
     MatButtonModule,
     MatFormFieldModule,
