@@ -1,0 +1,99 @@
+name: QA - Punto 9.5 sincronizacion y disponibilidad galeria sucursales
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-sucursal-galeria-v8-sync.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '8db9b8a9e6c30828ec7d7a51ac27b306e302aaa5' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: QA
+    env:
+      FRONTEND: https://solqarynqa-nu.vercel.app
+      BACKEND: https://solqaryn.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y evidencia de migracion aplicada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = "8db9b8a9e6c30828ec7d7a51ac27b306e302aaa5"
+          git diff --exit-code 8db9b8a9e6c30828ec7d7a51ac27b306e302aaa5 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq .commit.sha)" = "$GITHUB_SHA"
+          gh api repos/solqaryn/Solqaryn/actions/runs/46285289924 | jq -e '.head_sha == "8db9b8a9e6c30828ec7d7a51ac27b306e302aaa5" and .head_branch == "qa" and .status == "completed" and .conclusion == "success" and .run_attempt == 1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141416436226 | jq -e '.run_id == 46285289924 and .conclusion == "success" and ([.steps[].conclusion] | all(. == "success"))' >/dev/null
+          evidence="$(mktemp)"
+          trap 'rm -f "$evidence"' EXIT
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/141416436226/logs > "$evidence"
+          grep -Eq '^[0-9T:.-]+Z QA_V8_LIVE_MIGRATION=PASS$' "$evidence"
+          grep -Eq '^[0-9T:.-]+Z QA_SUCURSAL_V8_SOURCE_AFTER=PASS$' "$evidence"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/15319193705 | jq -e '.expired == false and .digest == "sha256:208042d22888c4e94fc07355c0720b0f240348aa235e50f5602540aa15313da9" and .workflow_run.id == 46285289924' >/dev/null
+          echo QA95_V8_CAUSAL_LIVE_MIGRATION=PASS
+      - name: Esperar reapertura efectiva de Render QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$(mktemp -d)"
+          trap 'rm -rf "$folder"' EXIT
+          ready=false
+          for attempt in $(seq 1 60); do
+            health="$(curl --connect-timeout 10 --max-time 20 --silent --show-error -o "$folder/health" -w '%{http_code}' "$BACKEND/health/ready" || true)"
+            anon="$(curl --connect-timeout 10 --max-time 20 --silent --show-error -o "$folder/anonymous" -w '%{http_code}' "$BACKEND/sucursales/1/galeria/empresas/1" || true)"
+            if [ "$health" = 200 ] && jq -e '.status=="ready" and .database=="connected"' "$folder/health" >/dev/null 2>&1 && [ "$anon" = 401 ]; then
+              ready=true
+              break
+            fi
+            echo "QA reapertura no confirmada: health=$health anonymous=$anon intento=$attempt"
+            sleep 10
+          done
+          test "$ready" = true
+          echo QA95_RENDER_READY_AND_MAINTENANCE_OFF=PASS
+          echo QA95_RENDER_ANONYMOUS_DENIED=PASS
+      - name: Verificar proxy QA, storefront y rechazo anonimo
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$(mktemp -d)"
+          trap 'rm -rf "$folder"' EXIT
+          ready=false
+          for attempt in $(seq 1 30); do
+            code="$(curl --connect-timeout 10 --max-time 20 --silent --show-error -D "$folder/headers" -o "$folder/proxy" -w '%{http_code}' "$FRONTEND/api/health/ready" || true)"
+            if [ "$code" = 200 ] && tr -d '\r' < "$folder/headers" | grep -Eqi '^x-solqaryn-environment:[[:space:]]*QA$' && jq -e '.status=="ready" and .database=="connected"' "$folder/proxy" >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 10
+          done
+          test "$ready" = true
+          ! grep -Eqi 'solqaryn-api-dev|solqaryn-api-prod|solqaryn-dev\.vercel\.app|solqaryn-prod\.vercel\.app' "$folder/headers"
+          for route in login tienda; do
+            curl --connect-timeout 10 --max-time 30 --fail --silent --show-error "$FRONTEND/$route" -o "$folder/$route"
+            test -s "$folder/$route"
+          done
+          curl --connect-timeout 10 --max-time 30 --fail --silent --show-error "$FRONTEND/robots.txt" -o "$folder/robots"
+          grep -Eqi 'Disallow:[[:space:]]*/' "$folder/robots"
+          curl --connect-timeout 10 --max-time 30 --fail --silent --show-error "$FRONTEND/api/tienda/bootstrap" -o "$folder/bootstrap"
+          jq -e '.success==true and ((.data.identidad.nombreComercial | type)=="string") and ((.data.identidad.nombreComercial | length)>0)' "$folder/bootstrap" >/dev/null
+          anon="$(curl --connect-timeout 10 --max-time 20 --silent --show-error -o "$folder/anonymous" -w '%{http_code}' "$FRONTEND/api/sucursales/1/galeria/empresas/1")"
+          test "$anon" = 401
+          echo QA95_VERCEL_PROXY_QA=PASS
+          echo QA95_VERCEL_STOREFRONT=PASS
+          echo QA95_VERCEL_ANONYMOUS_DENIED=PASS
+          echo QA95_SYNC_SMOKE=PASS
+          echo QA95_DEPLOYED_SHA_REQUIRES_EXTERNAL_ATTESTATION
+          echo QA95_GALLERY_AUTHENTICATED_AND_CLOUDINARY_TESTS_NOT_EXECUTED

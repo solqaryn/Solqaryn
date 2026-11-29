@@ -1,3 +1,9 @@
+## 2026-11-29 — QA 9.5: certificar aplicación V8 y solicitar activación en Render personal
+
+- Run 46285289924/job 141416436226 SUCCESS exacto 8db9b8a9e6c30828ec7d7a51ac27b306e302aaa5; QA_V8_LIVE_MIGRATION=PASS, historial 117, tablas 139, datos/esquema/IAM preservados. Respaldo fresco recuperable 15319193705 (digest 208042d22888c4e94fc07355c0720b0f240348aa235e50f5602540aa15313da9); ensayo 46283583728 SUCCESS. 9.5.1 y 9.5.2 certificados. [Certificado](./docs/evidencias/QA_GALERIAS_SUCURSALES_APLICACION_V8_CERTIFICACION_2026-11-29.md).
+- Render personal QA aceptó exclusivamente SucursalGaleria__Enabled=true y Maintenance__Enabled=false; deploy dep-dc65fbvf3r2c7390of6g en compilación, SHA causal. Vercel personal READY dpl_DmPKvcijaKrohTuQ1wpLJmeZAPmK sobre ese SHA. Workflow de sincronización de solo lectura, scope y evidencia causal, readiness, rechazo anónimo de galería, proxy QA, login/storefront/noindex. Sin nuevos DDL, escrituras comerciales, fixtures ni cambios de código, IAM, Cloudinary, DEV/MAIN, skills o automatizaciones. Estado de activación efectivo, smoke y certificación funcional real pendientes.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA 9.5: corregir exclusivamente descarga verificable del respaldo V8
 
 - Run 46284704828/job 141414580334, SHA 8eea8f3cd7c85786bb59744185dacc3a7afe9401: Scope Lock y mantenimiento efectivo PASS; respaldo fresco, restore 138/116, ensayo EF V8 139/117, CHECK, datos/IAM y publicación del artefacto 15319332691 aprobados. Falló actions/download-artifact@v4: No artifacts found for ID: 15319332691, pese a que el artefacto figura no expirado con digest sha256:52570b77593bc2f2d139db2c6387f00977580140e1bd2038ed66cc7c28753264. Paso de DDL remoto SKIPPED; no se emitió QA_V8_SOURCE_DDL_STARTED, QA_ORIGINAL_DB_WRITES=0.
