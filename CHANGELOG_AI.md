@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: cierre definitivo punto 9, galerías privadas de sucursales
+
+- Run 46320195901/job 141526277420 SUCCESS sobre 48e60b0f23e6b40fd4047a6f45d373c11a5b7271, 11 pasos PASS; QA96_LIVE_CERTIFICATE=PASS, QA96_OPERATIONS_AB=PASS, QA96_FIXTURES_REVOKED=PASS. Pruebas reales de cinco fotografías en dos empresas, autorización, aislamiento A/B, orden/portada, concurrencia optimista, bytes privados/rechazo CDN sin firma, persistencia, retirada, auditoría, navegador escritorio/móvil y limpieza acreditadas. Artefacto visual 15333757134; Render personal LIVE 8208d88d y Vercel personal READY 48e60b0f, equivalencia de aplicación acreditada. 9.1–9.6 CERTIFICADAS. [Certificado definitivo](./docs/evidencias/QA_GALERIAS_SUCURSALES_CERTIFICACION_FINAL_2026-11-29.md).
+- Actualizar índice y registro de implementación; mejora estética institucional solicitada según Productos separada y no implementada. No se afirma verificación administrativa independiente de objetos ni se repiten migraciones/fixtures. Changeset exclusivamente documental; sin cambios de aplicación, datos, servicios, IAM, DEV/MAIN, Skills o automatizaciones. Reversión documental por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA 9.6: regresiones correctivas aprobadas y recertificación desplegada
 
 - SHA c62e5ef35aca84eb1c45c119799bc5a92ec37eec: compilación/pruebas intento 2 (46287322290), galería V8 (46287322305), barrido integral (46287322358) y certificación viva (46287322301) SUCCESS. Auditor Oracle correctivo 46291543085 SUCCESS sobre 8208d88d251b497b5135e3266dc41a4d080d8dc0, historial 117 y baseline preservado. Diff c62e5ef3→8208d88d limitado al auditor y bitácora; código backend/frontend equivalente. Scope Lock y gobernanza QA acreditados.
