@@ -28,7 +28,7 @@ jobs:
     name: Higiene y scope
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Verificar scope SOLQARYN
@@ -57,8 +57,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.401'
           cache: true
@@ -72,7 +72,7 @@ jobs:
           dotnet list Solqaryn.sln package --vulnerable --include-transitive --format json > "$RUNNER_TEMP/qa-nuget-vulnerabilities.json"
           jq -e '(.projects | type == "array" and length > 0) and ([.. | objects | .vulnerabilities? // empty | arrays | .[]] | length == 0)' "$RUNNER_TEMP/qa-nuget-vulnerabilities.json"
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-nuget-vulnerabilities
           path: ${{ runner.temp }}/qa-nuget-vulnerabilities.json
@@ -81,7 +81,7 @@ jobs:
       - run: dotnet build Solqaryn.sln --configuration Release --no-restore
       - run: dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=qa-tests.trx"
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-backend-tests
           path: backend/**/TestResults/*.trx
@@ -95,8 +95,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.21.0'
           cache: npm
@@ -132,7 +132,7 @@ jobs:
         shell: bash
         run: node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-angular-build.log"
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-angular-build-stats
           path: |
@@ -165,7 +165,7 @@ jobs:
           cat /tmp/solqaryn-qa-storefront.log
           exit 1
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-storefront-browser-regression
           path: frontend/test-results/

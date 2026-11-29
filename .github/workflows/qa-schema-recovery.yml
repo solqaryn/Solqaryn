@@ -36,7 +36,7 @@ jobs:
       DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
     steps:
       - name: Checkout QA y verificar identidad
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Verificar gobierno y binding QA
         shell: bash

@@ -30,7 +30,7 @@ jobs:
           --health-timeout=5s
           --health-retries=12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -40,14 +40,14 @@ jobs:
           test "$GITHUB_REF" = refs/heads/qa
           node scripts/verify-project-scope.mjs
           git diff --exit-code 9eff53ca175edba5c4b581d54d97b72e95928677 HEAD -- backend/src frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.401'
       - name: Checkout controlador real a factura y cobros sobre MySQL descartable
         working-directory: backend
         run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaCheckoutPedidoCobroIntegralMySqlTests' --logger "trx;LogFileName=qa-checkout-erp-integral.trx" --logger "console;verbosity=normal"
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-checkout-erp-integral-trx
           path: backend/tests/Solqaryn.Tests/TestResults/qa-checkout-erp-integral.trx
@@ -59,7 +59,7 @@ jobs:
     timeout-minutes: 10
     environment: QA
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: |

@@ -1,3 +1,9 @@
+## 2026-11-29 — QA-FN-05: mantenimiento preventivo del runtime de GitHub Actions
+
+- Se corrige la advertencia Node20 del run 46261570384 mediante 17 referencias en cinco workflows causales QA: checkout v7.0.1, setup-node v7.1.0, setup-dotnet v6.1.0 y upload-artifact v7.0.2, fijados por SHA verificado; los cuatro action.yml declaran node24. Se conserva el stack, los parámetros y la totalidad de gates y controles.
+- La prueba comercial de intento único conserva su condición histórica y no se repite. Se relanzan sólo los controles técnicos, de disponibilidad y esquema que corresponden a los workflows modificados. Sin cambios de aplicación, esquema, datos comerciales, infraestructura, DEV/MAIN, Skills o automatizaciones. Certificación de mantenimiento pendiente de CI. [Detalle](./docs/evidencias/QA_FN_05_NODE24_ACTIONS_2026-11-29.md).
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05: certificación definitiva checkout, pedido, factura y cobro ERP
 
 - Run 46261570384/job 141342224036, SHA 47c8db86c1f6f86cd2e7751de8a5af86fc90fd78: SUCCESS, 11/11 pasos aprobados, preflight físico 33 tablas/212 columnas y 113 sentencias preparadas sin ejecución. Marcador QA_CHECKOUT_PEDIDO_COBRO_INTEGRAL_LIVE_CERTIFICATE=PASS a 12:27:14 UTC. Pedido 6, venta 8, factura 8; HNL 244.25 pagados en dos cobros, saldo cero, reserva consumida, existencias 6, un movimiento financiero y dos auditorías de cobro. Replays, recuperación en Chromium, concurrencia, aislamiento y revocación con readback posterior aprobados.
