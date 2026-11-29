@@ -1,3 +1,11 @@
+## 2026-11-29 — QA-FN-05: CERTIFICADO Y CERRADO — cierre documental definitivo (punto 2)
+
+- El propietario autoriza el cierre documental exclusivo de QA-FN-05. Se consolidan certificados 1.1 y 1.2 (alternativa A expresamente aceptada), cobertura histórica y límites, sin afirmar una nueva ejecución ni certificar pasarela externa auténtica; tarjeta continúa deshabilitada.
+- HEAD examinado 59bb459cee9fa83fa51d8b0857cbc21c85afbcf4; Skill y stack verificados, 049c11c8 ancestro con cinco archivos documentales, Scope Lock por equivalencia. Siete jobs técnicos SUCCESS revalidados: 2556/2556 backend, 77/77 Chromium, esquema V7 historial 116 y cero escrituras, disponibilidad, preflight y recorrido MySQL; cobros ERP 46256563257 y recorrido integral 46261570384 con marcadores terminales PASS. Render personal LIVE 85752167, Vercel personal READY 59bb459c; continuidad funcional comprobada.
+- [Certificado general definitivo](./docs/evidencias/QA_FN_05_CERTIFICACION_DEFINITIVA_2026-11-29.md). Se retira únicamente QA-FN-05 y su sección residual de [registro activo QA](./docs/QA_UI_CONTINUIDAD_2026-11-25.md); 10 → 9 IDs activos, otros nueve literalmente intactos, requisitos de galerías operativas e historial comercial preservados. Se actualiza la referencia al orden operativo, sin iniciar otros puntos. Bitácora histórica y comprobantes anteriores conservados.
+- Sólo tres documentos modificados/agregados. Sin nuevos cobros, migraciones o despliegues manuales; sin cambios de código, pruebas, esquema, datos, infraestructura, Skills, workflows, automatizaciones, DEV o MAIN. Rollback por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05 punto 1.2: CERTIFICADO Y CERRADO, alternativa A autorizada
 
 - El propietario acepta expresamente la cobertura existente de cobro ERP y proveedor simulado, dejando fuera la pasarela externa. Se revisa diseño y desarrollo vigente: el contrato simulado y el bloqueo seguro ya están implementados; no se requieren nuevos cambios funcionales para el alcance aprobado. Tarjeta externa permanece deshabilitada, sin certificar sandbox auténtico.
