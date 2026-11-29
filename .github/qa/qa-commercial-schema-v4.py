@@ -68,7 +68,29 @@ checkout_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE Migra
 require(checkout_marker in ("0", "1") and (checkout_marker == "0" or v5_marker == "1"), "Unexpected checkout migration marker")
 payment_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128211500_QaFacturaPagoIdempotenciaV7'")
 require(payment_marker in ("0", "1") and (payment_marker == "0" or checkout_marker == "1"), "Unexpected V7 marker")
-history = 113 + int(v5_marker) + int(checkout_marker) + int(payment_marker)
+v8_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129152000_QaSucursalGaleriaV8'")
+require(v8_marker in ("0","1") and (v8_marker=="0" or payment_marker=="1"),"Unexpected V8 marker")
+history = 113 + int(v5_marker) + int(checkout_marker) + int(payment_marker) + int(v8_marker)
+# Accept only the exact certified V8 delta. No live DDL; reference CHECK is
+# canonicalized by a separate disposable MySQL server in the runner.
+v8_tables = query("SELECT CONCAT(ENGINE,':',TABLE_COLLATION) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='SucursalesGalerias' AND TABLE_TYPE='BASE TABLE'")
+v8_owner_index = query("SELECT CONCAT(SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Sucursales' AND INDEX_NAME='UX_Sucursales_EmpresaId_Id' ORDER BY SEQ_IN_INDEX")
+if v8_marker == "1":
+    reference = os.environ.get("QA_V8_REFERENCE_CHECK","")
+    require(reference.startswith("YES:") and bool(os.environ.get("QA_V8_REFERENCE_TABLE")),"Missing independently canonicalized V8 reference")
+    require(v8_tables == [os.environ["QA_V8_REFERENCE_TABLE"]],"V8 table engine/collation mismatch")
+    require(v8_owner_index == ["1:EmpresaId:0","2:Id:0"],"V8 owner index mismatch")
+    require(query("SELECT CONCAT(COLUMN_NAME,':',COLUMN_TYPE,':',IS_NULLABLE) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='SucursalesGalerias' ORDER BY COLUMN_NAME") == ["EmpresaId:int:NO","ImagenesJson:longtext:NO","PendientesRetiroJson:longtext:NO","SucursalId:int:NO","Version:varchar(32):NO"],"V8 columns mismatch")
+    require(query("SELECT CONCAT(INDEX_NAME,':',SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE,':',INDEX_TYPE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='SucursalesGalerias' ORDER BY INDEX_NAME,SEQ_IN_INDEX") == ["IX_SucursalesGalerias_SucursalId:1:SucursalId:1:BTREE","PRIMARY:1:EmpresaId:0:BTREE","PRIMARY:2:SucursalId:0:BTREE"],"V8 indexes mismatch")
+    actual_fks = query("SELECT CONCAT(k.CONSTRAINT_NAME,':',k.ORDINAL_POSITION,':',k.COLUMN_NAME,':',k.REFERENCED_TABLE_NAME,':',k.REFERENCED_COLUMN_NAME,':',r.DELETE_RULE,':',r.UPDATE_RULE) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND r.TABLE_NAME=k.TABLE_NAME AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME='SucursalesGalerias' AND k.REFERENCED_TABLE_NAME IS NOT NULL ORDER BY k.CONSTRAINT_NAME,k.ORDINAL_POSITION")
+    # MySQL treats an omitted UPDATE rule (NO ACTION) as RESTRICT.
+    actual_fks = [x.removesuffix(":NO ACTION")+":RESTRICT" if x.endswith(":NO ACTION") else x for x in actual_fks]
+    require(sorted(actual_fks)==sorted(["FK_SucursalesGalerias_Empresas_EmpresaId:1:EmpresaId:Empresas:Id:RESTRICT:RESTRICT","FK_SucursalesGalerias_Owner:1:EmpresaId:Sucursales:EmpresaId:RESTRICT:RESTRICT","FK_SucursalesGalerias_Owner:2:SucursalId:Sucursales:Id:RESTRICT:RESTRICT","FK_SucursalesGalerias_Sucursales_SucursalId:1:SucursalId:Sucursales:Id:RESTRICT:RESTRICT"]),"V8 foreign keys mismatch")
+    require(query("SELECT CONCAT(t.CONSTRAINT_NAME,':',t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='SucursalesGalerias' AND t.CONSTRAINT_TYPE='CHECK'") == ["CK_SucursalesGalerias_Estado:"+reference],"V8 CHECK mismatch")
+    require(scalar("SELECT COUNT(*) FROM SucursalesGalerias g LEFT JOIN Sucursales s ON s.Id=g.SucursalId AND s.EmpresaId=g.EmpresaId LEFT JOIN Empresas e ON e.Id=g.EmpresaId WHERE s.Id IS NULL OR e.Id IS NULL")=="0","V8 orphan gallery")
+else:
+    require(not v8_tables and not v8_owner_index,"Unrecorded V8 schema objects")
+print("QA_SUCURSAL_V8_SCHEMA="+("PASS" if v8_marker=="1" else "PENDING"))
 payment_cols = query("SELECT CONCAT(COLUMN_NAME,':',COLUMN_TYPE,':',IS_NULLABLE) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='FacturaPagos' AND COLUMN_NAME IN ('ClaveIdempotenciaHash','HuellaSolicitud') ORDER BY COLUMN_NAME")
 payment_idx = query("SELECT CONCAT(SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='FacturaPagos' AND INDEX_NAME='UX_FacturaPagos_Factura_ClaveIdempotencia' ORDER BY SEQ_IN_INDEX")
 payment_check = query("SELECT CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.CONSTRAINT_SCHEMA=DATABASE() AND t.TABLE_NAME='FacturaPagos' AND t.CONSTRAINT_NAME='CK_FacturaPagos_Idempotencia_Atomica'")
@@ -122,7 +144,7 @@ def digest(rows):
 expected_tables = "36b725a682b43d744509c8fd27a6ae54b6017d1c46e1301ee796f86f760e7489"
 expected_fks = "79f67fec9b5761f66cf93dbbcab3a7e7cfd769e132019e720e51d0317ef93b3c"
 expected_indexes = "3f91e8d03e2700329472bb3ee678c0f3d680495217d4cb4da48291351b3b90ec"
-base_tables = query("SELECT CONCAT(TABLE_NAME,'|',ENGINE,'|',COALESCE(TABLE_COLLATION,'')) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME<>'CategoriasGalerias' ORDER BY TABLE_NAME")
+base_tables = query("SELECT CONCAT(TABLE_NAME,'|',ENGINE,'|',COALESCE(TABLE_COLLATION,'')) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias') ORDER BY TABLE_NAME")
 require(digest(base_tables) == expected_tables, "Baseline table topology changed")
 new_fks = {(t, "FK_QACT_"+t+"_Empresa") for t in tables} | {(e[0], e[5]) for e in edges}
 new_indexes = {(t, "UX_QACT_"+t+"_OwnerId") for t in tables} | {(e[0], e[4]) for e in edges} | {("ProductoVariantes","UX_QACT_Variante_Owner_Product_Id")}
@@ -134,10 +156,12 @@ new_fks |= {(t, "FK_QACT_"+t+"_Empresa") for t in v4_tables} | {(e["child"], e["
 new_indexes |= {(t, "UX_QACT_"+t+"_OwnerId") for t in v4_tables} | {(e["child"], e["ix"]) for e in v4_edges}
 if payment_marker == "1":
     new_indexes.add(("FacturaPagos", "UX_FacturaPagos_Factura_ClaveIdempotencia"))
-fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME<>'CategoriasGalerias' ORDER BY TABLE_NAME,CONSTRAINT_NAME")
+if v8_marker == "1":
+    new_indexes.add(("Sucursales","UX_Sucursales_EmpresaId_Id"))
+fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
 filtered_fks = [r for r in fk_rows if tuple(r.split("|")[:2]) not in new_fks]
 require(digest(filtered_fks) == expected_fks, "Unapproved FK topology delta")
-idx_rows = query("SELECT CONCAT(TABLE_NAME,'|',INDEX_NAME,'|',SEQ_IN_INDEX,'|',COALESCE(COLUMN_NAME,''),'|',NON_UNIQUE,'|',INDEX_TYPE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME<>'CategoriasGalerias' ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX")
+idx_rows = query("SELECT CONCAT(TABLE_NAME,'|',INDEX_NAME,'|',SEQ_IN_INDEX,'|',COALESCE(COLUMN_NAME,''),'|',NON_UNIQUE,'|',INDEX_TYPE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias') ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX")
 normalized = []
 for row in idx_rows:
     t, ix, ordinal, col, nonunique, kind = row.split("|")

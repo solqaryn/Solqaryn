@@ -1,3 +1,9 @@
+## 2026-11-29 — QA 9.6: reconciliar auditor Oracle con V8 aplicada
+
+- SHA c62e5ef35aca84eb1c45c119799bc5a92ec37eec: backend Release y parser multipart real aprobados (46287322290/backend); persistencia 46287322305, barrido 46287322358 y certificación viva 46287322301 SUCCESS. Frontend job 141422802410 registra 78 PASS + 1 flaky (galería móvil; timeout esperando confirmación, aprobado al retry); se relanza únicamente ese job sobre el mismo SHA, sin desactivar el control flaky ni modificar frontend. Oracle 46287322324/job 141422802057 falla Unexpected migration history en verificador V4, que no reconoce V8 ya aplicada mediante 46285289924 SUCCESS.
+- Se conserva la auditoría íntegra V1–V7 y baseline. Se incorpora exclusivamente el delta V8 condicionado a marcador causal y verificación exacta de tabla, columnas, índices, FKs, CHECK e integridad de propiedad. Canonicalización de CHECK en MySQL 8.4.11 descartable sin credenciales Aiven; SQL remoto de solo lectura. Sólo se excluye de huellas históricas la tabla V8 y el índice propietario previamente comprobados. No se modifica V8 ni datos, aplicación, frontend, seguridad, infraestructura, DEV/MAIN, skills o automatizaciones. Revalidar Oracle y frontend antes de desplegar el controlador corregido. Rollback por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA 9.6: corregir límite multipart de galería privada
 
 - Run 46286967802/job 141421702582, SHA b01eb4416488ffd40186b2c6d798962e05612075: Scope Lock, autenticación A/B, alta/lectura de sucursales, permisos, rechazo anónimo/foráneo y de seis fotos/archivo inválido aprobados hasta UPLOAD_FIVE_A (HTTP 400). Limpieza: dos sucursales sintéticas dadas de baja, QA96_FIXTURES_REVOKED=PASS; no se acreditan fotos cargadas ni 9.6 completa. Prefijo qasd014711822.
