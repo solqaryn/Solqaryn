@@ -1,0 +1,33 @@
+# QA — Galerías de sucursales (punto 9)
+
+Fecha: 2026-11-29. Alcance autorizado: únicamente galerías de sucursales de solqaryn/Solqaryn, rama qa, modo QA_MANUAL_OWNER. No se trabaja en otros tipos de galerías. QA-FN-05 permanece cerrado.
+
+## Estado y diagnóstico
+
+En el HEAD fbd6ce66c5c8471d30719529e165b5ab84bee991, Sucursal tiene EmpresaId nullable para registros históricos, eliminación lógica y CRUD con autorización de Sucursales. No existía entidad, servicio, repositorio, controlador ni formulario específico de galería. Las imágenes de categorías utilizan entrega pública y no son un mecanismo de privacidad para fotografías operativas.
+
+Se incorpora una primera etapa compilable por CI: modelo de estado, DTO, puertos de aplicación para persistencia y almacenamiento privado, reglas de negocio y pruebas dirigidas. No se registra el servicio en DI ni se incorpora la entidad a EF en este changeset; no hay nueva ruta HTTP ni cambios de runtime, datos o esquema. El propósito es verificar el contrato antes de materializar y desplegar sus adaptadores. Estado: IMPLEMENTACIÓN PARCIAL, certificación pendiente. No se presenta un mock como prueba de Cloudinary real.
+
+## Contrato y diseño
+
+- Cero a cinco fotos por sucursal; la primera es portada. El orden contiene referencias de las fotos activas existentes e índices de las nuevas, únicos y sin referencias externas. Original JPG/PNG/WebP de hasta 15 MiB. El multipart tendrá tope agregado de 15 MiB más margen; la interfaz optimizará antes de subir, hasta 750 KiB por foto para que cinco imágenes y overhead queden debajo del presupuesto del proxy. El backend hará validación binaria, dimensiones y recodificación con el sanitizador existente de SkiaSharp. No ampliar límites de productos/categorías.
+- La propiedad se obtiene de la sucursal no eliminada y la empresa autorizada. Una sucursal histórica sin owner queda excluida. El repositorio tendrá que revalidar la relación dentro de la operación atómica; no confiar en EmpresaId del cliente. Ver y Editar de Sucursales serán los permisos de las rutas correspondientes.
+- El cliente recibirá IDs y estado de portada, versión y número de retiros pendientes, sin URLs de Cloudinary ni locators. La descarga autenticada será por ID dentro de la galería vigente, con no-store y sin redirección a Cloudinary. Almacenamiento de entrega autenticada bajo prefijo exacto de ambiente/empresa/sucursal y GUID generado server-side; sin fallback público. El adaptador debe comprobar autenticación efectiva y el formato.
+- La versión es optimista y la confirmación deberá ser atómica junto con la auditoría estricta. Se conserva la marca de retiro hasta confirmación física del proveedor. No borrar fotos antiguas antes de confirmar el nuevo estado; ante fallo de carga o rechazo definitivo, compensar sólo IDs nuevos. Ante resultado de commit incierto, conservar los objetos y registrar IDs para conciliación, no borrar fotos posiblemente vigentes. La retirada fallida deja evidencia y no se presenta como eliminación física.
+- El modelo propuesto para la fase de persistencia es SucursalesGalerias con owner no nulo, clave EmpresaId/SucursalId, versión, imágenes y retiros pendientes. Índice único EmpresaId/Id en Sucursales y FK compuesta física sin convertir su owner histórico nullable en alternate key EF. Mantener las filas históricas; cero backfill inferido. Revalidar este diseño contra el esquema real y la auditoría de las migraciones Oracle antes de escribir la migración.
+
+## Impacto y pruebas
+
+Componente primario: SucursalGaleriaService y contratos de aplicación. Se reutilizan ISucursalRepository, StorageTenantContext e ImagenValidationHelper (único método añadido, sin modificar sus consumidores). El DTO es exclusivo, no cambia el CRUD de sucursales ni ningún DTO existente. Se crea SucursalGaleriaServiceTests con casos de cinco fotos y portada/orden, galería opcional, denegación A/B, owner nulo y eliminado, estado corrupto, 15 MiB, sexto archivo, MIME, versión, referencias duplicadas/ajenas, retirada posterior a commit, fallo de retirada y reintento, compensación, commit incierto y descarga con tipo verificado.
+
+La prueba de capa aplicación utiliza mocks, no almacenamiento remoto, JWT HTTP ni MySQL. Se ejecutará mediante el workflow QA - Compilación y pruebas existente (filtro Category!=Integration). En el momento de redactar no se acredita nueva compilación ni aprobación. El árbol nuevo no contiene cambios a frontend, composición DI, EF, migraciones, workflows, configuración ni datos. No hay impacto en arquitectura de runtime activa. El índice de componentes describe la etapa de aplicación. Rollback de código mediante revert ordinario en qa.
+
+## Pasos restantes para la certificación del punto 9
+
+1. Acreditar compilación y resultados de los tests nuevos de aplicación sobre el commit publicado. Corregir únicamente defectos causales del alcance.
+2. Implementar persistencia física, snapshot y adaptador Cloudinary de entrega autenticada, validación profunda, alcance y limpieza. Pruebas de modelo, concurrencia y MySQL A/B, y privadas del storage. No activar una ruta o adaptador sin comprobarlos.
+3. Implementar endpoints de lectura, guardado multipart y descarga privada con permiso y no-store; formulario de sucursal con fotos opcionales, portada, reordenar, quitar, optimización, estados de error, cambio de contexto y accesibilidad. No montar en almacenes, ubicaciones, proveedores ni categorías. Pruebas unitarias, integración y navegador.
+4. Respaldar QA con evidencia verificable, restaurar en copia descartable y ensayar la migración exacta, verificar invariantes de datos/IAM, aplicar únicamente con autorización, y comprobar schema/readiness. Desplegar SHA fijo exclusivamente en los servicios personales QA autorizados. Probar con fixtures A/B de QA, acceso anónimo y ajeno denegado, límite, orden, portada, cambio de versión, descarga y retirada física, revocar fixtures y preservar auditoría. Verificar que el origen directo no sirve la foto sin autorización.
+5. Cerrar con certificados y registro activo sólo cuando el flujo completo esté acreditado.
+
+Base causal del inicio: Skill instalada igual a canónica QA, stack Angular 22.2.1, Zone 0.16.3, .NET 10, EF Core 10.0.12 y Oracle 10.0.9. Gate 46263109640/job 141346988717 SUCCESS en 049c11c8; comparación hasta fbd6ce66 sólo documental (seis commits, siete archivos); validador sin cambios e003275cec569cb44ea1fc5057d4ce692f21283b. Referencia de redacción SKREF-06 consultada en origen/pin autorizado sin incorporación de dependencias. No usar evidencia QA-FN-05 para afirmar certificación de esta nueva funcionalidad. No se reabre ese control.

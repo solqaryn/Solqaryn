@@ -1,3 +1,10 @@
+## 2026-11-29 — QA punto 9: contrato y reglas de aplicación de galerías de sucursales
+
+- Base fbd6ce66, sólo QA. Diagnóstico: la sucursal tiene CRUD tenant-aware pero no galería; las fotos de categorías son públicas. Se incorpora el estado SucursalGaleria, DTO, puertos de persistencia/almacenamiento privado, servicio y pruebas específicas, máximo cinco, versión, portada/orden, 15 MiB y denegación de dueño ajeno/ausente/eliminado. Respuesta sin locators públicos, descarga por ID vigente, marcas de retiro y compensación segura (no borrar objetos con commit incierto).
+- El repositorio deberá guardar versión y auditoría estricta en transacción y comprobar propietario de nuevo; el adaptador deberá comprobar entrega privada real. No se registra DI, endpoint, mapping EF, migración ni UI en esta etapa. Se añade únicamente el prevalidado específico a ImagenValidationHelper, sin alterar los límites existentes. Pruebas dirigidas incluidas en el CI general, sin afirmar ejecución o aprobación. [Diseño, límites y pasos pendientes](./docs/evidencias/QA_GALERIAS_SUCURSALES_IMPLEMENTACION_2026-11-29.md); mapa de componentes actualizado en PROJECT_INDEX.md. No cambia arquitectura de runtime.
+- Exclusivo punto 9: no se modifica registro de pendientes ni QA-FN-05 cerrado, ninguna otra galería, workflows, datos, esquema, infraestructura, DEV, MAIN, Skills o automatizaciones. Sin despliegue manual. Rollback por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA-FN-05: CERTIFICADO Y CERRADO — cierre documental definitivo (punto 2)
 
 - El propietario autoriza el cierre documental exclusivo de QA-FN-05. Se consolidan certificados 1.1 y 1.2 (alternativa A expresamente aceptada), cobertura histórica y límites, sin afirmar una nueva ejecución ni certificar pasarela externa auténtica; tarjeta continúa deshabilitada.
