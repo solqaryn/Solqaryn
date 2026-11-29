@@ -76,6 +76,9 @@ builder.Services.AddScoped<IProductoCatalogoPublicoRepository, ProductoCatalogoP
 builder.Services.AddScoped<IProductoVarianteRepository, ProductoVarianteRepository>();
 builder.Services.AddScoped<ICategoriaRepository, CategoriaRepository>();
 builder.Services.AddScoped<ISucursalRepository, SucursalRepository>();
+builder.Services.AddScoped<ISucursalGaleriaRepository, SucursalGaleriaRepository>();
+builder.Services.AddScoped<ISucursalGaleriaStorage>(sp => new CloudinarySucursalGaleriaStorage(sp.GetRequiredService<IConfiguration>()));
+builder.Services.AddScoped<ISucursalGaleriaService, SucursalGaleriaService>();
 builder.Services.AddScoped<ICentroCostoRepository, CentroCostoRepository>();
 builder.Services.AddScoped<IAlmacenRepository, AlmacenRepository>();
 builder.Services.AddScoped<IUbicacionAlmacenRepository, UbicacionAlmacenRepository>();

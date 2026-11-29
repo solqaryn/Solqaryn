@@ -3,7 +3,7 @@ import { crearEditorInstitucional } from '../../shared/modal-institucional/accio
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -16,6 +16,7 @@ import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../../core/models/api-response.model';
 import { SucursalFormValue } from '../../core/models/sucursal.model';
 import { SucursalService } from '../../services/sucursal.service';
+import { SucursalGaleriaComponent } from './sucursal-galeria.component';
 
 interface EmpresaOpcion {
   id: number;
@@ -34,7 +35,8 @@ interface EmpresaOpcion {
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
-    MatSelectModule
+    MatSelectModule,
+    SucursalGaleriaComponent
 ],
   templateUrl: './sucursal-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -42,7 +44,11 @@ interface EmpresaOpcion {
 })
 export class SucursalFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Sucursales');
-  cancelarModal(): void { if (!this.saving()) this.editor.cerrar(false); }
+  cancelarModal(): void { if (!this.saving() && !this.galeriaEnOperacion()) this.editor.cerrar(false); }
+  readonly galeria = viewChild(SucursalGaleriaComponent);
+  readonly galeriaPropietaria = signal<{ id: number; empresaId: number } | null>(null);
+  galeriaEnOperacion(): boolean { return !!(this.galeria()?.guardando() || this.galeria()?.preparando()); }
+  galeriaPendiente(): boolean { return this.galeriaEnOperacion() || !!this.galeria()?.modificada(); }
 
   private readonly fb = inject(FormBuilder);
   readonly isEdit = signal(false);
@@ -104,7 +110,7 @@ export class SucursalFormComponent implements OnInit {
 
   async submit(): Promise<void> {
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.form.disabled || this.saving() || this.loading() || this.empresasLoading() || this.empresasError()) return;
+    if (this.form.invalid || this.form.disabled || this.saving() || this.loading() || this.empresasLoading() || this.empresasError() || this.galeriaPendiente()) return;
 
     this.saving.set(true);
     this.errorMessage.set(null);
@@ -179,6 +185,7 @@ export class SucursalFormComponent implements OnInit {
           correo: sucursal.correo ?? '',
           zonaHoraria: sucursal.zonaHoraria
         });
+        this.galeriaPropietaria.set(sucursal.empresaId && sucursal.empresaId > 0 ? { id: sucursal.id, empresaId: sucursal.empresaId } : null);
         this.form.enable();
         if (this.empresasError()) this.form.controls.empresaId.disable();
         if (!sucursal.empresaId) {

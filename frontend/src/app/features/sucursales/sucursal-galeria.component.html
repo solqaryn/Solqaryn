@@ -1,0 +1,59 @@
+<section class="galeria" aria-label="Galería de sucursal">
+  <div class="galeria-cabecera">
+    <h2>Fotografías de la sucursal</h2>
+    @if (puedeVer() && disponible()) { <span class="contador">{{ fotos().length }} de {{ maxFotos }}</span> }
+  </div>
+  @if (!puedeVer()) {
+    <p class="ayuda">No tienes acceso a las fotografías de esta sucursal.</p>
+  } @else {
+    <p class="ayuda">Opcionales y privadas. La primera fotografía es la portada. Guarda las fotos por separado de los datos de la sucursal.</p>
+    @if (cargando()) {
+      <p role="status" aria-live="polite">Cargando fotografías…</p>
+    } @else if (disponible()) {
+      @if (fotos().length === 0) {
+        <p class="vacio">Todavía no hay fotografías. Agrega imágenes que ayuden a identificar la sucursal.</p>
+      } @else {
+        <ol class="fotos">
+          @for (foto of fotos(); track foto.url; let i = $index) {
+            <li>
+              <img [src]="foto.url" [alt]="'Fotografía ' + (i + 1) + (i === 0 ? ', portada' : '')" width="240" height="160">
+              <div class="foto-titulo">
+                <span>Foto {{ i + 1 }}</span>
+                @if (i === 0) { <strong>Portada</strong> }
+                @if (foto.archivo) { <small>Nueva</small> }
+              </div>
+              @if (puedeEditar()) {
+                <div class="foto-acciones">
+                  @if (i > 0) {
+                    <button mat-button type="button" [disabled]="!editable()" (click)="mover(i, 0)" [attr.aria-label]="'Hacer portada de foto ' + (i + 1)">Hacer portada</button>
+                  }
+                  <button mat-icon-button type="button" [disabled]="!editable() || i === 0" (click)="mover(i, i - 1)" [attr.aria-label]="'Mover foto ' + (i + 1) + ' antes'"><mat-icon>arrow_upward</mat-icon></button>
+                  <button mat-icon-button type="button" [disabled]="!editable() || i === fotos().length - 1" (click)="mover(i, i + 1)" [attr.aria-label]="'Mover foto ' + (i + 1) + ' después'"><mat-icon>arrow_downward</mat-icon></button>
+                  <button mat-icon-button type="button" [disabled]="!editable()" (click)="quitar(i)" [attr.aria-label]="'Quitar foto ' + (i + 1)"><mat-icon>delete_outline</mat-icon></button>
+                </div>
+              }
+            </li>
+          }
+        </ol>
+      }
+      @if (puedeEditar()) {
+        <div class="carga">
+          <label for="sucursal-galeria-archivos">Agregar fotografías</label>
+          <input id="sucursal-galeria-archivos" type="file" multiple accept=".jpg,.jpeg,.png,.webp" aria-describedby="sucursal-galeria-limite" [disabled]="!editable() || fotos().length >= maxFotos" (change)="seleccionar($event)">
+          <span id="sucursal-galeria-limite" class="ayuda">JPG, PNG o WebP · hasta 15 MB por archivo. Se optimizan antes del envío.</span>
+        </div>
+        @if (modificada()) { <p class="ayuda" role="status">Hay cambios de fotografías sin guardar.</p> }
+        @if (retiros()) { <p role="status">Fotografías pendientes de retirar del almacenamiento: {{ retiros() }}.</p> }
+        <div class="galeria-acciones">
+          <button mat-button type="button" [disabled]="ocupada() || bloqueada()" (click)="cargar()">{{ modificada() ? 'Descartar cambios y recargar' : 'Recargar fotos' }}</button>
+          <button mat-flat-button color="primary" type="button" [disabled]="!editable() || (!modificada() && !retiros())" (click)="guardar()">{{ guardando() ? 'Guardando fotos…' : modificada() || !retiros() ? 'Guardar fotos' : 'Reintentar retirada' }}</button>
+        </div>
+      }
+    } @else {
+      <button mat-button type="button" [disabled]="ocupada() || bloqueada()" (click)="cargar()">Recargar fotos</button>
+    }
+    @if (preparando()) { <p role="status" aria-live="polite">Preparando fotografías…</p> }
+    @if (error()) { <p class="estado" role="alert">{{ error() }}</p> }
+    @if (mensaje()) { <p class="estado" role="status" aria-live="polite">{{ mensaje() }}</p> }
+  }
+</section>
