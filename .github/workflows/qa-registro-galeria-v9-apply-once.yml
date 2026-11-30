@@ -1,0 +1,359 @@
+name: QA - Aplicacion segura unica V9 galerias 10-12
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-registro-galeria-v9-apply-once.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+
+jobs:
+  verify-restore:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e1723b8e690667b5e71f219d77f5cc2d88fe5462' && github.run_attempt == 1
+    name: QA respaldo fresco, ensayo y aplicacion unica V9
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: QA
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -psolqaryn-ci-qa-disposable-only --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+      DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+      BACKUP_PASSPHRASE: ${{ secrets.SOLQARYN_QA_BACKUP_PASSPHRASE }}
+    steps:
+      - name: Checkout QA (identidad)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Guard QA solo Aiven 8.4.11 y secretos
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "qa"
+          python3 -m py_compile .github/qa/qa-checkout-v6-verify.py .github/qa/qa-registro-galeria-v9-verify.py .github/qa/qa-registro-galeria-v9-source-verify.py
+          python3 .github/qa/qa-checkout-v6-verify.py self-test-dump
+          node scripts/verify-project-scope.mjs
+          test "$DB_HOST" = "solqaryn-mysql-solqaryn.h.aivencloud.com"
+          test "$DB_PORT" = "14402"
+          test "$DB_NAME" = "solqaryn_qa"
+          test "$DB_USER" = "solqaryn_qa_user"
+          test -n "$DB_PASSWORD" && test -n "$BACKUP_PASSPHRASE"
+          test "${#BACKUP_PASSPHRASE}" -ge 32
+          echo "QA_BACKUP_SCOPE=PASS"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Evidencia causal V9 y mantenimiento exclusivo QA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "e1723b8e690667b5e71f219d77f5cc2d88fe5462"
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          git diff --exit-code e1723b8e690667b5e71f219d77f5cc2d88fe5462 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md .github/qa/qa-registro-galeria-v9-verify.py .github/qa/qa-checkout-v6-verify.py
+          for id in 46338358021 46338358136 46338358014 46338358005 46338358077 46338357973; do
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$id" | jq -e '.head_sha == "e1723b8e690667b5e71f219d77f5cc2d88fe5462" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/15340972815 | jq -e '.expired == false and .digest == "sha256:849d75128706583008a8258e6750b4d2ab4fa7913bbfc519e14dd1273d64d42f" and .workflow_run.id == 46338358136 and .workflow_run.head_sha == "e1723b8e690667b5e71f219d77f5cc2d88fe5462"' >/dev/null
+          echo QA_V9_CAUSAL_GATES=PASS
+          check() {
+            local body code
+            body="$(mktemp)"
+            code="$(curl --connect-timeout 10 --max-time 30 -sS -o "$body" -w '%{http_code}' https://solqaryn.onrender.com/metodos-pago/activos || true)"
+            if [ "$code" = 503 ] && jq -e '.status == 503 and .title == "Servicio temporalmente en mantenimiento"' "$body" >/dev/null 2>&1; then rm -f "$body"; return 0; fi
+            rm -f "$body"; return 1
+          }
+          for attempt in $(seq 1 40); do if check; then break; fi; sleep 15; done
+          check
+          sleep 30
+          check
+          echo QA_V9_MAINTENANCE=PASS
+
+      - name: Instalar cliente MySQL
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y mysql-client
+
+      - name: Prevalidacion de identidad, permisos y ausencia de DDL parcial
+        run: python3 .github/qa/qa-registro-galeria-v9-source-verify.py preflight
+
+      - name: Probar manifiesto con mysqldump real y restauracion local
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          unset DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD BACKUP_PASSPHRASE
+          export MYSQL_PWD=solqaryn-ci-qa-disposable-only
+          fixture="$RUNNER_TEMP/qa-checkout-dump-client-fixture.sql"
+          qlocal(){ mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root "$@"; }
+          cleanup(){
+            rm -f "$fixture"
+            qlocal -e 'DROP DATABASE IF EXISTS solqaryn_qa_dump_fixture_restore; DROP DATABASE IF EXISTS solqaryn_qa_dump_fixture;' >/dev/null
+          }
+          trap cleanup EXIT
+          qlocal <<'SQL'
+          CREATE DATABASE solqaryn_qa_dump_fixture CHARACTER SET utf8mb4;
+          CREATE DATABASE solqaryn_qa_dump_fixture_restore CHARACTER SET utf8mb4;
+          USE solqaryn_qa_dump_fixture;
+          CREATE TABLE FilasPrueba (
+            Id INT PRIMARY KEY, Texto TEXT, Binario VARBINARY(32),
+            Calculado INT GENERATED ALWAYS AS (Id+1) STORED
+          ) ENGINE=InnoDB;
+          CREATE TABLE VaciaPrueba (Id INT PRIMARY KEY) ENGINE=InnoDB;
+          INSERT INTO FilasPrueba(Id,Texto,Binario) VALUES
+            (1,CONCAT('comillas ',CHAR(39),', paréntesis ();'),UNHEX('000D0A27')),
+            (2,CONCAT('primera línea',CHAR(10),'INSERT INTO tabla falsa;'),UNHEX('FF005C')),
+            (3,'',NULL);
+          SQL
+          mysqldump --protocol=TCP -h 127.0.0.1 -P 3306 -u root \
+            --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --skip-extended-insert --hex-blob \
+            --routines --triggers solqaryn_qa_dump_fixture > "$fixture"
+          env -u MYSQL_PWD python3 .github/qa/qa-checkout-v6-verify.py verify-client-dump
+          qlocal solqaryn_qa_dump_fixture_restore < "$fixture"
+          test "$(qlocal -Nse 'SELECT COUNT(*) FROM FilasPrueba' solqaryn_qa_dump_fixture_restore)" = 3
+          test "$(qlocal -Nse 'SELECT COUNT(*) FROM VaciaPrueba' solqaryn_qa_dump_fixture_restore)" = 0
+          query="SELECT Id,HEX(Texto),IFNULL(HEX(Binario),'NULL'),Calculado FROM FilasPrueba ORDER BY Id"
+          test "$(qlocal -Nse "$query" solqaryn_qa_dump_fixture)" = "$(qlocal -Nse "$query" solqaryn_qa_dump_fixture_restore)"
+          echo QA_DUMP_REAL_CLIENT_RESTORE=PASS
+
+      - name: Backup transaccional de QA y cifrado AES-256 (sin dump en artefacto)
+        id: backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          mkdir -p "$folder"
+          dump="$folder/qa.sql"
+          enc="$folder/qa.sql.enc"
+          trap 'rm -f "$dump"' EXIT
+          export MYSQL_PWD="$DB_PASSWORD"
+          qsource(){ mysql --protocol=TCP --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --skip-column-names "$DB_NAME" "$@"; }
+          test "$(qsource -e 'SELECT COUNT(*) FROM __EFMigrationsHistory;')" = 117
+          test "$(qsource -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129152000_QaSucursalGaleriaV8';")" = 1
+          test "$(qsource -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129200500_QaRegistroGaleriaV9';")" = 0
+          qsource -e 'SHOW GRANTS FOR CURRENT_USER();' | LC_ALL=C sort | sha256sum | cut -d' ' -f1 > "$folder/qa-source-grants.sha256"
+          # Read-only diagnostics. Trigger DDL permissions must be reviewed separately before application.
+          qsource -e "SELECT CONCAT('QA_V9_LOG_BIN=',@@GLOBAL.log_bin,',TRUST_FUNCTION_CREATORS=',@@GLOBAL.log_bin_trust_function_creators);"
+          version="$(mysql --protocol=TCP --ssl-mode=REQUIRED -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --skip-column-names "$DB_NAME" -e 'SELECT VERSION();')"
+          case "$version" in 8.4.11|8.4.11-*) ;; *) echo "QA_MYSQL_VERSION_INVALID: se exige 8.4.11; version observada: $version" >&2; exit 1;; esac
+          echo "QA_BACKUP_AIVEN_MYSQL_VERSION=$version"
+          mysqldump --protocol=TCP --ssl-mode=REQUIRED -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" \
+            --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --skip-extended-insert --hex-blob \
+            --routines --triggers "$DB_NAME" > "$dump"
+          test -s "$dump"
+          env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD QA_SNAPSHOT_TABLE_COUNT=139 python3 .github/qa/qa-checkout-v6-verify.py dump-manifest "$dump" "$folder/qa-rowcounts.json"
+          sha256sum "$dump" | cut -d' ' -f1 > "$folder/qa-plaintext.sha256"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+            -pass env:BACKUP_PASSPHRASE -in "$dump" -out "$enc"
+          test -s "$enc"
+          (cd "$folder"; sha256sum qa.sql.enc qa-rowcounts.json > qa-encrypted.sha256)
+          rm -f "$dump"
+          trap - EXIT
+          echo "encrypted=$enc" >> "$GITHUB_OUTPUT"
+          echo "QA_BACKUP_ENCRYPTED=PASS"
+          test "$(qsource -e 'SHOW GRANTS FOR CURRENT_USER();' | LC_ALL=C sort | sha256sum | cut -d' ' -f1)" = "$(cat "$folder/qa-source-grants.sha256")"
+          echo "QA_SOURCE_IAM_UNCHANGED=PASS"
+          echo "QA_DATABASE_WRITES=0"
+
+      - name: Restore real del respaldo cifrado en MySQL local efímero
+        shell: bash
+        env:
+          ENCRYPTED_FILE: ${{ steps.backup.outputs.encrypted }}
+        run: |
+          set -euo pipefail
+          test -s "$ENCRYPTED_FILE"
+          folder="$(dirname "$ENCRYPTED_FILE")"
+          (cd "$folder"; sha256sum -c qa-encrypted.sha256)
+          actual="$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$ENCRYPTED_FILE" | sha256sum | cut -d' ' -f1)"
+          test "$actual" = "$(cat "$folder/qa-plaintext.sha256")"
+          export MYSQL_PWD=solqaryn-ci-qa-disposable-only
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root \
+            -e 'CREATE DATABASE solqaryn_qa_restore_ephemeral CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'
+          # El SQL descifrado fluye directamente a mysql local: no hay fichero SQL en disco.
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+            -pass env:BACKUP_PASSPHRASE -in "$ENCRYPTED_FILE" |
+            mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root solqaryn_qa_restore_ephemeral
+          qlocal(){ mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root -Nse "$1" solqaryn_qa_restore_ephemeral; }
+          # Validate the restored copy against the immutable dump, not later
+          # SELECTs against a live source with independent transactions.
+          env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD LOCAL_MYSQL_PASSWORD=solqaryn-ci-qa-disposable-only QA_SNAPSHOT_TABLE_COUNT=139 python3 .github/qa/qa-checkout-v6-verify.py verify-restore
+          count="$(qlocal "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE';")"
+          marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261006111818_OracleBaseline';")"
+          gallery_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261125212000_CategoriasGalerias';")"
+          gallery_table="$(qlocal "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CategoriasGalerias' AND TABLE_TYPE='BASE TABLE';")"
+          history="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory;")"
+          test "$marker" = "1"
+          case "$gallery_marker:$gallery_table:$count:$history" in
+            1:1:139:117) ;;
+            *) echo 'QA_RESTORE_TABLECOUNT_OR_HISTORY_DRIFT' >&2; exit 1 ;;
+          esac
+          echo "QA_BACKUP_RESTORE=PASS tables=$count history=$history rows_exact=YES oracle_marker=$marker category_gallery=$gallery_marker"
+          echo "QA_ORIGINAL_DB_WRITES=0"
+
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Apply exact EF V9 only to disposable loopback copy
+        shell: bash
+        env:
+          LOCAL_MYSQL_PASSWORD: solqaryn-ci-qa-disposable-only
+        run: |
+          set -euo pipefail
+          unset DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD BACKUP_PASSPHRASE
+          export ConnectionStrings__DefaultConnection='Server=127.0.0.1;Port=3306;Database=solqaryn_qa_restore_ephemeral;User=root;Password=solqaryn-ci-qa-disposable-only;SslMode=Disabled;AllowPublicKeyRetrieval=True;'
+          python3 .github/qa/qa-registro-galeria-v9-verify.py capture
+          pushd backend
+          dotnet tool restore
+          dotnet restore src/API/Solqaryn.API.csproj
+          dotnet restore src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
+          dotnet ef migrations script 20261129152000_QaSucursalGaleriaV8 20261129200500_QaRegistroGaleriaV9 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --output "$RUNNER_TEMP/qa-registro-galeria-v9-exact.sql"
+          test -s "$RUNNER_TEMP/qa-registro-galeria-v9-exact.sql"
+          echo "7b896e6d8109ab6f48db61782c22f3c32cd558d706b4ab1b06cb4f0e0452296a  $RUNNER_TEMP/qa-registro-galeria-v9-exact.sql" | sha256sum -c -
+          dotnet ef database update 20261129200500_QaRegistroGaleriaV9 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --connection "$ConnectionStrings__DefaultConnection"
+          popd
+          python3 .github/qa/qa-registro-galeria-v9-verify.py verify
+          python3 .github/qa/qa-registro-galeria-v9-source-verify.py local-contract
+      - name: Conservar respaldo cifrado verificado y hash de SQL ensayado
+        id: recovery
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-registro-galeria-v9-pre-migration-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa.sql.enc
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-plaintext.sha256
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-encrypted.sha256
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-rowcounts.json
+            ${{ runner.temp }}/qa-registro-galeria-v9-exact.sql
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-source-grants.sha256
+          retention-days: 14
+          if-no-files-found: error
+      - name: Descargar respaldo publicado por ID autenticado y verificar ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_ARTIFACT: ${{ steps.recovery.outputs.artifact-id }}
+          RECOVERY_DIGEST: ${{ steps.recovery.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$RECOVERY_ARTIFACT" =~ ^[0-9]+$ ]]
+          digest="${RECOVERY_DIGEST#sha256:}"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          dest="$RUNNER_TEMP/qa-v9-published"
+          mkdir -p "$dest"
+          zip="$dest/recovery.zip"
+          # El artefacto puede estar publicado antes de quedar accesible al
+          # mecanismo de descarga. REST autenticado, ID exacto y reintentos
+          # acotados; nunca sustituir la copia recuperable por un archivo local.
+          verified=false
+          for attempt in $(seq 1 6); do
+            rm -f "$zip"
+            if gh api "repos/solqaryn/Solqaryn/actions/artifacts/$RECOVERY_ARTIFACT" | jq -e --arg id "$RECOVERY_ARTIFACT" --arg rid "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg digest "sha256:$digest" '(.id|tostring)==$id and .expired==false and .size_in_bytes>0 and .digest==$digest and .name==("qa-registro-galeria-v9-pre-migration-"+$rid) and (.workflow_run.id|tostring)==$rid and .workflow_run.head_sha==$sha and .workflow_run.head_branch=="qa"' >/dev/null &&
+               gh api "repos/solqaryn/Solqaryn/actions/artifacts/$RECOVERY_ARTIFACT/zip" > "$zip" &&
+               printf '%s  %s\n' "$digest" "$zip" | sha256sum -c -; then
+              verified=true
+              break
+            fi
+            echo "QA_V9_RECOVERY_DOWNLOAD_RETRY attempt=$attempt"
+            if [ "$attempt" -lt 6 ]; then sleep "$((attempt*5))"; fi
+          done
+          test "$verified" = true
+          python3 - <<'PY'
+          import pathlib, os, shutil, zipfile
+          dest=pathlib.Path(os.environ["RUNNER_TEMP"])/"qa-v9-published"
+          expected={"solqaryn-qa-oracle-backup/"+n for n in ("qa.sql.enc","qa-plaintext.sha256","qa-encrypted.sha256","qa-rowcounts.json","qa-source-grants.sha256")}
+          expected.add("qa-registro-galeria-v9-exact.sql")
+          with zipfile.ZipFile(dest/"recovery.zip") as archive:
+              files=[i for i in archive.infolist() if not i.is_dir()]
+              if len(files)!=len(expected) or {i.filename for i in files}!=expected:
+                  raise RuntimeError("Unexpected recovery archive members")
+              for item in files:
+                  target=dest/item.filename
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  with archive.open(item) as src, target.open("xb") as out:
+                      shutil.copyfileobj(src,out)
+          PY
+          original="$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          published="$dest/solqaryn-qa-oracle-backup"
+          (cd "$published"; sha256sum -c qa-encrypted.sha256)
+          for file in qa.sql.enc qa-plaintext.sha256 qa-encrypted.sha256 qa-rowcounts.json qa-source-grants.sha256; do
+            cmp "$published/$file" "$original/$file"
+          done
+          cmp "$dest/qa-registro-galeria-v9-exact.sql" "$RUNNER_TEMP/qa-registro-galeria-v9-exact.sql"
+          echo QA_V9_RECOVERY_DOWNLOAD_VERIFIED=PASS
+
+      - name: Aplicar V9 una sola vez sobre Aiven QA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_ARTIFACT: ${{ steps.recovery.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          test "$DB_HOST:$DB_PORT:$DB_NAME:$DB_USER" = solqaryn-mysql-solqaryn.h.aivencloud.com:14402:solqaryn_qa:solqaryn_qa_user
+          [[ "$RECOVERY_ARTIFACT" =~ ^[0-9]+$ ]]
+          gh api "repos/solqaryn/Solqaryn/actions/artifacts/$RECOVERY_ARTIFACT" | jq -e --arg rid "$GITHUB_RUN_ID" '.expired == false and .size_in_bytes > 0 and (.workflow_run.id|tostring)==$rid' >/dev/null
+          original="$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          published="$RUNNER_TEMP/qa-v9-published/solqaryn-qa-oracle-backup"
+          (cd "$published"; sha256sum -c qa-encrypted.sha256)
+          cmp "$published/qa.sql.enc" "$original/qa.sql.enc"
+          cmp "$published/qa-plaintext.sha256" "$original/qa-plaintext.sha256"
+          echo "7b896e6d8109ab6f48db61782c22f3c32cd558d706b4ab1b06cb4f0e0452296a  $RUNNER_TEMP/qa-registro-galeria-v9-exact.sql" | sha256sum -c -
+          check() {
+            local body code
+            body="$(mktemp)"
+            code="$(curl --connect-timeout 10 --max-time 30 -sS -o "$body" -w '%{http_code}' https://solqaryn.onrender.com/metodos-pago/activos || true)"
+            if [ "$code" = 503 ] && jq -e '.status == 503 and .title == "Servicio temporalmente en mantenimiento"' "$body" >/dev/null 2>&1; then rm -f "$body"; return 0; fi
+            rm -f "$body"; return 1
+          }
+          check
+          python3 .github/qa/qa-registro-galeria-v9-source-verify.py before
+          check
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          export MYSQL_PWD="$DB_PASSWORD"
+          test "$(mysql --protocol=TCP --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -Nse 'SELECT COUNT(*) FROM INFORMATION_SCHEMA.PROCESSLIST WHERE DB=DATABASE() AND ID<>CONNECTION_ID()' "$DB_NAME")" = 0
+          unset MYSQL_PWD
+          export ConnectionStrings__DefaultConnection="$(python3 -c 'import os; p=os.environ["DB_PASSWORD"]; assert "\n" not in p and "\r" not in p; print("Server=solqaryn-mysql-solqaryn.h.aivencloud.com;Port=14402;Database=solqaryn_qa;User=solqaryn_qa_user;Password=\""+p.replace("\"","\"\"")+"\";SslMode=Required;")')"
+          printf '::add-mask::%s\n' "$ConnectionStrings__DefaultConnection"
+          echo QA_V9_SOURCE_DDL_STARTED
+          pushd backend
+          if ! dotnet ef database update 20261129200500_QaRegistroGaleriaV9 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build > "$RUNNER_TEMP/qa-v9-apply-private.log" 2>&1; then
+            echo QA_V9_SOURCE_DDL_FAILED_KEEP_MAINTENANCE_AND_BACKUP
+            exit 1
+          fi
+          popd
+          unset ConnectionStrings__DefaultConnection
+          python3 .github/qa/qa-registro-galeria-v9-source-verify.py after
+          check
+          echo QA_V9_LIVE_MIGRATION=PASS
+
+      - name: Remove encrypted temporary backup and fingerprints
+        if: ${{ always() }}
+        run: rm -rf "$RUNNER_TEMP/qa-v9-published" "$RUNNER_TEMP/qa-v9-local-contract.json" "$RUNNER_TEMP/qa-v9-apply-private.log" "$RUNNER_TEMP/solqaryn-qa-oracle-backup" "$RUNNER_TEMP/qa-registro-galeria-v9-fingerprints.json" "$RUNNER_TEMP/qa-registro-galeria-v9-exact.sql"

@@ -1,3 +1,8 @@
+## 2026-11-29 — QA: certificar ensayo EF V9 y autorizar aplicación única 10–12
+
+- SHA e1723b8e690667b5e71f219d77f5cc2d88fe5462, seis gates causales SUCCESS, respaldo 15340972815 y ensayo 46338358136 certificados. SQL SHA256 7b896e6d8109ab6f48db61782c22f3c32cd558d706b4ab1b06cb4f0e0452296a. Se registra aplicación única QA con gates, mantenimiento, grants, respaldo fresco descargable y verificación exacta pre/post. Sin DDL acreditado aún, sin activar API/UI; no modificar otros entornos ni IAM. Recuperación por respaldo en caso de DDL parcial; no Down destructivo.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: registrar migración Oracle V9 y preparar ensayo exacto de galerías 10–12
 
 - Cinco gates del SHA 96756c681b869d3decea6af0506c0168720ff97a SUCCESS; Scope Lock 141577162796 PASS. Se incorpora V9 con las sentencias ya probadas, sin nuevas entidades rastreadas EF ni cambio de snapshot. Prueba MySQL ejecuta EF real, bootstrap fresh admite delta de tres tablas y adopción genérica rechaza V9 pendiente.
