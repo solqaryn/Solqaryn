@@ -250,3 +250,6 @@ Pendiente de evidencia antes de desplegar: compilación, snapshot, CI A/B real, 
 ### QA — galerías privadas de registros físicos 10–12
 
 V9 aplicada y certificada (run 46342084051, 142 tablas/118 marcadores); tres tablas físicas por tipo con propiedad y nueve triggers, sin nuevas entidades EF rastreadas. La API incorpora rutas fijas de almacenes, ubicaciones-almacen y proveedores con GET/PUT/GET imagen, permisos Ver/Editar por módulo y empresa autorizada de ruta; una base común delega a Application y los adaptadores Infrastructure, incluido almacenamiento Cloudinary autenticado. Activación fail-closed mediante RegistroGaleria:Enabled y prefijo solqaryn_qa; por defecto inactiva. CI y pruebas autenticadas/privacidad real pendientes; UI no integrada. Sin cambios en arquitectura de capas ni en galerías de sucursales.
+
+
+QA — Consumidores UI 10–12: componente compartido `shared/registro-galeria/RegistroGaleriaComponent` y cliente `RegistroGaleriaService` conectan exclusivamente almacenes, ubicaciones-almacen y proveedores a las rutas privadas V9 ya aprobadas en CI. Edición y consulta de solo lectura, contexto confirmado, blobs revocables y RBAC por módulo; no altera el contrato de sucursales. CI, desplegado Vercel y A/B real pendientes.

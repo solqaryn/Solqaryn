@@ -1,7 +1,9 @@
+import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, signal, ChangeDetectionStrategy, computed, inject, viewChild } from '@angular/core';
 
 import { ReactiveFormsModule, FormBuilder, Validators, FormGroup } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -15,15 +17,21 @@ import { ProveedorService } from '../../services/proveedor.service';
 @Component({
   selector: 'app-proveedor-form',
   standalone: true,
-  imports: [MatDialogModule, ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [RegistroGaleriaComponent, MatDialogModule, ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
   templateUrl: './proveedor-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './proveedor-form.component.scss'
 })
 export class ProveedorFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Proveedores');
+  private readonly galeriaTenant = inject(TenantContextService);
+  readonly galeriaEmpresa = computed(() => this.galeriaTenant.contextoVerificado()?.empresaId ?? null);
+  readonly galeriaId = signal<number | null>(null);
+  readonly galeria = viewChild(RegistroGaleriaComponent);
+  galeriaEnOperacion(): boolean { return !!(this.galeria()?.guardando() || this.galeria()?.preparando()); }
+  galeriaPendiente(): boolean { return this.galeriaEnOperacion() || !!this.galeria()?.modificada(); }
   readonly loading = signal(false);
-  cancelarModal(): void { if (!this.saving()) this.editor.cerrar(false); }
+  cancelarModal(): void { if (!this.saving() && !this.galeriaEnOperacion()) this.editor.cerrar(false); }
   private activoOriginal = true;
 
   readonly isEdit = signal(false);
@@ -59,12 +67,13 @@ export class ProveedorFormComponent implements OnInit {
         this.loading.set(false);
         this.activoOriginal = res.data.activo;
         this.form.patchValue(res.data);
+        this.galeriaId.set(Number.isSafeInteger(res.data.id) && res.data.id > 0 && res.data.id === this.proveedorId ? res.data.id : null);
       }, error: () => { this.loading.set(false); this.form.disable(); this.errorMessage.set('No se pudo cargar el registro.'); } });
     }
   }
 
   async submit(): Promise<void> {
-    if (this.form.invalid || this.form.disabled || this.loading() || this.saving()) return;
+    if (this.form.invalid || this.form.disabled || this.loading() || this.saving() || this.galeriaPendiente()) return;
 
     this.saving.set(true);
     this.errorMessage.set(null);

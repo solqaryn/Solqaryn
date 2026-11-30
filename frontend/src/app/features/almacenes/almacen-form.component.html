@@ -18,6 +18,14 @@
       <span class="visually-hidden">Cargando configuración de almacén</span>
     </div>
   } @else {
+    @if (galeriaId(); as registro) {
+      @if (galeriaEmpresa(); as empresa) {
+        <app-registro-galeria tipo="almacenes" [registroId]="registro" [empresaId]="empresa" [bloqueada]="saving()"></app-registro-galeria>
+        @if (galeria()?.modificada()) { <p class="page-subtitle" role="status">Guarda o descarta las fotos antes de guardar los datos del registro.</p> }
+      }
+    } @else if (!isEdit()) {
+      <p class="page-subtitle">Guarda el registro y vuelve a abrirlo para agregar fotografías privadas.</p>
+    }
     <section aria-labelledby="ubicacion-heading">
       <h2 id="ubicacion-heading">Sucursal y clasificación</h2>
       <div class="form-grid two-cols">
@@ -88,7 +96,7 @@
     @if (!editor.ref) {
 <div class="form-actions">
       <a routerLink="/almacenes" mat-button type="button">Cancelar</a>
-      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || loading()">
+      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || loading() || galeriaPendiente()">
         @if (saving()) { <mat-spinner diameter="20"></mat-spinner> }
         <span>{{ saving() ? 'Guardando…' : 'Guardar almacén' }}</span>
       </button>
@@ -99,8 +107,8 @@
 </div>
 @if (editor.ref) {
   <mat-dialog-actions align="end">
-    <button mat-button type="button" [disabled]="saving()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="almacen-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-button type="button" [disabled]="saving() || galeriaEnOperacion()" (click)="cancelarModal()">Cancelar</button>
+    <button mat-flat-button color="primary" type="submit" form="almacen-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || galeriaPendiente()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }
 </div>

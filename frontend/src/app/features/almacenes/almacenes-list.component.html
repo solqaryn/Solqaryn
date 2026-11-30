@@ -119,7 +119,12 @@
               }
             </td>
             <td class="actions">
-              <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + a.nombre" [appConsultaRegistro]="{ titulo: 'Almacén: ' + a.nombre, campos: { 'Nombre': a.nombre, 'Código': a.codigo, 'Sucursal': a.sucursalCodigo + ' · ' + a.sucursalNombre, 'Tipo': a.tipo, 'Estado': a.activo ? 'Activo' : 'Inactivo', 'Creado por': a.creadoPorNombreUsuario, 'Actualizado por': a.actualizadoPorNombreUsuario, 'Fecha de creación': a.fechaCreacion, 'Fecha de actualización': a.fechaActualizacion } }"><mat-icon>visibility</mat-icon></button>
+              <ng-template #galeriaRegistro>
+                @if (galeriaEmpresa(); as empresa) {
+                  <app-registro-galeria tipo="almacenes" [registroId]="a.id" [empresaId]="empresa" [soloLectura]="true"></app-registro-galeria>
+                }
+              </ng-template>
+              <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + a.nombre" [appConsultaRegistro]="{ titulo: 'Almacén: ' + a.nombre, campos: { 'Nombre': a.nombre, 'Código': a.codigo, 'Sucursal': a.sucursalCodigo + ' · ' + a.sucursalNombre, 'Tipo': a.tipo, 'Estado': a.activo ? 'Activo' : 'Inactivo', 'Creado por': a.creadoPorNombreUsuario, 'Actualizado por': a.actualizadoPorNombreUsuario, 'Fecha de creación': a.fechaCreacion, 'Fecha de actualización': a.fechaActualizacion }, galeriaPrivada: galeriaEmpresa() ? galeriaRegistro : undefined }"><mat-icon>visibility</mat-icon></button>
               @if (puedeEditar()) {
                 <button type="button"  (click)="abrirEditor(a.id)" mat-icon-button [attr.aria-label]="'Editar ' + a.nombre" title="Editar">
                   <mat-icon>edit</mat-icon>

@@ -1,0 +1,65 @@
+<section class="galeria" [class.solo-lectura]="soloLectura()" [attr.aria-label]="titulo()">
+  <div class="gallery-header">
+    <div>
+      <h2>Fotografías del registro</h2>
+      @if (puedeVer()) {
+        <p>{{ puedeEditar() ? 'Opcionales y privadas. La primera fotografía es la portada. Guarda las fotos por separado de los datos del registro.' : 'Fotografías privadas de solo lectura.' }}</p>
+      }
+    </div>
+    @if (puedeVer() && disponible()) { <span class="counter">{{ fotos().length }} de {{ maxFotos }}</span> }
+  </div>
+  @if (!puedeVer()) {
+    <p class="ayuda">No tienes acceso a las fotografías de este registro.</p>
+  } @else {
+    @if (cargando()) {
+      <p role="status" aria-live="polite">Cargando fotografías…</p>
+    } @else if (disponible()) {
+      @if (!puedeEditar()) {
+        <app-galeria-lectura [imagenes]="fotos()"></app-galeria-lectura>
+      } @else {
+        @if (fotos().length === 0) {
+          <p class="ayuda">Todavía no hay fotografías. Agrega imágenes que ayuden a identificar el registro.</p>
+        }
+        <input #entrada id="registro-galeria-archivos" type="file" multiple accept=".jpg,.jpeg,.png,.webp" aria-label="Agregar fotografías" aria-describedby="registro-galeria-limite" hidden [disabled]="!editable() || fotos().length >= maxFotos" (change)="seleccionar($event)">
+        <ol class="gallery-grid">
+          @for (foto of fotos(); track foto.url; let i = $index) {
+            <li class="foto">
+              <div class="gallery-item" [class.principal]="i === 0">
+                <img [src]="foto.url" [alt]="'Fotografía ' + (i + 1) + (i === 0 ? ', portada' : '')" width="240" height="240" decoding="async">
+                @if (i === 0) { <span class="badge-principal">Portada</span> }
+                @if (foto.archivo) { <span class="badge-nueva">Nueva</span> }
+              </div>
+              <div class="foto-acciones" role="group" [attr.aria-label]="'Acciones de foto ' + (i + 1)">
+                @if (i > 0) {
+                  <button mat-icon-button type="button" [disabled]="!editable()" (click)="mover(i, 0)" title="Hacer portada" [attr.aria-label]="'Hacer portada de foto ' + (i + 1)"><mat-icon>star_outline</mat-icon></button>
+                }
+                <button mat-icon-button type="button" [disabled]="!editable() || i === 0" (click)="mover(i, i - 1)" title="Mover antes" [attr.aria-label]="'Mover foto ' + (i + 1) + ' antes'"><mat-icon>arrow_back</mat-icon></button>
+                <button mat-icon-button type="button" [disabled]="!editable() || i === fotos().length - 1" (click)="mover(i, i + 1)" title="Mover después" [attr.aria-label]="'Mover foto ' + (i + 1) + ' después'"><mat-icon>arrow_forward</mat-icon></button>
+                <button mat-icon-button type="button" [disabled]="!editable()" (click)="quitar(i)" title="Quitar fotografía" [attr.aria-label]="'Quitar foto ' + (i + 1)"><mat-icon>delete_outline</mat-icon></button>
+              </div>
+            </li>
+          }
+          @if (fotos().length < maxFotos) {
+            <li class="foto">
+              <button class="gallery-upload" type="button" [disabled]="!editable()" (click)="entrada.click()" aria-describedby="registro-galeria-limite">
+                <mat-icon aria-hidden="true">add_photo_alternate</mat-icon><strong>Agregar foto</strong><span>JPG, PNG o WebP</span>
+              </button>
+            </li>
+          }
+        </ol>
+        <p id="registro-galeria-limite" class="ayuda">JPG, PNG o WebP · hasta 15 MB por archivo. Se optimizan antes del envío.</p>
+        @if (modificada()) { <p class="ayuda" role="status">Hay cambios de fotografías sin guardar.</p> }
+        @if (retiros()) { <p role="status">Fotografías pendientes de retirar del almacenamiento: {{ retiros() }}.</p> }
+        <div class="galeria-acciones">
+          <button mat-button type="button" [disabled]="ocupada() || bloqueada()" (click)="cargar()">{{ modificada() ? 'Descartar cambios y recargar' : 'Recargar fotos' }}</button>
+          <button mat-flat-button color="primary" type="button" [disabled]="!editable() || (!modificada() && !retiros())" (click)="guardar()">{{ guardando() ? 'Guardando fotos…' : modificada() || !retiros() ? 'Guardar fotos' : 'Reintentar retirada' }}</button>
+        </div>
+      }
+    } @else {
+      <button mat-button type="button" [disabled]="ocupada() || bloqueada()" (click)="cargar()">Recargar fotos</button>
+    }
+    @if (preparando()) { <p role="status" aria-live="polite">Preparando fotografías…</p> }
+    @if (error()) { <p class="estado" role="alert">{{ error() }}</p> }
+    @if (mensaje()) { <p class="estado" role="status" aria-live="polite">{{ mensaje() }}</p> }
+  }
+</section>

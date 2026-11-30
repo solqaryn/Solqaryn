@@ -1,8 +1,10 @@
+import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy, computed, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -33,7 +35,7 @@ interface PadreOpcion {
 @Component({
   selector: 'app-ubicacion-almacen-form',
   standalone: true,
-  imports: [MatDialogModule, 
+  imports: [RegistroGaleriaComponent, MatDialogModule, 
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,
@@ -49,7 +51,13 @@ interface PadreOpcion {
 })
 export class UbicacionAlmacenFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('UbicacionesAlmacen');
-  cancelarModal(): void { if (!this.saving()) this.editor.cerrar(false); }
+  private readonly galeriaTenant = inject(TenantContextService);
+  readonly galeriaEmpresa = computed(() => this.galeriaTenant.contextoVerificado()?.empresaId ?? null);
+  readonly galeriaId = signal<number | null>(null);
+  readonly galeria = viewChild(RegistroGaleriaComponent);
+  galeriaEnOperacion(): boolean { return !!(this.galeria()?.guardando() || this.galeria()?.preparando()); }
+  galeriaPendiente(): boolean { return this.galeriaEnOperacion() || !!this.galeria()?.modificada(); }
+  cancelarModal(): void { if (!this.saving() && !this.galeriaEnOperacion()) this.editor.cerrar(false); }
 
   private readonly fb = inject(FormBuilder);
   readonly isEdit = signal(false);
@@ -109,7 +117,7 @@ export class UbicacionAlmacenFormComponent implements OnInit {
 
   async submit(): Promise<void> {
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.form.disabled || this.saving() || this.loading()) return;
+    if (this.form.invalid || this.form.disabled || this.saving() || this.loading() || this.galeriaPendiente()) return;
 
     this.saving.set(true);
     this.errorMessage.set(null);
@@ -173,6 +181,7 @@ export class UbicacionAlmacenFormComponent implements OnInit {
     }).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: ({ ubicacion, almacenes, tipos }) => {
         const actual = ubicacion.data;
+        this.galeriaId.set(Number.isSafeInteger(actual.id) && actual.id > 0 && actual.id === id ? actual.id : null);
         this.ubicacionActual = actual;
         const opciones: AlmacenOpcion[] = almacenes.data.map(a => ({ id: a.id, codigo: a.codigo, nombre: a.nombre, activo: true }));
         if (!opciones.some(a => a.id === actual.almacenId)) {

@@ -189,3 +189,6 @@ En QA el checkout reutiliza el motor tributario del ERP con precios base y vigen
 
 
 QA 2026-11-29: V9 de galerías de almacenes, ubicaciones y proveedores aplicada y readback certificado (46342084051); respaldo 15343100313. 142 tablas/118 migraciones, nueve triggers; datos históricos e IAM preservados. Se incorporan rutas API privadas con flag RegistroGaleria:Enabled false por defecto y scope por módulo/empresa, usando adaptadores comunes existentes. CI y activación efectiva, UI y certificación autenticada A/B pendientes. Reapertura de Render QA solicitada tras DDL.
+
+
+QA 2026-11-29: API V9 en CI 5/5 gates aprobados, activación Render solicitada. UI compartida de registros conectada a edición y detalle de almacenes, ubicaciones y proveedores; pruebas unitarias y visuales incorporadas. No certificar hasta despliegue, privacidad Cloudinary y A/B reales.

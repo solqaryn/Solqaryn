@@ -1,10 +1,12 @@
+import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { firstValueFrom } from 'rxjs';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
-import { Component, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, signal, computed, ChangeDetectionStrategy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
@@ -19,12 +21,14 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 @Component({
   selector: 'app-proveedores-list',
   standalone: true,
-  imports: [MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, CommonModule, MatIconModule, MatButtonModule, MatProgressSpinnerModule, MatSlideToggleModule, FormsModule],
+  imports: [RegistroGaleriaComponent, MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, CommonModule, MatIconModule, MatButtonModule, MatProgressSpinnerModule, MatSlideToggleModule, FormsModule],
   templateUrl: './proveedores-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './proveedores-list.component.scss'
 })
 export class ProveedoresListComponent implements OnInit {
+  private readonly galeriaTenant = inject(TenantContextService);
+  readonly galeriaEmpresa = computed(() => this.galeriaTenant.contextoVerificado()?.empresaId ?? null);
   private readonly acciones = crearAccionesInstitucionales('Proveedores');
   readonly cambiandoEstado = signal(false);
   readonly buscar = signal('');

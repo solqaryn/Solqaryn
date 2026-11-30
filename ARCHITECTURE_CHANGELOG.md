@@ -252,3 +252,8 @@ Cada entrada debe indicar fecha, cambio observable, documentos/rutas afectados y
 - Se normalizaron nombres de solución, proyectos, namespaces, build outputs, claves técnicas, tests y scripts a SOLQARYN.
 - El frontend público quedó desacoplado de nombres comerciales y pasó a un módulo genérico de storefront con ruta técnica /tienda.
 - No hubo migración ni eliminación de datos; los valores históricos persistidos permanecen bajo control de datos/migraciones explícitas.
+
+
+## 2026-11-29 — QA: consumidores institucionales de galerías V9
+
+Componente y cliente compartidos exclusivos de tres tipos de registro, con identidad fija y permiso por módulo; integra editores y detalle de solo lectura. No cambia arquitectura de capas, migraciones, dependencias, servicios externos ni controles del backend. Gates y despliegue UI pendientes.

@@ -1,9 +1,11 @@
+import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { firstValueFrom } from 'rxjs';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
-import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy, computed, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -28,7 +30,7 @@ type PadreFiltro = 'todos' | 'raiz' | number;
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-ubicaciones-almacen-list',
   standalone: true,
-  imports: [ConsultaRegistroDirective,
+  imports: [RegistroGaleriaComponent, ConsultaRegistroDirective,
     FormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -44,6 +46,8 @@ type PadreFiltro = 'todos' | 'raiz' | number;
   styleUrl: './ubicaciones-almacen-list.component.scss'
 })
 export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
+  private readonly galeriaTenant = inject(TenantContextService);
+  readonly galeriaEmpresa = computed(() => this.galeriaTenant.contextoVerificado()?.empresaId ?? null);
   private readonly acciones = crearAccionesInstitucionales('UbicacionesAlmacen');
   readonly cambiandoEstado = signal(false);
   async abrirEditor(id?: number): Promise<void> {

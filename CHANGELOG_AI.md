@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: aprobar CI API de galerías y conectar interfaz institucional 10–12
+
+- Cinco gates del SHA 6e7930ada1815a6d863cade7a5b5519743da5748 SUCCESS. V9 aplicada y documentada; activación API solicitada sólo en Render personal QA (deploy dep-dc6ecb6i0phs738n0f7g), pendiente de LIVE y Cloudinary real.
+- Componente y cliente compartidos para almacenes, ubicaciones y proveedores, edición y consulta, contexto/ruta cerrados, blobs privados, cinco fotos, portada/orden/retiro y guardado separado. Pruebas unitarias por tipo y seis escenarios Playwright de escritorio/móvil con mock; CI pendiente. No tocar sucursales ni otros entornos.
+MAPA_ARQUITECTURA: ACTUALIZADO (consumidores frontend de rutas existentes; mismas capas).
+
 ## 2026-11-29 — QA: certificar V9 real e incorporar integración API privada de registros
 
 - Aplicación V9 46342084051 SUCCESS; respaldo 15343100313 descargado/verificado, 142 tablas/118 migraciones, nueve triggers y datos/IAM preservados. Certificado en docs/evidencias/QA_GALERIAS_REGISTROS_V9_APLICACION_CERTIFICACION_2026-11-29.md; no repetir DDL. Reapertura Render QA solicitada sobre árbol causal.

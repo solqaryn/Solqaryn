@@ -287,3 +287,6 @@ QA galerías 10–12: migración Oracle `20261129200500_QaRegistroGaleriaV9` reg
 
 
 QA galerías 10–12: [V9 aplicada y certificada](docs/evidencias/QA_GALERIAS_REGISTROS_V9_APLICACION_CERTIFICACION_2026-11-29.md); `RegistroGaleriaControllers.cs` (tres rutas fijas con RBAC por módulo, empresa de ruta, flag false por defecto), `IRegistroGaleriaService` / `RegistroGaleriaService`, `RegistroGaleriaPropiedad`, `RegistroGaleriaRepository`, `CloudinaryRegistroGaleriaStorage` registrados en Program. CI/activación/UI/pruebas live A/B pendientes. Gate Oracle: `.github/qa/qa_v9_schema.py` verifica delta exacto.
+
+
+QA galerías 10–12: `frontend/src/app/shared/registro-galeria/` y `frontend/src/app/services/registro-galeria.service.ts` conectados a los tres formularios y listados; `frontend/e2e/registros-galeria.spec.ts` y specs unitarias en QA CI. API causal aprobada; nueva UI y pruebas reales pendientes.
