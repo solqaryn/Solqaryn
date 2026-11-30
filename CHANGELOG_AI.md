@@ -1,3 +1,8 @@
+## 2026-11-29 — QA: certificación integral de galerías 10–12
+
+- Run 46351226823/job 141624980197 SUCCESS sobre f8afe18188e989475ab51e4864dfe50f74985d87; seis escenarios reales con CERTIFICATE y PERSISTED PASS, Scope Lock, equivalencia, reconciliación histórica, limpieza y revocación PASS. Artefacto 15346835995. Render personal QA LIVE 6e7930ad y Vercel personal QA READY f8afe181 verificados; consolidar evidencia causal V9, API/Cloudinary A/B y documentación, cerrar exclusivamente puntos 10–12. Sin nuevos gates, DDL, datos, código, configuración, servicios, skills, automatizaciones ni cambios fuera de qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO (actualización de estado e inventario existente).
+
 ## 2026-11-29 — QA: separar evidencia privada, layout y seis escenarios V9 10–12
 
 - Run 46350489921/job 141622648961: LIST_ROW y carga real de dos fotografías PASS; fallo GALLERY_LAYOUT agrupado sin causa individual acreditada. Sustituir medición agregada por auditoría de solicitudes y respuestas completas, IDs exactos, SHA-256 de bytes privados frente a blobs renderizados, autoridad/tenant, no redirecciones, conteo de escrituras y layout por etapas. CDN ajeno sólo si coincide exactamente con imagen de branding/avatar institucional, nunca con ID o ruta de galería; conservar rechazo de peticiones no autorizadas. Autoprueba pura de clasificación y autoridad, seis procesos independientes con readback causal y cierre conjunto fail-closed. Reconciliar también fixtures del último intento. No cambiar runtime, infraestructura, migraciones, otros entornos ni skills; sólo CI visual fallido, certificación pendiente de resultado vivo y atestación de despliegue. Rollback por revert QA.

@@ -278,15 +278,10 @@ Sanitización de imágenes: `backend/src/Infrastructure/Services/ImagenUploadSec
 - `docs/evidencias/QA_FN_05_PUNTO_08_FISCAL_CHECKOUT_CERTIFICACION_2026-11-28.md`: certificado técnico y operativo del punto 8.
 
 
-### Galerías privadas de registros físicos (QA, puntos 10–12; etapa de reglas)
+### Galerías privadas de registros físicos (QA, puntos 10–12; CERTIFICADAS)
 
-- `RegistroGaleriaClave` / `RegistroGaleriaEstado` (Domain), `RegistroGaleriaService`, DTO y puertos (Application), `RegistroGaleriaPropiedad` (Infrastructure, lectura de propiedad por tipo). No registrados en DI/EF, sin endpoints activos. `CloudinaryRegistroGaleriaStorage` implementa el contrato privado común con transporte probado mediante fixtures (backend 2641/2641, run 46331907481; falta prueba real); `RegistroGaleriaRepository` y `QaRegistroGaleriaSchema` incorporan repositorio transaccional y contrato físico candidato V9 sin registro en DI ni migraciones; gate MySQL descartable pendiente. Activación pendiente. Almacenes, Ubicaciones y Proveedores comparten reglas; no se modifica Sucursales. [Diseño y progreso 10–14](docs/evidencias/QA_GALERIAS_REGISTROS_10_14_2026-11-29.md).
-
-
-QA galerías 10–12: migración Oracle `20261129200500_QaRegistroGaleriaV9` registrada, contrato `QaRegistroGaleriaSchema.SentenciasV9`, ensayo `.github/workflows/qa-registro-galeria-v9-ef-rehearsal.yml`; no activación ni certificación operativa hasta evidencia causal. [Seguimiento](docs/evidencias/QA_GALERIAS_REGISTROS_10_14_2026-11-29.md).
-
-
-QA galerías 10–12: [V9 aplicada y certificada](docs/evidencias/QA_GALERIAS_REGISTROS_V9_APLICACION_CERTIFICACION_2026-11-29.md); `RegistroGaleriaControllers.cs` (tres rutas fijas con RBAC por módulo, empresa de ruta, flag false por defecto), `IRegistroGaleriaService` / `RegistroGaleriaService`, `RegistroGaleriaPropiedad`, `RegistroGaleriaRepository`, `CloudinaryRegistroGaleriaStorage` registrados en Program. CI/activación/UI/pruebas live A/B pendientes. Gate Oracle: `.github/qa/qa_v9_schema.py` verifica delta exacto.
-
-
-QA galerías 10–12: `frontend/src/app/shared/registro-galeria/` y `frontend/src/app/services/registro-galeria.service.ts` conectados a los tres formularios y listados; `frontend/e2e/registros-galeria.spec.ts` y specs unitarias en QA CI. API causal aprobada; nueva UI y pruebas reales pendientes.
+- Domain: `RegistroGaleriaClave` / `RegistroGaleriaEstado`; Application: `IRegistroGaleriaService`, `RegistroGaleriaService`, DTO y puertos; Infrastructure: `RegistroGaleriaPropiedad`, `RegistroGaleriaRepository`, `CloudinaryRegistroGaleriaStorage`. DI registrada en Program; almacenamiento privado y pertenencia por tipo/empresa.
+- Migración Oracle `20261129200500_QaRegistroGaleriaV9` aplicada y [certificada](docs/evidencias/QA_GALERIAS_REGISTROS_V9_APLICACION_CERTIFICACION_2026-11-29.md); contrato `QaRegistroGaleriaSchema.SentenciasV9` y verificador read-only `.github/qa/qa_v9_schema.py`.
+- `RegistroGaleriaControllers.cs`: rutas fijas de almacenes, ubicaciones-almacen y proveedores; GET/PUT multipart/GET imagen, RBAC por módulo, empresa de ruta y flag `RegistroGaleria:Enabled` false por defecto, habilitado en QA.
+- `frontend/src/app/shared/registro-galeria/`, `frontend/src/app/services/registro-galeria.service.ts`, formularios y listados de los tres módulos, editor y detalle privado de solo lectura; `frontend/e2e/registros-galeria.spec.ts` y pruebas unitarias.
+- CI causal, prueba API/Cloudinary A/B, reconciliación y navegador real 46351226823 SUCCESS. [Certificado final 10–12](docs/evidencias/QA_GALERIAS_REGISTROS_10_12_CERTIFICACION_FINAL_2026-11-29.md); [seguimiento histórico 10–14](docs/evidencias/QA_GALERIAS_REGISTROS_10_14_2026-11-29.md). No modificar Sucursales ni iniciar 13–14 por inferencia.

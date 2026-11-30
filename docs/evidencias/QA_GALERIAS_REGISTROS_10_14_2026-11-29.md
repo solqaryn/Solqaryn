@@ -19,9 +19,9 @@ Persistencia futura: no crear tabla polimórfica sin FKs. Evaluar tablas por tip
 
 | Punto | Alcance | Estado |
 |---:|---|---|
-| 10 | Almacenes: reglas comunes, persistencia privada, UI/API, ensayo y live A/B | Implementación inicial de reglas; CI pendiente |
-| 11 | Ubicaciones: reutilizar reglas y UI; aislamiento transitivo | Base común preparada; persistencia/UI/live pendientes |
-| 12 | Proveedores: reutilizar reglas y UI; owner comercial explícito | Base común preparada; persistencia/UI/live pendientes |
+| 10 | Almacenes: reglas comunes, persistencia privada, UI/API, ensayo y live A/B | CERTIFICADO |
+| 11 | Ubicaciones: reutilizar reglas y UI; aislamiento transitivo | CERTIFICADO |
+| 12 | Proveedores: reutilizar reglas y UI; owner comercial explícito | CERTIFICADO |
 | 13 | Evaluar otros registros físicos | Evaluación inicial; sin implementación por inferencia |
 | 14 | Historial comercial por registro | Diseño e inventario de fuentes pendiente |
 
@@ -141,3 +141,8 @@ SHA `8cd95868f94bc48b15f8a7ca59e71bdaa7a9739d`: backend [job 141563444723](https
 - Revisado código desplegado: app.config registra ALMACENES_ROUTES y UBICACIONES_ALMACEN_ROUTES; menú protegido ofrece los tres destinos; plantillas tienen nombre exacto de botones, IDs de formulario y modal institucional. Vercel personal alias solqarynqa-nu.vercel.app corresponde a dpl_9GDP5vDDjJXd3GUq4xNbpCinRc58 READY, SHA 77a835d5fc344e8a803e191f51f7982f010496c7; backend Render QA SHA 6e7930ad. No se ha demostrado fallo de runtime; se corrige la fragilidad del test que navegaba por recarga inmediata sin comprobar disponibilidad de menú/listado. Usar navegación institucional real para el listado y el editor modal A, confirmar contexto/permiso por los enlaces visibles y fila exacta; conservar acceso directo de edición B en móvil, después de comprobar el listado; cerrar editor A por acción real antes de abrir detalle, no recargar para ocultar fallos. Mantener todas las aserciones de guardado, orden, privacidad y readback.
 - Preflight de API de lista filtrada por fixture exacto (proveedores usa lista) para distinguir ausencia de registro de fallo UI. Etiquetas separadas para sesión, navegación, heading, fila, botón, modal, formulario, región, fotos, layout, guardado y detalle. Diagnóstico seguro por categoría HTTP, ruta conocida y conteos, no tokens, cuerpos ni mensajes de excepciones. Readback independiente en SQL read-only de los ocho fixtures anteriores antes de crear nuevos. Si algún contrato falla, abortar y conservar evidencia; no repetir mutaciones inciertas. No afirmar corrección funcional del navegador hasta nueva ejecución exitosa.
 - Alcance sólo workflow, navegador/probe de QA, auditoría read-only y documentos. No cambios a frontend/backend desplegado, migraciones, permisos existentes, datos ajenos, configuración, infraestructura, DEV/MAIN, Skills ni automatizaciones. Rollback por revert del changeset de pruebas, sin DDL. Cierre integral 10–12 requiere la prueba auténtica aprobada y documento final.
+
+
+## Cierre integral — puntos 10, 11 y 12 CERTIFICADOS
+
+Run 46351226823 SUCCESS sobre `f8afe18188e989475ab51e4864dfe50f74985d87`, seis escenarios reales A/B, readback persistido, limpieza de los ocho fixtures, revocación, cero remanentes históricos y artefacto visual 15346835995. Render LIVE y Vercel READY verificados al cierre. Véase [certificación integral](./QA_GALERIAS_REGISTROS_10_12_CERTIFICACION_FINAL_2026-11-29.md). Los estados históricos anteriores se conservan como trazabilidad, no como pendientes vigentes. Puntos 13 y 14 sin cambios.
