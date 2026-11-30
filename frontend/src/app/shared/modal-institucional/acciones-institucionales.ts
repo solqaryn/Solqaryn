@@ -55,7 +55,7 @@ export function crearAccionesInstitucionales(modulo: string) {
       const resultado = await firstValueFrom(injector.get(MatDialog).open(
         componente, modalInstitucional(tamano, { data: { id }, ariaLabel: accion + ' registro' })
       ).afterClosed());
-      return resultado === true && inicial === contexto() && !destroyRef.destroyed;
+      return resultado === true && autorizado(accion) && inicial === contexto();
     } catch {
       if (!destroyRef.destroyed) injector.get(MatSnackBar).open('No se pudo abrir el registro.', 'Cerrar', { duration: 5000 });
       return false;

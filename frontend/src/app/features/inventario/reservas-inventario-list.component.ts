@@ -1,7 +1,7 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -10,7 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { Almacen } from '../../core/models/almacen.model';
 import { EstadoReservaInventario, ReservaInventario, ReservaInventarioFiltro } from '../../core/models/reserva-inventario.model';
@@ -68,7 +68,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
     }</td></tr>
     }</tbody></table></div>
     }
-    @if (totalCount > 0) {
+    @if (!loading && !error && totalCount > 0) {
       <mat-paginator [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[10,20,50,100]" (page)="cambiarPagina($event)"></mat-paginator>
     }
     </div>
@@ -77,7 +77,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.page{padding:24px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px;min-width:0}.header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.header h1{margin:0;font-size:1.75rem}.header p{margin:6px 0 0;color:var(--text-secondary,#667085)}.eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:.72rem;font-weight:700;color:var(--primary,#3f51b5)!important}.header button mat-icon{margin-right:6px}.catalog-warning{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:#fffaeb;color:#7a2e0e}.state{min-height:180px;display:flex;align-items:center;justify-content:center;gap:12px;border-radius:12px;padding:24px}.state.error{color:#b42318}.table-wrap{overflow:auto;border:1px solid #e4e7ec;border-radius:12px}table{width:100%;border-collapse:collapse;min-width:820px}th,td{padding:14px 16px;text-align:left;border-bottom:1px solid #eaecf0;vertical-align:middle}th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:#667085;background:#f9fafb}td small{display:block;margin-top:3px;color:#667085}.badge{display:inline-flex;border-radius:999px;padding:4px 9px;background:#f2f4f7;font-size:.78rem;font-weight:600}.actions{white-space:nowrap}@media(max-width:1200px){}@media(max-width:900px){.page{padding:16px}.header{flex-direction:column}}@media(max-width:560px){}`]
 })
-export class ReservasInventarioListComponent implements OnInit {
+export class ReservasInventarioListComponent implements OnInit, OnDestroy {
   readonly acciones = crearAccionesInstitucionales('MovimientosInventario');
   items: ReservaInventario[] = [];
   almacenes: Almacen[] = [];
@@ -85,6 +85,8 @@ export class ReservasInventarioListComponent implements OnInit {
   error = '';
   errorFiltros = false;
   catalogoError = '';
+  private consulta?: Subscription;
+  private consultaCatalogo?: Subscription;
   totalCount = 0;
   page = 1;
   pageSize = 20;
@@ -99,11 +101,13 @@ export class ReservasInventarioListComponent implements OnInit {
   constructor(private readonly service: ReservaInventarioService, private readonly almacenesService: AlmacenService, private readonly permisos: PermisosRuntimeService) {}
 
   ngOnInit(): void { this.cargarAlmacenes(); this.cargar(); }
+  ngOnDestroy(): void { this.consulta?.unsubscribe(); this.consultaCatalogo?.unsubscribe(); }
   get puedeCrear(): boolean { return this.permisos.puede('MovimientosInventario', 'Crear'); }
   get puedeEditar(): boolean { return this.permisos.puede('MovimientosInventario', 'Editar'); }
 
-  cargarAlmacenes(): void { this.catalogoError = ''; this.almacenesService.getActivos().subscribe({ next: response => { if (response.success) this.almacenes = response.data; else this.catalogoError = response.message || 'No se pudo cargar el catálogo de almacenes.'; }, error: () => this.catalogoError = 'No se pudo cargar el catálogo de almacenes.' }); }
+  cargarAlmacenes(): void { this.consultaCatalogo?.unsubscribe(); this.catalogoError = ''; this.consultaCatalogo = this.almacenesService.getActivos().subscribe({ next: response => { if (response.success) this.almacenes = response.data; else this.catalogoError = response.message || 'No se pudo cargar el catálogo de almacenes.'; }, error: () => this.catalogoError = 'No se pudo cargar el catálogo de almacenes.' }); }
   cargar(): void {
+    this.consulta?.unsubscribe();
     this.loading = true;
     this.error = '';
     this.errorFiltros = false;
@@ -117,17 +121,19 @@ export class ReservasInventarioListComponent implements OnInit {
       expiraDesde: this.toIso(this.expiraDesde),
       expiraHasta: this.toIso(this.expiraHasta)
     };
-    this.service.getPaged(filtro).pipe(finalize(() => this.loading = false)).subscribe({ next: response => { if (!response.success) { this.error = response.message || 'No se pudieron cargar las reservas.'; return; } this.items = response.data.items; this.totalCount = response.data.totalCount; }, error: () => this.error = 'No se pudieron cargar las reservas.' });
+    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this.loading = false)).subscribe({ next: response => { if (!response.success) { this.error = response.message || 'No se pudieron cargar las reservas.'; return; } this.items = response.data.items; this.totalCount = response.data.totalCount; }, error: () => this.error = 'No se pudieron cargar las reservas.' });
   }
   aplicarFiltros(): void {
     const desde = this.parseFecha(this.expiraDesde);
     const hasta = this.parseFecha(this.expiraHasta);
     if ((this.expiraDesde && !desde) || (this.expiraHasta && !hasta)) {
+      this.consulta?.unsubscribe();
       this.error = 'El rango de expiración contiene una fecha inválida.';
       this.errorFiltros = true;
       return;
     }
     if (desde && hasta && desde.getTime() > hasta.getTime()) {
+      this.consulta?.unsubscribe();
       this.error = 'La fecha “Expira desde” no puede ser posterior a “Expira hasta”.';
       this.errorFiltros = true;
       return;
@@ -136,7 +142,7 @@ export class ReservasInventarioListComponent implements OnInit {
     this.cargar();
   }
   limpiar(): void { this.busqueda = ''; this.estado = null; this.ventaId = null; this.almacenId = null; this.expiraDesde = null; this.expiraHasta = null; this.page = 1; this.error = ''; this.errorFiltros = false; this.cargar(); }
-  cambiarPagina(event: PageEvent): void { this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
+  cambiarPagina(event: PageEvent): void { if (this.loading || this.errorFiltros) return; this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
   totalReservado(item: ReservaInventario): number { return item.detalles.reduce((total, detalle) => total + detalle.cantidadReservada, 0); }
   async nuevo(): Promise<void> { if (await this.acciones.abrir(() => import('./reserva-inventario-form.component').then(m => m.ReservaInventarioFormComponent), 'xl', 'Crear')) this.cargar(); }
   async ver(id: number): Promise<void> { if (await this.acciones.abrir(() => import('./reserva-inventario-detail.component').then(m => m.ReservaInventarioDetailComponent), 'xl', 'Ver', id)) this.cargar(); }
