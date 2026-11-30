@@ -228,7 +228,7 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
                     ((esCliente && ventasCliente.Any(v => v.Id == x.VentaId)) ||
                      devolucionClienteDetalles.Any(d => d.DevolucionClienteId == x.Id &&
                          ventaDetalles.Any(v => v.Id == d.VentaDetalleId && v.VentaId == x.VentaId &&
-                             v.ProductoId == d.ProductoId && v.ProductoVarianteId == d.ProductoVarianteId && ((esFisico && (almacenesSeleccionados.Any(a => a.Id == v.AlmacenId) && (v.UbicacionAlmacenId.HasValue ? ubicacionesSeleccionadas.Any(u => u.Id == v.UbicacionAlmacenId && u.AlmacenId == v.AlmacenId) : !esUbicacion))) || (esProducto && (productosSeleccionados.Any(p => p.Id == v.ProductoId) && (!esVariante || variantesSeleccionadas.Any(v => v.Id == v.ProductoVarianteId)))))))))
+                             v.ProductoId == d.ProductoId && v.ProductoVarianteId == d.ProductoVarianteId && ((esFisico && (almacenesSeleccionados.Any(a => a.Id == v.AlmacenId) && (v.UbicacionAlmacenId.HasValue ? ubicacionesSeleccionadas.Any(u => u.Id == v.UbicacionAlmacenId && u.AlmacenId == v.AlmacenId) : !esUbicacion))) || (esProducto && (productosSeleccionados.Any(p => p.Id == v.ProductoId) && (!esVariante || variantesSeleccionadas.Any(variante => variante.Id == v.ProductoVarianteId)))))))))
                 .Select(x => new HistorialComercialFila { Id = x.Id, Fecha = x.FechaCreacion, Estado = x.Estado == EstadoDevolucionCliente.Borrador ? "Borrador" : x.Estado == EstadoDevolucionCliente.Confirmada ? "Confirmada" : x.Estado == EstadoDevolucionCliente.Anulada ? "Anulada" : "Estado no reconocido" }),
             "notas-credito-cliente" => notasCliente.Where(x => facturasCliente.Any(f => f.Id == x.FacturaId && f.VentaId == x.VentaId))
                 .Select(x => new HistorialComercialFila { Id = x.Id, Fecha = x.FechaCreacion, Importe = x.MontoCredito, Moneda = x.Moneda }),
@@ -236,8 +236,8 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
                 .Select(x => new HistorialComercialFila { Id = x.Id, Fecha = x.FechaActualizacion, Estado = x.BloqueadoAutomaticamente ? "Bloqueado" : "Vigente", Importe = x.LimiteCredito, Moneda = x.Moneda }),
             _ => throw new BusinessRuleException("Fuente de historial no permitida.")
         };
-        if (desde is { } d) { var inicio = d.ToDateTime(TimeOnly.MinValue); query = query.Where(x => x.Fecha >= inicio); }
-        if (hasta is { } h) { var fin = h.AddDays(1).ToDateTime(TimeOnly.MinValue); query = query.Where(x => x.Fecha < fin); }
+        if (desde is { } fechaDesde) { var inicio = fechaDesde.ToDateTime(TimeOnly.MinValue); query = query.Where(x => x.Fecha >= inicio); }
+        if (hasta is { } fechaHasta) { var fin = fechaHasta.AddDays(1).ToDateTime(TimeOnly.MinValue); query = query.Where(x => x.Fecha < fin); }
         var items = await query.OrderByDescending(x => x.Fecha).ThenByDescending(x => x.Id)
             .Skip((pagina - 1) * tamanoPagina).Take(tamanoPagina + 1).ToListAsync(ct);
         var hayMas = items.Count > tamanoPagina;

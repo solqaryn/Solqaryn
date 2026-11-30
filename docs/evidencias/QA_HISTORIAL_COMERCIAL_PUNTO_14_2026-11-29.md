@@ -15,3 +15,7 @@ Frontend: acceso desde detalles de los ocho tipos, modal institucional adaptativ
 
 ## Cambios y validación
 Sin tablas, DDL, migraciones, nuevas credenciales, almacenamiento Cloudinary ni mutaciones de negocio. Conserva puntos 9–13. QA exclusiva. Pruebas de servicio y contrato HTTP, escenarios visuales simulados y suite MySQL descartable dedicada a traducción SQL de las 26 fuentes, aislamiento A/B, relaciones inconsistentes, fechas y duplicados. Quality gates y resultado vivo pendientes de evidencia exacta. Render sólo tras gates y verificación de paridad del SHA; comprobar Vercel personal QA y pruebas autenticadas antes de certificar. Rollback mediante revert del changeset QA y restauración de versión QA aprobada; no requiere rollback de esquema. No acceder ni modificar MAIN/DEV.
+
+## Corrección de compilación
+
+SHA inicial 0c491c20: Scope Lock PASS; jobs 141633299660 y 141633299884 detectaron CS1061 por referencia sombreada de ProductoVarianteId en devolución de cliente. Corrección de la variable interna, sin cambiar el vínculo ni permisos. Validación causal del SHA corregido pendiente.

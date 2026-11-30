@@ -1,3 +1,8 @@
+## 2026-11-29 — QA punto 14: corregir referencia de variante en devolución
+
+- Gates 46353868610 y 46353868616 detectaron CS1061 en la línea de devolución de cliente: el parámetro de la subconsulta ocultaba la línea origen. Se usa parámetro distinto, manteniendo la igualdad de FK exacta; se explicitan nombres de filtros temporales. Scope Lock inicial PASS. No cambios fuera de QA, ni esquema, ni datos.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: implementar historial comercial por registro (punto 14)
 
 - Consulta privada, 8 tipos y 26 fuentes; permiso de registro y fuente, tenant, relaciones acreditadas, fecha/ID, paginación, proyección sin duplicados, UI institucional y pruebas unitarias/SQL MySQL/navegador. No DDL, datos de negocio, almacenamiento, MAIN/DEV ni skills. Cierre sujeto a evidencia causal y prueba real QA.
