@@ -1,3 +1,8 @@
+## 2026-11-29 — QA: certificar reconciliación V9 y ejecutar cierre visual 10–12
+
+- Reconciliación 46347250364 SUCCESS, ocho fixtures cerrados y cuatro fotos retiradas; readback histórico definitivo PASS. Render y alias Vercel QA comprobados. API/Cloudinary A/B, CI y barrido previos conservados; añadir sólo navegador desplegado en seis escenarios con fotos sintéticas, guardado, recarga, consulta privada y limpieza. Certificación integral pendiente del resultado real, sin repetir gates ni cambiar runtime.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: recuperar exclusivamente tres fixtures históricos V9
 
 - Run 46346064398 funcional SUCCESS, readback histórico FAIL (tres registros, cuatro fotos B). Barrido 46345666201 SUCCESS. Preservar evidencia A/B de los tres módulos y no repetir uploads. Recuperación única por API y scopes sintéticos mínimos, padres temporalmente restaurados, retiro versionado y auditoría, baja lógica y cierre de autoridad en finally/always. Guardias de identidad/estado, journal privado y prueba local del contrato. Sin reactivar cuentas originales, sin raw destroy ni cambios al runtime, migración, otros tenants o entornos. Readback final pendiente.

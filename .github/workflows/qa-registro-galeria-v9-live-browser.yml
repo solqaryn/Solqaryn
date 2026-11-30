@@ -1,0 +1,80 @@
+name: QA - Certificacion visual final galerias V9 10-12
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-registro-galeria-v9-live-browser.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  live-ui:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '77a835d5fc344e8a803e191f51f7982f010496c7' && github.run_attempt == 1
+    name: QA V9 navegador real escritorio y movil 10-12
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: QA
+    steps:
+      - name: Checkout QA exacto
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y equivalencia de despliegues certificados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = "77a835d5fc344e8a803e191f51f7982f010496c7"
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          git diff --exit-code 77a835d5fc344e8a803e191f51f7982f010496c7 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          git diff --exit-code 6e7930ada1815a6d863cade7a5b5519743da5748 HEAD -- backend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          git diff --exit-code adc4374274512f25bd9b2989a72a114837fb6a9f HEAD -- frontend
+          for id in 46343100265 46343100321 46343100215 46343100348 46343100226; do
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$id" | jq -e '.head_sha == "6e7930ada1815a6d863cade7a5b5519743da5748" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          done
+          for id in 46344543563 46344543491; do
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$id" | jq -e '.head_sha == "adc4374274512f25bd9b2989a72a114837fb6a9f" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/actions/runs/46345666201 | jq -e '.head_sha == "4c62cf9a0be6e3c7fca01fa36a03742e12294144" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/46347250364 | jq -e '.head_sha == "77a835d5fc344e8a803e191f51f7982f010496c7" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141612352284 | jq -e '.conclusion == "success" and any(.steps[]; .name=="Readback integral independiente de la reconciliacion" and .conclusion=="success")' >/dev/null
+          python3 -m py_compile .github/qa/qa-registro-galeria-v9-live-browser.py
+          python3 .github/qa/qa_v9_transport.py self-test
+          node --check .github/qa/qa-registro-galeria-v9-browser.mjs
+          echo QA_V9_UI_CAUSAL_GATES=PASS
+      - name: Preparar cliente MySQL y BCrypt
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mysql-client apache2-utils
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador real
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Acreditar las seis interfaces reales y revocar fixtures
+        env:
+          EXPECTED_DEPLOYED_SHA: '6e7930ada1815a6d863cade7a5b5519743da5748'
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-registro-galeria-v9-live-browser.py
+      - name: Evidencia visual de los tres registros en escritorio y movil
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-v9-galerias-10-12-visual
+          path: ${{ runner.temp }}/qa-v9-browser-evidence/*.png
+          retention-days: 14
+          if-no-files-found: error
