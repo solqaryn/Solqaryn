@@ -1,4 +1,4 @@
-"""QA point 14: exact deployed history read model, synthetic tenants only."""
+"""QA point 14: targeted retry of three visual scenarios, synthetic tenants only."""
 import json
 import os
 import pathlib
@@ -172,14 +172,13 @@ require(not journal.exists(),"Prior fixture journal requires reconciliation")
 for table,col in (("Empresas","Nombre"),("Roles","Nombre"),("Usuarios","NombreUsuario")):
     require(sql(f"SELECT COUNT(*) FROM {table} WHERE {col} IN {names};","collision")=="0","Fixture name collision")
 # Use exact enterprise-scoped permission definitions. Neither test role is administrator.
-modules=("DASHBOARD","SUCURSALES","ALMACENES","UBICACIONESALMACEN","PROVEEDORES","CLIENTES","PRODUCTOS","CATEGORIAS","INVENTARIO","MOVIMIENTOSINVENTARIO","INSUMOSADMINISTRATIVOS","COMPRAS","VENTAS","FACTURACION","FINANZAS","TIPOSCLIENTES","MARCAS","MODELOS","COLORES","TALLAS")
+modules=("DASHBOARD","SUCURSALES","ALMACENES","INVENTARIO","MOVIMIENTOSINVENTARIO","INSUMOSADMINISTRATIVOS","COMPRAS","VENTAS","FACTURACION")
 def grant(code):
     value=sql(f"SELECT Id FROM Permisos WHERE Codigo='{code}' AND Ambito=1 AND Activo=1 AND Eliminado=0;","permission definition")
     require(value.isdigit(),"Missing unique grant "+code)
     return int(value)
-grants=[grant(m+".VER") for m in modules]+[grant("PRODUCTOS.EDITAR")]
-limited_grant=grant("PROVEEDORES.VER")
-passwords={n:"Qa!7"+secrets.token_urlsafe(32) for n in (a,b,limited)}
+grants=[grant(m+".VER") for m in modules]
+passwords={n:"Qa!7"+secrets.token_urlsafe(32) for n in (a,b)}
 def bcrypt(n):
     proc=subprocess.run(["htpasswd","-niBC","12",n],input=passwords[n]+"\n",text=True,capture_output=True,timeout=20)
     require(proc.returncode==0,"BCrypt failed")
@@ -249,7 +248,7 @@ try:
     statements=["START TRANSACTION;"]
     for suffix,key in (("a",a),("b",b)):
         statements += [f"INSERT INTO Empresas (Nombre,Activa,FechaCreacion,FechaActualizacion) VALUES ('{key}',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));",f"SET @e{suffix}=LAST_INSERT_ID();"]
-    for suffix,key,owner,allowed in (("a",a,"a",grants),("b",b,"b",grants),("l",limited,"a",[limited_grant])):
+    for suffix,key,owner,allowed in (("a",a,"a",grants),("b",b,"b",grants)):
         statements += [f"INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion) VALUES ('{key}','{key.upper()}','QA historial 14',0,0,1,@e{owner},1,0,UTC_TIMESTAMP(6));",f"SET @role{suffix}=LAST_INSERT_ID();",f"INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion) VALUES ('{key}','{key}','{hashes[key]}',@role{suffix},1,0,0,UTC_TIMESTAMP(6));",f"SET @user{suffix}=LAST_INSERT_ID();",f"INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion) VALUES (@user{suffix},@e{owner},@role{suffix},1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));"]
         statements += [f"INSERT INTO RolPermisos (RolId,PermisoId) VALUES (@role{suffix},{g});" for g in allowed]
     statements += [fixture(a,"a"),fixture(b,"b"),"COMMIT;","SELECT @resulta,@resultb;"]
@@ -267,52 +266,20 @@ try:
         require(snapshot(e)=="2|3|1|1|3|15.00|9.00","Unexpected fixture data")
         fixtures[side]={"e":e,"key":key,"records":dict(zip(kinds,vals[1:9])),"stock":vals[9],"c1":vals[10],"c2":vals[11],"sale":vals[12],"token":login(key,e,"QA_H14_LOGIN_"+side)}
     require(fixtures["A"]["e"]!=fixtures["B"]["e"],"Tenant collision")
-    x,y=fixtures["A"],fixtures["B"]
-    def root(f,k,id=None): return f"/historial-comercial/{k}/{f['records'][k] if id is None else id}/empresas/{f['e']}"
-    call(root(x,"proveedores"),"anonymous",status=401)
-    for side,other in (("A","B"),("B","A")):
-        f,g=fixtures[side],fixtures[other]; t,e=f["token"],f["e"]
-        for k,rid in f["records"].items():
-            stage="QA_H14_"+side+"_"+k.upper().replace("-","_")
-            path=root(f,k)
-            catalog=call(path,stage+"_CATALOG",t,e)
-            require([s["codigo"] for s in catalog["fuentes"]]==sources[k],stage+": catalog mismatch")
-            call(root(f,k,g["records"][k]),stage+"_FOREIGN_ID",t,e,404)
-            call(root(g,k),stage+"_FOREIGN_TENANT",t,g["e"],403)
-            for src in sources[k]:
-                test=stage+"_"+src.upper().replace("-","_")
-                page=call(path+"/"+src+"?pagina=1&tamanoPagina=20",test,t,e)
-                rows=page["items"]
-                require(page["pagina"]==1 and page["tamanoPagina"]==20 and page["hayMas"] is False,test+": pagination")
-                expected=[f["c2"],f["c1"]] if src=="compras" else [f["sale"]] if src=="ventas" else [f["stock"]] if src=="existencias" else []
-                require([r["id"] for r in rows]==expected,test+": unexpected fixture results")
-                if src=="existencias":
-                    require(rows[0]["cantidad"]==3 and rows[0]["disponible"]==3 and rows[0]["varianteId"]==f["records"]["variantes"],test+": wrong stock")
-                elif src=="compras":
-                    require(all(r["estado"]=="Borrador" for r in rows) and [r["importe"] for r in rows]==([5,10] if k=="proveedores" else [None,None]),test+": document amounts")
-                elif src=="ventas":
-                    require(rows[0]["estado"]=="Borrador" and rows[0]["importe"]==(9 if k=="clientes" else None),test+": document amount")
-                print(test+"=PASS",flush=True)
-            print(stage+"_CATALOG_AND_ISOLATION=PASS",flush=True)
-        pp=root(f,"proveedores")+"/compras"
-        first=call(pp+"?pagina=1&tamanoPagina=1&desde=2026-11-15&hasta=2026-11-15","page1",t,e)
-        second=call(pp+"?pagina=2&tamanoPagina=1","page2",t,e)
-        empty=call(pp+"?desde=2026-11-16","empty date",t,e)
-        require(first["hayMas"] is True and first["items"][0]["id"]==f["c2"] and second["hayMas"] is False and second["items"][0]["id"]==f["c1"] and empty["items"]==[],"Pagination/date contract")
-        call(root(g,"proveedores"),"route/header mismatch",t,e,403)
-        call(pp+"?tamanoPagina=101","invalid size",t,e,400)
-        direct=call(pp+"?pagina=1&tamanoPagina=1&desde=2026-11-15&hasta=2026-11-15","Render direct",t,e,base=backend)
-        require(direct==first,"Render/proxy mismatch")
-        print("QA_H14_PAGINATION_DATES_PROXY_"+side+"=PASS",flush=True)
-    lt=login(limited,x["e"],"QA_H14_LIMITED")
-    require(call(root(x,"proveedores"),"restricted catalog",lt,x["e"])["fuentes"]==[],"Unauthorized sources exposed")
-    call(root(x,"proveedores")+"/compras","restricted compras",lt,x["e"],403)
-    call(root(x,"proveedores")+"/cuentas-por-pagar","restricted finance",lt,x["e"],403)
-    call(root(x,"clientes"),"restricted master",lt,x["e"],403)
-    print("QA_H14_RBAC=PASS",flush=True)
+    # Prior run 46357282025 passed all 238 source checks and 13 visual cases.
+    targets={"A":("sucursales","almacenes"),"B":("almacenes",)}
+    # Verify exact fresh fixture IDs through the real paginated list endpoint.
+    # This is a prerequisite for the corrective visual scenarios, not a replay
+    # of the 26-source/RBAC suite that already passed.
+    for side,selected in targets.items():
+        f=fixtures[side]
+        for kind in selected:
+            result=call("/"+kind+"?pagina=1&tamanoPagina=10&buscar="+f["key"],"targeted list preflight",f["token"],f["e"])
+            require(result["pagina"]==1 and isinstance(result["items"],list) and sum(row["id"]==f["records"][kind] and row["nombre"]==f["key"] for row in result["items"])==1,"Exact record missing from filtered list")
+            print("QA_H14_UI_"+side+"_"+kind.upper()+"_LIST_PREFLIGHT=PASS",flush=True)
     browser_errors=0
     for side,f in fixtures.items():
-        records=[{"kind":kind,"id":rid,"name":f["key"],"source":"ventas" if kind=="clientes" else "compras","reference":f["key"]+("V" if kind=="clientes" else "C2"),"document":f["sale"] if kind=="clientes" else f["c2"]} for kind,rid in f["records"].items()]
+        records=[{"kind":kind,"id":rid,"name":f["key"],"source":"ventas" if kind=="clientes" else "compras","reference":f["key"]+("V" if kind=="clientes" else "C2"),"document":f["sale"] if kind=="clientes" else f["c2"]} for kind,rid in f["records"].items() if kind in targets[side]]
         spec={"side":side,"tenant":f["e"],"user":f["key"],"password":passwords[f["key"]],"product":f["records"]["productos"],"records":records}
         try:
             p=subprocess.run(["node",".github/qa/qa-historial-comercial-browser.mjs"],input=json.dumps(spec),text=True,capture_output=True,timeout=720)
@@ -323,10 +290,10 @@ try:
         except Exception as exc:
             browser_errors+=1
             print("QA_H14_UI_"+side+"_PROCESS=FAIL",flush=True)
-    require(browser_errors==0,"Visual scenarios incomplete")
     for f in fixtures.values():
         require(snapshot(f["e"])=="2|3|1|1|3|15.00|9.00","Read model mutated fixture data")
     print("QA_H14_READONLY_READBACK=PASS",flush=True)
+    require(browser_errors==0,"Corrective visual scenarios incomplete")
 finally:
     revoke()
-print("QA_H14_LIVE_CERTIFICATE=PASS",flush=True)
+print("QA_H14_TARGETED_VISUAL_CERTIFICATE=PASS",flush=True)

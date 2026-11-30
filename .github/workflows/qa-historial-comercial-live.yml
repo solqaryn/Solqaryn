@@ -1,4 +1,4 @@
-name: QA - Historial comercial punto 14 validacion autenticada
+name: QA - Historial comercial punto 14 correccion visual dirigida
 on:
   push:
     branches: [qa]
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a0c6c86bc4dae2b224d0ea25cb87c8fe02bcdc6e' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '5de0f4c4e4b68f46912b58dae040b7138c4d6db5' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 55
     environment: QA
@@ -33,7 +33,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = "$EXPECTED_DEPLOYED_SHA"
+          test "$(git rev-parse HEAD^)" = "5de0f4c4e4b68f46912b58dae040b7138c4d6db5"
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --exit-code "$EXPECTED_DEPLOYED_SHA" HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           for id in 46354725484 46354725468 46354725566 46354725477; do
@@ -41,6 +41,9 @@ jobs:
           done
           gh api repos/solqaryn/Solqaryn/actions/runs/46354067260 | jq -e '.head_sha == "0002e3b8c3d2513e63c22a0cf5609a86c1ddf94f" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
           git diff --exit-code 0002e3b8c3d2513e63c22a0cf5609a86c1ddf94f "$EXPECTED_DEPLOYED_SHA" -- backend/src frontend render.yaml
+          gh api repos/solqaryn/Solqaryn/actions/runs/46357282025 | jq -e '.head_sha == "5de0f4c4e4b68f46912b58dae040b7138c4d6db5" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141644212672 | jq -e '.conclusion == "failure" and any(.steps[]; .name=="Scope Lock, evidencia causal y equivalencia del despliegue" and .conclusion=="success") and any(.steps[]; .name=="Revocacion y cierre independiente de fixtures" and .conclusion=="success")' >/dev/null
+          git diff --exit-code 5de0f4c4e4b68f46912b58dae040b7138c4d6db5 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           python3 -m py_compile .github/qa/qa-historial-comercial-live.py
           python3 .github/qa/qa_v9_transport.py self-test
           node --check .github/qa/qa-historial-comercial-browser.mjs
@@ -58,7 +61,7 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      - name: Historial real A/B, 26 fuentes, RBAC y navegador
+      - name: Tres escenarios visuales pendientes y readback
         env:
           DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
         run: python3 .github/qa/qa-historial-comercial-live.py
@@ -70,11 +73,11 @@ jobs:
           if test -f "$RUNNER_TEMP/qa-historial-$GITHUB_RUN_ID.started"; then
             python3 .github/qa/qa-historial-comercial-live.py --cleanup
           fi
-      - name: Evidencia de las dieciseis interfaces
+      - name: Evidencia de los tres escenarios corregidos
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: qa-historial-comercial-14-visual
+          name: qa-historial-comercial-14-visual-correctivo
           path: ${{ runner.temp }}/qa-historial-evidence/*.png
           retention-days: 14
           if-no-files-found: error

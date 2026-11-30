@@ -1,3 +1,8 @@
+## 2026-11-29 — QA punto 14: corregir búsqueda y sincronización de tres escenarios visuales
+
+- Run 46357282025: 238 consultas de fuente, catálogos A/B, RBAC, fechas/paginación y limpieza PASS; 13/16 casos visuales PASS. A sucursales y A/B almacenes fallaron en RECORD. Se usa filtro real por nombre, respuesta paginada autenticada, ID y fila exactos, timeout explícito y etapas separadas; únicamente tres casos correctivos con readback y revocación. Sin cambios de runtime ni datos ajenos, infraestructura, otras ramas o skills. No se declara certificación integral sin resultado.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA punto 14: acreditar CI/despliegue y preparar prueba viva
 
 - SHA a0c6c86bc4dae2b224d0ea25cb87c8fe02bcdc6e: gates SUCCESS y Render/Vercel QA LIVE/READY. Prueba viva A/B de historial, fuentes, permisos, paginación, fechas y navegador real, sólo fixtures sintéticos con revocación/cierre, sin cambios runtime, DDL, otras ramas o servicios. Cierre integral sujeto al resultado real.
