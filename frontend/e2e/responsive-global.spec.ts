@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import type { Request } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { matchesActivePaymentMethod, paymentCatalogDiagnostic } from './qa-route-fixtures';
@@ -242,11 +243,74 @@ async function auditFirstSelectOverlay(page: Page, route: string, paymentMethod?
   await expect(panel).toBeHidden();
 }
 
+type ApiActivity = { pending: Set<Request>; lastActivity: number; completed: number; aborted: number };
+type InterfaceSnapshot = {
+  busy: number; tables: number; rows: number; emptyMarkers: number;
+  alerts: number; forms: number; tabs: number; controls: number;
+};
+type InterfaceEvidence = {
+  settled: InterfaceSnapshot; afterInteraction: InterfaceSnapshot;
+  apiCompleted: number; apiAborted: number;
+};
+
+// The initial heading alone is not proof of a loaded interface. Observe the
+// actual local API requests and visible loading markers, then measure again.
+// No artificial responses, injected tokens, credentials or DOM text in evidence.
+async function interfaceSnapshot(page: Page, route: string): Promise<InterfaceSnapshot> {
+  const root = route === '/' || route === '/login' ? 'form[aria-labelledby="login-title"]'
+    : route.startsWith('/tienda') ? 'main' : '#main-content';
+  return page.locator(root).first().evaluate(element => {
+    const visible = (candidate: Element): boolean => {
+      const rect = candidate.getBoundingClientRect();
+      const style = getComputedStyle(candidate);
+      return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+    };
+    const count = (selector: string): number =>
+      (element.matches(selector) && visible(element) ? 1 : 0) +
+      [...element.querySelectorAll(selector)].filter(visible).length;
+    return {
+      busy: count('mat-spinner, mat-progress-spinner, [aria-busy="true"], .loading-layout[role="status"]'),
+      tables: count('table, [role="table"], [role="grid"]'),
+      rows: count('tbody tr:not(.mat-mdc-no-data-row), [role="row"]:not([role="columnheader"])'),
+      emptyMarkers: count('.empty, .empty-state, .mat-mdc-no-data-row, [data-testid="empty-state"]'),
+      alerts: count('[role="alert"]'),
+      forms: count('form'),
+      tabs: count('[role="tab"]'),
+      controls: count('button, a[href], input, select, textarea, [role="button"], [role="combobox"]')
+    };
+  });
+}
+
+async function awaitSettledInterface(page: Page, route: string, errors: string[], activity: ApiActivity): Promise<InterfaceSnapshot> {
+  let observed: InterfaceSnapshot | undefined;
+  let idleSince = 0;
+  await expect.poll(async () => {
+    if (errors.length) return true;
+    observed = await interfaceSnapshot(page, route);
+    if (observed.busy > 0 || activity.pending.size > 0) {
+      idleSince = 0;
+      return false;
+    }
+    const now = Date.now();
+    if (!idleSince) idleSince = now;
+    return now - Math.max(idleSince, activity.lastActivity) >= 350;
+  }, {
+    timeout: 20_000, intervals: [100, 200, 350, 500],
+    message: 'La interfaz no terminó la carga de datos y controles en ' + route
+  }).toBe(true);
+  assertNoRouteErrors(route, errors);
+  if (!observed) throw new Error('No se obtuvo estado de interfaz en ' + route);
+  expect(activity.pending.size, 'Solicitudes API pendientes en ' + route).toBe(0);
+  expect(observed.busy, 'Indicadores de carga activos en ' + route).toBe(0);
+  return observed;
+}
+
 function assertNoRouteErrors(route: string, errors: string[]): void {
   expect(errors, 'Errores definitivos en ' + route + ': ' + errors.join(' | ')).toEqual([]);
 }
 
-async function certifyRoute(page: Page, route: string, mobile: boolean, errors: string[], paymentMethod?: PaymentMethodFixture): Promise<void> {
+async function certifyRoute(page: Page, route: string, mobile: boolean, errors: string[],
+  activity: ApiActivity, paymentMethod?: PaymentMethodFixture): Promise<InterfaceEvidence | undefined> {
   errors.length = 0;
   const invoicePayment = !!process.env.QA_RESPONSIVE_WIDTHS && /^\/facturas\/\d+\/pagos$/.test(route);
   if (invoicePayment && !paymentMethod) throw new Error('Falta identidad de método de pago acreditado en el manifest');
@@ -287,6 +351,7 @@ async function certifyRoute(page: Page, route: string, mobile: boolean, errors: 
     throw new Error('Desborde de documento en ' + route + ': ' + await overflowDiagnostic(page));
   }
   assertNoRouteErrors(route, errors);
+  const settled = process.env.QA_RESPONSIVE_WIDTHS ? await awaitSettledInterface(page, route, errors, activity) : undefined;
   if (route.startsWith('/tienda')) await auditGeometry(page, route, mobile);
   if (route !== '/' && !route.startsWith('/tienda') && route !== '/login') {
     await auditGeometry(page, route, mobile);
@@ -349,10 +414,19 @@ async function certifyRoute(page: Page, route: string, mobile: boolean, errors: 
       }
     }
   }
+  let afterInteraction: InterfaceSnapshot | undefined;
+  if (settled) {
+    afterInteraction = await awaitSettledInterface(page, route, errors, activity);
+    expect(await bodyOverflow(page), 'Desborde de interfaz cargada en ' + route).toBeLessThanOrEqual(2);
+    await auditGeometry(page, route, mobile);
+  }
   const caracteresInvalidos = await page.locator('body').innerText().then(texto => /\uFFFD|Ã[¡©­³º±]/.test(texto));
   expect(caracteresInvalidos, 'Texto con codificación defectuosa en ' + route).toBe(false);
   expect(new URL(page.url()).pathname.replace(/\/$/, '') || '/', `Redirección tardía en ${route}`).toBe(esperado);
   expect(errors, `Errores de consola en ${route}: ${errors.join(' | ')}`).toEqual([]);
+  return settled && afterInteraction
+    ? { settled, afterInteraction, apiCompleted: activity.completed, apiAborted: activity.aborted }
+    : undefined;
 }
 
 test.describe('Responsive global — route sweep y regression gate', () => {
@@ -374,18 +448,37 @@ test.describe('Responsive global — route sweep y regression gate', () => {
       page.setDefaultNavigationTimeout(12000);
       const manifest: RouteFixtureManifest = JSON.parse(process.env.QA_ROUTE_FIXTURE_MANIFEST ?? '{}');
       if (process.env.QA_RESPONSIVE_WIDTHS && !process.env.QA_ROUTE_FIXTURE_MANIFEST) throw new Error('Falta manifest de fixtures reales.');
-      const resultados: { ruta: string; urlProbada?: string; estado: 'PASS' | 'FAIL' | 'NOT_RUN'; motivo?: string }[] =
+      const resultados: { ruta: string; urlProbada?: string; estado: 'PASS' | 'FAIL' | 'NOT_RUN'; motivo?: string;
+        modo?: 'LOGIN' | 'TIENDA_PREVIEW' | 'AUTH_FIXTURE' | 'AUTH_BASE'; interfaz?: InterfaceEvidence }[] =
         RESPONSIVE_ROUTES.map(ruta => ({ ruta, estado: 'NOT_RUN' }));
       const errors: string[] = [];
       const guestErrors: string[] = [];
-      const monitor = (target: Page, destino: string[]) => {
+      const monitor = (target: Page, destino: string[]): ApiActivity => {
+        const activity: ApiActivity = { pending: new Set(), lastActivity: Date.now(), completed: 0, aborted: 0 };
+        const localApi = (url: URL) => ['localhost', '127.0.0.1'].includes(url.hostname) && url.port === '5005';
         target.on('console', (message) => { if (message.type() === 'error') destino.push(message.text()); });
         target.on('pageerror', (error) => destino.push(`pageerror: ${error.message}`));
         target.on('request', request => {
           const url = new URL(request.url());
+          if (localApi(url)) {
+            activity.pending.add(request);
+            activity.lastActivity = Date.now();
+          }
           const header = request.headers()['x-empresa-id'];
           if (header && url.origin !== 'http://127.0.0.1:5005' && url.origin !== 'http://localhost:5005') {
             destino.push('Cabecera de tenant fuera de API local: ' + url.origin);
+          }
+        });
+        target.on('requestfinished', request => {
+          if (activity.pending.delete(request)) {
+            activity.completed++;
+            activity.lastActivity = Date.now();
+          }
+        });
+        target.on('requestfailed', request => {
+          if (activity.pending.delete(request)) {
+            activity.aborted++;
+            activity.lastActivity = Date.now();
           }
         });
         target.on('response', response => {
@@ -394,14 +487,15 @@ test.describe('Responsive global — route sweep y regression gate', () => {
             destino.push('API ' + response.status() + ' ' + url.pathname);
           }
         });
+        return activity;
       };
-      monitor(page, errors);
+      const pageActivity = monitor(page, errors);
       const guestContext = await browser.newContext({ baseURL: testInfo.project.use.baseURL, viewport: size });
       try {
         const guest = await guestContext.newPage();
         guest.setDefaultTimeout(8000);
         guest.setDefaultNavigationTimeout(12000);
-        monitor(guest, guestErrors);
+        const guestActivity = monitor(guest, guestErrors);
         let falloLogin: string | undefined;
         try {
           await login(page);
@@ -417,6 +511,16 @@ test.describe('Responsive global — route sweep y regression gate', () => {
             continue;
           }
           const fixture = manifest[route];
+          // Every parameterized administrative route must be backed by an
+          // explicitly verified record. The storefront development build is
+          // a preview and must never be counted as authenticated live data.
+          resultado.modo = route.startsWith('/tienda') ? 'TIENDA_PREVIEW' :
+            publico ? 'LOGIN' : fixture && 'url' in fixture ? 'AUTH_FIXTURE' : 'AUTH_BASE';
+          if (process.env.QA_RESPONSIVE_WIDTHS && !publico && /\/1(?:\/|$)/.test(route) && !fixture) {
+            resultado.estado = 'FAIL';
+            resultado.motivo = 'Ruta parametrizada sin identidad persistida acreditada.';
+            continue;
+          }
           if (fixture && 'error' in fixture) {
             resultado.estado = 'FAIL';
             resultado.motivo = fixture.error;
@@ -428,6 +532,7 @@ test.describe('Responsive global — route sweep y regression gate', () => {
           try {
             let target = publico ? guest : page;
             let routeErrors = publico ? guestErrors : errors;
+            let routeActivity = publico ? guestActivity : pageActivity;
             // A late response from a prior page must not be attributed to the next route.
             // Use the already authenticated browser context; never inject or bypass auth.
             if (process.env.QA_RESPONSIVE_WIDTHS) {
@@ -437,10 +542,13 @@ test.describe('Responsive global — route sweep y regression gate', () => {
               target.setDefaultTimeout(8000);
               target.setDefaultNavigationTimeout(12000);
               routeErrors = [];
-              monitor(target, routeErrors);
+              routeActivity = monitor(target, routeErrors);
             }
-            await test.step(route, () => certifyRoute(target, urlProbada, viewport.mobile, routeErrors,
-              fixture && 'url' in fixture ? fixture.paymentMethod : undefined));
+            resultado.interfaz = await test.step(route, () => certifyRoute(target, urlProbada, viewport.mobile, routeErrors,
+              routeActivity, fixture && 'url' in fixture ? fixture.paymentMethod : undefined));
+            if (process.env.QA_RESPONSIVE_WIDTHS && !resultado.interfaz) {
+              throw new Error('Evidencia del estado cargado ausente.');
+            }
             resultado.estado = 'PASS';
           } catch (error) {
             resultado.estado = 'FAIL';

@@ -42,6 +42,9 @@ export async function prepareRouteFixtures(): Promise<void> {
     saas: ['/configuracion'],
     common: ['/productos/1', '/productos/1/editar', '/productos/1/variantes',
       '/sucursales/1/editar', '/almacenes/1/editar'],
+    clientes: ['/clientes/1/editar'],
+    seguridad: ['/usuarios/1', '/usuarios/1/editar', '/roles/1/editar', '/impuestos/1/editar'],
+    inventarioIdentidad: ['/inventario/existencias/1/editar', '/inventario/trazabilidad/1'],
     catalogos: ['/categorias/1/editar', '/ubicaciones-almacen/1/editar', '/proveedores/1/editar', '/descuentos/1/editar', '/tipo-clientes/1/editar'],
     transferencias: ['/inventario/transferencias/1', '/inventario/transferencias/1/editar'],
     reservas: ['/inventario/reservas/1', '/inventario/reservas/1/editar'],
@@ -153,6 +156,40 @@ export async function prepareRouteFixtures(): Promise<void> {
       process.env.QA_ROUTE_FIXTURE_PRODUCT_SKU = sku;
       for (const suffix of ['', '/editar', '/variantes']) bind('/productos/1' + suffix, '/productos/' + productoId + suffix);
     });
+    // The route parameters must come from the actual persisted variant and
+    // warehouse, not from the placeholder ID in the route catalogue.
+    await family(families.inventarioIdentidad, async () => {
+      if (!varianteId || !almacenId) throw new Error('Variante/almacén no acreditados');
+      await persisted('/productos/' + productoId + '/variantes', varianteId);
+      bind('/inventario/trazabilidad/1', '/inventario/trazabilidad/' + varianteId);
+      const stock = await call('/existencias-variante?page=1&pageSize=20&productoVarianteId=' +
+        varianteId + '&almacenId=' + almacenId + '&soloRaizAlmacen=true');
+      if (!Array.isArray(stock.items)) throw new Error('Listado de existencias no acreditado');
+      const matches = stock.items.filter((item: any) => Number(item.productoVarianteId) === varianteId &&
+        Number(item.almacenId) === almacenId && item.ubicacionAlmacenId == null && item.varianteSku === sku);
+      if (matches.length !== 1) throw new Error('Existencia raíz inequívoca no acreditada');
+      const detail = await persisted('/existencias-variante', idOf(matches[0]));
+      if (Number(detail.productoVarianteId) !== varianteId || Number(detail.almacenId) !== almacenId ||
+          detail.varianteSku !== sku || detail.ubicacionAlmacenId != null) {
+        throw new Error('Identidad de existencia persistida no coincide');
+      }
+      bind('/inventario/existencias/1/editar', '/inventario/existencias/' + idOf(detail) + '/editar');
+    });
+    // These seed identities are read-only. Their existence and authorized
+    // detail response must be verified even if the catalogue example is 1.
+    await family(['/usuarios/1', '/usuarios/1/editar'], async () => {
+      const usuario = await persisted('/usuarios', 1);
+      bind('/usuarios/1', '/usuarios/' + idOf(usuario));
+      bind('/usuarios/1/editar', '/usuarios/' + idOf(usuario) + '/editar');
+    });
+    await family(['/roles/1/editar'], async () => {
+      const rol = await persisted('/roles', 1);
+      bind('/roles/1/editar', '/roles/' + idOf(rol) + '/editar');
+    });
+    await family(['/impuestos/1/editar'], async () => {
+      const impuesto = await persisted('/impuestos', 1);
+      bind('/impuestos/1/editar', '/impuestos/' + idOf(impuesto) + '/editar');
+    });
     await family(['/categorias/1/editar'], async () => {
       const id = idOf(await call('/categorias', 'POST', { nombre: label, descripcion: 'Categoría de CI' }));
       await persisted('/categorias', id);
@@ -226,9 +263,11 @@ export async function prepareRouteFixtures(): Promise<void> {
       await persisted('/proveedores', proveedorId);
       bind('/proveedores/1/editar', '/proveedores/' + proveedorId + '/editar');
     });
-    await family([...families.sales, ...families.quotes], async () => {
+    await family([...families.clientes, ...families.sales, ...families.quotes], async () => {
       clienteId = idOf(await call('/clientes', 'POST', { nombre: label, correo: 'qa@example.invalid' }));
-      await persisted('/clientes', clienteId);
+      const cliente = await persisted('/clientes', clienteId);
+      if (cliente.nombre !== label) throw new Error('Cliente persistido no coincide');
+      bind('/clientes/1/editar', '/clientes/' + clienteId + '/editar');
     });
     await family([...families.sales, ...families.purchases], async () => {
       // Create a dedicated payment method by the authenticated administrative API.
