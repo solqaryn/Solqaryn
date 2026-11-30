@@ -32,7 +32,7 @@ require(os.environ.get("DB_NAME") == "solqaryn_qa" and os.environ.get("DB_USER")
 require(os.environ.get("DB_HOST") == "solqaryn-mysql-solqaryn.h.aivencloud.com" and os.environ.get("DB_PORT") == "14402" and bool(os.environ.get("DB_PASSWORD")), "QA database binding mismatch")
 require(os.environ["DB_PORT"].isdigit(), "Invalid port")
 env = dict(os.environ, MYSQL_PWD=os.environ["DB_PASSWORD"])
-args = ["mysql","--protocol=TCP","--ssl-mode=REQUIRED","-h",os.environ["DB_HOST"],"-P",os.environ["DB_PORT"],"-u",os.environ["DB_USER"],os.environ["DB_NAME"],"--batch","--skip-column-names","--raw"]
+args = ["mysql","--protocol=TCP","--ssl-mode=REQUIRED","--init-command=SET SESSION TRANSACTION READ ONLY","-h",os.environ["DB_HOST"],"-P",os.environ["DB_PORT"],"-u",os.environ["DB_USER"],os.environ["DB_NAME"],"--batch","--skip-column-names","--raw"]
 def sql(statement, stage):
     result = subprocess.run(args,input=statement,text=True,capture_output=True,env=env,timeout=45)
     if result.returncode != 0:

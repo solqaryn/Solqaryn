@@ -1,3 +1,8 @@
+## 2026-11-29 — QA: corregir lectura privada de log causal V9 y proteger recuperación TLS
+
+- Run 46345666183 falló tras Scope Lock porque gh api rechazó ANSI en el log histórico; prueba viva omitida. Recuperación a archivo privado con allow-escape-sequences acotado al endpoint histórico, parser exacto y self-test, sin imprimir contenido. Verificar causalidad de ambos fallos; corregir descarte de socket sin reset de estado HTTP y probar reintentos GET/no replay de PUT. Readback de fixtures anteriores en sesión SQL read-only; no certificar limpieza aún. Sólo gate V9 fallido, barrido en curso intacto.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: corregir barrido V9 y corte de transporte en prueba real
 
 - Fallos 46344543473 (503 por flag V9 ausente en API descartable) y 46344764827 (TLS reset 104, limpieza sintética pendiente). Habilitar sólo el proceso aislado; recuperación de conexión antes del envío, GET acotado, limpieza por Render y readback; conservar almacenes A/B aprobado y continuar ubicaciones/proveedores. Readback de fixtures previos, sin reactivar autoridades ni repetir gates verdes. Resultados pendientes.

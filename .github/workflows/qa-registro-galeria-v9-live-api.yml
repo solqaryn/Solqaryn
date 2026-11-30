@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live-api:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '668e84e311c7dd54eaf4773848eb5dd8f9a085b6' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4c62cf9a0be6e3c7fca01fa36a03742e12294144' && github.run_attempt == 1
     name: QA V9 API privada A/B para tres tipos de registro
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -29,22 +29,33 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = "668e84e311c7dd54eaf4773848eb5dd8f9a085b6"
+          test "$(git rev-parse HEAD^)" = "4c62cf9a0be6e3c7fca01fa36a03742e12294144"
+          echo QA_V9_PARENT=PASS
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --exit-code 6e7930ada1815a6d863cade7a5b5519743da5748 HEAD -- backend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           git diff --exit-code adc4374274512f25bd9b2989a72a114837fb6a9f HEAD -- frontend
+          echo QA_V9_RUNTIME_EQUIVALENCE=PASS
           for id in 46343100265 46343100321 46343100215 46343100348 46343100226; do
             gh api "repos/solqaryn/Solqaryn/actions/runs/$id" | jq -e '.head_sha == "6e7930ada1815a6d863cade7a5b5519743da5748" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
           done
           gh api repos/solqaryn/Solqaryn/actions/runs/46342084051 | jq -e '.head_sha == "5e65b24112cea893b3f5625283ce167cea607959" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/46344764827 | jq -e '.head_sha == "668e84e311c7dd54eaf4773848eb5dd8f9a085b6" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure"' >/dev/null
-          gh api repos/solqaryn/Solqaryn/actions/jobs/141604388744/logs > "$RUNNER_TEMP/v9-prior.log"
-          grep -F 'QA_V9_API_ALMACENES_AB=PASS' "$RUNNER_TEMP/v9-prior.log" >/dev/null
-          grep -F 'QA_V9_API_FIXTURES_REVOKED=PASS' "$RUNNER_TEMP/v9-prior.log" >/dev/null
-          grep -F 'QA_V9_API_FIXTURE_PREFIX=qag912bf2c7108' "$RUNNER_TEMP/v9-prior.log" >/dev/null
-          grep -F 'ConnectionResetError: [Errno 104] Connection reset by peer' "$RUNNER_TEMP/v9-prior.log" >/dev/null
-          rm -f "$RUNNER_TEMP/v9-prior.log"
-          python3 -m py_compile .github/qa/qa-registro-galeria-v9-live-api.py .github/qa/qa-registro-galeria-v9-prior-readback.py
+          echo QA_V9_HISTORICAL_RUN_METADATA=PASS
+          gh api repos/solqaryn/Solqaryn/actions/runs/46345666183 | jq -e '.head_sha == "4c62cf9a0be6e3c7fca01fa36a03742e12294144" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/46345666183/jobs | jq -e 'any(.jobs[]; .id == 141607246734 and .conclusion == "failure" and any(.steps[]; .name == "Certificar operaciones reales A/B pendientes y revocar fixtures QA" and .conclusion == "skipped"))' >/dev/null
+          echo QA_V9_PREVIOUS_RETRY_NO_LIVE_WRITES=PASS
+          python3 -m py_compile .github/qa/qa-registro-galeria-v9-live-api.py .github/qa/qa-registro-galeria-v9-prior-readback.py .github/qa/qa_v9_prior_evidence.py .github/qa/qa_v9_transport.py
+          python3 .github/qa/qa_v9_prior_evidence.py self-test
+          python3 .github/qa/qa_v9_transport.py self-test
+          # GitHub CLI protects terminals from ANSI sequences. This one raw
+          # response goes only into a private file, never to the terminal.
+          umask 077
+          log_file="$(mktemp "$RUNNER_TEMP/v9-prior.XXXXXX")"
+          trap 'rm -f "$log_file"' EXIT
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/141604388744/logs > "$log_file"
+          python3 .github/qa/qa_v9_prior_evidence.py verify "$log_file"
+          rm -f "$log_file"
+          trap - EXIT
           echo QA_V9_API_CAUSAL_GATES=PASS
           # Render deploy dep-dc6ecb6i0phs738n0f7g independently attested LIVE
           # for the exact causal backend SHA before publishing this workflow.
