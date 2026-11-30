@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: base común de galerías privadas de Almacenes, Ubicaciones y Proveedores (10–12)
+
+- Propietario acreditado en código: Almacén→Sucursal, Ubicación→Almacén→Sucursal, Proveedor por EmpresaId shadow V1. Clave cerrada tipo/id, DTO/puertos, servicio común de reglas y adaptador EF de pertenencia de sólo lectura con AuthorizedEmpresaId explícito. Preservar versión, cinco fotos, 15 MiB, compensación, commit incierto y retiro post-confirmación; tests dirigidos de aplicación incluidos. Sin DI/EF del estado, endpoints, migraciones, UI ni cambios en Sucursales. Adaptadores de persistencia/storage y pruebas relacionales pendientes, no confundir mocks con certificación real.
+- Plan 10–14 documentado, evaluación de otros registros e historial separado; no ampliar permisos ni inventar contratos. Skill QA coincidente, Scope Lock causal 46328213248 y HEAD documental equivalente. Referencias SKREF-06 consultada, SKREF-11 no registrada ACTIVE en QA; no sustituir. Sin DEV/MAIN, datos, infraestructura ni automatizaciones. CI pendiente; rollback por revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO (runtime; nuevos contratos sin registro).
+
 ## 2026-11-29 — QA: cierre documental de estandarización visual de galerías (7/7)
 
 - SHA causal 2ef5ef3625192efd8ec66958f3f4ef4b64f520e9: runs 46328213248, 46328213272 y 46328213206 SUCCESS intento 1; 91/91 Playwright, 12/12 dirigidas, Scope Lock y auditorías aprobados, barrido en 16 resoluciones y live QA PASS. ZIP artefacto 15337370464 descargado y SHA-256 verificado 7fa1d87a593727034da66c87e291103324c52d2ab75ab018238de7f67ae8696b; 26 capturas inspeccionadas (13 por resolución). Fotografías sintéticas de un píxel: sin afirmar fidelidad de fotos reales. Readback Vercel personal dpl_4rHdfouKWkFEXE5hK4D4Lzt4WRuC READY SHA exacto, Render personal dep-dc6ang4ipgvc73cbg21g LIVE 8208d88d; comparación sin cambios backend ni configuración de despliegue. No repetir pruebas por cambio documental equivalente.

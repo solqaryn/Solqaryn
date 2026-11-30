@@ -276,3 +276,8 @@ Sanitización de imágenes: `backend/src/Infrastructure/Services/ImagenUploadSec
 - `backend/tests/Solqaryn.Tests/QaCheckoutPublicFiscalTests.cs` y `QaCheckoutPedidoMySqlTests.cs`: cálculo, históricos, MySQL y aislamiento.
 - `.github/qa/qa-fn-05-checkout-fiscal-live.py` y `.github/workflows/qa-fn-05-checkout-fiscal-live.yml`: ensayo real de ejecución única, con limpieza verificada; no relanzar mutaciones sin autorización y nuevo procedimiento.
 - `docs/evidencias/QA_FN_05_PUNTO_08_FISCAL_CHECKOUT_CERTIFICACION_2026-11-28.md`: certificado técnico y operativo del punto 8.
+
+
+### Galerías privadas de registros físicos (QA, puntos 10–12; etapa de reglas)
+
+- `RegistroGaleriaClave` / `RegistroGaleriaEstado` (Domain), `RegistroGaleriaService`, DTO y puertos (Application), `RegistroGaleriaPropiedad` (Infrastructure, lectura de propiedad por tipo). No registrados en DI/EF, sin endpoints activos. Almacenes, Ubicaciones y Proveedores comparten reglas; no se modifica Sucursales. [Diseño y progreso 10–14](docs/evidencias/QA_GALERIAS_REGISTROS_10_14_2026-11-29.md).

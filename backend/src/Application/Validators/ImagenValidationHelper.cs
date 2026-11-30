@@ -31,6 +31,9 @@ public static class ImagenValidationHelper
     public static bool EsImagenGaleriaSucursalValida(IFormFile archivo) =>
         EsImagenValida(archivo, ActualizarSucursalGaleriaDto.MaxBytesPorImagen);
 
+    public static bool EsImagenGaleriaRegistroValida(IFormFile archivo) =>
+        EsImagenValida(archivo, ActualizarRegistroGaleriaDto.MaxBytesPorImagen);
+
     private static bool EsImagenValida(IFormFile archivo, long maximoBytes)
     {
         if (archivo is null || archivo.Length <= 0 || archivo.Length > maximoBytes)
