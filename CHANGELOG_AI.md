@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: cierre documental de estandarización visual de galerías (7/7)
+
+- SHA causal 2ef5ef3625192efd8ec66958f3f4ef4b64f520e9: runs 46328213248, 46328213272 y 46328213206 SUCCESS intento 1; 91/91 Playwright, 12/12 dirigidas, Scope Lock y auditorías aprobados, barrido en 16 resoluciones y live QA PASS. ZIP artefacto 15337370464 descargado y SHA-256 verificado 7fa1d87a593727034da66c87e291103324c52d2ab75ab018238de7f67ae8696b; 26 capturas inspeccionadas (13 por resolución). Fotografías sintéticas de un píxel: sin afirmar fidelidad de fotos reales. Readback Vercel personal dpl_4rHdfouKWkFEXE5hK4D4Lzt4WRuC READY SHA exacto, Render personal dep-dc6ang4ipgvc73cbg21g LIVE 8208d88d; comparación sin cambios backend ni configuración de despliegue. No repetir pruebas por cambio documental equivalente.
+- Puntos 6 (alcance visual) y 7 cerrados en docs/evidencias/QA_ESTANDAR_VISUAL_GALERIAS_2026-11-29.md y PROJECT_INDEX.md; puntos 1–5 conservan evidencia causal. No confundir pruebas simuladas con persistencia autenticada de todos los módulos, ni este cierre con QA-FN-05 completo. Changeset exclusivamente documental, sin cambios de aplicación, dependencias, datos, RBAC, infraestructura, Skills, DEV, MAIN o automatizaciones. Revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: homologar galería de variantes y probar miniaturas consumidoras
 
 - Run 46326960801 SUCCESS, 85/85 Playwright sin flaky incluidas seis pruebas de galerías, Scope Lock y frontend/backend PASS; live 46326960788 SUCCESS sobre 8b4f4cda8f1f4bbe308c40b3e2cd758ba1b15ea0. Inspección de consumidores Compras/Ventas (lista, detalle y editor) y Kardex: comparten ProductoImagenComponent, no requieren galerías nuevas.
