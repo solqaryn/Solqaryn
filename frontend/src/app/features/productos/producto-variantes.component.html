@@ -181,7 +181,7 @@
 
 @if (imagenVariante(); as variante) {
   <section id="galeria-variante" class="card variant-gallery-card" aria-labelledby="galeria-variante-title">
-    <div class="section-title gallery-title-row">
+    <div class="gallery-header">
       <div>
         <h2 id="galeria-variante-title">Imágenes · {{ variante.etiqueta || variante.sku }}</h2>
         @if (variante.esTecnica) {
@@ -192,52 +192,53 @@
           <p>Galería específica de esta combinación exacta. Máximo {{ maxImagenesVariante }} imágenes.</p>
         }
       </div>
-      <button mat-icon-button type="button" aria-label="Cerrar galería de variante" title="Cerrar galería" (click)="cerrarImagenesVariante()"><mat-icon>close</mat-icon></button>
+      <div class="gallery-header-controls">
+        @if (!variante.esTecnica && !cargandoImagenes()) {
+          <span class="counter" aria-live="polite">{{ imagenesEspecificasCount }}/{{ maxImagenesVariante }} específicas</span>
+        }
+        <button mat-icon-button type="button" aria-label="Cerrar galería de variante" title="Cerrar galería" (click)="cerrarImagenesVariante()"><mat-icon>close</mat-icon></button>
+      </div>
     </div>
 
     @if (cargandoImagenes()) {
-      <div class="loading"><mat-spinner diameter="32"></mat-spinner></div>
+      <div class="loading" role="status"><mat-spinner diameter="32"></mat-spinner> Cargando imágenes…</div>
     } @else {
-      @if (!variante.esTecnica && espaciosImagenesVariante > 0) {
-        <div class="variant-upload-row">
-          <label class="variant-upload" tabindex="0" (keydown.enter)="$event.preventDefault(); variantFileInput.click()" (keydown.space)="$event.preventDefault(); variantFileInput.click()">
-            <mat-icon>add_photo_alternate</mat-icon>
-            <span>{{ imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes' }}</span>
-            <small>{{ imagenesEspecificasCount }}/{{ maxImagenesVariante }} específicas</small>
-            <input #variantFileInput type="file" accept="image/jpeg,image/png,image/webp" multiple hidden [disabled]="subiendoImagenes()" (change)="onImagenesVarianteSelected($event)">
-          </label>
-          @if (subiendoImagenes()) { <mat-spinner diameter="28"></mat-spinner> }
-        </div>
-      }
-
       @if (imagenesVariante().length === 0) {
         <div class="empty"><mat-icon>image_not_supported</mat-icon><span>No hay imágenes generales ni específicas disponibles.</span></div>
-      } @else {
-        <div class="variant-gallery-grid">
-          @for (imagen of imagenesVariante(); track imagen.id) {
-            <article class="variant-gallery-item" [class.principal]="imagen.esPrincipal" [class.fallback]="imagen.productoVarianteId == null">
-              <app-producto-imagen variant="gallery" [src]="imagen.url" [alt]="'Imagen de ' + (variante.etiqueta || variante.sku)" loading="lazy"></app-producto-imagen>
-              <div class="variant-image-badges">
-                @if (imagen.productoVarianteId == null) { <span class="image-badge fallback-badge">General · respaldo</span> }
-                @if (imagen.productoVarianteId != null && imagen.esPrincipal) { <span class="image-badge principal-badge">Principal</span> }
-              </div>
-              <div class="variant-image-actions">
-                @if (puedeExportar()) {
-                  <button mat-icon-button type="button" title="Descargar imagen" aria-label="Descargar imagen de variante" [disabled]="descargandoImagenId() === imagen.id" (click)="descargarImagenVariante(imagen)">
-                    @if (descargandoImagenId() === imagen.id) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>download</mat-icon> }
-                  </button>
-                }
-                @if (imagen.productoVarianteId != null) {
-                  @if (!imagen.esPrincipal) {
-                    <button mat-icon-button type="button" title="Marcar como principal de esta variante" aria-label="Marcar como principal" (click)="marcarPrincipalVariante(imagen)"><mat-icon>star</mat-icon></button>
-                  }
-                  <button mat-icon-button type="button" title="Eliminar imagen de esta variante" aria-label="Eliminar imagen" (click)="eliminarImagenVariante(imagen)"><mat-icon>delete</mat-icon></button>
-                }
-              </div>
-            </article>
-          }
-        </div>
       }
+      <div class="gallery-grid variant-gallery-grid">
+        @for (imagen of imagenesVariante(); track imagen.id) {
+          <article class="variant-gallery-item" [class.principal]="imagen.esPrincipal" [class.fallback]="imagen.productoVarianteId == null">
+            <div class="gallery-item" [class.principal]="imagen.esPrincipal" [class.fallback]="imagen.productoVarianteId == null">
+              <app-producto-imagen variant="gallery" [src]="imagen.url" [alt]="'Imagen de ' + (variante.etiqueta || variante.sku)" loading="lazy"></app-producto-imagen>
+              @if (imagen.productoVarianteId == null) { <span class="badge-principal fallback-badge">General · respaldo</span> }
+              @if (imagen.productoVarianteId != null && imagen.esPrincipal) { <span class="badge-principal">Principal</span> }
+            </div>
+            <div class="variant-image-actions" role="group" aria-label="Acciones de fotografía">
+              @if (puedeExportar()) {
+                <button mat-icon-button type="button" title="Descargar imagen" aria-label="Descargar imagen de variante" [disabled]="descargandoImagenId() === imagen.id" (click)="descargarImagenVariante(imagen)">
+                  @if (descargandoImagenId() === imagen.id) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>download</mat-icon> }
+                </button>
+              }
+              @if (imagen.productoVarianteId != null) {
+                @if (!imagen.esPrincipal) {
+                  <button mat-icon-button type="button" title="Marcar como principal de esta variante" aria-label="Marcar como principal" (click)="marcarPrincipalVariante(imagen)"><mat-icon>star</mat-icon></button>
+                }
+                <button mat-icon-button type="button" title="Eliminar imagen de esta variante" aria-label="Eliminar imagen" (click)="eliminarImagenVariante(imagen)"><mat-icon>delete</mat-icon></button>
+              }
+            </div>
+          </article>
+        }
+        @if (!variante.esTecnica && espaciosImagenesVariante > 0) {
+          <input #variantFileInput type="file" accept="image/jpeg,image/png,image/webp" multiple hidden [disabled]="subiendoImagenes()" (change)="onImagenesVarianteSelected($event)">
+          <button class="gallery-upload" type="button" [disabled]="subiendoImagenes()" (click)="variantFileInput.click()">
+            <mat-icon aria-hidden="true">add_photo_alternate</mat-icon>
+            <strong>{{ imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes' }}</strong>
+            <span>JPG, PNG o WebP</span>
+          </button>
+        }
+      </div>
+      @if (subiendoImagenes()) { <div class="gallery-progress" role="status"><mat-spinner diameter="24"></mat-spinner> Guardando imágenes…</div> }
     }
   </section>
 }

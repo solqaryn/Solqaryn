@@ -190,7 +190,11 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       await page.goto('/productos/501/variantes');
       await page.getByRole('button', { name: 'Administrar imágenes de ' + variante.etiqueta, exact: true }).click();
       const gallery = page.locator('#galeria-variante');
-      await expect(gallery.getByText('Crear galería propia', { exact: true })).toBeVisible();
+      await expect(gallery.getByRole('button', { name: 'Crear galería propia JPG, PNG o WebP' })).toBeVisible();
+      await expect(gallery.getByText('0/5 específicas', { exact: true })).toBeVisible();
+      await cuadrada(gallery.locator('.gallery-item').first());
+      await cuadrada(gallery.locator('.gallery-upload'));
+      await expect(gallery.locator('.gallery-grid > .gallery-upload')).toHaveCount(1);
       await expect(gallery.locator('.variant-gallery-item.fallback')).toHaveCount(2);
       await expect(gallery.getByText('General · respaldo', { exact: true })).toHaveCount(2);
       await expect(gallery.getByRole('button', { name: 'Eliminar imagen', exact: true })).toHaveCount(0);
@@ -201,11 +205,112 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       await expect(gallery).toHaveCount(0);
       await page.getByRole('button', { name: 'Administrar imágenes de ' + propia.etiqueta, exact: true }).click();
       await expect(gallery.locator('.variant-gallery-item.principal img')).toHaveAttribute('src', especifica.url);
-      await expect(gallery.getByText('Agregar imágenes', { exact: true })).toBeVisible();
+      await expect(gallery.getByRole('button', { name: 'Agregar imágenes JPG, PNG o WebP' })).toBeVisible();
+      await expect(gallery.getByText('1/5 específicas', { exact: true })).toBeVisible();
+      await cuadrada(gallery.locator('.gallery-item').first());
+      await cuadrada(gallery.locator('.gallery-upload'));
+      await expect.poll(async () => (await gallery.getByRole('button', { name: 'Eliminar imagen', exact: true }).boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
       await expect(gallery.locator('.variant-gallery-item.fallback')).toHaveCount(0);
       await expect(gallery.getByRole('button', { name: 'Eliminar imagen', exact: true })).toBeVisible();
       await sinDesborde(gallery);
       await gallery.screenshot({ path: testInfo.outputPath('variante-propia.png') });
+      expect(state.otras + state.datos + state.galerias).toBe(0);
+    });
+  });
+}
+
+const sinImagen = { ...producto, id: 502, nombre: 'Producto QA sin imagen', imagenPrincipalUrl: null, imagenes: [], totalImagenes: 0, variantes: [], totalVariantes: 0, usaVariantes: false };
+const imagenRota = { ...sinImagen, id: 505, nombre: 'Producto QA imagen rota', imagenPrincipalUrl: media + 'rota.png' };
+const productosConsumo = [producto, sinImagen, imagenRota];
+const detallesConsumo = productosConsumo.map((p, n) => ({
+  id: 81 + n, productoId: p.id, productoVarianteId: n === 0 ? variante.id : null,
+  productoNombre: p.nombre, productoMarca: p.marca, productoModelo: p.modelo,
+  productoSku: n === 0 ? variante.sku : null, productoImagenPrincipalUrl: p.imagenPrincipalUrl,
+  cantidad: 1, costoUnitario: 100, precioUnitario: 100, subtotal: 100
+}));
+const calculoConsumo = { importeBruto: 300, importeProductos: 300, subtotal: 300, subtotalNeto: 300, totalDescuento: 0, descuentosAplicados: [], impuestosAplicados: [], totalImpuesto: 0, impuestoIncluido: 0, impuestoAdicional: 0, costoEnvio: 0, envioExonerado: false, total: 300 };
+function transaccionConsumo(n: number) {
+  return { ...calculoConsumo, id: 601 + n, numeroCompra: 'C-GAL-QA-' + n, numeroVenta: 'V-GAL-QA-' + n,
+    fecha: '2026-11-29T12:00:00Z', fechaCreacion: '2026-11-29T12:00:00Z',
+    clienteNombre: 'Cliente QA', proveedorNombre: 'Proveedor QA', estado: 'Borrador',
+    estadoPago: 'Pendiente', metodoPago: 'Efectivo', impuesto: 0, descuento: 0, utilidadBruta: 0,
+    notas: '', detalles: n === 0 ? detallesConsumo : [detallesConsumo[n]] };
+}
+async function setupConsumidores(page: Page) {
+  const state = await setup(page);
+  await page.route(media + 'rota.png', route => route.abort('failed'));
+  await page.route(url => url.origin === API, async route => {
+    const req = route.request(), path = new URL(req.url()).pathname;
+    if (/^\/(?:compras|ventas)\/calcular$/.test(path) && req.method() === 'POST') return route.fulfill({ json: ok(calculoConsumo) });
+    if (req.method() !== 'GET') return route.fallback();
+    if (path === '/productos/502') return route.fulfill({ json: ok(sinImagen) });
+    if (path === '/productos/505') return route.fulfill({ json: ok(imagenRota) });
+    if (path === '/costos-envio') return route.fulfill({ json: ok([]) });
+    if (path === '/metodos-pago/activos') return route.fulfill({ json: ok([{ id: 1, codigo: 'EFECTIVO', nombre: 'Efectivo', tipo: 'Efectivo', activo: true, orden: 0 }]) });
+    if (/^\/(?:compras|ventas)$/.test(path)) return route.fulfill({ json: ok({ items: [0,1,2].map(transaccionConsumo), totalCount: 3, page: 1, pageSize: 10, totalPages: 1 }) });
+    if (/^\/(?:compras|ventas)\/601$/.test(path)) return route.fulfill({ json: ok(transaccionConsumo(0)) });
+    if (/^\/(?:compras|ventas)\/601\/documentos$/.test(path)) return route.fulfill({ json: ok([]) });
+    if (path === '/inventario/movimientos/paged') return route.fulfill({ json: ok({
+      items: detallesConsumo.map((d, n) => ({ ...d, id: 801+n, tipo: 'Entrada', causa: 'Compra', cantidad: 1, stockAnterior: 7, stockNuevo: 8, costoUnitario: 100, precioUnitario: 100, fecha: '2026-11-29T12:00:00Z', almacenId: null, ubicacionAlmacenId: null, referenciaTipo: 'Compra', referenciaId: 601, origenTipo: 'Compra', origenId: 601, creadoPorNombreUsuario: 'QA' })),
+      totalCount: 3, page: 1, pageSize: 25, totalPages: 1
+    }) });
+    return route.fallback();
+  });
+  return state;
+}
+async function verificarMiniaturas(contenedor: Locator, selector: string, varianteVisual: 'thumbnail' | 'line') {
+  const fotos = contenedor.locator(selector + ' app-producto-imagen[data-variant="' + varianteVisual + '"]');
+  await expect(fotos).toHaveCount(3);
+  const imagen = fotos.nth(0).locator('img');
+  await imagen.scrollIntoViewIfNeeded();
+  await expect(imagen).toHaveAttribute('src', generales[0].url);
+  await expect(imagen).toHaveAttribute('loading', 'lazy');
+  await expect(imagen).toHaveAttribute('alt', 'Imagen de ' + producto.nombre);
+  await expect.poll(() => imagen.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  for (const n of [1,2]) {
+    await fotos.nth(n).scrollIntoViewIfNeeded();
+    await expect(fotos.nth(n).getByRole('img', { name: /no tiene imagen disponible|Producto sin imagen disponible/ })).toBeVisible();
+    await expect(fotos.nth(n).locator('img')).toHaveCount(0);
+  }
+  for (let n = 0; n < 3; n++) {
+    await cuadrada(fotos.nth(n));
+  }
+}
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  test.describe('Consumidores de miniaturas ' + viewport.width, () => {
+    test.use({ viewport, hasTouch: viewport.width < 600 });
+    for (const modulo of ['compras', 'ventas']) {
+      test('QA visual: miniaturas de ' + modulo + ' en listado, detalle y editor ' + viewport.width, async ({ page }, testInfo) => {
+        const state = await setupConsumidores(page);
+        await page.goto('/' + modulo);
+        const table = page.locator('table.app-data-table');
+        await verificarMiniaturas(table, '.transaction-image-cell', 'thumbnail');
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+        await table.screenshot({ path: testInfo.outputPath(modulo + '-miniaturas-listado.png') });
+        const numero = (modulo === 'compras' ? 'C' : 'V') + '-GAL-QA-0';
+        await table.getByRole('button', { name: 'Ver ' + numero, exact: true }).click();
+        const dialog = page.getByRole('dialog');
+        await verificarMiniaturas(dialog, '.producto-imagen-cell', 'thumbnail');
+        await sinDesborde(dialog);
+        await dialog.screenshot({ path: testInfo.outputPath(modulo + '-miniaturas-detalle.png') });
+        await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await table.getByRole('button', { name: 'Editar ' + numero, exact: true }).click();
+        await verificarMiniaturas(dialog, '.col-imagen', 'line');
+        await sinDesborde(dialog);
+        await dialog.screenshot({ path: testInfo.outputPath(modulo + '-miniaturas-editor.png') });
+        await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        expect(state.otras + state.datos + state.galerias).toBe(0);
+      });
+    }
+    test('QA visual: miniaturas de Kardex y degradación accesible ' + viewport.width, async ({ page }, testInfo) => {
+      const state = await setupConsumidores(page);
+      await page.goto('/inventario/movimientos');
+      const table = page.locator('table').filter({ has: page.locator('.producto-imagen-cell') });
+      await verificarMiniaturas(table, '.producto-imagen-cell', 'thumbnail');
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+      await table.screenshot({ path: testInfo.outputPath('kardex-miniaturas.png') });
       expect(state.otras + state.datos + state.galerias).toBe(0);
     });
   });

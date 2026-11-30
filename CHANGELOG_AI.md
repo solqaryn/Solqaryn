@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: homologar galería de variantes y probar miniaturas consumidoras
+
+- Run 46326960801 SUCCESS, 85/85 Playwright sin flaky incluidas seis pruebas de galerías, Scope Lock y frontend/backend PASS; live 46326960788 SUCCESS sobre 8b4f4cda8f1f4bbe308c40b3e2cd758ba1b15ea0. Inspección de consumidores Compras/Ventas (lista, detalle y editor) y Kardex: comparten ProductoImagenComponent, no requieren galerías nuevas.
+- Variantes: aplicar mixins institucionales ya existentes al editor, miniaturas cuadradas, contador de específicas, tarjeta de carga integrada y acciones de 44 px; conservar distinción respaldo/propia, autorización de exportar, límite de cinco, estado técnico, callbacks y servicios. Sin cambios TS de aplicación, API, datos, RBAC, migraciones ni dependencias. SKREF-03 origen/pin autorizado y craft-floor consultados; no ejecutar launcher externo; SKREF-10 no consta en registro QA. Pruebas de variante reforzadas y seis pruebas de consumidores 1280/390 con medios sintéticos (válido/ausente/error), cancelación sin guardar y no desbordamiento. Mantener CI y fail-on-flaky-tests. Revisión visual de capturas, paridad Vercel QA y cierre pendientes. Revert ordinario en qa. Sin DEV/MAIN, Render, Aiven ni automatizaciones DEV.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: certificar estándar visual de Sucursales e iniciar revisión de galerías restantes
 
 - 46326077732/job 141545064449 SUCCESS intento 1 sobre 9dc319b4171f264e5229c53928137eadea510a68; QA96_CAUSAL_GATES, UI_ORDER/SAVE/READONLY A/B, QA96_OPERATIONS_AB, QA96_FIXTURES_REVOKED y QA96_LIVE_CERTIFICATE PASS; artefacto 15335868233. Readback Vercel personal dpl_37JAsLxjrYafv6h1iaW7MuadXf3h READY SHA exacto, Render personal dep-dc6ang4ipgvc73cbg21g LIVE 8208d88d; equivalencia frontend/backend acreditada. Punto 5 CERTIFICADO, sin repetir live de Sucursales ni migraciones.
