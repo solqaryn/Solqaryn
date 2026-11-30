@@ -33,7 +33,7 @@ try{
  await page.getByRole('button',{name:'Entrar a la empresa'}).click();
  await page.waitForURL(url=>url.origin===base&&url.pathname!=='/login',{timeout:45000});
  await expect(page.locator('nav[aria-label="Navegación principal"]')).toBeAttached({timeout:45000});
- check(await page.evaluate(({tenant,user})=>localStorage.getItem('solqaryn_empresa_solicitada_id')===String(tenant)&&localStorage.getItem('solqaryn_user')===user&&!!localStorage.getItem('solqaryn_token'),{tenant:spec.tenant,user:spec.user}));
+ await expect.poll(()=>page.evaluate(({tenant,user})=>localStorage.getItem('solqaryn_empresa_solicitada_id')===String(tenant)&&localStorage.getItem('solqaryn_user')===user&&!!localStorage.getItem('solqaryn_token'),{tenant:spec.tenant,user:spec.user})).toBe(true);
  console.log('QA_UI01_BROWSER_LOGIN=PASS');
  async function expectRead(config,query,action){
    const [response]=await Promise.all([page.waitForResponse(r=>{
@@ -49,7 +49,8 @@ try{
  for(const width of [390,1280]){
    await page.setViewportSize({width,height:width===390?844:900});
    for(const config of paths){
-     stage=width+'_'+config.api.slice(1).toUpperCase().replaceAll('-','_');
+     const caseId=width+'_'+config.api.slice(1).toUpperCase().replaceAll('-','_');
+     stage=caseId+'_INITIAL';
      const pageKey=config.count==='total'?'pagina':'page';
      let reads=0;
      const listener=req=>{const url=new URL(req.url());if(url.origin===base&&url.pathname==='/api'+config.api&&req.method()==='GET')reads++;};
@@ -59,6 +60,7 @@ try{
        await expect(page.getByRole('heading',{name:config.heading,exact:true})).toBeVisible();
        await expect(page.getByText(config.empty,{exact:true})).toBeVisible();
        await expect(page.getByRole('button',{name:config.create,exact:true})).toHaveCount(0);
+       stage=caseId+'_FILTER';
        const input=page.getByPlaceholder(config.placeholder,{exact:true});
        const filter='NO-EXISTE-'+spec.user;
        await expectRead(config,{[config.query]:filter,[pageKey]:'1'},async()=>{
@@ -68,6 +70,7 @@ try{
        await expect(page.getByText(config.empty,{exact:true})).toBeVisible();
        if(config.api==='/ubicaciones-almacen')await expect(page.getByRole('combobox',{name:'Nivel / padre',exact:true})).toHaveAttribute('aria-disabled','true');
        if(config.count==='totalCount'){
+         stage=caseId+'_DATE_RANGE';
          const before=reads;
          await page.locator('input[name="expiraDesde"]').fill('2026-11-30T18:00');
          await page.locator('input[name="expiraHasta"]').fill('2026-11-29T08:00');
@@ -76,13 +79,15 @@ try{
          await expect(page.locator('mat-paginator')).toHaveCount(0);
          check(reads===before);
        }
+       stage=caseId+'_CLEAR';
        await expectRead(config,{[config.query]:null,[pageKey]:'1'},()=>page.getByRole('button',{name:'Limpiar',exact:true}).click());
        await expect(input).toHaveValue('');
        await expect(page.getByText(config.empty,{exact:true})).toBeVisible();
        if(config.count==='totalCount')await expect(page.getByRole('alert').filter({hasText:'no puede ser posterior'})).toHaveCount(0);
+       stage=caseId+'_GEOMETRY';
        await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
        check(unexpectedWrites===0);
-       console.log('QA_UI01_BROWSER_'+stage+'=PASS');
+       console.log('QA_UI01_BROWSER_'+caseId+'=PASS');
      }finally{page.off('request',listener);}
    }
  }

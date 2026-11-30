@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '81f06102eb28755ccbcee3524c24cc259ab9e6fe' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f224e7ccab6fd342f9ed8efa6bf09c93ca759f39' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: QA
@@ -33,14 +33,19 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = "81f06102eb28755ccbcee3524c24cc259ab9e6fe"
+          test "$(git rev-parse HEAD^)" = "f224e7ccab6fd342f9ed8efa6bf09c93ca759f39"
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
-          git diff --exit-code a0c6c86bc4dae2b224d0ea25cb87c8fe02bcdc6e HEAD -- backend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
-          git diff --exit-code 2237f6f355f94d99fc67547770aef22bbf8b42c3 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
-          for id in 46466216274 46466216154 46466216215; do
-            gh api "repos/solqaryn/Solqaryn/actions/runs/$id" | jq -e '.head_sha == "2237f6f355f94d99fc67547770aef22bbf8b42c3" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          # Render LIVE dep-dc6t4mm7bikc739c8f00 and Vercel READY
+          # dpl_F7HcFMwuJiKgrMSPiWJCyncnzXnj were verified by the QA owner agent.
+          git diff --exit-code f224e7ccab6fd342f9ed8efa6bf09c93ca759f39 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          git diff --exit-code 70c7fa17b38883e4a6ec388d535a2099bd7140b4 f224e7ccab6fd342f9ed8efa6bf09c93ca759f39 -- backend frontend/src frontend/package.json frontend/package-lock.json render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md .github/workflows/qa-fn-05-commercial-ownership.yml
+          for id in 46495321990 46495321991 46495321960 46495322126 46495322031; do
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$id" | jq -e '.head_sha == "f224e7ccab6fd342f9ed8efa6bf09c93ca759f39" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
           done
-          gh api repos/solqaryn/Solqaryn/commits/81f06102eb28755ccbcee3524c24cc259ab9e6fe/status | jq -e 'any(.statuses[]; .context == "Vercel – solqaryn_qa" and .state == "success")' >/dev/null
+          for id in 46478117968 46478117895 46478117957; do
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$id" | jq -e '.head_sha == "70c7fa17b38883e4a6ec388d535a2099bd7140b4" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/commits/f224e7ccab6fd342f9ed8efa6bf09c93ca759f39/status | jq -e 'any(.statuses[]; .context == "Vercel – solqaryn_qa" and .state == "success")' >/dev/null
           python3 -m py_compile .github/qa/qa-ui01-live-auth.py
           node --check .github/qa/qa-ui01-live-browser.mjs
           python3 .github/qa/qa_v9_transport.py self-test

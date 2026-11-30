@@ -146,6 +146,15 @@ try:
         call(proxy,full,"QA_UI01_DENIED_"+tag,403,token=tb,tenant=eb)
         call(proxy,full,"QA_UI01_FOREIGN_"+tag,403,token=ta,tenant=eb)
         call(proxy,full,"QA_UI01_ANONYMOUS_"+tag,401)
+    # A page alone is insufficient: the catalogs are independently consumed
+    # by filters, forms and selectors. Require the same tenant isolation.
+    for path,tag in (("/sucursales/activas","SUCURSALES_ACTIVAS"),("/almacenes/activos","ALMACENES_ACTIVOS"),("/ubicaciones-almacen/activas","UBICACIONES_ACTIVAS")):
+        own=call(proxy,path,"QA_UI01_OWN_"+tag,token=ta,tenant=ea)
+        require(own.get("success") is True and isinstance(own.get("data"),list),"QA UI01 unexpected catalog contract "+tag)
+        require(own["data"]==[],"Synthetic tenant leaked catalog "+tag+" count="+str(len(own["data"])))
+        call(proxy,path,"QA_UI01_DENIED_"+tag,403,token=tb,tenant=eb)
+        call(proxy,path,"QA_UI01_FOREIGN_"+tag,403,token=ta,tenant=eb)
+        call(proxy,path,"QA_UI01_ANONYMOUS_"+tag,401)
     j=call(backend,f"/tenant-context/{ea}","QA_UI01_RENDER_IDENTITY",token=ta,tenant=ea)
     require(j.get("data",{}).get("empresaId")==ea and j["data"].get("rolId")==ra,"Render/proxy identity mismatch")
     browser_env={k:v for k,v in os.environ.items() if k not in ("DB_PASSWORD","MYSQL_PWD")}
@@ -153,6 +162,9 @@ try:
     for line in result.stdout.splitlines():
         if re.fullmatch(r"QA_UI01_BROWSER_[A-Z0-9_]+=(?:PASS|FAIL)",line): print(line,flush=True)
     require(result.returncode==0,"Authenticated deployed browser failed")
+    expected_browser={"QA_UI01_BROWSER_LOGIN=PASS"}
+    expected_browser.update("QA_UI01_BROWSER_"+str(width)+"_"+tag+"=PASS" for width in (390,1280) for tag in ("ALMACENES","UBICACIONES_ALMACEN","RESERVAS_INVENTARIO"))
+    require(expected_browser.issubset(set(result.stdout.splitlines())),"Authenticated browser evidence incomplete")
 finally:
     revoke()
 print("QA_UI01_LIVE_AUTH=PASS",flush=True)
