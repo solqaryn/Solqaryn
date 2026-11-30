@@ -1,3 +1,9 @@
+## 2026-11-30 — QA-UI-01: cierre acotado de interacciones e inicio de validación funcional real
+
+- Subpunto 3 certificado en el alcance de las correcciones y regresiones ejercitadas sobre `c55fb70f79ba5dfa25f97ac7231a8e48c070a689`: compilación/scope 46457817297, barrido 46457817382 y disponibilidad/aislamiento 46457817419 SUCCESS; Vercel personal QA `dpl_7yD7azP8VA2LfFpn1JjFUFDUE2Vf` READY para rama y SHA exactos. Las interacciones no ejercitadas permanecen en validación funcional integral.
+- Subpunto 4: ampliar la configuración Playwright de QA existente con un spec de recorridos auténticos contra API local y MySQL desechable del runner, utilizando identidad de fixtures persistidos y login real. Ejercitar alta de almacén, confirmación cancelada/aceptada, lectura persistida, edición cancelada, búsqueda, estado vacío, recuperación, paginación, dependencia almacén/padre y validación de fechas de reservas. Un ancho por grupo adicional a la matriz completa existente. Sin mocks, escritura en QA desplegado, cambios de API/DTO, migraciones, dependencias, reglas RBAC, infraestructura ni automatizaciones DEV. Pruebas nuevas pendientes de evidencia causal; no certificar subpunto 4 ni estados no ejercitados. Rollback por revert QA. DEV/MAIN y skills intactos.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-30 — QA-UI-01 subpunto 3: consolidación y filtros físicos/contables
 
 - Primera corrección acreditada en `924ce8c2cf4ec7320d9aff91a912d5934ce574b4`: Scope Lock y compilación 46454579017, barrido integral 46454578843 y disponibilidad/aislamiento 46454578802 SUCCESS. CI registra 105 pruebas visuales aprobadas y regresión de reservas aprobada; Vercel personal QA `dpl_DFqbNPmrxb3wXFacoVu7NPeBjizi` READY para rama qa y SHA exacto. No equivale a ejecución de todas las interacciones autenticadas desplegadas.

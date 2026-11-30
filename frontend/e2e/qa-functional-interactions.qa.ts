@@ -1,0 +1,288 @@
+import { expect, test, request as apiRequest } from '@playwright/test';
+import type { APIRequestContext, Locator, Page, Response } from '@playwright/test';
+import type { RouteFixtureManifest } from './qa-route-fixtures';
+import type { ApiResponse, PagedResult } from '../src/app/core/models/api-response.model';
+import type { Almacen, AlmacenPagina, TipoAlmacenOpcion } from '../src/app/core/models/almacen.model';
+import type { UbicacionAlmacen, UbicacionAlmacenPagina } from '../src/app/core/models/ubicacion-almacen.model';
+import type { ReservaInventario } from '../src/app/core/models/reserva-inventario.model';
+
+const apiOrigin = 'http://127.0.0.1:5005';
+const frontendOrigin = 'http://127.0.0.1:4200';
+
+// These tests deliberately exercise real mutations ONLY on the disposable database.
+if (process.env.CI !== 'true' || process.env.GITHUB_REF !== 'refs/heads/qa' ||
+    process.env.PLAYWRIGHT_TEST_BASE_URL !== frontendOrigin ||
+    process.env.PHASE7_API_URL !== apiOrigin || process.env.E2E_TENANT_ID !== '1' ||
+    !/^Server=127\.0\.0\.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=[^;]+;SslMode=Required;$/.test(process.env.ConnectionStrings__DefaultConnection || '')) {
+  throw new Error('Interacciones reales denegadas fuera del runner QA desechable.');
+}
+
+function fixtureId(route: string, pattern: RegExp): number {
+  const manifest: RouteFixtureManifest = JSON.parse(process.env.QA_ROUTE_FIXTURE_MANIFEST || '{}');
+  const fixture = manifest[route];
+  if (!fixture || !('url' in fixture)) throw new Error('Fixture persistido ausente para ' + route);
+  const match = pattern.exec(fixture.url);
+  const id = Number(match?.[1]);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Identidad de fixture no acreditada');
+  return id;
+}
+
+function credentials() {
+  const username = process.env.PHASE7_ADMIN_USERNAME;
+  const password = process.env.PHASE7_ADMIN_PASSWORD;
+  if (!username || !password) throw new Error('Credenciales efímeras de QA ausentes.');
+  return { nombreUsuario: username, password };
+}
+
+async function login(page: Page): Promise<void> {
+  const login = credentials();
+  await page.goto('/login');
+  await page.locator('input[formcontrolname="nombreUsuario"]').fill(login.nombreUsuario);
+  await page.locator('input[formcontrolname="password"]').fill(login.password);
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL(url => url.pathname !== '/login', { timeout: 20_000 });
+}
+
+async function data<T>(response: { ok(): boolean; status(): number; json(): Promise<unknown> }): Promise<T> {
+  expect(response.ok(), 'Respuesta API HTTP ' + response.status()).toBe(true);
+  const payload = await response.json() as ApiResponse<T>;
+  expect(payload.success, 'Contrato API exitoso').toBe(true);
+  expect(payload.data).not.toBeNull();
+  return payload.data;
+}
+
+async function apiAutenticada(): Promise<APIRequestContext> {
+  const initial = await apiRequest.newContext({ baseURL: apiOrigin });
+  try {
+    const auth = await data<{ token: string }>(await initial.post('/auth/login', { data: credentials() }));
+    if (!auth.token) throw new Error('Login API sin token');
+    const context = await apiRequest.newContext({ baseURL: apiOrigin, extraHTTPHeaders: {
+      Authorization: 'Bearer ' + auth.token, 'X-Empresa-Id': '1'
+    } });
+    try {
+      await data(await context.get('/tenant-context/1'));
+      return context;
+    } catch (error) {
+      await context.dispose();
+      throw error;
+    }
+  } finally {
+    await initial.dispose();
+  }
+}
+
+function localApi(url: URL): boolean {
+  return ['localhost', '127.0.0.1'].includes(url.hostname) && url.port === '5005';
+}
+
+function responseFor(page: Page, path: string, params: Record<string, string | null> = {}, method = 'GET'): Promise<Response> {
+  return page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return localApi(url) && url.pathname === path && response.request().method() === method &&
+      Object.entries(params).every(([key, value]) => url.searchParams.get(key) === value);
+  });
+}
+
+async function selectOption(page: Page, select: Locator, name: string): Promise<void> {
+  await expect(select).toBeVisible();
+  await expect(select).not.toHaveAttribute('aria-disabled', 'true');
+  await select.locator('.mat-mdc-select-arrow-wrapper').click();
+  await page.getByRole('option', { name, exact: true }).click();
+  await expect(select).toHaveAttribute('aria-expanded', 'false');
+}
+
+function trackWrites(page: Page, path: string): string[] {
+  const writes: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (localApi(url) && (url.pathname === path || url.pathname.startsWith(path + '/')) &&
+        ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) writes.push(request.method());
+  });
+  return writes;
+}
+
+test.beforeEach(async ({ page }) => {
+  const width = Number(process.env.QA_RESPONSIVE_WIDTHS?.split(',')[0]);
+  if (![320, 412, 768, 1920].includes(width)) throw new Error('Grupo de anchos QA no acreditado.');
+  await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+  await login(page);
+});
+
+test('QA-UI-01 funcional: almacén, confirmación, persistencia, filtros y cancelación', async ({ page }) => {
+  test.setTimeout(120_000);
+  const api = await apiAutenticada();
+  try {
+    const id = fixtureId('/almacenes/1/editar', /^\/almacenes\/(\d+)\/editar$/);
+    const fixture = await data<Almacen>(await api.get('/almacenes/' + id));
+    expect(fixture.id).toBe(id);
+    const tipos = await data<TipoAlmacenOpcion[]>(await api.get('/almacenes/tipos'));
+    const tipo = tipos.find(item => item.codigo === fixture.tipo);
+    if (!tipo) throw new Error('Tipo de almacén acreditado ausente');
+
+    const writes = trackWrites(page, '/almacenes');
+    const listado = responseFor(page, '/almacenes');
+    await page.goto('/almacenes');
+    await data<AlmacenPagina>(await listado);
+    await expect(page.locator('table.app-data-table')).toBeVisible();
+    const nuevo = page.getByRole('button', { name: 'Nuevo almacén', exact: true });
+    await nuevo.click();
+    const editor = page.locator('.solqaryn-modal--l');
+    await expect(editor.getByRole('heading', { name: 'Nuevo almacén', exact: true })).toBeVisible();
+    const guardar = editor.getByRole('button', { name: 'Guardar', exact: true });
+    await expect(guardar).toBeDisabled();
+    await selectOption(page, editor.locator('mat-select[formcontrolname="sucursalId"]'), fixture.sucursalCodigo + ' · ' + fixture.sucursalNombre);
+    await selectOption(page, editor.locator('mat-select[formcontrolname="tipo"]'), tipo.nombre);
+    const codigo = 'QAUI-' + (process.env.GITHUB_RUN_ID || 'local') + '-' + Date.now().toString(36).toUpperCase();
+    const nombre = 'Almacén prueba funcional ' + codigo;
+    await editor.locator('input[formcontrolname="codigo"]').fill(codigo);
+    await editor.locator('input[formcontrolname="nombre"]').fill(nombre);
+    await expect(guardar).toBeEnabled();
+
+    await guardar.click();
+    const confirmacion = page.locator('.solqaryn-modal--s');
+    await expect(confirmacion.getByRole('heading', { name: 'Confirmar creación', exact: true })).toBeVisible();
+    await confirmacion.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await expect(confirmacion).toHaveCount(0);
+    await expect(guardar).toBeEnabled();
+    expect(writes).toEqual([]);
+
+    await guardar.click();
+    await expect(confirmacion).toBeVisible();
+    const creada = responseFor(page, '/almacenes', {}, 'POST');
+    await confirmacion.getByRole('button', { name: 'Guardar', exact: true }).click();
+    const almacen = await data<Almacen>(await creada);
+    expect(almacen.id).toBeGreaterThan(0);
+    await expect(editor).toHaveCount(0);
+    expect(writes).toEqual(['POST']);
+    const persisted = await data<Almacen>(await api.get('/almacenes/' + almacen.id));
+    expect(persisted).toMatchObject({ id: almacen.id, codigo, nombre, sucursalId: fixture.sucursalId });
+
+    const buscar = page.getByPlaceholder('Código, nombre o sucursal');
+    const filtrada = responseFor(page, '/almacenes', { buscar: codigo, pagina: '1' });
+    await buscar.fill(codigo);
+    const filtered = await data<AlmacenPagina>(await filtrada);
+    expect(filtered.items.map(item => item.id)).toContain(almacen.id);
+    const row = page.locator('table.app-data-table tbody tr').filter({ hasText: codigo });
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText(nombre);
+
+    const editar = row.getByRole('button', { name: 'Editar ' + nombre, exact: true });
+    await editar.click();
+    await expect(editor.getByRole('heading', { name: 'Editar almacén', exact: true })).toBeVisible();
+    const campo = editor.locator('input[formcontrolname="nombre"]');
+    await expect(campo).toHaveValue(nombre);
+    await campo.fill('Cambio cancelado');
+    await editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(editar).toBeFocused();
+    expect(writes).toEqual(['POST']);
+    expect(await data<Almacen>(await api.get('/almacenes/' + almacen.id))).toMatchObject({ nombre });
+
+    const emptyCode = codigo + '-NO-EXISTE';
+    const vacia = responseFor(page, '/almacenes', { buscar: emptyCode, pagina: '1' });
+    await buscar.fill(emptyCode);
+    expect((await data<AlmacenPagina>(await vacia)).total).toBe(0);
+    await expect(page.getByText('No hay almacenes que coincidan con los filtros.')).toBeVisible();
+    const recuperada = responseFor(page, '/almacenes', { buscar: codigo, pagina: '1' });
+    await buscar.fill(codigo);
+    expect((await data<AlmacenPagina>(await recuperada)).items.map(item => item.id)).toContain(almacen.id);
+    await expect(row).toBeVisible();
+
+    const paginada = responseFor(page, '/almacenes', { buscar: codigo, tamanoPagina: '25' });
+    await selectOption(page, page.locator('mat-paginator mat-select'), '25');
+    expect((await data<AlmacenPagina>(await paginada)).tamanoPagina).toBe(25);
+    await expect(row).toBeVisible();
+    const limpia = responseFor(page, '/almacenes', { buscar: null, pagina: '1', tamanoPagina: '10' });
+    await page.getByRole('button', { name: 'Limpiar', exact: true }).click();
+    await data<AlmacenPagina>(await limpia);
+    await expect(buscar).toHaveValue('');
+    expect(writes).toEqual(['POST']);
+  } finally {
+    await api.dispose();
+  }
+});
+
+test('QA-UI-01 funcional: ubicaciones y catálogo de padres vinculado al almacén', async ({ page }) => {
+  test.setTimeout(90_000);
+  const api = await apiAutenticada();
+  try {
+    const id = fixtureId('/ubicaciones-almacen/1/editar', /^\/ubicaciones-almacen\/(\d+)\/editar$/);
+    const fixture = await data<UbicacionAlmacen>(await api.get('/ubicaciones-almacen/' + id));
+    expect(fixture.id).toBe(id);
+    expect(fixture.ubicacionPadreId ?? null).toBeNull();
+    const writes = trackWrites(page, '/ubicaciones-almacen');
+    const inicial = responseFor(page, '/ubicaciones-almacen');
+    await page.goto('/ubicaciones-almacen');
+    await data<UbicacionAlmacenPagina>(await inicial);
+    const almacen = page.getByRole('combobox', { name: 'Almacén', exact: true });
+    const padre = page.getByRole('combobox', { name: 'Nivel / padre', exact: true });
+    await expect(padre).toHaveAttribute('aria-disabled', 'true');
+    const filtrada = responseFor(page, '/ubicaciones-almacen', { almacenId: String(fixture.almacenId) });
+    const catalogo = responseFor(page, '/ubicaciones-almacen/activas', { almacenId: String(fixture.almacenId) });
+    await selectOption(page, almacen, fixture.almacenCodigo + ' · ' + fixture.almacenNombre);
+    const rows = await data<UbicacionAlmacenPagina>(await filtrada);
+    expect(rows.items.map(item => item.id)).toContain(id);
+    expect(rows.items.every(item => item.almacenId === fixture.almacenId)).toBe(true);
+    const padres = await data<UbicacionAlmacen[]>(await catalogo);
+    expect(padres.map(item => item.id)).toContain(id);
+    expect(padres.every(item => item.almacenId === fixture.almacenId)).toBe(true);
+    const raiz = responseFor(page, '/ubicaciones-almacen', { almacenId: String(fixture.almacenId), soloRaiz: 'true' });
+    await selectOption(page, padre, 'Solo raíz');
+    const roots = await data<UbicacionAlmacenPagina>(await raiz);
+    expect(roots.items.map(item => item.id)).toContain(id);
+    expect(roots.items.every(item => item.ubicacionPadreId == null)).toBe(true);
+    await expect(page.locator('table.app-data-table tbody tr').filter({ hasText: fixture.codigo })).toBeVisible();
+    const limpia = responseFor(page, '/ubicaciones-almacen', { almacenId: null, ubicacionPadreId: null, soloRaiz: null });
+    await page.getByRole('button', { name: 'Limpiar', exact: true }).click();
+    await data<UbicacionAlmacenPagina>(await limpia);
+    await expect(padre).toHaveAttribute('aria-disabled', 'true');
+    expect(writes).toEqual([]);
+  } finally {
+    await api.dispose();
+  }
+});
+
+test('QA-UI-01 funcional: reservas, búsqueda real y rechazo local del rango inválido', async ({ page }) => {
+  test.setTimeout(90_000);
+  const api = await apiAutenticada();
+  try {
+    const id = fixtureId('/inventario/reservas/1', /^\/inventario\/reservas\/(\d+)$/);
+    const fixture = await data<ReservaInventario>(await api.get('/reservas-inventario/' + id));
+    expect(fixture.id).toBe(id);
+    expect(fixture.numero).toBeTruthy();
+    const writes = trackWrites(page, '/reservas-inventario');
+    let consultas = 0;
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (localApi(url) && url.pathname === '/reservas-inventario' && request.method() === 'GET') consultas++;
+    });
+    const inicial = responseFor(page, '/reservas-inventario');
+    await page.goto('/inventario/reservas');
+    await data<PagedResult<ReservaInventario>>(await inicial);
+    const buscar = page.locator('input[name="busqueda"]');
+    await buscar.fill(fixture.numero);
+    const filtrada = responseFor(page, '/reservas-inventario', { busqueda: fixture.numero, page: '1' });
+    await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
+    const rows = await data<PagedResult<ReservaInventario>>(await filtrada);
+    expect(rows.items.map(item => item.id)).toContain(id);
+    await expect(page.locator('table.app-data-table tbody tr').filter({ hasText: fixture.numero })).toBeVisible();
+
+    const prev = consultas;
+    await page.locator('input[name="expiraDesde"]').fill('2026-11-30T18:00');
+    await page.locator('input[name="expiraHasta"]').fill('2026-11-29T08:00');
+    await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'no puede ser posterior' })).toBeVisible();
+    await expect(page.locator('mat-paginator')).toHaveCount(0);
+    expect(consultas).toBe(prev);
+    const limpia = responseFor(page, '/reservas-inventario', { busqueda: null, expiraDesde: null, expiraHasta: null, page: '1' });
+    await page.getByRole('button', { name: 'Limpiar', exact: true }).click();
+    await data<PagedResult<ReservaInventario>>(await limpia);
+    await expect(buscar).toHaveValue('');
+    await expect(page.locator('input[name="expiraDesde"]')).toHaveValue('');
+    await expect(page.locator('input[name="expiraHasta"]')).toHaveValue('');
+    await expect(page.getByRole('alert').filter({ hasText: 'no puede ser posterior' })).toHaveCount(0);
+    expect(writes).toEqual([]);
+  } finally {
+    await api.dispose();
+  }
+});

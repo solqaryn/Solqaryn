@@ -11,7 +11,7 @@ if (process.env.CI !== 'true' || process.env.GITHUB_REF !== 'refs/heads/qa' ||
 }
 export default defineConfig({
   testDir: './e2e',
-  testMatch: 'responsive-global.spec.ts',
+  testMatch: ['responsive-global.spec.ts', 'qa-functional-interactions.qa.ts'],
   globalSetup: './e2e/qa-responsive-setup.ts',
   timeout: 45_000,
   expect: { timeout: 10_000 },
