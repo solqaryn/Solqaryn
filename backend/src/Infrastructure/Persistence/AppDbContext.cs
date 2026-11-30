@@ -191,7 +191,7 @@ public class AppDbContext : DbContext
     {
         ExigirEscriturasGaleriaPorRepositorio();
         if (CommercialRequestRequiresTenant && ChangeTracker.Entries().Any(e =>
-            (e.Entity is CategoriaGaleria || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
+            (e.Entity is CategoriaGaleria or Almacen or UbicacionAlmacen || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Las escrituras comerciales HTTP requieren SaveChangesAsync.");
         return base.SaveChanges(acceptAllChangesOnSuccess);

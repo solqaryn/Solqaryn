@@ -140,7 +140,9 @@ try:
         full=path+params
         own=call(proxy,full,"QA_UI01_OWN_"+tag,token=ta,tenant=ea)
         d=own.get("data") or {}
-        require(own.get("success") is True and d.get("items")==[] and d.get(count)==0,"Synthetic tenant leaked business data")
+        # Only structural diagnostics, never row contents, identifiers or secrets.
+        require(own.get("success") is True and isinstance(d,dict) and isinstance(d.get("items"),list) and type(d.get(count)) is int,"QA UI01 unexpected page contract "+tag)
+        require(d["items"]==[] and d[count]==0,"Synthetic tenant leaked business data "+tag+" items="+str(len(d["items"]))+" total="+str(d[count]))
         call(proxy,full,"QA_UI01_DENIED_"+tag,403,token=tb,tenant=eb)
         call(proxy,full,"QA_UI01_FOREIGN_"+tag,403,token=ta,tenant=eb)
         call(proxy,full,"QA_UI01_ANONYMOUS_"+tag,401)

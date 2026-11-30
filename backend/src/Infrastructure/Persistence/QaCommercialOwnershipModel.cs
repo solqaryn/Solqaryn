@@ -77,6 +77,15 @@ internal static class QaCommercialOwnershipModel
         Scope<CotizacionDetalle>(model, db);
         Scope<PedidoVenta>(model, db);
         Scope<PedidoVentaDetalle>(model, db);
+        // Physical ownership is derived, never duplicated in a second column.
+        // Verified commercial read authority supports the existing tenant read
+        // paths; a raw header or an HTTP context without authority sees no rows.
+        model.Entity<Almacen>().HasQueryFilter(QaCommercialOwnershipV1.TenantFilter,
+            a => !db.CommercialRequestRequiresTenant ||
+                (db.CommercialReadEmpresaId.HasValue && a.Sucursal.EmpresaId == db.CommercialReadEmpresaId));
+        model.Entity<UbicacionAlmacen>().HasQueryFilter(QaCommercialOwnershipV1.TenantFilter,
+            u => !db.CommercialRequestRequiresTenant ||
+                (db.CommercialReadEmpresaId.HasValue && u.Almacen.Sucursal.EmpresaId == db.CommercialReadEmpresaId));
         Scope<ReservaInventario>(model, db);
         Scope<ReservaInventarioDetalle>(model, db);
         Scope<PreparacionPedidoVenta>(model, db);
@@ -152,6 +161,7 @@ internal static class QaCommercialOwnershipModel
     internal static async Task ValidateWritesAsync(AppDbContext db, CancellationToken ct)
     {
         if (!db.CommercialRequestRequiresTenant) return;
+        await ValidatePhysicalWritesAsync(db, ct);
         await ValidateGalleryWritesAsync(db, ct);
         var entries = db.ChangeTracker.Entries().Where(e =>
             OwnedTables.Any(t => t.Entity == e.Metadata.ClrType) &&
@@ -228,6 +238,44 @@ internal static class QaCommercialOwnershipModel
                 if (!await db.Set<Almacen>().AnyAsync(a => a.Id == almacenId && a.Sucursal.EmpresaId == tenant, ct))
                     throw new ForbiddenAccessException("El almacén no pertenece a la empresa autorizada.");
             }
+        }
+    }
+
+    private static async Task ValidatePhysicalWritesAsync(AppDbContext db, CancellationToken ct)
+    {
+        var entries = db.ChangeTracker.Entries().Where(e =>
+            (e.Entity is Almacen or UbicacionAlmacen) &&
+            e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray();
+        if (entries.Length == 0) return;
+        var tenant = db.AuthorizedEmpresaId;
+        if (tenant is not > 0)
+            throw new ForbiddenAccessException("No hay autoridad empresarial de escritura física.");
+
+        async Task RequireOwnedParentAsync(bool isWarehouse, object? value)
+        {
+            if (value is not int parentId || parentId <= 0)
+                throw new ForbiddenAccessException("Referencia física no autorizada.");
+            var owned = isWarehouse
+                ? await db.Set<Sucursal>().AsNoTracking().AnyAsync(s => s.Id == parentId && s.EmpresaId == tenant && !s.Eliminado, ct)
+                : await db.Set<Almacen>().AsNoTracking().AnyAsync(a => a.Id == parentId && a.Sucursal.EmpresaId == tenant && !a.Eliminado && !a.Sucursal.Eliminado, ct);
+            if (!owned)
+                throw new ForbiddenAccessException("La referencia física no pertenece a la empresa autorizada.");
+        }
+
+        foreach (var entry in entries)
+        {
+            var isWarehouse = entry.Entity is Almacen;
+            var parent = isWarehouse ? nameof(Almacen.SucursalId) : nameof(UbicacionAlmacen.AlmacenId);
+            if (entry.State != EntityState.Added)
+            {
+                // Do not trust detached objects or their claimed original owner.
+                var persisted = await entry.GetDatabaseValuesAsync(ct);
+                if (persisted is null)
+                    throw new ForbiddenAccessException("El recurso físico no pertenece a la empresa autorizada.");
+                await RequireOwnedParentAsync(isWarehouse, persisted[parent]);
+            }
+            if (entry.State != EntityState.Deleted)
+                await RequireOwnedParentAsync(isWarehouse, entry.Property(parent).CurrentValue);
         }
     }
 

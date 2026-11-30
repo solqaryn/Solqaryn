@@ -138,7 +138,7 @@ public sealed class UbicacionAlmacenRepository : IUbicacionAlmacenRepository
                 return true;
 
             var nodo = await Ubicaciones
-                .IgnoreQueryFilters()
+                .IgnoreQueryFilters(new[] { QaCommercialOwnershipV1.SoftDeleteFilter })
                 .AsNoTracking()
                 .Where(u => u.Id == cursor.Value && u.AlmacenId == almacenId)
                 .Select(u => new { u.UbicacionPadreId })

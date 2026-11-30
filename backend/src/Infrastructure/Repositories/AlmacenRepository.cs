@@ -86,7 +86,9 @@ public sealed class AlmacenRepository : IAlmacenRepository
     public async Task<bool> ExisteCodigoAsync(string codigo, int? excluirId = null)
     {
         var normalizado = codigo.Trim().ToUpper();
-        return await Almacenes.AnyAsync(a =>
+        // The existing physical UNIQUE constraint is global. Only this
+        // boolean collision check ignores the tenant filter; it returns no rows.
+        return await Almacenes.IgnoreQueryFilters(new[] { QaCommercialOwnershipV1.TenantFilter }).AnyAsync(a =>
             a.Codigo.ToUpper() == normalizado &&
             (!excluirId.HasValue || a.Id != excluirId.Value));
     }

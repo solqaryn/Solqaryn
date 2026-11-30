@@ -16,8 +16,15 @@ public sealed class SucursalRepository : ISucursalRepository
 
     private DbSet<Sucursal> Sucursales => _context.Set<Sucursal>();
 
-    public async Task<Sucursal?> GetByIdAsync(int id) =>
-        await Sucursales.FirstOrDefaultAsync(s => s.Id == id);
+    public async Task<Sucursal?> GetByIdAsync(int id)
+    {
+        // Tenant-authorized consumers (including warehouse creation/moves)
+        // must not resolve another company's branch. Platform and explicitly
+        // constructed offline contexts retain their existing separate path.
+        var empresa = _context.AuthorizedEmpresaId;
+        return await Sucursales.FirstOrDefaultAsync(s => s.Id == id &&
+            (!empresa.HasValue || s.EmpresaId == empresa));
+    }
 
     public async Task<Sucursal?> GetByCodigoAsync(string codigo)
     {

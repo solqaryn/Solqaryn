@@ -1,3 +1,8 @@
+## 2026-11-30 — QA-UI-01: corregir aislamiento físico detectado en validación desplegada
+
+- Run 46473268670 (c0ec915c), job 142040530253: scope, readiness, login y contexto A/B aprobados; GET almacenes HTTP 200 incumplió página vacía del tenant sintético y abortó antes de navegador. Logs no incluyen filas; revocación y verificación independiente PASS. Revisión causal: Almacen/UbicacionAlmacen sólo tenían soft-delete, sin alcance tenant. Añadir filtros nombrados por jerarquía canónica Sucursal.EmpresaId, preservar soft-delete, restringir lectura de sucursal en contexto autorizado y ciclo por tenant; conservar constraint global de código de almacén con verificación booleana. Blindar escrituras físicas por owner persistido y destino con autoridad privada, incluyendo objetos detached y rechazo sync HTTP. Añadir regresión A/B en memoria y MySQL desechable; diagnóstico live no revela filas ni relaja aislamiento. No se cambia API/DTO, columnas, índices, migraciones, RBAC, dependencias, secretos ni infraestructura. Impacto: consultas físicas y consumidores de inventario/galería/reportes, escrituras maestras, frontend vía API existente; prueba causal y barrido proporcional antes de despliegue, rollback por revert QA. Pendientes gates, Render personal y nuevo live; DEV/MAIN, skills y automatizaciones intactos.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-30 — QA-UI-01: identidad LIVE resuelta y prueba autenticada dirigida
 
 - Propietario confirmó workspace SOLQARYN de cuenta personal Render. Servicio QA srv-dc3390c0916s73fi7q30, rama qa, deploy dep-dc6g4a4ipgvc73crr1u0 LIVE en a0c6c86b; comparación con 81f06102 sin cambios backend/render.yaml/gobierno. Vercel QA dpl_FWdnUUyTwRVxLJMzMhCq6CVWYqhU READY en 81f06102, equivalente al SHA causal 2237f6f3.

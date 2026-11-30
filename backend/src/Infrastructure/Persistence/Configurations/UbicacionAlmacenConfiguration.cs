@@ -31,7 +31,7 @@ public sealed class UbicacionAlmacenConfiguration : IEntityTypeConfiguration<Ubi
                 "IF(Eliminado = 0, UPPER(TRIM(Codigo)), NULL)",
                 stored: true);
 
-        builder.HasQueryFilter(x => !x.Eliminado);
+        builder.HasQueryFilter(QaCommercialOwnershipV1.SoftDeleteFilter, x => !x.Eliminado);
 
         // Clave alterna necesaria para la FK jerárquica compuesta: demuestra
         // físicamente que padre e hijo pertenecen al mismo Almacén.

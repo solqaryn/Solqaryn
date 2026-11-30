@@ -30,7 +30,7 @@ public sealed class AlmacenConfiguration : IEntityTypeConfiguration<Almacen>
                 "IF(Eliminado = 0, UPPER(TRIM(Codigo)), NULL)",
                 stored: true);
 
-        builder.HasQueryFilter(x => !x.Eliminado);
+        builder.HasQueryFilter(QaCommercialOwnershipV1.SoftDeleteFilter, x => !x.Eliminado);
         builder.HasIndex("CodigoActivoUnico")
             .IsUnique()
             .HasDatabaseName("UX_Almacenes_Codigo_Activo");
