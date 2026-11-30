@@ -1,6 +1,6 @@
 # QA — Punto 14: historial comercial integral por registro
 
-Estado: IMPLEMENTADO; pendiente evidencia causal de CI, SQL MySQL, despliegue y validación autenticada real. No es un certificado.
+Estado: CI y despliegue acreditados; pendiente resultado de validación autenticada real. No es todavía un certificado integral.
 
 ## Alcance
 - Sucursales, almacenes y ubicaciones: existencias actuales, movimientos, transferencias, reservas, conteos, ajustes, consumos, compras, recepciones, devoluciones a proveedor, preparaciones, ventas, facturas y devoluciones de clientes. Sucursal por almacenes propios; ubicación exacta, sin expansión implícita a descendientes.
@@ -23,3 +23,7 @@ SHA inicial 0c491c20: Scope Lock PASS; jobs 141633299660 y 141633299884 detectar
 ## Corrección del fixture MySQL
 
 Run 46354067247: 11/12 pruebas aprobadas; la prueba relacional falló durante creación de la segunda empresa por UX_Almacenes_Codigo_Activo (HC duplicado). Se asigna código HC-{owner} al almacén de cada fixture, preservando el índice y todas las verificaciones de aislamiento. Pendiente resultado causal de la nueva ejecución.
+
+## CI causal y despliegue acreditados; validación viva preparada
+
+SHA `a0c6c86bc4dae2b224d0ea25cb87c8fe02bcdc6e`: runs 46354725484 (12/12), 46354725468, 46354725566 y 46354725477 SUCCESS; barrido 46354067260 SUCCESS, mismo árbol runtime salvo fixture de test/documentos. Render personal QA dep-dc6g4a4ipgvc73crr1u0 LIVE y Vercel personal QA dpl_ZuF7bmVQKY3fm26LNdv9DicMDNFC READY con el SHA exacto, verificados por conector. La prueba viva dedicada crea dos empresas sintéticas, tres identidades no administradoras, 8 maestros por empresa, stock y borradores de compra/venta con relaciones conocidas; nunca confirma documentos ni toca registros ajenos. Consulta todas las fuentes por ambos tenants, RBAC negativo, filtros, paginación, equivalencia Render/proxy, 16 interfaces reales, y verifica que las operaciones de historial no cambian los datos sintéticos. Revocación y cierre exactos, preservando filas históricas sintéticas inactivas; no borrar auditoría. Comprobación independiente de limpieza. Certificación integral pendiente de resultado vivo y nueva atestación de despliegues. Sin DDL ni cambios de runtime/skills/otros entornos. Rollback de prueba por revert QA; no repetir fixtures inciertos.

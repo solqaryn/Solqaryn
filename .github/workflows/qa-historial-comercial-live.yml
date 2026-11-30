@@ -1,0 +1,80 @@
+name: QA - Historial comercial punto 14 validacion autenticada
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-historial-comercial-live.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a0c6c86bc4dae2b224d0ea25cb87c8fe02bcdc6e' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    environment: QA
+    env:
+      EXPECTED_DEPLOYED_SHA: 'a0c6c86bc4dae2b224d0ea25cb87c8fe02bcdc6e'
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock, evidencia causal y equivalencia del despliegue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_DEPLOYED_SHA"
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          git diff --exit-code "$EXPECTED_DEPLOYED_SHA" HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          for id in 46354725484 46354725468 46354725566 46354725477; do
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$id" | jq -e --arg sha "$EXPECTED_DEPLOYED_SHA" '.head_sha == $sha and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/actions/runs/46354067260 | jq -e '.head_sha == "0002e3b8c3d2513e63c22a0cf5609a86c1ddf94f" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          git diff --exit-code 0002e3b8c3d2513e63c22a0cf5609a86c1ddf94f "$EXPECTED_DEPLOYED_SHA" -- backend/src frontend render.yaml
+          python3 -m py_compile .github/qa/qa-historial-comercial-live.py
+          python3 .github/qa/qa_v9_transport.py self-test
+          node --check .github/qa/qa-historial-comercial-browser.mjs
+      - name: Preparar cliente MySQL y BCrypt
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mysql-client apache2-utils
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Historial real A/B, 26 fuentes, RBAC y navegador
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-historial-comercial-live.py
+      - name: Revocacion y cierre independiente de fixtures
+        if: always()
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          if test -f "$RUNNER_TEMP/qa-historial-$GITHUB_RUN_ID.started"; then
+            python3 .github/qa/qa-historial-comercial-live.py --cleanup
+          fi
+      - name: Evidencia de las dieciseis interfaces
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-historial-comercial-14-visual
+          path: ${{ runner.temp }}/qa-historial-evidence/*.png
+          retention-days: 14
+          if-no-files-found: error

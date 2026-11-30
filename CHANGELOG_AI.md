@@ -1,3 +1,8 @@
+## 2026-11-29 — QA punto 14: acreditar CI/despliegue y preparar prueba viva
+
+- SHA a0c6c86bc4dae2b224d0ea25cb87c8fe02bcdc6e: gates SUCCESS y Render/Vercel QA LIVE/READY. Prueba viva A/B de historial, fuentes, permisos, paginación, fechas y navegador real, sólo fixtures sintéticos con revocación/cierre, sin cambios runtime, DDL, otras ramas o servicios. Cierre integral sujeto al resultado real.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA punto 14: fixture MySQL de almacenes
 
 - Run 46354067247: 11 aprobadas, 1 fallida por código HC duplicado en UX_Almacenes_Codigo_Activo. Se distingue el código del almacén por empresa en el fixture descartable. Se conservan las restricciones, coincidencias comerciales y todas las aserciones A/B. Sin cambios en runtime, esquema, API, permisos o despliegue. Validación causal pendiente.
