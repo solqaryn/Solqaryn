@@ -23,8 +23,24 @@ async function abrirDesdeMenu(page: Page, destino: typeof rutas[number], movil: 
   await link.click();
   await expect(page).toHaveURL(url => url.pathname === destino.path);
   await expect(page.getByRole('main').getByRole('heading', { level: 1, name: destino.nombre, exact: true })).toBeVisible();
-  await expect(link).toHaveAttribute('aria-current', 'page');
-  if (movil) await expect(page.locator('#menu-toggle')).toHaveAttribute('aria-expanded', 'false');
+  if (movil) {
+    // El shell cierra y oculta el menú al navegar; los locators por rol
+    // excluyen ese árbol mientras está oculto. Verificar el cierre antes
+    // de volver a abrirlo para comprobar la ruta activa de forma accesible.
+    const toggle = page.locator('#menu-toggle');
+    const sidebar = page.locator('#main-sidebar');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(sidebar).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    await sidebar.getByRole('button', { name: 'Cerrar menú', exact: true }).click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(sidebar).toBeHidden();
+  } else {
+    await expect(link).toHaveAttribute('aria-current', 'page');
+  }
 }
 
 for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {

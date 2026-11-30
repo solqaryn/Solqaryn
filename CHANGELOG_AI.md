@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: corregir comprobación del menú móvil oculto
+
+- SHA 8cd95868f94bc48b15f8a7ca59e71bdaa7a9739d, backend 2641/2641 (14 casos nuevos de almacenamiento incluidos), Scope Lock PASS, Oracle 46331907676, barrido 46331907562 y live 46331907477 SUCCESS. Run 46331907481/job 141563444722: 92 PASS, único fallo de navegador 390 px en catalogos-navegacion.spec.ts:26 (dos intentos), tras aprobar URL y encabezado de Métodos de pago. El shell oculta el menú móvil tras clic/navegación; locator por rol no encuentra enlaces ocultos.
+- Corregir exclusivamente prueba: confirmar cierre y ocultación, reabrir por toggle real, validar enlace visible y aria-current, cerrar por botón y comprobar cierre; conservar todas las aserciones de negocio, seguridad y no flaky. No modificar frontend de aplicación, permisos, backend, schema, datos, Cloudinary, Render, Vercel, DEV/MAIN, Skills o automatizaciones. CI pendiente. No declarar resuelta la intermitencia del usuario; transporte privado probado sólo mediante fixtures. Revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: almacenamiento privado común 10–12 y regresión de navegación de catálogos
 
 - Gates 46329873159/46329873178/46329873183/46329873171 SUCCESS, SHA bfef0cf9db062eb660f6a30b832863f8160f6214. Reglas de aplicación aprobadas, no certificar nuevas galerías operativas. Adaptador Cloudinary autenticado para clave tipo/id, sanitización, firma SHA-256, límites, rechazo de respuesta ajena y redirect, retiro confirmado; transporte sintético y pruebas A/B/tipo, sin registrar DI ni acceder a proveedor real. Sucursales intacta.
