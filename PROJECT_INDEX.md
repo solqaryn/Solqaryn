@@ -281,3 +281,6 @@ Sanitización de imágenes: `backend/src/Infrastructure/Services/ImagenUploadSec
 ### Galerías privadas de registros físicos (QA, puntos 10–12; etapa de reglas)
 
 - `RegistroGaleriaClave` / `RegistroGaleriaEstado` (Domain), `RegistroGaleriaService`, DTO y puertos (Application), `RegistroGaleriaPropiedad` (Infrastructure, lectura de propiedad por tipo). No registrados en DI/EF, sin endpoints activos. `CloudinaryRegistroGaleriaStorage` implementa el contrato privado común con transporte probado mediante fixtures (backend 2641/2641, run 46331907481; falta prueba real); `RegistroGaleriaRepository` y `QaRegistroGaleriaSchema` incorporan repositorio transaccional y contrato físico candidato V9 sin registro en DI ni migraciones; gate MySQL descartable pendiente. Activación pendiente. Almacenes, Ubicaciones y Proveedores comparten reglas; no se modifica Sucursales. [Diseño y progreso 10–14](docs/evidencias/QA_GALERIAS_REGISTROS_10_14_2026-11-29.md).
+
+
+QA galerías 10–12: migración Oracle `20261129200500_QaRegistroGaleriaV9` registrada, contrato `QaRegistroGaleriaSchema.SentenciasV9`, ensayo `.github/workflows/qa-registro-galeria-v9-ef-rehearsal.yml`; no activación ni certificación operativa hasta evidencia causal. [Seguimiento](docs/evidencias/QA_GALERIAS_REGISTROS_10_14_2026-11-29.md).

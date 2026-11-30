@@ -4,8 +4,8 @@ using Solqaryn.Domain.Enums;
 namespace Solqaryn.Infrastructure.Persistence;
 
 /// <summary>
-/// Contrato físico candidato a V9. No se ejecuta en el arranque ni está
-/// registrado como migración. El ensayo MySQL descartable usa estas sentencias.
+/// Contrato físico V9 inmutable, instalado exclusivamente mediante la migración Oracle.
+/// El repositorio usa SQL parametrizado; estas tablas no son entidades EF rastreadas.
 /// </summary>
 public static class QaRegistroGaleriaSchema
 {
@@ -27,7 +27,10 @@ public static class QaRegistroGaleriaSchema
         _ => throw new ArgumentOutOfRangeException(nameof(tipo))
     };
 
-    public static IReadOnlyList<string> SentenciasCandidatasV9()
+    public const string MigrationId = "20261129200500_QaRegistroGaleriaV9";
+
+    // No alterar estas sentencias una vez aplicada V9; cualquier delta requiere otra migración.
+    public static IReadOnlyList<string> SentenciasV9()
     {
         var sql = new List<string>();
         foreach (var tipo in new[] { TipoRegistroGaleria.Almacen, TipoRegistroGaleria.UbicacionAlmacen, TipoRegistroGaleria.Proveedor })

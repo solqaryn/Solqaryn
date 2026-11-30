@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: registrar migración Oracle V9 y preparar ensayo exacto de galerías 10–12
+
+- Cinco gates del SHA 96756c681b869d3decea6af0506c0168720ff97a SUCCESS; Scope Lock 141577162796 PASS. Se incorpora V9 con las sentencias ya probadas, sin nuevas entidades rastreadas EF ni cambio de snapshot. Prueba MySQL ejecuta EF real, bootstrap fresh admite delta de tres tablas y adopción genérica rechaza V9 pendiente.
+- Nuevo ensayo QA con backup cifrado, restore local exacto, huellas de datos/esquema, verificación de las tres tablas y nueve triggers, historia 117→118 y SQL exacto. CI y ensayo pendientes; no aplicar Aiven ni activar API/UI. Down bloqueado por preservación de metadata; recuperación por respaldo explícito. Sin cambios en Sucursales, permisos, DEV, MAIN, Skills, automatizaciones o infraestructura.
+MAPA_ARQUITECTURA: SIN_CAMBIO (extensión física versionada, sin activar runtime).
+
 ## 2026-11-29 — QA: repositorio común y contrato físico candidato V9 para galerías (10–12)
 
 - CI 46332875653 y live 46332875644 SUCCESS sobre 18f1212ed8c4a3f4b1b7f0037c86f1fc47272964; 2641 backend y 93 browser PASS, incluida corrección de navegación móvil. Scope Lock vigente.

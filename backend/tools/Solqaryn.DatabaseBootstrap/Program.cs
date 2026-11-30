@@ -111,6 +111,12 @@ var beforeAdoption = await ScalarLongAsync(
       AND TABLE_NAME <> '__EFMigrationsHistory';
     """);
 
+// The raw-SQL V9 gallery tables are deliberately not part of EnsureCreated.
+// An existing QA database must use the separately authorized rehearsal/apply path.
+var v9Pending = (await db.Database.GetPendingMigrationsAsync()).Contains(QaRegistroGaleriaSchema.MigrationId);
+if (mode == "adopt" && v9Pending)
+    throw new InvalidOperationException("V9 requires the authorized exact QA migration path; generic adoption is refused.");
+
 await db.Database.CloseConnectionAsync();
 await db.Database.MigrateAsync();
 await db.Database.OpenConnectionAsync();
@@ -125,8 +131,15 @@ var afterAdoption = await ScalarLongAsync(
       AND TABLE_NAME <> '__EFMigrationsHistory';
     """);
 
-if (afterAdoption != beforeAdoption)
-    throw new InvalidOperationException($"Oracle baseline adoption changed physical table count: before={beforeAdoption}, after={afterAdoption}.");
+var expectedDelta = mode == "fresh" && v9Pending ? 3 : 0;
+if (afterAdoption != beforeAdoption + expectedDelta)
+    throw new InvalidOperationException($"Oracle bootstrap physical table delta mismatch: before={beforeAdoption}, after={afterAdoption}, expected delta={expectedDelta}.");
+if (mode == "fresh" && v9Pending && await ScalarLongAsync(db, """
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES
+    WHERE TABLE_SCHEMA=DATABASE() AND ENGINE='InnoDB'
+      AND TABLE_NAME IN ('AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias')
+    """) != 3)
+    throw new InvalidOperationException("V9 gallery tables missing after fresh bootstrap.");
 
 var marker = await ScalarLongAsync(
     db,

@@ -41,9 +41,9 @@ public sealed class QaRegistroGaleriaMySqlTests
                 await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
                 var applied = (await setup.Database.GetAppliedMigrationsAsync()).ToArray();
                 Assert.Contains(QaSucursalGaleriaSchema.MigrationId, applied);
-                foreach (var ddl in QaRegistroGaleriaSchema.SentenciasCandidatasV9())
-                    await setup.Database.ExecuteSqlRawAsync(ddl);
-                Assert.Equal(applied, (await setup.Database.GetAppliedMigrationsAsync()).ToArray());
+                Assert.Contains(QaRegistroGaleriaSchema.MigrationId, applied);
+                Assert.Empty(await setup.Database.GetPendingMigrationsAsync());
+                Assert.False(setup.Database.HasPendingModelChanges());
                 await QaSucursalGaleriaSchema.VerifyPhysicalAsync(setup);
                 var ea = new Empresa("Registros A"); var eb = new Empresa("Registros B");
                 setup.AddRange(ea, eb);

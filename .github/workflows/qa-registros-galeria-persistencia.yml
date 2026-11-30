@@ -4,6 +4,9 @@ on:
     branches: [qa]
     paths:
       - 'backend/src/Infrastructure/Persistence/QaRegistroGaleriaSchema.cs'
+      - 'backend/src/Infrastructure.Migrations/Migrations/20261129200500_QaRegistroGaleriaV9.cs'
+      - 'backend/tests/Solqaryn.Tests/Phase7MySqlTestDatabase.cs'
+      - 'backend/tools/Solqaryn.DatabaseBootstrap/Program.cs'
       - 'backend/src/Infrastructure/Repositories/RegistroGaleria*.cs'
       - 'backend/src/Application/**/RegistroGaleria*.cs'
       - 'backend/src/Domain/Entities/RegistroGaleriaEstado.cs'
@@ -40,7 +43,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
-      - name: Galerias registros - contrato fisico candidato V9, aislamiento, concurrencia, traslados y auditoria
+      - name: Galerias registros - migracion EF V9 exacta, aislamiento, concurrencia, traslados y auditoria
         working-directory: backend
         run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~RegistroGaleria' --logger "trx;LogFileName=qa-registro-galeria.trx"
       - if: always()

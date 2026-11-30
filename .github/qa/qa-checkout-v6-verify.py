@@ -86,6 +86,14 @@ if sys.argv[1:] == ["verify-client-dump"]:
     print("QA_DUMP_REAL_CLIENT_MANIFEST=PASS", flush=True)
     sys.exit(0)
 
+# Only the dump/restore manifest commands can select the V8 baseline for
+# the V9 rehearsal. Historical V6 capture/verify retains its fixed contract.
+snapshot_tables = int(os.environ.get("QA_SNAPSHOT_TABLE_COUNT", "138"))
+require(snapshot_tables in (138, 139), "Unsupported snapshot table count")
+if snapshot_tables == 139:
+    require(sys.argv[1:2] in (["dump-manifest"], ["verify-restore"]),
+            "V9 snapshot count only for manifest and restore")
+
 if sys.argv[1:2] == ["dump-manifest"]:
     require(len(sys.argv) == 4, "Explicit dump and manifest paths required")
     folder = pathlib.Path(os.environ["RUNNER_TEMP"]) / "solqaryn-qa-oracle-backup"
@@ -94,10 +102,10 @@ if sys.argv[1:2] == ["dump-manifest"]:
     require(dump == folder / "qa.sql" and manifest == folder / "qa-rowcounts.json", "Unexpected backup path")
     with dump.open("rb") as stream:
         counts = dump_counts(stream)
-    require(len(counts) == 138, "Snapshot table count mismatch")
+    require(len(counts) == snapshot_tables, "Snapshot table count mismatch")
     manifest.write_text(json.dumps(counts, sort_keys=True))
     manifest.chmod(0o600)
-    print("QA_DUMP_SNAPSHOT_MANIFEST=PASS tables=138", flush=True)
+    print(f"QA_DUMP_SNAPSHOT_MANIFEST=PASS tables={snapshot_tables}", flush=True)
     sys.exit(0)
 
 require(sys.argv[1:] in (["capture"],["verify"],["verify-restore"]),"Explicit local-only target required")
@@ -153,12 +161,12 @@ def schema():
 if sys.argv[1:] == ["verify-restore"]:
     manifest = pathlib.Path(os.environ["RUNNER_TEMP"]) / "solqaryn-qa-oracle-backup" / "qa-rowcounts.json"
     counts = json.loads(manifest.read_text())
-    require(names() == sorted(counts) and len(counts) == 138, "Snapshot table set differs from restored copy")
+    require(names() == sorted(counts) and len(counts) == snapshot_tables, "Snapshot table set differs from restored copy")
     for table, expected in counts.items():
         require(type(expected) is int and expected >= 0, "Invalid snapshot row count")
         require(int(scalar("SELECT COUNT(*) FROM "+q(table), "restored row count")) == expected,
                 "QA_RESTORE_ROWCOUNT_MISMATCH table="+table)
-    print("QA_RESTORE_SNAPSHOT_COUNTS=PASS tables=138 rows_exact=YES", flush=True)
+    print(f"QA_RESTORE_SNAPSHOT_COUNTS=PASS tables={snapshot_tables} rows_exact=YES", flush=True)
     sys.exit(0)
 
 marker="20261128183000_QaCheckoutPedidoV6"
