@@ -58,7 +58,7 @@ require(sql("SELECT COUNT(*) FROM __EFMigrationsHistory;","migration count")=="1
 require(sql("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE';","table count")=="142","Unexpected table count")
 
 # Exact synthetic prefixes emitted by runs 46348438252 and 46349305165.
-prefixes=("qag9858d139a98","qag98fa3e3db6e")
+prefixes=("qag9858d139a98","qag98fa3e3db6e","qag981c805c110")
 def reconcile(prefix):
     names="('"+prefix+"A','"+prefix+"B','"+prefix+"O')"
     require(sql(f"SELECT COUNT(*) FROM Empresas WHERE Nombre IN {names} AND Activa=0;","prior companies revoked")=="2","Prior companies not revoked")

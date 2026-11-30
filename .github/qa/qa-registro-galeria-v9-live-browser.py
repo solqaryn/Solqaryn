@@ -396,6 +396,7 @@ try:
             require(isinstance(rows,list) and sum(isinstance(row,dict) and row.get("id")==rid and row.get("nombre")==fixture_name(side,kind) for row in rows)==1,"Live list does not contain exact fixture")
             print("QA_V9_UI_"+kind.upper().replace("-","_")+"_"+side+"_LIST_CONTRACT=PASS",flush=True)
     before_ui={}
+    browser_failures=0
     for token,eid,side in identities:
         records=[]
         for kind in KINDS:
@@ -408,23 +409,30 @@ try:
             before_ui[(kind,side)]=gallery
             records.append({"kind":kind,"id":rid,"name":fixture_name(side,kind),"version":gallery["version"],"ids":photo_ids})
         username=a if side=="A" else b
-        spec={"base":"https://solqarynqa-nu.vercel.app","tenant":eid,"side":side,"user":username,"password":passwords[username],"records":records}
-        outcome=subprocess.run(["node",".github/qa/qa-registro-galeria-v9-browser.mjs"],input=json.dumps(spec),text=True,capture_output=True,timeout=750)
-        lines=outcome.stdout.splitlines()
-        # Never echo browser errors, HTML, credentials or response values.
-        safe=re.compile(r"QA_V9_UI_(?:LOGIN_[AB]|(?:ALMACENES|UBICACIONES_ALMACEN|PROVEEDORES)_[AB]_(?:LIST_ROW|PRIVATE_BLOBS_LAYOUT|SAVE_REAL|RELOAD_LAYOUT|READONLY_DETAIL|CERTIFICATE|FAIL_[A-Z_]+))=(?:PASS|FAIL)")
-        for line in lines:
-            if safe.fullmatch(line) or re.fullmatch(r"QA_V9_UI_DIAG_(?:LOCATION=(?:LOGIN|DASHBOARD|LIST|EDITOR|OTHER)|PAGE_ERRORS=\d{1,6}|HTTP_(?:LOGIN|TENANT|PERMISOS|SUCURSALES|ALMACENES_ACTIVOS|UBICACIONES_ACTIVAS|LIST|RECORD|TIPOS|GALLERY_GET|GALLERY_PUT|IMAGE)=[1-5]\d{2}|COUNT_(?:NAV|ROW|DIALOG|FORM|GALLERY|ALERT)=\d{1,6})",line):
-                print(line,flush=True)
-        require(outcome.returncode==0,"Real browser failed; inspect safe stage marker")
-        require(all(lines.count("QA_V9_UI_"+kind.upper().replace("-","_")+"_"+side+"_CERTIFICATE=PASS")==1 for kind in KINDS),"Browser certificate missing")
-        for kind in KINDS:
-            rid,route=current[(kind,side)]
-            initial=before_ui[(kind,side)]
-            final=gallery_read(route,label(kind,side,"BROWSER_READBACK"),token,eid,base=backend)
-            require(final["version"]!=initial["version"] and image_ids(final)==list(reversed(image_ids(initial))) and final["retirosPendientes"]==0,"Real browser save not persisted")
-            persisted(kind,eid,rid,final)
-            print("QA_V9_UI_"+kind.upper().replace("-","_")+"_"+side+"_PERSISTED=PASS",flush=True)
+        # A failed module must not hide evidence from the other five scenarios.
+        # Each subprocess receives one exact fixture and a fresh browser session.
+        for record in records:
+            kind=record["kind"]
+            spec={"base":"https://solqarynqa-nu.vercel.app","tenant":eid,"side":side,"user":username,"password":passwords[username],"records":[record]}
+            marker="QA_V9_UI_"+kind.upper().replace("-","_")+"_"+side
+            try:
+                outcome=subprocess.run(["node",".github/qa/qa-registro-galeria-v9-browser.mjs"],input=json.dumps(spec),text=True,capture_output=True,timeout=280)
+                lines=outcome.stdout.splitlines()
+                safe=re.compile(r"QA_V9_UI_(?:LOGIN_[AB]|(?:ALMACENES|UBICACIONES_ALMACEN|PROVEEDORES)_[AB]_(?:LIST_ROW|PRIVATE_BLOBS_LAYOUT|SAVE_REAL|RELOAD_LAYOUT|READONLY_DETAIL|CERTIFICATE|FAIL_[A-Z_]+))=(?:PASS|FAIL)")
+                for line in lines:
+                    if safe.fullmatch(line) or re.fullmatch(r"QA_V9_UI_DIAG_(?:LOCATION=(?:LOGIN|DASHBOARD|LIST|EDITOR|OTHER)|PAGE_ERRORS=\d{1,6}|HTTP_(?:LOGIN|TENANT|PERMISOS|SUCURSALES|ALMACENES_ACTIVOS|UBICACIONES_ACTIVAS|LIST|RECORD|TIPOS|GALLERY_GET|GALLERY_PUT|IMAGE)=[1-5]\d{2}|COUNT_(?:NAV|ROW|DIALOG|FORM|GALLERY|ALERT)=\d{1,6})",line):
+                        print(line,flush=True)
+                require(outcome.returncode==0 and lines.count(marker+"_CERTIFICATE=PASS")==1,"Browser certificate missing")
+                rid,route=current[(kind,side)]
+                initial=before_ui[(kind,side)]
+                final=gallery_read(route,label(kind,side,"BROWSER_READBACK"),token,eid,base=backend)
+                require(final["version"]!=initial["version"] and image_ids(final)==list(reversed(image_ids(initial))) and final["retirosPendientes"]==0,"Real browser save not persisted")
+                persisted(kind,eid,rid,final)
+                print(marker+"_PERSISTED=PASS",flush=True)
+            except Exception as exc:
+                browser_failures+=1
+                print(marker+"_SCENARIO=FAIL error_class="+type(exc).__name__,flush=True)
+    require(browser_failures==0,"One or more of six visual scenarios failed")
     print("QA_V9_UI_SIX_REAL_SCENARIOS=PASS",flush=True)
 finally:
     try:
