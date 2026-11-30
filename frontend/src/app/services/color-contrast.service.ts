@@ -29,12 +29,23 @@ export class ColorContrastService {
     if (!fg || bgs.length === 0) return foreground;
     if (bgs.every(bg => this.contrast(fg, bg) >= this.normalTextRatio)) return foreground;
 
-    return ['#111827', '#000000', '#ffffff']
-      .map(color => ({
-        color,
-        minimum: Math.min(...bgs.map(bg => this.contrast(this.parseHex(color)!, bg)))
-      }))
-      .sort((a, b) => b.minimum - a.minimum)[0].color;
+    const minimum = (rgb: RgbColor): number => Math.min(...bgs.map(bg => this.contrast(rgb, bg)));
+    // Preserve the existing palette whenever one of its colors is readable.
+    let best = ['#111827', '#000000', '#ffffff']
+      .map(color => ({ color, minimum: minimum(this.parseHex(color)!) }))
+      .sort((a, b) => b.minimum - a.minimum)[0];
+    if (best.minimum >= this.normalTextRatio) return best.color;
+
+    // Opposing backgrounds may admit a neutral mid-tone even though neither
+    // black nor white works. Find the best minimum contrast without altering
+    // the configured backgrounds. Some background pairs have no single AA
+    // foreground; retain the best result, not a false compliance guarantee.
+    for (let shade = 0; shade <= 255; shade++) {
+      const hex = shade.toString(16).padStart(2, '0');
+      const ratio = minimum({ r: shade, g: shade, b: shade });
+      if (ratio > best.minimum) best = { color: '#' + hex.repeat(3), minimum: ratio };
+    }
+    return best.color;
   }
 
   contrastBetween(foreground: string, background: string): number | null {

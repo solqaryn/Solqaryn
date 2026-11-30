@@ -49,6 +49,38 @@ describe('QA — contrato visual empresarial', () => {
     expect(token('--color-on-topbar')).toBe('');
   });
 
+  it('encuentra texto legible en fondos negro y blanco sin cambiar los fondos configurados', () => {
+    const mixto = { ...tema, fondoPrincipal: '#000000', fondoTarjetas: '#ffffff',
+      textoPrincipal: '#ffffff', textoSecundario: '#000000', encabezados: '#2563eb' };
+    applier.aplicar(mixto);
+    expect(token('--color-bg')).toBe('#000000');
+    expect(token('--color-surface')).toBe('#ffffff');
+    for (const name of ['--color-text', '--color-text-muted', '--color-heading']) {
+      for (const background of [mixto.fondoPrincipal, mixto.fondoTarjetas]) {
+        expect(contraste.contrastBetween(token(name), background)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(token('--color-on-primary')).toBe(contraste.foregroundFor(mixto.botonesPrincipales));
+  });
+
+  it('conserva el texto ya legible y la alternativa institucional válida', () => {
+    expect(contraste.ensureReadable('#123456', ['#ffffff', '#eeeeee'])).toBe('#123456');
+    expect(contraste.ensureReadable('#ffffff', ['#ffffff', '#eeeeee'])).toBe('#000000');
+    expect(contraste.ensureReadable('inherit', ['#ffffff'])).toBe('inherit');
+  });
+
+  it('maximiza el contraste mínimo si ningún color neutro alcanza AA en ambos fondos', () => {
+    const fondos = ['#404040', '#bfbfbf'];
+    const peor = (color: string) => Math.min(...fondos.map(fondo => contraste.contrastBetween(color, fondo)!));
+    const elegido = contraste.ensureReadable('#404040', fondos);
+    expect(peor(elegido)).toBeLessThan(4.5);
+    expect(peor(elegido)).toBeGreaterThan(Math.max(...['#111827', '#000000', '#ffffff'].map(peor)));
+    for (let shade = 0; shade <= 255; shade++) {
+      const hex = shade.toString(16).padStart(2, '0');
+      expect(peor(elegido)).toBeGreaterThanOrEqual(peor('#' + hex.repeat(3)) - 1e-12);
+    }
+  });
+
   it('una carga anterior no restaura el tema después de un cambio más reciente', () => {
     applier.aplicarTemaGuardado();
     applier.aplicarTemaGuardado();
