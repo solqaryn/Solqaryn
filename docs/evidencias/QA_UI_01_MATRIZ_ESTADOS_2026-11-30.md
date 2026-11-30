@@ -3,7 +3,8 @@
 Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manual. Esta matriz no reemplaza el registro activo ni el certificado histórico. El barrido responsive previo acredita navegación y geometría, no todas las transiciones internas. Cada ruta tiene que acreditar sus estados aplicables o documentar expresamente por qué no aplican. No se declara un estado no aplicable por ausencia de prueba.
 
 - Acreditadas: 17 rutas con escenarios específicos de consulta exitosos sobre 593fd5be, runs 46520167986/46520167983/46520167942 (68 escenarios de estados en cuatro grupos; 32 de la cuarta tanda).
-- Por reconciliar: 133 rutas; revisar pruebas existentes, dependencias y estados particulares antes de certificar. No implica que todas sean defectuosas o que carezcan de pruebas previas.
+- En validación: 7 rutas de la quinta tanda (Ventas, Compras, Roles, Transferencias, Conteos, Ajustes, Existencias; 28 escenarios previstos).
+- Por reconciliar: 126 rutas; revisar pruebas existentes, dependencias y estados particulares antes de certificar. No implica que todas sean defectuosas o que carezcan de pruebas previas.
 - Las rutas acreditadas prueban los estados de listado ejercitados; los catálogos dependientes y las operaciones específicas se acreditan sólo con su propia evidencia. El punto 1 permanece PARCIAL.
 
 | Ruta canónica | Evidencia dirigida de carga/error/recuperación | Cobertura residual |
@@ -55,7 +56,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/usuarios` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/usuarios/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/usuarios/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/roles` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/roles` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
 | `/roles/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/roles/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/permisos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -75,7 +76,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/ordenes-compra` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/ordenes-compra/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/ordenes-compra/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/compras` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/compras` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
 | `/compras/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/compras/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/compras/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -96,7 +97,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/recepciones-compra` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/recepciones-compra/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/recepciones-compra/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/ventas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/ventas` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
 | `/ventas/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/ventas/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/ventas/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -138,11 +139,11 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/centro-reportes/rentabilidad` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/movimientos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/costeo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/transferencias` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/inventario/transferencias` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
 | `/inventario/transferencias/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/transferencias/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/transferencias/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/conteos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/inventario/conteos` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
 | `/inventario/conteos/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/conteos/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/conteos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -150,11 +151,11 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/inventario/reservas/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/reservas/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/reservas/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/ajustes` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/inventario/ajustes` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
 | `/inventario/ajustes/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/ajustes/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/ajustes/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/existencias` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/inventario/existencias` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
 | `/inventario/existencias/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/existencias/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/trazabilidad/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |

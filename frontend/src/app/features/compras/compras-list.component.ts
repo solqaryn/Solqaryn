@@ -11,7 +11,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { debounceTime, Subject, Subscription } from 'rxjs';
 import { CompraService } from '../../services/compra.service';
 import { Compra } from '../../core/models/compra.model';
@@ -23,7 +23,7 @@ import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-i
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-compras-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatPaginatorModule, MatProgressSpinnerModule, ProductoImagenComponent],
+  imports: [CommonModule, FormsModule, MatIconModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, ProductoImagenComponent],
   templateUrl: './compras-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './compras-list.component.scss'
@@ -64,6 +64,7 @@ export class ComprasListComponent implements OnInit, OnDestroy {
 
   readonly compras = signal<Compra[]>([]);
   readonly loading = signal(true);
+  readonly errorMessage = signal<string | null>(null);
   readonly totalCount = signal(0);
   readonly puedeCrear = signal(false);
 
@@ -127,6 +128,7 @@ export class ComprasListComponent implements OnInit, OnDestroy {
   }
 
   cargar(): void {
+    if (this.destroyRef.destroyed) return;
     this.navigationState.persist('compras', this.route, {
       page: this.page, pageSize: this.pageSize, search: this.search,
       sortBy: this.sortBy, sortDirection: this.sortDirection
@@ -135,21 +137,42 @@ export class ComprasListComponent implements OnInit, OnDestroy {
     const secuencia = ++this.secuenciaConsulta;
     this.consultaActual?.unsubscribe();
     this.loading.set(true);
+    this.errorMessage.set(null);
+    this.compras.set([]);
+    this.totalCount.set(0);
     this.consultaActual = this.compraService.getPaged({ page: this.page, pageSize: this.pageSize, search: this.search, sortBy: this.sortBy, sortDirection: this.sortDirection })
       .subscribe({
         next: (res) => {
           if (secuencia !== this.secuenciaConsulta) return;
+          if (!(res?.success === true && Array.isArray(res.data?.items) &&
+            Number.isInteger(res.data.totalCount) && res.data.totalCount >= 0 &&
+            Number.isInteger(res.data.page) && res.data.page > 0 &&
+            Number.isInteger(res.data.pageSize) && res.data.pageSize > 0 &&
+            Number.isInteger(res.data.totalPages) && res.data.totalPages >= 0 &&
+            res.data.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.numeroCompra === 'string' && Array.isArray(item.detalles)))) {
+            this.falloConsulta();
+            return;
+          }
           this.compras.set(res.data.items);
           this.totalCount.set(res.data.totalCount);
           this.loading.set(false);
         },
         error: () => {
-          if (secuencia === this.secuenciaConsulta) this.loading.set(false);
+          if (secuencia === this.secuenciaConsulta) this.falloConsulta();
         }
       });
   }
 
+  private falloConsulta(): void {
+    this.compras.set([]);
+    this.totalCount.set(0);
+    this.errorMessage.set('No se pudieron cargar las compras.');
+    this.loading.set(false);
+  }
+
   onPageChange(event: PageEvent): void {
+    if (this.loading() || this.errorMessage()) return;
     this.page = event.pageIndex + 1;
     this.pageSize = event.pageSize;
     this.cargar();

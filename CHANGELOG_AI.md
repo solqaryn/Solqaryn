@@ -1,3 +1,10 @@
+## 2026-11-30 — QA-UI-01: quinta tanda de estados internos operativos
+
+- HEAD QA 0e1cde8a: runs 46536798488, 46536798574 y 46536798546 SUCCESS, Scope Lock QA aprobado, Vercel QA SUCCESS. Instrucción vigente: trabajar sólo subpunto 1; no ampliar el 2 ni declarar cierre integral.
+- Ventas, Compras, Roles, Transferencias, Conteos, Ajustes y Existencias: rechazar respuestas no exitosas o paginación inválida, ocultar filas y total previos, cancelar suscripciones superpuestas y al destruir, separar error/vacío/carga con reintento institucional y preservar filtros. Conteos: catálogo de almacenes con carga, rechazo y recuperación independientes. No modificar contratos, permisos, datos, migraciones, dependencias, integraciones ni infraestructura. Reutilización de feedback vigente; consulta SKREF-03 en origen/pin autorizado, sin ejecutar herramientas externas.
+- Nuevas pruebas E2E dirigidas sobre base desechable QA, siete escenarios por grupo (28 previstos), 503, rechazo y contrato inválido en listados operativos, recuperación real autenticada de registros y vacío filtrado real, ausencia de escrituras desde navegador y geometría. Roles reutiliza prueba de listado local. Pendiente resultado causal y reconciliación de estados dependientes; 17 rutas acreditadas en alcance previo, 7 en validación, 126 por reconciliar. Rollback mediante revert QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-30 — QA-UI-01: evidencia cuarta tanda e inicio de tablas pobladas
 
 - Evidencia causal de 593fd5be: runs 46520167986, 46520167983 y 46520167942 SUCCESS, Scope Lock QA aprobado, logs 32/32 nuevos escenarios y 104/104 pruebas Playwright, Vercel QA SUCCESS. Matriz de estados actualizada: 17 rutas acreditadas en alcance probado (68 escenarios), 133 por reconciliar. El subpunto 1 no se declara cerrado ni se trasladan sus pendientes.

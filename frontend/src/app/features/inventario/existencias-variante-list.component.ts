@@ -1,7 +1,7 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
-import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, DestroyRef, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -9,9 +9,9 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ExistenciaVariante, ExistenciaVarianteFiltro } from '../../core/models/existencia-variante.model';
 import { ExistenciaVarianteService } from '../../services/existencia-variante.service';
@@ -20,7 +20,7 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-existencias-variante-list',
   standalone: true,
-  imports: [ConsultaRegistroDirective, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [ConsultaRegistroDirective, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
   template: `
     <section class="page" aria-labelledby="existencias-title">
       <header class="header">
@@ -56,10 +56,12 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
       </form>
     
       @if (error()) {
-        <div class="feedback error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span><button mat-button type="button" (click)="cargar()">Reintentar</button></div>
+        <app-feedback-state type="error" title="No fue posible cargar las existencias" [message]="error()">
+      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+    </app-feedback-state>
       }
       @if (loading()) {
-        <div class="loading" aria-live="polite"><mat-spinner diameter="36"></mat-spinner><span>Cargando existencias…</span></div>
+        <app-feedback-state type="loading" title="Cargando existencias"></app-feedback-state>
       }
     
       @if (!loading() && !error()) {
@@ -112,7 +114,9 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
     :host{display:block}.page{padding:24px;max-width:1500px;margin:0 auto}.header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:24px}.header-actions{display:flex;gap:8px;flex-wrap:wrap}.eyebrow{margin:0 0 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;opacity:.65}h1{margin:0;font-size:clamp(24px,3vw,34px)}.subtitle{margin:6px 0 0;opacity:.72}.feedback,.loading,.empty{display:flex;align-items:center;justify-content:center;gap:10px;padding:28px;border-radius:12px}.feedback.error{justify-content:flex-start;border:1px solid rgba(244,67,54,.32);background:rgba(244,67,54,.06)}.empty{min-height:220px;flex-direction:column;text-align:center;border:0}.empty h2,.empty p{margin:0}.table-shell{overflow-x:auto;border:1px solid rgba(127,127,127,.22);border-radius:12px}table{width:100%;border-collapse:collapse;min-width:1200px}th,td{padding:14px 16px;text-align:left;border-bottom:1px solid rgba(127,127,127,.16);vertical-align:middle}th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;opacity:.72}td small{display:block;margin-top:3px;opacity:.65}.row-actions{display:flex;align-items:center;gap:2px;white-space:nowrap}.status{display:inline-flex;padding:4px 9px;border-radius:999px;font-size:12px;font-weight:700}.status.ok{background:rgba(46,125,50,.14)}.status.bajo{background:rgba(245,124,0,.14)}.status.agotado{background:rgba(198,40,40,.14)}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@media(max-width:640px){.page{padding:16px}.header{flex-direction:column}.header-actions{width:100%}}
   `]
 })
-export class ExistenciasVarianteListComponent implements OnInit {
+export class ExistenciasVarianteListComponent implements OnInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
+  private consulta?: Subscription;
   readonly existencias = signal<ExistenciaVariante[]>([]);
   readonly totalCount = signal(0);
   readonly loading = signal(false);
@@ -134,16 +138,43 @@ export class ExistenciasVarianteListComponent implements OnInit {
     this.cargar();
   }
 
+  ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
+  }
+
   cargar(): void {
-    this.loading.set(true); this.error.set('');
+    if (this.destroyRef.destroyed) return;
+    this.consulta?.unsubscribe();
+    this.loading.set(true);
+    this.error.set('');
+    this.existencias.set([]);
+    this.totalCount.set(0);
     const filtro: ExistenciaVarianteFiltro = { page:this.page, pageSize:this.pageSize, productoVarianteId:this.positivo(this.productoVarianteId), almacenId:this.positivo(this.almacenId), ubicacionAlmacenId:this.positivo(this.ubicacionAlmacenId), stockBajo:this.estadoStock==='bajo'?true:undefined, agotada:this.estadoStock==='agotado'?true:undefined, sortBy:'ProductoVarianteId', sortDirection:'asc' };
-    this.service.getPaged(filtro).pipe(finalize(() => this.loading.set(false))).subscribe({
+    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this.loading.set(false))).subscribe({
       next: response => {
-        if (!response.success) { this.existencias.set([]); this.totalCount.set(0); this.error.set(response.message || 'No fue posible cargar las existencias.'); return; }
-        this.existencias.set(response.data.items); this.totalCount.set(response.data.totalCount); this.page=response.data.page; this.pageSize=response.data.pageSize;
+        if (!(response?.success === true && Array.isArray(response.data?.items) &&
+            Number.isInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
+            Number.isInteger(response.data.page) && response.data.page > 0 &&
+            Number.isInteger(response.data.pageSize) && response.data.pageSize > 0 &&
+            Number.isInteger(response.data.totalPages) && response.data.totalPages >= 0 &&
+            response.data.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.varianteSku === 'string' && Number.isSafeInteger(item.productoVarianteId) && item.productoVarianteId > 0))) {
+          this.falloConsulta();
+          return;
+        }
+        this.existencias.set(response.data.items);
+        this.totalCount.set(response.data.totalCount);
+        this.page = response.data.page;
+        this.pageSize = response.data.pageSize;
       },
-      error: err => { this.existencias.set([]); this.totalCount.set(0); this.error.set(err?.error?.message || err?.error?.title || 'No fue posible cargar las existencias.'); }
+      error: () => this.falloConsulta()
     });
+  }
+
+  private falloConsulta(): void {
+    this.existencias.set([]);
+    this.totalCount.set(0);
+    this.error.set('No se pudieron cargar las existencias.');
   }
 
   nueva(): void { if (this.puedeCrear()) void this.router.navigate(['/inventario/existencias/nueva']); }
@@ -151,7 +182,7 @@ export class ExistenciasVarianteListComponent implements OnInit {
   trazabilidad(item: ExistenciaVariante): void { if (this.puedeEditar()) void this.router.navigate(['/inventario/trazabilidad', item.productoVarianteId]); }
   aplicarFiltros(): void { this.page=1; this.cargar(); }
   limpiarFiltros(): void { this.productoVarianteId=null; this.almacenId=null; this.ubicacionAlmacenId=null; this.estadoStock=''; this.page=1; this.cargar(); }
-  onPageChange(event: PageEvent): void { this.page=event.pageIndex+1; this.pageSize=event.pageSize; this.cargar(); }
+  onPageChange(event: PageEvent): void { if (this.loading() || this.error()) return; this.page=event.pageIndex+1; this.pageSize=event.pageSize; this.cargar(); }
   trackById(_: number,item: ExistenciaVariante): number { return item.id; }
   private positivo(value: number|null): number|undefined { return value && value>0 ? value : undefined; }
 }

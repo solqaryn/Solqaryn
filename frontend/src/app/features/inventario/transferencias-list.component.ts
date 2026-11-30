@@ -1,16 +1,16 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 
-import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
 import {
   EstadoTransferenciaInventario,
   TransferenciaInventario,
@@ -23,7 +23,7 @@ import { TransferenciaInventarioService } from '../../services/transferencia-inv
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-transferencias-list',
   standalone: true,
-  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
   template: `
     <section class="page" aria-labelledby="transferencias-title">
       <header class="header">
@@ -60,16 +60,18 @@ import { TransferenciaInventarioService } from '../../services/transferencia-inv
       </form>
     
       @if (loading) {
-        <div class="state"><mat-spinner diameter="36"></mat-spinner><span>Cargando transferencias…</span></div>
+        <app-feedback-state type="loading" title="Cargando transferencias"></app-feedback-state>
       }
       @if (!loading && error) {
-        <div class="state error">{{ error }}</div>
+        <app-feedback-state type="error" title="No fue posible cargar las transferencias" [message]="error">
+      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+    </app-feedback-state>
       }
       @if (!loading && !error && items.length === 0) {
         <div class="state app-list-empty"><mat-icon aria-hidden="true">swap_horiz</mat-icon><strong>No se encontraron transferencias</strong><p>Cambia los filtros para ampliar la búsqueda.</p></div>
       }
     
-      @if (!loading && items.length > 0) {
+      @if (!loading && !error && items.length > 0) {
         <div class="table-wrap app-table-shell" role="region" tabindex="0" aria-label="transferencias">
           <table class="app-data-table">
             <thead><tr><th>Número</th><th>Origen</th><th>Destino</th><th>Estado</th><th>Detalles</th><th class="actions-heading">Acciones</th></tr></thead>
@@ -94,7 +96,7 @@ import { TransferenciaInventarioService } from '../../services/transferencia-inv
         </div>
       }
     
-      @if (totalCount > 0) {
+      @if (!loading && !error && totalCount > 0) {
       <mat-paginator [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[10, 20, 50]" (page)="cambiarPagina($event)"></mat-paginator>
       }
     </div>
@@ -105,7 +107,9 @@ import { TransferenciaInventarioService } from '../../services/transferencia-inv
     .page{padding:24px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px;min-width:0}.header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:12px;font-weight:700;margin:0}.header h1{margin:4px 0}.header p{margin:0;color:var(--text-secondary,#667085)}.state{min-height:100px;display:flex;gap:12px;align-items:center;justify-content:center}.error{color:#b42318}.table-wrap{overflow:auto;border:1px solid rgba(0,0,0,.12);border-radius:12px}table{width:100%;border-collapse:collapse}th,td{padding:14px;text-align:left;border-bottom:1px solid rgba(0,0,0,.08);white-space:nowrap}.actions{display:flex;gap:4px}.status{display:inline-flex;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.06);font-weight:600}@media(max-width:1000px){.header{flex-direction:column}}@media(max-width:640px){.page{padding:16px}}
   `]
 })
-export class TransferenciasListComponent implements OnInit {
+export class TransferenciasListComponent implements OnInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
+  private consulta?: Subscription;
   readonly acciones = crearAccionesInstitucionales('MovimientosInventario');
   items: TransferenciaInventario[] = [];
   loading = false;
@@ -136,9 +140,17 @@ export class TransferenciasListComponent implements OnInit {
   get puedeCrear(): boolean { return this.permisos.puede('MovimientosInventario', 'Crear'); }
   get puedeEditar(): boolean { return this.permisos.puede('MovimientosInventario', 'Editar'); }
 
+  ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
+  }
+
   cargar(): void {
+    if (this.destroyRef.destroyed) return;
+    this.consulta?.unsubscribe();
     this.loading = true;
     this.error = '';
+    this.items = [];
+    this.totalCount = 0;
     const filtro: TransferenciaInventarioFiltro = {
       page: this.page,
       pageSize: this.pageSize,
@@ -149,19 +161,34 @@ export class TransferenciasListComponent implements OnInit {
       almacenOrigenId: this.almacenOrigenId || undefined,
       almacenDestinoId: this.almacenDestinoId || undefined
     };
-    this.service.getPaged(filtro).pipe(finalize(() => this.loading = false)).subscribe({
+    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this.loading = false)).subscribe({
       next: response => {
-        if (!response.success) { this.error = response.message || 'No se pudieron cargar las transferencias.'; return; }
+        if (!(response?.success === true && Array.isArray(response.data?.items) &&
+            Number.isInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
+            Number.isInteger(response.data.page) && response.data.page > 0 &&
+            Number.isInteger(response.data.pageSize) && response.data.pageSize > 0 &&
+            Number.isInteger(response.data.totalPages) && response.data.totalPages >= 0 &&
+            response.data.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.numero === 'string' && Array.isArray(item.detalles)))) {
+          this.falloConsulta();
+          return;
+        }
         this.items = response.data.items;
         this.totalCount = response.data.totalCount;
       },
-      error: () => this.error = 'No se pudieron cargar las transferencias.'
+      error: () => this.falloConsulta()
     });
+  }
+
+  private falloConsulta(): void {
+    this.items = [];
+    this.totalCount = 0;
+    this.error = 'No se pudieron cargar las transferencias.';
   }
 
   aplicarFiltros(): void { this.page = 1; this.cargar(); }
   limpiar(): void { this.numero = ''; this.estado = null; this.almacenOrigenId = null; this.almacenDestinoId = null; this.page = 1; this.cargar(); }
-  cambiarPagina(event: PageEvent): void { this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
+  cambiarPagina(event: PageEvent): void { if (this.loading || this.error) return; this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
   async nueva(): Promise<void> { if (await this.acciones.abrir(() => import('./transferencia-form.component').then(m => m.TransferenciaFormComponent), 'xl', 'Crear')) this.cargar(); }
   async ver(id: number): Promise<void> { if (await this.acciones.abrir(() => import('./transferencia-detail.component').then(m => m.TransferenciaDetailComponent), 'xl', 'Ver', id)) this.cargar(); }
   async editar(id: number): Promise<void> { if (this.items.find(item => item.id === id)?.estado !== 'Borrador') return; if (await this.acciones.abrir(() => import('./transferencia-form.component').then(m => m.TransferenciaFormComponent), 'xl', 'Editar', id)) this.cargar(); }

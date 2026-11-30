@@ -1,6 +1,6 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, DestroyRef, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -9,8 +9,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
 import {
   AjusteInventario,
   AjusteInventarioFiltro,
@@ -31,7 +32,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
     MatIconModule,
     MatInputModule,
     MatPaginatorModule,
-    MatProgressSpinnerModule,
+    MatProgressSpinnerModule, FeedbackStateComponent,
     MatSelectModule
   ],
   template: `
@@ -100,18 +101,13 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
       }
     
       @if (error()) {
-        <div class="feedback error" role="alert">
-          <mat-icon>error_outline</mat-icon>
-          <span>{{ error() }}</span>
-          <button mat-button type="button" (click)="cargar()">Reintentar</button>
-        </div>
+        <app-feedback-state type="error" title="No fue posible cargar los ajustes" [message]="error()">
+      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+    </app-feedback-state>
       }
     
       @if (loading()) {
-        <div class="loading" aria-live="polite">
-          <mat-spinner diameter="36"></mat-spinner>
-          <span>Cargando ajustes…</span>
-        </div>
+        <app-feedback-state type="loading" title="Cargando ajustes"></app-feedback-state>
       }
     
       @if (!loading() && !error()) {
@@ -412,7 +408,9 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
     }
   `]
 })
-export class AjustesListComponent implements OnInit {
+export class AjustesListComponent implements OnInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
+  private consulta?: Subscription;
   readonly ajustes = signal<AjusteInventario[]>([]);
   readonly totalCount = signal(0);
   readonly loading = signal(false);
@@ -449,10 +447,17 @@ export class AjustesListComponent implements OnInit {
     this.cargar();
   }
 
+  ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
+  }
+
   cargar(): void {
+    if (this.destroyRef.destroyed) return;
+    this.consulta?.unsubscribe();
     this.loading.set(true);
     this.error.set('');
-
+    this.ajustes.set([]);
+    this.totalCount.set(0);
     const filtro: AjusteInventarioFiltro = {
       page: this.page,
       pageSize: this.pageSize,
@@ -463,29 +468,31 @@ export class AjustesListComponent implements OnInit {
       sortBy: 'fechaAjuste',
       sortDirection: 'desc'
     };
-
-    this.ajusteService.getPaged(filtro)
-      .pipe(finalize(() => this.loading.set(false)))
-      .subscribe({
-        next: (response) => {
-          if (!response.success) {
-            this.ajustes.set([]);
-            this.totalCount.set(0);
-            this.error.set(this.extraerRespuestaFallida(response, 'No fue posible cargar los ajustes.'));
-            return;
-          }
-
-          this.ajustes.set(response.data.items);
-          this.totalCount.set(response.data.totalCount);
-          this.page = response.data.page;
-          this.pageSize = response.data.pageSize;
-        },
-        error: (err) => {
-          this.ajustes.set([]);
-          this.totalCount.set(0);
-          this.error.set(this.extraerError(err, 'No fue posible cargar los ajustes.'));
+    this.consulta = this.ajusteService.getPaged(filtro).pipe(finalize(() => this.loading.set(false))).subscribe({
+      next: response => {
+        if (!(response?.success === true && Array.isArray(response.data?.items) &&
+            Number.isInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
+            Number.isInteger(response.data.page) && response.data.page > 0 &&
+            Number.isInteger(response.data.pageSize) && response.data.pageSize > 0 &&
+            Number.isInteger(response.data.totalPages) && response.data.totalPages >= 0 &&
+            response.data.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.numeroAjuste === 'string' && typeof item.estado === 'string' && Array.isArray(item.detalles)))) {
+          this.falloConsulta();
+          return;
         }
-      });
+        this.ajustes.set(response.data.items);
+        this.totalCount.set(response.data.totalCount);
+        this.page = response.data.page;
+        this.pageSize = response.data.pageSize;
+      },
+      error: () => this.falloConsulta()
+    });
+  }
+
+  private falloConsulta(): void {
+    this.ajustes.set([]);
+    this.totalCount.set(0);
+    this.error.set('No se pudieron cargar los ajustes.');
   }
 
   aplicarFiltros(): void {
@@ -503,7 +510,7 @@ export class AjustesListComponent implements OnInit {
     this.cargar();
   }
 
-  onPageChange(event: PageEvent): void {
+  onPageChange(event: PageEvent): void { if (this.loading() || this.error()) return;
     this.page = event.pageIndex + 1;
     this.pageSize = event.pageSize;
     this.cargar();

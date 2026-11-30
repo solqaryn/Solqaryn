@@ -1,16 +1,16 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 
-import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { Almacen } from '../../core/models/almacen.model';
 import {
@@ -26,7 +26,7 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-conteos-inventario-list',
   standalone: true,
-  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
   template: `
     <section class="page" aria-labelledby="conteos-title">
       <header class="header">
@@ -51,20 +51,24 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
       <mat-form-field appearance="outline"><mat-label>Tipo</mat-label><mat-select name="tipo" [(ngModel)]="tipo"><mat-option [value]="null">Todos</mat-option>@for (item of tipos; track item) {
       <mat-option [value]="item.value">{{ item.label }}</mat-option>
     }</mat-select></mat-form-field>
-    <mat-form-field appearance="outline"><mat-label>Almacén</mat-label><mat-select name="almacen" [(ngModel)]="almacenId"><mat-option [value]="null">Todos</mat-option>@for (almacen of almacenes; track almacen) {
+    <mat-form-field appearance="outline"><mat-label>Almacén</mat-label><mat-select name="almacen" [(ngModel)]="almacenId" [disabled]="catalogoLoading || !!catalogoError"><mat-option [value]="null">Todos</mat-option>@for (almacen of almacenes; track almacen) {
     <mat-option [value]="almacen.id">{{ almacen.codigo }} · {{ almacen.nombre }}</mat-option>
     }</mat-select></mat-form-field>
     <div class="filter-actions"><button mat-flat-button color="primary" type="submit">Filtrar</button><button mat-button type="button" (click)="limpiar()">Limpiar</button></div>
     </form>
     
-    @if (catalogoError) {
+    @if (catalogoLoading) {
+      <app-feedback-state type="loading" title="Cargando catálogo de almacenes"></app-feedback-state>
+    } @else if (catalogoError) {
       <div class="catalog-warning" role="status"><mat-icon>info</mat-icon><span>{{ catalogoError }}</span><button mat-button type="button" (click)="cargarAlmacenes()">Reintentar catálogo</button></div>
     }
     @if (loading) {
-      <div class="state" aria-live="polite"><mat-spinner diameter="36"></mat-spinner><span>Cargando conteos…</span></div>
+      <app-feedback-state type="loading" title="Cargando conteos"></app-feedback-state>
     }
     @if (!loading && error) {
-      <div class="state error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error }}</span><button mat-button type="button" (click)="cargar()">Reintentar</button></div>
+      <app-feedback-state type="error" title="No fue posible cargar los conteos" [message]="error">
+      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+    </app-feedback-state>
     }
     @if (!loading && !error && items.length === 0) {
       <div class="state empty app-list-empty"><mat-icon>warehouse</mat-icon><strong>No se encontraron conteos</strong><p>Cambia los filtros para ampliar la búsqueda.</p></div>
@@ -97,7 +101,7 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
     </div>
     }
     
-    @if (totalCount > 0) {
+    @if (!loading && !error && totalCount > 0) {
       <mat-paginator [length]="totalCount" [pageIndex]="page - 1" [pageSize]="pageSize" [pageSizeOptions]="[10,20,50,100]" (page)="cambiarPagina($event)"></mat-paginator>
     }
     </div>
@@ -108,7 +112,11 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
     .page{padding:24px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px;min-width:0}.header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.header h1{margin:0;font-size:1.75rem}.header p{margin:6px 0 0;color:var(--text-secondary,#667085)}.eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:.72rem;font-weight:700;color:var(--primary,#3f51b5)!important}.header button mat-icon{margin-right:6px}.catalog-warning{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:#fffaeb;color:#7a2e0e}.state{min-height:180px;display:flex;align-items:center;justify-content:center;gap:12px;border-radius:12px;padding:24px}.state.error{color:#b42318}.table-wrap{overflow:auto;border:1px solid #e4e7ec;border-radius:12px}table{width:100%;border-collapse:collapse;min-width:900px}th,td{padding:14px 16px;text-align:left;border-bottom:1px solid #eaecf0;vertical-align:middle}th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:#667085;background:#f9fafb}td small{display:block;margin-top:3px;color:#667085}.badge{display:inline-flex;border-radius:999px;padding:4px 9px;background:#f2f4f7;font-size:.78rem;font-weight:600}.diff{color:#b54708}.actions{white-space:nowrap}@media(max-width:900px){.page{padding:16px}.header{flex-direction:column}}@media(max-width:560px){}
   `]
 })
-export class ConteosInventarioListComponent implements OnInit {
+export class ConteosInventarioListComponent implements OnInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
+  private consulta?: Subscription;
+  private consultaAlmacenes?: Subscription;
+  catalogoLoading = false;
   readonly acciones = crearAccionesInstitucionales('MovimientosInventario');
   readonly EstadoConteoInventario = EstadoConteoInventario;
   items: ConteoInventario[] = [];
@@ -149,24 +157,66 @@ export class ConteosInventarioListComponent implements OnInit {
   get puedeEditar(): boolean { return this.permisos.puede('MovimientosInventario', 'Editar'); }
 
   cargarAlmacenes(): void {
+    if (this.destroyRef.destroyed) return;
+    this.consultaAlmacenes?.unsubscribe();
     this.catalogoError = '';
-    this.almacenesService.getActivos().subscribe({
-      next: response => { if (response.success) this.almacenes = response.data; else this.catalogoError = response.message || 'No se pudo cargar el catálogo de almacenes.'; },
-      error: () => this.catalogoError = 'No se pudo cargar el catálogo de almacenes.'
-    });
+    this.catalogoLoading = true;
+    this.almacenes = [];
+    this.consultaAlmacenes = this.almacenesService.getActivos()
+      .pipe(finalize(() => this.catalogoLoading = false)).subscribe({
+        next: response => {
+          if (response?.success !== true || !Array.isArray(response.data) ||
+              !response.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+                typeof item.nombre === 'string')) {
+            this.catalogoError = 'No se pudo cargar el catálogo de almacenes.';
+            return;
+          }
+          this.almacenes = response.data;
+        },
+        error: () => this.catalogoError = 'No se pudo cargar el catálogo de almacenes.'
+      });
+  }
+
+  ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
+    this.consultaAlmacenes?.unsubscribe();
   }
 
   cargar(): void {
-    this.loading = true; this.error = '';
+    if (this.destroyRef.destroyed) return;
+    this.consulta?.unsubscribe();
+    this.loading = true;
+    this.error = '';
+    this.items = [];
+    this.totalCount = 0;
     const filtro: ConteoInventarioFiltro = { page: this.page, pageSize: this.pageSize, search: this.search.trim() || undefined, estado: this.estado ?? undefined, tipo: this.tipo ?? undefined, almacenId: this.almacenId || undefined };
-    this.service.getPaged(filtro).pipe(finalize(() => this.loading = false)).subscribe({
-      next: response => { if (!response.success) { this.error = response.message || 'No se pudieron cargar los conteos.'; return; } this.items = response.data.items; this.totalCount = response.data.totalCount; },
-      error: () => this.error = 'No se pudieron cargar los conteos.'
+    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this.loading = false)).subscribe({
+      next: response => {
+        if (!(response?.success === true && Array.isArray(response.data?.items) &&
+            Number.isInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
+            Number.isInteger(response.data.page) && response.data.page > 0 &&
+            Number.isInteger(response.data.pageSize) && response.data.pageSize > 0 &&
+            Number.isInteger(response.data.totalPages) && response.data.totalPages >= 0 &&
+            response.data.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.numero === 'string'))) {
+          this.falloConsulta();
+          return;
+        }
+        this.items = response.data.items;
+        this.totalCount = response.data.totalCount;
+      },
+      error: () => this.falloConsulta()
     });
+  }
+
+  private falloConsulta(): void {
+    this.items = [];
+    this.totalCount = 0;
+    this.error = 'No se pudieron cargar los conteos.';
   }
   aplicarFiltros(): void { this.page = 1; this.cargar(); }
   limpiar(): void { this.search = ''; this.estado = null; this.tipo = null; this.almacenId = null; this.page = 1; this.cargar(); }
-  cambiarPagina(event: PageEvent): void { this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
+  cambiarPagina(event: PageEvent): void { if (this.loading || this.error) return; this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
   async nuevo(): Promise<void> { if (await this.acciones.abrir(() => import('./conteo-inventario-form.component').then(m => m.ConteoInventarioFormComponent), 'xl', 'Crear')) this.cargar(); }
   async ver(id: number): Promise<void> { if (await this.acciones.abrir(() => import('./conteo-inventario-detail.component').then(m => m.ConteoInventarioDetailComponent), 'xl', 'Ver', id)) this.cargar(); }
   async editar(id: number): Promise<void> { if (this.items.find(item => item.id === id)?.estado !== EstadoConteoInventario.Borrador) return; if (await this.acciones.abrir(() => import('./conteo-inventario-form.component').then(m => m.ConteoInventarioFormComponent), 'xl', 'Editar', id)) this.cargar(); }

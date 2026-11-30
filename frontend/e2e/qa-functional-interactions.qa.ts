@@ -446,6 +446,8 @@ for (const config of stateCases) {
 }
 
 const localListStates = [
+  { path: '/roles', region: 'Tabla de roles', loading: 'Cargando roles',
+    error: 'No fue posible cargar los roles', empty: 'No hay roles que coincidan con los filtros.' },
   { path: '/tipo-clientes', region: 'Tabla de tipo-clientes', loading: 'Cargando clasificaciones',
     error: 'No fue posible cargar las clasificaciones', empty: 'No hay clasificaciones que coincidan con los filtros.' },
   { path: '/descuentos', region: 'Tabla de descuentos', loading: 'Cargando descuentos',
@@ -847,3 +849,116 @@ test('QA-UI-01 punto 2: productos poblados, páginas reales, orden y valores per
     await api.dispose();
   }
 });
+
+/** Pruebas de estados internos adicionales. Los errores son inyectados
+ * exclusivamente en GET del runner QA; tanto la fila como el vacío se leen
+ * de la API autenticada real. */
+const operationalStateCases = [
+  { path: '/ventas', api: '/ventas', param: 'search', inputName: 'Buscar por número o cliente', field: 'numeroVenta',
+    label: 'numeroVenta', region: 'Tabla de ventas', noun: 'ventas', article: 'las', submit: '',
+    empty: 'No hay ventas que coincidan con los filtros.', absent: 'QA-UI-01-NO-EXISTE' },
+  { path: '/compras', api: '/compras', param: 'search', inputName: 'Buscar por número o proveedor', field: 'numeroCompra',
+    label: 'numeroCompra', region: 'Tabla de compras', noun: 'compras', article: 'las', submit: '',
+    empty: 'No hay compras que coincidan con los filtros.', absent: 'QA-UI-01-NO-EXISTE' },
+  { path: '/inventario/transferencias', api: '/transferencias-inventario', param: 'numero', inputName: 'Número', field: 'numero',
+    label: 'numero', region: 'transferencias', noun: 'transferencias', article: 'las', submit: 'Buscar',
+    empty: 'No se encontraron transferencias', absent: 'QA-UI-01-NO-EXISTE' },
+  { path: '/inventario/conteos', api: '/conteos-inventario', param: 'search', inputName: 'Buscar', field: 'numero',
+    label: 'numero', region: 'conteos', noun: 'conteos', article: 'los', submit: 'Filtrar',
+    empty: 'No se encontraron conteos', absent: 'QA-UI-01-NO-EXISTE' },
+  { path: '/inventario/ajustes', api: '/inventario/ajustes', param: 'search', inputName: 'Buscar', field: 'numeroAjuste',
+    label: 'numeroAjuste', region: 'Tabla de ajustes', noun: 'ajustes', article: 'los', submit: 'Aplicar',
+    empty: 'No se encontraron ajustes', absent: 'QA-UI-01-NO-EXISTE' },
+  { path: '/inventario/existencias', api: '/existencias-variante', param: 'productoVarianteId', inputName: 'Variante ID', field: 'productoVarianteId',
+    label: 'varianteSku', region: 'Tabla de existencias', noun: 'existencias', article: 'las', submit: 'Aplicar',
+    empty: 'No se encontraron existencias', absent: '2147483647' }
+] as const;
+
+for (const config of operationalStateCases) {
+  test('QA-UI-01 estados internos: operación e inventario ' + config.path, async ({ page }) => {
+    test.setTimeout(120_000);
+    const writes = trackWrites(page, config.api);
+    const initial = responseFor(page, config.api);
+    await page.goto(config.path);
+    const baseline = await data<PagedResult<Record<string, unknown>>>(await initial);
+    const first = baseline.items.find(item => item[config.field] != null &&
+      String(item[config.field]).trim().length > 0 && typeof item[config.label] === 'string' && String(item[config.label]).trim().length > 0);
+    expect(first, 'Registro real para comprobar la recuperación').toBeDefined();
+    const needle = String(first![config.field]);
+    const label = String(first![config.label]);
+    const main = page.locator('main');
+    const table = main.getByRole('region', { name: config.region, exact: true });
+    const input = main.getByRole(config.param === 'productoVarianteId' ? 'spinbutton' : 'textbox', { name: config.inputName, exact: true });
+    const loading = main.getByRole('status').filter({ hasText: 'Cargando ' + config.noun });
+    const error = main.getByRole('alert').filter({ hasText: 'No fue posible cargar ' + config.article + ' ' + config.noun });
+    const empty = main.getByText(config.empty, { exact: true });
+    await expect(table.getByRole('row').filter({ hasText: label }).first()).toBeVisible();
+    const matches = (url: URL) => localApi(url) && url.pathname === config.api && url.searchParams.get(config.param) === needle;
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    let faults = 0;
+    await page.route(matches, async route => {
+      if (route.request().method() !== 'GET') { await route.continue(); return; }
+      const attempt = ++faults;
+      if (attempt === 1) await hold;
+      await route.fulfill({
+        status: attempt === 1 ? 503 : 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+        body: JSON.stringify({ success: attempt === 3, data: attempt === 3 ? { items: {} } : null, message: '', errors: [] })
+      });
+    });
+    try {
+      const failed = responseFor(page, config.api, { [config.param]: needle });
+      await input.fill(needle);
+      if (config.submit) await main.getByRole('button', { name: config.submit, exact: true }).click();
+      await expect(loading).toBeVisible();
+      await expect(loading).toHaveAttribute('aria-busy', 'true');
+      await expect(table).toHaveCount(0);
+      await expect(empty).toHaveCount(0);
+      await expect(main.locator('mat-paginator')).toHaveCount(0);
+      release();
+      expect((await failed).status()).toBe(503);
+      await expect(error).toBeVisible();
+      for (const expected of [false, true]) {
+        const response = responseFor(page, config.api, { [config.param]: needle });
+        await error.getByRole('button', { name: 'Reintentar', exact: true }).click();
+        const rejected = await response;
+        expect(rejected.status()).toBe(200);
+        expect((await rejected.json()).success).toBe(expected);
+        await expect(error).toBeVisible();
+        await expect(loading).toHaveCount(0);
+        await expect(table).toHaveCount(0);
+        await expect(empty).toHaveCount(0);
+        await expect(main.locator('mat-paginator')).toHaveCount(0);
+        await expect(input).toHaveValue(needle);
+      }
+      expect(faults).toBe(3);
+      await page.unroute(matches);
+      const recovered = responseFor(page, config.api, { [config.param]: needle });
+      await error.getByRole('button', { name: 'Reintentar', exact: true }).click();
+      const response = await recovered;
+      const result = await data<PagedResult<Record<string, unknown>>>(response);
+      expect(result.items.some(item => item['id'] === first!['id'])).toBe(true);
+      const headers = await response.request().allHeaders();
+      expect(headers['x-empresa-id']).toBe('1');
+      expect(headers.authorization).toMatch(/^Bearer /);
+      await expect(error).toHaveCount(0);
+      await expect(loading).toHaveCount(0);
+      await expect(input).toHaveValue(needle);
+      await expect(table.getByRole('row').filter({ hasText: label }).first()).toBeVisible();
+      const noRows = responseFor(page, config.api, { [config.param]: config.absent });
+      await input.fill(config.absent);
+      if (config.submit) await main.getByRole('button', { name: config.submit, exact: true }).click();
+      expect((await data<PagedResult<Record<string, unknown>>>(await noRows)).items).toEqual([]);
+      await expect(empty).toBeVisible();
+      await expect(error).toHaveCount(0);
+      await expect(table.getByRole('row').filter({ hasText: label })).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+      expect(writes).toEqual([]);
+    } finally {
+      release();
+      await page.unroute(matches);
+    }
+  });
+}
