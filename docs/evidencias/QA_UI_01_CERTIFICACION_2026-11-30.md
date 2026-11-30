@@ -26,3 +26,7 @@ El job LIVE acreditó QA_UI01_CAUSAL_SCOPE, QA_UI01_RENDER_READY, QA_UI01_PROXY_
 ## Límites y continuidad
 
 No hay fallos reproducidos pendientes de la corrección certificada. No extrapolar a todos los estados internos, parámetros, subrutas, operaciones CRUD, perfiles, datos poblados, errores de transporte o acciones no ejercitados; la cobertura residual permanece en el registro activo QA-UI-01 y se abordará junto a las auditorías y recorridos funcionales restantes sin duplicar pruebas aprobadas. El siguiente control independiente es QA-UI-02. La presente certificación se refiere a los SHA causales indicados, no anticipa el resultado de cambios posteriores. No se modifica el esquema, datos empresariales, infraestructura, permisos canónicos, skills, automatizaciones, DEV ni MAIN. El siguiente changeset de QA-UI-02 requiere sus propios gates.
+
+## Aclaración de vigencia — 30 de noviembre de 2026
+
+Por instrucción expresa del propietario, QA-UI-01 en su alcance integral permanece PARCIAL. Este certificado conserva exclusivamente las evidencias históricas ya acreditadas; no equivale al cierre global ni autoriza trasladar pendientes a otros puntos. El [registro activo](../QA_UI_CONTINUIDAD_2026-11-25.md) conserva las cuatro áreas residuales y su ejecución secuencial. No emitir un nuevo certificado integral hasta que las evidencias causales de esas áreas estén aprobadas. La intervención actual se limita a la primera tanda de estados internos.

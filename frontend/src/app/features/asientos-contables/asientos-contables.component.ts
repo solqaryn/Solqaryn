@@ -17,6 +17,7 @@ import { CuentaContableService } from '../../services/cuenta-contable.service';
 import { CuentaContable } from '../../core/models/cuenta-contable.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { EventoContablePanelComponent } from './evento-contable-panel.component';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 
 export function asientoBalanceValidator(control: AbstractControl): ValidationErrors | null {
   const detalles = control.get('detalles') as FormArray | null;
@@ -47,7 +48,7 @@ export function asientoBalanceValidator(control: AbstractControl): ValidationErr
     CommonModule, FormsModule, ReactiveFormsModule, MatFormFieldModule,
     MatInputModule, MatSelectModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, MatTableModule, MatSnackBarModule,
-    EventoContablePanelComponent
+    EventoContablePanelComponent, FeedbackStateComponent
   ],
   templateUrl: './asientos-contables.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -62,6 +63,7 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
 
   readonly asientos = signal<AsientoContableDto[]>([]);
   readonly loading = signal(true);
+  readonly errorConsulta = signal<string | null>(null);
   readonly guardando = signal(false);
   readonly mostrarFormulario = signal(false);
   readonly asientoSeleccionado = signal<AsientoContableDto | null>(null);
@@ -112,6 +114,8 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
   cargarAsientos(): void {
     this.consultaAsientos?.unsubscribe();
     this.loading.set(true);
+    this.errorConsulta.set(null);
+    this.asientos.set([]);
     const params: { desde?: string; hasta?: string; numero?: string; pagina?: number; tamano?: number } = {};
     if (this.search) params.numero = this.search;
     if (this.fechaDesde) params.desde = this.fechaDesde;
@@ -119,21 +123,22 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
 
     this.consultaAsientos = this.asientoService.getAll(params).subscribe({
       next: (res) => {
-        if (!res.success || !res.data) {
-          this.asientos.set([]);
-          this.loading.set(false);
-          this.snackBar.open(res.message || 'No se pudieron cargar los asientos.', 'Cerrar', { duration: 3000 });
+        if (res?.success !== true || !Array.isArray(res.data?.items) ||
+            !Number.isInteger(res.data.total) || res.data.total < 0) {
+          this.falloConsulta(res?.message?.trim() || 'No se pudieron cargar los asientos.');
           return;
         }
-        this.asientos.set(res.data.items ?? []);
+        this.asientos.set(res.data.items);
         this.loading.set(false);
       },
-      error: () => {
-        this.asientos.set([]);
-        this.loading.set(false);
-        this.snackBar.open('Error al cargar asientos', 'Cerrar', { duration: 3000 });
-      }
+      error: () => this.falloConsulta('No se pudieron cargar los asientos.')
     });
+  }
+
+  private falloConsulta(message: string): void {
+    this.asientos.set([]);
+    this.errorConsulta.set(message);
+    this.loading.set(false);
   }
 
   async cargarCuentas(): Promise<void> {

@@ -31,12 +31,16 @@
   }
 
   @if (loading()) {
-    <div style="display: flex; justify-content: center; padding: 2rem;">
-      <mat-spinner diameter="40"></mat-spinner>
-    </div>
+    <app-feedback-state type="loading" title="Cargando asientos contables"></app-feedback-state>
   }
 
-  @if (!mostrarFormulario() && !loading()) {
+  @if (!mostrarFormulario() && !loading() && errorConsulta(); as error) {
+    <app-feedback-state type="error" title="No fue posible cargar los asientos contables" [message]="error">
+      <button mat-stroked-button type="button" (click)="cargarAsientos()"><mat-icon>refresh</mat-icon> Reintentar</button>
+    </app-feedback-state>
+  }
+
+  @if (!mostrarFormulario() && !loading() && !errorConsulta()) {
     <div class="card app-list-surface">
     <div class="app-table-shell" role="region" aria-label="Tabla de asientos contables" tabindex="0">
     <table mat-table [dataSource]="asientos()">

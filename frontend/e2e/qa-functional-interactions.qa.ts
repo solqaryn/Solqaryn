@@ -319,3 +319,120 @@ test('QA-UI-01 funcional: reservas, búsqueda real y rechazo local del rango inv
     await api.dispose();
   }
 });
+
+
+// Fault injection is restricted to the exact GET being exercised, on the
+// disposable CI origin already enforced above. Login, permissions, initial
+// data and the final retry are real. Never intercept a business write.
+const stateCases = [
+  { path: '/almacenes', api: '/almacenes', param: 'buscar', placeholder: 'Código, nombre o sucursal',
+    key: 'codigo', region: 'Tabla de almacenes', loading: 'Cargando almacenes',
+    error: 'No fue posible cargar los almacenes', empty: 'No hay almacenes que coincidan con los filtros.', submit: false, seeded: true },
+  { path: '/ubicaciones-almacen', api: '/ubicaciones-almacen', param: 'buscar', placeholder: 'Código, nombre, almacén o padre',
+    key: 'codigo', region: 'Tabla de ubicaciones-almacen', loading: 'Cargando ubicaciones internas',
+    error: 'No fue posible cargar las ubicaciones', empty: 'No hay ubicaciones que coincidan con los filtros.', submit: false, seeded: true },
+  { path: '/inventario/reservas', api: '/reservas-inventario', param: 'busqueda', placeholder: 'Número de reserva',
+    key: 'numero', region: 'reservas', loading: 'Cargando reservas',
+    error: 'No se pudieron cargar las reservas.', empty: 'No se encontraron reservas', submit: true, seeded: true },
+  { path: '/asientos-contables', api: '/asientos-contables', param: 'numero', placeholder: 'Número de asiento',
+    key: 'numero', region: 'Tabla de asientos contables', loading: 'Cargando asientos contables',
+    error: 'No fue posible cargar los asientos contables', empty: 'No hay asientos contables que coincidan con los filtros.', submit: false, seeded: false }
+] as const;
+
+for (const config of stateCases) {
+  test('QA-UI-01 estados internos: carga, errores y reintento real ' + config.path, async ({ page }) => {
+    test.setTimeout(90_000);
+    const writes = trackWrites(page, config.api);
+    const initial = responseFor(page, config.api);
+    await page.goto(config.path);
+    const baseline = await data<{ items: Record<string, unknown>[] }>(await initial);
+    expect(Array.isArray(baseline.items)).toBe(true);
+    const main = page.locator('main');
+    const table = main.getByRole('region', { name: config.region, exact: true });
+    const first = baseline.items.find(item => typeof item[config.key] === 'string' && String(item[config.key]).trim().length > 0);
+    if (config.seeded) expect(first, 'Registro de fixture persistido').toBeDefined();
+    const needle = first ? String(first[config.key]) : 'QA-UI-01-SIN-RESULTADOS';
+    if (first) {
+      await expect(table.getByRole('row').filter({ hasText: needle }).first()).toBeVisible();
+    }
+    const input = main.getByPlaceholder(config.placeholder, { exact: true });
+    const loading = main.getByRole('status').filter({ hasText: config.loading });
+    const error = main.getByRole('alert').filter({ hasText: config.error });
+    const empty = main.getByText(config.empty, { exact: true });
+    const matches = (url: URL) => localApi(url) && url.pathname === config.api && url.searchParams.get(config.param) === needle;
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    let faults = 0;
+    await page.route(matches, async route => {
+      if (route.request().method() !== 'GET') {
+        await route.continue();
+        return;
+      }
+      faults++;
+      if (faults === 1) await hold;
+      const body = JSON.stringify({ success: false, data: null, message: '', errors: [] });
+      await route.fulfill({
+        status: faults === 1 ? 503 : 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+        body
+      });
+    });
+    try {
+      const started = page.waitForRequest(request => request.method() === 'GET' && matches(new URL(request.url())));
+      const transportError = responseFor(page, config.api, { [config.param]: needle });
+      await input.fill(needle);
+      if (config.submit) await main.getByRole('button', { name: 'Filtrar', exact: true }).click();
+      await started;
+      await expect(loading).toBeVisible();
+      await expect(loading).toHaveAttribute('aria-busy', 'true');
+      await expect(table).toHaveCount(0);
+      await expect(empty).toHaveCount(0);
+      release();
+      expect((await transportError).status()).toBe(503);
+      await expect(error).toBeVisible();
+      await expect(loading).toHaveCount(0);
+      await expect(table).toHaveCount(0);
+      await expect(empty).toHaveCount(0);
+      if (config.path !== '/asientos-contables') await expect(main.locator('mat-paginator')).toHaveCount(0);
+      await expect(input).toHaveValue(needle);
+
+      const logicalError = responseFor(page, config.api, { [config.param]: needle });
+      await error.getByRole('button', { name: 'Reintentar', exact: true }).click();
+      const rejected = await logicalError;
+      expect(rejected.status()).toBe(200);
+      expect((await rejected.json()).success).toBe(false);
+      await expect(error).toBeVisible();
+      await expect(table).toHaveCount(0);
+      await expect(empty).toHaveCount(0);
+      if (config.path !== '/asientos-contables') await expect(main.locator('mat-paginator')).toHaveCount(0);
+      expect(faults).toBe(2);
+
+      // The recovery must use the real API with the same filter and tenant,
+      // not a mocked success or a page reload that loses the filter.
+      await page.unroute(matches);
+      const recovered = responseFor(page, config.api, { [config.param]: needle });
+      await error.getByRole('button', { name: 'Reintentar', exact: true }).click();
+      const response = await recovered;
+      const pageData = await data<{ items: Record<string, unknown>[] }>(response);
+      const headers = await response.request().allHeaders();
+      expect(headers['x-empresa-id']).toBe('1');
+      expect(headers.authorization).toMatch(/^Bearer /);
+      await expect(error).toHaveCount(0);
+      await expect(loading).toHaveCount(0);
+      await expect(input).toHaveValue(needle);
+      if (first) {
+        expect(pageData.items.some(item => item[config.key] === needle)).toBe(true);
+        await expect(table.getByRole('row').filter({ hasText: needle }).first()).toBeVisible();
+      } else {
+        expect(pageData.items).toEqual([]);
+        await expect(empty).toBeVisible();
+      }
+      await expect.poll(() => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+      expect(writes).toEqual([]);
+    } finally {
+      release();
+      await page.unroute(matches);
+    }
+  });
+}

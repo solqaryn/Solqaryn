@@ -41,6 +41,43 @@ describe('QA — reservas: vigencia de filtros y paginación', () => {
     expect(componente.loading).toBe(false);
   });
 
+  it('descarta filas y total ante rechazo lógico o transporte y recupera el filtro vigente', () => {
+    const inicial = new Subject<unknown>();
+    const rechazo = new Subject<unknown>();
+    const transporte = new Subject<unknown>();
+    const recuperada = new Subject<unknown>();
+    service.getPaged.mockReturnValueOnce(inicial).mockReturnValueOnce(rechazo)
+      .mockReturnValueOnce(transporte).mockReturnValueOnce(recuperada);
+    componente.cargar();
+    inicial.next({ success: true, data: { items: [{ id: 1 }], totalCount: 10 } });
+    inicial.complete();
+    expect(componente.items.map(item => item.id)).toEqual([1]);
+    componente.busqueda = 'VIGENTE';
+    componente.aplicarFiltros();
+    expect(componente.loading).toBe(true);
+    expect(componente.items).toEqual([]);
+    expect(componente.totalCount).toBe(0);
+    rechazo.next({ success: false, message: 'Consulta rechazada.', data: null });
+    rechazo.complete();
+    expect(componente.error).toBe('Consulta rechazada.');
+    expect(componente.loading).toBe(false);
+    componente.cambiarPagina({ pageIndex: 1, pageSize: 20, length: 30 });
+    expect(service.getPaged).toHaveBeenCalledTimes(2);
+    componente.cargar();
+    transporte.error(new Error('Transporte'));
+    expect(componente.error).toBe('No se pudieron cargar las reservas.');
+    expect(componente.items).toEqual([]);
+    expect(componente.totalCount).toBe(0);
+    componente.cargar();
+    recuperada.next({ success: true, data: { items: [{ id: 2 }], totalCount: 1 } });
+    recuperada.complete();
+    expect(componente.error).toBe('');
+    expect(componente.items.map(item => item.id)).toEqual([2]);
+    expect(componente.totalCount).toBe(1);
+    expect(componente.loading).toBe(false);
+    expect(service.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ busqueda: 'VIGENTE', page: 1 }));
+  });
+
   it('cancela la carga al rechazar fechas invertidas y no pagina con el filtro inválido', () => {
     const anterior = new Subject<unknown>();
     service.getPaged.mockReturnValueOnce(anterior);

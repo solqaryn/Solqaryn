@@ -66,6 +66,39 @@ describe('AsientosContablesComponent', () => {
     expect(actual.observed).toBe(false);
   });
 
+  it('distingue fallo de consulta de resultado vacío y reintenta sin cambiar el filtro', () => {
+    type Respuesta = ApiResponse<{ items: AsientoContableDto[]; total: number }>;
+    const rechazo = new Subject<Respuesta>();
+    const transporte = new Subject<Respuesta>();
+    const recuperada = new Subject<Respuesta>();
+    const getAll = vi.spyOn(TestBed.inject(AsientoContableService), 'getAll');
+    getAll.mockReturnValueOnce(rechazo).mockReturnValueOnce(transporte).mockReturnValueOnce(recuperada);
+    component.search = 'VIGENTE';
+    component.cargarAsientos();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-busy="true"]')).not.toBeNull();
+    rechazo.next({ success: false, message: 'Consulta rechazada.', errors: [], data: null! });
+    rechazo.complete();
+    fixture.detectChanges();
+    const alerta = fixture.nativeElement.querySelector('app-feedback-state [role="alert"]') as HTMLElement;
+    expect(alerta.textContent).toContain('Consulta rechazada.');
+    expect(fixture.nativeElement.querySelector('[aria-label="Tabla de asientos contables"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('No hay asientos contables que coincidan');
+    alerta.querySelector('button')!.click();
+    transporte.error(new Error('Transporte'));
+    fixture.detectChanges();
+    expect(component.errorConsulta()).toBe('No se pudieron cargar los asientos.');
+    (fixture.nativeElement.querySelector('app-feedback-state [role="alert"] button') as HTMLButtonElement).click();
+    recuperada.next({ success: true, message: '', errors: [], data: { items: [], total: 0 } });
+    recuperada.complete();
+    fixture.detectChanges();
+    expect(component.errorConsulta()).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-feedback-state [role="alert"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('No hay asientos contables que coincidan');
+    expect(getAll).toHaveBeenCalledTimes(3);
+    expect(getAll).toHaveBeenLastCalledWith({ numero: 'VIGENTE' });
+  });
+
   it('starts a new balanced-entry form with two details', () => {
     component.nuevoAsiento();
     expect(component.mostrarFormulario()).toBe(true);

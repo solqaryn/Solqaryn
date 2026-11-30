@@ -123,6 +123,9 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
     this.consulta?.unsubscribe();
     this.loading.set(true);
     this.errorMessage.set(null);
+    this.ubicaciones.set([]);
+    this.total.set(0);
+    this.totalPaginas.set(0);
 
     const padreId = typeof this.padreFiltro === 'number' ? this.padreFiltro : undefined;
     this.consulta = this.ubicacionService.buscar({
@@ -136,6 +139,14 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
       tamanoPagina: this.tamanoPagina
     }).subscribe({
       next: (res) => {
+        if (res?.success !== true || !Array.isArray(res.data?.items) ||
+            !Number.isInteger(res.data.total) || res.data.total < 0 ||
+            !Number.isInteger(res.data.totalPaginas) || res.data.totalPaginas < 0 ||
+            !Number.isInteger(res.data.pagina) || res.data.pagina < 1 ||
+            !Number.isInteger(res.data.tamanoPagina) || res.data.tamanoPagina < 1) {
+          this.falloConsulta(res?.message?.trim() || 'No se pudieron cargar las ubicaciones internas.');
+          return;
+        }
         this.ubicaciones.set(res.data.items);
         this.total.set(res.data.total);
         this.totalPaginas.set(res.data.totalPaginas);
@@ -143,14 +154,16 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
         this.tamanoPagina = res.data.tamanoPagina;
         this.loading.set(false);
       },
-      error: (err) => {
-        this.ubicaciones.set([]);
-        this.total.set(0);
-        this.totalPaginas.set(0);
-        this.loading.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudieron cargar las ubicaciones internas.');
-      }
+      error: () => this.falloConsulta('No se pudieron cargar las ubicaciones internas.')
     });
+  }
+
+  private falloConsulta(message: string): void {
+    this.ubicaciones.set([]);
+    this.total.set(0);
+    this.totalPaginas.set(0);
+    this.errorMessage.set(message);
+    this.loading.set(false);
   }
 
   cargarCatalogos(): void {
@@ -207,6 +220,7 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
   }
 
   onPageChange(event: PageEvent): void {
+    if (this.loading() || this.errorMessage()) return;
     this.pagina = event.pageIndex + 1;
     this.tamanoPagina = event.pageSize;
     this.cargar();

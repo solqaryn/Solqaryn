@@ -16,7 +16,7 @@ describe('QA — filtros físicos: vigencia del listado y catálogo dependiente'
   const aviso = { open: vi.fn() };
   let almacenes: AlmacenesListComponent;
   let ubicaciones: UbicacionesAlmacenListComponent;
-  const pagina = (id: number) => ({ data: { items: [{ id }], total: 1, totalPaginas: 1, pagina: 1, tamanoPagina: 10 } });
+  const pagina = (id: number) => ({ success: true, message: '', errors: [], data: { items: [{ id }], total: 1, totalPaginas: 1, pagina: 1, tamanoPagina: 10 } });
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -47,6 +47,44 @@ describe('QA — filtros físicos: vigencia del listado y catálogo dependiente'
     anterior.next(pagina(1));
     expect(almacenes.almacenes().map(item => item.id)).toEqual([2]);
     expect(almacenes.loading()).toBe(false);
+  });
+
+  it('distingue carga, rechazo lógico, error de transporte y recuperación en ambos listados', () => {
+    for (const [componente, service, filas] of [
+      [almacenes, servicioAlmacen, () => almacenes.almacenes()],
+      [ubicaciones, servicioUbicacion, () => ubicaciones.ubicaciones()]
+    ] as const) {
+      const inicial = new Subject<unknown>();
+      const rechazado = new Subject<unknown>();
+      const transporte = new Subject<unknown>();
+      const recuperado = new Subject<unknown>();
+      service.buscar.mockReturnValueOnce(inicial).mockReturnValueOnce(rechazado)
+        .mockReturnValueOnce(transporte).mockReturnValueOnce(recuperado);
+      componente.cargar();
+      inicial.next(pagina(1));
+      expect(filas().map(item => item.id)).toEqual([1]);
+      componente.cargar();
+      expect(componente.loading()).toBe(true);
+      expect(filas()).toEqual([]);
+      expect(componente.total()).toBe(0);
+      rechazado.next({ success: false, message: 'Consulta rechazada.', data: null });
+      expect(componente.loading()).toBe(false);
+      expect(componente.errorMessage()).toBe('Consulta rechazada.');
+      expect(filas()).toEqual([]);
+      componente.onPageChange({ pageIndex: 1, pageSize: 25, length: 50 });
+      expect(service.buscar).toHaveBeenCalledTimes(2);
+      componente.cargar();
+      transporte.error(new Error('Transporte'));
+      expect(componente.errorMessage()).toBeTruthy();
+      expect(componente.loading()).toBe(false);
+      expect(componente.totalPaginas()).toBe(0);
+      componente.cargar();
+      recuperado.next(pagina(2));
+      expect(componente.errorMessage()).toBeNull();
+      expect(filas().map(item => item.id)).toEqual([2]);
+      expect(componente.loading()).toBe(false);
+      expect(componente.total()).toBe(1);
+    }
   });
 
   it('cancela listado y opciones de padres del almacén anterior', () => {

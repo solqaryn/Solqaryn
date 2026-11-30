@@ -50,7 +50,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
       <div class="catalog-warning" role="status"><mat-icon>info</mat-icon><span>{{ catalogoError }}</span><button mat-button type="button" (click)="cargarAlmacenes()">Reintentar catálogo</button></div>
     }
     @if (loading) {
-      <div class="state" aria-live="polite"><mat-spinner diameter="36"></mat-spinner><span>Cargando reservas…</span></div>
+      <div class="state" role="status" aria-live="polite" aria-busy="true"><mat-spinner diameter="36"></mat-spinner><span>Cargando reservas…</span></div>
     }
     @if (!loading && error) {
       <div class="state error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error }}</span>@if (!errorFiltros) {
@@ -111,6 +111,8 @@ export class ReservasInventarioListComponent implements OnInit, OnDestroy {
     this.loading = true;
     this.error = '';
     this.errorFiltros = false;
+    this.items = [];
+    this.totalCount = 0;
     const filtro: ReservaInventarioFiltro = {
       page: this.page,
       pageSize: this.pageSize,
@@ -121,20 +123,38 @@ export class ReservasInventarioListComponent implements OnInit, OnDestroy {
       expiraDesde: this.toIso(this.expiraDesde),
       expiraHasta: this.toIso(this.expiraHasta)
     };
-    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this.loading = false)).subscribe({ next: response => { if (!response.success) { this.error = response.message || 'No se pudieron cargar las reservas.'; return; } this.items = response.data.items; this.totalCount = response.data.totalCount; }, error: () => this.error = 'No se pudieron cargar las reservas.' });
+    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this.loading = false)).subscribe({
+      next: response => {
+        if (response?.success !== true || !Array.isArray(response.data?.items) ||
+            !Number.isInteger(response.data.totalCount) || response.data.totalCount < 0) {
+          this.falloConsulta(response?.message?.trim() || 'No se pudieron cargar las reservas.');
+          return;
+        }
+        this.items = response.data.items;
+        this.totalCount = response.data.totalCount;
+      },
+      error: () => this.falloConsulta('No se pudieron cargar las reservas.')
+    });
+  }
+
+  private falloConsulta(message: string): void {
+    this.items = [];
+    this.totalCount = 0;
+    this.error = message;
+    this.loading = false;
   }
   aplicarFiltros(): void {
     const desde = this.parseFecha(this.expiraDesde);
     const hasta = this.parseFecha(this.expiraHasta);
     if ((this.expiraDesde && !desde) || (this.expiraHasta && !hasta)) {
       this.consulta?.unsubscribe();
-      this.error = 'El rango de expiración contiene una fecha inválida.';
+      this.falloConsulta('El rango de expiración contiene una fecha inválida.');
       this.errorFiltros = true;
       return;
     }
     if (desde && hasta && desde.getTime() > hasta.getTime()) {
       this.consulta?.unsubscribe();
-      this.error = 'La fecha “Expira desde” no puede ser posterior a “Expira hasta”.';
+      this.falloConsulta('La fecha “Expira desde” no puede ser posterior a “Expira hasta”.');
       this.errorFiltros = true;
       return;
     }
@@ -142,7 +162,7 @@ export class ReservasInventarioListComponent implements OnInit, OnDestroy {
     this.cargar();
   }
   limpiar(): void { this.busqueda = ''; this.estado = null; this.ventaId = null; this.almacenId = null; this.expiraDesde = null; this.expiraHasta = null; this.page = 1; this.error = ''; this.errorFiltros = false; this.cargar(); }
-  cambiarPagina(event: PageEvent): void { if (this.loading || this.errorFiltros) return; this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
+  cambiarPagina(event: PageEvent): void { if (this.loading || this.error || this.errorFiltros) return; this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
   totalReservado(item: ReservaInventario): number { return item.detalles.reduce((total, detalle) => total + detalle.cantidadReservada, 0); }
   async nuevo(): Promise<void> { if (await this.acciones.abrir(() => import('./reserva-inventario-form.component').then(m => m.ReservaInventarioFormComponent), 'xl', 'Crear')) this.cargar(); }
   async ver(id: number): Promise<void> { if (await this.acciones.abrir(() => import('./reserva-inventario-detail.component').then(m => m.ReservaInventarioDetailComponent), 'xl', 'Ver', id)) this.cargar(); }
