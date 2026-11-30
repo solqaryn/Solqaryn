@@ -1,3 +1,8 @@
+## 2026-11-29 — QA punto 14: fixture MySQL de almacenes
+
+- Run 46354067247: 11 aprobadas, 1 fallida por código HC duplicado en UX_Almacenes_Codigo_Activo. Se distingue el código del almacén por empresa en el fixture descartable. Se conservan las restricciones, coincidencias comerciales y todas las aserciones A/B. Sin cambios en runtime, esquema, API, permisos o despliegue. Validación causal pendiente.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA punto 14: corregir referencia de variante en devolución
 
 - Gates 46353868610 y 46353868616 detectaron CS1061 en la línea de devolución de cliente: el parámetro de la subconsulta ocultaba la línea origen. Se usa parámetro distinto, manteniendo la igualdad de FK exacta; se explicitan nombres de filtros temporales. Scope Lock inicial PASS. No cambios fuera de QA, ni esquema, ni datos.

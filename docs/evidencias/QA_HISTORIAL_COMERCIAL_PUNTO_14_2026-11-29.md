@@ -19,3 +19,7 @@ Sin tablas, DDL, migraciones, nuevas credenciales, almacenamiento Cloudinary ni 
 ## Corrección de compilación
 
 SHA inicial 0c491c20: Scope Lock PASS; jobs 141633299660 y 141633299884 detectaron CS1061 por referencia sombreada de ProductoVarianteId en devolución de cliente. Corrección de la variable interna, sin cambiar el vínculo ni permisos. Validación causal del SHA corregido pendiente.
+
+## Corrección del fixture MySQL
+
+Run 46354067247: 11/12 pruebas aprobadas; la prueba relacional falló durante creación de la segunda empresa por UX_Almacenes_Codigo_Activo (HC duplicado). Se asigna código HC-{owner} al almacén de cada fixture, preservando el índice y todas las verificaciones de aislamiento. Pendiente resultado causal de la nueva ejecución.

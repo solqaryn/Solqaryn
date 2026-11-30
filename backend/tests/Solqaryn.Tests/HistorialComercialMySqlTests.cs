@@ -54,7 +54,8 @@ public sealed class HistorialComercialMySqlTests
             async Task<Fixture> Create(int owner)
             {
                 var s = new Sucursal { EmpresaId = owner, Codigo = "HC", Nombre = "Sucursal QA" };
-                var w = new Almacen { Sucursal = s, Codigo = "HC", Nombre = "Bodega QA", Tipo = TipoAlmacen.Bodega };
+                // Almacenes has a global active-code unique index; fixture tenants need distinct codes.
+                var w = new Almacen { Sucursal = s, Codigo = $"HC-{owner}", Nombre = "Bodega QA", Tipo = TipoAlmacen.Bodega };
                 var u = new UbicacionAlmacen { Almacen = w, Codigo = "HC", Nombre = "Bin QA", Tipo = TipoUbicacionAlmacen.Bin };
                 await using (var setup = new AppDbContext(options))
                 {
