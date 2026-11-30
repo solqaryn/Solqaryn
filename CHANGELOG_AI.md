@@ -1,3 +1,10 @@
+## 2026-11-30 — QA-UI-01: tercera tanda de estados internos
+
+- Evidencia causal de f70540e1: runs 46510426300, 46510426333 y 46510426218 SUCCESS, Scope Lock QA aprobado, logs 12/12 escenarios nuevos y 64/64 pruebas Playwright, Vercel QA SUCCESS. No cerrar QA-UI-01 ni el subpunto completo.
+- Clientes: distinguir carga/rechazo/error/vacío, limpiar resultados y exportables, conservar navegación/filtros, evitar métricas engañosas y cancelar consultas. Catálogo de clasificaciones con reintento independiente, fallback existente únicamente derivado de los clientes vigentes y fallo explícito. Productos: validar paginación y envelope, ocultar resultados obsoletos, recuperar filtros, distinguir fallos de catálogos y cancelar modelos de marca anterior; no alterar permisos, contratos, operaciones de escritura, arquitectura, datos ni infraestructura.
+- Ampliar E2E local autenticado en CI desechable con dos escenarios por grupo (8 adicionales), 503/rechazo, recuperación API real sin escrituras, pruebas unitarias de clientes y productos. Pendiente CI, validación desplegada causal de la nueva tanda y estados de catálogos administrativos y otros componentes. Rollback por revert QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-30 — QA-UI-01: segunda tanda de estados internos
 
 - Evidencia causal de 4986a140: runs 46504824073, 46504824168 y 46504824390 SUCCESS; Scope Lock propio de QA aprobado, logs Playwright 16/16 estados nuevos y 52/52 pruebas de los cuatro grupos. Se conserva QA-UI-01 PARCIAL.

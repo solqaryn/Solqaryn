@@ -118,7 +118,7 @@ jobs:
       - name: Regresión de tabla única de Clientes
         run: npm run test:unit -- --include=src/app/features/clientes/clientes-list.component.spec.ts
       - name: Regresión de edición y stock inicial de variantes
-        run: npm run test:unit -- --include=src/app/features/productos/producto-variantes.component.spec.ts
+        run: npm run test:unit -- --include=src/app/features/productos/producto-variantes.component.spec.ts --include=src/app/features/productos/productos-list.component.spec.ts
       - name: Regresión de consulta de registros y catálogo de permisos
         run: npm run test:unit -- --include=src/app/shared/consulta-registro/consulta-registro.spec.ts --include=src/app/shared/modal-institucional/modal-institucional.spec.ts --include=src/app/shared/modal-institucional/acciones-institucionales.spec.ts --include=src/app/features/permisos/permisos-matrix.component.spec.ts --include=src/app/shared/paginador-institucional.spec.ts --include=src/app/features/inventario/costeo-presentacion.spec.ts
       - name: Regresión de rutas únicas y permisos

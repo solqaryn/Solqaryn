@@ -2,12 +2,12 @@ import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { firstValueFrom } from 'rxjs';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
-import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, signal, ChangeDetectionStrategy, inject, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -15,7 +15,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { FormsModule } from '@angular/forms';
-import { debounceTime, Subject } from 'rxjs';
+import { debounceTime, Subject, Subscription } from 'rxjs';
 import { ClienteService } from '../../services/cliente.service';
 import { TipoClienteService } from '../../services/tipo-cliente.service';
 import { Cliente } from '../../core/models/cliente.model';
@@ -43,14 +43,15 @@ interface SegmentoClienteResumen {
   selector: 'app-clientes-list',
   standalone: true,
   imports: [ConsultaRegistroDirective,
-    CommonModule, RouterLink, MatIconModule, MatButtonModule, MatProgressSpinnerModule,
+    CommonModule, RouterLink, MatIconModule, MatButtonModule, FeedbackStateComponent,
     MatSlideToggleModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatPaginatorModule, FormsModule
   ],
   templateUrl: './clientes-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './clientes-list.component.scss'
 })
-export class ClientesListComponent implements OnInit {
+export class ClientesListComponent implements OnInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly acciones = crearAccionesInstitucionales('Clientes');
   readonly cambiandoEstado = signal(false);
 
@@ -63,6 +64,9 @@ export class ClientesListComponent implements OnInit {
   readonly resumenSegmentos = signal<SegmentoClienteResumen[]>([]);
   readonly totalCount = signal(0);
   readonly loading = signal(true);
+  readonly errorMessage = signal<string | null>(null);
+  readonly tiposLoading = signal(false);
+  readonly tiposError = signal<string | null>(null);
   readonly puedeCrear = signal(false);
   readonly puedeEditar = signal(false);
   readonly puedeActivar = signal(false);
@@ -79,6 +83,10 @@ export class ClientesListComponent implements OnInit {
   pageSize = 10;
 
   private clientesOrigen: Cliente[] = [];
+  private tiposCatalogo: TipoCliente[] = [];
+  private consulta?: Subscription;
+  private consultaTipos?: Subscription;
+  private readonly searchSubscription: Subscription;
   private clientesExportables: Cliente[] = [];
   private readonly navigationDefaults = {
     search: '', estado: 'todos', tipoClienteId: 0, sortBy: 'nombre', sortDirection: 'asc', page: 1, pageSize: 10
@@ -94,7 +102,7 @@ export class ClientesListComponent implements OnInit {
     private route: ActivatedRoute,
     private navigationState: ListNavigationStateService
   ) {
-    this.searchSubject.pipe(debounceTime(250)).subscribe(() => { this.page = 1; this.aplicarVista(); });
+    this.searchSubscription = this.searchSubject.pipe(debounceTime(250)).subscribe(() => { this.page = 1; this.aplicarVista(); });
   }
 
   ngOnInit(): void {
@@ -119,17 +127,51 @@ export class ClientesListComponent implements OnInit {
     this.cargar();
   }
 
+  ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
+    this.consultaTipos?.unsubscribe();
+    this.searchSubscription.unsubscribe();
+    this.searchSubject.complete();
+  }
+
   cargar(): void {
+    if (this.destroyRef.destroyed) return;
+    this.consulta?.unsubscribe();
     this.loading.set(true);
-    this.clienteService.getAll().subscribe({
+    this.errorMessage.set(null);
+    this.limpiarResultados();
+    this.consulta = this.clienteService.getAll().subscribe({
       next: (res) => {
+        if (res?.success !== true || !Array.isArray(res.data) ||
+            !res.data.every(c => c && Number.isSafeInteger(c.id) && c.id > 0 &&
+              typeof c.nombre === 'string' && typeof c.activo === 'boolean' &&
+              typeof c.tipoClienteNombre === 'string' && Number.isFinite(c.totalVentas) &&
+              Number.isFinite(c.totalVendido))) {
+          this.falloConsulta();
+          return;
+        }
         this.clientesOrigen = res.data;
+        this.loading.set(false);
         this.completarTiposDesdeClientes();
         this.aplicarVista();
-        this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: () => this.falloConsulta()
     });
+  }
+
+  private limpiarResultados(): void {
+    this.clientesOrigen = [];
+    this.clientesExportables = [];
+    this.clientes.set([]);
+    this.totalCount.set(0);
+    this.resumenSegmentos.set([]);
+    this.tiposCliente.set([...this.tiposCatalogo]);
+  }
+
+  private falloConsulta(): void {
+    this.limpiarResultados();
+    this.errorMessage.set('No se pudieron cargar los clientes.');
+    this.loading.set(false);
   }
 
   onSearchChange(value: string): void {
@@ -168,13 +210,14 @@ export class ClientesListComponent implements OnInit {
   }
 
   onPageChange(event: PageEvent): void {
+    if (this.loading() || this.errorMessage()) return;
     this.page = event.pageIndex + 1;
     this.pageSize = event.pageSize;
     this.aplicarVista();
   }
 
   exportarCsv(): void {
-    if (this.clientesExportables.length === 0) {
+    if (this.loading() || this.errorMessage() || this.clientesExportables.length === 0) {
       this.snackBar.open('No hay clientes para exportar con los filtros actuales.', 'Cerrar', { duration: 3000 });
       return;
     }
@@ -235,20 +278,39 @@ export class ClientesListComponent implements OnInit {
     });
   }
 
-  private cargarTiposCliente(): void {
-    if (!this.puedeVerTiposCliente()) return;
-
-    this.tipoClienteService.getAll().subscribe({
+  cargarTiposCliente(): void {
+    if (this.destroyRef.destroyed || !this.puedeVerTiposCliente() ||
+        !this.permisosRuntime.puede('TiposClientes', 'Ver')) return;
+    this.consultaTipos?.unsubscribe();
+    this.tiposCatalogo = [];
+    this.tiposError.set(null);
+    this.tiposLoading.set(true);
+    this.completarTiposDesdeClientes();
+    this.consultaTipos = this.tipoClienteService.getAll().subscribe({
       next: (res) => {
-        this.tiposCliente.set(res.data);
-        this.recalcularResumenSegmentos();
+        if (res?.success !== true || !Array.isArray(res.data) ||
+            !res.data.every(t => t && Number.isSafeInteger(t.id) && t.id > 0 &&
+              typeof t.nombre === 'string' && typeof t.activo === 'boolean')) {
+          this.falloTipos();
+          return;
+        }
+        this.tiposCatalogo = res.data;
+        this.tiposLoading.set(false);
+        this.completarTiposDesdeClientes();
       },
-      error: () => this.completarTiposDesdeClientes()
+      error: () => this.falloTipos()
     });
   }
 
+  private falloTipos(): void {
+    this.tiposCatalogo = [];
+    this.tiposLoading.set(false);
+    this.tiposError.set('No se pudo consultar el catálogo de clasificaciones. Solo se muestran las clasificaciones presentes en los clientes consultados.');
+    this.completarTiposDesdeClientes();
+  }
+
   private completarTiposDesdeClientes(): void {
-    const existentes = new Map(this.tiposCliente().map((tipo) => [tipo.id, tipo]));
+    const existentes = new Map(this.tiposCatalogo.map((tipo) => [tipo.id, tipo]));
     for (const cliente of this.clientesOrigen) {
       if (existentes.has(cliente.tipoClienteId)) continue;
       existentes.set(cliente.tipoClienteId, {
@@ -269,6 +331,7 @@ export class ClientesListComponent implements OnInit {
   }
 
   private aplicarVista(): void {
+    if (this.loading() || this.errorMessage()) { this.persistirEstado(); return; }
     let data = this.filtrarBase(true);
     const direction = this.sortDirection === 'asc' ? 1 : -1;
     data = [...data].sort((a, b) => {
@@ -302,6 +365,7 @@ export class ClientesListComponent implements OnInit {
   }
 
   private recalcularResumenSegmentos(): void {
+    if (this.loading() || this.errorMessage()) { this.resumenSegmentos.set([]); return; }
     const base = this.filtrarBase(false);
     const resumen = this.tiposCliente().map((tipo) => {
       const clientesTipo = base.filter((cliente) => cliente.tipoClienteId === tipo.id);

@@ -9,7 +9,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
@@ -38,7 +38,7 @@ type EstadoProductoFiltro = 'todos' | 'activos' | 'inactivos' | 'agotados' | 'di
   imports: [
     CommonModule, FormsModule, MatIconModule, MatButtonModule,
     MatFormFieldModule, MatInputModule, MatSelectModule, MatPaginatorModule,
-    MatProgressSpinnerModule, MatDialogModule, MatSlideToggleModule, ProductoImagenComponent
+    FeedbackStateComponent, MatDialogModule, MatSlideToggleModule, ProductoImagenComponent
   ],
   templateUrl: './productos-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -58,6 +58,10 @@ export class ProductosListComponent implements OnInit, OnDestroy {
   readonly marcas = signal<CatalogoProducto[]>([]);
   readonly modelos = signal<CatalogoProducto[]>([]);
   readonly loading = signal(true);
+  readonly errorMessage = signal<string | null>(null);
+  readonly filtrosError = signal<string | null>(null);
+  readonly loadingModelos = signal(false);
+  readonly modelosError = signal<string | null>(null);
   readonly loadingFilters = signal(true);
   readonly totalCount = signal(0);
   readonly puedeCrear = signal(false);
@@ -94,6 +98,8 @@ export class ProductosListComponent implements OnInit, OnDestroy {
   private readonly searchSubject = new Subject<string>();
   private readonly searchSubscription: Subscription;
   private cargaActual?: Subscription;
+  private cargaFiltros?: Subscription;
+  private cargaModelos?: Subscription;
   private secuenciaCarga = 0;
 
   constructor(
@@ -152,6 +158,8 @@ export class ProductosListComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.secuenciaCarga++;
     this.cargaActual?.unsubscribe();
+    this.cargaFiltros?.unsubscribe();
+    this.cargaModelos?.unsubscribe();
     this.searchSubscription.unsubscribe();
     this.searchSubject.complete();
   }
@@ -164,20 +172,8 @@ export class ProductosListComponent implements OnInit, OnDestroy {
   onMarcaFilterChange(marcaId: number | null): void {
     this.marcaId = marcaId;
     this.modeloId = null;
-    this.modelos.set([]);
-
-    if (!marcaId) {
-      this.aplicarFiltros();
-      return;
-    }
-
-    this.catalogoService.getAll('Modelo', '', marcaId).subscribe({
-      next: (res) => {
-        this.modelos.set(res.data);
-        this.aplicarFiltros();
-      },
-      error: () => this.aplicarFiltros()
-    });
+    this.cargarModelosFiltro();
+    this.aplicarFiltros();
   }
 
   aplicarFiltros(): void {
@@ -198,13 +194,17 @@ export class ProductosListComponent implements OnInit, OnDestroy {
     this.marcaId = null;
     this.modeloId = null;
     this.estado = 'todos';
-    this.modelos.set([]);
+    this.cargarModelosFiltro();
     this.cargar();
   }
 
   cargar(): void {
+    if (this.modalDestroyRef.destroyed) return;
     this.persistirEstado();
     this.loading.set(true);
+    this.errorMessage.set(null);
+    this.productos.set([]);
+    this.totalCount.set(0);
 
     const cargaId = ++this.secuenciaCarga;
     this.cargaActual?.unsubscribe();
@@ -224,14 +224,31 @@ export class ProductosListComponent implements OnInit, OnDestroy {
     }).subscribe({
       next: (res) => {
         if (cargaId !== this.secuenciaCarga) return;
+        if (res?.success !== true || !Array.isArray(res.data?.items) ||
+            !Number.isInteger(res.data.totalCount) || res.data.totalCount < 0 ||
+            !Number.isInteger(res.data.page) || res.data.page < 1 ||
+            !Number.isInteger(res.data.pageSize) || res.data.pageSize < 1 ||
+            !Number.isInteger(res.data.totalPages) || res.data.totalPages < 0 ||
+            !res.data.items.every(p => p && Number.isSafeInteger(p.id) && p.id > 0 &&
+              typeof p.nombre === 'string' && typeof p.activo === 'boolean')) {
+          this.falloConsulta();
+          return;
+        }
         this.productos.set(res.data.items);
         this.totalCount.set(res.data.totalCount);
         this.loading.set(false);
       },
       error: () => {
-        if (cargaId === this.secuenciaCarga) this.loading.set(false);
+        if (cargaId === this.secuenciaCarga) this.falloConsulta();
       }
     });
+  }
+
+  private falloConsulta(): void {
+    this.productos.set([]);
+    this.totalCount.set(0);
+    this.errorMessage.set('No se pudieron cargar los productos.');
+    this.loading.set(false);
   }
 
   puedeCambiarEstado(producto: Producto): boolean {
@@ -255,6 +272,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
   }
 
   onPageChange(event: PageEvent): void {
+    if (this.loading() || this.errorMessage()) return;
     this.page = event.pageIndex + 1;
     this.pageSize = event.pageSize;
     this.cargar();
@@ -331,28 +349,75 @@ export class ProductosListComponent implements OnInit, OnDestroy {
     return normalized > 0 ? normalized : null;
   }
 
-  private cargarCatalogosFiltro(): void {
+  cargarCatalogosFiltro(): void {
+    if (this.modalDestroyRef.destroyed) return;
+    this.cargaFiltros?.unsubscribe();
+    this.cargaModelos?.unsubscribe();
     this.loadingFilters.set(true);
-    forkJoin({
+    this.filtrosError.set(null);
+    this.categorias.set([]);
+    this.colores.set([]);
+    this.tallas.set([]);
+    this.marcas.set([]);
+    this.modelos.set([]);
+    this.loadingModelos.set(false);
+    this.modelosError.set(null);
+    this.cargaFiltros = forkJoin({
       categorias: this.categoriaService.getAll(),
       colores: this.catalogoService.getAll('Color'),
       tallas: this.catalogoService.getAll('Talla'),
       marcas: this.catalogoService.getAll('Marca')
     }).subscribe({
       next: (res) => {
+        if (!Object.values(res).every(r => r?.success === true && Array.isArray(r.data) &&
+            r.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 && typeof item.nombre === 'string'))) {
+          this.falloFiltros();
+          return;
+        }
         this.categorias.set(res.categorias.data);
         this.colores.set(res.colores.data);
         this.tallas.set(res.tallas.data);
         this.marcas.set(res.marcas.data);
         this.loadingFilters.set(false);
-        if (this.marcaId) {
-          this.catalogoService.getAll('Modelo', '', this.marcaId).subscribe({
-            next: (modelos) => this.modelos.set(modelos.data),
-            error: () => this.modelos.set([])
-          });
-        }
+        this.cargarModelosFiltro();
       },
-      error: () => this.loadingFilters.set(false)
+      error: () => this.falloFiltros()
     });
+  }
+
+  private falloFiltros(): void {
+    this.filtrosError.set('No se pudieron cargar las opciones de categorías, colores, tallas y marcas.');
+    this.loadingFilters.set(false);
+  }
+
+  cargarModelosFiltro(): void {
+    if (this.modalDestroyRef.destroyed) return;
+    this.cargaModelos?.unsubscribe();
+    this.modelos.set([]);
+    this.modelosError.set(null);
+    this.loadingModelos.set(false);
+    if (!this.marcaId || this.loadingFilters() || this.filtrosError()) return;
+    const marca = this.marcaId;
+    this.loadingModelos.set(true);
+    this.cargaModelos = this.catalogoService.getAll('Modelo', '', marca).subscribe({
+      next: (res) => {
+        if (marca !== this.marcaId) return;
+        if (res?.success !== true || !Array.isArray(res.data) ||
+            !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.nombre === 'string' && item.catalogoPadreId === marca)) {
+          this.falloModelos();
+          return;
+        }
+        this.modelos.set(res.data);
+        this.loadingModelos.set(false);
+      },
+      error: () => { if (marca === this.marcaId) this.falloModelos(); }
+    });
+  }
+
+  private falloModelos(): void {
+    this.modelos.set([]);
+    this.modelosError.set('No se pudieron cargar los modelos de la marca seleccionada.');
+    this.loadingModelos.set(false);
   }
 }

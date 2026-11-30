@@ -325,6 +325,9 @@ test('QA-UI-01 funcional: reservas, búsqueda real y rechazo local del rango inv
 // disposable CI origin already enforced above. Login, permissions, initial
 // data and the final retry are real. Never intercept a business write.
 const stateCases = [
+  { path: '/productos', api: '/productos', param: 'search', placeholder: '',
+    key: 'nombre', region: 'Tabla de productos', loading: 'Cargando productos',
+    error: 'No fue posible cargar los productos', empty: 'No se encontraron productos con los filtros seleccionados.', submit: false, seeded: true },
   { path: '/sucursales', api: '/sucursales', param: 'buscar', placeholder: 'Código, nombre, dirección, teléfono o correo',
     key: 'codigo', region: 'Tabla de sucursales', loading: 'Cargando sucursales',
     error: 'No fue posible cargar las sucursales', empty: 'No hay sucursales que coincidan con los filtros.', submit: false, seeded: true },
@@ -358,7 +361,7 @@ for (const config of stateCases) {
     if (first) {
       await expect(table.getByRole('row').filter({ hasText: needle }).first()).toBeVisible();
     }
-    const input = main.getByPlaceholder(config.placeholder, { exact: true });
+    const input = config.path === '/productos' ? main.getByRole('textbox', { name: 'Buscar productos', exact: true }) : main.getByPlaceholder(config.placeholder, { exact: true });
     const loading = main.getByRole('status').filter({ hasText: config.loading });
     const error = main.getByRole('alert').filter({ hasText: config.error });
     const empty = main.getByText(config.empty, { exact: true });
@@ -441,6 +444,8 @@ for (const config of stateCases) {
 }
 
 const localListStates = [
+  { path: '/clientes', region: 'Tabla de clientes', loading: 'Cargando clientes',
+    error: 'No fue posible cargar los clientes', empty: 'No hay clientes que coincidan con los filtros.' },
   { path: '/proveedores', region: 'Tabla de proveedores', loading: 'Cargando proveedores',
     error: 'No fue posible cargar los proveedores', empty: 'No hay proveedores que coincidan con los filtros.' },
   { path: '/categorias', region: 'Tabla de categorias', loading: 'Cargando categorías',
@@ -457,7 +462,7 @@ for (const config of localListStates) {
     const loading = main.getByRole('status').filter({ hasText: config.loading });
     const error = main.getByRole('alert').filter({ hasText: config.error });
     const empty = main.getByText(config.empty, { exact: true });
-    const filter = main.getByRole('textbox', { name: 'Buscar por nombre', exact: true });
+    const filter = main.getByRole('textbox', { name: config.path === '/clientes' ? 'Buscar clientes' : 'Buscar por nombre', exact: true });
     const needle = 'QA-UI-01-NO-EXISTE';
     const matches = (url: URL) => localApi(url) && url.pathname === config.path;
     let release!: () => void;
@@ -480,6 +485,7 @@ for (const config of localListStates) {
       await expect(loading).toBeVisible();
       await expect(loading).toHaveAttribute('aria-busy', 'true');
       await expect(table).toHaveCount(0);
+      if (config.path === '/clientes') await expect(page.getByRole('button', { name: 'Exportar CSV' })).toBeDisabled();
       await filter.fill(needle);
       release();
       expect((await rejected).status()).toBe(503);

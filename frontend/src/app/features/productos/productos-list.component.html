@@ -22,7 +22,7 @@
 
       <mat-form-field appearance="outline">
         <mat-label>Marca</mat-label>
-        <mat-select [ngModel]="marcaId" (ngModelChange)="onMarcaFilterChange($event)" [disabled]="loadingFilters()">
+        <mat-select [ngModel]="marcaId" (ngModelChange)="onMarcaFilterChange($event)" [disabled]="loadingFilters() || !!filtrosError()">
           <mat-option [value]="null">Todas</mat-option>
           @for (marca of marcas(); track marca.id) {
             <mat-option [value]="marca.id">{{ marca.nombre }}{{ marca.activo ? '' : ' (inactiva)' }}</mat-option>
@@ -32,7 +32,7 @@
 
       <mat-form-field appearance="outline">
         <mat-label>Modelo</mat-label>
-        <mat-select [(ngModel)]="modeloId" (selectionChange)="aplicarFiltros()" [disabled]="!marcaId">
+        <mat-select [(ngModel)]="modeloId" (selectionChange)="aplicarFiltros()" [disabled]="!marcaId || loadingFilters() || !!filtrosError() || loadingModelos() || !!modelosError()">
           <mat-option [value]="null">Todos</mat-option>
           @for (modelo of modelos(); track modelo.id) {
             <mat-option [value]="modelo.id">{{ modelo.nombre }}{{ modelo.activo ? '' : ' (inactivo)' }}</mat-option>
@@ -42,7 +42,7 @@
 
       <mat-form-field appearance="outline">
         <mat-label>Color</mat-label>
-        <mat-select [(ngModel)]="colorId" (selectionChange)="aplicarFiltros()" [disabled]="loadingFilters()">
+        <mat-select [(ngModel)]="colorId" (selectionChange)="aplicarFiltros()" [disabled]="loadingFilters() || !!filtrosError()">
           <mat-option [value]="null">Todos</mat-option>
           @for (color of colores(); track color.id) {
             <mat-option [value]="color.id">
@@ -55,7 +55,7 @@
 
       <mat-form-field appearance="outline">
         <mat-label>Talla o tamaño</mat-label>
-        <mat-select [(ngModel)]="tallaId" (selectionChange)="aplicarFiltros()" [disabled]="loadingFilters()">
+        <mat-select [(ngModel)]="tallaId" (selectionChange)="aplicarFiltros()" [disabled]="loadingFilters() || !!filtrosError()">
           <mat-option [value]="null">Todas</mat-option>
           @for (talla of tallas(); track talla.id) {
             <mat-option [value]="talla.id">{{ talla.nombre }}{{ talla.activo ? '' : ' (inactiva)' }}</mat-option>
@@ -65,7 +65,7 @@
 
       <mat-form-field appearance="outline">
         <mat-label>Categoría</mat-label>
-        <mat-select [(ngModel)]="categoriaId" (selectionChange)="aplicarFiltros()" [disabled]="loadingFilters()">
+        <mat-select [(ngModel)]="categoriaId" (selectionChange)="aplicarFiltros()" [disabled]="loadingFilters() || !!filtrosError()">
           <mat-option [value]="null">Todas</mat-option>
           @for (categoria of categorias(); track categoria.id) {
             <mat-option [value]="categoria.id">{{ categoria.nombre }}{{ categoria.activa ? '' : ' (inactiva)' }}</mat-option>
@@ -90,8 +90,26 @@
     </button>
   </div>
 
+  @if (loadingFilters()) {
+    <app-feedback-state type="loading" title="Cargando filtros de productos"></app-feedback-state>
+  } @else if (filtrosError()) {
+    <app-feedback-state type="error" title="No fue posible cargar los filtros de productos" [message]="filtrosError() || ''">
+      <button mat-stroked-button type="button" (click)="cargarCatalogosFiltro()"><mat-icon>refresh</mat-icon> Reintentar filtros</button>
+    </app-feedback-state>
+  }
+  @if (loadingModelos()) {
+    <app-feedback-state type="loading" title="Cargando modelos"></app-feedback-state>
+  } @else if (modelosError()) {
+    <app-feedback-state type="error" title="No fue posible cargar los modelos" [message]="modelosError() || ''">
+      <button mat-stroked-button type="button" (click)="cargarModelosFiltro()"><mat-icon>refresh</mat-icon> Reintentar modelos</button>
+    </app-feedback-state>
+  }
   @if (loading()) {
-    <div class="loading" aria-live="polite"><mat-spinner></mat-spinner></div>
+    <app-feedback-state type="loading" title="Cargando productos"></app-feedback-state>
+  } @else if (errorMessage()) {
+    <app-feedback-state type="error" title="No fue posible cargar los productos" [message]="errorMessage() || ''">
+      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+    </app-feedback-state>
   } @else {
     <div class="table-scroll app-table-shell" role="region" aria-label="Tabla de productos" tabindex="0">
       <table class="table table-desktop app-data-table">

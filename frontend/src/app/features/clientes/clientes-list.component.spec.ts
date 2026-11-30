@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { Cliente } from '../../core/models/cliente.model';
 import { ClienteService } from '../../services/cliente.service';
 import { TipoClienteService } from '../../services/tipo-cliente.service';
@@ -21,16 +21,20 @@ describe('ClientesListComponent: tabla única con scroll propio', () => {
   let fixture: ComponentFixture<ClientesListComponent>;
   let clientes: Cliente[];
   let puedeOperar: boolean;
+  const getAll = vi.fn();
+  const getTipos = vi.fn();
 
   beforeEach(() => {
     clientes = [cliente];
     puedeOperar = true;
+    getAll.mockReset().mockImplementation(() => of({ success: true, data: clientes }));
+    getTipos.mockReset().mockImplementation(() => of({ success: true, data: [] }));
     TestBed.configureTestingModule({
       imports: [ClientesListComponent],
       providers: [
         provideRouter([]),
-        { provide: ClienteService, useValue: { getAll: () => of({ data: clientes }) } },
-        { provide: TipoClienteService, useValue: { getAll: () => of({ data: [] }) } },
+        { provide: ClienteService, useValue: { getAll } },
+        { provide: TipoClienteService, useValue: { getAll: getTipos } },
         { provide: PermisosRuntimeService, useValue: { puede: () => puedeOperar } },
         { provide: ListNavigationStateService, useValue: {
           restore: (_scope: string, _route: unknown, defaults: object) => defaults,
@@ -86,5 +90,51 @@ describe('ClientesListComponent: tabla única con scroll propio', () => {
     expect(root.querySelector('.table-scroll .actions [title="Eliminar"]')).toBeNull();
     expect(root.querySelector('.table-scroll mat-slide-toggle')).toBeNull();
     expect(root.querySelector('.table-scroll .badge.success')?.textContent).toContain('Activo');
+  });
+
+  it('limpia filas, métricas y exportación al recargar; distingue rechazo de vacío y recupera filtros', async () => {
+    const root = await render();
+    const component = fixture.componentInstance;
+    const anterior = new Subject<unknown>();
+    getAll.mockReturnValueOnce(anterior);
+    component.cargar();
+    expect(component.loading()).toBe(true);
+    expect(component.clientes()).toEqual([]);
+    expect(component.totalCount()).toBe(0);
+    expect(component.resumenSegmentos()).toEqual([]);
+    const actual = new Subject<unknown>();
+    getAll.mockReturnValueOnce(actual);
+    component.cargar();
+    expect(anterior.observed).toBe(false);
+    actual.next({ success: false, data: null });
+    fixture.detectChanges();
+    expect(component.errorMessage()).toBeTruthy();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('No fue posible cargar los clientes');
+    expect(root.querySelector('table')).toBeNull();
+    expect(root.querySelector('mat-paginator')).toBeNull();
+    expect(Array.from(root.querySelectorAll('button')).find(b => b.textContent?.includes('Exportar CSV'))?.disabled).toBe(true);
+    component.search = cliente.nombre;
+    getAll.mockReturnValueOnce(throwError(() => new Error('transporte')));
+    component.cargar();
+    expect(component.errorMessage()).toBeTruthy();
+    component.cargar();
+    fixture.detectChanges();
+    expect(component.errorMessage()).toBeNull();
+    expect(component.clientes()).toEqual([cliente]);
+    expect(component.search).toBe(cliente.nombre);
+    expect(component.totalCount()).toBe(1);
+  });
+
+  it('distingue catálogo rechazado y recupera clasificaciones sin perder clientes', async () => {
+    await render();
+    const component = fixture.componentInstance;
+    getTipos.mockReturnValueOnce(of({ success: false, data: null }));
+    component.cargarTiposCliente();
+    expect(component.tiposError()).toBeTruthy();
+    expect(component.clientes()).toEqual([cliente]);
+    expect(component.tiposCliente().map(t => t.id)).toEqual([cliente.tipoClienteId]);
+    component.cargarTiposCliente();
+    expect(component.tiposError()).toBeNull();
+    expect(component.clientes()).toEqual([cliente]);
   });
 });
