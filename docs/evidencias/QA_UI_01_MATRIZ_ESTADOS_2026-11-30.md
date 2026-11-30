@@ -2,8 +2,7 @@
 
 Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manual. Esta matriz no reemplaza el registro activo ni el certificado histórico. El barrido responsive previo acredita navegación y geometría, no todas las transiciones internas. Cada ruta tiene que acreditar sus estados aplicables o documentar expresamente por qué no aplican. No se declara un estado no aplicable por ausencia de prueba.
 
-- Acreditada: 9 rutas con escenarios específicos de consulta exitosos sobre 04a82a15, runs 46517067288/46517067292/46517067298 (36 escenarios de estados en cuatro grupos).
-- En validación: 8 rutas con escenarios nuevos de la cuarta intervención (32 escenarios previstos).
+- Acreditadas: 17 rutas con escenarios específicos de consulta exitosos sobre 593fd5be, runs 46520167986/46520167983/46520167942 (68 escenarios de estados en cuatro grupos; 32 de la cuarta tanda).
 - Por reconciliar: 133 rutas; revisar pruebas existentes, dependencias y estados particulares antes de certificar. No implica que todas sean defectuosas o que carezcan de pruebas previas.
 - Las rutas acreditadas prueban los estados de listado ejercitados; los catálogos dependientes y las operaciones específicas se acreditan sólo con su propia evidencia. El punto 1 permanece PARCIAL.
 
@@ -39,18 +38,18 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/ubicaciones-almacen` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/ubicaciones-almacen/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/ubicaciones-almacen/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/colores` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
-| `/tallas` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
-| `/marcas` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
-| `/modelos` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
-| `/metodos-pago` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
+| `/colores` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
+| `/tallas` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
+| `/marcas` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
+| `/modelos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
+| `/metodos-pago` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/proveedores` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/proveedores/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/proveedores/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/clientes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/clientes/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/clientes/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/tipo-clientes` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
+| `/tipo-clientes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/tipo-clientes/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/tipo-clientes/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/usuarios` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -60,10 +59,10 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/roles/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/roles/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/permisos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/descuentos` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
+| `/descuentos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/descuentos/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/descuentos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/impuestos` | Prueba incorporada; CI pendiente | Resultado causal y estados dependientes |
+| `/impuestos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/impuestos/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/impuestos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/costos-envio` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -160,4 +159,4 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/inventario/existencias/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/trazabilidad/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 
-Cierre: reconciliar cada ruta, conservar las evidencias vigentes, registrar casos de carga, vacío real/filtrado, rechazo, error de transporte y recuperación según corresponda, validar respuestas tardías y estados dependientes. No cerrar el punto 1 por un build verde ni por la cobertura de sólo un grupo de listados. Las operaciones de tablas pobladas pertenecen al punto 2 y permanecen pendientes.
+Cierre: reconciliar cada ruta, conservar las evidencias vigentes, registrar casos de carga, vacío real/filtrado, rechazo, error de transporte y recuperación según corresponda, validar respuestas tardías y estados dependientes. No cerrar el punto 1 por un build verde ni por la cobertura de sólo un grupo de listados. Las operaciones de tablas pobladas pertenecen al punto 2; su inicio autorizado no certifica ni transfiere los pendientes de esta matriz.

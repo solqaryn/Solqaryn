@@ -5,6 +5,8 @@ import type { ApiResponse, PagedResult } from '../src/app/core/models/api-respon
 import type { Almacen, AlmacenPagina, TipoAlmacenOpcion } from '../src/app/core/models/almacen.model';
 import type { UbicacionAlmacen, UbicacionAlmacenPagina } from '../src/app/core/models/ubicacion-almacen.model';
 import type { ReservaInventario } from '../src/app/core/models/reserva-inventario.model';
+import type { Cliente } from '../src/app/core/models/cliente.model';
+import type { Producto } from '../src/app/core/models/producto.model';
 
 const apiOrigin = 'http://127.0.0.1:5005';
 const frontendOrigin = 'http://127.0.0.1:4200';
@@ -618,3 +620,230 @@ for (const catalogo of ['colores', 'tallas', 'marcas', 'modelos'] as const) {
     }
   });
 }
+
+/** Las filas de estos casos se crean por API real en la BD desechable protegida
+ * por el gate de este archivo; nunca se usan fixtures sintéticos en el navegador.
+ * Un prefijo por caso evita colisiones entre workers y datos del barrido previo. */
+function tableFixturePrefix(kind: string): string {
+  return 'QAUI2-' + kind + '-' + (process.env.GITHUB_RUN_ID || 'CI') + '-' +
+    Date.now().toString(36).toUpperCase() + '-';
+}
+
+async function choosePageSize25(page: Page): Promise<void> {
+  const select = page.locator('mat-paginator').getByRole('combobox');
+  await expect(select).toBeVisible();
+  await expect(select).not.toHaveAttribute('aria-disabled', 'true');
+  await select.focus();
+  await select.press('Enter');
+  await expect(select).toHaveAttribute('aria-expanded', 'true');
+  const panelId = await select.getAttribute('aria-controls');
+  if (!panelId) throw new Error('Paginador sin panel accesible');
+  const panel = page.getByRole('listbox').and(page.locator('.mat-mdc-select-panel'));
+  await expect(panel).toHaveCount(1);
+  await expect(panel).toHaveAttribute('id', panelId);
+  await panel.getByRole('option', { name: '25', exact: true }).click();
+  await expect(select).toContainText('25');
+  await expect(select).toHaveAttribute('aria-expanded', 'false');
+}
+
+async function expectTableNames(table: Locator, column: number, expected: string[]): Promise<void> {
+  const rows = table.locator('tbody tr');
+  await expect(rows).toHaveCount(expected.length);
+  await expect(rows.locator('td:nth-child(' + column + ')')).toHaveText(expected);
+}
+
+async function expectOwnTableScroll(page: Page, table: Locator): Promise<void> {
+  await expect(table).toBeVisible();
+  expect(await table.evaluate(el => {
+    const style = getComputedStyle(el);
+    return el.tabIndex === 0 && ['auto', 'scroll'].includes(style.overflowX) &&
+      el.getBoundingClientRect().width <= document.documentElement.clientWidth + 2;
+  }), 'Tabla poblada con scroll accesible dentro del viewport').toBe(true);
+  await expect.poll(() => page.evaluate(() =>
+    Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) -
+    document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+  await expect(table.locator('mat-paginator')).toHaveCount(0);
+  await expect(page.locator('mat-paginator')).toHaveCount(1);
+}
+
+test('QA-UI-01 punto 2: clientes poblados, paginación, orden y CSV completo', async ({ page }) => {
+  test.setTimeout(180_000);
+  const api = await apiAutenticada();
+  try {
+    const prefix = tableFixturePrefix('CLI');
+    const tipoClienteId = fixtureId('/tipo-clientes/1/editar', /^\/tipo-clientes\/(\d+)\/editar$/);
+    const created: Cliente[] = [];
+    for (let i = 1; i <= 12; i++) {
+      const suffix = String(i).padStart(2, '0');
+      const nombre = prefix + suffix;
+      const correo = (nombre.toLowerCase() + '@example.invalid');
+      const row = await data<Cliente>(await api.post('/clientes', {
+        headers: { 'Idempotency-Key': nombre },
+        data: { nombre, correo, telefono: '555500' + suffix, tipoClienteId, activo: true }
+      }));
+      expect(row.id).toBeGreaterThan(0);
+      expect(row.nombre).toBe(nombre);
+      created.push(row);
+    }
+    const all = await data<Cliente[]>(await api.get('/clientes'));
+    const persisted = all.filter(c => c.nombre.startsWith(prefix)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    expect(persisted.map(c => c.id)).toEqual(created.map(c => c.id));
+    expect(persisted).toHaveLength(12);
+    expect(persisted.every(c => c.activo && c.tipoClienteId === tipoClienteId)).toBe(true);
+    const names = persisted.map(c => c.nombre);
+    const writes = trackWrites(page, '/clientes');
+    const initial = responseFor(page, '/clientes');
+    await page.goto('/clientes');
+    const browserRows = await data<Cliente[]>(await initial);
+    expect(browserRows.filter(c => c.nombre.startsWith(prefix)).map(c => c.id).sort((a, b) => a - b))
+      .toEqual(created.map(c => c.id).sort((a, b) => a - b));
+    const main = page.locator('main');
+    const table = main.getByRole('region', { name: 'Tabla de clientes', exact: true });
+    const input = main.getByRole('textbox', { name: 'Buscar clientes', exact: true });
+    await input.fill(prefix);
+    await expectTableNames(table, 1, names.slice(0, 10));
+    await expect(table.locator('thead th')).toHaveCount(9);
+    await expect(table.locator('tbody tr').first().locator('td')).toHaveCount(9);
+    await expect(table.locator('tbody tr').first().locator('td').nth(1)).toHaveText(persisted[0].telefono!);
+    await expect(table.locator('tbody tr').first().locator('td').nth(3)).toHaveText(persisted[0].correo!);
+    await expect(table.locator('tbody tr').first().locator('td').nth(4)).toHaveText(persisted[0].tipoClienteNombre);
+    await expect(table.locator('tbody tr').first().locator('td').nth(5)).toHaveText(String(persisted[0].totalVentas));
+    await expect(main.locator('.results-summary')).toContainText('12 clientes');
+    const paginator = main.locator('mat-paginator');
+    const range = paginator.locator('.mat-mdc-paginator-range-label');
+    const next = paginator.getByRole('button', { name: 'Página siguiente', exact: true });
+    const prev = paginator.getByRole('button', { name: 'Página anterior', exact: true });
+    await expect(range).toHaveText('1–10 de 12');
+    await expect(prev).toBeDisabled();
+    await next.click();
+    await expectTableNames(table, 1, names.slice(10));
+    await expect(range).toHaveText('11–12 de 12');
+    await expect(next).toBeDisabled();
+    await prev.click();
+    await expectTableNames(table, 1, names.slice(0, 10));
+    await table.getByRole('columnheader', { name: 'Nombre', exact: true }).click();
+    const descending = [...names].reverse();
+    await expectTableNames(table, 1, descending.slice(0, 10));
+    // Exportar desde la primera página debe incluir las doce filas filtradas.
+    const downloaded = page.waitForEvent('download');
+    await main.getByRole('button', { name: 'Exportar CSV', exact: true }).click();
+    const download = await downloaded;
+    expect(download.suggestedFilename()).toMatch(/^clientes-segmentacion-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(await download.failure()).toBeNull();
+    const stream = await download.createReadStream();
+    if (!stream) throw new Error('CSV no disponible');
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const csv = Buffer.concat(chunks).toString('utf8').replace(/^\uFEFF/, '');
+    const lines = csv.split('\r\n');
+    expect(lines[0]).toBe('"Nombre","Telefono","Identidad/RTN","Correo","Direccion","Clasificacion","Estado","Ventas","Total vendido"');
+    expect(lines.slice(1)).toHaveLength(12);
+    const csvCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+    const expected = [...persisted].reverse().map(c => [
+      c.nombre, c.telefono ?? '', c.identidadORTN ?? '', c.correo ?? '', c.direccion ?? '',
+      c.tipoClienteNombre, c.activo ? 'Activo' : 'Inactivo', String(c.totalVentas), c.totalVendido.toFixed(2)
+    ].map(csvCell).join(','));
+    expect(lines.slice(1)).toEqual(expected);
+    await choosePageSize25(page);
+    await expectTableNames(table, 1, descending);
+    await expect(range).toHaveText('1–12 de 12');
+    await expect(next).toBeDisabled();
+    await expectOwnTableScroll(page, table);
+    expect(writes).toEqual([]);
+  } finally {
+    await api.dispose();
+  }
+});
+
+test('QA-UI-01 punto 2: productos poblados, páginas reales, orden y valores persistidos', async ({ page }) => {
+  test.setTimeout(240_000);
+  const api = await apiAutenticada();
+  try {
+    const prefix = tableFixturePrefix('PRO');
+    const almacenId = fixtureId('/almacenes/1/editar', /^\/almacenes\/(\d+)\/editar$/);
+    const baseId = fixtureId('/productos/1', /^\/productos\/(\d+)$/);
+    const base = await data<Producto>(await api.get('/productos/' + baseId));
+    const colorId = base.variantes.find(v => Number.isSafeInteger(v.colorId) && Number(v.colorId) > 0)?.colorId;
+    if (!colorId) throw new Error('Color persistido de la variante base no acreditado');
+    const created: Producto[] = [];
+    for (let i = 1; i <= 12; i++) {
+      const suffix = String(i).padStart(2, '0');
+      const nombre = prefix + suffix;
+      const cantidad = String(i + 2);
+      const costo = String(100 + i);
+      const precio = String(180 + i);
+      const row = await data<Producto>(await api.post('/productos', {
+        headers: { 'Idempotency-Key': nombre },
+        multipart: {
+          Nombre: nombre, Descripcion: 'Producto de prueba de tabla poblada CI', AlmacenInicialId: String(almacenId),
+          Cantidad: cantidad, Costo: costo, Precio: precio, UmbralStockBajo: '2',
+          'Variantes[0].ColorId': String(colorId), 'Variantes[0].Sku': nombre,
+          'Variantes[0].Cantidad': cantidad, 'Variantes[0].Costo': costo, 'Variantes[0].Precio': precio,
+          'Variantes[0].UmbralStockBajo': '2', 'Variantes[0].Activo': 'true'
+        }
+      }));
+      expect(row.id).toBeGreaterThan(0);
+      expect(row.nombre).toBe(nombre);
+      created.push(row);
+    }
+    const params = new URLSearchParams({ page: '1', pageSize: '25', search: prefix, sortBy: 'Nombre', sortDirection: 'asc' });
+    const persisted = await data<PagedResult<Producto>>(await api.get('/productos?' + params.toString()));
+    expect(persisted.totalCount).toBe(12);
+    expect(persisted.items.map(p => p.id)).toEqual(created.map(p => p.id));
+    const names = persisted.items.map(p => p.nombre);
+    const writes = trackWrites(page, '/productos');
+    const initial = responseFor(page, '/productos');
+    await page.goto('/productos');
+    await data<PagedResult<Producto>>(await initial);
+    const main = page.locator('main');
+    const table = main.getByRole('region', { name: 'Tabla de productos', exact: true });
+    const input = main.getByRole('textbox', { name: 'Buscar productos', exact: true });
+    const filtered = responseFor(page, '/productos', { search: prefix, page: '1', pageSize: '10', sortBy: 'Nombre', sortDirection: 'asc' });
+    await input.fill(prefix);
+    const first = await data<PagedResult<Producto>>(await filtered);
+    expect(first.totalCount).toBe(12);
+    expect(first.items.map(p => p.id)).toEqual(created.slice(0, 10).map(p => p.id));
+    await expectTableNames(table, 2, names.slice(0, 10));
+    await expect(table.locator('thead th')).toHaveCount(10);
+    await expect(table.locator('tbody tr').first().locator('td')).toHaveCount(10);
+    await expect(table.locator('tbody tr').first().locator('td').nth(5)).toHaveText(String(first.items[0].cantidad));
+    const paginator = main.locator('mat-paginator');
+    const range = paginator.locator('.mat-mdc-paginator-range-label');
+    const next = paginator.getByRole('button', { name: 'Página siguiente', exact: true });
+    const prev = paginator.getByRole('button', { name: 'Página anterior', exact: true });
+    await expect(range).toHaveText('1–10 de 12');
+    await expect(prev).toBeDisabled();
+    const secondResponse = responseFor(page, '/productos', { search: prefix, page: '2', pageSize: '10' });
+    await next.click();
+    const second = await data<PagedResult<Producto>>(await secondResponse);
+    expect(second.page).toBe(2);
+    expect(second.totalCount).toBe(12);
+    expect(second.items.map(p => p.id)).toEqual(created.slice(10).map(p => p.id));
+    await expectTableNames(table, 2, names.slice(10));
+    await expect(range).toHaveText('11–12 de 12');
+    await expect(next).toBeDisabled();
+    const previous = responseFor(page, '/productos', { search: prefix, page: '1', pageSize: '10' });
+    await prev.click();
+    expect((await data<PagedResult<Producto>>(await previous)).items.map(p => p.id)).toEqual(created.slice(0, 10).map(p => p.id));
+    await expectTableNames(table, 2, names.slice(0, 10));
+    const sortedResponse = responseFor(page, '/productos', { search: prefix, page: '1', sortBy: 'Nombre', sortDirection: 'desc' });
+    await table.getByRole('columnheader', { name: 'Nombre', exact: true }).click();
+    const sorted = await data<PagedResult<Producto>>(await sortedResponse);
+    const descending = [...created].reverse();
+    expect(sorted.items.map(p => p.id)).toEqual(descending.slice(0, 10).map(p => p.id));
+    await expectTableNames(table, 2, [...names].reverse().slice(0, 10));
+    const biggerResponse = responseFor(page, '/productos', { search: prefix, page: '1', pageSize: '25', sortDirection: 'desc' });
+    await choosePageSize25(page);
+    const bigger = await data<PagedResult<Producto>>(await biggerResponse);
+    expect(bigger.totalCount).toBe(12);
+    expect(bigger.pageSize).toBe(25);
+    expect(bigger.items.map(p => p.id)).toEqual(descending.map(p => p.id));
+    await expectTableNames(table, 2, [...names].reverse());
+    await expect(range).toHaveText('1–12 de 12');
+    await expect(next).toBeDisabled();
+    await expectOwnTableScroll(page, table);
+    expect(writes).toEqual([]);
+  } finally {
+    await api.dispose();
+  }
+});

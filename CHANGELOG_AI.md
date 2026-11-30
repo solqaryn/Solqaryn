@@ -1,3 +1,9 @@
+## 2026-11-30 — QA-UI-01: evidencia cuarta tanda e inicio de tablas pobladas
+
+- Evidencia causal de 593fd5be: runs 46520167986, 46520167983 y 46520167942 SUCCESS, Scope Lock QA aprobado, logs 32/32 nuevos escenarios y 104/104 pruebas Playwright, Vercel QA SUCCESS. Matriz de estados actualizada: 17 rutas acreditadas en alcance probado (68 escenarios), 133 por reconciliar. El subpunto 1 no se declara cerrado ni se trasladan sus pendientes.
+- Por autorización del propietario, iniciar subpunto 2 sin cerrar subpunto 1: dos casos E2E nuevos en los cuatro grupos de anchos, clientes y productos, 12 registros únicos por caso mediante API real y gate desechable ya existente. Acreditar lectura persistida, contenido de filas, paginación local/remota, orden, tamaño 25, CSV completo filtrado de clientes, scroll y ausencia de mutaciones desde navegador. Sin nuevos permisos, migraciones, infraestructura, API/DTO, dependencias ni código de producción. La semilla se limita a MySQL desechable del runner; no se toca Aiven ni QA desplegado. Pendiente ejecución causal. Matriz específica de tablas para conservar el resto del alcance. Rollback mediante revert QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-30 — QA-UI-01: cuarta tanda de estados internos de catálogos
 
 - Evidencia causal de 04a82a15: runs 46517067288, 46517067292 y 46517067298 SUCCESS, Scope Lock QA aprobado, logs 8/8 escenarios nuevos y 72/72 pruebas Playwright, Vercel QA SUCCESS. Mantener subpunto de estados internos PARCIAL.
