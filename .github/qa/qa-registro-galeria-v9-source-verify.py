@@ -6,6 +6,7 @@ import pathlib
 import re
 import subprocess
 import sys
+from qa_v9_grants import missing_privileges
 
 def require(ok, reason):
     if not ok:
@@ -91,13 +92,9 @@ require(history(prior)=="1","V8 marker missing")
 def grants():
     return run("SHOW GRANTS FOR CURRENT_USER()","grants")
 def permissions():
-    # Direct global/schema privileges only; do not change IAM or infer role grants.
-    privileges=set()
-    for line in grants():
-        m=re.match(r"^GRANT (.+?) ON (.+?) TO ",line,re.IGNORECASE)
-        if m and m.group(2).replace(chr(96),"") in ("*.*","solqaryn_qa.*"):
-            privileges.update(p.strip().upper() for p in m.group(1).split(","))
-    require("ALL PRIVILEGES" in privileges or {"SELECT","INSERT","UPDATE","CREATE","REFERENCES","TRIGGER"}.issubset(privileges),"QA grants insufficient for exact V9 DDL")
+    # Validate actual existing direct grants, no grant mutation and no role inference.
+    missing=missing_privileges(grants())
+    require(not missing, "QA grants insufficient for exact V9 DDL; missing direct privileges: "+",".join(missing))
     require(scalar("SELECT IF(@@GLOBAL.log_bin=0 OR @@GLOBAL.log_bin_trust_function_creators=1,1,0)","binary log permissions")=="1","Trigger creation binary log restriction")
     print("QA_V9_TRIGGER_PRIVILEGES=PASS",flush=True)
 def check_absent():

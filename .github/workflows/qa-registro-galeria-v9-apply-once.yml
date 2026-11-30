@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   verify-restore:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e1723b8e690667b5e71f219d77f5cc2d88fe5462' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'cf3de8055eb9b8ea84d335d8479d483e7b60352d' && github.run_attempt == 1
     name: QA respaldo fresco, ensayo y aplicacion unica V9
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -53,6 +53,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF_NAME" = "qa"
           python3 -m py_compile .github/qa/qa-checkout-v6-verify.py .github/qa/qa-registro-galeria-v9-verify.py .github/qa/qa-registro-galeria-v9-source-verify.py
+          python3 .github/qa/qa_v9_grants.py self-test
           python3 .github/qa/qa-checkout-v6-verify.py self-test-dump
           node scripts/verify-project-scope.mjs
           test "$DB_HOST" = "solqaryn-mysql-solqaryn.h.aivencloud.com"
@@ -69,7 +70,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "e1723b8e690667b5e71f219d77f5cc2d88fe5462"
+          test "$(git rev-parse HEAD^)" = "cf3de8055eb9b8ea84d335d8479d483e7b60352d"
+          gh api repos/solqaryn/Solqaryn/actions/runs/46340587296 | jq -e '.head_sha == "cf3de8055eb9b8ea84d335d8479d483e7b60352d" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure" and .run_attempt == 1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141591046154 | jq -e '.conclusion == "failure" and any(.steps[]; .name=="Prevalidacion de identidad, permisos y ausencia de DDL parcial" and .conclusion=="failure") and any(.steps[]; .name=="Aplicar V9 una sola vez sobre Aiven QA" and .conclusion=="skipped")' >/dev/null
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --exit-code e1723b8e690667b5e71f219d77f5cc2d88fe5462 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md .github/qa/qa-registro-galeria-v9-verify.py .github/qa/qa-checkout-v6-verify.py
           for id in 46338358021 46338358136 46338358014 46338358005 46338358077 46338357973; do
@@ -150,7 +153,7 @@ jobs:
           enc="$folder/qa.sql.enc"
           trap 'rm -f "$dump"' EXIT
           export MYSQL_PWD="$DB_PASSWORD"
-          qsource(){ mysql --protocol=TCP --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --skip-column-names "$DB_NAME" "$@"; }
+          qsource(){ mysql --protocol=TCP --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --raw --skip-column-names "$DB_NAME" "$@"; }
           test "$(qsource -e 'SELECT COUNT(*) FROM __EFMigrationsHistory;')" = 117
           test "$(qsource -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129152000_QaSucursalGaleriaV8';")" = 1
           test "$(qsource -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129200500_QaRegistroGaleriaV9';")" = 0

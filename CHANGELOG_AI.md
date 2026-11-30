@@ -1,3 +1,8 @@
+## 2026-11-29 — QA: corregir interpretación exacta de grants V9
+
+- Run 46340587296 falló antes de DDL; mantenimiento PASS y Render LIVE. Parser directo admite esquema QA con underscore escapado y comprueba revocaciones; pruebas offline y diagnóstico de privilegios faltantes; hash SHOW GRANTS raw coherente. Nueva aplicación única exige fallo causal con DDL omitido y todas las precondiciones originales. Sin modificación IAM, backend, frontend ni otros entornos; aplicación aún pendiente.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: certificar ensayo EF V9 y autorizar aplicación única 10–12
 
 - SHA e1723b8e690667b5e71f219d77f5cc2d88fe5462, seis gates causales SUCCESS, respaldo 15340972815 y ensayo 46338358136 certificados. SQL SHA256 7b896e6d8109ab6f48db61782c22f3c32cd558d706b4ab1b06cb4f0e0452296a. Se registra aplicación única QA con gates, mantenimiento, grants, respaldo fresco descargable y verificación exacta pre/post. Sin DDL acreditado aún, sin activar API/UI; no modificar otros entornos ni IAM. Recuperación por respaldo en caso de DDL parcial; no Down destructivo.
