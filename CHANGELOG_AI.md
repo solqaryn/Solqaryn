@@ -1,3 +1,8 @@
+## 2026-11-29 — QA: implementar historial comercial por registro (punto 14)
+
+- Consulta privada, 8 tipos y 26 fuentes; permiso de registro y fuente, tenant, relaciones acreditadas, fecha/ID, paginación, proyección sin duplicados, UI institucional y pruebas unitarias/SQL MySQL/navegador. No DDL, datos de negocio, almacenamiento, MAIN/DEV ni skills. Cierre sujeto a evidencia causal y prueba real QA.
+MAPA_ARQUITECTURA: ACTUALIZADO (ruta/servicio/repository/UI; capas sin cambio).
+
 ## 2026-11-29 — QA: cerrar evaluación de galerías de otros registros físicos (punto 13)
 
 - Inventario del SHA 3a00afb887e859ddfdae8ec0e1b61c7c26f6ed78: 111 archivos de entidades, 48 directorios funcionales, 96 archivos de controladores y 12 rutas fuente; revisar candidatos, finalidad, propiedad, permisos y ciclo de vida. Insumos cubiertos por Productos; lotes/series tienen trazabilidad pero no requisito fotográfico acreditado; Caja no acredita el contrato empresarial e integración física necesarios; sin módulos dedicados de activos fijos, vehículos o equipos identificados. Punto 13 EVALUACIÓN CERRADA, sin nuevas galerías justificadas; informe y matriz actualizados. Preservar 9–12, punto 14, runtime, DDL, datos, permisos, servicios, MAIN/DEV, skills y automatizaciones. No repetir gates funcionales sin cambio causal.

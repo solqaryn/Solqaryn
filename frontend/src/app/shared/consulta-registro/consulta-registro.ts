@@ -1,5 +1,7 @@
 import { Component, Directive, DestroyRef, Injector, TemplateRef, ChangeDetectionStrategy, effect, inject, input, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { RegistroHistorialComercial } from '../../services/historial-comercial.service';
+import { HistorialComercialButtonComponent } from '../historial-comercial/historial-comercial-button.component';
 import { GaleriaLecturaComponent } from '../galeria-lectura/galeria-lectura.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -17,6 +19,7 @@ export interface ConsultaRegistro {
   campos: Readonly<Record<string, ValorConsulta>>;
   categoriaId?: number;
   galeriaPrivada?: TemplateRef<unknown>;
+  historial?: RegistroHistorialComercial;
 }
 
 export function mostrarValorConsulta(valor: ValorConsulta): string {
@@ -33,7 +36,7 @@ export function mostrarValorConsulta(valor: ValorConsulta): string {
 @Component({
   selector: 'app-consulta-registro-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, NgTemplateOutlet, GaleriaLecturaComponent],
+  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, NgTemplateOutlet, GaleriaLecturaComponent, HistorialComercialButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ data.titulo }}</h2>
@@ -62,6 +65,9 @@ export function mostrarValorConsulta(valor: ValorConsulta): string {
       </div>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
+      @if (data.historial; as registro) {
+        <app-historial-comercial-button [registro]="registro" [titulo]="data.titulo"></app-historial-comercial-button>
+      }
       <button mat-button type="button" mat-dialog-close>Cerrar</button>
     </mat-dialog-actions>
   `,

@@ -84,6 +84,8 @@ builder.Services.AddScoped<IRegistroGaleriaPropiedad, RegistroGaleriaPropiedad>(
 builder.Services.AddScoped<IRegistroGaleriaRepository, RegistroGaleriaRepository>();
 builder.Services.AddScoped<IRegistroGaleriaStorage>(sp => new CloudinaryRegistroGaleriaStorage(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<IRegistroGaleriaService, RegistroGaleriaService>();
+builder.Services.AddScoped<IHistorialComercialRepository, HistorialComercialRepository>();
+builder.Services.AddScoped<HistorialComercialService>();
 builder.Services.AddScoped<ICentroCostoRepository, CentroCostoRepository>();
 builder.Services.AddScoped<IAlmacenRepository, AlmacenRepository>();
 builder.Services.AddScoped<IUbicacionAlmacenRepository, UbicacionAlmacenRepository>();

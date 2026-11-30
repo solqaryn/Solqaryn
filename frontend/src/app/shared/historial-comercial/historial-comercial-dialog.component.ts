@@ -1,0 +1,254 @@
+import { DecimalPipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { TenantContextoVerificado, TenantContextService } from '../../core/auth/tenant-context.service';
+import { FuenteHistorialComercial, HistorialComercialService, HistorialFila, HistorialFuente,
+  RegistroHistorialComercial, RUTAS_DETALLE_HISTORIAL, fuenteHistorialValida } from '../../services/historial-comercial.service';
+
+interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string; contexto: TenantContextoVerificado; }
+
+@Component({
+  selector: 'app-historial-comercial-dialog',
+  standalone: true,
+  imports: [DecimalPipe, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatDialogModule, RouterLink],
+  template: `
+    <h2 mat-dialog-title>Historial comercial</h2>
+    <mat-dialog-content>
+      <p class="registro">{{ data.titulo }}</p>
+      <p class="nota">Consulta de solo lectura. Cada fuente conserva su significado y sus permisos; los importes de documentos no se suman entre módulos.</p>
+      @if (data.registro.tipo === 'categorias') {
+        <p class="nota">Las operaciones de productos se muestran según su categoría actual. No reconstruyen cambios históricos de clasificación.</p>
+      }
+      @if (data.registro.tipo === 'ubicaciones-almacen') {
+        <p class="nota">Se muestran operaciones vinculadas a esta ubicación exacta, no a sus descendientes.</p>
+      }
+
+      @if (cargandoCatalogo()) {
+        <div class="estado" role="status"><mat-spinner diameter="24"></mat-spinner> Consultando fuentes disponibles…</div>
+      } @else if (errorCatalogo()) {
+        <p role="alert" class="error">{{ errorCatalogo() }}</p>
+        <button mat-stroked-button type="button" (click)="cargarCatalogo()">Reintentar</button>
+      } @else if (!fuentes().length) {
+        <p class="estado">No tienes acceso a fuentes de historial para este registro.</p>
+      } @else {
+        <div class="filtros">
+          <label class="fuente">Fuente del historial
+            <select #fuenteSelect [value]="fuente()" (change)="seleccionar(fuenteSelect.value)" aria-label="Fuente del historial">
+              @for (opcion of fuentes(); track opcion.codigo) { <option [value]="opcion.codigo">{{ opcion.nombre }}</option> }
+            </select>
+          </label>
+          <label>Desde <input #inicio type="date" [value]="desde()" (change)="filtrar(inicio.value, hasta())" aria-label="Desde"></label>
+          <label>Hasta <input #fin type="date" [value]="hasta()" (change)="filtrar(desde(), fin.value)" aria-label="Hasta"></label>
+          <button mat-button type="button" (click)="filtrar('', '')" [disabled]="!desde() && !hasta()">Limpiar fechas</button>
+        </div>
+        <p class="nota">Las fechas corresponden al registro de origen. La consulta se ordena de la más reciente a la más antigua.</p>
+        @if (fuente() === 'existencias') { <p class="nota">Existencias muestra el estado actual, no un saldo histórico a la fecha del filtro.</p> }
+        <section aria-label="Resultados del historial" [attr.aria-busy]="cargando()">
+          @if (cargando()) {
+            <div class="estado" role="status"><mat-spinner diameter="24"></mat-spinner> Consultando historial…</div>
+          } @else if (error()) {
+            <p role="alert" class="error">{{ error() }}</p>
+            <button mat-stroked-button type="button" (click)="cargarPagina(pagina())">Reintentar</button>
+          } @else if (!filas().length) {
+            <p class="estado" role="status">No hay registros para esta fuente y el intervalo seleccionado.</p>
+          } @else {
+            <div class="encabezado-resultados"><strong>{{ nombreFuente() }}</strong><span>{{ filas().length }} en esta página</span></div>
+            <ul class="historial">
+              @for (fila of filas(); track fila.id) {
+                <li>
+                  <div class="principal">
+                    <strong>{{ fila.referencia || ('#' + fila.id) }}</strong>
+                    <span class="fecha">{{ mostrarFecha(fila.fecha) }}</span>
+                    @if (fila.estado) { <span class="estado-fila">{{ mostrarEstado(fila.estado) }}</span> }
+                    @if (fila.productoId) { <span class="fecha">Producto #{{ fila.productoId }}</span> }
+                    @if (fila.varianteId) { <span class="fecha">Variante #{{ fila.varianteId }}</span> }
+                    @if (fila.almacenId) { <span class="fecha">Almacén #{{ fila.almacenId }}</span> }
+                    @if (fila.ubicacionId) { <span class="fecha">Ubicación #{{ fila.ubicacionId }}</span> }
+                    @if (fila.documentoId && fila.documentoId !== fila.id) { <span class="fecha">Documento relacionado #{{ fila.documentoId }}</span> }
+                  </div>
+                  <dl>
+                    @if (fila.cantidad !== null && fila.cantidad !== undefined) {
+                      <div><dt>{{ etiquetaCantidad() }}</dt><dd>{{ fila.cantidad | number:'1.0-4' }}</dd></div>
+                    }
+                    @if (fila.reservada !== null && fila.reservada !== undefined) { <div><dt>Reservada</dt><dd>{{ fila.reservada | number:'1.0-4' }}</dd></div> }
+                    @if (fila.disponible !== null && fila.disponible !== undefined) { <div><dt>Disponible</dt><dd>{{ fila.disponible | number:'1.0-4' }}</dd></div> }
+                    @if (fila.transito !== null && fila.transito !== undefined) { <div><dt>En tránsito</dt><dd>{{ fila.transito | number:'1.0-4' }}</dd></div> }
+                    @if (fila.importe !== null && fila.importe !== undefined) {
+                      <div><dt>{{ etiquetaImporte() }}</dt><dd>{{ fila.moneda || '' }} {{ fila.importe | number:'1.2-4' }}</dd></div>
+                    }
+                  </dl>
+                  @if (rutaDocumento(fila); as ruta) {
+                    <a mat-button [routerLink]="ruta" [attr.aria-label]="'Ver documento de origen ' + (fila.referencia || ('#' + fila.id))">
+                      Ver documento <mat-icon aria-hidden="true">open_in_new</mat-icon>
+                    </a>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </section>
+        <nav class="paginacion" aria-label="Paginación del historial">
+          <button mat-button type="button" [disabled]="pagina() <= 1 || cargando() || !!error()" (click)="cargarPagina(pagina() - 1)">Anterior</button>
+          <span aria-live="polite">Página {{ pagina() }}</span>
+          <button mat-button type="button" [disabled]="!hayMas() || cargando() || !!error()" (click)="cargarPagina(pagina() + 1)">Siguiente</button>
+        </nav>
+      }
+    </mat-dialog-content>
+    <mat-dialog-actions align="end"><button mat-button mat-dialog-close type="button">Cerrar historial</button></mat-dialog-actions>
+  `,
+  styles: [`
+    :host{display:block;min-width:0}
+    .registro{font-size:1.08rem;font-weight:650;overflow-wrap:anywhere;margin:0 0 6px}
+    .nota,.fecha{color:var(--color-text-secondary,inherit);font-size:.88rem;line-height:1.5}
+    .nota{margin:0 0 14px}
+    .filtros{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:end;margin:18px 0 10px}
+    label{display:grid;gap:6px;font-weight:600;font-size:.87rem;min-width:0}
+    select,input{font:inherit;color:inherit;background:var(--color-surface,transparent);border:1px solid var(--color-border,rgba(127,127,127,.5));border-radius:8px;padding:8px 10px;min-width:0;width:100%;box-sizing:border-box;min-height:44px}
+    select:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+    .estado{display:flex;align-items:center;gap:12px;padding:24px 0;line-height:1.5}
+    .error{padding:12px 0;overflow-wrap:anywhere;color:var(--color-danger,inherit)}
+    .encabezado-resultados{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:14px 0 10px;border-bottom:1px solid var(--color-border,rgba(127,127,127,.25))}
+    .encabezado-resultados span{font-size:.85rem;color:var(--color-text-secondary,inherit)}
+    .historial{list-style:none;margin:0;padding:0}
+    .historial li{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 0;border-bottom:1px solid var(--color-border,rgba(127,127,127,.25));min-width:0}
+    .principal{display:flex;flex-direction:column;gap:4px;flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+    .estado-fila{font-size:.9rem;font-weight:600}
+    dl{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0;min-width:0}
+    dl div{min-width:0;overflow-wrap:anywhere}
+    dt{font-size:.8rem;color:var(--color-text-secondary,inherit)}dd{font-variant-numeric:tabular-nums;font-weight:600;margin:3px 0 0}
+    .paginacion{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px;font-size:.88rem}
+    @media(max-width:760px){.filtros{grid-template-columns:repeat(2,minmax(0,1fr))}.fuente{grid-column:1/-1}.filtros button{grid-column:1/-1;justify-self:start}.historial li{gap:10px}.principal{flex-basis:100%}.historial a{margin-left:auto}}
+    @media(max-width:400px){.filtros{grid-template-columns:minmax(0,1fr)}.paginacion{flex-wrap:wrap}.paginacion button{padding-inline:8px}}
+  `],
+  changeDetection: ChangeDetectionStrategy.OnPush
+})
+export class HistorialComercialDialogComponent {
+  readonly data = inject<DatosHistorial>(MAT_DIALOG_DATA);
+  private readonly api = inject(HistorialComercialService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly ref = inject(MatDialogRef<HistorialComercialDialogComponent>);
+  private readonly destroyRef = inject(DestroyRef);
+  private solicitud?: Subscription;
+  private revision = 0;
+
+  readonly fuentes = signal<HistorialFuente[]>([]);
+  readonly fuente = signal<FuenteHistorialComercial | ''>('');
+  readonly filas = signal<HistorialFila[]>([]);
+  readonly pagina = signal(1);
+  readonly hayMas = signal(false);
+  readonly desde = signal('');
+  readonly hasta = signal('');
+  readonly cargandoCatalogo = signal(false);
+  readonly cargando = signal(false);
+  readonly errorCatalogo = signal('');
+  readonly error = signal('');
+  readonly nombreFuente = computed(() => this.fuentes().find(f => f.codigo === this.fuente())?.nombre ?? '');
+  readonly etiquetaCantidad = computed(() => this.fuente() === 'existencias' ? 'Física' :
+    this.fuente() === 'evaluaciones-proveedor' ? 'Cantidad aceptada' : 'Cantidad');
+  readonly etiquetaImporte = computed(() => {
+    switch (this.fuente()) {
+      case 'cuentas-por-pagar': return 'Monto original';
+      case 'credito-cliente': return 'Límite de crédito';
+      case 'aplicaciones-proveedor': case 'pagos-factura': return 'Importe aplicado';
+      case 'notas-credito-proveedor': case 'notas-credito-cliente': return 'Importe acreditado';
+      default: return 'Total del documento';
+    }
+  });
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.cancelar());
+    effect(() => {
+      if (this.tenant.contextoVerificado() !== this.data.contexto) {
+        this.cancelar();
+        this.filas.set([]); this.fuentes.set([]);
+        this.ref.close();
+      }
+    });
+    this.cargarCatalogo();
+  }
+
+  private cancelar(): number {
+    this.solicitud?.unsubscribe();
+    this.solicitud = undefined;
+    return ++this.revision;
+  }
+  private vigente(revision: number): boolean {
+    return revision === this.revision && !this.destroyRef.destroyed && this.tenant.contextoVerificado() === this.data.contexto;
+  }
+
+  cargarCatalogo(): void {
+    const revision = this.cancelar();
+    this.fuentes.set([]); this.fuente.set(''); this.filas.set([]); this.hayMas.set(false);
+    this.errorCatalogo.set(''); this.error.set(''); this.cargando.set(false);
+    if (!this.vigente(revision)) return;
+    this.cargandoCatalogo.set(true);
+    const fallo = () => {
+      if (!this.vigente(revision)) return;
+      this.cargandoCatalogo.set(false);
+      this.errorCatalogo.set('No se pudieron consultar las fuentes de historial.');
+    };
+    this.solicitud = this.api.catalogo(this.data.registro, this.data.contexto.empresaId).subscribe({
+      next: res => {
+        if (!this.vigente(revision)) return;
+        if (!res.success || !Array.isArray(res.data?.fuentes)) { fallo(); return; }
+        const fuentes = res.data.fuentes.filter(f => fuenteHistorialValida(f.codigo));
+        this.fuentes.set(fuentes); this.cargandoCatalogo.set(false);
+        if (fuentes.length) this.seleccionar(fuentes[0].codigo);
+      },
+      error: fallo
+    });
+  }
+
+  seleccionar(value: string): void {
+    if (!fuenteHistorialValida(value) || !this.fuentes().some(f => f.codigo === value)) return;
+    this.fuente.set(value);
+    this.cargarPagina(1);
+  }
+  filtrar(desde: string, hasta: string): void {
+    this.desde.set(desde); this.hasta.set(hasta);
+    this.cargarPagina(1);
+  }
+  cargarPagina(pagina: number): void {
+    const revision = this.cancelar();
+    this.filas.set([]); this.hayMas.set(false); this.error.set(''); this.cargando.set(false);
+    const fuente = this.fuente();
+    if (!fuente || !this.vigente(revision)) return;
+    this.pagina.set(pagina);
+    if (this.desde() && this.hasta() && this.desde() > this.hasta()) {
+      this.error.set('La fecha inicial no puede ser posterior a la final.');
+      return;
+    }
+    this.cargando.set(true);
+    const fallo = () => {
+      if (!this.vigente(revision)) return;
+      this.cargando.set(false); this.error.set('No se pudo consultar el historial de esta fuente. Verifica tus permisos o vuelve a intentarlo.');
+    };
+    try {
+      this.solicitud = this.api.consultar(this.data.registro, this.data.contexto.empresaId, fuente, pagina, this.desde(), this.hasta()).subscribe({
+        next: res => {
+          if (!this.vigente(revision)) return;
+          if (!res.success || !Array.isArray(res.data?.items) || res.data.pagina !== pagina) { fallo(); return; }
+          this.filas.set(res.data.items); this.hayMas.set(res.data.hayMas); this.cargando.set(false);
+        },
+        error: fallo
+      });
+    } catch { fallo(); }
+  }
+  mostrarFecha(fecha: string): string {
+    return /^\d{4}-\d{2}-\d{2}/.test(fecha) ? fecha.slice(0, 16).replace('T', ' ') : 'Fecha no disponible';
+  }
+  mostrarEstado(estado: string): string { return estado.replace(/([a-záéíóúñ])([A-Z])/g, '$1 $2'); }
+  rutaDocumento(fila: HistorialFila): (string | number)[] | null {
+    const fuente = this.fuente();
+    const ruta = fuente ? RUTAS_DETALLE_HISTORIAL[fuente] : '';
+    const id = fila.documentoId ?? fila.id;
+    if (!ruta || !Number.isSafeInteger(id) || id <= 0) return null;
+    if (fuente === 'preparaciones') return ['/pedidos-venta', id, 'preparacion'];
+    return ['/' + ruta, id];
+  }
+}

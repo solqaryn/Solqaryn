@@ -1,3 +1,7 @@
+## QA punto 14 — Historial comercial por registro (2026-11-29)
+
+Read model en Application/Infrastructure y endpoints GET autenticados con empresa explícita y autorización por maestro y fuente. DTO sin nuevas tablas; UI de consulta institucional. Se mantiene modelo de propiedad comercial y se deriva pertenencia únicamente desde FKs acreditadas. Ver PROJECT_INDEX y evidencia de punto 14. Certificación pendiente de gates causales y prueba real.
+
 ## QA-FN-05 — Contrato de propiedad comercial QA (2026-11-26)
 
 Se implementa de forma independiente sobre QA, no por merge de DEV. El manifiesto versionado `QaCommercialOwnershipV1` contiene 27 tablas (las 11 principales y 16 dependencias directas de facturación, stock y orígenes tipados de compra/inventario), 48 FKs compuestas y 15 claves de negocio con unicidad por empresa. La columna de EF `EmpresaId` es shadow, no es un campo editable de DTO; cada tabla tiene FK simple a Empresas e índice único EmpresaId/Id. La variante incluye clave EmpresaId/ProductoId/Id para referencias exactas. MySQL requiere que los índices referenciados sean únicos; las FKs compuestas se materializan físicamente, sin alternates EF anulables.

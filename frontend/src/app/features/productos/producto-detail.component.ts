@@ -1,5 +1,6 @@
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
+import { HistorialComercialButtonComponent } from '../../shared/historial-comercial/historial-comercial-button.component';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, HostListener, OnInit, signal, ChangeDetectionStrategy, inject, effect, DestroyRef } from '@angular/core';
@@ -18,7 +19,7 @@ import { descargarBlobSeguro } from '../../shared/descarga-segura';
 @Component({
   selector: 'app-producto-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, MatIconModule, MatButtonModule, MatProgressSpinnerModule, ProductoImagenComponent, MatDialogModule],
+  imports: [HistorialComercialButtonComponent, CommonModule, RouterLink, MatIconModule, MatButtonModule, MatProgressSpinnerModule, ProductoImagenComponent, MatDialogModule],
   templateUrl: './producto-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './producto-detail.component.scss'

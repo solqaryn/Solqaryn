@@ -40,6 +40,8 @@
           }
         </div>
 
+        <app-historial-comercial-button [registro]="{ tipo: 'productos', id: p.id }" [titulo]="'Producto: ' + p.nombre"></app-historial-comercial-button>
+
         <div class="detail-grid">
           <div><span class="label">Existencias consolidadas</span><span>{{ p.cantidad }}</span></div>
           <div><span class="label">Precio</span><span>@if (p.precioMinimo !== p.precioMaximo) { L. {{ p.precioMinimo | number:'1.2-2' }} – L. {{ p.precioMaximo | number:'1.2-2' }} } @else { L. {{ p.precio | number:'1.2-2' }} }</span></div>

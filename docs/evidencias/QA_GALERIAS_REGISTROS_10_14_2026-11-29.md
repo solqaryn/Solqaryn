@@ -23,7 +23,7 @@ Persistencia futura: no crear tabla polimórfica sin FKs. Evaluar tablas por tip
 | 11 | Ubicaciones: reutilizar reglas y UI; aislamiento transitivo | CERTIFICADO |
 | 12 | Proveedores: reutilizar reglas y UI; owner comercial explícito | CERTIFICADO |
 | 13 | Evaluar otros registros físicos | EVALUACIÓN CERRADA — sin ampliación justificada |
-| 14 | Historial comercial por registro | Diseño e inventario de fuentes pendiente |
+| 14 | Historial comercial por registro | IMPLEMENTADO — CI y prueba desplegada pendientes |
 
 Punto 13: candidatos razonables son activos fijos, vehículos o equipos únicamente si existe un módulo y una finalidad física acreditada; imágenes de perfil/logo son individuales, documentos fiscales y evidencias contables conservan sus propios contratos. No añadir galerías a transacciones, clientes ni entidades abstractas sin requisito y propietario acreditados.
 
@@ -150,3 +150,7 @@ Run 46351226823 SUCCESS sobre `f8afe18188e989475ab51e4864dfe50f74985d87`, seis e
 ## Punto 13 — evaluación definitiva cerrada
 
 [Informe de evaluación](./QA_GALERIAS_OTROS_REGISTROS_PUNTO_13_EVALUACION_FINAL_2026-11-29.md) sobre SHA `3a00afb887e859ddfdae8ec0e1b61c7c26f6ed78`: se verificaron entidades, módulos, controladores, rutas, propiedad y finalidad. No se acredita un registro adicional que requiera una nueva galería en el alcance actual. Productos/variantes cubren insumos; lotes/series conservan trazabilidad; Caja no acredita integración física multiempresa para esta ampliación; no se identificaron módulos de activos fijos/vehículos/equipos. Evaluación 13 cerrada sin cambios de aplicación. Punto 14 intacto.
+
+## Punto 14 — implementación
+
+[Contrato, alcance y validación pendiente](./QA_HISTORIAL_COMERCIAL_PUNTO_14_2026-11-29.md). No certificar antes de CI causal y prueba autenticada real.
