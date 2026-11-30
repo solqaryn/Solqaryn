@@ -1,3 +1,8 @@
+## 2026-11-29 — QA: corregir búsqueda y fila real de certificación visual V9 10–12
+
+- Run 46349305165/job 141618877244: Scope Lock, equivalencia, readiness, preflight A/B, persistencia y limpieza PASS; fallo ALMACENES_A_FAIL_LIST_ROW con HTTP 200 y cero filas coincidentes. El navegador no utilizaba la búsqueda paginada institucional. Usar controles reales de los tres listados, esperar respuesta filtrada, acreditar HTTP/QA/tenancy/ID/nombre y localizar fila por DOM de tabla y acción exacta; preservar edición, guardado, recarga, consulta, aislamiento y limpieza. Reconciliar ambos intentos fallidos en modo read-only, mantener anclajes causales y lanzar únicamente workflow visual V9. Sin cambio de runtime, infraestructura, permisos, migraciones, otras ramas ni skills. Certificación pendiente de evidencia viva; rollback mediante revert del changeset QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: corregir apertura de navegador V9 con navegación institucional y diagnóstico por control
 
 - Run 46348438252: infraestructura/readiness, login, alta/siembra y limpieza PASS; fallo agregado ALMACENES_A_FAIL_OPEN, causa específica no acreditada por el log previo. Evitar recarga inmediata post-login en escritorio, acreditar menú, listado real y fila exacta; mantener edición directa móvil, comprobar modal/formulario/galería por separado, cerrar por acción institucional. Añadir preflight de listados, readback histórico sin mutaciones y diagnóstico seguro. Sólo gate visual fallido; no cambiar runtime, arquitectura, migración, otros entornos ni repetir gates verdes.

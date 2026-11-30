@@ -11,6 +11,8 @@ const base='https://solqarynqa-nu.vercel.app';
 const kinds=['almacenes','ubicaciones-almacen','proveedores'];
 const titles={'almacenes':'Galería de almacén','ubicaciones-almacen':'Galería de ubicación','proveedores':'Galería de proveedor'};
 const headings={'almacenes':'Almacenes','ubicaciones-almacen':'Ubicaciones internas','proveedores':'Proveedores'};
+const searchSelectors={'almacenes':'input[placeholder="Código, nombre o sucursal"]','ubicaciones-almacen':'input[placeholder="Código, nombre, almacén o padre"]','proveedores':'[aria-label="Filtros del listado"] input'};
+const tableLabels={'almacenes':'Tabla de almacenes','ubicaciones-almacen':'Tabla de ubicaciones-almacen','proveedores':'Tabla de proveedores'};
 const formIds={'almacenes':'almacen-form-institucional','ubicaciones-almacen':'ubicacion-almacen-form-institucional','proveedores':'proveedor-form-institucional'};
 const integer=n=>Number.isSafeInteger(n)&&n>0;
 const check=ok=>{if(!ok)throw new Error('QA browser assertion failed');};
@@ -22,6 +24,7 @@ const ctx=await browser.newContext({viewport:spec.side==='A'?{width:1280,height:
 let stage='LOGIN',current='ALMACENES',page;
 let activeRecord=null, pageErrors=0;
 const statuses=new Map();
+const listResponses=new Map();
 const tag=()=>current+'_'+spec.side;
 const mark=label=>console.log('QA_V9_UI_'+tag()+'_'+label+'=PASS');
 try{
@@ -44,7 +47,10 @@ try{
       const root='/api/'+activeRecord.kind;
       const detail=root+'/'+activeRecord.id;
       const gallery=detail+'/galeria/empresas/'+spec.tenant;
-      if(path===root)key='LIST';
+      if(path===root){
+        key='LIST';
+        if(response.request().method()==='GET')listResponses.set(activeRecord.kind,response);
+      }
       else if(path===detail)key='RECORD';
       else if(path===root+'/tipos')key='TIPOS';
       else if(path===gallery)key='GALLERY_'+response.request().method();
@@ -82,10 +88,49 @@ try{
     }
     stage=phase+'_HEADING';
     await expect(page.getByRole('heading',{name:headings[record.kind],exact:true})).toBeVisible({timeout:30000});
+    // Use the real institutional search, not an unfiltered first page.
+    stage=phase+'_SEARCH';
+    const search=page.locator(searchSelectors[record.kind]);
+    await expect(search).toHaveCount(1,{timeout:30000});
+    await expect(search).toBeVisible({timeout:30000});
+    const table=page.locator('[aria-label="'+tableLabels[record.kind]+'"] table.app-data-table');
+    await expect(table).toBeAttached({timeout:45000});
+    const isPaged=record.kind!=='proveedores';
+    const root='/api/'+record.kind;
+    let response;
+    if(isPaged && (await search.inputValue())!==record.name){
+      stage=phase+'_SEARCH_RESPONSE';
+      [response]=await Promise.all([
+        page.waitForResponse(r=>{
+          const u=new URL(r.url());
+          return u.origin===base&&u.pathname===root&&r.request().method()==='GET'&&u.searchParams.get('buscar')===record.name;
+        },{timeout:45000}),
+        search.fill(record.name)
+      ]);
+    }else{
+      if(!isPaged)await search.fill(record.name);
+      response=listResponses.get(record.kind);
+    }
+    stage=phase+'_RESPONSE_SCOPE';
+    check(!!response);
+    const url=new URL(response.url());
+    const headers=response.request().headers();
+    check(url.origin===base&&url.pathname===root&&response.request().method()==='GET'&&response.status()===200&&response.headers()['x-solqaryn-environment']==='QA'&&headers.authorization?.startsWith('Bearer ')&&headers['x-empresa-id']===String(spec.tenant));
+    if(isPaged)check(url.searchParams.get('buscar')===record.name&&url.searchParams.get('pagina')==='1');
+    stage=phase+'_RESPONSE_RECORD';
+    const envelope=await response.json();
+    const rows=isPaged?envelope.data?.items:envelope.data;
+    check(envelope.success===true&&Array.isArray(rows)&&rows.filter(r=>r.id===record.id&&r.nombre===record.name).length===1);
     stage=phase+'_ROW';
-    const row=page.getByRole('row').filter({has:page.getByText(record.name,{exact:true})});
+    // Bind to the exact rendered action and verify its name cell, independent
+    // of table accessibility-tree representation or concatenated cell text.
+    const row=table.locator('tbody tr').filter({
+      has:page.locator('button[aria-label="Ver '+record.name+'"]')
+    });
     await expect(row).toHaveCount(1,{timeout:45000});
     await expect(row).toBeVisible({timeout:30000});
+    const nameCell=record.kind==='proveedores'?row.locator('td').nth(0):row.locator('td').nth(1).locator('strong');
+    await expect(nameCell).toHaveText(record.name);
     return row;
   }
   const out=join(process.env.RUNNER_TEMP,'qa-v9-browser-evidence');
@@ -93,6 +138,7 @@ try{
   for(const record of spec.records){
     current=record.kind.toUpperCase().replaceAll('-','_');stage='OPEN';
     activeRecord=record;
+    listResponses.delete(record.kind);
     for(const key of [...statuses.keys()])if(!['LOGIN','TENANT','PERMISOS'].includes(key))statuses.delete(key);
     const route='/api/'+record.kind+'/'+record.id+'/galeria/empresas/'+spec.tenant;
     const crud='/api/'+record.kind+'/'+record.id;
@@ -218,7 +264,7 @@ try{
   if(page&&!page.isClosed()){
     for(const [key,locator] of [
       ['NAV',page.locator('nav[aria-label="Navegación principal"]')],
-      ['ROW',activeRecord?page.getByRole('row').filter({has:page.getByText(activeRecord.name,{exact:true})}):page.locator('qa-no-record')],
+      ['ROW',activeRecord?page.locator('[aria-label="'+tableLabels[activeRecord.kind]+'"] table.app-data-table tbody tr').filter({has:page.locator('button[aria-label="Ver '+activeRecord.name+'"]')}):page.locator('qa-no-record')],
       ['DIALOG',page.getByRole('dialog')],
       ['FORM',activeRecord?page.locator('#'+formIds[activeRecord.kind]):page.locator('qa-no-form')],
       ['GALLERY',page.locator('app-registro-galeria')],

@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live-ui:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3d243d2359c706015ff179edb617136cb775652a' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e7da83cfa409a457dcb4c6258c01c0de2f029ba0' && github.run_attempt == 1
     name: QA V9 navegador real escritorio y movil 10-12
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -29,7 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          test "$(git rev-parse HEAD^)" = "3d243d2359c706015ff179edb617136cb775652a"
+          test "$(git rev-parse HEAD^)" = "e7da83cfa409a457dcb4c6258c01c0de2f029ba0"
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --exit-code 77a835d5fc344e8a803e191f51f7982f010496c7 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
           git diff --exit-code 6e7930ada1815a6d863cade7a5b5519743da5748 HEAD -- backend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
@@ -45,6 +45,8 @@ jobs:
           gh api repos/solqaryn/Solqaryn/actions/jobs/141612352284 | jq -e '.conclusion == "success" and any(.steps[]; .name=="Readback integral independiente de la reconciliacion" and .conclusion=="success")' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/46348438252 | jq -e '.head_sha == "3d243d2359c706015ff179edb617136cb775652a" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/141616153484 | jq -e '.conclusion == "failure" and any(.steps[]; .name=="Scope Lock y equivalencia de despliegues certificados" and .conclusion=="success") and any(.steps[]; .name=="Acreditar las seis interfaces reales y revocar fixtures" and .conclusion=="failure")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/46349305165 | jq -e '.head_sha == "e7da83cfa409a457dcb4c6258c01c0de2f029ba0" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141618877244 | jq -e '.conclusion == "failure" and any(.steps[]; .name=="Scope Lock y equivalencia de despliegues certificados" and .conclusion=="success") and any(.steps[]; .name=="Readback previo sin mutaciones de los ocho fixtures del intento fallido" and .conclusion=="success") and any(.steps[]; .name=="Acreditar las seis interfaces reales y revocar fixtures" and .conclusion=="failure")' >/dev/null
           python3 -m py_compile .github/qa/qa-registro-galeria-v9-live-browser.py .github/qa/qa-registro-galeria-v9-browser-prior-readback.py
           python3 .github/qa/qa_v9_transport.py self-test
           node --check .github/qa/qa-registro-galeria-v9-browser.mjs

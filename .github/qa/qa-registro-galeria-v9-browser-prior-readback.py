@@ -57,36 +57,39 @@ require(sql("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261
 require(sql("SELECT COUNT(*) FROM __EFMigrationsHistory;","migration count")=="118","Unexpected migration history")
 require(sql("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE';","table count")=="142","Unexpected table count")
 
-# Exact synthetic prefix emitted by run 46348438252/job 141616153484.
-prefix="qag9858d139a98"
-names="('"+prefix+"A','"+prefix+"B','"+prefix+"O')"
-require(sql(f"SELECT COUNT(*) FROM Empresas WHERE Nombre IN {names} AND Activa=0;","prior companies revoked")=="2","Prior companies not revoked")
-require(sql(f"SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario IN {names} AND Activo=0;","prior users revoked")=="3","Prior users not revoked")
-require(sql(f"SELECT COUNT(*) FROM Roles WHERE Nombre IN {names} AND Activo=0;","prior roles revoked")=="3","Prior roles not revoked")
-require(sql(f"SELECT COUNT(*) FROM UsuarioEmpresas ue JOIN Empresas e ON e.Id=ue.EmpresaId WHERE e.Nombre IN {names} AND ue.Activa=1;","prior memberships revoked")=="0","Prior membership still active")
-require(sql(f"SELECT COUNT(*) FROM RolPermisos rp JOIN Roles r ON r.Id=rp.RolId WHERE r.Nombre IN {names};","prior permissions revoked")=="0","Prior permission still present")
-print("QA_V9_PRIOR_AUTHORITY_REVOKED=PASS",flush=True)
-specs={
- "sucursales": ("Sucursales x JOIN Empresas e ON e.Id=x.EmpresaId", "x.Activa=0 AND x.Eliminado=1", None, None),
- "almacenes": ("Almacenes x JOIN Sucursales s ON s.Id=x.SucursalId JOIN Empresas e ON e.Id=s.EmpresaId", "x.Activo=0 AND x.Eliminado=1", "AlmacenesGalerias","AlmacenId"),
- "ubicaciones-almacen": ("UbicacionesAlmacen x JOIN Almacenes a ON a.Id=x.AlmacenId JOIN Sucursales s ON s.Id=a.SucursalId JOIN Empresas e ON e.Id=s.EmpresaId", "x.Activa=0 AND x.Eliminado=1", "UbicacionesAlmacenGalerias","UbicacionAlmacenId"),
- "proveedores": ("Proveedores x JOIN Empresas e ON e.Id=x.EmpresaId", "x.Activo=0", "ProveedoresGalerias","ProveedorId")
-}
-unresolved=0
-for side in ("A","B"):
-    for kind,(relation,deleted,table,col) in specs.items():
-        selector=f"e.Nombre='{prefix}{side}' AND x.Nombre='{prefix}-{side}-{kind}'"
-        require(sql(f"SELECT COUNT(*) FROM {relation} WHERE {selector};","prior fixture identity")=="1","Prior fixture identity mismatch")
-        inactive=sql(f"SELECT COUNT(*) FROM {relation} WHERE {selector} AND {deleted};","prior fixture state")
-        require(inactive in ("0","1"),"Unexpected prior state")
-        photos,pending=0,0
-        if table:
-            data=sql(f"SELECT COALESCE(SUM(JSON_LENGTH(g.ImagenesJson)),0),COALESCE(SUM(JSON_LENGTH(g.PendientesRetiroJson)),0) FROM {relation} LEFT JOIN {table} g ON g.{col}=x.Id AND g.EmpresaId=e.Id WHERE {selector};","prior fixture media").split("\t")
-            require(len(data)==2 and all(x.isdigit() for x in data),"Invalid prior media readback")
-            photos,pending=map(int,data)
-        print(f"QA_V9_PRIOR_{kind.upper().replace('-','_')}_{side} inactive={inactive} photos={photos} pending={pending}",flush=True)
-        if inactive!="1" or photos or pending:
-            unresolved+=1
+# Exact synthetic prefixes emitted by runs 46348438252 and 46349305165.
+prefixes=("qag9858d139a98","qag98fa3e3db6e")
+def reconcile(prefix):
+    names="('"+prefix+"A','"+prefix+"B','"+prefix+"O')"
+    require(sql(f"SELECT COUNT(*) FROM Empresas WHERE Nombre IN {names} AND Activa=0;","prior companies revoked")=="2","Prior companies not revoked")
+    require(sql(f"SELECT COUNT(*) FROM Usuarios WHERE NombreUsuario IN {names} AND Activo=0;","prior users revoked")=="3","Prior users not revoked")
+    require(sql(f"SELECT COUNT(*) FROM Roles WHERE Nombre IN {names} AND Activo=0;","prior roles revoked")=="3","Prior roles not revoked")
+    require(sql(f"SELECT COUNT(*) FROM UsuarioEmpresas ue JOIN Empresas e ON e.Id=ue.EmpresaId WHERE e.Nombre IN {names} AND ue.Activa=1;","prior memberships revoked")=="0","Prior membership still active")
+    require(sql(f"SELECT COUNT(*) FROM RolPermisos rp JOIN Roles r ON r.Id=rp.RolId WHERE r.Nombre IN {names};","prior permissions revoked")=="0","Prior permission still present")
+    print("QA_V9_PRIOR_AUTHORITY_REVOKED=PASS",flush=True)
+    specs={
+     "sucursales": ("Sucursales x JOIN Empresas e ON e.Id=x.EmpresaId", "x.Activa=0 AND x.Eliminado=1", None, None),
+     "almacenes": ("Almacenes x JOIN Sucursales s ON s.Id=x.SucursalId JOIN Empresas e ON e.Id=s.EmpresaId", "x.Activo=0 AND x.Eliminado=1", "AlmacenesGalerias","AlmacenId"),
+     "ubicaciones-almacen": ("UbicacionesAlmacen x JOIN Almacenes a ON a.Id=x.AlmacenId JOIN Sucursales s ON s.Id=a.SucursalId JOIN Empresas e ON e.Id=s.EmpresaId", "x.Activa=0 AND x.Eliminado=1", "UbicacionesAlmacenGalerias","UbicacionAlmacenId"),
+     "proveedores": ("Proveedores x JOIN Empresas e ON e.Id=x.EmpresaId", "x.Activo=0", "ProveedoresGalerias","ProveedorId")
+    }
+    unresolved=0
+    for side in ("A","B"):
+        for kind,(relation,deleted,table,col) in specs.items():
+            selector=f"e.Nombre='{prefix}{side}' AND x.Nombre='{prefix}-{side}-{kind}'"
+            require(sql(f"SELECT COUNT(*) FROM {relation} WHERE {selector};","prior fixture identity")=="1","Prior fixture identity mismatch")
+            inactive=sql(f"SELECT COUNT(*) FROM {relation} WHERE {selector} AND {deleted};","prior fixture state")
+            require(inactive in ("0","1"),"Unexpected prior state")
+            photos,pending=0,0
+            if table:
+                data=sql(f"SELECT COALESCE(SUM(JSON_LENGTH(g.ImagenesJson)),0),COALESCE(SUM(JSON_LENGTH(g.PendientesRetiroJson)),0) FROM {relation} LEFT JOIN {table} g ON g.{col}=x.Id AND g.EmpresaId=e.Id WHERE {selector};","prior fixture media").split("\t")
+                require(len(data)==2 and all(x.isdigit() for x in data),"Invalid prior media readback")
+                photos,pending=map(int,data)
+            print(f"QA_V9_PRIOR_{kind.upper().replace('-','_')}_{side} inactive={inactive} photos={photos} pending={pending}",flush=True)
+            if inactive!="1" or photos or pending:
+                unresolved+=1
+    return unresolved
+unresolved=sum(reconcile(prefix) for prefix in prefixes)
 print(f"QA_V9_PRIOR_FIXTURES_UNRESOLVED={unresolved}",flush=True)
 # This readback has no mutations. Do not reactivate revoked tenants or users,
 # delete raw provider objects, or hide unfinished reconciliation.
