@@ -1,6 +1,6 @@
 ## QA punto 14 — Historial comercial por registro (2026-11-29)
 
-Read model en Application/Infrastructure y endpoints GET autenticados con empresa explícita y autorización por maestro y fuente. DTO sin nuevas tablas; UI de consulta institucional. Se mantiene modelo de propiedad comercial y se deriva pertenencia únicamente desde FKs acreditadas. Ver PROJECT_INDEX y evidencia de punto 14. Certificación pendiente de gates causales y prueba real.
+Read model en Application/Infrastructure y endpoints GET autenticados con empresa explícita y autorización por maestro y fuente. DTO sin nuevas tablas; UI de consulta institucional. Se mantiene modelo de propiedad comercial y se deriva pertenencia únicamente desde FKs acreditadas. Ver PROJECT_INDEX y evidencia de punto 14. Certificación integral QA cerrada: CI causal, 238 consultas autenticadas, 16/16 escenarios acumulados y verificación final de integridad y limpieza (46358509130 SUCCESS). Sin cambios adicionales de arquitectura.
 
 ## QA-FN-05 — Contrato de propiedad comercial QA (2026-11-26)
 

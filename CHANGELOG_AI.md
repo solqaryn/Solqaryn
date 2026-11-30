@@ -1,3 +1,8 @@
+## 2026-11-29 — QA punto 14: certificación integral y cierre de limpieza
+
+- Consolidar gates aprobados, 238 consultas y 13 escenarios de 46357282025, tres escenarios restantes y 12/12 pasos de 46358509130 SUCCESS. Readback de invariancia del correctivo, revocación/cierre de ambos intentos y artefacto 15349416616 acreditados. Render LIVE a0c6c86b, Vercel READY e98c444c con código equivalente. Punto 14 CERTIFICADO, bloque 9–14 cerrado en alcance ensayado. Cambios documentales únicamente, sin repetir gates ni modificar runtime, datos, infraestructura, skills, MAIN o DEV.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA punto 14: corregir búsqueda y sincronización de tres escenarios visuales
 
 - Run 46357282025: 238 consultas de fuente, catálogos A/B, RBAC, fechas/paginación y limpieza PASS; 13/16 casos visuales PASS. A sucursales y A/B almacenes fallaron en RECORD. Se usa filtro real por nombre, respuesta paginada autenticada, ID y fila exactos, timeout explícito y etapas separadas; únicamente tres casos correctivos con readback y revocación. Sin cambios de runtime ni datos ajenos, infraestructura, otras ramas o skills. No se declara certificación integral sin resultado.
