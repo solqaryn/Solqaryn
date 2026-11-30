@@ -188,10 +188,33 @@ test('QA-UI-01 funcional: almacén, confirmación, persistencia, filtros y cance
     expect((await data<AlmacenPagina>(await recuperada)).items.map(item => item.id)).toContain(almacen.id);
     await expect(row).toBeVisible();
 
-    const paginada = responseFor(page, '/almacenes', { buscar: codigo, tamanoPagina: '25' });
-    await selectOption(page, page.locator('mat-paginator mat-select'), '25');
-    expect((await data<AlmacenPagina>(await paginada)).tamanoPagina).toBe(25);
+    // Material paginator has its own touch target over the internal arrow.
+    // Use the accessible combobox's native keyboard interaction, not a forced click.
+    const selectorTamano = page.locator('mat-paginator').getByRole('combobox');
+    await expect(selectorTamano).toBeVisible();
+    await expect(selectorTamano).not.toHaveAttribute('aria-disabled', 'true');
+    await selectorTamano.focus();
+    await expect(selectorTamano).toBeFocused();
+    await selectorTamano.press('Enter');
+    await expect(selectorTamano).toHaveAttribute('aria-expanded', 'true');
+    const panelId = await selectorTamano.getAttribute('aria-controls');
+    if (!panelId) throw new Error('El paginador abierto no declara su panel accesible.');
+    const opcionesTamano = page.getByRole('listbox').and(page.locator('.mat-mdc-select-panel'));
+    await expect(opcionesTamano).toHaveCount(1);
+    await expect(opcionesTamano).toHaveAttribute('id', panelId);
+    const opcion25 = opcionesTamano.getByRole('option', { name: '25', exact: true });
+    await expect(opcion25).toBeVisible();
+    const [respuestaPagina] = await Promise.all([
+      responseFor(page, '/almacenes', { buscar: codigo, pagina: '1', tamanoPagina: '25' }),
+      opcion25.click()
+    ]);
+    const pagina = await data<AlmacenPagina>(respuestaPagina);
+    expect(pagina.tamanoPagina).toBe(25);
+    expect(pagina.items.map(item => item.id)).toContain(almacen.id);
+    await expect(opcionesTamano).toHaveCount(0);
     await expect(row).toBeVisible();
+    await expect(selectorTamano).toContainText('25');
+    await expect(selectorTamano).toHaveAttribute('aria-expanded', 'false');
     const limpia = responseFor(page, '/almacenes', { buscar: null, pagina: '1', tamanoPagina: '10' });
     await page.getByRole('button', { name: 'Limpiar', exact: true }).click();
     await data<AlmacenPagina>(await limpia);

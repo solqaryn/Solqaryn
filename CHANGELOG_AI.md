@@ -1,3 +1,8 @@
+## 2026-11-30 — QA-UI-01 subpunto 4: corregir interacción de paginador en prueba auténtica
+
+- Run 46462060550 (SHA `ecb3ef39f5d8387ee9e0dace625bd930d93b0fc2`): Scope Lock, compilación y API/MySQL desechable aprobados en los cuatro grupos; 32/36 pruebas Playwright aprobadas (24 del barrido, cuatro de ubicaciones, cuatro de reservas). Los cuatro recorridos de almacenes alcanzaron cambio de tamaño de página pero fallaron por idéntica interceptación de la flecha interna del select por `.mat-mdc-paginator-touch-target`, con timeout de clic y respuesta. Corregir exclusivamente el recorrido fallido: foco y apertura mediante Enter del combobox accesible del paginador, comprobación de panel asociado y opción 25, selección mediante clic real, espera conjunta de respuesta API con página 1 y tamaño 25, verificación de registro persistido, cierre y selección visible; mantener resto de verificaciones. No se altera código de aplicación, API/DTO, RBAC, migraciones, datos desplegados, dependencias, infraestructura ni workflows. No se usa force, mock, salto de pruebas o extensión de timeout. El nuevo CI debe acreditar la corrección; no certificar por anticipado. Rollback por revert QA. DEV/MAIN, skills y automatizaciones intactos.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-30 — QA-UI-01: cierre acotado de interacciones e inicio de validación funcional real
 
 - Subpunto 3 certificado en el alcance de las correcciones y regresiones ejercitadas sobre `c55fb70f79ba5dfa25f97ac7231a8e48c070a689`: compilación/scope 46457817297, barrido 46457817382 y disponibilidad/aislamiento 46457817419 SUCCESS; Vercel personal QA `dpl_7yD7azP8VA2LfFpn1JjFUFDUE2Vf` READY para rama y SHA exactos. Las interacciones no ejercitadas permanecen en validación funcional integral.
