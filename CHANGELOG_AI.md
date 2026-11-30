@@ -1,3 +1,8 @@
+## 2026-11-29 — QA: corregir barrido V9 y corte de transporte en prueba real
+
+- Fallos 46344543473 (503 por flag V9 ausente en API descartable) y 46344764827 (TLS reset 104, limpieza sintética pendiente). Habilitar sólo el proceso aislado; recuperación de conexión antes del envío, GET acotado, limpieza por Render y readback; conservar almacenes A/B aprobado y continuar ubicaciones/proveedores. Readback de fixtures previos, sin reactivar autoridades ni repetir gates verdes. Resultados pendientes.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: iniciar certificación desplegada V9 API/Cloudinary A/B
 
 - Render QA dep-dc6ecb6i0phs738n0f7g LIVE para 6e7930ada1815a6d863cade7a5b5519743da5748; cinco gates de ese backend SUCCESS. Scope de adc4374274512f25bd9b2989a72a114837fb6a9f aprobado. Añade prueba one-shot exclusivamente QA con fixtures sintéticos A/B, permisos por módulo, cinco imágenes privadas, denegaciones, persistencia y auditoría, retiro y revocación. No altera runtime, migración, IAM real ni otros entornos. Resultado pendiente; UI sigue en sus gates separados.

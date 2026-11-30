@@ -18,6 +18,8 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
+import http.client
+import ssl
 
 def require(ok, label):
     if not ok:
@@ -88,7 +90,43 @@ backend = "https://solqaryn.onrender.com"
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         return None
-opener = urllib.request.build_opener(NoRedirect())
+class ConnectBeforeSend(http.client.HTTPSConnection):
+    # Retry only TCP/TLS setup; no application request has been sent yet.
+    # Never retry a response failure or a mutation whose outcome is uncertain.
+    def connect(self):
+        for attempt in range(1, 4):
+            try:
+                super().connect()
+                return
+            except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, TimeoutError, ssl.SSLEOFError):
+                self.close()
+                if attempt == 3:
+                    raise
+                print(f"QA_V9_API_TLS_CONNECT_RETRY={attempt}", flush=True)
+                time.sleep(2 ** attempt)
+
+class ConnectHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(ConnectBeforeSend, req, context=self._context)
+
+opener = urllib.request.build_opener(NoRedirect(), ConnectHandler())
+
+def request_open(req, timeout):
+    # Pace the real QA probe. A successful HTTP response, including a rejection,
+    # is never retried. Safe read transport failures may be attempted again.
+    # Writes use only the pre-send connect recovery above.
+    attempts = 3 if req.get_method() == "GET" else 1
+    for attempt in range(1, attempts + 1):
+        time.sleep(0.25)
+        try:
+            return opener.open(req, timeout=timeout)
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, ConnectionResetError, TimeoutError, http.client.RemoteDisconnected):
+            if attempt == attempts:
+                raise
+            print(f"QA_V9_API_READ_TRANSPORT_RETRY={attempt}", flush=True)
+            time.sleep(2 ** attempt)
 
 def wait_ready(base, label, budget=180):
     # Only idempotent health GETs may be retried. Never retry mutations.
@@ -141,7 +179,7 @@ def call(path, label, expected=200, token=None, tenant=None, body=None, method=N
         encoded = json.dumps(body).encode()
     req = urllib.request.Request(base+path, data=encoded, headers=headers, method=method)
     try:
-        r = opener.open(req, timeout=40)
+        r = request_open(req, timeout=40)
     except urllib.error.HTTPError as error:
         r = error
     with r:
@@ -188,7 +226,7 @@ def png(rgb):
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB",32,32,8,2,0,0,0))
             + chunk(b"IDAT", zlib.compress(row * 32)) + chunk(b"IEND",b""))
 
-def gallery_write(route, label, token, tenant, version, order, files=(), expected=200):
+def gallery_write(route, label, token, tenant, version, order, files=(), expected=200, base=proxy):
     boundary = "qa-gallery-" + secrets.token_hex(16)
     body = []
     for name,value in [("Version",version), *[("Orden",x) for x in order]]:
@@ -199,9 +237,9 @@ def gallery_write(route, label, token, tenant, version, order, files=(), expecte
     headers = {"Accept":"application/json","Content-Type":"multipart/form-data; boundary="+boundary}
     if token: headers["Authorization"]="Bearer "+token
     if tenant: headers["X-Empresa-Id"]=str(tenant)
-    request=urllib.request.Request(proxy+route,data=raw,headers=headers,method="PUT")
+    request=urllib.request.Request(base+route,data=raw,headers=headers,method="PUT")
     try:
-        response=opener.open(request,timeout=50)
+        response=request_open(request,timeout=50)
     except urllib.error.HTTPError as error:
         response=error
     with response:
@@ -225,13 +263,14 @@ def gallery_write(route, label, token, tenant, version, order, files=(), expecte
                 pass
             print("QA_V9_API_WRITE_DIAGNOSTIC="+category,flush=True)
         require(response.status in statuses,f"{label}: expected HTTP {statuses}, got {response.status}")
-        require(response.headers.get("X-Solqaryn-Environment")=="QA",label+": wrong proxy environment")
+        if base==proxy:
+            require(response.headers.get("X-Solqaryn-Environment")=="QA",label+": wrong proxy environment")
         value=data(json.load(response)) if response.status==200 else None
     print("QA_V9_API_"+label+"=PASS",flush=True)
     return value
 
-def gallery_read(route,label,token=None,tenant=None,expected=200):
-    response=call(route,"QA_V9_API_"+label,expected,token=token,tenant=tenant)
+def gallery_read(route,label,token=None,tenant=None,expected=200,base=proxy):
+    response=call(route,"QA_V9_API_"+label,expected,token=token,tenant=tenant,base=base)
     return data(response) if expected==200 else None
 
 
@@ -270,7 +309,7 @@ def download(route,ident,token,tenant,label,expected=200,base=proxy):
     if token: headers["Authorization"]="Bearer "+token
     if tenant: headers["X-Empresa-Id"]=str(tenant)
     try:
-        response=opener.open(urllib.request.Request(base+route+"/imagenes/"+ident,headers=headers),timeout=60)
+        response=request_open(urllib.request.Request(base+route+"/imagenes/"+ident,headers=headers),timeout=60)
     except urllib.error.HTTPError as error:
         response=error
     with response:
@@ -294,7 +333,7 @@ def unsigned_probe(kind,eid,sid,photo):
     locator=f"solqaryn_qa/solqaryn/empresas/{eid}/{kind}/{sid}/galeria/{ident}.{ext}"
     for delivery in ("authenticated","upload"):
         try:
-            response=opener.open(urllib.request.Request(f"https://res.cloudinary.com/riyrzmob/image/{delivery}/{locator}",headers={"Accept":"image/*","Cache-Control":"no-cache"}),timeout=35)
+            response=request_open(urllib.request.Request(f"https://res.cloudinary.com/riyrzmob/image/{delivery}/{locator}",headers={"Accept":"image/*","Cache-Control":"no-cache"}),timeout=35)
         except urllib.error.HTTPError as error:
             response=error
         with response:
@@ -305,6 +344,8 @@ def unsigned_probe(kind,eid,sid,photo):
 # All names are generated locally. The only write authority is the exact QA
 # database and the already deployed QA routes; no raw provider destroy calls.
 KINDS=("almacenes","ubicaciones-almacen","proveedores")
+# ALMACENES_AB=PASS in the exact failed run; keep its evidence and do not upload again.
+TEST_KINDS=("ubicaciones-almacen","proveedores")
 def owner_query(kind,eid,name,rid=None):
     require(kind in (*KINDS,"sucursales") and type(eid) is int and eid>0,"Invalid fixture scope")
     require(re.fullmatch(r"qag9[0-9a-f]{10}-[AB]-(sucursales|almacenes|ubicaciones-almacen|proveedores)",name),"Invalid fixture name")
@@ -384,7 +425,7 @@ try:
             initial=gallery_read(route,label(kind,side,"EMPTY"),token,eid)
             require(initial["version"]=="" and image_ids(initial)==[] and initial["retirosPendientes"]==0,"Fixture gallery not empty")
     denial=(400,403,404,409,413,422)
-    for kind in KINDS:
+    for kind in TEST_KINDS:
         arid,aroute=current[(kind,"A")]
         brid,broute=current[(kind,"B")]
         require(arid!=brid,"A/B fixture identity collision")
@@ -461,17 +502,30 @@ finally:
                     require(sql(f"SELECT COUNT(*) FROM {relation} WHERE {clause};","cleanup owner")=="1","Fixture ownership changed")
                     if kind in KINDS:
                         route=route_for(kind,rid,eid)
-                        state=gallery_read(route,label(kind,side,"CLEANUP_READ"),token,eid)
+                        # Cleanup is an independent, authenticated operation on Render.
+                        # Never replay an uncertain proxy mutation blindly.
+                        state=gallery_read(route,label(kind,side,"CLEANUP_READ"),token,eid,base=backend)
                         if image_ids(state) or state["retirosPendientes"]:
-                            cleared=gallery_write(route,label(kind,side,"CLEANUP_EMPTY"),token,eid,state["version"],[])
+                            cleared=gallery_write(route,label(kind,side,"CLEANUP_EMPTY"),token,eid,state["version"],[],base=backend)
                             require(image_ids(cleared)==[] and cleared["retirosPendientes"]==0,"Provider cleanup incomplete")
                             persisted(kind,eid,rid,cleared)
-                    call(f"/{kind}/{rid}",label(kind,side,"CLEANUP_DELETE"),200,token=token,tenant=eid,method="DELETE")
                     state="x.Activo=0" if kind=="proveedores" else ("x.Activo=0 AND x.Eliminado=1" if kind=="almacenes" else "x.Activa=0 AND x.Eliminado=1")
-                    require(sql(f"SELECT COUNT(*) FROM {relation} WHERE {clause} AND {state};","cleanup readback")=="1","Fixture still active")
-                except Exception:
+                    readback=f"SELECT COUNT(*) FROM {relation} WHERE {clause} AND {state};"
+                    # An uncertain DELETE can only be accepted after exact SQL readback.
+                    # No retry if the state cannot be confirmed.
+                    try:
+                        call(f"/{kind}/{rid}",label(kind,side,"CLEANUP_DELETE"),200,token=token,tenant=eid,method="DELETE",base=backend)
+                    except (urllib.error.URLError, ConnectionResetError, TimeoutError, http.client.RemoteDisconnected):
+                        require(sql(readback,"uncertain cleanup readback")=="1","Uncertain fixture deletion; no retry")
+                        print("QA_V9_API_CLEANUP_DELETE_READBACK=PASS",flush=True)
+                    require(sql(readback,"cleanup readback")=="1","Fixture still active")
+                except Exception as exc:
                     cleanup_failures+=1
-                    print("QA_V9_API_FIXTURE_RECONCILIATION_REQUIRED_"+kind.upper().replace("-","_")+"_"+side,flush=True)
+                    # Never disclose arbitrary exception content or response bodies.
+                    print("QA_V9_API_FIXTURE_RECONCILIATION_REQUIRED_"+kind.upper().replace("-","_")+"_"+side+" error_class="+type(exc).__name__,flush=True)
+                    # Stop deleting ancestors of any record whose cleanup is uncertain.
+                    # Keep its ownership chain available for separately authorized recovery.
+                    break
         require(cleanup_failures==0,"One or more V9 fixtures require reconciliation")
     finally:
         if created:
@@ -488,4 +542,4 @@ COMMIT;""","revoke gallery fixtures")
 +(SELECT COUNT(*) FROM Roles WHERE Nombre IN {names} AND Activo=1)
 +(SELECT COUNT(*) FROM Empresas WHERE Nombre IN {names} AND Activa=1);""","gallery cleanup readback")=="0","Fixture authority not revoked")
             print("QA_V9_API_FIXTURES_REVOKED=PASS",flush=True)
-print("QA_V9_API_LIVE_CERTIFICATE=PASS",flush=True)
+print("QA_V9_API_REMAINING_TYPES_AND_NEW_FIXTURES=PASS",flush=True)
