@@ -1,3 +1,8 @@
+## 2026-11-29 — QA: recuperar exclusivamente tres fixtures históricos V9
+
+- Run 46346064398 funcional SUCCESS, readback histórico FAIL (tres registros, cuatro fotos B). Barrido 46345666201 SUCCESS. Preservar evidencia A/B de los tres módulos y no repetir uploads. Recuperación única por API y scopes sintéticos mínimos, padres temporalmente restaurados, retiro versionado y auditoría, baja lógica y cierre de autoridad en finally/always. Guardias de identidad/estado, journal privado y prueba local del contrato. Sin reactivar cuentas originales, sin raw destroy ni cambios al runtime, migración, otros tenants o entornos. Readback final pendiente.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: corregir lectura privada de log causal V9 y proteger recuperación TLS
 
 - Run 46345666183 falló tras Scope Lock porque gh api rechazó ANSI en el log histórico; prueba viva omitida. Recuperación a archivo privado con allow-escape-sequences acotado al endpoint histórico, parser exacto y self-test, sin imprimir contenido. Verificar causalidad de ambos fallos; corregir descarte de socket sin reset de estado HTTP y probar reintentos GET/no replay de PUT. Readback de fixtures anteriores en sesión SQL read-only; no certificar limpieza aún. Sólo gate V9 fallido, barrido en curso intacto.
