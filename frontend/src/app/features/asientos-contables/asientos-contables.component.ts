@@ -10,7 +10,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { Subject, debounceTime, takeUntil, firstValueFrom } from 'rxjs';
+import { Subject, Subscription, debounceTime, takeUntil, firstValueFrom } from 'rxjs';
 import { AsientoContableService } from '../../services/asiento-contable.service';
 import { CrearAsientoContableDto, AsientoContableDto } from '../../core/models/asiento-contable.model';
 import { CuentaContableService } from '../../services/cuenta-contable.service';
@@ -75,6 +75,7 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
 
   private readonly searchSubject = new Subject<void>();
   private readonly destroy$ = new Subject<void>();
+  private consultaAsientos?: Subscription;
 
   readonly asientoForm = this.fb.group({
     fecha: [''],
@@ -103,18 +104,20 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.consultaAsientos?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();
   }
 
   cargarAsientos(): void {
+    this.consultaAsientos?.unsubscribe();
     this.loading.set(true);
     const params: { desde?: string; hasta?: string; numero?: string; pagina?: number; tamano?: number } = {};
     if (this.search) params.numero = this.search;
     if (this.fechaDesde) params.desde = this.fechaDesde;
     if (this.fechaHasta) params.hasta = this.fechaHasta;
 
-    this.asientoService.getAll(params).subscribe({
+    this.consultaAsientos = this.asientoService.getAll(params).subscribe({
       next: (res) => {
         if (!res.success || !res.data) {
           this.asientos.set([]);

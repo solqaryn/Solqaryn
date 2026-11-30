@@ -16,7 +16,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { forkJoin, Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
+import { forkJoin, Subject, Subscription, debounceTime, takeUntil } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { Almacen } from '../../core/models/almacen.model';
 import { TipoUbicacionAlmacenOpcion, UbicacionAlmacen } from '../../core/models/ubicacion-almacen.model';
@@ -82,6 +82,9 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
 
   private readonly searchSubject = new Subject<string>();
   private readonly destroy$ = new Subject<void>();
+  private consulta?: Subscription;
+  private consultaCatalogos?: Subscription;
+  private consultaPadres?: Subscription;
 
   constructor(
     private ubicacionService: UbicacionAlmacenService,
@@ -98,7 +101,7 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
     this.puedeEliminar.set(this.permisosRuntime.puede('UbicacionesAlmacen', 'EliminarLogico'));
 
     this.searchSubject
-      .pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
+      .pipe(debounceTime(300), takeUntil(this.destroy$))
       .subscribe(() => {
         this.pagina = 1;
         this.cargar();
@@ -109,16 +112,20 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
+    this.consultaCatalogos?.unsubscribe();
+    this.consultaPadres?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();
   }
 
   cargar(): void {
+    this.consulta?.unsubscribe();
     this.loading.set(true);
     this.errorMessage.set(null);
 
     const padreId = typeof this.padreFiltro === 'number' ? this.padreFiltro : undefined;
-    this.ubicacionService.buscar({
+    this.consulta = this.ubicacionService.buscar({
       buscar: this.buscar,
       almacenId: this.almacenId ?? undefined,
       ubicacionPadreId: padreId,
@@ -147,8 +154,9 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
   }
 
   cargarCatalogos(): void {
+    this.consultaCatalogos?.unsubscribe();
     this.loadingCatalogos.set(true);
-    forkJoin({
+    this.consultaCatalogos = forkJoin({
       almacenes: this.almacenService.getActivos(),
       tipos: this.ubicacionService.getTipos()
     }).subscribe({
@@ -172,6 +180,7 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
   }
 
   onAlmacenChange(): void {
+    this.cancelarConsultaPadres();
     this.padreFiltro = 'todos';
     this.padresDisponibles.set([]);
     this.pagina = 1;
@@ -185,6 +194,7 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
   }
 
   limpiarFiltros(): void {
+    this.cancelarConsultaPadres();
     this.buscar = '';
     this.estado = 'todos';
     this.almacenId = null;
@@ -259,11 +269,23 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
       : 'Raíz';
   }
 
+  private cancelarConsultaPadres(): void {
+    this.consultaPadres?.unsubscribe();
+    this.loadingPadres.set(false);
+  }
+
   private cargarPadres(almacenId: number): void {
+    this.cancelarConsultaPadres();
     this.loadingPadres.set(true);
-    this.ubicacionService.getActivas(almacenId).subscribe({
+    this.consultaPadres = this.ubicacionService.getActivas(almacenId).subscribe({
       next: (res) => {
+        if (this.almacenId !== almacenId) return;
         this.padresDisponibles.set(res.data);
+        if (typeof this.padreFiltro === 'number' && !res.data.some(padre => padre.id === this.padreFiltro)) {
+          this.padreFiltro = 'todos';
+          this.pagina = 1;
+          this.cargar();
+        }
         this.loadingPadres.set(false);
       },
       error: () => {

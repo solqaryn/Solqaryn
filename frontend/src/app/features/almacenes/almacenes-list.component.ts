@@ -16,7 +16,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { forkJoin, Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
+import { forkJoin, Subject, Subscription, debounceTime, takeUntil } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { Almacen, TipoAlmacenOpcion } from '../../core/models/almacen.model';
 import { Sucursal } from '../../core/models/sucursal.model';
@@ -78,6 +78,8 @@ export class AlmacenesListComponent implements OnInit, OnDestroy {
 
   private readonly searchSubject = new Subject<string>();
   private readonly destroy$ = new Subject<void>();
+  private consulta?: Subscription;
+  private consultaCatalogos?: Subscription;
 
   constructor(
     private almacenService: AlmacenService,
@@ -94,7 +96,7 @@ export class AlmacenesListComponent implements OnInit, OnDestroy {
     this.puedeEliminar.set(this.permisosRuntime.puede('Almacenes', 'EliminarLogico'));
 
     this.searchSubject
-      .pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
+      .pipe(debounceTime(300), takeUntil(this.destroy$))
       .subscribe(() => {
         this.pagina = 1;
         this.cargar();
@@ -105,15 +107,18 @@ export class AlmacenesListComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
+    this.consultaCatalogos?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();
   }
 
   cargar(): void {
+    this.consulta?.unsubscribe();
     this.loading.set(true);
     this.errorMessage.set(null);
 
-    this.almacenService.buscar({
+    this.consulta = this.almacenService.buscar({
       buscar: this.buscar,
       activo: this.estado === 'activos' ? true : this.estado === 'inactivos' ? false : undefined,
       sucursalId: this.sucursalId && this.sucursalId > 0 ? this.sucursalId : undefined,
@@ -140,8 +145,9 @@ export class AlmacenesListComponent implements OnInit, OnDestroy {
   }
 
   cargarCatalogos(): void {
+    this.consultaCatalogos?.unsubscribe();
     this.loadingCatalogos.set(true);
-    forkJoin({
+    this.consultaCatalogos = forkJoin({
       sucursales: this.sucursalService.getActivas(),
       tipos: this.almacenService.getTipos()
     }).subscribe({

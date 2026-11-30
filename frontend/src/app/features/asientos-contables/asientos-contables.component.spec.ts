@@ -1,7 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
+import { ApiResponse } from '../../core/models/api-response.model';
+import { AsientoContableDto } from '../../core/models/asiento-contable.model';
 import { AsientosContablesComponent } from './asientos-contables.component';
 import { AsientoContableService } from '../../services/asiento-contable.service';
 import { CuentaContableService } from '../../services/cuenta-contable.service';
@@ -42,6 +44,26 @@ describe('AsientosContablesComponent', () => {
 
   it('creates', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('conserva solo el resultado de la última consulta contable y cancela al salir', () => {
+    type Respuesta = ApiResponse<{ items: AsientoContableDto[]; total: number }>;
+    const anterior = new Subject<Respuesta>();
+    const actual = new Subject<Respuesta>();
+    const getAll = vi.spyOn(TestBed.inject(AsientoContableService), 'getAll');
+    getAll.mockReturnValueOnce(anterior).mockReturnValueOnce(actual);
+    component.search = 'ANTERIOR';
+    component.cargarAsientos();
+    component.search = 'VIGENTE';
+    component.cargarAsientos();
+    expect(anterior.observed).toBe(false);
+    expect(getAll).toHaveBeenLastCalledWith({ numero: 'VIGENTE' });
+    const asiento = (id: number): AsientoContableDto => ({ id, fecha: '2026-11-30', concepto: 'QA', totalDebe: 0, totalHaber: 0, detalles: [] });
+    actual.next({ success: true, message: '', errors: [], data: { items: [asiento(2)], total: 1 } });
+    anterior.next({ success: true, message: '', errors: [], data: { items: [asiento(1)], total: 1 } });
+    expect(component.asientos().map(item => item.id)).toEqual([2]);
+    fixture.destroy();
+    expect(actual.observed).toBe(false);
   });
 
   it('starts a new balanced-entry form with two details', () => {
