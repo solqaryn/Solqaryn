@@ -46,7 +46,7 @@ const MODULOS_SAAS: ReadonlyArray<Pick<ModuloSaaSUx, 'clave' | 'nombre' | 'descr
       <div class="header-row">
         <div>
           <h2 id="saas-title">Plan y suscripción</h2>
-          <p class="hint">Consulta el plan, los límites y la disponibilidad de módulos del tenant verificado.</p>
+          <p class="hint">Consulta el plan, los límites y los módulos disponibles para la empresa activa.</p>
         </div>
         @if (empresaId()) {
           <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || onboarding()">
@@ -86,7 +86,7 @@ const MODULOS_SAAS: ReadonlyArray<Pick<ModuloSaaSUx, 'clave' | 'nombre' | 'descr
         <div class="modules-header">
           <div>
             <h3>Módulos del plan</h3>
-            <p class="hint">El acceso se decide en el backend para este tenant. Los módulos no incluidos quedan deshabilitados.</p>
+            <p class="hint">Los módulos que no están incluidos en el plan de esta empresa permanecen deshabilitados.</p>
           </div>
         </div>
 
@@ -146,11 +146,11 @@ const MODULOS_SAAS: ReadonlyArray<Pick<ModuloSaaSUx, 'clave' | 'nombre' | 'descr
       } @else {
         <div class="empty" role="status">
           <mat-icon>workspace_premium</mat-icon>
-          <div><h3>Este tenant aún no tiene una suscripción</h3><p class="hint">Inicia el onboarding con el código de un plan activo.</p></div>
+          <div><h3>Esta empresa aún no tiene una suscripción</h3><p class="hint">Introduce el código de un plan activo para registrar la suscripción.</p></div>
         </div>
 
         @if (puedeCrear()) {
-          <form [formGroup]="onboardingForm" (ngSubmit)="iniciarOnboarding()" class="onboarding-form" aria-label="Onboarding de suscripción">
+          <form [formGroup]="onboardingForm" (ngSubmit)="iniciarOnboarding()" class="onboarding-form" aria-label="Registro de suscripción">
             <mat-form-field appearance="outline">
               <mat-label>Código del plan</mat-label>
               <input matInput formControlName="planCodigo" maxlength="80" autocomplete="off" />
@@ -244,7 +244,7 @@ export class SuscripcionSaaSCardComponent implements OnInit {
       error: (err: HttpErrorResponse) => {
         if (generation !== this.loadGeneration || empresaId !== this.empresaId()) return;
         if (err.status === 404) return;
-        this.error.set(this.mensajeError(err, 'No se pudo cargar la suscripción del tenant.'));
+        this.error.set(this.mensajeError(err, 'No se pudo cargar la suscripción de la empresa.'));
       }
     });
   }

@@ -1,7 +1,8 @@
 import { expect, Page, test } from '@playwright/test';
 import type { Request } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { detectInternalUiCopy, inspectUiCopySource, inspectRenderedUiCopy } from './qa-ui-copy-audit';
 import { matchesActivePaymentMethod, paymentCatalogDiagnostic } from './qa-route-fixtures';
 import type { PaymentMethodFixture, RouteFixtureManifest } from './qa-route-fixtures';
 import type { ApiResponse } from '../src/app/core/models/api-response.model';
@@ -221,6 +222,9 @@ async function auditFirstSelectOverlay(page: Page, route: string, paymentMethod?
     await select.locator('.mat-mdc-select-arrow-wrapper').click();
   }
   await expect(panel, `El select no abrió panel en ${route}`).toBeVisible();
+  if (process.env.QA_RESPONSIVE_WIDTHS) {
+    expect(await inspectRenderedUiCopy(page), 'Texto interno en selector de ' + route).toEqual([]);
+  }
   if (invoicePayment && process.env.QA_RESPONSIVE_WIDTHS) {
     if (!paymentMethod) throw new Error('Falta identidad de método de pago acreditado en el manifest');
     await expect(panel.getByRole('option', { name: paymentMethod.nombre, exact: true }),
@@ -352,6 +356,7 @@ async function certifyRoute(page: Page, route: string, mobile: boolean, errors: 
   }
   assertNoRouteErrors(route, errors);
   const settled = process.env.QA_RESPONSIVE_WIDTHS ? await awaitSettledInterface(page, route, errors, activity) : undefined;
+  if (settled) expect(await inspectRenderedUiCopy(page), 'Texto interno en interfaz cargada de ' + route).toEqual([]);
   if (route.startsWith('/tienda')) await auditGeometry(page, route, mobile);
   if (route !== '/' && !route.startsWith('/tienda') && route !== '/login') {
     await auditGeometry(page, route, mobile);
@@ -383,6 +388,7 @@ async function certifyRoute(page: Page, route: string, mobile: boolean, errors: 
       await expect(option).toBeVisible();
       const productPanel = page.locator('.mat-mdc-autocomplete-panel');
       await expect(productPanel).toBeVisible();
+      expect(await inspectRenderedUiCopy(page), 'Texto interno en búsqueda comercial de ' + route).toEqual([]);
       const panelRect = await productPanel.evaluate(element => {
         const rect = element.getBoundingClientRect();
         return { left: rect.left, right: rect.right, viewport: document.documentElement.clientWidth };
@@ -419,6 +425,7 @@ async function certifyRoute(page: Page, route: string, mobile: boolean, errors: 
     afterInteraction = await awaitSettledInterface(page, route, errors, activity);
     expect(await bodyOverflow(page), 'Desborde de interfaz cargada en ' + route).toBeLessThanOrEqual(2);
     await auditGeometry(page, route, mobile);
+    expect(await inspectRenderedUiCopy(page), 'Texto interno al terminar interacciones de ' + route).toEqual([]);
   }
   const caracteresInvalidos = await page.locator('body').innerText().then(texto => /\uFFFD|Ã[¡©­³º±]/.test(texto));
   expect(caracteresInvalidos, 'Texto con codificación defectuosa en ' + route).toBe(false);
@@ -437,6 +444,20 @@ test.describe('Responsive global — route sweep y regression gate', () => {
     const widths = RESPONSIVE_VIEWPORTS.map(viewport => Number(viewport.width));
     expect(new Set(widths).size).toBe(widths.length);
     expect(REQUIRED_QA_WIDTHS.filter(width => !widths.includes(width))).toEqual([]);
+  });
+
+  test('QA-UI-01 — textos internos ausentes de plantillas y literales de aplicación', () => {
+    test.skip(!process.env.QA_RESPONSIVE_WIDTHS, 'Control exclusivo de la matriz QA desechable.');
+    for (const sample of ['plan de implementación', 'N6.7', 'Fase 7', 'roadmap', 'microtarea', 'pendiente de implementar']) {
+      expect(detectInternalUiCopy(sample), 'El detector debe rechazar ' + sample).not.toEqual([]);
+    }
+    for (const sample of ['Plan actual', 'Pago pendiente', 'No hay datos', 'Vista de demostración', 'Política de impuestos (JSON)']) {
+      expect(detectInternalUiCopy(sample), 'El detector debe respetar ' + sample).toEqual([]);
+    }
+    const audit = inspectUiCopySource(resolve(process.cwd(), 'src'));
+    expect(audit.files, 'Inventario transversal de fuentes').toBeGreaterThan(0);
+    console.info('[QA-UI-01-COPY] fuentes=' + audit.files + ' hallazgos=' + audit.findings.length);
+    expect(audit.findings, 'Textos internos encontrados en fuentes de la aplicación').toEqual([]);
   });
 
   for (const viewport of viewports) {

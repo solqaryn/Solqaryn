@@ -20,8 +20,8 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
     <section class="card tenant-card" aria-labelledby="tenant-config-title">
       <div class="header-row">
         <div>
-          <h2 id="tenant-config-title">Configuración del tenant activo</h2>
-          <p class="hint">La empresa efectiva proviene del contexto validado por backend. La UI no puede cambiar el tenant de esta operación.</p>
+          <h2 id="tenant-config-title">Configuración de la empresa activa</h2>
+          <p class="hint">Estos cambios se aplican únicamente a la empresa activa verificada. Para configurar otra, selecciona primero una empresa autorizada.</p>
         </div>
         <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || saving()">
           <mat-icon>refresh</mat-icon> Recargar
@@ -31,17 +31,17 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
       @if (!empresaId()) {
         <div class="state error" role="alert">
           <mat-icon>domain_disabled</mat-icon>
-          <span>No existe un contexto tenant verificado. Selecciona una empresa autorizada antes de administrar su configuración.</span>
+          <span>Selecciona una empresa autorizada para administrar su configuración.</span>
         </div>
       } @else if (loading()) {
-        <div class="state" role="status" aria-live="polite"><mat-spinner diameter="32"></mat-spinner><span>Cargando configuración tenant…</span></div>
+        <div class="state" role="status" aria-live="polite"><mat-spinner diameter="32"></mat-spinner><span>Cargando configuración de la empresa…</span></div>
       } @else if (error()) {
         <div class="state error" role="alert">
           <mat-icon>error_outline</mat-icon><span>{{ error() }}</span>
           <button mat-button type="button" (click)="cargar()">Reintentar</button>
         </div>
       } @else {
-        <form [formGroup]="form" (ngSubmit)="guardar()" class="tenant-form" aria-label="Configuración del tenant activo">
+        <form [formGroup]="form" (ngSubmit)="guardar()" class="tenant-form" aria-label="Configuración de la empresa activa">
           <div class="section-title"><h3>Datos de empresa</h3><span>Empresa #{{ empresaId() }}</span></div>
           <div class="grid">
             <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput formControlName="nombre" maxlength="200" autocomplete="organization"><mat-error>El nombre es obligatorio.</mat-error></mat-form-field>
@@ -52,9 +52,9 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
           <h3>Logo</h3>
           <div class="logo-row">
             @if (logoUrl()) {
-              <img class="tenant-logo" [src]="logoUrl()" alt="Logo actual del tenant">
+              <img class="tenant-logo" [src]="logoUrl()" alt="Logo actual de la empresa">
             } @else {
-              <div class="logo-placeholder" aria-label="Tenant sin logo"><mat-icon>image_not_supported</mat-icon></div>
+              <div class="logo-placeholder" aria-label="Empresa sin logo"><mat-icon>image_not_supported</mat-icon></div>
             }
             <div class="logo-actions">
               <input #logoInput type="file" accept="image/*" hidden (change)="subirLogo($event)">
@@ -76,7 +76,7 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
           </div>
 
           <h3>Impuestos y emisión</h3>
-          <p class="hint">Los contratos avanzados se mantienen como JSON validado por backend hasta que N6.7 tenga editores especializados.</p>
+          <p class="hint">Introduce la política de impuestos y los parámetros de emisión en formato JSON válido. Guarda los cambios para aplicar la configuración de esta empresa.</p>
           <div class="grid">
             <mat-form-field appearance="outline" class="wide"><mat-label>Política de impuestos (JSON)</mat-label><textarea matInput formControlName="impuestosJson" rows="5" spellcheck="false"></textarea></mat-form-field>
             <mat-form-field appearance="outline" class="wide"><mat-label>Parámetros de emisión (JSON)</mat-label><textarea matInput formControlName="emisionJson" rows="5" spellcheck="false"></textarea></mat-form-field>
@@ -117,7 +117,7 @@ import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services
             <div class="actions">
               <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || conflict()">
                 @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
-                Guardar configuración tenant
+                Guardar configuración de la empresa
               </button>
             </div>
           }
@@ -199,7 +199,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       },
       error: err => {
         if (generation !== this.loadGeneration || empresaId !== this.empresaId()) return;
-        this.error.set(err.error?.message ?? 'No se pudo cargar la configuración del tenant activo.');
+        this.error.set(err.error?.message ?? 'No se pudo cargar la configuración de la empresa activa.');
       }
     });
   }
@@ -227,11 +227,11 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       next: res => {
         if (empresaId !== this.empresaId()) return;
         this.aplicar(res.data, empresaId);
-        this.snackBar.open('Configuración del tenant actualizada.', 'Cerrar', { duration: 4000 });
+        this.snackBar.open('Configuración de la empresa actualizada.', 'Cerrar', { duration: 4000 });
       },
       error: err => {
         if (empresaId !== this.empresaId()) return;
-        this.manejarErrorMutacion(err, 'No se pudo guardar la configuración del tenant activo.');
+        this.manejarErrorMutacion(err, 'No se pudo guardar la configuración de la empresa activa.');
       }
     });
   }
@@ -249,11 +249,11 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       next: res => {
         if (empresaId !== this.empresaId()) return;
         this.aplicar(res.data, empresaId);
-        this.snackBar.open('Logo del tenant actualizado.', 'Cerrar', { duration: 4000 });
+        this.snackBar.open('Logo de la empresa actualizado.', 'Cerrar', { duration: 4000 });
       },
       error: err => {
         if (empresaId !== this.empresaId()) return;
-        this.manejarErrorMutacion(err, 'No se pudo actualizar el logo del tenant.');
+        this.manejarErrorMutacion(err, 'No se pudo actualizar el logo de la empresa.');
       }
     });
   }
@@ -268,11 +268,11 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
       next: res => {
         if (empresaId !== this.empresaId()) return;
         this.aplicar(res.data, empresaId);
-        this.snackBar.open('Logo del tenant eliminado.', 'Cerrar', { duration: 4000 });
+        this.snackBar.open('Logo de la empresa eliminado.', 'Cerrar', { duration: 4000 });
       },
       error: err => {
         if (empresaId !== this.empresaId()) return;
-        this.manejarErrorMutacion(err, 'No se pudo eliminar el logo del tenant.');
+        this.manejarErrorMutacion(err, 'No se pudo eliminar el logo de la empresa.');
       }
     });
   }
@@ -280,7 +280,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
   private aplicar(config: ConfigEmpresaTenant, expectedEmpresaId = this.empresaId()): void {
     if (!expectedEmpresaId || expectedEmpresaId !== this.empresaId() || config.empresaId !== expectedEmpresaId) {
       if (expectedEmpresaId === this.empresaId()) {
-        this.error.set('El servidor devolvió una configuración que no coincide con el tenant verificado.');
+        this.error.set('La configuración recibida no corresponde a la empresa verificada.');
       }
       return;
     }

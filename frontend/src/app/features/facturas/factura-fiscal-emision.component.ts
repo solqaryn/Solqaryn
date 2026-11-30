@@ -47,8 +47,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
             <p class="eyebrow">Facturación fiscal/electrónica</p>
             <h2 id="fiscal-title">Emitir mediante proveedor fiscal</h2>
             <p>
-              Solqaryn envía un contrato técnico neutral. La jurisdicción, el proveedor y el tipo de documento
-              son códigos de la configuración aplicable; la interfaz no presume una legislación universal.
+              Selecciona los códigos de jurisdicción, proveedor y tipo de documento correspondientes a la configuración fiscal de tu empresa.
             </p>
           </div>
           @if (!mostrarFormulario()) {
@@ -72,7 +71,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
         } @else if (!empresaIdVerificada()) {
           <div class="status status-empty" role="status">
             <mat-icon>domain_disabled</mat-icon>
-            <span>Selecciona y verifica una empresa antes de emitir. El identificador local no se usa como autoridad.</span>
+            <span>Selecciona una empresa autorizada y verifica su identidad antes de emitir la factura.</span>
           </div>
         }
 
@@ -87,7 +86,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                   [(ngModel)]="jurisdiccion"
                   (ngModelChange)="configuracionCambio()"
                   placeholder="Código configurado">
-                <mat-hint>Máximo 80 caracteres; no se asume país o autoridad.</mat-hint>
+                <mat-hint>Introduce el código fiscal configurado, de hasta 80 caracteres.</mat-hint>
               </mat-form-field>
 
               <mat-form-field appearance="outline">
@@ -97,7 +96,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                   maxlength="80"
                   [(ngModel)]="proveedor"
                   (ngModelChange)="configuracionCambio()"
-                  placeholder="Código del adaptador">
+                  placeholder="Código del proveedor">
               </mat-form-field>
 
               <mat-form-field appearance="outline">
@@ -128,7 +127,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                     step="1"
                     [(ngModel)]="sucursalId"
                     (ngModelChange)="configuracionCambio()">
-                  <mat-hint>El backend vuelve a validar que pertenezca al tenant.</mat-hint>
+                  <mat-hint>La sucursal debe pertenecer a la empresa activa verificada.</mat-hint>
                 </mat-form-field>
               }
             </div>
@@ -151,12 +150,12 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
               <div class="result-shell" aria-live="polite">
                 <div class="status" [class.status-ok]="r.estado === 'Confirmado'" [class.status-error]="r.estado === 'Rechazado'" [class.status-pending]="r.estado !== 'Confirmado' && r.estado !== 'Rechazado'">
                   <mat-icon>{{ r.estado === 'Confirmado' ? 'check_circle' : (r.estado === 'Rechazado' ? 'cancel' : 'schedule') }}</mat-icon>
-                  <span>{{ r.mensaje || ('Estado técnico: ' + r.estado) }}</span>
+                  <span>{{ r.mensaje || ('Estado de emisión: ' + r.estado) }}</span>
                 </div>
                 <div class="table-scroll">
                   <table class="result-table">
                     <thead>
-                      <tr><th>Registro</th><th>Estado</th><th>Referencia</th><th>Código proveedor</th><th>Idempotente</th></tr>
+                      <tr><th>Registro</th><th>Estado</th><th>Referencia</th><th>Código proveedor</th><th>Solicitud repetida</th></tr>
                     </thead>
                     <tbody>
                       <tr>
@@ -190,8 +189,8 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
             </div>
 
             <p class="footnote">
-              El servidor revalida membresía, identidad fiscal de la empresa, ownership de factura y sucursal.
-              Los estados de proveedor son técnicos y no sustituyen una conclusión jurídica universal.
+              Antes de emitir, se verifican tus permisos, la identidad fiscal de la empresa y la pertenencia de la factura y la sucursal.
+              La respuesta del proveedor informa el estado de la emisión; no sustituye la comprobación de los requisitos legales aplicables.
             </p>
           </div>
         }

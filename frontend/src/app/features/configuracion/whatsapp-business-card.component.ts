@@ -33,7 +33,7 @@ interface WhatsAppSessionStatus {
 
       @if (!empresaId()) {
         <div class="notice warning" role="status">
-          Selecciona una empresa activa para consultar WhatsApp Business. La integración usa el mismo tenant validado por el resto de Solqaryn.
+          Selecciona una empresa activa para consultar su conexión de WhatsApp Business. La conexión corresponde exclusivamente a esa empresa.
         </div>
       } @else {
         <div class="summary-grid" aria-label="Resumen de WhatsApp Business">
@@ -60,7 +60,7 @@ interface WhatsAppSessionStatus {
                 <strong>QR no disponible</strong>
                 <small>
                   @if (actual.requiereProveedorSesion) {
-                    La configuración del tenant existe, pero el proveedor de sesión todavía no ha entregado un QR verificable.
+                    La empresa ya tiene una configuración de WhatsApp Business, pero el proveedor aún no ha entregado un código QR verificable.
                   } @else {
                     La sesión no requiere un QR en este momento.
                   }
@@ -71,7 +71,7 @@ interface WhatsAppSessionStatus {
             <dl>
               <div><dt>Estado</dt><dd>{{ actual.status }}</dd></div>
               <div><dt>Teléfono</dt><dd>{{ actual.numeroTelefonoE164 }}</dd></div>
-              <div><dt>Aislamiento</dt><dd>Tenant activo verificado en backend</dd></div>
+              <div><dt>Empresa</dt><dd>Empresa activa verificada</dd></div>
             </dl>
           </div>
         } @else if (!loading()) {
