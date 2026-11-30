@@ -11,6 +11,8 @@ on:
       - 'backend/src/Application/**/RegistroGaleria*.cs'
       - 'backend/src/Domain/Entities/RegistroGaleriaEstado.cs'
       - 'backend/tests/Solqaryn.Tests/*RegistroGaleria*Tests.cs'
+      - 'backend/src/API/Controllers/RegistroGaleriaControllers.cs'
+      - 'backend/src/API/Program.cs'
       - '.github/workflows/qa-registros-galeria-persistencia.yml'
   workflow_dispatch:
 permissions:

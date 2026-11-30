@@ -79,6 +79,11 @@ builder.Services.AddScoped<ISucursalRepository, SucursalRepository>();
 builder.Services.AddScoped<ISucursalGaleriaRepository, SucursalGaleriaRepository>();
 builder.Services.AddScoped<ISucursalGaleriaStorage>(sp => new CloudinarySucursalGaleriaStorage(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<ISucursalGaleriaService, SucursalGaleriaService>();
+// QA-only registry gallery routes resolve these lazily after flag and tenant checks.
+builder.Services.AddScoped<IRegistroGaleriaPropiedad, RegistroGaleriaPropiedad>();
+builder.Services.AddScoped<IRegistroGaleriaRepository, RegistroGaleriaRepository>();
+builder.Services.AddScoped<IRegistroGaleriaStorage>(sp => new CloudinaryRegistroGaleriaStorage(sp.GetRequiredService<IConfiguration>()));
+builder.Services.AddScoped<IRegistroGaleriaService, RegistroGaleriaService>();
 builder.Services.AddScoped<ICentroCostoRepository, CentroCostoRepository>();
 builder.Services.AddScoped<IAlmacenRepository, AlmacenRepository>();
 builder.Services.AddScoped<IUbicacionAlmacenRepository, UbicacionAlmacenRepository>();

@@ -6,6 +6,7 @@ import pathlib
 import re
 import subprocess
 import sys
+from qa_v9_schema import verify as verify_v9, MARKER as V9_MARKER
 
 def require(ok, reason):
     if not ok:
@@ -70,7 +71,9 @@ payment_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE Migrat
 require(payment_marker in ("0", "1") and (payment_marker == "0" or checkout_marker == "1"), "Unexpected V7 marker")
 v8_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129152000_QaSucursalGaleriaV8'")
 require(v8_marker in ("0","1") and (v8_marker=="0" or payment_marker=="1"),"Unexpected V8 marker")
-history = 113 + int(v5_marker) + int(checkout_marker) + int(payment_marker) + int(v8_marker)
+v9_marker = scalar(f"SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='{V9_MARKER}'")
+require(v9_marker in ("0","1") and (v9_marker=="0" or v8_marker=="1"),"Unexpected V9 marker")
+history = 113 + int(v5_marker) + int(checkout_marker) + int(payment_marker) + int(v8_marker) + int(v9_marker)
 # Accept only the exact certified V8 delta. No live DDL; reference CHECK is
 # canonicalized by a separate disposable MySQL server in the runner.
 v8_tables = query("SELECT CONCAT(ENGINE,':',TABLE_COLLATION) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='SucursalesGalerias' AND TABLE_TYPE='BASE TABLE'")
@@ -91,6 +94,7 @@ if v8_marker == "1":
 else:
     require(not v8_tables and not v8_owner_index,"Unrecorded V8 schema objects")
 print("QA_SUCURSAL_V8_SCHEMA="+("PASS" if v8_marker=="1" else "PENDING"))
+verify_v9(query,scalar,require,v9_marker,os.environ.get("QA_V8_REFERENCE_CHECK",""),os.environ.get("QA_V8_REFERENCE_TABLE",""))
 payment_cols = query("SELECT CONCAT(COLUMN_NAME,':',COLUMN_TYPE,':',IS_NULLABLE) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='FacturaPagos' AND COLUMN_NAME IN ('ClaveIdempotenciaHash','HuellaSolicitud') ORDER BY COLUMN_NAME")
 payment_idx = query("SELECT CONCAT(SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='FacturaPagos' AND INDEX_NAME='UX_FacturaPagos_Factura_ClaveIdempotencia' ORDER BY SEQ_IN_INDEX")
 payment_check = query("SELECT CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.CONSTRAINT_SCHEMA=DATABASE() AND t.TABLE_NAME='FacturaPagos' AND t.CONSTRAINT_NAME='CK_FacturaPagos_Idempotencia_Atomica'")
@@ -144,7 +148,7 @@ def digest(rows):
 expected_tables = "36b725a682b43d744509c8fd27a6ae54b6017d1c46e1301ee796f86f760e7489"
 expected_fks = "79f67fec9b5761f66cf93dbbcab3a7e7cfd769e132019e720e51d0317ef93b3c"
 expected_indexes = "3f91e8d03e2700329472bb3ee678c0f3d680495217d4cb4da48291351b3b90ec"
-base_tables = query("SELECT CONCAT(TABLE_NAME,'|',ENGINE,'|',COALESCE(TABLE_COLLATION,'')) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias') ORDER BY TABLE_NAME")
+base_tables = query("SELECT CONCAT(TABLE_NAME,'|',ENGINE,'|',COALESCE(TABLE_COLLATION,'')) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias') ORDER BY TABLE_NAME")
 require(digest(base_tables) == expected_tables, "Baseline table topology changed")
 new_fks = {(t, "FK_QACT_"+t+"_Empresa") for t in tables} | {(e[0], e[5]) for e in edges}
 new_indexes = {(t, "UX_QACT_"+t+"_OwnerId") for t in tables} | {(e[0], e[4]) for e in edges} | {("ProductoVariantes","UX_QACT_Variante_Owner_Product_Id")}
@@ -158,10 +162,10 @@ if payment_marker == "1":
     new_indexes.add(("FacturaPagos", "UX_FacturaPagos_Factura_ClaveIdempotencia"))
 if v8_marker == "1":
     new_indexes.add(("Sucursales","UX_Sucursales_EmpresaId_Id"))
-fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
+fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
 filtered_fks = [r for r in fk_rows if tuple(r.split("|")[:2]) not in new_fks]
 require(digest(filtered_fks) == expected_fks, "Unapproved FK topology delta")
-idx_rows = query("SELECT CONCAT(TABLE_NAME,'|',INDEX_NAME,'|',SEQ_IN_INDEX,'|',COALESCE(COLUMN_NAME,''),'|',NON_UNIQUE,'|',INDEX_TYPE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias') ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX")
+idx_rows = query("SELECT CONCAT(TABLE_NAME,'|',INDEX_NAME,'|',SEQ_IN_INDEX,'|',COALESCE(COLUMN_NAME,''),'|',NON_UNIQUE,'|',INDEX_TYPE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias') ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX")
 normalized = []
 for row in idx_rows:
     t, ix, ordinal, col, nonunique, kind = row.split("|")

@@ -284,3 +284,6 @@ Sanitización de imágenes: `backend/src/Infrastructure/Services/ImagenUploadSec
 
 
 QA galerías 10–12: migración Oracle `20261129200500_QaRegistroGaleriaV9` registrada, contrato `QaRegistroGaleriaSchema.SentenciasV9`, ensayo `.github/workflows/qa-registro-galeria-v9-ef-rehearsal.yml`; no activación ni certificación operativa hasta evidencia causal. [Seguimiento](docs/evidencias/QA_GALERIAS_REGISTROS_10_14_2026-11-29.md).
+
+
+QA galerías 10–12: [V9 aplicada y certificada](docs/evidencias/QA_GALERIAS_REGISTROS_V9_APLICACION_CERTIFICACION_2026-11-29.md); `RegistroGaleriaControllers.cs` (tres rutas fijas con RBAC por módulo, empresa de ruta, flag false por defecto), `IRegistroGaleriaService` / `RegistroGaleriaService`, `RegistroGaleriaPropiedad`, `RegistroGaleriaRepository`, `CloudinaryRegistroGaleriaStorage` registrados en Program. CI/activación/UI/pruebas live A/B pendientes. Gate Oracle: `.github/qa/qa_v9_schema.py` verifica delta exacto.

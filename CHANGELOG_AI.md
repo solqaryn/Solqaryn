@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: certificar V9 real e incorporar integración API privada de registros
+
+- Aplicación V9 46342084051 SUCCESS; respaldo 15343100313 descargado/verificado, 142 tablas/118 migraciones, nueve triggers y datos/IAM preservados. Certificado en docs/evidencias/QA_GALERIAS_REGISTROS_V9_APLICACION_CERTIFICACION_2026-11-29.md; no repetir DDL. Reapertura Render QA solicitada sobre árbol causal.
+- Tres controladores con rutas fijas, base común, RBAC por módulo/empresa, flag fail-closed, composición DI privada y regresiones HTTP por tipo. Auditoría Oracle valida delta exacto V9 sin relajar fingerprints históricos. CI pendiente; API no activada, sin tráfico Cloudinary real ni cambios a UI, datos o infraestructura restante.
+MAPA_ARQUITECTURA: ACTUALIZADO (nuevas rutas API y consumidores futuros, mismas capas).
+
 ## 2026-11-29 — QA: corregir formato real de SHOW GRANTS de V9 y acreditar controles negativos
 
 - Run 46341457499 falló antes de DDL; mantenimiento y Scope Lock PASS. La fuente QA de aislamiento prueba representación del schema con comillas dobles, omitida por parser previo. Reconocer únicamente scope QA exacto, conservar USAGE global, bloquear delegación/scope ajeno/roles no acreditados. Añadir self-test y prueba MySQL real local (normal/ANSI_QUOTES y TRIGGER ausente); conservar todos los controles de backup, paridad y SQL. Reintento único sobre padre causal; no IAM real ni otros entornos, no cambiar código de aplicación ni V9. Diagnóstico de fallo DDL limitado a códigos seguros. No certificar hasta readback.

@@ -11,6 +11,7 @@ on:
       - '.github/qa/qa-commercial-schema-v2.py'
       - '.github/qa/qa-commercial-schema-v3.py'
       - '.github/qa/qa-commercial-schema-v4.py'
+      - '.github/qa/qa_v9_schema.py'
       - '.github/qa/qa-commercial-v4-ef-manifest.json'
   workflow_dispatch:
 

@@ -186,3 +186,6 @@ En QA, V6 `20261128183000_QaCheckoutPedidoV6` aplicada y verificada (historial E
 ## QA-FN-05 punto 8: descuentos e impuestos certificados (2026-11-28)
 
 En QA el checkout reutiliza el motor tributario del ERP con precios base y vigentes de promociones públicas, conserva el desglose fiscal versionado en el JSON V6 y revalida su huella y total antes de crear. Impuestos incluidos informativos y adicionales sumados; el recibo y ERP leen el snapshot inmutable. Evidencia causal: cinco gates sobre 041cff08 y run 46185189673 SUCCESS, pedido sintético 4, aislamiento A/B, cambio de tasa sin alterar históricos y limpieza completa. [Certificación del punto 8](docs/evidencias/QA_FN_05_PUNTO_08_FISCAL_CHECKOUT_CERTIFICACION_2026-11-28.md). No implica exención automática, emisión de factura ni cobro. Sin cambios a puntos 10/12, DEV o MAIN.
+
+
+QA 2026-11-29: V9 de galerías de almacenes, ubicaciones y proveedores aplicada y readback certificado (46342084051); respaldo 15343100313. 142 tablas/118 migraciones, nueve triggers; datos históricos e IAM preservados. Se incorporan rutas API privadas con flag RegistroGaleria:Enabled false por defecto y scope por módulo/empresa, usando adaptadores comunes existentes. CI y activación efectiva, UI y certificación autenticada A/B pendientes. Reapertura de Render QA solicitada tras DDL.
