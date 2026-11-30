@@ -1,3 +1,8 @@
+## 2026-11-29 — QA: iniciar certificación desplegada V9 API/Cloudinary A/B
+
+- Render QA dep-dc6ecb6i0phs738n0f7g LIVE para 6e7930ada1815a6d863cade7a5b5519743da5748; cinco gates de ese backend SUCCESS. Scope de adc4374274512f25bd9b2989a72a114837fb6a9f aprobado. Añade prueba one-shot exclusivamente QA con fixtures sintéticos A/B, permisos por módulo, cinco imágenes privadas, denegaciones, persistencia y auditoría, retiro y revocación. No altera runtime, migración, IAM real ni otros entornos. Resultado pendiente; UI sigue en sus gates separados.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: aprobar CI API de galerías y conectar interfaz institucional 10–12
 
 - Cinco gates del SHA 6e7930ada1815a6d863cade7a5b5519743da5748 SUCCESS. V9 aplicada y documentada; activación API solicitada sólo en Render personal QA (deploy dep-dc6ecb6i0phs738n0f7g), pendiente de LIVE y Cloudinary real.
