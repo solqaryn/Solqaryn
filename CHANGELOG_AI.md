@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: repositorio común y contrato físico candidato V9 para galerías (10–12)
+
+- CI 46332875653 y live 46332875644 SUCCESS sobre 18f1212ed8c4a3f4b1b7f0037c86f1fc47272964; 2641 backend y 93 browser PASS, incluida corrección de navegación móvil. Scope Lock vigente.
+- Repositorio privado común parametrizado con lock de propietario transitivo, versión, transición y auditoría estricta. Contrato físico candidato: tres tablas, FKs, unicidad, CHECK y triggers de propiedad/reasignación; conservar traslados dentro de empresa y rechazar transferencia entre empresas con galería. Tres casos MySQL descartables, workflow dirigido independiente; no usar secretos ni Aiven. No registrar V9/DI hasta acreditar resultados; no cambiar modelo EF, API, UI, CRUD, permisos, Sucursales, DEV/MAIN, datos, infraestructura o automatizaciones. Revert ordinario antes de activación. Diseño del runtime activo sin cambio; revisión de DDL y ensayo exacto pendientes.
+MAPA_ARQUITECTURA: SIN_CAMBIO (contrato candidato, sin activación).
+
 ## 2026-11-29 — QA: corregir comprobación del menú móvil oculto
 
 - SHA 8cd95868f94bc48b15f8a7ca59e71bdaa7a9739d, backend 2641/2641 (14 casos nuevos de almacenamiento incluidos), Scope Lock PASS, Oracle 46331907676, barrido 46331907562 y live 46331907477 SUCCESS. Run 46331907481/job 141563444722: 92 PASS, único fallo de navegador 390 px en catalogos-navegacion.spec.ts:26 (dos intentos), tras aprobar URL y encabezado de Métodos de pago. El shell oculta el menú móvil tras clic/navegación; locator por rol no encuentra enlaces ocultos.

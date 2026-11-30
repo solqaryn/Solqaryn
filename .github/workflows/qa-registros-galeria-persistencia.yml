@@ -1,0 +1,52 @@
+name: QA - Galerias de registros fisicos persistencia descartable
+on:
+  push:
+    branches: [qa]
+    paths:
+      - 'backend/src/Infrastructure/Persistence/QaRegistroGaleriaSchema.cs'
+      - 'backend/src/Infrastructure/Repositories/RegistroGaleria*.cs'
+      - 'backend/src/Application/**/RegistroGaleria*.cs'
+      - 'backend/src/Domain/Entities/RegistroGaleriaEstado.cs'
+      - 'backend/tests/Solqaryn.Tests/*RegistroGaleria*Tests.cs'
+      - '.github/workflows/qa-registros-galeria-persistencia.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  persistencia:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          test "$GITHUB_REF" = refs/heads/qa
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Galerias registros - contrato fisico candidato V9, aislamiento, concurrencia, traslados y auditoria
+        working-directory: backend
+        run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~RegistroGaleria' --logger "trx;LogFileName=qa-registro-galeria.trx"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-registro-galeria-trx
+          path: backend/tests/Solqaryn.Tests/TestResults/qa-registro-galeria.trx
+          retention-days: 14
+          if-no-files-found: warn
