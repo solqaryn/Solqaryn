@@ -10,6 +10,8 @@ const spec=JSON.parse(Buffer.concat(chunks).toString('utf8'));
 const base='https://solqarynqa-nu.vercel.app';
 const kinds=['almacenes','ubicaciones-almacen','proveedores'];
 const titles={'almacenes':'Galería de almacén','ubicaciones-almacen':'Galería de ubicación','proveedores':'Galería de proveedor'};
+const headings={'almacenes':'Almacenes','ubicaciones-almacen':'Ubicaciones internas','proveedores':'Proveedores'};
+const formIds={'almacenes':'almacen-form-institucional','ubicaciones-almacen':'ubicacion-almacen-form-institucional','proveedores':'proveedor-form-institucional'};
 const integer=n=>Number.isSafeInteger(n)&&n>0;
 const check=ok=>{if(!ok)throw new Error('QA browser assertion failed');};
 check(process.env.GITHUB_REF==='refs/heads/qa'&&process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_RUN_ATTEMPT==='1');
@@ -17,11 +19,39 @@ check(spec.base===base&&['A','B'].includes(spec.side)&&integer(spec.tenant)&&/^q
 check(Array.isArray(spec.records)&&spec.records.length===3&&spec.records.every((r,i)=>r.kind===kinds[i]&&integer(r.id)&&r.name===spec.user.slice(0,-1)+'-'+spec.side+'-'+r.kind&&/^[a-f0-9]{32}$/.test(r.version)&&Array.isArray(r.ids)&&r.ids.length===2&&r.ids.every(x=>/^[a-f0-9]{32}$/.test(x))&&r.ids[0]!==r.ids[1]));
 const browser=await chromium.launch({headless:true});
 const ctx=await browser.newContext({viewport:spec.side==='A'?{width:1280,height:900}:{width:390,height:844},acceptDownloads:false});
-let stage='LOGIN',current='ALMACENES';
+let stage='LOGIN',current='ALMACENES',page;
+let activeRecord=null, pageErrors=0;
+const statuses=new Map();
 const tag=()=>current+'_'+spec.side;
 const mark=label=>console.log('QA_V9_UI_'+tag()+'_'+label+'=PASS');
 try{
-  const page=await ctx.newPage();
+  page=await ctx.newPage();
+  page.on('pageerror',()=>{pageErrors++;});
+  // Only fixed endpoint categories and status codes. No URLs, response bodies,
+  // query strings, user content, headers or exception messages in the log.
+  page.on('response',response=>{
+    const u=new URL(response.url());
+    if(u.origin!==base)return;
+    const path=u.pathname;
+    let key=null;
+    if(path==='/api/auth/login') key='LOGIN';
+    else if(/^\/api\/tenant-context\/\d+$/.test(path)) key='TENANT';
+    else if(path.startsWith('/api/permisos/mis-permisos/empresa/')) key='PERMISOS';
+    else if(path==='/api/sucursales/activas') key='SUCURSALES';
+    else if(path==='/api/almacenes/activos') key='ALMACENES_ACTIVOS';
+    else if(path==='/api/ubicaciones-almacen/activas') key='UBICACIONES_ACTIVAS';
+    else if(activeRecord){
+      const root='/api/'+activeRecord.kind;
+      const detail=root+'/'+activeRecord.id;
+      const gallery=detail+'/galeria/empresas/'+spec.tenant;
+      if(path===root)key='LIST';
+      else if(path===detail)key='RECORD';
+      else if(path===root+'/tipos')key='TIPOS';
+      else if(path===gallery)key='GALLERY_'+response.request().method();
+      else if(path.startsWith(gallery+'/imagenes/'))key='IMAGE';
+    }
+    if(key)statuses.set(key,response.status());
+  });
   page.setDefaultTimeout(60000);
   await page.goto(base+'/login');
   await page.locator('input[autocomplete="username"]').fill(spec.user);
@@ -30,11 +60,40 @@ try{
   await page.locator('#empresa-id').fill(String(spec.tenant));
   await page.getByRole('button',{name:'Entrar a la empresa'}).click();
   await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login',{timeout:45000});
+  // A URL change alone does not prove that the login's navigation and
+  // enterprise permission bootstrap have finished.
+  stage='SESSION_READY';
+  await expect(page.locator('nav[aria-label="Navegación principal"]')).toBeAttached({timeout:45000});
+  for(const kind of kinds)await expect(page.locator('nav[aria-label="Navegación principal"] a[href="/'+kind+'"]')).toHaveCount(1,{timeout:45000});
+  check(await page.evaluate(({tenant,user})=>localStorage.getItem('solqaryn_empresa_solicitada_id')===String(tenant)&&localStorage.getItem('solqaryn_user')===user&&!!localStorage.getItem('solqaryn_token'),{tenant:spec.tenant,user:spec.user}));
   console.log('QA_V9_UI_LOGIN_'+spec.side+'=PASS');
+  async function openList(record,phase){
+    stage=phase+'_NAV';
+    const path='/'+record.kind;
+    const link=page.locator('nav[aria-label="Navegación principal"] a[href="'+path+'"]');
+    if(new URL(page.url()).pathname!==path){
+      await expect(link).toHaveCount(1,{timeout:30000});
+      if(spec.side==='B'&&!(await link.isVisible())){
+        await page.locator('#menu-toggle').click();
+      }
+      await expect(link).toBeVisible({timeout:30000});
+      await link.click();
+      await page.waitForURL(u=>u.origin===base&&u.pathname===path,{timeout:45000});
+    }
+    stage=phase+'_HEADING';
+    await expect(page.getByRole('heading',{name:headings[record.kind],exact:true})).toBeVisible({timeout:30000});
+    stage=phase+'_ROW';
+    const row=page.getByRole('row').filter({has:page.getByText(record.name,{exact:true})});
+    await expect(row).toHaveCount(1,{timeout:45000});
+    await expect(row).toBeVisible({timeout:30000});
+    return row;
+  }
   const out=join(process.env.RUNNER_TEMP,'qa-v9-browser-evidence');
   await mkdir(out,{recursive:true});
   for(const record of spec.records){
     current=record.kind.toUpperCase().replaceAll('-','_');stage='OPEN';
+    activeRecord=record;
+    for(const key of [...statuses.keys()])if(!['LOGIN','TENANT','PERMISOS'].includes(key))statuses.delete(key);
     const route='/api/'+record.kind+'/'+record.id+'/galeria/empresas/'+spec.tenant;
     const crud='/api/'+record.kind+'/'+record.id;
     let leak=false,wrongScope=false,writes=0,crudWrites=0,privateReads=0;
@@ -60,12 +119,31 @@ try{
     }
     page.on('request',request);
     try{
+      const row=await openList(record,'LIST');
+      mark('LIST_ROW');
       if(spec.side==='A'){
-        await page.goto(base+'/'+record.kind);
-        await page.getByRole('button',{name:'Editar '+record.name,exact:true}).click();
-      }else await page.goto(base+'/'+record.kind+'/'+record.id+'/editar');
-      const g=page.getByRole('region',{name:titles[record.kind],exact:true});
+        stage='EDIT_BUTTON';
+        const edit=row.getByRole('button',{name:'Editar '+record.name,exact:true});
+        await expect(edit).toBeVisible({timeout:30000});
+        await expect(edit).toBeEnabled();
+        stage='EDITOR_DIALOG';
+        await edit.click();
+        await expect(page.getByRole('dialog',{name:'Editar registro',exact:true})).toBeVisible({timeout:30000});
+      }else{
+        stage='MOBILE_DIRECT_ROUTE';
+        const target='/'+record.kind+'/'+record.id+'/editar';
+        await page.goto(base+target,{waitUntil:'domcontentloaded'});
+        await page.waitForURL(u=>u.origin===base&&u.pathname===target,{timeout:45000});
+      }
+      stage='EDITOR_FORM';
+      const form=page.locator('#'+formIds[record.kind]);
+      await expect(form).toBeVisible({timeout:30000});
+      stage='GALLERY_REGION';
+      const g=form.getByRole('region',{name:titles[record.kind],exact:true});
+      await expect(g).toBeVisible({timeout:45000});
+      stage='GALLERY_PHOTOS';
       await loaded(g);
+      stage='GALLERY_LAYOUT';
       const thumbs=g.locator('.gallery-item img');
       const initial=await thumbs.evaluateAll(imgs=>imgs.map(i=>i.src));
       check(initial.length===2&&new Set(initial).size===2&&privateReads>=2&&!leak&&!wrongScope);
@@ -94,11 +172,19 @@ try{
       check(!leak&&!wrongScope&&writes===1&&crudWrites===0);
       await g.screenshot({path:join(out,record.kind+'-editor-'+spec.side+'.png')});
       mark('RELOAD_LAYOUT');
-      stage='READONLY';
-      await page.goto(base+'/'+record.kind);
-      await page.getByRole('button',{name:'Ver '+record.name,exact:true}).click();
+      stage='CLOSE_EDITOR';
+      if(spec.side==='A'){
+        const editor=page.getByRole('dialog',{name:'Editar registro',exact:true});
+        await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
+        await expect(editor).toHaveCount(0);
+      }
+      const detailRow=await openList(record,'DETAIL_LIST');
+      stage='DETAIL_BUTTON';
+      await detailRow.getByRole('button',{name:'Ver '+record.name,exact:true}).click();
+      stage='DETAIL_REGION';
       const detail=page.getByRole('dialog'),readonly=detail.getByRole('region',{name:titles[record.kind],exact:true});
       await expect(readonly.getByText('2 de 5',{exact:true})).toBeVisible();
+      stage='DETAIL_IMAGES';
       const viewer=readonly.locator('app-galeria-lectura');
       await expect(viewer.getByText('Foto 1 de 2',{exact:true})).toBeVisible();
       const hero=viewer.locator('.hero-img');
@@ -122,5 +208,25 @@ try{
       mark('READONLY_DETAIL');mark('CERTIFICATE');
     }finally{page.off('request',request);}
   }
-}catch{console.log('QA_V9_UI_'+tag()+'_FAIL_'+stage+'=FAIL');process.exitCode=1;}
+}catch{
+  console.log('QA_V9_UI_'+tag()+'_FAIL_'+stage+'=FAIL');
+  const path=page?new URL(page.url()).pathname:'';
+  const location=path==='/login'?'LOGIN':path==='/dashboard'?'DASHBOARD':activeRecord&&path==='/'+activeRecord.kind?'LIST':activeRecord&&path==='/'+activeRecord.kind+'/'+activeRecord.id+'/editar'?'EDITOR':'OTHER';
+  console.log('QA_V9_UI_DIAG_LOCATION='+location);
+  console.log('QA_V9_UI_DIAG_PAGE_ERRORS='+pageErrors);
+  for(const [key,status] of statuses)if(/^[A-Z_]+$/.test(key)&&Number.isInteger(status)&&status>=100&&status<=599)console.log('QA_V9_UI_DIAG_HTTP_'+key+'='+status);
+  if(page&&!page.isClosed()){
+    for(const [key,locator] of [
+      ['NAV',page.locator('nav[aria-label="Navegación principal"]')],
+      ['ROW',activeRecord?page.getByRole('row').filter({has:page.getByText(activeRecord.name,{exact:true})}):page.locator('qa-no-record')],
+      ['DIALOG',page.getByRole('dialog')],
+      ['FORM',activeRecord?page.locator('#'+formIds[activeRecord.kind]):page.locator('qa-no-form')],
+      ['GALLERY',page.locator('app-registro-galeria')],
+      ['ALERT',page.getByRole('alert')]
+    ]){
+      try{console.log('QA_V9_UI_DIAG_COUNT_'+key+'='+await locator.count());}catch{}
+    }
+  }
+  process.exitCode=1;
+}
 finally{await ctx.close();await browser.close();}

@@ -1,3 +1,8 @@
+## 2026-11-29 — QA: corregir apertura de navegador V9 con navegación institucional y diagnóstico por control
+
+- Run 46348438252: infraestructura/readiness, login, alta/siembra y limpieza PASS; fallo agregado ALMACENES_A_FAIL_OPEN, causa específica no acreditada por el log previo. Evitar recarga inmediata post-login en escritorio, acreditar menú, listado real y fila exacta; mantener edición directa móvil, comprobar modal/formulario/galería por separado, cerrar por acción institucional. Añadir preflight de listados, readback histórico sin mutaciones y diagnóstico seguro. Sólo gate visual fallido; no cambiar runtime, arquitectura, migración, otros entornos ni repetir gates verdes.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: certificar reconciliación V9 y ejecutar cierre visual 10–12
 
 - Reconciliación 46347250364 SUCCESS, ocho fixtures cerrados y cuatro fotos retiradas; readback histórico definitivo PASS. Render y alias Vercel QA comprobados. API/Cloudinary A/B, CI y barrido previos conservados; añadir sólo navegador desplegado en seis escenarios con fotos sintéticas, guardado, recarga, consulta privada y limpieza. Certificación integral pendiente del resultado real, sin repetir gates ni cambiar runtime.

@@ -385,6 +385,16 @@ try:
 
     # Only two photos are necessary to verify both the real editor and reader.
     # A/B API limits, security, and all prior fixtures are already certified.
+    # Verify the actual deployed list contract with the exact tenant and ID
+    # before opening a browser or uploading any seed images.
+    for token,eid,side in identities:
+        for kind in KINDS:
+            rid,_=current[(kind,side)]
+            query="" if kind=="proveedores" else "?"+urllib.parse.urlencode({"pagina":1,"tamanoPagina":10,"buscar":fixture_name(side,kind)})
+            payload=data(call("/"+kind+query,label(kind,side,"UI_LIST_PREFLIGHT"),200,token=token,tenant=eid))
+            rows=payload if kind=="proveedores" else payload.get("items") if isinstance(payload,dict) else None
+            require(isinstance(rows,list) and sum(isinstance(row,dict) and row.get("id")==rid and row.get("nombre")==fixture_name(side,kind) for row in rows)==1,"Live list does not contain exact fixture")
+            print("QA_V9_UI_"+kind.upper().replace("-","_")+"_"+side+"_LIST_CONTRACT=PASS",flush=True)
     before_ui={}
     for token,eid,side in identities:
         records=[]
@@ -402,9 +412,9 @@ try:
         outcome=subprocess.run(["node",".github/qa/qa-registro-galeria-v9-browser.mjs"],input=json.dumps(spec),text=True,capture_output=True,timeout=750)
         lines=outcome.stdout.splitlines()
         # Never echo browser errors, HTML, credentials or response values.
-        safe=re.compile(r"QA_V9_UI_(?:LOGIN_[AB]|(?:ALMACENES|UBICACIONES_ALMACEN|PROVEEDORES)_[AB]_(?:PRIVATE_BLOBS_LAYOUT|SAVE_REAL|RELOAD_LAYOUT|READONLY_DETAIL|CERTIFICATE|FAIL_[A-Z_]+))=(?:PASS|FAIL)")
+        safe=re.compile(r"QA_V9_UI_(?:LOGIN_[AB]|(?:ALMACENES|UBICACIONES_ALMACEN|PROVEEDORES)_[AB]_(?:LIST_ROW|PRIVATE_BLOBS_LAYOUT|SAVE_REAL|RELOAD_LAYOUT|READONLY_DETAIL|CERTIFICATE|FAIL_[A-Z_]+))=(?:PASS|FAIL)")
         for line in lines:
-            if safe.fullmatch(line):
+            if safe.fullmatch(line) or re.fullmatch(r"QA_V9_UI_DIAG_(?:LOCATION=(?:LOGIN|DASHBOARD|LIST|EDITOR|OTHER)|PAGE_ERRORS=\d{1,6}|HTTP_(?:LOGIN|TENANT|PERMISOS|SUCURSALES|ALMACENES_ACTIVOS|UBICACIONES_ACTIVAS|LIST|RECORD|TIPOS|GALLERY_GET|GALLERY_PUT|IMAGE)=[1-5]\d{2}|COUNT_(?:NAV|ROW|DIALOG|FORM|GALLERY|ALERT)=\d{1,6})",line):
                 print(line,flush=True)
         require(outcome.returncode==0,"Real browser failed; inspect safe stage marker")
         require(all(lines.count("QA_V9_UI_"+kind.upper().replace("-","_")+"_"+side+"_CERTIFICATE=PASS")==1 for kind in KINDS),"Browser certificate missing")
