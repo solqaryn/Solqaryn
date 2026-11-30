@@ -108,7 +108,7 @@ jobs:
       - name: Regresión de límite de galerías de categorías
         run: npm run test:unit -- --include=src/app/features/categorias/categoria-galeria-limites.spec.ts --include=src/app/features/categorias/categoria-form.component.spec.ts
       - name: Regresión de galería privada de sucursales
-        run: npm run test:unit -- --include=src/app/features/sucursales/sucursal-galeria.component.spec.ts --include=src/app/services/sucursal-galeria.service.spec.ts
+        run: npm run test:unit -- --include=src/app/features/sucursales/sucursal-galeria.component.spec.ts --include=src/app/services/sucursal-galeria.service.spec.ts --include=src/app/features/sucursales/sucursales-list.component.spec.ts
       - name: Regresión de galerías privadas de almacenes, ubicaciones y proveedores
         run: npm run test:unit -- --include=src/app/shared/registro-galeria/registro-galeria.component.spec.ts --include=src/app/services/registro-galeria.service.spec.ts
       - name: Regresión de contrato del historial comercial

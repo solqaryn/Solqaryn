@@ -1,3 +1,10 @@
+## 2026-11-30 — QA-UI-01: segunda tanda de estados internos
+
+- Evidencia causal de 4986a140: runs 46504824073, 46504824168 y 46504824390 SUCCESS; Scope Lock propio de QA aprobado, logs Playwright 16/16 estados nuevos y 52/52 pruebas de los cuatro grupos. Se conserva QA-UI-01 PARCIAL.
+- Proveedores/categorías: no interpretar rechazo o contrato inválido como vacío, cancelar consultas superpuestas/al destruir, limpiar filas anteriores, preservar filtro y distinguir vacío filtrado. Reutilizar FeedbackStateComponent con reintento. Sucursales: validar paginación y catálogo de empresas, impedir paginación en error, cancelar consultas, conservar selección y reintentar catálogo por separado. Sin modificar endpoints, DTO, operaciones de escritura, permisos, IAM, datos, dependencias ni infraestructura.
+- Ampliar pruebas locales autenticadas en CI desechable: tres escenarios por grupo (12 adicionales), 503, success=false, contrato inválido para listas locales, recuperación real y ausencia de escrituras, fixtures persistidos y geometría; regresiones unitarias de sucursales incluidas en QA CI. No simular éxito ni tenant. Pendiente resultados del nuevo SHA; clientes/productos y demás estados pendientes. Rollback mediante revert en QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-30 — QA-UI-01: retomar cobertura residual y corregir estados internos de consulta
 
 - Propietario exige cerrar QA-UI-01 íntegramente antes de continuar; dictamen histórico limitado se conserva, registro general PARCIAL y cuatro áreas residuales explícitas, sin trasladar pendientes. Gates de 40654713 (46501212150, 46501212096, 46501212189) SUCCESS; no repetir certificación anterior ni intervenir QA-UI-02.

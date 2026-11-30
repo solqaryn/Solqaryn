@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { SucursalService } from '../../services/sucursal.service';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -12,27 +12,14 @@ describe('SucursalesListComponent N6.3.G regression', () => {
   let component: SucursalesListComponent;
 
   const sucursalService = {
-    buscar: vi.fn(() => of({
-      data: {
-        items: [],
-        total: 0,
-        totalPaginas: 0,
-        pagina: 1,
-        tamanoPagina: 10
-      }
-    })),
+    buscar: vi.fn(),
     activar: vi.fn(),
     desactivar: vi.fn(),
     delete: vi.fn()
   };
 
   const http = {
-    get: vi.fn(() => of({
-      data: [
-        { id: 7, nombre: 'Empresa Siete', activa: true },
-        { id: 8, nombre: 'Empresa Ocho', activa: true }
-      ]
-    }))
+    get: vi.fn()
   };
 
   const permisosRuntime = {
@@ -50,6 +37,7 @@ describe('SucursalesListComponent N6.3.G regression', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     sucursalService.buscar.mockImplementation(() => of({
+      success: true,
       data: {
         items: [],
         total: 0,
@@ -59,6 +47,7 @@ describe('SucursalesListComponent N6.3.G regression', () => {
       }
     }));
     http.get.mockImplementation(() => of({
+      success: true,
       data: [
         { id: 7, nombre: 'Empresa Siete', activa: true },
         { id: 8, nombre: 'Empresa Ocho', activa: true }
@@ -148,5 +137,49 @@ describe('SucursalesListComponent N6.3.G regression', () => {
       pagina: 1,
       tamanoPagina: 10
     });
+  });
+
+  it('descarta una consulta anterior, bloquea paginación en error y recupera con filtros vigentes', () => {
+    const anterior = new Subject<unknown>();
+    const actual = new Subject<unknown>();
+    sucursalService.buscar.mockReturnValueOnce(anterior).mockReturnValueOnce(actual);
+    component.cargar();
+    component.buscar = 'centro';
+    component.aplicarFiltros();
+    expect(anterior.observed).toBe(false);
+    expect(component.loading()).toBe(true);
+    expect(component.total()).toBe(0);
+    actual.next({ success: false, data: null });
+    expect(component.errorMessage()).toBeTruthy();
+    expect(component.loading()).toBe(false);
+    expect(component.sucursales()).toEqual([]);
+    const llamadas = sucursalService.buscar.mock.calls.length;
+    component.onPageChange({ pageIndex: 1, pageSize: 25, length: 100 });
+    expect(sucursalService.buscar).toHaveBeenCalledTimes(llamadas);
+    sucursalService.buscar.mockReturnValueOnce(throwError(() => new Error('transporte')));
+    component.cargar();
+    expect(component.errorMessage()).toBeTruthy();
+    sucursalService.buscar.mockReturnValueOnce(of({ success: true, data: {
+      items: [{ id: 8, codigo: 'CENTRO', nombre: 'Centro', activa: true }],
+      total: 1, totalPaginas: 1, pagina: 1, tamanoPagina: 10
+    } }));
+    component.cargar();
+    expect(component.errorMessage()).toBeNull();
+    expect(component.sucursales().map(item => item.id)).toEqual([8]);
+    expect(component.buscar).toBe('centro');
+    expect(sucursalService.buscar).toHaveBeenLastCalledWith(expect.objectContaining({ buscar: 'centro', pagina: 1 }));
+  });
+
+  it('distingue el rechazo del catálogo de empresas y conserva el filtro al reintentar', () => {
+    component.empresaId = 8;
+    http.get.mockReturnValueOnce(of({ success: false, data: null }));
+    component.cargarEmpresas();
+    expect(component.empresas()).toEqual([]);
+    expect(component.empresasError()).toBeTruthy();
+    expect(component.empresasLoading()).toBe(false);
+    component.cargarEmpresas();
+    expect(component.empresasError()).toBeNull();
+    expect(component.empresas().map(item => item.id)).toEqual([7, 8]);
+    expect(component.empresaId).toBe(8);
   });
 });

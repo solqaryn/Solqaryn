@@ -3,16 +3,16 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
-import { Component, OnInit, signal, computed, ChangeDetectionStrategy, inject, DestroyRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, signal, computed, ChangeDetectionStrategy, inject, DestroyRef } from '@angular/core';
 
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatDialog } from '@angular/material/dialog';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subscription } from 'rxjs';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { CategoriaService } from '../../services/categoria.service';
 import { Categoria } from '../../core/models/categoria.model';
@@ -22,12 +22,12 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 @Component({
   selector: 'app-categorias-list',
   standalone: true,
-  imports: [MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, MatIconModule, MatButtonModule, MatProgressSpinnerModule, MatSlideToggleModule],
+  imports: [MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, MatIconModule, MatButtonModule, FeedbackStateComponent, MatSlideToggleModule],
   templateUrl: './categorias-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './categorias-list.component.scss'
 })
-export class CategoriasListComponent implements OnInit {
+export class CategoriasListComponent implements OnInit, OnDestroy {
   private readonly acciones = crearAccionesInstitucionales('Categorias');
   readonly buscar = signal('');
   readonly estadoFiltro = signal<'todos' | 'activos' | 'inactivos'>('todos');
@@ -41,6 +41,8 @@ export class CategoriasListComponent implements OnInit {
   readonly cambiandoEstado = signal(false);
   readonly categorias = signal<Categoria[]>([]);
   readonly loading = signal(true);
+  readonly errorMessage = signal<string | null>(null);
+  private consulta?: Subscription;
   readonly puedeCrear = signal(false);
   readonly puedeEditar = signal(false);
   readonly puedeActivar = signal(false);
@@ -78,18 +80,35 @@ export class CategoriasListComponent implements OnInit {
     this.cargar();
   }
 
+  ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
+  }
+
   cargar(): void {
+    if (this.destroyRef.destroyed) return;
+    this.consulta?.unsubscribe();
     this.loading.set(true);
-    this.categoriaService.getAll().subscribe({
+    this.errorMessage.set(null);
+    this.categorias.set([]);
+    this.consulta = this.categoriaService.getAll().subscribe({
       next: (res) => {
+        if (res?.success !== true || !Array.isArray(res.data) ||
+            !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.nombre === 'string' && typeof item.activa === 'boolean')) {
+          this.falloConsulta();
+          return;
+        }
         this.categorias.set(res.data);
         this.loading.set(false);
       },
-      error: () => {
-        this.loading.set(false);
-        this.snackBar.open('No se pudieron cargar las categorías.', 'Cerrar', { duration: 5000 });
-      }
+      error: () => this.falloConsulta()
     });
+  }
+
+  private falloConsulta(): void {
+    this.categorias.set([]);
+    this.errorMessage.set('No se pudieron cargar las categorías.');
+    this.loading.set(false);
   }
 
   puedeCambiarEstado(categoria: Categoria): boolean {

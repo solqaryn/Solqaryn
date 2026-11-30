@@ -34,7 +34,7 @@
 
     <mat-form-field appearance="outline" class="empresa-filter">
       <mat-label>Empresa propietaria</mat-label>
-      <mat-select [(ngModel)]="empresaId" (selectionChange)="aplicarFiltros()" aria-label="Filtrar por empresa propietaria">
+      <mat-select [(ngModel)]="empresaId" (selectionChange)="aplicarFiltros()" aria-label="Filtrar por empresa propietaria" [disabled]="empresasLoading() || !!empresasError()">
         <mat-option [value]="null">Todas las empresas</mat-option>
         @if (empresasLoading()) {
           <mat-option disabled>Cargando empresas…</mat-option>
@@ -43,8 +43,13 @@
           <mat-option [value]="empresa.id">{{ empresa.nombre }}{{ empresa.activa ? '' : ' · Inactiva' }}</mat-option>
         }
       </mat-select>
-      <mat-hint>{{ empresasError() || 'Filtra por la Empresa raíz responsable.' }}</mat-hint>
+      <mat-hint>Filtra por la Empresa raíz responsable.</mat-hint>
     </mat-form-field>
+    @if (empresasError()) {
+      <app-feedback-state type="error" title="No fue posible cargar el filtro de empresas" [message]="empresasError() || ''">
+        <button mat-stroked-button type="button" (click)="cargarEmpresas()"><mat-icon>refresh</mat-icon> Reintentar empresas</button>
+      </app-feedback-state>
+    }
 
     <button mat-stroked-button type="button" (click)="limpiarFiltros()">
       <mat-icon>filter_alt_off</mat-icon> Limpiar
@@ -52,7 +57,7 @@
   </div>
 
   @if (loading()) {
-    <div class="loading" role="status" aria-live="polite">
+    <div class="loading" role="status" aria-live="polite" aria-busy="true">
       <mat-spinner diameter="42"></mat-spinner>
       <span class="sr-status">Cargando sucursales</span>
     </div>

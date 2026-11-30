@@ -1,6 +1,7 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subscription } from 'rxjs';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { SucursalGaleriaComponent } from './sucursal-galeria.component';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
@@ -35,7 +36,7 @@ interface EmpresaOpcion {
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-sucursales-list',
   standalone: true,
-  imports: [ConsultaRegistroDirective, SucursalGaleriaComponent,
+  imports: [ConsultaRegistroDirective, SucursalGaleriaComponent, FeedbackStateComponent,
     FormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -83,6 +84,9 @@ export class SucursalesListComponent implements OnInit, OnDestroy {
   private readonly empresasUrl = `${environment.apiUrl}/empresas`;
   private readonly searchSubject = new Subject<string>();
   private readonly destroy$ = new Subject<void>();
+  private consulta?: Subscription;
+  private consultaEmpresas?: Subscription;
+  private destruido = false;
 
   constructor(
     private sucursalService: SucursalService,
@@ -110,24 +114,38 @@ export class SucursalesListComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destruido = true;
+    this.consulta?.unsubscribe();
+    this.consultaEmpresas?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();
   }
 
   cargarEmpresas(): void {
+    if (this.destruido) return;
+    this.consultaEmpresas?.unsubscribe();
     this.empresasLoading.set(true);
     this.empresasError.set(null);
-    this.http.get<ApiResponse<EmpresaOpcion[]>>(this.empresasUrl).subscribe({
+    this.empresas.set([]);
+    this.consultaEmpresas = this.http.get<ApiResponse<EmpresaOpcion[]>>(this.empresasUrl).subscribe({
       next: (res) => {
-        this.empresas.set(res.data ?? []);
+        if (res?.success !== true || !Array.isArray(res.data) ||
+            !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.nombre === 'string' && typeof item.activa === 'boolean')) {
+          this.falloEmpresas();
+          return;
+        }
+        this.empresas.set(res.data);
         this.empresasLoading.set(false);
       },
-      error: () => {
-        this.empresas.set([]);
-        this.empresasLoading.set(false);
-        this.empresasError.set('No se pudieron cargar las empresas para filtrar.');
-      }
+      error: () => this.falloEmpresas()
     });
+  }
+
+  private falloEmpresas(): void {
+    this.empresas.set([]);
+    this.empresasError.set('No se pudieron cargar las empresas para filtrar.');
+    this.empresasLoading.set(false);
   }
 
   nombreEmpresa(empresaId: number | null | undefined): string {
@@ -136,10 +154,15 @@ export class SucursalesListComponent implements OnInit, OnDestroy {
   }
 
   cargar(): void {
+    if (this.destruido) return;
+    this.consulta?.unsubscribe();
     this.loading.set(true);
     this.errorMessage.set(null);
+    this.sucursales.set([]);
+    this.total.set(0);
+    this.totalPaginas.set(0);
 
-    this.sucursalService.buscar({
+    this.consulta = this.sucursalService.buscar({
       buscar: this.buscar,
       activa: this.estado === 'activas' ? true : this.estado === 'inactivas' ? false : undefined,
       empresaId: this.empresaId && this.empresaId > 0 ? this.empresaId : undefined,
@@ -147,6 +170,14 @@ export class SucursalesListComponent implements OnInit, OnDestroy {
       tamanoPagina: this.tamanoPagina
     }).subscribe({
       next: (res) => {
+        if (res?.success !== true || !Array.isArray(res.data?.items) ||
+            !Number.isInteger(res.data.total) || res.data.total < 0 ||
+            !Number.isInteger(res.data.totalPaginas) || res.data.totalPaginas < 0 ||
+            !Number.isInteger(res.data.pagina) || res.data.pagina < 1 ||
+            !Number.isInteger(res.data.tamanoPagina) || res.data.tamanoPagina < 1) {
+          this.falloConsulta();
+          return;
+        }
         this.sucursales.set(res.data.items);
         this.total.set(res.data.total);
         this.totalPaginas.set(res.data.totalPaginas);
@@ -154,14 +185,16 @@ export class SucursalesListComponent implements OnInit, OnDestroy {
         this.tamanoPagina = res.data.tamanoPagina;
         this.loading.set(false);
       },
-      error: (err) => {
-        this.sucursales.set([]);
-        this.total.set(0);
-        this.totalPaginas.set(0);
-        this.loading.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudieron cargar las sucursales.');
-      }
+      error: () => this.falloConsulta()
     });
+  }
+
+  private falloConsulta(): void {
+    this.sucursales.set([]);
+    this.total.set(0);
+    this.totalPaginas.set(0);
+    this.errorMessage.set('No se pudieron cargar las sucursales.');
+    this.loading.set(false);
   }
 
   onSearchChange(value: string): void {
@@ -184,6 +217,7 @@ export class SucursalesListComponent implements OnInit, OnDestroy {
   }
 
   onPageChange(event: PageEvent): void {
+    if (this.loading() || this.errorMessage()) return;
     this.pagina = event.pageIndex + 1;
     this.tamanoPagina = event.pageSize;
     this.cargar();
