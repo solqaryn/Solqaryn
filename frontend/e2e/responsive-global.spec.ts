@@ -177,8 +177,9 @@ async function navigateWithPaymentCatalogs(page: Page, route: string, paymentMet
 
 async function auditFirstSelectOverlay(page: Page, route: string, paymentMethod?: PaymentMethodFixture): Promise<void> {
   const invoicePayment = /^\/facturas\/\d+\/pagos$/.test(route);
+  const locationEdit = /^\/ubicaciones-almacen\/\d+\/editar$/.test(route);
   const firstSelect = page.locator('main mat-select').first();
-  if (!invoicePayment && (await firstSelect.count() === 0 || !(await firstSelect.isVisible()))) return;
+  if (!invoicePayment && !locationEdit && (await firstSelect.count() === 0 || !(await firstSelect.isVisible()))) return;
   let select = firstSelect;
   if (invoicePayment) {
     // The invoice and its payment/bank catalogues load independently.
@@ -204,6 +205,18 @@ async function auditFirstSelectOverlay(page: Page, route: string, paymentMethod?
     select = page.locator('main mat-select[aria-disabled="false"]:visible').first();
     await expect(select, 'Selector editable de ubicación en ' + route).toBeVisible();
   }
+  if (locationEdit) {
+    // AlmacenId is part of the immutable physical key. Require the lock,
+    // then audit the specific editable parent selector, not a disabled arrow.
+    const warehouse = page.locator('main mat-select[formcontrolname="almacenId"]');
+    await expect(warehouse, 'Almacén persistido en ' + route).toBeVisible();
+    await expect(warehouse).toHaveAttribute('aria-disabled', 'true');
+    await expect(warehouse).toHaveAttribute('aria-expanded', 'false');
+    await expect(warehouse.locator('.mat-mdc-select-value-text')).toHaveText(/\S/);
+    select = page.locator('main mat-select[formcontrolname="ubicacionPadreId"]');
+    await expect(select, 'Selector de padre en ' + route).toBeVisible();
+    await expect(select, 'Catálogo de padres listo en ' + route).toHaveAttribute('aria-disabled', 'false');
+  }
   // The arrow is a real pointer target of Material's combobox. Clicking the
   // center of an empty control can hit its floating label instead.
   let panel = page.locator('.mat-mdc-select-panel').first();
@@ -218,6 +231,17 @@ async function auditFirstSelectOverlay(page: Page, route: string, paymentMethod?
     }));
     await expect(panel, 'Panel exclusivo de pago en ' + route).toHaveCount(1);
     await expect(panel, 'Relación accesible del panel de pago en ' + route).toHaveAttribute('id', panelId);
+  } else if (locationEdit) {
+    await select.focus();
+    await expect(select).toBeFocused();
+    await select.press('Enter');
+    await expect(select).toHaveAttribute('aria-expanded', 'true');
+    const panelId = await select.getAttribute('aria-controls');
+    if (!panelId) throw new Error('El selector de padre no declara su panel');
+    panel = page.getByRole('listbox').and(page.locator('.mat-mdc-select-panel'));
+    await expect(panel).toHaveCount(1);
+    await expect(panel).toHaveAttribute('id', panelId);
+    await expect(panel.getByRole('option', { name: 'Sin padre · nivel raíz', exact: true })).toBeVisible();
   } else {
     await select.locator('.mat-mdc-select-arrow-wrapper').click();
   }
@@ -245,6 +269,10 @@ async function auditFirstSelectOverlay(page: Page, route: string, paymentMethod?
   expect(geometry.clippedOptions, `Opciones de select recortadas en ${route}`).toBe(0);
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
+  if (locationEdit) {
+    await expect(select).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('main mat-select[formcontrolname="almacenId"]')).toHaveAttribute('aria-disabled', 'true');
+  }
 }
 
 type ApiActivity = { pending: Set<Request>; lastActivity: number; completed: number; aborted: number };
