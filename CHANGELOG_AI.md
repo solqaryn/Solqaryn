@@ -1,3 +1,9 @@
+## 2026-11-29 — QA: certificar estándar visual de Sucursales e iniciar revisión de galerías restantes
+
+- 46326077732/job 141545064449 SUCCESS intento 1 sobre 9dc319b4171f264e5229c53928137eadea510a68; QA96_CAUSAL_GATES, UI_ORDER/SAVE/READONLY A/B, QA96_OPERATIONS_AB, QA96_FIXTURES_REVOKED y QA96_LIVE_CERTIFICATE PASS; artefacto 15335868233. Readback Vercel personal dpl_37JAsLxjrYafv6h1iaW7MuadXf3h READY SHA exacto, Render personal dep-dc6ang4ipgvc73cbg21g LIVE 8208d88d; equivalencia frontend/backend acreditada. Punto 5 CERTIFICADO, sin repetir live de Sucursales ni migraciones.
+- Punto 6: inspección de componentes y contratos, seis pruebas dirigidas de Categorías, Productos y variantes en 1280/390 con API y medios sintéticos; se integra en regresión QA existente con control flaky intacto. Pruebas sin datos reales ni secretos, sin cambios de código de aplicación, API/DTO, RBAC, almacenamiento, servicios, DEV/MAIN, Skills o automatizaciones DEV. Diferencia de patrón en variantes y revisión de consumidores pendientes. Referencias nuevas no requeridas: no se modifica UI de aplicación; SKREF-10 no consta ACTIVE en registro QA, no se sustituye. CI pendiente y cierre general pendiente; revert ordinario en qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: recuperar inicio de la validación desplegada de galerías
 
 - Run 46325783142/job 141544115777 FAILURE en Set up job: GitHub rechazó la referencia truncada de actions/setup-node; no se ejecutaron checkout, Scope Lock ni pruebas, ni se crearon fixtures. Restaurar el SHA completo 949feb2413d6458794dcd2491c4babbbce0c15c1, idéntico al pin aprobado por QA CI 46324909208. Revisar los tres pins completos de Actions frente al CI aprobado.

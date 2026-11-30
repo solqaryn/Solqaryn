@@ -20,9 +20,19 @@ QA CI existente: compilación/lint, unitarias Sucursales y consulta instituciona
 - Vercel personal `solqaryn_qa`, dpl_3CsFFvQLRPmZZZwqNRuTK41M48DP READY con SHA exacto `ca4f6f5ca08dd6bf3b98666d662e4527b10b3c14`, alias QA activo. Render personal `srv-dc3390c0916s73fi7q30`, dep-dc6ang4ipgvc73cbg21g LIVE `8208d88d251b497b5135e3266dc41a4d080d8dc0`; comparación de backend y render.yaml sin cambios. No redeploy ni DDL necesarios.
 - Revalidación única de navegador autenticado A/B sobre interfaz vigente, con verificador de fixtures ya certificado: orden observado, tarjeta de carga, persistencia, visor/selección en detalle sin edición, ausencia de escrituras del CRUD y del detalle, capturas sintéticas y revocación. Reanclada al SHA causal; comprobar readback de despliegues tras ejecución. Sin cambios de aplicación ni contratos.
 
-Estado: regresión CI y correspondencia de despliegues acreditadas. Prueba autenticada desplegada pendiente de resultado; Categorías/Productos y demás módulos con imágenes pendientes de revisión, cierre final pendiente.
+Estado: Sucursales certificada en CI y desplegada. Restantes módulos con imágenes y cierre general pendientes.
 
 
 ## Corrección de inicialización
 
 Run [46325783142](https://github.com/solqaryn/Solqaryn/actions/runs/46325783142), job 141544115777, FAILURE exclusivamente en Set up job por pin truncado de actions/setup-node. No se ejecutaron pruebas ni mutaciones. Pin completo restaurado desde qa-ci.yml; anclaje de ejecución única actualizado al padre inmediato, sin cambiar el verificador ni los gates causales. Pendiente de nueva ejecución y Scope Lock causal.
+
+## Cierre de validación desplegada de Sucursales (punto 5)
+
+- Run [46326077732](https://github.com/solqaryn/Solqaryn/actions/runs/46326077732) sobre `9dc319b4171f264e5229c53928137eadea510a68`, job 141545064449, SUCCESS en intento 1; Scope Lock, paridad, prueba real A/B y limpieza PASS. `QA96_UI_STANDARD_EDIT_ORDER_A/B`, `QA96_UI_SAVE_REAL_A/B`, `QA96_UI_RELOAD_LAYOUT_A/B`, `QA96_UI_READONLY_DETAIL_A/B`, `QA96_UI_CERTIFICATE_A/B`, `QA96_OPERATIONS_AB`, `QA96_FIXTURES_REVOKED` y `QA96_LIVE_CERTIFICATE` PASS. Artefacto 15335868233, sha256:aab0bfbbc1f5821fd38bd652682c8152d4fa5d966d23a2b3a1ec86ffd4f118ef, no expirado al verificar.
+- Readback personal Vercel dpl_37JAsLxjrYafv6h1iaW7MuadXf3h READY sobre ese SHA con alias QA; Render dep-dc6ang4ipgvc73cbg21g LIVE sobre 8208d88d. Diff frontend/vercel.json respecto a ca4f6f5c vacío; diff backend/render.yaml respecto a 8208d88d vacío. No repetir migraciones ni deploy backend. Certificación restringida a Sucursales y locators ensayados, no al borrado independiente de objetos del proveedor.
+
+## Punto 6: revisión de galerías restantes
+
+- Categorías: editor y consulta con patrón compartido; Productos: galería general, visor y componente de imagen; variantes: galería específica/fallback de solo lectura para imágenes generales, estilos independientes. Se detecta diferencia visual en variantes (carga separada y grilla propia); aún no se afirma conformidad del diseño. Compras, ventas, inventario y tienda son consumidores de imágenes de productos, no galerías propias. Perfil y logo de tenant son imágenes individuales. Formularios y modelos de Almacenes, Ubicaciones, Proveedores y Clientes inspeccionados no contienen contratos de galerías; no crear funcionalidad por inferencia.
+- Añadir seis regresiones Playwright dirigidas a 1280/390 sobre Categorías, Productos y variantes con fixtures locales y sin backend real. Categorías: identidad/orden, retiro, límite, carga, payload de guardado simulado, selección/consulta y error. Productos: identidad de principal, retiro, carga sin guardar, visor. Variantes: distinguir respaldo de propias y ausencia de acciones de mutación sobre respaldo. Capturas sintéticas, no desbordamiento local, sin escrituras no previstas; se mantiene `--fail-on-flaky-tests`. CI pendiente; revisión de consumidores y decisión sobre unificación de variantes pendientes. No se confunde prueba simulada con certificación viva.
