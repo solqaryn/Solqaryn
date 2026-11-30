@@ -1,3 +1,8 @@
+## 2026-11-29 — QA: cerrar evaluación de galerías de otros registros físicos (punto 13)
+
+- Inventario del SHA 3a00afb887e859ddfdae8ec0e1b61c7c26f6ed78: 111 archivos de entidades, 48 directorios funcionales, 96 archivos de controladores y 12 rutas fuente; revisar candidatos, finalidad, propiedad, permisos y ciclo de vida. Insumos cubiertos por Productos; lotes/series tienen trazabilidad pero no requisito fotográfico acreditado; Caja no acredita el contrato empresarial e integración física necesarios; sin módulos dedicados de activos fijos, vehículos o equipos identificados. Punto 13 EVALUACIÓN CERRADA, sin nuevas galerías justificadas; informe y matriz actualizados. Preservar 9–12, punto 14, runtime, DDL, datos, permisos, servicios, MAIN/DEV, skills y automatizaciones. No repetir gates funcionales sin cambio causal.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-29 — QA: certificación integral de galerías 10–12
 
 - Run 46351226823/job 141624980197 SUCCESS sobre f8afe18188e989475ab51e4864dfe50f74985d87; seis escenarios reales con CERTIFICATE y PERSISTED PASS, Scope Lock, equivalencia, reconciliación histórica, limpieza y revocación PASS. Artefacto 15346835995. Render personal QA LIVE 6e7930ad y Vercel personal QA READY f8afe181 verificados; consolidar evidencia causal V9, API/Cloudinary A/B y documentación, cerrar exclusivamente puntos 10–12. Sin nuevos gates, DDL, datos, código, configuración, servicios, skills, automatizaciones ni cambios fuera de qa.

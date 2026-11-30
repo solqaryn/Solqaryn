@@ -22,7 +22,7 @@ Persistencia futura: no crear tabla polimórfica sin FKs. Evaluar tablas por tip
 | 10 | Almacenes: reglas comunes, persistencia privada, UI/API, ensayo y live A/B | CERTIFICADO |
 | 11 | Ubicaciones: reutilizar reglas y UI; aislamiento transitivo | CERTIFICADO |
 | 12 | Proveedores: reutilizar reglas y UI; owner comercial explícito | CERTIFICADO |
-| 13 | Evaluar otros registros físicos | Evaluación inicial; sin implementación por inferencia |
+| 13 | Evaluar otros registros físicos | EVALUACIÓN CERRADA — sin ampliación justificada |
 | 14 | Historial comercial por registro | Diseño e inventario de fuentes pendiente |
 
 Punto 13: candidatos razonables son activos fijos, vehículos o equipos únicamente si existe un módulo y una finalidad física acreditada; imágenes de perfil/logo son individuales, documentos fiscales y evidencias contables conservan sus propios contratos. No añadir galerías a transacciones, clientes ni entidades abstractas sin requisito y propietario acreditados.
@@ -146,3 +146,7 @@ SHA `8cd95868f94bc48b15f8a7ca59e71bdaa7a9739d`: backend [job 141563444723](https
 ## Cierre integral — puntos 10, 11 y 12 CERTIFICADOS
 
 Run 46351226823 SUCCESS sobre `f8afe18188e989475ab51e4864dfe50f74985d87`, seis escenarios reales A/B, readback persistido, limpieza de los ocho fixtures, revocación, cero remanentes históricos y artefacto visual 15346835995. Render LIVE y Vercel READY verificados al cierre. Véase [certificación integral](./QA_GALERIAS_REGISTROS_10_12_CERTIFICACION_FINAL_2026-11-29.md). Los estados históricos anteriores se conservan como trazabilidad, no como pendientes vigentes. Puntos 13 y 14 sin cambios.
+
+## Punto 13 — evaluación definitiva cerrada
+
+[Informe de evaluación](./QA_GALERIAS_OTROS_REGISTROS_PUNTO_13_EVALUACION_FINAL_2026-11-29.md) sobre SHA `3a00afb887e859ddfdae8ec0e1b61c7c26f6ed78`: se verificaron entidades, módulos, controladores, rutas, propiedad y finalidad. No se acredita un registro adicional que requiera una nueva galería en el alcance actual. Productos/variantes cubren insumos; lotes/series conservan trazabilidad; Caja no acredita integración física multiempresa para esta ampliación; no se identificaron módulos de activos fijos/vehículos/equipos. Evaluación 13 cerrada sin cambios de aplicación. Punto 14 intacto.
