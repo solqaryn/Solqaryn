@@ -94,7 +94,15 @@ if v8_marker == "1":
 else:
     require(not v8_tables and not v8_owner_index,"Unrecorded V8 schema objects")
 print("QA_SUCURSAL_V8_SCHEMA="+("PASS" if v8_marker=="1" else "PENDING"))
-verify_v9(query,scalar,require,v9_marker,os.environ.get("QA_V8_REFERENCE_CHECK",""),os.environ.get("QA_V8_REFERENCE_TABLE",""))
+# A dump preserves source trigger definers; the loopback user is root.
+# The live path always retains the original CURRENT_USER() requirement.
+restored_definer = None
+if not live and v9_marker == "1":
+    restored_definer = os.environ.get("QA_V9_RESTORED_DEFINER_SHA256", "")
+    require(password == "solqaryn-ci-qa-disposable-only" and
+            re.fullmatch(r"[0-9a-f]{64}", restored_definer) is not None,
+            "Missing authenticated source definer fingerprint for V9 restore")
+verify_v9(query,scalar,require,v9_marker,os.environ.get("QA_V8_REFERENCE_CHECK",""),os.environ.get("QA_V8_REFERENCE_TABLE",""),restored_definer_sha256=restored_definer)
 payment_cols = query("SELECT CONCAT(COLUMN_NAME,':',COLUMN_TYPE,':',IS_NULLABLE) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='FacturaPagos' AND COLUMN_NAME IN ('ClaveIdempotenciaHash','HuellaSolicitud') ORDER BY COLUMN_NAME")
 payment_idx = query("SELECT CONCAT(SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='FacturaPagos' AND INDEX_NAME='UX_FacturaPagos_Factura_ClaveIdempotencia' ORDER BY SEQ_IN_INDEX")
 payment_check = query("SELECT CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.CONSTRAINT_SCHEMA=DATABASE() AND t.TABLE_NAME='FacturaPagos' AND t.CONSTRAINT_NAME='CK_FacturaPagos_Idempotencia_Atomica'")

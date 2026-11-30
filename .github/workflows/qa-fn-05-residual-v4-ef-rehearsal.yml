@@ -7,6 +7,9 @@ on:
       - '.github/workflows/qa-fn-05-residual-v4-ef-rehearsal.yml'
       - 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs'
       - 'backend/src/Infrastructure/Persistence/QaCommercialOwnershipModel.cs'
+      - '.github/qa/qa-checkout-v6-verify.py'
+      - '.github/qa/qa-commercial-schema-v4.py'
+      - '.github/qa/qa_v9_schema.py'
       - '.github/qa/qa-commercial-v4-ef-verify.py'
       - '.github/qa/qa-commercial-v4-ef-manifest.json'
       - 'backend/src/Infrastructure.Migrations/Migrations/20261128150000_QaCommercialOwnershipV4.cs'
@@ -29,7 +32,7 @@ jobs:
     environment: QA
     services:
       mysql:
-        image: mysql:8.4
+        image: mysql:8.4.11
         env:
           MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
         ports:
@@ -113,6 +116,32 @@ jobs:
           test "$(qlocal -Nse "$query" solqaryn_qa_dump_fixture)" = "$(qlocal -Nse "$query" solqaryn_qa_dump_fixture_restore)"
           echo QA_DUMP_REAL_CLIENT_RESTORE=PASS
 
+      - name: Canonicalizar CHECK V8 exclusivamente en MySQL local descartable
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD BACKUP_PASSPHRASE
+          export MYSQL_PWD=solqaryn-ci-qa-disposable-only
+          qlocal() { mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root --batch --raw --skip-column-names "$@"; }
+          version="$(qlocal -e 'SELECT VERSION()')"
+          case "$version" in 8.4.11|8.4.11-*) ;; *) echo QA_V8_REFERENCE_PATCH_MISMATCH; exit 1;; esac
+          qlocal <<'SQL'
+          CREATE DATABASE qa_v8_reference CHARACTER SET utf8mb4;
+          USE qa_v8_reference;
+          CREATE TABLE SucursalesGalerias (
+            Version varchar(32) NOT NULL,
+            ImagenesJson longtext NOT NULL,
+            PendientesRetiroJson longtext NOT NULL,
+            CONSTRAINT CK_SucursalesGalerias_Estado CHECK (CHAR_LENGTH(Version) = 32 AND JSON_VALID(ImagenesJson) AND JSON_TYPE(ImagenesJson) = 'ARRAY' AND JSON_LENGTH(ImagenesJson) <= 5 AND JSON_VALID(PendientesRetiroJson) AND JSON_TYPE(PendientesRetiroJson) = 'ARRAY' AND JSON_LENGTH(PendientesRetiroJson) <= 50)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+          SQL
+          ref="$(qlocal qa_v8_reference -e "SELECT CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='SucursalesGalerias' AND t.CONSTRAINT_NAME='CK_SucursalesGalerias_Estado' AND t.CONSTRAINT_TYPE='CHECK';")"
+          engine="$(qlocal qa_v8_reference -e "SELECT CONCAT(ENGINE,':',TABLE_COLLATION) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='SucursalesGalerias';")"
+          python3 -c 'import sys; assert sys.argv[1].startswith("YES:") and "\n" not in sys.argv[1] and sys.argv[2].startswith("InnoDB:utf8mb4_") and "\n" not in sys.argv[2]' "$ref" "$engine"
+          printf 'QA_V8_REFERENCE_CHECK=%s\nQA_V8_REFERENCE_TABLE=%s\n' "$ref" "$engine" >> "$GITHUB_ENV"
+          qlocal -e 'DROP DATABASE qa_v8_reference'
+          echo QA_V8_REFERENCE_CANONICAL=PASS
+
       - name: Backup transaccional de QA y cifrado AES-256 (sin dump en artefacto)
         id: backup
         shell: bash
@@ -128,16 +157,32 @@ jobs:
           version="$(mysql --protocol=TCP --ssl-mode=REQUIRED -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --skip-column-names "$DB_NAME" -e 'SELECT VERSION();')"
           case "$version" in 8.4.11|8.4.11-*) ;; *) echo "QA_MYSQL_VERSION_INVALID: se exige 8.4.11; version observada: $version" >&2; exit 1;; esac
           echo "QA_BACKUP_AIVEN_MYSQL_VERSION=$version"
+          qsource(){ mysql --protocol=TCP --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --raw --skip-column-names "$DB_NAME" -e "$1"; }
+          test "$(qsource 'SELECT DATABASE();')" = "$DB_NAME"
+          test "$(qsource "SELECT SUBSTRING_INDEX(CURRENT_USER(),'@',1);")" = "$DB_USER"
+          topology_sql="SELECT CONCAT_WS(':',
+              (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),
+              (SELECT COUNT(*) FROM __EFMigrationsHistory),
+              (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128150000_QaCommercialOwnershipV4'),
+              (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129152000_QaSucursalGaleriaV8'),
+              (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129200500_QaRegistroGaleriaV9'));"
+          topology="$(qsource "$topology_sql")"
+          snapshot_tables="$(env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 .github/qa/qa-checkout-v6-verify.py snapshot-topology "$topology")"
+          printf '%s\n' "$topology" > "$folder/qa-topology.txt"
+          qsource 'SELECT SHA2(CURRENT_USER(),256);' > "$folder/qa-source-definer.sha256"
+          grep -Eq '^[0-9a-f]{64}$' "$folder/qa-source-definer.sha256"
+          echo "QA_SOURCE_SNAPSHOT_TOPOLOGY=PASS tables=$snapshot_tables"
           mysqldump --protocol=TCP --ssl-mode=REQUIRED -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" \
             --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --skip-extended-insert --hex-blob \
             --routines --triggers "$DB_NAME" > "$dump"
           test -s "$dump"
-          env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 .github/qa/qa-checkout-v6-verify.py dump-manifest "$dump" "$folder/qa-rowcounts.json"
+          test "$(qsource "$topology_sql")" = "$topology"
+          env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD QA_SNAPSHOT_TABLE_COUNT="$snapshot_tables" python3 .github/qa/qa-checkout-v6-verify.py dump-manifest "$dump" "$folder/qa-rowcounts.json"
           sha256sum "$dump" | cut -d' ' -f1 > "$folder/qa-plaintext.sha256"
           openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
             -pass env:BACKUP_PASSPHRASE -in "$dump" -out "$enc"
           test -s "$enc"
-          (cd "$folder"; sha256sum qa.sql.enc qa-rowcounts.json > qa-encrypted.sha256)
+          (cd "$folder"; sha256sum qa.sql.enc qa-rowcounts.json qa-topology.txt qa-source-definer.sha256 > qa-encrypted.sha256)
           rm -f "$dump"
           trap - EXIT
           echo "encrypted=$enc" >> "$GITHUB_OUTPUT"
@@ -153,6 +198,8 @@ jobs:
           test -s "$ENCRYPTED_FILE"
           folder="$(dirname "$ENCRYPTED_FILE")"
           (cd "$folder"; sha256sum -c qa-encrypted.sha256)
+          topology="$(cat "$folder/qa-topology.txt")"
+          snapshot_tables="$(env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 .github/qa/qa-checkout-v6-verify.py snapshot-topology "$topology")"
           actual="$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$ENCRYPTED_FILE" | sha256sum | cut -d' ' -f1)"
           test "$actual" = "$(cat "$folder/qa-plaintext.sha256")"
           export MYSQL_PWD=solqaryn-ci-qa-disposable-only
@@ -165,7 +212,7 @@ jobs:
           qlocal(){ mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root -Nse "$1" solqaryn_qa_restore_ephemeral; }
           # Validate the restored copy against the immutable dump, not later
           # SELECTs against a live source with independent transactions.
-          env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD LOCAL_MYSQL_PASSWORD=solqaryn-ci-qa-disposable-only python3 .github/qa/qa-checkout-v6-verify.py verify-restore
+          env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD LOCAL_MYSQL_PASSWORD=solqaryn-ci-qa-disposable-only QA_SNAPSHOT_TABLE_COUNT="$snapshot_tables" python3 .github/qa/qa-checkout-v6-verify.py verify-restore
           count="$(qlocal "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE';")"
           marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261006111818_OracleBaseline';")"
           gallery_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261125212000_CategoriasGalerias';")"
@@ -173,11 +220,22 @@ jobs:
           history="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory;")"
           test "$marker" = "1"
           v4_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128150000_QaCommercialOwnershipV4';")"
-          case "$gallery_marker:$gallery_table:$count:$history:$v4_marker" in
-            1:1:138:112:0) echo "QA_V4_MODE=EXACT_HISTORICAL_REHEARSAL" ;;
-            1:1:138:113:1|1:1:138:114:1|1:1:138:115:1|1:1:138:116:1) echo "QA_V4_MODE=APPLIED_SCHEMA_REGRESSION" ;;
-            *) echo 'QA_RESTORE_TABLECOUNT_OR_HISTORY_DRIFT' >&2; exit 1 ;;
-          esac
+          v8_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129152000_QaSucursalGaleriaV8';")"
+          v9_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129200500_QaRegistroGaleriaV9';")"
+          test "$gallery_marker:$gallery_table" = "1:1"
+          restored="$count:$history:$v4_marker:$v8_marker:$v9_marker"
+          test "$restored" = "$topology"
+          test "$(env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 .github/qa/qa-checkout-v6-verify.py snapshot-topology "$restored")" = "$count"
+          if [ "$v4_marker" = "0" ]; then
+            echo QA_V4_MODE=EXACT_HISTORICAL_REHEARSAL
+          else
+            echo QA_V4_MODE=APPLIED_SCHEMA_REGRESSION
+          fi
+          if [ "$v9_marker" = "1" ]; then
+            source_definer="$(cat "$folder/qa-source-definer.sha256")"
+            [[ "$source_definer" =~ ^[0-9a-f]{64}$ ]]
+            printf 'QA_V9_RESTORED_DEFINER_SHA256=%s\n' "$source_definer" >> "$GITHUB_ENV"
+          fi
           echo "QA_BACKUP_RESTORE=PASS tables=$count history=$history rows_exact=YES oracle_marker=$marker category_gallery=$gallery_marker"
           echo "QA_ORIGINAL_DB_WRITES=0"
 
@@ -198,7 +256,7 @@ jobs:
           unset MYSQL_PWD
           if [ "$v4_marker" = "1" ]; then
             # V4 is already installed on the restored current QA snapshot.
-            # Verify all V1-V4 constraints plus known V5-V7 deltas; no DDL.
+            # Verify all V1-V4 constraints and recorded V5-V9 deltas; no DDL.
             python3 .github/qa/qa-commercial-schema-v4.py --local
             echo "QA_V4_APPLIED_REGRESSION=PASS migration_reapplied=NO"
             echo "QA_ORIGINAL_DB_WRITES=0"

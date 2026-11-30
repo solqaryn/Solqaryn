@@ -11,6 +11,7 @@ on:
       - 'backend/src/Infrastructure/Persistence/AppDbContext.cs'
       - 'backend/src/Infrastructure.Migrations/Migrations/20261126170000_QaCommercialOwnershipV1.cs'
       - 'backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs'
+      - 'backend/tests/Solqaryn.Tests/QaPhysicalOwnershipTests.cs'
       - 'backend/tests/Solqaryn.Tests/QaCommercialOwnershipMySqlTests.cs'
       - 'backend/tests/Solqaryn.Tests/QaCommercialOwnershipV2MySqlTests.cs'
       - 'backend/tests/Solqaryn.Tests/QaCommercialOwnershipV3MySqlTests.cs'

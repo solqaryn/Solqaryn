@@ -78,6 +78,9 @@ public sealed class N16TransferenciaInventarioRepositoryNavigationTests
             }
         };
 
+        // Both warehouses must have a persisted branch. The relational model
+        // requires it and the physical tenant filter joins this principal.
+        context.Set<Sucursal>().Add(new Sucursal { Id = 1, Codigo = "SUC-N16", Nombre = "Sucursal N1.6" });
         context.Set<Producto>().Add(producto);
         context.Set<ProductoVariante>().Add(variante);
         context.Set<Almacen>().AddRange(origen, destino);

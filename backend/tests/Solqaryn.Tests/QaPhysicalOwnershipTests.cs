@@ -129,7 +129,12 @@ public sealed class QaPhysicalOwnershipTests
             {
                 var location = await cross.Set<UbicacionAlmacen>().SingleAsync(x => x.Id == ua);
                 location.AlmacenId = wb;
-                await Assert.ThrowsAsync<ForbiddenAccessException>(() => cross.SaveChangesAsync());
+                // AlmacenId is part of the alternate key required by the
+                // hierarchical FK. EF must reject a tracked key mutation even
+                // before the ownership validator runs.
+                var error = await Assert.ThrowsAsync<InvalidOperationException>(() => cross.SaveChangesAsync());
+                Assert.Contains("UbicacionAlmacen.AlmacenId", error.Message);
+                Assert.Contains("part of a key", error.Message);
             }
 
             http.Items.Remove("SOLQARYN_AUTHORIZED_EMPRESA_ID");
@@ -155,6 +160,7 @@ public sealed class QaPhysicalOwnershipTests
             await using (var physical = new AppDbContext(options))
             {
                 Assert.Equal(sb, (await physical.Set<Almacen>().SingleAsync(x => x.Id == wb)).SucursalId);
+                Assert.Equal(wa, (await physical.Set<UbicacionAlmacen>().SingleAsync(x => x.Id == ua)).AlmacenId);
                 Assert.Equal(wb, (await physical.Set<UbicacionAlmacen>().SingleAsync(x => x.Id == ub)).AlmacenId);
             }
         }

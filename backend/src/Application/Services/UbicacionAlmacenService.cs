@@ -131,16 +131,16 @@ public sealed class UbicacionAlmacenService : IUbicacionAlmacenService
         var codigo = NormalizarCodigo(dto.Codigo);
         var nombre = NormalizarRequerido(dto.Nombre, "El nombre de la ubicación es obligatorio.");
         var tipo = ParseTipo(dto.Tipo);
-        var cambiaAlmacen = ubicacion.AlmacenId != dto.AlmacenId;
-        var cambiaPadre = ubicacion.UbicacionPadreId != dto.UbicacionPadreId;
-        var cambiaEstructura = cambiaAlmacen || cambiaPadre;
+        // AlmacenId is immutable in the canonical alternate key. A relocation
+        // would require a separate transactional domain operation, not CRUD.
+        if (ubicacion.AlmacenId != dto.AlmacenId)
+            throw new BusinessRuleException("No se puede cambiar el almacén de una ubicación existente.");
+        var cambiaEstructura = ubicacion.UbicacionPadreId != dto.UbicacionPadreId;
 
         Almacen almacenDestino;
         if (cambiaEstructura)
         {
             almacenDestino = await ObtenerAlmacenOperativoAsync(dto.AlmacenId);
-            if (cambiaAlmacen && await _repository.TieneHijasNoEliminadasAsync(id))
-                throw new BusinessRuleException("No se puede mover una ubicación a otro almacén mientras tenga ubicaciones hijas.");
         }
         else
         {

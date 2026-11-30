@@ -36,7 +36,7 @@
               <mat-option [value]="a.id">{{ a.codigo }} · {{ a.nombre }}{{ a.activo ? '' : ' (inactivo · solo conservación)' }}</mat-option>
             }
           </mat-select>
-          <mat-hint>Crear, mover o reactivar requiere almacén y sucursal activos.</mat-hint>
+          <mat-hint>{{ isEdit() ? 'El almacén de una ubicación existente no se puede cambiar.' : 'Crear una ubicación requiere almacén y sucursal activos.' }}</mat-hint>
           @if (form.controls.almacenId.touched && form.controls.almacenId.invalid) {
             <mat-error>Selecciona un almacén válido.</mat-error>
           }

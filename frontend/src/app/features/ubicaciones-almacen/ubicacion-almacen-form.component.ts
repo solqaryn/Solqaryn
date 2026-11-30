@@ -199,6 +199,8 @@ export class UbicacionAlmacenFormComponent implements OnInit {
         });
         this.cargarPadres(actual.almacenId, actual);
         this.form.enable();
+        // Preserve the immutable key; getRawValue still includes the owner.
+        this.form.controls.almacenId.disable();
         this.loading.set(false);
       },
       error: (err) => {

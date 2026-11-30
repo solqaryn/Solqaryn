@@ -81,8 +81,35 @@ public sealed class N16TransferenciaInventarioRepositoryQueryTests
         Assert.Equal("TRF-ALFA-02", item.Numero);
     }
 
+    [Fact]
+    public async Task GetPaged_TotalYDetalleExcluyenAlmacenNoVisible()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"n16-transferencia-visible-{Guid.NewGuid():N}").Options;
+        await using var context = new AppDbContext(options);
+        SeedAlmacenes(context, 1, 2, 3);
+        await context.SaveChangesAsync();
+        var oculto = await context.Set<Almacen>().SingleAsync(a => a.Id == 3);
+        oculto.Eliminado = true;
+        context.Set<TransferenciaInventario>().AddRange(
+            Crear(21, "TRF-VISIBLE", 1, 2, 7, EstadoTransferenciaInventario.Borrador, new DateTime(2026, 8, 14)),
+            Crear(22, "TRF-OCULTA", 1, 3, 7, EstadoTransferenciaInventario.Borrador, new DateTime(2026, 8, 15)));
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+        var repository = new TransferenciaInventarioRepository(context);
+        var (items, total) = await repository.GetPagedAsync(new TransferenciaInventarioFiltroDto
+        {
+            Page = 1, PageSize = 10, SortBy = "numero", SortDirection = "asc"
+        });
+        Assert.Equal(1, total);
+        Assert.Equal(21, Assert.Single(items).Id);
+        Assert.Null(await repository.GetByIdAsync(22));
+        Assert.NotNull(await repository.GetByIdAsync(21));
+    }
+
     private static void SeedAlmacenes(AppDbContext context, params int[] ids)
     {
+        context.Set<Sucursal>().Add(new Sucursal { Id = 1, Codigo = "SUC-N16", Nombre = "Sucursal N1.6" });
         context.Set<Almacen>().AddRange(ids.Distinct().Select(id => new Almacen
         {
             Id = id,

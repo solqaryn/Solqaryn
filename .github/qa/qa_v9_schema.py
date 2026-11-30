@@ -32,7 +32,7 @@ def expected_triggers():
         raise RuntimeError("Immutable V9 trigger count mismatch")
     return result
 
-def verify(query, scalar, require, marker, v8_reference, table_reference):
+def verify(query, scalar, require, marker, v8_reference, table_reference, restored_definer_sha256=None):
     expected = expected_triggers()
     trigger_names = "(" + ",".join("'"+n+"'" for n in expected) + ")"
     found_tables = query("SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN "+TABLES_SQL+" ORDER BY TABLE_NAME")
@@ -56,8 +56,13 @@ def verify(query, scalar, require, marker, v8_reference, table_reference):
         checks=query(f"SELECT CONCAT(t.CONSTRAINT_NAME,':',t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='{t}' AND t.CONSTRAINT_TYPE='CHECK'")
         require(checks==[f"CK_{t}_Estado:"+v8_reference],"V9 CHECK mismatch "+t)
     normalize=lambda x: " ".join(x.split())
+    definer_predicate = "DEFINER=CURRENT_USER()"
+    if restored_definer_sha256 is not None:
+        require(re.fullmatch(r"[0-9a-f]{64}", restored_definer_sha256) is not None,
+                "Invalid restored source definer fingerprint")
+        definer_predicate = "SHA2(DEFINER,256)='"+restored_definer_sha256+"'"
     for name,(table,event,body) in expected.items():
-        actual=query(f"SELECT HEX(ACTION_STATEMENT) FROM INFORMATION_SCHEMA.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='{name}' AND EVENT_OBJECT_TABLE='{table}' AND EVENT_MANIPULATION='{event}' AND ACTION_TIMING='BEFORE' AND DEFINER=CURRENT_USER()")
+        actual=query(f"SELECT HEX(ACTION_STATEMENT) FROM INFORMATION_SCHEMA.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='{name}' AND EVENT_OBJECT_TABLE='{table}' AND EVENT_MANIPULATION='{event}' AND ACTION_TIMING='BEFORE' AND {definer_predicate}")
         require(len(actual)==1 and normalize(bytes.fromhex(actual[0]).decode("utf-8"))==normalize(body),"V9 trigger body mismatch "+name)
     # Check physical owner identity, not soft-delete status or whether galleries are empty.
     require(scalar("SELECT COUNT(*) FROM AlmacenesGalerias g LEFT JOIN Almacenes a ON a.Id=g.AlmacenId LEFT JOIN Sucursales s ON s.Id=a.SucursalId WHERE s.Id IS NULL OR NOT (s.EmpresaId <=> g.EmpresaId)")=="0","V9 almacenes owner drift")

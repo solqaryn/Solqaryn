@@ -259,6 +259,16 @@ test('QA-UI-01 funcional: ubicaciones y catálogo de padres vinculado al almacé
     await page.getByRole('button', { name: 'Limpiar', exact: true }).click();
     await data<UbicacionAlmacenPagina>(await limpia);
     await expect(padre).toHaveAttribute('aria-disabled', 'true');
+
+    // The alternate key (AlmacenId, Id) makes the owner warehouse immutable.
+    // Editing other fields must remain possible; navigation must not write.
+    await page.goto('/ubicaciones-almacen/' + id + '/editar');
+    await expect(page.getByRole('heading', { name: 'Editar ubicación', exact: true })).toBeVisible();
+    const selectorAlmacen = page.locator('mat-select[formcontrolname="almacenId"]');
+    await expect(selectorAlmacen).toContainText(fixture.almacenCodigo);
+    await expect(selectorAlmacen).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('input[formcontrolname="codigo"]')).toHaveValue(fixture.codigo);
+    await expect(page.locator('input[formcontrolname="nombre"]')).toBeEditable();
     expect(writes).toEqual([]);
   } finally {
     await api.dispose();

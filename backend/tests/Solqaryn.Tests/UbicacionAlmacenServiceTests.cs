@@ -162,6 +162,25 @@ public class UbicacionAlmacenServiceTests
     }
 
     [Fact]
+    public async Task UpdateAsync_AlmacenInmutableInclusoSinHijas_NoEscribe()
+    {
+        var actual = CrearUbicacion(20, 10, activa: true);
+        _repoMock.Setup(r => r.GetByIdAsync(20)).ReturnsAsync(actual);
+        _repoMock.Setup(r => r.TieneHijasNoEliminadasAsync(20)).ReturnsAsync(false);
+        _almacenRepoMock.Setup(r => r.GetByIdAsync(11)).ReturnsAsync(CrearAlmacen(11, true, true));
+
+        var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            _service.UpdateAsync(20, new UpdateUbicacionAlmacenDto
+            {
+                AlmacenId = 11, Codigo = "P-A", Nombre = "Pasillo A", Tipo = "Pasillo"
+            }));
+        Assert.Contains("No se puede cambiar el almacén", error.Message);
+        Assert.Equal(10, actual.AlmacenId);
+        _repoMock.Verify(r => r.Update(It.IsAny<UbicacionAlmacen>()), Times.Never);
+        _repoMock.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
     public async Task UpdateAsync_MetadataNoMutaEstado_NiExigeAlmacenActivo()
     {
         var actual = CrearUbicacion(20, 10, activa: false, almacenActivo: false, sucursalActiva: true);

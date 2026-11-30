@@ -50,6 +50,22 @@ def dump_counts(lines):
     require(complete and structures == set(counts) and len(counts) > 0, "Incomplete dump structure/data sections")
     return counts
 
+# Only the independently certified historical V4 and later V8/V9 topologies
+# may be used by the V4 rehearsal. Metadata does not substitute row counts.
+V4_SNAPSHOT_TOPOLOGIES = {
+    "138:112:0:0:0", "138:113:1:0:0", "138:114:1:0:0",
+    "138:115:1:0:0", "138:116:1:0:0", "139:117:1:1:0", "142:118:1:1:1",
+}
+
+def snapshot_table_count(topology):
+    require(topology in V4_SNAPSHOT_TOPOLOGIES, "Unsupported V4 snapshot topology")
+    return int(topology.split(":")[0])
+
+if sys.argv[1:2] == ["snapshot-topology"]:
+    require(len(sys.argv) == 3, "Explicit snapshot topology required")
+    print(snapshot_table_count(sys.argv[2]), flush=True)
+    sys.exit(0)
+
 if sys.argv[1:] == ["self-test-dump"]:
     fake = [
         b"CREATE TABLE \x60A\x60 (\n", b"-- Dumping data for table \x60A\x60\n",
@@ -76,6 +92,25 @@ if sys.argv[1:] == ["self-test-dump"]:
         pass
     else:
         raise RuntimeError("Wrong target must be rejected")
+    for topology in V4_SNAPSHOT_TOPOLOGIES:
+        require(snapshot_table_count(topology) == int(topology.split(":")[0]), "Approved topology rejected")
+    for topology in ("138:118:1:1:1", "142:118:1:0:1", "142:117:1:1:1",
+                     "139:117:0:1:0", "143:118:1:1:1", "142:119:1:1:1"):
+        try:
+            snapshot_table_count(topology)
+        except RuntimeError:
+            pass
+        else:
+            raise RuntimeError("Unapproved topology accepted")
+    synthetic = []
+    for index in range(142):
+        name = f"T{index}".encode("ascii")
+        synthetic += [b"CREATE TABLE `"+name+b"` (\n", b"-- Dumping data for table `"+name+b"`\n",
+                      b"INSERT INTO `"+name+b"` VALUES (1);\n", b"UNLOCK TABLES;\n"]
+    synthetic.append(b"-- Dump completed on 2026-11-30\n")
+    require(len(dump_counts(synthetic)) == 142 and all(v == 1 for v in dump_counts(synthetic).values()),
+            "V9 snapshot parser regression")
+    print("QA_V4_SNAPSHOT_TOPOLOGY_SELF_TEST=PASS", flush=True)
     print("QA_DUMP_MANIFEST_SELF_TEST=PASS", flush=True)
     sys.exit(0)
 
@@ -86,13 +121,13 @@ if sys.argv[1:] == ["verify-client-dump"]:
     print("QA_DUMP_REAL_CLIENT_MANIFEST=PASS", flush=True)
     sys.exit(0)
 
-# Only the dump/restore manifest commands can select the V8 baseline for
-# the V9 rehearsal. Historical V6 capture/verify retains its fixed contract.
+# Later certified counts are limited to dump/restore manifests; historical
+# V6 capture/verify retains its fixed baseline and checks.
 snapshot_tables = int(os.environ.get("QA_SNAPSHOT_TABLE_COUNT", "138"))
-require(snapshot_tables in (138, 139), "Unsupported snapshot table count")
-if snapshot_tables == 139:
+require(snapshot_tables in (138, 139, 142), "Unsupported snapshot table count")
+if snapshot_tables != 138:
     require(sys.argv[1:2] in (["dump-manifest"], ["verify-restore"]),
-            "V9 snapshot count only for manifest and restore")
+            "Later snapshot count only for manifest and restore")
 
 if sys.argv[1:2] == ["dump-manifest"]:
     require(len(sys.argv) == 4, "Explicit dump and manifest paths required")
@@ -102,7 +137,7 @@ if sys.argv[1:2] == ["dump-manifest"]:
     require(dump == folder / "qa.sql" and manifest == folder / "qa-rowcounts.json", "Unexpected backup path")
     with dump.open("rb") as stream:
         counts = dump_counts(stream)
-    require(len(counts) == snapshot_tables, "Snapshot table count mismatch")
+    require(len(counts) == snapshot_tables, f"Snapshot table count mismatch expected={snapshot_tables} observed={len(counts)}")
     manifest.write_text(json.dumps(counts, sort_keys=True))
     manifest.chmod(0o600)
     print(f"QA_DUMP_SNAPSHOT_MANIFEST=PASS tables={snapshot_tables}", flush=True)

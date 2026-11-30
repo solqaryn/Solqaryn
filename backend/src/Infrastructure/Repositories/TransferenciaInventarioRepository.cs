@@ -17,8 +17,15 @@ public sealed class TransferenciaInventarioRepository : ITransferenciaInventario
 
     private DbSet<TransferenciaInventario> Transferencias => _context.Set<TransferenciaInventario>();
 
+    // Count and materialization must agree when a required warehouse is
+    // hidden by soft-delete or tenant scope. Keep all existing query filters.
+    private IQueryable<TransferenciaInventario> Visibles() =>
+        Transferencias.Where(t =>
+            _context.Set<Almacen>().Any(a => a.Id == t.AlmacenOrigenId) &&
+            _context.Set<Almacen>().Any(a => a.Id == t.AlmacenDestinoId));
+
     private IQueryable<TransferenciaInventario> ConDetalle() =>
-        Transferencias
+        Visibles()
             .Include(t => t.AlmacenOrigen)
             .Include(t => t.AlmacenDestino)
             .Include(t => t.Detalles)
@@ -28,7 +35,7 @@ public sealed class TransferenciaInventarioRepository : ITransferenciaInventario
     public async Task<(List<TransferenciaInventario> Items, int TotalCount)> GetPagedAsync(
         TransferenciaInventarioFiltroDto filtro)
     {
-        IQueryable<TransferenciaInventario> query = Transferencias.AsNoTracking();
+        IQueryable<TransferenciaInventario> query = Visibles().AsNoTracking();
 
         if (filtro.UsuarioIdScope.HasValue)
             query = query.Where(t => t.CreadoPorUsuarioId == filtro.UsuarioIdScope.Value);
