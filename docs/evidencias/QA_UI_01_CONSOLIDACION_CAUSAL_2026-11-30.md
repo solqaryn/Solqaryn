@@ -42,3 +42,9 @@ Tras autorización, verificar identidad, rama qa y versión LIVE del servicio Re
 ## 5. Alcance del changeset
 
 Sólo documentación. No se cambia aplicación, arquitectura, contratos, migraciones, RBAC, secretos, infraestructura, workflows, skills ni automatizaciones. No se han realizado mutaciones en Render, Vercel o base de datos. Mantener DEV y MAIN fuera del alcance. La equivalencia de código con el SHA causal se acredita por el diff del commit documental. Rollback mediante revert en qa.
+
+## 6. Identidad Render resuelta y prueba desplegada preparada
+
+El propietario confirmó workspace SOLQARYN de su cuenta personal. Servicio `srv-dc3390c0916s73fi7q30`, rama qa, [deploy LIVE](https://dashboard.render.com/web/srv-dc3390c0916s73fi7q30/deploys/dep-dc6g4a4ipgvc73crr1u0) en `a0c6c86bc4dae2b224d0ea25cb87c8fe02bcdc6e`. Comparación con `81f06102`: 37 archivos, ninguno de backend, render.yaml ni gobierno. Vercel personal QA [READY](https://vercel.com/solqaryn-platform/solqaryn_qa/dpl_FWdnUUyTwRVxLJMzMhCq6CVWYqhU) en `81f06102eb28755ccbcee3524c24cc259ab9e6fe`, equivalente a `2237f6f3` (3 archivos documentales). No requiere redesplegar backend.
+
+Prueba única QA no programada: navegador auténtico 390/1280, listados vacíos, filtros de almacenes/ubicaciones/reservas, dependencia de padre, rechazo de rango invertido, limpieza, RBAC y rechazo cruzado/anónimo. Dos empresas/roles/usuarios temporales, grants existentes de lectura, revocación y readback independientes; se conservan identidades inactivas para auditoría. No se modifican registros empresariales preexistentes. Pendiente resultado y delimitación de estados restantes.

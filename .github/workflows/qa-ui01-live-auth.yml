@@ -1,0 +1,73 @@
+name: QA - UI-01 validacion autenticada desplegada
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-live-auth.yml'
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '81f06102eb28755ccbcee3524c24cc259ab9e6fe' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: QA
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y equivalencia de versiones desplegadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = "81f06102eb28755ccbcee3524c24cc259ab9e6fe"
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          git diff --exit-code a0c6c86bc4dae2b224d0ea25cb87c8fe02bcdc6e HEAD -- backend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          git diff --exit-code 2237f6f355f94d99fc67547770aef22bbf8b42c3 HEAD -- backend frontend render.yaml .agents scripts docs/PROJECT_SCOPE_LOCK.md AGENTS.md
+          for id in 46466216274 46466216154 46466216215; do
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$id" | jq -e '.head_sha == "2237f6f355f94d99fc67547770aef22bbf8b42c3" and .head_branch == "qa" and .status == "completed" and .conclusion == "success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/commits/81f06102eb28755ccbcee3524c24cc259ab9e6fe/status | jq -e 'any(.statuses[]; .context == "Vercel – solqaryn_qa" and .state == "success")' >/dev/null
+          python3 -m py_compile .github/qa/qa-ui01-live-auth.py
+          node --check .github/qa/qa-ui01-live-browser.mjs
+          python3 .github/qa/qa_v9_transport.py self-test
+          echo QA_UI01_CAUSAL_SCOPE=PASS
+      - name: Preparar cliente MySQL y BCrypt
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mysql-client apache2-utils
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Validar navegador real, filtros y aislamiento QA
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-ui01-live-auth.py
+      - name: Verificar revocacion independiente de identidades temporales
+        if: always()
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          if test -f "$RUNNER_TEMP/qa-ui01-$GITHUB_RUN_ID.started"; then
+            python3 .github/qa/qa-ui01-live-auth.py --cleanup
+          fi

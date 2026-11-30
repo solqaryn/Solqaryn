@@ -1,3 +1,9 @@
+## 2026-11-30 — QA-UI-01: identidad LIVE resuelta y prueba autenticada dirigida
+
+- Propietario confirmó workspace SOLQARYN de cuenta personal Render. Servicio QA srv-dc3390c0916s73fi7q30, rama qa, deploy dep-dc6g4a4ipgvc73crr1u0 LIVE en a0c6c86b; comparación con 81f06102 sin cambios backend/render.yaml/gobierno. Vercel QA dpl_FWdnUUyTwRVxLJMzMhCq6CVWYqhU READY en 81f06102, equivalente al SHA causal 2237f6f3.
+- Preparar ejecución QA única acotada al padre 81f06102, no programada ni parte de runtime DEV: navegador auténtico 390/1280, búsqueda/limpieza, vacío, fechas invertidas, RBAC y rechazo cruzado/anónimo. Dos identidades temporales con grants existentes de lectura, revocación independiente, conservar identidad inactiva por auditoría. No escribir registros comerciales ni modificar datos preexistentes. Guardas exactas, equivalencia causal y sintaxis antes de ejecutar. Pendiente resultado y alcance restante. Sin cambios de aplicación, contratos, migraciones, dependencias, gobierno, skills, DEV/MAIN ni infraestructura. Rollback por revert QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-30 — QA-UI-01: consolidación causal de validación funcional y preparación del cierre
 
 - Evidencia del SHA `2237f6f355f94d99fc67547770aef22bbf8b42c3`: compilación/scope 46466216274, barrido 46466216154 y certificación viva 46466216215 SUCCESS; cuatro jobs con 9/9 pruebas cada uno, incluidos 12/12 recorridos funcionales reales de almacenes, ubicaciones y reservas, 49/49 registros de manifiesto por grupo, 416 fuentes y cero hallazgos. Vercel personal QA dpl_8kPj2aZua2kWGFYaxsnjob8JLShq READY y rama/SHA exactos. La certificación viva es disponibilidad y aislamiento, no sustituye navegador autenticado desplegado.
