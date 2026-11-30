@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   verify-restore:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'cf3de8055eb9b8ea84d335d8479d483e7b60352d' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'af7491cbe1cb00889bf825c701f0b2ce6def9fcb' && github.run_attempt == 1
     name: QA respaldo fresco, ensayo y aplicacion unica V9
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -70,7 +70,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "cf3de8055eb9b8ea84d335d8479d483e7b60352d"
+          test "$(git rev-parse HEAD^)" = "af7491cbe1cb00889bf825c701f0b2ce6def9fcb"
+          gh api repos/solqaryn/Solqaryn/actions/runs/46341457499 | jq -e '.head_sha == "af7491cbe1cb00889bf825c701f0b2ce6def9fcb" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure" and .run_attempt == 1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/141593856510 | jq -e '.conclusion == "failure" and any(.steps[]; .name=="Prevalidacion de identidad, permisos y ausencia de DDL parcial" and .conclusion=="failure") and any(.steps[]; .name=="Aplicar V9 una sola vez sobre Aiven QA" and .conclusion=="skipped")' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/46340587296 | jq -e '.head_sha == "cf3de8055eb9b8ea84d335d8479d483e7b60352d" and .head_branch == "qa" and .status == "completed" and .conclusion == "failure" and .run_attempt == 1' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/141591046154 | jq -e '.conclusion == "failure" and any(.steps[]; .name=="Prevalidacion de identidad, permisos y ausencia de DDL parcial" and .conclusion=="failure") and any(.steps[]; .name=="Aplicar V9 una sola vez sobre Aiven QA" and .conclusion=="skipped")' >/dev/null
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
@@ -98,6 +100,34 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y mysql-client
+
+      - name: Validar grants con MySQL 8.4.11 real exclusivamente loopback
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD BACKUP_PASSPHRASE
+          export MYSQL_PWD=solqaryn-ci-qa-disposable-only
+          root(){ mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root --batch --raw --skip-column-names "$@"; }
+          test "$(root -e "SELECT SUBSTRING_INDEX(CURRENT_USER(),'@',1)")" = root
+          test "$(root -e "SELECT SUBSTRING_INDEX(VERSION(),'-',1)")" = 8.4.11
+          # Disposable service container, never the remote QA database.
+          root <<'SQL'
+          CREATE DATABASE solqaryn_qa;
+          CREATE USER 'qa_v9_grant_fixture'@'%' IDENTIFIED BY 'local-v9-grants-fixture-only';
+          GRANT ALL PRIVILEGES ON solqaryn_qa.* TO 'qa_v9_grant_fixture'@'%';
+          SQL
+          cleanup(){ root -e "DROP USER IF EXISTS 'qa_v9_grant_fixture'@'%'; DROP DATABASE IF EXISTS solqaryn_qa;" >/dev/null; }
+          trap cleanup EXIT
+          fixture(){ MYSQL_PWD=local-v9-grants-fixture-only mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u qa_v9_grant_fixture --batch --raw --skip-column-names solqaryn_qa "$@"; }
+          for mode in 'DEFAULT' "'ANSI_QUOTES'"; do
+            fixture -e "SET SESSION sql_mode=$mode; SHOW GRANTS FOR CURRENT_USER();" | python3 .github/qa/qa_v9_grants.py verify-stdin
+          done
+          root -e "REVOKE TRIGGER ON solqaryn_qa.* FROM 'qa_v9_grant_fixture'@'%';"
+          if fixture -e 'SHOW GRANTS FOR CURRENT_USER();' | python3 .github/qa/qa_v9_grants.py verify-stdin; then
+            echo QA_V9_LOCAL_MISSING_TRIGGER_NOT_REJECTED >&2
+            exit 1
+          fi
+          echo QA_V9_REAL_GRANT_FORMATS_AND_MISSING_TRIGGER=PASS
 
       - name: Prevalidacion de identidad, permisos y ausencia de DDL parcial
         run: python3 .github/qa/qa-registro-galeria-v9-source-verify.py preflight
@@ -348,6 +378,14 @@ jobs:
           echo QA_V9_SOURCE_DDL_STARTED
           pushd backend
           if ! dotnet ef database update 20261129200500_QaRegistroGaleriaV9 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build > "$RUNNER_TEMP/qa-v9-apply-private.log" 2>&1; then
+            # Report only a known MySQL error number, never the private SQL/log.
+            python3 - <<'PY'
+          import os, pathlib, re
+          log=(pathlib.Path(os.environ["RUNNER_TEMP"])/"qa-v9-apply-private.log").read_text(errors="replace")
+          known={"1044","1045","1050","1064","1062","1142","1143","1213","1227","1359","1419","1452","1824","3780"}
+          codes=sorted(set(re.findall(r"\b(?:Error\s*|Number\s*[:=]\s*|Error Number\s*[:=]\s*)(\d{4})\b",log,re.I)) & known)
+          print("QA_V9_SOURCE_DDL_ERROR_CODES="+(",".join(codes) or "unclassified"))
+          PY
             echo QA_V9_SOURCE_DDL_FAILED_KEEP_MAINTENANCE_AND_BACKUP
             exit 1
           fi
