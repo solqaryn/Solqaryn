@@ -1,0 +1,44 @@
+# QA-UI-01 — Consolidación causal de evidencias funcionales
+
+**Estado: consolidación parcial publicada. NO constituye certificado definitivo.** Fecha: 2026-11-30. Repositorio solqaryn/Solqaryn, rama qa, modo QA_MANUAL_OWNER, Scope Lock STRICT.
+
+## 1. Evidencia causal vigente
+
+SHA de referencia: `2237f6f355f94d99fc67547770aef22bbf8b42c3`.
+
+| Control | Resultado | Evidencia |
+|---|---|---|
+| Compilación y pruebas, higiene y scope | SUCCESS | [46466216274](https://github.com/solqaryn/Solqaryn/actions/runs/46466216274) |
+| Barrido integral y recorridos auténticos | SUCCESS | [46466216154](https://github.com/solqaryn/Solqaryn/actions/runs/46466216154) |
+| Disponibilidad, aislamiento y smoke QA | SUCCESS | [46466216215](https://github.com/solqaryn/Solqaryn/actions/runs/46466216215) |
+| Vercel personal QA | READY, rama y SHA exactos | [dpl_8kPj2aZua2kWGFYaxsnjob8JLShq](https://vercel.com/solqaryn-platform/solqaryn_qa/dpl_8kPj2aZua2kWGFYaxsnjob8JLShq) |
+
+## 2. Matriz funcional
+
+| Grupo de anchos (px) | Job | Pruebas | Interacciones auténticas |
+|---|---|---:|---:|
+| 320,360,375,390 | [142015491895](https://github.com/solqaryn/Solqaryn/actions/runs/46466216154/job/142015491895) | 9/9 | 3/3 |
+| 412,414,430,480 | [142015491593](https://github.com/solqaryn/Solqaryn/actions/runs/46466216154/job/142015491593) | 9/9 | 3/3 |
+| 768,1024,1280,1440 | [142015491248](https://github.com/solqaryn/Solqaryn/actions/runs/46466216154/job/142015491248) | 9/9 | 3/3 |
+| 1920,2048,2400,2560 | [142015491724](https://github.com/solqaryn/Solqaryn/actions/runs/46466216154/job/142015491724) | 9/9 | 3/3 |
+| Total | 16 anchos de navegación | 36/36 | 12/12 |
+
+Los 12 recorridos corresponden a tres casos ejecutados a 320, 412, 768 y 1920 px: almacenes (alta, confirmación y cancelación, lectura persistida, edición cancelada, foco, búsqueda, vacío, recuperación, paginación y limpieza), ubicaciones (filtro de almacén y padres) y reservas (búsqueda, rechazo de fechas invertidas, limpieza). Cada grupo registra 49/49 fixtures verificados y 416 fuentes con cero hallazgos de redacción interna. Se usa API y MySQL desechable del runner, no mocks ni datos empresariales desplegados.
+
+## 3. Dictamen por subpunto
+
+1. Navegación, carga estable y geometría: certificado en alcance del barrido; antecedentes en el registro activo.
+2. Textos genéricos: certificado para fuentes, plantillas y estados renderizados ejercitados.
+3. Modales, filtros y acciones: certificado para correcciones y regresiones ejercitadas.
+4. Validación funcional integral: CI aprobado; pendiente evidencia autenticada sobre QA desplegado y delimitación de interacciones/estados no ejercitados.
+5. Certificación documental definitiva: consolidación presente, cierre pendiente. No se retira QA-UI-01 del registro activo ni se extiende el dictamen a otros módulos.
+
+## 4. Bloqueo operativo y aceptación pendiente
+
+La consulta de Render del servicio QA `srv-dc3390c0916s73fi7q30` en workspace personal My Workspace fue rechazada por discrepancia de workspace. El conector identifica SOLQARYN (`tea-dc32ubgm7kps73cvkoi0`) como el espacio al que pertenece dicho servicio. **Acción humana requerida:** confirmar explícitamente que ese workspace de la cuenta personal es el autorizado para el servicio QA indicado. No se reintentará contra otro workspace sin confirmación. Fingerprint: QA-UI-01/RENDER_WORKSPACE_CONFIRMATION/srv-dc3390c0916s73fi7q30/tea-dc32ubgm7kps73cvkoi0.
+
+Tras autorización, verificar identidad, rama qa y versión LIVE del servicio Render; comprobar equivalencia del código backend respecto al SHA causal cuando corresponda. Verificar Vercel y proxy QA con identidad de empresa y permisos reales. Para la prueba autenticada desplegada, utilizar mecanismos QA autorizados de identidades aisladas, con permisos mínimos y revocación comprobada; no reutilizar credenciales de usuarios empresariales, no modificar registros preexistentes, no suprimir auditoría. Comprobar los recorridos y controles de acceso pertinentes a la corrección, sin extrapolar a estados no ejecutados. El smoke de disponibilidad no es evidencia de esas interacciones. Registrar resultados y límites antes de dictamen definitivo.
+
+## 5. Alcance del changeset
+
+Sólo documentación. No se cambia aplicación, arquitectura, contratos, migraciones, RBAC, secretos, infraestructura, workflows, skills ni automatizaciones. No se han realizado mutaciones en Render, Vercel o base de datos. Mantener DEV y MAIN fuera del alcance. La equivalencia de código con el SHA causal se acredita por el diff del commit documental. Rollback mediante revert en qa.
