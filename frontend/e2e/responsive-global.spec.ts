@@ -448,7 +448,7 @@ test.describe('Responsive global — route sweep y regression gate', () => {
 
   test('QA-UI-01 — textos internos ausentes de plantillas y literales de aplicación', () => {
     test.skip(!process.env.QA_RESPONSIVE_WIDTHS, 'Control exclusivo de la matriz QA desechable.');
-    for (const sample of ['plan de implementación', 'N6.7', 'Fase 7', 'roadmap', 'microtarea', 'pendiente de implementar']) {
+    for (const sample of ['plan de implementación', 'planes de implementación', 'plan implementación', 'plan de implementacion', 'N6.7', 'ERP-N1.3/N1.4', 'ERP-N1.4', 'Fase 7', 'roadmap', 'microtarea', 'pendiente de implementar']) {
       expect(detectInternalUiCopy(sample), 'El detector debe rechazar ' + sample).not.toEqual([]);
     }
     for (const sample of ['Plan actual', 'Pago pendiente', 'No hay datos', 'Vista de demostración', 'Política de impuestos (JSON)']) {

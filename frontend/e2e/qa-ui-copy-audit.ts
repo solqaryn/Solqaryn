@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 // subscription plans, pending payments, public preview notices or customer
 // records as defects. The browser scan is only for the disposable QA matrix.
 const internalRules: ReadonlyArray<{ name: string; expression: RegExp }> = [
-  { name: 'plan interno', expression: /\b(?:planes?\s+(?:de\s+)?implementaci[oó]n|plan\s+maestro|roadmap|microtareas?|vertical\s+slice|slice\s+comercial)\b/iu },
+  { name: 'plan interno', expression: /\b(?:plan(?:es)?\s+(?:de\s+)?implementaci[oó]n|plan\s+maestro|roadmap|microtareas?|vertical\s+slice|slice\s+comercial)\b/iu },
   { name: 'fase de desarrollo', expression: /\bfases?\s+(?:(?:de\s+)?(?:implementaci[oó]n|desarrollo)|\d+(?:\.\d+)*)\b/iu },
   { name: 'funcionalidad pendiente de implementación', expression: /\b(?:pendiente\s+de\s+implementar|por\s+implementar|m[oó]dulo\s+en\s+desarrollo|funcionalidad\s+en\s+desarrollo)\b/iu },
   { name: 'identificador interno de tarea', expression: /\bN\d{1,2}\.\d{1,2}(?:\.[A-Z0-9]+)*\b/u }
