@@ -1,3 +1,10 @@
+## 2026-11-30 — QA-UI-01: cuarta tanda de estados internos de catálogos
+
+- Evidencia causal de 04a82a15: runs 46517067288, 46517067292 y 46517067298 SUCCESS, Scope Lock QA aprobado, logs 8/8 escenarios nuevos y 72/72 pruebas Playwright, Vercel QA SUCCESS. Mantener subpunto de estados internos PARCIAL.
+- Clasificaciones, descuentos, impuestos, métodos de pago y catálogo compartido colores/tallas/marcas/modelos: rechazar envelopes inválidos, limpiar datos previos, cancelar consultas, separar vacío de error y conservar búsqueda al reintentar. Reutilizar feedback institucional, etiquetar tablas, distinguir vacío filtrado y real. Marcas del editor de modelos: recuperación independiente y bloqueo de guardado mientras el catálogo no esté disponible; preservar selección y RBAC. Sin cambios en API, DTO, datos persistidos, dependencias, infraestructura o autorización.
+- Ocho escenarios por grupo (32 adicionales) en QA desechable, fallos GET controlados, recuperación API autenticada real, sin escrituras desde navegador, vacío real y geometría. Pruebas unitarias para catálogo compartido y marcas del editor. Cobertura poblada no inferida cuando el catálogo real no tiene filas. Matriz por ruta de estados dirigida publicada; reconciliar evidencia restante antes de cerrar el punto 1. Rollback mediante revert QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-30 — QA-UI-01: tercera tanda de estados internos
 
 - Evidencia causal de f70540e1: runs 46510426300, 46510426333 y 46510426218 SUCCESS, Scope Lock QA aprobado, logs 12/12 escenarios nuevos y 64/64 pruebas Playwright, Vercel QA SUCCESS. No cerrar QA-UI-01 ni el subpunto completo.

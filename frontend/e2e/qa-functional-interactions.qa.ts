@@ -444,6 +444,14 @@ for (const config of stateCases) {
 }
 
 const localListStates = [
+  { path: '/tipo-clientes', region: 'Tabla de tipo-clientes', loading: 'Cargando clasificaciones',
+    error: 'No fue posible cargar las clasificaciones', empty: 'No hay clasificaciones que coincidan con los filtros.' },
+  { path: '/descuentos', region: 'Tabla de descuentos', loading: 'Cargando descuentos',
+    error: 'No fue posible cargar los descuentos', empty: 'No hay descuentos que coincidan con los filtros.' },
+  { path: '/impuestos', region: 'Tabla de impuestos', loading: 'Cargando impuestos',
+    error: 'No fue posible cargar los impuestos', empty: 'No hay impuestos que coincidan con los filtros.' },
+  { path: '/metodos-pago', region: 'Tabla de métodos de pago', loading: 'Cargando métodos de pago',
+    error: 'No fue posible cargar los métodos de pago', empty: 'No hay métodos de pago que coincidan con los filtros.' },
   { path: '/clientes', region: 'Tabla de clientes', loading: 'Cargando clientes',
     error: 'No fue posible cargar los clientes', empty: 'No hay clientes que coincidan con los filtros.' },
   { path: '/proveedores', region: 'Tabla de proveedores', loading: 'Cargando proveedores',
@@ -455,14 +463,14 @@ const localListStates = [
 for (const config of localListStates) {
   test('QA-UI-01 estados internos: listado local, rechazo y recuperación ' + config.path, async ({ page }) => {
     test.setTimeout(90_000);
-    const id = fixtureId(config.path + '/1/editar', new RegExp('^' + config.path + '/(\\d+)/editar$'));
+    const id = config.path === '/metodos-pago' ? null : fixtureId(config.path + '/1/editar', new RegExp('^' + config.path + '/(\\d+)/editar$'));
     const writes = trackWrites(page, config.path);
     const main = page.locator('main');
     const table = main.getByRole('region', { name: config.region, exact: true });
     const loading = main.getByRole('status').filter({ hasText: config.loading });
     const error = main.getByRole('alert').filter({ hasText: config.error });
     const empty = main.getByText(config.empty, { exact: true });
-    const filter = main.getByRole('textbox', { name: config.path === '/clientes' ? 'Buscar clientes' : 'Buscar por nombre', exact: true });
+    const filter = main.getByRole('textbox', { name: config.path === '/clientes' ? 'Buscar clientes' : ['/tipo-clientes', '/metodos-pago'].includes(config.path) ? 'Buscar por nombre o código' : 'Buscar por nombre', exact: true });
     const needle = 'QA-UI-01-NO-EXISTE';
     const matches = (url: URL) => localApi(url) && url.pathname === config.path;
     let release!: () => void;
@@ -509,7 +517,7 @@ for (const config of localListStates) {
       await error.getByRole('button', { name: 'Reintentar', exact: true }).click();
       const response = await recovered;
       const rows = await data<{ id: number; nombre: string }[]>(response);
-      const fixture = rows.find(row => row.id === id);
+      const fixture = id === null ? rows.find(row => row.id > 0 && !!row.nombre) : rows.find(row => row.id === id);
       expect(fixture, 'Registro persistido del entorno desechable').toBeDefined();
       const headers = await response.request().allHeaders();
       expect(headers['x-empresa-id']).toBe('1');
@@ -521,6 +529,87 @@ for (const config of localListStates) {
       await filter.fill(fixture!.nombre);
       await expect(table.getByRole('row').filter({ hasText: fixture!.nombre }).first()).toBeVisible();
       await expect(empty).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+      expect(writes).toEqual([]);
+    } finally {
+      release();
+      await page.unroute(matches);
+    }
+  });
+}
+
+for (const catalogo of ['colores', 'tallas', 'marcas', 'modelos'] as const) {
+  test('QA-UI-01 estados internos: catálogo administrativo ' + catalogo, async ({ page }) => {
+    test.setTimeout(90_000);
+    const path = '/' + catalogo;
+    const writes = trackWrites(page, path);
+    const initial = responseFor(page, path);
+    await page.goto(path);
+    const baseline = await data<{ id: number; nombre: string }[]>(await initial);
+    expect(Array.isArray(baseline)).toBe(true);
+    const main = page.locator('main');
+    const table = main.getByRole('region', { name: 'Tabla de ' + catalogo, exact: true });
+    const input = main.getByPlaceholder('Buscar en ' + catalogo, { exact: true });
+    const loading = main.getByRole('status').filter({ hasText: 'Cargando ' + catalogo });
+    const error = main.getByRole('alert').filter({ hasText: 'No fue posible cargar ' + catalogo });
+    const empty = main.getByText('No hay ' + catalogo + ' que coincidan con los filtros.', { exact: true });
+    const needle = baseline.find(row => row.id > 0 && !!row.nombre)?.nombre || 'QA-UI-01-SIN-RESULTADOS';
+    await expect(table).toBeVisible();
+    const matches = (url: URL) => localApi(url) && url.pathname === path && url.searchParams.get('buscar') === needle;
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    let faults = 0;
+    await page.route(matches, async route => {
+      if (route.request().method() !== 'GET') { await route.continue(); return; }
+      const attempt = ++faults;
+      if (attempt === 1) await hold;
+      await route.fulfill({ status: attempt === 1 ? 503 : 200, contentType: 'application/json',
+        headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+        body: JSON.stringify({ success: attempt === 3, data: attempt === 3 ? {} : null, message: '', errors: [] }) });
+    });
+    try {
+      const failed = responseFor(page, path, { buscar: needle });
+      await input.fill(needle);
+      await expect(loading).toBeVisible();
+      await expect(loading).toHaveAttribute('aria-busy', 'true');
+      await expect(table).toHaveCount(0);
+      release();
+      expect((await failed).status()).toBe(503);
+      await expect(error).toBeVisible();
+      for (const expected of [false, true]) {
+        const response = responseFor(page, path, { buscar: needle });
+        await error.getByRole('button', { name: 'Reintentar', exact: true }).click();
+        const rejected = await response;
+        expect(rejected.status()).toBe(200);
+        expect((await rejected.json()).success).toBe(expected);
+        await expect(error).toBeVisible();
+        await expect(table).toHaveCount(0);
+        await expect(empty).toHaveCount(0);
+      }
+      expect(faults).toBe(3);
+      await page.unroute(matches);
+      const recovered = responseFor(page, path, { buscar: needle });
+      await error.getByRole('button', { name: 'Reintentar', exact: true }).click();
+      const response = await recovered;
+      const rows = await data<{ id: number; nombre: string }[]>(response);
+      const headers = await response.request().allHeaders();
+      expect(headers['x-empresa-id']).toBe('1');
+      expect(headers.authorization).toMatch(/^Bearer /);
+      await expect(error).toHaveCount(0);
+      await expect(input).toHaveValue(needle);
+      await expect(table).toBeVisible();
+      if (baseline.some(row => row.nombre === needle)) {
+        expect(rows.some(row => row.nombre === needle)).toBe(true);
+        await expect(table.getByRole('row').filter({ hasText: needle }).first()).toBeVisible();
+      } else {
+        expect(rows).toEqual([]);
+        await expect(empty).toBeVisible();
+      }
+      const noMatch = 'QA-UI-01-AUSENTE-VERIFICADO';
+      const vacia = responseFor(page, path, { buscar: noMatch });
+      await input.fill(noMatch);
+      expect(await data(await vacia)).toEqual([]);
+      await expect(empty).toBeVisible();
       await expect.poll(() => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
       expect(writes).toEqual([]);
     } finally {

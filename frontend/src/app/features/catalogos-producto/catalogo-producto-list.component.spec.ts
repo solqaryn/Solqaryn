@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TipoCatalogoProducto } from '../../core/models/catalogo-producto.model';
@@ -18,11 +18,14 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
   const service = {
     create: vi.fn(() => of({ data: {} })),
     update: vi.fn(() => of({ data: {} })),
-    getAll: vi.fn(() => of({ data: [] }))
+    getAll: vi.fn(),
+    getActivos: vi.fn()
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
+    service.getAll.mockReset().mockImplementation(() => of({ success: true, data: [] }));
+    service.getActivos.mockReset().mockImplementation(() => of({ success: true, data: [] }));
     confirmar.mockResolvedValue(true);
     contexto = contextoOriginal;
     TestBed.configureTestingModule({
@@ -97,5 +100,43 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
     expect(component.form.controls.nombre.hasError('minlength')).toBe(true);
     component.form.controls.nombre.setValue('AB');
     expect(component.form.controls.nombre.valid).toBe(true);
+  });
+
+  it.each<TipoCatalogoProducto>(['Color', 'Talla', 'Marca', 'Modelo'])('distingue error y vacío y conserva la búsqueda de %s', tipo => {
+    const component = componentFor(tipo);
+    const anterior = new Subject<unknown>();
+    service.getAll.mockReturnValueOnce(anterior);
+    component.cargar();
+    component.buscar.set('Actual');
+    service.getAll.mockReturnValueOnce(of({ success: false, data: null }));
+    component.cargar();
+    expect(anterior.observed).toBe(false);
+    expect(component.errorMessage()).toBeTruthy();
+    expect(component.elementos()).toEqual([]);
+    service.getAll.mockReturnValueOnce(throwError(() => new Error('transporte')));
+    component.cargar();
+    expect(component.errorMessage()).toBeTruthy();
+    service.getAll.mockReturnValueOnce(of({ success: true, data: [{ id: 2, tipo, nombre: 'Actual', activo: true }] }));
+    component.cargar();
+    expect(component.errorMessage()).toBeNull();
+    expect(component.loading()).toBe(false);
+    expect(component.elementos().map(item => item.id)).toEqual([2]);
+    expect(service.getAll).toHaveBeenLastCalledWith(tipo, 'Actual');
+    component.ngOnDestroy();
+  });
+
+  it('recupera el catálogo de marcas del editor de modelos sin perder la selección', () => {
+    const component = componentFor('Modelo');
+    component.form.controls.catalogoPadreId.setValue(3);
+    service.getActivos.mockReturnValueOnce(of({ success: false, data: null }));
+    component.cargarMarcas();
+    expect(component.marcasError()).toBeTruthy();
+    expect(component.marcas()).toEqual([]);
+    service.getActivos.mockReturnValueOnce(of({ success: true, data: [{ id: 3, tipo: 'Marca', nombre: 'Marca vigente', activo: true }] }));
+    component.cargarMarcas();
+    expect(component.marcasError()).toBeNull();
+    expect(component.marcas().map(item => item.id)).toEqual([3]);
+    expect(component.form.controls.catalogoPadreId.value).toBe(3);
+    component.ngOnDestroy();
   });
 });

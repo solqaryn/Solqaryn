@@ -1,14 +1,14 @@
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subscription } from 'rxjs';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
-import { Component, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, DestroyRef, signal, computed, ChangeDetectionStrategy, inject } from '@angular/core';
 
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { FormsModule } from '@angular/forms';
@@ -19,12 +19,13 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 @Component({
   selector: 'app-tipo-clientes-list',
   standalone: true,
-  imports: [MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, MatIconModule, MatButtonModule, MatProgressSpinnerModule, MatSlideToggleModule, FormsModule],
+  imports: [MatFormFieldModule, MatInputModule, MatSelectModule, ConsultaRegistroDirective, MatIconModule, MatButtonModule, FeedbackStateComponent, MatSlideToggleModule, FormsModule],
   templateUrl: './tipo-clientes-list.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './tipo-clientes-list.component.scss'
 })
-export class TipoClientesListComponent implements OnInit {
+export class TipoClientesListComponent implements OnInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly acciones = crearAccionesInstitucionales('TiposClientes');
   readonly cambiandoEstado = signal(false);
   readonly buscar = signal('');
@@ -42,6 +43,8 @@ export class TipoClientesListComponent implements OnInit {
 
   readonly tipos = signal<TipoCliente[]>([]);
   readonly loading = signal(true);
+  readonly errorMessage = signal<string | null>(null);
+  private consulta?: Subscription;
   readonly puedeCrear = signal(false);
   readonly puedeEditar = signal(false);
   readonly puedeActivar = signal(false);
@@ -63,12 +66,35 @@ export class TipoClientesListComponent implements OnInit {
     this.cargar();
   }
 
+  ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
+  }
+
   cargar(): void {
+    if (this.destroyRef.destroyed) return;
+    this.consulta?.unsubscribe();
     this.loading.set(true);
-    this.tipoClienteService.getAll().subscribe({
-      next: (res) => { this.tipos.set(res.data); this.loading.set(false); },
-      error: () => this.loading.set(false)
+    this.errorMessage.set(null);
+    this.tipos.set([]);
+    this.consulta = this.tipoClienteService.getAll().subscribe({
+      next: res => {
+        if (res?.success !== true || !Array.isArray(res.data) ||
+            !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.nombre === 'string' && typeof item.activo === 'boolean' && typeof item.codigo === 'string')) {
+          this.falloConsulta();
+          return;
+        }
+        this.tipos.set(res.data);
+        this.loading.set(false);
+      },
+      error: () => this.falloConsulta()
     });
+  }
+
+  private falloConsulta(): void {
+    this.tipos.set([]);
+    this.errorMessage.set('No se pudieron cargar las clasificaciones.');
+    this.loading.set(false);
   }
 
   puedeCambiarEstado(tipo: TipoCliente): boolean {

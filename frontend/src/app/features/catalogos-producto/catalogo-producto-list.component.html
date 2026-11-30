@@ -27,6 +27,13 @@
       </mat-form-field>
 
       @if (esModelo) {
+        @if (marcasLoading()) {
+          <app-feedback-state type="loading" title="Cargando marcas"></app-feedback-state>
+        } @else if (marcasError()) {
+          <app-feedback-state type="error" title="No fue posible cargar las marcas" [message]="marcasError() || ''">
+            <button mat-stroked-button type="button" (click)="cargarMarcas()">Reintentar marcas</button>
+          </app-feedback-state>
+        }
         <mat-form-field appearance="outline">
           <mat-label>Marca</mat-label>
           <mat-select formControlName="catalogoPadreId">
@@ -66,7 +73,7 @@
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" [disabled]="saving()" (click)="cancelar()">Cancelar</button>
-      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving()">
+      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || (esModelo && (marcasLoading() || !!marcasError()))">
         @if (saving()) { <mat-spinner diameter="20"></mat-spinner> } @else { Guardar }
       </button>
     </mat-dialog-actions>
@@ -85,9 +92,13 @@
   </div>
 
   @if (loading()) {
-    <div class="loading"><mat-spinner></mat-spinner></div>
+    <app-feedback-state type="loading" [title]="'Cargando ' + titulo.toLowerCase()"></app-feedback-state>
+  } @else if (errorMessage()) {
+    <app-feedback-state type="error" [title]="'No fue posible cargar ' + titulo.toLowerCase()" [message]="errorMessage() || ''">
+      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+    </app-feedback-state>
   } @else {
-    <div class="app-table-shell">
+    <div class="app-table-shell" role="region" [attr.aria-label]="'Tabla de ' + titulo.toLowerCase()" tabindex="0">
       <table class="app-data-table">
         <thead>
           <tr>
@@ -144,7 +155,7 @@
               </td>
             </tr>
           } @empty {
-            <tr><td [attr.colspan]="esColor || esModelo ? 7 : 6" class="empty">No hay registros para mostrar.</td></tr>
+            <tr><td [attr.colspan]="esColor || esModelo ? 7 : 6" class="empty">{{ buscar().trim() || estadoFiltro() !== 'todos' ? 'No hay ' + titulo.toLowerCase() + ' que coincidan con los filtros.' : 'No hay ' + titulo.toLowerCase() + ' registrados.' }}</td></tr>
           }
         </tbody>
       </table>

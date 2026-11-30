@@ -2,7 +2,7 @@ import { TenantContextoVerificado } from '../../core/auth/tenant-context.service
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
-import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy, TemplateRef, ViewChild } from '@angular/core';
+import { Component, OnInit, OnDestroy, DestroyRef, inject, signal, computed, ChangeDetectionStrategy, TemplateRef, ViewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -10,11 +10,12 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subscription } from 'rxjs';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MetodoPago, MetodoPagoCreate, MetodoPagoUpdate } from '../../core/models/metodo-pago.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -30,7 +31,7 @@ import { MetodoPagoService } from '../../services/metodo-pago.service';
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
-    MatProgressSpinnerModule,
+    MatProgressSpinnerModule, FeedbackStateComponent,
     MatSelectModule,
     MatSlideToggleModule, MatDialogModule
 ],
@@ -117,11 +118,15 @@ import { MetodoPagoService } from '../../services/metodo-pago.service';
           <button mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
         </div>
         @if (loading()) {
-          <div class="loading"><mat-spinner diameter="38"></mat-spinner><span>Cargando métodos de pago…</span></div>
+          <app-feedback-state type="loading" title="Cargando métodos de pago"></app-feedback-state>
+        } @else if (errorMessage()) {
+          <app-feedback-state type="error" title="No fue posible cargar los métodos de pago" [message]="errorMessage() || ''">
+            <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+          </app-feedback-state>
         } @else if (visibles().length === 0) {
-          <div class="empty"><mat-icon>payments</mat-icon><h2>Sin métodos de pago</h2><p>No hay registros disponibles.</p></div>
+          <app-feedback-state type="empty" [title]="metodos().length ? 'No hay métodos de pago que coincidan con los filtros.' : 'No hay métodos de pago registrados.'"></app-feedback-state>
         } @else {
-          <div class="app-table-shell">
+          <div class="app-table-shell" role="region" aria-label="Tabla de métodos de pago" tabindex="0">
             <table class="app-data-table">
               <thead><tr><th>Orden</th><th>Código</th><th>Nombre</th><th>Tipo</th><th>Reglas</th><th class="app-col-center">Estado</th><th class="actions-col">Acciones</th></tr></thead>
               <tbody>
@@ -170,7 +175,8 @@ import { MetodoPagoService } from '../../services/metodo-pago.service';
     .page-shell{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}.page-header{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}.page-header h1{margin:2px 0 6px;font-size:clamp(1.6rem,2.5vw,2.2rem)}.page-header p{margin:0;color:var(--text-secondary,#64748b)}.eyebrow{text-transform:uppercase;letter-spacing:.09em;font-weight:700;font-size:.75rem;color:var(--primary,#2563eb)!important}.editor,.list-card{background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:16px;padding:20px;box-shadow:0 8px 24px rgba(15,23,42,.05)}.editor-title{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:18px}.editor-title h2{margin:0 0 4px}.editor-title p{margin:0;color:var(--text-secondary,#64748b)}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.flags{display:flex;flex-wrap:wrap;gap:18px 28px;align-items:center;margin:4px 0 18px}.metadata-field{width:100%}.form-actions{display:flex;justify-content:flex-end;gap:10px;align-items:center}.form-error{color:#b91c1c;margin:0 0 12px}.loading,.empty{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--text-secondary,#64748b)}.empty mat-icon{font-size:42px;width:42px;height:42px}.empty h2,.empty p{margin:0}.list-card{min-width:0}.app-table-shell{min-width:0;max-width:100%;overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:900px}th,td{text-align:left;padding:13px 10px;border-bottom:1px solid var(--border,#e2e8f0);vertical-align:middle}th{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-secondary,#64748b)}tr.inactivo{opacity:.68}.actions{white-space:nowrap}.order-cell{white-space:nowrap}.order-cell>span{vertical-align:middle}.order-buttons{display:inline-flex}.order-buttons button{width:30px;height:30px}.chips{display:flex;gap:5px;flex-wrap:wrap}.chips span,.status{display:inline-flex;padding:3px 8px;border-radius:999px;background:#eef2ff;font-size:.76rem}.chips .muted-chip{background:#f1f5f9}.status{background:#fee2e2;color:#991b1b}.status.ok{background:#dcfce7;color:#166534}code{font-size:.85rem}@media(max-width:760px){.page-header{flex-direction:column}.form-grid{grid-template-columns:1fr}.editor,.list-card{padding:14px}}
   `]
 })
-export class MetodosPagoComponent implements OnInit {
+export class MetodosPagoComponent implements OnInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(MetodoPagoService);
   private readonly permisos = inject(PermisosRuntimeService);
@@ -211,6 +217,8 @@ export class MetodosPagoComponent implements OnInit {
   readonly filtrado = computed(() => !!this.buscar().trim() || this.estadoFiltro() !== 'todos' || this.tipoFiltro() !== 'todos');
   limpiarFiltros(): void { this.buscar.set(''); this.estadoFiltro.set('todos'); this.tipoFiltro.set('todos'); }
   readonly loading = signal(true);
+  readonly errorMessage = signal<string | null>(null);
+  private consulta?: Subscription;
   readonly saving = signal(false);
   readonly reordering = signal(false);
   readonly mostrandoFormulario = signal(false);
@@ -245,18 +253,35 @@ export class MetodosPagoComponent implements OnInit {
     this.cargar();
   }
 
+  ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
+  }
+
   cargar(): void {
+    if (this.destroyRef.destroyed) return;
+    this.consulta?.unsubscribe();
     this.loading.set(true);
-    this.service.getAll().subscribe({
-      next: ({ data }) => {
-        this.metodos.set([...data].sort((a, b) => a.orden - b.orden || a.codigo.localeCompare(b.codigo) || a.id - b.id));
+    this.errorMessage.set(null);
+    this.metodos.set([]);
+    this.consulta = this.service.getAll().subscribe({
+      next: res => {
+        if (res?.success !== true || !Array.isArray(res.data) ||
+            !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.nombre === 'string' && typeof item.activo === 'boolean' && typeof item.codigo === 'string' && typeof item.tipo === 'string' && Number.isFinite(item.orden))) {
+          this.falloConsulta();
+          return;
+        }
+        this.metodos.set([...res.data].sort((a, b) => a.orden - b.orden || a.codigo.localeCompare(b.codigo) || a.id - b.id));
         this.loading.set(false);
       },
-      error: () => {
-        this.loading.set(false);
-        this.error('No se pudieron cargar los métodos de pago.');
-      }
+      error: () => this.falloConsulta()
     });
+  }
+
+  private falloConsulta(): void {
+    this.metodos.set([]);
+    this.errorMessage.set('No se pudieron cargar los métodos de pago.');
+    this.loading.set(false);
   }
 
   nuevo(): void {

@@ -1,6 +1,6 @@
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy, TemplateRef, ViewChild, computed, effect } from '@angular/core';
+import { Component, OnInit, OnDestroy, DestroyRef, inject, signal, ChangeDetectionStrategy, TemplateRef, ViewChild, computed, effect } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -8,11 +8,12 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subscription } from 'rxjs';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { CatalogoProductoService } from '../../services/catalogo-producto.service';
 import { CatalogoProducto, TipoCatalogoProducto } from '../../core/models/catalogo-producto.model';
@@ -29,7 +30,7 @@ import { TenantContextoVerificado } from '../../core/auth/tenant-context.service
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
-    MatProgressSpinnerModule,
+    MatProgressSpinnerModule, FeedbackStateComponent,
     MatSelectModule,
     MatSlideToggleModule, MatDialogModule
 ],
@@ -37,7 +38,8 @@ import { TenantContextoVerificado } from '../../core/auth/tenant-context.service
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './catalogo-producto-list.component.scss'
 })
-export class CatalogoProductoListComponent implements OnInit {
+export class CatalogoProductoListComponent implements OnInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder);
   private readonly route = inject(ActivatedRoute);
   private readonly service = inject(CatalogoProductoService);
@@ -75,6 +77,11 @@ export class CatalogoProductoListComponent implements OnInit {
   readonly elementos = signal<CatalogoProducto[]>([]);
   readonly marcas = signal<CatalogoProducto[]>([]);
   readonly loading = signal(true);
+  readonly errorMessage = signal<string | null>(null);
+  private consulta?: Subscription;
+  private consultaMarcas?: Subscription;
+  readonly marcasLoading = signal(false);
+  readonly marcasError = signal<string | null>(null);
   readonly saving = signal(false);
   readonly mostrandoFormulario = signal(false);
   readonly editandoId = signal<number | null>(null);
@@ -125,28 +132,70 @@ export class CatalogoProductoListComponent implements OnInit {
 
     if (this.esModelo) {
       this.form.controls.catalogoPadreId.addValidators(Validators.required);
-      this.service.getActivos('Marca').subscribe({
-        next: (res) => this.marcas.set(res.data),
-        error: () => this.mostrarError('No se pudieron cargar las marcas.')
-      });
+      this.cargarMarcas();
     }
 
     if (!this.esColor) this.form.controls.codigoVisual.disable();
     this.cargar();
   }
 
+  ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
+    this.consultaMarcas?.unsubscribe();
+  }
+
   cargar(): void {
+    if (this.destroyRef.destroyed) return;
+    this.consulta?.unsubscribe();
     this.loading.set(true);
-    this.service.getAll(this.tipo, this.buscar()).subscribe({
-      next: (res) => {
+    this.errorMessage.set(null);
+    this.elementos.set([]);
+    this.consulta = this.service.getAll(this.tipo, this.buscar()).subscribe({
+      next: res => {
+        if (res?.success !== true || !Array.isArray(res.data) ||
+            !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.nombre === 'string' && typeof item.activo === 'boolean' && item.tipo === this.tipo)) {
+          this.falloConsulta();
+          return;
+        }
         this.elementos.set(res.data);
         this.loading.set(false);
       },
-      error: () => {
-        this.loading.set(false);
-        this.mostrarError(`No se pudieron cargar ${this.titulo.toLowerCase()}.`);
-      }
+      error: () => this.falloConsulta()
     });
+  }
+
+  private falloConsulta(): void {
+    this.elementos.set([]);
+    this.errorMessage.set('No se pudo consultar el catálogo de ' + this.titulo.toLowerCase() + '.');
+    this.loading.set(false);
+  }
+
+  cargarMarcas(): void {
+    if (!this.esModelo || this.destroyRef.destroyed) return;
+    this.consultaMarcas?.unsubscribe();
+    this.marcasLoading.set(true);
+    this.marcasError.set(null);
+    this.marcas.set([]);
+    this.consultaMarcas = this.service.getActivos('Marca').subscribe({
+      next: res => {
+        if (res?.success !== true || !Array.isArray(res.data) ||
+            !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.nombre === 'string' && item.tipo === 'Marca')) {
+          this.falloMarcas();
+          return;
+        }
+        this.marcas.set(res.data);
+        this.marcasLoading.set(false);
+      },
+      error: () => this.falloMarcas()
+    });
+  }
+
+  private falloMarcas(): void {
+    this.marcas.set([]);
+    this.marcasError.set('No se pudo consultar el catálogo de marcas para los modelos.');
+    this.marcasLoading.set(false);
   }
 
   buscarAhora(event: Event): void {
@@ -191,7 +240,7 @@ export class CatalogoProductoListComponent implements OnInit {
   }
 
   async guardar(): Promise<void> {
-    if (this.form.invalid || this.saving()) {
+    if (this.form.invalid || this.saving() || (this.esModelo && (this.marcasLoading() || this.marcasError()))) {
       this.form.markAllAsTouched();
       return;
     }

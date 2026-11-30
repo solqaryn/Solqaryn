@@ -14,7 +14,11 @@
     <button mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
   </div>
   @if (loading()) {
-    <div class="loading"><mat-spinner></mat-spinner></div>
+    <app-feedback-state type="loading" title="Cargando clasificaciones"></app-feedback-state>
+  } @else if (errorMessage()) {
+    <app-feedback-state type="error" title="No fue posible cargar las clasificaciones" [message]="errorMessage() || ''">
+      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+    </app-feedback-state>
   } @else {
     <div class="app-table-shell" role="region" aria-label="Tabla de tipo-clientes" tabindex="0">
     <table class="app-data-table">
@@ -69,7 +73,7 @@
             </td>
           </tr>
         } @empty {
-          <tr><td colspan="7" class="empty">No hay clasificaciones registradas.</td></tr>
+          <tr><td colspan="7" class="empty">{{ tipos().length ? 'No hay clasificaciones que coincidan con los filtros.' : 'No hay clasificaciones registradas.' }}</td></tr>
         }
       </tbody>
     </table>
