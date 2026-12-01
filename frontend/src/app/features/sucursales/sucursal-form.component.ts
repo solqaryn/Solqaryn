@@ -175,7 +175,12 @@ export class SucursalFormComponent implements OnInit {
 
     this.sucursalService.getById(id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: (res) => {
-        const sucursal = res.data;
+        const sucursal = res?.data;
+        if (res?.success !== true || sucursal?.id !== id || typeof sucursal.nombre !== 'string') {
+          this.loading.set(false);
+          this.errorMessage.set('No se pudo cargar la sucursal.');
+          return;
+        }
         this.form.patchValue({
           empresaId: sucursal.empresaId ?? null,
           codigo: sucursal.codigo,
@@ -196,7 +201,7 @@ export class SucursalFormComponent implements OnInit {
       },
       error: (err) => {
         this.loading.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudo cargar la sucursal.');
+        this.errorMessage.set(err.error?.message || 'No se pudo cargar la sucursal.');
       }
     });
   }

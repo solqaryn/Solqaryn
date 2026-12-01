@@ -6,7 +6,8 @@
 </div>
 }
 <div [class.app-dialog-layout__body]="!!modalRef">
-<form id="categoria-form-institucional" class="card form" [formGroup]="form" (ngSubmit)="submit()">
+@if (loading()) { <p role="status" aria-busy="true">Cargando categoría…</p> }
+  <form id="categoria-form-institucional" class="card form" [formGroup]="form" (ngSubmit)="submit()">
   <mat-form-field appearance="outline">
     <mat-label>Nombre</mat-label>
     <input matInput formControlName="nombre">

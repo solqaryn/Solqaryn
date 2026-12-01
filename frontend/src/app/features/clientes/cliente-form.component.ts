@@ -89,8 +89,24 @@ export class ClienteFormComponent implements OnInit {
       this.clienteId = Number(idParam);
       this.deshabilitarFormulariosCredito();
       this.loading.set(true);
-      this.clienteService.getById(this.clienteId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: res => { this.activoOriginal = res.data.activo; this.form.patchValue(res.data); this.loading.set(false); }, error: () => { this.loading.set(false); this.form.disable(); this.errorMessage.set('No se pudo cargar el cliente.'); } });
-      this.cargarCredito();
+      const fail = () => {
+        this.loading.set(false);
+        this.form.disable();
+        this.errorMessage.set('No se pudo cargar el cliente.');
+      };
+      this.clienteService.getById(this.clienteId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+        next: res => {
+          if (res?.success !== true || res.data?.id !== this.clienteId || typeof res.data?.nombre !== 'string') {
+            fail();
+            return;
+          }
+          this.activoOriginal = res.data.activo;
+          this.form.patchValue(res.data);
+          this.loading.set(false);
+          this.cargarCredito();
+        },
+        error: fail
+      });
     }
   }
 

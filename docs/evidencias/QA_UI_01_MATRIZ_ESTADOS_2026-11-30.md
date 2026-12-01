@@ -6,7 +6,8 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 - Órdenes y Recepciones de compra: acreditados los listados y el catálogo de proveedores ejercitado en Órdenes; formularios, detalles y demás estados dependientes conservan su alcance residual. En Plan de cuentas, no inferir vacío real si la API siempre entrega el árbol inicial; en Auditoría, los reportes administrativos integrados conservan evidencia independiente pendiente de reconciliar.
 - Evidencia intermedia de 1f9765e9: Evidencia de 1f9765e9: Scope Lock, backend, certificación viva y Vercel aprobados; 46548583074 registra 90/105 pruebas visuales (15 fallos de estado vacío de Períodos: fixture interceptaba `/periodos-contables` en vez de `/api/periodos-contables`); 46548583081 registra 191/192 pruebas (11/12 escenarios de la sexta tanda: Plan de cuentas 4/4, Períodos 4/4 y Auditoría 3/4; a 320px la recuperación de bitácora desborda 28px frente a tolerancia 2px). Reparación dirigida: corregir URL de fixture y acreditar respuesta 200 vacía, contener tarjetas, etiquetas y paginador de Auditoría y reportes integrados a 480px o menos sin ocultar datos; añadir comprobación de controles visibles y diagnóstico geométrico sin datos de usuario. Elemento causal del desbordamiento aún no individualizado en los logs; validar el ajuste sobre el SHA nuevo. No rebajar aserciones ni repetir manualmente ejecuciones aprobadas.
 - Segunda evidencia intermedia: Evidencia de 274ab557: 46551272699 y 46551272591 SUCCESS, Scope Lock y Vercel SUCCESS. 46551272574 registra 191/192, único fallo en bitácora del grupo 320–390 (job 142314973195); los 15 fallos previos de Períodos están resueltos. Los controles visibles del paginador cumplen contención; al recuperar datos el documento mide 348px para viewport 320px y el host de Auditoría aparece en x=-16. El diagnóstico anterior no individualiza la causa por usar coordenadas del viewport desplazado y truncar los primeros resultados. Hipótesis verificable: etiqueta flotante extensa y sufijo en filtro activo, más área táctil auxiliar del paginador. Separar botón y campo mediante grid minmax, abreviar etiqueta y conservar criterios en mat-hint, contener infix/subscript, ocultar sólo wrapper de tabla de escritorio ya invisible en móvil y ajustar área táctil auxiliar sin reducir el control nativo. Acreditar ancho y scroll horizontal inicial, filtro rellenado, datos recuperados y vacío real; diagnóstico ordenado por extremo absoluto del documento, sin registrar datos de usuario. Mantener tolerancia 2px y pruebas de API real. No lanzar manualmente otros trabajos ni reejecutar el SHA anterior; los gates existentes pueden iniciarse automáticamente con el nuevo commit.
-- Por reconciliar: 121 rutas, incluida Cuentas por cobrar; revisar pruebas existentes, dependencias y estados particulares antes de certificar. No implica que todas sean defectuosas o que carezcan de pruebas previas.
+- En `32ef51e2`, el barrido 46561647571 registró 55/55 por grupo (220/220) y aprobó los 16 escenarios dirigidos de Cuentas por cobrar, Solicitudes de compra, Centros de costo y Cotizaciones; compilación/pruebas 46561647615 y certificación viva 46561647551 también aprobaron en ese SHA. Evidencia limitada a los estados que corrieron: no cierra integralmente las rutas ni el punto 1.
+- Las 121 rutas de la tanda de reconciliación conservan sus brechas de certificación integral hasta que se demuestre cada estado aplicable. No implica que todas sean defectuosas o que carezcan de pruebas previas.
 - Las rutas acreditadas prueban los estados de listado ejercitados; los catálogos dependientes y las operaciones específicas se acreditan sólo con su propia evidencia. El punto 1 permanece PARCIAL.
 
 | Ruta canónica | Evidencia dirigida de carga/error/recuperación | Cobertura residual |
@@ -30,11 +31,11 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/productos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/productos/1/variantes` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/categorias` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/categorias/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/categorias/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/categorias/nueva` | Prueba dirigida incorporada; CI pendiente | Validación local y geometría; quedan guardado exitoso y estados dependientes sin acreditar |
+| `/categorias/1/editar` | Prueba dirigida incorporada; CI pendiente | Lectura autenticada, recuperación y geometría; quedan guardado y estados dependientes sin acreditar |
 | `/sucursales` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/sucursales/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/sucursales/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/sucursales/nueva` | Prueba dirigida incorporada; CI pendiente | Validación local y geometría; quedan guardado exitoso y estados dependientes sin acreditar |
+| `/sucursales/1/editar` | Prueba dirigida incorporada; CI pendiente | Lectura autenticada, recuperación y geometría; quedan guardado y estados dependientes sin acreditar |
 | `/almacenes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/almacenes/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/almacenes/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -47,14 +48,14 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/modelos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/metodos-pago` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/proveedores` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/proveedores/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/proveedores/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/proveedores/nuevo` | Prueba dirigida incorporada; CI pendiente | Validación local y geometría; quedan guardado exitoso y estados dependientes sin acreditar |
+| `/proveedores/1/editar` | Prueba dirigida incorporada; CI pendiente | Lectura autenticada, recuperación y geometría; quedan guardado y estados dependientes sin acreditar |
 | `/clientes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/clientes/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/clientes/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/clientes/nuevo` | Prueba dirigida incorporada; CI pendiente | Validación local y geometría; quedan guardado exitoso y estados dependientes sin acreditar |
+| `/clientes/1/editar` | Prueba dirigida incorporada; CI pendiente | Lectura autenticada, recuperación y geometría; quedan guardado y estados dependientes sin acreditar |
 | `/tipo-clientes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/tipo-clientes/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/tipo-clientes/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/tipo-clientes/nuevo` | Prueba dirigida incorporada; CI pendiente | Validación local y geometría; quedan guardado exitoso y estados dependientes sin acreditar |
+| `/tipo-clientes/1/editar` | Prueba dirigida incorporada; CI pendiente | Lectura autenticada, recuperación y geometría; quedan guardado y estados dependientes sin acreditar |
 | `/usuarios` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/usuarios/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/usuarios/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -74,7 +75,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/configuracion` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/periodos-contables` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/perfil` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/solicitudes-compra` | Prueba dirigida incorporada; CI pendiente | Verificar recuperación real en Chromium y mantener pendientes los estados no ejercitados |
+| `/solicitudes-compra` | Escenarios de listado aprobados en `32ef51e2` (4/4 grupos) | Certificación integral pendiente: estados reales no observados, catálogos o flujos dependientes según apliquen |
 | `/ordenes-compra` | Acreditada en alcance probado | Conservar estados dependientes y recorridos no ejercitados |
 | `/ordenes-compra/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/ordenes-compra/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -103,7 +104,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/ventas/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/ventas/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/ventas/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/cotizaciones` | Prueba dirigida incorporada; CI pendiente | Verificar recuperación real en Chromium y mantener pendientes los estados no ejercitados |
+| `/cotizaciones` | Escenarios de listado aprobados en `32ef51e2` (4/4 grupos) | Certificación integral pendiente: estados reales no observados, catálogos o flujos dependientes según apliquen |
 | `/cotizaciones/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/cotizaciones/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/cotizaciones/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -119,7 +120,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/notas-credito-cliente` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-cliente/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-cliente/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/cuentas-por-cobrar` | Prueba dirigida incorporada; CI pendiente | Verificar recuperación real en Chromium y mantener pendientes los estados no ejercitados |
+| `/cuentas-por-cobrar` | Escenarios de listado aprobados en `32ef51e2` (4/4 grupos) | Certificación integral pendiente: estados reales no observados, catálogos o flujos dependientes según apliquen |
 | `/cuentas-por-pagar` | Prueba dirigida incorporada; CI pendiente | Validar recuperación autenticada y geometría; quedan pendientes el estado real no observado y las operaciones dependientes |
 | `/facturas/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/facturas/1/pagos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -128,7 +129,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/cuentas-bancarias` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/asientos-contables` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/estados-financieros` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/centros-costo` | Prueba dirigida incorporada; CI pendiente | Verificar recuperación real en Chromium y mantener pendientes los estados no ejercitados |
+| `/centros-costo` | Escenarios de listado aprobados en `32ef51e2` (4/4 grupos) | Certificación integral pendiente: estados reales no observados, catálogos o flujos dependientes según apliquen |
 | `/centro-reportes` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/centro-reportes/financieros` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/centro-reportes/administrativos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |

@@ -27,7 +27,7 @@
           </mat-select>
         </mat-form-field>
         @if (errorMessage()) {
-          <div class="error-message">{{ errorMessage() }}</div>
+          <div class="error-message" role="alert">{{ errorMessage() }}</div>
         }
         @if (!editor.ref) {
 <div class="actions">
@@ -38,7 +38,7 @@
       </form>
     </div>
   } @else {
-    <div class="loading-container"><mat-spinner></mat-spinner><p>Cargando registro…</p></div>
+    <div class="loading-container" role="status" aria-busy="true"><mat-spinner></mat-spinner><p>Cargando registro…</p></div>
   }
 
   @if (isEdit()) {

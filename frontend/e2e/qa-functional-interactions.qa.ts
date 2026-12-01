@@ -1629,3 +1629,143 @@ test('QA-UI-01 estados internos: cuentas por pagar y recuperación', async ({ pa
       }
     });
 });
+
+
+const editorRoutes = [
+  {
+    "api": "/clientes",
+    "create": "/clientes/nuevo",
+    "edit": "/clientes/1/editar",
+    "host": "app-cliente-form",
+    "form": "cliente-form-institucional",
+    "error": "No se pudo cargar el cliente.",
+    "loading": "Cargando registro"
+  },
+  {
+    "api": "/proveedores",
+    "create": "/proveedores/nuevo",
+    "edit": "/proveedores/1/editar",
+    "host": "app-proveedor-form",
+    "form": "proveedor-form-institucional",
+    "error": "No se pudo cargar el registro.",
+    "loading": "Cargando registro"
+  },
+  {
+    "api": "/categorias",
+    "create": "/categorias/nueva",
+    "edit": "/categorias/1/editar",
+    "host": "app-categoria-form",
+    "form": "categoria-form-institucional",
+    "error": "No pudimos cargar la categoría.",
+    "loading": "Cargando categoría"
+  },
+  {
+    "api": "/sucursales",
+    "create": "/sucursales/nueva",
+    "edit": "/sucursales/1/editar",
+    "host": "app-sucursal-form",
+    "form": "sucursal-form-institucional",
+    "error": "No se pudo cargar la sucursal.",
+    "loading": "Cargando sucursal"
+  },
+  {
+    "api": "/tipo-clientes",
+    "create": "/tipo-clientes/nuevo",
+    "edit": "/tipo-clientes/1/editar",
+    "host": "app-tipo-cliente-form",
+    "form": "tipo-cliente-form-institucional",
+    "error": "No se pudo cargar el registro.",
+    "loading": "Cargando registro"
+  }
+] as const;
+for (const caso of editorRoutes) {
+  test('QA-UI-01 formularios: alta y validación local ' + caso.create, async ({ page }) => {
+    const writes = trackWrites(page, caso.api);
+    const scope = page.locator(caso.host);
+    const form = scope.locator('form#' + caso.form);
+    const name = form.locator('input[formControlName="nombre"]');
+    const save = form.locator('button[type="submit"]');
+    await page.goto(caso.create);
+    await expect(name).toBeVisible();
+    await expect(name).toBeEnabled();
+    await expect(name).toHaveValue('');
+    await expect(save).toBeDisabled();
+    await name.fill('Nombre QA sin guardar');
+    await expect(name).toHaveValue('Nombre QA sin guardar');
+    await name.clear();
+    await name.press('Tab');
+    await expect(save).toBeDisabled();
+    await comprobarAnchoRecuperacion(page, caso.create);
+    expect(writes).toEqual([]);
+  });
+
+  test('QA-UI-01 formularios: detalle de edición y recuperación ' + caso.edit, async ({ page }) => {
+    test.setTimeout(120_000);
+    const id = fixtureId(caso.edit, new RegExp('^' + caso.api + '/(\\d+)/editar$'));
+    const api = caso.api + '/' + id;
+    const path = api + '/editar';
+    const scope = page.locator(caso.host);
+    const form = scope.locator('form#' + caso.form);
+    const name = form.locator('input[formControlName="nombre"]');
+    const save = form.locator('button[type="submit"]');
+    const loading = scope.getByRole('status').filter({ hasText: caso.loading });
+    const error = scope.getByRole('alert').filter({ hasText: caso.error });
+    const writes = trackWrites(page, caso.api);
+    const matches = (url: URL) => localApi(url) && url.pathname === api;
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    let attempt = 0;
+    await page.route(matches, async route => {
+      if (route.request().method() !== 'GET') { await route.continue(); return; }
+      const current = ++attempt;
+      if (current === 1) await hold;
+      await route.fulfill({
+        status: current === 1 ? 503 : 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+        body: JSON.stringify({
+          success: current === 3, data: current === 3 ? {} : null, message: '', errors: []
+        })
+      });
+    });
+    try {
+      const unavailable = responseFor(page, api);
+      await page.goto(path);
+      await expect(loading).toBeVisible();
+      await expect(loading).toHaveAttribute('aria-busy', 'true');
+      if (await save.count()) await expect(save).toBeDisabled();
+      release();
+      expect((await unavailable).status()).toBe(503);
+      await expect(error).toBeVisible();
+      await expect(save).toBeDisabled();
+      for (const rejected of [false, true]) {
+        const reading = responseFor(page, api);
+        await page.reload();
+        const result = await reading;
+        expect(result.status()).toBe(200);
+        expect((await result.json()).success).toBe(rejected);
+        await expect(error).toBeVisible();
+        await expect(save).toBeDisabled();
+      }
+      expect(attempt).toBe(3);
+      await page.unroute(matches);
+      const next = responseFor(page, api);
+      await page.reload();
+      const response = await next;
+      const record = await data<{ id: number; nombre: string }>(response);
+      expect(record.id).toBe(id);
+      expect(record.nombre.trim().length).toBeGreaterThan(0);
+      const headers = await response.request().allHeaders();
+      expect(headers.authorization).toMatch(/^Bearer /);
+      expect(headers['x-empresa-id']).toBe('1');
+      await expect(name).toHaveValue(record.nombre);
+      await expect(name).toBeEnabled();
+      await expect(error).toHaveCount(0);
+      await comprobarAnchoRecuperacion(page, caso.edit);
+      expect(writes).toEqual([]);
+    } finally {
+      release();
+      await page.unroute(matches);
+    }
+  });
+}

@@ -1,3 +1,9 @@
+## 2026-12-01 — QA-UI-01: cinco familias de formularios (diez rutas)
+
+- Clientes, proveedores, categorías, sucursales y tipos de cliente: la edición conserva el bloqueo de guardado ante fallos de lectura o respuestas incompletas. Los formularios comunican la carga y el error sin tocar contratos, permisos ni datos.
+- Chromium: altas con validación local y ediciones con recuperación desde la API auténtica del runner. El guardado, los permisos y los catálogos dependientes requieren evidencia propia; no se declaran certificados. Reversión con revert en QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: consultas de Kardex y cuentas por pagar
 
 - Las consultas paginadas cancelan la lectura anterior, limpian datos obsoletos y no muestran estado vacío ante un fallo. Cuentas por pagar ofrece reintento en el listado. El alcance no incluye errores de catálogos ni operaciones contables o de inventario.

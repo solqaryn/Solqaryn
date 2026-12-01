@@ -68,7 +68,16 @@ export class TipoClienteFormComponent implements OnInit {
       this.isEdit.set(true);
       this.tipoId = Number(idParam);
       this.loading.set(true);
+      const fail = () => {
+        this.loading.set(false);
+        this.form.disable();
+        this.errorMessage.set('No se pudo cargar el registro.');
+      };
       this.tipoClienteService.getById(this.tipoId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: (res) => {
+        if (res?.success !== true || res.data?.id !== this.tipoId || typeof res.data?.nombre !== 'string') {
+          fail();
+          return;
+        }
         this.loading.set(false);
         this.form.patchValue(res.data);
         this.esSistema.set(res.data.esSistema);
@@ -78,7 +87,7 @@ export class TipoClienteFormComponent implements OnInit {
           this.form.get('activo')?.disable();
           this.form.get('esPredeterminado')?.disable();
         }
-      }, error: () => { this.loading.set(false); this.form.disable(); this.errorMessage.set('No se pudo cargar el registro.'); } });
+      }, error: fail });
     }
   }
 

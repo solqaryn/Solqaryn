@@ -45,7 +45,7 @@
           <input matInput formControlName="direccion">
         </mat-form-field>
         @if (errorMessage()) {
-          <div class="error-message">
+          <div class="error-message" role="alert">
             {{ errorMessage() }}
           </div>
         }
@@ -60,7 +60,7 @@
       </form>
     </div>
   } @else {
-    <div class="loading-container">
+    <div class="loading-container" role="status" aria-busy="true">
       <mat-spinner></mat-spinner>
       <p>Cargando registro…</p>
     </div>

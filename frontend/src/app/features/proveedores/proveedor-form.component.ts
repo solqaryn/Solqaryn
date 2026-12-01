@@ -63,12 +63,21 @@ export class ProveedorFormComponent implements OnInit {
       this.isEdit.set(true);
       this.proveedorId = Number(idParam);
       this.loading.set(true);
+      const fail = () => {
+        this.loading.set(false);
+        this.form.disable();
+        this.errorMessage.set('No se pudo cargar el registro.');
+      };
       this.proveedorService.getById(this.proveedorId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: (res) => {
+        if (res?.success !== true || res.data?.id !== this.proveedorId || typeof res.data?.nombre !== 'string') {
+          fail();
+          return;
+        }
         this.loading.set(false);
         this.activoOriginal = res.data.activo;
         this.form.patchValue(res.data);
         this.galeriaId.set(Number.isSafeInteger(res.data.id) && res.data.id > 0 && res.data.id === this.proveedorId ? res.data.id : null);
-      }, error: () => { this.loading.set(false); this.form.disable(); this.errorMessage.set('No se pudo cargar el registro.'); } });
+      }, error: fail });
     }
   }
 

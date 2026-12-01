@@ -85,11 +85,21 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
           return of(null);
         }))
       : of(null);
+    const fail = () => {
+      this.loading.set(false);
+      this.galeriaDisponible.set(false);
+      this.errorMessage.set('No pudimos cargar la categoría. Vuelve al listado e intenta nuevamente.');
+      this.form.disable();
+    };
     forkJoin({ categoria: this.categoriaService.getById(this.categoriaId), galeria: galeria$ })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ categoria, galeria }) => {
           if (!this.contextoValido()) { this.loading.set(false); return; }
+          if (categoria?.success !== true || categoria.data?.id !== this.categoriaId || typeof categoria.data?.nombre !== 'string') {
+            fail();
+            return;
+          }
           this.activa = categoria.data.activa;
           this.form.patchValue({ nombre: categoria.data.nombre, descripcion: categoria.data.descripcion });
           if (galeria?.data) {
@@ -98,11 +108,7 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
           }
           this.loading.set(false);
         },
-        error: () => {
-          this.loading.set(false);
-          this.errorMessage.set('No pudimos cargar la categoría. Vuelve al listado e intenta nuevamente.');
-          this.form.disable();
-        }
+        error: fail
       });
   }
 
