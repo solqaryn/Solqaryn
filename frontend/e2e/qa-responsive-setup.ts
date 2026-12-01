@@ -1,4 +1,5 @@
 import { ensureSeedAdminTenantMembershipForCi } from './tenant-bootstrap';
+import { prepareQaClosureReader } from './qa-closure-reader';
 import verifyRealTenant from './global-setup';
 import { prepareRouteFixtures } from './qa-route-fixtures';
 
@@ -10,6 +11,8 @@ export default async function setup(): Promise<void> {
     throw new Error('Bootstrap tenant denegado: solo se permite MySQL desechable del runner QA.');
   }
   ensureSeedAdminTenantMembershipForCi('1');
+  ensureSeedAdminTenantMembershipForCi('2');
+  prepareQaClosureReader();
   await verifyRealTenant();
   await prepareRouteFixtures();
 }

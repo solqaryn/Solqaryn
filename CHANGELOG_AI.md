@@ -1,3 +1,8 @@
+## 2026-12-01 — QA-UI-01: preparación del cierre 4+8
+
+- Se prepara una corrida con MySQL descartable, dos empresas y una identidad de lectura, datos persistidos y operaciones reales de QA. Se documentan las brechas por ruta y el diseño pendiente de Centros de costo. No se declara certificación ni se cambia código del runtime, esquema o workflow.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: fixtures de categoría con contrato real
 
 - Dos pruebas de galería fallaron en el job 142363984907 de a66e58d porque la lectura simulada omitía el indicador de éxito de la API. Se tipifican los fixtures positivos y se mantienen las verificaciones de selección, guardado y navegación.

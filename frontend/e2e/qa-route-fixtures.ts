@@ -385,7 +385,8 @@ export async function prepareRouteFixtures(): Promise<void> {
       await persisted('/compras', compraId);
       bind('/compras/1', '/compras/' + compraId);
       bind('/compras/1/editar', '/compras/' + compraId + '/editar');
-      const orderData = { proveedorId, moneda: 'HNL', observaciones: label, detalles: [{ productoId, productoVarianteId: varianteId, cantidadOrdenada: 4, precioUnitario: 100, descuento: 0, impuesto: 0 }] };
+      const orderData = { proveedorId, moneda: 'HNL', observaciones: label,
+        fechaEsperadaUtc: new Date(Date.now() + 7 * 86_400_000).toISOString(), detalles: [{ productoId, productoVarianteId: varianteId, cantidadOrdenada: 4, precioUnitario: 100, descuento: 0, impuesto: 0 }] };
       const draft = idOf(await call('/ordenes-compra', 'POST', orderData));
       await persisted('/ordenes-compra', draft);
       bind('/ordenes-compra/1/editar', '/ordenes-compra/' + draft + '/editar');

@@ -1,3 +1,4 @@
+import { QA_CLOSURE_READER } from './qa-closure-reader';
 import { expect, test, request as apiRequest } from '@playwright/test';
 import type { APIRequestContext, Locator, Page, Response } from '@playwright/test';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
@@ -60,16 +61,20 @@ async function data<T>(response: { ok(): boolean; status(): number; json(): Prom
   return payload.data;
 }
 
-async function apiAutenticada(): Promise<APIRequestContext> {
+async function apiAutenticada(empresaId = 1, usuario = credentials().nombreUsuario): Promise<APIRequestContext> {
+  if (!Number.isSafeInteger(empresaId) || empresaId <= 0) throw new Error('Empresa de QA inválida.');
   const initial = await apiRequest.newContext({ baseURL: apiOrigin });
   try {
-    const auth = await data<{ token: string }>(await initial.post('/auth/login', { data: credentials() }));
+    const auth = await data<{ token: string }>(await initial.post('/auth/login', { data: { ...credentials(), nombreUsuario: usuario } }));
     if (!auth.token) throw new Error('Login API sin token');
     const context = await apiRequest.newContext({ baseURL: apiOrigin, extraHTTPHeaders: {
-      Authorization: 'Bearer ' + auth.token, 'X-Empresa-Id': '1'
+      Authorization: 'Bearer ' + auth.token, 'X-Empresa-Id': String(empresaId)
     } });
     try {
-      await data(await context.get('/tenant-context/1'));
+      const verified = await data<{ empresaId: number; esAdministrador: boolean }>(await context.get('/tenant-context/' + empresaId));
+      if (verified.empresaId !== empresaId || (usuario === QA_CLOSURE_READER && verified.esAdministrador !== false)) {
+        throw new Error('Contexto de QA no acreditado.');
+      }
       return context;
     } catch (error) {
       await context.dispose();
@@ -1777,3 +1782,146 @@ for (const caso of editorRoutes) {
     }
   });
 }
+
+
+// Cierre real de los lotes de cuatro y ocho. Sólo el MySQL descartable del
+// barrido puede materializar las operaciones de prueba.
+test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () => {
+  test.setTimeout(180_000);
+  const connection = process.env.ConnectionStrings__DefaultConnection || '';
+  if (process.env.CI !== 'true' || process.env.GITHUB_REF !== 'refs/heads/qa' ||
+      process.env.PHASE7_API_URL !== 'http://127.0.0.1:5005' ||
+      !/^Server=127\.0\.0\.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=[^;]+;SslMode=Required;$/.test(connection)) {
+    throw new Error('Cierre de QA denegado fuera del MySQL descartable.');
+  }
+
+  const a = await apiAutenticada(1);
+  try {
+    const b = await apiAutenticada(2);
+    try {
+      const reader = await apiAutenticada(1, QA_CLOSURE_READER);
+      const anon = await apiRequest.newContext({ baseURL: apiOrigin });
+      try {
+        const known = (canonical: string) => fixtureId(canonical, /\/(\d+)(?:\/[^/]+)?$/);
+        const tag = 'QA-CIERRE-' + Date.now().toString(36);
+        const productId = known('/productos/1');
+        const sucursalId = known('/sucursales/1/editar');
+        const facturaId = known('/facturas/1');
+        const facturaProveedorId = known('/facturas-proveedor/1');
+        const recepcionId = known('/recepciones-compra/1');
+        type Entity = { id: number };
+        const persisted = async (path: string, id: number) => {
+          expect((await data<Entity>(await a.get(path + '/' + id))).id).toBe(id);
+        };
+        const create = async (path: string, body?: Record<string, unknown>) =>
+          await data<Entity>(await a.post(path, { data: body, maxRedirects: 0 }));
+
+        const solicitud = await create('/solicitudes-compra', {
+          notas: tag, detalles: [{ productoId: productId, cantidadSolicitada: 1 }]
+        });
+        await persisted('/solicitudes-compra', solicitud.id);
+        await test.step('Solicitudes: enviar y aprobar en API real', async () => {
+          const assertEstado = async (codigo: number, nombre: string) => {
+            const row = await data<{ id: number; estado: number | string }>(await a.get('/solicitudes-compra/' + solicitud.id));
+            expect(row.id).toBe(solicitud.id);
+            expect([codigo, nombre]).toContain(row.estado);
+          };
+          await create('/solicitudes-compra/' + solicitud.id + '/enviar');
+          await assertEstado(2, 'Solicitada');
+          await create('/solicitudes-compra/' + solicitud.id + '/aprobar');
+          await assertEstado(3, 'Aprobada');
+        });
+        const centro = await create('/centros-costo', { codigo: tag, nombre: tag, tipo: 1, sucursalId });
+        await persisted('/centros-costo', centro.id);
+        const evaluacion = await create('/evaluaciones-proveedor/recepciones/' + recepcionId + '/generar');
+        await persisted('/evaluaciones-proveedor', evaluacion.id);
+        const cuenta = await create('/cuentas-por-pagar/generar', {
+          facturaProveedorId, condicionPago: 2,
+          fechaVencimientoUtc: new Date(Date.now() + 30 * 86_400_000).toISOString()
+        });
+        await persisted('/cuentas-por-pagar', cuenta.id);
+        await test.step('Cuentas por pagar: registrar y revertir una aplicación contable ficticia', async () => {
+          type Cuenta = { saldo: number; aplicaciones: { idempotencyKey: string; revertida: boolean }[] };
+          const cc = '/cuentas-por-pagar/' + cuenta.id;
+          const read = async () => await data<Cuenta>(await a.get(cc));
+          const initial = await read();
+          expect(initial.saldo).toBeGreaterThan(1);
+          const key = tag + '-APLICACION';
+          await create(cc + '/aplicaciones', {
+            tipo: 1, monto: 1, idempotencyKey: key, fechaAplicacionUtc: new Date().toISOString()
+          });
+          const aplicado = await read();
+          expect(aplicado.saldo).toBeCloseTo(initial.saldo - 1, 4);
+          expect(aplicado.aplicaciones).toContainEqual(expect.objectContaining({ idempotencyKey: key, revertida: false }));
+          await create(cc + '/aplicaciones/revertir', {
+            idempotencyKey: key, motivo: 'Reversión de comprobación en MySQL QA', fechaReversionUtc: new Date().toISOString()
+          });
+          const revertido = await read();
+          expect(revertido.saldo).toBeCloseTo(initial.saldo, 4);
+          expect(revertido.aplicaciones).toContainEqual(expect.objectContaining({ idempotencyKey: key, revertida: true }));
+        });
+
+        const blockedWrites = [
+          { path: '/solicitudes-compra', body: { notas: tag, detalles: [{ productoId: productId, cantidadSolicitada: 1 }] } },
+          { path: '/centros-costo', body: { codigo: tag + '-R', nombre: tag, tipo: 1, sucursalId } },
+          { path: '/evaluaciones-proveedor/recepciones/' + recepcionId + '/generar' },
+          { path: '/cuentas-por-pagar/' + cuenta.id + '/aplicaciones',
+            body: { tipo: 1, monto: 1, idempotencyKey: tag, fechaAplicacionUtc: new Date().toISOString() } }
+        ];
+        for (const write of blockedWrites) {
+          await test.step('Rol de lectura: denegar escritura ' + write.path.split('/').slice(0, 2).join('/'), async () => {
+            expect((await reader.post(write.path, { data: write.body, maxRedirects: 0 })).status()).toBe(403);
+          });
+        }
+
+        const cases = [
+          { path: '/cuentas-por-cobrar', id: facturaId, paged: false },
+          { path: '/solicitudes-compra', id: solicitud.id, paged: true },
+          { path: '/centros-costo', id: centro.id, paged: true },
+          { path: '/cotizaciones', id: known('/cotizaciones/1'), paged: true },
+          { path: '/facturas-proveedor', id: facturaProveedorId, paged: true },
+          { path: '/notas-credito-proveedor', id: known('/notas-credito-proveedor/1'), paged: true },
+          { path: '/devoluciones-proveedor', id: known('/devoluciones-proveedor/1'), paged: true },
+          { path: '/pedidos-venta', id: known('/pedidos-venta/1'), paged: true },
+          { path: '/evaluaciones-proveedor', id: evaluacion.id, paged: true },
+          { path: '/devoluciones-clientes', id: known('/devoluciones-clientes/1'), paged: true },
+          { path: '/inventario/movimientos/paged', id: null, paged: true },
+          { path: '/cuentas-por-pagar', id: cuenta.id, paged: true }
+        ] as const;
+        const rows = async (ctx: APIRequestContext, path: string, paged: boolean) => {
+          const payload = await data<Entity[] | { items: Entity[]; totalCount: number }>(
+            await ctx.get(path, { maxRedirects: 0 }));
+          if (!paged && Array.isArray(payload)) return { ids: payload.map(row => row.id), total: payload.length };
+          if (paged && !Array.isArray(payload) && Array.isArray(payload.items) &&
+              Number.isSafeInteger(payload.totalCount) && payload.totalCount >= payload.items.length) {
+            return { ids: payload.items.map(row => row.id), total: payload.totalCount };
+          }
+          throw new Error('Contrato de listado inválido en ' + path);
+        };
+        for (const item of cases) {
+          try {
+            await test.step(item.path + ' — datos propios, vacío y autenticación', async () => {
+              const own = await rows(a, item.path, item.paged);
+              expect(own.total, 'sin registro propio en QA').toBeGreaterThan(0);
+              if (item.id !== null) expect(own.ids, 'no se leyó el registro propio persistido').toContain(item.id);
+              const empty = await rows(b, item.path, item.paged);
+              expect(empty.total, 'empresa de prueba vacía: conteo').toBe(0);
+              expect(empty.ids, 'empresa de prueba vacía: filas').toEqual([]);
+              const lector = await rows(reader, item.path, item.paged);
+              expect(lector.total).toBeLessThanOrEqual(own.total);
+              const ownIds = new Set(own.ids);
+              expect(lector.ids.every(id => ownIds.has(id))).toBe(true);
+              expect((await anon.get(item.path, { maxRedirects: 0 })).status()).toBe(401);
+            });
+          } catch {
+            // Conservar el resultado de las demás rutas; nunca revelar los datos.
+            expect.soft(false, 'Evidencia de cierre incompleta: ' + item.path).toBe(true);
+          }
+        }
+      } finally {
+        await anon.dispose();
+        await reader.dispose();
+      }
+    } finally { await b.dispose(); }
+  } finally { await a.dispose(); }
+});
