@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
+import { rutaSinParametros } from '../../shared/navigation/app-navigation-menu.config';
 
 @Injectable({ providedIn: 'root' })
 export class ListNavigationStateService {
@@ -50,13 +51,18 @@ export class ListNavigationStateService {
 
     const destino = this.router.createUrlTree([], { relativeTo: route, queryParams });
     const urlDestino = this.router.serializeUrl(destino);
+    const rutaDestino = rutaSinParametros(urlDestino);
+    // Persistir filtros es una operación de parámetros, nunca de pantalla.
+    // Una respuesta tardía de un listado ya abandonado no debe restaurar
+    // su ruta después de que el usuario haya navegado, incluido Atrás.
+    if (rutaDestino !== rutaSinParametros(this.router.url)) return;
     // Una escritura idéntica no requiere otra navegación. Y un filtro
     // diferido del listado anterior no puede cancelar el clic a otro módulo
     // mientras sus guards validan la ruta. El estado local ya se conservó.
     const navegacion = this.router.currentNavigation();
     const urlEnCurso = navegacion?.finalUrl ?? navegacion?.extractedUrl;
     if (urlEnCurso &&
-        this.router.serializeUrl(urlEnCurso).split(/[?#]/, 1)[0] !== urlDestino.split(/[?#]/, 1)[0]) {
+        rutaSinParametros(this.router.serializeUrl(urlEnCurso)) !== rutaDestino) {
       return;
     }
     if (urlDestino === this.router.url) return;

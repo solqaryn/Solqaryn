@@ -1,7 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, Routes, NavigationEnd, NavigationSkipped, NavigationSkippedCode, ActivatedRoute, UrlTree } from '@angular/router';
+import { Component } from '@angular/core';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { Router, Routes, NavigationEnd, NavigationSkipped, NavigationSkippedCode, ActivatedRoute, UrlTree, provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 import { AppComponent } from './app.component';
+import { AppNavigationMenuComponent } from './shared/navigation/app-navigation-menu.component';
+import { PermisosRuntimeService } from './core/auth/permisos-runtime.service';
 import { ListNavigationStateService } from './core/navigation/list-navigation-state.service';
 import type { AuthService } from './core/auth/auth.service';
 import { authGuard } from './core/guards/auth.guard';
@@ -241,8 +245,61 @@ describe('QA — El menú y los filtros no cancelan la selección de módulos', 
       urlDestino = '/productos?search=otra';
       state.persist(scope, route, { search: 'otra' }, defaults);
       expect(navigateByUrl).toHaveBeenCalledTimes(2);
+      // Incluso sin navegación en curso, una respuesta tardía no puede
+      // llevarnos a la pantalla de un listado que ya no está activo.
+      urlDestino = '/clientes?search=tardio';
+      state.persist(scope, route, { search: 'tardio' }, defaults);
+      expect(navigateByUrl).toHaveBeenCalledTimes(2);
     } finally {
       state.clear(scope);
     }
+  });
+});
+
+
+@Component({ standalone: true, template: '<h1>Pantalla de prueba</h1>' })
+class PantallaNavegacionQa {}
+
+describe('QA — Menú: estado activo a partir de la navegación completada', () => {
+  it('sincroniza el grupo tras subruta inicial, cambio de pantalla y regreso; no mezcla enlaces de inventario', async () => {
+    TestBed.configureTestingModule({ providers: [
+      provideRouter([
+        { path: 'productos/:id/editar', component: PantallaNavegacionQa },
+        { path: 'clientes', component: PantallaNavegacionQa },
+        { path: 'inventario/movimientos', component: PantallaNavegacionQa },
+        { path: 'inventario/transferencias', component: PantallaNavegacionQa }
+      ]),
+      { provide: PermisosRuntimeService, useValue: { puede: () => true, esAdministrador: () => true } }
+    ] });
+    const harness = await RouterTestingHarness.create('/productos/42/editar');
+    const fixture = TestBed.createComponent(AppNavigationMenuComponent);
+    const menu = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    const verificar = (grupo: string, ruta: string) => {
+      fixture.detectChanges();
+      expect(menu.grupoActivo()).toBe(grupo);
+      expect(menu.grupoAbierto()).toBe(grupo);
+      expect(host.querySelectorAll('button[aria-expanded="true"]')).toHaveLength(1);
+      expect(host.querySelector('button[aria-expanded="true"]')?.id).toBe('nav-' + grupo);
+      const links = host.querySelectorAll('a[aria-current="page"]');
+      expect(links).toHaveLength(1);
+      expect(links[0].getAttribute('href')).toBe(ruta);
+    };
+    verificar('catalogo', '/productos');
+    menu.alternarGrupo('operacion');
+    fixture.detectChanges();
+    expect(menu.grupoAbierto()).toBe('operacion');
+    await harness.navigateByUrl('/productos/42/editar?tab=datos');
+    expect(menu.grupoAbierto()).toBe('operacion');
+    await harness.navigateByUrl('/clientes');
+    verificar('operacion', '/clientes');
+    await harness.navigateByUrl('/productos/42/editar');
+    verificar('catalogo', '/productos');
+    await harness.navigateByUrl('/inventario/movimientos');
+    verificar('inventario', '/inventario/movimientos');
+    await harness.navigateByUrl('/inventario/transferencias?estado=Borrador');
+    verificar('inventario', '/inventario/transferencias');
+    await harness.navigateByUrl('/inventario/transferencias');
+    verificar('inventario', '/inventario/transferencias');
   });
 });

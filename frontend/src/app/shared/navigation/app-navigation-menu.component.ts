@@ -84,7 +84,13 @@ export class AppNavigationMenuComponent {
   private readonly router = inject(Router);
   private readonly permisosRuntime = inject(PermisosRuntimeService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly rutaActual = signal(rutaSinParametros(this.router.url));
+  // Una única fuente reactiva: el Router conserva la última navegación
+  // exitosa, incluso si el menú se crea después de su evento NavigationEnd.
+  // No marcar como activa una URL provisional de una navegación cancelada.
+  private readonly rutaActual = computed(() => {
+    const finalUrl = this.router.lastSuccessfulNavigation()?.finalUrl;
+    return rutaSinParametros(finalUrl ? this.router.serializeUrl(finalUrl) : this.router.url);
+  });
   readonly enlaceActualSeleccionado = output<void>();
   private readonly seleccionManual = signal<{ ruta: string; grupo: string | null } | null>(null);
 
@@ -116,8 +122,8 @@ export class AppNavigationMenuComponent {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(event => {
       const ruta = rutaSinParametros(event.urlAfterRedirects);
-      if (ruta !== this.rutaActual()) this.seleccionManual.set(null);
-      this.rutaActual.set(ruta);
+      const manual = this.seleccionManual();
+      if (manual && manual.ruta !== ruta) this.seleccionManual.set(null);
     });
   }
 

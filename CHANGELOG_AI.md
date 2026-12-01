@@ -1,3 +1,10 @@
+## 2026-11-30 — QA-UI-01: corregir selección activa tras historial y transferencias
+
+- Evidencia causal 56e46131: 46543015294 y 46543015426 SUCCESS; Vercel SUCCESS. Scope Lock y preparación local aprobados en los cuatro jobs de 46543015281. Cada job 44/45 pruebas: 176/180 total. Fallo en historia de Catálogo (tres grupos, aserción 1059) y estado activo de Transferencias (grupo grande, aserción 1021). No inferir un fallo de autorización o de carga de módulo a partir del estado visual. La hipótesis dirigida es desincronización entre la copia de ruta en el menú y la navegación completada, con riesgo adicional de una persistencia tardía que modifique la pantalla.
+- Derivar ruta activa de la señal lastSuccessfulNavigation de Angular Router, conservar apertura manual sólo para la misma ruta y limpiar al navegar a otra. Impedir que la persistencia de filtros navegue a una pantalla distinta incluso después de terminar una navegación; conservar sesión y parámetros de la pantalla activa. No modificar rutas registradas, permisos, guards, API/DTO, backend, datos, dependencias ni infraestructura.
+- Acreditar ambos fallos con títulos específicos y URL final; añadir prueba unitaria del Router real y regresión de persistencia tardía. Conservar todas las aserciones originales, los 54 enlaces y los gates. No reejecutar manualmente workflows aprobados. El push de una corrección de frontend activa los workflows existentes por rutas; no cambiar ni desactivar su configuración para simular reejecución selectiva. Pendiente evidencia causal de la corrección. Rollback por revert de QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-30 — QA-UI-01: restaurar Scope Lock y proteger la selección de módulos
 
 - Incidente causal 6668cf63: 46541784157 (cuatro grupos) y 46541784210 (higiene) rechazaron dos nombres de iconos en la configuración del menú por el patrón de identidad retirada. Sustituir por iconos de la familia existente; sin modificar verificador, reglas de scope, skills, workflows ni allowlists. Compilación de frontend, prueba de registro de rutas/permisos y backend ya aprobados en dicho SHA; validar de nuevo el cambio.

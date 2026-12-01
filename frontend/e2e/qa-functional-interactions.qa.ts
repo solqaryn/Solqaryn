@@ -1010,7 +1010,11 @@ for (const grupo of GRUPOS_NAVEGACION) {
       await link.scrollIntoViewIfNeeded();
       await link.click();
       await expect(page).toHaveURL(url => url.pathname === enlace.ruta);
-      await expect(page.locator('#main-content h1').first()).toBeVisible();
+      if (enlace.ruta === '/inventario/transferencias') {
+        await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Transferencias de inventario', exact: true })).toBeVisible();
+      } else {
+        await expect(page.locator('#main-content h1').first()).toBeVisible();
+      }
       if (page.viewportSize()!.width <= 900) {
         await expect(page.locator('#menu-toggle')).toHaveAttribute('aria-expanded', 'false');
         await abrirMenuLateral(page);
@@ -1020,6 +1024,7 @@ for (const grupo of GRUPOS_NAVEGACION) {
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('aria-current', 'page');
       await expect(nav.locator('a[aria-current="page"]:visible')).toHaveCount(1);
+      await expect(page).toHaveURL(url => url.pathname === enlace.ruta);
       await expect.poll(() => page.evaluate(() =>
         Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) -
         document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
@@ -1032,7 +1037,9 @@ test('QA-UI-01 navegación: padre activo en subruta, recarga y vuelta por histor
   const id = fixtureId('/productos/1/editar', /^\/productos\/(\d+)\/editar$/);
   const destino = '/productos/' + id + '/editar';
   await page.goto(destino);
-  await expect(page.locator('#main-content h1').first()).toBeVisible();
+  const tituloProducto = page.getByRole('main').getByRole('heading', { level: 1, name: 'Editar producto', exact: true });
+  const tituloClientes = page.getByRole('main').getByRole('heading', { level: 1, name: 'Clientes', exact: true });
+  await expect(tituloProducto).toBeVisible();
   const nav = await abrirMenuLateral(page);
   const catalogo = nav.getByRole('button', { name: 'Catálogo', exact: true });
   const operacion = nav.getByRole('button', { name: 'Operación', exact: true });
@@ -1045,18 +1052,20 @@ test('QA-UI-01 navegación: padre activo en subruta, recarga y vuelta por histor
   await expect(nav.locator('button[aria-expanded="true"]')).toHaveCount(1);
   await nav.getByRole('link', { name: 'Clientes', exact: true }).click();
   await expect(page).toHaveURL(url => url.pathname === '/clientes');
-  await expect(page.locator('#main-content h1').first()).toBeVisible();
+  await expect(tituloClientes).toBeVisible();
   await page.reload();
-  await expect(page.locator('#main-content h1').first()).toBeVisible();
+  await expect(tituloClientes).toBeVisible();
   await abrirMenuLateral(page);
   await expect(operacion).toHaveAttribute('aria-expanded', 'true');
   await expect(catalogo).toHaveAttribute('aria-expanded', 'false');
   await expect(nav.getByRole('link', { name: 'Clientes', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.goBack();
   await expect(page).toHaveURL(url => url.pathname === destino);
-  await expect(page.locator('#main-content h1').first()).toBeVisible();
+  await expect(tituloProducto).toBeVisible();
   await abrirMenuLateral(page);
   await expect(catalogo).toHaveAttribute('aria-expanded', 'true');
+  await expect(operacion).toHaveAttribute('aria-expanded', 'false');
   await expect(productos).toHaveAttribute('aria-current', 'page');
   await expect(nav.locator('button[aria-expanded="true"]')).toHaveCount(1);
+  await expect(page).toHaveURL(url => url.pathname === destino);
 });
