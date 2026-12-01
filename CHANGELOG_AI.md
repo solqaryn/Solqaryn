@@ -1,3 +1,11 @@
+## 2026-12-01 — QA-UI-01: estados de lectura de cotizaciones, pedidos y devoluciones de clientes
+
+- Se amplía el alcance dirigido a tres detalles de Ventas con API acreditada en ae2437e5. FeedbackStateComponent conserva estados accesibles, error contextual y recuperación; identificadores válidos y respuesta con identidad/estructura mínimas; cancelación de lectura anterior y al destruir.
+- El mecanismo documental genérico ya utilizado en Compras se traslada a shared sin alterar su cuerpo y conserva los exports originales por alias; evita acoplar Ventas a Compras. Se preservan todas las aserciones y se incluye explícitamente su suite unitaria (cuatro pruebas) en QA CI, que no constaba en la selección anterior.
+- Se protege la concurrencia de acciones y el cambio de parámetro, revalida permisos después de diálogos, exige Crear además de Confirmar al convertir cotización conforme al controlador y mantiene el total esperado en facturación. Una respuesta incierta exige reconsultar antes de repetir, sin reenvío automático. Se conservan contratos API, estados y reglas comerciales, persistencia, RBAC servidor, migraciones, dependencias y entornos.
+- Tres pruebas E2E nuevas por grupo: carga, 503, rechazo del envoltorio, respuesta incompleta, recuperación autenticada con detalle poblado, 404 real, identificador inválido, ausencia de escrituras y geometría. La evidencia previa de Compras conserva su SHA causal; requiere regresión del traslado equivalente. Resultados CI pendientes: no certificar los nuevos estados ni las acciones UI no ejercitadas. Revert del changeset restaura los componentes y selección de pruebas.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: acreditar lectura de tres detalles de proveedor
 
 - 34d7401, CI 46694244057, barrido 46694244199 y certificación viva 46694244242 SUCCESS. Cuatro grupos 85/85 (340/340), detalles 12/12, backend 2688/2688 y regresión visual 105/105. Scope Lock PASS. Se comprueba que la suite unitaria nueva no figura en los includes explícitos del CI; no se declara aprobada y requiere ejecución causal.

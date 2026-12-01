@@ -1,4 +1,6 @@
 import { CommonModule } from '@angular/common';
+import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
+import { DetalleDocumentalConsulta } from '../../../shared/detalle-documental/detalle-documental-consulta';
 import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { Subscription } from 'rxjs';
@@ -113,20 +115,78 @@ export class DevolucionClienteFormComponent implements OnInit {
 }
 
 @Component({
-  selector:'app-devolucion-cliente-detail',standalone:true,imports:[...UI,RouterLink],
-  template:`<section class="page-shell"><header class="page-header"><div><p class="eyebrow">Ventas</p><h1>Devolución #{{item()?.id}}</h1><p>Venta #{{item()?.ventaId}} · Estado {{item()?estadoNombre(item()!.estado):'—'}}</p></div><a mat-stroked-button routerLink="/devoluciones-clientes"><mat-icon>arrow_back</mat-icon>Volver</a></header>
-  @if(loading()){<div class="state"><mat-spinner diameter="34"></mat-spinner>Cargando…</div>}@else if(error()){<div class="state error" role="alert">{{error()}}</div>}@else if(item();as d){<mat-card><mat-card-content><div class="summary"><div><small>Factura</small><strong>{{d.facturaId?'#'+d.facturaId:'Sin factura asociada'}}</strong></div><div><small>Monto referencia</small><strong>{{d.montoReferencia|number:'1.2-2'}}</strong></div><div><small>Creada</small><strong>{{d.fechaCreacion|date:'short'}}</strong></div></div><p>{{d.observaciones||'Sin observaciones.'}}</p><div class="table-wrap"><table><thead><tr><th>Detalle venta</th><th>Producto</th><th>Cantidad</th><th>Resolución</th><th>Monto ref.</th></tr></thead><tbody>@for(x of d.detalles;track x.id){<tr><td>#{{x.ventaDetalleId}}</td><td>{{x.productoNombreSnapshot||('Producto #'+x.productoId)}}</td><td>{{x.cantidad}}</td><td>{{resolucionNombre(x.resolucion)}}</td><td>{{x.montoReferencia|number:'1.2-2'}}</td></tr>}</tbody></table></div>
+  selector:'app-devolucion-cliente-detail',standalone:true,imports:[...UI,RouterLink,FeedbackStateComponent],
+  template:`<section class="page-shell">@if(loading()){<app-feedback-state type="loading" title="Cargando devolución de cliente"></app-feedback-state>}@else if(error()){<app-feedback-state type="error" [title]="error()">@if(reintentable()){<button mat-button type="button" (click)="cargar()">Reintentar</button>}<a mat-stroked-button routerLink="/devoluciones-clientes">Volver</a></app-feedback-state>}@else if(item();as d){<header class="page-header"><div><p class="eyebrow">Ventas</p><h1>Devolución #{{d.id}}</h1><p>Venta #{{d.ventaId}} · Estado {{estadoNombre(d.estado)}}</p></div><a mat-stroked-button routerLink="/devoluciones-clientes"><mat-icon>arrow_back</mat-icon>Volver</a></header><mat-card><mat-card-content><div class="summary"><div><small>Factura</small><strong>{{d.facturaId?'#'+d.facturaId:'Sin factura asociada'}}</strong></div><div><small>Monto referencia</small><strong>{{d.montoReferencia|number:'1.2-2'}}</strong></div><div><small>Creada</small><strong>{{d.fechaCreacion|date:'short'}}</strong></div></div><p>{{d.observaciones||'Sin observaciones.'}}</p><div class="table-wrap"><table><thead><tr><th>Detalle venta</th><th>Producto</th><th>Cantidad</th><th>Resolución</th><th>Monto ref.</th></tr></thead><tbody>@for(x of d.detalles;track x.id){<tr><td>#{{x.ventaDetalleId}}</td><td>{{x.productoNombreSnapshot||('Producto #'+x.productoId)}}</td><td>{{x.cantidad}}</td><td>{{resolucionNombre(x.resolucion)}}</td><td>{{x.montoReferencia|number:'1.2-2'}}</td></tr>}</tbody></table></div>
   @if((esBorrador(d.estado)&&puedeConfirmar())||(esConfirmada(d.estado)&&puedeAnular())){<div class="actions">@if(esBorrador(d.estado)&&puedeConfirmar()){<button mat-flat-button type="button" (click)="confirmar()" [disabled]="acting()" data-testid="confirmar-devolucion-cliente"><mat-icon>check_circle</mat-icon>Confirmar</button>}@if(esConfirmada(d.estado)&&puedeAnular()){<mat-form-field appearance="outline"><mat-label>Motivo de anulación</mat-label><input matInput [value]="motivo" (input)="motivo=$any($event.target).value"></mat-form-field><button mat-stroked-button type="button" (click)="anular()" [disabled]="acting()||!motivo.trim()"><mat-icon>cancel</mat-icon>Anular</button>}</div>}
   </mat-card-content></mat-card>}</section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles:[`.page-shell{display:grid;gap:1rem;max-width:1080px;margin:0 auto}.page-header,.summary,.actions{display:flex;gap:1rem;justify-content:space-between;align-items:flex-start}.eyebrow{margin:0;text-transform:uppercase;font-size:.75rem;letter-spacing:.08em;font-weight:700;opacity:.7}h1{margin:.2rem 0}.summary{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:1rem}.summary div{display:grid}.state{min-height:120px;display:flex;gap:.75rem;align-items:center;justify-content:center}.error{color:var(--mat-sys-error,#b3261e)}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:.75rem;border-bottom:1px solid rgba(127,127,127,.2);text-align:left}.actions{align-items:center;justify-content:flex-end;margin-top:1rem}@media(max-width:680px){.page-header,.actions{flex-direction:column}.summary{grid-template-columns:1fr}}`]
 })
 export class DevolucionClienteDetailComponent implements OnInit {
-  private readonly service=inject(DevolucionClienteService);private readonly route=inject(ActivatedRoute);private readonly permisos=inject(PermisosRuntimeService);
-  readonly item=signal<DevolucionCliente|null>(null);readonly loading=signal(false);readonly acting=signal(false);readonly error=signal('');readonly puedeConfirmar=signal(false);readonly puedeAnular=signal(false);motivo='';
-  ngOnInit():void{this.puedeConfirmar.set(this.permisos.puede('Ventas','Confirmar'));this.puedeAnular.set(this.permisos.puede('Ventas','Anular'));this.cargar();}
-  cargar():void{const id=Number(this.route.snapshot.paramMap.get('id'));if(!Number.isInteger(id)||id<1){this.error.set('Identificador de devolución inválido.');return;}this.loading.set(true);this.service.getById(id).pipe(finalize(()=>this.loading.set(false))).subscribe({next:r=>this.item.set(r.data??null),error:()=>this.error.set('No fue posible cargar la devolución.')});}
-  confirmar():void{const d=this.item();if(!d||!this.puedeConfirmar()||!this.esBorrador(d.estado))return;this.acting.set(true);this.service.confirmar(d.id).pipe(finalize(()=>this.acting.set(false))).subscribe({next:r=>this.item.set(r.data??d),error:()=>this.error.set('No fue posible confirmar la devolución.')});}
-  anular():void{const d=this.item();if(!d||!this.puedeAnular()||!this.esConfirmada(d.estado)||!this.motivo.trim())return;this.acting.set(true);this.service.anular(d.id,this.motivo).pipe(finalize(()=>this.acting.set(false))).subscribe({next:r=>this.item.set(r.data??d),error:()=>this.error.set('No fue posible anular la devolución.')});}
-  esBorrador(v:EstadoDevolucionCliente):boolean{return v===1||v==='Borrador';} esConfirmada(v:EstadoDevolucionCliente):boolean{return v===2||v==='Confirmada';} estadoNombre(v:EstadoDevolucionCliente):string{return v===1?'Borrador':v===2?'Confirmada':v===3?'Anulada':String(v);} resolucionNombre(v:TipoResolucionDevolucionCliente):string{return v===1||v==='Reintegro'?'Reintegro':v===2||v==='Cambio'?'Cambio':'Crédito a favor';}
+  private readonly service = inject(DevolucionClienteService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly permisos = inject(PermisosRuntimeService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly consulta = new DetalleDocumentalConsulta<DevolucionCliente>(
+    this.destroyRef, id => this.service.getById(id),
+    d => Number.isSafeInteger(d.ventaId) && Number.isFinite(d.montoReferencia) && typeof d.fechaCreacion === 'string' &&
+      [1,2,3,'Borrador','Confirmada','Anulada'].includes(d.estado) && Array.isArray(d.detalles) &&
+      d.detalles.every(x => !!x && Number.isSafeInteger(x.id) && Number.isSafeInteger(x.ventaDetalleId) && Number.isFinite(x.cantidad) && Number.isFinite(x.montoReferencia) && [1,2,3,'Reintegro','Cambio','CreditoAFavor'].includes(x.resolucion)),
+    { invalido: 'Identificador de devolución de cliente inválido.',
+      noDisponible: 'No se encontró la devolución de cliente o no está disponible.',
+      error: 'No fue posible cargar la devolución de cliente.' }
+  );
+  readonly item = this.consulta.registro;
+  readonly loading = this.consulta.cargando;
+  readonly acting = this.consulta.ocupado;
+  readonly error = this.consulta.error;
+  readonly reintentable = this.consulta.reintentable;
+  motivo = '';
+
+  ngOnInit(): void {
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(p => {
+      this.motivo = '';
+      this.consulta.cargar(p.get('id'));
+    });
+  }
+  cargar(): void { this.consulta.cargar(this.route.snapshot.paramMap.get('id')); }
+  puedeConfirmar(): boolean { return this.permisos.puede('Ventas','Confirmar'); }
+  puedeAnular(): boolean { return this.permisos.puede('Ventas','Anular'); }
+
+  confirmar(): void {
+    const d = this.item();
+    if (!d || !this.puedeConfirmar() || !this.esBorrador(d.estado)) return;
+    const version = this.consulta.iniciarAccion();
+    if (version === null) return;
+    this.service.confirmar(d.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: r => { this.consulta.aplicarAccion(version,r); this.consulta.terminarAccion(version); },
+      error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); },
+      complete: () => {
+        if (this.consulta.vigente(version) && this.acting()) {
+          this.consulta.resultadoIncierto(version);
+          this.consulta.terminarAccion(version);
+        }
+      }
+    });
+  }
+  anular(): void {
+    const d = this.item(), motivo = this.motivo.trim();
+    if (!d || !this.puedeAnular() || !this.esConfirmada(d.estado) || !motivo) return;
+    const version = this.consulta.iniciarAccion();
+    if (version === null) return;
+    this.service.anular(d.id,motivo).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: r => { if (this.consulta.aplicarAccion(version,r)) this.motivo = ''; this.consulta.terminarAccion(version); },
+      error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); },
+      complete: () => {
+        if (this.consulta.vigente(version) && this.acting()) {
+          this.consulta.resultadoIncierto(version);
+          this.consulta.terminarAccion(version);
+        }
+      }
+    });
+  }
+  esBorrador(v: EstadoDevolucionCliente): boolean { return v===1 || v==='Borrador'; }
+  esConfirmada(v: EstadoDevolucionCliente): boolean { return v===2 || v==='Confirmada'; }
+  estadoNombre(v: EstadoDevolucionCliente): string { return v===1?'Borrador':v===2?'Confirmada':v===3?'Anulada':String(v); }
+  resolucionNombre(v: TipoResolucionDevolucionCliente): string { return v===1||v==='Reintegro'?'Reintegro':v===2||v==='Cambio'?'Cambio':'Crédito a favor'; }
 }
