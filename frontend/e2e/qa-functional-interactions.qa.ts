@@ -1905,23 +1905,27 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
           throw new Error('Contrato de listado inválido en ' + path);
         };
         for (const item of cases) {
+          let etapa = 'lectura propia';
           try {
             await test.step(item.path + ' — datos propios, vacío y autenticación', async () => {
               const own = await rows(a, item.path, item.paged);
               expect(own.total, 'sin registro propio en QA').toBeGreaterThan(0);
               if (item.id !== null) expect(own.ids, 'no se leyó el registro propio persistido').toContain(item.id);
+              etapa = 'listado de empresa de prueba sin datos';
               const empty = await rows(b, item.path, item.paged);
               expect(empty.total, 'empresa de prueba vacía: conteo').toBe(0);
               expect(empty.ids.length, 'empresa de prueba vacía: filas').toBe(0);
+              etapa = 'lectura con rol restringido';
               const lector = await rows(reader, item.path, item.paged);
               expect(lector.total).toBeLessThanOrEqual(own.total);
               const ownIds = new Set(own.ids);
               expect(lector.ids.every(id => ownIds.has(id))).toBe(true);
+              etapa = 'rechazo de sesión anónima';
               expect((await anon.get(item.path, { maxRedirects: 0 })).status()).toBe(401);
             });
           } catch {
             // Conservar el resultado de las demás rutas; nunca revelar los datos.
-            expect.soft(false, 'Evidencia de cierre incompleta: ' + item.path).toBe(true);
+            expect.soft(false, 'Evidencia de cierre incompleta: ' + item.path + ' — ' + etapa).toBe(true);
           }
         }
       } finally {
@@ -2015,7 +2019,8 @@ for (const caso of editorRoutes) {
           expect((await read(a)).nombre).toBe(edited);
 
           const list = await data<RecordQa[] | { items: RecordQa[] }>(await b.get(caso.api, {
-            params: { pagina: 1, tamanoPagina: 200 }, maxRedirects: 0
+            // Sucursales validates the page size before evaluating the tenant-scoped query.
+            params: { pagina: 1, tamanoPagina: caso.api === '/sucursales' ? 25 : 200 }, maxRedirects: 0
           }));
           const visible = Array.isArray(list) ? list : list.items;
           expect(Array.isArray(visible)).toBe(true);

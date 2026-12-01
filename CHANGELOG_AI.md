@@ -1,3 +1,9 @@
+## 2026-12-01 — QA-UI-01: corregir paginador y petición de Sucursales
+
+- Sobre 995e7c0, Chromium reprodujo en los cuatro grupos la superposición del área táctil del paginador de Centros de costo y el HTTP 400 de lectura de Sucursales con un tamaño de página fuera del contrato. Se limita el área auxiliar al botón real, manteniendo su tamaño navegable, y se usa el tamaño de página válido en la prueba de Sucursales.
+- El cierre de 4+8 registra la etapa fallida por ruta sin exponer registros. Se mantienen aserciones, permisos, contratos, esquema y workflows. Certificación pendiente de evidencia causal completa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA: reparar el cierre 4+8 y validar diez formularios
 
 - En el run 46570040720, las cuatro variantes del cierre devolvieron HTTP 400 al generar Cuentas por pagar; se conserva el Kind UTC al leer las fechas de emisión y vencimiento de columnas DATETIME, sin modificar el esquema o relajar validaciones de entrada.
