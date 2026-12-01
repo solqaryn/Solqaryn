@@ -13,3 +13,10 @@
 Se preservan los resultados de operaciones API de ae2437e5. La nueva prueba de navegador consulta registros reales del MySQL descartable, inyecta únicamente fallos de lectura controlados y recupera la respuesta autenticada real. No se simuló la recuperación exitosa ni se ejercieron escrituras en el escenario. La regresión global contiene los escenarios anteriores de cierre comercial. No extrapolar a la operación desplegada ni a las transiciones de botones/dialogos no ejercitadas.
 
 **Límites:** La regresión E2E no ejercita cambios de parámetro dentro de una misma instancia, acciones de escritura desde estos detalles ni todos los roles. La suite unitaria detalle-proveedor-consulta.spec.ts está en código, pero no consta en los includes del workflow ni en sus logs; pendiente su ejecución explícita. No se declara certificación integral de la ruta. La publicación de este certificado no modifica código, datos, permisos, workflows o infraestructura. Las evidencias causales corresponden al SHA indicado. La matriz conserva las restantes 96 rutas por reconciliar y cobertura residual en las 150. No se ha autorizado ni aplicado V10 servida.
+
+
+## Revalidación de la consulta compartida y suite unitaria
+
+[CI 46699319022](https://github.com/solqaryn/Solqaryn/actions/runs/46699319022), [barrido 46699318887](https://github.com/solqaryn/Solqaryn/actions/runs/46699318887) y [certificación viva 46699318733](https://github.com/solqaryn/Solqaryn/actions/runs/46699318733): SUCCESS sobre 2d293b21f34dfafbe590bb9514bfcb77abb1ed80. Cuatro grupos 88/88 (352/352), jobs 142828074084, 142828073969, 142828073521, 142828073922. Backend 2688/2688 (142828075277), 4/4 unitarias de detalle documental y 105/105 visuales (142828075256), Scope Lock (142828074820). Detalles de Compras y Ventas 24/24. La certificación viva acredita disponibilidad/aislamiento/smoke, no el SHA desplegado.
+
+La suite unitaria pendiente consta ahora 4/4 y la regresión de los tres detalles de Compras está aprobada. No se extrapola a los demás estados de las rutas. Aceptación integral binaria: NO CERTIFICADA para cada una hasta cerrar todos los escenarios aplicables.

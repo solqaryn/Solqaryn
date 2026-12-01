@@ -1,5 +1,13 @@
 # QA-UI-01 — Matriz de cobertura dirigida de estados internos
 
+## Control de aceptación integral (orden del propietario, 2026-12-01)
+
+Sólo cuentan rutas **CERTIFICADAS** integralmente; las restantes son **NO CERTIFICADA**, independientemente del número de pruebas verdes. Recuento oficial: 0/150 certificadas; 150 pendientes. Tanda prioritaria congelada: las 54 rutas con evidencias al inicio de esta orden; 0/54 certificadas, 54 pendientes. No ampliar la tanda hasta cerrarlas. Las evidencias nuevas de tres detalles de Ventas se conservan sin incorporarlos a la tanda prioritaria. Los términos históricos de acreditación de escenarios no constituyen estados integrales ni porcentajes de avance.
+
+[CI 46699319022](https://github.com/solqaryn/Solqaryn/actions/runs/46699319022), [barrido 46699318887](https://github.com/solqaryn/Solqaryn/actions/runs/46699318887) y [certificación viva 46699318733](https://github.com/solqaryn/Solqaryn/actions/runs/46699318733): SUCCESS sobre 2d293b21f34dfafbe590bb9514bfcb77abb1ed80. Cuatro grupos 88/88 (352/352), jobs 142828074084, 142828073969, 142828073521, 142828073922. Backend 2688/2688 (142828075277), 4/4 unitarias de detalle documental y 105/105 visuales (142828075256), Scope Lock (142828074820). Detalles de Compras y Ventas 24/24. La certificación viva acredita disponibilidad/aislamiento/smoke, no el SHA desplegado.
+
+Para pasar una fila a CERTIFICADA se exige inventario de todos los estados y operaciones aplicables, evidencia causal de UI, API/persistencia, permisos permitidos y denegados, aislamiento empresarial, accesibilidad y responsive, regresiones verdes y justificación específica de cada no aplicable. Ningún build verde ni prueba genérica sustituye esas evidencias. Se conserva la dependencia de V10 servida bajo autorización específica y respaldo vigente. Primera subtanda de la cohorte: /colores, /tallas, /marcas y /modelos. Sin cierres anticipados.
+
 Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manual. Esta matriz no reemplaza el registro activo ni el certificado histórico. El barrido responsive previo acredita navegación y geometría, no todas las transiciones internas. Cada ruta tiene que acreditar sus estados aplicables o documentar expresamente por qué no aplican. No se declara un estado no aplicable por ausencia de prueba.
 
 - Acreditadas: 29 rutas en el alcance probado (120 escenarios dirigidos acumulados). En `e62b8f03`, los runs QA 46557288413, 46557288426 y 46557288484 concluyeron SUCCESS. Los jobs 142335455269/142335455010/142335456027/142335455460 registraron 51/51 cada uno (204/204 total) y verificaron Órdenes, Recepciones y el catálogo de proveedores (12/12 escenarios dirigidos). Evidencia anterior: 27 rutas con escenarios específicos de consulta exitosos sobre 3f69eb14 (108 escenarios de estados en cuatro grupos). Sexta tanda acreditada en alcance probado sobre 3f69eb14: 46553888151, 46553888058 y 46553888107 SUCCESS; Scope Lock y Vercel SUCCESS. Los cuatro jobs 142323940971/142323941157/142323941235/142323941246 registran 48/48 cada uno (192/192 total), incluidas Auditoría, Plan de cuentas y Períodos (12/12). La recuperación móvil de Auditoría cumple la tolerancia geométrica original y el control de scroll horizontal. No individualizar una causa no probada; queda acreditado el resultado correctivo. 27 rutas y 108 escenarios dirigidos acumulados.
@@ -21,157 +29,157 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 
 - **Tanda de tres detalles documentales de proveedor — 2026-12-01:** [Barrido 46694244199](https://github.com/solqaryn/Solqaryn/actions/runs/46694244199), SHA `34d74017847691b533989911f109cfd319aa0755`, SUCCESS: 85/85 por grupo, 340/340 total; jobs 142809698642 (320–390), 142809699344 (412–480), 142809699391 (768–1440) y 142809699145 (1920–2560). Los tres detalles aprobaron 12/12 escenarios dirigidos: carga demorada, HTTP 503, envoltorio rechazado, respuesta incompleta, recuperación con API autenticada, 404 real, identificador inválido sin consulta, cero mutaciones durante la lectura y geometría. [CI 46694244057](https://github.com/solqaryn/Solqaryn/actions/runs/46694244057) SUCCESS: Scope Lock (142809699122), backend 2688/2688 sin omitidas (142809699620), frontend compilación y 105/105 regresiones visuales (142809699980); [certificación viva 46694244242](https://github.com/solqaryn/Solqaryn/actions/runs/46694244242) SUCCESS de disponibilidad/aislamiento/smoke (142809699696), no demuestra nuevo SHA desplegado. La regresión E2E no ejercita cambios de parámetro dentro de una misma instancia, acciones de escritura desde estos detalles ni todos los roles. La suite unitaria detalle-proveedor-consulta.spec.ts está en código, pero no consta en los includes del workflow ni en sus logs; pendiente su ejecución explícita. No se declara certificación integral de la ruta. Recuento actualizado: 150 rutas únicas; 22 certificadas en alcance limitado, 32 acreditadas en alcance probado (29 anteriores más tres detalles), 96 pendientes de reconciliar estados UI, 21 de estas con evidencia API individualizada. Cero rutas certificadas integralmente. [Certificado de escenarios dirigidos](QA_UI_01_DETALLES_PROVEEDOR_2026-12-01.md).
 
-| Ruta canónica | Evidencia dirigida de carga/error/recuperación | Cobertura residual |
-| --- | --- | --- |
-| `/` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/login` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/tienda` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/tienda/productos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/tienda/ofertas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/tienda/categorias` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/tienda/carrito` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/tienda/checkout` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/tienda/cuenta` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/tienda/producto/demo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/tienda/categoria/demo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/tienda/pedido/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/dashboard` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/productos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/productos/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/productos/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/productos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/productos/1/variantes` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/categorias` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/categorias/nueva` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/categorias/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/sucursales` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/sucursales/nueva` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/sucursales/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/almacenes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/almacenes/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/almacenes/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/ubicaciones-almacen` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/ubicaciones-almacen/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/ubicaciones-almacen/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/colores` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/tallas` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/marcas` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/modelos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/metodos-pago` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/proveedores` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/proveedores/nuevo` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/proveedores/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/clientes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/clientes/nuevo` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/clientes/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/tipo-clientes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/tipo-clientes/nuevo` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/tipo-clientes/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/usuarios` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/usuarios/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/usuarios/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/roles` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/roles/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/roles/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/permisos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/descuentos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/descuentos/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/descuentos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/impuestos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/impuestos/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/impuestos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/costos-envio` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/cargas-masivas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/auditoria` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/configuracion` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/periodos-contables` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/perfil` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/solicitudes-compra` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
-| `/ordenes-compra` | Acreditada en alcance probado | Conservar estados dependientes y recorridos no ejercitados |
-| `/ordenes-compra/nueva` | Por reconciliar con pruebas existentes | API: alta idempotente de orden con detalle y envío/aprobación. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/ordenes-compra/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/compras` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/compras/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/compras/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/compras/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/facturas-proveedor` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
-| `/facturas-proveedor/nueva` | Por reconciliar con pruebas existentes | API: alta vinculada a orden de compra. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/facturas-proveedor/1` | Acreditada en alcance probado de CI: detalle dirigido 4/4 en 34d7401 | API: lectura, registro y anulación; total y estado persistidos; rechazo de acceso ajeno. CI ae2437e5; estados de lectura ejercitados en 34d7401. La regresión E2E no ejercita cambios de parámetro dentro de una misma instancia, acciones de escritura desde estos detalles ni todos los roles. La suite unitaria detalle-proveedor-consulta.spec.ts está en código, pero no consta en los includes del workflow ni en sus logs; pendiente su ejecución explícita. No se declara certificación integral de la ruta. |
-| `/facturas-proveedor/1/editar` | Por reconciliar con pruebas existentes | API: edición de borrador, lectura de observaciones y rechazo de escritura ajena/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/compras/1/three-way-match` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/devoluciones-proveedor` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
-| `/devoluciones-proveedor/nueva` | Por reconciliar con pruebas existentes | API: alta idempotente vinculada a recepción y factura. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/devoluciones-proveedor/1` | Acreditada en alcance probado de CI: detalle dirigido 4/4 en 34d7401 | API: confirmación/anulación, vínculo, cantidad y total de crédito persistidos; rechazo ajeno. CI ae2437e5; estados de lectura ejercitados en 34d7401. La regresión E2E no ejercita cambios de parámetro dentro de una misma instancia, acciones de escritura desde estos detalles ni todos los roles. La suite unitaria detalle-proveedor-consulta.spec.ts está en código, pero no consta en los includes del workflow ni en sus logs; pendiente su ejecución explícita. No se declara certificación integral de la ruta. |
-| `/devoluciones-proveedor/1/editar` | Por reconciliar con pruebas existentes | API: edición de cantidad y motivo; rechazo ajeno/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/notas-credito-proveedor` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
-| `/notas-credito-proveedor/nueva` | Por reconciliar con pruebas existentes | API: alta con vínculos de factura/devolución. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/notas-credito-proveedor/1` | Acreditada en alcance probado de CI: detalle dirigido 4/4 en 34d7401 | API: registro/anulación, importe y referencias persistidos; rechazo ajeno. CI ae2437e5; estados de lectura ejercitados en 34d7401. La regresión E2E no ejercita cambios de parámetro dentro de una misma instancia, acciones de escritura desde estos detalles ni todos los roles. La suite unitaria detalle-proveedor-consulta.spec.ts está en código, pero no consta en los includes del workflow ni en sus logs; pendiente su ejecución explícita. No se declara certificación integral de la ruta. |
-| `/notas-credito-proveedor/1/editar` | Por reconciliar con pruebas existentes | API: actualización de borrador y rechazo de escritura ajena/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/evaluaciones-proveedor` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
-| `/recepciones-compra` | Acreditada en alcance probado | Conservar estados dependientes y recorridos no ejercitados |
-| `/recepciones-compra/nueva` | Por reconciliar con pruebas existentes | API: alta idempotente de recepción vinculada a orden aprobada. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/recepciones-compra/1` | Por reconciliar con pruebas existentes | API: confirmación y lectura persistida de recepción y detalle. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/ventas` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/ventas/nueva` | Por reconciliar con pruebas existentes | API: alta de venta pendiente en recorrido de devolución de cliente. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/ventas/1` | Por reconciliar con pruebas existentes | API: confirmación, lectura de detalle y factura asociada. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/ventas/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/cotizaciones` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
-| `/cotizaciones/nueva` | Por reconciliar con pruebas existentes | API: alta y duplicación de cotización con producto y cliente. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/cotizaciones/1` | Por reconciliar con pruebas existentes | API: envío, rechazo, aceptación, conversión y lecturas de estado; controles negativos ejercitados. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/cotizaciones/1/editar` | Por reconciliar con pruebas existentes | API: edición persistida de observaciones; rechazo de escritura ajena/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/pedidos-venta` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
-| `/pedidos-venta/nuevo` | Por reconciliar con pruebas existentes | API: creación desde cotización aceptada con clave de idempotencia. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/pedidos-venta/1` | Por reconciliar con pruebas existentes | API: confirmación con asignación, facturación con vínculo a venta/factura y anulación de pedido no facturado. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/pedidos-venta/1/editar` | Por reconciliar con pruebas existentes | API: edición persistida de observaciones; rechazo ajeno/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/pedidos-venta/1/preparacion` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/preparaciones-pedido-venta` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/devoluciones-clientes` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
-| `/devoluciones-clientes/nueva` | Por reconciliar con pruebas existentes | API: alta idempotente desde venta y factura; rechazo ajeno/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/devoluciones-clientes/1` | Por reconciliar con pruebas existentes | API: confirmación y anulación, vínculos, cantidad e importe de referencia; rechazo ajeno/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/notas-credito-cliente` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/notas-credito-cliente/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/notas-credito-cliente/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/cuentas-por-cobrar` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
-| `/cuentas-por-pagar` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
-| `/facturas/1` | Por reconciliar con pruebas existentes | API: lectura vinculada a pedido y venta; saldo y total persistidos. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/facturas/1/pagos` | Por reconciliar con pruebas existentes | API: cobro local total, UUID inválido rechazado, permisos y empresa ajena, repetición y recuperación sin duplicación; lectura persistida. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados |
-| `/finanzas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/plan-cuentas` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/cuentas-bancarias` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/asientos-contables` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/estados-financieros` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/centros-costo` | Certificado en CI descartable: dirigido 4/4 y cierre real A/B de los cuatro tipos aprobado en 72bca517; regresión V8 cerrada en d7be96c4; ampliación aprobada en ae2437e5 | Ensayo exacto V10 y restauración certificados en 46670138639; verificar vigencia de respaldo y propietarios históricos antes de autorización específica, aplicación y despliegue QA. Persisten operaciones dependientes no ejercitadas. |
-| `/centro-reportes` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/centro-reportes/financieros` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/centro-reportes/administrativos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/centro-reportes/inventario/valorizacion` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/centro-reportes/inventario/kardex` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/centro-reportes/inventario/stock-health` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/centro-reportes/inventario/reconciliacion` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/centro-reportes/ventas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/centro-reportes/compras` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/centro-reportes/rentabilidad` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/movimientos` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
-| `/inventario/costeo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/transferencias` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/inventario/transferencias/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/transferencias/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/transferencias/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/conteos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/inventario/conteos/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/conteos/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/conteos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/reservas` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/inventario/reservas/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/reservas/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/reservas/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/ajustes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/inventario/ajustes/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/ajustes/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/ajustes/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/existencias` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/inventario/existencias/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/existencias/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/trazabilidad/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| Ruta canónica | Evidencias de pruebas (no computan como certificación) | Cobertura residual | Tanda | Estado integral |
+| --- | --- | --- | --- | --- |
+| `/` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/login` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/tienda` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/tienda/productos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/tienda/ofertas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/tienda/categorias` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/tienda/carrito` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/tienda/checkout` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/tienda/cuenta` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/tienda/producto/demo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/tienda/categoria/demo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/tienda/pedido/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/dashboard` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/productos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/productos/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/productos/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/productos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/productos/1/variantes` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/categorias` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/categorias/nueva` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios | 54 prioritarias | NO CERTIFICADA |
+| `/categorias/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios | 54 prioritarias | NO CERTIFICADA |
+| `/sucursales` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/sucursales/nueva` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios | 54 prioritarias | NO CERTIFICADA |
+| `/sucursales/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios | 54 prioritarias | NO CERTIFICADA |
+| `/almacenes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/almacenes/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/almacenes/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/ubicaciones-almacen` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/ubicaciones-almacen/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/ubicaciones-almacen/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/colores` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó. Primera subtanda de cierre: CRUD real desde modal, detalle, cancelaciones, validación de duplicado, estado y filtro, orden y conteos, RBAC lector, A/B y aislamiento. CI causal y verificación de dependencias y estados restantes requeridos. | 54 prioritarias | NO CERTIFICADA |
+| `/tallas` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó. Primera subtanda de cierre: CRUD real desde modal, detalle, cancelaciones, validación de duplicado, estado y filtro, orden y conteos, RBAC lector, A/B y aislamiento. CI causal y verificación de dependencias y estados restantes requeridos. | 54 prioritarias | NO CERTIFICADA |
+| `/marcas` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó. Primera subtanda de cierre: CRUD real desde modal, detalle, cancelaciones, validación de duplicado, estado y filtro, orden y conteos, RBAC lector, A/B y aislamiento. CI causal y verificación de dependencias y estados restantes requeridos. | 54 prioritarias | NO CERTIFICADA |
+| `/modelos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó. Primera subtanda de cierre: CRUD real desde modal, detalle, cancelaciones, validación de duplicado, estado y filtro, orden y conteos, RBAC lector, A/B y aislamiento. CI causal y verificación de dependencias y estados restantes requeridos. | 54 prioritarias | NO CERTIFICADA |
+| `/metodos-pago` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/proveedores` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/proveedores/nuevo` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios | 54 prioritarias | NO CERTIFICADA |
+| `/proveedores/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios | 54 prioritarias | NO CERTIFICADA |
+| `/clientes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/clientes/nuevo` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios | 54 prioritarias | NO CERTIFICADA |
+| `/clientes/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios | 54 prioritarias | NO CERTIFICADA |
+| `/tipo-clientes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/tipo-clientes/nuevo` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios | 54 prioritarias | NO CERTIFICADA |
+| `/tipo-clientes/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517; ampliación aprobada en ae2437e5 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios | 54 prioritarias | NO CERTIFICADA |
+| `/usuarios` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/usuarios/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/usuarios/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/roles` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/roles/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/roles/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/permisos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/descuentos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/descuentos/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/descuentos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/impuestos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/impuestos/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/impuestos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/costos-envio` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/cargas-masivas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/auditoria` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/configuracion` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/periodos-contables` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/perfil` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/solicitudes-compra` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 | 54 prioritarias | NO CERTIFICADA |
+| `/ordenes-compra` | Acreditada en alcance probado | Conservar estados dependientes y recorridos no ejercitados | 54 prioritarias | NO CERTIFICADA |
+| `/ordenes-compra/nueva` | Por reconciliar con pruebas existentes | API: alta idempotente de orden con detalle y envío/aprobación. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/ordenes-compra/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/compras` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/compras/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/compras/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/compras/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/facturas-proveedor` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 | 54 prioritarias | NO CERTIFICADA |
+| `/facturas-proveedor/nueva` | Por reconciliar con pruebas existentes | API: alta vinculada a orden de compra. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/facturas-proveedor/1` | Acreditada en alcance probado de CI: detalle dirigido 4/4 en 34d7401 | API: lectura, registro y anulación; total y estado persistidos; rechazo de acceso ajeno. CI ae2437e5; estados de lectura ejercitados en 34d7401. La regresión E2E no ejercita cambios de parámetro dentro de una misma instancia, acciones de escritura desde estos detalles ni todos los roles. Suite unitaria 4/4 ejecutada en 2d293b21 y regresión del traslado equivalente aprobada. No se declara certificación integral de la ruta. | 54 prioritarias | NO CERTIFICADA |
+| `/facturas-proveedor/1/editar` | Por reconciliar con pruebas existentes | API: edición de borrador, lectura de observaciones y rechazo de escritura ajena/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/compras/1/three-way-match` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/devoluciones-proveedor` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 | 54 prioritarias | NO CERTIFICADA |
+| `/devoluciones-proveedor/nueva` | Por reconciliar con pruebas existentes | API: alta idempotente vinculada a recepción y factura. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/devoluciones-proveedor/1` | Acreditada en alcance probado de CI: detalle dirigido 4/4 en 34d7401 | API: confirmación/anulación, vínculo, cantidad y total de crédito persistidos; rechazo ajeno. CI ae2437e5; estados de lectura ejercitados en 34d7401. La regresión E2E no ejercita cambios de parámetro dentro de una misma instancia, acciones de escritura desde estos detalles ni todos los roles. Suite unitaria 4/4 ejecutada en 2d293b21 y regresión del traslado equivalente aprobada. No se declara certificación integral de la ruta. | 54 prioritarias | NO CERTIFICADA |
+| `/devoluciones-proveedor/1/editar` | Por reconciliar con pruebas existentes | API: edición de cantidad y motivo; rechazo ajeno/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/notas-credito-proveedor` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 | 54 prioritarias | NO CERTIFICADA |
+| `/notas-credito-proveedor/nueva` | Por reconciliar con pruebas existentes | API: alta con vínculos de factura/devolución. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/notas-credito-proveedor/1` | Acreditada en alcance probado de CI: detalle dirigido 4/4 en 34d7401 | API: registro/anulación, importe y referencias persistidos; rechazo ajeno. CI ae2437e5; estados de lectura ejercitados en 34d7401. La regresión E2E no ejercita cambios de parámetro dentro de una misma instancia, acciones de escritura desde estos detalles ni todos los roles. Suite unitaria 4/4 ejecutada en 2d293b21 y regresión del traslado equivalente aprobada. No se declara certificación integral de la ruta. | 54 prioritarias | NO CERTIFICADA |
+| `/notas-credito-proveedor/1/editar` | Por reconciliar con pruebas existentes | API: actualización de borrador y rechazo de escritura ajena/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/evaluaciones-proveedor` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 | 54 prioritarias | NO CERTIFICADA |
+| `/recepciones-compra` | Acreditada en alcance probado | Conservar estados dependientes y recorridos no ejercitados | 54 prioritarias | NO CERTIFICADA |
+| `/recepciones-compra/nueva` | Por reconciliar con pruebas existentes | API: alta idempotente de recepción vinculada a orden aprobada. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/recepciones-compra/1` | Por reconciliar con pruebas existentes | API: confirmación y lectura persistida de recepción y detalle. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/ventas` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/ventas/nueva` | Por reconciliar con pruebas existentes | API: alta de venta pendiente en recorrido de devolución de cliente. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/ventas/1` | Por reconciliar con pruebas existentes | API: confirmación, lectura de detalle y factura asociada. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/ventas/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/cotizaciones` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 | 54 prioritarias | NO CERTIFICADA |
+| `/cotizaciones/nueva` | Por reconciliar con pruebas existentes | API: alta y duplicación de cotización con producto y cliente. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/cotizaciones/1` | Lectura E2E dirigida 4/4 sobre 2d293b21; conserva evidencia API anterior | API: envío, rechazo, aceptación, conversión y lecturas de estado; controles negativos ejercitados. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados. Lectura, 503, envoltorio, recuperación real, 404 y parámetro inválido ejercitados; faltan cambios de parámetro en misma instancia, acciones desde UI, roles restantes y demás dependencias aplicables. | Posterior | NO CERTIFICADA |
+| `/cotizaciones/1/editar` | Por reconciliar con pruebas existentes | API: edición persistida de observaciones; rechazo de escritura ajena/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/pedidos-venta` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 | 54 prioritarias | NO CERTIFICADA |
+| `/pedidos-venta/nuevo` | Por reconciliar con pruebas existentes | API: creación desde cotización aceptada con clave de idempotencia. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/pedidos-venta/1` | Lectura E2E dirigida 4/4 sobre 2d293b21; conserva evidencia API anterior | API: confirmación con asignación, facturación con vínculo a venta/factura y anulación de pedido no facturado. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados. Lectura, 503, envoltorio, recuperación real, 404 y parámetro inválido ejercitados; faltan cambios de parámetro en misma instancia, acciones desde UI, roles restantes y demás dependencias aplicables. | Posterior | NO CERTIFICADA |
+| `/pedidos-venta/1/editar` | Por reconciliar con pruebas existentes | API: edición persistida de observaciones; rechazo ajeno/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/pedidos-venta/1/preparacion` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/preparaciones-pedido-venta` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/devoluciones-clientes` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 | 54 prioritarias | NO CERTIFICADA |
+| `/devoluciones-clientes/nueva` | Por reconciliar con pruebas existentes | API: alta idempotente desde venta y factura; rechazo ajeno/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/devoluciones-clientes/1` | Lectura E2E dirigida 4/4 sobre 2d293b21; conserva evidencia API anterior | API: confirmación y anulación, vínculos, cantidad e importe de referencia; rechazo ajeno/lector. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados. Lectura, 503, envoltorio, recuperación real, 404 y parámetro inválido ejercitados; faltan cambios de parámetro en misma instancia, acciones desde UI, roles restantes y demás dependencias aplicables. | Posterior | NO CERTIFICADA |
+| `/notas-credito-cliente` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/notas-credito-cliente/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/notas-credito-cliente/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/cuentas-por-cobrar` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 | 54 prioritarias | NO CERTIFICADA |
+| `/cuentas-por-pagar` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 | 54 prioritarias | NO CERTIFICADA |
+| `/facturas/1` | Por reconciliar con pruebas existentes | API: lectura vinculada a pedido y venta; saldo y total persistidos. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/facturas/1/pagos` | Por reconciliar con pruebas existentes | API: cobro local total, UUID inválido rechazado, permisos y empresa ajena, repetición y recuperación sin duplicación; lectura persistida. CI ae2437e5; faltan reconciliar los estados internos de la interfaz y los escenarios no ejercitados | Posterior | NO CERTIFICADA |
+| `/finanzas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/plan-cuentas` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/cuentas-bancarias` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/asientos-contables` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/estados-financieros` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/centros-costo` | Certificado en CI descartable: dirigido 4/4 y cierre real A/B de los cuatro tipos aprobado en 72bca517; regresión V8 cerrada en d7be96c4; ampliación aprobada en ae2437e5 | Ensayo exacto V10 y restauración certificados en 46670138639; verificar vigencia de respaldo y propietarios históricos antes de autorización específica, aplicación y despliegue QA. Persisten operaciones dependientes no ejercitadas. | 54 prioritarias | NO CERTIFICADA |
+| `/centro-reportes` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/centro-reportes/financieros` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/centro-reportes/administrativos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/centro-reportes/inventario/valorizacion` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/centro-reportes/inventario/kardex` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/centro-reportes/inventario/stock-health` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/centro-reportes/inventario/reconciliacion` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/centro-reportes/ventas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/centro-reportes/compras` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/centro-reportes/rentabilidad` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/movimientos` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517; ampliación aprobada en ae2437e5 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 | 54 prioritarias | NO CERTIFICADA |
+| `/inventario/costeo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/transferencias` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/inventario/transferencias/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/transferencias/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/transferencias/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/conteos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/inventario/conteos/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/conteos/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/conteos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/reservas` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/inventario/reservas/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/reservas/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/reservas/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/ajustes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/inventario/ajustes/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/ajustes/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/ajustes/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/existencias` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó | 54 prioritarias | NO CERTIFICADA |
+| `/inventario/existencias/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/existencias/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
+| `/inventario/trazabilidad/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
 
 Cierre: reconciliar cada ruta, conservar las evidencias vigentes, registrar casos de carga, vacío real/filtrado, rechazo, error de transporte y recuperación según corresponda, validar respuestas tardías y estados dependientes. No cerrar el punto 1 por un build verde ni por la cobertura de sólo un grupo de listados. Las operaciones de tablas pobladas pertenecen al punto 2; su inicio autorizado no certifica ni transfiere los pendientes de esta matriz.

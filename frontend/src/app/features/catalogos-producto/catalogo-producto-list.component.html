@@ -8,7 +8,7 @@
   </div>
 
   @if (puedeCrear()) {
-    <button mat-flat-button color="primary" type="button" (click)="nuevo()">
+    <button mat-flat-button color="primary" type="button" [disabled]="mutacionPendiente()" (click)="nuevo()">
       <mat-icon>add</mat-icon> Nuevo {{ singular.toLowerCase() }}
     </button>
   }
@@ -33,6 +33,9 @@
           <app-feedback-state type="error" title="No fue posible cargar las marcas" [message]="marcasError() || ''">
             <button mat-stroked-button type="button" (click)="cargarMarcas()">Reintentar marcas</button>
           </app-feedback-state>
+        }
+        @if (!marcasLoading() && !marcasError() && marcas().length === 0) {
+          <app-feedback-state type="empty" title="No hay marcas activas" message="Activa o crea una marca antes de registrar un modelo."></app-feedback-state>
         }
         <mat-form-field appearance="outline">
           <mat-label>Marca</mat-label>
@@ -73,7 +76,7 @@
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" [disabled]="saving()" (click)="cancelar()">Cancelar</button>
-      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || (esModelo && (marcasLoading() || !!marcasError()))">
+      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || (esModelo && (marcasLoading() || !!marcasError() || marcas().length === 0))">
         @if (saving()) { <mat-spinner diameter="20"></mat-spinner> } @else { Guardar }
       </button>
     </mat-dialog-actions>
@@ -131,7 +134,7 @@
                 @if (puedeCambiarEstado(elemento)) {
                   <mat-slide-toggle
                     [checked]="elemento.activo"
-                    [disabled]="cambiandoEstado()" (change)="cambiarEstado(elemento, $event)"
+                    [disabled]="mutacionPendiente()" (change)="cambiarEstado(elemento, $event)"
                     [aria-label]="(elemento.activo ? 'Desactivar ' : 'Activar ') + elemento.nombre">
                   </mat-slide-toggle>
                 } @else {
@@ -143,12 +146,12 @@
               <td class="actions">
               <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + elemento.nombre" [appConsultaRegistro]="{ titulo: elemento.tipo + ': ' + elemento.nombre, campos: { 'Nombre': elemento.nombre, 'Descripción': elemento.descripcion, 'Tipo': elemento.tipo, 'Código visual': elemento.codigoVisual, 'Marca asociada': elemento.catalogoPadreNombre, 'Orden': elemento.orden, 'Estado': elemento.activo ? 'Activo' : 'Inactivo', 'Productos asociados': elemento.totalProductos, 'Modelos asociados': elemento.totalModelos, 'Creado por': elemento.creadoPorNombreUsuario, 'Actualizado por': elemento.actualizadoPorNombreUsuario, 'Fecha de creación': elemento.fechaCreacion, 'Fecha de actualización': elemento.fechaActualizacion } }"><mat-icon>visibility</mat-icon></button>
                 @if (puedeEditar()) {
-                  <button class="action-button action-edit" mat-icon-button type="button" title="Editar" [attr.aria-label]="'Editar ' + elemento.nombre" (click)="editar(elemento)">
+                  <button class="action-button action-edit" mat-icon-button type="button" title="Editar" [attr.aria-label]="'Editar ' + elemento.nombre" [disabled]="mutacionPendiente()" (click)="editar(elemento)">
                     <mat-icon>edit</mat-icon>
                   </button>
                 }
                 @if (puedeEliminar()) {
-                  <button class="action-button action-delete" mat-icon-button type="button" title="Eliminar" [attr.aria-label]="'Eliminar ' + elemento.nombre" (click)="eliminar(elemento)">
+                  <button class="action-button action-delete" mat-icon-button type="button" title="Eliminar" [attr.aria-label]="'Eliminar ' + elemento.nombre" [disabled]="mutacionPendiente()" (click)="eliminar(elemento)">
                     <mat-icon>delete</mat-icon>
                   </button>
                 }

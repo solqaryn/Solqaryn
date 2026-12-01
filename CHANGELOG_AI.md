@@ -1,3 +1,11 @@
+## 2026-12-01 — QA-UI-01: aceptación integral binaria y cierre prioritario de cuatro catálogos
+
+- Orden del propietario: cero crédito por acreditaciones parciales. Matriz preserva evidencias y fija cohorte prioritaria de 54; 0/150 rutas certificadas integralmente. Evidencia causal 2d293b21: CI 46699319022, barrido 46699318887 (352/352) y certificación viva 46699318733 SUCCESS; suite de consulta documental 4/4.
+- Componente compartido de Colores/Tallas/Marcas/Modelos: nombre recortado y orden int validados, rechazo de envoltorios no exitosos y respuestas incoherentes, protección de acciones concurrentes, comprobación del contexto/permiso y recarga real de lista tras cambios. Conserva endpoints y reglas de servidor. Vacío de marcas activas se diferencia de error de carga.
+- Pruebas: cuatro recorridos nuevos por grupo de navegador, CRUD por UI y lectura persistida, confirmación/cancelación, duplicados reales, orden/conteos, filtros de estado, usuario lector real, denegaciones de escritura y empresa ajena, ausencia de sesión y recuperación de marcas dependientes; regresión unitaria del componente compartido. Se amplía sólo el fixture descartable de lector con cuatro permisos de lectura verificados, no roles servidos. Mantener pruebas existentes. No se elimina ni reduce ningún control.
+- Pendiente resultado causal y reconciliación final de estados/dependencias aplicables. No desplegar ni migrar hasta cumplir controles. Impacto: frontend de cuatro rutas, fixture y documentación QA; API, DTO, datos servidos, esquema, secretos y entornos ajenos intactos; rollback por revert. Sin ejecución local completa: CI requerido.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: estados de lectura de cotizaciones, pedidos y devoluciones de clientes
 
 - Se amplía el alcance dirigido a tres detalles de Ventas con API acreditada en ae2437e5. FeedbackStateComponent conserva estados accesibles, error contextual y recuperación; identificadores válidos y respuesta con identidad/estructura mínimas; cancelación de lectura anterior y al destruir.

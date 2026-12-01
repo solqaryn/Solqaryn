@@ -16,14 +16,16 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
   const contextoOriginal = { empresaId: 1, usuarioId: 1, rolId: 1 };
   let contexto = contextoOriginal;
   const service = {
-    create: vi.fn(() => of({ data: {} })),
-    update: vi.fn(() => of({ data: {} })),
+    create: vi.fn((tipo: TipoCatalogoProducto, value: { nombre: string }) => of({ success: true, data: { id: 41, tipo, nombre: value.nombre, activo: true } })),
+    update: vi.fn((tipo: TipoCatalogoProducto, id: number, value: { nombre: string }) => of({ success: true, data: { id, tipo, nombre: value.nombre, activo: true } })),
     getAll: vi.fn(),
     getActivos: vi.fn()
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
+    service.create.mockReset().mockImplementation((tipo, value) => of({ success: true, data: { id: 41, tipo, nombre: value.nombre, activo: true } }));
+    service.update.mockReset().mockImplementation((tipo, id, value) => of({ success: true, data: { id, tipo, nombre: value.nombre, activo: true } }));
     service.getAll.mockReset().mockImplementation(() => of({ success: true, data: [] }));
     service.getActivos.mockReset().mockImplementation(() => of({ success: true, data: [] }));
     confirmar.mockResolvedValue(true);
@@ -139,4 +141,48 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
     expect(component.form.controls.catalogoPadreId.value).toBe(3);
     component.ngOnDestroy();
   });
+  it.each<TipoCatalogoProducto>(['Color','Marca','Modelo'])('rechaza nombres que quedan demasiado cortos al recortar espacios en %s', tipo => {
+    const component = componentFor(tipo);
+    component.form.controls.nombre.setValue(' A ');
+    expect(component.form.controls.nombre.hasError('minlength')).toBe(true);
+    component.form.controls.nombre.setValue('   ');
+    expect(component.form.controls.nombre.invalid).toBe(true);
+  });
+
+  it('conserva el editor y no anuncia éxito cuando el servidor rechaza el envoltorio', async () => {
+    const component = componentFor('Talla');
+    component.nuevo();
+    component.form.controls.nombre.setValue('QA-TEST');
+    service.create.mockReturnValueOnce(of({ success: false, data: { id: 41, tipo: 'Talla', nombre: 'QA-TEST', activo: true } }));
+    await component.guardar();
+    expect(component.mostrandoFormulario()).toBe(true);
+    expect(component.form.controls.nombre.value).toBe('QA-TEST');
+    expect(component.saving()).toBe(false);
+    expect(service.getAll).not.toHaveBeenCalled();
+  });
+
+  it('rechaza orden fraccionario o fuera del contrato int', () => {
+    const component = componentFor('Talla');
+    component.form.controls.orden.setValue(1.5);
+    expect(component.form.controls.orden.invalid).toBe(true);
+    component.form.controls.orden.setValue(2147483648);
+    expect(component.form.controls.orden.invalid).toBe(true);
+  });
+
+  it('no permite otra escritura mientras el guardado está en vuelo', async () => {
+    const component = componentFor('Talla');
+    const pendiente = new Subject<{ success: boolean; data: { id: number; tipo: TipoCatalogoProducto; nombre: string; activo: boolean } }>();
+    service.create.mockReturnValueOnce(pendiente);
+    component.nuevo();
+    component.form.controls.nombre.setValue('QA-TEST');
+    const guardado = component.guardar();
+    await vi.waitFor(() => expect(service.create).toHaveBeenCalledTimes(1));
+    await component.guardar();
+    expect(service.create).toHaveBeenCalledTimes(1);
+    pendiente.next({ success: true, data: { id: 41, tipo: 'Talla', nombre: 'QA-TEST', activo: true } });
+    await guardado;
+    expect(component.saving()).toBe(false);
+    expect(component.mostrandoFormulario()).toBe(false);
+  });
+
 });

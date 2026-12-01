@@ -50,6 +50,8 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   private editorRef?: MatDialogRef<unknown>;
   private contextoEditor: TenantContextoVerificado | null = null;
   readonly cambiandoEstado = signal(false);
+  readonly eliminando = signal(false);
+  readonly mutacionPendiente = computed(() => this.saving() || this.cambiandoEstado() || this.eliminando());
 
   private abrirFormulario(): void {
     const contexto = this.acciones.contexto();
@@ -91,11 +93,11 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
 
   limpiarFiltros(): void { this.buscar.set(''); this.estadoFiltro.set('todos'); this.cargar(); }
 
-  readonly puedeCrear = signal(false);
-  readonly puedeEditar = signal(false);
-  readonly puedeActivar = signal(false);
-  readonly puedeDesactivar = signal(false);
-  readonly puedeEliminar = signal(false);
+  readonly puedeCrear = computed(() => this.permisos.puede(this.modulo, 'Crear'));
+  readonly puedeEditar = computed(() => this.permisos.puede(this.modulo, 'Editar'));
+  readonly puedeActivar = computed(() => this.permisos.puede(this.modulo, 'Activar'));
+  readonly puedeDesactivar = computed(() => this.permisos.puede(this.modulo, 'Desactivar'));
+  readonly puedeEliminar = computed(() => this.permisos.puede(this.modulo, 'EliminarLogico'));
 
   readonly nombreMinLength = this.tipo === 'Talla' ? 1 : 2;
 
@@ -104,11 +106,17 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
       Validators.required,
       Validators.minLength(this.nombreMinLength),
       Validators.maxLength(120),
-      ...(this.tipo === 'Talla' ? [Validators.pattern(/\S/)] : [])
+      Validators.pattern(/\S/),
+      (control: import('@angular/forms').AbstractControl) => {
+        const nombre = String(control.value ?? '').trim();
+        return nombre.length < this.nombreMinLength
+          ? { minlength: { requiredLength: this.nombreMinLength, actualLength: nombre.length } }
+          : null;
+      }
     ]],
     descripcion: ['', Validators.maxLength(500)],
     codigoVisual: ['#1D4ED8', Validators.pattern(/^#[0-9A-Fa-f]{6}$/)],
-    orden: [0, [Validators.required, Validators.min(0)]],
+    orden: [0, [Validators.required, Validators.min(0), Validators.max(2147483647), Validators.pattern(/^\d+$/)]],
     catalogoPadreId: [null as number | null]
   });
 
@@ -124,11 +132,6 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   get esModelo(): boolean { return this.tipo === 'Modelo'; }
 
   ngOnInit(): void {
-    this.puedeCrear.set(this.permisos.puede(this.modulo, 'Crear'));
-    this.puedeEditar.set(this.permisos.puede(this.modulo, 'Editar'));
-    this.puedeActivar.set(this.permisos.puede(this.modulo, 'Activar'));
-    this.puedeDesactivar.set(this.permisos.puede(this.modulo, 'Desactivar'));
-    this.puedeEliminar.set(this.permisos.puede(this.modulo, 'EliminarLogico'));
 
     if (this.esModelo) {
       this.form.controls.catalogoPadreId.addValidators(Validators.required);
@@ -204,7 +207,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   }
 
   nuevo(): void {
-    if (this.mostrandoFormulario()) return;
+    if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeCrear()) return;
     this.editandoId.set(null);
     this.form.reset({
       nombre: '',
@@ -218,7 +221,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   }
 
   editar(elemento: CatalogoProducto): void {
-    if (this.mostrandoFormulario()) return;
+    if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeEditar()) return;
     this.editandoId.set(elemento.id);
     this.form.patchValue({
       nombre: elemento.nombre,
@@ -240,40 +243,60 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   }
 
   async guardar(): Promise<void> {
-    if (this.form.invalid || this.saving() || (this.esModelo && (this.marcasLoading() || this.marcasError()))) {
+    if (this.form.invalid || this.mutacionPendiente() || (this.esModelo && (this.marcasLoading() || this.marcasError()))) {
       this.form.markAllAsTouched();
       return;
     }
+    const id = this.editandoId();
+    const accion = id ? 'Editar' : 'Crear';
+    const contexto = this.contextoEditor;
+    if (!this.mostrandoFormulario() || !this.acciones.vigente(contexto, accion)) return;
 
     this.saving.set(true);
-    const confirmado = await this.acciones.confirmar(this.editandoId() ? 'Editar' : 'Crear', { titulo: this.editandoId() ? 'Confirmar actualización' : 'Confirmar creación', mensaje: '¿Deseas guardar los datos de este registro?', confirmarTexto: 'Guardar' }).catch(() => false);
-    if (!confirmado || !this.mostrandoFormulario() || !this.acciones.vigente(this.contextoEditor, this.editandoId() ? 'Editar' : 'Crear')) { this.saving.set(false); return; }
-    const raw = this.form.getRawValue();
-    const value = {
-      nombre: raw.nombre!.trim(),
-      descripcion: raw.descripcion?.trim() || undefined,
-      codigoVisual: this.esColor ? raw.codigoVisual?.toUpperCase() : undefined,
-      orden: Number(raw.orden ?? 0),
-      catalogoPadreId: this.esModelo ? raw.catalogoPadreId : null
-    };
-
-    const id = this.editandoId();
-    const request$ = id
-      ? this.service.update(this.tipo, id, value)
-      : this.service.create(this.tipo, value);
-
-    request$.subscribe({
-      next: () => {
-        this.saving.set(false);
-        this.cancelar();
-        this.snackBar.open(`${this.singular} guardado correctamente.`, 'Cerrar', { duration: 3500 });
-        this.cargar();
-      },
-      error: (err) => {
-        this.saving.set(false);
-        this.mostrarError(err.error?.message ?? `No se pudo guardar ${this.singular.toLowerCase()}.`);
+    try {
+      const confirmado = await this.acciones.confirmar(accion, { titulo: id ? 'Confirmar actualización' : 'Confirmar creación', mensaje: '¿Deseas guardar los datos de este registro?', confirmarTexto: 'Guardar' });
+      if (!confirmado || !this.mostrandoFormulario() || this.editandoId() !== id || !this.acciones.vigente(contexto, accion)) return;
+      const raw = this.form.getRawValue();
+      const value = {
+        nombre: raw.nombre!.trim(),
+        descripcion: raw.descripcion?.trim() || undefined,
+        codigoVisual: this.esColor ? raw.codigoVisual?.toUpperCase() : undefined,
+        orden: Number(raw.orden ?? 0),
+        catalogoPadreId: this.esModelo ? raw.catalogoPadreId : null
+      };
+      if (this.esModelo && !this.marcas().some(marca => marca.id === value.catalogoPadreId)) {
+        this.mostrarError('Selecciona una marca disponible antes de guardar el modelo.');
+        return;
       }
-    });
+      const res = await firstValueFrom(id ? this.service.update(this.tipo, id, value) : this.service.create(this.tipo, value));
+      if (!this.acciones.vigente(contexto, accion)) return;
+      if (res?.success !== true || !this.registroValido(res.data, id) || res.data.nombre !== value.nombre) {
+        this.mostrarError('No fue posible verificar el registro guardado. Consulta el catálogo antes de repetir la operación.');
+        return;
+      }
+      this.saving.set(false);
+      this.cancelar();
+      this.snackBar.open(`${this.singular} guardado correctamente.`, 'Cerrar', { duration: 3500 });
+      this.cargar();
+    } catch (err: unknown) {
+      if (this.acciones.vigente(contexto, accion)) {
+        this.mostrarError(this.mensajeMutacion(err, 'No se pudo guardar ' + this.singular.toLowerCase() + '.'));
+      }
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private registroValido(item: CatalogoProducto | null | undefined, id: number | null): item is CatalogoProducto {
+    return !!item && Number.isSafeInteger(item.id) && item.id > 0 &&
+      (id === null || item.id === id) && item.tipo === this.tipo &&
+      typeof item.nombre === 'string' && typeof item.activo === 'boolean';
+  }
+
+  private mensajeMutacion(err: unknown, fallback: string): string {
+    const error = err as { error?: { detail?: unknown; message?: unknown } } | null;
+    const mensaje = error?.error?.detail ?? error?.error?.message;
+    return typeof mensaje === 'string' && mensaje.trim() ? mensaje : fallback;
   }
 
   puedeCambiarEstado(elemento: CatalogoProducto): boolean {
@@ -282,39 +305,63 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
 
   async cambiarEstado(elemento: CatalogoProducto, evento: MatSlideToggleChange): Promise<void> {
     evento.source.checked = elemento.activo;
-    if (!this.puedeCambiarEstado(elemento) || this.cambiandoEstado()) return;
+    if (!this.puedeCambiarEstado(elemento) || this.mutacionPendiente()) return;
+    const contexto = this.acciones.contexto();
+    const accion = elemento.activo ? 'Desactivar' : 'Activar';
+    if (!this.acciones.vigente(contexto, accion)) return;
     this.cambiandoEstado.set(true);
     try {
-      const accion = elemento.activo ? 'Desactivar' : 'Activar';
       const confirmado = await this.acciones.confirmar(accion, { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + elemento.nombre + '»?', confirmarTexto: accion });
-      if (!confirmado || !this.permisos.puede(this.modulo, accion)) return;
-      const request$ = elemento.activo
-      ? this.service.desactivar(this.tipo, elemento.id)
-      : this.service.activar(this.tipo, elemento.id);
-
+      if (!confirmado || !this.acciones.vigente(contexto, accion)) return;
+      const request$ = elemento.activo ? this.service.desactivar(this.tipo, elemento.id) : this.service.activar(this.tipo, elemento.id);
       const res = await firstValueFrom(request$);
-      this.elementos.update(items => items.map(item => item.id === elemento.id ? res.data : item));
-    } catch { this.mostrarError('No se pudo cambiar el estado.'); }
-    finally { this.cambiandoEstado.set(false); }
+      if (!this.acciones.vigente(contexto, accion)) return;
+      if (res?.success !== true || !this.registroValido(res.data, elemento.id) || res.data.activo === elemento.activo) {
+        this.mostrarError('No fue posible verificar el nuevo estado. Consulta el catálogo antes de repetir la operación.');
+        this.cargar();
+        return;
+      }
+      this.cargar();
+    } catch (err: unknown) {
+      if (this.acciones.vigente(contexto, accion)) {
+        this.mostrarError(this.mensajeMutacion(err, 'No se pudo cambiar el estado.'));
+        this.cargar();
+      }
+    } finally {
+      this.cambiandoEstado.set(false);
+    }
   }
 
   async eliminar(elemento: CatalogoProducto): Promise<void> {
-    const confirmado = await this.acciones.confirmar('EliminarLogico', {
-      titulo: `Eliminar ${this.singular.toLowerCase()}`,
-      mensaje: `Se ocultará “${elemento.nombre}” sin borrar el historial relacionado.`,
-      tipo: 'peligro',
-      confirmarTexto: 'Eliminar',
-      cancelarTexto: 'Cancelar'
-    });
-    if (!confirmado) return;
-
-    this.service.delete(this.tipo, elemento.id).subscribe({
-      next: () => {
-        this.elementos.update(items => items.filter(item => item.id !== elemento.id));
-        this.snackBar.open(`${this.singular} eliminado correctamente.`, 'Cerrar', { duration: 3500 });
-      },
-      error: (err) => this.mostrarError(err.error?.message ?? `No se pudo eliminar ${this.singular.toLowerCase()}.`)
-    });
+    const contexto = this.acciones.contexto();
+    if (this.mutacionPendiente() || !this.acciones.vigente(contexto, 'EliminarLogico')) return;
+    this.eliminando.set(true);
+    try {
+      const confirmado = await this.acciones.confirmar('EliminarLogico', {
+        titulo: `Eliminar ${this.singular.toLowerCase()}`,
+        mensaje: `Se ocultará “${elemento.nombre}” sin borrar el historial relacionado.`,
+        tipo: 'peligro',
+        confirmarTexto: 'Eliminar',
+        cancelarTexto: 'Cancelar'
+      });
+      if (!confirmado || !this.acciones.vigente(contexto, 'EliminarLogico')) return;
+      const res = await firstValueFrom(this.service.delete(this.tipo, elemento.id));
+      if (!this.acciones.vigente(contexto, 'EliminarLogico')) return;
+      if (res?.success !== true) {
+        this.mostrarError('No fue posible verificar la eliminación. Consulta el catálogo antes de repetir la operación.');
+        this.cargar();
+        return;
+      }
+      this.snackBar.open(`${this.singular} eliminado correctamente.`, 'Cerrar', { duration: 3500 });
+      this.cargar();
+    } catch (err: unknown) {
+      if (this.acciones.vigente(contexto, 'EliminarLogico')) {
+        this.mostrarError(this.mensajeMutacion(err, 'No se pudo eliminar ' + this.singular.toLowerCase() + '.'));
+        this.cargar();
+      }
+    } finally {
+      this.eliminando.set(false);
+    }
   }
 
   private mostrarError(mensaje: string): void {

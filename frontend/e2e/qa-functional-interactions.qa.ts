@@ -2651,3 +2651,249 @@ for (const caso of detallesVenta) {
     await comprobarAnchoRecuperacion(page, 'identificador de ventas inválido ' + caso.base);
   });
 }
+
+type CatalogoCierre = { id: number; nombre: string; tipo: string; activo: boolean; orden: number; descripcion?: string; codigoVisual?: string; catalogoPadreId?: number; catalogoPadreNombre?: string; totalProductos: number; totalModelos: number };
+
+const catalogosCierre = [
+  { path: '/colores', singular: 'color', tipo: 'Color' },
+  { path: '/tallas', singular: 'talla', tipo: 'Talla' },
+  { path: '/marcas', singular: 'marca', tipo: 'Marca' },
+  { path: '/modelos', singular: 'modelo', tipo: 'Modelo' }
+] as const;
+
+for (const caso of catalogosCierre) {
+  test('QA-UI-01 cierre de catálogo: ' + caso.path, async ({ page }) => {
+    test.setTimeout(240_000);
+    await withClosureActors(async (a,b,reader) => {
+      const tag = tableFixturePrefix(caso.tipo);
+      const nombre = tag + '01';
+      const editado = tag + '02';
+      const segundo = tag + '03';
+      const descripcion = 'Prueba aislada de cierre';
+      const marca = caso.tipo === 'Modelo'
+        ? await closingPost<CatalogoCierre>(a, '/marcas', { nombre: tag + 'MARCA', orden: 30 })
+        : null;
+      const values = (n: string, orden: number) => ({
+        nombre: n, orden, descripcion,
+        ...(caso.tipo === 'Color' ? { codigoVisual: '#355C7D' } : {}),
+        ...(marca ? { catalogoPadreId: marca.id } : {})
+      });
+      const path = caso.path;
+      const writes = trackWrites(page, path);
+      const host = page.locator('app-catalogo-producto-list');
+      const editor = page.locator('.solqaryn-modal--m').filter({ has: page.locator('input[formcontrolname="nombre"]') });
+      const modal = page.locator('.solqaryn-modal--s');
+      const table = host.getByRole('table');
+      const input = host.getByPlaceholder('Buscar en ' + path.slice(1), { exact: true });
+      const rowFor = (n: string) => table.getByRole('row').filter({ has: page.getByText(n, { exact: true }) });
+      const dependency = (url: URL) => localApi(url) && url.pathname === '/marcas/activas';
+      if (marca) await page.route(dependency, async route => {
+        if (route.request().method() !== 'GET') { await route.continue(); return; }
+        await route.fulfill({status:503,contentType:'application/json',
+          headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},
+          body:JSON.stringify({success:false,data:null,message:'Indisponibilidad controlada',errors:[]})});
+      });
+      const initial = responseFor(page, path);
+      await page.goto(path);
+      await data<CatalogoCierre[]>(await initial);
+      await expect(table).toBeVisible();
+      await host.getByRole('button', { name: 'Nuevo ' + caso.singular, exact: true }).click();
+      await expect(editor).toBeVisible();
+      const guardar = editor.getByRole('button', { name: 'Guardar', exact: true });
+      const campo = editor.locator('input[formcontrolname="nombre"]');
+      await expect(guardar).toBeDisabled();
+      await campo.fill('   ');
+      await expect(guardar).toBeDisabled();
+      await campo.fill(nombre);
+      await editor.locator('input[formcontrolname="orden"]').fill('20');
+      await editor.locator('textarea[formcontrolname="descripcion"]').fill(descripcion);
+      if (caso.tipo === 'Color') {
+        const hex = editor.locator('input[formcontrolname="codigoVisual"]:not([type="color"])');
+        await hex.fill('#ABC');
+        await expect(guardar).toBeDisabled();
+        await hex.fill('#355C7D');
+      }
+      if (marca) {
+        const error = editor.getByRole('alert').filter({hasText:'No fue posible cargar las marcas'});
+        await expect(error).toBeVisible();
+        await expect(guardar).toBeDisabled();
+        await page.unroute(dependency);
+        const recuperada = responseFor(page,'/marcas/activas');
+        await error.getByRole('button',{name:'Reintentar marcas',exact:true}).click();
+        expect((await data<CatalogoCierre[]>(await recuperada)).some(x=>x.id===marca.id)).toBe(true);
+        await expect(error).toHaveCount(0);
+        await expect(campo).toHaveValue(nombre);
+        await selectOption(page,editor.locator('mat-select[formcontrolname="catalogoPadreId"]'),marca.nombre);
+      }
+      await expect(guardar).toBeEnabled();
+      await guardar.click();
+      await expect(modal.getByRole('heading',{name:'Confirmar creación',exact:true})).toBeVisible();
+      await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await expect(modal).toHaveCount(0);
+      await expect(campo).toHaveValue(nombre);
+      expect(writes).toEqual([]);
+      await guardar.click();
+      const creada = responseFor(page,path,{},'POST');
+      await modal.getByRole('button',{name:'Guardar',exact:true}).click();
+      const created = await data<CatalogoCierre>(await creada);
+      expect(created).toMatchObject({nombre,tipo:caso.tipo,activo:true,orden:20,descripcion});
+      expect(created.id).toBeGreaterThan(0);
+      await expect(editor).toHaveCount(0);
+      expect(writes).toEqual(['POST']);
+      const itemPath = path + '/' + created.id;
+      const persisted = await closingRead<CatalogoCierre>(a,itemPath);
+      expect(persisted).toMatchObject({id:created.id,...values(nombre,20),activo:true});
+      if (marca) expect(persisted.catalogoPadreNombre).toBe(marca.nombre);
+      expect(persisted.totalProductos).toBe(0);
+      expect(persisted.totalModelos).toBe(0);
+
+      const other = await closingPost<CatalogoCierre>(a,path,values(segundo,10));
+      const filtrada = responseFor(page,path,{buscar:tag});
+      await input.fill(tag);
+      const filtered = await data<CatalogoCierre[]>(await filtrada);
+      expect(filtered.map(x=>x.id)).toEqual([other.id,created.id]);
+      await expect(table.locator('tbody tr')).toHaveCount(2);
+      await expect(table.locator('tbody tr').first()).toContainText(segundo);
+      await expect(host.locator('.app-table-footer')).toHaveText('2 de 2 registro(s)');
+      const row = rowFor(nombre);
+      await row.getByRole('button',{name:'Ver '+nombre,exact:true}).click();
+      const detalle = page.locator('app-consulta-registro-dialog');
+      await expect(detalle.getByRole('heading',{name:caso.tipo+': '+nombre,exact:true})).toBeVisible();
+      await expect(detalle).toContainText(descripcion);
+      await detalle.getByRole('button',{name:'Cerrar',exact:true}).click();
+      await expect(detalle).toHaveCount(0);
+      expect(writes).toEqual(['POST']);
+
+      await row.getByRole('button',{name:'Editar '+nombre,exact:true}).click();
+      await expect(campo).toHaveValue(nombre);
+      await campo.fill(editado);
+      await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await expect(editor).toHaveCount(0);
+      expect((await closingRead<CatalogoCierre>(a,itemPath)).nombre).toBe(nombre);
+      expect(writes).toEqual(['POST']);
+
+      await row.getByRole('button',{name:'Editar '+nombre,exact:true}).click();
+      await campo.fill(segundo);
+      await guardar.click();
+      const rechazo = responseFor(page,itemPath,{},'PUT');
+      await modal.getByRole('button',{name:'Guardar',exact:true}).click();
+      expect((await rechazo).ok()).toBe(false);
+      await expect(editor).toBeVisible();
+      await expect(campo).toHaveValue(segundo);
+      await expect(guardar).toBeEnabled();
+      expect((await closingRead<CatalogoCierre>(a,itemPath)).nombre).toBe(nombre);
+      await campo.fill(editado);
+      await guardar.click();
+      const actualizada = responseFor(page,itemPath,{},'PUT');
+      await modal.getByRole('button',{name:'Guardar',exact:true}).click();
+      expect((await data<CatalogoCierre>(await actualizada)).nombre).toBe(editado);
+      await expect(editor).toHaveCount(0);
+      await expect(rowFor(editado)).toBeVisible();
+      expect((await closingRead<CatalogoCierre>(a,itemPath)).nombre).toBe(editado);
+
+      expect(await data<CatalogoCierre[]>(await b.get(path,{params:{buscar:tag}}))).toEqual([]);
+      await closingForeign(b,itemPath);
+      for (const response of [
+        await b.put(itemPath,{data:values(editado+'-B',20)}),
+        await b.patch(itemPath+'/desactivar',{data:{}}),
+        await b.patch(itemPath+'/activar',{data:{}}),
+        await b.delete(itemPath)
+      ]) expect([403,404]).toContain(response.status());
+      if (marca) {
+        expect([400,403,404]).toContain((await b.post(path,{data:values(tag+'AJENO',15)})).status());
+        expect((await a.patch('/marcas/'+marca.id+'/desactivar',{data:{}})).ok()).toBe(false);
+        expect((await a.delete('/marcas/'+marca.id)).ok()).toBe(false);
+        expect((await closingRead<CatalogoCierre>(a,'/marcas/'+marca.id)).activo).toBe(true);
+      }
+      expect((await data<CatalogoCierre[]>(await reader.get(path,{params:{buscar:tag}}))).map(x=>x.id)).toEqual([other.id,created.id]);
+      for (const response of [
+        await reader.post(path,{data:values(tag+'LECTOR',30)}),
+        await reader.put(itemPath,{data:values(editado+'LECTOR',20)}),
+        await reader.patch(itemPath+'/desactivar',{data:{}}),
+        await reader.patch(itemPath+'/activar',{data:{}}),
+        await reader.delete(itemPath)
+      ]) expect(response.status()).toBe(403);
+      const anon = await apiRequest.newContext({baseURL:apiOrigin});
+      try { expect((await anon.get(path,{maxRedirects:0})).status()).toBe(401); } finally { await anon.dispose(); }
+      expect(await closingRead<CatalogoCierre>(a,itemPath)).toMatchObject({nombre:editado,activo:true});
+
+      const browser = page.context().browser();
+      if (!browser) throw new Error('Navegador local no acreditado');
+      const lectorContext = await browser.newContext({baseURL:frontendOrigin,viewport:page.viewportSize() ?? {width:320,height:844}});
+      try {
+        const lector = await lectorContext.newPage();
+        await lector.goto('/login');
+        await lector.locator('input[formcontrolname="nombreUsuario"]').fill(QA_CLOSURE_READER);
+        await lector.locator('input[formcontrolname="password"]').fill(credentials().password);
+        await lector.locator('button[type="submit"]').click();
+        await lector.waitForURL(url=>url.pathname!=='/login',{timeout:20_000});
+        const lectura = responseFor(lector,path);
+        await lector.goto(path);
+        const lecturaReal = await lectura;
+        expect((await lecturaReal.request().allHeaders())['x-empresa-id']).toBe('1');
+        await data<CatalogoCierre[]>(lecturaReal);
+        const lectorHost = lector.locator('app-catalogo-producto-list');
+        await expect(lectorHost.getByRole('table')).toBeVisible();
+        await expect(lectorHost.getByRole('button',{name:'Nuevo '+caso.singular,exact:true})).toHaveCount(0);
+        const buscarLector = responseFor(lector,path,{buscar:tag});
+        await lectorHost.getByPlaceholder('Buscar en '+path.slice(1),{exact:true}).fill(tag);
+        expect((await data<CatalogoCierre[]>(await buscarLector)).map(x=>x.id)).toEqual([other.id,created.id]);
+        const lectorRow = lectorHost.getByRole('row').filter({has:lector.getByText(editado,{exact:true})});
+        await expect(lectorRow.getByRole('button',{name:'Ver '+editado,exact:true})).toBeVisible();
+        await expect(lectorRow.getByRole('button',{name:'Editar '+editado,exact:true})).toHaveCount(0);
+        await expect(lectorRow.getByRole('button',{name:'Eliminar '+editado,exact:true})).toHaveCount(0);
+        await expect(lectorRow.getByRole('switch')).toHaveCount(0);
+        await expect(lectorRow).toContainText('Activo');
+      } finally { await lectorContext.close(); }
+
+      const control = rowFor(editado).getByRole('switch',{name:'Desactivar '+editado,exact:true});
+      await control.click();
+      await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await expect(modal).toHaveCount(0);
+      expect((await closingRead<CatalogoCierre>(a,itemPath)).activo).toBe(true);
+      expect(writes).toEqual(['POST','PUT','PUT']);
+      await control.click();
+      const desactivada = responseFor(page,itemPath+'/desactivar',{},'PATCH');
+      await modal.getByRole('button',{name:'Desactivar',exact:true}).click();
+      expect((await data<CatalogoCierre>(await desactivada)).activo).toBe(false);
+      await expect(rowFor(editado).getByRole('switch',{name:'Activar '+editado,exact:true})).toBeVisible();
+      expect((await closingRead<CatalogoCierre>(a,itemPath)).activo).toBe(false);
+      await selectOption(page,host.getByRole('combobox',{name:'Estado'}),'Activos');
+      await expect(rowFor(editado)).toHaveCount(0);
+      await expect(rowFor(segundo)).toBeVisible();
+      await expect(host.locator('.app-table-footer')).toHaveText('1 de 2 registro(s)');
+      await selectOption(page,host.getByRole('combobox',{name:'Estado'}),'Inactivos');
+      await expect(rowFor(editado)).toBeVisible();
+      await expect(rowFor(segundo)).toHaveCount(0);
+      await expect(host.locator('.app-table-footer')).toHaveText('1 de 2 registro(s)');
+      await rowFor(editado).getByRole('switch',{name:'Activar '+editado,exact:true}).click();
+      const activada = responseFor(page,itemPath+'/activar',{},'PATCH');
+      await modal.getByRole('button',{name:'Activar',exact:true}).click();
+      expect((await data<CatalogoCierre>(await activada)).activo).toBe(true);
+      await expect(host.getByText('No hay '+path.slice(1)+' que coincidan con los filtros.',{exact:true})).toBeVisible();
+      expect((await closingRead<CatalogoCierre>(a,itemPath)).activo).toBe(true);
+      await selectOption(page,host.getByRole('combobox',{name:'Estado'}),'Todos');
+      await expect(rowFor(editado)).toBeVisible();
+      await rowFor(editado).getByRole('button',{name:'Eliminar '+editado,exact:true}).click();
+      await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await expect(modal).toHaveCount(0);
+      expect(await closingRead<CatalogoCierre>(a,itemPath)).toMatchObject({nombre:editado,activo:true});
+      await rowFor(editado).getByRole('button',{name:'Eliminar '+editado,exact:true}).click();
+      const eliminada = responseFor(page,itemPath,{},'DELETE');
+      await modal.getByRole('button',{name:'Eliminar',exact:true}).click();
+      expect((await eliminada).ok()).toBe(true);
+      await expect(rowFor(editado)).toHaveCount(0);
+      await expect(rowFor(segundo)).toBeVisible();
+      expect((await a.get(itemPath)).status()).toBe(404);
+      await expect(host.locator('.app-table-footer')).toHaveText('1 de 1 registro(s)');
+      expect(writes).toEqual(['POST','PUT','PUT','PATCH','PATCH','DELETE']);
+      await comprobarAnchoRecuperacion(page,'cierre de '+path);
+      const limpia = responseFor(page,path,{buscar:null});
+      await host.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
+      const todos = await data<CatalogoCierre[]>(await limpia);
+      await expect(input).toHaveValue('');
+      await expect(host.getByRole('combobox',{name:'Estado'})).toContainText('Todos');
+      await expect(host.locator('.app-table-footer')).toHaveText(todos.length+' de '+todos.length+' registro(s)');
+    });
+  });
+}
