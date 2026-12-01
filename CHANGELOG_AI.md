@@ -1,3 +1,9 @@
+## 2026-12-01 — QA-UI-01: evaluaciones y devoluciones de clientes
+
+- Listados de evaluaciones de proveedor y devoluciones de cliente: las solicitudes anteriores se cancelan y una respuesta rechazada o inválida ya no se interpreta como vacío ni deja datos obsoletos.
+- Pruebas dirigidas Chromium de carga, error y recuperación autenticada. Sin cambios de contratos, permisos, datos o infraestructura. Reversión con revert en QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: cuatro listados comerciales
 
 - Facturas, devoluciones y notas de crédito de proveedor y pedidos de venta: cancelar la lectura anterior al recargar o salir; distinguir fallos de transporte, respuestas rechazadas y paginación inválida del vacío legítimo.

@@ -1,5 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { Subscription } from 'rxjs';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -89,7 +91,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
       <mat-card>
         <mat-card-content>
           @if (loading()) {
-            <div class="center" role="status" aria-live="polite"><mat-spinner diameter="42"></mat-spinner><span>Cargando evaluaciones...</span></div>
+            <div class="center" role="status" aria-live="polite" aria-busy="true"><mat-spinner diameter="42"></mat-spinner><span>Cargando evaluaciones...</span></div>
           } @else if (error()) {
             <div class="center error" role="alert">No fue posible cargar las evaluaciones. <button mat-button (click)="cargar()">Reintentar</button></div>
           } @else {
@@ -165,6 +167,9 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
   `]
 })
 export class EvaluacionesProveedorComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+  private listRequest?: Subscription;
+
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(EvaluacionProveedorService);
   private readonly permisos = inject(PermisosRuntimeService);
@@ -227,19 +232,31 @@ export class EvaluacionesProveedorComponent implements OnInit {
       hastaUtc: this.finUtc(raw.hasta)
     };
 
+    this.listRequest?.unsubscribe();
     this.loading.set(true);
     this.error.set(false);
-    this.service.getPaged(filtro).subscribe({
+    this.evaluaciones.set([]);
+    this.totalCount.set(0);
+    this.totalPages.set(0);
+    const fail = () => {
+      this.error.set(true);
+      this.loading.set(false);
+    };
+    this.listRequest = this.service.getPaged(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
-        this.evaluaciones.set(response.data.items);
-        this.totalCount.set(response.data.totalCount);
-        this.totalPages.set(response.data.totalPages);
+        const page = response?.data;
+        if (response?.success !== true || !page || !Array.isArray(page.items) ||
+            !Number.isSafeInteger(page.totalCount) || page.totalCount < page.items.length ||
+            !Number.isSafeInteger(page.totalPages) || page.totalPages < 0) {
+          fail();
+          return;
+        }
+        this.evaluaciones.set(page.items);
+        this.totalCount.set(page.totalCount);
+        this.totalPages.set(page.totalPages);
         this.loading.set(false);
       },
-      error: () => {
-        this.error.set(true);
-        this.loading.set(false);
-      }
+      error: fail
     });
   }
 

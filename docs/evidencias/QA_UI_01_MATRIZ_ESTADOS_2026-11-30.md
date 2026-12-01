@@ -95,7 +95,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/notas-credito-proveedor/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-proveedor/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-proveedor/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/evaluaciones-proveedor` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/evaluaciones-proveedor` | Prueba dirigida incorporada; CI pendiente | Validar recuperación autenticada y geometría; quedan pendientes el estado real no observado y las operaciones dependientes |
 | `/recepciones-compra` | Acreditada en alcance probado | Conservar estados dependientes y recorridos no ejercitados |
 | `/recepciones-compra/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/recepciones-compra/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -113,7 +113,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/pedidos-venta/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/pedidos-venta/1/preparacion` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/preparaciones-pedido-venta` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/devoluciones-clientes` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/devoluciones-clientes` | Prueba dirigida incorporada; CI pendiente | Validar recuperación autenticada y geometría; quedan pendientes el estado real no observado y las operaciones dependientes |
 | `/devoluciones-clientes/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/devoluciones-clientes/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-cliente` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |

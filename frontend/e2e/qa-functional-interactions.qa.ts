@@ -1558,7 +1558,9 @@ const commercialListStates = [
     "empty": "Sin resultados.",
     "label": "id",
     "prefix": "PED-"
-  }
+  },
+  {"path":"/evaluaciones-proveedor","host":"app-evaluaciones-proveedor","loading":"Cargando evaluaciones","error":"No fue posible cargar las evaluaciones.","empty":"No hay evaluaciones para los filtros seleccionados.","label":"id","prefix":""},
+  {"path":"/devoluciones-clientes","host":"app-devoluciones-cliente-list","loading":"Cargando devoluciones","error":"No fue posible cargar las devoluciones de clientes.","empty":"No hay devoluciones para los filtros seleccionados.","label":"id","prefix":"#"}
 ] as const;
 for (const caso of commercialListStates) {
   test('QA-UI-01 estados internos: listado comercial ' + caso.path, async ({ page }) => {
