@@ -1,3 +1,9 @@
+## 2026-12-01 — QA-UI-01: acreditar lectura de tres detalles de proveedor
+
+- 34d7401, CI 46694244057, barrido 46694244199 y certificación viva 46694244242 SUCCESS. Cuatro grupos 85/85 (340/340), detalles 12/12, backend 2688/2688 y regresión visual 105/105. Scope Lock PASS. Se comprueba que la suite unitaria nueva no figura en los includes explícitos del CI; no se declara aprobada y requiere ejecución causal.
+- Matriz 150 únicas: 22 certificadas en alcance limitado, 32 acreditadas y 96 pendientes de estados UI. Certificación de lectura específica publicada, cierre integral no emitido. Cambios exclusivamente documentales, equivalencia causal por diff; rollback por revert documental. No relanzar gates aprobados por cambios documentales.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: estados internos de tres detalles documentales de proveedor
 
 - Tras certificar el alcance ampliado 4+8+10, se cubren las rutas de detalle de facturas, devoluciones y notas de crédito de proveedor; sus API ya disponen de evidencia causal. Se conserva el diseño institucional existente y se utiliza FeedbackStateComponent para estados accesibles, reintento y retorno.
