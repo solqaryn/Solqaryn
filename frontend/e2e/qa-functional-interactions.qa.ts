@@ -7,6 +7,7 @@ import type { UbicacionAlmacen, UbicacionAlmacenPagina } from '../src/app/core/m
 import type { ReservaInventario } from '../src/app/core/models/reserva-inventario.model';
 import type { Cliente } from '../src/app/core/models/cliente.model';
 import type { Producto } from '../src/app/core/models/producto.model';
+import { GRUPOS_NAVEGACION } from '../src/app/shared/navigation/app-navigation-menu.config';
 
 const apiOrigin = 'http://127.0.0.1:5005';
 const frontendOrigin = 'http://127.0.0.1:4200';
@@ -962,3 +963,100 @@ for (const config of operationalStateCases) {
     }
   });
 }
+
+async function abrirMenuLateral(page: Page): Promise<Locator> {
+  const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+  if (page.viewportSize()!.width <= 900) {
+    const toggle = page.locator('#menu-toggle');
+    if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+  await expect(nav).toBeVisible();
+  return nav;
+}
+
+// Recorre cada enlace institucional con clic normal y autenticación real.
+// Un cambio por navegación directa no demuestra que el menú sea utilizable.
+for (const grupo of GRUPOS_NAVEGACION) {
+  test('QA-UI-01 navegación: acordeón y todos los módulos de ' + grupo.nombre, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto('/dashboard');
+    await expect(page.locator('#main-content h1').first()).toBeVisible();
+    const nav = await abrirMenuLateral(page);
+    const boton = nav.getByRole('button', { name: grupo.nombre, exact: true });
+    const panel = nav.locator('#nav-items-' + grupo.id);
+    await expect(boton).toBeVisible();
+    await expect(boton).toHaveAttribute('aria-controls', 'nav-items-' + grupo.id);
+    if (await boton.getAttribute('aria-expanded') !== 'true') await boton.click();
+    await expect(boton).toHaveAttribute('aria-expanded', 'true');
+    await expect(nav.locator('button[aria-expanded="true"]')).toHaveCount(1);
+    await expect(panel).toBeVisible();
+
+    // El encabezado no navega ni cierra el panel móvil. También funciona por teclado.
+    await boton.focus();
+    await boton.press('Enter');
+    await expect(boton).toHaveAttribute('aria-expanded', 'false');
+    await expect(panel).toBeHidden();
+    await expect(page).toHaveURL(url => url.pathname === '/dashboard');
+    await expect(nav).toBeVisible();
+    await boton.press('Space');
+    await expect(boton).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel).toBeVisible();
+    await expect(nav.locator('button[aria-expanded="true"]')).toHaveCount(1);
+
+    for (const enlace of grupo.enlaces) {
+      const link = panel.getByRole('link', { name: enlace.nombre, exact: true });
+      await expect(link).toHaveAttribute('href', enlace.ruta);
+      await link.scrollIntoViewIfNeeded();
+      await link.click();
+      await expect(page).toHaveURL(url => url.pathname === enlace.ruta);
+      await expect(page.locator('#main-content h1').first()).toBeVisible();
+      if (page.viewportSize()!.width <= 900) {
+        await expect(page.locator('#menu-toggle')).toHaveAttribute('aria-expanded', 'false');
+        await abrirMenuLateral(page);
+      }
+      await expect(boton).toHaveAttribute('aria-expanded', 'true');
+      await expect(nav.locator('button[aria-expanded="true"]')).toHaveCount(1);
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute('aria-current', 'page');
+      await expect(nav.locator('a[aria-current="page"]:visible')).toHaveCount(1);
+      await expect.poll(() => page.evaluate(() =>
+        Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) -
+        document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+    }
+  });
+}
+
+test('QA-UI-01 navegación: padre activo en subruta, recarga y vuelta por historial', async ({ page }) => {
+  test.setTimeout(120_000);
+  const id = fixtureId('/productos/1/editar', /^\/productos\/(\d+)\/editar$/);
+  const destino = '/productos/' + id + '/editar';
+  await page.goto(destino);
+  await expect(page.locator('#main-content h1').first()).toBeVisible();
+  const nav = await abrirMenuLateral(page);
+  const catalogo = nav.getByRole('button', { name: 'Catálogo', exact: true });
+  const operacion = nav.getByRole('button', { name: 'Operación', exact: true });
+  const productos = nav.getByRole('link', { name: 'Productos', exact: true });
+  await expect(catalogo).toHaveAttribute('aria-expanded', 'true');
+  await expect(productos).toHaveAttribute('aria-current', 'page');
+  await operacion.click();
+  await expect(catalogo).toHaveAttribute('aria-expanded', 'false');
+  await expect(operacion).toHaveAttribute('aria-expanded', 'true');
+  await expect(nav.locator('button[aria-expanded="true"]')).toHaveCount(1);
+  await nav.getByRole('link', { name: 'Clientes', exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/clientes');
+  await expect(page.locator('#main-content h1').first()).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#main-content h1').first()).toBeVisible();
+  await abrirMenuLateral(page);
+  await expect(operacion).toHaveAttribute('aria-expanded', 'true');
+  await expect(catalogo).toHaveAttribute('aria-expanded', 'false');
+  await expect(nav.getByRole('link', { name: 'Clientes', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.goBack();
+  await expect(page).toHaveURL(url => url.pathname === destino);
+  await expect(page.locator('#main-content h1').first()).toBeVisible();
+  await abrirMenuLateral(page);
+  await expect(catalogo).toHaveAttribute('aria-expanded', 'true');
+  await expect(productos).toHaveAttribute('aria-current', 'page');
+  await expect(nav.locator('button[aria-expanded="true"]')).toHaveCount(1);
+});

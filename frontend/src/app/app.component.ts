@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, HostListener, Inject, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
-import { RouterOutlet, RouterLink, Router, NavigationEnd } from '@angular/router';
+import { RouterOutlet, RouterLink, Router, NavigationEnd, NavigationSkipped, NavigationSkippedCode } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
 import { PermisosRuntimeService } from './core/auth/permisos-runtime.service';
 import { ThemeApplierService } from './services/theme-applier.service';
@@ -32,7 +32,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
               <span class="material-icons" aria-hidden="true">close</span>
             </button>
           </div>
-          <nav aria-label="Navegación principal" (click)="cerrarSidebarEnMovil()">
+          <nav aria-label="Navegación principal">
             <app-navigation-menu />
           </nav>
         </aside>
@@ -120,6 +120,9 @@ export class AppComponent implements OnDestroy {
         this.aplicarContextoRuta(event.urlAfterRedirects);
         this.cerrarSidebar();
         this.gestionarFocoTrasNavegacion();
+      } else if (event instanceof NavigationSkipped &&
+          event.code === NavigationSkippedCode.IgnoredSameUrlNavigation && this.sidebarAbierto) {
+        this.cerrarSidebar(true);
       }
     });
   }
@@ -151,10 +154,6 @@ export class AppComponent implements OnDestroy {
     if (devolverFoco && estabaAbierto && window.innerWidth <= 900) {
       window.setTimeout(() => this.document.getElementById('menu-toggle')?.focus());
     }
-  }
-
-  cerrarSidebarEnMovil(): void {
-    if (window.innerWidth <= 900) this.cerrarSidebar();
   }
 
   inicialesUsuario(): string {

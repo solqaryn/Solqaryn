@@ -30,6 +30,12 @@ test.describe('Reservas de inventario - navegación', () => {
   test('muestra la entrada lateral y navega al listado cuando el usuario tiene permiso', async ({ page }) => {
     await loginConInventario(page);
 
+    const toggle = page.locator('#menu-toggle');
+    if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+    const grupo = page.getByRole('navigation', { name: 'Navegación principal' })
+      .getByRole('button', { name: 'Inventario', exact: true });
+    if (await grupo.getAttribute('aria-expanded') !== 'true') await grupo.click();
+    await expect(grupo).toHaveAttribute('aria-expanded', 'true');
     const reservas = page.getByRole('link', { name: 'Reservas', exact: true });
     await expect(reservas).toBeVisible();
     await expect(reservas).toHaveAttribute('href', '/inventario/reservas');
