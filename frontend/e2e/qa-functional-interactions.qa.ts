@@ -1696,6 +1696,11 @@ for (const caso of editorRoutes) {
     await name.press('Tab');
     await expect(save).toBeDisabled();
     await comprobarAnchoRecuperacion(page, caso.create);
+    await name.fill('Borrador QA descartado');
+    const cancel = scope.getByRole('link', { name: 'Cancelar', exact: true });
+    await expect(cancel).toHaveAttribute('href', caso.api);
+    await cancel.click();
+    await expect(page).toHaveURL(new RegExp(caso.api + '$'));
     expect(writes).toEqual([]);
   });
 
@@ -1724,7 +1729,8 @@ for (const caso of editorRoutes) {
         contentType: 'application/json',
         headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
         body: JSON.stringify({
-          success: current === 3, data: current === 3 ? {} : null, message: '', errors: []
+          success: current === 3, data: current === 3 ? { id, nombre: 'Respuesta incompleta de QA' } : null,
+          message: '', errors: []
         })
       });
     });
@@ -1738,6 +1744,7 @@ for (const caso of editorRoutes) {
       expect((await unavailable).status()).toBe(503);
       await expect(error).toBeVisible();
       await expect(save).toBeDisabled();
+      await expect(name).toBeDisabled();
       for (const rejected of [false, true]) {
         const reading = responseFor(page, api);
         await page.reload();
@@ -1746,6 +1753,7 @@ for (const caso of editorRoutes) {
         expect((await result.json()).success).toBe(rejected);
         await expect(error).toBeVisible();
         await expect(save).toBeDisabled();
+        await expect(name).toBeDisabled();
       }
       expect(attempt).toBe(3);
       await page.unroute(matches);

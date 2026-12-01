@@ -6,7 +6,7 @@ MAPA_ARQUITECTURA: SIN_CAMBIO.
 ## 2026-12-01 — QA-UI-01: cinco familias de formularios (diez rutas)
 
 - Clientes, proveedores, categorías, sucursales y tipos de cliente: la edición conserva el bloqueo de guardado ante fallos de lectura o respuestas incompletas. Los formularios comunican la carga y el error sin tocar contratos, permisos ni datos.
-- Chromium: altas con validación local y ediciones con recuperación desde la API auténtica del runner. El guardado, los permisos y los catálogos dependientes requieren evidencia propia; no se declaran certificados. Reversión con revert en QA.
+- Chromium: altas con validación local y descarte sin escritura; en edición, fallos de transporte y lógicos, datos incompletos con ID correcto, edición bloqueada y recuperación desde la API auténtica del runner. El guardado, los permisos y los catálogos dependientes requieren evidencia propia; no se declaran certificados. Reversión con revert en QA.
 MAPA_ARQUITECTURA: SIN_CAMBIO.
 
 ## 2026-12-01 — QA-UI-01: consultas de Kardex y cuentas por pagar

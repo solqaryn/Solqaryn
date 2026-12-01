@@ -69,7 +69,8 @@ export class ProveedorFormComponent implements OnInit {
         this.errorMessage.set('No se pudo cargar el registro.');
       };
       this.proveedorService.getById(this.proveedorId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: (res) => {
-        if (res?.success !== true || res.data?.id !== this.proveedorId || typeof res.data?.nombre !== 'string') {
+        if (res?.success !== true || res.data?.id !== this.proveedorId || typeof res.data?.nombre !== 'string' || !res.data.nombre.trim() ||
+              typeof res.data.activo !== 'boolean') {
           fail();
           return;
         }

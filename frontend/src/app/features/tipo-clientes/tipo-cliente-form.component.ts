@@ -74,7 +74,10 @@ export class TipoClienteFormComponent implements OnInit {
         this.errorMessage.set('No se pudo cargar el registro.');
       };
       this.tipoClienteService.getById(this.tipoId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: (res) => {
-        if (res?.success !== true || res.data?.id !== this.tipoId || typeof res.data?.nombre !== 'string') {
+        if (res?.success !== true || res.data?.id !== this.tipoId || typeof res.data?.nombre !== 'string' || !res.data.nombre.trim() ||
+            typeof res.data.codigo !== 'string' || !res.data.codigo.trim() || typeof res.data.esSistema !== 'boolean' ||
+            typeof res.data.activo !== 'boolean' || typeof res.data.colorHex !== 'string' ||
+            !Number.isSafeInteger(res.data.orden) || res.data.orden < 0) {
           fail();
           return;
         }

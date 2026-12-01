@@ -96,7 +96,8 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
       .subscribe({
         next: ({ categoria, galeria }) => {
           if (!this.contextoValido()) { this.loading.set(false); return; }
-          if (categoria?.success !== true || categoria.data?.id !== this.categoriaId || typeof categoria.data?.nombre !== 'string') {
+          if (categoria?.success !== true || categoria.data?.id !== this.categoriaId || typeof categoria.data?.nombre !== 'string' ||
+              !categoria.data.nombre.trim() || typeof categoria.data.activa !== 'boolean') {
             fail();
             return;
           }

@@ -96,7 +96,8 @@ export class ClienteFormComponent implements OnInit {
       };
       this.clienteService.getById(this.clienteId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
         next: res => {
-          if (res?.success !== true || res.data?.id !== this.clienteId || typeof res.data?.nombre !== 'string') {
+          if (res?.success !== true || res.data?.id !== this.clienteId || typeof res.data?.nombre !== 'string' || !res.data.nombre.trim() ||
+              typeof res.data.activo !== 'boolean') {
             fail();
             return;
           }

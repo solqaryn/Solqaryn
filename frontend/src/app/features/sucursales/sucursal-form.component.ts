@@ -176,7 +176,10 @@ export class SucursalFormComponent implements OnInit {
     this.sucursalService.getById(id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: (res) => {
         const sucursal = res?.data;
-        if (res?.success !== true || sucursal?.id !== id || typeof sucursal.nombre !== 'string') {
+        if (res?.success !== true || !sucursal || sucursal.id !== id ||
+            typeof sucursal.nombre !== 'string' || !sucursal.nombre.trim() ||
+            typeof sucursal.codigo !== 'string' || !sucursal.codigo.trim() ||
+            typeof sucursal.zonaHoraria !== 'string' || !sucursal.zonaHoraria.trim()) {
           this.loading.set(false);
           this.errorMessage.set('No se pudo cargar la sucursal.');
           return;
