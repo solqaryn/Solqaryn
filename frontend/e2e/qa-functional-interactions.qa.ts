@@ -2429,19 +2429,38 @@ test('QA-UI-01 cierre residual ventas: cotización, pedido, factura y reserva', 
     expect(invoiced.facturado).toBe(true);
     expect(invoiced.ventaId).toBe(sale.id);
     expect(invoiced.facturaId).toBeGreaterThan(0);
-    type Invoice = { id: number; ventaId: number; saldoPendiente: number; total: number };
+    type Invoice = { id: number; ventaId: number; saldoPendiente: number; total: number; totalPagado: number; cobroIdempotente: boolean; pagos: { id: number; monto: number; anulado: boolean }[] };
     const invoice = await closingRead<Invoice>(a, '/facturas/' + invoiced.facturaId);
     expect(invoice.ventaId).toBe(sale.id);
     expect(invoice.saldoPendiente).toBeGreaterThan(0);
     expect(await closingRead<Invoice[]>(a, '/cuentas-por-cobrar')).toContainEqual(expect.objectContaining({ id: invoice.id, saldoPendiente: invoice.saldoPendiente }));
     // Local cash ledger only; no payment-provider call. Prove the paid state
     // is excluded by the read-only accounts receivable projection.
-    await closingPost<unknown>(a, '/facturas/' + invoice.id + '/pagos', {
-      claveIdempotencia: tag + '-PAGO', saldoEsperado: invoice.saldoPendiente,
+    const paymentPath = '/facturas/' + invoice.id + '/pagos';
+    const paymentBody = {
+      claveIdempotencia: globalThis.crypto.randomUUID(), saldoEsperado: invoice.saldoPendiente,
       monto: invoice.saldoPendiente, metodoPago: payment.codigo
-    });
+    };
+    // El contrato de cobro exige UUID no vacío en formato D. No reutilizar
+    // la etiqueta comercial como clave ni relajar la validación del servicio.
+    expect((await a.post(paymentPath, { data: { ...paymentBody, claveIdempotencia: tag + '-PAGO' }, maxRedirects: 0 })).status()).toBe(400);
+    expect((await reader.post(paymentPath, { data: paymentBody, maxRedirects: 0 })).status()).toBe(403);
+    expect([403, 404]).toContain((await b.post(paymentPath, { data: paymentBody, maxRedirects: 0 })).status());
+    const unchanged = await closingRead<Invoice>(a, '/facturas/' + invoice.id);
+    expect(unchanged.saldoPendiente).toBe(invoice.saldoPendiente);
+    expect(unchanged.pagos).toEqual(invoice.pagos);
+    const applied = await closingPost<Invoice>(a, paymentPath, paymentBody);
+    expect(applied.cobroIdempotente).toBe(true);
+    expect(applied.saldoPendiente).toBe(0);
+    expect(applied.pagos).toHaveLength(invoice.pagos.length + 1);
+    const replay = await closingPost<Invoice>(a, paymentPath, paymentBody);
+    expect(replay.pagos).toEqual(applied.pagos);
+    const recovered = await closingPost<Invoice>(a, paymentPath + '/recuperar', { claveIdempotencia: paymentBody.claveIdempotencia });
+    expect(recovered.pagos).toEqual(applied.pagos);
     const paid = await closingRead<Invoice>(a, '/facturas/' + invoice.id);
     expect(paid.saldoPendiente).toBe(0);
+    expect(paid.totalPagado).toBe(invoice.total);
+    expect(paid.pagos).toEqual(applied.pagos);
     expect((await closingRead<Invoice[]>(a, '/cuentas-por-cobrar')).some(x => x.id === invoice.id)).toBe(false);
 
     const cancelQuote = await closingPost<ClosureRecord>(a, '/cotizaciones', quoteBody);

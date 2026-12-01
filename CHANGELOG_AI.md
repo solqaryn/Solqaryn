@@ -1,3 +1,11 @@
+## 2026-12-01 — QA-UI-01: corregir clave UUID del cobro en cierre residual de ventas
+
+- Evidencia causal: barrido 46676383382 en 9330ee52, cuatro grupos con 81/82 cada uno (324/328), único escenario repetido: POST /facturas/{id}/pagos HTTP 400. Preparación Chromium, API, MySQL y Scope Lock aprobados; compilación 46676383164 SUCCESS.
+- Causa comprobada en código: FacturaService.HashClave exige Guid.TryParseExact en formato D y no vacío; el fixture usaba la etiqueta comercial seguida de -PAGO. Se genera UUID real como en la interfaz, sin modificar el contrato de cobro ni la aplicación.
+- La prueba conserva todas las aserciones existentes y añade rechazo de clave inválida y acceso sin permiso/empresa ajena sin mutación, registro auténtico, repetición con la misma clave, recuperación y lectura persistida sin doble cobro. Sólo datos desechables, sin proveedor de pagos externo. No se modifica API, DTO de producción, RBAC, esquema, dependencias, workflows, entornos ni secretos.
+- Los gates existentes disparados por el commit aportarán evidencia causal; no relanzar manualmente ejecuciones verdes no afectadas. No declarar certificado el escenario ni cerrar QA-UI-01 hasta comprobar la nueva ejecución. Rollback mediante revert del changeset; no hay cambio de datos servidos.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA: estabilizar instalación de Chromium en los dos gates afectados
 
 - El frontend del run 46673932393, job 142736433207, falló exclusivamente en instalación de dependencias de Chromium: código APT 100 por descargas de fuentes desde Ubuntu 26.04 (`ubuntu-latest`). Backend e higiene/scope del mismo SHA aprobaron; también aprobaron MySQL A/B, checkout persistente, galerías V8, Oracle EF10 y certificación viva.
