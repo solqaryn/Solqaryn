@@ -191,7 +191,7 @@ public class AppDbContext : DbContext
     {
         ExigirEscriturasGaleriaPorRepositorio();
         if (CommercialRequestRequiresTenant && ChangeTracker.Entries().Any(e =>
-            (e.Entity is CentroCosto or CategoriaGaleria or Almacen or UbicacionAlmacen || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
+            (e.Entity is CentroCosto or CreditoCliente or CategoriaGaleria or Almacen or UbicacionAlmacen || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Las escrituras comerciales HTTP requieren SaveChangesAsync.");
         return base.SaveChanges(acceptAllChangesOnSuccess);
@@ -204,6 +204,7 @@ public class AppDbContext : DbContext
     {
         ExigirEscriturasGaleriaPorRepositorio();
         await ValidateCentroCostoWritesAsync(cancellationToken);
+        await ValidateCreditoClienteWritesAsync(cancellationToken);
         await QaCommercialOwnershipModel.ValidateWritesAsync(this, cancellationToken);
         var cacheSegments = DetectarInvalidacionesStorefront();
 
@@ -521,6 +522,35 @@ public class AppDbContext : DbContext
         }
     }
 
+    // Credit policies inherit immutable ownership from their persisted customer.
+    // Public storefront or commercial read-only authority never grants access.
+    private async Task ValidateCreditoClienteWritesAsync(CancellationToken ct)
+    {
+        if (!CommercialRequestRequiresTenant) return;
+        foreach (var entry in ChangeTracker.Entries<CreditoCliente>().Where(e =>
+            e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray())
+        {
+            var owner = AuthorizedEmpresaId ?? throw new ForbiddenAccessException("El crédito requiere autoridad empresarial privada.");
+            if (entry.State == EntityState.Deleted)
+                throw new ForbiddenAccessException("No se permite eliminar físicamente una política de crédito por HTTP.");
+            var clienteId = entry.Entity.ClienteId;
+            if (clienteId <= 0)
+                throw new ForbiddenAccessException("Cliente de crédito inválido.");
+            if (entry.State == EntityState.Modified)
+            {
+                var persisted = await entry.GetDatabaseValuesAsync(ct);
+                if (persisted is null || persisted[nameof(CreditoCliente.ClienteId)] is not int persistedCliente ||
+                    persistedCliente != clienteId)
+                    throw new ForbiddenAccessException("No se permite reasignar el cliente de una política de crédito.");
+                entry.Property(x => x.ClienteId).OriginalValue = persistedCliente;
+                entry.Property(x => x.ClienteId).IsModified = false;
+            }
+            if (!await Set<Cliente>().IgnoreQueryFilters().AsNoTracking().AnyAsync(c =>
+                c.Id == clienteId && EF.Property<int?>(c, "EmpresaId") == owner, ct))
+                throw new ForbiddenAccessException("La política de crédito no pertenece a la empresa autorizada.");
+        }
+    }
+
     private void ConfigurePrivatePurchaseDocumentScope(ModelBuilder modelBuilder)
     {
         const string filter = "PrivatePurchaseTenant";
@@ -568,6 +598,10 @@ public class AppDbContext : DbContext
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         QaCommercialOwnershipModel.Configure(modelBuilder, this);
         ConfigurePrivatePurchaseDocumentScope(modelBuilder);
+        modelBuilder.Entity<CreditoCliente>().HasQueryFilter("PrivateCreditTenant", c =>
+            !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue &&
+                Set<Cliente>().Any(cli => cli.Id == c.ClienteId &&
+                    EF.Property<int?>(cli, "EmpresaId") == AuthorizedEmpresaId)));
         modelBuilder.Entity<CentroCosto>().HasQueryFilter(c => !c.Eliminado &&
             (!CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue && c.EmpresaId == AuthorizedEmpresaId)));
         // SQLite se utiliza en pruebas relacionales; sus funciones JSON y la

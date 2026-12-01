@@ -28,7 +28,7 @@ public sealed class CreditoClienteRepository : ICreditoClienteRepository
             throw new InvalidOperationException("GetByIdForUpdateAsync requiere una transacción activa.");
 
         return await Creditos
-            .FromSqlInterpolated($"SELECT c.* FROM CreditosCliente c WHERE c.Id = {id} FOR UPDATE")
+            .FromSqlInterpolated($"SELECT c.* FROM CreditosCliente c WHERE c.Id = {id} AND ({_context.CommercialRequestRequiresTenant} = 0 OR EXISTS (SELECT 1 FROM Clientes cli WHERE cli.Id = c.ClienteId AND cli.EmpresaId = {_context.AuthorizedEmpresaId})) FOR UPDATE")
             .AsTracking()
             .FirstOrDefaultAsync();
     }

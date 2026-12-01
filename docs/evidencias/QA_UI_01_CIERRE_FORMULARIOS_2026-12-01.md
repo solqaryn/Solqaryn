@@ -15,3 +15,7 @@ La segunda corrida añade alta y edición desde Chromium con diálogo real, lect
 ## Dependencias adicionales del editor
 
 Se amplía la prueba real de las cinco familias con GET y PUT cruzados directos (no sólo ausencia en el listado). Categorías, sucursales y proveedores verifican galería recién creada vacía, rechazo de lectura ajena y rechazo de escritura por lector, sin llamadas a almacenamiento externo. En el editor de cliente se ejercitan desde Chromium la creación y edición de la política de crédito, bloqueo/liberación y autorización/revocación de excepción, con diálogos reales y lectura persistida, rechazo de permisos y comprobación geométrica. Las cargas reales de imágenes no se sustituyen por este ensayo de API vacío. Resultados nuevos pendientes de CI causal; no se declara certificado integral hasta reconciliar cada dependencia.
+
+## Corrección de acceso directo a crédito — 2026-12-01
+
+Barrido 46670138655: los dos grupos que ejecutaron Chromium reprodujeron HTTP 200 para la consulta por identificador de política de crédito de A desde B. Se conserva la evidencia de los otros cuatro formularios aprobados y se corrige la propiedad derivada del cliente en persistencia, bloqueo y escritura; se exige 404 en GET/PUT ajeno y acciones de bloqueo/excepción, lista ajena vacía y 403 para mutación de lector. Pendiente resultado de regresión causal; no se modifica ninguna aserción aprobada de las otras familias.

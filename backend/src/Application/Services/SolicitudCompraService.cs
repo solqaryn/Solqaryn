@@ -1,5 +1,6 @@
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
+using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
@@ -229,7 +230,7 @@ public sealed class SolicitudCompraService : ISolicitudCompraService
 
     private async Task<SolicitudCompra> RequerirForUpdateAsync(int id) =>
         await _repository.GetByIdForUpdateAsync(id)
-            ?? throw new KeyNotFoundException("Solicitud de compra no encontrada.");
+            ?? throw new ResourceNotFoundException("Solicitud de compra no encontrada.");
 
     private static void ValidarId(int id)
     {

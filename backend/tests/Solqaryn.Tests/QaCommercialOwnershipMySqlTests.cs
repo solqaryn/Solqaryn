@@ -187,6 +187,39 @@ public sealed class QaCommercialOwnershipMySqlTests
         }
     }
 
+    [Fact]
+    public async Task MySql_CreditoCliente_Aislamiento_AB_Y_Locks()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL($"Server=localhost;Port=3306;Database=test_qa_credit_{Guid.NewGuid():N};User=root;Password=root;",
+                mysql => mysql.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
+        try
+        {
+            int a, b;
+            await using (var seed = new AppDbContext(options))
+            {
+                await Phase7MySqlTestDatabase.InitializeFreshAsync(seed);
+                var ea = new Empresa("Crédito A");
+                var eb = new Empresa("Crédito B");
+                seed.Set<Empresa>().AddRange(ea, eb);
+                await seed.SaveChangesAsync();
+                a = ea.Id; b = eb.Id;
+                await using var tx = await seed.Database.BeginTransactionAsync();
+                await QaCommercialOwnershipV3.ProvisionDefaultsAsync(seed, a);
+                await QaCommercialOwnershipV3.ProvisionDefaultsAsync(seed, b);
+                await tx.CommitAsync();
+            }
+            var ca = await CrearCatalogoAsync(options, a, "A");
+            var cb = await CrearCatalogoAsync(options, b, "B");
+            await QaCreditoClienteOwnershipTests.VerifyAsync(options, a, b, ca.Cliente, cb.Cliente, relational: true);
+        }
+        finally
+        {
+            await using var cleanup = new AppDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
     private static async Task<(int Producto,int Variante,int Cliente,int Proveedor)> CrearCatalogoAsync(
         DbContextOptions<AppDbContext> options, int empresa, string suffix)
     {

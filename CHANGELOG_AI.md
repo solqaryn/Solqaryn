@@ -1,3 +1,9 @@
+## 2026-12-01 — QA-UI-01: corregir fallos causales del barrido ampliado
+
+- Barrido 46670138655: dos grupos bloqueados por APT y dos con 78/82. Corrige 404 de Solicitudes, aislamiento privado de Crédito cliente con filtro, lock y escritura, Idempotency-Key de orden/recepción y TotalEsperado de facturación. Pruebas de regresión y reintentos acotados de dependencias; preserva todas las aserciones de seguridad y pruebas anteriores.
+- Ensayo V10 46670138639 aprobado sobre respaldo restaurado (142 tablas, 118->119 marcadores, datos preservados, escrituras originales 0); compilación 46670351513 aprobada. No se repite el respaldo ni se aplica V10 a la base servida. Nuevo CI causal necesario por cambios funcionales; reversible mediante revert de este changeset, sin migración.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA: relanzamiento causal de compilación e higiene
 
 - Incorpora los archivos del ensayo V10 y el barrido a las rutas de disparo de QA CI, porque Higiene y scope comprueba el árbol completo. No altera jobs ni controles. En `c4985a0d` ya aprobaron el guard del ensayo V10 y tres grupos del barrido; las ejecuciones completas siguen pendientes. Se conserva la equivalencia funcional entre ambos SHA: sólo cambia el filtro de disparo de QA CI y esta nota.

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
+using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Services;
 using Solqaryn.Domain.Entities;
@@ -11,6 +12,27 @@ namespace Solqaryn.Tests;
 
 public sealed class N21SolicitudCompraServiceRegressionTests
 {
+    [Fact]
+    public async Task Mutaciones_sobre_solicitud_no_visible_devuelven_not_found_sin_guardar()
+    {
+        var repo = new RepoStub(null);
+        var unitOfWork = new UnitOfWorkStub();
+        var auditoria = new AuditoriaSpy();
+        var service = CrearServicio(repo, unitOfWork, auditoria);
+        var dto = new UpdateSolicitudCompraDto
+        {
+            Detalles = { new SolicitudCompraDetalleInputDto { ProductoId = 1, CantidadSolicitada = 1 } }
+        };
+        await Assert.ThrowsAsync<ResourceNotFoundException>(() => service.UpdateAsync(17, dto));
+        await Assert.ThrowsAsync<ResourceNotFoundException>(() => service.EnviarAsync(17));
+        await Assert.ThrowsAsync<ResourceNotFoundException>(() => service.AprobarAsync(17));
+        await Assert.ThrowsAsync<ResourceNotFoundException>(() => service.RechazarAsync(17,
+            new RechazarSolicitudCompraDto { Motivo = "No visible" }));
+        Assert.Equal(4, repo.LockCalls);
+        Assert.Equal(0, repo.SaveCalls);
+        Assert.Empty(auditoria.StrictCalls);
+    }
+
     [Fact]
     public async Task Update_invalido_no_muta_el_borrador_existente()
     {

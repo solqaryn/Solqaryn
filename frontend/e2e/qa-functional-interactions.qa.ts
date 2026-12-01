@@ -1972,8 +1972,8 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
           expect((await reader.post(path + '/rechazar', { data: body })).status()).toBe(403);
           expect([403, 404]).toContain((await b.post(path + '/rechazar', { data: body })).status());
           await create(path + '/rechazar', body);
-          const rejected = await data<{ estado: string; motivoRechazo: string }>(await a.get(path));
-          expect(rejected.estado).toBe('Rechazada');
+          const rejected = await data<{ estado: number | string; motivoRechazo: string }>(await a.get(path));
+          expect([4, 'Rechazada']).toContain(rejected.estado);
           expect(rejected.motivoRechazo).toBe(body.motivo);
         });
         await test.step('Cuentas por pagar: anulación después de revertir la aplicación', async () => {
@@ -2193,9 +2193,21 @@ for (const caso of editorRoutes) {
             expect(changed.limiteCredito).toBe(150);
             expect((await data<Credit>(await a.get(endpoint))).limiteCredito).toBe(150);
             expect((await data<Credit>(await reader.get(endpoint))).id).toBe(policy.id);
-            expect([403, 404]).toContain((await b.get(endpoint)).status());
+            expect((await b.get(endpoint)).status()).toBe(404);
+            expect(await data<Credit[]>(await b.get(byClient))).toHaveLength(0);
             expect((await reader.put(endpoint, { data: { moneda: 'HNL', limiteCredito: 200, diasCredito: 30 } })).status()).toBe(403);
-            expect([403, 404]).toContain((await b.put(endpoint, { data: { moneda: 'HNL', limiteCredito: 200, diasCredito: 30 } })).status());
+            expect((await b.put(endpoint, { data: { moneda: 'HNL', limiteCredito: 200, diasCredito: 30 } })).status()).toBe(404);
+            const future = new Date(Date.now() + 86_400_000).toISOString();
+            for (const action of [
+              { method: 'POST', suffix: '/bloqueo-automatico', data: { motivo: 'Cruce QA' } },
+              { method: 'DELETE', suffix: '/bloqueo-automatico', data: undefined },
+              { method: 'POST', suffix: '/excepcion', data: { monto: 999, vigenteHastaUtc: future } },
+              { method: 'DELETE', suffix: '/excepcion', data: undefined }
+            ]) {
+              expect((await b.fetch(endpoint + action.suffix, { method: action.method, data: action.data })).status()).toBe(404);
+              expect((await reader.fetch(endpoint + action.suffix, { method: action.method, data: action.data })).status()).toBe(403);
+            }
+            expect((await data<Credit>(await a.get(endpoint))).limiteCredito).toBe(150);
             await credit.locator('input[formControlName="motivo"]').fill('Bloqueo ficticio QA');
             expect((await creditAction('Aplicar bloqueo', 'POST', endpoint + '/bloqueo-automatico', 'Aplicar bloqueo de crédito', 'Confirmar')).bloqueadoAutomaticamente).toBe(true);
             expect((await creditAction('Liberar bloqueo', 'DELETE', endpoint + '/bloqueo-automatico', 'Liberar bloqueo de crédito', 'Confirmar')).bloqueadoAutomaticamente).toBe(false);
@@ -2231,7 +2243,10 @@ function closingFixture(route: string): number {
   return fixtureId(route, /\/(\d+)(?:\/[^/]+)?$/);
 }
 async function closingPost<T>(ctx: APIRequestContext, path: string, body?: Record<string, unknown>, key?: string): Promise<T> {
-  return data<T>(await ctx.post(path, { data: body, headers: key ? { 'Idempotency-Key': key } : undefined, maxRedirects: 0 }));
+  const response = await ctx.post(path, { data: body, headers: key ? { 'Idempotency-Key': key } : undefined, maxRedirects: 0 });
+  // Identify the precise failed contract without logging request data, headers or secrets.
+  expect(response.ok(), 'POST ' + path + ' HTTP ' + response.status()).toBe(true);
+  return data<T>(response);
 }
 async function closingRead<T>(ctx: APIRequestContext, path: string): Promise<T> {
   return data<T>(await ctx.get(path, { maxRedirects: 0 }));
@@ -2275,7 +2290,7 @@ test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito 
     const order = await closingPost<ClosureRecord>(a, '/ordenes-compra', {
       proveedorId, moneda: 'HNL', observaciones: tag, fechaEsperadaUtc: new Date(Date.now() + 7 * 86_400_000).toISOString(),
       detalles: [{ productoId, productoVarianteId, cantidadOrdenada: 4, precioUnitario: 100, descuento: 0, impuesto: 0 }]
-    });
+    }, tag + '-OC');
     await closingPost<ClosureRecord>(a, '/ordenes-compra/' + order.id + '/enviar-aprobacion');
     await closingPost<ClosureRecord>(a, '/ordenes-compra/' + order.id + '/aprobar');
     const approved = await closingRead<ClosureRecord>(a, '/ordenes-compra/' + order.id);
@@ -2284,7 +2299,7 @@ test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito 
     const ordenCompraDetalleId = approved.detalles![0].id;
     const receipt = await closingPost<ClosureRecord>(a, '/recepciones-compra', {
       ordenCompraId: order.id, observaciones: tag, detalles: [{ ordenCompraDetalleId, almacenId, cantidadRecibida: 4, cantidadDanada: 0, cantidadFaltante: 0, cantidadSobrante: 0 }]
-    });
+    }, tag + '-RC');
     await closingPost<ClosureRecord>(a, '/recepciones-compra/' + receipt.id + '/confirmar');
     const received = await closingRead<ClosureRecord>(a, '/recepciones-compra/' + receipt.id);
     expect([2, 'Recibida']).toContain(received.estado);
@@ -2389,7 +2404,7 @@ test('QA-UI-01 cierre residual ventas: cotización, pedido, factura y reserva', 
     await closingDenied(reader, b, quotePath + '/convertir');
     await closingPost<ClosureRecord>(a, quotePath + '/convertir');
     expect([5, 'Convertida']).toContain((await closingRead<ClosureRecord>(a, quotePath)).estado);
-    type Order = ClosureRecord & { cotizacionId: number; facturaId: number | null; facturado: boolean; ventaId: number | null };
+    type Order = ClosureRecord & { cotizacionId: number; facturaId: number | null; facturado: boolean; ventaId: number | null; total: number };
     const orders = await data<{ items: Order[]; totalCount: number }>(await a.get('/pedidos-venta', { params: { cotizacionId: quote.id, page: 1, pageSize: 20 } }));
     expect(orders.totalCount).toBe(1);
     expect(orders.items).toHaveLength(1);
@@ -2404,9 +2419,12 @@ test('QA-UI-01 cierre residual ventas: cotización, pedido, factura y reserva', 
     const assignment = { asignaciones: [{ productoVarianteId, almacenId, cantidad: 1 }] };
     await closingDenied(reader, b, path + '/confirmar', assignment);
     await closingPost<Order>(a, path + '/confirmar', assignment);
-    expect([2, 'Confirmado']).toContain((await closingRead<Order>(a, path)).estado);
-    await closingDenied(reader, b, path + '/facturar', { metodoPago: payment.codigo });
-    const sale = await closingPost<ClosureRecord>(a, path + '/facturar', { metodoPago: payment.codigo });
+    const confirmedOrder = await closingRead<Order>(a, path);
+    expect([2, 'Confirmado']).toContain(confirmedOrder.estado);
+    expect(confirmedOrder.total).toBeGreaterThan(0);
+    const billing = { metodoPago: payment.codigo, totalEsperado: confirmedOrder.total };
+    await closingDenied(reader, b, path + '/facturar', billing);
+    const sale = await closingPost<ClosureRecord>(a, path + '/facturar', billing);
     const invoiced = await closingRead<Order>(a, path);
     expect(invoiced.facturado).toBe(true);
     expect(invoiced.ventaId).toBe(sale.id);
