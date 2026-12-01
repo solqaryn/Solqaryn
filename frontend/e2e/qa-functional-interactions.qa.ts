@@ -2429,7 +2429,8 @@ test('QA-UI-01 cierre residual ventas: cotización, pedido, factura y reserva', 
     expect(invoiced.facturado).toBe(true);
     expect(invoiced.ventaId).toBe(sale.id);
     expect(invoiced.facturaId).toBeGreaterThan(0);
-    type Invoice = { id: number; ventaId: number; saldoPendiente: number; total: number; totalPagado: number; cobroIdempotente: boolean; pagos: { id: number; monto: number; anulado: boolean }[] };
+    type InvoicePayment = { id: number; monto: number; anulado: boolean; fechaPago: string };
+    type Invoice = { id: number; ventaId: number; saldoPendiente: number; total: number; totalPagado: number; cobroIdempotente: boolean; pagos: InvoicePayment[] };
     const invoice = await closingRead<Invoice>(a, '/facturas/' + invoiced.facturaId);
     expect(invoice.ventaId).toBe(sale.id);
     expect(invoice.saldoPendiente).toBeGreaterThan(0);
@@ -2453,14 +2454,33 @@ test('QA-UI-01 cierre residual ventas: cotización, pedido, factura y reserva', 
     expect(applied.cobroIdempotente).toBe(true);
     expect(applied.saldoPendiente).toBe(0);
     expect(applied.pagos).toHaveLength(invoice.pagos.length + 1);
+    // FechaPago se origina en UTC. MySQL datetime(6) conserva microsegundos,
+    // mientras la respuesta del alta puede conservar el séptimo decimal de .NET
+    // y el marcador Z. Comparar todos los campos a la precisión persistible,
+    // sin perder microsegundos ni aceptar desplazamientos de zona horaria.
+    const paymentDateAtStoragePrecision = (value: string): string => {
+      const parts = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,7}))?Z?$/.exec(value);
+      if (!parts) throw new Error('Fecha de pago fuera del contrato UTC de persistencia');
+      return parts[1] + '.' + (parts[2] || '').padEnd(6, '0').slice(0, 6);
+    };
+    const atStoragePrecision = (payments: InvoicePayment[]) =>
+      payments.map(p => ({ ...p, fechaPago: paymentDateAtStoragePrecision(p.fechaPago) }));
+    const persistedPayment = await closingRead<Invoice>(a, '/facturas/' + invoice.id);
+    expect(persistedPayment.saldoPendiente).toBe(0);
+    expect(persistedPayment.totalPagado).toBe(invoice.total);
+    expect(atStoragePrecision(persistedPayment.pagos)).toEqual(atStoragePrecision(applied.pagos));
     const replay = await closingPost<Invoice>(a, paymentPath, paymentBody);
-    expect(replay.pagos).toEqual(applied.pagos);
+    expect(replay.saldoPendiente).toBe(0);
+    expect(replay.totalPagado).toBe(invoice.total);
+    expect(replay.pagos).toEqual(persistedPayment.pagos);
     const recovered = await closingPost<Invoice>(a, paymentPath + '/recuperar', { claveIdempotencia: paymentBody.claveIdempotencia });
-    expect(recovered.pagos).toEqual(applied.pagos);
+    expect(recovered.saldoPendiente).toBe(0);
+    expect(recovered.totalPagado).toBe(invoice.total);
+    expect(recovered.pagos).toEqual(persistedPayment.pagos);
     const paid = await closingRead<Invoice>(a, '/facturas/' + invoice.id);
     expect(paid.saldoPendiente).toBe(0);
     expect(paid.totalPagado).toBe(invoice.total);
-    expect(paid.pagos).toEqual(applied.pagos);
+    expect(paid.pagos).toEqual(persistedPayment.pagos);
     expect((await closingRead<Invoice[]>(a, '/cuentas-por-cobrar')).some(x => x.id === invoice.id)).toBe(false);
 
     const cancelQuote = await closingPost<ClosureRecord>(a, '/cotizaciones', quoteBody);

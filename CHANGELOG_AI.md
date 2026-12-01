@@ -1,3 +1,11 @@
+## 2026-12-01 — QA-UI-01: comparar el cobro a la precisión real de persistencia
+
+- Barrido 46685392997, SHA fd07a7ca: jobs 142777844181 y 142777844252 registran 81/82 cada uno. El cobro con UUID y los rechazos previos pasan; falla la igualdad de fechaPago entre el alta (.NET, siete decimales y Z) y la repetición (MySQL, seis decimales sin marcador). El snapshot de FacturaPago confirma datetime(6); FacturaService registra UTC y devuelve el agregado.
+- Corrección exclusiva del escenario de cierre residual de ventas: comparar el alta con lectura real a precisión de microsegundos, sin omitir ningún otro campo y sin aceptar offsets arbitrarios. Repetición, recuperación y lectura final deben coincidir exactamente con la lectura persistida, incluidos saldo y total pagado. Conservar UUID, rechazo inválido, RBAC, aislamiento A/B y todas las aserciones restantes.
+- Comprobadas las dos fechas de los logs, relleno de decimales, detección de diferencia de un microsegundo y rechazo de offset en la transformación aislada. CI causal pendiente. El formato UTC sin marcador de la lectura se documenta como diferencia de serialización observada; no se modifica contrato servido, API, esquema, datos, seguridad ni dependencias.
+- Por orden del propietario, se reemplaza exclusivamente el barrido defectuoso mediante su concurrencia QA existente (cancel-in-progress); los demás gates ya aprobados no se relanzan manualmente. Los disparadores de push preexistentes pueden iniciar sus controles automáticos. No certificar hasta resultado causal. Revert del changeset restaura el test.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: corregir clave UUID del cobro en cierre residual de ventas
 
 - Evidencia causal: barrido 46676383382 en 9330ee52, cuatro grupos con 81/82 cada uno (324/328), único escenario repetido: POST /facturas/{id}/pagos HTTP 400. Preparación Chromium, API, MySQL y Scope Lock aprobados; compilación 46676383164 SUCCESS.
