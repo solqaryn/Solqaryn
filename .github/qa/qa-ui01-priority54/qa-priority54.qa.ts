@@ -150,7 +150,13 @@ async function checkRead(c:Caso,actors:Actores,route:string,id?:number,parent?:n
     await checkTenant(res);
     const value=await datos<Row|Row[]|{items:Row[]}>(res,'UI '+c.r);
     await expect(page).toHaveURL(u=>u.pathname===route);
-    const main=page.locator('main');
+    // Plan de cuentas declara su propio landmark con aria-labelledby dentro
+    // del shell #main-content. Seleccionar por su nombre accesible exacto,
+    // sin first()/nth() ni relajar la comprobación de visibilidad.
+    const main=c.r==='/plan-cuentas'
+      ? page.locator('#main-content').getByRole('main',{name:'Plan de cuentas',exact:true})
+      : page.locator('main');
+    if(c.r==='/plan-cuentas')await expect(main).toHaveCount(1);
     await expect(main).toBeVisible();
     if(c.mode==='Detalle'){
       const row=value as Row;
