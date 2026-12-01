@@ -2748,6 +2748,17 @@ for (const caso of catalogosCierre) {
       expect(persisted.totalModelos).toBe(0);
 
       const other = await closingPost<CatalogoCierre>(a,path,values(segundo,10));
+      const otroPath = path + '/' + other.id;
+      expect(other.id).not.toBe(created.id);
+      expect(await closingRead<CatalogoCierre>(a,otroPath)).toMatchObject({id:other.id,nombre:segundo,activo:true,orden:10});
+      // Separar la regla de negocio real de un posible valor obsoleto del editor.
+      // Ambas comprobaciones son obligatorias; no se sustituye la respuesta UI.
+      const rechazoApi = await a.put(itemPath,{data:values(segundo,20),maxRedirects:0});
+      expect([400,409], 'Unicidad de API directa en ' + path + ': HTTP ' + rechazoApi.status()).toContain(rechazoApi.status());
+      const errorApi = await rechazoApi.json() as {success?:boolean;message?:string;detail?:string;title?:string};
+      expect([errorApi.message,errorApi.detail,errorApi.title].filter(Boolean).join(' ')).toMatch(/ya existe|duplicad|unicidad|mismo nombre/i);
+      expect((await closingRead<CatalogoCierre>(a,itemPath)).nombre).toBe(nombre);
+      expect((await closingRead<CatalogoCierre>(a,otroPath)).nombre).toBe(segundo);
       const filtrada = responseFor(page,path,{buscar:tag});
       await input.fill(tag);
       const filtered = await data<CatalogoCierre[]>(await filtrada);
@@ -2773,20 +2784,38 @@ for (const caso of catalogosCierre) {
       expect(writes).toEqual(['POST']);
 
       await row.getByRole('button',{name:'Editar '+nombre,exact:true}).click();
+      await expect(campo).toHaveValue(nombre);
       await campo.fill(segundo);
+      await campo.blur();
+      await expect(campo).toHaveValue(segundo);
+      await expect(guardar).toBeEnabled();
       await guardar.click();
+      await expect(modal.locator('.app-alert__detail')).toHaveText('Nombre: '+segundo);
       const rechazo = responseFor(page,itemPath,{},'PUT');
       await modal.getByRole('button',{name:'Guardar',exact:true}).click();
-      expect((await rechazo).ok()).toBe(false);
+      const duplicada = await rechazo;
+      const enviado = duplicada.request().postDataJSON() as {nombre?:string;orden?:number;catalogoPadreId?:number|null};
+      expect(enviado.nombre === segundo, 'El PUT debe enviar el nombre duplicado confirmado').toBe(true);
+      expect(enviado.orden).toBe(20);
+      if (marca) expect(enviado.catalogoPadreId).toBe(marca.id);
+      expect([400,409], 'Rechazo de duplicado desde UI en ' + path + ': HTTP ' + duplicada.status()).toContain(duplicada.status());
+      const errorUi = await duplicada.json() as {success?:boolean;message?:string;detail?:string;title?:string};
+      expect([errorUi.message,errorUi.detail,errorUi.title].filter(Boolean).join(' ')).toMatch(/ya existe|duplicad|unicidad|mismo nombre/i);
       await expect(editor).toBeVisible();
       await expect(campo).toHaveValue(segundo);
       await expect(guardar).toBeEnabled();
       expect((await closingRead<CatalogoCierre>(a,itemPath)).nombre).toBe(nombre);
+      expect((await closingRead<CatalogoCierre>(a,otroPath)).nombre).toBe(segundo);
       await campo.fill(editado);
+      await campo.blur();
+      await expect(campo).toHaveValue(editado);
       await guardar.click();
+      await expect(modal.locator('.app-alert__detail')).toHaveText('Nombre: '+editado);
       const actualizada = responseFor(page,itemPath,{},'PUT');
       await modal.getByRole('button',{name:'Guardar',exact:true}).click();
-      expect((await data<CatalogoCierre>(await actualizada)).nombre).toBe(editado);
+      const respuestaActualizada = await actualizada;
+      expect((respuestaActualizada.request().postDataJSON() as {nombre:string}).nombre === editado).toBe(true);
+      expect((await data<CatalogoCierre>(respuestaActualizada)).nombre).toBe(editado);
       await expect(editor).toHaveCount(0);
       await expect(rowFor(editado)).toBeVisible();
       expect((await closingRead<CatalogoCierre>(a,itemPath)).nombre).toBe(editado);

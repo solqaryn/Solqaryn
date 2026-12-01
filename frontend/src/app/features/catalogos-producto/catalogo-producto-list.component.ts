@@ -223,7 +223,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
   editar(elemento: CatalogoProducto): void {
     if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeEditar()) return;
     this.editandoId.set(elemento.id);
-    this.form.patchValue({
+    this.form.reset({
       nombre: elemento.nombre,
       descripcion: elemento.descripcion ?? '',
       codigoVisual: elemento.codigoVisual ?? '#1D4ED8',
@@ -252,19 +252,29 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
     const contexto = this.contextoEditor;
     if (!this.mostrandoFormulario() || !this.acciones.vigente(contexto, accion)) return;
 
+    const raw = this.form.getRawValue();
+    const value = {
+      nombre: raw.nombre!.trim(),
+      descripcion: raw.descripcion?.trim() || undefined,
+      codigoVisual: this.esColor ? raw.codigoVisual?.toUpperCase() : undefined,
+      orden: Number(raw.orden ?? 0),
+      catalogoPadreId: this.esModelo ? raw.catalogoPadreId : null
+    };
     this.saving.set(true);
     try {
-      const confirmado = await this.acciones.confirmar(accion, { titulo: id ? 'Confirmar actualización' : 'Confirmar creación', mensaje: '¿Deseas guardar los datos de este registro?', confirmarTexto: 'Guardar' });
+      const confirmado = await this.acciones.confirmar(accion, {
+        titulo: id ? 'Confirmar actualización' : 'Confirmar creación',
+        mensaje: '¿Deseas guardar los datos de este registro?',
+        detalle: 'Nombre: ' + value.nombre,
+        confirmarTexto: 'Guardar'
+      });
       if (!confirmado || !this.mostrandoFormulario() || this.editandoId() !== id || !this.acciones.vigente(contexto, accion)) return;
-      const raw = this.form.getRawValue();
-      const value = {
-        nombre: raw.nombre!.trim(),
-        descripcion: raw.descripcion?.trim() || undefined,
-        codigoVisual: this.esColor ? raw.codigoVisual?.toUpperCase() : undefined,
-        orden: Number(raw.orden ?? 0),
-        catalogoPadreId: this.esModelo ? raw.catalogoPadreId : null
-      };
-      if (this.esModelo && !this.marcas().some(marca => marca.id === value.catalogoPadreId)) {
+      // El cuerpo enviado debe ser exactamente el que se presentó al confirmar.
+      if (this.form.invalid || JSON.stringify(this.form.getRawValue()) !== JSON.stringify(raw)) {
+        this.mostrarError('Los datos cambiaron durante la confirmación. Revísalos y vuelve a guardar.');
+        return;
+      }
+      if (this.esModelo && (this.marcasLoading() || this.marcasError() || !this.marcas().some(marca => marca.id === value.catalogoPadreId))) {
         this.mostrarError('Selecciona una marca disponible antes de guardar el modelo.');
         return;
       }

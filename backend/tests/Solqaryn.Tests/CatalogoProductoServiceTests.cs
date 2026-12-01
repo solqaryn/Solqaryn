@@ -230,4 +230,28 @@ public class CatalogoProductoServiceTests
                 new CreateCatalogoProductoDto { Nombre = "M" }));
         _repository.Verify(r => r.AddAsync(It.IsAny<MaestroProductoRegistro>()), Times.Never);
     }
+    [Theory]
+    [InlineData(TipoCatalogoProducto.Color)]
+    [InlineData(TipoCatalogoProducto.Talla)]
+    [InlineData(TipoCatalogoProducto.Marca)]
+    public async Task UpdateAsync_NombreDuplicado_NoPersisteNiCambiaRegistro(TipoCatalogoProducto tipo)
+    {
+        var original = new MaestroProductoRegistro
+        {
+            Id = 41, Tipo = tipo, Nombre = "Original", Activo = true, Orden = 20
+        };
+        _repository.Setup(r => r.GetByIdAsync(tipo, 41)).ReturnsAsync(original);
+        _repository.Setup(r => r.ExisteNombreAsync(tipo, "Duplicado", null, 41)).ReturnsAsync(true);
+
+        var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            _service.UpdateAsync(tipo, 41,
+                new UpdateCatalogoProductoDto { Nombre = " Duplicado ", Orden = 30 }));
+
+        Assert.Contains("Ya existe", error.Message);
+        Assert.Equal("Original", original.Nombre);
+        Assert.Equal(20, original.Orden);
+        _repository.Verify(r => r.ExisteNombreAsync(tipo, "Duplicado", null, 41), Times.Once);
+        _repository.Verify(r => r.UpdateAsync(It.IsAny<MaestroProductoRegistro>()), Times.Never);
+    }
+
 }

@@ -185,4 +185,39 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
     expect(component.mostrandoFormulario()).toBe(false);
   });
 
+  it('no envía cambios distintos del nombre presentado en la confirmación', async () => {
+    const component = componentFor('Talla');
+    component.nuevo();
+    component.form.controls.nombre.setValue('Nombre confirmado');
+    let resolver!: (value: boolean) => void;
+    confirmar.mockImplementationOnce(() => new Promise<boolean>(resolve => { resolver = resolve; }));
+    const guardado = component.guardar();
+    await vi.waitFor(() => expect(confirmar).toHaveBeenCalledWith(expect.objectContaining({ detalle: 'Nombre: Nombre confirmado' })));
+    component.form.controls.nombre.setValue('Nombre modificado');
+    resolver(true);
+    await guardado;
+    expect(service.create).not.toHaveBeenCalled();
+    expect(component.mostrandoFormulario()).toBe(true);
+    expect(component.form.controls.nombre.value).toBe('Nombre modificado');
+    expect(component.saving()).toBe(false);
+    await component.guardar();
+    expect(service.create).toHaveBeenCalledWith('Talla', expect.objectContaining({ nombre: 'Nombre modificado' }));
+  });
+
+  it('restablece el editor al abrir otro registro y confirma el nombre de ese registro', async () => {
+    const component = componentFor('Talla');
+    component.nuevo();
+    component.form.controls.nombre.setValue('Registro anterior');
+    component.form.controls.nombre.markAsTouched();
+    component.cancelar();
+    component.editar({ id: 82, tipo: 'Talla', nombre: 'Registro actual', orden: 0, activo: true,
+      totalProductos: 0, totalModelos: 0, fechaCreacion: '', fechaActualizacion: '' });
+    expect(component.form.controls.nombre.value).toBe('Registro actual');
+    expect(component.form.controls.nombre.touched).toBe(false);
+    component.form.controls.nombre.setValue('Actualizado');
+    await component.guardar();
+    expect(confirmar).toHaveBeenCalledWith(expect.objectContaining({ detalle: 'Nombre: Actualizado' }));
+    expect(service.update).toHaveBeenCalledWith('Talla', 82, expect.objectContaining({ nombre: 'Actualizado' }));
+  });
+
 });
