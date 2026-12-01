@@ -15,6 +15,8 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 
 - **Certificación correctiva vigente (2026-12-01):** barrido 46651161847 intento 2 SUCCESS, 316/316, cierre 4+8 aprobado 4/4, aislamiento MySQL 8/8 sobre 72bca517; fixture V8 42/42 y CI 2686/2686 sobre d7be96c4, equivalencia funcional comprobada. Se certifican 22 rutas exclusivamente en el alcance ejercitado; no se declara certificación integral de rutas ni se suman conteos históricos sin reconciliación. Pendientes operativos V10 y estados dependientes se conservan. Evidencia detallada: [4+8](QA_UI_01_CIERRE_4_MAS_8_2026-12-01.md) y [formularios](QA_UI_01_CIERRE_FORMULARIOS_2026-12-01.md).
 
+- Ampliación de cierre 4+8+10 (2026-12-01): nuevas pruebas reales de operaciones, permisos y dependencias de los 22 componentes, y ensayo separado V10 sobre respaldo cifrado restaurado. Se preserva certificación anterior en su alcance probado. No se modifican las filas a certificación integral hasta contar con CI aprobada y evidencia de los efectos aplicables; V10 continúa sin aplicación servida. Ver [cierre 4+8](QA_UI_01_CIERRE_4_MAS_8_2026-12-01.md) y [formularios](QA_UI_01_CIERRE_FORMULARIOS_2026-12-01.md).
+
 | Ruta canónica | Evidencia dirigida de carga/error/recuperación | Cobertura residual |
 | --- | --- | --- |
 | `/` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |

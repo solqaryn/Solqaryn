@@ -1787,7 +1787,7 @@ for (const caso of editorRoutes) {
 // Cierre real de los lotes de cuatro y ocho. Sólo el MySQL descartable del
 // barrido puede materializar las operaciones de prueba.
 test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const connection = process.env.ConnectionStrings__DefaultConnection || '';
   if (process.env.CI !== 'true' || process.env.GITHUB_REF !== 'refs/heads/qa' ||
       process.env.PHASE7_API_URL !== 'http://127.0.0.1:5005' ||
@@ -1824,6 +1824,20 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
           notas: tag, detalles: [{ productoId: productId, cantidadSolicitada: 1 }]
         });
         await persisted('/solicitudes-compra', solicitud.id);
+        await test.step('Solicitudes: editar borrador y verificar catálogos propios', async () => {
+          const proveedorId = known('/proveedores/1/editar');
+          expect((await data<Entity>(await a.get('/proveedores/' + proveedorId))).id).toBe(proveedorId);
+          expect((await data<Entity>(await a.get('/productos/' + productId))).id).toBe(productId);
+          const body = { proveedorId, notas: tag + ' editada', detalles: [{ productoId: productId, cantidadSolicitada: 2 }] };
+          const path = '/solicitudes-compra/' + solicitud.id;
+          expect((await reader.put(path, { data: body })).status()).toBe(403);
+          expect([403, 404]).toContain((await b.put(path, { data: body })).status());
+          await data<Entity>(await a.put(path, { data: body }));
+          const edited = await data<{ proveedorId: number; notas: string; detalles: { productoId: number; cantidadSolicitada: number }[] }>(await a.get(path));
+          expect(edited.proveedorId).toBe(proveedorId);
+          expect(edited.notas).toBe(body.notas);
+          expect(edited.detalles).toContainEqual(expect.objectContaining({ productoId: productId, cantidadSolicitada: 2 }));
+        });
         await test.step('Solicitudes: enviar y aprobar en API real', async () => {
           const assertEstado = async (codigo: number, nombre: string) => {
             const row = await data<{ id: number; estado: number | string }>(await a.get('/solicitudes-compra/' + solicitud.id));
@@ -1839,6 +1853,14 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
         await persisted('/centros-costo', centro.id);
         const evaluacion = await create('/evaluaciones-proveedor/recepciones/' + recepcionId + '/generar');
         await persisted('/evaluaciones-proveedor', evaluacion.id);
+        await test.step('Evaluaciones: reejecución idempotente y referencia de recepción', async () => {
+          const replay = await create('/evaluaciones-proveedor/recepciones/' + recepcionId + '/generar');
+          expect(replay.id).toBe(evaluacion.id);
+          const detail = await data<{ id: number; recepcionCompraId: number }>(await a.get('/evaluaciones-proveedor/' + evaluacion.id));
+          expect(detail.recepcionCompraId).toBe(recepcionId);
+          expect([403, 404]).toContain((await b.get('/evaluaciones-proveedor/' + evaluacion.id)).status());
+          expect([403, 404]).toContain((await b.post('/evaluaciones-proveedor/recepciones/' + recepcionId + '/generar')).status());
+        });
         const cuenta = await create('/cuentas-por-pagar/generar', {
           facturaProveedorId, condicionPago: 2,
           fechaVencimientoUtc: new Date(Date.now() + 30 * 86_400_000).toISOString()
@@ -1851,10 +1873,14 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
           const initial = await read();
           expect(initial.saldo).toBeGreaterThan(1);
           const key = tag + '-APLICACION';
-          await create(cc + '/aplicaciones', {
-            tipo: 1, monto: 1, idempotencyKey: key, fechaAplicacionUtc: new Date().toISOString()
-          });
+          const payload = { tipo: 1, monto: 1, idempotencyKey: key, fechaAplicacionUtc: new Date().toISOString() };
+          await create(cc + '/aplicaciones', payload);
           const aplicado = await read();
+          await create(cc + '/aplicaciones', payload);
+          const repetido = await read();
+          expect(repetido.saldo).toBeCloseTo(aplicado.saldo, 4);
+          expect(repetido.aplicaciones.filter(item => item.idempotencyKey === key)).toHaveLength(1);
+          expect((await a.post(cc + '/aplicaciones', { data: { ...payload, monto: 2 } })).status()).toBe(409);
           expect(aplicado.saldo).toBeCloseTo(initial.saldo - 1, 4);
           expect(aplicado.aplicaciones).toContainEqual(expect.objectContaining({ idempotencyKey: key, revertida: false }));
           await create(cc + '/aplicaciones/revertir', {
@@ -1930,21 +1956,99 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
             expect.soft(false, 'Evidencia de cierre incompleta: ' + item.path + ' — ' + etapa).toBe(true);
           }
         }
-        await test.step('Centros de costo: los cuatro tipos pertenecen a la empresa autenticada', async () => {
+        await test.step('Cuentas por cobrar: proyección exacta de facturas y saldo elegible', async () => {
+          type Account = { id: number; estado: string; saldoPendiente: number };
+          const projected = await data<Account[]>(await a.get('/cuentas-por-cobrar'));
+          const invoice = await data<Account>(await a.get('/facturas/' + facturaId));
+          expect(invoice.saldoPendiente).toBeGreaterThan(0);
+          expect(projected).toContainEqual(expect.objectContaining({ id: facturaId, saldoPendiente: invoice.saldoPendiente }));
+          expect(projected.every(x => x.saldoPendiente > 0 && !['anulada', 'cancelada'].includes(x.estado.toLowerCase()))).toBe(true);
+        });
+        await test.step('Solicitudes: rechazo persistido y permiso de decisión', async () => {
+          const row = await create('/solicitudes-compra', { notas: tag + ' rechazo', detalles: [{ productoId: productId, cantidadSolicitada: 1 }] });
+          const path = '/solicitudes-compra/' + row.id;
+          await create(path + '/enviar');
+          const body = { motivo: tag + ' motivo' };
+          expect((await reader.post(path + '/rechazar', { data: body })).status()).toBe(403);
+          expect([403, 404]).toContain((await b.post(path + '/rechazar', { data: body })).status());
+          await create(path + '/rechazar', body);
+          const rejected = await data<{ estado: string; motivoRechazo: string }>(await a.get(path));
+          expect(rejected.estado).toBe('Rechazada');
+          expect(rejected.motivoRechazo).toBe(body.motivo);
+        });
+        await test.step('Cuentas por pagar: anulación después de revertir la aplicación', async () => {
+          const path = '/cuentas-por-pagar/' + cuenta.id;
+          const body = { motivo: tag + ' anulación', fechaAnulacionUtc: new Date().toISOString() };
+          expect((await reader.post(path + '/anular', { data: body })).status()).toBe(403);
+          expect([403, 404]).toContain((await b.post(path + '/anular', { data: body })).status());
+          await create(path + '/anular', body);
+          const annulled = await data<{ estado: number | string; motivoAnulacion: string }>(await a.get(path));
+          expect([4, 'Anulada']).toContain(annulled.estado);
+          expect(annulled.motivoAnulacion).toBe(body.motivo);
+        });
+        await test.step('Kardex: filtro por producto, origen y correlación persistida', async () => {
+          type Movement = { id: number; productoId: number; correlationId: string; origenTipo: string | null; origenId: number | null };
+          type PageResult = { items: Movement[]; totalCount: number };
+          const path = '/inventario/movimientos/paged';
+          const query = { productoId: productId, page: 1, pageSize: 20 };
+          const list = await data<PageResult>(await a.get(path, { params: query }));
+          expect(list.totalCount).toBeGreaterThan(0);
+          expect(list.items.every(x => x.productoId === productId)).toBe(true);
+          const linked = list.items.find(x => !!x.correlationId && !!x.origenTipo && !!x.origenId);
+          expect(linked, 'movimiento persistido con origen y correlación').toBeDefined();
+          if (!linked) throw new Error('No hay movimiento tipado para acreditar el filtro');
+          const params = { ...query, correlationId: linked.correlationId, origenTipo: linked.origenTipo!, origenId: linked.origenId! };
+          const filtered = await data<PageResult>(await a.get(path, { params }));
+          expect(filtered.items).toContainEqual(expect.objectContaining({ id: linked.id, productoId: productId }));
+          expect(filtered.items.every(x => x.correlationId === linked.correlationId && x.origenId === linked.origenId)).toBe(true);
+          expect((await data<PageResult>(await b.get(path, { params }))).totalCount).toBe(0);
+          const none = await data<PageResult>(await a.get(path, { params: { ...query, correlationId: tag + '-SIN-MOV' } }));
+          expect(none.totalCount).toBe(0);
+          expect(none.items).toHaveLength(0);
+        });
+        await test.step('Centros de costo: cuatro tipos, catálogo, código por empresa y ciclo de vida', async () => {
+          const branchB = await data<Entity>(await b.post('/sucursales', {
+            data: { codigo: tag + '-SB', nombre: tag + ' B', empresaId: 2, zonaHoraria: 'America/Tegucigalpa' }
+          }));
+          expect((await data<Entity>(await a.get('/sucursales/' + sucursalId))).id).toBe(sucursalId);
+          expect((await data<Entity>(await b.get('/sucursales/' + branchB.id))).id).toBe(branchB.id);
+          type Center = Entity & { codigo: string; nombre: string; activo: boolean; tipo: number; sucursalId: number | null };
           for (const tipo of [1, 2, 3, 4]) {
             const codigo = tag + '-T' + tipo;
             const body = { codigo, nombre: codigo, tipo, sucursalId: tipo === 1 ? sucursalId : null };
-            const row = await create('/centros-costo', body);
-            const path = '/centros-costo/' + row.id;
-            await persisted('/centros-costo', row.id);
-            expect([403, 404]).toContain((await b.get(path, { maxRedirects: 0 })).status());
-            expect([403, 404]).toContain((await b.put(path, { data: { ...body, activo: true }, maxRedirects: 0 })).status());
-            expect((await reader.post('/centros-costo', { data: { ...body, codigo: codigo + '-R' }, maxRedirects: 0 })).status()).toBe(403);
-            const updated = await a.put(path, { data: { ...body, nombre: codigo + ' editado', activo: true }, maxRedirects: 0 });
-            expect(updated.ok()).toBe(true);
-            expect((await data<{ nombre: string }>(await a.get(path))).nombre).toBe(codigo + ' editado');
-            expect((await a.delete(path, { maxRedirects: 0 })).ok()).toBe(true);
-            expect([403, 404]).toContain((await a.get(path, { maxRedirects: 0 })).status());
+            const bodyB = { ...body, sucursalId: tipo === 1 ? branchB.id : null };
+            const own = await create('/centros-costo', body);
+            const other = await data<Center>(await b.post('/centros-costo', { data: bodyB }));
+            const path = '/centros-costo/' + own.id;
+            const otherPath = '/centros-costo/' + other.id;
+            expect(own.id).not.toBe(other.id);
+            expect((await data<Center>(await a.get(path))).codigo).toBe(codigo.toUpperCase());
+            expect((await data<Center>(await b.get(otherPath))).codigo).toBe(codigo.toUpperCase());
+            expect((await a.post('/centros-costo', { data: body })).status()).toBe(400);
+            expect([403, 404]).toContain((await b.get(path)).status());
+            expect([403, 404]).toContain((await a.get(otherPath)).status());
+            expect([403, 404]).toContain((await b.put(path, { data: { ...bodyB, activo: true } })).status());
+            expect((await reader.post('/centros-costo', { data: { ...body, codigo: codigo + '-R' } })).status()).toBe(403);
+            expect((await reader.put(path, { data: { ...body, activo: true } })).status()).toBe(403);
+            expect((await reader.patch(path + '/desactivar')).status()).toBe(403);
+            expect((await reader.delete(path)).status()).toBe(403);
+            if (tipo === 1) {
+              expect((await a.post('/centros-costo', { data: { ...body, codigo: codigo + '-X', sucursalId: branchB.id } })).status()).toBe(403);
+              expect((await a.put(path, { data: { ...body, activo: true, sucursalId: branchB.id } })).status()).toBe(403);
+            }
+            await data<Center>(await a.put(path, { data: { ...body, nombre: codigo + ' editado', activo: true } }));
+            expect((await data<Center>(await a.get(path))).nombre).toBe(codigo + ' editado');
+            expect((await data<Center>(await a.patch(path + '/desactivar'))).activo).toBe(false);
+            const inactive = await data<{ items: Center[]; total: number }>(await a.get('/centros-costo', { params: { termino: codigo, tipo, activo: false, pagina: 1, tamanoPagina: 20 } }));
+            expect(inactive.items.map(x => x.id)).toEqual([own.id]);
+            expect((await data<Center>(await a.patch(path + '/activar'))).activo).toBe(true);
+            const active = await data<Center[]>(await a.get('/centros-costo/activos', { params: tipo === 1 ? { tipo, sucursalId } : { tipo } }));
+            expect(active.map(x => x.id)).toContain(own.id);
+            expect(active.map(x => x.id)).not.toContain(other.id);
+            expect((await a.delete(path)).ok()).toBe(true);
+            expect((await a.get(path)).status()).toBe(404);
+            expect((await data<Center>(await b.get(otherPath))).id).toBe(other.id);
+            expect((await b.delete(otherPath)).ok()).toBe(true);
           }
           expect((await rows(b, '/centros-costo', true)).total).toBe(0);
         });
@@ -1961,7 +2065,7 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
 // de permisos con un lector real, no sustitutos de respuesta del navegador.
 for (const caso of editorRoutes) {
   test('QA-UI-01 cierre formularios: altas y ediciones con MySQL ' + caso.api, async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     if (process.env.CI !== 'true' || process.env.GITHUB_REF !== 'refs/heads/qa' ||
         process.env.PHASE7_API_URL !== 'http://127.0.0.1:5005' ||
         !/^Server=127\.0\.0\.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=[^;]+;SslMode=Required;$/
@@ -2045,8 +2149,337 @@ for (const caso of editorRoutes) {
           const visible = Array.isArray(list) ? list : list.items;
           expect(Array.isArray(visible)).toBe(true);
           expect(visible.some(record => record.id === original.id)).toBe(false);
+          expect([403, 404]).toContain((await b.get(detail, { maxRedirects: 0 })).status());
+          expect([403, 404]).toContain((await b.put(detail, {
+            data: { ...updated.payload, nombre: tag + ' ajeno' }, maxRedirects: 0
+          })).status());
+          expect((await read(a)).nombre).toBe(edited);
+
+          if (['/categorias', '/sucursales', '/proveedores'].includes(caso.api)) {
+            // No external storage calls: prove the newly created empty gallery and
+            // tenant/role boundaries in the actual API of the disposable runner.
+            const gallery = caso.api === '/categorias' ? detail + '/imagenes' : detail + '/galeria/empresas/1';
+            const current = await data<{ version: string; imagenes: unknown[] }>(await a.get(gallery));
+            expect(Array.isArray(current.imagenes)).toBe(true);
+            expect(current.imagenes).toHaveLength(0);
+            expect([403, 404]).toContain((await b.get(gallery)).status());
+            expect((await reader.put(gallery, { multipart: { Version: current.version ?? '' } })).status()).toBe(403);
+            expect((await data<{ imagenes: unknown[] }>(await a.get(gallery))).imagenes).toHaveLength(0);
+          }
+          if (caso.api === '/clientes') {
+            type Credit = { id: number; clienteId: number; limiteCredito: number; diasCredito: number; bloqueadoAutomaticamente: boolean; montoExcepcion: number | null };
+            const byClient = '/creditos-clientes/cliente/' + original.id;
+            const creditLoad = responseFor(page, byClient);
+            await page.goto(detail + '/editar');
+            expect(await data<Credit[]>(await creditLoad)).toHaveLength(0);
+            const credit = page.locator('section[aria-labelledby="credito-cliente-title"]');
+            await expect(credit.getByRole('heading', { name: 'Crédito del cliente' })).toBeVisible();
+            await credit.locator('input[formControlName="moneda"]').fill('HNL');
+            await credit.locator('input[formControlName="limiteCredito"]').fill('100');
+            await credit.locator('input[formControlName="diasCredito"]').fill('30');
+            async function creditAction(button: string, method: string, endpoint: string, heading: string, confirm: string) {
+              await credit.getByRole('button', { name: button, exact: true }).click();
+              await expect(modal.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+              const response = responseFor(page, endpoint, {}, method);
+              await modal.getByRole('button', { name: confirm, exact: true }).click();
+              return data<Credit>(await response);
+            }
+            const policy = await creditAction('Crear política', 'POST', '/creditos-clientes', 'Confirmar política de crédito', 'Guardar');
+            expect(policy.clienteId).toBe(original.id);
+            expect(policy.limiteCredito).toBe(100);
+            const endpoint = '/creditos-clientes/' + policy.id;
+            await credit.locator('input[formControlName="limiteCredito"]').fill('150');
+            const changed = await creditAction('Guardar política', 'PUT', endpoint, 'Confirmar política de crédito', 'Guardar');
+            expect(changed.limiteCredito).toBe(150);
+            expect((await data<Credit>(await a.get(endpoint))).limiteCredito).toBe(150);
+            expect((await data<Credit>(await reader.get(endpoint))).id).toBe(policy.id);
+            expect([403, 404]).toContain((await b.get(endpoint)).status());
+            expect((await reader.put(endpoint, { data: { moneda: 'HNL', limiteCredito: 200, diasCredito: 30 } })).status()).toBe(403);
+            expect([403, 404]).toContain((await b.put(endpoint, { data: { moneda: 'HNL', limiteCredito: 200, diasCredito: 30 } })).status());
+            await credit.locator('input[formControlName="motivo"]').fill('Bloqueo ficticio QA');
+            expect((await creditAction('Aplicar bloqueo', 'POST', endpoint + '/bloqueo-automatico', 'Aplicar bloqueo de crédito', 'Confirmar')).bloqueadoAutomaticamente).toBe(true);
+            expect((await creditAction('Liberar bloqueo', 'DELETE', endpoint + '/bloqueo-automatico', 'Liberar bloqueo de crédito', 'Confirmar')).bloqueadoAutomaticamente).toBe(false);
+            await credit.locator('input[formControlName="monto"]').fill('10');
+            await credit.locator('input[formControlName="vigenteHastaLocal"]').fill(new Date(Date.now() + 86_400_000).toISOString().slice(0, 16));
+            expect((await creditAction('Autorizar excepción', 'POST', endpoint + '/excepcion', 'Autorizar excepción de crédito', 'Confirmar')).montoExcepcion).toBe(10);
+            expect((await creditAction('Revocar excepción', 'DELETE', endpoint + '/excepcion', 'Revocar excepción de crédito', 'Confirmar')).montoExcepcion).toBeNull();
+            const persisted = await data<Credit>(await a.get(endpoint));
+            expect(persisted.limiteCredito).toBe(150);
+            expect(persisted.bloqueadoAutomaticamente).toBe(false);
+            expect(persisted.montoExcepcion).toBeNull();
+            await comprobarAnchoRecuperacion(page, 'crédito del cliente persistido');
+          }
         } finally { await b.dispose(); }
       } finally { await reader.dispose(); }
     } finally { await a.dispose(); }
   });
 }
+
+
+type ClosureRecord = { id: number; estado?: number | string; observaciones?: string; motivoAnulacion?: string; total?: number; detalles?: { id: number }[] };
+async function withClosureActors(run: (a: APIRequestContext, b: APIRequestContext, reader: APIRequestContext) => Promise<void>) {
+  const a = await apiAutenticada(1);
+  try {
+    const b = await apiAutenticada(2);
+    try {
+      const reader = await apiAutenticada(1, QA_CLOSURE_READER);
+      try { await run(a, b, reader); } finally { await reader.dispose(); }
+    } finally { await b.dispose(); }
+  } finally { await a.dispose(); }
+}
+function closingFixture(route: string): number {
+  return fixtureId(route, /\/(\d+)(?:\/[^/]+)?$/);
+}
+async function closingPost<T>(ctx: APIRequestContext, path: string, body?: Record<string, unknown>, key?: string): Promise<T> {
+  return data<T>(await ctx.post(path, { data: body, headers: key ? { 'Idempotency-Key': key } : undefined, maxRedirects: 0 }));
+}
+async function closingRead<T>(ctx: APIRequestContext, path: string): Promise<T> {
+  return data<T>(await ctx.get(path, { maxRedirects: 0 }));
+}
+async function closingForeign(b: APIRequestContext, path: string) {
+  expect([403, 404]).toContain((await b.get(path, { maxRedirects: 0 })).status());
+}
+async function closingProduct(a: APIRequestContext, tag: string) {
+  const almacenId = closingFixture('/almacenes/1/editar');
+  const color = await closingPost<ClosureRecord>(a, '/colores', { nombre: tag, codigoVisual: '#355C7D' });
+  const sku = (tag + '-SKU').toUpperCase();
+  const product = await data<ClosureRecord>(await a.post('/productos', { multipart: {
+    Nombre: tag, Descripcion: 'Producto aislado para cierre QA', AlmacenInicialId: String(almacenId),
+    Cantidad: '12', Costo: '100', Precio: '180', UmbralStockBajo: '1',
+    'Variantes[0].ColorId': String(color.id), 'Variantes[0].Sku': sku,
+    'Variantes[0].Cantidad': '12', 'Variantes[0].Costo': '100', 'Variantes[0].Precio': '180',
+    'Variantes[0].UmbralStockBajo': '1', 'Variantes[0].Activo': 'true'
+  } }));
+  const variants = await closingRead<{ id: number; sku: string; productoId: number; activo: boolean }[]>(a, '/productos/' + product.id + '/variantes');
+  const matching = variants.filter(v => v.sku === sku && v.productoId === product.id && v.activo);
+  expect(matching).toHaveLength(1);
+  return { productoId: product.id, productoVarianteId: matching[0].id, almacenId };
+}
+function closingPayment() {
+  const manifest: RouteFixtureManifest = JSON.parse(process.env.QA_ROUTE_FIXTURE_MANIFEST || '{}');
+  const fixture = manifest['/facturas/1/pagos'];
+  if (!fixture || !('url' in fixture) || !fixture.paymentMethod) throw new Error('Método de pago local no acreditado');
+  return fixture.paymentMethod;
+}
+async function closingDenied(reader: APIRequestContext, b: APIRequestContext, path: string, body?: Record<string, unknown>) {
+  expect((await reader.post(path, { data: body, maxRedirects: 0 })).status()).toBe(403);
+  expect([400, 403, 404]).toContain((await b.post(path, { data: body, maxRedirects: 0 })).status());
+}
+
+test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito de proveedor', async () => {
+  test.setTimeout(240_000);
+  await withClosureActors(async (a, b, reader) => {
+    const tag = 'QA-DOC-' + Date.now().toString(36);
+    const { productoId, productoVarianteId, almacenId } = await closingProduct(a, tag);
+    const proveedorId = closingFixture('/proveedores/1/editar');
+    const order = await closingPost<ClosureRecord>(a, '/ordenes-compra', {
+      proveedorId, moneda: 'HNL', observaciones: tag, fechaEsperadaUtc: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      detalles: [{ productoId, productoVarianteId, cantidadOrdenada: 4, precioUnitario: 100, descuento: 0, impuesto: 0 }]
+    });
+    await closingPost<ClosureRecord>(a, '/ordenes-compra/' + order.id + '/enviar-aprobacion');
+    await closingPost<ClosureRecord>(a, '/ordenes-compra/' + order.id + '/aprobar');
+    const approved = await closingRead<ClosureRecord>(a, '/ordenes-compra/' + order.id);
+    expect([3, 'Aprobada']).toContain(approved.estado);
+    expect(approved.detalles).toHaveLength(1);
+    const ordenCompraDetalleId = approved.detalles![0].id;
+    const receipt = await closingPost<ClosureRecord>(a, '/recepciones-compra', {
+      ordenCompraId: order.id, observaciones: tag, detalles: [{ ordenCompraDetalleId, almacenId, cantidadRecibida: 4, cantidadDanada: 0, cantidadFaltante: 0, cantidadSobrante: 0 }]
+    });
+    await closingPost<ClosureRecord>(a, '/recepciones-compra/' + receipt.id + '/confirmar');
+    const received = await closingRead<ClosureRecord>(a, '/recepciones-compra/' + receipt.id);
+    expect([2, 'Recibida']).toContain(received.estado);
+    expect(received.detalles).toHaveLength(1);
+
+    const invoiceBody = { proveedorId, ordenCompraId: order.id, numeroFactura: tag, fechaEmisionUtc: new Date().toISOString(),
+      moneda: 'HNL', observaciones: tag, detalles: [{ ordenCompraDetalleId, cantidadFacturada: 4, precioUnitario: 100, descuento: 0, impuesto: 0 }] };
+    const invoice = await closingPost<ClosureRecord>(a, '/facturas-proveedor', invoiceBody);
+    const invoicePath = '/facturas-proveedor/' + invoice.id;
+    await closingForeign(b, invoicePath);
+    const updatedInvoice = { ...invoiceBody, observaciones: tag + ' editada' };
+    expect((await reader.put(invoicePath, { data: updatedInvoice })).status()).toBe(403);
+    expect([400, 403, 404]).toContain((await b.put(invoicePath, { data: updatedInvoice })).status());
+    await data<ClosureRecord>(await a.put(invoicePath, { data: updatedInvoice }));
+    expect((await closingRead<ClosureRecord>(a, invoicePath)).observaciones).toBe(updatedInvoice.observaciones);
+    await closingDenied(reader, b, invoicePath + '/registrar');
+    await closingPost<ClosureRecord>(a, invoicePath + '/registrar');
+    const registered = await closingRead<ClosureRecord>(a, invoicePath);
+    expect([2, 'Registrada']).toContain(registered.estado);
+    expect(registered.total).toBe(400);
+
+    const returnBody = { recepcionCompraId: receipt.id, facturaProveedorId: invoice.id, motivo: tag,
+      detalles: [{ recepcionCompraDetalleId: received.detalles![0].id, cantidad: 1 }] };
+    type ProviderReturn = ClosureRecord & { facturaProveedorId: number; recepcionCompraId: number; totalCredito: number; detalles: { id: number; cantidad: number }[] };
+    const returned = await closingPost<ProviderReturn>(a, '/devoluciones-proveedor', returnBody, tag + '-DEV');
+    const returnPath = '/devoluciones-proveedor/' + returned.id;
+    const updateReturn = { motivo: tag + ' editada', detalles: [{ recepcionCompraDetalleId: received.detalles![0].id, cantidad: 2 }] };
+    await closingForeign(b, returnPath);
+    expect((await reader.put(returnPath, { data: updateReturn })).status()).toBe(403);
+    expect([400, 403, 404]).toContain((await b.put(returnPath, { data: updateReturn })).status());
+    await data<ProviderReturn>(await a.put(returnPath, { data: updateReturn }));
+    await closingDenied(reader, b, returnPath + '/confirmar');
+    await closingPost<ProviderReturn>(a, returnPath + '/confirmar');
+    const confirmedReturn = await closingRead<ProviderReturn>(a, returnPath);
+    expect([2, 'Confirmada']).toContain(confirmedReturn.estado);
+    expect(confirmedReturn.facturaProveedorId).toBe(invoice.id);
+    expect(confirmedReturn.recepcionCompraId).toBe(receipt.id);
+    expect(confirmedReturn.detalles[0].cantidad).toBe(2);
+    expect(confirmedReturn.totalCredito).toBe(200);
+
+    type Note = ClosureRecord & { facturaProveedorId: number; devolucionProveedorId: number | null; totalCredito: number };
+    const noteBody = { numeroNotaCredito: tag + '-NC', facturaProveedorId: invoice.id, devolucionProveedorId: returned.id,
+      fechaEmisionUtc: new Date().toISOString(), moneda: 'HNL', motivo: tag, subtotalCredito: 100, impuestoCredito: 0 };
+    const note = await closingPost<Note>(a, '/notas-credito-proveedor', noteBody);
+    const notePath = '/notas-credito-proveedor/' + note.id;
+    const noteUpdate = { ...noteBody, subtotalCredito: 200, observaciones: tag + ' editada' };
+    await closingForeign(b, notePath);
+    expect((await reader.put(notePath, { data: noteUpdate })).status()).toBe(403);
+    expect([400, 403, 404]).toContain((await b.put(notePath, { data: noteUpdate })).status());
+    await data<Note>(await a.put(notePath, { data: noteUpdate }));
+    await closingDenied(reader, b, notePath + '/registrar');
+    await closingPost<Note>(a, notePath + '/registrar');
+    const registeredNote = await closingRead<Note>(a, notePath);
+    expect([2, 'Registrada']).toContain(registeredNote.estado);
+    expect(registeredNote.facturaProveedorId).toBe(invoice.id);
+    expect(registeredNote.devolucionProveedorId).toBe(returned.id);
+    expect(registeredNote.totalCredito).toBe(200);
+    // The only accepted state sequence here is registered note -> annulled note,
+    // confirmed return -> annulled return, then registered invoice -> annulled invoice.
+    // This verifies persisted document states, not an unimplemented stock/refund side effect.
+    for (const [path, label] of [[notePath, 'nota'], [returnPath, 'devolución'], [invoicePath, 'factura']] as const) {
+      const body = { motivo: tag + ' ' + label };
+      await closingDenied(reader, b, path + '/anular', body);
+      await closingPost<ClosureRecord>(a, path + '/anular', body);
+      const actual = await closingRead<ClosureRecord>(a, path);
+      expect([3, 'Anulada']).toContain(actual.estado);
+      expect(actual.motivoAnulacion).toBe(body.motivo);
+    }
+  });
+});
+
+test('QA-UI-01 cierre residual ventas: cotización, pedido, factura y reserva', async () => {
+  test.setTimeout(240_000);
+  await withClosureActors(async (a, b, reader) => {
+    const tag = 'QA-VENTA-' + Date.now().toString(36);
+    const { productoId, productoVarianteId, almacenId } = await closingProduct(a, tag);
+    const clienteId = closingFixture('/clientes/1/editar');
+    const payment = closingPayment();
+    const quoteBody = { clienteId, observaciones: tag, detalles: [{ productoId, productoVarianteId, cantidad: 1, precioUnitario: 180 }] };
+    const quote = await closingPost<ClosureRecord>(a, '/cotizaciones', quoteBody);
+    const quotePath = '/cotizaciones/' + quote.id;
+    const edit = { ...quoteBody, id: quote.id, observaciones: tag + ' editada' };
+    await closingForeign(b, quotePath);
+    expect((await reader.put(quotePath, { data: edit })).status()).toBe(403);
+    expect([400, 403, 404]).toContain((await b.put(quotePath, { data: edit })).status());
+    await data<ClosureRecord>(await a.put(quotePath, { data: edit }));
+    expect((await closingRead<ClosureRecord>(a, quotePath)).observaciones).toBe(edit.observaciones);
+    await closingDenied(reader, b, quotePath + '/duplicar');
+    const copy = await closingPost<ClosureRecord>(a, quotePath + '/duplicar');
+    expect(copy.id).not.toBe(quote.id);
+    expect([1, 'Borrador']).toContain(copy.estado);
+    const copyPath = '/cotizaciones/' + copy.id;
+    await closingPost<ClosureRecord>(a, copyPath + '/enviar');
+    await closingPost<ClosureRecord>(a, copyPath + '/rechazar', { motivo: tag });
+    expect([4, 'Rechazada']).toContain((await closingRead<ClosureRecord>(a, copyPath)).estado);
+    await closingDenied(reader, b, quotePath + '/enviar');
+    await closingPost<ClosureRecord>(a, quotePath + '/enviar');
+    expect([2, 'Enviada']).toContain((await closingRead<ClosureRecord>(a, quotePath)).estado);
+    await closingDenied(reader, b, quotePath + '/aceptar');
+    await closingPost<ClosureRecord>(a, quotePath + '/aceptar');
+    expect([3, 'Aceptada']).toContain((await closingRead<ClosureRecord>(a, quotePath)).estado);
+    await closingDenied(reader, b, quotePath + '/convertir');
+    await closingPost<ClosureRecord>(a, quotePath + '/convertir');
+    expect([5, 'Convertida']).toContain((await closingRead<ClosureRecord>(a, quotePath)).estado);
+    type Order = ClosureRecord & { cotizacionId: number; facturaId: number | null; facturado: boolean; ventaId: number | null };
+    const orders = await data<{ items: Order[]; totalCount: number }>(await a.get('/pedidos-venta', { params: { cotizacionId: quote.id, page: 1, pageSize: 20 } }));
+    expect(orders.totalCount).toBe(1);
+    expect(orders.items).toHaveLength(1);
+    const order = orders.items[0];
+    const path = '/pedidos-venta/' + order.id;
+    await closingForeign(b, path);
+    const update = { id: order.id, observaciones: tag + ' pedido editado' };
+    expect((await reader.put(path, { data: update })).status()).toBe(403);
+    expect([400, 403, 404]).toContain((await b.put(path, { data: update })).status());
+    await data<Order>(await a.put(path, { data: update }));
+    expect((await closingRead<Order>(a, path)).observaciones).toBe(update.observaciones);
+    const assignment = { asignaciones: [{ productoVarianteId, almacenId, cantidad: 1 }] };
+    await closingDenied(reader, b, path + '/confirmar', assignment);
+    await closingPost<Order>(a, path + '/confirmar', assignment);
+    expect([2, 'Confirmado']).toContain((await closingRead<Order>(a, path)).estado);
+    await closingDenied(reader, b, path + '/facturar', { metodoPago: payment.codigo });
+    const sale = await closingPost<ClosureRecord>(a, path + '/facturar', { metodoPago: payment.codigo });
+    const invoiced = await closingRead<Order>(a, path);
+    expect(invoiced.facturado).toBe(true);
+    expect(invoiced.ventaId).toBe(sale.id);
+    expect(invoiced.facturaId).toBeGreaterThan(0);
+    type Invoice = { id: number; ventaId: number; saldoPendiente: number; total: number };
+    const invoice = await closingRead<Invoice>(a, '/facturas/' + invoiced.facturaId);
+    expect(invoice.ventaId).toBe(sale.id);
+    expect(invoice.saldoPendiente).toBeGreaterThan(0);
+    expect(await closingRead<Invoice[]>(a, '/cuentas-por-cobrar')).toContainEqual(expect.objectContaining({ id: invoice.id, saldoPendiente: invoice.saldoPendiente }));
+    // Local cash ledger only; no payment-provider call. Prove the paid state
+    // is excluded by the read-only accounts receivable projection.
+    await closingPost<unknown>(a, '/facturas/' + invoice.id + '/pagos', {
+      claveIdempotencia: tag + '-PAGO', saldoEsperado: invoice.saldoPendiente,
+      monto: invoice.saldoPendiente, metodoPago: payment.codigo
+    });
+    const paid = await closingRead<Invoice>(a, '/facturas/' + invoice.id);
+    expect(paid.saldoPendiente).toBe(0);
+    expect((await closingRead<Invoice[]>(a, '/cuentas-por-cobrar')).some(x => x.id === invoice.id)).toBe(false);
+
+    const cancelQuote = await closingPost<ClosureRecord>(a, '/cotizaciones', quoteBody);
+    await closingPost<ClosureRecord>(a, '/cotizaciones/' + cancelQuote.id + '/enviar');
+    await closingPost<ClosureRecord>(a, '/cotizaciones/' + cancelQuote.id + '/aceptar');
+    const cancelOrder = await closingPost<Order>(a, '/pedidos-venta', { cotizacionId: cancelQuote.id, observaciones: tag }, tag + '-CANCEL');
+    const cancelPath = '/pedidos-venta/' + cancelOrder.id;
+    await closingPost<Order>(a, cancelPath + '/confirmar', assignment);
+    await closingDenied(reader, b, cancelPath + '/anular', { motivo: tag });
+    await closingPost<Order>(a, cancelPath + '/anular', { motivo: tag });
+    const canceled = await closingRead<Order>(a, cancelPath);
+    expect([3, 'Anulado']).toContain(canceled.estado);
+    expect(canceled.facturado).toBe(false);
+    expect(canceled.motivoAnulacion).toBe(tag);
+  });
+});
+
+test('QA-UI-01 cierre residual devolución de cliente: alta, confirmación y anulación', async () => {
+  test.setTimeout(180_000);
+  await withClosureActors(async (a, b, reader) => {
+    const tag = 'QA-DEVCLI-' + Date.now().toString(36);
+    const { productoId, productoVarianteId } = await closingProduct(a, tag);
+    const clienteId = closingFixture('/clientes/1/editar');
+    const payment = closingPayment();
+    const sale = await closingPost<ClosureRecord>(a, '/ventas', {
+      clienteId, clienteNombre: tag, metodoPago: payment.codigo, estadoPago: 'Pendiente', notas: tag,
+      envioExonerado: true, motivoExoneracionEnvio: 'Retiro en mostrador QA',
+      detalles: [{ productoId, productoVarianteId, cantidad: 1, precioUnitario: 180 }]
+    });
+    await closingPost<ClosureRecord>(a, '/ventas/' + sale.id + '/confirmar');
+    const confirmedSale = await closingRead<ClosureRecord>(a, '/ventas/' + sale.id);
+    expect(confirmedSale.estado).toBe('Confirmada');
+    expect(confirmedSale.detalles).toHaveLength(1);
+    const invoice = await closingRead<ClosureRecord>(a, '/facturas/venta/' + sale.id);
+    type ClientReturn = ClosureRecord & { ventaId: number; facturaId: number; montoReferencia: number; detalles: { id: number; cantidad: number; resolucion: number }[] };
+    const body = { ventaId: sale.id, facturaId: invoice.id, observaciones: tag, detalles: [
+      { ventaDetalleId: confirmedSale.detalles![0].id, cantidad: 1, resolucion: 3 }
+    ] };
+    expect((await reader.post('/devoluciones-clientes', { data: body, headers: { 'Idempotency-Key': tag + '-R' } })).status()).toBe(403);
+    expect([400, 403, 404]).toContain((await b.post('/devoluciones-clientes', { data: body, headers: { 'Idempotency-Key': tag + '-B' } })).status());
+    const created = await closingPost<ClientReturn>(a, '/devoluciones-clientes', body, tag);
+    expect((await closingPost<ClientReturn>(a, '/devoluciones-clientes', body, tag)).id).toBe(created.id);
+    const path = '/devoluciones-clientes/' + created.id;
+    await closingForeign(b, path);
+    await closingDenied(reader, b, path + '/confirmar');
+    await closingPost<ClientReturn>(a, path + '/confirmar');
+    const confirmed = await closingRead<ClientReturn>(a, path);
+    expect([2, 'Confirmada']).toContain(confirmed.estado);
+    expect(confirmed.ventaId).toBe(sale.id);
+    expect(confirmed.facturaId).toBe(invoice.id);
+    expect(confirmed.detalles[0].cantidad).toBe(1);
+    expect(confirmed.montoReferencia).toBeGreaterThan(0);
+    await closingDenied(reader, b, path + '/anular', { motivo: tag });
+    await closingPost<ClientReturn>(a, path + '/anular', { motivo: tag });
+    const canceled = await closingRead<ClientReturn>(a, path);
+    expect([3, 'Anulada']).toContain(canceled.estado);
+    expect(canceled.motivoAnulacion).toBe(tag);
+  });
+});

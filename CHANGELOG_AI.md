@@ -1,3 +1,10 @@
+## 2026-12-01 — QA-UI-01: completar pruebas residuales 4+8+10 y preparar ensayo V10
+
+- Amplía pruebas descartables de los 12 listados con operaciones de solicitudes, centros de costo, cotizaciones/pedidos, documentos de compra, devoluciones, evaluación idempotente, saldos, Kardex y cuentas por pagar; cinco familias de formularios con acceso directo A/B, dependencias de galerías vacías y crédito desde UI.
+- Ensayo V10 específico, basado en el mecanismo QA de respaldo cifrado y restauración exacta ya aprobado: origen V9 read-only, MySQL local descartable, migración EF exacta, preservación de filas/metadatos, propietario determinista y conteos agregados sin PII. No modifica Aiven ni despliega.
+- Se mantienen pendientes explícitos de efectos transaccionales no demostrados y aplicación servida; nuevas pruebas pendientes de CI. No cambia código funcional, DTO, permisos, migraciones, dependencias ni arquitectura.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: certificación documental de correcciones V8/V10 y alcance 4+8+10
 
 - Verificados 316/316 Chromium (46651161847, intento 2, SHA 72bca517), cierre 4+8 4/4, formularios 20/20 por familia, MySQL A/B 8/8; regresión V8 42/42 (46662370217), backend 2686/2686, Scope Lock, frontend, Oracle en alcance de lectura y disponibilidad QA aprobados sobre d7be96c4.
