@@ -150,13 +150,16 @@ async function checkRead(c:Caso,actors:Actores,route:string,id?:number,parent?:n
     await checkTenant(res);
     const value=await datos<Row|Row[]|{items:Row[]}>(res,'UI '+c.r);
     await expect(page).toHaveURL(u=>u.pathname===route);
-    // Plan de cuentas declara su propio landmark con aria-labelledby dentro
-    // del shell #main-content. Seleccionar por su nombre accesible exacto,
-    // sin first()/nth() ni relajar la comprobación de visibilidad.
+    // El shell conserva el único landmark main. El plan es una región nombrada.
     const main=c.r==='/plan-cuentas'
-      ? page.locator('#main-content').getByRole('main',{name:'Plan de cuentas',exact:true})
+      ? page.locator('#main-content').getByRole('region',{name:'Plan de cuentas',exact:true})
       : page.locator('main');
-    if(c.r==='/plan-cuentas')await expect(main).toHaveCount(1);
+    if(c.r==='/plan-cuentas'){
+      await expect(page.getByRole('main')).toHaveCount(1);
+      await expect(main).toHaveCount(1);
+      await expect(main.getByRole('button',{name:/Nueva cuenta/})).toHaveCount(0);
+      await expect(main.getByRole('button',{name:/^Editar /})).toHaveCount(0);
+    }
     await expect(main).toBeVisible();
     if(c.mode==='Detalle'){
       const row=value as Row;
@@ -261,6 +264,88 @@ async function saveForm(c:Caso,actors:Actores){
   }finally{await page.close();}
 }
 
+/** La UI real debe distinguir un rechazo de guardado de un éxito, conservar
+ * la edición y bloquear cambios mientras hay una operación en vuelo. */
+async function checkPlanWrites(actors:Actores){
+  const path='/cuentas-contables';
+  const page=await actors.adminBrowser.newPage();
+  type Cuenta=Row & {codigo:string;subcuentas:Cuenta[]};
+  const flatten=(nodes:Cuenta[]):Cuenta[]=>nodes.flatMap(n=>[n,...flatten(n.subcuentas)]);
+  const code=tag(),name=code+' cuenta',updated=name+' editada';
+  const matches=(u:URL)=>localApi(u)&&u.pathname===path;
+  try{
+    const [initial]=await Promise.all([responseFor(page,path),page.goto('/plan-cuentas')]);
+    await checkTenant(initial);await datos<Cuenta[]>(initial,'Plan inicial');
+    const region=page.locator('#main-content').getByRole('region',{name:'Plan de cuentas',exact:true});
+    await expect(page.getByRole('main')).toHaveCount(1);
+    const add=region.getByRole('button',{name:/Nueva cuenta/});
+    await add.click();
+    const form=region.locator('form');
+    const codigo=form.locator('input[formcontrolname="codigo"]');
+    const nombre=form.locator('input[formcontrolname="nombre"]');
+    const save=form.locator('button[type="submit"]');
+    const cancel=region.getByRole('button',{name:'Cancelar',exact:true});
+    await expect(save).toBeDisabled();
+    await codigo.fill(code);await nombre.fill(name);
+    await expect(save).toBeEnabled();
+    let release!:()=>void;
+    const held=new Promise<void>(resolve=>{release=resolve;});
+    let intercepted=0;
+    await page.route(matches,async route=>{
+      if(route.request().method()!=='POST'){await route.continue();return;}
+      intercepted++;
+      await held;
+      await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({success:false,data:null,message:'Guardado no confirmado',errors:[]})});
+    });
+    try{
+      const rejected=responseFor(page,path,'POST');
+      await save.click();
+      try{
+        await expect(save).toBeDisabled();
+        await expect(save).toHaveAttribute('aria-busy','true');
+        await expect(add).toBeDisabled();
+        await expect(cancel).toBeDisabled();
+        await expect(codigo).toBeDisabled();
+        await expect(nombre).toBeDisabled();
+      }finally{release();}
+      expect((await rejected).status()).toBe(200);
+      expect(intercepted).toBe(1);
+      await expect(region.getByRole('alert').filter({hasText:'No se confirmó el guardado de la cuenta.'})).toBeVisible();
+      await expect(region.getByText('Cuenta creada correctamente.',{exact:true})).toHaveCount(0);
+      await expect(nombre).toHaveValue(name);
+      await expect(save).toBeEnabled();
+      expect(flatten(await datos<Cuenta[]>(await actors.a.get(path),'Rechazo sin persistencia')).some(x=>x.codigo===code)).toBe(false);
+    }finally{release();await page.unroute(matches);}
+    const [created]=await Promise.all([responseFor(page,path,'POST'),save.click()]);
+    await checkTenant(created);
+    const saved=await datos<Cuenta>(created,'Alta real de cuenta');
+    expect(saved).toMatchObject({codigo:code,nombre:name});
+    await expect(region.getByText('Cuenta creada correctamente.',{exact:true})).toBeVisible();
+    await expect(form).toHaveCount(0);
+    const detail=path+'/'+saved.id;
+    const edit=region.getByRole('button',{name:'Editar '+name,exact:true});
+    await edit.click();
+    await expect(nombre).toHaveValue(name);
+    await nombre.fill(updated);
+    const [edited]=await Promise.all([responseFor(page,detail,'PUT'),save.click()]);
+    await checkTenant(edited);
+    expect(await datos<Cuenta>(edited,'Edición real')).toMatchObject({id:saved.id,codigo:code,nombre:updated});
+    await expect(region.getByText('Cuenta actualizada correctamente.',{exact:true})).toBeVisible();
+    await expect(form).toHaveCount(0);
+    await expect(region.getByRole('row').filter({has:page.getByText(updated,{exact:true})})).toBeVisible();
+    const body=edited.request().postDataJSON() as Record<string,unknown>;
+    expect((await actors.read.post(path,{data:{...body,codigo:code+'-NO'},maxRedirects:0})).status()).toBe(403);
+    expect((await actors.read.put(detail,{data:{...body,nombre:'No autorizado'},maxRedirects:0})).status()).toBe(403);
+    expect(await datos<Cuenta>(await actors.a.get(detail),'Lectura persistida tras rechazo')).toMatchObject({id:saved.id,codigo:code,nombre:updated});
+    // Cancelar una edición sin petición ni modificación persistida.
+    await region.getByRole('button',{name:'Editar '+updated,exact:true}).click();
+    await nombre.fill('Cancelado');
+    await cancel.click();
+    await expect(form).toHaveCount(0);
+    expect(await datos<Cuenta>(await actors.a.get(detail),'Cancelación preservada')).toMatchObject({id:saved.id,nombre:updated});
+  }finally{await page.close();}
+}
+
 for(const c of casos){
   test('QA-UI-01 prioridad 54 '+c.r,async({actores})=>{
     test.setTimeout(120000);
@@ -299,5 +384,6 @@ for(const c of casos){
       expect((await datos<Row>(await actores.read.get(detail),'Identidad preservada')).id).toBe(id);
     }
     await checkRead(c,actores,route,id,seeded?.parent);
+    if(c.r==='/plan-cuentas')await checkPlanWrites(actores);
   });
 }

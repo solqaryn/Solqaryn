@@ -10,6 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { finalize, Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { CuentaContableService } from '../../core/services/cuenta-contable.service';
@@ -34,7 +35,7 @@ interface CuentaRow extends CuentaContable {
     MatSelectModule
 ],
   template: `
-    <main class="plan-cuentas" aria-labelledby="plan-cuentas-title">
+    <section class="plan-cuentas" aria-labelledby="plan-cuentas-title">
       <header class="page-header">
         <div>
           
@@ -42,7 +43,7 @@ interface CuentaRow extends CuentaContable {
           <p class="subtitle">Consulta y organiza las cuentas contables de la empresa.</p>
         </div>
         @if (puedeCrear()) {
-          <button mat-flat-button color="primary" type="button" (click)="nuevo()" [disabled]="loading() || !!errorConsulta()">
+          <button mat-flat-button color="primary" type="button" (click)="nuevo()" [disabled]="loading() || saving() || !!errorConsulta()">
             <mat-icon>add</mat-icon> Nueva cuenta
           </button>
         }
@@ -59,7 +60,7 @@ interface CuentaRow extends CuentaContable {
         <section class="card form-card" aria-labelledby="form-title">
           <div class="section-heading">
             <h2 id="form-title">{{ editingId() === null ? 'Nueva cuenta' : 'Editar cuenta' }}</h2>
-            <button mat-button type="button" (click)="cancelar()">Cancelar</button>
+            <button mat-button type="button" (click)="cancelar()" [disabled]="saving()">Cancelar</button>
           </div>
           <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
             <div class="form-grid">
@@ -97,7 +98,7 @@ interface CuentaRow extends CuentaContable {
               <mat-checkbox formControlName="aceptaMovimientos">Acepta movimientos directos</mat-checkbox>
               <mat-checkbox formControlName="activa">Cuenta activa</mat-checkbox>
             </div>
-            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || loading() || !!errorConsulta()">
+            <button mat-flat-button color="primary" type="submit" [attr.aria-busy]="saving() ? 'true' : null" [attr.aria-label]="saving() ? 'Guardando cuenta' : 'Guardar cuenta'" [disabled]="form.invalid || saving() || loading() || !!errorConsulta()">
               @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { Guardar cuenta }
             </button>
           </form>
@@ -110,7 +111,7 @@ interface CuentaRow extends CuentaContable {
             <h2 id="tree-title">Estructura contable</h2>
             <p class="muted">{{ rows().length }} cuentas visibles</p>
           </div>
-          <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading()">
+          <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || saving()">
             <mat-icon>refresh</mat-icon> Actualizar
           </button>
         </div>
@@ -135,7 +136,7 @@ interface CuentaRow extends CuentaContable {
                     <td>{{ tipoLabel(row.tipo) }}</td>
                     <td><span class="status" [class.inactive]="!row.activa">{{ row.activa ? 'Activa' : 'Inactiva' }}</span></td>
                     <td>{{ row.aceptaMovimientos ? 'Sí' : 'No' }}</td>
-                    <td><button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver cuenta ' + row.nombre" [appConsultaRegistro]="{ titulo: 'Cuenta: ' + row.codigo + ' · ' + row.nombre, campos: { 'Código': row.codigo, 'Nombre': row.nombre, 'Descripción': row.descripcion, 'Tipo': tipoLabel(row.tipo), 'Cuenta padre ID': row.cuentaPadreId, 'Cuenta raíz': row.esRaiz, 'Acepta movimientos': row.aceptaMovimientos, 'Estado': row.activa ? 'Activa' : 'Inactiva' } }"><mat-icon>visibility</mat-icon></button>@if (puedeEditar()) { <button mat-icon-button type="button" (click)="editar(row)" [attr.aria-label]="'Editar ' + row.nombre" title="Editar"><mat-icon>edit</mat-icon></button> }</td>
+                    <td><button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver cuenta ' + row.nombre" [appConsultaRegistro]="{ titulo: 'Cuenta: ' + row.codigo + ' · ' + row.nombre, campos: { 'Código': row.codigo, 'Nombre': row.nombre, 'Descripción': row.descripcion, 'Tipo': tipoLabel(row.tipo), 'Cuenta padre ID': row.cuentaPadreId, 'Cuenta raíz': row.esRaiz, 'Acepta movimientos': row.aceptaMovimientos, 'Estado': row.activa ? 'Activa' : 'Inactiva' } }"><mat-icon>visibility</mat-icon></button>@if (puedeEditar()) { <button mat-icon-button type="button" (click)="editar(row)" [disabled]="saving()" [attr.aria-label]="'Editar ' + row.nombre" title="Editar"><mat-icon>edit</mat-icon></button> }</td>
                   </tr>
                 }
               </tbody>
@@ -143,7 +144,7 @@ interface CuentaRow extends CuentaContable {
           </div>
         }
       </section>
-    </main>
+    </section>
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
@@ -256,28 +257,50 @@ export class PlanCuentasComponent implements OnInit, OnDestroy {
   }
 
   nuevo(): void {
-    if (!this.puedeCrear() || this.loading() || this.errorConsulta()) return;
+    if (!this.puedeCrear() || this.loading() || this.saving() || this.errorConsulta()) return;
     this.editingId.set(null); this.form.reset({ codigo: '', nombre: '', descripcion: '', tipo: TipoCuentaContable.Activo, cuentaPadreId: null, aceptaMovimientos: true, activa: true });
     this.successMessage.set(null); this.errorMessage.set(null); this.mostrarFormulario.set(true);
   }
 
   editar(row: CuentaRow): void {
-    if (!this.puedeEditar() || this.loading() || this.errorConsulta()) return;
+    if (!this.puedeEditar() || this.loading() || this.saving() || this.errorConsulta()) return;
     this.editingId.set(row.id); this.form.reset({ codigo: row.codigo, nombre: row.nombre, descripcion: row.descripcion ?? '', tipo: row.tipo, cuentaPadreId: row.cuentaPadreId, aceptaMovimientos: row.aceptaMovimientos, activa: row.activa });
     this.successMessage.set(null); this.errorMessage.set(null); this.mostrarFormulario.set(true);
   }
 
-  cancelar(): void { this.mostrarFormulario.set(false); this.editingId.set(null); }
+  cancelar(): void {
+    if (this.saving()) return;
+    this.mostrarFormulario.set(false);
+    this.editingId.set(null);
+  }
 
   guardar(): void {
     const id = this.editingId();
-    if (this.loading() || this.errorConsulta() || this.saving()) return;
+    if (!this.mostrarFormulario() || this.loading() || this.errorConsulta() || this.saving()) return;
     if (this.form.invalid || (id === null && !this.puedeCrear()) || (id !== null && !this.puedeEditar())) { this.form.markAllAsTouched(); return; }
     const input = this.form.getRawValue() as CuentaContableInput;
     this.saving.set(true); this.errorMessage.set(null); this.successMessage.set(null);
+    this.form.disable({ emitEvent: false });
     const request = id === null ? this.service.create(input) : this.service.update(id, input);
-    request.pipe(finalize(() => this.saving.set(false))).subscribe({
-      next: () => { this.successMessage.set(id === null ? 'Cuenta creada correctamente.' : 'Cuenta actualizada correctamente.'); this.mostrarFormulario.set(false); this.editingId.set(null); this.cargar(); },
+    request.pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        this.form.enable({ emitEvent: false });
+        this.saving.set(false);
+      })
+    ).subscribe({
+      next: response => {
+        const saved = response?.data;
+        if (response?.success !== true || !saved || !Number.isSafeInteger(saved.id) ||
+            saved.id <= 0 || (id !== null && saved.id !== id)) {
+          this.errorMessage.set('No se confirmó el guardado de la cuenta. Revisa el plan antes de reintentar.');
+          return;
+        }
+        this.successMessage.set(id === null ? 'Cuenta creada correctamente.' : 'Cuenta actualizada correctamente.');
+        this.mostrarFormulario.set(false);
+        this.editingId.set(null);
+        this.cargar();
+      },
       error: (error) => this.errorMessage.set(error?.error?.detail ?? error?.error?.message ?? 'La operación fue rechazada. Verifica los datos y la jerarquía.')
     });
   }

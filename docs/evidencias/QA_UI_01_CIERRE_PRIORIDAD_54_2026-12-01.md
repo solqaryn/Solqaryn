@@ -86,3 +86,70 @@ El resultado verde anterior no convierte automáticamente rutas en certificadas.
 Ejecución [46738310462](https://github.com/solqaryn/Solqaryn/actions/runs/46738310462), SHA b7dd75aeccf8862043f2d59008d16b29c012cf49, cancelada por el propietario. El job [142968183605](https://github.com/solqaryn/Solqaryn/actions/runs/46738310462/job/142968183605) (768,1024,1280,1440) concluyó con 53/54 pruebas aprobadas y un fallo; el log del job [142968182653](https://github.com/solqaryn/Solqaryn/actions/runs/46738310462/job/142968182653) (412,414,430,480), aunque su estado global es cancelado, también registra 53/54 y un fallo. Ambos muestran QA_PRIORITY54_OWNER_FIXTURES=PASS y QA_PRIORITY54_BROWSER_ORIGIN=PASS. Se acreditan 106 resultados individuales de prueba, no certificaciones. Los otros dos grupos quedaron cancelados sin resultado final acreditado. El único fallo observado en ambos grupos es /plan-cuentas, strict mode violation de locator('main'): el shell #main-content y el main interno con aria-labelledby=plan-cuentas-title coinciden. No hay evidencia de fallo HTTP ni de persistencia en esa prueba.
 
 Revisión del template real frontend/src/app/features/plan-cuentas/plan-cuentas.component.ts y del log causal: el componente declara main.plan-cuentas, con nombre accesible exacto Plan de cuentas. Se acota únicamente esa ruta al landmark identificado dentro de #main-content y se exige unicidad y visibilidad. Las aserciones de API, registros/estado vacío, permisos y ausencia de mutaciones se mantienen. Las otras 53 rutas, bootstrap, configuración, timeouts y workflow quedan byte a byte sin cambios salvo esta rama condicional. No se modifica la aplicación ni se oculta la observación de landmarks main anidados: la conformidad semántica de accesibilidad sigue su evaluación propia, no se certifica por este ajuste. Se relanza exclusivamente el workflow complementario de 54 rutas porque la matriz anterior quedó cancelada y no tiene cuatro conclusiones completas; no se relanzan las suites causales aprobadas de 5dd621f2. Revisión estática del selector contra plantilla/log y diff; ejecución integral local no disponible. Resultado causal pendiente.
+
+## Resultado causal aprobado y controles restantes — 2026-12-01
+
+Ejecución [46739630665](https://github.com/solqaryn/Solqaryn/actions/runs/46739630665), SHA `bd41f1aa12dedaff0ae9cd24d303d081b8481ef8`, SUCCESS: cuatro grupos con 54/54 casos, 216/216, sin fallos ni omisiones; jobs [142972893272](https://github.com/solqaryn/Solqaryn/actions/runs/46739630665/job/142972893272) (320–390), [142972892828](https://github.com/solqaryn/Solqaryn/actions/runs/46739630665/job/142972892828) (412–480), [142972893441](https://github.com/solqaryn/Solqaryn/actions/runs/46739630665/job/142972893441) (768–1440), [142972893565](https://github.com/solqaryn/Solqaryn/actions/runs/46739630665/job/142972893565) (1920–2560). Cada log contiene las 54 rutas únicas, Scope Lock PASS, preflight de origen HTTP y titularidad PASS. Los casos de interacción de esta suite se ejecutan en 320, 412, 768 y 1920 px; la navegación/tema de los 16 anchos procede del barrido anterior, no atribuir 16 anchos a cada interacción.
+
+[Barrido 46730660824](https://github.com/solqaryn/Solqaryn/actions/runs/46730660824), [CI 46730660627](https://github.com/solqaryn/Solqaryn/actions/runs/46730660627) y [certificación viva 46730660514](https://github.com/solqaryn/Solqaryn/actions/runs/46730660514) SUCCESS en `5dd621f2b8cc5509dfb325124b36f21643eabfed`; 432/432 recorridos, 24/24 nuevos RBAC de catálogos (seis por grupo), jobs 142940794297/142940794813/142940794964/142940795035. Diff hasta bd41f1aa restringido al arnés complementario y documentación, sin cambios en aplicación ni suite previa: conservar evidencia causal. La disponibilidad servida no demuestra identidad del SHA desplegado.
+
+| Ruta | Resultado complementario causal |
+| --- | --- |
+| `/productos` | 4/4 (46739630665) |
+| `/categorias` | 4/4 (46739630665) |
+| `/categorias/nueva` | 4/4 (46739630665) |
+| `/categorias/1/editar` | 4/4 (46739630665) |
+| `/sucursales` | 4/4 (46739630665) |
+| `/sucursales/nueva` | 4/4 (46739630665) |
+| `/sucursales/1/editar` | 4/4 (46739630665) |
+| `/almacenes` | 4/4 (46739630665) |
+| `/ubicaciones-almacen` | 4/4 (46739630665) |
+| `/colores` | 4/4 (46739630665) |
+| `/tallas` | 4/4 (46739630665) |
+| `/marcas` | 4/4 (46739630665) |
+| `/modelos` | 4/4 (46739630665) |
+| `/metodos-pago` | 4/4 (46739630665) |
+| `/proveedores` | 4/4 (46739630665) |
+| `/proveedores/nuevo` | 4/4 (46739630665) |
+| `/proveedores/1/editar` | 4/4 (46739630665) |
+| `/clientes` | 4/4 (46739630665) |
+| `/clientes/nuevo` | 4/4 (46739630665) |
+| `/clientes/1/editar` | 4/4 (46739630665) |
+| `/tipo-clientes` | 4/4 (46739630665) |
+| `/tipo-clientes/nuevo` | 4/4 (46739630665) |
+| `/tipo-clientes/1/editar` | 4/4 (46739630665) |
+| `/roles` | 4/4 (46739630665) |
+| `/descuentos` | 4/4 (46739630665) |
+| `/impuestos` | 4/4 (46739630665) |
+| `/auditoria` | 4/4 (46739630665) |
+| `/periodos-contables` | 4/4 (46739630665) |
+| `/solicitudes-compra` | 4/4 (46739630665) |
+| `/ordenes-compra` | 4/4 (46739630665) |
+| `/compras` | 4/4 (46739630665) |
+| `/facturas-proveedor` | 4/4 (46739630665) |
+| `/facturas-proveedor/1` | 4/4 (46739630665) |
+| `/devoluciones-proveedor` | 4/4 (46739630665) |
+| `/devoluciones-proveedor/1` | 4/4 (46739630665) |
+| `/notas-credito-proveedor` | 4/4 (46739630665) |
+| `/notas-credito-proveedor/1` | 4/4 (46739630665) |
+| `/evaluaciones-proveedor` | 4/4 (46739630665) |
+| `/recepciones-compra` | 4/4 (46739630665) |
+| `/ventas` | 4/4 (46739630665) |
+| `/cotizaciones` | 4/4 (46739630665) |
+| `/pedidos-venta` | 4/4 (46739630665) |
+| `/devoluciones-clientes` | 4/4 (46739630665) |
+| `/cuentas-por-cobrar` | 4/4 (46739630665) |
+| `/cuentas-por-pagar` | 4/4 (46739630665) |
+| `/plan-cuentas` | 4/4 (46739630665) |
+| `/asientos-contables` | 4/4 (46739630665) |
+| `/centros-costo` | 4/4 (46739630665) |
+| `/inventario/movimientos` | 4/4 (46739630665) |
+| `/inventario/transferencias` | 4/4 (46739630665) |
+| `/inventario/conteos` | 4/4 (46739630665) |
+| `/inventario/reservas` | 4/4 (46739630665) |
+| `/inventario/ajustes` | 4/4 (46739630665) |
+| `/inventario/existencias` | 4/4 (46739630665) |
+
+Defectos de aplicación comprobados en Plan de cuentas: main anidado en el landmark de navegación y `guardar()` mostraba éxito/cerraba el formulario sin verificar el envelope de mutación. Se cambia el elemento interior a sección con nombre accesible, se valida success e identidad devuelta, se mantiene el formulario ante rechazo y se bloquean edición/cancelación/actualización e inputs durante escritura. Se conserva el guard de RBAC y la API existente; se cancela la suscripción al destruir el componente. Se amplía exclusivamente el caso de /plan-cuentas del arnés complementario con unicidad de main, ausencia de acciones para lector, rechazo 200 success=false, conservación de datos, guardado y edición reales, rechazo POST/PUT de lector y cancelación; el éxito se consulta en MySQL descartable. No se cambia el contrato contable, la propiedad de registros, esquema, ni datos servidos. El modelo CuentaContable no declara EmpresaId y el repositorio consultado no filtra por ella: la clasificación global/privada y sus operaciones autorizadas se deben reconciliar antes de certificar el aislamiento de esta ruta; no afirmar exclusión A/B sin contrato acreditado. Prueba causal del cambio pendiente.
+
+La matriz de estados conserva las brechas concretas por ruta. No se sustituye el criterio de cierre integral ni se cuenta una certificación por el resultado de un único caso. Centros de costo conserva la dependencia operativa V10; las galerías reales y las transiciones de documentos sólo se consideran ejercitadas si existe evidencia propia.
