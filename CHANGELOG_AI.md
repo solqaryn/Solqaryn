@@ -1,3 +1,10 @@
+## 2026-12-01 — QA-UI-01: certificar ampliación 4+8+10 y reconciliar evidencias de subrutas
+
+- En ae2437e5, CI 46689241061, certificación viva 46689241301 y Chromium 46689240918 SUCCESS. Cuatro jobs 82/82 (328/328), cierre residual compras/ventas/devolución 12/12, backend 2688/2688, Scope Lock PASS, barrido anterior cancelado. Cierre de las correcciones comprobadas, sin declarar cobertura integral.
+- Actualizadas 22 filas de certificación limitada y registradas 24 referencias de pruebas API en subrutas pendientes de estados UI. Recuento de las 150 filas únicas: 22/29/99; todas con residual. Ensayo V10 y restauración exacta previamente aprobados, sin aplicación servida; autorización específica y verificación de vigencia pendientes.
+- Changeset documental exclusivamente QA. Equivalencia causal: no se cambia aplicación, pruebas, migraciones, workflows, datos, configuración, seguridad ni infraestructura; rollback por revert documental. No relanzar gates verdes equivalentes por este cierre.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: comparar el cobro a la precisión real de persistencia
 
 - Barrido 46685392997, SHA fd07a7ca: jobs 142777844181 y 142777844252 registran 81/82 cada uno. El cobro con UUID y los rechazos previos pasan; falla la igualdad de fechaPago entre el alta (.NET, siete decimales y Z) y la repetición (MySQL, seis decimales sin marcador). El snapshot de FacturaPago confirma datetime(6); FacturaService registra UTC y devuelve el agregado.

@@ -1,6 +1,6 @@
 # QA-UI-01: cierre coordinado de cuatro y ocho rutas
 
-**Estado vigente: correcciones V8/V10 y cierre 4+8 certificados en el alcance probado de CI descartable; certificación integral y V10 servida pendientes.** Rama `qa` exclusivamente. Las verificaciones previas de recuperación de listados no sustituyen las operaciones ni el aislamiento.
+**Estado vigente: ampliación correctiva 4+8+10 certificada en el alcance probado de CI descartable; respaldo/ensayo V10 certificados, aplicación servida y cierre integral pendientes.** Rama `qa` exclusivamente. Las verificaciones previas de recuperación de listados no sustituyen las operaciones ni el aislamiento.
 - Lote de cuatro: [46561647571](https://github.com/solqaryn/Solqaryn/actions/runs/46561647571), 16/16 escenarios dirigidos en `32ef51e2`.
 - Lote de ocho: [46563642986](https://github.com/solqaryn/Solqaryn/actions/runs/46563642986), 32/32 escenarios dirigidos en `9f731587`.
 - Cotizaciones/Pedidos: [46565710644](https://github.com/solqaryn/Solqaryn/actions/runs/46565710644), ensayo MySQL A/B del repositorio de lectura paginada en `a66e58d`. No demuestra por sí solo todas las acciones ni el estado desplegado.
@@ -88,3 +88,28 @@ El SHA `c9c4cc599d45d49475284510bcc52b0dbcb7162a` fue rechazado antes de las pru
 ## Corrección de infraestructura de navegador — 2026-12-01
 
 El [CI 46673932393](https://github.com/solqaryn/Solqaryn/actions/runs/46673932393) aprobó backend y scope; su job frontend falló al descargar fuentes APT en Ubuntu 26.04 antes de ejecutar la regresión visual. Se estabiliza el entorno de navegador en Ubuntu 24.04 LTS y se centraliza la preparación de Chromium con reintentos acotados y fallo cerrado, conservando todas las pruebas y versiones de aplicación. [MySQL A/B](https://github.com/solqaryn/Solqaryn/actions/runs/46673932471), [checkout](https://github.com/solqaryn/Solqaryn/actions/runs/46673932422), [V8](https://github.com/solqaryn/Solqaryn/actions/runs/46673932335), [Oracle](https://github.com/solqaryn/Solqaryn/actions/runs/46673932284) y [certificación viva](https://github.com/solqaryn/Solqaryn/actions/runs/46673932215) aprobaron el SHA 79ff31f9 y se preservan. El [barrido 46673932310](https://github.com/solqaryn/Solqaryn/actions/runs/46673932310) estaba en ejecución, sin registros de navegador descargables; se solicita reemplazarlo por concurrencia de QA, sin inferir fallos no observados. La certificación integral continúa pendiente del nuevo barrido. El ensayo V10 aprobado permanece intacto.
+
+
+## Certificación causal de la ampliación 4+8+10 — 2026-12-01
+
+**CERTIFICADO el alcance correctivo y los escenarios efectivamente ejercitados de los tres bloques en CI descartable. QA-UI-01 integral sigue PARCIAL.**
+
+[barrido 46689240918](https://github.com/solqaryn/Solqaryn/actions/runs/46689240918) SUCCESS sobre `ae2437e5376a65118043f43c154a72fb6a39b564`: 82/82 en cada grupo, 328/328 totales; jobs 142791938902 (320–390), 142791938575 (412–480), 142791938030 (768–1440), 142791938595 (1920–2560). Los tres escenarios de cierre residual de compras, ventas y devolución de cliente aprobaron 12/12; cierre 4+8 4/4, altas/ediciones por familia 20/20, estados de los diez formularios 40/40. CI [46689241061](https://github.com/solqaryn/Solqaryn/actions/runs/46689241061) SUCCESS, backend 2688/2688 sin omitidas (job 142791718550), frontend SUCCESS, Scope Lock PASS (job 142791719226). [Certificación viva 46689241301](https://github.com/solqaryn/Solqaryn/actions/runs/46689241301) SUCCESS en disponibilidad, aislamiento y smoke; no acredita despliegue del nuevo runtime. Run anterior [46685392997](https://github.com/solqaryn/Solqaryn/actions/runs/46685392997) CANCELLED.
+
+| Alcance | Resultado acreditado |
+| --- | --- |
+| Cuentas por cobrar | Proyección de saldo elegible, liquidación local de factura y exclusión de factura pagada. |
+| Solicitudes de compra | Alta/edición, envío/aprobación, rechazo y controles de escritura ejercitados. |
+| Centros de costo | Propiedad de los cuatro tipos en MySQL local, unicidad, altas/ediciones, activación/desactivación y eliminación lógica en el alcance del test. |
+| Cotizaciones y pedidos | Alta, edición, duplicación, transiciones, conversión, asignación física, facturación, anulación de pedido no facturado; lectura persistida y controles negativos ejercitados. |
+| Facturas y cobros | Clave UUID exigida, cobro efectivo local, saldo cero, repetición y recuperación sin duplicación, igualdad de datos persistidos a precisión datetime(6), rechazo de lector y empresa ajena. |
+| Facturas, devoluciones y notas de proveedor | Cadena orden/recepción/factura, alta/edición, registro o confirmación, anulación, vínculos, cantidades, totales y controles negativos ejercitados. |
+| Devolución de cliente | Alta idempotente, confirmación y anulación, cantidad, importe de referencia, vínculos y controles negativos ejercitados. |
+| Evaluaciones, Kardex y CxP | Reejecución idempotente, referencias y consultas propias, saldo/aplicación/reversión/anulación de cuenta ficticia; comprobaciones ejercitadas de permisos y separación empresarial. |
+| Diez formularios | Altas/ediciones y dependencias acreditadas en su documento complementario. |
+
+Los resultados acreditan el servidor y MySQL descartables y los casos de interfaz expresamente ejecutados, no todos los estados UI de las subrutas. En las devoluciones se certifican transiciones y datos demostrados, no se afirma reembolso, movimiento de inventario o asiento no verificado. La precisión temporal del alta y la lectura persistida difiere en serialización; se conserva la comparación de todos los campos a los seis decimales de almacenamiento y la igualdad exacta de las lecturas posteriores. Se cerraron los fallos de UUID, comparación temporal, crédito directo, solicitudes y preparación Chromium. Los 24 enlaces de subrutas con evidencia API se registran en la matriz sin declararlos estados UI certificados.
+
+**V10, ensayo certificado:** [46670138639](https://github.com/solqaryn/Solqaryn/actions/runs/46670138639), job 142722782426: restauración exacta 142 tablas/118 marcadores, ensayo EF exacto 142/119, datos históricos preservados, propietarios deterministas verificados, otros esquemas preservados y cero escrituras originales. El log acredita publicación del artefacto cifrado 15501388103; no se comprobó su disponibilidad actual por la API del conector. El diff c4985a0d..ae2437e5 no modifica los archivos de migración V10 ni el ensayo, aunque sí contiene cambios de propiedad de crédito y otros contratos de aplicación. No se repite el ensayo aprobado ni se presume que el respaldo siga siendo contemporáneo. Antes de aplicación se requiere comprobar respaldo/vigencia e inventario de propietarios, autorización específica del propietario, SHA fijo, plan de recuperación y controles operativos de QA. No se ha aplicado V10, desplegado código ni modificado datos servidos.
+
+Scope Lock QA PASS, Skill instalada y canónica QA coincidentes; diff documental revisado. Sin cambios a arquitectura, controles, pruebas, DEV, MAIN, infraestructura o datos. Cierre integral sólo tras resolver todos los estados y dependencias residuales de la matriz.
