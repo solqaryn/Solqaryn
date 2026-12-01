@@ -2169,15 +2169,48 @@ for (const caso of editorRoutes) {
           if (caso.api === '/clientes') {
             type Credit = { id: number; clienteId: number; limiteCredito: number; diasCredito: number; bloqueadoAutomaticamente: boolean; montoExcepcion: number | null };
             const byClient = '/creditos-clientes/cliente/' + original.id;
-            const creditLoad = responseFor(page, byClient);
-            await page.goto(detail + '/editar');
-            expect(await data<Credit[]>(await creditLoad)).toHaveLength(0);
             const credit = page.locator('section[aria-labelledby="credito-cliente-title"]');
+            const creditMatch = (url: URL) => localApi(url) && url.pathname === byClient;
+            await page.route(creditMatch, async route => {
+              if (route.request().method() !== 'GET') { await route.continue(); return; }
+              await route.fulfill({ status: 200, contentType: 'application/json',
+                headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+                body: JSON.stringify({ success: false, data: [], message: 'QA rechazo controlado', errors: [] }) });
+            });
+            try {
+              const rejected = responseFor(page, byClient);
+              await page.goto(detail + '/editar');
+              expect((await rejected).status()).toBe(200);
+              await expect(credit.getByRole('alert').filter({hasText:'No se pudo cargar la política de crédito.'})).toBeVisible();
+              await expect(credit.getByRole('button', {name:'Crear política',exact:true})).toHaveCount(0);
+            } finally { await page.unroute(creditMatch); }
+            const creditLoad = responseFor(page, byClient);
+            await credit.getByRole('button', { name: 'Actualizar', exact: true }).click();
+            expect(await data<Credit[]>(await creditLoad)).toHaveLength(0);
             await expect(credit.getByRole('heading', { name: 'Crédito del cliente' })).toBeVisible();
+            await expect(credit.getByRole('alert')).toHaveCount(0);
             await credit.locator('input[formControlName="moneda"]').fill('HNL');
             await credit.locator('input[formControlName="limiteCredito"]').fill('100');
             await credit.locator('input[formControlName="diasCredito"]').fill('30');
             async function creditAction(button: string, method: string, endpoint: string, heading: string, confirm: string) {
+              const baseline = await data<Credit[]>(await a.get(byClient));
+              const matches = (url: URL) => localApi(url) && url.pathname === endpoint;
+              await page.route(matches, async route => {
+                if (route.request().method() !== method) { await route.continue(); return; }
+                await route.fulfill({ status: 200, contentType: 'application/json',
+                  headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+                  body: JSON.stringify({ success: false, data: null, message: 'QA rechazo controlado', errors: [] }) });
+              });
+              try {
+                await credit.getByRole('button', { name: button, exact: true }).click();
+                await expect(modal.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+                const response = responseFor(page, endpoint, {}, method);
+                await modal.getByRole('button', { name: confirm, exact: true }).click();
+                expect((await response).status()).toBe(200);
+                await expect(page.getByText('No se confirmó la operación de crédito. Actualiza la política antes de reintentar.', { exact: true })).toBeVisible();
+                await expect(credit.getByRole('button', {name:button,exact:true})).toBeEnabled();
+                expect(await data<Credit[]>(await a.get(byClient))).toEqual(baseline);
+              } finally { await page.unroute(matches); }
               await credit.getByRole('button', { name: button, exact: true }).click();
               await expect(modal.getByRole('heading', { name: heading, exact: true })).toBeVisible();
               const response = responseFor(page, endpoint, {}, method);

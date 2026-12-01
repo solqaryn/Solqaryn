@@ -96,7 +96,16 @@ export class ProveedorFormComponent implements OnInit {
       : this.proveedorService.create(value);
 
     request$.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: () => { this.saving.set(false); if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/proveedores']); },
+      next: res => {
+        this.saving.set(false);
+        if (!this.editor.valido(accion)) return;
+        const saved = res?.data;
+        if (res?.success !== true || !saved || !Number.isSafeInteger(saved.id) || saved.id <= 0 ||
+            (accion === 'Editar' && saved.id !== this.proveedorId)) {
+          this.errorMessage.set('No se confirmó el guardado del registro. Verifica los datos antes de reintentar.');
+          return;
+        }
+        if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/proveedores']); },
       error: (err) => { this.saving.set(false); this.errorMessage.set(err.error?.message ?? 'No se pudo guardar el proveedor.'); }
     });
   }

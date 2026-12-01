@@ -48,12 +48,15 @@
           <h2 id="credito-cliente-title">Crédito del cliente</h2>
           <p>Política, bloqueo automático y excepción autorizada según el contrato vigente.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="cargarCredito()" [disabled]="creditoLoading()"><mat-icon>refresh</mat-icon> Actualizar</button>
+        <button mat-stroked-button type="button" (click)="cargarCredito()" [disabled]="creditoLoading() || creditoSaving()"><mat-icon>refresh</mat-icon> Actualizar</button>
       </div>
       @if (creditoLoading()) {
         <div class="loading-container"><mat-spinner diameter="36"></mat-spinner></div>
       }
-      @if (!creditoLoading()) {
+      @if (creditoError()) {
+        <div class="error-message" role="alert">{{ creditoError() }}</div>
+      }
+      @if (!creditoLoading() && !creditoError()) {
         @if (!credito()) {
           <div class="error-message">No existe una política de crédito registrada para este cliente.</div>
         }
@@ -63,7 +66,7 @@
           <mat-form-field appearance="outline"><mat-label>Días de crédito *</mat-label><input matInput type="number" min="0" formControlName="diasCredito"></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Umbral alerta (%)</mat-label><input matInput type="number" min="0" max="100" formControlName="umbralAlertaPorcentaje"></mat-form-field>
           <div class="actions">
-            <button mat-raised-button color="primary" type="submit" [disabled]="creditoForm.invalid || creditoSaving() || (!credito() && !puedeCrearCredito()) || (credito() && !puedeEditarCredito())">
+            <button mat-raised-button color="primary" type="submit" [disabled]="creditoForm.invalid || creditoForm.disabled || creditoSaving() || (!credito() && !puedeCrearCredito()) || (credito() && !puedeEditarCredito())">
               {{ credito() ? 'Guardar política' : 'Crear política' }}
             </button>
           </div>

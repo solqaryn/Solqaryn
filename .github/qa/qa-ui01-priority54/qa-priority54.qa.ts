@@ -244,10 +244,36 @@ async function saveForm(c:Caso,actors:Actores){
       await page.getByRole('option',{name:own!.nombre,exact:true}).click();
     }
     await expect(save).toBeEnabled();
-    await save.click();
     const modal=page.locator('.solqaryn-modal--s');
+    const method=existing?'PUT':'POST';
+    const matches=(url:URL)=>localApi(url)&&url.pathname===endpoint;
+    // El contrato de escritura no puede interpretar HTTP 200 como éxito
+    // si el envelope rechaza la operación o identifica otro registro.
+    for(const envelope of [
+      {success:false,data:{id:existing?.id??1}},
+      {success:true,data:{id:existing?existing.id+1000000:0}}
+    ]){
+      await page.route(matches,async intercepted=>{
+        if(intercepted.request().method()!==method){await intercepted.continue();return;}
+        await intercepted.fulfill({status:200,contentType:'application/json',
+          headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},
+          body:JSON.stringify({...envelope,message:'QA rechazo controlado',errors:[]})});
+      });
+      try{
+        await save.click();
+        await expect(modal.getByRole('heading',{name:existing?'Confirmar actualización':'Confirmar creación',exact:true})).toBeVisible();
+        const [rejected]=await Promise.all([responseFor(page,endpoint,method),modal.getByRole('button',{name:'Guardar',exact:true}).click()]);
+        expect(rejected.status()).toBe(200);
+        await expect(page.locator(c.host!).getByRole('alert').filter({hasText:'No se confirmó el guardado del registro.'})).toBeVisible();
+        await expect(page).toHaveURL(u=>u.pathname===route);
+        await expect(input).toHaveValue(name);
+        await expect(save).toBeEnabled();
+        if(existing)expect(await datos<Row>(await actors.a.get(endpoint),'Registro previo intacto')).toMatchObject({id:existing.id,nombre:existing.nombre});
+      }finally{await page.unroute(matches);}
+    }
+    await save.click();
     await expect(modal.getByRole('heading',{name:existing?'Confirmar actualización':'Confirmar creación',exact:true})).toBeVisible();
-    const [res]=await Promise.all([responseFor(page,endpoint,existing?'PUT':'POST'),modal.getByRole('button',{name:'Guardar',exact:true}).click()]);
+    const [res]=await Promise.all([responseFor(page,endpoint,method),modal.getByRole('button',{name:'Guardar',exact:true}).click()]);
     await checkTenant(res);
     const saved=await datos<Row>(res,'Guardado por editor no administrador '+c.r);
     expect(Number.isSafeInteger(saved.id)&&saved.id>0).toBe(true);

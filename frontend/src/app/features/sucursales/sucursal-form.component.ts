@@ -140,8 +140,15 @@ export class SucursalFormComponent implements OnInit {
       : this.sucursalService.create(value);
 
     request$.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: () => {
+      next: res => {
         this.saving.set(false);
+        if (!this.editor.valido(accion)) return;
+        const saved = res?.data;
+        if (res?.success !== true || !saved || !Number.isSafeInteger(saved.id) || saved.id <= 0 ||
+            (accion === 'Editar' && saved.id !== this.sucursalId)) {
+          this.errorMessage.set('No se confirmó el guardado del registro. Verifica los datos antes de reintentar.');
+          return;
+        }
         if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/sucursales']);
       },
       error: (err) => {

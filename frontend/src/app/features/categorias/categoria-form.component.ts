@@ -204,18 +204,31 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
     const seleccion = [...this.imagenes()];
     const galeriaModificada = this.galeriaModificada;
     const version = this.version;
+    const expectedId = this.isEdit() ? this.categoriaId : null;
+    const value = { nombre: this.form.value.nombre!, descripcion: this.form.value.descripcion || undefined, activa: this.activa };
     const confirmado = await this.alerts.confirmar({ titulo: this.isEdit() ? 'Confirmar actualización' : 'Confirmar creación', mensaje: '¿Deseas guardar los datos y fotografías de la categoría?', confirmarTexto: 'Guardar' }).catch(() => false);
     if (!confirmado || this.destruido || !contexto || contexto !== this.tenant.contextoVerificado() || !this.contextoValido() || !this.permisos.puede('Categorias', this.isEdit() ? 'Editar' : 'Crear')) { this.saving.set(false); return; }
     this.errorMessage.set(null);
     this.errorGaleria.set(null);
-    const value = { nombre: this.form.value.nombre!, descripcion: this.form.value.descripcion || undefined, activa: this.activa };
-    const request$ = this.isEdit()
-      ? this.categoriaService.update(this.categoriaId!, value)
+    if (value.nombre !== this.form.value.nombre || value.descripcion !== (this.form.value.descripcion || undefined) ||
+        value.activa !== this.activa || expectedId !== (this.isEdit() ? this.categoriaId : null)) {
+      this.saving.set(false);
+      this.errorMessage.set('Los datos cambiaron durante la confirmación. Confirma nuevamente.');
+      return;
+    }
+    const request$ = expectedId !== null
+      ? this.categoriaService.update(expectedId, value)
       : this.categoriaService.create(value);
     let datosGuardados = false;
     request$.pipe(
       tap(res => {
-        this.categoriaId = res.data.id;
+        const saved = res?.data;
+        if (res?.success !== true || !saved || !Number.isSafeInteger(saved.id) || saved.id <= 0 ||
+            (expectedId !== null && saved.id !== expectedId)) {
+          throw new Error('No se confirmó el guardado del registro. Verifica los datos antes de reintentar.');
+        }
+        if (!this.contextoValido()) throw new Error('La empresa activa cambió.');
+        this.categoriaId = saved.id;
         this.isEdit.set(true);
         datosGuardados = true;
       }),
