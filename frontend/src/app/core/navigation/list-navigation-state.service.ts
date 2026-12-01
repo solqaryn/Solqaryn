@@ -48,11 +48,19 @@ export class ListNavigationStateService {
       }
     }
 
-    void this.router.navigate([], {
-      relativeTo: route,
-      queryParams,
-      replaceUrl: true
-    });
+    const destino = this.router.createUrlTree([], { relativeTo: route, queryParams });
+    const urlDestino = this.router.serializeUrl(destino);
+    // Una escritura idéntica no requiere otra navegación. Y un filtro
+    // diferido del listado anterior no puede cancelar el clic a otro módulo
+    // mientras sus guards validan la ruta. El estado local ya se conservó.
+    const navegacion = this.router.currentNavigation();
+    const urlEnCurso = navegacion?.finalUrl ?? navegacion?.extractedUrl;
+    if (urlEnCurso &&
+        this.router.serializeUrl(urlEnCurso).split(/[?#]/, 1)[0] !== urlDestino.split(/[?#]/, 1)[0]) {
+      return;
+    }
+    if (urlDestino === this.router.url) return;
+    void this.router.navigateByUrl(destino, { replaceUrl: true });
   }
 
   clear(scope: string): void {

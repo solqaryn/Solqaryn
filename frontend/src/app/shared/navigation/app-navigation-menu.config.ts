@@ -62,7 +62,7 @@ export const GRUPOS_NAVEGACION: readonly GrupoNavegacion[] = [
   { id: "ventas", nombre: "Ventas", enlaces: [
     enlace("/cotizaciones", "Cotizaciones", "request_quote", "Ventas"),
     enlace("/pedidos-venta", "Pedidos", "shopping_bag", "Ventas"),
-    enlace("/preparaciones-pedido-venta", "Preparaciones", "inventory_2", "Ventas"),
+    enlace("/preparaciones-pedido-venta", "Preparaciones", "fact_check", "Ventas"),
     enlace("/ventas", "Ventas", "point_of_sale", "Ventas"),
     enlace("/devoluciones-clientes", "Devoluciones", "assignment_return", "Ventas"),
     enlace("/notas-credito-cliente", "Notas de crédito", "credit_score", "Ventas")
@@ -72,7 +72,7 @@ export const GRUPOS_NAVEGACION: readonly GrupoNavegacion[] = [
     enlace("/costos-envio", "Costos de envío", "local_shipping", "Facturacion", "Administrar")
   ] },
   { id: "inventario", nombre: "Inventario", enlaces: [
-    enlace("/inventario/existencias", "Existencias", "inventory_2", "Inventario", "Ver", false, ["/inventario/trazabilidad"]),
+    enlace("/inventario/existencias", "Existencias", "widgets", "Inventario", "Ver", false, ["/inventario/trazabilidad"]),
     enlace("/inventario/movimientos", "Movimientos", "sync_alt", "MovimientosInventario"),
     enlace("/inventario/transferencias", "Transferencias", "swap_horiz", "MovimientosInventario"),
     enlace("/inventario/conteos", "Conteos físicos", "fact_check", "MovimientosInventario"),

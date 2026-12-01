@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, computed, inject, signal, DestroyRef } from '@angular/core';
+import { Component, ChangeDetectionStrategy, computed, inject, signal, DestroyRef, output } from '@angular/core';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
@@ -27,6 +27,7 @@ import type { EnlaceNavegacion } from './app-navigation-menu.config';
         <div class="nav-group__items" [id]="'nav-items-' + grupo.id" [hidden]="grupoAbierto() !== grupo.id">
           @for (enlace of grupo.enlaces; track enlace.ruta) {
             <a [routerLink]="enlace.ruta" [class.active]="enlaceActivo(enlace)"
+              (click)="notificarEnlaceActual($event, enlace)"
               [attr.aria-current]="enlaceActivo(enlace) ? 'page' : null">
               <span class="material-icons" aria-hidden="true">{{ enlace.icono }}</span>
               <span>{{ enlace.nombre }}</span>
@@ -84,6 +85,7 @@ export class AppNavigationMenuComponent {
   private readonly permisosRuntime = inject(PermisosRuntimeService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly rutaActual = signal(rutaSinParametros(this.router.url));
+  readonly enlaceActualSeleccionado = output<void>();
   private readonly seleccionManual = signal<{ ruta: string; grupo: string | null } | null>(null);
 
   readonly gruposVisibles = computed(() => GRUPOS_NAVEGACION.map(grupo => ({
@@ -122,6 +124,16 @@ export class AppNavigationMenuComponent {
   alternarGrupo(id: string): void {
     if (!this.gruposVisibles().some(grupo => grupo.id === id)) return;
     this.seleccionManual.set({ ruta: this.rutaActual(), grupo: this.grupoAbierto() === id ? null : id });
+  }
+
+  notificarEnlaceActual(event: MouseEvent, enlace: EnlaceNavegacion): void {
+    // Sólo una selección explícita de la pantalla actual puede cerrar el
+    // panel sin cambiar de ruta. Un filtro o navegación omitida no lo hace.
+    if (event.button === 0 && !event.ctrlKey && !event.metaKey &&
+        !event.shiftKey && !event.altKey && enlace.ruta === this.rutaActual()) {
+      this.seleccionManual.set(null);
+      this.enlaceActualSeleccionado.emit();
+    }
   }
 
   enlaceActivo(enlace: EnlaceNavegacion): boolean {

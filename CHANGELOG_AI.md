@@ -1,3 +1,10 @@
+## 2026-11-30 — QA-UI-01: restaurar Scope Lock y proteger la selección de módulos
+
+- Incidente causal 6668cf63: 46541784157 (cuatro grupos) y 46541784210 (higiene) rechazaron dos nombres de iconos en la configuración del menú por el patrón de identidad retirada. Sustituir por iconos de la familia existente; sin modificar verificador, reglas de scope, skills, workflows ni allowlists. Compilación de frontend, prueba de registro de rutas/permisos y backend ya aprobados en dicho SHA; validar de nuevo el cambio.
+- El shell cerraba el panel ante cualquier NavigationEnd/NavigationSkipped, incluidos cambios de parámetros de filtros. Cerrar sólo al cambiar de pantalla o seleccionar explícitamente el enlace actual; los encabezados y filtros no deben cerrar el panel ni quitar foco. Evitar que persistencia de filtros repita URL idéntica o sustituya navegación en curso hacia otro módulo, manteniendo el estado de sesión. No alterar permisos, API/DTO, backend, migraciones, datos ni infraestructura.
+- Regresiones unitarias de cierre del panel, navegación omitida y protección de navegación pendiente; mantener los 54 enlaces y los 40 escenarios de navegación autenticada ya incorporados. Revisar identidad de los archivos corregidos con los mismos patrones del verificador. Pendiente CI causal y sesión desplegada; no certificar por compilación. Rollback mediante revert QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-30 — QA-UI-01: reparación de CI y navegación institucional desplegable
 
 - Scope Lock QA sobre 95257b22 SUCCESS. Run 46539260019: backend/higiene aprobados, regresión visual 4 fallos y 101 aprobadas en modales de Ventas/Compras a 1280/390. Fixture paginado omitía `totalPages`, requerido por PagedResult y validación de la quinta tanda. Completar exclusivamente ese contrato de prueba; no relajar validación ni aserciones.

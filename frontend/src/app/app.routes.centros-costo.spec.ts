@@ -1,5 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, Routes } from '@angular/router';
+import { Router, Routes, NavigationEnd, NavigationSkipped, NavigationSkippedCode, ActivatedRoute, UrlTree } from '@angular/router';
+import { Subject } from 'rxjs';
+import { AppComponent } from './app.component';
+import { ListNavigationStateService } from './core/navigation/list-navigation-state.service';
+import type { AuthService } from './core/auth/auth.service';
 import { authGuard } from './core/guards/auth.guard';
 import { permisoGuard } from './core/guards/permiso.guard';
 import { appConfig } from './app.config';
@@ -162,5 +166,83 @@ describe('QA — Menú institucional: cobertura de módulos y permisos', () => {
     expect(coincideEnlace(cobrar, '/facturas/1/pagos')).toBe(true);
     expect(coincideEnlace(existencia, '/inventario/trazabilidad/1')).toBe(true);
     expect(links.filter(link => coincideEnlace(link, '/centro-reportes/ventas')).map(link => link.ruta)).toEqual(['/centro-reportes']);
+  });
+});
+
+
+describe('QA — El menú y los filtros no cancelan la selección de módulos', () => {
+  it('no cierra el panel por navegación de filtros ni por una navegación omitida', () => {
+    const events = new Subject<NavigationEnd | NavigationSkipped>();
+    const dependencias = [
+      { isAuthenticated: () => false },
+      {},
+      { usarPlataforma: vi.fn() },
+      { detener: vi.fn() },
+      {},
+      { url: '/productos', events },
+      { aplicarTemaPlataforma: vi.fn() },
+      { aplicarNoIndex: vi.fn() },
+      {},
+      { start: vi.fn() },
+      document
+    ] as unknown as ConstructorParameters<typeof AppComponent>;
+    const shell = new AppComponent(...dependencias);
+    const cerrar = vi.spyOn(shell, 'cerrarSidebar');
+    try {
+      shell.sidebarAbierto = true;
+      events.next(new NavigationEnd(1, '/productos?search=QA', '/productos?search=QA'));
+      expect(shell.sidebarAbierto).toBe(true);
+      events.next(new NavigationSkipped(2, '/productos?search=QA', 'URL actual',
+        NavigationSkippedCode.IgnoredSameUrlNavigation));
+      expect(shell.sidebarAbierto).toBe(true);
+      expect(cerrar).not.toHaveBeenCalled();
+      events.next(new NavigationEnd(3, '/clientes', '/clientes'));
+      expect(shell.sidebarAbierto).toBe(false);
+      expect(cerrar).toHaveBeenCalledTimes(1);
+    } finally {
+      shell.ngOnDestroy();
+      events.complete();
+    }
+  });
+
+  it('conserva filtros sin repetir URL ni sustituir la navegación pendiente hacia otro módulo', () => {
+    const destino = {} as UrlTree;
+    const otraPantalla = {} as UrlTree;
+    const actualizacion = {} as UrlTree;
+    let urlDestino = '/productos';
+    const currentNavigation = vi.fn<() => { finalUrl?: UrlTree; extractedUrl?: UrlTree } | null>(() => null);
+    const navigateByUrl = vi.fn().mockResolvedValue(true);
+    const router = {
+      url: '/productos',
+      createUrlTree: vi.fn(() => destino),
+      serializeUrl: (tree: UrlTree) => tree === otraPantalla ? '/clientes' :
+        tree === actualizacion ? '/productos?search=anterior' : urlDestino,
+      currentNavigation,
+      navigateByUrl
+    } as unknown as Router;
+    const auth = { nombreUsuario: () => 'qa-nav-regresion' } as unknown as AuthService;
+    const state = new ListNavigationStateService(router, auth);
+    const route = {} as ActivatedRoute;
+    const defaults = { search: '' };
+    const scope = 'productos';
+    try {
+      state.persist(scope, route, defaults, defaults);
+      expect(navigateByUrl).not.toHaveBeenCalled();
+      urlDestino = '/productos?search=QA';
+      currentNavigation.mockReturnValue({ extractedUrl: otraPantalla });
+      state.persist(scope, route, { search: 'QA' }, defaults);
+      expect(navigateByUrl).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem('solqaryn.navigation.v1.qa-nav-regresion.productos')).toBe('{"search":"QA"}');
+      currentNavigation.mockReturnValue({ finalUrl: actualizacion });
+      state.persist(scope, route, { search: 'QA' }, defaults);
+      expect(navigateByUrl).toHaveBeenCalledTimes(1);
+      expect(navigateByUrl).toHaveBeenLastCalledWith(destino, { replaceUrl: true });
+      currentNavigation.mockReturnValue(null);
+      urlDestino = '/productos?search=otra';
+      state.persist(scope, route, { search: 'otra' }, defaults);
+      expect(navigateByUrl).toHaveBeenCalledTimes(2);
+    } finally {
+      state.clear(scope);
+    }
   });
 });
