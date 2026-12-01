@@ -191,7 +191,7 @@ public class AppDbContext : DbContext
     {
         ExigirEscriturasGaleriaPorRepositorio();
         if (CommercialRequestRequiresTenant && ChangeTracker.Entries().Any(e =>
-            (e.Entity is CategoriaGaleria or Almacen or UbicacionAlmacen || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
+            (e.Entity is CentroCosto or CategoriaGaleria or Almacen or UbicacionAlmacen || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Las escrituras comerciales HTTP requieren SaveChangesAsync.");
         return base.SaveChanges(acceptAllChangesOnSuccess);
@@ -203,6 +203,7 @@ public class AppDbContext : DbContext
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         ExigirEscriturasGaleriaPorRepositorio();
+        await ValidateCentroCostoWritesAsync(cancellationToken);
         await QaCommercialOwnershipModel.ValidateWritesAsync(this, cancellationToken);
         var cacheSegments = DetectarInvalidacionesStorefront();
 
@@ -485,6 +486,41 @@ public class AppDbContext : DbContext
         }
     }
 
+    private async Task ValidateCentroCostoWritesAsync(CancellationToken cancellationToken)
+    {
+        if (!CommercialRequestRequiresTenant) return;
+        foreach (var entry in ChangeTracker.Entries<CentroCosto>().Where(e =>
+            e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray())
+        {
+            var owner = AuthorizedEmpresaId ?? throw new ForbiddenAccessException("Centro de costo sin empresa autorizada.");
+            if (entry.State == EntityState.Deleted)
+                throw new ForbiddenAccessException("La eliminación física de centros de costo no está autorizada.");
+            var entity = entry.Entity;
+            if (!Enum.IsDefined(entity.Tipo) || !entity.TieneAsociacionValida())
+                throw new ForbiddenAccessException("Asociación de centro de costo inválida.");
+            var changedAssociation = true;
+            if (entry.State == EntityState.Added)
+            {
+                if (entity.EmpresaId.HasValue && entity.EmpresaId != owner)
+                    throw new ForbiddenAccessException("Empresa de centro de costo inválida.");
+                entity.EmpresaId = owner;
+            }
+            else
+            {
+                var persisted = await entry.GetDatabaseValuesAsync(cancellationToken);
+                if (persisted is null || (int?)persisted[nameof(CentroCosto.EmpresaId)] != owner || entity.EmpresaId != owner)
+                    throw new ForbiddenAccessException("Centro de costo fuera de la empresa autorizada.");
+                changedAssociation = !Equals(persisted[nameof(CentroCosto.SucursalId)], entity.SucursalId) ||
+                    !Equals(persisted[nameof(CentroCosto.Tipo)], entity.Tipo);
+                entry.Property(x => x.EmpresaId).OriginalValue = owner;
+                entry.Property(x => x.EmpresaId).IsModified = false;
+            }
+            if (entity.SucursalId is int branchId && !await Set<Sucursal>().IgnoreQueryFilters().AnyAsync(s =>
+                s.Id == branchId && s.EmpresaId == owner && (!changedAssociation || !s.Eliminado), cancellationToken))
+                throw new ForbiddenAccessException("Sucursal fuera de la empresa autorizada.");
+        }
+    }
+
     private void ConfigurePrivatePurchaseDocumentScope(ModelBuilder modelBuilder)
     {
         const string filter = "PrivatePurchaseTenant";
@@ -532,6 +568,8 @@ public class AppDbContext : DbContext
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         QaCommercialOwnershipModel.Configure(modelBuilder, this);
         ConfigurePrivatePurchaseDocumentScope(modelBuilder);
+        modelBuilder.Entity<CentroCosto>().HasQueryFilter(c => !c.Eliminado &&
+            (!CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue && c.EmpresaId == AuthorizedEmpresaId)));
         // SQLite se utiliza en pruebas relacionales; sus funciones JSON y la
         // representación del tipo array difieren de MySQL. Conservar el mismo
         // límite y validación de forma, sin alterar el CHECK ni la migración V8 de Oracle.

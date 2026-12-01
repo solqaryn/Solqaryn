@@ -1,3 +1,4 @@
+using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Entities.Contabilidad;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -33,10 +34,17 @@ public sealed class CentroCostoConfiguration : IEntityTypeConfiguration<CentroCo
         builder.Property(x => x.CreadoPorNombreUsuario).HasMaxLength(150);
         builder.Property(x => x.ActualizadoPorNombreUsuario).HasMaxLength(150);
 
+        builder.Property(x => x.EmpresaId);
+        builder.HasOne<Empresa>().WithMany().HasForeignKey(x => x.EmpresaId)
+            .OnDelete(DeleteBehavior.Restrict).IsRequired(false)
+            .HasConstraintName("FK_CentrosCosto_Empresas_EmpresaId");
+        builder.HasIndex(x => x.EmpresaId).HasDatabaseName("IX_CentrosCosto_EmpresaId");
+        builder.HasIndex(x => new { x.EmpresaId, x.SucursalId }).HasDatabaseName("IX_CentrosCosto_EmpresaId_SucursalId");
+
         builder.Property<string>("CodigoActivoUnico")
-            .HasMaxLength(40)
+            .HasMaxLength(64)
             .HasComputedColumnSql(
-                "IF(Eliminado = 0, UPPER(TRIM(Codigo)), NULL)",
+                "IF(Eliminado = 0, CONCAT(IF(EmpresaId IS NULL, 'LEGACY', CONCAT('E:', EmpresaId)), ':', UPPER(TRIM(Codigo))), NULL)",
                 stored: true);
 
         builder.HasQueryFilter(x => !x.Eliminado);

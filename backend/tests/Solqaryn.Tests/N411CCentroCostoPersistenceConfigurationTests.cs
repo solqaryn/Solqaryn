@@ -33,7 +33,9 @@ public class N411CCentroCostoPersistenceConfigurationTests
 
         var property = entity!.FindProperty("CodigoActivoUnico");
         Assert.NotNull(property);
-        Assert.Equal(40, property!.GetMaxLength());
+        Assert.Equal(64, property!.GetMaxLength());
+        Assert.Equal(40, entity.FindProperty(nameof(CentroCosto.Codigo))!.GetMaxLength());
+        Assert.Contains("EmpresaId", property.GetComputedColumnSql() ?? string.Empty);
         Assert.Contains("Eliminado = 0", property.GetComputedColumnSql() ?? string.Empty);
 
         var index = entity.GetIndexes()
@@ -45,16 +47,17 @@ public class N411CCentroCostoPersistenceConfigurationTests
     }
 
     [Fact]
-    public void Sucursal_EsLaUnicaRelacionEstructuralConfigurada()
+    public void EmpresaYSucursal_SonRelacionesRestrictivas()
     {
         var entity = BuildModel().FindEntityType(typeof(CentroCosto));
         Assert.NotNull(entity);
 
         var foreignKeys = entity!.GetForeignKeys().ToList();
-        var foreignKey = Assert.Single(foreignKeys);
-
-        Assert.Equal(nameof(CentroCosto.SucursalId), Assert.Single(foreignKey.Properties).Name);
-        Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior);
+        Assert.Equal(2, foreignKeys.Count);
+        Assert.Contains(foreignKeys, fk => fk.Properties.Single().Name == nameof(CentroCosto.SucursalId));
+        Assert.Contains(foreignKeys, fk => fk.Properties.Single().Name == nameof(CentroCosto.EmpresaId));
+        Assert.All(foreignKeys, fk => Assert.Equal(DeleteBehavior.Restrict, fk.DeleteBehavior));
+        Assert.True(entity.FindProperty(nameof(CentroCosto.EmpresaId))!.IsNullable);
     }
 
     [Fact]

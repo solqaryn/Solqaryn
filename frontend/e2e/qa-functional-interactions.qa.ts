@@ -1930,6 +1930,24 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
             expect.soft(false, 'Evidencia de cierre incompleta: ' + item.path + ' — ' + etapa).toBe(true);
           }
         }
+        await test.step('Centros de costo: los cuatro tipos pertenecen a la empresa autenticada', async () => {
+          for (const tipo of [1, 2, 3, 4]) {
+            const codigo = tag + '-T' + tipo;
+            const body = { codigo, nombre: codigo, tipo, sucursalId: tipo === 1 ? sucursalId : null };
+            const row = await create('/centros-costo', body);
+            const path = '/centros-costo/' + row.id;
+            await persisted('/centros-costo', row.id);
+            expect([403, 404]).toContain((await b.get(path, { maxRedirects: 0 })).status());
+            expect([403, 404]).toContain((await b.put(path, { data: { ...body, activo: true }, maxRedirects: 0 })).status());
+            expect((await reader.post('/centros-costo', { data: { ...body, codigo: codigo + '-R' }, maxRedirects: 0 })).status()).toBe(403);
+            const updated = await a.put(path, { data: { ...body, nombre: codigo + ' editado', activo: true }, maxRedirects: 0 });
+            expect(updated.ok()).toBe(true);
+            expect((await data<{ nombre: string }>(await a.get(path))).nombre).toBe(codigo + ' editado');
+            expect((await a.delete(path, { maxRedirects: 0 })).ok()).toBe(true);
+            expect([403, 404]).toContain((await a.get(path, { maxRedirects: 0 })).status());
+          }
+          expect((await rows(b, '/centros-costo', true)).total).toBe(0);
+        });
       } finally {
         await anon.dispose();
         await reader.dispose();

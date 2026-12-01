@@ -168,6 +168,25 @@ public sealed class QaCommercialOwnershipMySqlTests
         }
     }
 
+    [Fact]
+    public async Task MySql_CentrosCosto_AislamientoYRestricciones()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL($"Server=localhost;Port=3306;Database=test_qa_cc_{Guid.NewGuid():N};User=root;Password=root;",
+                mysql => mysql.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
+        try
+        {
+            await using (var setup = new AppDbContext(options))
+                await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
+            await QaCentroCostoOwnershipTests.VerifyAsync(options, relational: true);
+        }
+        finally
+        {
+            await using var cleanup = new AppDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
     private static async Task<(int Producto,int Variante,int Cliente,int Proveedor)> CrearCatalogoAsync(
         DbContextOptions<AppDbContext> options, int empresa, string suffix)
     {

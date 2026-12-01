@@ -117,6 +117,9 @@ var v9Pending = (await db.Database.GetPendingMigrationsAsync()).Contains(QaRegis
 if (mode == "adopt" && v9Pending)
     throw new InvalidOperationException("V9 requires the authorized exact QA migration path; generic adoption is refused.");
 
+if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(QaCentroCostoOwnershipV10.MigrationId))
+    throw new InvalidOperationException("V10 requires the authorized exact QA migration path; generic adoption is refused.");
+
 await db.Database.CloseConnectionAsync();
 await db.Database.MigrateAsync();
 await db.Database.OpenConnectionAsync();

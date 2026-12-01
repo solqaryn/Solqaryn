@@ -1,3 +1,10 @@
+## 2026-12-01 — QA-UI-01: reconciliar 4+8+10 y corregir propiedad de Centros de costo
+
+- Se registra el resultado causal de b0104b60 (312/316 Chromium): único fallo reproducido en cuatro grupos, conteo de Centros de costo de empresa B. Se acreditan los escenarios efectivamente aprobados sin declarar el cierre integral. Las diez altas/ediciones completan las pruebas reales por familia.
+- V10 incorpora propiedad por empresa en los cuatro tipos, filtro y escrituras privadas fail-closed, clave de código normalizada por propietario y FK física de sucursal/empresa. Preserva registros históricos, asigna únicamente por relación de sucursal existente y deja el resto sin propietario visible en HTTP. Actualiza snapshot, bootstrap y pruebas de regresión.
+- CI del nuevo SHA pendiente. V10 no se aplica a una base servida ni se autoriza despliegue: requiere backup, ensayo exacto sobre copia restaurada, reconciliación de históricos y aprobación expresa. Alcance exclusivo qa.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: alcance de documentos de compra y cuentas por pagar
 
 - Se aplica un filtro de empresa verificada en Facturas, Devoluciones, Notas de crédito y Evaluaciones de proveedor, y Cuentas por pagar. Heredan autoridad de la orden, recepción o factura de origen según corresponda. No se usa el encabezado de empresa ni la autoridad pública como permisos y no se altera el esquema.

@@ -22,6 +22,8 @@ public enum TipoCentroCosto
 /// </summary>
 public class CentroCosto : AuditableEntity
 {
+    // Nullable only to preserve legacy rows without an evidenced owner.
+    public int? EmpresaId { get; set; }
     public string Codigo { get; set; } = string.Empty;
     public string Nombre { get; set; } = string.Empty;
     public string? Descripcion { get; set; }

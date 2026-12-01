@@ -2532,9 +2532,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
                     b.Property<string>("CodigoActivoUnico")
                         .ValueGeneratedOnAddOrUpdate()
-                        .HasMaxLength(40)
-                        .HasColumnType("varchar(40)")
-                        .HasComputedColumnSql("IF(Eliminado = 0, UPPER(TRIM(Codigo)), NULL)", true);
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasComputedColumnSql("IF(Eliminado = 0, CONCAT(IF(EmpresaId IS NULL, 'LEGACY', CONCAT('E:', EmpresaId)), ':', UPPER(TRIM(Codigo))), NULL)", true);
 
                     b.Property<string>("CreadoPorNombreUsuario")
                         .HasMaxLength(150)
@@ -2553,6 +2553,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasDefaultValue(false);
 
                     b.Property<int?>("EliminadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("EmpresaId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("FechaActualizacion")
@@ -2581,8 +2584,14 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .IsUnique()
                         .HasDatabaseName("UX_CentrosCosto_Codigo_Activo");
 
+                    b.HasIndex("EmpresaId")
+                        .HasDatabaseName("IX_CentrosCosto_EmpresaId");
+
                     b.HasIndex("SucursalId")
                         .HasDatabaseName("IX_CentrosCosto_SucursalId");
+
+                    b.HasIndex("EmpresaId", "SucursalId")
+                        .HasDatabaseName("IX_CentrosCosto_EmpresaId_SucursalId");
 
                     b.HasIndex("Tipo", "Activo", "Eliminado")
                         .HasDatabaseName("IX_CentrosCosto_Tipo_Estado");
@@ -11876,6 +11885,12 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.Contabilidad.CentroCosto", b =>
                 {
+                    b.HasOne("Solqaryn.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_CentrosCosto_Empresas_EmpresaId");
+
                     b.HasOne("Solqaryn.Domain.Entities.Sucursal", "Sucursal")
                         .WithMany()
                         .HasForeignKey("SucursalId")

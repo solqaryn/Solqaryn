@@ -352,6 +352,8 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains(QaCentroCostoOwnershipV10.MigrationId))
+        throw new InvalidOperationException("V10 requires the authorized QA backup and migration rehearsal before deployment.");
     await db.Database.MigrateAsync();
     var repairService = new ProductionDataRepairService(db);
     var repairResult = await repairService.RepairAsync();

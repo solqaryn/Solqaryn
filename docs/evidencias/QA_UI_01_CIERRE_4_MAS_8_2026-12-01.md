@@ -1,6 +1,6 @@
 # QA-UI-01: cierre coordinado de cuatro y ocho rutas
 
-**Estado: preparación, no certificado.** Rama `qa` exclusivamente. Las verificaciones previas de recuperación de listados no sustituyen las operaciones ni el aislamiento.
+**Estado: evidencia parcial reconciliada; V10 pendiente de validación y aplicación autorizada. No certificado integralmente.** Rama `qa` exclusivamente. Las verificaciones previas de recuperación de listados no sustituyen las operaciones ni el aislamiento.
 - Lote de cuatro: [46561647571](https://github.com/solqaryn/Solqaryn/actions/runs/46561647571), 16/16 escenarios dirigidos en `32ef51e2`.
 - Lote de ocho: [46563642986](https://github.com/solqaryn/Solqaryn/actions/runs/46563642986), 32/32 escenarios dirigidos en `9f731587`.
 - Cotizaciones/Pedidos: [46565710644](https://github.com/solqaryn/Solqaryn/actions/runs/46565710644), ensayo MySQL A/B del repositorio de lectura paginada en `a66e58d`. No demuestra por sí solo todas las acciones ni el estado desplegado.
@@ -25,3 +25,15 @@ La prueba en preparación usa Playwright, el servidor real del runner y MySQL de
 ## Propiedad de Centros de costo
 
 El modelo actual no acredita propiedad explícita para Departamento, Proyecto o Unidad de negocio, que no tienen sucursal. El control de sucursal debe respetarse, pero no puede asignar empresa a los otros tipos. El diseño requiere un propietario empresarial aplicado desde el contexto autenticado, consistencia con la sucursal cuando aplique y unicidad de código activo por empresa. El inventario y mapeo de registros históricos deben hacerse por separado con evidencia verificable; nunca asignar al azar ni exponer registros sin propietario válido. Una prueba sobre datos sintéticos no autoriza cambios de esquema o datos en un entorno servido.
+
+## Reconciliación de evidencia — 2026-12-01
+
+En `b0104b60d2c786a5e990e1e942506792b73774bb`, [Chromium 46641192018](https://github.com/solqaryn/Solqaryn/actions/runs/46641192018) registró 78/79 en cada uno de los cuatro grupos (312/316). Jobs: 142620470532, 142620471016, 142620471067 y 142620471147. El único escenario fallido en cada grupo fue el cierre real 4+8, exclusivamente en el conteo de Centros de costo para la empresa B, que debía estar vacía. Los 48/48 escenarios dirigidos de listados (12 rutas x 4 grupos) pasaron; las otras 11 rutas del cierre completaron las comprobaciones ejercidas (44/48 comprobaciones por ruta/grupo). [CI 46641191869](https://github.com/solqaryn/Solqaryn/actions/runs/46641191869), [certificación viva 46641191897](https://github.com/solqaryn/Solqaryn/actions/runs/46641191897), [MySQL 46641192066](https://github.com/solqaryn/Solqaryn/actions/runs/46641192066) y [Oracle 46641191833](https://github.com/solqaryn/Solqaryn/actions/runs/46641191833) concluyeron SUCCESS sobre ese SHA.
+
+**Lote 4:** tres rutas acreditadas en el alcance efectivamente ejercitado; Centros de costo bloquea el cierre. **Lote 8:** ocho listados y las comprobaciones reales ejercitadas acreditados sobre ese SHA, sin extender el resultado a todas las transiciones, permisos o catálogos de la tabla anterior. No se declara certificación integral.
+
+## Corrección V10 (código; validación pendiente)
+
+Se incorpora EmpresaId nullable para preservar históricos sin propietario probado, filtro de lectura por autoridad empresarial privada, propietario inmutable desde el contexto autenticado, escritura fail-closed y verificación de sucursal. Se conserva el borrado lógico y se cambia la unicidad normalizada de código a empresa. La FK física compuesta exige coincidencia de empresa y sucursal; la migración sólo deriva propietario de una relación estructural de sucursal existente. Departamento, Proyecto y Unidad de negocio históricos sin evidencia quedan en cuarentena, sin reasignación arbitraria. Snapshot y bootstrap nuevo se actualizan. Se añaden pruebas InMemory, MySQL y Playwright para los cuatro tipos. Esta evidencia requiere CI del nuevo SHA; no se ha aplicado V10 a una base servida.
+
+Antes de cualquier aplicación: identificar y preservar registros legacy, verificar backup, ensayar exactamente V10 sobre copia restaurada, comprobar integridad, permisos y conteos antes/después y obtener autorización explícita sobre el SHA. No desplegar backend incompatible con el esquema V9; no se altera DEV ni MAIN.
