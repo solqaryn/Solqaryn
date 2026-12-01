@@ -345,7 +345,17 @@ app.Use(async (context, next) =>
     }
     await next();
 });
-app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "Solqaryn API" })).ExcludeFromDescription();
+app.MapGet("/health", (HttpContext context) =>
+{
+    if (isRender && app.Environment.IsStaging())
+    {
+        var sha = Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT");
+        if (sha is { Length: 40 } && sha.All(Uri.IsHexDigit))
+            context.Response.Headers["X-Solqaryn-Backend-Commit"] = sha.ToLowerInvariant();
+        context.Response.Headers["Cache-Control"] = "no-store";
+    }
+    return Results.Ok(new { status = "ok", service = "Solqaryn API" });
+}).ExcludeFromDescription();
 app.MapGet("/health/ready", async (AppDbContext db, CancellationToken cancellationToken) => { var databaseReady = false; try { databaseReady = await db.Database.CanConnectAsync(cancellationToken); } catch { databaseReady = false; } return databaseReady ? Results.Ok(new { status = "ready", database = "connected" }) : Results.Json(new { status = "not_ready", database = "unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable); }).ExcludeFromDescription();
 app.MapControllers();
 if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))

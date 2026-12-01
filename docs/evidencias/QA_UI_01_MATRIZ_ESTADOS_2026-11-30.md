@@ -1,5 +1,13 @@
 # QA-UI-01 — Matriz de cobertura dirigida de estados internos
 
+## Tanda única coordinada — 2026-12-01
+
+SHA causal anterior `fbffcb0f859898d7ef253fa1176959a2b0740ec5`: CI 46749753945 SUCCESS; cierre 54 46749753740 SUCCESS (216/216); certificación viva 46749753644 SUCCESS. Barrido 46749754067 CANCELLED por el propietario. Job 143009252537: 107/108, fallo de selector estricto por dos etiquetas del mismo snackbar de crédito. Otros grupos cancelados, sin inferir resultados. El rechazo de crédito pasa a un único alert persistente con recuperación; se amplían pruebas de foco de catálogos, selección dependiente real de variantes, cancelación sin escritura y transiciones de los tres detalles de proveedor. Se añade identidad de versión QA en health de ambas capas.
+
+Un solo workflow superior reúne las validaciones QA previamente disparadas por push, preservando los patrones y los disparadores manuales, y el PR de CI. La fase V10 de un solo uso exige éxito causal, mantenimiento exacto QA, respaldo fresco cifrado, restauración y ensayo exactos, descarga del artefacto y comparación de huellas, cero sesiones concurrentes, grants exactos y HEAD fijo. Verifica historial, integridad y propietarios antes de reapertura. No se ejecuta Down ni se reintenta el DDL. El mantenimiento y el despliegue de Render se hacen desde el conector autorizado, no desde secretos nuevos; hay checkpoints acotados dentro de la misma corrida. Ante fallo de DDL conservar mantenimiento y respaldo. Verificación de SHA desplegado y pruebas autenticadas posteriores obligatorias. Nunca cancelar durante DDL.
+
+No se acredita por anticipado ninguna ruta integral. Permanecen brechas de cobertura de operaciones/dependencias de la cohorte, clasificación de plan contable y escenarios LIVE no ejercitados. No se ha aplicado V10 ni modificado DEV/MAIN/PROD. Sin checkout ejecutable local, compilación pendiente de CI. No se pudo verificar la configuración de checks requeridos de la rama; conservar los workflows manuales. Rollback de código mediante revert del changeset, recuperación V10 por protocolo autorizado con respaldo, nunca Down.
+
 ## Control de aceptación integral (orden del propietario, 2026-12-01)
 
 Sólo cuentan rutas **CERTIFICADAS** integralmente; las restantes son **NO CERTIFICADA**, independientemente del número de pruebas verdes. Recuento oficial: 0/150 certificadas; 150 pendientes. Tanda prioritaria congelada: las 54 rutas con evidencias al inicio de esta orden; 0/54 certificadas, 54 pendientes. No ampliar la tanda hasta cerrarlas. Las evidencias nuevas de tres detalles de Ventas se conservan sin incorporarlos a la tanda prioritaria. Los términos históricos de acreditación de escenarios no constituyen estados integrales ni porcentajes de avance.

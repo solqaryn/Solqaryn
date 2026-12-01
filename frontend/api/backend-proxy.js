@@ -65,6 +65,14 @@ module.exports = function handler(req, res) {
   const upstreamReq = https.request(target, { method: req.method, headers: requestHeaders(req, binding.environment, bodyBuffer) }, upstreamRes => {
     res.statusCode = upstreamRes.statusCode || 502;
     responseHeaders(upstreamRes, res, binding.environment);
+    res.removeHeader('x-solqaryn-frontend-commit');
+    if (binding.environment === 'QA' && path === 'health' &&
+        binding.projectId === 'prj_BIjoIFQz2oSHCosjj7lcc5blck9E' &&
+        process.env.VERCEL_GIT_COMMIT_REF === 'qa' &&
+        /^[a-fA-F0-9]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA || '')) {
+      res.setHeader('x-solqaryn-frontend-commit', process.env.VERCEL_GIT_COMMIT_SHA.toLowerCase());
+      res.setHeader('cache-control', 'no-store');
+    }
     upstreamRes.pipe(res);
   });
   upstreamReq.setTimeout(30000, () => upstreamReq.destroy(new Error('API upstream timeout')));

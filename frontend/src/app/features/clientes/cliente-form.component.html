@@ -56,6 +56,9 @@
       @if (creditoError()) {
         <div class="error-message" role="alert">{{ creditoError() }}</div>
       }
+      @if (creditoOperacionError()) {
+        <div class="error-message" role="alert" data-testid="credito-operacion-error">{{ creditoOperacionError() }}</div>
+      }
       @if (!creditoLoading() && !creditoError()) {
         @if (!credito()) {
           <div class="error-message">No existe una política de crédito registrada para este cliente.</div>

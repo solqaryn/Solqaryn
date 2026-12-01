@@ -1,11 +1,7 @@
 name: QA - Cierre coordinado de 54 rutas prioritarias
 
 on:
-  push:
-    branches: [qa]
-    paths:
-      - '.github/qa/qa-ui01-priority54/**'
-      - '.github/workflows/qa-ui01-priority54.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:

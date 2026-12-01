@@ -2,14 +2,7 @@ name: QA - Certificación viva
 
 on:
   workflow_dispatch:
-  push:
-    branches: [qa]
-    paths:
-      - '.github/qa/qa-commercial-schema.py'
-      - 'backend/**'
-      - 'frontend/**'
-      - 'render.yaml'
-      - '.github/workflows/qa-live-certification.yml'
+  workflow_call:
 
 permissions:
   contents: read

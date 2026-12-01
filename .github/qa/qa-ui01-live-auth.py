@@ -56,15 +56,20 @@ COMMIT;""","revoke")
 if sys.argv[1:]==["--cleanup"]:
     revoke()
     sys.exit(0)
-require(not sys.argv[1:] and not journal.exists(),"Prior fixture journal requires reconciliation")
-require(sql("SELECT COUNT(*) FROM __EFMigrationsHistory;","migrations")=="118","Unexpected QA migration history")
+v10 = sys.argv[1:]==["--v10"]
+require((not sys.argv[1:] or v10) and not journal.exists(),"Prior fixture journal requires reconciliation")
+require(sql("SELECT COUNT(*) FROM __EFMigrationsHistory;","migrations")==("119" if v10 else "118"),"Unexpected QA migration history")
+if v10:
+    require(sql("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261201124500_QaCentroCostoOwnershipV10';","V10 marker")=="1","V10 not applied")
 require(sql("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE';","tables")=="142","Unexpected QA table count")
 prefix="qui"+run+secrets.token_hex(6)
 a,b,names=identities(prefix)
 for table,column in (("Empresas","Nombre"),("Roles","Nombre"),("Usuarios","NombreUsuario")):
     require(sql(f"SELECT COUNT(*) FROM {table} WHERE {column} IN {names};","collision")=="0","Fixture name collision")
 grants=[]
-for module in ("DASHBOARD","SUCURSALES","ALMACENES","UBICACIONESALMACEN","MOVIMIENTOSINVENTARIO"):
+modules=("DASHBOARD","SUCURSALES","ALMACENES","UBICACIONESALMACEN","MOVIMIENTOSINVENTARIO")
+if v10: modules += ("COLORES","TALLAS","MARCAS","MODELOS","FINANZAS")
+for module in modules:
     perm=sql(f"SELECT Id FROM Permisos WHERE Codigo='{module}.VER' AND Ambito=1 AND Activo=1 AND Eliminado=0;","permission")
     require(perm.isdigit() and int(perm)>0,"Missing unique read grant "+module)
     grants.append(int(perm))
@@ -107,6 +112,14 @@ def auth(name,password,label):
     require(j.get("success") is True and isinstance(j.get("data",{}).get("token"),str),label+": JWT missing")
     return j["data"]["token"]
 
+if v10:
+    for origin in (backend,proxy):
+        req=urllib.request.Request(origin+"/health",headers={"Cache-Control":"no-cache"})
+        with request_open(req,timeout=30) as response:
+            require(response.status==200 and response.headers.get("X-Solqaryn-Backend-Commit")==os.environ["GITHUB_SHA"],"Backend SHA mismatch")
+            if origin==proxy:
+                require(response.headers.get("X-Solqaryn-Environment")=="QA" and response.headers.get("X-Solqaryn-Frontend-Commit")==os.environ["GITHUB_SHA"],"Frontend SHA mismatch")
+    print("QA_UI01_DEPLOYED_SHA=PASS",flush=True)
 for origin,label in ((backend,"QA_UI01_RENDER_READY"),(proxy,"QA_UI01_PROXY_READY")):
     ready=call(origin,"/health/ready",label)
     require(ready.get("status")=="ready" and ready.get("database")=="connected","QA DB not ready")
@@ -155,6 +168,20 @@ try:
         call(proxy,path,"QA_UI01_DENIED_"+tag,403,token=tb,tenant=eb)
         call(proxy,path,"QA_UI01_FOREIGN_"+tag,403,token=ta,tenant=eb)
         call(proxy,path,"QA_UI01_ANONYMOUS_"+tag,401)
+    if v10:
+        for path,tag in (("/colores","COLORES"),("/tallas","TALLAS"),("/marcas","MARCAS"),("/modelos","MODELOS"),("/colores/activos","COLORES_ACTIVOS"),("/tallas/activos","TALLAS_ACTIVAS"),("/marcas/activas","MARCAS_ACTIVAS"),("/centros-costo/activos","CENTROS_ACTIVOS")):
+            own=call(proxy,path,"QA_UI01_OWN_"+tag,token=ta,tenant=ea)
+            require(own.get("success") is True and own.get("data")==[],"Synthetic tenant leaked data "+tag)
+            call(proxy,path,"QA_UI01_DENIED_"+tag,403,token=tb,tenant=eb)
+            call(proxy,path,"QA_UI01_FOREIGN_"+tag,403,token=ta,tenant=eb)
+            call(proxy,path,"QA_UI01_ANONYMOUS_"+tag,401)
+        full="/centros-costo?pagina=1&tamanoPagina=10"
+        own=call(proxy,full,"QA_UI01_OWN_CENTROS",token=ta,tenant=ea)
+        page=own.get("data") or {}
+        require(own.get("success") is True and page.get("items")==[] and page.get("total")==0,"Synthetic tenant leaked cost centers")
+        call(proxy,full,"QA_UI01_DENIED_CENTROS",403,token=tb,tenant=eb)
+        call(proxy,full,"QA_UI01_FOREIGN_CENTROS",403,token=ta,tenant=eb)
+        call(proxy,full,"QA_UI01_ANONYMOUS_CENTROS",401)
     j=call(backend,f"/tenant-context/{ea}","QA_UI01_RENDER_IDENTITY",token=ta,tenant=ea)
     require(j.get("data",{}).get("empresaId")==ea and j["data"].get("rolId")==ra,"Render/proxy identity mismatch")
     browser_env={k:v for k,v in os.environ.items() if k not in ("DB_PASSWORD","MYSQL_PWD")}

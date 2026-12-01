@@ -105,6 +105,18 @@ async function selectOption(page: Page, select: Locator, name: string): Promise<
   await expect(select).toHaveAttribute('aria-expanded', 'false');
 }
 
+async function comprobarFocoModal(page: Page, dialog: Locator): Promise<void> {
+  await expect(dialog).toHaveCount(1);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAccessibleName(/\S/);
+  const dentro = () => dialog.evaluate(el => el.contains(document.activeElement));
+  await expect.poll(dentro).toBe(true);
+  await page.keyboard.press('Tab');
+  await expect.poll(dentro).toBe(true);
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(dentro).toBe(true);
+}
+
 function trackWrites(page: Page, path: string): string[] {
   const writes: string[] = [];
   page.on('request', request => {
@@ -2207,7 +2219,10 @@ for (const caso of editorRoutes) {
                 const response = responseFor(page, endpoint, {}, method);
                 await modal.getByRole('button', { name: confirm, exact: true }).click();
                 expect((await response).status()).toBe(200);
-                await expect(page.getByText('No se confirmó la operación de crédito. Actualiza la política antes de reintentar.', { exact: true })).toBeVisible();
+                const alert = credit.getByTestId('credito-operacion-error');
+                await expect(alert).toHaveCount(1);
+                await expect(alert).toHaveAttribute('role','alert');
+                await expect(alert).toHaveText('No se confirmó la operación de crédito. Actualiza la política antes de reintentar.');
                 await expect(credit.getByRole('button', {name:button,exact:true})).toBeEnabled();
                 expect(await data<Credit[]>(await a.get(byClient))).toEqual(baseline);
               } finally { await page.unroute(matches); }
@@ -2215,7 +2230,9 @@ for (const caso of editorRoutes) {
               await expect(modal.getByRole('heading', { name: heading, exact: true })).toBeVisible();
               const response = responseFor(page, endpoint, {}, method);
               await modal.getByRole('button', { name: confirm, exact: true }).click();
-              return data<Credit>(await response);
+              const saved = await data<Credit>(await response);
+              await expect(credit.getByTestId('credito-operacion-error')).toHaveCount(0);
+              return saved;
             }
             const policy = await creditAction('Crear política', 'POST', '/creditos-clientes', 'Confirmar política de crédito', 'Guardar');
             expect(policy.clienteId).toBe(original.id);
@@ -2314,12 +2331,50 @@ async function closingDenied(reader: APIRequestContext, b: APIRequestContext, pa
   expect([400, 403, 404]).toContain((await b.post(path, { data: body, maxRedirects: 0 })).status());
 }
 
-test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito de proveedor', async () => {
+test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito de proveedor', async ({ page }) => {
   test.setTimeout(240_000);
   await withClosureActors(async (a, b, reader) => {
     const tag = 'QA-DOC-' + Date.now().toString(36);
     const { productoId, productoVarianteId, almacenId } = await closingProduct(a, tag);
     const proveedorId = closingFixture('/proveedores/1/editar');
+    async function openDetail(path:string, fixtureRoute:string, field:string, prefix:string, selector:string){
+      const previousPath=fixtureRoute.replace(/\/1$/, '/'+closingFixture(fixtureRoute));
+      const before=await closingRead<ClosureRecord & Record<string,unknown>>(a,previousPath);
+      const after=await closingRead<ClosureRecord & Record<string,unknown>>(a,path);
+      expect(before.id).not.toBe(after.id);
+      const initial=responseFor(page,previousPath);
+      await page.goto(previousPath);
+      expect((await data<ClosureRecord>(await initial)).id).toBe(before.id);
+      const host=page.locator(selector);
+      await expect(host.getByRole('heading',{name:prefix+String(before[field]),exact:true})).toBeVisible();
+      await host.evaluate(el=>el.setAttribute('data-qa-detail-instance','retained'));
+      const pending=responseFor(page,path);
+      await page.evaluate(next=>{
+        history.pushState(history.state,'',next);
+        dispatchEvent(new PopStateEvent('popstate',{state:history.state}));
+      },path);
+      expect((await data<ClosureRecord>(await pending)).id).toBe(after.id);
+      await expect(host.getByRole('heading',{name:prefix+String(after[field]),exact:true})).toBeVisible();
+      await expect(host).toHaveAttribute('data-qa-detail-instance','retained');
+    }
+    async function uiTransition(path:string,suffix:string,button:string,modalTitle?:string,modalButton?:string,motivo?:string){
+      const endpoint=path+suffix;
+      const host=page.locator('main');
+      const trigger=host.getByRole('button',{name:button,exact:true});
+      const modal=page.locator('.solqaryn-modal--s');
+      if(motivo&&!modalTitle)await host.getByRole('textbox',{name:'Motivo de anulación',exact:true}).fill(motivo);
+      const response=responseFor(page,endpoint,{},'POST');
+      await trigger.click();
+      if(modalTitle){
+        await expect(modal.getByRole('heading',{name:modalTitle,exact:true})).toBeVisible();
+        if(motivo)await modal.getByRole('textbox',{name:'Motivo',exact:true}).fill(motivo);
+        await modal.getByRole('button',{name:modalButton||button,exact:true}).click();
+      }
+      const saved=await data<ClosureRecord>(await response);
+      expect(saved.id).toBe(Number(path.split('/').at(-1)));
+      if(motivo)expect(saved.motivoAnulacion).toBe(motivo);
+      return saved;
+    }
     const order = await closingPost<ClosureRecord>(a, '/ordenes-compra', {
       proveedorId, moneda: 'HNL', observaciones: tag, fechaEsperadaUtc: new Date(Date.now() + 7 * 86_400_000).toISOString(),
       detalles: [{ productoId, productoVarianteId, cantidadOrdenada: 4, precioUnitario: 100, descuento: 0, impuesto: 0 }]
@@ -2349,7 +2404,8 @@ test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito 
     await data<ClosureRecord>(await a.put(invoicePath, { data: updatedInvoice }));
     expect((await closingRead<ClosureRecord>(a, invoicePath)).observaciones).toBe(updatedInvoice.observaciones);
     await closingDenied(reader, b, invoicePath + '/registrar');
-    await closingPost<ClosureRecord>(a, invoicePath + '/registrar');
+    await openDetail(invoicePath,'/facturas-proveedor/1','numeroFactura','Factura ','app-factura-proveedor-detail');
+    await uiTransition(invoicePath,'/registrar','Registrar','Registrar factura de proveedor');
     const registered = await closingRead<ClosureRecord>(a, invoicePath);
     expect([2, 'Registrada']).toContain(registered.estado);
     expect(registered.total).toBe(400);
@@ -2365,7 +2421,8 @@ test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito 
     expect([400, 403, 404]).toContain((await b.put(returnPath, { data: updateReturn })).status());
     await data<ProviderReturn>(await a.put(returnPath, { data: updateReturn }));
     await closingDenied(reader, b, returnPath + '/confirmar');
-    await closingPost<ProviderReturn>(a, returnPath + '/confirmar');
+    await openDetail(returnPath,'/devoluciones-proveedor/1','numeroDevolucion','','app-devolucion-proveedor-detail');
+    await uiTransition(returnPath,'/confirmar','Confirmar');
     const confirmedReturn = await closingRead<ProviderReturn>(a, returnPath);
     expect([2, 'Confirmada']).toContain(confirmedReturn.estado);
     expect(confirmedReturn.facturaProveedorId).toBe(invoice.id);
@@ -2384,7 +2441,8 @@ test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito 
     expect([400, 403, 404]).toContain((await b.put(notePath, { data: noteUpdate })).status());
     await data<Note>(await a.put(notePath, { data: noteUpdate }));
     await closingDenied(reader, b, notePath + '/registrar');
-    await closingPost<Note>(a, notePath + '/registrar');
+    await openDetail(notePath,'/notas-credito-proveedor/1','numeroNotaCredito','Nota de crédito ','app-nota-credito-proveedor-detail');
+    await uiTransition(notePath,'/registrar','Registrar');
     const registeredNote = await closingRead<Note>(a, notePath);
     expect([2, 'Registrada']).toContain(registeredNote.estado);
     expect(registeredNote.facturaProveedorId).toBe(invoice.id);
@@ -2396,7 +2454,10 @@ test('QA-UI-01 cierre residual compras: factura, devolución y nota de crédito 
     for (const [path, label] of [[notePath, 'nota'], [returnPath, 'devolución'], [invoicePath, 'factura']] as const) {
       const body = { motivo: tag + ' ' + label };
       await closingDenied(reader, b, path + '/anular', body);
-      await closingPost<ClosureRecord>(a, path + '/anular', body);
+      const read=responseFor(page,path);
+      await page.goto(path);
+      await data<ClosureRecord>(await read);
+      await uiTransition(path,'/anular','Anular',path===invoicePath?'Anular factura de proveedor':undefined,path===invoicePath?'Anular factura':undefined,body.motivo);
       const actual = await closingRead<ClosureRecord>(a, path);
       expect([3, 'Anulada']).toContain(actual.estado);
       expect(actual.motivoAnulacion).toBe(body.motivo);
@@ -3000,6 +3061,7 @@ for (const [indice, caso] of catalogosCierre.entries()) {
       await expect(nuevo).toBeFocused();
       await nuevo.press('Enter');
       await expect(editor).toBeVisible();
+      await comprobarFocoModal(page,page.getByRole('dialog',{name:'Crear registro',exact:true}));
       const campo = editor.locator('input[formcontrolname="nombre"]');
       const orden = editor.locator('input[formcontrolname="orden"]');
       const guardar = editor.getByRole('button',{name:'Guardar',exact:true});
@@ -3357,13 +3419,17 @@ test('QA-UI-01 catálogos: uso poblado y dependencias reales de variantes', asyn
       await expect(fila).toContainText('1 producto(s)');
       if(modelos)await expect(fila).toContainText('1 modelo(s)');
       await expect(host.locator('.app-table-footer')).toHaveText('1 de 1 registro(s)');
-      await fila.getByRole('button',{name:'Ver '+item.nombre,exact:true}).click();
+      const abrirDetalle=fila.getByRole('button',{name:'Ver '+item.nombre,exact:true});
+      await abrirDetalle.focus();
+      await abrirDetalle.press('Enter');
       const detalle=page.locator('app-consulta-registro-dialog');
       await expect(detalle.getByRole('heading',{name:item.tipo+': '+item.nombre,exact:true})).toBeVisible();
       await expect(detalle).toContainText('Productos asociados');
       await expect(detalle).toContainText('Modelos asociados');
+      await comprobarFocoModal(page,page.getByRole('dialog').filter({has:detalle}));
       await detalle.getByRole('button',{name:'Cerrar',exact:true}).click();
       await expect(detalle).toHaveCount(0);
+      await expect(abrirDetalle).toBeFocused();
       await comprobarAnchoRecuperacion(page,'uso poblado '+path);
     }
     const porMarca=await data<CatalogoCierre[]>(await a.get('/modelos',{params:{marcaId:marca.id,buscar:tag}}));
@@ -3373,6 +3439,29 @@ test('QA-UI-01 catálogos: uso poblado y dependencias reales de variantes', asyn
     expect((await a.patch('/marcas/'+marca.id+'/desactivar',{data:{}})).ok()).toBe(false);
     expect((await a.delete('/marcas/'+marca.id)).ok()).toBe(false);
     expect(await closingRead<CatalogoCierre>(a,'/marcas/'+marca.id)).toMatchObject({activo:true,totalModelos:1,totalProductos:1});
+    const marcaAlterna=await closingPost<CatalogoCierre>(a,'/marcas',{nombre:tag+'OTRAMARCA',orden:2});
+    const modeloAlterno=await closingPost<CatalogoCierre>(a,'/modelos',{nombre:tag+'OTROMODELO',catalogoPadreId:marcaAlterna.id,orden:2});
+    const productoPath='/productos/'+producto.id;
+    const writes=trackWrites(page,productoPath);
+    await page.goto(productoPath+'/variantes');
+    const host=page.locator('app-producto-variantes');
+    const editor=host.locator('#editor-variante');
+    const select=(control:string)=>editor.locator('mat-select[formcontrolname="'+control+'"]');
+    const row=host.getByRole('row').filter({has:page.getByText(sku,{exact:true})});
+    await expect(row).toBeVisible();
+    await row.locator('button[title="Editar metadatos"]').click();
+    for(const [control,item] of [['marcaId',marca],['modeloId',modelo],['colorId',color],['tallaId',talla]] as const){
+      await expect(select(control)).toContainText(item.nombre);
+    }
+    await selectOption(page,select('marcaId'),marcaAlterna.nombre);
+    await select('modeloId').locator('.mat-mdc-select-arrow-wrapper').click();
+    await expect(page.getByRole('option',{name:modeloAlterno.nombre,exact:true})).toBeVisible();
+    await expect(page.getByRole('option',{name:modelo.nombre,exact:true})).toHaveCount(0);
+    await page.getByRole('option',{name:modeloAlterno.nombre,exact:true}).click();
+    await expect(select('modeloId')).toContainText(modeloAlterno.nombre);
+    await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
+    expect(writes).toEqual([]);
+    expect((await closingRead<typeof variantes>(a,productoPath+'/variantes')).filter(v=>v.sku===sku)).toMatchObject([{productoId:producto.id,marcaId:marca.id,modeloId:modelo.id,colorId:color.id,tallaId:talla.id}]);
   });
 });
 

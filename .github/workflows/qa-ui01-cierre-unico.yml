@@ -1,0 +1,184 @@
+name: QA - Cierre coordinado integral
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/qa/qa-commercial-schema.py'
+      - '.github/qa/qa-centros-costo-v10-verify.py'
+      - '.github/workflows/qa-centros-costo-v10-ef-rehearsal.yml'
+      - '.github/workflows/qa-responsive-audit.yml'
+      - '.github/qa/install-chromium.sh'
+      - 'backend/**'
+      - 'frontend/**'
+      - 'scripts/**'
+      - 'render.yaml'
+      - '.github/workflows/qa-ci.yml'
+      - '.github/workflows/qa-live-certification.yml'
+      - '.github/workflows/promotion-source-guard.yml'
+      - 'frontend/e2e/responsive-global.spec.ts'
+      - 'frontend/e2e/qa-functional-interactions.qa.ts'
+      - 'frontend/e2e/qa-responsive-setup.ts'
+      - 'frontend/playwright.qa-responsive.config.ts'
+      - 'frontend/scripts/serve-qa-audit.mjs'
+      - 'frontend/e2e/qa-route-fixtures.ts'
+      - 'frontend/src/**'
+      - 'frontend/angular.json'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - 'backend/src/**'
+      - 'backend/tools/Solqaryn.DatabaseBootstrap/**'
+      - '.github/qa/qa-ui01-priority54/**'
+      - '.github/workflows/qa-ui01-priority54.yml'
+      - '.github/workflows/qa-ui01-cierre-unico.yml'
+      - '.github/workflows/qa-ui01-v10-apply-once.yml'
+      - '.github/qa/qa-ui01-v10-source.py'
+      - '.github/qa/qa-ui01-cierre-plan.py'
+      - '.github/qa/qa-ui01-live-auth.py'
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+concurrency:
+  group: qa-coordinated-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    outputs:
+      ci: ${{ steps.plan.outputs.ci }}
+      sweep: ${{ steps.plan.outputs.sweep }}
+      priority: ${{ steps.plan.outputs.priority }}
+      smoke: ${{ steps.plan.outputs.smoke }}
+      one_shot: ${{ steps.plan.outputs.one_shot }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock QA y plan de pruebas
+        id: plan
+        env:
+          QA_BEFORE: ${{ github.event.before }}
+        run: |
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-ui01-cierre-plan.py
+  ci:
+    needs: plan
+    if: needs.plan.outputs.ci == 'true'
+    uses: ./.github/workflows/qa-ci.yml
+  sweep:
+    needs: plan
+    if: needs.plan.outputs.sweep == 'true'
+    uses: ./.github/workflows/qa-responsive-audit.yml
+  priority:
+    needs: plan
+    if: needs.plan.outputs.priority == 'true'
+    uses: ./.github/workflows/qa-ui01-priority54.yml
+  smoke:
+    needs: plan
+    if: needs.plan.outputs.smoke == 'true' && needs.plan.outputs.one_shot != 'true'
+    uses: ./.github/workflows/qa-live-certification.yml
+    secrets: inherit
+  v10:
+    needs: [plan,ci,sweep,priority]
+    if: needs.plan.outputs.one_shot == 'true' && github.run_attempt == 1
+    uses: ./.github/workflows/qa-ui01-v10-apply-once.yml
+    secrets: inherit
+  deploy-identity:
+    needs: v10
+    if: github.event.before == 'fbffcb0f859898d7ef253fa1176959a2b0740ec5' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Esperar reapertura y SHA autentico de ambos servicios QA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          echo 'QA_DEPLOY_CHECKPOINT=V10_VERIFIED; exact QA deployment and reopen required'
+          for attempt in $(seq 1 80); do
+            test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+            code="$(curl --connect-timeout 10 --max-time 15 -sS -o /dev/null -w '%{http_code}' https://solqaryn.onrender.com/metodos-pago/activos || true)"
+            if [[ "$code" =~ ^(200|401|403)$ ]] &&
+              curl --fail --silent --show-error --max-time 15 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/render.headers" -o "$RUNNER_TEMP/render.health" https://solqaryn.onrender.com/health &&
+              curl --fail --silent --show-error --max-time 15 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/vercel.headers" -o "$RUNNER_TEMP/vercel.health" https://solqarynqa-nu.vercel.app/api/health &&
+              tr -d '\r' < "$RUNNER_TEMP/render.headers" | grep -Eqi "^x-solqaryn-backend-commit:[[:space:]]*$GITHUB_SHA$" &&
+              tr -d '\r' < "$RUNNER_TEMP/vercel.headers" | grep -Eqi "^x-solqaryn-backend-commit:[[:space:]]*$GITHUB_SHA$" &&
+              tr -d '\r' < "$RUNNER_TEMP/vercel.headers" | grep -Eqi "^x-solqaryn-frontend-commit:[[:space:]]*$GITHUB_SHA$" &&
+              tr -d '\r' < "$RUNNER_TEMP/vercel.headers" | grep -Eqi '^x-solqaryn-environment:[[:space:]]*QA$' &&
+              gh api "repos/solqaryn/Solqaryn/commits/$GITHUB_SHA/status" | jq -e 'any(.statuses[]; .context=="Vercel – solqaryn_qa" and .state=="success")' >/dev/null &&
+              curl --fail --silent --max-time 15 https://solqaryn.onrender.com/health/ready | jq -e '.status=="ready" and .database=="connected"' >/dev/null; then
+              echo QA_DEPLOYED_BOTH_SHA=PASS
+              exit 0
+            fi
+            sleep 30
+          done
+          echo 'QA_DEPLOY_BLOCKED: exact deployed SHA or reopening not proven' >&2
+          exit 1
+  smoke-after:
+    needs: deploy-identity
+    uses: ./.github/workflows/qa-live-certification.yml
+    secrets: inherit
+  live-auth:
+    needs: [deploy-identity, smoke-after]
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'fbffcb0f859898d7ef253fa1176959a2b0740ec5' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: QA
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y SHA desplegado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          python3 -m py_compile .github/qa/qa-ui01-live-auth.py
+          node --check .github/qa/qa-ui01-live-browser.mjs
+          python3 .github/qa/qa_v9_transport.py self-test
+          echo QA_UI01_CAUSAL_SCOPE=PASS
+      - name: Preparar cliente MySQL y BCrypt
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mysql-client apache2-utils
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Validar navegador real, filtros y aislamiento QA
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-ui01-live-auth.py --v10
+      - name: Verificar revocacion independiente de identidades temporales
+        if: always()
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          if test -f "$RUNNER_TEMP/qa-ui01-$GITHUB_RUN_ID.started"; then
+            python3 .github/qa/qa-ui01-live-auth.py --cleanup
+          fi

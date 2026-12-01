@@ -1,26 +1,7 @@
 name: QA - Barrido integral de rutas
 
 on:
-  push:
-    branches: [qa]
-    paths:
-      - '.github/qa/qa-commercial-schema.py'
-      - '.github/qa/qa-centros-costo-v10-verify.py'
-      - '.github/workflows/qa-centros-costo-v10-ef-rehearsal.yml'
-      - '.github/workflows/qa-responsive-audit.yml'
-      - '.github/qa/install-chromium.sh'
-      - 'frontend/e2e/responsive-global.spec.ts'
-      - 'frontend/e2e/qa-functional-interactions.qa.ts'
-      - 'frontend/e2e/qa-responsive-setup.ts'
-      - 'frontend/playwright.qa-responsive.config.ts'
-      - 'frontend/scripts/serve-qa-audit.mjs'
-      - 'frontend/e2e/qa-route-fixtures.ts'
-      - 'frontend/src/**'
-      - 'frontend/angular.json'
-      - 'frontend/package.json'
-      - 'frontend/package-lock.json'
-      - 'backend/src/**'
-      - 'backend/tools/Solqaryn.DatabaseBootstrap/**'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
