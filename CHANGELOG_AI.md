@@ -1,3 +1,11 @@
+## 2026-12-01 — QA-UI-01: cohorte completa de 54 rutas, cierre coordinado sin duplicar barridos
+
+- Orden expresa del propietario: intervenir sobre las 54 rutas prioritarias en una sola tanda. Se congela exactamente la cohorte versionada y se añade [matriz de aceptación por ruta](docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md).
+- Workflow QA independiente: 54 casos individuales en cada uno de cuatro grupos paralelos. Perfiles no administradores con permisos de lectura y edición delimitados; lectura UI/API real y denegación de acciones por ruta; alta/edición de las cinco familias por perfil autorizado, readback y acceso cruzado. No se modifica la suite aprobada, no se cancela el barrido en curso ni se ejecutan otra vez los 150 recorridos de navegación por este changeset.
+- Se reutilizan los datos de prueba y bootstrap ya acreditados; nuevos roles y registros existen sólo en MySQL descartable bajo Scope Lock y verificación de identidad de QA. Sin cambios de aplicación, API, DTO, dependencias, esquema, roles reales, servicios, despliegues ni secretos. Revisión estática de las rutas y contratos de controlador; ejecución local integral no disponible; evidencia causal nueva pendiente.
+- Mantener el criterio de certificación binario; las cuatro rutas de catálogo y las demás rutas conservan todas sus evidencias. No declarar aprobadas pruebas futuras. Rollback por revert del changeset. DEV/MAIN/PROD intactos.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: consolidar recuperación aprobada y RBAC de acción individual
 
 - [CI 46724093407](https://github.com/solqaryn/Solqaryn/actions/runs/46724093407), [barrido 46724093621](https://github.com/solqaryn/Solqaryn/actions/runs/46724093621) y [certificación viva 46724093405](https://github.com/solqaryn/Solqaryn/actions/runs/46724093405) SUCCESS sobre 052670c8b254e82cee5a84fc4747c97efbe5d2e4. Los cuatro grupos (142917146962, 142917146385, 142917146806, 142917146923) registran 102/102 cada uno, 408/408 en total, incluidos 20/20 recorridos nuevos de recuperación de mutaciones y uso poblado. Backend 2691/2691 sin omitidas (142917146839), 105/105 regresiones visuales (142917146327), Scope Lock PASS (142917146823), disponibilidad y smoke PASS (142917147501). No inferir SHA servido ni certificación integral de ruta.
