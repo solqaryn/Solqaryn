@@ -1,3 +1,9 @@
+## 2026-12-01 — QA-UI-01: delimitar devoluciones de clientes por empresa
+
+- La consulta, el conteo y los dos bloqueos transaccionales de devoluciones verifican la empresa autorizada de la venta, incluso para un administrador; se conserva el alcance por usuario para los demás roles. No cambia el esquema ni se modifica el conjunto de permisos.
+- Se conserva el cierre de 4+8 en MySQL descartable y se separa el diagnóstico de consulta, conteo y filas vacías sin publicar registros ni identificadores. El resultado deberá comprobarse sobre el SHA publicado.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: corregir paginador y petición de Sucursales
 
 - Sobre 995e7c0, Chromium reprodujo en los cuatro grupos la superposición del área táctil del paginador de Centros de costo y el HTTP 400 de lectura de Sucursales con un tamaño de página fuera del contrato. Se limita el área auxiliar al botón real, manteniendo su tamaño navegable, y se usa el tamaño de página válido en la prueba de Sucursales.

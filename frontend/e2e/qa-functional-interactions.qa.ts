@@ -1913,7 +1913,9 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
               if (item.id !== null) expect(own.ids, 'no se leyó el registro propio persistido').toContain(item.id);
               etapa = 'listado de empresa de prueba sin datos';
               const empty = await rows(b, item.path, item.paged);
+              etapa = 'conteo de empresa de prueba sin datos';
               expect(empty.total, 'empresa de prueba vacía: conteo').toBe(0);
+              etapa = 'filas de empresa de prueba sin datos';
               expect(empty.ids.length, 'empresa de prueba vacía: filas').toBe(0);
               etapa = 'lectura con rol restringido';
               const lector = await rows(reader, item.path, item.paged);

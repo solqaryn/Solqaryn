@@ -31,6 +31,16 @@ public sealed class DevolucionClienteRepository : IDevolucionClienteRepository
         var alcance = await _usuarioScope.ObtenerActualAsync();
         if (alcance is null)
             return query.Where(_ => false);
+        if (_context.CommercialRequestRequiresTenant)
+        {
+            var empresa = _context.AuthorizedEmpresaId;
+            if (empresa is not > 0)
+                return query.Where(_ => false);
+
+            query = query.Where(x => _context.Ventas.Any(v => v.Id == x.VentaId &&
+                !v.Eliminado && EF.Property<int?>(v, "EmpresaId") == empresa));
+        }
+
         return alcance.EsAdministrador ? query : query.Where(x => x.Venta.CreadoPorUsuarioId == alcance.UsuarioId);
     }
 
@@ -53,13 +63,13 @@ public sealed class DevolucionClienteRepository : IDevolucionClienteRepository
         if (alcance.EsAdministrador)
         {
             devolucion = await Devoluciones
-                .FromSqlInterpolated($"SELECT d.* FROM DevolucionesCliente d WHERE d.Id = {id} FOR UPDATE")
+                .FromSqlInterpolated($"SELECT d.* FROM DevolucionesCliente d INNER JOIN Ventas v ON v.Id = d.VentaId WHERE d.Id = {id} AND ({_context.CommercialRequestRequiresTenant} = 0 OR (v.Eliminado = 0 AND v.EmpresaId = {_context.AuthorizedEmpresaId})) FOR UPDATE")
                 .AsTracking().FirstOrDefaultAsync();
         }
         else
         {
             devolucion = await Devoluciones
-                .FromSqlInterpolated($"SELECT d.* FROM DevolucionesCliente d INNER JOIN Ventas v ON v.Id = d.VentaId WHERE d.Id = {id} AND v.CreadoPorUsuarioId = {alcance.UsuarioId} FOR UPDATE")
+                .FromSqlInterpolated($"SELECT d.* FROM DevolucionesCliente d INNER JOIN Ventas v ON v.Id = d.VentaId WHERE d.Id = {id} AND v.CreadoPorUsuarioId = {alcance.UsuarioId} AND ({_context.CommercialRequestRequiresTenant} = 0 OR (v.Eliminado = 0 AND v.EmpresaId = {_context.AuthorizedEmpresaId})) FOR UPDATE")
                 .AsTracking().FirstOrDefaultAsync();
         }
 
@@ -91,13 +101,13 @@ public sealed class DevolucionClienteRepository : IDevolucionClienteRepository
         if (alcance.EsAdministrador)
         {
             devolucion = await Devoluciones
-                .FromSqlInterpolated($"SELECT d.* FROM DevolucionesCliente d WHERE d.IdempotencyKey = {key} FOR UPDATE")
+                .FromSqlInterpolated($"SELECT d.* FROM DevolucionesCliente d INNER JOIN Ventas v ON v.Id = d.VentaId WHERE d.IdempotencyKey = {key} AND ({_context.CommercialRequestRequiresTenant} = 0 OR (v.Eliminado = 0 AND v.EmpresaId = {_context.AuthorizedEmpresaId})) FOR UPDATE")
                 .AsTracking().FirstOrDefaultAsync();
         }
         else
         {
             devolucion = await Devoluciones
-                .FromSqlInterpolated($"SELECT d.* FROM DevolucionesCliente d INNER JOIN Ventas v ON v.Id = d.VentaId WHERE d.IdempotencyKey = {key} AND v.CreadoPorUsuarioId = {alcance.UsuarioId} FOR UPDATE")
+                .FromSqlInterpolated($"SELECT d.* FROM DevolucionesCliente d INNER JOIN Ventas v ON v.Id = d.VentaId WHERE d.IdempotencyKey = {key} AND v.CreadoPorUsuarioId = {alcance.UsuarioId} AND ({_context.CommercialRequestRequiresTenant} = 0 OR (v.Eliminado = 0 AND v.EmpresaId = {_context.AuthorizedEmpresaId})) FOR UPDATE")
                 .AsTracking().FirstOrDefaultAsync();
         }
         if (devolucion is not null)
