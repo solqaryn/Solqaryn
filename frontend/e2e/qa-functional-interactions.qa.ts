@@ -1,4 +1,4 @@
-import { QA_CLOSURE_READER, QA_CATALOG_DENIED } from './qa-closure-reader';
+import { QA_CLOSURE_READER, QA_CATALOG_DENIED, QA_CATALOG_ACTIONS, qaCatalogActionUser } from './qa-closure-reader';
 import { expect, test, request as apiRequest } from '@playwright/test';
 import type { APIRequestContext, Locator, Page, Response } from '@playwright/test';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
@@ -72,7 +72,7 @@ async function apiAutenticada(empresaId = 1, usuario = credentials().nombreUsuar
     } });
     try {
       const verified = await data<{ empresaId: number; esAdministrador: boolean }>(await context.get('/tenant-context/' + empresaId));
-      if (verified.empresaId !== empresaId || ([QA_CLOSURE_READER, QA_CATALOG_DENIED].includes(usuario) && verified.esAdministrador !== false)) {
+      if (verified.empresaId !== empresaId || ([QA_CLOSURE_READER, QA_CATALOG_DENIED, ...QA_CATALOG_ACTIONS.map(qaCatalogActionUser)].includes(usuario) && verified.esAdministrador !== false)) {
         throw new Error('Contexto de QA no acreditado.');
       }
       return context;
@@ -3341,4 +3341,180 @@ test('QA-UI-01 catálogos: uso poblado y dependencias reales de variantes', asyn
     expect((await a.delete('/marcas/'+marca.id)).ok()).toBe(false);
     expect(await closingRead<CatalogoCierre>(a,'/marcas/'+marca.id)).toMatchObject({activo:true,totalModelos:1,totalProductos:1});
   });
+});
+
+/** RBAC real, granular y no administrativo. Los permisos visuales y HTTP se
+ * verifican de forma independiente; cada perfil tiene una sola mutación
+ * permitida por catálogo y usa exclusivamente el MySQL descartable. */
+for (const action of QA_CATALOG_ACTIONS) {
+  test('QA-UI-01 RBAC individual de catálogos: ' + action, async ({ page }) => {
+    test.setTimeout(240_000);
+    const username = qaCatalogActionUser(action);
+    const admin = await apiAutenticada(1);
+    try {
+      const actor = await apiAutenticada(1, username);
+      try {
+        const browser = page.context().browser();
+        if (!browser) throw new Error('Navegador local no acreditado');
+        const ctx = await browser.newContext({baseURL:frontendOrigin,viewport:page.viewportSize() ?? {width:320,height:844}});
+        try {
+          const restricted = await ctx.newPage();
+          await restricted.goto('/login');
+          await restricted.locator('input[formcontrolname="nombreUsuario"]').fill(username);
+          await restricted.locator('input[formcontrolname="password"]').fill(credentials().password);
+          await restricted.locator('button[type="submit"]').click();
+          await restricted.waitForURL(url => url.pathname !== '/login',{timeout:20_000});
+          for (const caso of catalogosCierre) {
+            const path = caso.path;
+            const tag = tableFixturePrefix(caso.tipo + '-' + action);
+            const nombre = tag + 'BASE', nuevoNombre = tag + 'NUEVO';
+            const marca = caso.tipo === 'Modelo'
+              ? await closingPost<CatalogoCierre>(admin,'/marcas',{nombre:tag+'MARCA',orden:1})
+              : null;
+            const values = (n: string) => ({nombre:n,orden:1,
+              ...(caso.tipo==='Color'?{codigoVisual:'#355C7D'}:{}),
+              ...(marca?{catalogoPadreId:marca.id}:{})});
+            const item = await closingPost<CatalogoCierre>(admin,path,values(nombre));
+            const endpoint = path+'/'+item.id;
+            if (action==='ACTIVAR') {
+              expect((await data<CatalogoCierre>(await admin.patch(endpoint+'/desactivar',{data:{}}))).activo).toBe(false);
+            }
+            const activo = action!=='ACTIVAR';
+            const antes = await closingRead<CatalogoCierre>(admin,endpoint);
+            expect(antes).toMatchObject({id:item.id,nombre,activo});
+            expect(await closingRead<CatalogoCierre>(actor,endpoint)).toMatchObject({id:item.id,nombre,activo});
+            const activos = caso.tipo==='Marca'?path+'/activas':marca?path+'/activos?marcaId='+marca.id:path+'/activos';
+            expect((await closingRead<CatalogoCierre[]>(actor,activos)).some(x=>x.id===item.id)).toBe(activo);
+            // Cada operación prohibida usa un registro propio y datos válidos.
+            // Nunca se acepta 400/404 como sustituto de denegación de permiso.
+            const operations = [
+              {code:'CREAR',method:'POST',url:path,body:values(nuevoNombre)},
+              {code:'EDITAR',method:'PUT',url:endpoint,body:values(nuevoNombre)},
+              {code:'ACTIVAR',method:'PATCH',url:endpoint+'/activar',body:{}},
+              {code:'DESACTIVAR',method:'PATCH',url:endpoint+'/desactivar',body:{}},
+              {code:'ELIMINARLOGICO',method:'DELETE',url:endpoint,body:undefined}
+            ];
+            for (const op of operations) {
+              if (op.code===action) continue;
+              const result = await actor.fetch(op.url,{method:op.method,data:op.body,maxRedirects:0});
+              expect(result.status(),path+' '+action+' no autoriza '+op.code).toBe(403);
+            }
+            expect(await closingRead<CatalogoCierre>(admin,endpoint)).toEqual(antes);
+            expect(await data<CatalogoCierre[]>(await admin.get(path,{params:{buscar:tag}}))).toMatchObject([{id:item.id,nombre,activo}]);
+
+            const inicial = responseFor(restricted,path);
+            await restricted.goto(path);
+            const response = await inicial;
+            expect((await response.request().allHeaders())['x-empresa-id']).toBe('1');
+            await data<CatalogoCierre[]>(response);
+            const host = restricted.locator('app-catalogo-producto-list');
+            const filtered = responseFor(restricted,path,{buscar:tag});
+            await host.getByPlaceholder('Buscar en '+path.slice(1),{exact:true}).fill(tag);
+            expect((await data<CatalogoCierre[]>(await filtered)).map(x=>x.id)).toEqual([item.id]);
+            const fila = (n: string) => host.getByRole('row').filter({has:restricted.getByText(n,{exact:true})});
+            await expect(fila(nombre)).toBeVisible();
+            const crear = host.getByRole('button',{name:'Nuevo '+caso.singular,exact:true});
+            const editar = fila(nombre).getByRole('button',{name:'Editar '+nombre,exact:true});
+            const eliminar = fila(nombre).getByRole('button',{name:'Eliminar '+nombre,exact:true});
+            const toggle = fila(nombre).getByRole('switch');
+            await expect(crear).toHaveCount(action==='CREAR'?1:0);
+            await expect(editar).toHaveCount(action==='EDITAR'?1:0);
+            await expect(eliminar).toHaveCount(action==='ELIMINARLOGICO'?1:0);
+            const permiteEstado = action===(activo?'DESACTIVAR':'ACTIVAR');
+            await expect(toggle).toHaveCount(permiteEstado?1:0);
+            if (!permiteEstado) await expect(fila(nombre)).toContainText(activo?'Activo':'Inactivo');
+            await expect(fila(nombre).getByRole('button',{name:'Ver '+nombre,exact:true})).toBeVisible();
+            const writes = trackWrites(restricted,path);
+            const modal = restricted.locator('.solqaryn-modal--s');
+            if (action==='CREAR' || action==='EDITAR') {
+              await (action==='CREAR'?crear:editar).click();
+              const editor = restricted.locator('.solqaryn-modal--m').filter({has:restricted.locator('input[formcontrolname="nombre"]')});
+              await expect(editor).toBeVisible();
+              await editor.locator('input[formcontrolname="nombre"]').fill(nuevoNombre);
+              if (action==='CREAR' && marca) {
+                await selectOption(restricted,editor.locator('mat-select[formcontrolname="catalogoPadreId"]'),marca.nombre);
+              }
+              if (caso.tipo==='Color') await editor.locator('input[formcontrolname="codigoVisual"]:not([type="color"])').fill('#355C7D');
+              await editor.locator('input[formcontrolname="orden"]').fill('1');
+              await editor.locator('input[formcontrolname="nombre"]').blur();
+              await editor.getByRole('button',{name:'Guardar',exact:true}).click();
+              await expect(modal.locator('.app-alert__detail')).toHaveText('Nombre: '+nuevoNombre);
+              const method=action==='CREAR'?'POST':'PUT';
+              const completed=responseFor(restricted,action==='CREAR'?path:endpoint,{},method);
+              await modal.getByRole('button',{name:'Guardar',exact:true}).click();
+              const saved=await data<CatalogoCierre>(await completed);
+              expect(saved).toMatchObject({nombre:nuevoNombre,activo:true,tipo:caso.tipo});
+              if(action==='EDITAR') expect(saved.id).toBe(item.id);
+              else expect(saved.id).not.toBe(item.id);
+              expect(await closingRead<CatalogoCierre>(admin,path+'/'+saved.id)).toMatchObject({id:saved.id,nombre:nuevoNombre,activo:true});
+              await expect(editor).toHaveCount(0);
+              await expect(fila(nuevoNombre)).toBeVisible();
+              expect(writes).toEqual([method]);
+            } else if(action==='ACTIVAR'||action==='DESACTIVAR') {
+              const label=action==='ACTIVAR'?'Activar':'Desactivar';
+              await toggle.click();
+              const completed=responseFor(restricted,endpoint+'/'+label.toLowerCase(),{},'PATCH');
+              await modal.getByRole('button',{name:label,exact:true}).click();
+              expect((await data<CatalogoCierre>(await completed)).activo).toBe(!activo);
+              expect((await closingRead<CatalogoCierre>(admin,endpoint)).activo).toBe(!activo);
+              // El actor no dispone del permiso inverso.
+              await expect(fila(nombre).getByRole('switch')).toHaveCount(0);
+              await expect(fila(nombre)).toContainText(!activo?'Activo':'Inactivo');
+              expect(writes).toEqual(['PATCH']);
+            } else {
+              await eliminar.click();
+              const completed=responseFor(restricted,endpoint,{},'DELETE');
+              await modal.getByRole('button',{name:'Eliminar',exact:true}).click();
+              await data<object>(await completed);
+              expect((await admin.get(endpoint,{maxRedirects:0})).status()).toBe(404);
+              await expect(fila(nombre)).toHaveCount(0);
+              expect(writes).toEqual(['DELETE']);
+            }
+            await comprobarAnchoRecuperacion(restricted,'RBAC '+action+' '+path);
+          }
+        } finally { await ctx.close(); }
+      } finally { await actor.dispose(); }
+    } finally { await admin.dispose(); }
+  });
+}
+
+test('QA-UI-01 catálogos: autorización de todos los endpoints sin permiso ni sesión', async () => {
+  test.setTimeout(120_000);
+  const admin = await apiAutenticada(1);
+  try {
+    const denied = await apiAutenticada(1,QA_CATALOG_DENIED);
+    try {
+      const anonymous = await apiRequest.newContext({baseURL:apiOrigin});
+      try {
+        for(const caso of catalogosCierre) {
+          const tag=tableFixturePrefix(caso.tipo+'SINACCESO');
+          const path=caso.path;
+          const marca=caso.tipo==='Modelo'?await closingPost<CatalogoCierre>(admin,'/marcas',{nombre:tag+'MARCA',orden:1}):null;
+          const values=(n:string)=>({nombre:n,orden:1,
+            ...(caso.tipo==='Color'?{codigoVisual:'#355C7D'}:{}),
+            ...(marca?{catalogoPadreId:marca.id}:{})});
+          const item=await closingPost<CatalogoCierre>(admin,path,values(tag+'BASE'));
+          const endpoint=path+'/'+item.id;
+          const before=await closingRead<CatalogoCierre>(admin,endpoint);
+          const activos=caso.tipo==='Marca'?path+'/activas':marca?path+'/activos?marcaId='+marca.id:path+'/activos';
+          const operations=[
+            {method:'GET',url:path,body:undefined},
+            {method:'GET',url:activos,body:undefined},
+            {method:'GET',url:endpoint,body:undefined},
+            {method:'POST',url:path,body:values(tag+'NUEVO')},
+            {method:'PUT',url:endpoint,body:values(tag+'EDIT')},
+            {method:'PATCH',url:endpoint+'/activar',body:{}},
+            {method:'PATCH',url:endpoint+'/desactivar',body:{}},
+            {method:'DELETE',url:endpoint,body:undefined}
+          ];
+          for(const op of operations) {
+            expect((await denied.fetch(op.url,{method:op.method,data:op.body,maxRedirects:0})).status(),path+' '+op.method+' sin permiso').toBe(403);
+            expect((await anonymous.fetch(op.url,{method:op.method,data:op.body,maxRedirects:0})).status(),path+' '+op.method+' sin sesión').toBe(401);
+          }
+          expect(await closingRead<CatalogoCierre>(admin,endpoint)).toEqual(before);
+          expect(await data<CatalogoCierre[]>(await admin.get(path,{params:{buscar:tag}}))).toMatchObject([{id:item.id,nombre:item.nombre,activo:true}]);
+        }
+      } finally { await anonymous.dispose(); }
+    } finally { await denied.dispose(); }
+  } finally { await admin.dispose(); }
 });
