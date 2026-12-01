@@ -1,3 +1,9 @@
+## 2026-12-01 — QA-UI-01: alcance de documentos de compra y cuentas por pagar
+
+- Se aplica un filtro de empresa verificada en Facturas, Devoluciones, Notas de crédito y Evaluaciones de proveedor, y Cuentas por pagar. Heredan autoridad de la orden, recepción o factura de origen según corresponda. No se usa el encabezado de empresa ni la autoridad pública como permisos y no se altera el esquema.
+- Se mantienen las comprobaciones reales A/B de los cuatro grupos de Chromium. El centro sin sucursal queda separado: necesita propiedad explícita y una migración revisada sobre copia antes de aplicarse a una base servida. Este commit no acredita certificación integral.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: delimitar devoluciones de clientes por empresa
 
 - La consulta, el conteo y los dos bloqueos transaccionales de devoluciones verifican la empresa autorizada de la venta, incluso para un administrador; se conserva el alcance por usuario para los demás roles. No cambia el esquema ni se modifica el conjunto de permisos.

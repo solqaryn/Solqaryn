@@ -485,10 +485,53 @@ public class AppDbContext : DbContext
         }
     }
 
+    private void ConfigurePrivatePurchaseDocumentScope(ModelBuilder modelBuilder)
+    {
+        const string filter = "PrivatePurchaseTenant";
+
+        // Purchase descendants inherit ownership through their required documents.
+        // An HTTP context without verified private authority must see no documents.
+        modelBuilder.Entity<FacturaProveedor>().HasQueryFilter(filter, f =>
+            !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue &&
+                Set<OrdenCompra>().Any(o => o.Id == f.OrdenCompraId &&
+                    o.ProveedorId == f.ProveedorId &&
+                    EF.Property<int?>(o, "EmpresaId") == AuthorizedEmpresaId)));
+
+        modelBuilder.Entity<DevolucionProveedor>().HasQueryFilter(filter, d =>
+            !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue &&
+                Set<FacturaProveedor>().Any(f => f.Id == d.FacturaProveedorId &&
+                    f.OrdenCompraId == d.OrdenCompraId && f.ProveedorId == d.ProveedorId) &&
+                Set<RecepcionCompra>().Any(r => r.Id == d.RecepcionCompraId &&
+                    r.OrdenCompraId == d.OrdenCompraId &&
+                    EF.Property<int?>(r, "EmpresaId") == AuthorizedEmpresaId)));
+
+        modelBuilder.Entity<NotaCreditoProveedor>().HasQueryFilter(filter, n =>
+            !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue &&
+                Set<FacturaProveedor>().Any(f => f.Id == n.FacturaProveedorId &&
+                    f.ProveedorId == n.ProveedorId) &&
+                (!n.DevolucionProveedorId.HasValue || Set<DevolucionProveedor>().Any(d =>
+                    d.Id == n.DevolucionProveedorId && d.FacturaProveedorId == n.FacturaProveedorId))));
+
+        modelBuilder.Entity<EvaluacionProveedor>().HasQueryFilter(filter, e =>
+            !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue &&
+                Set<OrdenCompra>().Any(o => o.Id == e.OrdenCompraId &&
+                    o.ProveedorId == e.ProveedorId &&
+                    EF.Property<int?>(o, "EmpresaId") == AuthorizedEmpresaId) &&
+                Set<RecepcionCompra>().Any(r => r.Id == e.RecepcionCompraId &&
+                    r.OrdenCompraId == e.OrdenCompraId &&
+                    EF.Property<int?>(r, "EmpresaId") == AuthorizedEmpresaId)));
+
+        modelBuilder.Entity<CuentaPorPagar>().HasQueryFilter(filter, c =>
+            !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue &&
+                Set<FacturaProveedor>().Any(f => f.Id == c.FacturaProveedorId &&
+                    f.ProveedorId == c.ProveedorId)));
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         QaCommercialOwnershipModel.Configure(modelBuilder, this);
+        ConfigurePrivatePurchaseDocumentScope(modelBuilder);
         // SQLite se utiliza en pruebas relacionales; sus funciones JSON y la
         // representación del tipo array difieren de MySQL. Conservar el mismo
         // límite y validación de forma, sin alterar el CHECK ni la migración V8 de Oracle.
