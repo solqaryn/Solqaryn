@@ -24,6 +24,57 @@ describe('CuentasPorCobrarComponent', () => {
 
   afterEach(() => http.verify());
 
+  it('cancela una consulta anterior sin quitar el estado de carga de la vigente', () => {
+    const fixture = TestBed.createComponent(CuentasPorCobrarComponent);
+    fixture.detectChanges();
+    const componente = fixture.componentInstance;
+    const url = `${environment.apiUrl}/cuentas-por-cobrar`;
+    const anterior = http.expectOne(url);
+
+    componente.cargar();
+    expect(anterior.cancelled).toBe(true);
+    expect(componente.loading()).toBe(true);
+    expect(componente.errorMessage()).toBeNull();
+
+    http.expectOne(url).flush({ success: true, data: [], message: '', errors: [] });
+    fixture.detectChanges();
+    expect(componente.loading()).toBe(false);
+    expect(componente.cuentas()).toEqual([]);
+    expect(componente.errorMessage()).toBeNull();
+  });
+
+  it('distingue un formato inválido del vacío y permite recuperar una consulta válida', () => {
+    const fixture = TestBed.createComponent(CuentasPorCobrarComponent);
+    fixture.detectChanges();
+    const componente = fixture.componentInstance;
+    const url = `${environment.apiUrl}/cuentas-por-cobrar`;
+    http.expectOne(url).flush({ success: true, data: null, message: '', errors: [] });
+    fixture.detectChanges();
+
+    const retry: HTMLButtonElement | null = fixture.nativeElement.querySelector('.state.error button');
+    expect(retry?.textContent).toContain('Reintentar');
+    expect(fixture.nativeElement.textContent).not.toContain('No hay saldos pendientes.');
+    expect(fixture.nativeElement.querySelector('.summary')).toBeNull();
+    retry?.click();
+    expect(componente.loading()).toBe(true);
+    expect(componente.errorMessage()).toBeNull();
+
+    const factura = { id: 1, ventaId: 20, numeroFactura: 'FAC-RECUPERADA', clienteNombre: 'Cliente QA', estado: 'Emitida', estadoPago: 'Pendiente', total: 25, totalPagado: 0, saldoPendiente: 25, moneda: 'HNL' };
+    http.expectOne(url).flush({ success: true, data: [factura], message: '', errors: [] });
+    fixture.detectChanges();
+    expect(componente.cuentas()).toEqual([factura]);
+    expect(componente.errorMessage()).toBeNull();
+    expect(componente.loading()).toBe(false);
+
+    componente.cargar();
+    expect(componente.cuentas()).toEqual([]);
+    expect(componente.saldosPorMoneda()).toEqual([]);
+    const pendiente = http.expectOne(url);
+    fixture.destroy();
+    expect(pendiente.cancelled).toBe(true);
+  });
+
+
   it('renderiza saldo y enlaces a factura, venta y pagos desde el endpoint CxC', () => {
     const fixture = TestBed.createComponent(CuentasPorCobrarComponent);
     fixture.detectChanges();

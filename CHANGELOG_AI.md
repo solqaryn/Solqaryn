@@ -1,3 +1,10 @@
+## 2026-12-01 — QA-UI-01 punto 1: acreditar séptima tanda e iniciar Cuentas por cobrar
+
+- En `e62b8f03`, los runs QA 46557288413, 46557288426 y 46557288484 concluyeron SUCCESS. Los jobs 142335455269/142335455010/142335456027/142335455460 registraron 51/51 cada uno (204/204 total) y verificaron Órdenes, Recepciones y el catálogo de proveedores (12/12 escenarios dirigidos). Resultado acotado: 29 rutas y 120 escenarios dirigidos acumulados. Quedan 121 rutas por reconciliar integralmente.
+- Cuentas por cobrar: cancelar consultas previas y al destruir, retirar métricas anteriores durante carga y rechazar resultados con formato inválido en lugar de mostrarlos como vacío. Agregar regresión de concurrencia, carga, vacío, rechazo y recuperación en el spec ya incluido por CI. Sin cambios de API, permisos, datos, infraestructura ni dependencias. Rollback mediante revert del cambio en QA.
+- Evidencia de esta corrección pendiente de CI y de prueba de navegador dirigida; QA-UI-01 permanece parcial.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-11-30 — QA-UI-01 punto 1: acreditar sexta tanda e incorporar estados de órdenes y recepciones
 
 - Sexta tanda acreditada en alcance probado sobre 3f69eb14: 46553888151, 46553888058 y 46553888107 SUCCESS; Scope Lock y Vercel SUCCESS. Los cuatro jobs 142323940971/142323941157/142323941235/142323941246 registran 48/48 cada uno (192/192 total), incluidas Auditoría, Plan de cuentas y Períodos (12/12). La recuperación móvil de Auditoría cumple la tolerancia geométrica original y el control de scroll horizontal. No individualizar una causa no probada; queda acreditado el resultado correctivo. 27 rutas y 108 escenarios dirigidos acumulados.

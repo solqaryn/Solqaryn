@@ -2,9 +2,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { finalize, type Subscription } from 'rxjs';
 import { Factura } from '../../core/models/factura.model';
 import { FacturaService } from '../../services/factura.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -26,25 +26,27 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
         </button>
       </header>
     
-      <div class="summary" aria-live="polite">
-        <div class="summary-card">
-          <span>Documentos pendientes</span>
-          <strong>{{ cuentas().length }}</strong>
+      @if (!loading() && !errorMessage()) {
+        <div class="summary" aria-live="polite">
+          <div class="summary-card">
+            <span>Documentos pendientes</span>
+            <strong>{{ cuentas().length }}</strong>
+          </div>
+          <div class="summary-card" aria-label="Saldo pendiente por moneda">
+            <span>Saldo pendiente por moneda</span>
+            @for (saldo of saldosPorMoneda(); track saldo.moneda) {
+              <strong>{{ saldo.moneda }} {{ saldo.total | number:'1.2-2' }}</strong>
+            } @empty {
+              <strong>—</strong>
+            }
+          </div>
+          <div class="summary-card">
+            <span>Vencidos</span>
+            <strong>{{ totalVencidos() }}</strong>
+          </div>
         </div>
-        <div class="summary-card" aria-label="Saldo pendiente por moneda">
-          <span>Saldo pendiente por moneda</span>
-          @for (saldo of saldosPorMoneda(); track saldo.moneda) {
-            <strong>{{ saldo.moneda }} {{ saldo.total | number:'1.2-2' }}</strong>
-          } @empty {
-            <strong>—</strong>
-          }
-        </div>
-        <div class="summary-card">
-          <span>Vencidos</span>
-          <strong>{{ totalVencidos() }}</strong>
-        </div>
-      </div>
-    
+      }
+
       <div class="card app-list-surface">
       @if (loading()) {
         <div class="state" role="status" aria-live="polite">
@@ -159,7 +161,8 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
     }
   `]
 })
-export class CuentasPorCobrarComponent implements OnInit {
+export class CuentasPorCobrarComponent implements OnInit, OnDestroy {
+  private carga?: Subscription;
   private readonly facturaService = inject(FacturaService);
   private readonly permisos = inject(PermisosRuntimeService);
   readonly puedeVerVenta = computed(() => this.permisos.puede('Ventas', 'Ver'));
@@ -183,20 +186,26 @@ export class CuentasPorCobrarComponent implements OnInit {
     this.cargar();
   }
 
+  ngOnDestroy(): void {
+    this.carga?.unsubscribe();
+  }
+
   cargar(): void {
+    this.carga?.unsubscribe();
     this.loading.set(true);
     this.errorMessage.set(null);
+    this.cuentas.set([]);
 
-    this.facturaService.getCuentasPorCobrar()
+    this.carga = this.facturaService.getCuentasPorCobrar()
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
         next: (response) => {
-          if (!response.success) {
+          if (!response?.success || !Array.isArray(response.data)) {
             this.cuentas.set([]);
-            this.errorMessage.set(response.message || 'La API rechazó la consulta.');
+            this.errorMessage.set(response?.message || 'La API rechazó la consulta.');
             return;
           }
-          this.cuentas.set(response.data ?? []);
+          this.cuentas.set(response.data);
         },
         error: (error: HttpErrorResponse) => {
           this.cuentas.set([]);
