@@ -1,7 +1,9 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { Subscription } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -49,6 +51,8 @@ interface OpcionFiltro {
   styleUrl: './movimientos-list.component.scss'
 })
 export class MovimientosListComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+  private listRequest?: Subscription;
   readonly movimientos = signal<MovimientoInventario[]>([]);
   readonly totalCount = signal(0);
   readonly loading = signal(true);
@@ -159,30 +163,29 @@ export class MovimientosListComponent implements OnInit {
   }
 
   cargar(): void {
+    this.listRequest?.unsubscribe();
     this.error.set('');
     this.loading.set(true);
-    this.movimientoService.getPaged(this.construirQuery())
-      .pipe(finalize(() => this.loading.set(false)))
+    this.movimientos.set([]);
+    this.totalCount.set(0);
+    const mensaje = 'No fue posible consultar el Kardex.';
+    this.listRequest = this.movimientoService.getPaged(this.construirQuery())
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loading.set(false)))
       .subscribe({
         next: response => {
-          if (!response.success || !response.data) {
-            this.movimientos.set([]);
-            this.totalCount.set(0);
-            this.error.set(response.message || 'No fue posible consultar el Kardex.');
+          const page = response?.data;
+          if (response?.success !== true || !page || !Array.isArray(page.items) ||
+              !Number.isSafeInteger(page.totalCount) || page.totalCount < page.items.length) {
+            this.error.set(mensaje);
             return;
           }
-
-          this.movimientos.set(response.data.items ?? []);
-          this.totalCount.set(response.data.totalCount ?? 0);
-          this.page = response.data.page || this.page;
-          this.pageSize = response.data.pageSize || this.pageSize;
+          this.movimientos.set(page.items);
+          this.totalCount.set(page.totalCount);
+          this.page = page.page || this.page;
+          this.pageSize = page.pageSize || this.pageSize;
           this.persistirEstado();
         },
-        error: err => {
-          this.movimientos.set([]);
-          this.totalCount.set(0);
-          this.error.set(this.extraerError(err, 'No fue posible consultar el Kardex.'));
-        }
+        error: () => this.error.set(mensaje)
       });
   }
 

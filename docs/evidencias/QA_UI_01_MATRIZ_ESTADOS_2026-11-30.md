@@ -120,7 +120,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/notas-credito-cliente/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-cliente/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/cuentas-por-cobrar` | Prueba dirigida incorporada; CI pendiente | Verificar recuperación real en Chromium y mantener pendientes los estados no ejercitados |
-| `/cuentas-por-pagar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/cuentas-por-pagar` | Prueba dirigida incorporada; CI pendiente | Validar recuperación autenticada y geometría; quedan pendientes el estado real no observado y las operaciones dependientes |
 | `/facturas/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/facturas/1/pagos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/finanzas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -139,7 +139,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/centro-reportes/ventas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/centro-reportes/compras` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/centro-reportes/rentabilidad` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/movimientos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/inventario/movimientos` | Prueba dirigida incorporada; CI pendiente | Validar recuperación autenticada y geometría; quedan pendientes el estado real no observado y las operaciones dependientes |
 | `/inventario/costeo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/transferencias` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/inventario/transferencias/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |

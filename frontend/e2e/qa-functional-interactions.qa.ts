@@ -1587,3 +1587,45 @@ for (const caso of commercialListStates) {
       });
   });
 }
+
+
+test('QA-UI-01 estados internos: movimientos de inventario y recuperación del Kardex', async ({ page }) => {
+  test.setTimeout(120_000);
+  const scope = page.locator('app-movimientos-list');
+  const table = scope.getByRole('table');
+  const empty = scope.getByText('No hay movimientos registrados con los filtros seleccionados.', { exact: true });
+  await certificarReintentos(page, '/inventario/movimientos/paged', scope, 'Cargando Kardex',
+    'No fue posible consultar el Kardex.', table.or(scope.locator('mat-paginator')), empty,
+    async () => { await page.goto('/inventario/movimientos'); },
+    async (response) => {
+      const body = await data<{ items: { id: number }[] }>(response);
+      expect(Array.isArray(body.items)).toBe(true);
+      await expect(table).toBeVisible();
+      if (body.items.length) {
+        await expect(table.getByRole('button', { name: 'Ver movimiento ' + body.items[0].id, exact: true })).toBeVisible();
+        await expect(empty).toHaveCount(0);
+      } else {
+        await expect(empty).toBeVisible();
+      }
+    });
+});
+test('QA-UI-01 estados internos: cuentas por pagar y recuperación', async ({ page }) => {
+  test.setTimeout(120_000);
+  const scope = page.locator('app-cuentas-por-pagar');
+  const table = scope.getByRole('table');
+  const empty = scope.getByText('No hay cuentas por pagar para los filtros seleccionados.', { exact: true });
+  await certificarReintentos(page, '/cuentas-por-pagar', scope, 'Cargando cuentas por pagar',
+    'No fue posible cargar las cuentas por pagar.', table.or(scope.locator('mat-paginator')), empty,
+    async () => { await page.goto('/cuentas-por-pagar'); },
+    async (response) => {
+      const body = await data<{ items: { id: number }[] }>(response);
+      expect(Array.isArray(body.items)).toBe(true);
+      if (body.items.length) {
+        await expect(table.locator('td.mat-column-id').filter({ hasText: new RegExp('^\\s*' + body.items[0].id + '\\s*$') })).toBeVisible();
+        await expect(empty).toHaveCount(0);
+      } else {
+        await expect(empty).toBeVisible();
+        await expect(table).toHaveCount(0);
+      }
+    });
+});

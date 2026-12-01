@@ -131,11 +131,11 @@
   }
 
   @if (loading()) {
-    <div class="loading" aria-live="polite">
+    <div class="loading" role="status" aria-live="polite" aria-busy="true">
       <mat-spinner diameter="40"></mat-spinner>
       <span>Cargando Kardex…</span>
     </div>
-  } @else {
+  } @else if (!error()) {
     <p class="scroll-hint"><mat-icon>swipe</mat-icon> En pantallas pequeñas, desliza la tabla horizontalmente.</p>
     <div class="table-scroll" tabindex="0" aria-label="Tabla desplazable del Kardex empresarial">
       <table class="table">

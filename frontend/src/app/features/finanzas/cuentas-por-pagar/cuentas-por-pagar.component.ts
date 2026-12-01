@@ -1,6 +1,8 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../../shared/paginador-institucional';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { Subscription } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -118,12 +120,15 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
       </mat-card>
     
       @if (loading()) {
-        <div class="loading" role="status" aria-live="polite">
+        <div class="loading" role="status" aria-live="polite" aria-busy="true">
           <mat-spinner diameter="38"></mat-spinner><span>Cargando cuentas por pagar…</span>
         </div>
-      }
-    
-      @if (!loading()) {
+      } @else if (listError()) {
+        <div class="empty" role="alert">
+          No fue posible cargar las cuentas por pagar.
+          <button mat-stroked-button type="button" (click)="cargar()">Reintentar</button>
+        </div>
+      } @else {
         <mat-card class="panel">
           <mat-card-content>
             @if (items().length) {
@@ -214,6 +219,9 @@ export class CuentasPorPagarComponent implements OnInit {
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly alertas = inject(AppAlertService);
 
+  private readonly destroyRef = inject(DestroyRef);
+  private listRequest?: Subscription;
+  readonly listError = signal(false);
   readonly loading = signal(false);
   readonly generating = signal(false);
   readonly applying = signal(false);
@@ -234,10 +242,28 @@ export class CuentasPorPagarComponent implements OnInit {
 
   cargar(): void {
     if (!this.puedeVer()) return;
+    this.listRequest?.unsubscribe();
     this.loading.set(true);
-    this.service.buscar(this.filtro).pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: res => { if (res.success) { this.items.set(res.data.items); this.total.set(res.data.totalCount); } else this.notificar('No se pudieron cargar las cuentas por pagar.'); },
-      error: () => this.notificar('No se pudo consultar Cuentas por Pagar. Intente nuevamente.')
+    this.listError.set(false);
+    this.items.set([]);
+    this.total.set(0);
+    const fail = () => {
+      this.listError.set(true);
+      this.loading.set(false);
+    };
+    this.listRequest = this.service.buscar(this.filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: response => {
+        const page = response?.data;
+        if (response?.success !== true || !page || !Array.isArray(page.items) ||
+            !Number.isSafeInteger(page.totalCount) || page.totalCount < page.items.length) {
+          fail();
+          return;
+        }
+        this.items.set(page.items);
+        this.total.set(page.totalCount);
+        this.loading.set(false);
+      },
+      error: fail
     });
   }
 

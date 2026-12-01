@@ -1,3 +1,9 @@
+## 2026-12-01 — QA-UI-01: consultas de Kardex y cuentas por pagar
+
+- Las consultas paginadas cancelan la lectura anterior, limpian datos obsoletos y no muestran estado vacío ante un fallo. Cuentas por pagar ofrece reintento en el listado. El alcance no incluye errores de catálogos ni operaciones contables o de inventario.
+- Pruebas Chromium con recuperación autenticada y comprobación de geometría. Sin cambios de contratos, permisos, datos o infraestructura. Reversión con revert en QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: evaluaciones y devoluciones de clientes
 
 - Listados de evaluaciones de proveedor y devoluciones de cliente: las solicitudes anteriores se cancelan y una respuesta rechazada o inválida ya no se interpreta como vacío ni deja datos obsoletos.
