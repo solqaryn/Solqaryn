@@ -188,7 +188,7 @@
       <div class="filter-actions"><button mat-flat-button color="primary" type="button" (click)="aplicarFiltros()"><mat-icon>filter_alt</mat-icon> Aplicar filtros</button><button mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar</button></div>
     </div>
     @if (loading()) {
-      <div class="state-panel" role="status"><mat-spinner diameter="42"></mat-spinner><span>Cargando solicitudes…</span></div>
+      <div class="state-panel" role="status" aria-busy="true"><mat-spinner diameter="42"></mat-spinner><span>Cargando solicitudes…</span></div>
     } @else if (error()) {
       <div class="state-panel error-panel" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span><button mat-stroked-button type="button" (click)="cargar()">Reintentar</button></div>
     } @else if (solicitudes().length === 0) {

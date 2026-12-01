@@ -1470,3 +1470,52 @@ test('QA-UI-01 estados internos: catálogo independiente de proveedores de órde
     await page.unroute(matches);
   }
 });
+
+
+// Fallos controlados del GET del runner y recuperación de la API real.
+// La respuesta autenticada determina si se comprueban filas o vacío.
+const batchListStates = [
+  { path: '/cuentas-por-cobrar', host: 'app-cuentas-por-cobrar',
+    table: 'Tabla de cuentas por cobrar', loading: 'Cargando cuentas por cobrar',
+    error: 'No fue posible cargar las cuentas por cobrar', empty: 'No hay saldos pendientes.',
+    array: true, label: 'numeroFactura', prefix: '' },
+  { path: '/solicitudes-compra', host: 'app-solicitudes-compra-shell',
+    table: 'Tabla de solicitudes de compra', loading: 'Cargando solicitudes',
+    error: 'No fue posible cargar las solicitudes de compra', empty: 'No se encontraron solicitudes',
+    array: false, label: 'numeroSolicitud', prefix: '' },
+  { path: '/centros-costo', host: 'app-centros-costo',
+    table: 'Tabla de centros de costo', loading: 'Cargando centros de costo',
+    error: 'No se pudieron cargar los centros de costo', empty: 'Sin centros de costo',
+    array: false, label: 'codigo', prefix: '' },
+  { path: '/cotizaciones', host: 'app-cotizaciones-list',
+    table: 'Tabla de cotizaciones', loading: 'Cargando cotizaciones',
+    error: 'No fue posible cargar las cotizaciones', empty: 'Sin resultados.',
+    array: false, label: 'id', prefix: 'COT-' }
+] as const;
+
+for (const caso of batchListStates) {
+  test('QA-UI-01 estados internos: listado reconciliado ' + caso.path, async ({ page }) => {
+    test.setTimeout(120_000);
+    const scope = page.locator(caso.host);
+    const table = scope.getByRole('region', { name: caso.table, exact: true });
+    const empty = scope.getByText(caso.empty, { exact: true });
+    await certificarReintentos(page, caso.path, scope, caso.loading, caso.error,
+      table.or(scope.locator('mat-paginator, footer, .summary')), empty,
+      async () => { await page.goto(caso.path); },
+      async response => {
+        const body = await data<Record<string, unknown>[] | { items: Record<string, unknown>[] }>(response);
+        const rows = Array.isArray(body) ? body : body.items;
+        expect(Array.isArray(rows)).toBe(true);
+        expect(Array.isArray(body)).toBe(caso.array);
+        if (!rows.length) {
+          await expect(empty).toBeVisible();
+          await expect(table).toHaveCount(0);
+          return;
+        }
+        const first = rows[0][caso.label];
+        expect(first).toBeDefined();
+        await expect(table.getByText(caso.prefix + String(first), { exact: true }).first()).toBeVisible();
+        await expect(empty).toHaveCount(0);
+      });
+  });
+}

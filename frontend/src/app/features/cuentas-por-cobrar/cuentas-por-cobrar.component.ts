@@ -49,7 +49,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 
       <div class="card app-list-surface">
       @if (loading()) {
-        <div class="state" role="status" aria-live="polite">
+        <div class="state" role="status" aria-live="polite" aria-busy="true">
           <div class="spinner" aria-hidden="true"></div>
           <span>Cargando cuentas por cobrar…</span>
         </div>

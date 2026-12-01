@@ -180,13 +180,16 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   cargar(): void {
+    const secuencia = ++this.secuenciaLista;
+    this.listaSubscription?.unsubscribe();
+    this.solicitudes.set([]);
+    this.totalCount.set(0);
     if (this.desde && this.hasta && this.desde > this.hasta) {
+      this.loading.set(false);
       this.error.set('La fecha inicial no puede ser posterior a la fecha final.');
       return;
     }
 
-    const secuencia = ++this.secuenciaLista;
-    this.listaSubscription?.unsubscribe();
     this.loading.set(true);
     this.error.set(null);
 
@@ -201,15 +204,16 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     }).subscribe({
       next: res => {
         if (secuencia !== this.secuenciaLista) return;
-        if (!res.success || !res.data) {
+        if (!res?.success || !res.data || !Array.isArray(res.data.items) ||
+            !Number.isInteger(res.data.totalCount) || res.data.totalCount < 0) {
           this.solicitudes.set([]);
           this.totalCount.set(0);
-          this.error.set(res.message || 'No fue posible cargar las solicitudes de compra.');
+          this.error.set(res?.message || 'No fue posible cargar las solicitudes de compra.');
           this.loading.set(false);
           return;
         }
-        this.solicitudes.set(res.data.items ?? []);
-        this.totalCount.set(res.data.totalCount ?? 0);
+        this.solicitudes.set(res.data.items);
+        this.totalCount.set(res.data.totalCount);
         this.loading.set(false);
       },
       error: () => {

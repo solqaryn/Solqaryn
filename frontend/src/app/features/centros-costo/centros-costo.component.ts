@@ -50,7 +50,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
           <mat-form-field appearance="outline" class="search-field"><mat-label>Código o nombre</mat-label><input matInput [value]="termino()" (input)="actualizarTermino($event)" (keyup.enter)="buscar()" aria-label="Buscar centros de costo"></mat-form-field>
           <div class="filter-actions"><button mat-flat-button color="primary" type="button" (click)="buscar()"><mat-icon>search</mat-icon> Buscar</button><button mat-button type="button" (click)="limpiar()">Limpiar</button></div>
         </div>
-        @if (loading()) { <div class="state" role="status"><mat-spinner diameter="38"></mat-spinner><span>Cargando centros de costo…</span></div> }
+        @if (loading()) { <div class="state" role="status" aria-busy="true"><mat-spinner diameter="38"></mat-spinner><span>Cargando centros de costo…</span></div> }
         @else if (errorCarga()) { <div class="state error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ errorCarga() }}</span><button mat-button type="button" (click)="cargar()">Reintentar</button></div> }
         @else if (items().length === 0) { <div class="app-list-empty" role="status"><mat-icon aria-hidden="true">account_tree</mat-icon><h2>Sin centros de costo</h2><p>{{ filtroAplicado ? 'No se encontraron centros de costo con ese código o nombre. Cambia la búsqueda.' : 'Los centros de costo registrados aparecerán aquí para su consulta y administración.' }}</p></div> }
         @else {
@@ -119,15 +119,18 @@ export class CentrosCostoComponent implements OnInit, OnDestroy {
     this.carga?.unsubscribe();
     this.loading.set(true);
     this.errorCarga.set('');
+    this.items.set([]);
+    this.total.set(0);
     this.carga = this.service.buscar({ termino: this.filtroAplicado, pagina: this.page, tamanoPagina: this.pageSize }).subscribe({
       next: response => {
         this.loading.set(false);
-        if (!response.success || !response.data) {
+        if (!response?.success || !response.data || !Array.isArray(response.data.items) ||
+            !Number.isInteger(response.data.total) || response.data.total < 0) {
           this.items.set([]); this.total.set(0);
-          this.errorCarga.set(response.message || 'No se pudieron cargar los centros de costo.');
+          this.errorCarga.set(response?.message || 'No se pudieron cargar los centros de costo.');
           return;
         }
-        this.items.set(response.data.items ?? []);
+        this.items.set(response.data.items);
         this.total.set(response.data.total);
       },
       error: () => {

@@ -1,3 +1,10 @@
+## 2026-12-01 — QA-UI-01 punto 1: reconciliar cuatro superficies de consulta
+
+- Cuentas por cobrar, Solicitudes de compra, Centros de costo y Cotizaciones: estados dirigidos en Chromium con errores de transporte, rechazo y payload inválido inyectados sólo en el GET local, sin reemplazar recuperación autenticada. Se comprueba la salida real devuelta por la API, con filas o vacío según los datos del runner. El estado contrario y los catálogos que no se ejerciten permanecen pendientes.
+- Solicitudes invalida la consulta anterior ante un rango inválido. Solicitudes, Centros de costo y Cotizaciones rechazan paginación malformada y limpian el contenido anterior; Cotizaciones cancela solicitudes al recargar o salir. Sin cambios de contratos backend, permisos, datos, workflows ni infraestructura. Rollback mediante revert QA.
+- Cuatro rutas con pruebas incorporadas, pendientes de CI exacta. No se declara cierre de las rutas ni del punto 1.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01 punto 1: acreditar séptima tanda e iniciar Cuentas por cobrar
 
 - En `e62b8f03`, los runs QA 46557288413, 46557288426 y 46557288484 concluyeron SUCCESS. Los jobs 142335455269/142335455010/142335456027/142335455460 registraron 51/51 cada uno (204/204 total) y verificaron Órdenes, Recepciones y el catálogo de proveedores (12/12 escenarios dirigidos). Resultado acotado: 29 rutas y 120 escenarios dirigidos acumulados. Quedan 121 rutas por reconciliar integralmente.
