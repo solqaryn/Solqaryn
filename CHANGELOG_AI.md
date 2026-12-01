@@ -1,3 +1,9 @@
+## 2026-12-01 — QA-UI-01: corrección de nomenclatura rechazada por Scope Lock
+
+- Los jobs de alcance, cuatro grupos del barrido y ensayo V10 de `c9c4cc59` fallaron por un término inglés coincidente con una identidad retirada en comentarios y marcadores del nuevo ensayo. Se sustituye por nomenclatura de conteos de propietarios en los dos archivos causales. El validador y los controles de entorno, datos, seguridad, migración y pruebas quedan intactos.
+- El barrido incluye ambos archivos V10 entre sus dependencias de disparo, porque su guard valida el árbol completo. Se relanza en el SHA correctivo; no se reutiliza una corrida fallida del SHA anterior. No se han ejecutado aún las nuevas pruebas funcionales ni el respaldo.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: completar pruebas residuales 4+8+10 y preparar ensayo V10
 
 - Amplía pruebas descartables de los 12 listados con operaciones de solicitudes, centros de costo, cotizaciones/pedidos, documentos de compra, devoluciones, evaluación idempotente, saldos, Kardex y cuentas por pagar; cinco familias de formularios con acceso directo A/B, dependencias de galerías vacías y crédito desde UI.

@@ -146,7 +146,7 @@ jobs:
           printf '%s\n' "$topology" > "$folder/qa-topology.txt"
           qsource 'SELECT SHA2(CURRENT_USER(),256);' > "$folder/qa-source-definer.sha256"
           grep -Eq '^[0-9a-f]{64}$' "$folder/qa-source-definer.sha256"
-          # Inventory only aggregate counts; no business rows or identifiers in logs.
+          # Record aggregate counts only; no business rows or identifiers in logs.
           qsource "SELECT CONCAT('QA_V10_SOURCE_COST_CENTERS:type=',c.Tipo,',rows=',COUNT(*),',owner_proven=',SUM(CASE WHEN c.Tipo=1 AND s.EmpresaId IS NOT NULL THEN 1 ELSE 0 END)) FROM CentrosCosto c LEFT JOIN Sucursales s ON s.Id=c.SucursalId GROUP BY c.Tipo ORDER BY c.Tipo;"
           echo "QA_SOURCE_SNAPSHOT_TOPOLOGY=PASS tables=$snapshot_tables"
           mysqldump --protocol=TCP --ssl-mode=REQUIRED -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" \

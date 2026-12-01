@@ -5,6 +5,8 @@ on:
     branches: [qa]
     paths:
       - '.github/qa/qa-commercial-schema.py'
+      - '.github/qa/qa-centros-costo-v10-verify.py'
+      - '.github/workflows/qa-centros-costo-v10-ef-rehearsal.yml'
       - '.github/workflows/qa-responsive-audit.yml'
       - 'frontend/e2e/responsive-global.spec.ts'
       - 'frontend/e2e/qa-functional-interactions.qa.ts'
