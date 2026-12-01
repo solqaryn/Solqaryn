@@ -591,6 +591,15 @@ export const modulosLectura=["Dashboard","Productos","Categorias","Sucursales","
 export const modulosEdicion=["Categorias","Sucursales","Proveedores","Clientes","TiposClientes"];
 export const permisosLectura=modulosLectura.map(m=>m+':Ver');
 export const permisosEdicion=[...permisosLectura,...modulosEdicion.flatMap(m=>[m+':Crear',m+':Editar'])];
+// El cliente HTTP usa 127.0.0.1, mientras environment.ts del Angular
+// compilado en development usa localhost. Ambos apuntan al mismo runner.
+// No aceptar orígenes externos, otros puertos ni credenciales en la URL.
+export function localApi(url: URL): boolean {
+  return url.protocol === 'http:' &&
+    (url.hostname === 'localhost' || url.hostname === '127.0.0.1') &&
+    url.port === '5005' && !url.username && !url.password;
+}
+
 export function exigirQA(): void {
   if(process.env.CI!=='true'||process.env.GITHUB_REF!=='refs/heads/qa'||
      process.env.PLAYWRIGHT_TEST_BASE_URL!=='http://127.0.0.1:4200'||

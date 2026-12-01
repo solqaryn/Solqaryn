@@ -1,6 +1,6 @@
 import { test as base, expect, request } from '@playwright/test';
 import type { APIRequestContext, Browser, BrowserContext, Page, Response, Locator } from '@playwright/test';
-import { casos, exigirQA, lector, editor, permisosLectura, permisosEdicion } from './qa-priority54-contract';
+import { casos, exigirQA, localApi, lector, editor, permisosLectura, permisosEdicion } from './qa-priority54-contract';
 import type { Caso } from './qa-priority54-contract';
 import { QA_CATALOG_DENIED } from './qa-closure-reader';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
@@ -83,17 +83,32 @@ function fixtureId(route:string,payment=false):number{
   return id;
 }
 function tag(){return 'Q54'+Date.now().toString(36).slice(-6)+Math.random().toString(36).slice(2,7);}
-function responseFor(page:Page,path:string,method='GET'):Promise<Response>{
-  return page.waitForResponse(r=>{const u=new URL(r.url());return u.origin===apiOrigin&&u.pathname===path&&r.request().method()===method;},{timeout:25000});
+async function responseFor(page:Page,path:string,method='GET'):Promise<Response>{
+  const seen:string[]=[];
+  const observe=(r:Response)=>{
+    const u=new URL(r.url());
+    if(localApi(u)&&seen.length<25)seen.push(r.request().method()+' '+u.pathname+' '+r.status());
+  };
+  page.on('response',observe);
+  try{
+    return await page.waitForResponse(r=>{const u=new URL(r.url());return localApi(u)&&u.pathname===path&&r.request().method()===method;},{timeout:25000});
+  }catch(error){
+    const location=page.url().startsWith(frontendOrigin)?new URL(page.url()).pathname:'fuera de frontend QA';
+    throw Error('Respuesta QA no observada: '+method+' '+path+'; navegación='+location+'; respuestas locales='+seen.join(', '),{cause:error});
+  }finally{page.off('response',observe);}
 }
-async function checkTenant(response:Response){expect((await response.request().allHeaders())['x-empresa-id']).toBe('1');}
+async function checkTenant(response:Response){
+  const headers=await response.request().allHeaders();
+  expect(headers['x-empresa-id']).toBe('1');
+  expect(headers.authorization?.startsWith('Bearer '),'La respuesta corresponde a sesión real').toBe(true);
+}
 async function visibleAny(locators:Locator[]){
   await expect.poll(async()=>{for(const loc of locators)for(const candidate of await loc.all())if(await candidate.isVisible())return true;return false;},{timeout:15000}).toBe(true);
 }
 async function deniedRoute(context:BrowserContext,route:string,api:string){
   const p=await context.newPage();
   const accesses:string[]=[];
-  const capture=(req:import('@playwright/test').Request)=>{const u=new URL(req.url());if(u.origin===apiOrigin&&(u.pathname===api||u.pathname.startsWith(api+'/')))accesses.push(req.method());};
+  const capture=(req:import('@playwright/test').Request)=>{const u=new URL(req.url());if(localApi(u)&&(u.pathname===api||u.pathname.startsWith(api+'/')))accesses.push(req.method());};
   p.on('request',capture);
   try{
     await p.goto(route);
@@ -127,13 +142,12 @@ async function checkRead(c:Caso,actors:Actores,route:string,id?:number,parent?:n
   const ctx=c.adminOnly?actors.adminBrowser:actors.readBrowser;
   const page=await ctx.newPage();
   const writes:string[]=[];
-  const capture=(req:import('@playwright/test').Request)=>{const u=new URL(req.url());if(u.origin===apiOrigin&&(u.pathname===c.api||u.pathname.startsWith(c.api+'/'))&&['POST','PUT','PATCH','DELETE'].includes(req.method()))writes.push(req.method());};
+  const capture=(req:import('@playwright/test').Request)=>{const u=new URL(req.url());if(localApi(u)&&(u.pathname===c.api||u.pathname.startsWith(c.api+'/'))&&['POST','PUT','PATCH','DELETE'].includes(req.method()))writes.push(req.method());};
   page.on('request',capture);
   const endpoint=c.mode==='Detalle'?c.api+'/'+id:c.api;
   try{
-    const pending=responseFor(page,endpoint);
-    await page.goto(route);
-    const res=await pending;await checkTenant(res);
+    const [res]=await Promise.all([responseFor(page,endpoint),page.goto(route)]);
+    await checkTenant(res);
     const value=await datos<Row|Row[]|{items:Row[]}>(res,'UI '+c.r);
     await expect(page).toHaveURL(u=>u.pathname===route);
     const main=page.locator('main');
@@ -224,9 +238,8 @@ async function saveForm(c:Caso,actors:Actores){
     await save.click();
     const modal=page.locator('.solqaryn-modal--s');
     await expect(modal.getByRole('heading',{name:existing?'Confirmar actualización':'Confirmar creación',exact:true})).toBeVisible();
-    const pending=responseFor(page,endpoint,existing?'PUT':'POST');
-    await modal.getByRole('button',{name:'Guardar',exact:true}).click();
-    const res=await pending;await checkTenant(res);
+    const [res]=await Promise.all([responseFor(page,endpoint,existing?'PUT':'POST'),modal.getByRole('button',{name:'Guardar',exact:true}).click()]);
+    await checkTenant(res);
     const saved=await datos<Row>(res,'Guardado por editor no administrador '+c.r);
     expect(Number.isSafeInteger(saved.id)&&saved.id>0).toBe(true);
     if(existing)expect(saved.id).toBe(existing.id);
@@ -264,6 +277,12 @@ for(const c of casos){
       const detail=c.api+'/'+id;
       const prior=await datos<Row>(await actores.read.get(detail),'Lectura propia '+c.r);
       expect(prior.id).toBe(id);
+      if(['/compras','/ventas','/devoluciones-clientes'].includes(c.r)){
+        // Otro usuario no administrador tiene el mismo permiso Ver en la misma
+        // empresa, pero no es titular. El 404 correcto no debe convertirse en 200.
+        expect((await actores.edit.get(detail,{maxRedirects:0})).status(),c.r+' titularidad por usuario').toBe(404);
+        expect((await datos<Row>(await actores.a.get(detail),'Administrador de la empresa')).id).toBe(id);
+      }
       if(c.owned)expect([403,404]).toContain((await actores.b.get(detail,{maxRedirects:0})).status());
       // Endpoints sin cuerpo obligatorio: el rechazo debe ser permiso 403, no validación 400.
       for(const operation of c.block??[]){
