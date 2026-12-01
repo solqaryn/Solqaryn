@@ -15,7 +15,27 @@ async function contexto(page: Page): Promise<void> {
   });
   await page.route(API+'/permisos/mis-permisos/empresa/*', r => r.fulfill({json:ok({esAdministrador:true,permisos:[]})}));
   await page.route(url => url.origin === API && ['/categorias','/marcas','/modelos','/colores','/tallas','/almacenes/activos','/proveedores/activos','/cuentas-por-cobrar'].includes(url.pathname), r=>r.fulfill({json:ok([])}));
-  await page.route(url => url.origin === API && ['/productos','/transferencias-inventario','/reservas-inventario','/conteos-inventario','/inventario/ajustes','/existencias-variante','/ordenes-compra','/recepciones-compra','/periodos-contables'].includes(url.pathname), r=>r.fulfill({json:ok(vacio)}));
+  await page.route(url => url.origin === API && ['/productos','/transferencias-inventario','/reservas-inventario','/conteos-inventario','/inventario/ajustes','/existencias-variante','/ordenes-compra','/recepciones-compra','/api/periodos-contables'].includes(url.pathname), r=>r.fulfill({json:ok(vacio)}));
+}
+
+// Una consulta vacía debe provenir de una respuesta válida, nunca de un 401
+// causado por interceptar la URL de la pantalla en vez de la API real.
+async function abrirSuperficie(page: Page, ruta: string): Promise<void> {
+  if (ruta !== '/periodos-contables') {
+    await page.goto(ruta);
+    return;
+  }
+  const [respuesta] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.origin === API && url.pathname === '/api/periodos-contables' &&
+        response.request().method() === 'GET';
+    }),
+    page.goto(ruta)
+  ]);
+  expect(respuesta.status()).toBe(200);
+  expect(await respuesta.json()).toEqual(ok(vacio));
+  await expect(page.locator('app-periodos-contables').getByRole('alert')).toHaveCount(0);
 }
 
 // Anchos CSS aprobados para móvil, tableta, escritorio y pantallas amplias.
@@ -94,7 +114,7 @@ for (const viewport of viewports) {
       {ruta:'/cuentas-por-cobrar', mensaje:'No hay saldos pendientes.', filtros:false}
     ];
     for (const caso of casos) {
-      await page.goto(caso.ruta);
+      await abrirSuperficie(page, caso.ruta);
       const surface = page.locator('.card.app-list-surface');
       await expect(surface.locator('.app-list-empty').getByText(caso.mensaje,{exact:true})).toBeVisible();
       if(caso.filtros) await expect(surface.locator('.app-table-filters')).toBeVisible();
@@ -205,7 +225,7 @@ for (const width of [390, 1440]) {
     };
     await page.route(API+'/tema-visual', r=>r.fulfill({json:ok(tema)}));
     for (const ruta of ['/ordenes-compra','/inventario/existencias','/periodos-contables','/cuentas-por-cobrar']) {
-      await page.goto(ruta);
+      await abrirSuperficie(page, ruta);
       const surface = page.locator('.card.app-list-surface');
       await expect(surface.locator('.app-list-empty')).toBeVisible();
       await expect(surface).toHaveCSS('background-color','rgb(231, 240, 232)');

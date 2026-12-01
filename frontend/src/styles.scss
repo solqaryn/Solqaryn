@@ -518,6 +518,81 @@ h3,
 /* Estándar compartido de controles y modales, después de los estilos base. */
 @include institutional.styles;
 
+/* La recuperación de bitácora vuelve a mostrar tarjetas y paginador.
+   Mantener todos los controles dentro de la tarjeta a 320px, sin recortar
+   el contenido ni modificar otros paginadores. */
+@media (max-width: 480px) {
+  app-auditoria-list .audit-results-card mat-paginator {
+    display: block;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  app-auditoria-list .audit-results-card .mat-mdc-paginator-container {
+    min-inline-size: 0;
+    padding-inline: 0;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 4px;
+  }
+  app-auditoria-list .audit-results-card :is(.mat-mdc-paginator-page-size, .mat-mdc-paginator-range-actions) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-inline: 0;
+  }
+  app-auditoria-list .audit-results-card .mat-mdc-paginator-page-size-label {
+    min-inline-size: 0;
+    margin-inline: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  app-auditoria-list .audit-results-card .mat-mdc-paginator-page-size-select {
+    max-inline-size: 100%;
+    margin-inline: 4px;
+  }
+  app-auditoria-list .audit-results-card .mat-mdc-paginator-range-label {
+    flex: 1 1 100%;
+    min-inline-size: 0;
+    margin-inline: 0;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  app-auditoria-list .audit-results-card .mat-mdc-paginator-range-actions button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* La vista integra reportes con datos reales; sus columnas intrínsecas
+     tampoco pueden ensanchar la bitácora durante la recuperación. */
+  app-auditoria-list app-reportes-administrativos {
+    display: block;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  app-auditoria-list app-reportes-administrativos :is(.reportes-page, .metrics-grid, .alerts-grid) {
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+  }
+  app-auditoria-list app-reportes-administrativos .metric-card {
+    grid-template-columns: auto minmax(0, 1fr);
+    min-inline-size: 0;
+  }
+  app-auditoria-list app-reportes-administrativos :is(.page-header, .periodo, .periodo mat-form-field, .alerts-panel, .alert-card, .alert-card > div, .reports-tabs, .tab-panel, .toolbar, .search-field, .table-wrap) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  app-auditoria-list app-reportes-administrativos :is(.metric-card, .alert-card, .page-header, .loading-state, .error-banner, .permission-list) {
+    overflow-wrap: anywhere;
+  }
+  app-auditoria-list app-reportes-administrativos .export-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-inline-size: 0;
+  }
+}
+
 @media print {
   body {
     background: #fff;

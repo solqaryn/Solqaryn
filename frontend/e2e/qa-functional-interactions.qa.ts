@@ -1074,6 +1074,41 @@ test('QA-UI-01 navegación: padre activo en subruta, recarga y vuelta por histor
 });
 
 
+// Diagnóstico geométrico sin texto, valores, URLs ni credenciales. No se
+// excluye el desbordamiento global: el detalle sólo ayuda a localizarlo.
+async function comprobarAnchoRecuperacion(page: Page): Promise<void> {
+  try {
+    await expect.poll(() => page.evaluate(() =>
+      Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) -
+      document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+  } catch (error) {
+    const geometria = await page.evaluate(() => {
+      const ancho = document.documentElement.clientWidth;
+      const fuera = Array.from(document.querySelectorAll('main *')).flatMap(el => {
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0 || (rect.right <= ancho + 2 && rect.left >= -2)) return [];
+        // Un descendiente de una tabla con desplazamiento propio no es
+        // por sí solo el origen del desbordamiento del documento.
+        for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+          const style = getComputedStyle(parent);
+          if (['auto', 'scroll', 'hidden', 'clip'].includes(style.overflowX)) {
+            const caja = parent.getBoundingClientRect();
+            if (caja.right <= ancho + 2 && caja.left >= -2) return [];
+          }
+        }
+        return [{
+          elemento: el.tagName.toLowerCase(),
+          clases: Array.from(el.classList).filter(value => /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(value)).slice(0, 4),
+          izquierda: Math.round(rect.left), derecha: Math.round(rect.right), ancho: Math.round(rect.width)
+        }];
+      }).slice(0, 16);
+      return { viewport: ancho, documento: document.documentElement.scrollWidth, cuerpo: document.body.scrollWidth, fuera };
+    });
+    console.error('QA-UI-01 geometría de recuperación:', JSON.stringify(geometria));
+    throw error;
+  }
+}
+
 // Fallos controlados exclusivamente de lectura. La respuesta de recuperación
 // nunca se sustituye: el navegador vuelve a consultar la API local real.
 async function certificarReintentos(page: Page, api: string, scope: Locator, tituloCarga: string,
@@ -1130,9 +1165,7 @@ async function certificarReintentos(page: Page, api: string, scope: Locator, tit
     await expect(error).toHaveCount(0);
     await expect(loading).toHaveCount(0);
     expect(writes).toEqual([]);
-    await expect.poll(() => page.evaluate(() =>
-      Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) -
-      document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+    await comprobarAnchoRecuperacion(page);
   } finally {
     release();
     await page.unroute(matches);
@@ -1234,10 +1267,23 @@ test('QA-UI-01 estados internos: bitácora de auditoría', async ({ page }) => {
       const rows = (await data<PagedResult<RegistroAuditoria>>(real)).items;
       expect(rows.length).toBeGreaterThan(0);
       await expect(visible.filter({ hasText: rows[0].descripcion }).first()).toBeVisible();
+      const paginator = resultados.locator('mat-paginator');
+      await expect(paginator.getByRole('combobox')).toBeVisible();
+      await expect(paginator.getByRole('button', { name: 'Página anterior', exact: true })).toBeVisible();
+      await expect(paginator.getByRole('button', { name: 'Página siguiente', exact: true })).toBeVisible();
+      await expect.poll(() => paginator.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        const controles = Array.from(el.querySelectorAll('.mat-mdc-paginator-page-size-label, .mat-mdc-paginator-page-size-select, .mat-mdc-paginator-range-label, .mat-mdc-paginator-range-actions button'));
+        return controles.length >= 5 && controles.every(control => {
+          const rect = control.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && rect.left >= bounds.left - 2 && rect.right <= bounds.right + 2;
+        });
+      }), 'Controles del paginador contenidos después de recuperar datos reales').toBe(true);
     });
   const absent = 'QA-UI-01-SIN-REGISTROS-' + Date.now().toString(36);
   const noRows = responseFor(page, api, { texto: absent });
   await input.fill(absent);
   expect((await data<PagedResult<RegistroAuditoria>>(await noRows)).items).toEqual([]);
   await expect(resultados.locator('.empty:visible')).toHaveText('No hay registros de auditoría con estos filtros.');
+  await comprobarAnchoRecuperacion(page);
 });
