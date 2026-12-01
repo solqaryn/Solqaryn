@@ -1,3 +1,10 @@
+## 2026-12-01 — QA-UI-01: estados internos de tres detalles documentales de proveedor
+
+- Tras certificar el alcance ampliado 4+8+10, se cubren las rutas de detalle de facturas, devoluciones y notas de crédito de proveedor; sus API ya disponen de evidencia causal. Se conserva el diseño institucional existente y se utiliza FeedbackStateComponent para estados accesibles, reintento y retorno.
+- Las tres consultas validan identificador int, identidad de respuesta y contrato mínimo del detalle, cancelan lecturas anteriores y al destruir, separan 403/404 de indisponibilidad y eliminan datos previos. Al cambiar de parámetro se impide que resultados de una acción anterior sobrescriban el nuevo detalle; se bloquea repetición simultánea y se pide consultar el resultado si la respuesta es incierta. No se modifica API, RBAC, persistencia, migración, lógica contable ni efectos comerciales.
+- Se añaden cuatro pruebas unitarias de consulta y tres escenarios Playwright por grupo: carga, 503, rechazo de envoltorio, respuesta incompleta, recuperación con API autenticada, 404 real, identificador inválido sin consulta ni escritura y geometría. Conservadas todas las pruebas anteriores. Resultado causal pendiente; no certificar las tres rutas hasta CI verde. Revert del changeset restaura los tres detalles y sus pruebas.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: certificar ampliación 4+8+10 y reconciliar evidencias de subrutas
 
 - En ae2437e5, CI 46689241061, certificación viva 46689241301 y Chromium 46689240918 SUCCESS. Cuatro jobs 82/82 (328/328), cierre residual compras/ventas/devolución 12/12, backend 2688/2688, Scope Lock PASS, barrido anterior cancelado. Cierre de las correcciones comprobadas, sin declarar cobertura integral.

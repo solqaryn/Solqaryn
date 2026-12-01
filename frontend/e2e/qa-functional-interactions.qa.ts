@@ -2540,3 +2540,58 @@ test('QA-UI-01 cierre residual devolución de cliente: alta, confirmación y anu
     expect(canceled.motivoAnulacion).toBe(tag);
   });
 });
+
+const detallesProveedor = [
+  { base: '/facturas-proveedor', host: 'app-factura-proveedor-detail', field: 'numeroFactura', prefix: 'Factura ',
+    carga: 'Cargando factura de proveedor', error: 'No fue posible cargar la factura de proveedor.',
+    ausente: 'No se encontró la factura de proveedor o no está disponible.', invalido: 'Identificador de factura de proveedor inválido.' },
+  { base: '/devoluciones-proveedor', host: 'app-devolucion-proveedor-detail', field: 'numeroDevolucion', prefix: '',
+    carga: 'Cargando devolución a proveedor', error: 'No fue posible cargar la devolución a proveedor.',
+    ausente: 'No se encontró la devolución a proveedor o no está disponible.', invalido: 'Identificador de devolución a proveedor inválido.' },
+  { base: '/notas-credito-proveedor', host: 'app-nota-credito-proveedor-detail', field: 'numeroNotaCredito', prefix: 'Nota de crédito ',
+    carga: 'Cargando nota de crédito de proveedor', error: 'No fue posible cargar la nota de crédito de proveedor.',
+    ausente: 'No se encontró la nota de crédito de proveedor o no está disponible.', invalido: 'Identificador de nota de crédito de proveedor inválido.' }
+] as const;
+
+for (const caso of detallesProveedor) {
+  test('QA-UI-01 estados internos: detalle documental ' + caso.base + '/1', async ({ page }) => {
+    test.setTimeout(120_000);
+    const id = fixtureId(caso.base + '/1', new RegExp('^' + caso.base + '/(\\d+)$'));
+    const path = caso.base + '/' + id;
+    const scope = page.locator(caso.host);
+    const content = scope.locator('mat-card');
+    const unavailable = scope.getByRole('alert').filter({ hasText: caso.ausente });
+    const writes = trackWrites(page, caso.base);
+    await certificarReintentos(page, path, scope, caso.carga, caso.error, content, unavailable,
+      async () => { await page.goto(path); },
+      async real => {
+        const result = await data<{ id: number } & Record<string, unknown>>(real);
+        expect(result.id).toBe(id);
+        expect(typeof result[caso.field]).toBe('string');
+        await expect(scope.getByRole('heading', { name: caso.prefix + String(result[caso.field]), exact: true })).toBeVisible();
+        await expect(content.first()).toBeVisible();
+      });
+    const missing = caso.base + '/2147483647';
+    const absent = responseFor(page, missing);
+    await page.goto(missing);
+    expect((await absent).status()).toBe(404);
+    await expect(unavailable).toBeVisible();
+    await expect(content).toHaveCount(0);
+    await expect(scope.getByRole('link', { name: 'Volver', exact: true })).toBeVisible();
+    await comprobarAnchoRecuperacion(page, 'detalle ausente ' + caso.base);
+
+    const invalidReads: string[] = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (localApi(url) && url.pathname === caso.base + '/0' && request.method() === 'GET') invalidReads.push(url.pathname);
+    });
+    await page.goto(caso.base + '/0');
+    await expect(scope.getByRole('alert').filter({ hasText: caso.invalido })).toBeVisible();
+    await expect(scope.getByRole('button', { name: 'Reintentar', exact: true })).toHaveCount(0);
+    await expect(content).toHaveCount(0);
+    await expect(scope.getByRole('link', { name: 'Volver', exact: true })).toBeVisible();
+    expect(invalidReads).toEqual([]);
+    expect(writes).toEqual([]);
+    await comprobarAnchoRecuperacion(page, 'identificador inválido ' + caso.base);
+  });
+}

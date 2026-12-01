@@ -1,4 +1,6 @@
 import { CommonModule } from '@angular/common';
+import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
+import { DetalleProveedorConsulta } from '../detalle-proveedor-consulta';
 import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { Subscription } from 'rxjs';
@@ -239,8 +241,8 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
 @Component({
   selector: 'app-nota-credito-proveedor-detail',
   standalone: true,
-  imports: [...UI, ReactiveFormsModule],
-  template: `<section class="page"><header><div><h1>Nota de crédito {{nota()?.numeroNotaCredito||''}}</h1><p>Detalle y ciclo de vida documental.</p></div><a mat-stroked-button routerLink="/notas-credito-proveedor">Volver</a></header>@if(loading()){<div class="center"><mat-spinner diameter="40"></mat-spinner></div>}@else if(error()){<div class="center">No fue posible cargar la nota.</div>}@else if(nota();as n){<mat-card><mat-card-content><dl><div><dt>Proveedor</dt><dd>{{n.proveedorNombreSnapshot}}</dd></div><div><dt>Factura</dt><dd>#{{n.facturaProveedorId}}</dd></div><div><dt>Emisión</dt><dd>{{n.fechaEmisionUtc|date:'dd/MM/yyyy'}}</dd></div><div><dt>Total</dt><dd>{{n.moneda}} {{n.totalCredito|number:'1.2-2'}}</dd></div><div><dt>Estado</dt><dd>{{nombreEstado(n.estado)}}</dd></div><div><dt>Motivo</dt><dd>{{n.motivo}}</dd></div></dl><div class="actions">@if(esBorrador(n)&&puedeEditar()){<a mat-stroked-button [routerLink]="['/notas-credito-proveedor',n.id,'editar']">Editar</a>}@if(esBorrador(n)&&puedeRegistrar()){<button mat-flat-button color="primary" (click)="registrar(n.id)">Registrar</button>}@if(esRegistrada(n)&&puedeAnular()){<mat-form-field appearance="outline"><mat-label>Motivo de anulación</mat-label><input matInput [formControl]="motivoAnulacion"></mat-form-field><button mat-stroked-button color="warn" [disabled]="motivoAnulacion.invalid" (click)="anular(n.id)">Anular</button>}</div></mat-card-content></mat-card>}</section>`,
+  imports: [...UI, ReactiveFormsModule, FeedbackStateComponent],
+  template: `<section class="page"><header><div><h1>Nota de crédito {{nota()?.numeroNotaCredito||''}}</h1><p>Detalle y ciclo de vida documental.</p></div><a mat-stroked-button routerLink="/notas-credito-proveedor">Volver</a></header>@if(loading()){<app-feedback-state type="loading" title="Cargando nota de crédito de proveedor"></app-feedback-state>}@else if(error()){<app-feedback-state type="error" [title]="error()">@if(reintentable()){<button mat-button type="button" (click)="cargar()">Reintentar</button>}</app-feedback-state>}@else if(nota();as n){<mat-card><mat-card-content><dl><div><dt>Proveedor</dt><dd>{{n.proveedorNombreSnapshot}}</dd></div><div><dt>Factura</dt><dd>#{{n.facturaProveedorId}}</dd></div><div><dt>Emisión</dt><dd>{{n.fechaEmisionUtc|date:'dd/MM/yyyy'}}</dd></div><div><dt>Total</dt><dd>{{n.moneda}} {{n.totalCredito|number:'1.2-2'}}</dd></div><div><dt>Estado</dt><dd>{{nombreEstado(n.estado)}}</dd></div><div><dt>Motivo</dt><dd>{{n.motivo}}</dd></div></dl><div class="actions">@if(esBorrador(n)&&puedeEditar()){<a mat-stroked-button [routerLink]="['/notas-credito-proveedor',n.id,'editar']">Editar</a>}@if(esBorrador(n)&&puedeRegistrar()){<button mat-flat-button color="primary" [disabled]="actionBusy()" (click)="registrar(n.id)">Registrar</button>}@if(esRegistrada(n)&&puedeAnular()){<mat-form-field appearance="outline"><mat-label>Motivo de anulación</mat-label><input matInput [formControl]="motivoAnulacion"></mat-form-field><button mat-stroked-button color="warn" [disabled]="actionBusy() || motivoAnulacion.invalid" (click)="anular(n.id)">Anular</button>}</div></mat-card-content></mat-card>}</section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.page{max-width:980px;margin:auto;padding:16px}header{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}dl{display:grid;grid-template-columns:1fr 1fr;gap:16px}dt{font-size:.8rem;color:var(--color-text-muted)}dd{margin:4px 0 0}.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:20px}.center{text-align:center;padding:36px}@media(max-width:700px){dl{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column}}`]
 })
@@ -250,59 +252,67 @@ export class NotaCreditoProveedorDetailComponent implements OnInit {
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly snack = inject(MatSnackBar);
   private readonly fb = inject(FormBuilder);
-  readonly nota = signal<NotaCreditoProveedor | null>(null);
-  readonly loading = signal(false);
-  readonly error = signal(false);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly consulta = new DetalleProveedorConsulta<NotaCreditoProveedor>(
+    this.destroyRef, id => this.service.getById(id),
+    d => typeof d.numeroNotaCredito === 'string' && typeof d.proveedorNombreSnapshot === 'string' &&
+      typeof d.moneda === 'string' && Number.isFinite(d.totalCredito) &&
+      [1, 2, 3, 'Borrador', 'Registrada', 'Anulada'].includes(d.estado) &&
+      Number.isSafeInteger(d.facturaProveedorId) && typeof d.fechaEmisionUtc === 'string',
+    { invalido: 'Identificador de nota de crédito de proveedor inválido.',
+      noDisponible: 'No se encontró la nota de crédito de proveedor o no está disponible.',
+      error: 'No fue posible cargar la nota de crédito de proveedor.' }
+  );
+  readonly nota = this.consulta.registro;
+  readonly loading = this.consulta.cargando;
+  readonly error = this.consulta.error;
+  readonly reintentable = this.consulta.reintentable;
+  readonly actionBusy = this.consulta.ocupado;
   readonly puedeEditar = signal(false);
   readonly puedeRegistrar = signal(false);
   readonly puedeAnular = signal(false);
   readonly motivoAnulacion = this.fb.control('', [Validators.required, Validators.maxLength(500)]);
 
-  ngOnInit() {
+  ngOnInit(): void {
     this.puedeEditar.set(this.permisos.puede('Compras', 'Editar'));
     this.puedeRegistrar.set(this.permisos.puede('Compras', 'Confirmar'));
     this.puedeAnular.set(this.permisos.puede('Compras', 'Anular'));
-    this.cargar();
-  }
-
-  cargar() {
-    const id = Number(this.route.snapshot.paramMap.get('id'));
-    if (!Number.isInteger(id) || id <= 0) {
-      this.error.set(true);
-      return;
-    }
-    this.loading.set(true);
-    this.service.getById(id).subscribe({
-      next: r => {
-        this.nota.set(r.data);
-        this.loading.set(false);
-      },
-      error: () => {
-        this.error.set(true);
-        this.loading.set(false);
-      }
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      this.motivoAnulacion.reset('');
+      this.consulta.cargar(params.get('id'));
     });
   }
 
-  registrar(id: number) {
-    this.service.registrar(id).subscribe({
+  cargar(): void { this.consulta.cargar(this.route.snapshot.paramMap.get('id')); }
+
+  registrar(id: number): void {
+    const n = this.nota();
+    if (!n || n.id !== id || !this.esBorrador(n) || !this.permisos.puede('Compras', 'Confirmar')) return;
+    const version = this.consulta.iniciarAccion();
+    if (version === null) return;
+    this.service.registrar(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => {
-        this.nota.set(r.data);
-        this.snack.open('Nota registrada.', 'Cerrar', { duration: 3000 });
+        if (this.consulta.aplicarAccion(version, r)) this.snack.open('Nota registrada.', 'Cerrar', { duration: 3000 });
+        this.consulta.terminarAccion(version);
       },
-      error: e => this.snack.open(e.error?.detail || 'No fue posible registrar.', 'Cerrar', { duration: 4500 })
+      error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); }
     });
   }
 
-  anular(id: number) {
-    if (this.motivoAnulacion.invalid) return;
-    this.service.anular(id, this.motivoAnulacion.value || '').subscribe({
+  anular(id: number): void {
+    const n = this.nota(), motivo = this.motivoAnulacion.value?.trim();
+    if (!n || n.id !== id || !motivo || this.motivoAnulacion.invalid || !this.esRegistrada(n) || !this.permisos.puede('Compras', 'Anular')) return;
+    const version = this.consulta.iniciarAccion();
+    if (version === null) return;
+    this.service.anular(id, motivo).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: r => {
-        this.nota.set(r.data);
-        this.motivoAnulacion.reset('');
-        this.snack.open('Nota anulada.', 'Cerrar', { duration: 3000 });
+        if (this.consulta.aplicarAccion(version, r)) {
+          this.motivoAnulacion.reset('');
+          this.snack.open('Nota anulada.', 'Cerrar', { duration: 3000 });
+        }
+        this.consulta.terminarAccion(version);
       },
-      error: e => this.snack.open(e.error?.detail || 'No fue posible anular.', 'Cerrar', { duration: 4500 })
+      error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); }
     });
   }
 
