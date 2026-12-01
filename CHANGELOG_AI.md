@@ -1,3 +1,10 @@
+## 2026-12-01 — QA-UI-01: corregir regresión del fixture V8 por dependencia V10
+
+- SHA 72bca517: 8/10 workflows SUCCESS. Barrido 46651161847: tres grupos con 79/79 cada uno (237/237, incluido cierre 4+8); job 142655413756 de 412–480 px no ejecutó Chromium por fallo de red APT al descargar fonts-ipafont-gothic. Reintento exclusivo de ese job en el mismo SHA; no se cambian dependencias ni se repiten manualmente los grupos aprobados.
+- Galería V8 46651161795/job 142655413194: 41/42. La reconstrucción descartable pre-V8 intentó eliminar UX_Sucursales_EmpresaId_Id mientras la nueva FK FK_CentrosCosto_SucursalOwner aún dependía del índice. Verificar V10 y tablas vacías, desmontar únicamente su FK en el fixture, ejecutar migración EF V8 exacta, reponer FK con DDL canónico V10 y verificar ambos esquemas antes de las pruebas existentes. Se añade rechazo físico de un centro de costo con sucursal ajena (MySQL 1452 y nombre exacto de FK). No se alteran runtime, migraciones, permisos, controles, workflows, dependencias ni datos servidos; revert del commit sólo de pruebas/documentación si necesario.
+- Alcance exclusivamente qa. El resultado de los dos reintentos/correcciones permanece pendiente; V10 sigue sin autorización de aplicación servida ni ensayo de respaldo aprobado.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: reconciliar 4+8+10 y corregir propiedad de Centros de costo
 
 - Se registra el resultado causal de b0104b60 (312/316 Chromium): único fallo reproducido en cuatro grupos, conteo de Centros de costo de empresa B. Se acreditan los escenarios efectivamente aprobados sin declarar el cierre integral. Las diez altas/ediciones completan las pruebas reales por familia.

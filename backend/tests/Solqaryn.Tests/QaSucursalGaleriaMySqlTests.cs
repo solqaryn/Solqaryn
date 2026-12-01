@@ -34,8 +34,16 @@ public sealed class QaSucursalGaleriaMySqlTests
             {
                 await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
                 await QaSucursalGaleriaSchema.VerifyPhysicalAsync(setup);
-                // Reconstruir el delta pre-V8 sólo en una base vacía del runner.
-                // Ejecutar a continuación la migración EF exacta, no un DDL alternativo.
+                await QaCentroCostoOwnershipV10.VerifyPhysicalAsync(setup);
+                // Reconstruir únicamente el delta pre-V8 en la base descartable vacía.
+                // V10 añadió otra FK que depende del índice creado por V8. Desmontar
+                // temporalmente esa dependencia antes del índice y restaurarla con
+                // el DDL canónico de V10 antes de cualquier prueba funcional.
+                // No se desactivan globalmente las restricciones ni se cambian
+                // migraciones históricas o marcadores V10.
+                Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM SucursalesGalerias").SingleAsync());
+                Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM CentrosCosto").SingleAsync());
+                await setup.Database.ExecuteSqlRawAsync("ALTER TABLE CentrosCosto DROP FOREIGN KEY FK_CentrosCosto_SucursalOwner");
                 await setup.Database.ExecuteSqlRawAsync("DROP TABLE SucursalesGalerias");
                 await setup.Database.ExecuteSqlRawAsync("ALTER TABLE Sucursales DROP INDEX UX_Sucursales_EmpresaId_Id");
                 await setup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM __EFMigrationsHistory WHERE MigrationId={QaSucursalGaleriaSchema.MigrationId}");
@@ -50,13 +58,35 @@ public sealed class QaSucursalGaleriaMySqlTests
                 setup.AddRange(sucA, sucB, sinOwner);
                 await setup.SaveChangesAsync();
                 sa = sucA.Id; sb = sucB.Id; legacy = sinOwner.Id;
+                // Reejecutar la migración EF V8 exacta y reponer la FK que depende
+                // de su índice. La comprobación V10 debe pasar antes de continuar.
                 await setup.Database.MigrateAsync();
+                await setup.Database.ExecuteSqlRawAsync(QaCentroCostoOwnershipV10.CompositeForeignKeyDdl);
                 Assert.Empty(await setup.Database.GetPendingMigrationsAsync());
                 Assert.False(setup.Database.HasPendingModelChanges());
                 await QaSucursalGaleriaSchema.VerifyPhysicalAsync(setup);
+                await QaCentroCostoOwnershipV10.VerifyPhysicalAsync(setup);
                 Assert.Equal(3, await setup.Set<Sucursal>().CountAsync());
                 Assert.Null((await setup.Set<Sucursal>().SingleAsync(x => x.Id == legacy)).EmpresaId);
                 Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM SucursalesGalerias").SingleAsync());
+                Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM CentrosCosto").SingleAsync());
+
+                // Probar que la FK repuesta rechaza realmente el cruce, aun sin
+                // contexto HTTP ni el guard de escritura de la aplicación.
+                await using (var physical = new AppDbContext(options))
+                {
+                    physical.Set<Solqaryn.Domain.Entities.Contabilidad.CentroCosto>().Add(new()
+                    {
+                        EmpresaId = a, SucursalId = sb,
+                        Tipo = Solqaryn.Domain.Entities.Contabilidad.TipoCentroCosto.Sucursal,
+                        Codigo = "QA-GAL-CRUCE", Nombre = "QA GAL cruce"
+                    });
+                    var failure = await Assert.ThrowsAsync<DbUpdateException>(() => physical.SaveChangesAsync());
+                    var mysql = Assert.IsType<MySql.Data.MySqlClient.MySqlException>(failure.GetBaseException());
+                    Assert.Equal(1452, mysql.Number);
+                    Assert.Contains("FK_CentrosCosto_SucursalOwner", mysql.Message);
+                }
+                Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM CentrosCosto").SingleAsync());
 
                 var version = Id();
                 await Assert.ThrowsAnyAsync<DbException>(() => setup.Database.ExecuteSqlInterpolatedAsync($"""
