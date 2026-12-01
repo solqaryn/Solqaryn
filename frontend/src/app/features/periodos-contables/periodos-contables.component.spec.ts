@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { EstadoPeriodoContable, PeriodoContable } from '../../core/models/periodo-contable.model';
 import { PeriodoContableService } from '../../core/services/periodo-contable.service';
@@ -31,9 +31,37 @@ describe('QA — períodos contables: rechazos de la API', () => {
     component.cargar();
     expect(component.periodos()).toEqual([]);
     expect(component.totalPages()).toBe(1);
+    expect(component.errorConsulta()).toBe('Consulta rechazada.');
     expect(component.loading()).toBe(false);
     expect(snack.open).toHaveBeenCalledWith('Consulta rechazada.', 'Cerrar', { duration: 4000 });
   });
+  it('cancela la consulta anterior, distingue error y vacío y recupera los filtros', () => {
+    const anterior = new Subject<ReturnType<typeof respuesta>>();
+    service.getPaged.mockReturnValueOnce(anterior);
+    component.cargar();
+    expect(component.periodos()).toEqual([]);
+    expect(component.loading()).toBe(true);
+    component.filtros.controls.fechaDesde.setValue('2026-11-01');
+    service.getPaged.mockReturnValueOnce(of(respuesta({ items: {}, page: 1, pageSize: 20, totalCount: 0, totalPages: 0 })));
+    component.aplicarFiltros();
+    expect(anterior.observed).toBe(false);
+    expect(component.errorConsulta()).toBeTruthy();
+    service.getPaged.mockReturnValueOnce(throwError(() => new Error('transporte')));
+    component.cargar();
+    expect(component.errorConsulta()).toBeTruthy();
+    service.getPaged.mockReturnValueOnce(of(respuesta({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 })));
+    component.cargar();
+    expect(component.errorConsulta()).toBeNull();
+    expect(component.periodos()).toEqual([]);
+    expect(component.loading()).toBe(false);
+    service.getPaged.mockReturnValueOnce(of(respuesta({ items: [periodo], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 })));
+    component.cargar();
+    expect(component.periodos()).toEqual([periodo]);
+    expect(component.filtros.controls.fechaDesde.value).toBe('2026-11-01');
+    expect(service.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ fechaDesde: '2026-11-01' }));
+    component.ngOnDestroy();
+  });
+
   it('preserva el alta si la API rechaza el período y no anuncia éxito', () => {
     component.mostrarAlta.set(true);
     component.alta.setValue({ fechaInicio: periodo.fechaInicio, fechaFin: periodo.fechaFin });

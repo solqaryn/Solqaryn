@@ -7,6 +7,9 @@ import type { UbicacionAlmacen, UbicacionAlmacenPagina } from '../src/app/core/m
 import type { ReservaInventario } from '../src/app/core/models/reserva-inventario.model';
 import type { Cliente } from '../src/app/core/models/cliente.model';
 import type { Producto } from '../src/app/core/models/producto.model';
+import type { CuentaContable } from '../src/app/core/models/cuenta-contable.model';
+import type { PeriodoContable } from '../src/app/core/models/periodo-contable.model';
+import type { RegistroAuditoria } from '../src/app/core/models/auditoria.model';
 import { GRUPOS_NAVEGACION } from '../src/app/shared/navigation/app-navigation-menu.config';
 
 const apiOrigin = 'http://127.0.0.1:5005';
@@ -1068,4 +1071,173 @@ test('QA-UI-01 navegación: padre activo en subruta, recarga y vuelta por histor
   await expect(productos).toHaveAttribute('aria-current', 'page');
   await expect(nav.locator('button[aria-expanded="true"]')).toHaveCount(1);
   await expect(page).toHaveURL(url => url.pathname === destino);
+});
+
+
+// Fallos controlados exclusivamente de lectura. La respuesta de recuperación
+// nunca se sustituye: el navegador vuelve a consultar la API local real.
+async function certificarReintentos(page: Page, api: string, scope: Locator, tituloCarga: string,
+    tituloError: string, obsoletos: Locator, vacio: Locator, activar: () => Promise<void>,
+    comprobarRecuperacion: (response: Response) => Promise<void>): Promise<void> {
+  const loading = scope.getByRole('status').filter({ hasText: tituloCarga });
+  const error = scope.getByRole('alert').filter({ hasText: tituloError });
+  const writes = trackWrites(page, api);
+  const matches = (url: URL) => localApi(url) && url.pathname === api;
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  let faults = 0;
+  await page.route(matches, async route => {
+    if (route.request().method() !== 'GET') { await route.continue(); return; }
+    const attempt = ++faults;
+    if (attempt === 1) await hold;
+    await route.fulfill({
+      status: attempt === 1 ? 503 : 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+      body: JSON.stringify({ success: attempt === 3, data: attempt === 3 ? { items: {} } : null, message: '', errors: [] })
+    });
+  });
+  try {
+    const failed = responseFor(page, api);
+    await activar();
+    await expect(loading).toBeVisible();
+    await expect(loading).toHaveAttribute('aria-busy', 'true');
+    await expect(obsoletos).toHaveCount(0);
+    await expect(vacio).toHaveCount(0);
+    release();
+    expect((await failed).status()).toBe(503);
+    await expect(error).toBeVisible();
+    for (const esperado of [false, true]) {
+      const respuesta = responseFor(page, api);
+      await error.getByRole('button', { name: 'Reintentar', exact: true }).click();
+      const fallida = await respuesta;
+      expect(fallida.status()).toBe(200);
+      expect((await fallida.json()).success).toBe(esperado);
+      await expect(error).toBeVisible();
+      await expect(obsoletos).toHaveCount(0);
+      await expect(vacio).toHaveCount(0);
+      await expect(loading).toHaveCount(0);
+    }
+    expect(faults).toBe(3);
+    await page.unroute(matches);
+    const recuperada = responseFor(page, api);
+    await error.getByRole('button', { name: 'Reintentar', exact: true }).click();
+    const real = await recuperada;
+    const headers = await real.request().allHeaders();
+    expect(headers['x-empresa-id']).toBe('1');
+    expect(headers.authorization).toMatch(/^Bearer /);
+    await comprobarRecuperacion(real);
+    await expect(error).toHaveCount(0);
+    await expect(loading).toHaveCount(0);
+    expect(writes).toEqual([]);
+    await expect.poll(() => page.evaluate(() =>
+      Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) -
+      document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+  } finally {
+    release();
+    await page.unroute(matches);
+  }
+}
+
+test('QA-UI-01 estados internos: árbol de cuentas contables', async ({ page }) => {
+  test.setTimeout(90_000);
+  const api = '/cuentas-contables';
+  const initial = responseFor(page, api);
+  await page.goto('/plan-cuentas');
+  const baseline = await data<CuentaContable[]>(await initial);
+  expect(Array.isArray(baseline)).toBe(true);
+  const scope = page.locator('app-plan-cuentas');
+  const table = scope.getByRole('region', { name: 'Tabla de cuentas contables', exact: true });
+  const empty = scope.getByText('No hay cuentas contables registradas.', { exact: true });
+  const verificar = async (rows: CuentaContable[]) => {
+    if (rows.length) {
+      await expect(table).toBeVisible();
+      await expect(table.getByRole('row').filter({ hasText: rows[0].nombre }).first()).toBeVisible();
+      await expect(empty).toHaveCount(0);
+    } else {
+      await expect(empty).toBeVisible();
+      await expect(table).toHaveCount(0);
+    }
+  };
+  await verificar(baseline);
+  await certificarReintentos(page, api, scope, 'Cargando cuentas contables',
+    'No fue posible cargar las cuentas contables', table, empty,
+    () => scope.getByRole('button', { name: 'Actualizar', exact: true }).click(),
+    async real => {
+      const rows = await data<CuentaContable[]>(real);
+      expect(rows.map(r => r.id)).toEqual(baseline.map(r => r.id));
+      await verificar(rows);
+    });
+});
+
+test('QA-UI-01 estados internos: períodos contables', async ({ page }) => {
+  test.setTimeout(90_000);
+  const api = '/api/periodos-contables';
+  const initial = responseFor(page, api);
+  await page.goto('/periodos-contables');
+  const baseline = await data<PagedResult<PeriodoContable>>(await initial);
+  const scope = page.locator('app-periodos-contables');
+  const table = scope.getByRole('region', { name: 'Tabla de períodos contables', exact: true });
+  const pager = scope.getByRole('navigation', { name: 'Paginación', exact: true });
+  const empty = scope.getByText('No se encontraron períodos', { exact: true });
+  const desde = scope.locator('input[formcontrolname="fechaDesde"]');
+  const aplicar = scope.getByRole('button', { name: 'Aplicar', exact: true });
+  const verificar = async (rows: PeriodoContable[]) => {
+    if (rows.length) {
+      await expect(table.getByRole('button', { name: 'Ver período ' + rows[0].id, exact: true })).toBeVisible();
+      await expect(empty).toHaveCount(0);
+    } else {
+      await expect(empty).toBeVisible();
+      await expect(table).toHaveCount(0);
+    }
+  };
+  await verificar(baseline.items);
+  // Se conserva un filtro de fecha real durante los tres reintentos.
+  const filtro = baseline.items[0]?.fechaInicio.slice(0, 10) || '2000-01-01';
+  await desde.fill(filtro);
+  await certificarReintentos(page, api, scope, 'Cargando períodos contables',
+    'No fue posible cargar los períodos contables', table.or(pager), empty,
+    () => aplicar.click(), async real => {
+      expect(new URL(real.url()).searchParams.get('fechaDesde')).toBe(filtro);
+      await expect(desde).toHaveValue(filtro);
+      await verificar((await data<PagedResult<PeriodoContable>>(real)).items);
+    });
+  const absent = '2099-01-01';
+  const noRows = responseFor(page, api, { fechaDesde: absent });
+  await desde.fill(absent);
+  await aplicar.click();
+  expect((await data<PagedResult<PeriodoContable>>(await noRows)).items).toEqual([]);
+  await expect(empty).toBeVisible();
+});
+
+test('QA-UI-01 estados internos: bitácora de auditoría', async ({ page }) => {
+  test.setTimeout(90_000);
+  const api = '/auditoria';
+  const initial = responseFor(page, api);
+  await page.goto('/auditoria');
+  const baseline = await data<PagedResult<RegistroAuditoria>>(await initial);
+  expect(baseline.items.length, 'Registro de auditoría real del runner').toBeGreaterThan(0);
+  const scope = page.locator('.bitacora-section');
+  const resultados = scope.locator('.audit-results-card');
+  const obsoletos = resultados.locator('.audit-table-scroll, .cards-mobile, mat-paginator');
+  const empty = resultados.getByText('No hay registros de auditoría con estos filtros.', { exact: true });
+  const visible = resultados.locator('.table-desktop tbody tr:visible, .audit-card:visible');
+  const input = scope.getByPlaceholder('Texto libre...');
+  await expect(visible.first()).toBeVisible();
+  const filtro = baseline.items.find(r => !!r.nombreUsuario)?.nombreUsuario;
+  if (!filtro) throw new Error('Usuario de registro real ausente');
+  await certificarReintentos(page, api, scope, 'Cargando registros de auditoría',
+    'No fue posible cargar los registros de auditoría', obsoletos, empty,
+    () => input.fill(filtro), async real => {
+      expect(new URL(real.url()).searchParams.get('texto')).toBe(filtro);
+      await expect(input).toHaveValue(filtro);
+      const rows = (await data<PagedResult<RegistroAuditoria>>(real)).items;
+      expect(rows.length).toBeGreaterThan(0);
+      await expect(visible.filter({ hasText: rows[0].descripcion }).first()).toBeVisible();
+    });
+  const absent = 'QA-UI-01-SIN-REGISTROS-' + Date.now().toString(36);
+  const noRows = responseFor(page, api, { texto: absent });
+  await input.fill(absent);
+  expect((await data<PagedResult<RegistroAuditoria>>(await noRows)).items).toEqual([]);
+  await expect(resultados.locator('.empty:visible')).toHaveText('No hay registros de auditoría con estos filtros.');
 });

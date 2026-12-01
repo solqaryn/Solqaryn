@@ -8,7 +8,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { Subscription } from 'rxjs';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { AuditoriaService } from '../../services/auditoria.service';
 import { RegistroAuditoria } from '../../core/models/auditoria.model';
 import { ReportesAdministrativosComponent } from '../reportes-administrativos/reportes-administrativos.component';
@@ -19,7 +20,7 @@ import { ReportesAdministrativosComponent } from '../reportes-administrativos/re
   standalone: true,
   imports: [
     CommonModule, FormsModule, MatFormFieldModule, MatSelectModule, MatInputModule,
-    MatIconModule, MatButtonModule, MatPaginatorModule, MatProgressSpinnerModule,
+    MatIconModule, MatButtonModule, MatPaginatorModule, FeedbackStateComponent,
     ReportesAdministrativosComponent
   ],
   templateUrl: './auditoria-list.component.html',
@@ -29,6 +30,8 @@ import { ReportesAdministrativosComponent } from '../reportes-administrativos/re
 export class AuditoriaListComponent implements OnInit, OnDestroy {
   readonly registros = signal<RegistroAuditoria[]>([]);
   readonly loading = signal(true);
+  readonly errorMessage = signal<string | null>(null);
+  private consulta?: Subscription;
   readonly totalCount = signal(0);
   readonly expandidoId = signal<number | null>(null);
 
@@ -63,11 +66,18 @@ export class AuditoriaListComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.filtroTimer) clearTimeout(this.filtroTimer);
+    this.consulta?.unsubscribe();
   }
 
   cargar(): void {
+    if (this.filtroTimer) clearTimeout(this.filtroTimer);
+    this.consulta?.unsubscribe();
     this.loading.set(true);
-    this.auditoriaService.getFiltered({
+    this.errorMessage.set(null);
+    this.registros.set([]);
+    this.totalCount.set(0);
+    this.expandidoId.set(null);
+    this.consulta = this.auditoriaService.getFiltered({
       page: this.page,
       pageSize: this.pageSize,
       modulo: this.filtroModulo || undefined,
@@ -78,12 +88,32 @@ export class AuditoriaListComponent implements OnInit, OnDestroy {
       hasta: this.filtroHasta || undefined
     }).subscribe({
       next: (res) => {
+        if (res?.success !== true || !Array.isArray(res.data?.items) ||
+            !Number.isInteger(res.data.totalCount) || res.data.totalCount < 0 ||
+            !Number.isInteger(res.data.page) || res.data.page < 1 ||
+            !Number.isInteger(res.data.pageSize) || res.data.pageSize < 1 ||
+            !Number.isInteger(res.data.totalPages) || res.data.totalPages < 0 ||
+            !res.data.items.every(r => r && Number.isSafeInteger(r.id) && r.id > 0 &&
+              typeof r.fecha === 'string' && typeof r.nombreUsuario === 'string' &&
+              typeof r.modulo === 'string' && typeof r.accion === 'string' &&
+              typeof r.descripcion === 'string' && typeof r.resultado === 'string')) {
+          this.falloConsulta();
+          return;
+        }
         this.registros.set(res.data.items);
         this.totalCount.set(res.data.totalCount);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: () => this.falloConsulta()
     });
+  }
+
+  private falloConsulta(): void {
+    this.registros.set([]);
+    this.totalCount.set(0);
+    this.expandidoId.set(null);
+    this.errorMessage.set('No se pudieron consultar los registros de auditoría.');
+    this.loading.set(false);
   }
 
   aplicarFiltros(): void {
@@ -97,6 +127,7 @@ export class AuditoriaListComponent implements OnInit, OnDestroy {
   }
 
   onPageChange(event: PageEvent): void {
+    if (this.loading() || this.errorMessage()) return;
     this.page = event.pageIndex + 1;
     this.pageSize = event.pageSize;
     this.cargar();

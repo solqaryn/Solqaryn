@@ -1,6 +1,6 @@
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, DestroyRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -10,6 +10,8 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
+import { Subscription } from 'rxjs';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { EstadoPeriodoContable, PeriodoContable } from '../../core/models/periodo-contable.model';
 import { PeriodoContableService } from '../../core/services/periodo-contable.service';
@@ -27,7 +29,8 @@ import { PeriodoContableService } from '../../core/services/periodo-contable.ser
     MatProgressSpinnerModule,
     MatSelectModule,
     MatSnackBarModule,
-    MatTableModule
+    MatTableModule,
+    FeedbackStateComponent
   ],
   template: `
     <section class="page" aria-labelledby="periodos-title">
@@ -84,12 +87,12 @@ import { PeriodoContableService } from '../../core/services/periodo-contable.ser
       }
     
       @if (loading()) {
-        <div class="loading" role="status" aria-live="polite">
-          <mat-spinner diameter="40"></mat-spinner><span>Cargando períodos…</span>
-        </div>
-      }
-    
-      @if (!loading()) {
+        <app-feedback-state type="loading" title="Cargando períodos contables"></app-feedback-state>
+      } @else if (errorConsulta()) {
+        <app-feedback-state type="error" title="No fue posible cargar los períodos contables" [message]="errorConsulta() || ''">
+          <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+        </app-feedback-state>
+      } @else {
         @if (periodos().length) {
           <div class="table-wrap app-table-shell" role="region" aria-label="Tabla de períodos contables" tabindex="0">
             <table mat-table [dataSource]="periodos()">
@@ -149,7 +152,9 @@ import { PeriodoContableService } from '../../core/services/periodo-contable.ser
     @media (max-width: 640px) { .page { padding: 16px; } mat-form-field { width: 100%; } .filters button, .create button { width: 100%; } }
   `]
 })
-export class PeriodosContablesComponent implements OnInit {
+export class PeriodosContablesComponent implements OnInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
+  private consulta?: Subscription;
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(PeriodoContableService);
   private readonly permisos = inject(PermisosRuntimeService);
@@ -158,6 +163,7 @@ export class PeriodosContablesComponent implements OnInit {
   readonly EstadoPeriodoContable = EstadoPeriodoContable;
   readonly periodos = signal<PeriodoContable[]>([]);
   readonly loading = signal(false);
+  readonly errorConsulta = signal<string | null>(null);
   readonly guardando = signal(false);
   readonly cerrandoId = signal<number | null>(null);
   readonly mostrarAlta = signal(false);
@@ -192,16 +198,24 @@ export class PeriodosContablesComponent implements OnInit {
   }
 
   cambiarPagina(delta: number): void {
+    if (this.loading() || this.errorConsulta()) return;
     const siguiente = this.page() + delta;
     if (siguiente < 1 || siguiente > this.totalPages()) return;
     this.page.set(siguiente);
     this.cargar();
   }
 
+  ngOnDestroy(): void { this.consulta?.unsubscribe(); }
+
   cargar(): void {
+    if (this.destroyRef.destroyed) return;
+    this.consulta?.unsubscribe();
     const value = this.filtros.getRawValue();
     this.loading.set(true);
-    this.service.getPaged({
+    this.errorConsulta.set(null);
+    this.periodos.set([]);
+    this.totalPages.set(1);
+    this.consulta = this.service.getPaged({
       page: this.page(),
       pageSize: this.pageSize,
       fechaDesde: value.fechaDesde || undefined,
@@ -209,24 +223,32 @@ export class PeriodosContablesComponent implements OnInit {
       estado: value.estado ?? undefined
     }).subscribe({
       next: response => {
-        if (!response.success || !response.data) {
-          this.periodos.set([]);
-          this.totalPages.set(1);
-          this.loading.set(false);
-          this.snack.open(response.message || 'No se pudieron cargar los períodos contables.', 'Cerrar', { duration: 4000 });
+        if (response?.success !== true || !Array.isArray(response.data?.items) ||
+            !Number.isInteger(response.data.totalCount) || response.data.totalCount < 0 ||
+            !Number.isInteger(response.data.page) || response.data.page < 1 ||
+            !Number.isInteger(response.data.pageSize) || response.data.pageSize < 1 ||
+            !Number.isInteger(response.data.totalPages) || response.data.totalPages < 0 ||
+            !response.data.items.every(p => p && Number.isSafeInteger(p.id) && p.id > 0 &&
+              typeof p.fechaInicio === 'string' && typeof p.fechaFin === 'string' &&
+              (p.estado === EstadoPeriodoContable.Abierto || p.estado === EstadoPeriodoContable.Cerrado))) {
+          this.falloConsulta(response?.message);
           return;
         }
-        this.periodos.set(response.data.items ?? []);
-        this.totalPages.set(Math.max(response.data?.totalPages ?? 1, 1));
+        this.periodos.set(response.data.items);
+        this.totalPages.set(Math.max(response.data.totalPages, 1));
         this.loading.set(false);
       },
-      error: () => {
-        this.periodos.set([]);
-        this.totalPages.set(1);
-        this.loading.set(false);
-        this.snack.open('No se pudieron cargar los períodos contables.', 'Cerrar', { duration: 4000 });
-      }
+      error: () => this.falloConsulta()
     });
+  }
+
+  private falloConsulta(mensaje?: string): void {
+    const detalle = mensaje || 'No se pudieron cargar los períodos contables.';
+    this.periodos.set([]);
+    this.totalPages.set(1);
+    this.errorConsulta.set(detalle);
+    this.loading.set(false);
+    this.snack.open(detalle, 'Cerrar', { duration: 4000 });
   }
 
   crear(): void {

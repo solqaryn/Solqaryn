@@ -50,7 +50,11 @@
 
 <div class="card audit-results-card">
   @if (loading()) {
-    <div class="loading" aria-live="polite"><mat-spinner></mat-spinner><span class="sr-only">Cargando registros de auditoría...</span></div>
+    <app-feedback-state type="loading" title="Cargando registros de auditoría"></app-feedback-state>
+  } @else if (errorMessage()) {
+    <app-feedback-state type="error" title="No fue posible cargar los registros de auditoría" [message]="errorMessage() || ''">
+          <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+        </app-feedback-state>
   } @else {
     <div class="table-scroll audit-table-scroll" tabindex="0" aria-label="Tabla de registros de auditoría; desplázate horizontalmente cuando sea necesario">
       <table class="table table-desktop">

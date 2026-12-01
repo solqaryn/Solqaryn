@@ -1,6 +1,6 @@
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
-import { Component, computed, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, inject, OnInit, OnDestroy, DestroyRef, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -9,7 +9,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { CuentaContableService } from '../../core/services/cuenta-contable.service';
 import { CuentaContable, CuentaContableInput, TipoCuentaContable } from '../../core/models/cuenta-contable.model';
@@ -29,6 +30,7 @@ interface CuentaRow extends CuentaContable {
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
+    FeedbackStateComponent,
     MatSelectModule
 ],
   template: `
@@ -40,7 +42,7 @@ interface CuentaRow extends CuentaContable {
           <p class="subtitle">Consulta y organiza las cuentas contables de la empresa.</p>
         </div>
         @if (puedeCrear()) {
-          <button mat-flat-button color="primary" type="button" (click)="nuevo()">
+          <button mat-flat-button color="primary" type="button" (click)="nuevo()" [disabled]="loading() || !!errorConsulta()">
             <mat-icon>add</mat-icon> Nueva cuenta
           </button>
         }
@@ -95,7 +97,7 @@ interface CuentaRow extends CuentaContable {
               <mat-checkbox formControlName="aceptaMovimientos">Acepta movimientos directos</mat-checkbox>
               <mat-checkbox formControlName="activa">Cuenta activa</mat-checkbox>
             </div>
-            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving()">
+            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || loading() || !!errorConsulta()">
               @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { Guardar cuenta }
             </button>
           </form>
@@ -114,11 +116,15 @@ interface CuentaRow extends CuentaContable {
         </div>
 
         @if (loading()) {
-          <div class="loading" role="status"><mat-spinner diameter="36"></mat-spinner><span>Cargando cuentas…</span></div>
+          <app-feedback-state type="loading" title="Cargando cuentas contables"></app-feedback-state>
+        } @else if (errorConsulta()) {
+          <app-feedback-state type="error" title="No fue posible cargar las cuentas contables" [message]="errorConsulta() || ''">
+          <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+        </app-feedback-state>
         } @else if (rows().length === 0) {
           <div class="empty">No hay cuentas contables registradas.</div>
         } @else {
-          <div class="table-wrap">
+          <div class="table-wrap" role="region" aria-label="Tabla de cuentas contables" tabindex="0">
             <table>
               <thead><tr><th>Código</th><th>Nombre</th><th>Tipo</th><th>Estado</th><th>Movimientos</th><th>Acciones</th></tr></thead>
               <tbody>
@@ -161,7 +167,9 @@ interface CuentaRow extends CuentaContable {
     @media (max-width: 700px) { .plan-cuentas { padding: 16px; } .page-header, .section-heading { align-items: flex-start; flex-direction: column; } .form-grid { grid-template-columns: 1fr; } .full-width { grid-column: auto; } }
   `]
 })
-export class PlanCuentasComponent implements OnInit {
+export class PlanCuentasComponent implements OnInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
+  private consulta?: Subscription;
   private readonly service = inject(CuentaContableService);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly fb = inject(FormBuilder).nonNullable;
@@ -172,6 +180,7 @@ export class PlanCuentasComponent implements OnInit {
   readonly mostrarFormulario = signal(false);
   readonly editingId = signal<number | null>(null);
   readonly errorMessage = signal<string | null>(null);
+  readonly errorConsulta = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
   readonly puedeCrear = computed(() => this.permisos.puede('Finanzas', 'Crear'));
   readonly puedeEditar = computed(() => this.permisos.puede('Finanzas', 'Editar'));
@@ -203,23 +212,57 @@ export class PlanCuentasComponent implements OnInit {
 
   ngOnInit(): void { this.cargar(); }
 
+  ngOnDestroy(): void { this.consulta?.unsubscribe(); }
+
   cargar(): void {
-    if (!this.permisos.puede('Finanzas', 'Ver')) return;
-    this.loading.set(true); this.errorMessage.set(null);
-    this.service.getAll().pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: response => this.accounts.set(response.data ?? []),
-      error: () => this.errorMessage.set('No se pudo cargar el plan de cuentas. Intenta nuevamente.')
+    if (this.destroyRef.destroyed || !this.permisos.puede('Finanzas', 'Ver')) return;
+    this.consulta?.unsubscribe();
+    this.loading.set(true);
+    this.errorConsulta.set(null);
+    this.accounts.set([]);
+    this.consulta = this.service.getAll().subscribe({
+      next: response => {
+        if (response?.success !== true || !this.arbolValido(response.data)) {
+          this.falloConsulta();
+          return;
+        }
+        this.accounts.set(response.data);
+        this.loading.set(false);
+      },
+      error: () => this.falloConsulta()
     });
   }
 
+  private arbolValido(value: unknown): value is CuentaContable[] {
+    if (!Array.isArray(value)) return false;
+    const pendientes: unknown[] = [...value];
+    const ids = new Set<number>();
+    while (pendientes.length) {
+      const node = pendientes.pop() as CuentaContable | null | undefined;
+      if (!node || !Number.isSafeInteger(node.id) || node.id <= 0 || ids.has(node.id) ||
+          typeof node.codigo !== 'string' || typeof node.nombre !== 'string' ||
+          typeof node.activa !== 'boolean' || typeof node.aceptaMovimientos !== 'boolean' ||
+          !Array.isArray(node.subcuentas)) return false;
+      ids.add(node.id);
+      for (const child of node.subcuentas) pendientes.push(child);
+    }
+    return true;
+  }
+
+  private falloConsulta(): void {
+    this.accounts.set([]);
+    this.errorConsulta.set('No se pudo consultar el árbol de cuentas contables.');
+    this.loading.set(false);
+  }
+
   nuevo(): void {
-    if (!this.puedeCrear()) return;
+    if (!this.puedeCrear() || this.loading() || this.errorConsulta()) return;
     this.editingId.set(null); this.form.reset({ codigo: '', nombre: '', descripcion: '', tipo: TipoCuentaContable.Activo, cuentaPadreId: null, aceptaMovimientos: true, activa: true });
     this.successMessage.set(null); this.errorMessage.set(null); this.mostrarFormulario.set(true);
   }
 
   editar(row: CuentaRow): void {
-    if (!this.puedeEditar()) return;
+    if (!this.puedeEditar() || this.loading() || this.errorConsulta()) return;
     this.editingId.set(row.id); this.form.reset({ codigo: row.codigo, nombre: row.nombre, descripcion: row.descripcion ?? '', tipo: row.tipo, cuentaPadreId: row.cuentaPadreId, aceptaMovimientos: row.aceptaMovimientos, activa: row.activa });
     this.successMessage.set(null); this.errorMessage.set(null); this.mostrarFormulario.set(true);
   }
@@ -228,6 +271,7 @@ export class PlanCuentasComponent implements OnInit {
 
   guardar(): void {
     const id = this.editingId();
+    if (this.loading() || this.errorConsulta() || this.saving()) return;
     if (this.form.invalid || (id === null && !this.puedeCrear()) || (id !== null && !this.puedeEditar())) { this.form.markAllAsTouched(); return; }
     const input = this.form.getRawValue() as CuentaContableInput;
     this.saving.set(true); this.errorMessage.set(null); this.successMessage.set(null);
