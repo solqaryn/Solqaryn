@@ -1,3 +1,8 @@
+## 2026-12-01 — QA: relanzamiento causal de compilación e higiene
+
+- Incorpora los archivos del ensayo V10 y el barrido a las rutas de disparo de QA CI, porque Higiene y scope comprueba el árbol completo. No altera jobs ni controles. En `c4985a0d` ya aprobaron el guard del ensayo V10 y tres grupos del barrido; las ejecuciones completas siguen pendientes. Se conserva la equivalencia funcional entre ambos SHA: sólo cambia el filtro de disparo de QA CI y esta nota.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: corrección de nomenclatura rechazada por Scope Lock
 
 - Los jobs de alcance, cuatro grupos del barrido y ensayo V10 de `c9c4cc59` fallaron por un término inglés coincidente con una identidad retirada en comentarios y marcadores del nuevo ensayo. Se sustituye por nomenclatura de conteos de propietarios en los dos archivos causales. El validador y los controles de entorno, datos, seguridad, migración y pruebas quedan intactos.
