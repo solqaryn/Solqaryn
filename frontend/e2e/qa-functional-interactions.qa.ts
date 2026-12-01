@@ -1,4 +1,4 @@
-import { QA_CLOSURE_READER } from './qa-closure-reader';
+import { QA_CLOSURE_READER, QA_CATALOG_DENIED } from './qa-closure-reader';
 import { expect, test, request as apiRequest } from '@playwright/test';
 import type { APIRequestContext, Locator, Page, Response } from '@playwright/test';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
@@ -72,7 +72,7 @@ async function apiAutenticada(empresaId = 1, usuario = credentials().nombreUsuar
     } });
     try {
       const verified = await data<{ empresaId: number; esAdministrador: boolean }>(await context.get('/tenant-context/' + empresaId));
-      if (verified.empresaId !== empresaId || (usuario === QA_CLOSURE_READER && verified.esAdministrador !== false)) {
+      if (verified.empresaId !== empresaId || ([QA_CLOSURE_READER, QA_CATALOG_DENIED].includes(usuario) && verified.esAdministrador !== false)) {
         throw new Error('Contexto de QA no acreditado.');
       }
       return context;
@@ -2926,3 +2926,173 @@ for (const caso of catalogosCierre) {
     });
   });
 }
+
+/** Cada consumidor usa una empresa descartable distinta sin registros iniciales.
+ * Las respuestas 503 sólo se inyectan para el error; vacío y recuperación se
+ * acreditan con la API y persistencia reales de esa empresa. */
+for (const [indice, caso] of catalogosCierre.entries()) {
+  test('QA-UI-01 vacío real, recuperación y formulario: ' + caso.path, async ({ page }) => {
+    test.setTimeout(180_000);
+    const empresa = 3 + indice;
+    const path = caso.path;
+    const api = await apiAutenticada(empresa);
+    const escribe = trackWrites(page, path);
+    const host = page.locator('app-catalogo-producto-list');
+    const editor = page.locator('.solqaryn-modal--m').filter({ has: page.locator('input[formcontrolname="nombre"]') });
+    const modal = page.locator('.solqaryn-modal--s');
+    const coincide = (url: URL) => localApi(url) && url.pathname === path;
+    let liberar = () => {};
+    try {
+      expect(await closingRead<CatalogoCierre[]>(api,path)).toEqual([]);
+      for (const id of [0,2147483647]) {
+        expect((await api.get(path+'/'+id,{maxRedirects:0})).status()).toBe(404);
+      }
+      await page.evaluate(id => localStorage.setItem('solqaryn_empresa_solicitada_id', String(id)),empresa);
+      const inicial = responseFor(page,path,{buscar:null});
+      const marcasInicial = caso.tipo === 'Modelo' ? responseFor(page,'/marcas/activas') : null;
+      await page.goto(path);
+      const response = await inicial;
+      expect((await response.request().allHeaders())['x-empresa-id']).toBe(String(empresa));
+      expect(await data<CatalogoCierre[]>(response)).toEqual([]);
+      if (marcasInicial) {
+        const dep = await marcasInicial;
+        expect((await dep.request().allHeaders())['x-empresa-id']).toBe(String(empresa));
+        expect(await data<CatalogoCierre[]>(dep)).toEqual([]);
+      }
+      await expect(host.getByText('No hay '+path.slice(1)+' registrados.',{exact:true})).toBeVisible();
+      await expect(host.locator('.app-table-footer')).toHaveText('0 de 0 registro(s)');
+      await expect(host.getByRole('alert')).toHaveCount(0);
+      const nuevo = host.getByRole('button',{name:'Nuevo '+caso.singular,exact:true});
+      await nuevo.focus();
+      await expect(nuevo).toBeFocused();
+      await nuevo.press('Enter');
+      await expect(editor).toBeVisible();
+      const campo = editor.locator('input[formcontrolname="nombre"]');
+      const orden = editor.locator('input[formcontrolname="orden"]');
+      const guardar = editor.getByRole('button',{name:'Guardar',exact:true});
+      await expect(guardar).toBeDisabled();
+      const nombre = tableFixturePrefix(caso.tipo)+'VACIO';
+      await campo.fill(nombre);
+      await orden.fill('-1');
+      await orden.blur();
+      await expect(editor.getByText('Escribe un entero entre 0 y 2.147.483.647.',{exact:true})).toBeVisible();
+      await expect(guardar).toBeDisabled();
+      await orden.fill('0');
+      await orden.blur();
+      if (caso.tipo === 'Modelo') {
+        const sinMarcas = editor.getByRole('status').filter({hasText:'No hay marcas activas'});
+        await expect(sinMarcas).toBeVisible();
+        await expect(guardar).toBeDisabled();
+        const marca = await closingPost<CatalogoCierre>(api,'/marcas',{nombre:nombre+'-MARCA',orden:1});
+        const recuperacion = responseFor(page,'/marcas/activas');
+        await sinMarcas.getByRole('button',{name:'Actualizar marcas',exact:true}).click();
+        const real = await recuperacion;
+        expect((await real.request().allHeaders())['x-empresa-id']).toBe(String(empresa));
+        expect(await data<CatalogoCierre[]>(real)).toMatchObject([{id:marca.id,nombre:marca.nombre,activo:true}]);
+        await expect(sinMarcas).toHaveCount(0);
+        await expect(campo).toHaveValue(nombre);
+        await selectOption(page,editor.locator('mat-select[formcontrolname="catalogoPadreId"]'),marca.nombre);
+      }
+      await expect(guardar).toBeEnabled();
+      const viewport = page.viewportSize();
+      if (!viewport) throw new Error('Viewport QA ausente');
+      for (const width of (process.env.QA_RESPONSIVE_WIDTHS ?? '').split(',').map(Number)) {
+        expect(width).toBeGreaterThan(0);
+        await page.setViewportSize({width,height:width<768?844:900});
+        await comprobarAnchoRecuperacion(page,'editor vacío '+path+' '+width);
+        await expect.poll(async () => {
+          const box = await editor.boundingBox();
+          return !!box && box.x >= -2 && box.x+box.width <= width+2;
+        },'Modal contenido en '+width+' px').toBe(true);
+        await expect(campo).toBeVisible();
+        await expect(guardar).toBeVisible();
+      }
+      await page.setViewportSize(viewport);
+
+      // El intento rechazado no llega al servidor; la posterior recuperación sí.
+      let inicio!: () => void;
+      const iniciado = new Promise<void>(resolve => { inicio=resolve; });
+      const espera = new Promise<void>(resolve => { liberar=resolve; });
+      await page.route(coincide, async route => {
+        if (route.request().method() !== 'POST') { await route.continue(); return; }
+        inicio();
+        await espera;
+        await route.fulfill({status:503,contentType:'application/json',
+          headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},
+          body:JSON.stringify({success:false,data:null,message:'Indisponibilidad controlada del catálogo.',errors:[]})});
+      });
+      await guardar.click();
+      await expect(modal.locator('.app-alert__detail')).toHaveText('Nombre: '+nombre);
+      const fallo = responseFor(page,path,{},'POST');
+      await modal.getByRole('button',{name:'Guardar',exact:true}).click();
+      await iniciado;
+      const procesando = editor.getByRole('button',{name:'Guardando registro',exact:true});
+      await expect(procesando).toHaveAttribute('aria-busy','true');
+      await expect(procesando).toBeDisabled();
+      await expect(editor.getByRole('button',{name:'Cancelar',exact:true})).toBeDisabled();
+      expect(escribe).toEqual(['POST']);
+      liberar();
+      expect((await fallo).status()).toBe(503);
+      await expect(editor).toBeVisible();
+      await expect(campo).toHaveValue(nombre);
+      await expect(guardar).toBeEnabled();
+      expect(await closingRead<CatalogoCierre[]>(api,path)).toEqual([]);
+      await page.unroute(coincide);
+
+      await guardar.click();
+      await expect(modal.locator('.app-alert__detail')).toHaveText('Nombre: '+nombre);
+      const creada = responseFor(page,path,{},'POST');
+      await modal.getByRole('button',{name:'Guardar',exact:true}).click();
+      const real = await creada;
+      expect((await real.request().allHeaders())['x-empresa-id']).toBe(String(empresa));
+      const item = await data<CatalogoCierre>(real);
+      expect(item).toMatchObject({nombre,tipo:caso.tipo,activo:true,orden:0});
+      await expect(editor).toHaveCount(0);
+      await expect(host.getByText(nombre,{exact:true})).toBeVisible();
+      await expect(host.locator('.app-table-footer')).toHaveText('1 de 1 registro(s)');
+      expect(await closingRead<CatalogoCierre[]>(api,path)).toMatchObject([{id:item.id,nombre,activo:true}]);
+      expect(escribe).toEqual(['POST','POST']);
+      const activas = caso.tipo==='Marca'?'/marcas/activas':caso.tipo==='Modelo'?'/modelos/activos?marcaId='+item.catalogoPadreId:path+'/activos';
+      expect((await closingRead<CatalogoCierre[]>(api,activas)).map(x=>x.id)).toEqual([item.id]);
+      await comprobarAnchoRecuperacion(page,'recuperación real '+path);
+    } finally {
+      liberar();
+      await page.unroute(coincide);
+      await api.dispose();
+    }
+  });
+}
+
+test('QA-UI-01 catálogos: denegación real de lectura y acceso directo', async ({ page }) => {
+  test.setTimeout(120_000);
+  const denegado = await apiAutenticada(1,QA_CATALOG_DENIED);
+  const browser = page.context().browser();
+  if (!browser) throw new Error('Navegador local no acreditado');
+  const ctx = await browser.newContext({baseURL:frontendOrigin,viewport:page.viewportSize() ?? {width:320,height:844}});
+  try {
+    const visitante = await ctx.newPage();
+    await visitante.goto('/login');
+    await visitante.locator('input[formcontrolname="nombreUsuario"]').fill(QA_CATALOG_DENIED);
+    await visitante.locator('input[formcontrolname="password"]').fill(credentials().password);
+    await visitante.locator('button[type="submit"]').click();
+    await visitante.waitForURL(url=>url.pathname==='/dashboard',{timeout:20_000});
+    const lecturas: string[] = [];
+    visitante.on('request', request => {
+      const url = new URL(request.url());
+      if (localApi(url) && catalogosCierre.some(c => url.pathname === c.path || url.pathname.startsWith(c.path+'/'))) lecturas.push(url.pathname);
+    });
+    for (const caso of catalogosCierre) {
+      const path = caso.path;
+      expect((await denegado.get(path,{maxRedirects:0})).status()).toBe(403);
+      expect((await denegado.get(path+'/0',{maxRedirects:0})).status()).toBe(403);
+      await visitante.goto(path);
+      await expect(visitante).toHaveURL(url=>url.pathname==='/dashboard');
+      await expect(visitante.locator('app-catalogo-producto-list')).toHaveCount(0);
+      await expect(visitante.locator('a[href="'+path+'"]')).toHaveCount(0);
+    }
+    expect(lecturas).toEqual([]);
+  } finally {
+    await ctx.close();
+    await denegado.dispose();
+  }
+});

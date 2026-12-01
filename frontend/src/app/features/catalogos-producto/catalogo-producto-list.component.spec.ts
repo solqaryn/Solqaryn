@@ -124,6 +124,9 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
     expect(component.loading()).toBe(false);
     expect(component.elementos().map(item => item.id)).toEqual([2]);
     expect(service.getAll).toHaveBeenLastCalledWith(tipo, 'Actual');
+    anterior.next({ success: true, data: [{ id: 99, tipo, nombre: 'Obsoleto', activo: true }] });
+    expect(component.elementos().map(item => item.id)).toEqual([2]);
+    expect(component.loading()).toBe(false);
     component.ngOnDestroy();
   });
 
@@ -218,6 +221,30 @@ describe('CatalogoProductoListComponent: longitud del nombre', () => {
     await component.guardar();
     expect(confirmar).toHaveBeenCalledWith(expect.objectContaining({ detalle: 'Nombre: Actualizado' }));
     expect(service.update).toHaveBeenCalledWith('Talla', 82, expect.objectContaining({ nombre: 'Actualizado' }));
+  });
+
+  it('rechaza marcas inactivas de un endpoint de activos y conserva la última recuperación', () => {
+    const component = componentFor('Modelo');
+    const anterior = new Subject<unknown>();
+    service.getActivos.mockReturnValueOnce(anterior);
+    component.cargarMarcas();
+    expect(component.marcasLoading()).toBe(true);
+    service.getActivos.mockReturnValueOnce(of({ success: true, data: [{ id: 31, tipo: 'Marca', nombre: 'Inactiva', activo: false }] }));
+    component.cargarMarcas();
+    expect(anterior.observed).toBe(false);
+    expect(component.marcasError()).toBeTruthy();
+    expect(component.marcas()).toEqual([]);
+    service.getActivos.mockReturnValueOnce(of({ success: true, data: [] }));
+    component.cargarMarcas();
+    expect(component.marcasError()).toBeNull();
+    expect(component.marcasLoading()).toBe(false);
+    expect(component.marcas()).toEqual([]);
+    service.getActivos.mockReturnValueOnce(of({ success: true, data: [{ id: 32, tipo: 'Marca', nombre: 'Vigente', activo: true }] }));
+    component.cargarMarcas();
+    anterior.next({ success: true, data: [{ id: 99, tipo: 'Marca', nombre: 'Obsoleta', activo: true }] });
+    expect(component.marcas().map(m => m.id)).toEqual([32]);
+    expect(component.marcasError()).toBeNull();
+    component.ngOnDestroy();
   });
 
 });

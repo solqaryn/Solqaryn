@@ -12,6 +12,9 @@ export default async function setup(): Promise<void> {
   }
   ensureSeedAdminTenantMembershipForCi('1');
   ensureSeedAdminTenantMembershipForCi('2');
+  // Una empresa independiente por catálogo: nunca borrar datos de otros casos
+  // para simular vacío. El gate anterior limita todo al MySQL del runner.
+  for (const empresa of ['3', '4', '5', '6']) ensureSeedAdminTenantMembershipForCi(empresa);
   prepareQaClosureReader();
   await verifyRealTenant();
   await prepareRouteFixtures();

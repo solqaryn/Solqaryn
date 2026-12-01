@@ -184,7 +184,7 @@ export class CatalogoProductoListComponent implements OnInit, OnDestroy {
       next: res => {
         if (res?.success !== true || !Array.isArray(res.data) ||
             !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
-              typeof item.nombre === 'string' && item.tipo === 'Marca')) {
+              typeof item.nombre === 'string' && item.tipo === 'Marca' && item.activo === true)) {
           this.falloMarcas();
           return;
         }

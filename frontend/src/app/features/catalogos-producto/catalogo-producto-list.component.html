@@ -35,7 +35,9 @@
           </app-feedback-state>
         }
         @if (!marcasLoading() && !marcasError() && marcas().length === 0) {
-          <app-feedback-state type="empty" title="No hay marcas activas" message="Activa o crea una marca antes de registrar un modelo."></app-feedback-state>
+          <app-feedback-state type="empty" title="No hay marcas activas" message="Activa o crea una marca antes de registrar un modelo.">
+            <button mat-stroked-button type="button" (click)="cargarMarcas()">Actualizar marcas</button>
+          </app-feedback-state>
         }
         <mat-form-field appearance="outline">
           <mat-label>Marca</mat-label>
@@ -64,7 +66,8 @@
 
       <mat-form-field appearance="outline">
         <mat-label>Orden</mat-label>
-        <input matInput type="number" min="0" formControlName="orden">
+        <input matInput type="number" min="0" max="2147483647" step="1" formControlName="orden">
+        @if (form.controls.orden.invalid) { <mat-error>Escribe un entero entre 0 y 2.147.483.647.</mat-error> }
       </mat-form-field>
 
       <mat-form-field appearance="outline" class="full-width">
@@ -76,8 +79,8 @@
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" [disabled]="saving()" (click)="cancelar()">Cancelar</button>
-      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || (esModelo && (marcasLoading() || !!marcasError() || marcas().length === 0))">
-        @if (saving()) { <mat-spinner diameter="20"></mat-spinner> } @else { Guardar }
+      <button mat-flat-button color="primary" type="submit" [attr.aria-label]="saving() ? 'Guardando registro' : 'Guardar'" [attr.aria-busy]="saving() ? 'true' : null" [disabled]="form.invalid || saving() || (esModelo && (marcasLoading() || !!marcasError() || marcas().length === 0))">
+        @if (saving()) { <mat-spinner diameter="20" aria-label="Guardando registro"></mat-spinner> } @else { Guardar }
       </button>
     </mat-dialog-actions>
   </form>

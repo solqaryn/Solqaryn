@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 
 export const QA_CLOSURE_READER = 'e2e_qa_cierre_lector';
+export const QA_CATALOG_DENIED = 'e2e_qa_catalogo_denegado';
 
 export function prepareQaClosureReader(): void {
   const local = /^Server=127\.0\.0\.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=([^;]+);SslMode=Required;$/
@@ -36,4 +37,22 @@ export function prepareQaClosureReader(): void {
     SELECT CONCAT(@created_users, ':', COUNT(*)) FROM RolPermisos WHERE RolId=@reader_role;
   `);
   if (count !== '1:15') throw new Error('Usuario lector descartable no acreditado.');
+  const denied = execute(`
+    START TRANSACTION;
+    INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion)
+    VALUES ('e2e_qa_catalogo_denegado','E2E_QA_CATALOGO_DENEGADO','Fixture descartable sin acceso a catálogos',0,0,1,1,1,0,UTC_TIMESTAMP());
+    SET @denied_role = LAST_INSERT_ID();
+    INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion)
+    SELECT 'e2e_qa_catalogo_denegado','QA sin acceso a catálogos',PasswordHash,@denied_role,1,0,0,UTC_TIMESTAMP()
+    FROM Usuarios WHERE NombreUsuario='e2e_admin' AND Activo=1;
+    SET @created_denied = ROW_COUNT();
+    SET @denied_user = LAST_INSERT_ID();
+    INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
+    SELECT @denied_user,1,@denied_role,1,UTC_TIMESTAMP(),UTC_TIMESTAMP() WHERE @created_denied=1;
+    INSERT INTO RolPermisos (RolId,PermisoId)
+    SELECT @denied_role,Id FROM Permisos WHERE Codigo='DASHBOARD.VER' AND Ambito=1 AND Activo=1 AND Eliminado=0;
+    COMMIT;
+    SELECT CONCAT(@created_denied, ':', COUNT(*)) FROM RolPermisos WHERE RolId=@denied_role;
+  `);
+  if (denied !== '1:1') throw new Error('Usuario sin acceso a catálogos no acreditado.');
 }
