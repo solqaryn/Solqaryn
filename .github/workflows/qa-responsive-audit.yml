@@ -8,6 +8,7 @@ on:
       - '.github/qa/qa-centros-costo-v10-verify.py'
       - '.github/workflows/qa-centros-costo-v10-ef-rehearsal.yml'
       - '.github/workflows/qa-responsive-audit.yml'
+      - '.github/qa/install-chromium.sh'
       - 'frontend/e2e/responsive-global.spec.ts'
       - 'frontend/e2e/qa-functional-interactions.qa.ts'
       - 'frontend/e2e/qa-responsive-setup.ts'
@@ -33,7 +34,7 @@ jobs:
   responsive:
     if: github.ref == 'refs/heads/qa'
     name: Rutas y tema - ${{ matrix.widths }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -149,28 +150,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Keep the official APT repositories and normal signature/TLS checks.
-          # Transient Ubuntu downloads failed before any browser assertion ran.
-          # Configure bounded retries for Playwright's own privileged APT calls too.
-          apt_conf=/etc/apt/apt.conf.d/80-solqaryn-qa-retries
-          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "45";' 'Acquire::https::Timeout "45";' | sudo tee "$apt_conf" >/dev/null
-          trap 'sudo rm -f "$apt_conf"' EXIT
-          retry_setup() {
-            local attempt
-            for attempt in 1 2 3; do
-              if "$@"; then return 0; fi
-              if [ "$attempt" -lt 3 ]; then
-                echo "Preparación transitoria falló; reintento $((attempt + 1))/3." >&2
-                sleep "$((attempt * 5))"
-              fi
-            done
-            return 1
-          }
-          retry_setup sudo apt-get update -qq -o APT::Update::Error-Mode=any
-          retry_setup sudo apt-get install -y default-mysql-client
           npm ci
-          retry_setup npx playwright install-deps chromium
-          retry_setup npx playwright install chromium
+          bash ../.github/qa/install-chromium.sh --mysql-client
           # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
           # no queda oculto detras de un timeout de nohup/ng serve.
           npm run build -- --configuration development --source-map=false

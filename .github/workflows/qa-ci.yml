@@ -8,6 +8,7 @@ on:
       - '.github/qa/qa-centros-costo-v10-verify.py'
       - '.github/workflows/qa-centros-costo-v10-ef-rehearsal.yml'
       - '.github/workflows/qa-responsive-audit.yml'
+      - '.github/qa/install-chromium.sh'
       - 'backend/**'
       - 'frontend/**'
       - 'scripts/**'
@@ -93,7 +94,7 @@ jobs:
 
   frontend:
     name: Frontend producción y routing
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -156,7 +157,9 @@ jobs:
       - name: Regresión de portadas y componentes compartidos de Storefront
         run: npm run test:unit -- --include=src/app/features/storefront/storefront-categorias.catalog.spec.ts --include=src/app/features/storefront/storefront-catalog-chrome.spec.ts --include=src/app/features/storefront/storefront-cuenta.service.spec.ts --include=src/app/features/storefront/storefront-cuenta.component.spec.ts
       - name: Instalar Chromium para regresión dirigida de Storefront
-        run: npx playwright install --with-deps chromium
+        shell: bash
+        timeout-minutes: 20
+        run: bash ../.github/qa/install-chromium.sh
       - name: Regresión QA visual de storefront y módulos institucionales
         shell: bash
         run: |

@@ -1,3 +1,11 @@
+## 2026-12-01 — QA: estabilizar instalación de Chromium en los dos gates afectados
+
+- El frontend del run 46673932393, job 142736433207, falló exclusivamente en instalación de dependencias de Chromium: código APT 100 por descargas de fuentes desde Ubuntu 26.04 (`ubuntu-latest`). Backend e higiene/scope del mismo SHA aprobaron; también aprobaron MySQL A/B, checkout persistente, galerías V8, Oracle EF10 y certificación viva.
+- Los dos workflows que preparan Chromium comparten un script con reintentos acotados, tiempos de espera y error de actualización estricto; se emplea el CLI ya instalado por npm ci, sin descargas de versiones implícitas, cambios de dependencias ni relajación de firmas/TLS. Se fija Ubuntu 24.04 LTS sólo en los jobs de navegador afectados para evitar deriva de imagen. No se garantiza disponibilidad de la red.
+- El barrido 46673932310 aún estaba activo y sus registros de navegador no estaban disponibles para lectura. Por solicitud del propietario, su reemplazo usa la concurrencia QA preexistente con cancel-in-progress; no se modifican sus pruebas ni se presume un resultado funcional. Se preservan las ejecuciones verdes y no se relanza el ensayo V10 ni los otros workflows aprobados por esta intervención.
+- Validación previa del script: bash -n y simulación de recuperación al segundo intento y fallo cerrado al tercero, sin red; la validación real de instalación queda a cargo de CI causal. Revert del changeset restaura la preparación anterior. Sin cambios de API, persistencia, RBAC, secretos, aplicación o infraestructura servida.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: corregir fallos causales del barrido ampliado
 
 - Barrido 46670138655: dos grupos bloqueados por APT y dos con 78/82. Corrige 404 de Solicitudes, aislamiento privado de Crédito cliente con filtro, lock y escritura, Idempotency-Key de orden/recepción y TotalEsperado de facturación. Pruebas de regresión y reintentos acotados de dependencias; preserva todas las aserciones de seguridad y pruebas anteriores.
