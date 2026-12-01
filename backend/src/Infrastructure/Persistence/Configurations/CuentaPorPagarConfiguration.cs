@@ -33,6 +33,12 @@ public sealed class CuentaPorPagarConfiguration : IEntityTypeConfiguration<Cuent
         });
 
         builder.Property(x => x.Id).ValueGeneratedOnAdd();
+        // MySQL DATETIME preserves the clock value, not DateTime.Kind.
+        // These columns are written as UTC; restore their kind on materialization.
+        builder.Property(x => x.FechaEmisionUtc)
+            .HasConversion<DateTime>(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        builder.Property(x => x.FechaVencimientoUtc)
+            .HasConversion<DateTime>(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
         builder.Property(x => x.Moneda).HasMaxLength(3).IsRequired();
         builder.Property(x => x.CondicionPago).HasConversion<int>().IsRequired();
         builder.Property(x => x.Estado).HasConversion<int>().IsRequired();

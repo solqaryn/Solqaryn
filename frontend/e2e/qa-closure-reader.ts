@@ -14,8 +14,8 @@ export function prepareQaClosureReader(): void {
     '--protocol=tcp', '--host=127.0.0.1', '--port=3306', '--user=root',
     '--batch', '--skip-column-names', 'solqaryn_qa_route_audit'
   ], { input, encoding: 'utf8', timeout: 15_000, env: { ...process.env, MYSQL_PWD: local[1] } }).trim();
-  const codes = "'DASHBOARD.VER','FACTURACION.VER','COMPRAS.VER','FINANZAS.VER','VENTAS.VER','MOVIMIENTOSINVENTARIO.VER'";
-  if (execute(`SELECT COUNT(DISTINCT Codigo) FROM Permisos WHERE Codigo IN (${codes}) AND Ambito=1 AND Activo=1 AND Eliminado=0;`) !== '6') {
+  const codes = "'DASHBOARD.VER','FACTURACION.VER','COMPRAS.VER','FINANZAS.VER','VENTAS.VER','MOVIMIENTOSINVENTARIO.VER','CLIENTES.VER','PROVEEDORES.VER','CATEGORIAS.VER','SUCURSALES.VER','TIPOSCLIENTES.VER'";
+  if (execute(`SELECT COUNT(DISTINCT Codigo) FROM Permisos WHERE Codigo IN (${codes}) AND Ambito=1 AND Activo=1 AND Eliminado=0;`) !== '11') {
     throw new Error('Permisos de lectura no acreditados para el cierre de QA.');
   }
   const count = execute(`
@@ -35,5 +35,5 @@ export function prepareQaClosureReader(): void {
     COMMIT;
     SELECT CONCAT(@created_users, ':', COUNT(*)) FROM RolPermisos WHERE RolId=@reader_role;
   `);
-  if (count !== '1:6') throw new Error('Usuario lector descartable no acreditado.');
+  if (count !== '1:11') throw new Error('Usuario lector descartable no acreditado.');
 }

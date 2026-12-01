@@ -25,6 +25,12 @@ public sealed class FacturaProveedorConfiguration : IEntityTypeConfiguration<Fac
         });
 
         builder.Property(x => x.Id).ValueGeneratedOnAdd();
+        // MySQL DATETIME preserves the clock value, not DateTime.Kind.
+        // These columns are written as UTC; restore their kind on materialization.
+        builder.Property(x => x.FechaEmisionUtc)
+            .HasConversion<DateTime>(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        builder.Property(x => x.FechaVencimientoUtc)
+            .HasConversion<DateTime?>(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
         builder.Property(x => x.NumeroFactura).HasMaxLength(80).IsRequired();
         builder.Property(x => x.Estado).HasConversion<int>().IsRequired();
         builder.Property(x => x.ProveedorNombreSnapshot).HasMaxLength(250).IsRequired();

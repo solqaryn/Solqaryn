@@ -1,3 +1,16 @@
+## 2026-12-01 — QA: reparar el cierre 4+8 y validar diez formularios
+
+- En el run 46570040720, las cuatro variantes del cierre devolvieron HTTP 400 al generar Cuentas por pagar; se conserva el Kind UTC al leer las fechas de emisión y vencimiento de columnas DATETIME, sin modificar el esquema o relajar validaciones de entrada.
+- Con Centros de costo poblado, el barrido ahora acciona el combobox real del paginador, no la flecha decorativa cubierta por su área táctil. Se preservan pruebas de apertura y geometría. El cierre lee el total real del contrato de esta ruta.
+- Las correcciones y las pruebas de persistencia de los diez formularios necesitan CI exacta. No se declara certificación ni se cambia configuración de QA, esquema, secretos o datos de instalaciones servidas.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+## 2026-12-01 — QA-UI-01: persistencia y permisos de diez formularios
+
+- Chromium materializa alta y edición de clientes, proveedores, categorías, sucursales y tipos de cliente con la API auténtica y MySQL desechable. Comprueba persistencia, permisos del lector y visibilidad por empresa. Conservar solo la acreditación de los escenarios ejecutados.
+- No cambia código de aplicación, contratos, esquema, datos de instalaciones servidas o configuración de workflows.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: preparación del cierre 4+8
 
 - Se prepara una corrida con MySQL descartable, dos empresas y una identidad de lectura, datos persistidos y operaciones reales de QA. Se documentan las brechas por ruta y el diseño pendiente de Centros de costo. No se declara certificación ni se cambia código del runtime, esquema o workflow.

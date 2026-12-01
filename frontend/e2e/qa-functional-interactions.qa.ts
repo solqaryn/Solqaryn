@@ -1813,8 +1813,12 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
         const persisted = async (path: string, id: number) => {
           expect((await data<Entity>(await a.get(path + '/' + id))).id).toBe(id);
         };
-        const create = async (path: string, body?: Record<string, unknown>) =>
-          await data<Entity>(await a.post(path, { data: body, maxRedirects: 0 }));
+        const create = async (path: string, body?: Record<string, unknown>) => {
+          const response = await a.post(path, { data: body, maxRedirects: 0 });
+          expect(response.ok(), 'Operación real de QA: ' + path.split('/').slice(0, 2).join('/') +
+            ', HTTP ' + response.status()).toBe(true);
+          return await data<Entity>(response);
+        };
 
         const solicitud = await create('/solicitudes-compra', {
           notas: tag, detalles: [{ productoId: productId, cantidadSolicitada: 1 }]
@@ -1889,12 +1893,14 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
           { path: '/cuentas-por-pagar', id: cuenta.id, paged: true }
         ] as const;
         const rows = async (ctx: APIRequestContext, path: string, paged: boolean) => {
-          const payload = await data<Entity[] | { items: Entity[]; totalCount: number }>(
+          const payload = await data<Entity[] | { items: Entity[]; totalCount?: number; total?: number }>(
             await ctx.get(path, { maxRedirects: 0 }));
           if (!paged && Array.isArray(payload)) return { ids: payload.map(row => row.id), total: payload.length };
-          if (paged && !Array.isArray(payload) && Array.isArray(payload.items) &&
-              Number.isSafeInteger(payload.totalCount) && payload.totalCount >= payload.items.length) {
-            return { ids: payload.items.map(row => row.id), total: payload.totalCount };
+          if (paged && !Array.isArray(payload) && Array.isArray(payload.items)) {
+            const total = path === '/centros-costo' ? payload.total : payload.totalCount;
+            if (typeof total === 'number' && Number.isSafeInteger(total) && total >= payload.items.length) {
+              return { ids: payload.items.map(row => row.id), total };
+            }
           }
           throw new Error('Contrato de listado inválido en ' + path);
         };
@@ -1906,7 +1912,7 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
               if (item.id !== null) expect(own.ids, 'no se leyó el registro propio persistido').toContain(item.id);
               const empty = await rows(b, item.path, item.paged);
               expect(empty.total, 'empresa de prueba vacía: conteo').toBe(0);
-              expect(empty.ids, 'empresa de prueba vacía: filas').toEqual([]);
+              expect(empty.ids.length, 'empresa de prueba vacía: filas').toBe(0);
               const lector = await rows(reader, item.path, item.paged);
               expect(lector.total).toBeLessThanOrEqual(own.total);
               const ownIds = new Set(own.ids);
@@ -1925,3 +1931,97 @@ test('QA-UI-01 cierre 4+8: persistencia real y listados por empresa', async () =
     } finally { await b.dispose(); }
   } finally { await a.dispose(); }
 });
+
+
+// Segunda vuelta de las diez rutas: persistencia por la UI y comprobación
+// de permisos con un lector real, no sustitutos de respuesta del navegador.
+for (const caso of editorRoutes) {
+  test('QA-UI-01 cierre formularios: altas y ediciones con MySQL ' + caso.api, async ({ page }) => {
+    test.setTimeout(120_000);
+    if (process.env.CI !== 'true' || process.env.GITHUB_REF !== 'refs/heads/qa' ||
+        process.env.PHASE7_API_URL !== 'http://127.0.0.1:5005' ||
+        !/^Server=127\.0\.0\.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=[^;]+;SslMode=Required;$/
+          .test(process.env.ConnectionStrings__DefaultConnection ?? '')) {
+      throw new Error('Persistencia de formularios denegada fuera del MySQL descartable QA.');
+    }
+
+    type RecordQa = { id: number; nombre: string; empresaId?: number };
+    const tag = 'QA cierre ' + Date.now().toString(36);
+    const edited = tag + ' editado';
+    const scope = page.locator(caso.host);
+    const form = scope.locator('form#' + caso.form);
+    const name = form.locator('input[formControlName="nombre"]');
+    const save = form.locator('button[type="submit"]');
+    const modal = page.locator('.solqaryn-modal--s');
+    const a = await apiAutenticada(1);
+    try {
+      const reader = await apiAutenticada(1, QA_CLOSURE_READER);
+      try {
+        const b = await apiAutenticada(2);
+        try {
+          async function guardar(path: string, method: 'POST' | 'PUT') {
+            await expect(save).toBeEnabled();
+            await save.click();
+            await expect(modal).toBeVisible();
+            await expect(modal.getByRole('heading', {
+              name: method === 'POST' ? 'Confirmar creación' : 'Confirmar actualización', exact: true
+            })).toBeVisible();
+            const response = responseFor(page, path, {}, method);
+            await modal.getByRole('button', { name: 'Guardar', exact: true }).click();
+            const actual = await response;
+            const headers = await actual.request().allHeaders();
+            expect(headers.authorization).toMatch(/^Bearer /);
+            expect(headers['x-empresa-id']).toBe('1');
+            const row = await data<RecordQa>(actual);
+            expect(Number.isSafeInteger(row.id) && row.id > 0).toBe(true);
+            const payload = actual.request().postDataJSON() as Record<string, unknown>;
+            await expect(page).toHaveURL(new RegExp(caso.api + '$'));
+            return { row, payload };
+          }
+
+          await page.goto(caso.create);
+          await expect(name).toBeEnabled();
+          await name.fill(tag);
+          if (caso.api === '/sucursales') {
+            const companies = await data<{ id: number; nombre: string; activa: boolean }[]>(await a.get('/empresas'));
+            const own = companies.find(company => company.id === 1 && company.activa);
+            if (!own) throw new Error('Empresa propietaria QA no disponible en el catálogo.');
+            await form.locator('input[formControlName="codigo"]').fill('QA-' + Date.now().toString(36));
+            await selectOption(page, form.locator('mat-select[formControlName="empresaId"]'), own.nombre);
+          }
+          const created = await guardar(caso.api, 'POST');
+          const detail = caso.api + '/' + created.row.id;
+          const read = async (ctx: APIRequestContext) => await data<RecordQa>(await ctx.get(detail));
+          const original = await read(a);
+          expect(original.id).toBe(created.row.id);
+          expect(original.nombre).toBe(tag);
+          if (caso.api === '/sucursales') expect(original.empresaId).toBe(1);
+
+          await page.goto(detail + '/editar');
+          await expect(name).toHaveValue(tag);
+          await name.fill(edited);
+          const updated = await guardar(detail, 'PUT');
+          expect(updated.row.id).toBe(original.id);
+          expect((await read(a)).nombre).toBe(edited);
+          expect((await read(reader)).nombre).toBe(edited);
+          const deniedCreate = await reader.post(caso.api, {
+            data: { ...created.payload, nombre: tag + ' sin permiso' }, maxRedirects: 0
+          });
+          expect(deniedCreate.status()).toBe(403);
+          const deniedEdit = await reader.put(detail, {
+            data: { ...updated.payload, nombre: tag + ' sin permiso' }, maxRedirects: 0
+          });
+          expect(deniedEdit.status()).toBe(403);
+          expect((await read(a)).nombre).toBe(edited);
+
+          const list = await data<RecordQa[] | { items: RecordQa[] }>(await b.get(caso.api, {
+            params: { pagina: 1, tamanoPagina: 200 }, maxRedirects: 0
+          }));
+          const visible = Array.isArray(list) ? list : list.items;
+          expect(Array.isArray(visible)).toBe(true);
+          expect(visible.some(record => record.id === original.id)).toBe(false);
+        } finally { await b.dispose(); }
+      } finally { await reader.dispose(); }
+    } finally { await a.dispose(); }
+  });
+}

@@ -1,0 +1,5 @@
+# QA-UI-01: segunda validación de diez formularios
+
+Alcance exclusivo: alta y edición de clientes, proveedores, categorías, sucursales y tipos de cliente. La primera validación del commit `d9977cac` aprobó [Chromium 46567917792](https://github.com/solqaryn/Solqaryn/actions/runs/46567917792) con 40 escenarios dirigidos y [CI 46567917745](https://github.com/solqaryn/Solqaryn/actions/runs/46567917745). Las pruebas ya incorporadas cubren rechazo, bloqueo, recuperación y descarte; esa evidencia no basta para certificar el guardado.
+
+La segunda corrida añade alta y edición desde Chromium con diálogo real, lectura nueva del registro, rechazo de alta y edición por un rol lector autenticado, certeza de que una edición no autorizada no cambió el registro y ausencia del registro en las lecturas autorizadas de una segunda empresa. Solo corre con la API real y MySQL descartable de GitHub Actions en `qa`, sin accesos externos ni datos de negocio. Las dependencias como crédito y carga de imágenes se comprueban por su alcance específico, sin extender el certificado a operaciones que esta corrida no ejerce.

@@ -242,6 +242,18 @@ async function auditFirstSelectOverlay(page: Page, route: string, paymentMethod?
     await expect(panel).toHaveCount(1);
     await expect(panel).toHaveAttribute('id', panelId);
     await expect(panel.getByRole('option', { name: 'Sin padre · nivel raíz', exact: true })).toBeVisible();
+  } else if (route === '/centros-costo') {
+    // With rows, the first select belongs to the paginator. Its touch
+    // target is part of the combobox; the decorative arrow is not.
+    select = page.locator('main mat-paginator').getByRole('combobox');
+    await expect(select).toBeVisible();
+    await expect(select).toBeEnabled();
+    await select.click();
+    await expect(select).toHaveAttribute('aria-expanded', 'true');
+    const panelId = await select.getAttribute('aria-controls');
+    if (!panelId) throw new Error('El paginador de centros de costo no declara su panel');
+    panel = page.getByRole('listbox');
+    await expect(panel).toHaveAttribute('id', panelId);
   } else {
     await select.locator('.mat-mdc-select-arrow-wrapper').click();
   }
