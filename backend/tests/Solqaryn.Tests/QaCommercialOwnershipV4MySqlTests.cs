@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using MySql.EntityFrameworkCore.Extensions;
+using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
@@ -83,6 +84,14 @@ public sealed class QaCommercialOwnershipV4MySqlTests
                 await using var db = new AppDbContext(options, httpContextAccessor: accessor);
                 Assert.Equal(side.Own.Cotizacion, (await db.Cotizaciones.SingleAsync()).Id);
                 Assert.Equal(side.Own.Pedido, (await db.Set<PedidoVenta>().SingleAsync()).Id);
+                var paginaCotizaciones = await new CotizacionRepository(db).GetPagedAsync(
+                    new CotizacionFiltroDto { Page = 1, PageSize = 10 });
+                Assert.Equal(1, paginaCotizaciones.Total);
+                Assert.Equal(side.Own.Cotizacion, Assert.Single(paginaCotizaciones.Items).Id);
+                var paginaPedidos = await new PedidoVentaRepository(db).GetPagedAsync(
+                    new PedidoVentaFiltroDto { Page = 1, PageSize = 10 });
+                Assert.Equal(1, paginaPedidos.Total);
+                Assert.Equal(side.Own.Pedido, Assert.Single(paginaPedidos.Items).Id);
                 Assert.Single(await db.Set<CotizacionDetalle>().ToListAsync());
                 Assert.Single(await db.Set<PedidoVentaDetalle>().ToListAsync());
                 Assert.Null(await new CotizacionRepository(db).GetByIdAsync(side.Foreign.Cotizacion));

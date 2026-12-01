@@ -1,3 +1,8 @@
+## 2026-12-01 — QA-UI-01: aislamiento A/B de paginación comercial
+
+- En MySQL descartable, la prueba de Cotizaciones y Pedidos de venta comprueba que cada empresa recibe su propia página y conteo. No cambia API, permisos, esquema ni workflows. Evidencia pendiente del SHA publicado; no equivale a certificación integral.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: cinco familias de formularios (diez rutas)
 
 - Clientes, proveedores, categorías, sucursales y tipos de cliente: la edición conserva el bloqueo de guardado ante fallos de lectura o respuestas incompletas. Los formularios comunican la carga y el error sin tocar contratos, permisos ni datos.
