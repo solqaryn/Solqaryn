@@ -1076,35 +1076,47 @@ test('QA-UI-01 navegación: padre activo en subruta, recarga y vuelta por histor
 
 // Diagnóstico geométrico sin texto, valores, URLs ni credenciales. No se
 // excluye el desbordamiento global: el detalle sólo ayuda a localizarlo.
-async function comprobarAnchoRecuperacion(page: Page): Promise<void> {
+async function comprobarAnchoRecuperacion(page: Page, fase = 'recuperación'): Promise<void> {
   try {
     await expect.poll(() => page.evaluate(() =>
       Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) -
-      document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+      document.documentElement.clientWidth), 'Ancho del documento: ' + fase).toBeLessThanOrEqual(2);
+    await expect.poll(() => page.evaluate(() => Math.abs(window.scrollX)),
+      'Desplazamiento horizontal involuntario: ' + fase).toBeLessThanOrEqual(2);
   } catch (error) {
     const geometria = await page.evaluate(() => {
       const ancho = document.documentElement.clientWidth;
-      const fuera = Array.from(document.querySelectorAll('main *')).flatMap(el => {
+      const x = window.scrollX;
+      // Las coordenadas se expresan respecto al documento, no al viewport
+      // desplazado. Inspeccionar también pseudo-contenedores y overlays
+      // mediante sus cajas de scroll, sin registrar su contenido.
+      const fuera = Array.from(document.body.querySelectorAll<HTMLElement>('*')).flatMap(el => {
         const rect = el.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0 || (rect.right <= ancho + 2 && rect.left >= -2)) return [];
-        // Un descendiente de una tabla con desplazamiento propio no es
-        // por sí solo el origen del desbordamiento del documento.
+        const style = getComputedStyle(el);
+        if (rect.width <= 0 || rect.height <= 0 || style.display === 'none' || style.visibility === 'hidden') return [];
+        const izquierda = rect.left + x;
+        const derecha = rect.right + x;
+        const scrollDerecha = derecha + Math.max(0, el.scrollWidth - el.clientWidth);
+        const extremo = Math.max(derecha, style.overflowX === 'visible' ? scrollDerecha : derecha);
+        if (extremo <= ancho + 2 && izquierda >= -2) return [];
         for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
-          const style = getComputedStyle(parent);
-          if (['auto', 'scroll', 'hidden', 'clip'].includes(style.overflowX)) {
+          const overflow = getComputedStyle(parent).overflowX;
+          if (['auto', 'scroll', 'hidden', 'clip'].includes(overflow)) {
             const caja = parent.getBoundingClientRect();
-            if (caja.right <= ancho + 2 && caja.left >= -2) return [];
+            if (caja.right + x <= ancho + 2 && caja.left + x >= -2) return [];
           }
         }
         return [{
           elemento: el.tagName.toLowerCase(),
-          clases: Array.from(el.classList).filter(value => /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(value)).slice(0, 4),
-          izquierda: Math.round(rect.left), derecha: Math.round(rect.right), ancho: Math.round(rect.width)
+          clases: Array.from(el.classList).filter(value => /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(value)).slice(0, 5),
+          izquierda: Math.round(izquierda), derecha: Math.round(derecha), ancho: Math.round(rect.width),
+          scroll: el.scrollWidth, cliente: el.clientWidth, extremo: Math.round(extremo),
+          overflowX: style.overflowX
         }];
-      }).slice(0, 16);
-      return { viewport: ancho, documento: document.documentElement.scrollWidth, cuerpo: document.body.scrollWidth, fuera };
+      }).sort((a, b) => b.extremo - a.extremo).slice(0, 20);
+      return { viewport: ancho, documento: document.documentElement.scrollWidth, cuerpo: document.body.scrollWidth, scrollX: x, fuera };
     });
-    console.error('QA-UI-01 geometría de recuperación:', JSON.stringify(geometria));
+    console.error('QA-UI-01 geometría de recuperación ' + fase + ':', JSON.stringify(geometria));
     throw error;
   }
 }
@@ -1257,16 +1269,33 @@ test('QA-UI-01 estados internos: bitácora de auditoría', async ({ page }) => {
   const visible = resultados.locator('.table-desktop tbody tr:visible, .audit-card:visible');
   const input = scope.getByPlaceholder('Texto libre...');
   await expect(visible.first()).toBeVisible();
+  await expect(scope.getByText('Usuario, descripción o motivo', { exact: true })).toBeVisible();
+  await comprobarAnchoRecuperacion(page, 'auditoría inicial');
   const filtro = baseline.items.find(r => !!r.nombreUsuario)?.nombreUsuario;
   if (!filtro) throw new Error('Usuario de registro real ausente');
   await certificarReintentos(page, api, scope, 'Cargando registros de auditoría',
     'No fue posible cargar los registros de auditoría', obsoletos, empty,
-    () => input.fill(filtro), async real => {
+    async () => {
+      await input.fill(filtro);
+      await expect(input).toHaveValue(filtro);
+      await comprobarAnchoRecuperacion(page, 'auditoría filtro rellenado');
+      const campo = scope.locator('.filtro-texto');
+      await expect.poll(() => campo.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        const controles = Array.from(el.querySelectorAll('mat-form-field, button'));
+        return controles.length === 2 && controles.every(control => {
+          const rect = control.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 &&
+            rect.left >= bounds.left - 2 && rect.right <= bounds.right + 2;
+        });
+      }), 'Filtro de bitácora y botón de búsqueda contenidos').toBe(true);
+    }, async real => {
       expect(new URL(real.url()).searchParams.get('texto')).toBe(filtro);
       await expect(input).toHaveValue(filtro);
       const rows = (await data<PagedResult<RegistroAuditoria>>(real)).items;
       expect(rows.length).toBeGreaterThan(0);
       await expect(visible.filter({ hasText: rows[0].descripcion }).first()).toBeVisible();
+      await comprobarAnchoRecuperacion(page, 'auditoría datos recuperados');
       const paginator = resultados.locator('mat-paginator');
       await expect(paginator.getByRole('combobox')).toBeVisible();
       await expect(paginator.getByRole('button', { name: 'Página anterior', exact: true })).toBeVisible();
@@ -1285,5 +1314,5 @@ test('QA-UI-01 estados internos: bitácora de auditoría', async ({ page }) => {
   await input.fill(absent);
   expect((await data<PagedResult<RegistroAuditoria>>(await noRows)).items).toEqual([]);
   await expect(resultados.locator('.empty:visible')).toHaveText('No hay registros de auditoría con estos filtros.');
-  await comprobarAnchoRecuperacion(page);
+  await comprobarAnchoRecuperacion(page, 'auditoría vacío real');
 });

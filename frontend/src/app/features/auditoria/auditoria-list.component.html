@@ -41,11 +41,14 @@
     <input matInput type="date" [(ngModel)]="filtroHasta" (change)="aplicarFiltros()">
   </mat-form-field>
 
-  <mat-form-field appearance="outline" class="filtro-texto">
-    <mat-label>Buscar por usuario, descripción o motivo</mat-label>
-    <input matInput [(ngModel)]="filtroTexto" (ngModelChange)="programarFiltro()" placeholder="Texto libre..." autocomplete="off">
-    <button matSuffix mat-icon-button type="button" (click)="aplicarFiltros()" aria-label="Aplicar búsqueda"><mat-icon>search</mat-icon></button>
-  </mat-form-field>
+  <div class="filtro-texto">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Buscar registros</mat-label>
+      <input matInput [(ngModel)]="filtroTexto" (ngModelChange)="programarFiltro()" placeholder="Texto libre..." autocomplete="off">
+      <mat-hint>Usuario, descripción o motivo</mat-hint>
+    </mat-form-field>
+    <button class="filtro-texto__aplicar" mat-icon-button type="button" (click)="aplicarFiltros()" aria-label="Aplicar búsqueda"><mat-icon>search</mat-icon></button>
+  </div>
 </div>
 
 <div class="card audit-results-card">

@@ -13,7 +13,23 @@
   align-items: start;
 
   mat-form-field { width: 100%; min-width: 0; }
-  .filtro-texto { min-width: 0; }
+  .filtro-texto {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--target-min);
+    align-items: start;
+    gap: 8px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    mat-form-field { min-inline-size: 0; max-inline-size: 100%; }
+    mat-hint { white-space: normal; overflow-wrap: anywhere; }
+  }
+  .filtro-texto__aplicar {
+    inline-size: var(--target-min);
+    min-inline-size: var(--target-min);
+    block-size: var(--target-min);
+    margin-block-start: 4px;
+    padding: 0;
+  }
 }
 
 .loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 40px 0; }
@@ -74,6 +90,7 @@
 }
 
 @media (max-width: 900px) {
+  .audit-table-scroll { display: none; }
   .table-desktop { display: none; }
   .cards-mobile { display: flex; flex-direction: column; gap: 10px; min-inline-size: 0; }
 
