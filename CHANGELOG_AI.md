@@ -1,3 +1,9 @@
+## 2026-12-01 — QA-UI-01: fixtures de categoría con contrato real
+
+- Dos pruebas de galería fallaron en el job 142363984907 de a66e58d porque la lectura simulada omitía el indicador de éxito de la API. Se tipifican los fixtures positivos y se mantienen las verificaciones de selección, guardado y navegación.
+- Nuevos negativos cubren respuesta rechazada y datos incompletos con ID correcto: no hay petición de guardado ni actualización de galería. No cambia código de la aplicación, permisos, esquema o workflows.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: aislamiento A/B de paginación comercial
 
 - En MySQL descartable, la prueba de Cotizaciones y Pedidos de venta comprueba que cada empresa recibe su propia página y conteo. No cambia API, permisos, esquema ni workflows. Evidencia pendiente del SHA publicado; no equivale a certificación integral.
