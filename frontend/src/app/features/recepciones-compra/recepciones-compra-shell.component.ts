@@ -1,6 +1,6 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -8,9 +8,9 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { EstadoRecepcionCompra, EstadoRecepcionCompraNombre, RecepcionCompra } from '../../core/models/recepcion-compra.model';
 import { RecepcionCompraService } from '../../services/recepcion-compra.service';
@@ -19,7 +19,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-recepciones-compra-shell',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, MatProgressSpinnerModule, MatSelectModule],
+  imports: [CommonModule, FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, FeedbackStateComponent, MatSelectModule],
   template: `
     <section class="page-shell" aria-labelledby="recepciones-title">
       <header class="page-header">
@@ -64,9 +64,11 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
         </form>
 
         @if (loading()) {
-          <div class="state-panel" role="status"><mat-spinner diameter="36"></mat-spinner><span>Cargando recepciones…</span></div>
+          <app-feedback-state type="loading" title="Cargando recepciones de compra"></app-feedback-state>
         } @else if (error()) {
-          <div class="state-panel error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span><button mat-stroked-button type="button" (click)="cargar()">Reintentar</button></div>
+          <app-feedback-state type="error" title="No fue posible cargar las recepciones de compra" [message]="error()">
+            <button mat-stroked-button type="button" (click)="cargar()">Reintentar</button>
+          </app-feedback-state>
         } @else if (recepciones().length === 0) {
           <div class="state-panel app-list-empty" role="status"><mat-icon aria-hidden="true">move_to_inbox</mat-icon><strong>No se encontraron recepciones</strong><p>Cambia los filtros para ampliar la búsqueda.</p></div>
         } @else {
@@ -102,7 +104,9 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
     .page-shell{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:1.25rem;max-width:1500px;margin:0 auto}.page-header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}.eyebrow{margin:0 0 .25rem;text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;font-weight:700;opacity:.7}h1{margin:.1rem 0}.state-panel{min-height:120px;display:flex;align-items:center;justify-content:center;gap:.75rem;border:1px solid rgba(127,127,127,.18);border-radius:14px}.error{color:var(--mat-sys-error,#b3261e)}.table-wrap{overflow:auto;border:1px solid rgba(127,127,127,.18);border-radius:12px}table{width:100%;border-collapse:collapse;min-width:1100px}th,td{padding:.72rem .75rem;text-align:left;border-bottom:1px solid rgba(127,127,127,.15)}th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em}.numeric{text-align:right}.status{font-weight:700}@media(max-width:680px){.page-header{flex-direction:column}}
   `]
 })
-export class RecepcionesCompraShellComponent implements OnInit {
+export class RecepcionesCompraShellComponent implements OnInit, OnDestroy {
+  private consulta?: Subscription;
+  private destruido = false;
   readonly estados: EstadoRecepcionCompraNombre[] = ['Borrador', 'Recibida', 'Anulada'];
   readonly recepciones = signal<RecepcionCompra[]>([]);
   readonly totalCount = signal(0);
@@ -126,25 +130,64 @@ export class RecepcionesCompraShellComponent implements OnInit {
     if (this.puedeVer()) this.cargar();
   }
 
+  ngOnDestroy(): void {
+    this.destruido = true;
+    this.consulta?.unsubscribe();
+  }
+
   cargar(): void {
-    if (!this.puedeVer()) return;
-    this.loading.set(true); this.error.set('');
-    this.service.getPaged({
+    if (this.destruido || !this.puedeVer()) return;
+    this.consulta?.unsubscribe();
+    this.recepciones.set([]);
+    this.totalCount.set(0);
+    this.error.set('');
+    if (this.desde && this.hasta && this.desde > this.hasta) {
+      this.error.set('La fecha inicial no puede ser posterior a la fecha final.');
+      this.loading.set(false);
+      return;
+    }
+    this.loading.set(true);
+    this.consulta = this.service.getPaged({
       page: this.page,
       pageSize: this.pageSize,
       ordenCompraId: this.ordenCompraId,
       estado: (this.estado || null) as EstadoRecepcionCompraNombre | null,
       desdeUtc: this.desde ? new Date(`${this.desde}T00:00:00`).toISOString() : null,
       hastaUtc: this.finDiaUtc(this.hasta)
-    }).pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: response => { this.recepciones.set(response.data?.items ?? []); this.totalCount.set(response.data?.totalCount ?? 0); },
-      error: () => this.error.set('No fue posible cargar las recepciones de compra.')
+    }).subscribe({
+      next: response => {
+        if (!(response?.success === true && Array.isArray(response.data?.items) &&
+          Number.isInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
+          Number.isInteger(response.data.page) && response.data.page > 0 &&
+          Number.isInteger(response.data.pageSize) && response.data.pageSize > 0 &&
+          Number.isInteger(response.data.totalPages) && response.data.totalPages >= 0 &&
+            response.data.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              Number.isSafeInteger(item.ordenCompraId) && item.ordenCompraId > 0 &&
+              typeof item.numeroRecepcion === 'string' && Array.isArray(item.detalles) &&
+              [1, 2, 3, 'Borrador', 'Recibida', 'Anulada'].includes(item.estado) &&
+              [item.cantidadRecibidaTotal, item.cantidadAceptadaTotal, item.cantidadDanadaTotal,
+                item.cantidadFaltanteTotal, item.cantidadSobranteTotal].every(Number.isFinite)))) {
+          this.falloConsulta();
+          return;
+        }
+        this.recepciones.set(response.data.items);
+        this.totalCount.set(response.data.totalCount);
+        this.loading.set(false);
+      },
+      error: () => this.falloConsulta()
     });
+  }
+
+  private falloConsulta(): void {
+    this.recepciones.set([]);
+    this.totalCount.set(0);
+    this.error.set('No fue posible cargar las recepciones de compra.');
+    this.loading.set(false);
   }
 
   aplicarFiltros(): void { if (!this.puedeVer()) return; this.page = 1; this.cargar(); }
   limpiarFiltros(): void { if (!this.puedeVer()) return; this.ordenCompraId = null; this.estado = ''; this.desde = ''; this.hasta = ''; this.page = 1; this.cargar(); }
-  cambiarPagina(event: PageEvent): void { if (!this.puedeVer()) return; this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
+  cambiarPagina(event: PageEvent): void { if (!this.puedeVer() || this.loading() || this.error()) return; this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
   nuevaRecepcion(): void { if (this.puedeCrear()) void this.router.navigate(['/recepciones-compra/nueva']); }
   verDetalle(id: number): void { if (this.puedeVer()) void this.router.navigate(['/recepciones-compra', id]); }
 

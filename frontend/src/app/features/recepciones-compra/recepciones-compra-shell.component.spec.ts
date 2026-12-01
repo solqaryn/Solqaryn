@@ -1,11 +1,16 @@
-import { of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
+import type { ApiResponse, PagedResult } from '../../core/models/api-response.model';
+import type { RecepcionCompra } from '../../core/models/recepcion-compra.model';
 import { describe, expect, it, vi } from 'vitest';
 import { RecepcionesCompraShellComponent } from './recepciones-compra-shell.component';
 
-describe('RecepcionesCompraShellComponent RBAC', () => {
+const recepcion: RecepcionCompra = { id: 41, numeroRecepcion: 'RC-041', ordenCompraId: 8, estado: 'Recibida', cantidadRecibidaTotal: 2, cantidadAceptadaTotal: 2, cantidadDanadaTotal: 0, cantidadFaltanteTotal: 0, cantidadSobranteTotal: 0, detalles: [] };
+const respuesta = (items: RecepcionCompra[]): ApiResponse<PagedResult<RecepcionCompra>> => ({ success: true, message: '', errors: [], data: { items, page: 1, pageSize: 20, totalCount: items.length, totalPages: items.length ? 1 : 0 } });
+
+describe('RecepcionesCompraShellComponent RBAC y estados de consulta', () => {
   function crear(permisos: string[]) {
     const service = {
-      getPaged: vi.fn(() => of({ data: { items: [], totalCount: 0 } }))
+      getPaged: vi.fn<() => Observable<ApiResponse<PagedResult<RecepcionCompra>>>>(() => of(respuesta([])))
     };
     const router = { navigate: vi.fn(() => Promise.resolve(true)) };
     const runtime = {
@@ -51,6 +56,49 @@ describe('RecepcionesCompraShellComponent RBAC', () => {
     expect(component.pageSize).toBe(50);
     expect(service.getPaged).toHaveBeenCalledTimes(1);
     expect(service.getPaged).toHaveBeenCalledWith(expect.objectContaining({ page: 3, pageSize: 50 }));
+  });
+
+  it('cancela la lectura anterior y separa error, vacío y recuperación de registros', () => {
+    const { component, service } = crear(['Compras:Ver']);
+    service.getPaged.mockReturnValueOnce(of(respuesta([recepcion])));
+    component.ngOnInit();
+    expect(component.recepciones()).toEqual([recepcion]);
+    const pendiente = new Subject<ApiResponse<PagedResult<RecepcionCompra>>>();
+    service.getPaged.mockReturnValueOnce(pendiente);
+    component.cargar();
+    expect(component.loading()).toBe(true);
+    expect(component.recepciones()).toEqual([]);
+    expect(component.totalCount()).toBe(0);
+    component.ordenCompraId = recepcion.ordenCompraId;
+    service.getPaged.mockReturnValueOnce(of({ ...respuesta([recepcion]), success: false }));
+    component.aplicarFiltros();
+    expect(pendiente.observed).toBe(false);
+    expect(component.error()).toBeTruthy();
+    expect(component.recepciones()).toEqual([]);
+    expect(component.loading()).toBe(false);
+    const malformada = { ...respuesta([]), data: { ...respuesta([]).data, items: {} } };
+    service.getPaged.mockReturnValueOnce(of(malformada as unknown as ApiResponse<PagedResult<RecepcionCompra>>));
+    component.cargar();
+    expect(component.error()).toBeTruthy();
+    const llamadas = service.getPaged.mock.calls.length;
+    component.cambiarPagina({ pageIndex: 1, pageSize: 20, length: 20 });
+    expect(service.getPaged).toHaveBeenCalledTimes(llamadas);
+    service.getPaged.mockReturnValueOnce(of(respuesta([])));
+    component.cargar();
+    expect(component.error()).toBe('');
+    expect(component.recepciones()).toEqual([]);
+    expect(component.loading()).toBe(false);
+    service.getPaged.mockReturnValueOnce(of(respuesta([recepcion])));
+    component.cargar();
+    expect(component.recepciones()).toEqual([recepcion]);
+    expect(component.totalCount()).toBe(1);
+    expect(component.ordenCompraId).toBe(8);
+    expect(service.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ ordenCompraId: 8 }));
+    const final = new Subject<ApiResponse<PagedResult<RecepcionCompra>>>();
+    service.getPaged.mockReturnValueOnce(final);
+    component.cargar();
+    component.ngOnDestroy();
+    expect(final.observed).toBe(false);
   });
 
   it('sanitiza el error del backend y no expone detail/message sensibles', () => {

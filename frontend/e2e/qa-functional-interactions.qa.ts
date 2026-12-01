@@ -10,6 +10,9 @@ import type { Producto } from '../src/app/core/models/producto.model';
 import type { CuentaContable } from '../src/app/core/models/cuenta-contable.model';
 import type { PeriodoContable } from '../src/app/core/models/periodo-contable.model';
 import type { RegistroAuditoria } from '../src/app/core/models/auditoria.model';
+import type { OrdenCompra } from '../src/app/core/models/orden-compra.model';
+import type { RecepcionCompra } from '../src/app/core/models/recepcion-compra.model';
+import type { Proveedor } from '../src/app/core/models/proveedor.model';
 import { GRUPOS_NAVEGACION } from '../src/app/shared/navigation/app-navigation-menu.config';
 
 const apiOrigin = 'http://127.0.0.1:5005';
@@ -1315,4 +1318,155 @@ test('QA-UI-01 estados internos: bitácora de auditoría', async ({ page }) => {
   expect((await data<PagedResult<RegistroAuditoria>>(await noRows)).items).toEqual([]);
   await expect(resultados.locator('.empty:visible')).toHaveText('No hay registros de auditoría con estos filtros.');
   await comprobarAnchoRecuperacion(page, 'auditoría vacío real');
+});
+
+
+test('QA-UI-01 estados internos: órdenes de compra', async ({ page }) => {
+  test.setTimeout(120_000);
+  const api = '/ordenes-compra';
+  const initial = responseFor(page, api);
+  await page.goto('/ordenes-compra');
+  const baseline = await data<PagedResult<OrdenCompra>>(await initial);
+  const orden = baseline.items[0];
+  expect(orden, 'Orden real persistida del runner').toBeDefined();
+  const scope = page.locator('app-ordenes-compra-shell');
+  const table = scope.getByRole('region', { name: 'Tabla de órdenes de compra', exact: true });
+  const empty = scope.getByText('No se encontraron órdenes', { exact: true });
+  const input = scope.getByRole('textbox', { name: 'Número', exact: true });
+  const filtrar = scope.getByRole('button', { name: 'Filtrar', exact: true });
+  await expect(table.getByText(orden.numeroOrden, { exact: true })).toBeVisible();
+  await input.fill(orden.numeroOrden);
+  await certificarReintentos(page, api, scope, 'Cargando órdenes de compra',
+    'No fue posible cargar las órdenes de compra', table.or(scope.locator('mat-paginator')), empty,
+    () => filtrar.click(), async real => {
+      expect(new URL(real.url()).searchParams.get('numero')).toBe(orden.numeroOrden);
+      const rows = (await data<PagedResult<OrdenCompra>>(real)).items;
+      expect(rows.some(item => item.id === orden.id)).toBe(true);
+      await expect(input).toHaveValue(orden.numeroOrden);
+      await expect(table.getByText(orden.numeroOrden, { exact: true })).toBeVisible();
+      await expect(empty).toHaveCount(0);
+    });
+  const absent = 'QA-UI-01-NO-EXISTE';
+  const noRows = responseFor(page, api, { numero: absent });
+  await input.fill(absent);
+  await filtrar.click();
+  expect((await data<PagedResult<OrdenCompra>>(await noRows)).items).toEqual([]);
+  await expect(empty).toBeVisible();
+  await expect(table).toHaveCount(0);
+  await expect(scope.locator('mat-paginator')).toHaveCount(0);
+  await comprobarAnchoRecuperacion(page, 'órdenes vacío real');
+});
+
+test('QA-UI-01 estados internos: recepciones de compra', async ({ page }) => {
+  test.setTimeout(120_000);
+  const api = '/recepciones-compra';
+  const initial = responseFor(page, api);
+  await page.goto('/recepciones-compra');
+  const baseline = await data<PagedResult<RecepcionCompra>>(await initial);
+  const recepcion = baseline.items[0];
+  expect(recepcion, 'Recepción real persistida del runner').toBeDefined();
+  const scope = page.locator('app-recepciones-compra-shell');
+  const table = scope.getByRole('region', { name: 'Tabla de recepciones de compra', exact: true });
+  const empty = scope.getByText('No se encontraron recepciones', { exact: true });
+  const input = scope.getByRole('spinbutton', { name: 'ID orden', exact: true });
+  const filtrar = scope.getByRole('button', { name: 'Filtrar', exact: true });
+  await expect(table.getByText(recepcion.numeroRecepcion, { exact: true })).toBeVisible();
+  const id = String(recepcion.ordenCompraId);
+  await input.fill(id);
+  await certificarReintentos(page, api, scope, 'Cargando recepciones de compra',
+    'No fue posible cargar las recepciones de compra', table.or(scope.locator('mat-paginator')), empty,
+    () => filtrar.click(), async real => {
+      expect(new URL(real.url()).searchParams.get('ordenCompraId')).toBe(id);
+      const rows = (await data<PagedResult<RecepcionCompra>>(real)).items;
+      expect(rows.some(item => item.id === recepcion.id)).toBe(true);
+      await expect(input).toHaveValue(id);
+      await expect(table.getByText(recepcion.numeroRecepcion, { exact: true })).toBeVisible();
+      await expect(empty).toHaveCount(0);
+    });
+  const absent = '2147483647';
+  const noRows = responseFor(page, api, { ordenCompraId: absent });
+  await input.fill(absent);
+  await filtrar.click();
+  expect((await data<PagedResult<RecepcionCompra>>(await noRows)).items).toEqual([]);
+  await expect(empty).toBeVisible();
+  await expect(table).toHaveCount(0);
+  await expect(scope.locator('mat-paginator')).toHaveCount(0);
+  await comprobarAnchoRecuperacion(page, 'recepciones vacío real');
+});
+
+test('QA-UI-01 estados internos: catálogo independiente de proveedores de órdenes', async ({ page }) => {
+  test.setTimeout(120_000);
+  const api = '/proveedores/activos';
+  const scope = page.locator('app-ordenes-compra-shell');
+  const feedback = scope.locator('.proveedores-feedback');
+  const select = scope.getByRole('combobox', { name: 'Proveedor', exact: true });
+  const loading = feedback.getByRole('status').filter({ hasText: 'Cargando proveedores disponibles' });
+  const error = feedback.getByRole('alert').filter({ hasText: 'No fue posible cargar los proveedores disponibles' });
+  const empty = feedback.getByText('No hay proveedores activos disponibles.', { exact: true });
+  const table = scope.getByRole('region', { name: 'Tabla de órdenes de compra', exact: true });
+  const matches = (url: URL) => localApi(url) && url.pathname === api;
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  let attempts = 0;
+  const writes = trackWrites(page, '/proveedores');
+  await page.route(matches, async route => {
+    if (route.request().method() !== 'GET') { await route.continue(); return; }
+    const attempt = ++attempts;
+    if (attempt === 1) await hold;
+    await route.fulfill({
+      status: attempt === 1 ? 503 : 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+      body: JSON.stringify({ success: attempt === 3, data: attempt === 3 ? {} : null, message: '', errors: [] })
+    });
+  });
+  try {
+    const failed = responseFor(page, api);
+    const initial = responseFor(page, '/ordenes-compra');
+    await page.goto('/ordenes-compra');
+    const baseline = await data<PagedResult<OrdenCompra>>(await initial);
+    const orden = baseline.items[0];
+    expect(orden).toBeDefined();
+    await expect(table.getByText(orden.numeroOrden, { exact: true })).toBeVisible();
+    await expect(loading).toHaveAttribute('aria-busy', 'true');
+    await expect(select).toHaveAttribute('aria-disabled', 'true');
+    await expect(empty).toHaveCount(0);
+    release();
+    expect((await failed).status()).toBe(503);
+    for (const success of [false, true]) {
+      await expect(error).toBeVisible();
+      await expect(empty).toHaveCount(0);
+      await expect(select).toHaveAttribute('aria-disabled', 'true');
+      await expect(table.getByText(orden.numeroOrden, { exact: true })).toBeVisible();
+      const response = responseFor(page, api);
+      await error.getByRole('button', { name: 'Reintentar', exact: true }).click();
+      const rejected = await response;
+      expect(rejected.status()).toBe(200);
+      expect((await rejected.json()).success).toBe(success);
+    }
+    await expect(error).toBeVisible();
+    await expect(select).toHaveAttribute('aria-disabled', 'true');
+    expect(attempts).toBe(3);
+    await page.unroute(matches);
+    const recovered = responseFor(page, api);
+    await error.getByRole('button', { name: 'Reintentar', exact: true }).click();
+    const response = await recovered;
+    const providers = await data<Proveedor[]>(response);
+    expect(providers.length).toBeGreaterThan(0);
+    const headers = await response.request().allHeaders();
+    expect(headers['x-empresa-id']).toBe('1');
+    expect(headers.authorization).toMatch(/^Bearer /);
+    await expect(error).toHaveCount(0);
+    await expect(loading).toHaveCount(0);
+    await expect(empty).toHaveCount(0);
+    await expect(select).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(table.getByText(orden.numeroOrden, { exact: true })).toBeVisible();
+    await selectOption(page, select, providers[0].nombre);
+    await expect(select).toContainText(providers[0].nombre);
+    await comprobarAnchoRecuperacion(page, 'catálogo de proveedores recuperado');
+    expect(writes).toEqual([]);
+  } finally {
+    release();
+    await page.unroute(matches);
+  }
 });

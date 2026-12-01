@@ -17,6 +17,7 @@ import { Proveedor } from '../../core/models/proveedor.model';
 import { OrdenCompraService } from '../../services/orden-compra.service';
 import { ProveedorService } from '../../services/proveedor.service';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 
 @Component({
   viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
@@ -31,6 +32,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
     MatInputModule,
     MatPaginatorModule,
     MatProgressSpinnerModule,
+    FeedbackStateComponent,
     MatSelectModule
   ],
   template: `
@@ -66,7 +68,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Proveedor</mat-label>
-          <mat-select [(ngModel)]="proveedorId" name="proveedorId">
+          <mat-select [(ngModel)]="proveedorId" name="proveedorId" [disabled]="proveedoresLoading() || !!proveedoresError()">
             <mat-option [value]="null">Todos</mat-option>
             @for (proveedor of proveedores(); track proveedor.id) {
               <mat-option [value]="proveedor.id">{{ proveedor.nombre }}</mat-option>
@@ -87,14 +89,24 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
         </div>
       </form>
 
+      <div class="proveedores-feedback">
+        @if (proveedoresLoading()) {
+          <app-feedback-state type="loading" title="Cargando proveedores disponibles"></app-feedback-state>
+        } @else if (proveedoresError()) {
+          <app-feedback-state type="error" title="No fue posible cargar los proveedores disponibles" [message]="proveedoresError() || ''">
+            <button mat-stroked-button type="button" (click)="cargarProveedores()">Reintentar</button>
+          </app-feedback-state>
+        } @else if (proveedores().length === 0) {
+          <p role="status">No hay proveedores activos disponibles.</p>
+        }
+      </div>
+
       @if (loading()) {
-        <div class="state-panel" role="status"><mat-spinner diameter="36"></mat-spinner><span>Cargando órdenes…</span></div>
+        <app-feedback-state type="loading" title="Cargando órdenes de compra"></app-feedback-state>
       } @else if (error()) {
-        <div class="state-panel error" role="alert">
-          <mat-icon>error_outline</mat-icon>
-          <span>{{ error() }}</span>
+        <app-feedback-state type="error" title="No fue posible cargar las órdenes de compra" [message]="error() || ''">
           <button mat-stroked-button type="button" (click)="cargar()">Reintentar</button>
-        </div>
+        </app-feedback-state>
       } @else if (ordenes().length === 0) {
         <div class="state-panel app-list-empty" role="status"><mat-icon aria-hidden="true">inbox</mat-icon><strong>No se encontraron órdenes</strong><p>Cambia los filtros para ampliar la búsqueda.</p></div>
       } @else {
@@ -248,6 +260,8 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   readonly ordenes = signal<OrdenCompra[]>([]);
   readonly proveedores = signal<Proveedor[]>([]);
+  readonly proveedoresLoading = signal(false);
+  readonly proveedoresError = signal<string | null>(null);
   readonly totalCount = signal(0);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
@@ -273,6 +287,7 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   private proveedoresSubscription?: Subscription;
   private accionSubscription?: Subscription;
   private secuenciaLista = 0;
+  private destruido = false;
   private secuenciaDetalle = 0;
 
   constructor(
@@ -284,14 +299,40 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.proveedoresSubscription = this.proveedorService.getActivos().subscribe({
-      next: response => this.proveedores.set(response.success ? (response.data ?? []) : []),
-      error: () => this.proveedores.set([])
-    });
+    this.cargarProveedores();
     this.cargar();
   }
 
+  cargarProveedores(): void {
+    if (this.destruido) return;
+    this.proveedoresSubscription?.unsubscribe();
+    this.proveedores.set([]);
+    this.proveedoresError.set(null);
+    this.proveedoresLoading.set(true);
+    this.proveedoresSubscription = this.proveedorService.getActivos().subscribe({
+      next: response => {
+        if (response?.success !== true || !Array.isArray(response.data) ||
+            !response.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.nombre === 'string' && typeof item.activo === 'boolean')) {
+          this.falloProveedores();
+          return;
+        }
+        this.proveedores.set(response.data);
+        this.proveedoresLoading.set(false);
+      },
+      error: () => this.falloProveedores()
+    });
+  }
+
+  private falloProveedores(): void {
+    this.proveedores.set([]);
+    this.proveedoresError.set('No se pudo consultar el catálogo de proveedores. Puedes consultar las órdenes sin cambiar el proveedor seleccionado.');
+    this.proveedoresLoading.set(false);
+  }
+
   ngOnDestroy(): void {
+    this.destruido = true;
+    ++this.secuenciaLista;
     this.listaSubscription?.unsubscribe();
     this.detalleSubscription?.unsubscribe();
     this.proveedoresSubscription?.unsubscribe();
@@ -299,10 +340,18 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   cargar(): void {
+    if (this.destruido) return;
     const secuencia = ++this.secuenciaLista;
     this.listaSubscription?.unsubscribe();
-    this.loading.set(true);
+    this.ordenes.set([]);
+    this.totalCount.set(0);
     this.error.set(null);
+    if (this.desde && this.hasta && this.desde > this.hasta) {
+      this.error.set('La fecha inicial no puede ser posterior a la fecha final.');
+      this.loading.set(false);
+      return;
+    }
+    this.loading.set(true);
     this.listaSubscription = this.ordenService.getPaged({
       page: this.page,
       pageSize: this.pageSize,
@@ -318,14 +367,23 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
     })).subscribe({
       next: response => {
         if (secuencia !== this.secuenciaLista) return;
-        if (!response.success || !response.data) {
+        if (!(response?.success === true && Array.isArray(response.data?.items) &&
+          Number.isInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
+          Number.isInteger(response.data.page) && response.data.page > 0 &&
+          Number.isInteger(response.data.pageSize) && response.data.pageSize > 0 &&
+          Number.isInteger(response.data.totalPages) && response.data.totalPages >= 0 &&
+            response.data.items.every(orden => orden && Number.isSafeInteger(orden.id) && orden.id > 0 &&
+              typeof orden.numeroOrden === 'string' && typeof orden.proveedorNombre === 'string' &&
+              typeof orden.moneda === 'string' && /^[A-Z]{3}$/.test(orden.moneda) &&
+              Number.isFinite(orden.total) && Array.isArray(orden.detalles) &&
+              [1, 2, 3, 4, 'Borrador', 'PendienteAprobacion', 'Aprobada', 'Cancelada'].includes(orden.estado)))) {
           this.ordenes.set([]);
           this.totalCount.set(0);
-          this.error.set(response.message || 'No fue posible cargar las órdenes de compra.');
+          this.error.set('No fue posible cargar las órdenes de compra. Intenta nuevamente.');
           return;
         }
-        this.ordenes.set(response.data.items ?? []);
-        this.totalCount.set(response.data.totalCount ?? 0);
+        this.ordenes.set(response.data.items);
+        this.totalCount.set(response.data.totalCount);
       },
       error: () => {
         if (secuencia !== this.secuenciaLista) return;
@@ -352,6 +410,7 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   cambiarPagina(event: PageEvent): void {
+    if (this.loading() || this.error()) return;
     this.page = event.pageIndex + 1;
     this.pageSize = event.pageSize;
     this.cerrarDetalle();
