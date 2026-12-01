@@ -1519,3 +1519,69 @@ for (const caso of batchListStates) {
       });
   });
 }
+
+
+// Recuperación de listados comerciales con lectura autenticada del runner.
+const commercialListStates = [
+  {
+    "path": "/facturas-proveedor",
+    "host": "app-facturas-proveedor-list",
+    "loading": "Cargando facturas de proveedor",
+    "error": "No fue posible cargar las facturas.",
+    "empty": "Sin resultados.",
+    "label": "numeroFactura",
+    "prefix": ""
+  },
+  {
+    "path": "/notas-credito-proveedor",
+    "host": "app-notas-credito-proveedor-list",
+    "loading": "Cargando notas de crédito de proveedor",
+    "error": "No fue posible cargar las notas.",
+    "empty": "Sin resultados.",
+    "label": "numeroNotaCredito",
+    "prefix": ""
+  },
+  {
+    "path": "/devoluciones-proveedor",
+    "host": "app-devoluciones-proveedor-list",
+    "loading": "Cargando devoluciones",
+    "error": "No fue posible cargar las devoluciones a proveedor.",
+    "empty": "No hay devoluciones para los filtros seleccionados.",
+    "label": "numeroDevolucion",
+    "prefix": ""
+  },
+  {
+    "path": "/pedidos-venta",
+    "host": "app-pedidos-venta-list",
+    "loading": "Cargando pedidos de venta",
+    "error": "No fue posible cargar los pedidos.",
+    "empty": "Sin resultados.",
+    "label": "id",
+    "prefix": "PED-"
+  }
+] as const;
+for (const caso of commercialListStates) {
+  test('QA-UI-01 estados internos: listado comercial ' + caso.path, async ({ page }) => {
+    test.setTimeout(120_000);
+    const scope = page.locator(caso.host);
+    const table = scope.getByRole('table');
+    const empty = table.getByText(caso.empty, { exact: true });
+    await certificarReintentos(page, caso.path, scope, caso.loading, caso.error,
+      table.or(scope.locator('footer')), empty,
+      async () => { await page.goto(caso.path); },
+      async response => {
+        const body = await data<{ items: Record<string, unknown>[]; totalCount: number }>(response);
+        expect(Array.isArray(body.items)).toBe(true);
+        expect(body.totalCount).toBeGreaterThanOrEqual(body.items.length);
+        await expect(table).toBeVisible();
+        if (!body.items.length) {
+          await expect(empty).toBeVisible();
+          return;
+        }
+        const label = body.items[0][caso.label];
+        expect(label).toBeDefined();
+        await expect(table.getByRole('cell', { name: caso.prefix + String(label), exact: true }).first()).toBeVisible();
+        await expect(empty).toHaveCount(0);
+      });
+  });
+}

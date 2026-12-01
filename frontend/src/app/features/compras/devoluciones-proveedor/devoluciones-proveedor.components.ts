@@ -1,5 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { Subscription } from 'rxjs';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -44,7 +46,7 @@ const UI = [CommonModule, MatButtonModule, MatCardModule, MatFormFieldModule, Ma
           <mat-form-field appearance="outline"><mat-label>Hasta</mat-label><input matInput type="date" [value]="hastaUtc" (input)="hastaUtc = $any($event.target).value"></mat-form-field>
           <button mat-stroked-button type="button" (click)="aplicarFiltros()"><mat-icon>filter_alt</mat-icon> Aplicar</button>
         </div>
-        @if (error()) {<div class="state-panel error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span><button mat-button type="button" (click)="cargar()">Reintentar</button></div>} @else if (loading()) {<div class="state-panel" role="status"><mat-spinner diameter="36"></mat-spinner><span>Cargando devoluciones…</span></div>} @else {
+        @if (error()) {<div class="state-panel error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span><button mat-button type="button" (click)="cargar()">Reintentar</button></div>} @else if (loading()) {<div class="state-panel" role="status" aria-busy="true"><mat-spinner diameter="36"></mat-spinner><span>Cargando devoluciones…</span></div>} @else {
           <div class="table-wrap"><table><thead><tr><th>Número</th><th>Proveedor</th><th>Orden</th><th>Recepción</th><th>Factura</th><th>Estado</th><th>Crédito</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>
             @for (item of items(); track item.id) {<tr><td>{{ item.numeroDevolucion }}</td><td>{{ item.proveedorNombreSnapshot }}</td><td>#{{ item.ordenCompraId }}</td><td>#{{ item.recepcionCompraId }}</td><td>#{{ item.facturaProveedorId }}</td><td><span class="status" [class.confirmed]="esEstado(item.estado, 'Confirmada')" [class.cancelled]="esEstado(item.estado, 'Anulada')">{{ estadoNombre(item.estado) }}</span></td><td>{{ item.moneda }} {{ item.totalCredito | number:'1.2-2' }}</td><td><a mat-icon-button [routerLink]="['/devoluciones-proveedor', item.id]" [attr.aria-label]="'Ver devolución ' + item.numeroDevolucion"><mat-icon>visibility</mat-icon></a></td></tr>} @empty {<tr><td colspan="8" class="empty">No hay devoluciones para los filtros seleccionados.</td></tr>}
           </tbody></table></div>
@@ -57,11 +59,39 @@ const UI = [CommonModule, MatButtonModule, MatCardModule, MatFormFieldModule, Ma
   styles: [`:host{display:block;min-width:0;max-width:100%}.page-shell{display:grid;grid-template-columns:minmax(0,1fr);gap:1.25rem;width:100%;min-width:0;max-width:1280px;margin:0 auto}.page-header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}.eyebrow{margin:0 0 .25rem;text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;font-weight:700;opacity:.7}h1{margin:.1rem 0} .filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;align-items:center;min-width:0}.filters>*{min-width:0;max-width:100%}.pager{flex-wrap:wrap}.pager div{justify-content:flex-start}.state-panel{min-height:120px;display:flex;align-items:center;justify-content:center;gap:.75rem}.error{color:var(--mat-sys-error,#b3261e)}.table-wrap{position:relative;overflow:auto;width:100%;min-width:0;max-width:100%;contain:inline-size}table{width:100%;border-collapse:collapse}th,td{padding:.8rem;text-align:left;border-bottom:1px solid rgba(127,127,127,.2);white-space:nowrap}.empty{text-align:center;padding:2rem}.status{display:inline-flex;padding:.2rem .55rem;border-radius:999px;background:rgba(127,127,127,.16)}.status.confirmed{background:rgba(46,125,50,.15)}.status.cancelled{background:rgba(183,28,28,.14)}.pager,.pager div{display:flex;justify-content:space-between;align-items:center;gap:.5rem}.pager{padding-top:1rem}.pager div{min-width:0;max-width:100%;flex-wrap:wrap}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@media(max-width:1200px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:680px){.page-header{flex-direction:column}.filters{grid-template-columns:minmax(0,1fr)}.pager{align-items:flex-start;flex-direction:column}}`]
 })
 export class DevolucionesProveedorListComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+  private listRequest?: Subscription;
+
   private readonly service = inject(DevolucionProveedorService); private readonly permisos = inject(PermisosRuntimeService);
   readonly items = signal<DevolucionProveedor[]>([]); readonly loading = signal(false); readonly error = signal(''); readonly totalCount = signal(0); readonly puedeCrear = signal(false);
   page=1; pageSize=20; estado:''|'Borrador'|'Confirmada'|'Anulada'=''; proveedorId:number|null=null; ordenCompraId:number|null=null; recepcionCompraId:number|null=null; facturaProveedorId:number|null=null; desdeUtc=''; hastaUtc='';
   ngOnInit():void{this.puedeCrear.set(this.permisos.puede('Compras','Crear'));this.cargar();}
-  cargar():void{this.loading.set(true);this.error.set('');this.service.getPaged({page:this.page,pageSize:this.pageSize,estado:this.estado||null,proveedorId:this.proveedorId,ordenCompraId:this.ordenCompraId,recepcionCompraId:this.recepcionCompraId,facturaProveedorId:this.facturaProveedorId,desdeUtc:this.inicioDia(this.desdeUtc),hastaUtc:this.finDia(this.hastaUtc)}).pipe(finalize(()=>this.loading.set(false))).subscribe({next:r=>{this.items.set(r.data?.items??[]);this.totalCount.set(r.data?.totalCount??0);},error:()=>this.error.set('No fue posible cargar las devoluciones a proveedor.')});}
+  cargar(): void {
+    this.listRequest?.unsubscribe();
+    this.loading.set(true);
+    this.error.set('');
+    this.items.set([]);
+    this.totalCount.set(0);
+    const fail = () => {
+      this.error.set("No fue posible cargar las devoluciones a proveedor.");
+      this.loading.set(false);
+    };
+    this.listRequest = this.service.getPaged({page:this.page,pageSize:this.pageSize,estado:this.estado||null,proveedorId:this.proveedorId,ordenCompraId:this.ordenCompraId,recepcionCompraId:this.recepcionCompraId,facturaProveedorId:this.facturaProveedorId,desdeUtc:this.inicioDia(this.desdeUtc),hastaUtc:this.finDia(this.hastaUtc)}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: response => {
+        const page = response?.data;
+        if (response?.success !== true || !page || !Array.isArray(page.items) ||
+            !Number.isSafeInteger(page.totalCount) || page.totalCount < page.items.length) {
+          fail();
+          return;
+        }
+        this.items.set(page.items);
+        this.totalCount.set(page.totalCount);
+        this.loading.set(false);
+      },
+      error: fail
+    });
+  }
+
   aplicarFiltros():void{this.page=1;this.cargar();} cambiarEstado(v:''|'Borrador'|'Confirmada'|'Anulada'):void{this.estado=v;this.aplicarFiltros();} irPagina(v:number):void{this.page=Math.max(1,v);this.cargar();}
   enteroOpcional(v:string):number|null{const n=Number(v);return Number.isInteger(n)&&n>0?n:null;} estadoNombre(e:EstadoDevolucionProveedor):string{return e===1||e==='Borrador'?'Borrador':e===2||e==='Confirmada'?'Confirmada':e===3||e==='Anulada'?'Anulada':String(e);} esEstado(e:EstadoDevolucionProveedor,n:'Borrador'|'Confirmada'|'Anulada'):boolean{return this.estadoNombre(e)===n;}
   private inicioDia(v:string):string|null{return v?`${v}T00:00:00.000Z`:null;} private finDia(v:string):string|null{return v?`${v}T23:59:59.999Z`:null;}

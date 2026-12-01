@@ -1,5 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { Subscription } from 'rxjs';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -49,11 +51,14 @@ export function esEstadoRegistrada(e: EstadoNotaCreditoProveedor): boolean {
   selector: 'app-notas-credito-proveedor-list',
   standalone: true,
   imports: UI,
-  template: `<section class="page"><header><div><h1>Notas de crédito de proveedor</h1><p>Gestión de créditos documentales asociados a facturas de proveedor.</p></div>@if(puedeCrear()){<a mat-flat-button color="primary" routerLink="/notas-credito-proveedor/nueva"><mat-icon>add</mat-icon>Nueva nota</a>}</header><mat-card><mat-card-content><div class="filters"><mat-form-field appearance="outline"><mat-label>Buscar</mat-label><input matInput [value]="search" (input)="buscar($any($event.target).value)"></mat-form-field><mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [value]="estado" (selectionChange)="filtrar($event.value)"><mat-option value="">Todos</mat-option><mat-option value="Borrador">Borrador</mat-option><mat-option value="Registrada">Registrada</mat-option><mat-option value="Anulada">Anulada</mat-option></mat-select></mat-form-field></div>@if(loading()){<div class="center"><mat-spinner diameter="40"></mat-spinner></div>}@else if(error()){<div class="center">No fue posible cargar las notas. <button mat-button (click)="cargar()">Reintentar</button></div>}@else{<div class="table"><table><thead><tr><th>Número</th><th>Proveedor</th><th>Factura</th><th>Emisión</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>@for(n of notas();track n.id){<tr><td>{{n.numeroNotaCredito}}</td><td>{{n.proveedorNombreSnapshot}}</td><td>#{{n.facturaProveedorId}}</td><td>{{n.fechaEmisionUtc|date:'dd/MM/yyyy'}}</td><td>{{n.moneda}} {{n.totalCredito|number:'1.2-2'}}</td><td>{{nombreEstado(n.estado)}}</td><td><a mat-icon-button [routerLink]="['/notas-credito-proveedor',n.id]" aria-label="Ver nota de crédito"><mat-icon>visibility</mat-icon></a></td></tr>}@empty{<tr><td colspan="7">Sin resultados.</td></tr>}</tbody></table></div><footer><span>{{totalCount()}} registro(s)</span><div><button mat-button [disabled]="page<=1" (click)="pagina(page-1)">Anterior</button><span>Página {{page}}</span><button mat-button [disabled]="page*pageSize>=totalCount()" (click)="pagina(page+1)">Siguiente</button></div></footer>}</mat-card-content></mat-card></section>`,
+  template: `<section class="page"><header><div><h1>Notas de crédito de proveedor</h1><p>Gestión de créditos documentales asociados a facturas de proveedor.</p></div>@if(puedeCrear()){<a mat-flat-button color="primary" routerLink="/notas-credito-proveedor/nueva"><mat-icon>add</mat-icon>Nueva nota</a>}</header><mat-card><mat-card-content><div class="filters"><mat-form-field appearance="outline"><mat-label>Buscar</mat-label><input matInput [value]="search" (input)="buscar($any($event.target).value)"></mat-form-field><mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [value]="estado" (selectionChange)="filtrar($event.value)"><mat-option value="">Todos</mat-option><mat-option value="Borrador">Borrador</mat-option><mat-option value="Registrada">Registrada</mat-option><mat-option value="Anulada">Anulada</mat-option></mat-select></mat-form-field></div>@if(loading()){<div class="center" role="status" aria-busy="true"><mat-spinner diameter="40"></mat-spinner><span>Cargando notas de crédito de proveedor…</span></div>}@else if(error()){<div class="center" role="alert">No fue posible cargar las notas. <button mat-button (click)="cargar()">Reintentar</button></div>}@else{<div class="table"><table><thead><tr><th>Número</th><th>Proveedor</th><th>Factura</th><th>Emisión</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>@for(n of notas();track n.id){<tr><td>{{n.numeroNotaCredito}}</td><td>{{n.proveedorNombreSnapshot}}</td><td>#{{n.facturaProveedorId}}</td><td>{{n.fechaEmisionUtc|date:'dd/MM/yyyy'}}</td><td>{{n.moneda}} {{n.totalCredito|number:'1.2-2'}}</td><td>{{nombreEstado(n.estado)}}</td><td><a mat-icon-button [routerLink]="['/notas-credito-proveedor',n.id]" aria-label="Ver nota de crédito"><mat-icon>visibility</mat-icon></a></td></tr>}@empty{<tr><td colspan="7">Sin resultados.</td></tr>}</tbody></table></div><footer><span>{{totalCount()}} registro(s)</span><div><button mat-button [disabled]="page<=1" (click)="pagina(page-1)">Anterior</button><span>Página {{page}}</span><button mat-button [disabled]="page*pageSize>=totalCount()" (click)="pagina(page+1)">Siguiente</button></div></footer>}</mat-card-content></mat-card></section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.page{max-width:1200px;margin:auto;padding:16px}header,footer{display:flex;justify-content:space-between;gap:16px;align-items:center}header{margin-bottom:16px}h1{margin:0}.filters{display:grid;grid-template-columns:1fr 220px;gap:12px}.center{text-align:center;padding:36px}.table{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:12px;text-align:left;border-bottom:1px solid var(--color-border)}footer{padding-top:12px}footer div{display:flex;gap:8px;align-items:center}@media(max-width:700px){header,footer{align-items:flex-start;flex-direction:column}.filters{grid-template-columns:1fr}}`]
 })
 export class NotasCreditoProveedorListComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+  private listRequest?: Subscription;
+
   private readonly service = inject(NotaCreditoProveedorService);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly q = new Subject<string>();
@@ -69,7 +74,7 @@ export class NotasCreditoProveedorListComponent implements OnInit {
 
   ngOnInit() {
     this.puedeCrear.set(this.permisos.puede('Compras', 'Crear'));
-    this.q.pipe(debounceTime(300)).subscribe(() => {
+    this.q.pipe(debounceTime(300), takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.page = 1;
       this.cargar();
     });
@@ -79,28 +84,39 @@ export class NotasCreditoProveedorListComponent implements OnInit {
   buscar(v: string) { this.search = v; this.q.next(v); }
   filtrar(v: EstadoNotaCreditoProveedorNombre | '') { this.estado = v; this.page = 1; this.cargar(); }
   pagina(v: number) { this.page = Math.max(1, v); this.cargar(); }
-  cargar() {
+  cargar(): void {
+    this.listRequest?.unsubscribe();
     this.loading.set(true);
     this.error.set(false);
-    this.service.getPaged({
+    this.notas.set([]);
+    this.totalCount.set(0);
+    const fail = () => {
+      this.error.set(true);
+      this.loading.set(false);
+    };
+    this.listRequest = this.service.getPaged({
       page: this.page,
       pageSize: this.pageSize,
       search: this.search.trim() || null,
       estado: this.estado || null,
       sortBy: 'FechaEmisionUtc',
       sortDirection: 'desc'
-    }).subscribe({
-      next: r => {
-        this.notas.set(r.data.items);
-        this.totalCount.set(r.data.totalCount);
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: response => {
+        const page = response?.data;
+        if (response?.success !== true || !page || !Array.isArray(page.items) ||
+            !Number.isSafeInteger(page.totalCount) || page.totalCount < page.items.length) {
+          fail();
+          return;
+        }
+        this.notas.set(page.items);
+        this.totalCount.set(page.totalCount);
         this.loading.set(false);
       },
-      error: () => {
-        this.error.set(true);
-        this.loading.set(false);
-      }
+      error: fail
     });
   }
+
   nombreEstado = estadoNombre;
 }
 

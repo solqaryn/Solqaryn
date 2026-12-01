@@ -82,16 +82,16 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/compras/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/compras/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/compras/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/facturas-proveedor` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/facturas-proveedor` | Prueba dirigida incorporada; CI pendiente | Validar recuperación autenticada y geometría; quedan pendientes el estado real no observado y las operaciones dependientes |
 | `/facturas-proveedor/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/facturas-proveedor/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/facturas-proveedor/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/compras/1/three-way-match` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/devoluciones-proveedor` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/devoluciones-proveedor` | Prueba dirigida incorporada; CI pendiente | Validar recuperación autenticada y geometría; quedan pendientes el estado real no observado y las operaciones dependientes |
 | `/devoluciones-proveedor/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/devoluciones-proveedor/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/devoluciones-proveedor/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/notas-credito-proveedor` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/notas-credito-proveedor` | Prueba dirigida incorporada; CI pendiente | Validar recuperación autenticada y geometría; quedan pendientes el estado real no observado y las operaciones dependientes |
 | `/notas-credito-proveedor/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-proveedor/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-proveedor/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -107,7 +107,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/cotizaciones/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/cotizaciones/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/cotizaciones/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/pedidos-venta` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
+| `/pedidos-venta` | Prueba dirigida incorporada; CI pendiente | Validar recuperación autenticada y geometría; quedan pendientes el estado real no observado y las operaciones dependientes |
 | `/pedidos-venta/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/pedidos-venta/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/pedidos-venta/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |

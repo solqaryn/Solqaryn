@@ -1,3 +1,9 @@
+## 2026-12-01 — QA-UI-01: cuatro listados comerciales
+
+- Facturas, devoluciones y notas de crédito de proveedor y pedidos de venta: cancelar la lectura anterior al recargar o salir; distinguir fallos de transporte, respuestas rechazadas y paginación inválida del vacío legítimo.
+- Chromium comprueba carga, error, reintentos y recuperación con API autenticada, estado observado y contención horizontal. Cobertura pendiente de CI exacta. No se cambian contratos, permisos, workflows, datos ni infraestructura. Reversión con revert en QA.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01 punto 1: reconciliar cuatro superficies de consulta
 
 - Cuentas por cobrar, Solicitudes de compra, Centros de costo y Cotizaciones: estados dirigidos en Chromium con errores de transporte, rechazo y payload inválido inyectados sólo en el GET local, sin reemplazar recuperación autenticada. Se comprueba la salida real devuelta por la API, con filas o vacío según los datos del runner. El estado contrario y los catálogos que no se ejerciten permanecen pendientes.
