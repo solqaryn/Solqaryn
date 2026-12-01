@@ -13,6 +13,8 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 
 - Reconciliación 2026-12-01, SHA b0104b60: 312/316 en Chromium 46641192018, 48/48 dirigidos de 12 listados; 11 listados completan el cierre real ejercitado y Centros de costo falla aislamiento A/B. Diez formularios: 40/40 dirigidos y 20/20 pruebas por familia de alta/edición. Se actualizan las 22 filas afectadas, sin incrementar el contador de certificación integral ni cerrar estados residuales. V10 requiere CI, backup, ensayo exacto y autorización previa a aplicación servida. Evidencias: [4+8](QA_UI_01_CIERRE_4_MAS_8_2026-12-01.md) y [formularios](QA_UI_01_CIERRE_FORMULARIOS_2026-12-01.md).
 
+- **Certificación correctiva vigente (2026-12-01):** barrido 46651161847 intento 2 SUCCESS, 316/316, cierre 4+8 aprobado 4/4, aislamiento MySQL 8/8 sobre 72bca517; fixture V8 42/42 y CI 2686/2686 sobre d7be96c4, equivalencia funcional comprobada. Se certifican 22 rutas exclusivamente en el alcance ejercitado; no se declara certificación integral de rutas ni se suman conteos históricos sin reconciliación. Pendientes operativos V10 y estados dependientes se conservan. Evidencia detallada: [4+8](QA_UI_01_CIERRE_4_MAS_8_2026-12-01.md) y [formularios](QA_UI_01_CIERRE_FORMULARIOS_2026-12-01.md).
+
 | Ruta canónica | Evidencia dirigida de carga/error/recuperación | Cobertura residual |
 | --- | --- | --- |
 | `/` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -34,11 +36,11 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/productos/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/productos/1/variantes` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/categorias` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/categorias/nueva` | Acreditado en alcance probado: dirigido 4/4 y alta/edición real por familia en b0104b60 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/categorias/1/editar` | Acreditado en alcance probado: dirigido 4/4 y alta/edición real por familia en b0104b60 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
+| `/categorias/nueva` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
+| `/categorias/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
 | `/sucursales` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/sucursales/nueva` | Acreditado en alcance probado: dirigido 4/4 y alta/edición real por familia en b0104b60 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/sucursales/1/editar` | Acreditado en alcance probado: dirigido 4/4 y alta/edición real por familia en b0104b60 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
+| `/sucursales/nueva` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
+| `/sucursales/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
 | `/almacenes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/almacenes/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/almacenes/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -51,14 +53,14 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/modelos` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/metodos-pago` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/proveedores` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/proveedores/nuevo` | Acreditado en alcance probado: dirigido 4/4 y alta/edición real por familia en b0104b60 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/proveedores/1/editar` | Acreditado en alcance probado: dirigido 4/4 y alta/edición real por familia en b0104b60 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
+| `/proveedores/nuevo` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
+| `/proveedores/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
 | `/clientes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/clientes/nuevo` | Acreditado en alcance probado: dirigido 4/4 y alta/edición real por familia en b0104b60 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/clientes/1/editar` | Acreditado en alcance probado: dirigido 4/4 y alta/edición real por familia en b0104b60 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
+| `/clientes/nuevo` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
+| `/clientes/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
 | `/tipo-clientes` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
-| `/tipo-clientes/nuevo` | Acreditado en alcance probado: dirigido 4/4 y alta/edición real por familia en b0104b60 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
-| `/tipo-clientes/1/editar` | Acreditado en alcance probado: dirigido 4/4 y alta/edición real por familia en b0104b60 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
+| `/tipo-clientes/nuevo` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
+| `/tipo-clientes/1/editar` | Certificado en alcance probado de CI: dirigido 4/4 y alta/edición real por familia en 72bca517 | Operaciones dependientes no ejercitadas conservan alcance residual; ver cierre de formularios |
 | `/usuarios` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/usuarios/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/usuarios/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -78,7 +80,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/configuracion` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/periodos-contables` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/perfil` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/solicitudes-compra` | Acreditado en alcance probado: dirigido 4/4 y cierre real por empresa en b0104b60 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
+| `/solicitudes-compra` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
 | `/ordenes-compra` | Acreditada en alcance probado | Conservar estados dependientes y recorridos no ejercitados |
 | `/ordenes-compra/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/ordenes-compra/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -86,20 +88,20 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/compras/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/compras/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/compras/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/facturas-proveedor` | Acreditado en alcance probado: dirigido 4/4 y cierre real por empresa en b0104b60 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
+| `/facturas-proveedor` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
 | `/facturas-proveedor/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/facturas-proveedor/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/facturas-proveedor/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/compras/1/three-way-match` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/devoluciones-proveedor` | Acreditado en alcance probado: dirigido 4/4 y cierre real por empresa en b0104b60 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
+| `/devoluciones-proveedor` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
 | `/devoluciones-proveedor/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/devoluciones-proveedor/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/devoluciones-proveedor/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/notas-credito-proveedor` | Acreditado en alcance probado: dirigido 4/4 y cierre real por empresa en b0104b60 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
+| `/notas-credito-proveedor` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
 | `/notas-credito-proveedor/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-proveedor/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-proveedor/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/evaluaciones-proveedor` | Acreditado en alcance probado: dirigido 4/4 y cierre real por empresa en b0104b60 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
+| `/evaluaciones-proveedor` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
 | `/recepciones-compra` | Acreditada en alcance probado | Conservar estados dependientes y recorridos no ejercitados |
 | `/recepciones-compra/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/recepciones-compra/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -107,24 +109,24 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/ventas/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/ventas/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/ventas/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/cotizaciones` | Acreditado en alcance probado: dirigido 4/4 y cierre real por empresa en b0104b60 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
+| `/cotizaciones` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
 | `/cotizaciones/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/cotizaciones/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/cotizaciones/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/pedidos-venta` | Acreditado en alcance probado: dirigido 4/4 y cierre real por empresa en b0104b60 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
+| `/pedidos-venta` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
 | `/pedidos-venta/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/pedidos-venta/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/pedidos-venta/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/pedidos-venta/1/preparacion` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/preparaciones-pedido-venta` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/devoluciones-clientes` | Acreditado en alcance probado: dirigido 4/4 y cierre real por empresa en b0104b60 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
+| `/devoluciones-clientes` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
 | `/devoluciones-clientes/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/devoluciones-clientes/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-cliente` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-cliente/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/notas-credito-cliente/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/cuentas-por-cobrar` | Acreditado en alcance probado: dirigido 4/4 y cierre real por empresa en b0104b60 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
-| `/cuentas-por-pagar` | Acreditado en alcance probado: dirigido 4/4 y cierre real por empresa en b0104b60 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
+| `/cuentas-por-cobrar` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
+| `/cuentas-por-pagar` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
 | `/facturas/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/facturas/1/pagos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/finanzas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -132,7 +134,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/cuentas-bancarias` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/asientos-contables` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/estados-financieros` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/centros-costo` | Listado dirigido 4/4; aislamiento real A/B FALLA en b0104b60 (4/4 grupos) — V10 en código, CI pendiente | Validar V10, cuatro tipos, backup/ensayo y aplicación autorizada; no cerrar |
+| `/centros-costo` | Certificado en CI descartable: dirigido 4/4 y cierre real A/B de los cuatro tipos aprobado en 72bca517; regresión V8 cerrada en d7be96c4 | Pendientes inventario histórico, respaldo, ensayo y aplicación autorizada V10, despliegue y operaciones dependientes no ejercitadas |
 | `/centro-reportes` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/centro-reportes/financieros` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/centro-reportes/administrativos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
@@ -143,7 +145,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/centro-reportes/ventas` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/centro-reportes/compras` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/centro-reportes/rentabilidad` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
-| `/inventario/movimientos` | Acreditado en alcance probado: dirigido 4/4 y cierre real por empresa en b0104b60 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
+| `/inventario/movimientos` | Certificado en alcance probado de CI: dirigido 4/4 y cierre real por empresa en 72bca517 | Operaciones, permisos y dependencias no ejercitados conservan alcance residual; ver cierre 4+8 |
 | `/inventario/costeo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |
 | `/inventario/transferencias` | Acreditada en alcance probado | Revisar estados dependientes y vacío real si no se ejercitó |
 | `/inventario/transferencias/nueva` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas |

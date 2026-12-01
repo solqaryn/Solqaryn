@@ -7,3 +7,7 @@ La segunda corrida añade alta y edición desde Chromium con diálogo real, lect
 ## Reconciliación — 2026-12-01
 
 [Chromium 46641192018](https://github.com/solqaryn/Solqaryn/actions/runs/46641192018), SHA `b0104b60`: aprobaron 40/40 escenarios dirigidos de los diez formularios y 20/20 pruebas por familia de alta y edición real (5 familias x 4 grupos), incluida lectura persistida y rechazo de escritura al lector. El fallo único de cada grupo corresponde al aislamiento de Centros de costo del cierre 4+8, no a estos formularios. Se acredita el alcance ejercitado, no la totalidad de estados dependientes ni una instalación desplegada. CI nuevo pendiente tras corrección V10.
+
+## Certificación de los escenarios ejercitados — 2026-12-01
+
+[Chromium 46651161847, intento 2](https://github.com/solqaryn/Solqaryn/actions/runs/46651161847/attempts/2), SHA `72bca517`: 316/316 global, incluidos los 40/40 escenarios dirigidos de los diez formularios y las 20/20 pruebas de alta y edición por familia, confirmadas en logs de los cuatro grupos (142655413674, 142694438187, 142655413698, 142655413181). Certificados los recorridos efectivamente ejercitados, con persistencia MySQL descartable, permisos del lector y ausencia del registro en el listado de B. `d7be96c4` sólo modifica fixture V8 y documentación; conserva esta evidencia. Las dependencias y operaciones no ejercitadas siguen pendientes; no se certifica instalación servida ni QA-UI-01 integral.

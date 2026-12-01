@@ -1,3 +1,10 @@
+## 2026-12-01 — QA-UI-01: certificación documental de correcciones V8/V10 y alcance 4+8+10
+
+- Verificados 316/316 Chromium (46651161847, intento 2, SHA 72bca517), cierre 4+8 4/4, formularios 20/20 por familia, MySQL A/B 8/8; regresión V8 42/42 (46662370217), backend 2686/2686, Scope Lock, frontend, Oracle en alcance de lectura y disponibilidad QA aprobados sobre d7be96c4.
+- Certificación limitada al alcance probado en CI descartable. Equivalencia: d7be96c4 sólo modificó fixture V8 y dos documentos. Actualizadas 22 filas y registros de evidencia. No se certifican operaciones no ejercitadas ni V10 servida; conservados respaldo/ensayo/aplicación autorizada/despliegue como pendientes operativos y QA-UI-01 integral abierto.
+- Changeset exclusivamente documental en qa; no altera código, migraciones, pruebas, workflows, configuración, infraestructura ni datos. No requiere repetir pruebas causales equivalentes.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-01 — QA-UI-01: corregir regresión del fixture V8 por dependencia V10
 
 - SHA 72bca517: 8/10 workflows SUCCESS. Barrido 46651161847: tres grupos con 79/79 cada uno (237/237, incluido cierre 4+8); job 142655413756 de 412–480 px no ejecutó Chromium por fallo de red APT al descargar fonts-ipafont-gothic. Reintento exclusivo de ese job en el mismo SHA; no se cambian dependencias ni se repiten manualmente los grupos aprobados.
