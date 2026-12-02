@@ -28,6 +28,7 @@ describe('QA: selección vigente de variantes en solicitudes y órdenes', () => 
     oc = TestBed.runInInjectionContext(() => new OrdenCompraFormComponent(
       {} as ActivatedRoute, router as unknown as Router, orden as unknown as OrdenCompraService,
       {} as ProveedorService, solicitud as unknown as SolicitudCompraService, producto as unknown as ProductoService));
+    oc.loading.set(false); // Unit context represents an already loaded editor.
     oc.agregarLinea();
     oc.form.controls.proveedorId.setValue(1);
     sc = new SolicitudesCompraShellComponent(solicitud as unknown as SolicitudCompraService,

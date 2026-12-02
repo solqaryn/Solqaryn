@@ -437,9 +437,56 @@ if purchase_browser_retry:
                                 "Received array: [403, 404]" in (failure.text or ""), "same failure before navigation")
     purchase_batch = True
     print("QA_PURCHASE_BROWSER_RECOVERY=PASS prior=46928534844 preserved_units=19 preserved_catalog_cases=20")
+# Directed editor recovery: preserve unaffected evidence from the successful LIVE batch.
+purchase_editor_base = "43ae183b908a080b313a7f197440e7d75c1f2409"
+purchase_editor_files = {
+    "frontend/src/app/features/ordenes-compra/orden-compra-form.component.ts",
+    "frontend/src/app/features/solicitudes-compra/solicitudes-compra-shell.component.ts",
+    "frontend/src/app/features/solicitudes-compra/solicitudes-compra-shell.component.html",
+    "frontend/src/app/features/ordenes-compra/qa-purchase-variant-selection.spec.ts",
+    "frontend/src/app/features/solicitudes-compra/solicitudes-compra-shell.component.spec.ts",
+    "frontend/src/app/features/ordenes-compra/qa-purchase-editor-recovery.spec.ts",
+    ".github/qa/qa-ui01-purchase-editor/qa-purchase-editor.qa.ts",
+    ".github/qa/qa-ui01-purchase-editor/playwright.qa-purchase-editor.config.ts",
+    ".github/workflows/qa-ui01-purchase-editor.yml",
+    ".github/qa/qa-ui01-cierre-plan.py",
+    ".github/workflows/qa-ui01-cierre-unico.yml",
+    "CHANGELOG_AI.md",
+    "docs/QA_UI_CONTINUIDAD_2026-11-25.md",
+    "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",
+    "docs/evidencias/QA_UI_01_CIERRE_CATALOGOS_2026-12-01.md",
+    "docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md",
+    "docs/evidencias/QA_UI_01_CONSUMIDORES_SOLICITUDES_ORDENES_2026-12-02.md",
+    "docs/evidencias/QA_UI_01_CONSUMIDORES_SOLICITUDES_ORDENES_CERTIFICACION_LIVE_2026-12-02.md",
+    "docs/evidencias/QA_UI_01_RECUPERACION_EDITORES_COMPRA_2026-12-02.md",
+}
+purchase_editor_batch = before == purchase_editor_base and set(changed) == purchase_editor_files
+if ".github/workflows/qa-ui01-purchase-editor.yml" in changed and not purchase_editor_batch:
+    raise SystemExit("Unexpected purchase editor changeset")
+if purchase_editor_batch:
+    def require_editor(ok, label):
+        if not ok:
+            raise SystemExit("QA_PURCHASE_EDITOR_BLOCKED: " + label)
+    def editor_api(suffix):
+        return json.loads(subprocess.check_output(["gh", "api", "repos/solqaryn/Solqaryn/" + suffix], text=True))
+    require_editor(os.environ["GITHUB_RUN_ATTEMPT"] == "1", "single coordinated attempt")
+    require_editor(subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip() == purchase_editor_base, "exact parent")
+    require_editor(editor_api("branches/qa")["commit"]["sha"] == head, "current QA SHA")
+    subprocess.check_call(["git", "diff", "--check", before, head])
+    subprocess.check_call(["git", "diff", "--exit-code", before, head, "--", "backend", "scripts", ".agents", "AGENTS.md", "render.yaml", "frontend/package.json", "frontend/package-lock.json"])
+    for run_id, sha, expected, count in (
+        (46934000493,purchase_editor_base,{143650473420:"success",143650587853:"success",143651265364:"success"},3),
+        (46931658184,"e4e66230e13da0253a19bffc6cc6f3ebbda5376f",{143641643467:"success",143641867851:"success",143643776959:"success"},13),
+    ):
+        prior=editor_api(f"actions/runs/{run_id}")
+        require_editor(prior["head_sha"]==sha and prior["head_branch"]=="qa" and prior["status"]=="completed" and prior["conclusion"]=="success" and prior["run_attempt"]==1,"prior certified run")
+        jobs=editor_api(f"actions/runs/{run_id}/jobs?per_page=100")
+        actual={j["id"]:j["conclusion"] for j in jobs["jobs"]}
+        require_editor(jobs["total_count"]==len(actual)==count and {k:v for k,v in actual.items() if v!="skipped"}==expected,"exact executed prior jobs")
+    print("QA_PURCHASE_EDITOR_CAUSAL=PASS prior_live=46934000493 affected_regression_only=YES")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
-        required = not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
+        required = not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
@@ -448,5 +495,6 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("consumer_batch=" + ("true" if consumer_batch else "false") + "\n")
     out.write("purchase_batch=" + ("true" if purchase_batch else "false") + "\n")
     out.write("purchase_browser_retry=" + ("true" if purchase_browser_retry else "false") + "\n")
+    out.write("purchase_editor_batch=" + ("true" if purchase_editor_batch else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))

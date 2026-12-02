@@ -12,6 +12,12 @@
       <div class="state-panel compact-state" role="status" aria-live="polite"><mat-spinner diameter="36"></mat-spinner><span>Cargando catálogos…</span></div>
     }
 
+    @if (catalogosError()) {
+      <div class="form-alert" role="alert"><span>{{ catalogosError() }}</span>
+        <button mat-stroked-button type="button" (click)="cargarCatalogos()">Reintentar catálogos</button>
+      </div>
+    }
+
     @if (formError()) {
       <div class="form-alert" role="alert"><mat-icon>error_outline</mat-icon><span>{{ formError() }}</span></div>
     }
@@ -19,7 +25,7 @@
     <div class="form-grid">
       <mat-form-field appearance="outline">
         <mat-label>Proveedor</mat-label>
-        <mat-select [(ngModel)]="formProveedorId" name="proveedorId">
+        <mat-select [(ngModel)]="formProveedorId" name="proveedorId" [disabled]="catalogosLoading() || !!catalogosError()">
           <mat-option [value]="null">Sin proveedor asignado</mat-option>
           @for (proveedor of proveedores(); track proveedor.id) { <mat-option [value]="proveedor.id">{{ proveedor.nombre }}</mat-option> }
         </mat-select>
@@ -50,14 +56,14 @@
           <div class="linea-grid">
             <mat-form-field appearance="outline" class="producto-field">
               <mat-label>Producto</mat-label>
-              <mat-select [(ngModel)]="linea.productoId" [name]="'producto-' + i" required (selectionChange)="productoCambiado(linea)">
+              <mat-select [(ngModel)]="linea.productoId" [name]="'producto-' + i" required [disabled]="catalogosLoading() || !!catalogosError()" (selectionChange)="productoCambiado(linea)">
                 @for (producto of productos(); track producto.id) { <mat-option [value]="producto.id">{{ etiquetaProducto(producto) }}</mat-option> }
               </mat-select>
             </mat-form-field>
 
             <mat-form-field appearance="outline">
               <mat-label>Variante</mat-label>
-              <mat-select [(ngModel)]="linea.productoVarianteId" [name]="'variante-' + i" [disabled]="!linea.productoId || linea.cargandoVariantes || linea.errorVariantes">
+              <mat-select [(ngModel)]="linea.productoVarianteId" [name]="'variante-' + i" [disabled]="catalogosLoading() || !!catalogosError() || !linea.productoId || linea.cargandoVariantes || linea.errorVariantes">
                 <mat-option [value]="null">Sin variante específica</mat-option>
                 @for (variante of linea.variantes; track variante.id) { <mat-option [value]="variante.id">{{ etiquetaVariante(variante) }}</mat-option> }
               </mat-select>
@@ -92,7 +98,7 @@
       <div class="estimate-total"><span>Total estimado</span><strong>L. {{ costoEstimadoFormulario() | number:'1.2-2' }}</strong></div>
       <div class="form-actions">
         <button mat-stroked-button type="button" (click)="volverListado()">Cancelar</button>
-        <button mat-flat-button color="primary" type="submit" [disabled]="guardando() || catalogosLoading() || cargandoVariantes() || variantesFallidas() || solicitudForm.invalid">
+        <button mat-flat-button color="primary" type="submit" [disabled]="guardando() || catalogosLoading() || !!catalogosError() || cargandoVariantes() || variantesFallidas() || solicitudForm.invalid">
           @if (guardando()) { <mat-spinner diameter="20"></mat-spinner> }
           <mat-icon>save</mat-icon> Guardar borrador
         </button>
@@ -183,10 +189,15 @@
   </div>
 
   <section class="card app-list-surface" aria-label="Listado de solicitudes de compra">
+    @if (catalogosError()) {
+      <div class="form-alert" role="alert"><span>{{ catalogosError() }}</span>
+        <button mat-stroked-button type="button" (click)="cargarCatalogos()">Reintentar catálogos</button>
+      </div>
+    }
     <div class="app-table-filters" role="search" aria-label="Filtros de solicitudes de compra">
       <mat-form-field appearance="outline"><mat-label>Número de solicitud</mat-label><input matInput [(ngModel)]="numero" (keyup.enter)="aplicarFiltros()" autocomplete="off"><mat-icon matSuffix>search</mat-icon></mat-form-field>
       <mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [(ngModel)]="estado"><mat-option value="">Todos</mat-option>@for (item of estados; track item) { <mat-option [value]="item">{{ item }}</mat-option> }</mat-select></mat-form-field>
-      <mat-form-field appearance="outline"><mat-label>Proveedor</mat-label><mat-select [(ngModel)]="proveedorId"><mat-option [value]="null">Todos</mat-option>@for (proveedor of proveedores(); track proveedor.id) { <mat-option [value]="proveedor.id">{{ proveedor.nombre }}</mat-option> }</mat-select></mat-form-field>
+      <mat-form-field appearance="outline"><mat-label>Proveedor</mat-label><mat-select [(ngModel)]="proveedorId" [disabled]="catalogosLoading() || !!catalogosError()"><mat-option [value]="null">Todos</mat-option>@for (proveedor of proveedores(); track proveedor.id) { <mat-option [value]="proveedor.id">{{ proveedor.nombre }}</mat-option> }</mat-select></mat-form-field>
       <mat-form-field appearance="outline"><mat-label>Desde</mat-label><input matInput type="date" [(ngModel)]="desde"></mat-form-field>
       <mat-form-field appearance="outline"><mat-label>Hasta</mat-label><input matInput type="date" [(ngModel)]="hasta"></mat-form-field>
       <div class="filter-actions"><button mat-flat-button color="primary" type="button" (click)="aplicarFiltros()"><mat-icon>filter_alt</mat-icon> Aplicar filtros</button><button mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar</button></div>

@@ -37,8 +37,8 @@ describe('QA: listado institucional de solicitudes de compra', () => {
       imports: [SolicitudesCompraShellComponent, NoopAnimationsModule],
       providers: [
         { provide: SolicitudCompraService, useValue: servicio },
-        { provide: ProveedorService, useValue: { getActivos: () => of({ data: [] }) } },
-        { provide: ProductoService, useValue: { getPaged: () => of({ data: { items: [] } }), getVariantes: () => of({ success: true, message: '', errors: [], data: [] }) } },
+        { provide: ProveedorService, useValue: { getActivos: () => of({ success: true, message: '', errors: [], data: [] }) } },
+        { provide: ProductoService, useValue: { getPaged: () => of({ success: true, message: '', errors: [], data: { items: [] } }), getVariantes: () => of({ success: true, message: '', errors: [], data: [] }) } },
         { provide: PermisosRuntimeService, useValue: permisos },
         { provide: ActivatedRoute, useValue: route },
         { provide: Router, useValue: router },

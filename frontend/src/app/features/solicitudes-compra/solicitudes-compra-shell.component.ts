@@ -10,8 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize, forkJoin, of, Subscription } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { finalize, forkJoin, Subscription } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { EstadoSolicitudCompra, SolicitudCompra, SolicitudCompraDetalle, SolicitudCompraFormValue } from '../../core/models/solicitud-compra.model';
 import { Producto, ProductoVariante } from '../../core/models/producto.model';
@@ -68,6 +67,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   readonly confirmando = signal(false);
   readonly formError = signal<string | null>(null);
   readonly catalogosLoading = signal(false);
+  readonly catalogosError = signal<string | null>(null);
 
   readonly estados: EstadoSolicitudCompra[] = ['Borrador', 'Solicitada', 'Aprobada', 'Rechazada'];
 
@@ -86,6 +86,8 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   private listaSubscription?: Subscription;
   private detalleSubscription?: Subscription;
   private routeSubscription?: Subscription;
+  private catalogosSubscription?: Subscription;
+  private editarDetalleSolicitado = false;
   private readonly cargasVariantes = new Map<LineaEditorSolicitudCompra, Subscription>();
   private secuenciaLista = 0;
   private secuenciaDetalle = 0;
@@ -109,6 +111,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
       const modoRaw = params.get('modo');
       const nueva = modoRaw === 'nueva' && this.puede('Crear');
       const editar = modoRaw === 'editar' && this.puede('Editar') && id !== null;
+      this.editarDetalleSolicitado = editar;
 
       this.detalleId.set(nueva ? null : id);
       this.modoFormulario.set(null);
@@ -139,6 +142,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.catalogosSubscription?.unsubscribe();
     this.cancelarTodasLasVariantes();
     this.listaSubscription?.unsubscribe();
     this.detalleSubscription?.unsubscribe();
@@ -238,7 +242,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
 
   recargarDetalle(): void {
     const id = this.detalleId();
-    if (id) this.cargarDetalle(id, this.modoFormulario() === 'editar');
+    if (id) this.cargarDetalle(id, this.editarDetalleSolicitado && this.puede('Editar'));
   }
 
   agregarLinea(): void {
@@ -329,6 +333,10 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     } else {
       return;
     }
+    if (this.catalogosLoading() || this.catalogosError()) {
+      this.formError.set('Los catálogos no están disponibles. Reintenta la consulta antes de guardar.');
+      return;
+    }
     const payload = this.construirPayload();
     if (!payload) return;
     this.guardando.set(true);
@@ -340,8 +348,9 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
 
     request.pipe(finalize(() => this.guardando.set(false))).subscribe({
       next: res => {
-        if (!res.success || !res.data) {
-          this.formError.set(res.message || 'No fue posible guardar la solicitud de compra.');
+        if (!res?.success || !res.data || !Number.isSafeInteger(res.data.id) || res.data.id <= 0 ||
+            (modo === 'editar' && res.data.id !== id)) {
+          this.formError.set(res?.message || 'No fue posible guardar la solicitud de compra.');
           return;
         }
         this.detalle.set(res.data);
@@ -436,14 +445,28 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     return variante.etiqueta?.trim() || [variante.sku, variante.colorNombre, variante.tallaNombre].filter(Boolean).join(' · ');
   }
 
-  private cargarCatalogos(): void {
+  cargarCatalogos(): void {
+    if (this.guardando()) return;
+    this.catalogosSubscription?.unsubscribe();
     this.catalogosLoading.set(true);
-    forkJoin({
-      proveedores: this.proveedorService.getActivos().pipe(catchError(() => of({ data: [] as Proveedor[] } as never))),
-      productos: this.productoService.getPaged({ page: 1, pageSize: 100, activo: true, tipoInventario: 1 }).pipe(catchError(() => of(null)))
-    }).pipe(finalize(() => this.catalogosLoading.set(false))).subscribe(({ proveedores, productos }) => {
-      this.proveedores.set(proveedores?.data ?? []);
-      this.productos.set(productos?.data?.items ?? []);
+    this.catalogosError.set(null);
+    this.proveedores.set([]);
+    this.productos.set([]);
+    const fallo = () => this.catalogosError.set('No fue posible cargar los catálogos de la solicitud. Reintenta la consulta.');
+    this.catalogosSubscription = forkJoin({
+      proveedores: this.proveedorService.getActivos(),
+      productos: this.productoService.getPaged({ page: 1, pageSize: 100, activo: true, tipoInventario: 1 })
+    }).pipe(finalize(() => this.catalogosLoading.set(false))).subscribe({
+      next: ({ proveedores, productos }) => {
+        if (!proveedores?.success || !Array.isArray(proveedores.data) ||
+            !productos?.success || !Array.isArray(productos.data?.items)) {
+          fallo();
+          return;
+        }
+        this.proveedores.set(proveedores.data);
+        this.productos.set(productos.data.items);
+      },
+      error: fallo
     });
   }
 
@@ -464,8 +487,8 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
       next: res => {
         if (secuencia !== this.secuenciaDetalle) return;
         this.detalleLoading.set(false);
-        if (!res.success || !res.data) {
-          this.detalleError.set(res.message || 'No fue posible consultar la solicitud de compra.');
+        if (!res?.success || !res.data || res.data.id !== id || !Array.isArray(res.data.detalles)) {
+          this.detalleError.set(res?.message || 'No fue posible consultar la solicitud de compra.');
           return;
         }
         this.detalle.set(res.data);

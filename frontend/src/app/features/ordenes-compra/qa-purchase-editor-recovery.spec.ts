@@ -1,0 +1,135 @@
+import { TestBed } from '@angular/core/testing';
+import { FormBuilder } from '@angular/forms';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { ProductoService } from '../../services/producto.service';
+import { OrdenCompraService } from '../../services/orden-compra.service';
+import { SolicitudCompraService } from '../../services/solicitud-compra.service';
+import { ProveedorService } from '../../services/proveedor.service';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { OrdenCompraFormComponent } from './orden-compra-form.component';
+import { SolicitudesCompraShellComponent } from '../solicitudes-compra/solicitudes-compra-shell.component';
+
+describe('QA: recuperación de carga de editores de compra', () => {
+  const ok = <T>(data:T) => ({ success:true, data, message:'', errors:[] });
+  const rejected = <T>(data:T) => ({ success:false, data, message:'Rechazado', errors:[] });
+  const product = { id:21, nombre:'Producto' };
+  const provider = { id:11, nombre:'Proveedor' };
+  const products = { getPaged:vi.fn(), getVariantes:vi.fn() };
+  const providers = { getActivos:vi.fn() };
+  const requests = { getPaged:vi.fn(), getById:vi.fn(), create:vi.fn(), update:vi.fn() };
+  const orders = { getById:vi.fn(), create:vi.fn(), update:vi.fn() };
+  const router = { navigate:vi.fn(async()=>true) };
+  const permits = { puede:vi.fn(()=>true) };
+  const route = {
+    snapshot:{paramMap:convertToParamMap({})},
+    queryParamMap:new BehaviorSubject(convertToParamMap({}))
+  };
+  const draft = {id:77,estado:'Borrador',proveedorId:11,moneda:'HNL',detalles:[]};
+  let oc:OrdenCompraFormComponent;
+  let sc:SolicitudesCompraShellComponent;
+  beforeEach(()=>{
+    vi.resetAllMocks();
+    permits.puede.mockReturnValue(true);
+    route.snapshot.paramMap=convertToParamMap({});
+    route.queryParamMap.next(convertToParamMap({}));
+    products.getPaged.mockReturnValue(of(ok({items:[product],totalCount:1})));
+    products.getVariantes.mockReturnValue(of(ok([])));
+    providers.getActivos.mockReturnValue(of(ok([provider])));
+    requests.getPaged.mockReturnValue(of(ok({items:[],totalCount:0})));
+    TestBed.configureTestingModule({providers:[FormBuilder]});
+    oc=TestBed.runInInjectionContext(()=>new OrdenCompraFormComponent(
+      route as unknown as ActivatedRoute,router as unknown as Router,orders as unknown as OrdenCompraService,
+      providers as unknown as ProveedorService,requests as unknown as SolicitudCompraService,products as unknown as ProductoService));
+    sc=new SolicitudesCompraShellComponent(requests as unknown as SolicitudCompraService,
+      providers as unknown as ProveedorService,products as unknown as ProductoService,
+      permits as unknown as PermisosRuntimeService,route as unknown as ActivatedRoute,
+      router as unknown as Router,{} as AppAlertService);
+  });
+  afterEach(()=>{oc.ngOnDestroy();sc.ngOnDestroy();});
+
+  it('orden: diferencia transporte, respuesta rechazada y recuperación de catálogos',()=>{
+    products.getPaged.mockReturnValueOnce(throwError(()=>new Error('transporte')))
+      .mockReturnValueOnce(of(rejected({items:[product]})));
+    oc.ngOnInit();
+    expect(oc.loading()).toBe(false);
+    expect(oc.editorError()).toBeTruthy();
+    expect(oc.productos()).toEqual([]);
+    oc.guardar();expect(orders.create).not.toHaveBeenCalled();
+    oc.recargarEditor();
+    expect(oc.editorError()).toBeTruthy();
+    expect(oc.proveedores()).toEqual([]);
+    oc.recargarEditor();
+    expect(oc.editorError()).toBeNull();
+    expect(oc.productos()).toEqual([product]);
+    expect(oc.proveedores()).toEqual([provider]);
+    expect(oc.detalles.length).toBe(1);
+  });
+
+  it('orden: identidad de edición obligatoria y reintento sin convertirla en alta',()=>{
+    route.snapshot.paramMap=convertToParamMap({id:'77'});
+    orders.getById.mockReturnValueOnce(of(ok({...draft,id:78}))).mockReturnValueOnce(of(ok(draft)));
+    oc.ngOnInit();
+    expect(oc.editando()).toBe(true);
+    expect(oc.editorError()).toBeTruthy();
+    oc.guardar();expect(orders.update).not.toHaveBeenCalled();
+    oc.recargarEditor();
+    expect(oc.editorError()).toBeNull();
+    expect(oc.ordenId()).toBe(77);
+    expect(oc.form.controls.proveedorId.value).toBe(11);
+    expect(orders.create).not.toHaveBeenCalled();
+  });
+
+  it('orden: un identificador inválido no abre ni guarda un documento nuevo',()=>{
+    route.snapshot.paramMap=convertToParamMap({id:'abc'});
+    oc.ngOnInit();
+    expect(oc.rutaInvalida).toBe(true);
+    expect(oc.editorError()).toBeTruthy();
+    oc.recargarEditor();oc.guardar();
+    expect(products.getPaged).not.toHaveBeenCalled();
+    expect(orders.create).not.toHaveBeenCalled();
+  });
+
+  it('solicitud: fallo persistente de catálogo bloquea guardar y conserva borrador tras reintento',()=>{
+    providers.getActivos.mockReturnValueOnce(of(rejected([provider])))
+      .mockReturnValueOnce(throwError(()=>new Error('transporte')));
+    route.queryParamMap.next(convertToParamMap({modo:'nueva'}));
+    sc.ngOnInit();
+    expect(sc.modoFormulario()).toBe('nueva');
+    expect(sc.catalogosError()).toBeTruthy();
+    expect(sc.proveedores()).toEqual([]);
+    sc.formNotas='Borrador conservado';
+    sc.guardar();expect(requests.create).not.toHaveBeenCalled();
+    sc.cargarCatalogos();expect(sc.catalogosError()).toBeTruthy();
+    sc.cargarCatalogos();
+    expect(sc.catalogosError()).toBeNull();
+    expect(sc.productos()).toEqual([product]);
+    expect(sc.formNotas).toBe('Borrador conservado');
+  });
+
+  it('solicitud: recuperación del detalle conserva la intención de editar y verifica el id',()=>{
+    const solicitud={id:77,estado:'Borrador',detalles:[],notas:'Original'};
+    requests.getById.mockReturnValueOnce(of(ok({...solicitud,id:78}))).mockReturnValueOnce(of(ok(solicitud)));
+    route.queryParamMap.next(convertToParamMap({detalle:'77',modo:'editar'}));
+    sc.ngOnInit();
+    expect(sc.detalle()).toBeNull();
+    expect(sc.modoFormulario()).toBeNull();
+    expect(sc.detalleError()).toBeTruthy();
+    sc.recargarDetalle();
+    expect(sc.modoFormulario()).toBe('editar');
+    expect(sc.detalle()?.id).toBe(77);
+    expect(sc.formNotas).toBe('Original');
+  });
+
+  it('solicitud: la respuesta cancelada no sustituye el catálogo recuperado',()=>{
+    const previous=new Subject<{success:boolean;data:{items:typeof product[]};message:string;errors:unknown[]}>();
+    products.getPaged.mockReturnValueOnce(previous);
+    sc.cargarCatalogos();
+    expect(sc.catalogosLoading()).toBe(true);
+    sc.cargarCatalogos();
+    previous.next(ok({items:[]}));previous.complete();
+    expect(sc.catalogosLoading()).toBe(false);
+    expect(sc.productos()).toEqual([product]);
+  });
+});

@@ -63,6 +63,7 @@ jobs:
       consumer_batch: ${{ steps.plan.outputs.consumer_batch }}
       purchase_batch: ${{ steps.plan.outputs.purchase_batch }}
       purchase_browser_retry: ${{ steps.plan.outputs.purchase_browser_retry }}
+      purchase_editor_batch: ${{ steps.plan.outputs.purchase_editor_batch }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -225,8 +226,13 @@ jobs:
     with:
       reuse_approved_units: ${{ needs.plan.outputs.purchase_browser_retry == 'true' }}
 
+  purchase-editor:
+    needs: plan
+    if: needs.plan.outputs.purchase_editor_batch == 'true'
+    uses: ./.github/workflows/qa-ui01-purchase-editor.yml
+
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -253,6 +259,8 @@ jobs:
       PURCHASE_REQUIRED: ${{ needs.plan.outputs.purchase_batch }}
       PURCHASE_BROWSER_RETRY: ${{ needs.plan.outputs.purchase_browser_retry }}
       PURCHASE_RESULT: ${{ needs.purchase-variants.result }}
+      EDITOR_REQUIRED: ${{ needs.plan.outputs.purchase_editor_batch }}
+      EDITOR_RESULT: ${{ needs.purchase-editor.result }}
     steps:
       - name: Bloquear verde con controles obligatorios omitidos
         shell: bash
@@ -269,6 +277,7 @@ jobs:
           require_if_selected "$PRODUCT_RETRY_REQUIRED" "$PRODUCT_RETRY_RESULT"
           require_if_selected "$CONSUMERS_REQUIRED" "$CONSUMERS_RESULT"
           require_if_selected "$PURCHASE_REQUIRED" "$PURCHASE_RESULT"
+          require_if_selected "$EDITOR_REQUIRED" "$EDITOR_RESULT"
           case "$PURCHASE_BROWSER_RETRY" in
             true) test "$PURCHASE_REQUIRED" = true ;;
             false) ;;
