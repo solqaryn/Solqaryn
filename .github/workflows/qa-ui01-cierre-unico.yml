@@ -59,6 +59,7 @@ jobs:
       one_shot: ${{ steps.plan.outputs.one_shot }}
       recovery: ${{ steps.plan.outputs.recovery }}
       post_v10: ${{ steps.plan.outputs.post_v10 }}
+      product_retry: ${{ steps.plan.outputs.product_retry }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -203,8 +204,13 @@ jobs:
             python3 .github/qa/qa-ui01-live-auth.py --cleanup
           fi
 
+  product-form-retry:
+    needs: plan
+    if: needs.plan.outputs.product_retry == 'true'
+    uses: ./.github/workflows/qa-ui01-product-form-retry.yml
+
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -224,6 +230,8 @@ jobs:
       DEPLOY_RESULT: ${{ needs.deploy-identity.result }}
       SMOKE_AFTER_RESULT: ${{ needs.smoke-after.result }}
       LIVE_RESULT: ${{ needs.live-auth.result }}
+      PRODUCT_RETRY_REQUIRED: ${{ needs.plan.outputs.product_retry }}
+      PRODUCT_RETRY_RESULT: ${{ needs.product-form-retry.result }}
     steps:
       - name: Bloquear verde con controles obligatorios omitidos
         shell: bash
@@ -237,6 +245,7 @@ jobs:
               *) return 1 ;;
             esac
           }
+          require_if_selected "$PRODUCT_RETRY_REQUIRED" "$PRODUCT_RETRY_RESULT"
           require_if_selected "$CI_REQUIRED" "$CI_RESULT"
           require_if_selected "$SWEEP_REQUIRED" "$SWEEP_RESULT"
           require_if_selected "$PRIORITY_REQUIRED" "$PRIORITY_RESULT"

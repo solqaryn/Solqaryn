@@ -61,7 +61,7 @@
       </mat-form-field>
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Modelo predeterminado (opcional)</mat-label>
-        <mat-select formControlName="modeloId" [disabled]="!form.controls.marcaId.value"><mat-option [value]="null">Sin predeterminar</mat-option>@for (modelo of modelos(); track modelo.id) { <mat-option [value]="modelo.id">{{ modelo.nombre }}</mat-option> }</mat-select>
+        <mat-select formControlName="modeloId"><mat-option [value]="null">Sin predeterminar</mat-option>@for (modelo of modelos(); track modelo.id) { <mat-option [value]="modelo.id">{{ modelo.nombre }}</mat-option> }</mat-select>
         @if (!form.controls.marcaId.value) { <mat-hint>Selecciona una marca si deseas predeterminar el modelo.</mat-hint> } @else { <mat-hint>Solo afecta nuevas variantes.</mat-hint> }
       </mat-form-field>
       <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Categoría (opcional)</mat-label><mat-select formControlName="categoriaId"><mat-option [value]="null">Sin categoría</mat-option>@for (c of categorias(); track c.id) { <mat-option [value]="c.id">{{ c.nombre }}</mat-option> }</mat-select></mat-form-field>
@@ -107,7 +107,7 @@
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Modelo (opcional)</mat-label>
-              <mat-select formControlName="modeloId" [disabled]="!variante.get('marcaId')?.value"><mat-option [value]="null">No aplica</mat-option>@for (modelo of modelosDeMarca($safeNavigationMigration(variante.get('marcaId')?.value)); track modelo.id) { <mat-option [value]="modelo.id">{{ modelo.nombre }}</mat-option> }</mat-select>
+              <mat-select formControlName="modeloId"><mat-option [value]="null">No aplica</mat-option>@for (modelo of modelosDeMarca($safeNavigationMigration(variante.get('marcaId')?.value)); track modelo.id) { <mat-option [value]="modelo.id">{{ modelo.nombre }}</mat-option> }</mat-select>
               @if (!variante.get('marcaId')?.value) { <mat-hint>Para utilizar Modelo debes seleccionar su Marca.</mat-hint> }
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">

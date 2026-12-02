@@ -4,7 +4,7 @@ import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, OnInit, OnDestroy, DestroyRef, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 
-import { ReactiveFormsModule, FormArray, FormBuilder, Validators } from '@angular/forms';
+import { AbstractControl, ReactiveFormsModule, FormArray, FormBuilder, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -95,7 +95,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
     nombre: ['', Validators.required],
     tipoInventario: [TipoInventario.MercaderiaVenta, Validators.required],
     marcaId: [null as number | null],
-    modeloId: [null as number | null],
+    modeloId: this.fb.control<number | null>({ value: null, disabled: true }),
     descripcion: [''],
     categoriaId: [null as number | null],
     esDestacado: [false],
@@ -159,6 +159,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
           if (!this.normalizarId(control.get('marcaId')?.value)) {
             control.get('marcaId')?.setValue(marcaId);
             control.get('modeloId')?.setValue(null);
+            this.sincronizarModeloVariante(control);
           }
         }
       }
@@ -179,10 +180,13 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   }
 
   private crearVarianteGroup(variante?: Partial<ProductoVarianteFormValue>) {
-    return this.fb.group({
+    const grupo = this.fb.group({
       id: [variante?.id ?? null as number | null],
       marcaId: [variante?.marcaId ?? null as number | null],
-      modeloId: [variante?.modeloId ?? null as number | null],
+      modeloId: this.fb.control<number | null>({
+        value: variante?.modeloId ?? null,
+        disabled: !this.normalizarId(variante?.marcaId)
+      }),
       colorId: [variante?.colorId ?? null as number | null],
       tallaId: [variante?.tallaId ?? null as number | null],
       sku: [variante?.sku ?? '', Validators.maxLength(80)],
@@ -193,6 +197,9 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       precio: [variante?.precio ?? 0, [Validators.required, Validators.min(0.01)]],
       activo: [variante?.activo ?? true]
     });
+    // También cubre filas nuevas y generadas sin heredar un modelo de otra marca.
+    this.sincronizarModeloVariante(grupo);
+    return grupo;
   }
 
   agregarVariante(): void {
@@ -274,12 +281,21 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   }
 
   onMarcaVarianteChange(index: number): void {
-    const grupo = this.variantes.at(index);
+    this.sincronizarModeloVariante(this.variantes.at(index));
+  }
+
+  private sincronizarModeloVariante(grupo: AbstractControl): void {
+    // Las variantes históricas de edición son de solo lectura.
+    if (this.isEdit() || grupo.disabled) return;
     const marcaId = this.normalizarId(grupo.get('marcaId')?.value);
-    const modeloId = this.normalizarId(grupo.get('modeloId')?.value);
-    if (modeloId && !this.modelosDeMarca(marcaId).some(modelo => modelo.id === modeloId)) {
-      grupo.get('modeloId')?.setValue(null);
+    const modeloControl = grupo.get('modeloId');
+    if (!modeloControl) return;
+    const modeloId = this.normalizarId(modeloControl.value);
+    if (!marcaId || (modeloId && !this.modelosDeMarca(marcaId).some(modelo => modelo.id === modeloId))) {
+      modeloControl.setValue(null, { emitEvent: false });
     }
+    if (marcaId && modeloControl.disabled) modeloControl.enable({ emitEvent: false });
+    if (!marcaId && modeloControl.enabled) modeloControl.disable({ emitEvent: false });
   }
 
   etiquetaVariante(index: number): string {
@@ -356,7 +372,12 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   }
 
   private actualizarModelosCabecera(marcaId: number | null): void {
-    this.modelos.set(this.modelosDeMarca(marcaId));
+    const marca = this.normalizarId(marcaId);
+    this.modelos.set(this.modelosDeMarca(marca));
+    // El FormControl es la única autoridad del estado disabled de mat-select.
+    const control = this.form.controls.modeloId;
+    if (marca && control.disabled) control.enable({ emitEvent: false });
+    if (!marca && control.enabled) control.disable({ emitEvent: false });
   }
 
   get espaciosDisponibles(): number { return this.maxImagenes - this.imagenes().length; }

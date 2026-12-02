@@ -153,12 +153,85 @@ if post_v10:
             artifact["workflow_run"]["head_sha"]==POST_V10_BASE and
             artifact["workflow_run"]["head_branch"]=="qa","recovery artifact mismatch")
     print("QA_POST_V10_CAUSAL_EQUIVALENCE=PASS prior=46812364050 no_repeat_ddl=YES")
+# Exact corrective batch: preserve all unrelated green evidence.
+product_retry_base = "1e2d04f4f9d41bb711d4efdf6f42b2113ad72520"
+product_retry_files = {
+    "frontend/src/app/features/productos/producto-form.component.ts",
+    "frontend/src/app/features/productos/producto-form.component.html",
+    ".github/qa/qa-ui01-cierre-plan.py",
+    ".github/workflows/qa-ui01-cierre-unico.yml",
+    "docs/evidencias/QA_UI_01_RESIDUAL_CATALOGOS_PLAN_2026-12-01.md",
+    "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",
+    "docs/QA_UI_CONTINUIDAD_2026-11-25.md",
+    "CHANGELOG_AI.md",
+    ".github/workflows/qa-ui01-product-form-retry.yml",
+}
+product_retry = before == product_retry_base and set(changed) == product_retry_files
+if before == product_retry_base and ".github/workflows/qa-ui01-product-form-retry.yml" in changed and not product_retry:
+    raise SystemExit("Unexpected product-form corrective changeset")
+if product_retry:
+    import hashlib
+    import io
+    import zipfile
+    import xml.etree.ElementTree as ET
+
+    def require_product(ok, label):
+        if not ok:
+            raise SystemExit("QA_PRODUCT_RETRY_BLOCKED: " + label)
+
+    def product_api(suffix):
+        return json.loads(subprocess.check_output(["gh", "api", "repos/solqaryn/Solqaryn/" + suffix], text=True))
+
+    require_product(os.environ["GITHUB_RUN_ATTEMPT"] == "1", "one corrective attempt")
+    require_product(subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip() == product_retry_base, "parent")
+    subprocess.check_call(["git","diff","--check",product_retry_base,head])
+    require_product(product_api("branches/qa")["commit"]["sha"] == head, "current QA HEAD")
+    old = product_api("actions/runs/46816789829")
+    require_product(old["head_sha"] == product_retry_base and old["head_branch"] == "qa" and
+                    old["status"] == "completed" and old["conclusion"] == "failure" and old["run_attempt"] == 1,
+                    "original run")
+    j = product_api("actions/runs/46816789829/jobs?per_page=100")
+    require_product(j["total_count"] == len(j["jobs"]) == 4, "original job count")
+    jobs = {x["id"]: x for x in j["jobs"]}
+    require_product({i:x["conclusion"] for i,x in jobs.items()} == {
+        143240305355: "success", 143240410379: "success",
+        143240410400: "failure", 143242447201: "failure"
+    }, "original job conclusions")
+    browser_steps = {s["name"]: s["conclusion"] for s in jobs[143240410400]["steps"]}
+    require_product(all(browser_steps.get(s) == "success" for s in (
+        "Scope y credenciales desechables", "Preparar API y MySQL aislado",
+        "Preparar navegador y frontend local", "Publicar evidencia individual residual"
+    )) and browser_steps.get("Ejecutar el barrido sin depender de Vercel") == "failure", "original browser failure stage")
+    artifact = product_api("actions/artifacts/15572944225")
+    digest = "28f5af895ef49257385aef56fd8874c4b12a0fbd4dd7eeed4421643cb2c6d49d"
+    require_product(not artifact["expired"] and artifact["size_in_bytes"] == 1642 and
+                    artifact["digest"] == "sha256:" + digest and artifact["workflow_run"]["id"] == 46816789829 and
+                    artifact["workflow_run"]["head_sha"] == product_retry_base and artifact["workflow_run"]["head_branch"] == "qa",
+                    "original JUnit artifact")
+    blob = subprocess.check_output(["gh", "api", "repos/solqaryn/Solqaryn/actions/artifacts/15572944225/zip"])
+    require_product(hashlib.sha256(blob).hexdigest() == digest, "artifact digest")
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        xml_files = [n for n in archive.namelist() if n.endswith("qa-residual-results.xml")]
+        require_product(len(xml_files) == 1, "original JUnit file")
+        cases = list(ET.fromstring(archive.read(xml_files[0])).iter("testcase"))
+    widths = (320, 412, 768, 1920)
+    failed = {f"residual {width} /productos formulario modal y selectores activos por empresa" for width in widths}
+    passed = {f"residual {width} /{catalog} teclado, confirmaciones y cancelación"
+              for width in widths for catalog in ("colores","tallas","marcas","modelos")}
+    passed |= {f"residual {width} /productos filtros dependientes, recuperación y datos reales" for width in widths}
+    require_product(len(cases) == 24 and {c.attrib.get("name") for c in cases} == failed | passed,
+                    "original individual case identities")
+    require_product(all(c.find("skipped") is None and c.find("error") is None and
+                        (c.find("failure") is not None) == (c.attrib.get("name") in failed) for c in cases),
+                    "exact four failed cases")
+    print("QA_PRODUCT_RETRY_CAUSAL=PASS prior=46816789829 preserved=20 failed=4 accounting=PASS")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
-        required = not (recovery or post_v10) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
+        required = not (recovery or post_v10 or product_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
     out.write("post_v10=" + ("true" if post_v10 else "false") + "\n")
+    out.write("product_retry=" + ("true" if product_retry else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))
