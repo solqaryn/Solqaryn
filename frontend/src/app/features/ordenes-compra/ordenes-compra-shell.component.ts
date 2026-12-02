@@ -148,7 +148,10 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
       @if (detalleLoading()) {
         <div class="detail-panel state-panel" role="status"><mat-spinner diameter="32"></mat-spinner><span>Cargando detalle…</span></div>
       } @else if (detalleError()) {
-        <div class="detail-panel state-panel error" role="alert">{{ detalleError() }}</div>
+        <div class="detail-panel state-panel error" role="alert">
+          <span>{{ detalleError() }}</span>
+          <button mat-stroked-button type="button" (click)="reintentarDetalle()">Reintentar detalle</button>
+        </div>
       } @else if (detalle(); as orden) {
         <article class="detail-panel" aria-labelledby="detail-title">
           <div class="detail-heading">
@@ -266,6 +269,7 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly detalle = signal<OrdenCompra | null>(null);
+  readonly detalleId = signal<number | null>(null);
   readonly detalleLoading = signal(false);
   readonly detalleError = signal<string | null>(null);
   readonly accionLoading = signal(false);
@@ -435,8 +439,10 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   verDetalle(id: number): void {
-    if (!Number.isInteger(id) || id <= 0) return;
+    if (this.destruido || !Number.isSafeInteger(id) || id <= 0 || this.accionLoading() || this.confirmando()) return;
     const secuencia = ++this.secuenciaDetalle;
+    this.detalleId.set(id);
+    this.detalle.set(null);
     this.detalleSubscription?.unsubscribe();
     this.limpiarFeedbackAccion();
     this.detalleLoading.set(true);
@@ -446,9 +452,9 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
     })).subscribe({
       next: response => {
         if (secuencia !== this.secuenciaDetalle) return;
-        if (!response.success || !response.data) {
+        if (response?.success !== true || response.data?.id !== id) {
           this.detalle.set(null);
-          this.detalleError.set(response.message || 'No fue posible cargar el detalle de la orden.');
+          this.detalleError.set(response?.message || 'No fue posible cargar el detalle de la orden.');
           return;
         }
         this.detalle.set(response.data);
@@ -459,6 +465,11 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
         this.detalleError.set('No fue posible cargar el detalle de la orden.');
       }
     });
+  }
+
+  reintentarDetalle(): void {
+    const id = this.detalleId();
+    if (id !== null) this.verDetalle(id);
   }
 
   private accionPermitida(orden: OrdenCompra, permiso: string, estadoValido: (actual: OrdenCompra) => boolean): boolean {
@@ -528,6 +539,7 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
     this.secuenciaDetalle++;
     this.detalleSubscription?.unsubscribe();
     this.accionSubscription?.unsubscribe();
+    this.detalleId.set(null);
     this.detalle.set(null);
     this.detalleLoading.set(false);
     this.detalleError.set(null);
@@ -572,7 +584,10 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
           return;
         }
         this.detalle.set(response.data);
-        this.reemplazarOrdenEnLista(response.data);
+        // El estado nuevo puede dejar de satisfacer el filtro activo. Releer
+        // la primera página y su total real sin cerrar el detalle confirmado.
+        this.page = 1;
+        this.cargar();
         this.accionMensaje.set(response.message || mensajeExito);
       },
       error: error => {
@@ -584,10 +599,6 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
         this.accionError.set(mensaje);
       }
     });
-  }
-
-  private reemplazarOrdenEnLista(actualizada: OrdenCompra): void {
-    this.ordenes.update(items => items.map(item => item.id === actualizada.id ? actualizada : item));
   }
 
   private limpiarFeedbackAccion(): void {

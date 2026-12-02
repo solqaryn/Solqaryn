@@ -9,14 +9,18 @@ const paged = (items: OrdenCompra[]): ApiResponse<PagedResult<OrdenCompra>> => (
 const catalogo = (data: Proveedor[]): ApiResponse<Proveedor[]> => ({ success: true, message: '', errors: [], data });
 
 function crear() {
-  const service = { getPaged: vi.fn<() => Observable<ApiResponse<PagedResult<OrdenCompra>>>>(() => of(paged([orden]))) };
+  const service = {
+    getPaged: vi.fn<() => Observable<ApiResponse<PagedResult<OrdenCompra>>>>(() => of(paged([orden]))),
+    getById: vi.fn<(id: number) => Observable<ApiResponse<OrdenCompra>>>(() => of({ success: true, message: '', errors: [], data: orden })),
+    enviarAprobacion: vi.fn<(id: number) => Observable<ApiResponse<OrdenCompra>>>(() => of({ success: true, message: '', errors: [], data: { ...orden, estado: 'PendienteAprobacion' } }))
+  };
   const proveedores = { getActivos: vi.fn<() => Observable<ApiResponse<Proveedor[]>>>(() => of(catalogo([]))) };
   const component = new OrdenesCompraShellComponent(
     service as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[0],
     proveedores as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[1],
     {} as ConstructorParameters<typeof OrdenesCompraShellComponent>[2],
     { puede: () => true } as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[3],
-    {} as ConstructorParameters<typeof OrdenesCompraShellComponent>[4]
+    { confirmar: async () => true } as unknown as ConstructorParameters<typeof OrdenesCompraShellComponent>[4]
   );
   return { component, service, proveedores };
 }
@@ -93,5 +97,46 @@ describe('QA — Órdenes de compra: estados internos de consulta', () => {
     component.cargarProveedores();
     component.ngOnDestroy();
     expect(final.observed).toBe(false);
+  });
+});
+
+describe('QA — Órdenes de compra: recuperación de detalle y reconciliación tras acciones', () => {
+  it('rechaza un detalle ajeno a la identidad pedida, recupera el mismo id y limpia al cerrar', () => {
+    const { component, service } = crear();
+    service.getById.mockReturnValueOnce(of({ success: true, message: '', errors: [], data: { ...orden, id: 10 } }));
+    component.verDetalle(9);
+    expect(component.detalle()).toBeNull();
+    expect(component.detalleError()).toBeTruthy();
+    expect(component.detalleId()).toBe(9);
+    service.getById.mockReturnValueOnce(throwError(() => new Error('transporte')));
+    component.reintentarDetalle();
+    expect(component.detalle()).toBeNull();
+    expect(component.detalleError()).toBeTruthy();
+    component.reintentarDetalle();
+    expect(service.getById.mock.calls).toEqual([[9], [9], [9]]);
+    expect(component.detalle()).toEqual(orden);
+    expect(component.detalleError()).toBeNull();
+    component.cerrarDetalle();
+    component.reintentarDetalle();
+    expect(service.getById).toHaveBeenCalledTimes(3);
+    expect(component.detalleId()).toBeNull();
+    component.ngOnDestroy();
+  });
+
+  it('reconsulta filtros, total y página tras enviar, preservando el detalle actualizado', async () => {
+    const { component, service } = crear();
+    component.estado = 'Borrador';
+    component.proveedorId = 3;
+    component.page = 2;
+    component.verDetalle(9);
+    service.getPaged.mockReturnValueOnce(of(paged([])));
+    await component.enviarAprobacion(orden);
+    expect(service.enviarAprobacion).toHaveBeenCalledExactlyOnceWith(9);
+    expect(service.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, estado: 'Borrador', proveedorId: 3 }));
+    expect(component.ordenes()).toEqual([]);
+    expect(component.totalCount()).toBe(0);
+    expect(component.detalle()?.estado).toBe('PendienteAprobacion');
+    expect(component.accionLoading()).toBe(false);
+    component.ngOnDestroy();
   });
 });
