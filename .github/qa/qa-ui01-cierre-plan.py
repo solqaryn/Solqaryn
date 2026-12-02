@@ -487,7 +487,9 @@ if purchase_editor_batch:
 # Directed administration batch: preserve green causal evidence; require its own complete job.
 administration_files = set(["frontend/src/app/features/auditoria/auditoria-list.component.ts","frontend/src/app/features/auditoria/auditoria-list.component.html","frontend/src/app/features/auditoria/auditoria-list.component.scss","frontend/src/app/features/auditoria/auditoria-list.component.spec.ts","frontend/src/app/features/periodos-contables/periodos-contables.component.ts","frontend/src/app/features/periodos-contables/periodos-contables.component.spec.ts","frontend/src/app/features/reportes-administrativos/reportes-administrativos.component.ts","frontend/src/app/features/reportes-administrativos/reportes-administrativos.component.html","frontend/src/app/features/reportes-administrativos/reportes-administrativos.component.spec.ts",".github/qa/qa-ui01-administration/qa-administration.qa.ts",".github/qa/qa-ui01-administration/playwright.qa-administration.config.ts",".github/workflows/qa-ui01-administration.yml","docs/evidencias/QA_UI_01_CIERRE_ADMINISTRATIVO_2026-12-02.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml"])
 administration_batch = before == "03db9f09d26900cf167e561a3d7c7691c883256a" and set(changed) == administration_files
-if ".github/workflows/qa-ui01-administration.yml" in changed and not administration_batch:
+administration_retry_files=set([".github/qa/qa-ui01-administration/qa-administration.qa.ts",".github/workflows/qa-ui01-administration.yml",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml","docs/evidencias/QA_UI_01_CIERRE_ADMINISTRATIVO_2026-12-02.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md"])
+administration_retry=before=="bdc546c8ade0f0910fcaa3a15a5e71be2243cd5d" and set(changed)==administration_retry_files
+if ".github/workflows/qa-ui01-administration.yml" in changed and not (administration_batch or administration_retry):
     raise SystemExit("Unexpected administration changeset")
 if administration_batch:
     if os.environ["GITHUB_RUN_ATTEMPT"] != "1":
@@ -507,9 +509,52 @@ if administration_batch:
         if prior["head_sha"]!="4de60d75ebd031f1f03fe0d3f9624c8f22be6308" or prior["head_branch"]!="qa" or prior["status"]!="completed" or prior["conclusion"]!="success" or prior["run_attempt"]!=1 or jobs["total_count"]!=len(jobs["jobs"]) or {j["id"] for j in jobs["jobs"] if j["conclusion"]=="success"}!=expected or any(j["conclusion"] not in ("success","skipped") for j in jobs["jobs"]):
             raise SystemExit("Missing approved causal administration predecessor")
     print("QA_ADMINISTRATION_CAUSAL=PASS")
+if administration_retry:
+    import hashlib, io, zipfile
+    import xml.etree.ElementTree as ET
+    def require_admin(ok,label):
+        if not ok:
+            raise SystemExit("QA_ADMINISTRATION_RETRY_BLOCKED: "+label)
+    def prior_api(path):
+        return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
+    require_admin(os.environ["GITHUB_RUN_ATTEMPT"]=="1" and prior_api("branches/qa")["commit"]["sha"]==head and subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()==before,"QA identity")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","frontend","backend","scripts",".agents","AGENTS.md","render.yaml"])
+    prior=prior_api("actions/runs/46971936826")
+    require_admin(prior["head_sha"]==before and prior["head_branch"]=="qa" and prior["status"]=="completed" and prior["conclusion"]=="failure" and prior["run_attempt"]==1,"prior SHA and run")
+    jobs=prior_api("actions/runs/46971936826/jobs?per_page=100")
+    actual={j["id"]:j for j in jobs["jobs"]}
+    require_admin(jobs["total_count"]==len(actual)==15 and {i:j["conclusion"] for i,j in actual.items() if j["conclusion"]!="skipped"}=={143788742989:"success",143788935185:"failure",143791926793:"failure"},"exact prior jobs")
+    steps={s["name"]:s["conclusion"] for s in actual[143788935185]["steps"]}
+    require_admin(all(steps.get(k)=="success" for k in ("Scope y credenciales desechables","Preparar API y MySQL aislado","Preparar navegador y frontend local","Publicar evidencia individual de cierre")) and steps.get("Ejecutar tres recorridos de cierre administrativo")=="failure","units and preparation")
+    artifact=prior_api("actions/artifacts/15656850436")
+    digest="0df64f75bb70077f117db02a43d1dd8e4053ed44e49db6df5252d5de87dcbf45"
+    require_admin(not artifact["expired"] and artifact["digest"]=="sha256:"+digest and artifact["workflow_run"]["id"]==46971936826 and artifact["workflow_run"]["head_sha"]==before and artifact["workflow_run"]["head_branch"]=="qa","artifact provenance")
+    blob=subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/artifacts/15656850436/zip"])
+    require_admin(hashlib.sha256(blob).hexdigest()==digest,"artifact digest")
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        files=[n for n in z.namelist() if n.endswith(".xml")]
+        require_admin(len(files)==1 and files[0].endswith("qa-administration-results.xml"),"JUnit file")
+        cases=list(ET.fromstring(z.read(files[0])).iter("testcase"))
+    passed={"administration periodos persistencia paginacion cierre","administration auditoria filtros paginacion detalle responsive"}
+    failed="administration reportes recuperacion filtros y nueve exportaciones"
+    require_admin(len(cases)==3 and {c.attrib["name"] for c in cases}==passed|{failed},"exact JUnit cases")
+    for c in cases:
+        require_admin(c.find("error") is None and c.find("skipped") is None,"no omitted cases")
+        if c.attrib["name"] in passed:
+            require_admin(c.find("failure") is None,"prior green case")
+        else:
+            f=c.find("failure")
+            require_admin(f is not None and "No hay roles que coincidan con el filtro." in ET.tostring(f,encoding="unicode"),"exact prior failure")
+    filename=".github/qa/qa-ui01-administration/qa-administration.qa.ts"
+    boundary="test('administration reportes recuperacion filtros y nueve exportaciones'"
+    old_text=subprocess.check_output(["git","show",before+":"+filename],text=True)
+    new_text=Path(filename).read_text()
+    require_admin(old_text.count(boundary)==new_text.count(boundary)==1 and old_text.split(boundary)[0]==new_text.split(boundary)[0],"unchanged green cases and shared helpers")
+    print("QA_ADMINISTRATION_RETRY_CAUSAL=PASS preserved_units=20 preserved_e2e=2")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
-        required = not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
+        required = not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
@@ -519,6 +564,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("purchase_batch=" + ("true" if purchase_batch else "false") + "\n")
     out.write("purchase_browser_retry=" + ("true" if purchase_browser_retry else "false") + "\n")
     out.write("purchase_editor_batch=" + ("true" if purchase_editor_batch else "false") + "\n")
-    out.write("administration_batch=" + ("true" if administration_batch else "false") + "\n")
+    out.write("administration_batch=" + ("true" if administration_batch or administration_retry else "false") + "\n")
+    out.write("administration_retry=" + ("true" if administration_retry else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))

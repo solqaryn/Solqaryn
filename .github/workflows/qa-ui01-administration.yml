@@ -2,6 +2,10 @@ name: QA - Periodos, auditoria y reportes administrativos
 
 on:
   workflow_call:
+    inputs:
+      retry_reports_only:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -122,7 +126,11 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
-          npm run test:unit -- --include=src/app/features/auditoria/auditoria-list.component.spec.ts --include=src/app/features/periodos-contables/periodos-contables.component.spec.ts --include=src/app/features/reportes-administrativos/reportes-administrativos.component.spec.ts --include=src/app/services/reporte-administrativo.service.spec.ts
+          if [ "${{ inputs.retry_reports_only }}" = true ]; then
+            echo QA_ADMINISTRATION_UNITS_REUSED=PASS
+          else
+            npm run test:unit -- --include=src/app/features/auditoria/auditoria-list.component.spec.ts --include=src/app/features/periodos-contables/periodos-contables.component.spec.ts --include=src/app/features/reportes-administrativos/reportes-administrativos.component.spec.ts --include=src/app/services/reporte-administrativo.service.spec.ts
+          fi
           bash ../.github/qa/install-chromium.sh --mysql-client
           # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
           # no queda oculto detras de un timeout de nohup/ng serve.
@@ -149,9 +157,15 @@ jobs:
               # Preserve approved suites and run the new exact case set only.
               cp ../.github/qa/qa-ui01-administration/qa-administration.qa.ts e2e/
               cp ../.github/qa/qa-ui01-administration/playwright.qa-administration.config.ts .
-              npx playwright test --config=playwright.qa-administration.config.ts --list
-              npx playwright test --config=playwright.qa-administration.config.ts --workers=1 --retries=0
-              python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-administration-results.xml").iter("testcase")); expected={"administration periodos persistencia paginacion cierre","administration auditoria filtros paginacion detalle responsive","administration reportes recuperacion filtros y nueve exportaciones"}; assert len(cases)==3 and {c.attrib["name"] for c in cases}==expected and all(c.find("failure") is None and c.find("error") is None and c.find("skipped") is None for c in cases); print("QA_ADMINISTRATION_BROWSER=PASS cases=3")'
+              if [ "${{ inputs.retry_reports_only }}" = true ]; then
+                npx playwright test --config=playwright.qa-administration.config.ts --grep 'administration reportes recuperacion filtros y nueve exportaciones$' --list
+                npx playwright test --config=playwright.qa-administration.config.ts --grep 'administration reportes recuperacion filtros y nueve exportaciones$' --workers=1 --retries=0
+                python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-administration-results.xml").iter("testcase")); assert len(cases)==1 and cases[0].attrib["name"]=="administration reportes recuperacion filtros y nueve exportaciones" and all(cases[0].find(k) is None for k in ("failure","error","skipped")); print("QA_ADMINISTRATION_REPORTS_RETRY=PASS cases=1")'
+              else
+                npx playwright test --config=playwright.qa-administration.config.ts --list
+                npx playwright test --config=playwright.qa-administration.config.ts --workers=1 --retries=0
+                python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-administration-results.xml").iter("testcase")); expected={"administration periodos persistencia paginacion cierre","administration auditoria filtros paginacion detalle responsive","administration reportes recuperacion filtros y nueve exportaciones"}; assert len(cases)==3 and {c.attrib["name"] for c in cases}==expected and all(c.find("failure") is None and c.find("error") is None and c.find("skipped") is None for c in cases); print("QA_ADMINISTRATION_BROWSER=PASS cases=3")'
+              fi
               exit 0
             fi
             sleep 1

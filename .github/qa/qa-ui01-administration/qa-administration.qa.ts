@@ -238,20 +238,39 @@ test('administration reportes recuperacion filtros y nueve exportaciones',async(
  await expect(host.locator('.metrics-grid')).toBeVisible();
  const tabs=[['Usuarios y accesos','usuarios'],['Roles y permisos','roles'],['Actividad de auditoría','auditoria']];
  for(const [tab,kind] of tabs){
-  await host.getByRole('tab',{name:tab,exact:true}).click();
+  // Each action belongs to the active tab panel, not to the outgoing visible panel.
+  const selected=host.getByRole('tab',{name:tab,exact:true});
+  await selected.click();
+  await expect(selected).toHaveAttribute('aria-selected','true');
+  const controls=await selected.getAttribute('aria-controls');
+  expect(controls,'selected tab controls').toBeTruthy();
+  const panel=host.locator('[id='+JSON.stringify(controls)+']');
+  await expect(panel).toHaveAttribute('role','tabpanel');
+  await expect(panel).toHaveClass(/mat-mdc-tab-body-active/);
+  await expect(panel).toBeVisible();
   if(kind==='usuarios'||kind==='roles'){
-   const input=host.locator('.search-field input:visible');
-   await input.fill('QA-INEXISTENTE-'+label());
-   await expect(host.getByText(kind==='roles'?'No hay roles que coincidan con el filtro.':'No hay usuarios que coincidan con el filtro.',{exact:true})).toBeVisible();
+   const roles=kind==='roles';
+   const input=panel.getByRole('textbox',{name:roles?'Buscar rol, nivel o estado':'Buscar usuario, nombre, rol o estado',exact:true});
+   const table=panel.getByRole('table',{name:roles?'Reporte de roles y permisos':'Reporte de usuarios y accesos',exact:true});
+   const rows=table.locator('tbody tr');
+   await expect(rows.first()).toBeVisible();
+   const count=await rows.count();
+   const absent='QA-INEXISTENTE-'+label();
+   await input.fill(absent);
+   await expect(input).toHaveValue(absent);
+   await expect(panel.getByText(roles?'No hay roles que coincidan con el filtro.':'No hay usuarios que coincidan con el filtro.',{exact:true})).toBeVisible();
+   await expect(rows).toHaveCount(0);
    await input.fill('');
-   if(kind==='roles'){
-    const detail=host.getByRole('button',{name:/Ver permisos del rol/}).first();await detail.click();await expect(detail).toHaveAttribute('aria-expanded','true');await expect(host.locator('.permission-detail')).toBeVisible();await detail.click();
+   await expect(input).toHaveValue('');
+   await expect(rows).toHaveCount(count);
+   if(roles){
+    const detail=panel.getByRole('button',{name:/Ver permisos del rol/}).first();await detail.click();await expect(detail).toHaveAttribute('aria-expanded','true');await expect(panel.locator('.permission-detail')).toBeVisible();await detail.click();await expect(detail).toHaveAttribute('aria-expanded','false');await expect(panel.locator('.permission-detail')).toHaveCount(0);
    }
   }
   for(const [format,button] of [['csv',/CSV/],['xlsx',/Excel/],['pdf',/PDF/]] as const){
    const download=page.waitForEvent('download');
    const read=responseFor(page,path+'/exportar/'+kind,{formato:format});
-   await host.getByRole('button',{name:button}).click();
+   await panel.getByRole('button',{name:button}).click();
    const http=await read;expect(http.status()).toBe(200);
    expect((await http.request().allHeaders())['x-empresa-id']).toBe('1');
    const file=await download;expect(file.suggestedFilename().toLowerCase().endsWith('.'+format)).toBe(true);

@@ -65,6 +65,7 @@ jobs:
       purchase_browser_retry: ${{ steps.plan.outputs.purchase_browser_retry }}
       purchase_editor_batch: ${{ steps.plan.outputs.purchase_editor_batch }}
       administration_batch: ${{ steps.plan.outputs.administration_batch }}
+      administration_retry: ${{ steps.plan.outputs.administration_retry }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -236,6 +237,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.administration_batch == 'true'
     uses: ./.github/workflows/qa-ui01-administration.yml
+    with:
+      retry_reports_only: ${{ needs.plan.outputs.administration_retry == 'true' }}
 
   verify-required-closure:
     needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration]
@@ -268,6 +271,7 @@ jobs:
       EDITOR_REQUIRED: ${{ needs.plan.outputs.purchase_editor_batch }}
       EDITOR_RESULT: ${{ needs.purchase-editor.result }}
       ADMINISTRATION_REQUIRED: ${{ needs.plan.outputs.administration_batch }}
+      ADMINISTRATION_RETRY: ${{ needs.plan.outputs.administration_retry }}
       ADMINISTRATION_RESULT: ${{ needs.administration.result }}
     steps:
       - name: Bloquear verde con controles obligatorios omitidos
@@ -287,6 +291,11 @@ jobs:
           require_if_selected "$PURCHASE_REQUIRED" "$PURCHASE_RESULT"
           require_if_selected "$EDITOR_REQUIRED" "$EDITOR_RESULT"
           require_if_selected "$ADMINISTRATION_REQUIRED" "$ADMINISTRATION_RESULT"
+          case "$ADMINISTRATION_RETRY" in
+            true) test "$ADMINISTRATION_REQUIRED" = true ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
           case "$PURCHASE_BROWSER_RETRY" in
             true) test "$PURCHASE_REQUIRED" = true ;;
             false) ;;
