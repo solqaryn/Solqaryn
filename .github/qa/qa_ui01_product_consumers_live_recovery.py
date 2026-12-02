@@ -18,6 +18,17 @@ from qa_ui01_live_identity import BACKEND, PROXY, REPOSITORY, git, require, sing
 from qa_v9_transport import request_open
 
 CAUSAL = "ca80ef86e19fcca5bfe7ddd8dca4325f3d0cccc3"
+FAILED_RECOVERY = "377069704babfaececdb4a690eac318bf6673899"
+FAILED_RECOVERY_RUN = 46909565830
+FIX_FILES = frozenset((
+    ".github/qa/qa_ui01_product_consumers_live_recovery.py",
+    ".github/workflows/qa-ui01-product-consumers-live-recovery.yml",
+    "docs/evidencias/QA_UI_01_CONSUMIDORES_PRODUCTOS_CERTIFICACION_LOCAL_2026-12-02.md",
+    "docs/evidencias/QA_UI_01_CONSUMIDORES_PRODUCTOS_2026-12-02.md",
+    "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",
+    "docs/QA_UI_CONTINUIDAD_2026-11-25.md",
+    "CHANGELOG_AI.md",
+))
 PREVIOUS_BACKEND = "afa65622659d402390e8086e3a58e1ceb79ce6d7"
 PRIOR_RUN = 46898073948
 ARTIFACT = 15614456834
@@ -67,9 +78,12 @@ def scope():
             "QA product LIVE recovery identity")
     head=os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}",head) is not None and git("rev-parse","HEAD")==head and
-            git("rev-parse","HEAD^")==CAUSAL and git("rev-parse",CAUSAL+"^")==PREVIOUS_BACKEND,
-            "Exact parent chain required")
-    require(changed(CAUSAL,head)==RECOVERY_FILES and changed(PREVIOUS_BACKEND,CAUSAL)==CAUSAL_FILES,
+            git("rev-parse","HEAD^")==FAILED_RECOVERY and
+            git("rev-parse",FAILED_RECOVERY+"^")==CAUSAL and git("rev-parse",CAUSAL+"^")==PREVIOUS_BACKEND,
+            "Exact corrective parent chain required")
+    require(changed(FAILED_RECOVERY,head)==FIX_FILES and
+            changed(CAUSAL,FAILED_RECOVERY)==RECOVERY_FILES and
+            changed(CAUSAL,head)==RECOVERY_FILES and changed(PREVIOUS_BACKEND,CAUSAL)==CAUSAL_FILES,
             "Unexpected changeset, equivalence not proven")
     subprocess.check_call(["git","diff","--check",CAUSAL,head])
     # Dockerfile copies only backend/. Preserve all source/build inputs, infra and scope.
@@ -80,6 +94,20 @@ def scope():
 
 def verify_prior():
     head=scope()
+    failed=api(f"actions/runs/{FAILED_RECOVERY_RUN}")
+    require(failed["head_sha"]==FAILED_RECOVERY and failed["head_branch"]=="qa" and
+            failed["status"]=="completed" and failed["conclusion"]=="failure" and failed["run_attempt"]==1 and
+            failed["event"]=="push","Failed recovery identity mismatch")
+    failed_data=api(f"actions/runs/{FAILED_RECOVERY_RUN}/jobs?per_page=100")
+    require(failed_data["total_count"]==len(failed_data["jobs"])==3,"Incomplete failed recovery jobs")
+    failed_jobs={j["id"]:j for j in failed_data["jobs"]}
+    require({i:j["conclusion"] for i,j in failed_jobs.items()}=={
+        143560961120:"failure",143561225022:"failure",143561227026:"skipped"},
+        "Previous recovery did not stop before LIVE")
+    failed_steps={s["name"]:s["conclusion"] for s in failed_jobs[143560961120]["steps"]}
+    require(failed_steps.get("Scope Lock, pruebas negativas de identidad y evidencia causal")=="failure",
+            "Unexpected failed recovery stage")
+    print("QA_PRODUCT_RECOVERY_PREDECESSOR=PASS prior=46909565830 live_not_started=YES",flush=True)
     run=api(f"actions/runs/{PRIOR_RUN}")
     require(run["head_sha"]==CAUSAL and run["head_branch"]=="qa" and run["status"]=="completed" and
             run["conclusion"]=="failure" and run["run_attempt"]==1,"Original causal run mismatch")
@@ -121,9 +149,9 @@ def validate_headers(direct,proxied,head):
     pb=single(proxied,"X-Solqaryn-Backend-Commit")
     f=single(proxied,"X-Solqaryn-Frontend-Commit")
     # Separate allowlists only after the exact tree proof. No old frontend.
-    require(b in {PREVIOUS_BACKEND,CAUSAL,head} and pb==b,
+    require(b in {PREVIOUS_BACKEND,CAUSAL,FAILED_RECOVERY,head} and pb==b,
             "Unproven direct/proxy backend identity")
-    require(f in {CAUSAL,head},"Unproven frontend identity")
+    require(f in {CAUSAL,FAILED_RECOVERY,head},"Unproven frontend identity")
     require(single(proxied,"X-Solqaryn-Environment")=="QA","Wrong proxy environment")
     return b,f
 
@@ -155,7 +183,8 @@ def self_test():
             h["X-Solqaryn-Frontend-Commit"]=f
             h["X-Solqaryn-Environment"]=env
         return h
-    for b,f in ((PREVIOUS_BACKEND,CAUSAL),(PREVIOUS_BACKEND,head),(CAUSAL,CAUSAL),(head,head)):
+    for b,f in ((PREVIOUS_BACKEND,CAUSAL),(PREVIOUS_BACKEND,FAILED_RECOVERY),
+                (PREVIOUS_BACKEND,head),(CAUSAL,CAUSAL),(FAILED_RECOVERY,head),(head,head)):
         require(validate_headers(headers(b),headers(b,f),head)==(b,f),"Valid layer identity rejected")
     for direct,proxy in ((headers(PREVIOUS_BACKEND),headers(PREVIOUS_BACKEND,PREVIOUS_BACKEND)),
                          (headers(PREVIOUS_BACKEND),headers(CAUSAL,head)),

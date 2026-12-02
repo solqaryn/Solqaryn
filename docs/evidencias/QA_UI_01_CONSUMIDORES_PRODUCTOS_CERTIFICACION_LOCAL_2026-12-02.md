@@ -2,7 +2,7 @@
 
 SOLQARYN / solqaryn/Solqaryn / qa / QA_MANUAL_OWNER / PROJECT_SCOPE_LOCK=STRICT. Fecha: 2026-12-02.
 
-**CERTIFICADO el alcance local de los consumidores corregidos y sus regresiones**, no la ruta completa ni LIVE. 12/12 E2E y 4/4 unitarias; compilación y MySQL descartable aprobados. Los ocho recorridos nuevos se distribuyen en 320, 412, 768 y 1920 px, dos por ancho. No se atribuye persistencia de prueba al entorno servido. El SHA causal de aplicación es `ca80ef86e19fcca5bfe7ddd8dca4325f3d0cccc3`. 
+**CERTIFICADO el alcance local de los consumidores corregidos y sus regresiones**, no la ruta completa ni LIVE. 12/12 E2E y 4/4 unitarias; compilación y MySQL descartable aprobados. Los ocho recorridos nuevos se distribuyen en 320, 412, 768 y 1920 px, dos por ancho. No se atribuye persistencia de prueba al entorno servido. El SHA causal de aplicación es `ca80ef86e19fcca5bfe7ddd8dca4325f3d0cccc3`.
 
 ## 2026-12-02 Honduras — Consumidores locales aprobados; recuperación exclusiva LIVE
 

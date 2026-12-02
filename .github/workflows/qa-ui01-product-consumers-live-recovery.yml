@@ -25,7 +25,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Scope Lock, pruebas negativas de identidad y evidencia causal
+      - name: Scope Lock, regresiones de identidad y cadena causal corregida
         env:
           GH_TOKEN: ${{ github.token }}
           QA_PRODUCT_LIVE_RECOVERY: '1'
