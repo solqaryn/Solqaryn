@@ -2,6 +2,10 @@ name: QA - Consumidores de variantes en solicitudes y ordenes de compra
 
 on:
   workflow_call:
+    inputs:
+      reuse_approved_units:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -119,10 +123,23 @@ jobs:
       - name: Preparar navegador y frontend local
         working-directory: frontend
         shell: bash
+        env:
+          QA_REUSE_APPROVED_UNITS: ${{ inputs.reuse_approved_units }}
+          QA_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           npm ci
-          npm run test:unit -- --include=src/app/features/ordenes-compra/qa-purchase-variant-selection.spec.ts --include=src/app/features/solicitudes-compra/solicitudes-compra-shell.component.spec.ts
+          case "$QA_REUSE_APPROVED_UNITS" in
+            true)
+              test "$GITHUB_WORKFLOW" = 'QA - Cierre coordinado integral'
+              test "$QA_BEFORE" = '9c9f895d65a56defc6a27d6abe1cd5db0d29e1aa'
+              echo 'QA_PURCHASE_UNIT_EVIDENCE=REUSED prior=46928534844 tests=19'
+              ;;
+            false)
+              npm run test:unit -- --include=src/app/features/ordenes-compra/qa-purchase-variant-selection.spec.ts --include=src/app/features/solicitudes-compra/solicitudes-compra-shell.component.spec.ts
+              ;;
+            *) exit 1 ;;
+          esac
           bash ../.github/qa/install-chromium.sh --mysql-client
           # Compilar de forma sincrona: un fallo real de Angular aparece en el log,
           # no queda oculto detras de un timeout de nohup/ng serve.

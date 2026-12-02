@@ -353,6 +353,90 @@ if purchase_batch:
         content = subprocess.check_output(["gh", "api", f"repos/solqaryn/Solqaryn/actions/artifacts/{aid}/zip"])
         require_purchase(hashlib.sha256(content).hexdigest() == digest, "artifact bytes")
     print("QA_PURCHASE_VARIANTS_CAUSAL=PASS prior=46920019397 preserved=20 no_repeat_ddl=YES")
+# Browser-only recovery: previous runtime and all 19 unit tests are preserved.
+purchase_browser_base = "9c9f895d65a56defc6a27d6abe1cd5db0d29e1aa"
+purchase_browser_files = {
+    ".github/qa/qa-ui01-purchase-variants/qa-purchase-variants.qa.ts",
+    ".github/qa/qa-ui01-cierre-plan.py",
+    ".github/workflows/qa-ui01-cierre-unico.yml",
+    ".github/workflows/qa-ui01-purchase-variants.yml",
+    "CHANGELOG_AI.md",
+    "docs/QA_UI_CONTINUIDAD_2026-11-25.md",
+    "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",
+    "docs/evidencias/QA_UI_01_CIERRE_CATALOGOS_2026-12-01.md",
+    "docs/evidencias/QA_UI_01_CONSUMIDORES_SOLICITUDES_ORDENES_2026-12-02.md",
+}
+purchase_browser_retry = before == purchase_browser_base and set(changed) == purchase_browser_files
+if before == purchase_browser_base and not purchase_browser_retry:
+    raise SystemExit("Unexpected purchase browser recovery changeset")
+if purchase_browser_retry:
+    import hashlib
+    import io
+    import zipfile
+    import xml.etree.ElementTree as ET
+
+    def require_browser(ok, label):
+        if not ok:
+            raise SystemExit("QA_PURCHASE_BROWSER_RECOVERY_BLOCKED: " + label)
+
+    def browser_api(suffix):
+        return json.loads(subprocess.check_output(["gh", "api", "repos/solqaryn/Solqaryn/" + suffix], text=True))
+
+    require_browser(os.environ["GITHUB_RUN_ATTEMPT"] == "1", "single corrective attempt")
+    require_browser(subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip() == purchase_browser_base, "exact parent")
+    require_browser(browser_api("branches/qa")["commit"]["sha"] == head, "current QA SHA")
+    require_browser(subprocess.check_output(["git", "rev-parse", purchase_browser_base+"^"], text=True).strip() == purchase_failed, "prior corrective parent")
+    subprocess.check_call(["git", "diff", "--check", purchase_causal, head])
+    # The complete application, dependencies, tests, schema and scope guard
+    # remain identical; the exact allowlist above limits changes to the
+    # browser harness, its orchestration, and evidence documents.
+    subprocess.check_call(["git", "diff", "--exit-code", purchase_browser_base, head, "--",
+                           "frontend", "backend", "scripts", ".agents", "AGENTS.md", "render.yaml"])
+    previous = browser_api("actions/runs/46928534844")
+    require_browser(previous["head_sha"] == purchase_browser_base and previous["head_branch"] == "qa" and
+                    previous["status"] == "completed" and previous["conclusion"] == "failure" and
+                    previous["run_attempt"] == 1, "prior browser failure")
+    jobs = browser_api("actions/runs/46928534844/jobs?per_page=100")
+    expected = {143630261847:"success",143630411920:"failure",143632801568:"failure",
+                **dict.fromkeys((143630413245,143630413574,143630414081,143630414153,
+                                 143630414669,143630414855,143630415067,143630415463,
+                                 143630415948,143630416519), "skipped")}
+    require_browser(jobs["total_count"] == len(jobs["jobs"]) == len(expected) and
+                    {j["id"]:j["conclusion"] for j in jobs["jobs"]} == expected, "exact prior job results")
+    browser_job = next(j for j in jobs["jobs"] if j["id"] == 143630411920)
+    steps = {st["name"]:st["conclusion"] for st in browser_job["steps"]}
+    require_browser(steps.get("Scope y credenciales desechables") == "success" and
+                    steps.get("Preparar API y MySQL aislado") == "success" and
+                    steps.get("Preparar navegador y frontend local") == "success" and
+                    steps.get("Ejecutar cuatro casos nuevos de selectores de compra") == "failure" and
+                    steps.get("Publicar evidencia individual de cierre") == "success", "approved prerequisites and isolated failing step")
+    prior_workflow = subprocess.check_output(["git", "show", purchase_browser_base+":.github/workflows/qa-ui01-purchase-variants.yml"], text=True)
+    require_browser("npm run test:unit -- --include=src/app/features/ordenes-compra/qa-purchase-variant-selection.spec.ts --include=src/app/features/solicitudes-compra/solicitudes-compra-shell.component.spec.ts" in prior_workflow,
+                    "prior unit command")
+    for aid, run_id, sha, digest in (
+        (15629390479,46920019397,purchase_causal,"fa3726be2e15304d62044fd1edaaa011ca10c85a59058606185414161bb5913a"),
+        (15626097272,46920019397,purchase_causal,"59f1c12fffece2fdd090001a42ef315efcf7e93c42022780df060fd0dae50ba8"),
+        (15633636024,46928534844,purchase_browser_base,"6b8d87b2209b525da51b6b04724f1031fc6d121fa2ff1dff78036461c2dc472a"),
+    ):
+        art = browser_api(f"actions/artifacts/{aid}")
+        require_browser(not art["expired"] and art["digest"] == "sha256:"+digest and
+                        art["workflow_run"]["id"] == run_id and art["workflow_run"]["head_sha"] == sha and
+                        art["workflow_run"]["head_branch"] == "qa", "artifact metadata")
+        content = subprocess.check_output(["gh", "api", f"repos/solqaryn/Solqaryn/actions/artifacts/{aid}/zip"])
+        require_browser(hashlib.sha256(content).hexdigest() == digest, "artifact bytes")
+        if aid == 15633636024:
+            with zipfile.ZipFile(io.BytesIO(content)) as z:
+                require_browser(z.namelist() == ["qa-purchase-variants-results.xml"], "exact prior JUnit file")
+                cases = list(ET.fromstring(z.read(z.namelist()[0])).iter("testcase"))
+            names = {f"purchase-variants {w} solicitudes y ordenes seleccion vigente" for w in (320,412,768,1920)}
+            require_browser(len(cases) == 4 and {c.attrib["name"] for c in cases} == names, "exact failed cases")
+            for case in cases:
+                failure = case.find("failure")
+                require_browser(failure is not None and case.find("error") is None and case.find("skipped") is None and
+                                "Expected value: 400" in (failure.text or "") and
+                                "Received array: [403, 404]" in (failure.text or ""), "same failure before navigation")
+    purchase_batch = True
+    print("QA_PURCHASE_BROWSER_RECOVERY=PASS prior=46928534844 preserved_units=19 preserved_catalog_cases=20")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
         required = not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
@@ -363,5 +447,6 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("product_retry=" + ("true" if product_retry else "false") + "\n")
     out.write("consumer_batch=" + ("true" if consumer_batch else "false") + "\n")
     out.write("purchase_batch=" + ("true" if purchase_batch else "false") + "\n")
+    out.write("purchase_browser_retry=" + ("true" if purchase_browser_retry else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))

@@ -204,10 +204,26 @@ async function purchaseSelectors(page:Page,width:number){
     expect(Number.isSafeInteger(warehouse)&&warehouse>0).toBe(true);
     const first=await fixtureProduct(a,d,'PRIMERO',warehouse);
     const other=await fixtureProduct(a,d,'SEGUNDO',warehouse);
+    // A product excluded by the tenant filter is indistinguishable from a
+    // nonexistent product: ObtenerProductoAsync throws BusinessRuleException,
+    // which the middleware serializes as a generic HTTP 400 ApiResponse.
+    const query={incluirInactivas:'false'};
+    const denied=async(ctx:APIRequestContext,id:number)=>{
+      const r=await ctx.get('/productos/'+id+'/variantes',{params:query,maxRedirects:0});
+      expect(r.status(),'unavailable product').toBe(400);
+      expect(r.headers()['content-type']).toContain('application/json');
+      const body=await r.json();
+      expect(body).toEqual({success:false,data:null,message:'El producto no existe o fue eliminado.',errors:[]});
+      return body;
+    };
+    const absent=2147483647;
+    expect([first.product.id,other.product.id]).not.toContain(absent);
+    const missing=await denied(b,absent);
+    expect(await denied(a,absent)).toEqual(missing);
     for(const p of [first,other]){
-      const r=await b.get('/productos/'+p.product.id+'/variantes',{params:{incluirInactivas:'false'},maxRedirects:0});
-      if(r.status()===200)expect(await data<VariantRead[]>(r,'foreign variants')).toEqual([]);
-      else expect([403,404]).toContain(r.status());
+      const own=await data<VariantRead[]>(await a.get('/productos/'+p.product.id+'/variantes',{params:query,maxRedirects:0}),'own variants');
+      expect(own).toEqual([p.variant]);
+      expect(await denied(b,p.product.id)).toEqual(missing);
     }
     const anonymous=await apiRequest.newContext({baseURL:apiOrigin});
     try{expect((await anonymous.get('/productos/'+first.product.id+'/variantes',{maxRedirects:0})).status()).toBe(401);}
@@ -216,12 +232,18 @@ async function purchaseSelectors(page:Page,width:number){
     await atWidth(page,width);
     const writes=trackWrites(page,['/solicitudes-compra','/ordenes-compra','/productos']);
     for(const order of [false,true]){
+      const productsPending=responseFor(page,'/productos',{page:'1',pageSize:'100',activo:'true'});
       await page.goto(order?'/ordenes-compra/nueva':'/solicitudes-compra?modo=nueva');
+      const products=await browserData<PageData>(await productsPending,'purchase document product catalog');
+      expect(products.items.map(p=>p.id)).toEqual(expect.arrayContaining([first.product.id,other.product.id]));
       const host=page.locator(order?'app-orden-compra-form':'app-solicitudes-compra-shell');
+      await expect(host).toBeVisible();
+      await expect(host.getByText(order?'Cargando editor…':'Cargando catálogos…',{exact:true})).toHaveCount(0);
       const lines=host.locator(order?'.line-card':'.linea-card');
       const product=(line:Locator)=>line.locator('mat-select').nth(0);
       const variant=(line:Locator)=>line.locator('mat-select').nth(1);
       const optionLabel=(p:typeof first)=>order?(p.variant.etiqueta||p.variant.sku):(p.variant.etiqueta?.trim()||[p.variant.sku,p.variant.colorNombre,p.variant.tallaNombre].filter(Boolean).join(' · '));
+      expect(optionLabel(first)).not.toBe(optionLabel(other));
       const chooseProduct=async(line:Locator,p:typeof first)=>{
         const pending=responseFor(page,'/productos/'+p.product.id+'/variantes',{incluirInactivas:'false'});
         await expect(line.locator('mat-select')).toHaveCount(2);
