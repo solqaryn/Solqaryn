@@ -38,10 +38,10 @@ jobs:
           set -euo pipefail
           git grep -l -E 'CatalogoProductoService|CatalogoProductoRepository|ICatalogoProducto|ProductoEscanerService|ProductoVarianteId|productoVarianteId|marcaNombre|modeloNombre|colorNombre|tallaNombre' -- frontend/src/app backend/src > "$RUNNER_TEMP/qa-catalog-consumer-files.txt"
           test -s "$RUNNER_TEMP/qa-catalog-consumer-files.txt"
-          echo QA_CATALOG_CONSUMER_INVENTORY=PASS
+          echo QA_CATALOG_CONSUMER_MAP=PASS
       - uses: actions/upload-artifact@v4
         with:
-          name: qa-catalog-consumer-inventory-${{ github.run_id }}
+          name: qa-catalog-consumer-map-${{ github.run_id }}
           path: ${{ runner.temp }}/qa-catalog-consumer-files.txt
           if-no-files-found: error
           retention-days: 14
