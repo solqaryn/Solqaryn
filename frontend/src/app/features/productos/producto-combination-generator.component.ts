@@ -44,7 +44,7 @@ export class ProductoCombinationGeneratorComponent {
 
   readonly form = this.fb.group({
     marcaId: [null as number | null],
-    modeloIds: [[] as number[]],
+    modeloIds: this.fb.control<number[]>({ value: [], disabled: true }, { nonNullable: true }),
     colorIds: [[] as number[]],
     tallaIds: [[] as number[]],
     cantidad: [0, [Validators.required, Validators.min(0)]],
@@ -61,8 +61,12 @@ export class ProductoCombinationGeneratorComponent {
 
   onMarcaChange(): void {
     const permitidos = new Set(this.modelosDeMarca().map(modelo => modelo.id));
-    const vigentes = (this.form.controls.modeloIds.value ?? []).filter(id => permitidos.has(Number(id)));
-    this.form.controls.modeloIds.setValue(vigentes);
+    const control = this.form.controls.modeloIds;
+    const vigentes = control.value.filter(id => permitidos.has(Number(id)));
+    control.setValue(vigentes);
+    const marcaId = this.normalizarId(this.form.controls.marcaId.value);
+    if (marcaId && control.disabled) control.enable({ emitEvent: false });
+    if (!marcaId && control.enabled) control.disable({ emitEvent: false });
     this.limpiarPreview();
   }
 

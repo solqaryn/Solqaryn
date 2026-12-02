@@ -34,7 +34,7 @@
 
     <mat-form-field appearance="outline">
       <mat-label>Modelo (opcional)</mat-label>
-      <mat-select formControlName="modeloId" [disabled]="!form.controls.marcaId.value">
+      <mat-select formControlName="modeloId">
         <mat-option [value]="null">No aplica</mat-option>
         @for (modelo of modelosDeMarca(form.controls.marcaId.value); track modelo.id) { <mat-option [value]="modelo.id">{{ modelo.nombre }}</mat-option> }
       </mat-select>

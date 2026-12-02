@@ -225,13 +225,58 @@ if product_retry:
                         (c.find("failure") is not None) == (c.attrib.get("name") in failed) for c in cases),
                     "exact four failed cases")
     print("QA_PRODUCT_RETRY_CAUSAL=PASS prior=46816789829 preserved=20 failed=4 accounting=PASS")
+# Exact new consumer batch; no generic gate bypass.
+consumer_base = "afa65622659d402390e8086e3a58e1ceb79ce6d7"
+consumer_files = {
+    "frontend/src/app/features/productos/producto-variantes.component.ts",
+    "frontend/src/app/features/productos/producto-variantes.component.html",
+    "frontend/src/app/features/productos/producto-combination-generator.component.ts",
+    "frontend/src/app/features/productos/producto-combination-generator.component.html",
+    ".github/qa/qa-ui01-cierre-plan.py",
+    ".github/workflows/qa-ui01-cierre-unico.yml",
+    "CHANGELOG_AI.md",
+    "docs/QA_UI_CONTINUIDAD_2026-11-25.md",
+    "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",
+    "docs/evidencias/QA_UI_01_RESIDUAL_CATALOGOS_PLAN_2026-12-01.md",
+    "docs/evidencias/QA_UI_01_CIERRE_CATALOGOS_2026-12-01.md",
+    ".github/workflows/qa-ui01-product-consumers.yml",
+    ".github/qa/qa-ui01-product-consumers/qa-product-consumers.qa.ts",
+    ".github/qa/qa-ui01-product-consumers/playwright.qa-product-consumers.config.ts",
+    ".github/qa/qa-ui01-product-consumers-live.py",
+    ".github/qa/qa-ui01-product-consumers-live.mjs",
+    "docs/evidencias/QA_UI_01_FORMULARIO_PRODUCTOS_CERTIFICACION_2026-12-02.md",
+    "docs/evidencias/QA_UI_01_CONSUMIDORES_PRODUCTOS_2026-12-02.md",
+}
+consumer_batch = before == consumer_base and set(changed) == consumer_files
+if before == consumer_base and ".github/workflows/qa-ui01-product-consumers.yml" in changed and not consumer_batch:
+    raise SystemExit("Unexpected product consumer changeset")
+if consumer_batch:
+    def require_consumer(ok, label):
+        if not ok:
+            raise SystemExit("QA_CONSUMER_BLOCKED: " + label)
+    def consumer_api(suffix):
+        return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+suffix],text=True))
+    require_consumer(os.environ["GITHUB_RUN_ATTEMPT"]=="1","single corrective batch")
+    require_consumer(subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()==consumer_base,"parent")
+    require_consumer(consumer_api("branches/qa")["commit"]["sha"]==head,"current QA HEAD")
+    subprocess.check_call(["git","diff","--check",consumer_base,head])
+    run=consumer_api("actions/runs/46884670298")
+    require_consumer(run["head_sha"]==consumer_base and run["head_branch"]=="qa" and run["status"]=="completed" and run["conclusion"]=="success" and run["run_attempt"]==1,"prior product correction")
+    j=consumer_api("actions/runs/46884670298/jobs?per_page=100")
+    require_consumer(j["total_count"]==len(j["jobs"])==11,"prior job count")
+    jobs={x["id"]:x["conclusion"] for x in j["jobs"]}
+    require_consumer({i for i,c in jobs.items() if c=="success"}=={143472545312,143472738646,143474905230} and all(c in ("success","skipped") for c in jobs.values()),"prior selected gates")
+    artifact=consumer_api("actions/artifacts/15605197647")
+    require_consumer(not artifact["expired"] and artifact["size_in_bytes"]==413 and artifact["digest"]=="sha256:1d2ee3bc751f79fc6fbaf151d70a1700d4bf44db2fb7c8cb8fd6620aa61b8b63" and artifact["workflow_run"]["head_sha"]==consumer_base and artifact["workflow_run"]["id"]==46884670298,"prior JUnit")
+    print("QA_PRODUCT_CONSUMERS_CAUSAL=PASS prior=46884670298 unrelated=20 no_repeat_ddl=YES")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
-        required = not (recovery or post_v10 or product_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
+        required = not (recovery or post_v10 or product_retry or consumer_batch) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
     out.write("post_v10=" + ("true" if post_v10 else "false") + "\n")
     out.write("product_retry=" + ("true" if product_retry else "false") + "\n")
+    out.write("consumer_batch=" + ("true" if consumer_batch else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))

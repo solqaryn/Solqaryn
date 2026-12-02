@@ -76,7 +76,7 @@ export class ProductoVariantesComponent implements OnInit {
 
   readonly form = this.fb.group({
     marcaId: [null as number | null],
-    modeloId: [null as number | null],
+    modeloId: this.fb.control<number | null>({ value: null, disabled: true }),
     colorId: [null as number | null],
     tallaId: [null as number | null],
     sku: ['', Validators.maxLength(80)],
@@ -140,10 +140,18 @@ export class ProductoVariantesComponent implements OnInit {
 
   onMarcaChange(): void {
     const marcaId = this.form.controls.marcaId.value;
-    const modeloId = this.form.controls.modeloId.value;
-    if (modeloId && !this.modelosDeMarca(marcaId).some(modelo => modelo.id === modeloId)) {
-      this.form.controls.modeloId.setValue(null);
+    const modelo = this.form.controls.modeloId;
+    if (!marcaId || (modelo.value && !this.modelosDeMarca(marcaId).some(item => item.id === modelo.value))) {
+      modelo.setValue(null);
     }
+    this.sincronizarEstadoModelo();
+  }
+
+  private sincronizarEstadoModelo(): void {
+    const modelo = this.form.controls.modeloId;
+    const marca = this.form.controls.marcaId.value;
+    if (marca && modelo.disabled) modelo.enable({ emitEvent: false });
+    if (!marca && modelo.enabled) modelo.disable({ emitEvent: false });
   }
 
   editar(variante: ProductoVariante): void {
@@ -166,6 +174,8 @@ export class ProductoVariantesComponent implements OnInit {
       costo: variante.costo,
       precio: variante.precio
     });
+    // Al cargar una variante histórica, conservar sus valores y sincronizar sólo la disponibilidad.
+    this.sincronizarEstadoModelo();
     this.form.controls.cantidad.disable({ emitEvent: false });
     if (this.editor.ref) document.getElementById('editor-variante')?.scrollIntoView({ block: 'start' });
     else window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -189,6 +199,7 @@ export class ProductoVariantesComponent implements OnInit {
       costo: 0,
       precio: 0
     });
+    this.sincronizarEstadoModelo();
   }
 
   async ajustarStock(variante: ProductoVariante): Promise<void> {

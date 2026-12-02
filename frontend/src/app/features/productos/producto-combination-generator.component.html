@@ -7,7 +7,7 @@
     <span class="limit-badge">Máx. {{ maxCombinaciones }}</span>
   </div>
 
-  <form [formGroup]="form" class="generator-grid" (ngSubmit)="$event.preventDefault(); generarVistaPrevia()">
+  <form [formGroup]="form" class="generator-grid" (ngSubmit)="$event.preventDefault(); $event.stopPropagation(); generarVistaPrevia()">
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Marca base (opcional)</mat-label>
       <mat-select formControlName="marcaId" (selectionChange)="onMarcaChange()">
@@ -19,7 +19,7 @@
 
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Modelos</mat-label>
-      <mat-select formControlName="modeloIds" multiple [disabled]="!form.controls.marcaId.value" (selectionChange)="limpiarPreview()">
+      <mat-select formControlName="modeloIds" multiple (selectionChange)="limpiarPreview()">
         @for (modelo of modelosDeMarca(); track modelo.id) { <mat-option [value]="modelo.id">{{ modelo.nombre }}</mat-option> }
       </mat-select>
       <mat-hint>Vacío = generar sin Modelo específico.</mat-hint>
