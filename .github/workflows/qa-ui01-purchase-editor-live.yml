@@ -1,0 +1,116 @@
+name: QA - LIVE de recuperacion de editores de compra
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-purchase-editor-live.yml'
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+concurrency:
+  group: qa-coordinated-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock, identidad y evidencia local conservada
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA_EDITOR_LIVE: '1'
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 -m py_compile .github/qa/qa-ui01-purchase-editor-live.py .github/qa/qa_ui01_purchase_editor_live_identity.py
+          python3 .github/qa/qa_ui01_purchase_editor_live_identity.py self-test
+          node --check .github/qa/qa-ui01-purchase-editor-live.mjs
+          python3 .github/qa/qa_ui01_purchase_editor_live_identity.py plan
+
+  live:
+    needs: plan
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: QA
+    env:
+      QA_EDITOR_LIVE: '1'
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Revalidar identidad por capa y readiness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 -m py_compile .github/qa/qa-ui01-purchase-editor-live.py .github/qa/qa_ui01_purchase_editor_live_identity.py
+          node --check .github/qa/qa-ui01-purchase-editor-live.mjs
+          # Bounded read-only polling: backend tree was already proven equivalent.
+          for attempt in $(seq 1 6); do
+            test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+            if python3 .github/qa/qa_ui01_purchase_editor_live_identity.py identity &&
+              curl --fail --silent --max-time 15 https://solqaryn.onrender.com/health/ready | jq -e '.status=="ready" and .database=="connected"' >/dev/null; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      - name: Preparar cliente MySQL y BCrypt
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mysql-client apache2-utils
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Validar recuperacion LIVE en 16 resoluciones sin escrituras de negocio
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/qa/qa-ui01-purchase-editor-live.py --v10
+      - name: Comprobar revocación independiente
+        if: always()
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          if test -f "$RUNNER_TEMP/qa-ui01-$GITHUB_RUN_ID.started"; then
+            python3 .github/qa/qa-ui01-purchase-editor-live.py --cleanup
+          fi
+  required-closure:
+    needs: [plan,live]
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PLAN: ${{ needs.plan.result }}
+      LIVE: ${{ needs.live.result }}
+    steps:
+      - name: Cierre obligatorio sin repetir pruebas locales
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success
+          test "$LIVE" = success
+          echo QA_EDITOR_LIVE_CLOSURE=PASS
