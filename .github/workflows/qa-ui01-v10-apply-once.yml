@@ -2,6 +2,10 @@ name: QA - V10 aplicacion coordinada unica
 
 on:
   workflow_call:
+    inputs:
+      recovery:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -13,7 +17,11 @@ concurrency:
 
 jobs:
   verify-restore:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'fbffcb0f859898d7ef253fa1176959a2b0740ec5' && github.run_attempt == 1
+    if: >-
+      ${{ github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' &&
+          github.workflow == 'QA - Cierre coordinado integral' && github.run_attempt == 1 &&
+          ((!inputs.recovery && github.event.before == 'fbffcb0f859898d7ef253fa1176959a2b0740ec5') ||
+           (inputs.recovery && github.event.before == '2b1c88730ab1a0dceb1b7d04be0b3c1a7995b7f2')) }}
     name: Respaldo fresco, ensayo exacto y aplicacion V10
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -31,6 +39,7 @@ jobs:
           --health-timeout=5s
           --health-retries=12
     env:
+      QA_EXPECTED_PARENT: ${{ inputs.recovery && '2b1c88730ab1a0dceb1b7d04be0b3c1a7995b7f2' || 'fbffcb0f859898d7ef253fa1176959a2b0740ec5' }}
       DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
       DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
       DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
@@ -60,28 +69,6 @@ jobs:
           test "${#BACKUP_PASSPHRASE}" -ge 32
           echo "QA_BACKUP_SCOPE=PASS"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-
-      - name: Verificar SHA y mantenimiento QA antes del respaldo
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$(git rev-parse HEAD^)" = "fbffcb0f859898d7ef253fa1176959a2b0740ec5"
-          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
-          python3 -m py_compile .github/qa/qa-ui01-v10-source.py
-          echo 'QA_V10_CHECKPOINT=MAINTENANCE_REQUIRED'
-          for attempt in $(seq 1 60); do
-            code="$(curl --connect-timeout 10 --max-time 20 -sS -o "$RUNNER_TEMP/qa-maintenance.json" -w '%{http_code}' https://solqaryn.onrender.com/metodos-pago/activos || true)"
-            if [ "$code" = 503 ] && jq -e '.status==503 and .title=="Servicio temporalmente en mantenimiento"' "$RUNNER_TEMP/qa-maintenance.json" >/dev/null 2>&1; then
-              echo QA_V10_MAINTENANCE=PASS
-              exit 0
-            fi
-            test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
-            sleep 30
-          done
-          echo 'QA_V10_BLOCKED: verified maintenance not established; no source DDL' >&2
-          exit 1
 
       - name: Instalar cliente MySQL
         run: |
@@ -127,6 +114,35 @@ jobs:
           query="SELECT Id,HEX(Texto),IFNULL(HEX(Binario),'NULL'),Calculado FROM FilasPrueba ORDER BY Id"
           test "$(qlocal -Nse "$query" solqaryn_qa_dump_fixture)" = "$(qlocal -Nse "$query" solqaryn_qa_dump_fixture_restore)"
           echo QA_DUMP_REAL_CLIENT_RESTORE=PASS
+
+      - name: Verificar SHA y mantenimiento QA antes del respaldo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD^)" = "$QA_EXPECTED_PARENT"
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          python3 -m py_compile .github/qa/qa-ui01-v10-source.py
+          export MYSQL_PWD="$DB_PASSWORD"
+          state="$(mysql --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=12 --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -Nse "SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261201124500_QaCentroCostoOwnershipV10'),(SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CentrosCosto' AND COLUMN_NAME='EmpresaId'))" "$DB_NAME")"
+          unset MYSQL_PWD
+          test "$state" = '118:0:0'
+          echo 'QA_V10_SOURCE_READONLY_PREFLIGHT=PASS'
+          echo 'QA_V10_CHECKPOINT=MAINTENANCE_REQUIRED'
+          for attempt in $(seq 1 60); do
+            code="$(curl --connect-timeout 10 --max-time 20 -sS -o "$RUNNER_TEMP/qa-maintenance.json" -w '%{http_code}' https://solqaryn.onrender.com/metodos-pago/activos || true)"
+            if [ "$code" = 503 ] && jq -e '.status==503 and .title=="Servicio temporalmente en mantenimiento"' "$RUNNER_TEMP/qa-maintenance.json" >/dev/null 2>&1 &&
+              curl --fail --silent --show-error --max-time 20 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/qa-v10-health.headers" -o /dev/null https://solqaryn.onrender.com/health &&
+              tr -d '\r' < "$RUNNER_TEMP/qa-v10-health.headers" | grep -Eqi "^x-solqaryn-backend-commit:[[:space:]]*$GITHUB_SHA$"; then
+              echo QA_V10_MAINTENANCE=PASS
+              exit 0
+            fi
+            test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+            sleep 30
+          done
+          echo 'QA_V10_BLOCKED: verified maintenance not established; no source DDL' >&2
+          exit 1
 
       - name: Backup transaccional de QA y cifrado AES-256 (sin dump en artefacto)
         id: backup
@@ -319,7 +335,7 @@ jobs:
           test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
           test "$GITHUB_REF" = refs/heads/qa
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$(git rev-parse HEAD^)" = "fbffcb0f859898d7ef253fa1176959a2b0740ec5"
+          test "$(git rev-parse HEAD^)" = "$QA_EXPECTED_PARENT"
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           test "$DB_HOST:$DB_PORT:$DB_NAME:$DB_USER" = solqaryn-mysql-solqaryn.h.aivencloud.com:14402:solqaryn_qa:solqaryn_qa_user
           gh api "repos/solqaryn/Solqaryn/actions/artifacts/$RECOVERY_ID" | jq -e --arg run "$GITHUB_RUN_ID" '.expired==false and .size_in_bytes>0 and (.workflow_run.id|tostring)==$run' >/dev/null
@@ -330,6 +346,8 @@ jobs:
             code="$(curl --connect-timeout 10 --max-time 20 -sS -o "$RUNNER_TEMP/qa-maintenance.json" -w '%{http_code}' https://solqaryn.onrender.com/metodos-pago/activos || true)"
             test "$code" = 503
             jq -e '.status==503 and .title=="Servicio temporalmente en mantenimiento"' "$RUNNER_TEMP/qa-maintenance.json" >/dev/null
+            curl --fail --silent --show-error --max-time 20 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/qa-v10-health.headers" -o /dev/null https://solqaryn.onrender.com/health
+            tr -d '\r' < "$RUNNER_TEMP/qa-v10-health.headers" | grep -Eqi "^x-solqaryn-backend-commit:[[:space:]]*$GITHUB_SHA$"
           }
           maintenance
           python3 .github/qa/qa-ui01-v10-source.py capture

@@ -1,5 +1,16 @@
 # QA-UI-01 — Cierre coordinado de las 54 rutas prioritarias
 
+## Reconciliación causal y recuperación coordinada — 2026-12-01
+
+[Run 46755359497](https://github.com/solqaryn/Solqaryn/actions/runs/46755359497), SHA `2b1c88730ab1a0dceb1b7d04be0b3c1a7995b7f2`: Scope Lock y planificación SUCCESS; backend 2691/2691, 0 omitidas (143029460333), frontend y 105/105 regresiones visuales (143029460400), cuatro grupos de barrido 108/108, 432/432 (143029460510, 143029460524, 143029460574, 143029460665), cuatro grupos de la cohorte 54/54, 216/216 (143029460443, 143029460506, 143029460517, 143029460529). Persistencia de galerías 46755358864, historial comercial A/B 46755359100 y Oracle EF10 solo lectura 46755358649: SUCCESS sobre el mismo SHA. Vercel status SUCCESS no demuestra equivalencia desplegada. Render LIVE sigue en fbffcb0f al inspeccionar su servicio QA personal.
+
+Único fallo: job 143041493700, paso «Verificar SHA y mantenimiento QA antes del respaldo»: QA_V10_BLOCKED, mantenimiento institucional no establecido. Respaldo, restore, ensayo y DDL quedaron SKIPPED; no hubo aplicación V10 en esa corrida. Reapertura, equivalencia y pruebas LIVE posteriores omitidas. No relanzar la corrida antigua: contiene protección de un solo uso.
+
+Recuperación exclusiva QA: padre causal exacto, intento 1, diff limitado a los tres archivos de orquestación y los cuatro documentos de reconciliación, readback GitHub de todos los gates aprobados, identificación del fallo previo y de pasos de respaldo/DDL omitidos. Se preservan los gates ordinarios y no se repiten suites idénticas. Antes de solicitar mantenimiento se valida cliente local, preflight de historial y ausencia de V10; después se exige HTTP 503 institucional y SHA del backend del nuevo run. Se conservan respaldo fresco cifrado, restauración, ensayo EF exacto, artefacto recuperable y verificado, huellas, aislamiento, IAM, ausencia de sesiones, HEAD fijo y prohibición de reintentar DDL o ejecutar Down. Reapertura y despliegue de Render por conector autorizado tras evidencia de migración; equivalencia exacta de ambas capas, readiness, smoke y LIVE autenticado obligatorios. No se introducen credenciales ni se cambia el contrato de entornos.
+
+Alcance: orquestación QA y documentación; ninguna modificación de frontend, backend, esquema, contratos, roles, fixtures o aserciones de pruebas aprobadas. Estado de la nueva corrida, V10 y despliegue: pendientes de resultados; ninguna ruta integral certificada por esta reconciliación. La cobertura residual por operación/dependencia, propiedad de Plan de cuentas y escenarios LIVE no acreditados se conserva en la matriz. 0/54 y 0/150 rutas certificadas integralmente. Sin ampliación de cohorte ni cambios en DEV, MAIN o PROD. Revisión estática del diff y de la lógica; sin checkout ejecutable local de la aplicación. Recuperación ante fallo: no repetir DDL; mantener respaldo y mantenimiento si el DDL comenzó, reconciliar estado físico antes de reabrir; si no comenzó, recuperar el runtime compatible anterior sólo tras acreditar ausencia de cambios físicos.
+
+
 **Alcance fijo:** 54 rutas de la matriz oficial, no 4. Rama qa, QA_MANUAL_OWNER, PROJECT_SCOPE_LOCK=STRICT. Ningún cierre anticipado.
  
 ## Evidencia causal reutilizable
