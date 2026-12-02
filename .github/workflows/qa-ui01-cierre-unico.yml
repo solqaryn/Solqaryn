@@ -61,6 +61,7 @@ jobs:
       post_v10: ${{ steps.plan.outputs.post_v10 }}
       product_retry: ${{ steps.plan.outputs.product_retry }}
       consumer_batch: ${{ steps.plan.outputs.consumer_batch }}
+      purchase_batch: ${{ steps.plan.outputs.purchase_batch }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -216,8 +217,13 @@ jobs:
     uses: ./.github/workflows/qa-ui01-product-consumers.yml
     secrets: inherit
 
+  purchase-variants:
+    needs: plan
+    if: needs.plan.outputs.purchase_batch == 'true'
+    uses: ./.github/workflows/qa-ui01-purchase-variants.yml
+
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -241,6 +247,8 @@ jobs:
       PRODUCT_RETRY_RESULT: ${{ needs.product-form-retry.result }}
       CONSUMERS_REQUIRED: ${{ needs.plan.outputs.consumer_batch }}
       CONSUMERS_RESULT: ${{ needs.product-consumers.result }}
+      PURCHASE_REQUIRED: ${{ needs.plan.outputs.purchase_batch }}
+      PURCHASE_RESULT: ${{ needs.purchase-variants.result }}
     steps:
       - name: Bloquear verde con controles obligatorios omitidos
         shell: bash
@@ -256,6 +264,7 @@ jobs:
           }
           require_if_selected "$PRODUCT_RETRY_REQUIRED" "$PRODUCT_RETRY_RESULT"
           require_if_selected "$CONSUMERS_REQUIRED" "$CONSUMERS_RESULT"
+          require_if_selected "$PURCHASE_REQUIRED" "$PURCHASE_RESULT"
           require_if_selected "$CI_REQUIRED" "$CI_RESULT"
           require_if_selected "$SWEEP_REQUIRED" "$SWEEP_RESULT"
           require_if_selected "$PRIORITY_REQUIRED" "$PRIORITY_RESULT"

@@ -1,0 +1,143 @@
+import { TestBed } from '@angular/core/testing';
+import { FormBuilder } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { of, Subject } from 'rxjs';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { ProductoService } from '../../services/producto.service';
+import { OrdenCompraService } from '../../services/orden-compra.service';
+import { SolicitudCompraService } from '../../services/solicitud-compra.service';
+import { ProveedorService } from '../../services/proveedor.service';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { OrdenCompraFormComponent } from './orden-compra-form.component';
+import { SolicitudesCompraShellComponent } from '../solicitudes-compra/solicitudes-compra-shell.component';
+
+describe('QA: selección vigente de variantes en solicitudes y órdenes', () => {
+  const producto = { getVariantes: vi.fn() };
+  const orden = { create: vi.fn(), update: vi.fn() };
+  const solicitud = { create: vi.fn(), update: vi.fn() };
+  const router = { navigate: vi.fn(async () => true) };
+  const respuesta = (id: number, productoId: number, activo = true) => ({
+    success: true, data: [{ id, productoId, activo, eliminado: false }]
+  });
+  let oc: OrdenCompraFormComponent;
+  let sc: SolicitudesCompraShellComponent;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    TestBed.configureTestingModule({ providers: [FormBuilder] });
+    oc = TestBed.runInInjectionContext(() => new OrdenCompraFormComponent(
+      {} as ActivatedRoute, router as unknown as Router, orden as unknown as OrdenCompraService,
+      {} as ProveedorService, solicitud as unknown as SolicitudCompraService, producto as unknown as ProductoService));
+    oc.agregarLinea();
+    oc.form.controls.proveedorId.setValue(1);
+    sc = new SolicitudesCompraShellComponent(solicitud as unknown as SolicitudCompraService,
+      {} as ProveedorService, producto as unknown as ProductoService,
+      { puede: () => true } as unknown as PermisosRuntimeService, {} as ActivatedRoute,
+      router as unknown as Router, {} as AppAlertService);
+    sc.modoFormulario.set('nueva');
+    sc.agregarLinea();
+  });
+
+  afterEach(() => { oc.ngOnDestroy(); sc.ngOnDestroy(); });
+
+  it('orden: cancela la respuesta anterior, bloquea durante carga y filtra pertenencia', () => {
+    const vieja = new Subject<any>(), nueva = new Subject<any>();
+    producto.getVariantes.mockReturnValueOnce(vieja).mockReturnValueOnce(nueva);
+    const linea = oc.detalles.at(0);
+    expect(linea.controls.productoVarianteId.disabled).toBe(true);
+    linea.controls.productoId.setValue(1); oc.productoCambiado(0);
+    linea.controls.productoId.setValue(2); oc.productoCambiado(0);
+    vieja.next(respuesta(11, 1)); vieja.complete();
+    expect(oc.cargandoVariantes()).toBe(true);
+    expect(linea.controls.productoVarianteId.disabled).toBe(true);
+    expect(oc.variantesPorLinea()[0]).toEqual([]);
+    oc.guardar(); expect(orden.create).not.toHaveBeenCalled();
+    nueva.next({ success: true, data: [...respuesta(22, 2).data, ...respuesta(11, 1).data, ...respuesta(23, 2, false).data] });
+    nueva.complete();
+    expect(oc.cargandoVariantes()).toBe(false);
+    expect(linea.controls.productoVarianteId.enabled).toBe(true);
+    expect(oc.variantesPorLinea()[0].map(v => v.id)).toEqual([22]);
+    linea.controls.productoVarianteId.setValue(11);
+    oc.guardar(); expect(orden.create).not.toHaveBeenCalled();
+  });
+
+  it('orden: eliminar una línea no traslada su respuesta a la siguiente', () => {
+    const anterior = new Subject<any>(), siguiente = new Subject<any>();
+    producto.getVariantes.mockReturnValueOnce(anterior).mockReturnValueOnce(siguiente);
+    oc.detalles.at(0).controls.productoId.setValue(1); oc.productoCambiado(0);
+    oc.agregarLinea();
+    oc.detalles.at(1).controls.productoId.setValue(2); oc.productoCambiado(1);
+    oc.eliminarLinea(0);
+    anterior.next(respuesta(11, 1)); anterior.complete();
+    siguiente.next(respuesta(22, 2)); siguiente.complete();
+    expect(oc.detalles.length).toBe(1);
+    expect(oc.variantesPorLinea().map(v => v.map(x => x.id))).toEqual([[22]]);
+    expect(oc.cargandoVariantes()).toBe(false);
+  });
+
+  it('orden: rechazo de catálogo y recuperación sin opciones obsoletas', () => {
+    producto.getVariantes.mockReturnValueOnce(of(respuesta(11, 1)))
+      .mockReturnValueOnce(of({ success: false, data: respuesta(11, 1).data }))
+      .mockReturnValueOnce(of(respuesta(22, 2)));
+    const linea = oc.detalles.at(0);
+    linea.controls.productoId.setValue(1); oc.productoCambiado(0);
+    linea.controls.productoVarianteId.setValue(11);
+    linea.controls.productoId.setValue(2); oc.productoCambiado(0);
+    expect(linea.controls.productoVarianteId.value).toBeNull();
+    expect(oc.variantesPorLinea()[0]).toEqual([]);
+    expect(oc.error()).toContain('No fue posible cargar');
+    oc.productoCambiado(0);
+    expect(oc.variantesPorLinea()[0].map(v => v.id)).toEqual([22]);
+    expect(oc.error()).toBeNull();
+  });
+
+  it('solicitud: respuesta anterior no cambia opciones ni desbloquea la carga vigente', () => {
+    const vieja = new Subject<any>(), nueva = new Subject<any>();
+    producto.getVariantes.mockReturnValueOnce(vieja).mockReturnValueOnce(nueva);
+    const linea = sc.lineas[0];
+    linea.productoId = 1; sc.productoCambiado(linea);
+    linea.productoId = 2; sc.productoCambiado(linea);
+    vieja.next(respuesta(11, 1)); vieja.complete();
+    expect(linea.cargandoVariantes).toBe(true);
+    expect(linea.variantes).toEqual([]);
+    sc.guardar(); expect(solicitud.create).not.toHaveBeenCalled();
+    nueva.next({ success: true, data: [...respuesta(22, 2).data, ...respuesta(11, 1).data, ...respuesta(23, 2, false).data] });
+    nueva.complete();
+    expect(linea.cargandoVariantes).toBe(false);
+    expect(linea.variantes.map(v => v.id)).toEqual([22]);
+    linea.productoVarianteId = 11;
+    sc.guardar(); expect(solicitud.create).not.toHaveBeenCalled();
+  });
+
+  it('solicitud: cancelar línea y destruir impiden errores tardíos', () => {
+    const anterior = new Subject<any>(), siguiente = new Subject<any>();
+    producto.getVariantes.mockReturnValueOnce(anterior).mockReturnValueOnce(siguiente);
+    const vieja = sc.lineas[0];
+    vieja.productoId = 1; sc.productoCambiado(vieja);
+    sc.agregarLinea();
+    const nueva = sc.lineas[1];
+    nueva.productoId = 2; sc.productoCambiado(nueva);
+    sc.quitarLinea(0);
+    anterior.error(new Error('tardía'));
+    expect(sc.formError()).toBeNull();
+    expect(nueva.cargandoVariantes).toBe(true);
+    sc.ngOnDestroy();
+    siguiente.next(respuesta(22, 2)); siguiente.complete();
+    expect(nueva.variantes).toEqual([]);
+    expect(nueva.cargandoVariantes).toBe(false);
+  });
+
+  it('solicitud: rechaza envoltorio inválido y admite recuperación vigente', () => {
+    const linea = sc.lineas[0];
+    producto.getVariantes.mockReturnValueOnce(of({ success: false, data: respuesta(11, 1).data }))
+      .mockReturnValueOnce(of(respuesta(22, 2)));
+    linea.productoId = 2;
+    sc.productoCambiado(linea);
+    expect(linea.variantes).toEqual([]);
+    expect(sc.formError()).toContain('No fue posible cargar');
+    sc.productoCambiado(linea);
+    expect(linea.variantes.map(v => v.id)).toEqual([22]);
+    expect(sc.formError()).toBeNull();
+    expect(linea.cargandoVariantes).toBe(false);
+  });
+});

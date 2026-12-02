@@ -88,7 +88,7 @@
       <div class="estimate-total"><span>Total estimado</span><strong>L. {{ costoEstimadoFormulario() | number:'1.2-2' }}</strong></div>
       <div class="form-actions">
         <button mat-stroked-button type="button" (click)="volverListado()">Cancelar</button>
-        <button mat-flat-button color="primary" type="submit" [disabled]="guardando() || catalogosLoading() || solicitudForm.invalid">
+        <button mat-flat-button color="primary" type="submit" [disabled]="guardando() || catalogosLoading() || cargandoVariantes() || solicitudForm.invalid">
           @if (guardando()) { <mat-spinner diameter="20"></mat-spinner> }
           <mat-icon>save</mat-icon> Guardar borrador
         </button>

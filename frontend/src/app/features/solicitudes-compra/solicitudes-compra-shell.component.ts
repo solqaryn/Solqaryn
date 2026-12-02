@@ -85,6 +85,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   private listaSubscription?: Subscription;
   private detalleSubscription?: Subscription;
   private routeSubscription?: Subscription;
+  private readonly cargasVariantes = new Map<LineaEditorSolicitudCompra, Subscription>();
   private secuenciaLista = 0;
   private secuenciaDetalle = 0;
 
@@ -111,6 +112,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
       this.detalleId.set(nueva ? null : id);
       this.modoFormulario.set(null);
       this.formError.set(null);
+      this.cancelarTodasLasVariantes();
       this.lineas = [];
 
       if (nueva) {
@@ -136,6 +138,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.cancelarTodasLasVariantes();
     this.listaSubscription?.unsubscribe();
     this.detalleSubscription?.unsubscribe();
     this.routeSubscription?.unsubscribe();
@@ -246,25 +249,61 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
       this.formError.set('La solicitud debe conservar al menos una línea.');
       return;
     }
+    const linea = this.lineas[index];
+    if (linea) this.cancelarVariantes(linea);
     this.lineas = this.lineas.filter((_, i) => i !== index);
     this.formError.set(null);
   }
 
   productoCambiado(linea: LineaEditorSolicitudCompra): void {
     linea.productoVarianteId = null;
-    linea.variantes = [];
-    if (!linea.productoId) return;
+    this.formError.set(null);
+    this.cargarVariantesLinea(linea, false);
+  }
 
+  cargandoVariantes(): boolean { return this.lineas.some(linea => linea.cargandoVariantes); }
+
+  private cancelarVariantes(linea: LineaEditorSolicitudCompra): void {
+    const carga = this.cargasVariantes.get(linea);
+    this.cargasVariantes.delete(linea);
+    carga?.unsubscribe();
+    linea.cargandoVariantes = false;
+  }
+
+  private cancelarTodasLasVariantes(): void {
+    for (const linea of [...this.cargasVariantes.keys()]) this.cancelarVariantes(linea);
+  }
+
+  private cargarVariantesLinea(linea: LineaEditorSolicitudCompra, incluirInactivas: boolean): void {
+    this.cancelarVariantes(linea);
+    linea.variantes = [];
+    const productoId = linea.productoId;
+    if (!productoId || !this.lineas.includes(linea)) return;
+    const carga = new Subscription();
+    this.cargasVariantes.set(linea, carga);
     linea.cargandoVariantes = true;
-    this.productoService.getVariantes(linea.productoId, false)
-      .pipe(finalize(() => linea.cargandoVariantes = false))
-      .subscribe({
-        next: res => linea.variantes = (res.data ?? []).filter(v => v.activo && !v.eliminado),
-        error: () => {
-          linea.variantes = [];
-          this.formError.set('No fue posible cargar las variantes del producto seleccionado.');
-        }
-      });
+    const vigente = () => this.cargasVariantes.get(linea) === carga &&
+      this.lineas.includes(linea) && linea.productoId === productoId;
+    const fallo = () => {
+      if (!vigente()) return;
+      linea.variantes = [];
+      this.formError.set('No fue posible cargar las variantes del producto seleccionado.');
+    };
+    carga.add(this.productoService.getVariantes(productoId, incluirInactivas).pipe(
+      finalize(() => {
+        if (this.cargasVariantes.get(linea) !== carga) return;
+        this.cargasVariantes.delete(linea);
+        linea.cargandoVariantes = false;
+      })
+    ).subscribe({
+      next: res => {
+        if (!vigente()) return;
+        if (!res.success || !Array.isArray(res.data)) { fallo(); return; }
+        linea.variantes = res.data.filter(v => v.productoId === productoId && !v.eliminado &&
+          (v.activo || (incluirInactivas && v.id === linea.productoVarianteId)));
+      },
+      error: fallo
+    }));
   }
 
   guardar(): void {
@@ -442,6 +481,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   private prepararEdicion(solicitud: SolicitudCompra): void {
     this.formProveedorId = solicitud.proveedorId ?? null;
     this.formNotas = solicitud.notas ?? '';
+    this.cancelarTodasLasVariantes();
     this.lineas = solicitud.detalles.map(detalle => ({
       productoId: detalle.productoId,
       productoVarianteId: detalle.productoVarianteId ?? null,
@@ -452,15 +492,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
       cargandoVariantes: true
     }));
 
-    this.lineas.forEach(linea => {
-      if (!linea.productoId) return;
-      this.productoService.getVariantes(linea.productoId, true)
-        .pipe(finalize(() => linea.cargandoVariantes = false))
-        .subscribe({
-          next: res => linea.variantes = res.data ?? [],
-          error: () => linea.variantes = []
-        });
-    });
+    this.lineas.forEach(linea => this.cargarVariantesLinea(linea, true));
   }
 
   private construirPayload(): SolicitudCompraFormValue | null {
@@ -471,6 +503,10 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
 
     try {
       const detalles = this.lineas.map((linea, index) => {
+        if (linea.cargandoVariantes) throw new Error(`Espera a que terminen de cargar las variantes de la línea ${index + 1}.`);
+        if (linea.productoVarianteId != null && !linea.variantes.some(v => v.id === linea.productoVarianteId && v.productoId === linea.productoId && !v.eliminado)) {
+          throw new Error(`Selecciona una variante del producto de la línea ${index + 1}.`);
+        }
         if (!linea.productoId) throw new Error(`Selecciona el producto de la línea ${index + 1}.`);
         if (!Number.isFinite(linea.cantidadSolicitada) || linea.cantidadSolicitada <= 0) throw new Error(`La cantidad de la línea ${index + 1} debe ser mayor que cero.`);
         if (linea.costoEstimadoUnitario != null && (!Number.isFinite(linea.costoEstimadoUnitario) || linea.costoEstimadoUnitario < 0)) throw new Error(`El costo estimado de la línea ${index + 1} no puede ser negativo.`);

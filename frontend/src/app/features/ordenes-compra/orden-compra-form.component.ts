@@ -115,6 +115,7 @@ type LineaForm = FormGroup<{
                         <mat-option [value]="null">Sin variante</mat-option>
                         @for (variante of variantesPorLinea()[i] || []; track variante.id) { <mat-option [value]="variante.id">{{ variante.etiqueta || variante.sku }}</mat-option> }
                       </mat-select>
+                      @if (cargandoVariantesLinea(linea)) { <mat-hint>Cargando variantes…</mat-hint> }
                     </mat-form-field>
 
                     <mat-form-field appearance="outline"><mat-label>Cantidad</mat-label><input matInput type="number" min="0.0001" step="0.0001" formControlName="cantidadOrdenada" required></mat-form-field>
@@ -139,7 +140,7 @@ type LineaForm = FormGroup<{
 
           <div class="actions">
             <button mat-button type="button" (click)="volver()" [disabled]="saving()">Cancelar</button>
-            <button mat-flat-button type="submit" [disabled]="saving()">
+            <button mat-flat-button type="submit" [disabled]="saving() || cargandoVariantes()">
               @if (saving()) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
               {{ editando() ? 'Guardar cambios' : 'Crear orden' }}
             </button>
@@ -201,6 +202,8 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   });
 
   private readonly subscriptions = new Subscription();
+  private readonly cargasVariantes = new Map<LineaForm, Subscription>();
+  private readonly pendientesVariantes = signal<ReadonlySet<LineaForm>>(new Set());
   private idempotencyKey = this.nuevaIdempotencyKey();
 
   constructor(
@@ -239,12 +242,15 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
     }));
   }
 
-  ngOnDestroy(): void { this.subscriptions.unsubscribe(); }
+  ngOnDestroy(): void {
+    this.cancelarTodasLasVariantes();
+    this.subscriptions.unsubscribe();
+  }
 
   agregarLinea(valor?: Partial<OrdenCompraDetalleInput>): void {
     this.detalles.push(this.fb.group({
       productoId: this.fb.control<number | null>(valor?.productoId ?? null, Validators.required),
-      productoVarianteId: this.fb.control<number | null>(valor?.productoVarianteId ?? null),
+      productoVarianteId: this.fb.control<number | null>({ value: valor?.productoVarianteId ?? null, disabled: true }),
       cantidadOrdenada: this.fb.control<number | null>(valor?.cantidadOrdenada ?? 1, [Validators.required, Validators.min(0.0001)]),
       precioUnitario: this.fb.control<number | null>(valor?.precioUnitario ?? 0, [Validators.required, Validators.min(0)]),
       descuento: this.fb.control<number | null>(valor?.descuento ?? 0, [Validators.required, Validators.min(0)]),
@@ -256,21 +262,78 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
 
   eliminarLinea(index: number): void {
     if (this.detalles.length <= 1) return;
+    const linea = this.detalles.at(index);
+    this.cancelarVariantes(linea);
     this.detalles.removeAt(index);
     this.variantesPorLinea.update(listas => listas.filter((_, i) => i !== index));
   }
 
   productoCambiado(index: number): void {
     const linea = this.detalles.at(index);
+    if (!linea) return;
     linea.controls.productoVarianteId.setValue(null);
+    this.error.set(null);
+    this.cargarVariantesLinea(linea, false);
+  }
+
+  cargandoVariantes(): boolean { return this.pendientesVariantes().size > 0; }
+
+  cargandoVariantesLinea(linea: LineaForm): boolean { return this.pendientesVariantes().has(linea); }
+
+  private cancelarVariantes(linea: LineaForm): void {
+    const carga = this.cargasVariantes.get(linea);
+    this.cargasVariantes.delete(linea);
+    carga?.unsubscribe();
+    this.pendientesVariantes.update(actual => {
+      const siguiente = new Set(actual);
+      siguiente.delete(linea);
+      return siguiente;
+    });
+  }
+
+  private cancelarTodasLasVariantes(): void {
+    for (const linea of [...this.cargasVariantes.keys()]) this.cancelarVariantes(linea);
+  }
+
+  private cargarVariantesLinea(linea: LineaForm, incluirInactivas: boolean): void {
+    this.cancelarVariantes(linea);
     const productoId = linea.controls.productoId.value;
-    if (!productoId) {
-      this.setVariantes(index, []);
-      return;
-    }
-    this.subscriptions.add(this.productoService.getVariantes(productoId, false).subscribe({
-      next: response => this.setVariantes(index, response.success ? (response.data ?? []).filter(v => v.activo && !v.eliminado) : []),
-      error: () => this.setVariantes(index, [])
+    const control = linea.controls.productoVarianteId;
+    const indice = this.detalles.controls.indexOf(linea);
+    if (indice < 0) return;
+    this.setVariantes(indice, []);
+    control.disable({ emitEvent: false });
+    if (!productoId) return;
+    const carga = new Subscription();
+    this.cargasVariantes.set(linea, carga);
+    this.pendientesVariantes.update(actual => new Set([...actual, linea]));
+    const vigente = () => this.cargasVariantes.get(linea) === carga &&
+      this.detalles.controls.includes(linea) && linea.controls.productoId.value === productoId;
+    const fallo = () => {
+      if (!vigente()) return;
+      this.setVariantes(this.detalles.controls.indexOf(linea), []);
+      this.error.set('No fue posible cargar las variantes del producto seleccionado.');
+    };
+    carga.add(this.productoService.getVariantes(productoId, incluirInactivas).pipe(
+      finalize(() => {
+        if (this.cargasVariantes.get(linea) !== carga) return;
+        const habilitar = vigente();
+        this.cargasVariantes.delete(linea);
+        this.pendientesVariantes.update(actual => {
+          const siguiente = new Set(actual);
+          siguiente.delete(linea);
+          return siguiente;
+        });
+        if (habilitar) control.enable({ emitEvent: false });
+      })
+    ).subscribe({
+      next: response => {
+        if (!vigente()) return;
+        if (!response.success || !Array.isArray(response.data)) { fallo(); return; }
+        this.setVariantes(this.detalles.controls.indexOf(linea), response.data.filter(v =>
+          v.productoId === productoId && !v.eliminado && (v.activo || (incluirInactivas && v.id === control.value))));
+      },
+      error: fallo
     }));
   }
 
@@ -297,7 +360,20 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   total(): number { return this.subtotal() - this.descuentoTotal() + this.impuestoTotal(); }
 
   guardar(): void {
+    if (this.saving()) return;
     this.error.set(null);
+    if (this.cargandoVariantes()) {
+      this.error.set('Espera a que terminen de cargar las variantes.');
+      return;
+    }
+    if (this.detalles.controls.some((linea, indice) => {
+      const id = linea.controls.productoVarianteId.value;
+      return id != null && !(this.variantesPorLinea()[indice] ?? []).some(v => v.id === id &&
+        v.productoId === linea.controls.productoId.value && v.activo && !v.eliminado);
+    })) {
+      this.error.set('Selecciona una variante activa del producto de cada línea.');
+      return;
+    }
     if (this.form.invalid || this.detalles.length === 0) {
       this.form.markAllAsTouched();
       this.error.set('Revise los campos obligatorios y las líneas de la orden.');
@@ -345,17 +421,12 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
       fechaEsperadaUtc: this.toLocalDateTime(orden.fechaEsperadaUtc),
       observaciones: orden.observaciones ?? ''
     });
+    this.cancelarTodasLasVariantes();
     this.detalles.clear();
     this.variantesPorLinea.set([]);
     orden.detalles.forEach(detalle => {
       this.agregarLinea(detalle);
-      const index = this.detalles.length - 1;
-      if (detalle.productoId) {
-        this.subscriptions.add(this.productoService.getVariantes(detalle.productoId, true).subscribe({
-          next: response => this.setVariantes(index, response.success ? (response.data ?? []) : []),
-          error: () => this.setVariantes(index, [])
-        }));
-      }
+      if (detalle.productoId) this.cargarVariantesLinea(this.detalles.at(this.detalles.length - 1), true);
     });
     if (this.detalles.length === 0) this.agregarLinea();
   }

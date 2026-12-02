@@ -269,14 +269,60 @@ if consumer_batch:
     artifact=consumer_api("actions/artifacts/15605197647")
     require_consumer(not artifact["expired"] and artifact["size_in_bytes"]==413 and artifact["digest"]=="sha256:1d2ee3bc751f79fc6fbaf151d70a1700d4bf44db2fb7c8cb8fd6620aa61b8b63" and artifact["workflow_run"]["head_sha"]==consumer_base and artifact["workflow_run"]["id"]==46884670298,"prior JUnit")
     print("QA_PRODUCT_CONSUMERS_CAUSAL=PASS prior=46884670298 unrelated=20 no_repeat_ddl=YES")
+# Exact new QA purchase-selector correction; retain unrelated green controls.
+purchase_base = "058cca0fdda88932a968b9a488fe721901fec326"
+purchase_causal = "6ead81aa1090d13b8f5540623266655b4bf445a9"
+purchase_files = {
+    "frontend/src/app/features/ordenes-compra/orden-compra-form.component.ts",
+    "frontend/src/app/features/solicitudes-compra/solicitudes-compra-shell.component.ts",
+    "frontend/src/app/features/solicitudes-compra/solicitudes-compra-shell.component.html",
+    "frontend/src/app/features/ordenes-compra/qa-purchase-variant-selection.spec.ts",
+    ".github/qa/qa-ui01-purchase-variants/qa-purchase-variants.qa.ts",
+    ".github/qa/qa-ui01-purchase-variants/playwright.qa-purchase-variants.config.ts",
+    ".github/workflows/qa-ui01-purchase-variants.yml",
+    ".github/qa/qa-ui01-cierre-plan.py",
+    ".github/workflows/qa-ui01-cierre-unico.yml",
+    "CHANGELOG_AI.md",
+    "docs/QA_UI_CONTINUIDAD_2026-11-25.md",
+    "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",
+    "docs/evidencias/QA_UI_01_CIERRE_CATALOGOS_2026-12-01.md",
+    "docs/evidencias/QA_UI_01_CONSUMIDORES_SOLICITUDES_ORDENES_2026-12-02.md",
+}
+purchase_batch = before == purchase_base and set(changed) == purchase_files
+if before == purchase_base and ".github/workflows/qa-ui01-purchase-variants.yml" in changed and not purchase_batch:
+    raise SystemExit("Unexpected purchase selector changeset")
+if purchase_batch:
+    def require_purchase(ok, label):
+        if not ok:
+            raise SystemExit("QA_PURCHASE_VARIANTS_BLOCKED: " + label)
+    def purchase_api(suffix):
+        return json.loads(subprocess.check_output(["gh", "api", "repos/solqaryn/Solqaryn/" + suffix], text=True))
+    require_purchase(os.environ["GITHUB_RUN_ATTEMPT"] == "1", "single coordinated attempt")
+    require_purchase(subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip() == purchase_base, "exact parent")
+    require_purchase(subprocess.check_output(["git", "rev-parse", purchase_base+"^"], text=True).strip() == purchase_causal, "documentary parent")
+    require_purchase(purchase_api("branches/qa")["commit"]["sha"] == head, "current QA SHA")
+    subprocess.check_call(["git", "diff", "--check", purchase_causal, head])
+    subprocess.check_call(["git", "diff", "--exit-code", purchase_causal, purchase_base, "--", "frontend", "backend", "scripts", ".github", ".agents", "render.yaml", "AGENTS.md"])
+    prior = purchase_api("actions/runs/46920019397")
+    require_purchase(prior["head_sha"] == purchase_causal and prior["head_branch"] == "qa" and prior["status"] == "completed" and prior["conclusion"] == "success" and prior["run_attempt"] == 1, "previous batch")
+    jobs = purchase_api("actions/runs/46920019397/jobs?per_page=100")
+    require_purchase(jobs["total_count"] == len(jobs["jobs"]) == 3 and {j["id"]:j["conclusion"] for j in jobs["jobs"]} == {143598560867:"success",143598789983:"success",143605320537:"success"}, "required previous jobs")
+    for aid, digest in ((15629390479, "fa3726be2e15304d62044fd1edaaa011ca10c85a59058606185414161bb5913a"), (15626097272, "59f1c12fffece2fdd090001a42ef315efcf7e93c42022780df060fd0dae50ba8")):
+        import hashlib
+        art = purchase_api(f"actions/artifacts/{aid}")
+        require_purchase(not art["expired"] and art["digest"] == "sha256:"+digest and art["workflow_run"]["id"] == 46920019397 and art["workflow_run"]["head_sha"] == purchase_causal and art["workflow_run"]["head_branch"] == "qa", "artifact metadata")
+        content = subprocess.check_output(["gh", "api", f"repos/solqaryn/Solqaryn/actions/artifacts/{aid}/zip"])
+        require_purchase(hashlib.sha256(content).hexdigest() == digest, "artifact bytes")
+    print("QA_PURCHASE_VARIANTS_CAUSAL=PASS prior=46920019397 preserved=20 no_repeat_ddl=YES")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
-        required = not (recovery or post_v10 or product_retry or consumer_batch) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
+        required = not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
     out.write("post_v10=" + ("true" if post_v10 else "false") + "\n")
     out.write("product_retry=" + ("true" if product_retry else "false") + "\n")
     out.write("consumer_batch=" + ("true" if consumer_batch else "false") + "\n")
+    out.write("purchase_batch=" + ("true" if purchase_batch else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))
