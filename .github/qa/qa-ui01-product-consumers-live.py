@@ -5,6 +5,8 @@ import sys
 from qa_v9_transport import request_open
 from qa_ui01_live_identity import verify_live_identity
 import os
+if os.environ.get("QA_PRODUCT_LIVE_RECOVERY") == "1":
+    from qa_ui01_product_consumers_live_recovery import verify_live_identity
 import re
 import secrets
 import signal

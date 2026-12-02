@@ -1,0 +1,18 @@
+# QA-UI-01 — Certificación causal local de consumidores de Productos
+
+SOLQARYN / solqaryn/Solqaryn / qa / QA_MANUAL_OWNER / PROJECT_SCOPE_LOCK=STRICT. Fecha: 2026-12-02.
+
+**CERTIFICADO el alcance local de los consumidores corregidos y sus regresiones**, no la ruta completa ni LIVE. 12/12 E2E y 4/4 unitarias; compilación y MySQL descartable aprobados. Los ocho recorridos nuevos se distribuyen en 320, 412, 768 y 1920 px, dos por ancho. No se atribuye persistencia de prueba al entorno servido. El SHA causal de aplicación es `ca80ef86e19fcca5bfe7ddd8dca4325f3d0cccc3`. 
+
+## 2026-12-02 Honduras — Consumidores locales aprobados; recuperación exclusiva LIVE
+
+[Run 46898073948](https://github.com/solqaryn/Solqaryn/actions/runs/46898073948), SHA `ca80ef86e19fcca5bfe7ddd8dca4325f3d0cccc3`, intento 1: plan 143519788931 SUCCESS (Scope Lock y evidencia causal), job local 143519975545 SUCCESS (Angular, API/MySQL descartable, 4/4 unitarias, 12/12 Playwright = 8 nuevos + 4 regresiones del formulario). [JUnit 15614456834](https://github.com/solqaryn/Solqaryn/actions/runs/46898073948/artifacts/15614456834), SHA256 `c2af9a8fb835f5f7c53a91b57111eb11aade0ec1dedd6103e056618220bc2568`. Se acreditan generador, vista previa, exclusión de inactivos/ajenos, duplicados, no submit prematuro, persistencia real de combinaciones, cambio de marca, edición/cancelación y alta real de variante, stock histórico preservado y aislamiento A/B en los cuatro anchos. Se conserva el total anterior 24/24 y los ocho casos adicionales nuevos, sin sumar cuatro regresiones como casos nuevos.
+
+LIVE 143523073388 FAIL exclusivamente en identidad (RuntimeError: Deployed SHA or direct/proxy equivalence mismatch); el paso autenticado y preparación IAM quedaron SKIPPED. Los dos cierres dependientes fallaron como corresponde. GitHub/Vercel confirma SUCCESS de ca80ef86 y Render personal QA dep-dc818njrjlhs73c31ld0 LIVE en afa65622; el diff exacto es de 18 archivos, cuatro de frontend y resto de arnés/documentación, sin cambios de backend ni Dockerfile (COPY backend/). El requisito de SHA idéntico no contempló esa equivalencia por capa. No se declara un fallo de negocio LIVE ni se atribuye prueba autenticada a un despliegue verde.
+
+Se añade una recuperación QA de alcance único: prueba causal de jobs y descarga JUnit por SHA256, cadena exacta de padres, allowlists completas de ambos changesets, diff de inputs de build backend y frontend, comparación de encabezados directos/proxy y ambiente QA, backend permitido sólo si su árbol es equivalente, frontend únicamente ca80ef86 o el nuevo HEAD documental equivalente. Se rechaza frontend anterior, tercero, encabezados duplicados, discrepancia proxy/backend y ambiente incorrecto mediante pruebas negativas. No se modifica ni relaja el gate general existente. Se reutiliza el recorrido autenticado original intacto (excepto selección explícita del verificador de recuperación), misma política de IAM temporal aislado y revocación, mismas aserciones de navegador, V10 ya aplicado. Ninguna migración, escritura de negocio LIVE, cambio de infraestructura ni despliegue manual; sin repetir unitarias/12 E2E aprobadas, barridos, preflight contable o V10. Revisión estática de scripts/diff y validación ejecutable en runner autorizado. Rollback por revert del arnés; pruebas nuevas LIVE pendientes. No cerrar rutas por adelantado.
+
+Plan de cuentas continúa sin titularidad empresarial acreditada; 0/54 prioritarias y 0/150 integralmente certificadas. Exclusivamente qa; no avanzar a QA-UI-02.
+
+
+[Pruebas originales](../../.github/qa/qa-ui01-product-consumers/qa-product-consumers.qa.ts). [Matriz de cobertura](./QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md).
