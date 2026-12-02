@@ -49,13 +49,15 @@ export class AuditoriaListComponent implements OnInit, OnDestroy {
     'Dashboard', 'Productos', 'Categorias', 'Compras', 'Ventas', 'Facturacion', 'Finanzas',
     'Inventario', 'MovimientosInventario', 'Proveedores', 'Clientes', 'Usuarios', 'Roles',
     'Permisos', 'Auditoria', 'ReportesAdministrativos', 'Configuracion', 'Descuentos', 'Impuestos',
-    'Colores', 'Tallas', 'Marcas', 'Modelos', 'CargasMasivas'
+    'Colores', 'Tallas', 'Marcas', 'Modelos', 'CargasMasivas', 'TiposClientes', 'InsumosAdministrativos',
+    'MetodosPago', 'Sucursales', 'Almacenes', 'UbicacionesAlmacen', 'Caja', 'ConfiguracionPlataforma'
   ];
   readonly acciones = [
     'Ver', 'Crear', 'Editar', 'Actualizar', 'Activar', 'Desactivar', 'EliminarLogico',
     'EliminarPermanente', 'Confirmar', 'Anular', 'Aprobar', 'Rechazar', 'Exportar', 'Imprimir',
     'Administrar', 'AsignarRol', 'RestablecerContrasena', 'CambiarEstado', 'ConsultarHistorial',
-    'Aplicar', 'Duplicar', 'Compartir'
+    'Aplicar', 'Duplicar', 'Compartir', 'Eliminar', 'AjustarStock', 'RegistrarConsumo',
+    'ExonerarEnvio', 'Importar', 'Cerrar', 'Reabrir'
   ];
 
   constructor(private auditoriaService: AuditoriaService) {}
@@ -77,6 +79,11 @@ export class AuditoriaListComponent implements OnInit, OnDestroy {
     this.registros.set([]);
     this.totalCount.set(0);
     this.expandidoId.set(null);
+    if (this.filtroDesde && this.filtroHasta && this.filtroDesde > this.filtroHasta) {
+      this.errorMessage.set('La fecha inicial no puede ser posterior a la fecha final.');
+      this.loading.set(false);
+      return;
+    }
     this.consulta = this.auditoriaService.getFiltered({
       page: this.page,
       pageSize: this.pageSize,
@@ -85,7 +92,7 @@ export class AuditoriaListComponent implements OnInit, OnDestroy {
       resultado: this.filtroResultado || undefined,
       texto: this.filtroTexto || undefined,
       desde: this.filtroDesde || undefined,
-      hasta: this.filtroHasta || undefined
+      hasta: this.filtroHasta ? this.filtroHasta + 'T23:59:59.999999Z' : undefined
     }).subscribe({
       next: (res) => {
         if (res?.success !== true || !Array.isArray(res.data?.items) ||
@@ -121,6 +128,15 @@ export class AuditoriaListComponent implements OnInit, OnDestroy {
     this.cargar();
   }
 
+  limpiarFiltros(): void {
+    this.filtroModulo = this.filtroAccion = this.filtroResultado = this.filtroTexto = this.filtroDesde = this.filtroHasta = '';
+    this.aplicarFiltros();
+  }
+
+  esResultadoAdverso(resultado: string): boolean {
+    return resultado === 'Error' || resultado === 'Rechazado' || resultado === 'Denegado';
+  }
+
   programarFiltro(): void {
     if (this.filtroTimer) clearTimeout(this.filtroTimer);
     this.filtroTimer = setTimeout(() => this.aplicarFiltros(), 300);
@@ -134,7 +150,7 @@ export class AuditoriaListComponent implements OnInit, OnDestroy {
   }
 
   toggleDetalle(id: number): void {
-    this.expandidoId.set(this.expandidoId() === id ? null : id);
+    if (this.registros().some(r => r.id === id)) this.expandidoId.set(this.expandidoId() === id ? null : id);
   }
 
   formatearJson(json: string | null | undefined): string {

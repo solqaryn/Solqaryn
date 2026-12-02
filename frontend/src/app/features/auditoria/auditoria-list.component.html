@@ -28,6 +28,7 @@
       <mat-option value="Exito">Éxito</mat-option>
       <mat-option value="Rechazado">Rechazado</mat-option>
       <mat-option value="Error">Error</mat-option>
+      <mat-option value="Denegado">Denegado</mat-option>
     </mat-select>
   </mat-form-field>
 
@@ -49,6 +50,7 @@
     </mat-form-field>
     <button class="filtro-texto__aplicar" mat-icon-button type="button" (click)="aplicarFiltros()" aria-label="Aplicar búsqueda"><mat-icon>search</mat-icon></button>
   </div>
+  <button class="filtro-limpiar" mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
 </div>
 
 <div class="card audit-results-card">
@@ -67,7 +69,7 @@
         </thead>
         <tbody>
           @for (r of registros(); track r.id) {
-            <tr [class.error-row]="r.resultado === 'Error' || r.resultado === 'Rechazado'">
+            <tr [class.error-row]="esResultadoAdverso(r.resultado)">
               <td>{{ r.fecha | date:'dd/MM/yyyy HH:mm' }}</td>
               <td>{{ r.nombreUsuario }}</td>
               <td>{{ r.modulo }}</td>
@@ -77,7 +79,7 @@
                 </span>
               </td>
               <td>{{ r.descripcion }}</td>
-              <td><span class="badge" [class.error-badge]="r.resultado === 'Error' || r.resultado === 'Rechazado'">{{ r.resultado }}</span></td>
+              <td><span class="badge" [class.error-badge]="esResultadoAdverso(r.resultado)">{{ r.resultado }}</span></td>
               <td>
                 <button
                   mat-icon-button
@@ -126,7 +128,7 @@
       @for (r of registros(); track r.id) {
         <div
           class="audit-card"
-          [class.error-row]="r.resultado === 'Error' || r.resultado === 'Rechazado'"
+          [class.error-row]="esResultadoAdverso(r.resultado)"
           role="button"
           tabindex="0"
           [attr.aria-expanded]="expandidoId() === r.id"
@@ -134,16 +136,18 @@
           (keydown.enter)="toggleDetalle(r.id)"
           (keydown.space)="$event.preventDefault(); toggleDetalle(r.id)">
           <div class="audit-card-header">
-            <span class="badge" [class.error-badge]="r.resultado === 'Error' || r.resultado === 'Rechazado'">{{ r.accion }}</span>
+            <span class="badge" [class.error-badge]="esResultadoAdverso(r.resultado)">{{ r.accion }}</span>
             <span class="fecha">{{ r.fecha | date:'dd/MM HH:mm' }}</span>
           </div>
           <p class="audit-card-desc">{{ r.descripcion }}</p>
-          <div class="audit-card-meta"><span>{{ r.nombreUsuario }}</span><span>{{ r.modulo }}</span></div>
+          <div class="audit-card-meta"><span>{{ r.nombreUsuario }}</span><span>{{ r.modulo }}</span><span>Resultado: {{ r.resultado }}</span></div>
           @if (expandidoId() === r.id) {
             <div class="detalle-panel">
               <div class="detalle-meta">
                 <span><strong>IP:</strong> {{ r.ip || '—' }}</span>
                 <span><strong>Motivo:</strong> {{ r.motivo || '—' }}</span>
+                <span><strong>Correlación:</strong> {{ r.correlationId || '—' }}</span>
+                @if (r.error) { <span class="error-text"><strong>Error:</strong> {{ r.error }}</span> }
               </div>
               @if (r.valoresAnteriores || r.valoresNuevos) {
                 <div class="comparacion">
@@ -159,7 +163,7 @@
       }
     </div>
 
-    <mat-paginator [length]="totalCount()" [pageSize]="pageSize" [pageIndex]="page - 1" [pageSizeOptions]="[25, 50, 100]" (page)="onPageChange($event)"></mat-paginator>
+    <mat-paginator aria-label="Paginación de auditoría" [length]="totalCount()" [pageSize]="pageSize" [pageIndex]="page - 1" [pageSizeOptions]="[25, 50, 100]" (page)="onPageChange($event)"></mat-paginator>
   }
 </div>
 </section>

@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { forkJoin } from 'rxjs';
+import { forkJoin, Subscription } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -39,9 +39,12 @@ import { ReporteAdministrativoService } from '../../services/reporte-administrat
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './reportes-administrativos.component.scss'
 })
-export class ReportesAdministrativosComponent implements OnInit {
+export class ReportesAdministrativosComponent implements OnInit, OnDestroy {
   private readonly service = inject(ReporteAdministrativoService);
   private latestLoadId = 0;
+  private consulta?: Subscription;
+  private descarga?: Subscription;
+  private destruido = false;
 
   readonly loading = signal(true);
   readonly exporting = signal<string | null>(null);
@@ -65,17 +68,36 @@ export class ReportesAdministrativosComponent implements OnInit {
     this.cargar();
   }
 
-  cargar(): void {
-    if (!this.periodoValido()) return;
+  ngOnDestroy(): void {
+    this.destruido = true;
+    ++this.latestLoadId;
+    this.consulta?.unsubscribe();
+    this.descarga?.unsubscribe();
+  }
 
+  private limpiarDatos(): void {
+    this.resumen.set(null);
+    this.usuarios.set([]);
+    this.roles.set([]);
+    this.auditoria.set(null);
+    this.rolExpandido.set(null);
+  }
+
+  cargar(): void {
+    if (this.destruido || this.exporting() !== null) return;
     const loadId = ++this.latestLoadId;
+    this.consulta?.unsubscribe();
+    this.limpiarDatos();
+    this.loading.set(false);
+    this.error.set(null);
+    if (!this.periodoValido()) return;
     const requestedDesde = this.desde;
     const requestedHasta = this.hasta;
 
     this.loading.set(true);
     this.error.set(null);
 
-    forkJoin({
+    this.consulta = forkJoin({
       resumen: this.service.getResumen(requestedDesde, requestedHasta),
       usuarios: this.service.getUsuariosAccesos(),
       roles: this.service.getRolesPermisos(),
@@ -88,6 +110,18 @@ export class ReportesAdministrativosComponent implements OnInit {
           return;
         }
 
+        if (resumen?.success !== true || usuarios?.success !== true || roles?.success !== true || auditoria?.success !== true ||
+            !resumen.data || !Array.isArray(resumen.data.alertas) || !Array.isArray(resumen.data.actividadPorModulo) ||
+            !Array.isArray(usuarios.data) || !usuarios.data.every(u => u && Number.isSafeInteger(u.usuarioId) &&
+              [u.nombreUsuario, u.nombreCompleto, u.rol, u.estadoAcceso].every(v => typeof v === 'string')) ||
+            !Array.isArray(roles.data) || !roles.data.every(r => r && Number.isSafeInteger(r.rolId) &&
+              [r.rol, r.nivelPrivilegio, r.estadoConfiguracion].every(v => typeof v === 'string') &&
+              Array.isArray(r.permisos) && r.permisos.every(v => typeof v === 'string')) ||
+            !auditoria.data || !Array.isArray(auditoria.data.porModulo) || !Array.isArray(auditoria.data.porAccion)) {
+          this.error.set('No se pudo verificar la respuesta de los reportes administrativos. Actualiza para reintentar.');
+          this.loading.set(false);
+          return;
+        }
         this.resumen.set(resumen.data);
         this.usuarios.set(usuarios.data);
         this.roles.set(roles.data);
@@ -101,7 +135,7 @@ export class ReportesAdministrativosComponent implements OnInit {
           return;
         }
 
-        this.error.set(err.error?.message ?? 'No fue posible cargar los reportes administrativos.');
+        this.error.set(err?.error?.message ?? 'No fue posible cargar los reportes administrativos.');
         this.loading.set(false);
       }
     });
@@ -129,20 +163,23 @@ export class ReportesAdministrativosComponent implements OnInit {
   }
 
   toggleRol(id: number): void {
-    this.rolExpandido.set(this.rolExpandido() === id ? null : id);
+    if (this.roles().some(r => r.rolId === id)) this.rolExpandido.set(this.rolExpandido() === id ? null : id);
   }
 
   exportar(tipo: 'usuarios' | 'roles' | 'auditoria', formato: 'csv' | 'xlsx' | 'pdf'): void {
-    if (!this.periodoValido()) return;
+    if (this.destruido || this.loading() || this.exporting() !== null || !this.resumen() || !this.periodoValido()) return;
+    const desde = this.desde, hasta = this.hasta;
     const clave = `${tipo}-${formato}`;
     this.exporting.set(clave);
     this.error.set(null);
 
-    this.service.exportar(tipo, formato, this.desde, this.hasta).subscribe({
+    this.descarga = this.service.exportar(tipo, formato, desde, hasta).subscribe({
       next: response => {
         const blob = response.body;
-        if (!blob) {
-          this.error.set('No se recibió contenido en la exportación.');
+        const mime = response.headers.get('Content-Type') || blob?.type || '';
+        const esperado = formato === 'csv' ? 'text/csv' : formato === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        if (!response.ok || !blob || blob.size === 0 || !mime.toLowerCase().includes(esperado)) {
+          this.error.set('No se recibió un archivo válido en la exportación.');
           this.exporting.set(null);
           return;
         }
@@ -151,12 +188,12 @@ export class ReportesAdministrativosComponent implements OnInit {
         const enlace = document.createElement('a');
         enlace.href = url;
 
-        let filename = `${tipo}-${this.desde}-${this.hasta}.${formato}`;
+        let filename = `${tipo}-${desde}-${hasta}.${formato}`;
         const contentDisposition = response.headers.get('Content-Disposition');
         if (contentDisposition) {
-          const match = contentDisposition.match(/filename="?([^"]+)"?/);
-          if (match && match[1]) {
-            filename = match[1];
+          const match = contentDisposition.match(/filename="([^"]+)"|filename=([^;]+)/i);
+          if (match) {
+            filename = (match[1] || match[2]).trim();
           }
         }
 
@@ -166,7 +203,7 @@ export class ReportesAdministrativosComponent implements OnInit {
         this.exporting.set(null);
       },
       error: (err) => {
-        this.error.set(err.error?.message ?? 'No fue posible exportar el reporte.');
+        this.error.set(err?.error?.message ?? 'No fue posible exportar el reporte.');
         this.exporting.set(null);
       }
     });
@@ -179,8 +216,8 @@ export class ReportesAdministrativosComponent implements OnInit {
 
   claseEstado(valor: string): string {
     const normalizado = valor.toLocaleLowerCase();
-    if (normalizado.includes('habilitado') || normalizado.includes('configurado') || normalizado === 'bajo') return 'estado-ok';
-    if (normalizado.includes('medio') || normalizado.includes('sin usuarios') || normalizado.includes('informativa')) return 'estado-warn';
+    if (['habilitado', 'configurado', 'bajo'].includes(normalizado)) return 'estado-ok';
+    if (['medio', 'media', 'sin usuarios', 'informativa'].includes(normalizado)) return 'estado-warn';
     return 'estado-danger';
   }
 

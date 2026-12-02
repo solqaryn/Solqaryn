@@ -23,6 +23,7 @@
     mat-form-field { min-inline-size: 0; max-inline-size: 100%; }
     mat-hint { white-space: normal; overflow-wrap: anywhere; }
   }
+  .filtro-limpiar { grid-column: 1 / -1; justify-self: end; max-inline-size: 100%; }
   .filtro-texto__aplicar {
     inline-size: var(--target-min);
     min-inline-size: var(--target-min);

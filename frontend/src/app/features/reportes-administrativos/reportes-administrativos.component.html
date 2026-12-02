@@ -15,7 +15,7 @@
         <mat-label>Hasta</mat-label>
         <input matInput type="date" [(ngModel)]="hasta">
       </mat-form-field>
-      <button mat-flat-button type="button" (click)="cargar()" [disabled]="loading()">
+      <button mat-flat-button type="button" (click)="cargar()" [disabled]="loading() || exporting() !== null">
         <mat-icon>refresh</mat-icon>
         Actualizar
       </button>
@@ -188,7 +188,7 @@
               <ng-container matColumnDef="detalle">
                 <th mat-header-cell *matHeaderCellDef>Detalle</th>
                 <td mat-cell *matCellDef="let item">
-                  <button mat-icon-button type="button" (click)="toggleRol(item.rolId)" [attr.aria-label]="'Ver permisos del rol ' + item.rol">
+                  <button mat-icon-button type="button" (click)="toggleRol(item.rolId)" [attr.aria-label]="'Ver permisos del rol ' + item.rol" [attr.aria-expanded]="rolExpandido() === item.rolId">
                     <mat-icon>{{ rolExpandido() === item.rolId ? 'expand_less' : 'expand_more' }}</mat-icon>
                   </button>
                 </td>
@@ -198,6 +198,7 @@
             </table>
           </div>
 
+          @if (!rolesFiltrados().length) { <p class="empty-state">No hay roles que coincidan con el filtro.</p> }
           @for (rol of rolesFiltrados(); track rol.rolId) {
             @if (rolExpandido() === rol.rolId) {
               <div class="permission-detail" aria-live="polite">

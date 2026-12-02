@@ -5,6 +5,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { EstadoPeriodoContable, PeriodoContable } from '../../core/models/periodo-contable.model';
 import { PeriodoContableService } from '../../core/services/periodo-contable.service';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { PeriodosContablesComponent } from './periodos-contables.component';
 
 describe('QA — períodos contables: rechazos de la API', () => {
@@ -12,16 +13,19 @@ describe('QA — períodos contables: rechazos de la API', () => {
   const respuesta = <T>(data: T, success = true, message = '') => ({ success, message, errors: [], data });
   const service = { getPaged: vi.fn(), create: vi.fn(), cerrar: vi.fn() };
   const snack = { open: vi.fn() };
+  const alerts = { confirmar: vi.fn(async () => true) };
   const permisos = { puede: vi.fn(() => true) };
   let component: PeriodosContablesComponent;
   beforeEach(() => {
     vi.clearAllMocks();
     permisos.puede.mockReturnValue(true);
+    alerts.confirmar.mockResolvedValue(true);
     service.getPaged.mockReturnValue(of(respuesta({ items: [periodo], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 })));
     TestBed.configureTestingModule({ providers: [
       FormBuilder, { provide: MatSnackBar, useValue: snack },
       { provide: PeriodoContableService, useValue: service },
-      { provide: PermisosRuntimeService, useValue: permisos }
+      { provide: PermisosRuntimeService, useValue: permisos },
+      { provide: AppAlertService, useValue: alerts }
     ] });
     component = TestBed.runInInjectionContext(() => new PeriodosContablesComponent());
     component.ngOnInit();
@@ -74,16 +78,58 @@ describe('QA — períodos contables: rechazos de la API', () => {
     expect(service.getPaged).not.toHaveBeenCalled();
     expect(snack.open).toHaveBeenCalledWith('Período superpuesto.', 'Cerrar', { duration: 5000 });
   });
-  it('no confirma cierre rechazado ni envía otro cierre sin autorización', () => {
+  it('no confirma cierre rechazado ni envía otro cierre sin autorización', async () => {
     service.cerrar.mockReturnValue(of(respuesta(null, false, 'Cierre rechazado.')));
     service.getPaged.mockClear();
-    component.cerrar(periodo);
+    await component.cerrar(periodo);
     expect(component.cerrandoId()).toBeNull();
     expect(component.periodos()).toEqual([periodo]);
     expect(service.getPaged).not.toHaveBeenCalled();
     expect(snack.open).toHaveBeenCalledWith('Cierre rechazado.', 'Cerrar', { duration: 5000 });
     permisos.puede.mockReturnValue(false);
-    component.cerrar(periodo);
+    await component.cerrar(periodo);
     expect(service.cerrar).toHaveBeenCalledTimes(1);
+  });
+
+  it('envía límites UTC explícitos, bloquea acciones simultáneas y preserva alta rechazada', async () => {
+    component.mostrarAlta.set(true);
+    component.alta.setValue({ fechaInicio: periodo.fechaInicio, fechaFin: periodo.fechaFin });
+    const pending = new Subject<ReturnType<typeof respuesta>>();
+    service.create.mockReturnValue(pending);
+    component.crear();
+    expect(service.create).toHaveBeenCalledExactlyOnceWith({ fechaInicio: '2026-11-01T00:00:00Z', fechaFin: '2026-11-30T23:59:59.999999Z' });
+    expect(component.alta.disabled).toBe(true);
+    component.crear();
+    await component.cerrar(periodo);
+    expect(service.create).toHaveBeenCalledTimes(1);
+    expect(service.cerrar).not.toHaveBeenCalled();
+    pending.next(respuesta({ ...periodo, id: 0 }));
+    expect(component.alta.enabled).toBe(true);
+    expect(component.mostrarAlta()).toBe(true);
+    expect(component.guardando()).toBe(false);
+  });
+  it('cancelar la confirmación no escribe y el cierre confirmado recarga la primera página', async () => {
+    alerts.confirmar.mockResolvedValueOnce(false);
+    await component.cerrar(periodo);
+    expect(service.cerrar).not.toHaveBeenCalled();
+    expect(component.cerrandoId()).toBeNull();
+    component.page.set(2);
+    service.cerrar.mockReturnValue(of(respuesta({})));
+    await component.cerrar(periodo);
+    expect(service.cerrar).toHaveBeenCalledExactlyOnceWith(periodo.id);
+    expect(component.page()).toBe(1);
+    expect(service.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+  });
+  it('valida intervalo de filtro y consulta todo el día final', () => {
+    service.getPaged.mockClear();
+    component.filtros.setValue({ fechaDesde: '2026-12-02', fechaHasta: '2026-12-01', estado: null });
+    component.aplicarFiltros();
+    expect(service.getPaged).not.toHaveBeenCalled();
+    expect(component.errorConsulta()).toContain('fecha inicial');
+    component.filtros.controls.fechaHasta.setValue('2026-12-02');
+    component.aplicarFiltros();
+    expect(service.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ fechaHasta: '2026-12-02T23:59:59.999999Z' }));
+    component.limpiarFiltros();
+    expect(service.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ fechaDesde: undefined, fechaHasta: undefined, estado: undefined, page: 1 }));
   });
 });

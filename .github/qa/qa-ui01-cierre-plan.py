@@ -484,9 +484,32 @@ if purchase_editor_batch:
         actual={j["id"]:j["conclusion"] for j in jobs["jobs"]}
         require_editor(jobs["total_count"]==len(actual)==count and {k:v for k,v in actual.items() if v!="skipped"}==expected,"exact executed prior jobs")
     print("QA_PURCHASE_EDITOR_CAUSAL=PASS prior_live=46934000493 affected_regression_only=YES")
+# Directed administration batch: preserve green causal evidence; require its own complete job.
+administration_files = set(["frontend/src/app/features/auditoria/auditoria-list.component.ts","frontend/src/app/features/auditoria/auditoria-list.component.html","frontend/src/app/features/auditoria/auditoria-list.component.scss","frontend/src/app/features/auditoria/auditoria-list.component.spec.ts","frontend/src/app/features/periodos-contables/periodos-contables.component.ts","frontend/src/app/features/periodos-contables/periodos-contables.component.spec.ts","frontend/src/app/features/reportes-administrativos/reportes-administrativos.component.ts","frontend/src/app/features/reportes-administrativos/reportes-administrativos.component.html","frontend/src/app/features/reportes-administrativos/reportes-administrativos.component.spec.ts",".github/qa/qa-ui01-administration/qa-administration.qa.ts",".github/qa/qa-ui01-administration/playwright.qa-administration.config.ts",".github/workflows/qa-ui01-administration.yml","docs/evidencias/QA_UI_01_CIERRE_ADMINISTRATIVO_2026-12-02.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml"])
+administration_batch = before == "03db9f09d26900cf167e561a3d7c7691c883256a" and set(changed) == administration_files
+if ".github/workflows/qa-ui01-administration.yml" in changed and not administration_batch:
+    raise SystemExit("Unexpected administration changeset")
+if administration_batch:
+    if os.environ["GITHUB_RUN_ATTEMPT"] != "1":
+        raise SystemExit("Administration batch requires causal first attempt")
+    def admin_api(suffix):
+        return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+suffix],text=True))
+    if admin_api("branches/qa")["commit"]["sha"] != head or subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip() != before:
+        raise SystemExit("Administration QA HEAD or parent mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code","4de60d75ebd031f1f03fe0d3f9624c8f22be6308",before,"--","frontend","backend","scripts",".agents","AGENTS.md","render.yaml",".github"])
+    subprocess.check_call(["git","diff","--exit-code",before,head,"--","backend","scripts",".agents","AGENTS.md","render.yaml","frontend/package.json","frontend/package-lock.json"])
+    for run_id, expected in (
+      (46963857170,{143762514147,143762676367,143762676631,143762677099,143762677406,143762677465,143762677477,143762677545,143762677675,143773828891}),
+      (46963857094,{143759149079,143759339053,143762431721})):
+        prior=admin_api(f"actions/runs/{run_id}")
+        jobs=admin_api(f"actions/runs/{run_id}/jobs?per_page=100")
+        if prior["head_sha"]!="4de60d75ebd031f1f03fe0d3f9624c8f22be6308" or prior["head_branch"]!="qa" or prior["status"]!="completed" or prior["conclusion"]!="success" or prior["run_attempt"]!=1 or jobs["total_count"]!=len(jobs["jobs"]) or {j["id"] for j in jobs["jobs"] if j["conclusion"]=="success"}!=expected or any(j["conclusion"] not in ("success","skipped") for j in jobs["jobs"]):
+            raise SystemExit("Missing approved causal administration predecessor")
+    print("QA_ADMINISTRATION_CAUSAL=PASS")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
-        required = not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
+        required = not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
@@ -496,5 +519,6 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("purchase_batch=" + ("true" if purchase_batch else "false") + "\n")
     out.write("purchase_browser_retry=" + ("true" if purchase_browser_retry else "false") + "\n")
     out.write("purchase_editor_batch=" + ("true" if purchase_editor_batch else "false") + "\n")
+    out.write("administration_batch=" + ("true" if administration_batch else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))

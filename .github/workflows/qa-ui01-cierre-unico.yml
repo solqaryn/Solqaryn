@@ -64,6 +64,7 @@ jobs:
       purchase_batch: ${{ steps.plan.outputs.purchase_batch }}
       purchase_browser_retry: ${{ steps.plan.outputs.purchase_browser_retry }}
       purchase_editor_batch: ${{ steps.plan.outputs.purchase_editor_batch }}
+      administration_batch: ${{ steps.plan.outputs.administration_batch }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -231,8 +232,13 @@ jobs:
     if: needs.plan.outputs.purchase_editor_batch == 'true'
     uses: ./.github/workflows/qa-ui01-purchase-editor.yml
 
+  administration:
+    needs: plan
+    if: needs.plan.outputs.administration_batch == 'true'
+    uses: ./.github/workflows/qa-ui01-administration.yml
+
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -261,6 +267,8 @@ jobs:
       PURCHASE_RESULT: ${{ needs.purchase-variants.result }}
       EDITOR_REQUIRED: ${{ needs.plan.outputs.purchase_editor_batch }}
       EDITOR_RESULT: ${{ needs.purchase-editor.result }}
+      ADMINISTRATION_REQUIRED: ${{ needs.plan.outputs.administration_batch }}
+      ADMINISTRATION_RESULT: ${{ needs.administration.result }}
     steps:
       - name: Bloquear verde con controles obligatorios omitidos
         shell: bash
@@ -278,6 +286,7 @@ jobs:
           require_if_selected "$CONSUMERS_REQUIRED" "$CONSUMERS_RESULT"
           require_if_selected "$PURCHASE_REQUIRED" "$PURCHASE_RESULT"
           require_if_selected "$EDITOR_REQUIRED" "$EDITOR_RESULT"
+          require_if_selected "$ADMINISTRATION_REQUIRED" "$ADMINISTRATION_RESULT"
           case "$PURCHASE_BROWSER_RETRY" in
             true) test "$PURCHASE_REQUIRED" = true ;;
             false) ;;
