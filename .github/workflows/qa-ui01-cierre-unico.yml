@@ -35,6 +35,8 @@ on:
       - '.github/qa/qa-ui01-v10-source.py'
       - '.github/qa/qa-ui01-cierre-plan.py'
       - '.github/qa/qa-ui01-live-auth.py'
+      - '.github/qa/qa_ui01_live_identity.py'
+      - '.github/qa/qa-ui01-live-browser.mjs'
 
 permissions:
   contents: read
@@ -56,6 +58,8 @@ jobs:
       smoke: ${{ steps.plan.outputs.smoke }}
       one_shot: ${{ steps.plan.outputs.one_shot }}
       recovery: ${{ steps.plan.outputs.recovery }}
+      post_v10: ${{ steps.plan.outputs.post_v10 }}
+      equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -68,6 +72,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node scripts/verify-project-scope.mjs
+          python3 -m py_compile .github/qa/qa-ui01-cierre-plan.py .github/qa/qa_ui01_live_identity.py .github/qa/qa-ui01-live-auth.py
+          python3 .github/qa/qa_ui01_live_identity.py self-test
           python3 .github/qa/qa-ui01-cierre-plan.py
   ci:
     needs: plan
@@ -101,7 +107,10 @@ jobs:
     secrets: inherit
   deploy-identity:
     needs: [plan,v10]
-    if: needs.plan.outputs.one_shot == 'true' && github.run_attempt == 1 && needs.v10.result == 'success'
+    if: >-
+      ${{ always() && !cancelled() && needs.plan.result == 'success' && github.run_attempt == 1 &&
+          ((needs.plan.outputs.one_shot == 'true' && needs.v10.result == 'success') ||
+           (needs.plan.outputs.post_v10 == 'true' && needs.v10.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -112,6 +121,7 @@ jobs:
       - name: Esperar reapertura y SHA autentico de ambos servicios QA
         env:
           GH_TOKEN: ${{ github.token }}
+          QA_EQUIVALENT_SHA: ${{ needs.plan.outputs.equivalent_sha }}
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
@@ -120,15 +130,8 @@ jobs:
             test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
             code="$(curl --connect-timeout 10 --max-time 15 -sS -o /dev/null -w '%{http_code}' https://solqaryn.onrender.com/metodos-pago/activos || true)"
             if [[ "$code" =~ ^(200|401|403)$ ]] &&
-              curl --fail --silent --show-error --max-time 15 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/render.headers" -o "$RUNNER_TEMP/render.health" https://solqaryn.onrender.com/health &&
-              curl --fail --silent --show-error --max-time 15 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/vercel.headers" -o "$RUNNER_TEMP/vercel.health" https://solqarynqa-nu.vercel.app/api/health &&
-              tr -d '\r' < "$RUNNER_TEMP/render.headers" | grep -Eqi "^x-solqaryn-backend-commit:[[:space:]]*$GITHUB_SHA$" &&
-              tr -d '\r' < "$RUNNER_TEMP/vercel.headers" | grep -Eqi "^x-solqaryn-backend-commit:[[:space:]]*$GITHUB_SHA$" &&
-              tr -d '\r' < "$RUNNER_TEMP/vercel.headers" | grep -Eqi "^x-solqaryn-frontend-commit:[[:space:]]*$GITHUB_SHA$" &&
-              tr -d '\r' < "$RUNNER_TEMP/vercel.headers" | grep -Eqi '^x-solqaryn-environment:[[:space:]]*QA$' &&
-              gh api "repos/solqaryn/Solqaryn/commits/$GITHUB_SHA/status" | jq -e 'any(.statuses[]; .context=="Vercel – solqaryn_qa" and .state=="success")' >/dev/null &&
-              curl --fail --silent --max-time 15 https://solqaryn.onrender.com/health/ready | jq -e '.status=="ready" and .database=="connected"' >/dev/null; then
-              echo QA_DEPLOYED_BOTH_SHA=PASS
+              curl --fail --silent --max-time 15 https://solqaryn.onrender.com/health/ready | jq -e '.status=="ready" and .database=="connected"' >/dev/null &&
+              python3 .github/qa/qa_ui01_live_identity.py; then
               exit 0
             fi
             sleep 30
@@ -136,16 +139,23 @@ jobs:
           echo 'QA_DEPLOY_BLOCKED: exact deployed SHA or reopening not proven' >&2
           exit 1
   smoke-after:
-    needs: deploy-identity
+    needs: [plan,deploy-identity]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.deploy-identity.result == 'success' }}
     uses: ./.github/workflows/qa-live-certification.yml
     secrets: inherit
   live-auth:
     needs: [plan, deploy-identity, smoke-after]
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && needs.plan.outputs.one_shot == 'true' && github.run_attempt == 1
+    if: >-
+      ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' &&
+          github.ref == 'refs/heads/qa' && github.run_attempt == 1 &&
+          needs.plan.result == 'success' && needs.deploy-identity.result == 'success' &&
+          needs.smoke-after.result == 'success' &&
+          (needs.plan.outputs.one_shot == 'true' || needs.plan.outputs.post_v10 == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: QA
     env:
+      QA_EQUIVALENT_SHA: ${{ needs.plan.outputs.equivalent_sha }}
       DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
       DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
       DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
@@ -192,3 +202,63 @@ jobs:
           if test -f "$RUNNER_TEMP/qa-ui01-$GITHUB_RUN_ID.started"; then
             python3 .github/qa/qa-ui01-live-auth.py --cleanup
           fi
+
+  verify-required-closure:
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth]
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PLAN: ${{ needs.plan.result }}
+      CI_REQUIRED: ${{ needs.plan.outputs.ci }}
+      CI_RESULT: ${{ needs.ci.result }}
+      SWEEP_REQUIRED: ${{ needs.plan.outputs.sweep }}
+      SWEEP_RESULT: ${{ needs.sweep.result }}
+      PRIORITY_REQUIRED: ${{ needs.plan.outputs.priority }}
+      PRIORITY_RESULT: ${{ needs.priority.result }}
+      SMOKE_REQUIRED: ${{ needs.plan.outputs.smoke }}
+      SMOKE_RESULT: ${{ needs.smoke.result }}
+      ONE_SHOT: ${{ needs.plan.outputs.one_shot }}
+      POST_V10: ${{ needs.plan.outputs.post_v10 }}
+      V10_RESULT: ${{ needs.v10.result }}
+      DEPLOY_RESULT: ${{ needs.deploy-identity.result }}
+      SMOKE_AFTER_RESULT: ${{ needs.smoke-after.result }}
+      LIVE_RESULT: ${{ needs.live-auth.result }}
+    steps:
+      - name: Bloquear verde con controles obligatorios omitidos
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success
+          require_if_selected() {
+            case "$1" in
+              true) test "$2" = success ;;
+              false) test "$2" = skipped ;;
+              *) return 1 ;;
+            esac
+          }
+          require_if_selected "$CI_REQUIRED" "$CI_RESULT"
+          require_if_selected "$SWEEP_REQUIRED" "$SWEEP_RESULT"
+          require_if_selected "$PRIORITY_REQUIRED" "$PRIORITY_RESULT"
+          if [ "$ONE_SHOT" = true ] || [ "$POST_V10" = true ]; then
+            if [ "$ONE_SHOT" = true ]; then
+              test "$POST_V10" = false
+              test "$V10_RESULT" = success
+            else
+              test "$ONE_SHOT" = false
+              test "$V10_RESULT" = skipped
+            fi
+            test "$SMOKE_RESULT" = skipped
+            test "$DEPLOY_RESULT" = success
+            test "$SMOKE_AFTER_RESULT" = success
+            test "$LIVE_RESULT" = success
+          else
+            test "$ONE_SHOT" = false
+            test "$POST_V10" = false
+            require_if_selected "$SMOKE_REQUIRED" "$SMOKE_RESULT"
+            test "$V10_RESULT" = skipped
+            test "$DEPLOY_RESULT" = skipped
+            test "$SMOKE_AFTER_RESULT" = skipped
+            test "$LIVE_RESULT" = skipped
+          fi
+          echo QA_REQUIRED_CLOSURE=PASS

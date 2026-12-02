@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from qa_ui01_live_identity import POST_V10_BASE, POST_V10_FILES, verify_post_v10_tree
 
 if os.environ.get("GITHUB_REPOSITORY") != "solqaryn/Solqaryn" or os.environ.get("GITHUB_REF") != "refs/heads/qa":
     raise SystemExit("QA-only orchestration")
@@ -75,7 +76,10 @@ recovery_files = {
 }
 # Exact recovery after the pre-DDL failure; no generic rerun or application change.
 recovery = before == recovery_base and set(changed) == recovery_files
-if (one or recovery) and os.environ["GITHUB_RUN_ATTEMPT"] != "1":
+post_v10 = before == POST_V10_BASE and set(changed) == POST_V10_FILES
+if before == POST_V10_BASE and ".github/qa/qa_ui01_live_identity.py" in changed and not post_v10:
+    raise SystemExit("Unexpected post-V10 changeset")
+if (one or recovery or post_v10) and os.environ["GITHUB_RUN_ATTEMPT"] != "1":
     raise SystemExit("One-shot V10 cannot be rerun; reconcile source state first")
 if recovery:
     def require(ok, label):
@@ -114,10 +118,47 @@ if recovery:
     require(all(jobs.get(i,{}).get("conclusion")=="skipped" for i in
                 (143029462338,143060806998,143060808903,143060808945)),"unexpected downstream execution")
     print("QA_RECOVERY_CAUSAL_EQUIVALENCE=PASS prior=46755359497 no_source_ddl=YES")
+if post_v10:
+    verify_post_v10_tree(head)
+    def require(ok,label):
+        if not ok:
+            raise SystemExit("QA_POST_V10_BLOCKED: "+label)
+    def api(suffix):
+        return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+suffix],text=True))
+    require(api("branches/qa")["commit"]["sha"]==head,"current HEAD")
+    previous=api("actions/runs/46812364050")
+    require(previous["head_sha"]==POST_V10_BASE and previous["head_branch"]=="qa" and
+            previous["status"]=="completed" and previous["conclusion"]=="success" and
+            previous["run_attempt"]==1,"prior V10 run")
+    j=api("actions/runs/46812364050/jobs?per_page=100")
+    require(j["total_count"]==len(j["jobs"]),"incomplete prior jobs")
+    jobs={item["id"]:item for item in j["jobs"]}
+    require(jobs.get(143225507047,{}).get("conclusion")=="success" and
+            jobs.get(143225643490,{}).get("conclusion")=="success","prior scope or V10")
+    steps={s["name"]:s["conclusion"] for s in jobs[143225643490]["steps"]}
+    for name in ("Verificar SHA y mantenimiento QA antes del respaldo",
+                 "Backup transaccional de QA y cifrado AES-256 (sin dump en artefacto)",
+                 "Restore real del respaldo cifrado en MySQL local efímero",
+                 "Exact V10 EF migration only on restored loopback database",
+                 "Descargar y verificar respaldo publicado antes del DDL",
+                 "Aplicar V10 exacta una sola vez, con fuente y respaldo acreditados"):
+        require(steps.get(name)=="success","prior V10 step "+name)
+    require(all(jobs.get(i,{}).get("conclusion")=="skipped" for i in
+                (143225643766,143225644017,143225644116,143225644175,
+                 143230110565,143230111699,143230111805)),"unexpected earlier execution")
+    artifact=api("actions/artifacts/15570414893")
+    require(not artifact["expired"] and artifact["size_in_bytes"]==1306827 and
+            artifact["digest"]=="sha256:ec80dfaa980fcfc0635dec32087fec45ba505ef8c4ec8ce0f64564d4fb34499d" and
+            artifact["workflow_run"]["id"]==46812364050 and
+            artifact["workflow_run"]["head_sha"]==POST_V10_BASE and
+            artifact["workflow_run"]["head_branch"]=="qa","recovery artifact mismatch")
+    print("QA_POST_V10_CAUSAL_EQUIVALENCE=PASS prior=46812364050 no_repeat_ddl=YES")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
-        required = not recovery and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
+        required = not (recovery or post_v10) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
+    out.write("post_v10=" + ("true" if post_v10 else "false") + "\n")
+    out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))

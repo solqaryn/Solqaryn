@@ -3,6 +3,7 @@ import json
 import pathlib
 import sys
 from qa_v9_transport import request_open
+from qa_ui01_live_identity import verify_live_identity
 import os
 import re
 import secrets
@@ -113,13 +114,8 @@ def auth(name,password,label):
     return j["data"]["token"]
 
 if v10:
-    for origin in (backend,proxy):
-        req=urllib.request.Request(origin+"/health",headers={"Cache-Control":"no-cache"})
-        with request_open(req,timeout=30) as response:
-            require(response.status==200 and response.headers.get("X-Solqaryn-Backend-Commit")==os.environ["GITHUB_SHA"],"Backend SHA mismatch")
-            if origin==proxy:
-                require(response.headers.get("X-Solqaryn-Environment")=="QA" and response.headers.get("X-Solqaryn-Frontend-Commit")==os.environ["GITHUB_SHA"],"Frontend SHA mismatch")
-    print("QA_UI01_DEPLOYED_SHA=PASS",flush=True)
+    backend_sha, frontend_sha = verify_live_identity()
+    print(f"QA_UI01_DEPLOYED_SHA=PASS backend={backend_sha} frontend={frontend_sha}",flush=True)
 for origin,label in ((backend,"QA_UI01_RENDER_READY"),(proxy,"QA_UI01_PROXY_READY")):
     ready=call(origin,"/health/ready",label)
     require(ready.get("status")=="ready" and ready.get("database")=="connected","QA DB not ready")
