@@ -1,5 +1,18 @@
 # QA-UI-01 — Certificación del ciclo correctivo y alcance funcional acreditado
 
+## 2026-12-01 Honduras — Cierre CERTIFICADO de recuperación LIVE post-V10
+
+[Run 46815114387](https://github.com/solqaryn/Solqaryn/actions/runs/46815114387), SHA causal `325578a194b966b8bd0b21ecdd52b03913190422`, intento 1 SUCCESS. Cinco trabajos obligatorios SUCCESS: plan 143234708158, identidad 143234816642, smoke-after 143235258689, live-auth 143235501804 y cierre obligatorio 143236516099. CI, sweep, priority, smoke previo y V10 omitidos intencionalmente por equivalencia causal acreditada (QA_POST_V10_CAUSAL_EQUIVALENCE=PASS); ninguna prueba seleccionada quedó omitida. QA_REQUIRED_CLOSURE=PASS. No repetir DDL ni gates ya acreditados.
+
+Identidad HTTP y equivalencia: QA_DEPLOYED_BOTH_SHA=PASS (backend/frontend b5ec1209, HEAD 325578a1 equivalente); durante LIVE backend b5ec1209 y frontend 325578a1, ambos árboles funcionales equivalentes y proxy QA verificado. Readiness directo/proxy y binding MySQL PASS. Posteriormente Render dep-dc7qih9srm7s73ai4b80 LIVE y Vercel QA 2ijLS7i8tbwj9ccXMoibZLdHPEkr SUCCESS sobre 325578a1, confirmados por sus conectores personales. No es necesaria otra ejecución ni despliegue manual para publicar esta evidencia documental.
+
+LIVE: 15 endpoints de consulta × 4 contextos (propio permitido, permiso insuficiente 403, empresa ajena 403, anónimo 401), 60 controles PASS; dos sesiones temporales A/B y contextos verificados; 6 recorridos Chromium en almacenes, ubicaciones y reservas (390 y 1280 px), login, vacío real, filtros, limpieza, geometría y restricciones de escritura ejercitados. Validación de rango invertido en reservas. Revocación y readback independiente PASS. V10 sigue CERTIFICADA, 142 tablas y 119 migraciones. La recuperación operativa pendiente tras V10 queda cerrada.
+
+Alcance: sólo los escenarios efectivamente ejercitados y la equivalencia del despliegue causal. No se añaden certificaciones integrales de rutas: 0/54 prioritarias y 0/150 totales, según aceptación binaria. Las brechas restantes son operaciones/modales/estados y consumidores específicos de cada fila, parámetros de detalles, perfiles/acciones no cubiertos y clasificación de propiedad de CuentaContable. Los requisitos de escritura y dependencias no se sustituyen por lecturas LIVE. No abrir QA-UI-02 ni ampliar la cohorte. Este changeset es exclusivamente documental: sin modificación de aplicación, CI, pruebas, permisos, base de datos, infraestructura o gobierno. Equivalencia por diff restringido a documentación; revisión de contenido y readback de commit. No ejecutar nuevamente pruebas por este registro; rollback documental mediante revert. DEV, MAIN y PROD sin intervención operativa.
+
+[Certificado de recuperación LIVE y cobertura exacta](./QA_UI_01_LIVE_POST_V10_CERTIFICACION_2026-12-01.md).
+
+
 **Fecha: 30 de noviembre de 2026. Estado: CERTIFICADO en el alcance ejercitado.** SOLQARYN, repositorio solqaryn/Solqaryn, rama qa, modo QA_MANUAL_OWNER, Scope Lock STRICT. No constituye una certificación universal de todos los estados internos del producto.
 
 ## Versiones y evidencia causal
