@@ -41,7 +41,7 @@
     </div>
 
     <div class="lineas-list">
-      @for (linea of lineas; track $index; let i = $index) {
+      @for (linea of lineas; track linea; let i = $index) {
         <section class="linea-card" [attr.aria-labelledby]="'linea-title-' + i">
           <div class="linea-heading">
             <h3 [id]="'linea-title-' + i">Línea {{ i + 1 }}</h3>
@@ -57,12 +57,16 @@
 
             <mat-form-field appearance="outline">
               <mat-label>Variante</mat-label>
-              <mat-select [(ngModel)]="linea.productoVarianteId" [name]="'variante-' + i" [disabled]="!linea.productoId || linea.cargandoVariantes">
+              <mat-select [(ngModel)]="linea.productoVarianteId" [name]="'variante-' + i" [disabled]="!linea.productoId || linea.cargandoVariantes || linea.errorVariantes">
                 <mat-option [value]="null">Sin variante específica</mat-option>
                 @for (variante of linea.variantes; track variante.id) { <mat-option [value]="variante.id">{{ etiquetaVariante(variante) }}</mat-option> }
               </mat-select>
               @if (linea.cargandoVariantes) { <mat-hint>Cargando variantes…</mat-hint> }
+              @if (linea.errorVariantes) { <mat-hint>No se pudieron consultar las variantes.</mat-hint> }
             </mat-form-field>
+            @if (linea.errorVariantes) {
+              <button mat-stroked-button type="button" (click)="reintentarVariantes(linea)" [attr.aria-label]="'Reintentar variantes de línea ' + (i + 1)">Reintentar variantes</button>
+            }
 
             <mat-form-field appearance="outline">
               <mat-label>Cantidad</mat-label>
@@ -88,7 +92,7 @@
       <div class="estimate-total"><span>Total estimado</span><strong>L. {{ costoEstimadoFormulario() | number:'1.2-2' }}</strong></div>
       <div class="form-actions">
         <button mat-stroked-button type="button" (click)="volverListado()">Cancelar</button>
-        <button mat-flat-button color="primary" type="submit" [disabled]="guardando() || catalogosLoading() || cargandoVariantes() || solicitudForm.invalid">
+        <button mat-flat-button color="primary" type="submit" [disabled]="guardando() || catalogosLoading() || cargandoVariantes() || variantesFallidas() || solicitudForm.invalid">
           @if (guardando()) { <mat-spinner diameter="20"></mat-spinner> }
           <mat-icon>save</mat-icon> Guardar borrador
         </button>

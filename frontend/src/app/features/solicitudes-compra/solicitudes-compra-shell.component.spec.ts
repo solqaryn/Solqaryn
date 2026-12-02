@@ -38,7 +38,7 @@ describe('QA: listado institucional de solicitudes de compra', () => {
       providers: [
         { provide: SolicitudCompraService, useValue: servicio },
         { provide: ProveedorService, useValue: { getActivos: () => of({ data: [] }) } },
-        { provide: ProductoService, useValue: { getPaged: () => of({ data: { items: [] } }), getVariantes: () => of({ data: [] }) } },
+        { provide: ProductoService, useValue: { getPaged: () => of({ data: { items: [] } }), getVariantes: () => of({ success: true, message: '', errors: [], data: [] }) } },
         { provide: PermisosRuntimeService, useValue: permisos },
         { provide: ActivatedRoute, useValue: route },
         { provide: Router, useValue: router },

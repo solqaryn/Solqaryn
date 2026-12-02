@@ -98,7 +98,7 @@ type LineaForm = FormGroup<{
             </div>
 
             <div formArrayName="detalles" class="line-list">
-              @for (linea of detalles.controls; track $index; let i = $index) {
+              @for (linea of detalles.controls; track linea; let i = $index) {
                 <article [formGroupName]="i" class="line-card">
                   <div class="line-index">{{ i + 1 }}</div>
                   <div class="line-grid">
@@ -116,7 +116,11 @@ type LineaForm = FormGroup<{
                         @for (variante of variantesPorLinea()[i] || []; track variante.id) { <mat-option [value]="variante.id">{{ variante.etiqueta || variante.sku }}</mat-option> }
                       </mat-select>
                       @if (cargandoVariantesLinea(linea)) { <mat-hint>Cargando variantes…</mat-hint> }
+                      @if (cargaFallidaVariantes(linea)) { <mat-hint>No se pudieron consultar las variantes.</mat-hint> }
                     </mat-form-field>
+                    @if (cargaFallidaVariantes(linea)) {
+                      <button mat-stroked-button type="button" (click)="reintentarVariantes(i)" [attr.aria-label]="'Reintentar variantes de línea ' + (i + 1)">Reintentar variantes</button>
+                    }
 
                     <mat-form-field appearance="outline"><mat-label>Cantidad</mat-label><input matInput type="number" min="0.0001" step="0.0001" formControlName="cantidadOrdenada" required></mat-form-field>
                     <mat-form-field appearance="outline"><mat-label>Precio unitario</mat-label><input matInput type="number" min="0" step="0.01" formControlName="precioUnitario" required></mat-form-field>
@@ -140,7 +144,7 @@ type LineaForm = FormGroup<{
 
           <div class="actions">
             <button mat-button type="button" (click)="volver()" [disabled]="saving()">Cancelar</button>
-            <button mat-flat-button type="submit" [disabled]="saving() || cargandoVariantes()">
+            <button mat-flat-button type="submit" [disabled]="saving() || cargandoVariantes() || variantesFallidas()">
               @if (saving()) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
               {{ editando() ? 'Guardar cambios' : 'Crear orden' }}
             </button>
@@ -204,6 +208,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   private readonly subscriptions = new Subscription();
   private readonly cargasVariantes = new Map<LineaForm, Subscription>();
   private readonly pendientesVariantes = signal<ReadonlySet<LineaForm>>(new Set());
+  private readonly fallosVariantes = signal<ReadonlySet<LineaForm>>(new Set());
   private idempotencyKey = this.nuevaIdempotencyKey();
 
   constructor(
@@ -280,10 +285,26 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
 
   cargandoVariantesLinea(linea: LineaForm): boolean { return this.pendientesVariantes().has(linea); }
 
+  variantesFallidas(): boolean { return this.fallosVariantes().size > 0; }
+
+  cargaFallidaVariantes(linea: LineaForm): boolean { return this.fallosVariantes().has(linea); }
+
+  reintentarVariantes(index: number): void {
+    const linea = this.detalles.at(index);
+    if (!linea || !this.cargaFallidaVariantes(linea)) return;
+    this.error.set(null);
+    this.cargarVariantesLinea(linea, this.editando() && linea.controls.productoVarianteId.value != null);
+  }
+
   private cancelarVariantes(linea: LineaForm): void {
     const carga = this.cargasVariantes.get(linea);
     this.cargasVariantes.delete(linea);
     carga?.unsubscribe();
+    this.fallosVariantes.update(actual => {
+      const siguiente = new Set(actual);
+      siguiente.delete(linea);
+      return siguiente;
+    });
     this.pendientesVariantes.update(actual => {
       const siguiente = new Set(actual);
       siguiente.delete(linea);
@@ -292,7 +313,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   }
 
   private cancelarTodasLasVariantes(): void {
-    for (const linea of [...this.cargasVariantes.keys()]) this.cancelarVariantes(linea);
+    for (const linea of new Set([...this.cargasVariantes.keys(), ...this.fallosVariantes()])) this.cancelarVariantes(linea);
   }
 
   private cargarVariantesLinea(linea: LineaForm, incluirInactivas: boolean): void {
@@ -312,7 +333,8 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
     const fallo = () => {
       if (!vigente()) return;
       this.setVariantes(this.detalles.controls.indexOf(linea), []);
-      this.error.set('No fue posible cargar las variantes del producto seleccionado.');
+      this.fallosVariantes.update(actual => new Set([...actual, linea]));
+      this.error.set('No fue posible cargar las variantes del producto seleccionado. Reintenta la consulta.');
     };
     carga.add(this.productoService.getVariantes(productoId, incluirInactivas).pipe(
       finalize(() => {
@@ -324,7 +346,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
           siguiente.delete(linea);
           return siguiente;
         });
-        if (habilitar) control.enable({ emitEvent: false });
+        if (habilitar && !this.cargaFallidaVariantes(linea)) control.enable({ emitEvent: false });
       })
     ).subscribe({
       next: response => {
@@ -364,6 +386,10 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
     this.error.set(null);
     if (this.cargandoVariantes()) {
       this.error.set('Espera a que terminen de cargar las variantes.');
+      return;
+    }
+    if (this.variantesFallidas()) {
+      this.error.set('No fue posible cargar las variantes de una o más líneas. Reintenta la consulta.');
       return;
     }
     if (this.detalles.controls.some((linea, indice) => {

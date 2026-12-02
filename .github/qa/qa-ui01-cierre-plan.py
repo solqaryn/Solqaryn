@@ -288,8 +288,24 @@ purchase_files = {
     "docs/evidencias/QA_UI_01_CIERRE_CATALOGOS_2026-12-01.md",
     "docs/evidencias/QA_UI_01_CONSUMIDORES_SOLICITUDES_ORDENES_2026-12-02.md",
 }
-purchase_batch = before == purchase_base and set(changed) == purchase_files
-if before == purchase_base and ".github/workflows/qa-ui01-purchase-variants.yml" in changed and not purchase_batch:
+purchase_failed = "aefc8a60118fd80aff010e4f9955e5a570104321"
+purchase_repair_files = {
+    "frontend/src/app/features/ordenes-compra/orden-compra-form.component.ts",
+    "frontend/src/app/features/solicitudes-compra/solicitudes-compra-shell.component.ts",
+    "frontend/src/app/features/solicitudes-compra/solicitudes-compra-shell.component.html",
+    "frontend/src/app/features/ordenes-compra/qa-purchase-variant-selection.spec.ts",
+    "frontend/src/app/features/solicitudes-compra/solicitudes-compra-shell.component.spec.ts",
+    ".github/workflows/qa-ui01-purchase-variants.yml",
+    ".github/qa/qa-ui01-cierre-plan.py",
+    "CHANGELOG_AI.md",
+    "docs/QA_UI_CONTINUIDAD_2026-11-25.md",
+    "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",
+    "docs/evidencias/QA_UI_01_CIERRE_CATALOGOS_2026-12-01.md",
+    "docs/evidencias/QA_UI_01_CONSUMIDORES_SOLICITUDES_ORDENES_2026-12-02.md",
+}
+purchase_repair = before == purchase_failed and set(changed) == purchase_repair_files
+purchase_batch = (before == purchase_base and set(changed) == purchase_files) or purchase_repair
+if before in (purchase_base, purchase_failed) and not purchase_batch:
     raise SystemExit("Unexpected purchase selector changeset")
 if purchase_batch:
     def require_purchase(ok, label):
@@ -298,7 +314,30 @@ if purchase_batch:
     def purchase_api(suffix):
         return json.loads(subprocess.check_output(["gh", "api", "repos/solqaryn/Solqaryn/" + suffix], text=True))
     require_purchase(os.environ["GITHUB_RUN_ATTEMPT"] == "1", "single coordinated attempt")
-    require_purchase(subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip() == purchase_base, "exact parent")
+    require_purchase(subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip() == before, "exact parent")
+    if purchase_repair:
+        require_purchase(subprocess.check_output(["git", "rev-parse", purchase_failed+"^"], text=True).strip() == purchase_base, "failed predecessor parent")
+        def purchase_delta(left, right):
+            return set(subprocess.check_output(["git", "diff", "--name-only", left, right], text=True).splitlines())
+        require_purchase(purchase_delta(purchase_base, purchase_failed) == purchase_files, "original exact delta")
+        require_purchase(purchase_delta(purchase_failed, head) == purchase_repair_files, "corrective exact delta")
+        require_purchase(purchase_delta(purchase_base, head) == purchase_files | purchase_repair_files, "combined exact delta")
+        failed = purchase_api("actions/runs/46923848438")
+        require_purchase(failed["head_sha"] == purchase_failed and failed["head_branch"] == "qa" and
+                         failed["status"] == "completed" and failed["conclusion"] == "failure" and failed["run_attempt"] == 1, "failed predecessor")
+        fj = purchase_api("actions/runs/46923848438/jobs?per_page=100")
+        require_purchase(fj["total_count"] == len(fj["jobs"]) == 13, "failed predecessor job count")
+        actual = {j["id"]: j["conclusion"] for j in fj["jobs"]}
+        expected = {143612765833:"failure", 143612951636:"failure",
+                    **dict.fromkeys((143612950084,143612950155,143612950217,143612950418,143612950550,
+                                    143612950922,143612950975,143612951295,143612952147,143612952478,
+                                    143612953563), "skipped")}
+        require_purchase(actual == expected, "no prior functional or deployment jobs executed")
+        failed_plan = next(j for j in fj["jobs"] if j["id"] == 143612765833)
+        require_purchase(any(st["name"] == "Scope Lock QA y plan de pruebas" and st["conclusion"] == "failure"
+                             for st in failed_plan["steps"]), "exact failed step")
+        subprocess.check_call(["git", "diff", "--check", purchase_failed, head])
+        print("QA_PURCHASE_VARIANTS_RECOVERY=PASS predecessor=46923848438 unexecuted_browser=YES")
     require_purchase(subprocess.check_output(["git", "rev-parse", purchase_base+"^"], text=True).strip() == purchase_causal, "documentary parent")
     require_purchase(purchase_api("branches/qa")["commit"]["sha"] == head, "current QA SHA")
     subprocess.check_call(["git", "diff", "--check", purchase_causal, head])

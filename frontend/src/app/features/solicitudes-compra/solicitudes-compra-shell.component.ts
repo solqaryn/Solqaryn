@@ -29,6 +29,7 @@ interface LineaEditorSolicitudCompra {
   observacion: string;
   variantes: ProductoVariante[];
   cargandoVariantes: boolean;
+  errorVariantes: boolean;
 }
 
 @Component({
@@ -263,11 +264,20 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
 
   cargandoVariantes(): boolean { return this.lineas.some(linea => linea.cargandoVariantes); }
 
+  variantesFallidas(): boolean { return this.lineas.some(linea => linea.errorVariantes); }
+
+  reintentarVariantes(linea: LineaEditorSolicitudCompra): void {
+    if (!this.lineas.includes(linea) || !linea.errorVariantes) return;
+    this.formError.set(null);
+    this.cargarVariantesLinea(linea, this.modoFormulario() === 'editar' && linea.productoVarianteId != null);
+  }
+
   private cancelarVariantes(linea: LineaEditorSolicitudCompra): void {
     const carga = this.cargasVariantes.get(linea);
     this.cargasVariantes.delete(linea);
     carga?.unsubscribe();
     linea.cargandoVariantes = false;
+    linea.errorVariantes = false;
   }
 
   private cancelarTodasLasVariantes(): void {
@@ -287,7 +297,8 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     const fallo = () => {
       if (!vigente()) return;
       linea.variantes = [];
-      this.formError.set('No fue posible cargar las variantes del producto seleccionado.');
+      linea.errorVariantes = true;
+      this.formError.set('No fue posible cargar las variantes del producto seleccionado. Reintenta la consulta.');
     };
     carga.add(this.productoService.getVariantes(productoId, incluirInactivas).pipe(
       finalize(() => {
@@ -489,7 +500,8 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
       costoEstimadoUnitario: detalle.costoEstimadoUnitario ?? null,
       observacion: detalle.observacion ?? '',
       variantes: [],
-      cargandoVariantes: true
+      cargandoVariantes: true,
+      errorVariantes: false
     }));
 
     this.lineas.forEach(linea => this.cargarVariantesLinea(linea, true));
@@ -504,6 +516,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     try {
       const detalles = this.lineas.map((linea, index) => {
         if (linea.cargandoVariantes) throw new Error(`Espera a que terminen de cargar las variantes de la línea ${index + 1}.`);
+        if (linea.errorVariantes) throw new Error(`No fue posible cargar las variantes de la línea ${index + 1}. Reintenta la consulta.`);
         if (linea.productoVarianteId != null && !linea.variantes.some(v => v.id === linea.productoVarianteId && v.productoId === linea.productoId && !v.eliminado)) {
           throw new Error(`Selecciona una variante del producto de la línea ${index + 1}.`);
         }
@@ -538,7 +551,8 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
       costoEstimadoUnitario: null,
       observacion: '',
       variantes: [],
-      cargandoVariantes: false
+      cargandoVariantes: false,
+      errorVariantes: false
     };
   }
 

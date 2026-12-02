@@ -166,4 +166,3 @@ jobs:
           path: frontend/test-results/qa-purchase-variants-results.xml
           if-no-files-found: error
           retention-days: 14
-
