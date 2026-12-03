@@ -1,0 +1,249 @@
+name: QA - Permisos granulares de solicitudes y ordenes de compra
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-purchase-rbac.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qa-ui01-purchase-rbac-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y evidencias anteriores
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 -m py_compile .github/qa/qa-ui01-purchase-rbac/verify.py
+          python3 .github/qa/qa-ui01-purchase-rbac/verify.py
+  purchase-rbac:
+    needs: plan
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: Ocho perfiles reales y operaciones granulares de compras
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '320,412,768,1920'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Scope y credenciales desechables
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          node scripts/verify-project-scope.mjs
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar dependencias bloqueadas por lockfile
+        working-directory: frontend
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout --kill-after=10s 5m npm ci
+          test -x node_modules/.bin/playwright
+          echo QA_RESIDUAL_NPM=PASS
+      - name: Comprobar cliente MySQL del runner
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v mysql >/dev/null 2>&1; then
+            echo QA_RESIDUAL_MYSQL_INSTALL=REQUIRED
+            timeout --kill-after=10s 2m sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 -o APT::Update::Error-Mode=any update
+            timeout --kill-after=10s 2m sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 install -y --no-install-recommends default-mysql-client
+          fi
+          mysql --version
+          test "$(MYSQL_PWD=qa-local-fixture-only timeout 10s mysql --protocol=tcp -h 127.0.0.1 -P 3306 -u root solqaryn_qa_route_audit --batch --skip-column-names -e 'SELECT 1')" = 1
+          echo QA_RESIDUAL_MYSQL_CLIENT=PASS
+      - name: Descargar Chromium y comprobar arranque real
+        working-directory: frontend
+        timeout-minutes: 12
+        shell: bash
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m ./node_modules/.bin/playwright install chromium
+          smoke() {
+            timeout --kill-after=5s 45s node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000}); try {const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Chromium smoke");} finally {await b.close();}'
+          }
+          if ! smoke; then
+            echo QA_RESIDUAL_BROWSER_DEPS=REQUIRED
+            timeout --kill-after=15s 4m ./node_modules/.bin/playwright install-deps chromium
+            smoke
+          fi
+          echo QA_RESIDUAL_CHROMIUM=PASS
+      - name: Compilar y comprobar frontend local
+        working-directory: frontend
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 7m npm run build -- --configuration development --source-map=false
+          test -s dist/solqaryn-frontend/browser/index.html
+          echo QA_RESIDUAL_FRONTEND=PASS
+      - name: Ejecutar ocho perfiles nuevos sin repetir pruebas verdes
+        id: scenarios
+        timeout-minutes: 30
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/qa-route-frontend.log"
+          node scripts/serve-qa-audit.mjs > "$log" 2>&1 &
+          server_pid=$!
+          trap 'rc=$?; kill "$server_pid" 2>/dev/null || true; if [ "$rc" -ne 0 ]; then cat "$log"; fi; exit "$rc"' EXIT
+          for attempt in $(seq 1 30); do
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              echo 'El servidor estatico finalizo antes de readiness.' >&2
+              exit 1
+            fi
+            if curl --fail --silent --show-error --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/login -o "$RUNNER_TEMP/qa-route-login.html" 2>/dev/null &&
+              cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
+              curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
+              echo 'QA_LOCAL_FRONTEND_READY=PASS'
+              # Preserve approved suites and run the new exact case set only.
+              cp ../.github/qa/qa-ui01-purchase-rbac/qa-purchase-rbac.qa.ts e2e/
+              cp ../.github/qa/qa-ui01-purchase-rbac/qa-purchase-rbac-setup.ts e2e/
+              cp ../.github/qa/qa-ui01-purchase-rbac/playwright.qa-purchase-rbac.config.ts .
+              ./node_modules/.bin/playwright test --config=playwright.qa-purchase-rbac.config.ts --list
+              ./node_modules/.bin/playwright test --config=playwright.qa-purchase-rbac.config.ts --workers=1 --retries=0
+              python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-purchase-rbac-results.xml").iter("testcase")); expected={"purchase-rbac "+s for s in ("Crear","Editar","Confirmar","Aprobar","Rechazar","Anular","Lector","SinAcceso")}; assert len(cases)==8 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA_PURCHASE_RBAC=PASS cases=8")'
+              exit 0
+            fi
+            sleep 1
+          done
+          echo 'El frontend local no sirvio el index compilado.' >&2
+          exit 1
+      - name: Publicar evidencia individual de cierre
+        if: ${{ always() && !cancelled() && steps.scenarios.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ui01-purchase-rbac-${{ github.run_id }}
+          path: frontend/test-results/qa-purchase-rbac-results.xml
+          if-no-files-found: error
+          retention-days: 14
+  required-closure:
+    needs: [plan, purchase-rbac]
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PLAN: ${{ needs.plan.result }}
+      RBAC: ${{ needs.purchase-rbac.result }}
+    steps:
+      - name: Cierre obligatorio de ocho perfiles locales
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success
+          test "$RBAC" = success
+          echo QA_PURCHASE_RBAC_CLOSURE=PASS
