@@ -31,6 +31,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           python3 -m py_compile .github/qa/qa-ui01-sales-lists/verify-retry.py
+          python3 .github/qa/qa-ui01-sales-lists/verify-retry.py --self-test
           python3 .github/qa/qa-ui01-sales-lists/verify-retry.py
   sales-lists:
     needs: plan
