@@ -66,6 +66,7 @@ jobs:
       purchase_editor_batch: ${{ steps.plan.outputs.purchase_editor_batch }}
       administration_batch: ${{ steps.plan.outputs.administration_batch }}
       administration_retry: ${{ steps.plan.outputs.administration_retry }}
+      catalog_retry: ${{ steps.plan.outputs.catalog_retry }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -90,6 +91,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.sweep == 'true'
     uses: ./.github/workflows/qa-responsive-audit.yml
+    with:
+      catalog_retry: ${{ needs.plan.outputs.catalog_retry == 'true' }}
   priority:
     needs: plan
     if: needs.plan.outputs.priority == 'true'
@@ -273,6 +276,7 @@ jobs:
       ADMINISTRATION_REQUIRED: ${{ needs.plan.outputs.administration_batch }}
       ADMINISTRATION_RETRY: ${{ needs.plan.outputs.administration_retry }}
       ADMINISTRATION_RESULT: ${{ needs.administration.result }}
+      CATALOG_RETRY: ${{ needs.plan.outputs.catalog_retry }}
     steps:
       - name: Bloquear verde con controles obligatorios omitidos
         shell: bash
@@ -303,6 +307,11 @@ jobs:
           esac
           require_if_selected "$CI_REQUIRED" "$CI_RESULT"
           require_if_selected "$SWEEP_REQUIRED" "$SWEEP_RESULT"
+          case "$CATALOG_RETRY" in
+            true) test "$SWEEP_REQUIRED" = true; test "$SWEEP_RESULT" = success; test "$CI_REQUIRED" = false; test "$SMOKE_REQUIRED" = false; test "$ONE_SHOT" = false; test "$POST_V10" = false ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
           require_if_selected "$PRIORITY_REQUIRED" "$PRIORITY_RESULT"
           if [ "$ONE_SHOT" = true ] || [ "$POST_V10" = true ]; then
             if [ "$ONE_SHOT" = true ]; then

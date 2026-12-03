@@ -2,6 +2,12 @@ name: QA - Barrido integral de rutas
 
 on:
   workflow_call:
+    inputs:
+      catalog_retry:
+        description: Recuperación causal exclusiva de CREAR y EDITAR en catálogos
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -21,7 +27,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        widths: ['320,360,375,390', '412,414,430,480', '768,1024,1280,1440', '1920,2048,2400,2560']
+        widths: ${{ fromJSON(inputs.catalog_retry && '["768,1024,1280,1440"]' || '["320,360,375,390","412,414,430,480","768,1024,1280,1440","1920,2048,2400,2560"]') }}
     services:
       mysql:
         image: mysql:8.4
@@ -51,6 +57,7 @@ jobs:
       PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
       E2E_TENANT_ID: '1'
       QA_RESPONSIVE_WIDTHS: ${{ matrix.widths }}
+      QA_CATALOG_RETRY: ${{ inputs.catalog_retry == true }}
       Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
       Cors__AllowedOrigins__1: 'http://localhost:4200'
       AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
@@ -155,15 +162,30 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
-              npx playwright test --config=playwright.qa-responsive.config.ts --workers=2 --retries=0
+              if [ "$QA_CATALOG_RETRY" = true ]; then
+                test "$QA_RESPONSIVE_WIDTHS" = '768,1024,1280,1440'
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-catalog-rbac-retry.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 RBAC individual de catálogos: (CREAR|EDITAR) /(colores|tallas|marcas|modelos)$'
+                python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-catalog-rbac-retry.xml").iter("testcase")); expected={"QA-UI-01 RBAC individual de catálogos: "+a+" "+p for a in ("CREAR","EDITAR") for p in ("/colores","/tallas","/marcas","/modelos")}; assert len(cases)==8 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA_CATALOG_RBAC_RETRY=PASS cases=8")'
+              else
+                npx playwright test --config=playwright.qa-responsive.config.ts --workers=2 --retries=0
+              fi
               exit 0
             fi
             sleep 1
           done
           echo 'El frontend local no sirvio el index compilado.' >&2
           exit 1
+      - name: Publicar evidencia individual de recuperación
+        if: ${{ always() && inputs.catalog_retry }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-catalog-rbac-retry-${{ github.run_id }}
+          path: frontend/test-results/qa-catalog-rbac-retry.xml
+          if-no-files-found: error
+          retention-days: 14
       - name: Publicar únicamente matriz de rutas y resultados
-        if: always()
+        if: ${{ always() && !inputs.catalog_retry }}
         uses: actions/upload-artifact@v4
         with:
           name: qa-route-audit-${{ strategy.job-index }}

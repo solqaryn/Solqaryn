@@ -3469,8 +3469,13 @@ test('QA-UI-01 catálogos: uso poblado y dependencias reales de variantes', asyn
  * verifican de forma independiente; cada perfil tiene una sola mutación
  * permitida por catálogo y usa exclusivamente el MySQL descartable. */
 for (const action of QA_CATALOG_ACTIONS) {
-  test('QA-UI-01 RBAC individual de catálogos: ' + action, async ({ page }) => {
-    test.setTimeout(240_000);
+  const mutationEditor = action === 'CREAR' || action === 'EDITAR';
+  // Las dos acciones que fallaron se desglosan por catálogo: una prueba,
+  // una identidad autenticada y un diagnóstico independiente por combinación.
+  const groups = mutationEditor ? catalogosCierre.map(caso => [caso]) : [catalogosCierre];
+  for (const cases of groups) {
+  test('QA-UI-01 RBAC individual de catálogos: ' + action + (mutationEditor ? ' ' + cases[0].path : ''), async ({ page }) => {
+    test.setTimeout(mutationEditor ? 120_000 : 240_000);
     const username = qaCatalogActionUser(action);
     const admin = await apiAutenticada(1);
     try {
@@ -3481,12 +3486,16 @@ for (const action of QA_CATALOG_ACTIONS) {
         const ctx = await browser.newContext({baseURL:frontendOrigin,viewport:page.viewportSize() ?? {width:320,height:844}});
         try {
           const restricted = await ctx.newPage();
+          if (mutationEditor) {
+            restricted.setDefaultTimeout(15_000);
+            restricted.setDefaultNavigationTimeout(20_000);
+          }
           await restricted.goto('/login');
           await restricted.locator('input[formcontrolname="nombreUsuario"]').fill(username);
           await restricted.locator('input[formcontrolname="password"]').fill(credentials().password);
           await restricted.locator('button[type="submit"]').click();
           await restricted.waitForURL(url => url.pathname !== '/login',{timeout:20_000});
-          for (const caso of catalogosCierre) {
+          for (const caso of cases) {
             const path = caso.path;
             const tag = tableFixturePrefix(caso.tipo + '-' + action);
             const nombre = tag + 'BASE', nuevoNombre = tag + 'NUEVO';
@@ -3525,8 +3534,12 @@ for (const action of QA_CATALOG_ACTIONS) {
             expect(await data<CatalogoCierre[]>(await admin.get(path,{params:{buscar:tag}}))).toMatchObject([{id:item.id,nombre,activo}]);
 
             const inicial = responseFor(restricted,path);
+            const marcasReady = mutationEditor && marca ? responseFor(restricted,'/marcas/activas') : null;
             await restricted.goto(path);
-            const response = await inicial;
+            const [response, marcasResponse] = await Promise.all([inicial, marcasReady]);
+            if (marcasResponse && marca) {
+              expect((await data<CatalogoCierre[]>(marcasResponse)).some(x=>x.id===marca.id)).toBe(true);
+            }
             expect((await response.request().allHeaders())['x-empresa-id']).toBe('1');
             await data<CatalogoCierre[]>(response);
             const host = restricted.locator('app-catalogo-producto-list');
@@ -3552,19 +3565,37 @@ for (const action of QA_CATALOG_ACTIONS) {
               await (action==='CREAR'?crear:editar).click();
               const editor = restricted.locator('.solqaryn-modal--m').filter({has:restricted.locator('input[formcontrolname="nombre"]')});
               await expect(editor).toBeVisible();
-              await editor.locator('input[formcontrolname="nombre"]').fill(nuevoNombre);
-              if (action==='CREAR' && marca) {
-                await selectOption(restricted,editor.locator('mat-select[formcontrolname="catalogoPadreId"]'),marca.nombre);
+              // El modal institucional enfoca su contenedor al terminar de abrir.
+              // No escribir hasta acreditar foco e hidratación del formulario.
+              await expect.poll(()=>editor.evaluate(el=>el.contains(document.activeElement))).toBe(true);
+              const campo = editor.locator('input[formcontrolname="nombre"]');
+              await expect(campo).toHaveValue(action==='CREAR'?'':nombre);
+              await campo.click();
+              await expect(campo).toBeFocused();
+              await campo.press('ControlOrMeta+a');
+              await campo.press('Backspace');
+              await expect(campo).toHaveValue('');
+              await campo.fill(nuevoNombre);
+              await expect(campo).toHaveValue(nuevoNombre);
+              if (marca) {
+                const marcaControl = editor.locator('mat-select[formcontrolname="catalogoPadreId"]');
+                if (action==='CREAR') await selectOption(restricted,marcaControl,marca.nombre);
+                await expect(marcaControl).toContainText(marca.nombre);
               }
               if (caso.tipo==='Color') await editor.locator('input[formcontrolname="codigoVisual"]:not([type="color"])').fill('#355C7D');
               await editor.locator('input[formcontrolname="orden"]').fill('1');
-              await editor.locator('input[formcontrolname="nombre"]').blur();
-              await editor.getByRole('button',{name:'Guardar',exact:true}).click();
+              await campo.blur();
+              await expect(campo).toHaveValue(nuevoNombre);
+              const guardar = editor.getByRole('button',{name:'Guardar',exact:true});
+              await expect(guardar).toBeEnabled();
+              await guardar.click();
               await expect(modal.locator('.app-alert__detail')).toHaveText('Nombre: '+nuevoNombre);
               const method=action==='CREAR'?'POST':'PUT';
               const completed=responseFor(restricted,action==='CREAR'?path:endpoint,{},method);
               await modal.getByRole('button',{name:'Guardar',exact:true}).click();
-              const saved=await data<CatalogoCierre>(await completed);
+              const savedResponse=await completed;
+              expect(savedResponse.request().postDataJSON()).toMatchObject(values(nuevoNombre));
+              const saved=await data<CatalogoCierre>(savedResponse);
               expect(saved).toMatchObject({nombre:nuevoNombre,activo:true,tipo:caso.tipo});
               if(action==='EDITAR') expect(saved.id).toBe(item.id);
               else expect(saved.id).not.toBe(item.id);
@@ -3598,6 +3629,7 @@ for (const action of QA_CATALOG_ACTIONS) {
       } finally { await actor.dispose(); }
     } finally { await admin.dispose(); }
   });
+  }
 }
 
 test('QA-UI-01 catálogos: autorización de todos los endpoints sin permiso ni sesión', async () => {

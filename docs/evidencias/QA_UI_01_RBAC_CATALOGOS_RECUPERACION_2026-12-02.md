@@ -1,0 +1,18 @@
+# QA-UI-01 — Recuperación causal RBAC de catálogos
+
+## 2026-12-02 Honduras — CERTIFICADO RBAC administrativo local; recuperación de catálogos
+
+[47040932004](https://github.com/solqaryn/Solqaryn/actions/runs/47040932004) SUCCESS en `d825f601ff178da703b8ba3bd41833bfe0ef2ce0`: plan 144028782390, navegador 144028888559 y cierre 144030301780 SUCCESS. Scope Lock QA, dos unitarias del guard de ruta, siete E2E sin fallos: lector, crear, cerrar y denegado de períodos contables; no administrador con grants de reportes y exportación (14 denegaciones HTTP 403 por perfil); aislamiento A/B de usuarios, roles y CSV y acceso directo del administrador. Los escenarios positivos ejercitan API, UI y persistencia MySQL descartable; los negativos verifican denegación e invariancia, sin mutar IAM LIVE. [JUnit 15687024127](https://github.com/solqaryn/Solqaryn/actions/runs/47040932004/artifacts/15687024127), digest declarado SHA256 abc89a16883a1fcb6fe3c27f635b6cb7ffd424d29d8b31556123b74e94f7c782. CERTIFICADO exclusivamente este alcance local. No acredita titularidad empresarial de períodos ni ejecución autenticada desplegada.
+
+[47040932122](https://github.com/solqaryn/Solqaryn/actions/runs/47040932122) FAIL en el mismo SHA, con Scope Lock, CI backend, frontend y smoke QA aprobados. Tres grupos de anchos completos en verde; cuarto grupo 768/1024/1280/1440 con los cuatro barridos de rutas aprobados y 106 casos PASS, dos FAIL de RBAC individual de catálogos: CREAR excedió 240 s (no hay paso raíz exacto en los logs; cierre del contexto tras timeout) y EDITAR recibió nombre concatenado BASE+NUEVO en confirmación de Modelo. Se corrige el arnés para aislar los ocho pares operación/catálogo, acreditar foco y valor previo, reemplazar el nombre con interacción real y verificar valor antes de confirmar y cuerpo HTTP. Se agrega espera explícita de dependencia de marcas, límites de espera por acción, selección verificada y cierre JUnit exacto de ocho casos. Sin cambiar aserciones de autorización, persistencia, ni aplicación, esquema o IAM. Sólo se ejecuta el grupo 768 con los ocho casos de recuperación; se conservan todas las evidencias verdes del SHA anterior bajo verificador causal estricto. No se modifica el criterio general de cierre ni se inicia QA-UI-02. Revisión estática del cambio, sin checkout local completo; ejecución nueva pendiente. Rollback por revert del changeset.
+
+La equivalencia funcional LIVE autenticada permanece NO CERTIFICADA: el cierre 47013779643 registró `QA_EQUIVALENCE_AUTHENTICATED_SCOPE=NOT_RUN_MISSING_EXISTING_QA_ACCOUNT`. No se ha acreditado cambio de esa condición; la consulta de metadatos de secrets/variables de QA no está admitida por el conector. Se requiere cuenta QA existente designada en las referencias ya definidas; no enviar credenciales al chat ni crear IAM por inferencia. No se aplica V10 ni se incrementa el contador integral de rutas.
+
+## Alcance obligatorio de la nueva ejecución
+
+| Operación | Catálogos | Evidencia esperada |
+| --- | --- | --- |
+| CREAR | Colores, tallas, marcas, modelos | Permiso individual, cuatro denegaciones, registro inicial intacto, formulario exacto, POST único, respuesta, lectura persistida y tabla |
+| EDITAR | Colores, tallas, marcas, modelos | Permiso individual, cuatro denegaciones, registro inicial intacto, sustitución del nombre, PUT único, respuesta, lectura persistida y tabla |
+
+Pendiente del nuevo SHA y resultado GitHub Actions. La causa exacta del timeout previo no se presenta como demostrada; las nuevas pruebas acotadas permiten verificarla sin repetir los escenarios ya aprobados. No se certifica una combinación hasta comprobar su resultado.
