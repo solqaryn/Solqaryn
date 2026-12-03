@@ -622,9 +622,12 @@ if receipt_recovery:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-recovery.py"])
 receipt_list_base = "843b653ca78ee8384a3f7c3178c89137ac6c206e"
 receipt_list_files = set(["frontend/src/app/features/recepciones-compra/recepciones-compra-shell.component.ts","frontend/src/app/features/recepciones-compra/recepciones-compra-shell.component.spec.ts",".github/qa/qa-ui01-receipt-integral/qa-receipt-integral.qa.ts",".github/qa/qa-ui01-receipt-integral/verify-list.py",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-receipt-integral.yml",".github/workflows/qa-ui01-cierre-unico.yml","docs/evidencias/QA_UI_01_RECEPCIONES_COMPRA_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md"])
-receipt_list = before == receipt_list_base and set(changed) == receipt_list_files
-if before == receipt_list_base and not receipt_list:
-    raise SystemExit("Unexpected receipt list coverage scope")
+receipt_list_retry_base = "0dac44639eecc2639c2412e614673b3c9bc94d97"
+receipt_list_retry_files = set([".github/qa/qa-ui01-receipt-integral/verify-list.py",".github/qa/qa-ui01-cierre-plan.py","docs/evidencias/QA_UI_01_RECEPCIONES_COMPRA_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md"])
+receipt_list_retry = before == receipt_list_retry_base and set(changed) == receipt_list_retry_files
+receipt_list = (before == receipt_list_base and set(changed) == receipt_list_files) or receipt_list_retry
+if before in (receipt_list_base, receipt_list_retry_base) and not receipt_list:
+    raise SystemExit("Unexpected receipt list coverage or retry scope")
 if receipt_list:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-list.py"])
 receipt_integral = receipt_integral or receipt_recovery or receipt_list
