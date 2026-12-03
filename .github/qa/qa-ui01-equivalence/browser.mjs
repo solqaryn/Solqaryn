@@ -58,24 +58,28 @@ function rows(value,catalog){
 async function geometry(page){
  await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
 }
-async function errorCycle(page,cfg,path,navigate,retry,hidden){
+async function errorCycle(page,cfg,path,navigate,retry,hidden,loading){
  let calls=0;
+ let releaseFirst;
+ const firstGate=new Promise(resolve=>{releaseFirst=resolve;});
  const match=matches(cfg,path);
  const handler=async route=>{
   if(route.request().method()!=='GET')return route.fallback();
   ++calls;
-  if(calls===1)return route.fulfill({status:503,json:{success:false,data:null,message:'QA transporte controlado',errors:[]}});
+  if(calls===1){await firstGate;return route.fulfill({status:503,json:{success:false,data:null,message:'QA transporte controlado',errors:[]}});}
   if(calls===2)return route.fulfill({status:200,json:{success:false,data:null,message:'QA rechazo controlado',errors:[]}});
   return route.fallback();
  };
  await page.route(match,handler);
  try{
-  const initial=read(page,cfg,path);await navigate();check((await initial).status()===503,'injected transport');
+  const initial=read(page,cfg,path);await navigate();
+  await expect(loading).toBeVisible();await expect(hidden).toHaveCount(0);
+  releaseFirst();check((await initial).status()===503,'injected transport');
   await expect(retry).toBeVisible();await expect(hidden).toHaveCount(0);
   const negative=read(page,cfg,path);await retry.click();const bad=await negative;
   check(bad.status()===200&&(await bad.json()).success===false,'injected negative envelope');
   await expect(retry).toBeVisible();await expect(hidden).toHaveCount(0);
- }finally{await page.unroute(match,handler);}
+ }finally{releaseFirst();await page.unroute(match,handler);}
  check(calls===2,'exact error requests');
  const recovered=read(page,cfg,path);await retry.click();const value=await data(await recovered,cfg);
  await expect(retry).toHaveCount(0);
@@ -85,10 +89,26 @@ export async function listRecovery(page,cfg,c){
  await page.setViewportSize({width:1280,height:900});
  const host=page.locator(c.host),catalog=c.filter==='catalog';
  const hidden=host.locator(c.filter==='audit'?'.audit-table-scroll':c.filter==='period'?'.table-wrap':catalog?'table':'.app-data-table');
- const retry=host.getByRole('button',{name:'Reintentar',exact:true});
- const recovered=await errorCycle(page,cfg,c.api,()=>page.goto(cfg.front+c.route),retry,hidden);
- const initial=rows(recovered,catalog);
- if(initial.length)await expect(hidden).toBeVisible();
+ const retryHost=c.filter==='order'?host.locator('app-feedback-state').filter({hasText:'No fue posible cargar las órdenes de compra'}):host;
+ const retry=retryHost.getByRole('button',{name:'Reintentar',exact:true});
+ const titles={audit:'Cargando registros de auditoría',period:'Cargando períodos contables',request:'Cargando solicitudes…',order:'Cargando órdenes de compra'};
+ const loading=host.getByText(catalog?'Cargando '+c.tag:titles[c.filter],{exact:true});
+ const render=async(value,filtered)=>{
+  const entries=rows(value,catalog);
+  if(entries.length){
+   await expect(hidden).toBeVisible();
+   const table=hidden.locator('tbody tr');
+   await expect(table).toHaveCount(entries.length);
+  }else{
+   const label=catalog&&!filtered?'No hay '+c.tag+' registrados.':c.empty;
+   await expect.poll(async()=>{for(const e of await host.getByText(label,{exact:true}).all())if(await e.isVisible())return true;return false;}).toBe(true);
+  }
+  await expect(loading).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  return entries;
+ };
+ const recovered=await errorCycle(page,cfg,c.api,()=>page.goto(cfg.front+c.route,{waitUntil:'domcontentloaded'}),retry,hidden,loading);
+ await render(recovered,false);
  const tag='QA-NO-EXISTE-'+process.env.GITHUB_RUN_ID+'-'+c.tag;
  let params,act,clear,reset;
  if(c.filter==='audit'){
@@ -120,7 +140,7 @@ export async function listRecovery(page,cfg,c){
   clear=()=>filters.getByRole('button',{name:'Limpiar',exact:true}).click();reset={numero:null,page:'1'};
  }
  const filtered=read(page,cfg,c.api,params);await act();const result=await data(await filtered,cfg);
- const filteredRows=rows(result,catalog);
+ const filteredRows=await render(result,true);
  if(c.filter!=='period')check(filteredRows.length===0,'unique filter returned records');
  if(filteredRows.length===0){
   const empty=host.getByText(c.empty,{exact:true});
@@ -134,8 +154,7 @@ export async function listRecovery(page,cfg,c){
   for(const vp of viewports()){await page.setViewportSize(vp);await geometry(page);}
  }
  await page.setViewportSize({width:1280,height:900});
- const cleared=read(page,cfg,c.api,reset);await clear();rows(await data(await cleared,cfg),catalog);
- await expect(retry).toHaveCount(0);
+ const cleared=read(page,cfg,c.api,reset);await clear();await render(await data(await cleared,cfg),false);
  console.log('QA_EQUIVALENCE_LIST_'+cfg.mode.toUpperCase()+'_'+c.tag.toUpperCase()+'=PASS');
 }
 export async function reportRecovery(page,cfg){
@@ -143,11 +162,21 @@ export async function reportRecovery(page,cfg){
  const host=page.locator('app-reportes-administrativos');
  const path='/reportes-administrativos/resumen';
  const match=matches(cfg,path);
- await page.route(match,r=>r.request().method()==='GET'?r.fulfill({status:503,json:{success:false,data:null,message:'QA transporte reportes',errors:[]}}):r.fallback());
+ let release;
+ const gate=new Promise(resolve=>{release=resolve;});
+ const handler=async r=>{
+  if(r.request().method()!=='GET')return r.fallback();
+  await gate;
+  return r.fulfill({status:503,json:{success:false,data:null,message:'QA transporte reportes',errors:[]}});
+ };
+ await page.route(match,handler);
  try{
-  const pending=read(page,cfg,path);await page.goto(cfg.front+reportRoute);check((await pending).status()===503,'report transport');
+  const pending=read(page,cfg,path);await page.goto(cfg.front+reportRoute,{waitUntil:'domcontentloaded'});
+  await expect(host.locator('.loading-state')).toBeVisible();
+  await expect(host.locator('.metrics-grid')).toHaveCount(0);
+  release();check((await pending).status()===503,'report transport');
   await expect(host.getByRole('alert')).toBeVisible();await expect(host.locator('.metrics-grid')).toHaveCount(0);
- }finally{await page.unroute(match);}
+ }finally{release();await page.unroute(match,handler);}
  const update=host.getByRole('button',{name:'Actualizar',exact:true});
  const recovered=read(page,cfg,path);await update.click();const summary=await data(await recovered,cfg);
  check(summary&&Array.isArray(summary.alertas)&&Array.isArray(summary.actividadPorModulo),'report summary');
@@ -155,7 +184,8 @@ export async function reportRecovery(page,cfg){
  const dates=host.locator('.periodo input[type="date"]');
  const previous=[await dates.nth(0).inputValue(),await dates.nth(1).inputValue()];
  await dates.nth(0).fill('2098-01-02');await dates.nth(1).fill('2098-01-01');
- let invalid=0;const listener=r=>{if(r.method()==='GET'&&matches(cfg,path)(new URL(r.url())))invalid++;};
+ let invalid=0;const reportReads=['/resumen','/usuarios-accesos','/roles-permisos','/auditoria-resumen'].map(s=>matches(cfg,'/reportes-administrativos'+s));
+ const listener=r=>{if(r.method()==='GET'&&reportReads.some(f=>f(new URL(r.url()))))invalid++;};
  page.on('request',listener);
  await update.click();
  await expect(host.getByRole('alert')).toContainText('fecha desde');
