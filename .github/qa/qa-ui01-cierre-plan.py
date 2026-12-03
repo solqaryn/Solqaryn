@@ -552,11 +552,18 @@ if administration_retry:
     new_text=Path(filename).read_text()
     require_admin(old_text.count(boundary)==new_text.count(boundary)==1 and old_text.split(boundary)[0]==new_text.split(boundary)[0],"unchanged green cases and shared helpers")
     print("QA_ADMINISTRATION_RETRY_CAUSAL=PASS preserved_units=20 preserved_e2e=2")
+from qa_catalog_recovery import CATALOG_SOURCE, CATALOG_FAILED, CATALOG_RECOVERY_FILES, read_job_log, verify_failed_plan
+
 # Exact recovery of the two failed catalogue profiles. No application changes.
 catalog_retry_base = "d825f601ff178da703b8ba3bd41833bfe0ef2ce0"
 catalog_retry_files = {"frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml","docs/evidencias/QA_UI_01_RBAC_ADMINISTRATIVO_2026-12-02.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_RBAC_CATALOGOS_RECUPERACION_2026-12-02.md"}
-catalog_retry = before == catalog_retry_base and set(changed) == catalog_retry_files
+catalog_recovery = before == CATALOG_FAILED and set(changed) == CATALOG_RECOVERY_FILES
+if before == CATALOG_FAILED and not catalog_recovery:
+    raise SystemExit("Unexpected catalogue recovery changeset")
+catalog_retry = (before == catalog_retry_base and set(changed) == catalog_retry_files) or catalog_recovery
 if catalog_retry:
+    if catalog_recovery:
+        verify_failed_plan()
     def require_catalog(ok, label):
         if not ok:
             raise SystemExit("QA_CATALOG_RETRY_BLOCKED: " + label)
@@ -565,27 +572,28 @@ if catalog_retry:
     require_catalog(os.environ["GITHUB_RUN_ATTEMPT"]=="1" and catalog_api("branches/qa")["commit"]["sha"]==head and subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()==before,"QA identity and parent")
     subprocess.check_call(["git","diff","--check",before,head])
     subprocess.check_call(["git","diff","--exit-code",before,head,"--","frontend/src","backend","scripts",".agents","AGENTS.md","render.yaml","frontend/package.json","frontend/package-lock.json","frontend/e2e/qa-responsive-setup.ts","frontend/playwright.qa-responsive.config.ts"])
+    require_catalog(catalog_retry_base == CATALOG_SOURCE,"original evidence SHA")
     previous = catalog_api("actions/runs/47040932122")
-    require_catalog(previous["head_sha"]==before and previous["head_branch"]=="qa" and previous["status"]=="completed" and previous["conclusion"]=="failure" and previous["run_attempt"]==1,"previous failed run")
+    require_catalog(previous["head_sha"]==catalog_retry_base and previous["head_branch"]=="qa" and previous["status"]=="completed" and previous["conclusion"]=="failure" and previous["run_attempt"]==1,"previous failed run")
     jobs=catalog_api("actions/runs/47040932122/jobs?per_page=100")
     actual={j["id"]:j for j in jobs["jobs"]}
     expected={144028783238:"success",144028916292:"success",144028916309:"success",144028916310:"success",144028916319:"success",144028916416:"failure",144028916417:"success",144028916421:"success",144028916586:"success",144036855963:"failure"}
     require_catalog(jobs["total_count"]==len(actual) and {i:j["conclusion"] for i,j in actual.items() if j["conclusion"]!="skipped"}==expected,"exact preceding jobs")
     steps={s["name"]:s["conclusion"] for s in actual[144028916416]["steps"]}
     require_catalog(all(steps.get(k)=="success" for k in ("Scope y credenciales desechables","Preparar API y MySQL aislado","Preparar navegador y frontend local","Publicar únicamente matriz de rutas y resultados")) and steps.get("Ejecutar el barrido sin depender de Vercel")=="failure","preceding preparation and browser result")
-    logs=subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/jobs/144028916416/logs"],text=True)
+    logs=read_job_log(144028916416)
     require_catalog(all(x in logs for x in ("106 passed","2 failed","QA-UI-01 RBAC individual de catálogos: CREAR","QA-UI-01 RBAC individual de catálogos: EDITAR","Test timeout of 240000ms exceeded.","Expected: \"Nombre: QAUI2-Modelo-EDITAR-","Received: \"Nombre: QAUI2-Modelo-EDITAR-")),"prior exact failures and 106 green cases")
     for aid, digest in ((15689460515,"ea45f4c015eb72b820d93b40d8013120c690b99ee66a5528d4b66af02768c30c"),(15688903017,"9d3077d84acf7ddd64247a753a469200d8f1d01668bb2731618c7a93c8098606"),(15688584297,"28fcf8a70af9c9628c30101744bad795ddf614381420e878ad38f12c82709d98"),(15688532289,"92b27554a247a79ae82f5a46767036e787aae24593c952dfd148a889706f237d")):
         a=catalog_api(f"actions/artifacts/{aid}")
-        require_catalog(not a["expired"] and a["digest"]=="sha256:"+digest and a["workflow_run"]["id"]==47040932122 and a["workflow_run"]["head_sha"]==before and a["workflow_run"]["head_branch"]=="qa","preserved route artifact")
+        require_catalog(not a["expired"] and a["digest"]=="sha256:"+digest and a["workflow_run"]["id"]==47040932122 and a["workflow_run"]["head_sha"]==catalog_retry_base and a["workflow_run"]["head_branch"]=="qa","preserved route artifact")
     admin=catalog_api("actions/runs/47040932004")
-    require_catalog(admin["head_sha"]==before and admin["head_branch"]=="qa" and admin["status"]=="completed" and admin["conclusion"]=="success" and admin["run_attempt"]==1,"admin RBAC causal")
+    require_catalog(admin["head_sha"]==catalog_retry_base and admin["head_branch"]=="qa" and admin["status"]=="completed" and admin["conclusion"]=="success" and admin["run_attempt"]==1,"admin RBAC causal")
     aj=catalog_api("actions/runs/47040932004/jobs?per_page=100")
     require_catalog(aj["total_count"]==3 and {j["id"]:j["conclusion"] for j in aj["jobs"]}=={144028782390:"success",144028888559:"success",144030301780:"success"},"admin jobs")
     aa=catalog_api("actions/artifacts/15687024127")
-    require_catalog(not aa["expired"] and aa["digest"]=="sha256:abc89a16883a1fcb6fe3c27f635b6cb7ffd424d29d8b31556123b74e94f7c782" and aa["workflow_run"]["id"]==47040932004 and aa["workflow_run"]["head_sha"]==before,"admin artifact")
+    require_catalog(not aa["expired"] and aa["digest"]=="sha256:abc89a16883a1fcb6fe3c27f635b6cb7ffd424d29d8b31556123b74e94f7c782" and aa["workflow_run"]["id"]==47040932004 and aa["workflow_run"]["head_sha"]==catalog_retry_base and aa["workflow_run"]["head_branch"]=="qa","admin artifact")
     file="frontend/e2e/qa-functional-interactions.qa.ts"
-    prior=subprocess.check_output(["git","show",before+":"+file],text=True)
+    prior=subprocess.check_output(["git","show",catalog_retry_base+":"+file],text=True)
     new=Path(file).read_text()
     start="for (const action of QA_CATALOG_ACTIONS) {"
     end="test('QA-UI-01 catálogos: autorización de todos los endpoints sin permiso ni sesión'"
@@ -606,5 +614,6 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("administration_batch=" + ("true" if administration_batch or administration_retry else "false") + "\n")
     out.write("administration_retry=" + ("true" if administration_retry else "false") + "\n")
     out.write("catalog_retry=" + ("true" if catalog_retry else "false") + "\n")
+    out.write("catalog_live_probe=" + ("true" if catalog_recovery else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))

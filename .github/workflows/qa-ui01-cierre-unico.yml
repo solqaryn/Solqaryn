@@ -67,6 +67,7 @@ jobs:
       administration_batch: ${{ steps.plan.outputs.administration_batch }}
       administration_retry: ${{ steps.plan.outputs.administration_retry }}
       catalog_retry: ${{ steps.plan.outputs.catalog_retry }}
+      catalog_live_probe: ${{ steps.plan.outputs.catalog_live_probe }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -80,7 +81,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node scripts/verify-project-scope.mjs
-          python3 -m py_compile .github/qa/qa-ui01-cierre-plan.py .github/qa/qa_ui01_live_identity.py .github/qa/qa-ui01-live-auth.py
+          python3 -m py_compile .github/qa/qa-ui01-cierre-plan.py .github/qa/qa_ui01_live_identity.py .github/qa/qa-ui01-live-auth.py .github/qa/qa_catalog_recovery.py
+          python3 .github/qa/qa_catalog_recovery.py self-test
           python3 .github/qa/qa_ui01_live_identity.py self-test
           python3 .github/qa/qa-ui01-cierre-plan.py
   ci:
@@ -243,8 +245,119 @@ jobs:
     with:
       retry_reports_only: ${{ needs.plan.outputs.administration_retry == 'true' }}
 
+  catalog-live:
+    name: QA LIVE autenticada - nueve interfaces y acceso designado
+    needs: plan
+    if: needs.plan.outputs.catalog_live_probe == 'true' && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: QA
+    outputs:
+      state: ${{ steps.result.outputs.state }}
+    steps:
+      - name: Comprobar referencias QA sin revelar valores
+        id: access
+        shell: bash
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          if [[ -z "$QA_LIVE_USERNAME" || -z "$QA_LIVE_PASSWORD" || -z "$QA_LIVE_TENANT" ]]; then
+            echo 'state=not_run_missing_account' >> "$GITHUB_OUTPUT"
+            echo QA_CATALOG_LIVE_ACCESS=NOT_RUN_MISSING_EXISTING_QA_ACCOUNT
+          elif [[ ! "$QA_LIVE_TENANT" =~ ^[1-9][0-9]{0,14}$ ]]; then
+            echo 'state=not_run_invalid_tenant' >> "$GITHUB_OUTPUT"
+            echo QA_CATALOG_LIVE_ACCESS=NOT_RUN_INVALID_TENANT
+          else
+            echo 'state=ready' >> "$GITHUB_OUTPUT"
+            echo QA_CATALOG_LIVE_ACCESS=CONFIGURED
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.access.outputs.state == 'ready'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y sintaxis de validación LIVE
+        if: steps.access.outputs.state == 'ready'
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 -m py_compile .github/qa/qa_catalog_recovery.py
+          node --check .github/qa/qa-ui01-equivalence/browser.mjs
+          python3 .github/qa/qa_v9_transport.py self-test
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: steps.access.outputs.state == 'ready'
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador acotado sin recompilar
+        if: steps.access.outputs.state == 'ready'
+        working-directory: frontend
+        timeout-minutes: 12
+        shell: bash
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          smoke() {
+            timeout --kill-after=5s 45s node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000}); try {const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Chromium smoke");} finally {await b.close();}'
+          }
+          if ! smoke; then
+            timeout --kill-after=15s 3m ./node_modules/.bin/playwright install-deps chromium
+            smoke
+          fi
+      - name: Fijar identidad exacta antes de usar la cuenta QA
+        if: steps.access.outputs.state == 'ready'
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/qa/qa_catalog_recovery.py snapshot
+      - name: Nueve interfaces autenticadas sin mutaciones de negocio
+        if: steps.access.outputs.state == 'ready'
+        id: browser
+        timeout-minutes: 15
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-ui01-equivalence/browser.mjs live
+      - name: Verificar estabilidad de las capas desplegadas
+        if: steps.access.outputs.state == 'ready'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/qa/qa_catalog_recovery.py finish
+      - name: Distinguir prueba aprobada de prueba no ejecutada
+        id: result
+        shell: bash
+        env:
+          ACCESS: ${{ steps.access.outputs.state }}
+          AUTHENTICATED: ${{ steps.browser.outputs.authenticated }}
+        run: |
+          set -euo pipefail
+          case "$ACCESS" in
+            ready)
+              test "$AUTHENTICATED" = pass
+              echo state=pass >> "$GITHUB_OUTPUT"
+              echo QA_CATALOG_LIVE_AUTHENTICATED=PASS
+              ;;
+            not_run_missing_account|not_run_invalid_tenant)
+              test -z "$AUTHENTICATED"
+              printf 'state=%s\n' "$ACCESS" >> "$GITHUB_OUTPUT"
+              echo QA_CATALOG_LIVE_AUTHENTICATED=NOT_RUN
+              ;;
+            *) exit 1 ;;
+          esac
+
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -277,6 +390,9 @@ jobs:
       ADMINISTRATION_RETRY: ${{ needs.plan.outputs.administration_retry }}
       ADMINISTRATION_RESULT: ${{ needs.administration.result }}
       CATALOG_RETRY: ${{ needs.plan.outputs.catalog_retry }}
+      CATALOG_LIVE_PROBE: ${{ needs.plan.outputs.catalog_live_probe }}
+      CATALOG_LIVE_RESULT: ${{ needs.catalog-live.result }}
+      CATALOG_LIVE_STATE: ${{ needs.catalog-live.outputs.state }}
     steps:
       - name: Bloquear verde con controles obligatorios omitidos
         shell: bash
@@ -312,6 +428,19 @@ jobs:
             false) ;;
             *) exit 1 ;;
           esac
+          require_if_selected "$CATALOG_LIVE_PROBE" "$CATALOG_LIVE_RESULT"
+          if [ "$CATALOG_LIVE_PROBE" = true ]; then
+            test "$CATALOG_RETRY" = true
+            case "$CATALOG_LIVE_STATE" in
+              pass) echo QA_CATALOG_LIVE_CLOSURE=PASS ;;
+              not_run_missing_account|not_run_invalid_tenant)
+                echo 'QA_CATALOG_LIVE_CLOSURE=NOT_RUN; el cierre seleccionado acredita exclusivamente recuperación local'
+                ;;
+              *) exit 1 ;;
+            esac
+          else
+            test -z "$CATALOG_LIVE_STATE"
+          fi
           require_if_selected "$PRIORITY_REQUIRED" "$PRIORITY_RESULT"
           if [ "$ONE_SHOT" = true ] || [ "$POST_V10" = true ]; then
             if [ "$ONE_SHOT" = true ]; then
