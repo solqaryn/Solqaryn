@@ -226,7 +226,10 @@ async function fill(page:Page,c:Case,admin:APIRequestContext,provider:Document &
       expect((await browserData<Document>(await orderRead,'order lines')).id).toBe(body.ordenCompraId);
       await expect(control(host,'cantidadFacturada')).toHaveValue('4');
     }else{
-      await expect(control(host,'numeroFactura')).toHaveValue(String(body.numeroFactura));
+      // The API canonicalizes document numbers on create and update.
+      const canonical=String(body.numeroFactura).trim().toUpperCase();
+      expect(doc!.numeroFactura).toBe(canonical);
+      await expect(control(host,'numeroFactura')).toHaveValue(canonical);
       await expect(control(host,'cantidadFacturada')).toHaveValue('4');
     }
     const numberField=control(host,'numeroFactura');
@@ -253,7 +256,10 @@ async function fill(page:Page,c:Case,admin:APIRequestContext,provider:Document &
     await quantity.fill('1');
   }else{
     if(editing){
-      await expect(control(host,'numeroNotaCredito')).toHaveValue(String(body.numeroNotaCredito));
+      // Assert the exact persisted canonical number before touching the field.
+      const canonical=String(body.numeroNotaCredito).trim().toUpperCase();
+      expect(doc!.numeroNotaCredito).toBe(canonical);
+      await expect(control(host,'numeroNotaCredito')).toHaveValue(canonical);
       await expect(control(host,'subtotalCredito')).toHaveValue('100');
       await expect(control(host,'facturaProveedorId')).toHaveCount(0);
       await expect(control(host,'devolucionProveedorId')).toHaveCount(0);
@@ -373,6 +379,13 @@ for(const c of cases){
           expect(actual.proveedorId).toBe(provider.id);expect(state(actual,c)).toBe('Borrador');
           expect(actual.observaciones).toBe(observation);
           if(draft)expect(actual.id).toBe(draft.id);
+          if(draft&&(c.kind==='invoice'||c.kind==='note')){
+            // The PUT still sends the original mixed-case input. Verify the
+            // real API response and independent readback use the canonical value.
+            const canonical=String(input.body[c.field]).trim().toUpperCase();
+            expect(saved![c.field]).toBe(canonical);
+            expect(actual[c.field]).toBe(canonical);
+          }
           if(c.kind==='invoice')expect(actual.total).toBe(400);
           else expect(actual.totalCredito).toBe(100);
           expect((await list(admin)).totalCount).toBe(prior.totalCount+(draft?0:1));
