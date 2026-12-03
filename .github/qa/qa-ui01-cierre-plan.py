@@ -638,7 +638,14 @@ if receipt_list_pointer:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-paginator.py"])
 elif receipt_list:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-list.py"])
-receipt_integral = receipt_integral or receipt_recovery or receipt_list
+receipt_form_base = "dedca0af769348397e73c543cf3f6d24ace28e57"
+receipt_form_files = set(["frontend/src/app/features/recepciones-compra/recepcion-compra-form.component.ts","frontend/src/app/features/recepciones-compra/recepcion-compra-form.component.spec.ts",".github/qa/qa-ui01-receipt-integral/qa-receipt-integral.qa.ts",".github/qa/qa-ui01-receipt-integral/verify-form.py",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-receipt-integral.yml",".github/workflows/qa-ui01-cierre-unico.yml","docs/evidencias/QA_UI_01_RECEPCIONES_COMPRA_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md"])
+receipt_form = before == receipt_form_base and set(changed) == receipt_form_files
+if before == receipt_form_base and not receipt_form:
+    raise SystemExit("Unexpected receipt form changeset")
+if receipt_form:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-form.py"])
+receipt_integral = receipt_integral or receipt_recovery or receipt_list or receipt_form
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
         required = (gate in ("ci","smoke")) if (supplier_forms or receipt_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
@@ -657,6 +664,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("supplier_forms=" + ("true" if supplier_forms else "false") + "\n")
     out.write("receipt_integral=" + ("true" if receipt_integral else "false") + "\n")
     out.write("receipt_list=" + ("true" if receipt_list else "false") + "\n")
+    out.write("receipt_form=" + ("true" if receipt_form else "false") + "\n")
     out.write("catalog_live_probe=" + ("true" if catalog_recovery else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))

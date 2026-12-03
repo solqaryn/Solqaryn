@@ -7,6 +7,10 @@ on:
         type: boolean
         required: false
         default: false
+      form_only:
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -19,7 +23,7 @@ concurrency:
 jobs:
   receipt-integral:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
-    name: ${{ inputs.list_only && 'Listado poblado de recepciones, paginacion y recuperacion' || 'Ocho perfiles reales, idempotencia y concurrencia de recepciones' }}
+    name: ${{ inputs.form_only && 'Recuperacion de dependencias del formulario y alta idempotente' || inputs.list_only && 'Listado poblado de recepciones, paginacion y recuperacion' || 'Ocho perfiles reales, idempotencia y concurrencia de recepciones' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     services:
@@ -37,6 +41,7 @@ jobs:
           --health-retries=12
     env:
       RECEIPT_LIST_ONLY: ${{ inputs.list_only }}
+      RECEIPT_FORM_ONLY: ${{ inputs.form_only }}
       ASPNETCORE_ENVIRONMENT: Development
       PORT: '5005'
       ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
@@ -178,7 +183,7 @@ jobs:
           timeout --kill-after=15s 7m npm run build -- --configuration development --source-map=false
           test -s dist/solqaryn-frontend/browser/index.html
           echo QA_RESIDUAL_FRONTEND=PASS
-      - name: ${{ inputs.list_only && 'Ejecutar listado poblado sin repetir ocho perfiles' || 'Ejecutar ocho escenarios exclusivos de recepciones' }}
+      - name: ${{ inputs.form_only && 'Ejecutar dependencias del formulario y regresion de Crear' || inputs.list_only && 'Ejecutar listado poblado sin repetir ocho perfiles' || 'Ejecutar ocho escenarios exclusivos de recepciones' }}
         id: scenarios
         timeout-minutes: 30
         working-directory: frontend
@@ -202,14 +207,17 @@ jobs:
               cp ../.github/qa/qa-ui01-receipt-integral/qa-receipt-integral.qa.ts e2e/
               cp ../.github/qa/qa-ui01-receipt-integral/qa-receipt-setup.ts e2e/
               cp ../.github/qa/qa-ui01-receipt-integral/playwright.qa-receipt-integral.config.ts .
-              case "$RECEIPT_LIST_ONLY" in
-                true) selected='receipt-list ' ;;
-                false) selected='receipt-integral ' ;;
+              case "$RECEIPT_LIST_ONLY:$RECEIPT_FORM_ONLY" in
+                true:false) selected='receipt-list ' ;;
+                false:true) selected='receipt-form |receipt-integral Crear$' ;;
+                false:false) selected='receipt-integral ' ;;
                 *) exit 1 ;;
               esac
               ./node_modules/.bin/playwright test --config=playwright.qa-receipt-integral.config.ts --grep "$selected" --list
               ./node_modules/.bin/playwright test --config=playwright.qa-receipt-integral.config.ts --grep "$selected" --workers=1 --retries=0
-              if [ "$RECEIPT_LIST_ONLY" = true ]; then
+              if [ "$RECEIPT_FORM_ONLY" = true ]; then
+                python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-receipt-integral-results.xml").iter("testcase")); expected={"receipt-form recuperacion de catalogos y saldo","receipt-integral Crear"}; assert len(cases)==2 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA_RECEIPT_FORM_JUNIT=PASS cases=2")'
+              elif [ "$RECEIPT_LIST_ONLY" = true ]; then
                 python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-receipt-integral-results.xml").iter("testcase")); assert len(cases)==1 and cases[0].attrib["name"]=="receipt-list poblado paginacion filtros y recuperacion" and all(cases[0].find(k) is None for k in ("failure","error","skipped")); print("QA_RECEIPT_LIST_JUNIT=PASS cases=1")'
               else
                 python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-receipt-integral-results.xml").iter("testcase")); expected={"receipt-integral "+s for s in ("Crear","Editar","Confirmar","Aprobar","Rechazar","Anular","Lector","SinAcceso")}; assert len(cases)==8 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA_RECEIPT_INTEGRAL=PASS cases=8")'
@@ -224,7 +232,7 @@ jobs:
         if: ${{ always() && !cancelled() && steps.scenarios.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
-          name: qa-ui01-receipt-${{ inputs.list_only && 'list' || 'integral' }}-${{ github.run_id }}
+          name: qa-ui01-receipt-${{ inputs.form_only && 'form' || inputs.list_only && 'list' || 'integral' }}-${{ github.run_id }}
           path: frontend/test-results/qa-receipt-integral-results.xml
           if-no-files-found: error
           retention-days: 14
@@ -236,13 +244,15 @@ jobs:
     env:
       RECEIPTS: ${{ needs.receipt-integral.result }}
       LIST_ONLY: ${{ inputs.list_only }}
+      FORM_ONLY: ${{ inputs.form_only }}
     steps:
-      - name: ${{ inputs.list_only && 'Cierre obligatorio del listado poblado' || 'Cierre obligatorio de ocho perfiles de recepción' }}
+      - name: ${{ inputs.form_only && 'Cierre obligatorio de dependencias y alta' || inputs.list_only && 'Cierre obligatorio del listado poblado' || 'Cierre obligatorio de ocho perfiles de recepción' }}
         run: |
           set -euo pipefail
           test "$RECEIPTS" = success
-          case "$LIST_ONLY" in
-            true) echo QA_RECEIPT_LIST_CLOSURE=PASS cases=1 ;;
-            false) echo QA_RECEIPT_INTEGRAL_CLOSURE=PASS profiles=8 ;;
+          case "$LIST_ONLY:$FORM_ONLY" in
+            true:false) echo QA_RECEIPT_LIST_CLOSURE=PASS cases=1 ;;
+            false:true) echo QA_RECEIPT_FORM_CLOSURE=PASS cases=2 ;;
+            false:false) echo QA_RECEIPT_INTEGRAL_CLOSURE=PASS profiles=8 ;;
             *) exit 1 ;;
           esac

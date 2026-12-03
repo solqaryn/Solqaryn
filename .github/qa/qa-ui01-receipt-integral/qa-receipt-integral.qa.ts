@@ -686,3 +686,133 @@ test('receipt-list poblado paginacion filtros y recuperacion',async({page})=>{
     });
   }finally{await ctx.dispose();}
 });
+
+test('receipt-form recuperacion de catalogos y saldo',async({page})=>{
+  test.setTimeout(240000);
+  const user=purchaseUser('Crear'),ctx=await authenticated(user,purchasePermissions('Crear'));
+  try{
+    await loginProfile(page,user);
+    await actors(async(admin,foreign)=>{
+      const tag=label(),p=await product(admin,tag);
+      const provider=await post(admin,'/proveedores',{nombre:tag+'-PROVEEDOR',correo:'proveedor@example.invalid'});
+      const a=await candidateReceipt(admin,tag+'-A',provider.id,p);
+      const b=await candidateReceipt(admin,tag+'-B',provider.id,p);
+      const complete=await candidateReceipt(admin,tag+'-C',provider.id,p);
+      const completed=await receiptPost(admin,base,complete.input,complete.key);
+      const confirmed=await receiptPost(admin,base+'/'+completed.id+'/confirmar');
+      const aBefore=await saldo(admin,a.order.id),bBefore=await saldo(admin,b.order.id),cBefore=await saldo(admin,complete.order.id);
+      expect(aBefore.lineas[0].cantidadPendiente).toBe(4);
+      expect(bBefore.lineas[0].cantidadPendiente).toBe(4);
+      expect(cBefore.lineas[0].cantidadPendiente).toBe(0);
+      const writes=trackWrites(page,[base,'/ordenes-compra','/almacenes']);
+      const host=page.locator(formSelector),form=host.locator('form'),save=host.getByTestId('guardar-recepcion');
+      const catalogRetry=host.getByRole('button',{name:'Reintentar',exact:true});
+      const saldoRetry=host.getByRole('button',{name:'Reintentar saldo',exact:true});
+      const error=host.locator('.state-panel[role="alert"]'),lines=host.locator('.line-card');
+      const orderControl=host.getByTestId('orden-compra-select');
+      const notes=host.locator('[formcontrolname="observaciones"]');
+      const orderLabel=(o:Order)=>o.numeroOrden+' — '+o.proveedorNombre;
+      const matches=(path:string)=>(u:URL)=>local(u)&&u.pathname===path;
+      const inject503=async(route:Route)=>{
+        if(route.request().method()!=='GET'){await route.fallback();return;}
+        await route.fulfill({status:503,contentType:'application/json',headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},body:JSON.stringify({success:false,data:null,message:'QA transporte controlado',errors:[]})});
+      };
+      const warehousePath='/almacenes/activos',orderPath='/ordenes-compra';
+      const warehouseMatch=matches(warehousePath),orderMatch=matches(orderPath);
+      await page.route(warehouseMatch,inject503);
+      try{
+        const bad=response(page,warehousePath);await page.goto(base+'/nueva');
+        expect((await bad).status()).toBe(503);
+        await expect(error).toContainText('No fue posible cargar las órdenes aprobadas y los almacenes activos.');
+        await expect(form).toHaveCount(0);await expect(catalogRetry).toBeVisible();
+      }finally{await page.unroute(warehouseMatch,inject503);}
+      const duplicate=async(route:Route)=>{
+        if(route.request().method()!=='GET'){await route.fallback();return;}
+        const actual=await route.fetch({maxRedirects:0,maxRetries:0});expect(actual.ok()).toBe(true);
+        const envelope=await actual.json() as Envelope<{items:Order[]}>;
+        expect(envelope.success).toBe(true);expect(envelope.data.items.some(o=>o.id===a.order.id)).toBe(true);
+        await route.fulfill({response:actual,json:{...envelope,data:{...envelope.data,items:[...envelope.data.items,envelope.data.items[0]]}}});
+      };
+      await page.route(orderMatch,duplicate);
+      try{
+        const bad=response(page,orderPath);await catalogRetry.click();expect((await bad).status()).toBe(200);
+        await expect(error).toContainText('No fue posible cargar las órdenes aprobadas y los almacenes activos.');
+        await expect(form).toHaveCount(0);await expect(catalogRetry).toBeVisible();
+      }finally{await page.unroute(orderMatch,duplicate);}
+      const orders=response(page,orderPath),warehouses=response(page,warehousePath);
+      await catalogRetry.click();
+      const found=await browserData<{items:Order[]}>(await orders,'real recovered approved orders');
+      const available=await browserData<Warehouse[]>(await warehouses,'real recovered active warehouses');
+      for(const candidate of [a,b,complete])expect(found.items.some(o=>o.id===candidate.order.id)).toBe(true);
+      const warehouse=available.find(w=>w.id===p.almacenId);expect(warehouse).toBeDefined();
+      await expect(form).toBeVisible();await expect(catalogRetry).toHaveCount(0);await expect(error).toHaveCount(0);
+      await expect(save).toBeDisabled();await notes.fill(tag+'-CONSERVAR');
+      const aPath=base+'/ordenes/'+a.order.id+'/saldo',bPath=base+'/ordenes/'+b.order.id+'/saldo';
+      const aMatch=matches(aPath);
+      await page.route(aMatch,inject503);
+      try{
+        const bad=response(page,aPath);await selectOption(page,orderControl,orderLabel(a.order));
+        expect((await bad).status()).toBe(503);
+        await expect(error).toContainText('No fue posible consultar el saldo de la orden seleccionada.');
+        await expect(lines).toHaveCount(0);await expect(save).toBeDisabled();
+      }finally{await page.unroute(aMatch,inject503);}
+      const wrong=async(route:Route)=>{
+        if(route.request().method()!=='GET'){await route.fallback();return;}
+        const actual=await route.fetch({maxRedirects:0,maxRetries:0});expect(actual.ok()).toBe(true);
+        const envelope=await actual.json() as Envelope<Saldo>;
+        expect(envelope.success).toBe(true);expect(envelope.data.ordenCompraId).toBe(a.order.id);
+        await route.fulfill({response:actual,json:{...envelope,data:{...envelope.data,ordenCompraId:b.order.id}}});
+      };
+      await page.route(aMatch,wrong);
+      try{
+        const bad=response(page,aPath);await saldoRetry.click();expect((await bad).status()).toBe(200);
+        await expect(error).toContainText('No fue posible consultar el saldo de la orden seleccionada.');
+        await expect(lines).toHaveCount(0);await expect(save).toBeDisabled();await expect(notes).toHaveValue(tag+'-CONSERVAR');
+      }finally{await page.unroute(aMatch,wrong);}
+      let pending=response(page,aPath);await saldoRetry.click();
+      expect(await browserData<Saldo>(await pending,'recovered real balance')).toEqual(aBefore);
+      await expect(host.locator('.summary strong')).toHaveText(a.order.numeroOrden);
+      await expect(lines).toHaveCount(1);await expect(saldoRetry).toHaveCount(0);
+      const slow=heldResponse(page,matches(bPath),'GET');await slow.install();
+      try{
+        await selectOption(page,orderControl,orderLabel(b.order));
+        expect(await slow.ready<Saldo>()).toEqual(bBefore);
+        await expect(lines).toHaveCount(0);await expect(save).toBeDisabled();
+        await expect(host.getByText('Cargando saldo pendiente de la orden…',{exact:true})).toBeVisible();
+        pending=response(page,aPath);await selectOption(page,orderControl,orderLabel(a.order));
+        expect(await browserData<Saldo>(await pending,'current order balance')).toEqual(aBefore);
+        await expect(host.locator('.summary strong')).toHaveText(a.order.numeroOrden);
+        await slow.finish();
+        await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+        await expect(host.locator('.summary strong')).toHaveText(a.order.numeroOrden);
+        await expect(lines).toHaveCount(1);
+        await expect(notes).toHaveValue(tag+'-CONSERVAR');
+      }finally{await slow.cleanup();}
+      pending=response(page,base+'/ordenes/'+complete.order.id+'/saldo');
+      await selectOption(page,orderControl,orderLabel(complete.order));
+      expect(await browserData<Saldo>(await pending,'completed actual order balance')).toEqual(cBefore);
+      await expect(host.locator('.summary')).toContainText('Orden completamente recibida');
+      await expect(error).toContainText('La orden seleccionada no tiene cantidades pendientes por recibir.');
+      await expect(save).toBeDisabled();await expect(saldoRetry).toHaveCount(0);
+      pending=response(page,aPath);await selectOption(page,orderControl,orderLabel(a.order));
+      expect(await browserData<Saldo>(await pending,'selected real outstanding order')).toEqual(aBefore);
+      await expect(error).toHaveCount(0);
+      await selectOption(page,host.getByTestId('almacen-0'),warehouse!.codigo+' — '+warehouse!.nombre);
+      await host.getByTestId('recibida-0').fill('5');await expect(save).toBeDisabled();
+      await expect(host.locator('.line-error')).toContainText('supera el saldo pendiente');
+      await host.getByTestId('recibida-0').fill('4');await expect(save).toBeEnabled();
+      await allWidths(page,form);
+      await host.getByRole('button',{name:'Cancelar',exact:true}).click();await page.waitForURL(u=>u.pathname===base);
+      expect(writes).toEqual([]);
+      expect(await saldo(admin,a.order.id)).toEqual(aBefore);
+      expect(await saldo(admin,b.order.id)).toEqual(bBefore);
+      expect(await saldo(admin,complete.order.id)).toEqual(cBefore);
+      expect((await receipts(admin,a.order.id)).totalCount).toBe(0);
+      expect((await receipts(admin,b.order.id)).totalCount).toBe(0);
+      expect(await readReceipt(admin,confirmed.id)).toEqual(confirmed);
+      expect((await receipts(foreign,a.order.id)).items).toEqual([]);
+      expect((await receipts(foreign,b.order.id)).items).toEqual([]);
+      console.log('QA_RECEIPT_FORM_DEPENDENCIES=PASS catalogs=PASS recovery=PASS late_balance=PASS complete_order=PASS widths=16 writes=0');
+    });
+  }finally{await ctx.dispose();}
+});

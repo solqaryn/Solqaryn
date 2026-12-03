@@ -17,16 +17,23 @@ describe('QA — recepción de compra: selección y rechazo', () => {
     lineas: [{ ordenCompraDetalleId: id * 10, productoId: 1, cantidadOrdenada: 5, cantidadAceptadaAcumulada: 0, cantidadPendiente: 5 }]
   });
   const recepciones = { getSaldoOrden: vi.fn(), create: vi.fn() };
+  const ordenes = { getPaged: vi.fn() };
+  const almacenes = { getActivos: vi.fn() };
+  const orden = { id: 2, numeroOrden: 'OC-2', proveedorNombre: 'Proveedor QA', estado: 3 };
+  const almacen = { id: 1, codigo: 'ALM-1', nombre: 'Almacén QA', activo: true };
+  const pagina = (items: unknown[]) => ({ items, page: 1, pageSize: 100, totalCount: items.length, totalPages: items.length ? 1 : 0 });
   const router = { navigate: vi.fn() };
   const permisos = { puede: vi.fn(() => true) };
   let component: RecepcionCompraFormComponent;
   beforeEach(() => {
     vi.clearAllMocks();
     permisos.puede.mockReturnValue(true);
+    ordenes.getPaged.mockReturnValue(of(respuesta(pagina([orden]))));
+    almacenes.getActivos.mockReturnValue(of(respuesta([almacen])));
     TestBed.configureTestingModule({ providers: [
-      FormBuilder, { provide: ActivatedRoute, useValue: {} }, { provide: Router, useValue: router },
-      { provide: RecepcionCompraService, useValue: recepciones }, { provide: OrdenCompraService, useValue: {} },
-      { provide: AlmacenService, useValue: {} }, { provide: PermisosRuntimeService, useValue: permisos }
+      FormBuilder, { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } }, { provide: Router, useValue: router },
+      { provide: RecepcionCompraService, useValue: recepciones }, { provide: OrdenCompraService, useValue: ordenes },
+      { provide: AlmacenService, useValue: almacenes }, { provide: PermisosRuntimeService, useValue: permisos }
     ] });
     component = TestBed.runInInjectionContext(() => new RecepcionCompraFormComponent());
     component.puedeCrear.set(true);
@@ -35,6 +42,75 @@ describe('QA — recepción de compra: selección y rechazo', () => {
     component.form.controls.ordenCompraId.setValue(id);
     component.seleccionarOrden(id);
   };
+  it('oculta catálogos inválidos y recupera ambos catálogos sin duplicar una carga pendiente', () => {
+    ordenes.getPaged.mockReturnValueOnce(throwError(() => new Error('transporte')))
+      .mockReturnValueOnce(of(respuesta(pagina([orden, orden]))));
+    component.ngOnInit();
+    expect(component.catalogosFallidos()).toBe(true);
+    expect(component.ordenes()).toEqual([]);
+    expect(component.almacenes()).toEqual([]);
+    expect(component.puedeGuardar()).toBe(false);
+    component.cargarCatalogos();
+    expect(component.catalogosFallidos()).toBe(true);
+    const carga = new Subject<ReturnType<typeof respuesta<ReturnType<typeof pagina>>>>();
+    ordenes.getPaged.mockReturnValueOnce(carga);
+    component.cargarCatalogos();
+    component.cargarCatalogos();
+    expect(ordenes.getPaged).toHaveBeenCalledTimes(3);
+    expect(component.cargandoCatalogos()).toBe(true);
+    carga.next(respuesta(pagina([orden])));
+    carga.complete();
+    expect(component.catalogosFallidos()).toBe(false);
+    expect(component.cargandoCatalogos()).toBe(false);
+    expect(component.ordenes().map(x => x.id)).toEqual([2]);
+    expect(component.almacenes().map(x => x.id)).toEqual([1]);
+    expect(component.error()).toBe('');
+  });
+
+  it('rechaza almacenes inactivos y permite recuperarse de la dependencia', () => {
+    almacenes.getActivos.mockReturnValueOnce(of(respuesta([{ ...almacen, activo: false }])));
+    component.ngOnInit();
+    expect(component.catalogosFallidos()).toBe(true);
+    expect(component.ordenes()).toEqual([]);
+    expect(component.almacenes()).toEqual([]);
+    component.cargarCatalogos();
+    expect(component.catalogosFallidos()).toBe(false);
+    expect(component.almacenes().map(x => x.id)).toEqual([1]);
+  });
+
+  it('rechaza saldo inconsistente y reintenta la misma orden sin perder observaciones', () => {
+    const valido = saldo(2);
+    const rechazados = [
+      { ...valido, ordenCompraId: 1 },
+      { ...valido, estadoOrden: 'Cancelada' },
+      { ...valido, completa: true },
+      { ...valido, lineas: [...valido.lineas, ...valido.lineas] },
+      { ...valido, lineas: [{ ...valido.lineas[0], cantidadPendiente: -1 }] },
+      { ...valido, lineas: [{ ...valido.lineas[0], cantidadPendiente: Number.NaN }] }
+    ];
+    component.form.controls.observaciones.setValue('Conservar');
+    for (const invalido of rechazados) {
+      recepciones.getSaldoOrden.mockReturnValueOnce(of(respuesta(invalido)));
+      seleccionar(2);
+      expect(component.saldoFallido()).toBe(true);
+      expect(component.saldo()).toBeNull();
+      expect(component.detalles.length).toBe(0);
+      component.guardar();
+      expect(recepciones.create).not.toHaveBeenCalled();
+    }
+    recepciones.getSaldoOrden.mockReturnValueOnce(throwError(() => new Error('transporte')));
+    component.reintentarSaldo();
+    expect(component.saldoFallido()).toBe(true);
+    recepciones.getSaldoOrden.mockReturnValueOnce(of(respuesta(valido)));
+    component.reintentarSaldo();
+    expect(recepciones.getSaldoOrden).toHaveBeenLastCalledWith(2);
+    expect(component.saldo()).toEqual(valido);
+    expect(component.saldoFallido()).toBe(false);
+    expect(component.detalles.length).toBe(1);
+    expect(component.form.controls.observaciones.value).toBe('Conservar');
+    expect(component.error()).toBe('');
+  });
+
   it('ignora el saldo anterior cuando se selecciona otra orden', () => {
     const anterior = new Subject<ApiResponse<RecepcionCompraSaldoOrden>>();
     const actual = new Subject<ApiResponse<RecepcionCompraSaldoOrden>>();

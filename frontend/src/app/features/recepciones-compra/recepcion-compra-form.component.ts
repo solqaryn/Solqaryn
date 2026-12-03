@@ -44,9 +44,17 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
       @if (!puedeCrear()) {
         <div class="state-panel error" role="alert"><mat-icon>lock</mat-icon><span>No tienes permiso para crear recepciones de compra.</span></div>
       } @else if (cargandoCatalogos()) {
-        <div class="state-panel" role="status"><mat-spinner diameter="36"></mat-spinner><span>Cargando órdenes y almacenes…</span></div>
+        <div class="state-panel" role="status" aria-busy="true"><mat-spinner diameter="36"></mat-spinner><span>Cargando órdenes y almacenes…</span></div>
+      } @else if (catalogosFallidos()) {
+        <div class="state-panel error" role="alert"><mat-icon aria-hidden="true">error_outline</mat-icon><span>{{ error() }}</span><button mat-stroked-button type="button" (click)="cargarCatalogos()">Reintentar</button></div>
       } @else {
         <form [formGroup]="form" (ngSubmit)="guardar()" class="form-grid" novalidate>
+          @if (!ordenes().length || !almacenes().length) {
+            <div class="state-panel span-2" role="status">
+              @if (!ordenes().length) { <span>No hay órdenes de compra aprobadas.</span> }
+              @if (!almacenes().length) { <span>No hay almacenes activos disponibles.</span> }
+            </div>
+          }
           <mat-form-field appearance="outline" class="span-2">
             <mat-label>Orden de compra aprobada</mat-label>
             <mat-select formControlName="ordenCompraId" data-testid="orden-compra-select" (selectionChange)="seleccionarOrden($event.value)">
@@ -64,11 +72,11 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
           </mat-form-field>
 
           @if (cargandoSaldo()) {
-            <div class="state-panel span-2" role="status"><mat-spinner diameter="32"></mat-spinner><span>Cargando saldo pendiente de la orden…</span></div>
+            <div class="state-panel span-2" role="status" aria-busy="true"><mat-spinner diameter="32"></mat-spinner><span>Cargando saldo pendiente de la orden…</span></div>
           }
 
           @if (error()) {
-            <div class="state-panel error span-2" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></div>
+            <div class="state-panel error span-2" role="alert"><mat-icon aria-hidden="true">error_outline</mat-icon><span>{{ error() }}</span>@if (saldoFallido()) { <button mat-stroked-button type="button" (click)="reintentarSaldo()">Reintentar saldo</button> }</div>
           }
 
           @if (!cargandoSaldo() && saldo()) {
@@ -144,6 +152,8 @@ export class RecepcionCompraFormComponent implements OnInit {
   readonly saldo = signal<RecepcionCompraSaldoOrden | null>(null);
   readonly cargandoCatalogos = signal(false);
   readonly cargandoSaldo = signal(false);
+  readonly catalogosFallidos = signal(false);
+  readonly saldoFallido = signal(false);
   readonly guardando = signal(false);
   readonly error = signal('');
   readonly puedeCrear = signal(false);
@@ -160,28 +170,79 @@ export class RecepcionCompraFormComponent implements OnInit {
     this.puedeCrear.set(this.permisos.puede('Compras', 'Crear'));
     if (!this.puedeCrear()) return;
 
+    this.cargarCatalogos();
+  }
+
+  cargarCatalogos(): void {
+    if (!this.puedeCrear() || !this.permisos.puede('Compras', 'Crear') || this.cargandoCatalogos() || this.guardando()) return;
+    this.catalogosFallidos.set(false);
+    this.error.set('');
+    this.ordenes.set([]);
+    this.almacenes.set([]);
+    this.form.controls.ordenCompraId.setValue(null);
+    this.seleccionarOrden(null);
     this.cargandoCatalogos.set(true);
     forkJoin({
       ordenes: this.ordenesService.getPaged({ page: 1, pageSize: 100, estado: 'Aprobada' }),
       almacenes: this.almacenesService.getActivos()
     }).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.cargandoCatalogos.set(false))).subscribe({
       next: ({ ordenes, almacenes }) => {
-        if (!ordenes.success || !ordenes.data || !almacenes.success || !almacenes.data) {
-          this.ordenes.set([]);
-          this.almacenes.set([]);
-          this.error.set('No fue posible cargar las órdenes aprobadas y los almacenes activos.');
+        const listaOrdenes = ordenes?.data?.items;
+        const listaAlmacenes = almacenes?.data;
+        if (ordenes?.success !== true || almacenes?.success !== true ||
+          !Array.isArray(listaOrdenes) || !Array.isArray(listaAlmacenes) ||
+          !listaOrdenes.every(x => !!x && this.idValido(x.id) && [3, 'Aprobada'].includes(x.estado) &&
+            typeof x.numeroOrden === 'string' && x.numeroOrden.length > 0 && typeof x.proveedorNombre === 'string') ||
+          !listaAlmacenes.every(x => !!x && this.idValido(x.id) && x.activo === true &&
+            typeof x.codigo === 'string' && typeof x.nombre === 'string') ||
+          new Set(listaOrdenes.map(x => x.id)).size !== listaOrdenes.length ||
+          new Set(listaAlmacenes.map(x => x.id)).size !== listaAlmacenes.length) {
+          this.falloCatalogos();
           return;
         }
-        this.ordenes.set(ordenes.data.items ?? []);
-        this.almacenes.set(almacenes.data ?? []);
+        this.ordenes.set(listaOrdenes);
+        this.almacenes.set(listaAlmacenes);
         const preseleccionada = Number(this.route.snapshot.queryParamMap.get('ordenCompraId'));
-        if (Number.isInteger(preseleccionada) && preseleccionada > 0 && this.ordenes().some(x => x.id === preseleccionada)) {
+        if (this.idValido(preseleccionada) && listaOrdenes.some(x => x.id === preseleccionada)) {
           this.form.controls.ordenCompraId.setValue(preseleccionada);
           this.seleccionarOrden(preseleccionada);
         }
       },
-      error: () => this.error.set('No fue posible cargar las órdenes aprobadas y almacenes activos.')
+      error: () => this.falloCatalogos()
     });
+  }
+
+  private falloCatalogos(): void {
+    this.ordenes.set([]);
+    this.almacenes.set([]);
+    this.catalogosFallidos.set(true);
+    this.error.set('No fue posible cargar las órdenes aprobadas y los almacenes activos.');
+  }
+
+  reintentarSaldo(): void {
+    if (!this.saldoFallido() || this.cargandoSaldo()) return;
+    this.seleccionarOrden(this.form.controls.ordenCompraId.value);
+  }
+
+  private idValido(id: unknown): id is number {
+    return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 && id <= 2147483647;
+  }
+
+  private saldoValido(saldo: RecepcionCompraSaldoOrden | null | undefined, id: number): saldo is RecepcionCompraSaldoOrden {
+    return !!saldo && saldo.ordenCompraId === id && typeof saldo.numeroOrden === 'string' && saldo.numeroOrden.length > 0 &&
+      [3, 'Aprobada'].includes(saldo.estadoOrden) && typeof saldo.completa === 'boolean' && Array.isArray(saldo.lineas) &&
+      saldo.lineas.every(x => !!x && this.idValido(x.ordenCompraDetalleId) && this.idValido(x.productoId) &&
+        [x.cantidadOrdenada, x.cantidadAceptadaAcumulada, x.cantidadPendiente].every(n => Number.isFinite(n) && n >= 0) &&
+        x.cantidadPendiente <= x.cantidadOrdenada) &&
+      new Set(saldo.lineas.map(x => x.ordenCompraDetalleId)).size === saldo.lineas.length &&
+      saldo.completa === (saldo.lineas.length > 0 && saldo.lineas.every(x => x.cantidadPendiente === 0));
+  }
+
+  private falloSaldo(): void {
+    this.saldo.set(null);
+    this.detalles.clear();
+    this.saldoFallido.set(true);
+    this.error.set('No fue posible consultar el saldo de la orden seleccionada.');
   }
 
   seleccionarOrden(ordenCompraId: number | null): void {
@@ -190,9 +251,10 @@ export class RecepcionCompraFormComponent implements OnInit {
     this.saldoSubscription?.unsubscribe();
     this.detalles.clear();
     this.saldo.set(null);
+    this.saldoFallido.set(false);
     this.error.set('');
     this.cargandoSaldo.set(false);
-    if (!ordenCompraId || this.form.controls.ordenCompraId.value !== ordenCompraId) return;
+    if (!this.idValido(ordenCompraId) || this.form.controls.ordenCompraId.value !== ordenCompraId || this.catalogosFallidos()) return;
 
     this.cargandoSaldo.set(true);
     this.saldoSubscription = this.recepciones.getSaldoOrden(ordenCompraId).pipe(
@@ -201,9 +263,9 @@ export class RecepcionCompraFormComponent implements OnInit {
     ).subscribe({
       next: response => {
         if (secuencia !== this.secuenciaSaldo || this.form.controls.ordenCompraId.value !== ordenCompraId) return;
-        const saldo = response.data;
-        if (!response.success || !saldo || saldo.ordenCompraId !== ordenCompraId || !Array.isArray(saldo.lineas)) {
-          this.error.set('No fue posible consultar el saldo de la orden seleccionada.');
+        const saldo = response?.data;
+        if (response?.success !== true || !this.saldoValido(saldo, ordenCompraId)) {
+          this.falloSaldo();
           return;
         }
         this.saldo.set(saldo);
@@ -211,7 +273,7 @@ export class RecepcionCompraFormComponent implements OnInit {
         if (!saldo.lineas.length || saldo.completa) this.error.set('La orden seleccionada no tiene cantidades pendientes por recibir.');
       },
       error: () => {
-        if (secuencia === this.secuenciaSaldo) this.error.set('No fue posible cargar el saldo pendiente de la orden.');
+        if (secuencia === this.secuenciaSaldo && this.form.controls.ordenCompraId.value === ordenCompraId) this.falloSaldo();
       }
     });
   }
@@ -234,7 +296,7 @@ export class RecepcionCompraFormComponent implements OnInit {
 
   puedeGuardar(): boolean {
     const saldo = this.saldo();
-    return this.puedeCrear() && this.permisos.puede('Compras', 'Crear') && !this.guardando() && !this.cargandoSaldo() && this.form.valid && !!saldo && saldo.ordenCompraId === this.form.controls.ordenCompraId.value && !saldo.completa && saldo.lineas.length > 0 && this.detalles.length === saldo.lineas.length
+    return this.puedeCrear() && this.permisos.puede('Compras', 'Crear') && !this.guardando() && !this.cargandoCatalogos() && !this.catalogosFallidos() && !this.cargandoSaldo() && !this.saldoFallido() && this.form.valid && !!saldo && saldo.ordenCompraId === this.form.controls.ordenCompraId.value && !saldo.completa && saldo.lineas.length > 0 && this.detalles.length === saldo.lineas.length
       && saldo.lineas.every((linea, index) => !this.errorLinea(index, linea));
   }
 
