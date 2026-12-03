@@ -216,7 +216,7 @@ jobs:
               ./node_modules/.bin/playwright test --config=playwright.qa-receipt-integral.config.ts --grep "$selected" --list
               ./node_modules/.bin/playwright test --config=playwright.qa-receipt-integral.config.ts --grep "$selected" --workers=1 --retries=0
               if [ "$RECEIPT_FORM_ONLY" = true ]; then
-                python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-receipt-integral-results.xml").iter("testcase")); expected={"receipt-form recuperacion de catalogos y saldo","receipt-integral Crear"}; assert len(cases)==2 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA_RECEIPT_FORM_JUNIT=PASS cases=2")'
+                python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-receipt-integral-results.xml").iter("testcase")); expected={"receipt-form recuperacion de catalogos y saldo","receipt-form catalogo completo de ordenes aprobadas","receipt-integral Crear"}; assert len(cases)==3 and {c.attrib["name"] for c in cases}==expected and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); print("QA_RECEIPT_FORM_JUNIT=PASS cases=3")'
               elif [ "$RECEIPT_LIST_ONLY" = true ]; then
                 python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-receipt-integral-results.xml").iter("testcase")); assert len(cases)==1 and cases[0].attrib["name"]=="receipt-list poblado paginacion filtros y recuperacion" and all(cases[0].find(k) is None for k in ("failure","error","skipped")); print("QA_RECEIPT_LIST_JUNIT=PASS cases=1")'
               else
@@ -252,7 +252,7 @@ jobs:
           test "$RECEIPTS" = success
           case "$LIST_ONLY:$FORM_ONLY" in
             true:false) echo QA_RECEIPT_LIST_CLOSURE=PASS cases=1 ;;
-            false:true) echo QA_RECEIPT_FORM_CLOSURE=PASS cases=2 ;;
+            false:true) echo QA_RECEIPT_FORM_CLOSURE=PASS cases=3 ;;
             false:false) echo QA_RECEIPT_INTEGRAL_CLOSURE=PASS profiles=8 ;;
             *) exit 1 ;;
           esac

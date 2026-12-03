@@ -111,6 +111,64 @@ describe('QA — recepción de compra: selección y rechazo', () => {
     expect(component.error()).toBe('');
   });
 
+  it('carga todas las páginas de órdenes aprobadas y publica sólo el catálogo completo', () => {
+    const items = Array.from({ length: 205 }, (_, i) => ({ ...orden, id: 205 - i, numeroOrden: 'OC-' + (205 - i) }));
+    const page = (n: number) => ({ items: items.slice((n - 1) * 100, n * 100), page: n, pageSize: 100, totalCount: 205, totalPages: 3 });
+    const segunda = new Subject<ReturnType<typeof respuesta<ReturnType<typeof page>>>>();
+    ordenes.getPaged.mockReturnValueOnce(of(respuesta(page(1))))
+      .mockReturnValueOnce(segunda).mockReturnValueOnce(of(respuesta(page(3))));
+    component.ngOnInit();
+    expect(component.cargandoCatalogos()).toBe(true);
+    expect(component.ordenes()).toEqual([]);
+    expect(ordenes.getPaged).toHaveBeenCalledTimes(2);
+    segunda.next(respuesta(page(2)));
+    segunda.complete();
+    expect(component.cargandoCatalogos()).toBe(false);
+    expect(component.catalogosFallidos()).toBe(false);
+    expect(component.ordenes()).toEqual(items);
+    expect(ordenes.getPaged.mock.calls.map(([filtro]) => filtro)).toEqual([1, 2, 3].map(page => ({
+      page, pageSize: 100, estado: 'Aprobada', sortBy: 'numero', sortDirection: 'desc'
+    })));
+    expect(almacenes.getActivos).toHaveBeenCalledTimes(1);
+  });
+
+  it('rechaza una página posterior fallida, repetida o de otro total y permite reiniciar desde la primera', () => {
+    const items = Array.from({ length: 102 }, (_, i) => ({ ...orden, id: i + 1, numeroOrden: 'OC-' + (i + 1) }));
+    const primera = { items: items.slice(0, 100), page: 1, pageSize: 100, totalCount: 102, totalPages: 2 };
+    const segunda = { items: items.slice(100), page: 2, pageSize: 100, totalCount: 102, totalPages: 2 };
+    const rechazos = [
+      throwError(() => new Error('transporte')),
+      of(respuesta({ ...segunda, page: 1 })),
+      of(respuesta({ ...segunda, totalCount: 103 })),
+      of(respuesta({ ...segunda, totalCount: 103, items: [...segunda.items, { ...orden, id: 103 }] })),
+      of(respuesta({ ...segunda, items: [primera.items[0], segunda.items[1]] })),
+      of(respuesta({ ...segunda, totalPages: 3 }))
+    ];
+    for (const rechazo of rechazos) {
+      ordenes.getPaged.mockReturnValueOnce(of(respuesta(primera))).mockReturnValueOnce(rechazo);
+      component.cargarCatalogos();
+      expect(component.catalogosFallidos()).toBe(true);
+      expect(component.ordenes()).toEqual([]);
+      expect(component.almacenes()).toEqual([]);
+      expect(component.puedeGuardar()).toBe(false);
+    }
+    ordenes.getPaged.mockReturnValueOnce(of(respuesta(primera))).mockReturnValueOnce(of(respuesta(segunda)));
+    component.cargarCatalogos();
+    expect(component.catalogosFallidos()).toBe(false);
+    expect(component.ordenes()).toEqual(items);
+    expect(component.almacenes().map(x => x.id)).toEqual([1]);
+    expect(ordenes.getPaged.mock.calls.slice(-2).map(([filtro]) => filtro.page)).toEqual([1, 2]);
+  });
+
+  it('acepta catálogo vacío sin solicitar una página inexistente', () => {
+    ordenes.getPaged.mockReturnValueOnce(of(respuesta(pagina([]))));
+    component.ngOnInit();
+    expect(component.catalogosFallidos()).toBe(false);
+    expect(component.ordenes()).toEqual([]);
+    expect(component.puedeGuardar()).toBe(false);
+    expect(ordenes.getPaged).toHaveBeenCalledTimes(1);
+  });
+
   it('ignora el saldo anterior cuando se selecciona otra orden', () => {
     const anterior = new Subject<ApiResponse<RecepcionCompraSaldoOrden>>();
     const actual = new Subject<ApiResponse<RecepcionCompraSaldoOrden>>();

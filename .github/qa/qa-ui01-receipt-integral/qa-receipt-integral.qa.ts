@@ -816,3 +816,102 @@ test('receipt-form recuperacion de catalogos y saldo',async({page})=>{
     });
   }finally{await ctx.dispose();}
 });
+
+test('receipt-form catalogo completo de ordenes aprobadas',async({page})=>{
+  test.setTimeout(600000);
+  const user=purchaseUser('Crear'),ctx=await authenticated(user,purchasePermissions('Crear'));
+  try{
+    await loginProfile(page,user);
+    await actors(async(admin,foreign)=>{
+      const tag=label(),p=await product(admin,tag);
+      const provider=await post(admin,'/proveedores',{nombre:tag+'-PROVEEDOR',correo:'proveedor@example.invalid'});
+      const seeded:Order[]=[];
+      // Real API transactions in the isolated MySQL runner. No direct SQL or mocked records.
+      for(let i=0;i<102;i++){
+        const candidate=await candidateReceipt(admin,tag+'-'+String(i).padStart(3,'0'),provider.id,p);
+        seeded.push(candidate.order);
+      }
+      type OrderPage={items:Order[];page:number;pageSize:number;totalCount:number;totalPages:number};
+      const filter={estado:'Aprobada',pageSize:100,sortBy:'numero',sortDirection:'desc'};
+      async function fetchPage(actor:APIRequestContext,n:number){
+        return data<OrderPage>(await actor.get('/ordenes-compra',{params:{...filter,page:n},maxRedirects:0}),'persisted approved orders page '+n);
+      }
+      const first=await fetchPage(admin,1);
+      expect(first.totalCount).toBeGreaterThanOrEqual(102);expect(first.totalPages).toBeGreaterThanOrEqual(2);expect(first.items).toHaveLength(100);
+      const all=[...first.items],later:Order[]=[];
+      for(let n=2;n<=first.totalPages;n++){
+        const next=await fetchPage(admin,n);expect(next.page).toBe(n);expect(next.totalCount).toBe(first.totalCount);
+        all.push(...next.items);later.push(...next.items);
+      }
+      expect(all).toHaveLength(first.totalCount);expect(new Set(all.map(o=>o.id)).size).toBe(all.length);
+      for(const order of seeded)expect(all.some(o=>o.id===order.id)).toBe(true);
+      const target=later.find(o=>seeded.some(s=>s.id===o.id));
+      expect(target).toBeDefined();if(!target)throw Error('Missing persisted order beyond first page');
+      expect(first.items.some(o=>o.id===target.id)).toBe(false);
+      const balance=await saldo(admin,target.id);expect(balance.lineas).toHaveLength(1);expect(balance.lineas[0].cantidadPendiente).toBe(4);
+      const foreignPage=await fetchPage(foreign,1);
+      expect(foreignPage.items.some(o=>seeded.some(s=>s.id===o.id))).toBe(false);
+      expect((await foreign.get('/ordenes-compra/'+target.id,{maxRedirects:0})).status()).toBe(404);
+      const writes=trackWrites(page,[base,'/ordenes-compra','/almacenes']);
+      const host=page.locator(formSelector),form=host.locator('form'),control=host.getByTestId('orden-compra-select');
+      const retry=host.getByRole('button',{name:'Reintentar',exact:true}),save=host.getByTestId('guardar-recepcion');
+      const catalog=(u:URL)=>local(u)&&u.pathname==='/ordenes-compra';
+      const page2=(u:URL)=>catalog(u)&&u.searchParams.get('page')==='2';
+      const seen:number[]=[];
+      const observe=(r:import('@playwright/test').Request)=>{const u=new URL(r.url());if(r.method()==='GET'&&catalog(u)){
+        expect(u.searchParams.get('pageSize')).toBe('100');expect(u.searchParams.get('estado')).toBe('Aprobada');
+        expect(u.searchParams.get('sortBy')).toBe('numero');expect(u.searchParams.get('sortDirection')).toBe('desc');
+        seen.push(Number(u.searchParams.get('page')));
+      }};
+      page.on('request',observe);
+      const fail=async(route:Route)=>{
+        if(route.request().method()!=='GET'){await route.fallback();return;}
+        await route.fulfill({status:503,contentType:'application/json',headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},body:JSON.stringify({success:false,data:null,message:'QA transporte controlado',errors:[]})});
+      };
+      await page.route(page2,fail);
+      try{
+        const rejected=page.waitForResponse(r=>page2(new URL(r.url()))&&r.request().method()==='GET');
+        await page.goto(base+'/nueva');expect((await rejected).status()).toBe(503);
+        await expect(host.getByRole('alert')).toContainText('No fue posible cargar las órdenes aprobadas y los almacenes activos.');
+        await expect(form).toHaveCount(0);await expect(retry).toBeVisible();expect(seen).toEqual([1,2]);
+      }finally{await page.unroute(page2,fail);}
+      const duplicate=async(route:Route)=>{
+        if(route.request().method()!=='GET'){await route.fallback();return;}
+        const real=await route.fetch({maxRedirects:0,maxRetries:0});expect(real.ok()).toBe(true);
+        const envelope=await real.json() as Envelope<OrderPage>;
+        expect(envelope.success).toBe(true);expect(envelope.data.page).toBe(2);expect(envelope.data.items.length).toBeGreaterThan(0);
+        await route.fulfill({response:real,json:{...envelope,data:{...envelope.data,items:[first.items[0],...envelope.data.items.slice(1)]}}});
+      };
+      await page.route(page2,duplicate);
+      try{
+        seen.length=0;await retry.click();
+        await expect(host.getByRole('alert')).toContainText('No fue posible cargar las órdenes aprobadas y los almacenes activos.');
+        await expect(form).toHaveCount(0);await expect(retry).toBeVisible();expect(seen).toEqual([1,2]);
+      }finally{await page.unroute(page2,duplicate);}
+      seen.length=0;await retry.click();
+      await expect(form).toBeVisible({timeout:60000});await expect(retry).toHaveCount(0);
+      expect(seen).toEqual(Array.from({length:first.totalPages},(_,i)=>i+1));
+      await expect(save).toBeDisabled();await expect(host.getByRole('alert')).toHaveCount(0);
+      await control.click();const options=page.getByRole('option');
+      await expect(options).toHaveCount(all.length);
+      await expect(options).toHaveText(all.map(o=>o.numeroOrden+' — '+o.proveedorNombre));
+      const pending=response(page,base+'/ordenes/'+target.id+'/saldo');
+      await page.getByRole('option',{name:target.numeroOrden+' — '+target.proveedorNombre,exact:true}).click();
+      expect(await browserData<Saldo>(await pending,'order outside first page')).toEqual(balance);
+      await expect(host.locator('.summary strong')).toHaveText(target.numeroOrden);
+      await expect(host.locator('.line-card')).toHaveCount(1);
+      await allWidths(page,form);
+      const preselected=response(page,base+'/ordenes/'+target.id+'/saldo');
+      seen.length=0;await page.goto(base+'/nueva?ordenCompraId='+target.id);
+      expect(await browserData<Saldo>(await preselected,'query-param order outside first page')).toEqual(balance);
+      await expect(host.locator('.summary strong')).toHaveText(target.numeroOrden);
+      expect(seen).toEqual(Array.from({length:first.totalPages},(_,i)=>i+1));
+      await host.getByRole('button',{name:'Cancelar',exact:true}).click();await page.waitForURL(u=>u.pathname===base);
+      page.off('request',observe);
+      expect(writes).toEqual([]);expect(await saldo(admin,target.id)).toEqual(balance);
+      expect((await receipts(admin,target.id)).totalCount).toBe(0);
+      expect((await receipts(foreign,target.id)).items).toEqual([]);
+      console.log('QA_RECEIPT_FORM_ALL_ORDERS=PASS seeded=102 later_page=PASS retry=PASS duplicate=REJECTED preselection=PASS widths=16 writes=0');
+    });
+  }finally{await ctx.dispose();}
+});

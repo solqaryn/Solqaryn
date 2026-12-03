@@ -645,6 +645,14 @@ if before == receipt_form_base and not receipt_form:
     raise SystemExit("Unexpected receipt form changeset")
 if receipt_form:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-form.py"])
+receipt_orders_base = "bebc7d77dbc007906b5c17fa798140a52fea63a7"
+receipt_orders_files = set(["frontend/src/app/features/recepciones-compra/recepcion-compra-form.component.ts","frontend/src/app/features/recepciones-compra/recepcion-compra-form.component.spec.ts",".github/qa/qa-ui01-receipt-integral/qa-receipt-integral.qa.ts",".github/qa/qa-ui01-receipt-integral/verify-all-orders.py",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-receipt-integral.yml","docs/evidencias/QA_UI_01_RECEPCIONES_COMPRA_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md"])
+receipt_orders = before == receipt_orders_base and set(changed) == receipt_orders_files
+if before == receipt_orders_base and not receipt_orders:
+    raise SystemExit("Unexpected receipt order pagination changeset")
+if receipt_orders:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-all-orders.py"])
+receipt_form = receipt_form or receipt_orders
 receipt_integral = receipt_integral or receipt_recovery or receipt_list or receipt_form
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():

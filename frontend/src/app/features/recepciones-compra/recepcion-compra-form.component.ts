@@ -8,7 +8,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize, forkJoin, Subscription } from 'rxjs';
+import { defer, EMPTY, expand, finalize, forkJoin, map, Observable, reduce, Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { Almacen } from '../../core/models/almacen.model';
@@ -183,19 +183,15 @@ export class RecepcionCompraFormComponent implements OnInit {
     this.seleccionarOrden(null);
     this.cargandoCatalogos.set(true);
     forkJoin({
-      ordenes: this.ordenesService.getPaged({ page: 1, pageSize: 100, estado: 'Aprobada' }),
+      ordenes: this.cargarOrdenesAprobadas(),
       almacenes: this.almacenesService.getActivos()
     }).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.cargandoCatalogos.set(false))).subscribe({
       next: ({ ordenes, almacenes }) => {
-        const listaOrdenes = ordenes?.data?.items;
+        const listaOrdenes = ordenes;
         const listaAlmacenes = almacenes?.data;
-        if (ordenes?.success !== true || almacenes?.success !== true ||
-          !Array.isArray(listaOrdenes) || !Array.isArray(listaAlmacenes) ||
-          !listaOrdenes.every(x => !!x && this.idValido(x.id) && [3, 'Aprobada'].includes(x.estado) &&
-            typeof x.numeroOrden === 'string' && x.numeroOrden.length > 0 && typeof x.proveedorNombre === 'string') ||
+        if (almacenes?.success !== true || !Array.isArray(listaAlmacenes) ||
           !listaAlmacenes.every(x => !!x && this.idValido(x.id) && x.activo === true &&
             typeof x.codigo === 'string' && typeof x.nombre === 'string') ||
-          new Set(listaOrdenes.map(x => x.id)).size !== listaOrdenes.length ||
           new Set(listaAlmacenes.map(x => x.id)).size !== listaAlmacenes.length) {
           this.falloCatalogos();
           return;
@@ -209,6 +205,49 @@ export class RecepcionCompraFormComponent implements OnInit {
         }
       },
       error: () => this.falloCatalogos()
+    });
+  }
+
+  private cargarOrdenesAprobadas(): Observable<OrdenCompra[]> {
+    // The API caps individual pages at 100. Publish only a complete, consistent catalog.
+    // Order number is unique within the tenant, so the requested ordering is deterministic.
+    return defer(() => {
+      const pageSize = 100;
+      const ids = new Set<number>();
+      let total: number | undefined;
+      const cargarPagina = (page: number) => this.ordenesService.getPaged({
+        page, pageSize, estado: 'Aprobada', sortBy: 'numero', sortDirection: 'desc'
+      }).pipe(map(response => {
+        const data = response?.data;
+        if (response?.success !== true || !data || !Array.isArray(data.items) ||
+          data.page !== page || data.pageSize !== pageSize ||
+          !Number.isSafeInteger(data.totalCount) || data.totalCount < 0 || data.totalCount > 2147483647 ||
+          data.totalPages !== Math.ceil(data.totalCount / pageSize) ||
+          data.items.length !== Math.max(0, Math.min(pageSize, data.totalCount - (page - 1) * pageSize)) ||
+          (total !== undefined && data.totalCount !== total)) {
+          throw new Error('Catálogo de órdenes inconsistente.');
+        }
+        total = data.totalCount;
+        for (const item of data.items) {
+          if (!item || !this.idValido(item.id) || ids.has(item.id) || ![3, 'Aprobada'].includes(item.estado) ||
+            typeof item.numeroOrden !== 'string' || !item.numeroOrden.length || typeof item.proveedorNombre !== 'string') {
+            throw new Error('Orden aprobada inválida o duplicada.');
+          }
+          ids.add(item.id);
+        }
+        return data;
+      }));
+      return cargarPagina(1).pipe(
+        expand(pagina => pagina.page < pagina.totalPages ? cargarPagina(pagina.page + 1) : EMPTY, 1),
+        reduce((items, pagina) => {
+          for (const item of pagina.items) items.push(item);
+          return items;
+        }, [] as OrdenCompra[]),
+        map(items => {
+          if (items.length !== total || ids.size !== total) throw new Error('Catálogo incompleto.');
+          return items;
+        })
+      );
     });
   }
 
