@@ -1,6 +1,13 @@
 # QA-UI-01 — Listados comerciales de ventas
 
-Estado: **IMPLEMENTADO; validación causal pendiente.**
+## 2026-12-03 Honduras — Recuperación dirigida de listados comerciales y regresión visual interrumpida
+
+[Run 47189015610](https://github.com/solqaryn/Solqaryn/actions/runs/47189015610), SHA `b0fab09712aa75b60776b5f755e0cd8083c3d3ae`, intento 1 CANCELLED. Scope Lock, higiene, backend y smoke aprobados; frontend: lint, las 13 unitarias nuevas, compilación de producción, presupuestos y routing aprobados. [JUnit 15765728135](https://github.com/solqaryn/Solqaryn/actions/runs/47189015610/artifacts/15765728135), SHA256 `52915d4c1988a7a334b47db48d977dc24e8f4751122c54a5acffcc6400a17cd7`, descargado y comprobado: tres casos, un éxito, un fallo y un error, sin skips. Cotizaciones PASS (paginación, recuperación, filtros, RBAC, aislamiento y 16 resoluciones); se certifica ese alcance local y se conserva sin repetirlo. Pedidos: timeout al reabrir el selector durante el cierre del panel Material; se sincroniza con aria-expanded y ausencia del panel, sin ocultar respuestas ausentes. Devoluciones: el fixture pertenece al creador administrador de la venta y la lectura por un usuario no administrador tiene alcance por propietario (DevolucionClienteRepository.AplicarAlcanceAsync). Se corrige el actor de la prueba poblada, y se verifica explícitamente que el lector de la misma empresa no vea esa devolución ni su detalle, además del aislamiento entre empresas y la denegación sin permiso. No se amplían permisos del producto.
+
+[Log frontend 144549165738](https://github.com/solqaryn/Solqaryn/actions/runs/47189015610/job/144549165738): 88/105 casos visuales aprobados antes de la cancelación; último PASS, tarjetas de compras y contabilidad a 2048. Se conservan los 88 resultados y se seleccionan únicamente 17 restantes: tarjetas a 2400/2560, costeo en 13 anchos y tema en 390/1440. Una ejecución dirigida: comprobación causal del HEAD, diff exacto, digest del JUnit y logs de los 88 PASS; dos E2E comerciales y 17 visuales con JUnit exacto, cierre obligatorio. No se relanzan los casos verdes ni los gates de compilación/seguridad ya aprobados; la compilación local necesaria para el navegador se mantiene. Los árboles frontend/backend quedan idénticos al SHA anterior. Sin modificación de lógica aplicativa, contratos, permisos, esquema, Skills ni datos LIVE; MySQL descartable exclusivamente. Validación de los dos casos reparados y los 17 pendientes aún pendiente de GitHub. No se certifica QA-UI-01 integral ni se inicia QA-UI-02. Rollback: revert del changeset; referencia Humanizer consultada en origen/pin autorizado.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+Estado: **Cotizaciones: alcance local certificado. Pedidos y devoluciones: no certificados; recuperación dirigida en preparación.**
 
 ## 2026-12-03 Honduras — CERTIFICADA lectura LIVE de evaluaciones; siguiente tanda de listados de ventas
 

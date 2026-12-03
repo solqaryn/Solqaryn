@@ -75,8 +75,19 @@ for(const c of cases)test('sales-list '+c.slug,async({page})=>{
   expect((await denied.get(c.path,{maxRedirects:0})).status()).toBe(403);
   const other=await data<Listing>(await foreign.get(c.path,{params:{page:1,pageSize:100},maxRedirects:0}),'foreign list');
   expect(other.items.some(x=>ids.includes(x.id))).toBe(false);
+  // Returns are scoped to the creator of the underlying sale, even in the same tenant.
+  if(c.slug==='devoluciones'){
+   const reader=await actor(1,QA_CLOSURE_READER);
+   try{
+    const restricted=await data<Listing>(await reader.get(c.path,{params:{page:1,pageSize:100},maxRedirects:0}),'reader own-sale scope');
+    expect(restricted.items.some(x=>ids.includes(x.id))).toBe(false);
+    for(const id of ids)expect([403,404]).toContain((await reader.get(c.path+'/'+id,{maxRedirects:0})).status());
+    const visible=await data<Listing>(await admin.get(c.path,{params:{page:1,pageSize:100},maxRedirects:0}),'administrator scoped fixture');
+    expect(visible.items.map(x=>x.id)).toEqual(expect.arrayContaining(ids));
+   }finally{await reader.dispose();}
+  }
   await page.setViewportSize({width:1280,height:900});await page.goto('/login');
-  await page.locator('input[formcontrolname="nombreUsuario"]').fill(QA_CLOSURE_READER);
+  await page.locator('input[formcontrolname="nombreUsuario"]').fill(c.slug==='devoluciones'?'e2e_admin':QA_CLOSURE_READER);
   await page.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);
   await page.locator('button[type="submit"]').click();await page.waitForURL(u=>u.pathname==='/dashboard',{timeout:30000});
   const host=page.locator(c.host),table=host.locator('table'),alert=host.getByRole('alert');
@@ -117,7 +128,10 @@ for(const c of cases)test('sales-list '+c.slug,async({page})=>{
   }
   let pending=response(page,c.path,firstParams);await retry.click();const first=await browserData(await pending);await render(first,1);
   expect(first.items.length).toBeGreaterThan(0);
-  await expect(host.locator('header a')).toHaveCount(0);
+  if(c.slug==='devoluciones'){
+   await expect(host.getByTestId('nueva-devolucion-cliente')).toBeVisible();
+   expect(first.items.map(x=>x.id)).toEqual(expect.arrayContaining(ids));
+  }else await expect(host.locator('header a')).toHaveCount(0);
   let paging='NOT_RUN_SINGLE_PAGE';
   if(c.slug!=='devoluciones'){
    expect(first.totalPages).toBeGreaterThan(1);
@@ -145,11 +159,22 @@ for(const c of cases)test('sales-list '+c.slug,async({page})=>{
    pending=response(page,c.path,{...firstParams,ventaId:null,estado:null});await host.getByRole('button',{name:'Limpiar',exact:true}).click();await render(await browserData(await pending),1);
   }
   const select=host.locator('mat-select').first();
-  await select.click();const state=c.slug==='cotizaciones'?'4':c.slug==='pedidos'?'3':'Anulada';
-  pending=response(page,c.path,{...firstParams,estado:state});await page.getByRole('option',{name:c.filter,exact:true}).click();
-  const empty=await browserData(await pending);await render(empty,1);expect(empty.totalCount).toBe(0);
-  await select.click();pending=response(page,c.path,{...firstParams,estado:null});await page.getByRole('option',{name:'Todos',exact:true}).click();
-  const restored=await browserData(await pending);await render(restored,1);
+  async function choose(name:string,value:string|null){
+   await expect(select).toHaveAttribute('aria-expanded','false');
+   await expect(page.getByRole('listbox')).toHaveCount(0);
+   await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
+   await select.click();await expect(select).toHaveAttribute('aria-expanded','true');
+   const panel=page.getByRole('listbox');await expect(panel).toBeVisible();
+   const reading=response(page,c.path,{...firstParams,estado:value});
+   await panel.getByRole('option',{name,exact:true}).click();
+   const result=await browserData(await reading);
+   await expect(select).toHaveAttribute('aria-expanded','false');
+   await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
+   return result;
+  }
+  const state=c.slug==='cotizaciones'?'4':c.slug==='pedidos'?'3':'Anulada';
+  const empty=await choose(c.filter,state);await render(empty,1);expect(empty.totalCount).toBe(0);
+  const restored=await choose('Todos',null);await render(restored,1);
   for(const viewport of RESPONSIVE_VIEWPORTS){
    await page.setViewportSize({width:viewport.width,height:viewport.height});await expect(table).toBeVisible();
    await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
