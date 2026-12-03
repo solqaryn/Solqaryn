@@ -67,6 +67,7 @@ jobs:
       administration_batch: ${{ steps.plan.outputs.administration_batch }}
       administration_retry: ${{ steps.plan.outputs.administration_retry }}
       catalog_retry: ${{ steps.plan.outputs.catalog_retry }}
+      supplier_forms: ${{ steps.plan.outputs.supplier_forms }}
       catalog_live_probe: ${{ steps.plan.outputs.catalog_live_probe }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
@@ -356,8 +357,12 @@ jobs:
             *) exit 1 ;;
           esac
 
+  supplier-forms:
+    needs: plan
+    if: needs.plan.outputs.supplier_forms == 'true'
+    uses: ./.github/workflows/qa-ui01-supplier-forms.yml
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -390,6 +395,8 @@ jobs:
       ADMINISTRATION_RETRY: ${{ needs.plan.outputs.administration_retry }}
       ADMINISTRATION_RESULT: ${{ needs.administration.result }}
       CATALOG_RETRY: ${{ needs.plan.outputs.catalog_retry }}
+      SUPPLIER_FORMS_REQUIRED: ${{ needs.plan.outputs.supplier_forms }}
+      SUPPLIER_FORMS_RESULT: ${{ needs.supplier-forms.result }}
       CATALOG_LIVE_PROBE: ${{ needs.plan.outputs.catalog_live_probe }}
       CATALOG_LIVE_RESULT: ${{ needs.catalog-live.result }}
       CATALOG_LIVE_STATE: ${{ needs.catalog-live.outputs.state }}
@@ -421,6 +428,14 @@ jobs:
             false) ;;
             *) exit 1 ;;
           esac
+          require_if_selected "$SUPPLIER_FORMS_REQUIRED" "$SUPPLIER_FORMS_RESULT"
+          if [ "$SUPPLIER_FORMS_REQUIRED" = true ]; then
+            test "$CI_REQUIRED" = true
+            test "$SMOKE_REQUIRED" = true
+            test "$SWEEP_REQUIRED" = false
+            test "$ONE_SHOT" = false
+            test "$POST_V10" = false
+          fi
           require_if_selected "$CI_REQUIRED" "$CI_RESULT"
           require_if_selected "$SWEEP_REQUIRED" "$SWEEP_RESULT"
           case "$CATALOG_RETRY" in

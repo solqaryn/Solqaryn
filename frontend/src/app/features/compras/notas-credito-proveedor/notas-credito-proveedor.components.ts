@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
-import { DetalleProveedorConsulta } from '../detalle-proveedor-consulta';
+import { DetalleProveedorConsulta, idDetalleProveedor } from '../detalle-proveedor-consulta';
 import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { Subscription } from 'rxjs';
@@ -128,7 +128,7 @@ export class NotasCreditoProveedorListComponent implements OnInit {
   imports: [...UI, ReactiveFormsModule],
   template: `<section class="page"><header><h1>{{esEdicion?'Editar':'Nueva'}} nota de crédito</h1><a mat-stroked-button routerLink="/notas-credito-proveedor">Cancelar</a></header>@if(cargando()){<div class="center"><mat-spinner diameter="40"></mat-spinner></div>}@else{<form [formGroup]="form" (ngSubmit)="guardar()"><mat-card><mat-card-content class="grid"><mat-form-field appearance="outline"><mat-label>Número</mat-label><input matInput formControlName="numeroNotaCredito"></mat-form-field>@if(!esEdicion){<mat-form-field appearance="outline"><mat-label>Factura proveedor ID</mat-label><input matInput type="number" formControlName="facturaProveedorId"></mat-form-field><mat-form-field appearance="outline"><mat-label>Devolución proveedor ID (opcional)</mat-label><input matInput type="number" formControlName="devolucionProveedorId"></mat-form-field>}<mat-form-field appearance="outline"><mat-label>Emisión</mat-label><input matInput type="date" formControlName="fechaEmisionUtc"></mat-form-field><mat-form-field appearance="outline"><mat-label>Moneda</mat-label><input matInput maxlength="3" formControlName="moneda"></mat-form-field><mat-form-field appearance="outline"><mat-label>Referencia fiscal</mat-label><input matInput maxlength="120" formControlName="referenciaFiscal"></mat-form-field><mat-form-field appearance="outline"><mat-label>Motivo</mat-label><textarea matInput maxlength="500" formControlName="motivo"></textarea></mat-form-field><mat-form-field appearance="outline"><mat-label>Observaciones</mat-label><textarea matInput maxlength="1000" formControlName="observaciones"></textarea></mat-form-field><mat-form-field appearance="outline"><mat-label>Subtotal crédito</mat-label><input matInput type="number" min="0" step="0.01" formControlName="subtotalCredito"></mat-form-field><mat-form-field appearance="outline"><mat-label>Impuesto crédito</mat-label><input matInput type="number" min="0" step="0.01" formControlName="impuestoCredito"></mat-form-field></mat-card-content></mat-card><div class="actions"><button mat-flat-button color="primary" type="submit" [disabled]="guardando()">Guardar</button></div></form>}</section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
-  styles: [`.page{max-width:980px;margin:auto;padding:16px}header,.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.center{text-align:center;padding:36px}@media(max-width:700px){.grid{grid-template-columns:1fr}}`]
+  styles: [`.page{max-width:980px;margin:auto;padding:16px}header,.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.center{text-align:center;padding:36px}header,.actions{flex-wrap:wrap}mat-form-field{min-width:0;max-width:100%}h1{min-width:0;overflow-wrap:anywhere}@media(max-width:850px){.grid{grid-template-columns:minmax(0,1fr)}}`]
 })
 export class NotaCreditoProveedorFormComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
@@ -155,8 +155,15 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
   });
 
   ngOnInit() {
-    const id = Number(this.route.snapshot.paramMap.get('id'));
-    if (Number.isInteger(id) && id > 0) {
+    const raw = this.route.snapshot.paramMap.get('id');
+    const id = idDetalleProveedor(raw);
+    if (raw !== null && id === null) {
+      this.cargando.set(true);
+      this.snack.open('Identificador de nota de crédito de proveedor inválido.', 'Cerrar', { duration: 4000 });
+      void this.router.navigate(['/notas-credito-proveedor']);
+      return;
+    }
+    if (id !== null) {
       this.esEdicion = true;
       this.notaId = id;
       this.form.controls.facturaProveedorId.clearValidators();
@@ -166,6 +173,7 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
   }
 
   guardar() {
+    if (this.guardando() || this.cargando()) return;
     const accion = this.esEdicion ? 'Editar' : 'Crear';
     if (!this.permisos.puede('Compras', accion)) {
       this.snack.open('No tiene permiso para esta acción.', 'Cerrar', { duration: 3500 });
@@ -229,8 +237,8 @@ export class NotaCreditoProveedorFormComponent implements OnInit {
         this.cargando.set(false);
       },
       error: () => {
-        this.cargando.set(false);
         this.snack.open('No fue posible cargar la nota.', 'Cerrar', { duration: 4000 });
+        void this.router.navigate(['/notas-credito-proveedor']);
       }
     });
   }

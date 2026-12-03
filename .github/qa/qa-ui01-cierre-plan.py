@@ -599,9 +599,15 @@ if catalog_retry:
     end="test('QA-UI-01 catálogos: autorización de todos los endpoints sin permiso ni sesión'"
     require_catalog(prior.count(start)==new.count(start)==prior.count(end)==new.count(end)==1 and prior.split(start)[0]==new.split(start)[0] and prior.split(end)[1]==new.split(end)[1],"unchanged independent cases and shared helpers")
     print("QA_CATALOG_RETRY_CAUSAL=PASS prior=47040932122 preserved=106 failed_profiles=2 admin=7")
+# Exact supplier-editor batch: local proof plus proportional existing build and LIVE smoke.
+supplier_forms_base = "44667d344d85aa47d544e49a2f3d6b19115b462e"
+supplier_forms_files = set(["frontend/src/app/features/compras/facturas-proveedor/facturas-proveedor.components.ts","frontend/src/app/features/compras/devoluciones-proveedor/devoluciones-proveedor.components.ts","frontend/src/app/features/compras/notas-credito-proveedor/notas-credito-proveedor.components.ts",".github/qa/qa-ui01-supplier-forms/qa-supplier-forms.qa.ts",".github/qa/qa-ui01-supplier-forms/playwright.qa-supplier-forms.config.ts",".github/qa/qa-ui01-supplier-forms/verify.py",".github/workflows/qa-ui01-supplier-forms.yml",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml","docs/evidencias/QA_UI_01_RBAC_DOCUMENTOS_PROVEEDOR_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_FORMULARIOS_DOCUMENTOS_PROVEEDOR_2026-12-03.md"])
+supplier_forms = before == supplier_forms_base and set(changed) == supplier_forms_files
+if supplier_forms:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-supplier-forms/verify.py"])
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
-        required = (gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths)))
+        required = (gate in ("ci","smoke")) if supplier_forms else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
@@ -614,6 +620,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("administration_batch=" + ("true" if administration_batch or administration_retry else "false") + "\n")
     out.write("administration_retry=" + ("true" if administration_retry else "false") + "\n")
     out.write("catalog_retry=" + ("true" if catalog_retry else "false") + "\n")
+    out.write("supplier_forms=" + ("true" if supplier_forms else "false") + "\n")
     out.write("catalog_live_probe=" + ("true" if catalog_recovery else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))
