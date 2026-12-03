@@ -672,9 +672,17 @@ if before == sales_lists_base and any(x in changed for x in ["frontend/src/app/f
     raise SystemExit("Unexpected sales list changeset")
 if sales_lists:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-sales-lists/verify.py"])
+# Exact financial batch; preserve the certified returns paging evidence.
+cxp_base = "eb91bb8aab8cf698476335e531a8aa07ae3ddc6a"
+cxp_files = set(["frontend/src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.ts","frontend/src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.spec.ts",".github/qa/qa-ui01-cxp-integral/qa-cxp-integral.qa.ts",".github/qa/qa-ui01-cxp-integral/playwright.qa-cxp-integral.config.ts",".github/qa/qa-ui01-cxp-integral/verify.py",".github/workflows/qa-ui01-cxp-integral.yml",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-ci.yml","docs/evidencias/QA_UI_01_LISTADOS_VENTAS_2026-12-03.md","docs/evidencias/QA_UI_01_CUENTAS_POR_PAGAR_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","docs/evidencias/QA_UI_01_CERTIFICACION_2026-11-30.md","CHANGELOG_AI.md"])
+cxp_integral = before == cxp_base and set(changed) == cxp_files
+if before == cxp_base and any(x in changed for x in ["frontend/src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.ts","frontend/src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.spec.ts",".github/workflows/qa-ui01-cxp-integral.yml"]) and not cxp_integral:
+    raise SystemExit("Unexpected accounts payable changeset")
+if cxp_integral:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-cxp-integral/verify.py"])
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
-        required = (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
@@ -693,6 +701,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("receipt_form=" + ("true" if receipt_form else "false") + "\n")
     out.write("receipt_evaluation=" + ("true" if receipt_evaluation else "false") + "\n")
     out.write("sales_lists=" + ("true" if sales_lists else "false") + "\n")
+    out.write("cxp_integral=" + ("true" if cxp_integral else "false") + "\n")
     out.write("catalog_live_probe=" + ("true" if catalog_recovery else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))

@@ -14,8 +14,10 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { finalize } from 'rxjs';
+import { idComercial, paginaComercial } from '../../../shared/detalle-documental/pagina-comercial';
 import { PermisosRuntimeService } from '../../../core/auth/permisos-runtime.service';
 import {
+  AplicarCuentaPorPagarDto,
   CondicionPagoProveedor,
   CuentaPorPagarDto,
   CuentaPorPagarFiltroDto,
@@ -50,7 +52,7 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
           <h1 id="cxp-title">Cuentas por pagar</h1>
           <p class="subtitle">Control de obligaciones, vencimientos, aplicaciones y saldo por factura de proveedor.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || !puedeVer()">
+        <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || operando() || !puedeVer()">
           <mat-icon>refresh</mat-icon> Actualizar
         </button>
       </header>
@@ -77,7 +79,7 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
               </mat-form-field>
             }
             <div class="form-action">
-              <button mat-flat-button color="primary" type="button" (click)="generar()" [disabled]="generating()">
+              <button mat-flat-button color="primary" type="button" (click)="generar()" [disabled]="operando() || loading() || detalleLoading() || listaDesactualizada()">
                 <mat-icon>add_card</mat-icon> Generar
               </button>
             </div>
@@ -113,9 +115,10 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
             <mat-label>Moneda</mat-label>
             <input matInput maxlength="3" [(ngModel)]="filtro.moneda" placeholder="HNL" />
           </mat-form-field>
-          <button mat-flat-button color="primary" type="button" (click)="aplicarFiltros()" [disabled]="loading() || !puedeVer()">
+          <button mat-flat-button color="primary" type="button" (click)="aplicarFiltros()" [disabled]="loading() || operando() || !puedeVer()">
             <mat-icon>filter_alt</mat-icon> Filtrar
           </button>
+          <button mat-stroked-button type="button" (click)="limpiarFiltros()" [disabled]="loading() || operando() || !puedeVer()">Limpiar</button>
         </mat-card-content>
       </mat-card>
     
@@ -126,13 +129,16 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
       } @else if (listError()) {
         <div class="empty" role="alert">
           No fue posible cargar las cuentas por pagar.
+          @if (listErrorMessage()) { <p>{{ listErrorMessage() }}</p> }
           <button mat-stroked-button type="button" (click)="cargar()">Reintentar</button>
         </div>
+      } @else if (listaDesactualizada()) {
+        <div class="empty" role="status">Los saldos requieren una nueva consulta para confirmar el resultado de la operación.</div>
       } @else {
         <mat-card class="panel">
           <mat-card-content>
             @if (items().length) {
-              <div class="table-wrap">
+              <div class="table-wrap" role="region" aria-label="Tabla de cuentas por pagar" tabindex="0">
                 <table mat-table [dataSource]="items()">
                   <ng-container matColumnDef="id"><th mat-header-cell *matHeaderCellDef>ID</th><td mat-cell *matCellDef="let row">{{ row.id }}</td></ng-container>
                   <ng-container matColumnDef="factura"><th mat-header-cell *matHeaderCellDef>Factura</th><td mat-cell *matCellDef="let row">#{{ row.facturaProveedorId }}</td></ng-container>
@@ -141,7 +147,7 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
                   <ng-container matColumnDef="condicion"><th mat-header-cell *matHeaderCellDef>Condición</th><td mat-cell *matCellDef="let row">{{ condicionLabel(row.condicionPago) }}</td></ng-container>
                   <ng-container matColumnDef="estado"><th mat-header-cell *matHeaderCellDef>Estado</th><td mat-cell *matCellDef="let row"><span class="status" [attr.data-status]="row.estado">{{ estadoLabel(row.estado) }}</span></td></ng-container>
                   <ng-container matColumnDef="saldo"><th mat-header-cell *matHeaderCellDef>Saldo</th><td mat-cell *matCellDef="let row">{{ row.saldo | number:'1.2-2' }} {{ row.moneda }}</td></ng-container>
-                  <ng-container matColumnDef="acciones"><th mat-header-cell *matHeaderCellDef>Acciones</th><td mat-cell *matCellDef="let row"><button mat-icon-button type="button" (click)="seleccionar(row.id)" aria-label="Ver detalle de cuenta por pagar"><mat-icon>visibility</mat-icon></button></td></ng-container>
+                  <ng-container matColumnDef="acciones"><th mat-header-cell *matHeaderCellDef>Acciones</th><td mat-cell *matCellDef="let row"><button mat-icon-button type="button" (click)="seleccionar(row.id)" [disabled]="operando()" aria-label="Ver detalle de cuenta por pagar"><mat-icon>visibility</mat-icon></button></td></ng-container>
                   <tr mat-header-row *matHeaderRowDef="columns"></tr>
                   <tr mat-row *matRowDef="let row; columns: columns"></tr>
                 </table>
@@ -149,11 +155,21 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
             } @else {
               <div class="empty" role="status">No hay cuentas por pagar para los filtros seleccionados.</div>
             }
-            <mat-paginator [length]="total()" [pageIndex]="filtro.page - 1" [pageSize]="filtro.pageSize" [pageSizeOptions]="[10,20,50]" showFirstLastButtons (page)="cambiarPagina($event)"></mat-paginator>
+            <mat-paginator [length]="total()" [pageIndex]="filtroAplicado.page - 1" [pageSize]="filtroAplicado.pageSize" [disabled]="operando()" [pageSizeOptions]="[10,20,50]" showFirstLastButtons (page)="cambiarPagina($event)"></mat-paginator>
           </mat-card-content>
         </mat-card>
       }
     
+      @if (detalleLoading()) {
+        <div class="loading" role="status" aria-live="polite" aria-busy="true">
+          <mat-spinner diameter="32"></mat-spinner><span>Cargando detalle de cuenta por pagar…</span>
+        </div>
+      } @else if (detalleError()) {
+        <div class="empty" role="alert">
+          {{ detalleError() }}
+          <button mat-stroked-button type="button" (click)="reintentarDetalle()" [disabled]="operando()">Reintentar detalle</button>
+        </div>
+      }
       @if (seleccionada(); as cuenta) {
         <mat-card class="panel detail">
           <mat-card-header>
@@ -168,6 +184,9 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
               <div><span>Aplicado</span><strong>{{ cuenta.montoAplicado | number:'1.2-2' }} {{ cuenta.moneda }}</strong></div>
               <div><span>Saldo</span><strong>{{ cuenta.saldo | number:'1.2-2' }} {{ cuenta.moneda }}</strong></div>
             </div>
+            @if (aplicacionPendiente(cuenta.id)) {
+              <p role="status">Hay una aplicación pendiente de confirmación. Reintenta con los mismos datos antes de realizar otra operación.</p>
+            }
             @if (puedeEditar() && cuenta.estado !== 3 && cuenta.estado !== 4) {
               <div class="apply-form">
                 <h3>Registrar aplicación</h3>
@@ -179,19 +198,19 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
                 </mat-form-field>
                 <mat-form-field appearance="outline"><mat-label>Monto</mat-label><input matInput type="number" min="0.0001" step="0.01" [(ngModel)]="aplicacion.monto" /></mat-form-field>
                 <mat-form-field appearance="outline"><mat-label>Referencia</mat-label><input matInput maxlength="200" [(ngModel)]="aplicacion.referenciaExterna" /></mat-form-field>
-                <button mat-flat-button color="primary" type="button" (click)="registrarAplicacion()" [disabled]="applying()">Aplicar</button>
+                <button mat-flat-button color="primary" type="button" (click)="registrarAplicacion()" [disabled]="operando() || loading() || detalleLoading()">Aplicar</button>
               </div>
             }
             <h3>Aplicaciones</h3>
             @if (cuenta.aplicaciones.length) {
               <div class="applications">
-                @for (app of cuenta.aplicaciones; track app) {
+                @for (app of cuenta.aplicaciones; track app.id) {
                   <div class="application">
                     <div><strong>{{ tipoAplicacionLabel(app.tipo) }}</strong><span>{{ app.monto | number:'1.2-2' }} {{ cuenta.moneda }}</span></div>
                     <div><span>{{ app.fechaAplicacionUtc | date:'short' }}</span><span>{{ app.referenciaExterna || 'Sin referencia' }}</span></div>
                     <span class="status">{{ app.revertida ? 'Revertida' : 'Activa' }}</span>
                     @if (!app.revertida && puedeEditar() && cuenta.estado !== 4) {
-                      <button mat-stroked-button color="warn" type="button" (click)="revertir(app.idempotencyKey)">Revertir</button>
+                      <button mat-stroked-button color="warn" type="button" (click)="revertir(app.idempotencyKey)" [disabled]="operando() || aplicacionPendiente(cuenta.id)">Revertir</button>
                     }
                   </div>
                 }
@@ -202,7 +221,7 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
           </mat-card-content>
           <mat-card-actions align="end">
             @if (puedeAnular() && cuenta.estado !== 4) {
-              <button mat-stroked-button color="warn" type="button" (click)="anular()"><mat-icon>block</mat-icon> Anular cuenta</button>
+              <button mat-stroked-button color="warn" type="button" (click)="anular()" [disabled]="operando() || aplicacionPendiente(cuenta.id)"><mat-icon>block</mat-icon> Anular cuenta</button>
             }
           </mat-card-actions>
         </mat-card>
@@ -211,7 +230,7 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
-    .cxp-page{display:grid;gap:16px;padding:20px;max-width:1500px;margin:auto}.page-header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.eyebrow{margin:0;color:var(--color-primary);font-weight:700}.subtitle{margin:4px 0 0;color:var(--color-text-muted)}h1{margin:2px 0}.panel{border:1px solid var(--color-border)}.form-grid,.filters,.apply-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:center}.form-action{align-self:stretch;display:flex;align-items:center}.table-wrap{overflow:auto}table{width:100%;min-width:850px}.loading{min-height:160px;display:grid;place-items:center;gap:10px}.empty{padding:24px;text-align:center;color:var(--color-text-muted)}.status{display:inline-flex;padding:4px 9px;border-radius:999px;background:var(--color-bg);font-weight:650}.status[data-status='1']{color:#8a4b00}.status[data-status='2']{color:#075985}.status[data-status='3']{color:#166534}.status[data-status='4']{color:#991b1b}.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}.summary-grid div{display:grid;gap:4px;padding:12px;border:1px solid var(--color-border);border-radius:8px}.summary-grid span{color:var(--color-text-muted);font-size:.86rem}.apply-form{margin:16px 0;padding:16px;background:var(--color-bg);border-radius:10px}.apply-form h3{grid-column:1/-1;margin:0}.applications{display:grid;gap:10px}.application{display:grid;grid-template-columns:2fr 2fr auto auto;gap:12px;align-items:center;padding:12px;border:1px solid var(--color-border);border-radius:8px}.application>div{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:760px){.page-header{display:grid}.application{grid-template-columns:1fr}.cxp-page{padding:12px}}
+    .cxp-page{display:grid;gap:16px;padding:20px;max-width:1500px;margin:auto}.page-header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.eyebrow{margin:0;color:var(--color-primary);font-weight:700}.subtitle{margin:4px 0 0;color:var(--color-text-muted)}h1{margin:2px 0}.panel{border:1px solid var(--color-border)}.form-grid,.filters,.apply-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:center}.form-action{align-self:stretch;display:flex;align-items:center}.table-wrap{overflow:auto;min-width:0;max-width:100%}.cxp-page,.panel,.detail{min-width:0}table{width:100%;min-width:850px}.loading{min-height:160px;display:grid;place-items:center;gap:10px}.empty{padding:24px;text-align:center;color:var(--color-text-muted)}.status{display:inline-flex;padding:4px 9px;border-radius:999px;background:var(--color-bg);font-weight:650}.status[data-status='1']{color:#8a4b00}.status[data-status='2']{color:#075985}.status[data-status='3']{color:#166534}.status[data-status='4']{color:#991b1b}.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}.summary-grid div{display:grid;gap:4px;padding:12px;border:1px solid var(--color-border);border-radius:8px}.summary-grid span{color:var(--color-text-muted);font-size:.86rem}.apply-form{margin:16px 0;padding:16px;background:var(--color-bg);border-radius:10px}.apply-form h3{grid-column:1/-1;margin:0}.applications{display:grid;gap:10px}.application{display:grid;grid-template-columns:2fr 2fr auto auto;gap:12px;align-items:center;padding:12px;border:1px solid var(--color-border);border-radius:8px}.application>div{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:760px){.page-header{display:grid}.application{grid-template-columns:1fr}.cxp-page{padding:12px}}
   `]
 })
 export class CuentasPorPagarComponent implements OnInit {
@@ -221,16 +240,25 @@ export class CuentasPorPagarComponent implements OnInit {
 
   private readonly destroyRef = inject(DestroyRef);
   private listRequest?: Subscription;
+  private detailRequest?: Subscription;
+  private detailId: number | null = null;
+  private readonly pendientes = new Map<number, AplicarCuentaPorPagarDto>();
   readonly listError = signal(false);
+  readonly listErrorMessage = signal('');
+  readonly listaDesactualizada = signal(false);
   readonly loading = signal(false);
+  readonly detalleLoading = signal(false);
+  readonly detalleError = signal('');
   readonly generating = signal(false);
   readonly applying = signal(false);
+  readonly changing = signal(false);
   readonly items = signal<CuentaPorPagarDto[]>([]);
   readonly total = signal(0);
   readonly seleccionada = signal<CuentaPorPagarDto | null>(null);
 
   readonly columns = ['id','factura','proveedor','vencimiento','condicion','estado','saldo','acciones'];
   filtro: CuentaPorPagarFiltroDto = { page: 1, pageSize: 20, sortDirection: 'asc' };
+  filtroAplicado: CuentaPorPagarFiltroDto = { ...this.filtro };
   generacion: { facturaProveedorId: number | null; condicionPago: CondicionPagoProveedor; fechaVencimiento: string } = { facturaProveedorId: null, condicionPago: 2, fechaVencimiento: '' };
   aplicacion: { tipo: TipoAplicacionCuentaPorPagar; monto: number | null; referenciaExterna: string } = { tipo: 1, monto: null, referenciaExterna: '' };
 
@@ -239,85 +267,250 @@ export class CuentasPorPagarComponent implements OnInit {
   puedeCrear(): boolean { return this.permisos.puede('Finanzas','Crear'); }
   puedeEditar(): boolean { return this.permisos.puede('Finanzas','Editar'); }
   puedeAnular(): boolean { return this.permisos.puede('Finanzas','Anular'); }
+  operando(): boolean { return this.generating() || this.applying() || this.changing(); }
+  aplicacionPendiente(id: number): boolean { return this.pendientes.has(id); }
 
-  cargar(): void {
-    if (!this.puedeVer()) return;
+  private cuentaValida(value: CuentaPorPagarDto | null | undefined): value is CuentaPorPagarDto {
+    return !!value && [value.id,value.facturaProveedorId,value.proveedorId].every(idComercial)
+      && [1,2,3,4].includes(value.estado) && [1,2].includes(value.condicionPago)
+      && typeof value.moneda === 'string' && /^[A-Z]{3}$/.test(value.moneda)
+      && [value.fechaEmisionUtc,value.fechaVencimientoUtc].every(d => typeof d === 'string' && Number.isFinite(Date.parse(d)))
+      && [value.montoOriginal,value.montoAplicado,value.saldo].every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0)
+      && value.montoOriginal > 0 && value.montoAplicado <= value.montoOriginal
+      && Math.abs(value.saldo - (value.montoOriginal - value.montoAplicado)) <= Math.max(0.0000001, value.montoOriginal * Number.EPSILON * 8)
+      && Array.isArray(value.aplicaciones)
+      && value.aplicaciones.every(a => !!a && idComercial(a.id) && [1,2,3,4].includes(a.tipo)
+        && typeof a.monto === 'number' && Number.isFinite(a.monto) && a.monto > 0
+        && typeof a.idempotencyKey === 'string' && !!a.idempotencyKey.trim()
+        && typeof a.revertida === 'boolean' && typeof a.fechaAplicacionUtc === 'string' && Number.isFinite(Date.parse(a.fechaAplicacionUtc)))
+      && new Set(value.aplicaciones.map(a => a.id)).size === value.aplicaciones.length
+      && new Set(value.aplicaciones.map(a => a.idempotencyKey)).size === value.aplicaciones.length;
+  }
+
+  private limpiarDetalle(): void {
+    this.detailRequest?.unsubscribe();
+    this.detailId = null;
+    this.seleccionada.set(null);
+    this.detalleLoading.set(false);
+    this.detalleError.set('');
+    this.aplicacion = { tipo: 1, monto: null, referenciaExterna: '' };
+  }
+
+  cargar(preferida?: number): void {
+    if (this.operando()) return;
     this.listRequest?.unsubscribe();
+    this.limpiarDetalle();
     this.loading.set(true);
     this.listError.set(false);
+    this.listErrorMessage.set('');
+    this.listaDesactualizada.set(false);
     this.items.set([]);
     this.total.set(0);
-    const fail = () => {
+    const fail = (message = '') => {
+      this.listErrorMessage.set(message);
       this.listError.set(true);
       this.loading.set(false);
     };
-    this.listRequest = this.service.buscar(this.filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    if (!this.puedeVer()) { fail('Tu perfil no tiene permiso de consulta.'); return; }
+    const filtro = { ...this.filtroAplicado, moneda: this.filtroAplicado.moneda?.trim().toUpperCase() || null };
+    if (!idComercial(filtro.page) || ![10,20,50].includes(filtro.pageSize)
+        || [filtro.proveedorId,filtro.facturaProveedorId].some(id => id != null && !idComercial(id))
+        || (filtro.estado != null && ![1,2,3,4].includes(filtro.estado))
+        || (filtro.condicionPago != null && ![1,2].includes(filtro.condicionPago))
+        || (filtro.moneda !== null && !/^[A-Z]{3}$/.test(filtro.moneda))) {
+      fail('Verifica los identificadores, el estado, la condición y el código de moneda.'); return;
+    }
+    this.listRequest = this.service.buscar(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
-        const page = response?.data;
-        if (response?.success !== true || !page || !Array.isArray(page.items) ||
-            !Number.isSafeInteger(page.totalCount) || page.totalCount < page.items.length) {
-          fail();
-          return;
-        }
+        const page = paginaComercial(response,filtro.page,filtro.pageSize,row =>
+          this.cuentaValida(row) && (filtro.estado == null || row.estado === filtro.estado)
+          && (filtro.condicionPago == null || row.condicionPago === filtro.condicionPago)
+          && (filtro.proveedorId == null || row.proveedorId === filtro.proveedorId)
+          && (filtro.facturaProveedorId == null || row.facturaProveedorId === filtro.facturaProveedorId)
+          && (filtro.moneda == null || row.moneda === filtro.moneda));
+        if (!page || !this.puedeVer()) { fail(); return; }
         this.items.set(page.items);
         this.total.set(page.totalCount);
         this.loading.set(false);
+        if (preferida !== undefined) this.seleccionar(preferida);
+      },
+      error: () => fail()
+    });
+  }
+
+  aplicarFiltros(): void {
+    if (this.operando()) return;
+    this.filtroAplicado = { ...this.filtro, page: 1, pageSize: this.filtroAplicado.pageSize };
+    this.cargar();
+  }
+  limpiarFiltros(): void {
+    if (this.operando()) return;
+    this.filtro = { page: 1, pageSize: this.filtroAplicado.pageSize, sortDirection: 'asc' };
+    this.aplicarFiltros();
+  }
+  cambiarPagina(event: PageEvent): void {
+    if (this.operando() || this.loading() || this.listError()
+        || !Number.isSafeInteger(event.pageIndex) || event.pageIndex < 0 || ![10,20,50].includes(event.pageSize)
+        || event.pageIndex >= Math.max(1,Math.ceil(this.total()/event.pageSize))) return;
+    this.filtroAplicado = { ...this.filtroAplicado, page: event.pageIndex + 1, pageSize: event.pageSize };
+    this.cargar();
+  }
+
+  seleccionar(id: number): void {
+    if (this.operando() || this.loading() || this.listaDesactualizada()) return;
+    this.limpiarDetalle();
+    if (!idComercial(id) || !this.puedeVer()) return;
+    this.detailId = id;
+    this.detalleLoading.set(true);
+    const fail = () => {
+      this.detalleLoading.set(false);
+      this.detalleError.set('No fue posible cargar el detalle de la cuenta por pagar.');
+    };
+    const anterior = this.items().find(row => row.id === id);
+    this.detailRequest = this.service.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        const value = res?.data;
+        if (res?.success !== true || !this.cuentaValida(value) || value.id !== id || !this.puedeVer()
+            || (anterior && (value.facturaProveedorId !== anterior.facturaProveedorId || value.proveedorId !== anterior.proveedorId || value.moneda !== anterior.moneda))) {
+          fail(); return;
+        }
+        const pendiente = this.pendientes.get(id);
+        if (pendiente) {
+          const aplicada = value.aplicaciones.find(a => a.idempotencyKey === pendiente.idempotencyKey);
+          if (aplicada) {
+            if (aplicada.tipo !== pendiente.tipo || aplicada.monto !== pendiente.monto
+                || (aplicada.referenciaExterna ?? null) !== (pendiente.referenciaExterna ?? null)) { fail(); return; }
+            this.pendientes.delete(id);
+          } else {
+            this.aplicacion = { tipo: pendiente.tipo, monto: pendiente.monto, referenciaExterna: pendiente.referenciaExterna ?? '' };
+          }
+        }
+        this.seleccionada.set(value);
+        this.detalleLoading.set(false);
       },
       error: fail
     });
   }
+  reintentarDetalle(): void {
+    if (this.detailId !== null && this.detalleError() && !this.detalleLoading()) {
+      if (this.listaDesactualizada()) this.cargar(this.detailId);
+      else this.seleccionar(this.detailId);
+    }
+  }
 
-  aplicarFiltros(): void { this.filtro.page = 1; this.cargar(); }
-  cambiarPagina(event: PageEvent): void { this.filtro.page = event.pageIndex + 1; this.filtro.pageSize = event.pageSize; this.cargar(); }
-
-  seleccionar(id: number): void {
-    this.service.getById(id).subscribe({
-      next: res => res.success ? this.seleccionada.set(res.data) : this.notificar('No se pudo cargar el detalle.'),
-      error: () => this.notificar('No se pudo cargar el detalle de la cuenta por pagar.')
-    });
+  private resultadoOperacion(res: { success: boolean; data: CuentaPorPagarDto }, match: (row: CuentaPorPagarDto) => boolean): CuentaPorPagarDto | null {
+    return res?.success === true && this.cuentaValida(res.data) && match(res.data) && this.puedeVer() ? res.data : null;
+  }
+  private operacionIncierta(id: number, mensaje: string): void {
+    this.limpiarDetalle();
+    this.items.set([]);
+    this.total.set(0);
+    this.listaDesactualizada.set(true);
+    if (this.puedeVer()) { this.detailId = id; this.detalleError.set(mensaje); }
+    else this.notificar(mensaje);
   }
 
   generar(): void {
-    if (!this.puedeCrear() || !this.generacion.facturaProveedorId || this.generacion.facturaProveedorId < 1) return;
-    if (this.generacion.condicionPago === 2 && !this.generacion.fechaVencimiento) { this.notificar('La cuenta a crédito requiere fecha de vencimiento.'); return; }
+    if (this.operando() || this.loading() || this.detalleLoading() || this.listaDesactualizada() || !this.puedeCrear() || !this.puedeVer()) return;
+    const {facturaProveedorId,condicionPago,fechaVencimiento} = this.generacion;
+    if (!idComercial(facturaProveedorId) || ![1,2].includes(condicionPago)) { this.notificar('Ingrese una factura de proveedor y una condición válidas.'); return; }
+    const date = condicionPago === 2 ? new Date(fechaVencimiento+'T00:00:00Z') : null;
+    if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(fechaVencimiento) || !Number.isFinite(date.getTime())
+        || date.toISOString().slice(0,10) !== fechaVencimiento)) { this.notificar('La cuenta a crédito requiere fecha de vencimiento válida.'); return; }
+    this.limpiarDetalle();
     this.generating.set(true);
-    const fecha = this.generacion.condicionPago === 2 ? this.aUtc(this.generacion.fechaVencimiento) : null;
-    this.service.generar({ facturaProveedorId: this.generacion.facturaProveedorId, condicionPago: this.generacion.condicionPago, fechaVencimientoUtc: fecha }).pipe(finalize(() => this.generating.set(false))).subscribe({
-      next: res => { if (res.success) { this.seleccionada.set(res.data); this.cargar(); } else this.notificar('No se pudo generar la cuenta por pagar.'); },
-      error: () => this.notificar('No se pudo generar la cuenta por pagar. Verifique la factura y la condición de pago.')
+    this.service.generar({ facturaProveedorId, condicionPago, fechaVencimientoUtc: date?.toISOString() ?? null }).pipe(takeUntilDestroyed(this.destroyRef),finalize(() => this.generating.set(false))).subscribe({
+      next: res => {
+        this.generating.set(false);
+        const row = this.resultadoOperacion(res, x => x.facturaProveedorId === facturaProveedorId && x.condicionPago === condicionPago);
+        if (row) this.cargar(row.id);
+        else { this.cargar(); this.notificar('No se pudo confirmar la generación de la cuenta por pagar.'); }
+      },
+      error: () => {
+        this.generating.set(false);
+        this.cargar();
+        this.notificar('No se pudo confirmar la generación. Consulta el listado y verifica la factura antes de reintentar.');
+      }
     });
   }
 
   registrarAplicacion(): void {
     const cuenta = this.seleccionada();
-    if (!cuenta || !this.puedeEditar() || !this.aplicacion.monto || this.aplicacion.monto <= 0) return;
+    if (this.operando() || this.loading() || this.detalleLoading() || !cuenta || !this.puedeEditar() || !this.puedeVer()) return;
+    const {tipo,monto,referenciaExterna} = this.aplicacion;
+    const referencia = referenciaExterna.trim() || null;
+    const anterior = this.pendientes.get(cuenta.id);
+    if (anterior && (anterior.tipo !== tipo || anterior.monto !== monto || anterior.referenciaExterna !== referencia)) {
+      this.notificar('Existe una aplicación pendiente de comprobar. Reintenta con los mismos datos.'); return;
+    }
+    if (![1,2,3,4].includes(tipo) || typeof monto !== 'number' || !Number.isFinite(monto) || monto < 0.0001
+        || (referencia?.length ?? 0) > 200 || cuenta.estado === 4 || (!anterior && (cuenta.estado === 3 || monto > cuenta.saldo))) {
+      this.notificar('Verifica el tipo, monto, saldo y referencia de la aplicación.'); return;
+    }
+    const dto: AplicarCuentaPorPagarDto = anterior ?? { tipo,monto,referenciaExterna:referencia,idempotencyKey:this.nuevaIdempotencia(),fechaAplicacionUtc:new Date().toISOString() };
+    this.pendientes.set(cuenta.id,dto);
     this.applying.set(true);
-    this.service.aplicar(cuenta.id, { tipo: this.aplicacion.tipo, monto: this.aplicacion.monto, idempotencyKey: this.nuevaIdempotencia(), referenciaExterna: this.aplicacion.referenciaExterna.trim() || null, fechaAplicacionUtc: new Date().toISOString() }).pipe(finalize(() => this.applying.set(false))).subscribe({
-      next: res => { if (res.success) { this.seleccionada.set(res.data); this.aplicacion = { tipo: 1, monto: null, referenciaExterna: '' }; this.cargar(); } else this.notificar('No se pudo registrar la aplicación.'); },
-      error: () => this.notificar('La aplicación fue rechazada. Verifique monto, saldo, moneda y estado.')
+    const fail = () => {
+      this.applying.set(false);
+      this.operacionIncierta(cuenta.id,'No se pudo confirmar la aplicación. Consulta el detalle antes de reintentar.');
+    };
+    this.service.aplicar(cuenta.id,dto).pipe(takeUntilDestroyed(this.destroyRef),finalize(() => this.applying.set(false))).subscribe({
+      next: res => {
+        const row = this.resultadoOperacion(res,x => x.id === cuenta.id && x.facturaProveedorId === cuenta.facturaProveedorId
+          && x.proveedorId === cuenta.proveedorId && x.moneda === cuenta.moneda);
+        if (!row || !row.aplicaciones.some(a => a.idempotencyKey === dto.idempotencyKey && a.tipo === dto.tipo
+            && a.monto === dto.monto && (a.referenciaExterna ?? null) === dto.referenciaExterna)) { fail(); return; }
+        this.pendientes.delete(cuenta.id);
+        this.applying.set(false);
+        this.cargar(row.id);
+      },
+      error: fail
     });
   }
 
   async revertir(idempotencyKey: string): Promise<void> {
     const cuenta = this.seleccionada();
-    if (!cuenta || !this.puedeEditar()) return;
-    const motivo = await this.alertas.solicitarTexto({ titulo: 'Revertir aplicación', mensaje: 'Confirme el motivo de la reversión.', tipo: 'advertencia', entrada: { etiqueta: 'Motivo', requerida: true }, confirmarTexto: 'Revertir' });
-    if (!motivo) return;
-    this.service.revertirAplicacion(cuenta.id, { idempotencyKey, motivo, fechaReversionUtc: new Date().toISOString() }).subscribe({ next: res => { if (res.success) { this.seleccionada.set(res.data); this.cargar(); } else this.notificar('No se pudo revertir la aplicación.'); }, error: () => this.notificar('No se pudo revertir la aplicación.') });
+    if (this.operando() || this.loading() || !cuenta || !this.puedeEditar() || !this.puedeVer() || cuenta.estado === 4
+        || !cuenta.aplicaciones.some(a => a.idempotencyKey === idempotencyKey && !a.revertida) || this.pendientes.has(cuenta.id)) return;
+    this.changing.set(true);
+    try {
+      const motivo = (await this.alertas.solicitarTexto({ titulo: 'Revertir aplicación', mensaje: 'Confirme el motivo de la reversión.', tipo: 'advertencia', entrada: { etiqueta: 'Motivo', requerida: true }, confirmarTexto: 'Revertir' }))?.trim();
+      if (!motivo || motivo.length > 500 || this.destroyRef.destroyed || !this.puedeEditar() || !this.puedeVer()) { this.changing.set(false); return; }
+      const fail = () => { this.changing.set(false); this.operacionIncierta(cuenta.id,'No se pudo confirmar la reversión. Consulta el detalle.'); };
+      this.service.revertirAplicacion(cuenta.id, { idempotencyKey, motivo, fechaReversionUtc: new Date().toISOString() }).pipe(takeUntilDestroyed(this.destroyRef),finalize(() => this.changing.set(false))).subscribe({
+        next: res => {
+          const row = this.resultadoOperacion(res,x => x.id === cuenta.id && x.facturaProveedorId === cuenta.facturaProveedorId
+            && x.proveedorId === cuenta.proveedorId && x.moneda === cuenta.moneda);
+          if (!row || !row.aplicaciones.some(a => a.idempotencyKey === idempotencyKey && a.revertida)) { fail(); return; }
+          this.changing.set(false); this.cargar(row.id);
+        }, error: fail
+      });
+    } catch { this.changing.set(false); this.notificar('No se pudo iniciar la reversión.'); }
   }
 
   async anular(): Promise<void> {
     const cuenta = this.seleccionada();
-    if (!cuenta || !this.puedeAnular() || cuenta.estado === 4) return;
-    const motivo = await this.alertas.solicitarTexto({ titulo: 'Anular cuenta por pagar', mensaje: 'Esta operación requiere un motivo explícito.', tipo: 'peligro', entrada: { etiqueta: 'Motivo', requerida: true }, confirmarTexto: 'Anular' });
-    if (!motivo) return;
-    this.service.anular(cuenta.id, { motivo, fechaAnulacionUtc: new Date().toISOString() }).subscribe({ next: res => { if (res.success) { this.seleccionada.set(res.data); this.cargar(); } else this.notificar('No se pudo anular la cuenta por pagar.'); }, error: () => this.notificar('No se pudo anular la cuenta por pagar.') });
+    if (this.operando() || this.loading() || !cuenta || !this.puedeAnular() || !this.puedeVer() || cuenta.estado === 4
+        || this.pendientes.has(cuenta.id)) return;
+    this.changing.set(true);
+    try {
+      const motivo = (await this.alertas.solicitarTexto({ titulo: 'Anular cuenta por pagar', mensaje: 'Esta operación requiere un motivo explícito.', tipo: 'peligro', entrada: { etiqueta: 'Motivo', requerida: true }, confirmarTexto: 'Anular' }))?.trim();
+      if (!motivo || motivo.length > 500 || this.destroyRef.destroyed || !this.puedeAnular() || !this.puedeVer()) { this.changing.set(false); return; }
+      const fail = () => { this.changing.set(false); this.operacionIncierta(cuenta.id,'No se pudo confirmar la anulación. Consulta el detalle.'); };
+      this.service.anular(cuenta.id, { motivo, fechaAnulacionUtc: new Date().toISOString() }).pipe(takeUntilDestroyed(this.destroyRef),finalize(() => this.changing.set(false))).subscribe({
+        next: res => {
+          const row = this.resultadoOperacion(res,x => x.id === cuenta.id && x.facturaProveedorId === cuenta.facturaProveedorId
+            && x.proveedorId === cuenta.proveedorId && x.moneda === cuenta.moneda && x.estado === 4);
+          if (!row) { fail(); return; }
+          this.changing.set(false); this.cargar(row.id);
+        }, error: fail
+      });
+    } catch { this.changing.set(false); this.notificar('No se pudo iniciar la anulación.'); }
   }
 
   estadoLabel(value: EstadoCuentaPorPagar): string { return ({1:'Pendiente',2:'Parcial',3:'Pagada',4:'Anulada'} as const)[value] ?? 'Desconocido'; }
   condicionLabel(value: CondicionPagoProveedor): string { return value === 1 ? 'Contado' : value === 2 ? 'Crédito' : 'Desconocida'; }
   tipoAplicacionLabel(value: TipoAplicacionCuentaPorPagar): string { return ({1:'Pago',2:'Anticipo',3:'Retención',4:'Nota de crédito'} as const)[value] ?? 'Desconocida'; }
-  private aUtc(date: string): string { return new Date(`${date}T00:00:00Z`).toISOString(); }
   private nuevaIdempotencia(): string { return globalThis.crypto?.randomUUID?.() ?? `cxp-${Date.now()}-${Math.random().toString(36).slice(2)}`; }
   private notificar(mensaje: string): void { void this.alertas.confirmar({ titulo: 'Cuentas por pagar', mensaje, tipo: 'advertencia', confirmarTexto: 'Aceptar', cancelarTexto: 'Cerrar' }); }
 }

@@ -122,6 +122,9 @@ jobs:
       - name: Regresión de listados comerciales de venta
         working-directory: frontend
         run: npm run test:unit -- --include=src/app/features/ventas/listados-comerciales.spec.ts
+      - name: Regresión de cuentas por pagar y aplicaciones no confirmadas
+        working-directory: frontend
+        run: npm run test:unit -- --include=src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.spec.ts
       - name: Regresión de lectura y concurrencia de detalles documentales
         run: npm run test:unit -- --include=src/app/features/compras/detalle-proveedor-consulta.spec.ts
       - name: Compilación de producción con evidencia de tamaño
