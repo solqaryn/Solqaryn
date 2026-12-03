@@ -77,9 +77,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/qa
-          test "$GITHUB_WORKFLOW" = 'QA - Cierre coordinado integral'
-          test "$GITHUB_RUN_ATTEMPT" = 1
+          bash .github/qa/qa-ui01-receipt-integral/select-receipt-case.sh > /dev/null
+          echo QA_RECEIPT_INVOCATION=PASS
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
           # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
@@ -212,15 +211,7 @@ jobs:
               cp ../.github/qa/qa-ui01-receipt-integral/qa-receipt-integral.qa.ts e2e/
               cp ../.github/qa/qa-ui01-receipt-integral/qa-receipt-setup.ts e2e/
               cp ../.github/qa/qa-ui01-receipt-integral/playwright.qa-receipt-integral.config.ts .
-              case "$RECEIPT_LIST_ONLY:$RECEIPT_FORM_ONLY:$RECEIPT_ORDERS_RETRY_ONLY" in
-                true:false:false) selected='receipt-list ' ;;
-                false:true:false) selected='receipt-form |receipt-integral Crear$' ;;
-                false:false:true)
-                  test "$GITHUB_WORKFLOW" = 'QA - Recuperacion causal del catalogo de ordenes'
-                  selected='receipt-form catalogo completo de ordenes aprobadas$' ;;
-                false:false:false) selected='receipt-integral ' ;;
-                *) exit 1 ;;
-              esac
+              selected="$(bash ../.github/qa/qa-ui01-receipt-integral/select-receipt-case.sh)"
               ./node_modules/.bin/playwright test --config=playwright.qa-receipt-integral.config.ts --grep "$selected" --list
               ./node_modules/.bin/playwright test --config=playwright.qa-receipt-integral.config.ts --grep "$selected" --workers=1 --retries=0
               if [ "$RECEIPT_ORDERS_RETRY_ONLY" = true ]; then
