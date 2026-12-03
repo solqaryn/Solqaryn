@@ -1,0 +1,103 @@
+name: QA - Recuperacion LIVE con despliegue estable
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-equivalence-live-recovery.yml'
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+# Independent from the disposable MySQL job of the preceding coordinated run.
+concurrency:
+  group: qa-ui01-live-recovery-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y recuperación causal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 -m py_compile .github/qa/qa-ui01-equivalence/verify-live-recovery.py
+          node --check .github/qa/qa-ui01-equivalence/browser.mjs
+          python3 .github/qa/qa-ui01-equivalence/verify-live-recovery.py self-test
+          python3 .github/qa/qa-ui01-equivalence/verify-live-recovery.py plan
+  live:
+    needs: plan
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: QA
+    outputs:
+      authenticated: ${{ steps.browser.outputs.authenticated }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preparar identidad y revalidar las 42 denegaciones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-ui01-equivalence/verify-live-recovery.py anonymous
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar la aplicación
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Fijar identidad exacta antes del navegador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/qa/qa-ui01-equivalence/verify-live-recovery.py snapshot
+      - name: Rutas protegidas y funcionalidad LIVE con cuenta QA existente
+        id: browser
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-ui01-equivalence/browser.mjs live
+      - name: Comprobar estabilidad causal final
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/qa/qa-ui01-equivalence/verify-live-recovery.py finish
+  required-closure:
+    needs: [plan, live]
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PLAN: ${{ needs.plan.result }}
+      LIVE: ${{ needs.live.result }}
+      AUTHENTICATED: ${{ needs.live.outputs.authenticated }}
+    steps:
+      - name: Cierre obligatorio del alcance LIVE
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success
+          test "$LIVE" = success
+          case "$AUTHENTICATED" in
+            pass) echo QA_EQUIVALENCE_LIVE_RECOVERY_CLOSURE=PASS ;;
+            not_run) echo 'QA_EQUIVALENCE_AUTHENTICATED_SCOPE=NOT_RUN_MISSING_EXISTING_QA_ACCOUNT'; exit 1 ;;
+            *) echo 'QA_EQUIVALENCE_AUTHENTICATED_SCOPE=UNPROVEN'; exit 1 ;;
+          esac
