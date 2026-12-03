@@ -72,6 +72,7 @@ jobs:
       receipt_list: ${{ steps.plan.outputs.receipt_list }}
       receipt_form: ${{ steps.plan.outputs.receipt_form }}
       receipt_evaluation: ${{ steps.plan.outputs.receipt_evaluation }}
+      sales_lists: ${{ steps.plan.outputs.sales_lists }}
       catalog_live_probe: ${{ steps.plan.outputs.catalog_live_probe }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
@@ -373,8 +374,12 @@ jobs:
       list_only: ${{ needs.plan.outputs.receipt_list == 'true' }}
       form_only: ${{ needs.plan.outputs.receipt_form == 'true' }}
       evaluation_only: ${{ needs.plan.outputs.receipt_evaluation == 'true' }}
+  sales-lists:
+    needs: plan
+    if: needs.plan.outputs.sales_lists == 'true'
+    uses: ./.github/workflows/qa-ui01-sales-lists.yml
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -414,6 +419,8 @@ jobs:
       RECEIPT_FORM: ${{ needs.plan.outputs.receipt_form }}
       RECEIPT_EVALUATION: ${{ needs.plan.outputs.receipt_evaluation }}
       RECEIPT_RESULT: ${{ needs.receipt-integral.result }}
+      SALES_LISTS_REQUIRED: ${{ needs.plan.outputs.sales_lists }}
+      SALES_LISTS_RESULT: ${{ needs.sales-lists.result }}
       CATALOG_LIVE_PROBE: ${{ needs.plan.outputs.catalog_live_probe }}
       CATALOG_LIVE_RESULT: ${{ needs.catalog-live.result }}
       CATALOG_LIVE_STATE: ${{ needs.catalog-live.outputs.state }}
@@ -462,6 +469,14 @@ jobs:
           esac
           require_if_selected "$RECEIPT_REQUIRED" "$RECEIPT_RESULT"
           if [ "$RECEIPT_REQUIRED" = true ]; then
+            test "$CI_REQUIRED" = true
+            test "$SMOKE_REQUIRED" = true
+            test "$SWEEP_REQUIRED" = false
+            test "$ONE_SHOT" = false
+            test "$POST_V10" = false
+          fi
+          require_if_selected "$SALES_LISTS_REQUIRED" "$SALES_LISTS_RESULT"
+          if [ "$SALES_LISTS_REQUIRED" = true ]; then
             test "$CI_REQUIRED" = true
             test "$SMOKE_REQUIRED" = true
             test "$SWEEP_REQUIRED" = false

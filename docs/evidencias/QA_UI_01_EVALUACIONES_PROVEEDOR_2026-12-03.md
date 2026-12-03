@@ -1,6 +1,13 @@
 # QA-UI-01 — Evaluaciones de proveedores
 
-Estado: **CERTIFICADO el alcance local ejecutado; ruta integral NO CERTIFICADA.** Fecha: 3 de diciembre de 2026 (Honduras).
+## 2026-12-03 Honduras — CERTIFICADA lectura LIVE de evaluaciones; siguiente tanda de listados de ventas
+
+[Run 47185204774](https://github.com/solqaryn/Solqaryn/actions/runs/47185204774), SHA `57ab4fd1b071c24ef80bbdba9f1fb2d45064cd78`, intento 1 SUCCESS. Plan 144535138710 Scope Lock, QA_EVALUATION_LIVE_REPORT_SELF_TEST=PASS cases=18 y QA_EVALUATION_LIVE_CAUSAL=PASS; navegador 144535327504, identidad estable backend=3e59cb6c9348c24ed197f3ce6c6d8ae8ac5456b1 frontend=57ab4fd1b071c24ef80bbdba9f1fb2d45064cd78, autenticación y cierre 144537087729 aprobados. [Artefacto 15763898507](https://github.com/solqaryn/Solqaryn/actions/runs/47185204774/artifacts/15763898507), SHA256 `e396c2be5cbf669efe9c6787ab2e9b5b2871db37909b6b828be20783ba04d9b6`: ZIP descargado y verificado localmente, informe exacto con listRecovery, inconsistentPage, invalidFilters, clearFilters y generationGuard PASS, 16 resoluciones, 1 ruta anónima protegida y businessWrites=0. population=EMPTY, filteredState=EMPTY, paging/detail/combined=NOT_RUN_NO_RECORDS. CERTIFICADOS los escenarios LIVE ejercitados; no se certifican detalle, paginación ni filtros combinados poblados, ni generación real LIVE. No hay registros accesibles para la cuenta designada; se preservan las pruebas locales con 21 evaluaciones.
+
+Siguiente tanda: `/cotizaciones`, `/pedidos-venta` y `/devoluciones-clientes`. Los tres listados aceptaban páginas inconsistentes y filas duplicadas; el filtro de venta inválido se transformaba en consulta sin filtro, y dos paginadores admitían navegación fuera de rango. Se valida página/tamaño exactos, cardinalidad, totalPages, ID Int32 positivo, unicidad, estado y pertenencia al filtro; permisos de lectura, cancelación de consultas previas y recuperación. Se añade limpieza de filtros de devoluciones y regiones accesibles en pedidos y devoluciones. Formularios, detalles, transiciones, contratos API y persistencia no cambian. Se añaden 13 casos unitarios y tres E2E autenticados sobre MySQL descartable (11 cotizaciones y 11 pedidos nuevos para paginación real, devolución persistida, transporte, respuestas inconsistentes, filtros, lectura sin permiso, aislamiento y 16 resoluciones). Paginación poblada de devoluciones y escrituras quedan fuera de esta tanda; no se acreditan por equivalencia. El plan verifica padre/diff exactos, los tres jobs LIVE anteriores y ZIP auténtico; se seleccionan CI, smoke, tres escenarios nuevos y cierre obligatorio, sin repetir suites previas de compras. Preflight estático de reemplazos exactos y preservación de los formularios/detalles; ejecución de TypeScript, Python, YAML y Chromium pendiente de GitHub. Referencias Impeccable y Humanizer consultadas en origen/pin autorizado. Rollback por revert; sin cambio arquitectónico, esquema, IAM, Skills, infraestructura ni datos LIVE. QA-UI-01 integral 0/150, QA-UI-02 sin iniciar.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+Estado: **CERTIFICADOS los alcances local y LIVE efectivamente ejercitados; ruta integral NO CERTIFICADA.** Fecha: 3 de diciembre de 2026 (Honduras).
 
 ## 2026-12-03 Honduras — CERTIFICADO alcance local de evaluaciones de proveedor; validación LIVE dirigida
 
@@ -11,7 +18,7 @@ MAPA_ARQUITECTURA: SIN_CAMBIO.
 
 ## Brechas abiertas
 
-- Equivalencia LIVE de lectura, filtros, detalle y paginación según disponibilidad real.
+- Lectura, recuperación, filtros inválidos y vacío real LIVE certificados en 47185204774. Detalle, paginación y filtros combinados poblados no ejecutados por ausencia de registros accesibles.
 - Generación y permisos de escritura LIVE no ejercitados; no se crearán fixtures en el entorno desplegado.
 - Concurrencia de detalle LIVE y perfiles adicionales no demostrados por esta nueva tanda; se conserva la evidencia local.
 - El contador integral permanece 0/150. Recepciones conserva sus resultados previos; QA-UI-02 no se inicia.

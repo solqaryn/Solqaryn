@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
+import { idComercial, paginaComercial, puedeCambiarPagina } from '../../../shared/detalle-documental/pagina-comercial';
 import { DetalleDocumentalConsulta } from '../../../shared/detalle-documental/detalle-documental-consulta';
 import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -34,13 +35,13 @@ const UI = [CommonModule, MatButtonModule, MatCardModule, MatFormFieldModule, Ma
     </header>
     <mat-card><mat-card-content>
       <div class="filters">
-        <mat-form-field appearance="outline"><mat-label>Venta ID</mat-label><input matInput type="number" min="1" [value]="ventaId ?? ''" (input)="ventaId=entero($any($event.target).value)"></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Venta ID</mat-label><input matInput type="number" min="1" [value]="ventaIdTexto" (input)="actualizarVentaId($any($event.target).value)"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [value]="estado" (selectionChange)="estado=$event.value;aplicar()"><mat-option value="">Todos</mat-option><mat-option value="Borrador">Borrador</mat-option><mat-option value="Confirmada">Confirmada</mat-option><mat-option value="Anulada">Anulada</mat-option></mat-select></mat-form-field>
-        <button mat-stroked-button type="button" (click)="aplicar()"><mat-icon>filter_alt</mat-icon>Aplicar</button>
+        <button mat-stroked-button type="button" (click)="aplicar()"><mat-icon>filter_alt</mat-icon>Aplicar</button><button mat-button type="button" (click)="limpiar()">Limpiar</button>
       </div>
       @if (error()) {<div class="state error" role="alert">{{error()}} <button mat-button (click)="cargar()">Reintentar</button></div>}
       @else if (loading()) {<div class="state" role="status" aria-busy="true"><mat-spinner diameter="34"></mat-spinner>Cargando devoluciones…</div>}
-      @else {<div class="table-wrap"><table><thead><tr><th>ID</th><th>Venta</th><th>Factura</th><th>Estado</th><th>Monto ref.</th><th>Fecha</th><th></th></tr></thead><tbody>
+      @else {<div class="table-wrap" role="region" aria-label="Tabla de devoluciones de clientes" tabindex="0"><table><thead><tr><th>ID</th><th>Venta</th><th>Factura</th><th>Estado</th><th>Monto ref.</th><th>Fecha</th><th></th></tr></thead><tbody>
         @for (item of items(); track item.id) {<tr><td>#{{item.id}}</td><td>#{{item.ventaId}}</td><td>{{item.facturaId ? '#'+item.facturaId : '—'}}</td><td><span class="status">{{estadoNombre(item.estado)}}</span></td><td>{{item.montoReferencia | number:'1.2-2'}}</td><td>{{item.fechaCreacion | date:'short'}}</td><td><a mat-icon-button [routerLink]="['/devoluciones-clientes',item.id]" [attr.aria-label]="'Ver devolución '+item.id"><mat-icon>visibility</mat-icon></a></td></tr>}
         @empty {<tr><td colspan="7" class="empty">No hay devoluciones para los filtros seleccionados.</td></tr>}
       </tbody></table></div><footer class="pager"><span>{{total()}} registro(s)</span><div><button mat-button [disabled]="page<=1" (click)="irPagina(page-1)">Anterior</button><span>Página {{page}}</span><button mat-button [disabled]="page*pageSize>=total()" (click)="irPagina(page+1)">Siguiente</button></div></footer>}
@@ -55,7 +56,7 @@ export class DevolucionesClienteListComponent implements OnInit {
 
   private readonly service=inject(DevolucionClienteService); private readonly permisos=inject(PermisosRuntimeService);
   readonly items=signal<DevolucionCliente[]>([]); readonly loading=signal(false); readonly error=signal(''); readonly total=signal(0); readonly puedeCrear=signal(false);
-  page=1;pageSize=20;ventaId:number|null=null;estado:''|'Borrador'|'Confirmada'|'Anulada'='';
+  page=1;pageSize=20;ventaId:number|null=null;ventaIdTexto='';estado:''|'Borrador'|'Confirmada'|'Anulada'='';
   ngOnInit():void{this.puedeCrear.set(this.permisos.puede('Ventas','Crear'));this.cargar();}
   cargar(): void {
     this.listRequest?.unsubscribe();
@@ -67,13 +68,27 @@ export class DevolucionesClienteListComponent implements OnInit {
       this.error.set('No fue posible cargar las devoluciones de clientes.');
       this.loading.set(false);
     };
-    this.listRequest = this.service.getPaged({
-      page: this.page, pageSize: this.pageSize, ventaId: this.ventaId, estado: this.estado || null
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    const filtro = { page: this.page, pageSize: this.pageSize, ventaId: this.ventaId, estado: this.estado || null };
+    if (!this.permisos.puede('Ventas','Ver')) {
+      fail();
+      return;
+    }
+    if (filtro.ventaId !== null && !idComercial(filtro.ventaId)) {
+      this.error.set('El identificador de venta debe ser un entero positivo válido.');
+      this.loading.set(false);
+      return;
+    }
+    if (filtro.estado !== null && !['Borrador','Confirmada','Anulada'].includes(filtro.estado)) {
+      fail();
+      return;
+    }
+    this.listRequest = this.service.getPaged(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
-        const page = response?.data;
-        if (response?.success !== true || !page || !Array.isArray(page.items) ||
-            !Number.isSafeInteger(page.totalCount) || page.totalCount < page.items.length) {
+        const page = paginaComercial(response,filtro.page,filtro.pageSize,row =>
+          idComercial(row.ventaId) && ['Borrador','Confirmada','Anulada'].includes(this.estadoNombre(row.estado)) &&
+          (filtro.ventaId === null || row.ventaId === filtro.ventaId) &&
+          (filtro.estado === null || this.estadoNombre(row.estado) === filtro.estado));
+        if (!page) {
           fail();
           return;
         }
@@ -84,7 +99,10 @@ export class DevolucionesClienteListComponent implements OnInit {
       error: fail
     });
   }
-  aplicar():void{this.page=1;this.cargar();} irPagina(v:number):void{this.page=Math.max(1,v);this.cargar();} entero(v:string):number|null{const n=Number(v);return Number.isInteger(n)&&n>0?n:null;} estadoNombre(v:EstadoDevolucionCliente):string{return v===1?'Borrador':v===2?'Confirmada':v===3?'Anulada':String(v);}
+  aplicar():void{this.page=1;this.cargar();}
+  irPagina(v:number):void{if(this.loading()||this.error()||!puedeCambiarPagina(v,this.pageSize,this.total()))return;this.page=v;this.cargar();}
+  actualizarVentaId(v:string):void{this.ventaIdTexto=v;this.ventaId=v===''?null:/^\d+$/.test(v)?Number(v):NaN;}
+  limpiar():void{this.actualizarVentaId('');this.estado='';this.aplicar();} estadoNombre(v:EstadoDevolucionCliente):string{return v===1?'Borrador':v===2?'Confirmada':v===3?'Anulada':String(v);}
 }
 
 @Component({

@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
+import { idComercial, paginaComercial, puedeCambiarPagina } from '../../shared/detalle-documental/pagina-comercial';
 import { DetalleDocumentalConsulta } from '../../shared/detalle-documental/detalle-documental-consulta';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { Observable } from 'rxjs';
@@ -28,7 +29,7 @@ const UI=[CommonModule,RouterLink,MatButtonModule,MatCardModule,MatFormFieldModu
 const estado=(e:EstadoCotizacion)=>EstadoCotizacion[e]??String(e);
 @Component({selector:'app-cotizaciones-list',standalone:true,imports:UI,template:`<section class="page"><header><div><h1>Cotizaciones</h1><p>Gestión comercial de cotizaciones.</p></div>@if(puede('Crear')){<a mat-flat-button color="primary" routerLink="/cotizaciones/nueva"><mat-icon>add</mat-icon>Nueva</a>}</header><mat-card><mat-card-content><div class="filters"><mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [value]="filtroEstado" (selectionChange)="filtrar($event.value)"><mat-option [value]="null">Todos</mat-option>@for(e of estados;track e){<mat-option [value]="e">{{nombre(e)}}</mat-option>}</mat-select></mat-form-field></div>@if(loading()){<div class="center" role="status" aria-busy="true"><mat-spinner diameter="40" aria-hidden="true"/><span>Cargando cotizaciones…</span></div>}@else if(error()){<div class="center" role="alert">No fue posible cargar las cotizaciones. <button mat-button type="button" (click)="cargar()">Reintentar</button></div>}@else{@if(!items().length){<div class="center" role="status">Sin resultados.</div>}@else{<div class="table" role="region" aria-label="Tabla de cotizaciones" tabindex="0"><table><thead><tr><th>ID</th><th>Cliente</th><th>Creada</th><th>Estado</th><th>Total</th><th></th></tr></thead><tbody>@for(c of items();track c.id){<tr><td>COT-{{c.id}}</td><td>{{c.clienteNombreSnapshot}}</td><td>{{c.createdAt|date:'dd/MM/yyyy'}}</td><td>{{nombre(c.estado)}}</td><td>{{c.total|number:'1.2-2'}}</td><td><a mat-icon-button [routerLink]="['/cotizaciones',c.id]" aria-label="Ver cotización"><mat-icon>visibility</mat-icon></a>@if(c.estado===EstadoCotizacion.Borrador&&puede('Editar')){<a mat-icon-button [routerLink]="['/cotizaciones',c.id,'editar']" aria-label="Editar cotización"><mat-icon>edit</mat-icon></a>}</td></tr>}</tbody></table></div>}@if(total()>0){<footer><span>{{total()}} registro(s)</span><div><button mat-button [disabled]="page<=1" (click)="pagina(page-1)">Anterior</button><span>Página {{page}}</span><button mat-button [disabled]="page*pageSize>=total()" (click)="pagina(page+1)">Siguiente</button></div></footer>}}</mat-card-content></mat-card></section>`,changeDetection: ChangeDetectionStrategy.Eager,
 styles:[`.page{max-width:1200px;margin:auto;padding:16px}header,footer{display:flex;justify-content:space-between;gap:16px;align-items:center}header{margin-bottom:16px}h1{margin:0}.filters{max-width:280px}.center{text-align:center;padding:36px}.table{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:12px;text-align:left;border-bottom:1px solid var(--color-border)}footer{padding-top:12px}footer div{display:flex;gap:8px;align-items:center}@media(max-width:700px){header,footer{align-items:flex-start;flex-direction:column}}`]})
-export class CotizacionesListComponent implements OnInit, OnDestroy{private carga?:Subscription;private svc=inject(CotizacionService);private permisos=inject(PermisosRuntimeService);readonly items=signal<Cotizacion[]>([]);readonly total=signal(0);readonly loading=signal(false);readonly error=signal(false);readonly EstadoCotizacion=EstadoCotizacion;readonly estados=[1,2,3,4,5] as EstadoCotizacion[];page=1;pageSize=10;filtroEstado:EstadoCotizacion|null=null;ngOnInit(){this.cargar()}puede(a:string){return this.permisos.puede('Ventas',a)}nombre(e:EstadoCotizacion){return estado(e)}filtrar(e:EstadoCotizacion|null){this.filtroEstado=e;this.page=1;this.cargar()}pagina(p:number){if(this.loading()||this.error()||p<1||(p-1)*this.pageSize>=this.total())return;this.page=p;this.cargar()}
+export class CotizacionesListComponent implements OnInit, OnDestroy{private carga?:Subscription;private svc=inject(CotizacionService);private permisos=inject(PermisosRuntimeService);readonly items=signal<Cotizacion[]>([]);readonly total=signal(0);readonly loading=signal(false);readonly error=signal(false);readonly EstadoCotizacion=EstadoCotizacion;readonly estados=[1,2,3,4,5] as EstadoCotizacion[];page=1;pageSize=10;filtroEstado:EstadoCotizacion|null=null;ngOnInit(){this.cargar()}puede(a:string){return this.permisos.puede('Ventas',a)}nombre(e:EstadoCotizacion){return estado(e)}filtrar(e:EstadoCotizacion|null){this.filtroEstado=e??null;this.page=1;this.cargar()}pagina(p:number){if(this.loading()||this.error()||!puedeCambiarPagina(p,this.pageSize,this.total()))return;this.page=p;this.cargar()}
   ngOnDestroy(): void { this.carga?.unsubscribe(); }
   cargar(): void {
     this.carga?.unsubscribe();
@@ -36,14 +37,22 @@ export class CotizacionesListComponent implements OnInit, OnDestroy{private carg
     this.error.set(false);
     this.items.set([]);
     this.total.set(0);
-    this.carga = this.svc.getPaged({page:this.page,pageSize:this.pageSize,estado:this.filtroEstado,sortBy:'CreatedAt',sortDirection:'desc'}).subscribe({
+    const filtro = {page:this.page,pageSize:this.pageSize,estado:this.filtroEstado,sortBy:'CreatedAt',sortDirection:'desc' as const};
+    if (!this.puede('Ver') || (filtro.estado !== null && !this.estados.includes(filtro.estado))) {
+      this.error.set(true);
+      this.loading.set(false);
+      return;
+    }
+    this.carga = this.svc.getPaged(filtro).subscribe({
       next: r => {
-        if (!r?.success || !r.data || !Array.isArray(r.data.items) ||
-          !Number.isInteger(r.data.totalCount) || r.data.totalCount < 0) {
+        const value = paginaComercial(r,filtro.page,filtro.pageSize,row =>
+          idComercial(row.clienteId) && this.estados.some(e => row.estado === e || String(row.estado) === estado(e)) &&
+          (filtro.estado === null || row.estado === filtro.estado || String(row.estado) === estado(filtro.estado)));
+        if (!value) {
           this.error.set(true);
         } else {
-          this.items.set(r.data.items);
-          this.total.set(r.data.totalCount);
+          this.items.set(value.items);
+          this.total.set(value.totalCount);
         }
         this.loading.set(false);
       },

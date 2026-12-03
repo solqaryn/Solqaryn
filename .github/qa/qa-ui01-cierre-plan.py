@@ -664,9 +664,17 @@ if before in (receipt_evaluation_base, receipt_evaluation_retry_base) and not re
 if receipt_evaluation:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-evaluation.py"])
 receipt_integral = receipt_integral or receipt_recovery or receipt_list or receipt_form or receipt_evaluation
+# Exact sales-list batch: the local LIVE evaluation certificate is preserved.
+sales_lists_base = "57ab4fd1b071c24ef80bbdba9f1fb2d45064cd78"
+sales_lists_files = set(["frontend/src/app/features/cotizaciones/cotizaciones.components.ts","frontend/src/app/features/pedidos-venta/pedidos-venta.components.ts","frontend/src/app/features/ventas/devoluciones-cliente/devoluciones-cliente.components.ts","frontend/src/app/shared/detalle-documental/pagina-comercial.ts","frontend/src/app/features/ventas/listados-comerciales.spec.ts",".github/qa/qa-ui01-sales-lists/qa-sales-lists.qa.ts",".github/qa/qa-ui01-sales-lists/playwright.qa-sales-lists.config.ts",".github/qa/qa-ui01-sales-lists/verify.py",".github/workflows/qa-ui01-sales-lists.yml",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-ci.yml","docs/evidencias/QA_UI_01_EVALUACIONES_PROVEEDOR_2026-12-03.md","docs/evidencias/QA_UI_01_LISTADOS_VENTAS_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_CERTIFICACION_2026-11-30.md"])
+sales_lists = before == sales_lists_base and set(changed) == sales_lists_files
+if before == sales_lists_base and any(x in changed for x in ["frontend/src/app/features/cotizaciones/cotizaciones.components.ts","frontend/src/app/features/pedidos-venta/pedidos-venta.components.ts","frontend/src/app/features/ventas/devoluciones-cliente/devoluciones-cliente.components.ts","frontend/src/app/shared/detalle-documental/pagina-comercial.ts","frontend/src/app/features/ventas/listados-comerciales.spec.ts",".github/workflows/qa-ui01-sales-lists.yml"]) and not sales_lists:
+    raise SystemExit("Unexpected sales list changeset")
+if sales_lists:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-sales-lists/verify.py"])
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
-        required = (gate in ("ci","smoke")) if (supplier_forms or receipt_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
@@ -684,6 +692,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("receipt_list=" + ("true" if receipt_list else "false") + "\n")
     out.write("receipt_form=" + ("true" if receipt_form else "false") + "\n")
     out.write("receipt_evaluation=" + ("true" if receipt_evaluation else "false") + "\n")
+    out.write("sales_lists=" + ("true" if sales_lists else "false") + "\n")
     out.write("catalog_live_probe=" + ("true" if catalog_recovery else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))
