@@ -1,0 +1,55 @@
+name: QA - Recuperacion causal del catalogo de ordenes
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-receipt-orders-retry.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qa-coordinated-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y conservacion causal de resultados aprobados
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-ui01-receipt-integral/verify-orders-retry.py
+  receipt-orders:
+    needs: plan
+    if: needs.plan.result == 'success'
+    uses: ./.github/workflows/qa-ui01-receipt-integral.yml
+    with:
+      orders_retry_only: true
+  required-closure:
+    needs: [plan,receipt-orders]
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PLAN: ${{ needs.plan.result }}
+      ORDERS: ${{ needs.receipt-orders.result }}
+    steps:
+      - name: Cierre causal obligatorio
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success
+          test "$ORDERS" = success
+          echo QA_RECEIPT_ORDERS_CAUSAL_CLOSURE=PASS preserved=2 executed=1

@@ -875,19 +875,38 @@ test('receipt-form catalogo completo de ordenes aprobadas',async({page})=>{
         await expect(host.getByRole('alert')).toContainText('No fue posible cargar las órdenes aprobadas y los almacenes activos.');
         await expect(form).toHaveCount(0);await expect(retry).toBeVisible();expect(seen).toEqual([1,2]);
       }finally{await page.unroute(page2,fail);}
+      // Hold the actual second-page response until the previous error is gone and loading is visible.
+      let releaseDuplicate!:()=>void;
+      const duplicateGate=new Promise<void>(resolve=>{releaseDuplicate=resolve;});
+      let duplicateRequests=0;
       const duplicate=async(route:Route)=>{
         if(route.request().method()!=='GET'){await route.fallback();return;}
+        duplicateRequests++;
         const real=await route.fetch({maxRedirects:0,maxRetries:0});expect(real.ok()).toBe(true);
         const envelope=await real.json() as Envelope<OrderPage>;
         expect(envelope.success).toBe(true);expect(envelope.data.page).toBe(2);expect(envelope.data.items.length).toBeGreaterThan(0);
+        expect(envelope.data.items.every(o=>o.id!==first.items[0].id)).toBe(true);
+        await duplicateGate;
         await route.fulfill({response:real,json:{...envelope,data:{...envelope.data,items:[first.items[0],...envelope.data.items.slice(1)]}}});
       };
       await page.route(page2,duplicate);
       try{
-        seen.length=0;await retry.click();
+        seen.length=0;
+        const rejected=page.waitForResponse(r=>page2(new URL(r.url()))&&r.request().method()==='GET');
+        await retry.click();
+        await expect(host.getByRole('status')).toContainText('Cargando órdenes y almacenes…');
+        await expect(host.getByRole('alert')).toHaveCount(0);
+        await expect(form).toHaveCount(0);
+        await expect.poll(()=>duplicateRequests).toBe(1);
+        expect(seen).toEqual([1,2]);
+        releaseDuplicate();
+        const actual=await rejected;expect(actual.status()).toBe(200);
+        const corrupted=await browserData<OrderPage>(actual,'duplicate in real second page');
+        expect(corrupted.page).toBe(2);expect(corrupted.items[0].id).toBe(first.items[0].id);
         await expect(host.getByRole('alert')).toContainText('No fue posible cargar las órdenes aprobadas y los almacenes activos.');
         await expect(form).toHaveCount(0);await expect(retry).toBeVisible();expect(seen).toEqual([1,2]);
-      }finally{await page.unroute(page2,duplicate);}
+        expect(duplicateRequests).toBe(1);
+      }finally{releaseDuplicate();await page.unroute(page2,duplicate);}
       seen.length=0;await retry.click();
       await expect(form).toBeVisible({timeout:60000});await expect(retry).toHaveCount(0);
       expect(seen).toEqual(Array.from({length:first.totalPages},(_,i)=>i+1));
