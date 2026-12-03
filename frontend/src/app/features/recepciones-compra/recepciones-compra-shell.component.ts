@@ -141,6 +141,11 @@ export class RecepcionesCompraShellComponent implements OnInit, OnDestroy {
     this.recepciones.set([]);
     this.totalCount.set(0);
     this.error.set('');
+    if (this.ordenCompraId !== null && (!Number.isSafeInteger(this.ordenCompraId) || this.ordenCompraId < 1 || this.ordenCompraId > 2147483647)) {
+      this.error.set('El ID de orden debe ser un entero positivo válido.');
+      this.loading.set(false);
+      return;
+    }
     if (this.desde && this.hasta && this.desde > this.hasta) {
       this.error.set('La fecha inicial no puede ser posterior a la fecha final.');
       this.loading.set(false);
@@ -157,10 +162,12 @@ export class RecepcionesCompraShellComponent implements OnInit, OnDestroy {
     }).subscribe({
       next: response => {
         if (!(response?.success === true && Array.isArray(response.data?.items) &&
-          Number.isInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
-          Number.isInteger(response.data.page) && response.data.page > 0 &&
-          Number.isInteger(response.data.pageSize) && response.data.pageSize > 0 &&
-          Number.isInteger(response.data.totalPages) && response.data.totalPages >= 0 &&
+          Number.isSafeInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
+          response.data.page === this.page && response.data.pageSize === this.pageSize &&
+          Number.isInteger(response.data.totalPages) &&
+          response.data.totalPages === Math.ceil(response.data.totalCount / this.pageSize) &&
+          response.data.items.length === Math.max(0, Math.min(this.pageSize, response.data.totalCount - (this.page - 1) * this.pageSize)) &&
+          new Set(response.data.items.map(item => item?.id)).size === response.data.items.length &&
             response.data.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
               Number.isSafeInteger(item.ordenCompraId) && item.ordenCompraId > 0 &&
               typeof item.numeroRecepcion === 'string' && Array.isArray(item.detalles) &&

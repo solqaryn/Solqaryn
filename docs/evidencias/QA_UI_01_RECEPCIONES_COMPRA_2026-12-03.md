@@ -1,5 +1,12 @@
 # QA-UI-01 — Recepciones de compra: idempotencia, detalle y RBAC
 
+## 2026-12-03 Honduras — CERTIFICADOS ocho perfiles locales de recepciones; listado poblado
+
+[47142840020](https://github.com/solqaryn/Solqaryn/actions/runs/47142840020), SHA `843b653ca78ee8384a3f7c3178c89137ac6c206e`, intento 1 SUCCESS. Plan 144382739843: Scope Lock y QA_RECEIPT_UTC_RECOVERY_CAUSAL=PASS. Higiene 144382982930, backend 144382982957, frontend 144382983074 y smoke 144382983873 SUCCESS. [E2E 144382983655](https://github.com/solqaryn/Solqaryn/actions/runs/47142840020/job/144382983655): Crear, Editar, Confirmar, Aprobar, Rechazar, Anular, Lector y SinAcceso 8/8; QA_RECEIPT_INTEGRAL=PASS cases=8. Cierre 144386043596 y cierre coordinado 144389262640 SUCCESS. [JUnit 15745621598](https://github.com/solqaryn/Solqaryn/actions/runs/47142840020/artifacts/15745621598), SHA256 b0dfd90631070cd41c430d29a80f43b33ee4e0d21986e2a2e13143230e2d0e41. CERTIFICADOS estos ocho escenarios en MySQL descartable, incluidas confirmación y anulación con fecha UTC a microsegundos, igualdad estricta con relectura, reintento idempotente y saldo revertido, permisos efectivos, concurrencia, recuperación y aislamiento. Los ocho casos aprobados permanecen intactos en el archivo E2E. El smoke no acredita la operación autenticada LIVE.
+
+Siguiente tanda QA-UI-01: listado de recepciones. El componente aceptaba metadatos de una página distinta, conteos inconsistentes y filas duplicadas; un ID de orden no válido podía ampliar o enviar indebidamente la consulta. Se valida ID entero positivo del rango API, página y tamaño solicitados, total de páginas, cardinalidad y unicidad; se preserva el tratamiento de error y la posibilidad de reintentar. Se añaden dos pruebas unitarias. Nuevo E2E con 22 recepciones reales de una orden (20 borradores, una recibida y una anulada), más un registro de otra orden, paginación de 20 y 10, filtros combinados, vacío filtrado, rango invertido sin GET, lectura tardía real, 503 y metadatos incorrectos con recuperación, navegación al detalle, 16 resoluciones e invariancia/aislamiento. Se usan exclusivamente fixtures descartables. El verificador exige el SHA causal anterior, sus ocho jobs aprobados, digest del JUnit y conservación literal de los ocho E2E. Se selecciona sólo el nuevo caso de listado, CI y smoke por cambio aplicativo; no se repiten los ocho E2E ni suites de proveedores. Revisión estática sin checkout local; resultado nuevo pendiente. Referencias Impeccable y Humanizer consultadas en pins autorizados sin ejecutar código externo. No cambia API, esquema, IAM, Skills, infraestructura ni datos LIVE; rollback por revert. Certificación integral QA-UI-01 continúa pendiente, contador 0/150, QA-UI-02 sin iniciar.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-03 Honduras — QA-UI-01: recuperación causal de fechas UTC de recepciones
 
 - [47136986874](https://github.com/solqaryn/Solqaryn/actions/runs/47136986874), SHA `4c1d9c686a075e1a66c1580c661fdfe3c22210c2`, intento 1: plan Scope Lock, CI frontend/backend y smoke aprobados; [job 144362085013](https://github.com/solqaryn/Solqaryn/actions/runs/47136986874/job/144362085013) 7/8, único fallo Anular. [JUnit 15740721353](https://github.com/solqaryn/Solqaryn/actions/runs/47136986874/artifacts/15740721353), SHA256 9e5b90e12732168003730ee52e39e91d5b82d40dd72e618f7ec3937018e0af34. Diferencia: POST devuelve 15:23:35.3722118Z y GET 15:23:35.372211. El snapshot Oracle declara ambas fechas datetime(6).
@@ -17,13 +24,13 @@ Ocho nuevos E2E con perfiles efectivos y DB descartable: Crear, Editar, Confirma
 
 | Perfil | Operación principal | Estado |
 | --- | --- | --- |
-| Crear | Guardado real y recuperación idempotente | PENDIENTE |
-| Editar | PUT real autorizado | PENDIENTE |
-| Confirmar | Modal, concurrencia y confirmación | PENDIENTE |
-| Aprobar | Denegación de mutaciones de recepción | PENDIENTE |
-| Rechazar | Denegación de mutaciones de recepción | PENDIENTE |
-| Anular | Motivo, anulación real y reversión de saldo | PENDIENTE |
-| Lector | Lectura, rechazo y recuperación | PENDIENTE |
-| Sin acceso | Guards y denegación API | PENDIENTE |
+| Crear | Guardado real y recuperación idempotente | CERTIFICADO (local) |
+| Editar | PUT real autorizado | CERTIFICADO (local) |
+| Confirmar | Modal, concurrencia y confirmación | CERTIFICADO (local) |
+| Aprobar | Denegación de mutaciones de recepción | CERTIFICADO (local) |
+| Rechazar | Denegación de mutaciones de recepción | CERTIFICADO (local) |
+| Anular | Motivo, anulación real y reversión de saldo | CERTIFICADO (local) |
+| Lector | Lectura, rechazo y recuperación | CERTIFICADO (local) |
+| Sin acceso | Guards y denegación API | CERTIFICADO (local) |
 
 La prueba se ejecuta exclusivamente contra el runner descartable. Smoke verde no sustituye identidad y equivalencia funcional LIVE.

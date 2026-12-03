@@ -542,3 +542,147 @@ for(const profile of [...ACTIONS,'Lector','SinAcceso'] as Profile[]){
     }finally{await ctx.dispose();}
   });
 }
+
+type ReceiptListPage=PageData&{page:number;pageSize:number;totalPages:number};
+test('receipt-list poblado paginacion filtros y recuperacion',async({page})=>{
+  test.setTimeout(240000);
+  const ctx=await authenticated(QA_CLOSURE_READER,readerPermissions);
+  try{
+    await loginProfile(page,QA_CLOSURE_READER);
+    await actors(async(admin,foreign)=>{
+      const tag=label(),p=await product(admin,tag);
+      const provider=await post(admin,'/proveedores',{nombre:tag+'-PROVEEDOR',correo:'proveedor@example.invalid'});
+      const primary=await candidateReceipt(admin,tag+'-MAIN',provider.id,p);
+      const other=await candidateReceipt(admin,tag+'-OTHER',provider.id,p);
+      const docs:Receipt[]=[];
+      for(let i=0;i<22;i++){
+        docs.push(await receiptPost(admin,base,{...primary.input,observaciones:tag+'-'+i},primary.key+'-'+i));
+      }
+      const outsider=await receiptPost(admin,base,other.input,other.key);
+      const annulled=docs[21],confirmed=docs[20];
+      await receiptPost(admin,base+'/'+annulled.id+'/confirmar');
+      docs[21]=await receiptPost(admin,base+'/'+annulled.id+'/anular',{motivo:tag+' ANULADA'});
+      docs[20]=await receiptPost(admin,base+'/'+confirmed.id+'/confirmar');
+      const persisted=await data<ReceiptListPage>(await admin.get(base,{params:{ordenCompraId:primary.order.id,page:1,pageSize:100},maxRedirects:0}),'actual populated fixtures');
+      const ordered=[...docs].reverse();
+      expect(persisted.totalCount).toBe(22);
+      expect(persisted.items.map(x=>x.id)).toEqual(ordered.map(x=>x.id));
+      expect(persisted.items.map(receiptState)).toEqual(['Anulada','Recibida',...Array(20).fill('Borrador')]);
+      expect((await receipts(foreign,primary.order.id)).items).toEqual([]);
+      expect((await receipts(foreign,other.order.id)).items).toEqual([]);
+      const snapshots=await Promise.all(docs.map(x=>readReceipt(admin,x.id)));
+      const writes=trackWrites(page,[base]);
+      const initial=response(page,base);await page.goto(base);
+      const first=await browserData<ReceiptListPage>(await initial,'unfiltered actual receipts');
+      expect(first.items.length).toBeGreaterThan(0);
+      const host=page.locator(listSelector),rows=host.locator('tbody tr'),numbers=host.locator('tbody tr td:first-child strong');
+      const filter=host.locator('button[type="submit"]'),order=host.locator('input[name="ordenCompraId"]');
+      const stateSelect=host.locator('mat-select[name="estado"]'),dateFrom=host.locator('input[name="desde"]'),dateTo=host.locator('input[name="hasta"]');
+      const pager=host.locator('mat-paginator');
+      const region=host.getByRole('region',{name:'Tabla de recepciones de compra'});
+      const error=host.getByRole('alert');
+      const next=pager.getByRole('button',{name:'Página siguiente',exact:true}),previous=pager.getByRole('button',{name:'Página anterior',exact:true});
+      const matcher=(u:URL)=>local(u)&&u.pathname===base;
+      const assertPage=async(pending:Promise<Response>,expected:Receipt[],pageNo:number,pageSize:number,total:number,state?:string)=>{
+        const raw=await pending,actual=await browserData<ReceiptListPage>(raw,'real filtered receipt page');
+        const query=new URL(raw.url()).searchParams;
+        expect(query.get('ordenCompraId')).toBe(String(primary.order.id));
+        expect(query.get('page')).toBe(String(pageNo));expect(query.get('pageSize')).toBe(String(pageSize));
+        if(state)expect(query.get('estado')).toBe(state);else expect(query.has('estado')).toBe(false);
+        expect(actual.page).toBe(pageNo);expect(actual.pageSize).toBe(pageSize);
+        expect(actual.totalCount).toBe(total);expect(actual.totalPages).toBe(Math.ceil(total/pageSize));
+        expect(actual.items.map(x=>x.id)).toEqual(expected.map(x=>x.id));
+        expect(actual.items.every(x=>x.ordenCompraId===primary.order.id)).toBe(true);
+        if(expected.length){
+          await expect(numbers).toHaveText(expected.map(x=>x.numeroRecepcion));
+          await expect(rows.locator('td:nth-child(3) .status')).toHaveText(expected.map(receiptState));
+          await expect(pager.locator('.mat-mdc-paginator-range-label')).toHaveText(((pageNo-1)*pageSize+1)+'–'+Math.min(pageNo*pageSize,total)+' de '+total);
+          await expect(error).toHaveCount(0);
+        }else await expect(rows).toHaveCount(0);
+      };
+      await order.fill(String(primary.order.id));
+      let pending=response(page,base);await filter.click();await assertPage(pending,ordered.slice(0,20),1,20,22);
+      await allWidths(page,region);
+      pending=response(page,base);await next.click();await assertPage(pending,ordered.slice(20),2,20,22);await expect(next).toBeDisabled();
+      pending=response(page,base);await previous.click();await assertPage(pending,ordered.slice(0,20),1,20,22);await expect(previous).toBeDisabled();
+      pending=response(page,base);await selectOption(page,pager.locator('mat-select'),'10');await assertPage(pending,ordered.slice(0,10),1,10,22);
+      pending=response(page,base);await next.click();await assertPage(pending,ordered.slice(10,20),2,10,22);
+      pending=response(page,base);await next.click();await assertPage(pending,ordered.slice(20),3,10,22);
+      await selectOption(page,stateSelect,'Recibida');await dateFrom.fill('2000-01-01');await dateTo.fill('2099-12-30');
+      pending=response(page,base);await filter.click();await assertPage(pending,[docs[20]],1,10,1,'Recibida');
+      const dates=new URL((await pending).url()).searchParams;
+      expect(dates.get('desdeUtc')).toBeTruthy();expect(dates.get('hastaUtc')).toBeTruthy();
+      await selectOption(page,stateSelect,'Anulada');
+      pending=response(page,base);await filter.click();await assertPage(pending,[docs[21]],1,10,1,'Anulada');
+      await dateFrom.fill('2099-12-31');await dateTo.fill('2099-12-31');
+      pending=response(page,base);await filter.click();await assertPage(pending,[],1,10,0,'Anulada');
+      await expect(host.getByText('No se encontraron recepciones',{exact:true})).toBeVisible();
+      await expect(pager).toHaveCount(0);
+      await dateTo.fill('2000-01-01');
+      const invalidRequests:string[]=[];
+      const watch=(r:import('@playwright/test').Request)=>{const u=new URL(r.url());if(matcher(u)&&r.method()==='GET')invalidRequests.push(r.url());};
+      page.on('request',watch);
+      try{
+        await filter.click();await expect(error).toContainText('La fecha inicial no puede ser posterior a la fecha final.');
+        expect(invalidRequests).toEqual([]);
+      }finally{page.off('request',watch);}
+      await dateFrom.fill('');await dateTo.fill('');
+      await selectOption(page,stateSelect,'Borrador');
+      const slow=heldResponse(page,u=>matcher(u)&&u.searchParams.get('estado')==='Borrador','GET');
+      await slow.install();
+      try{
+        await filter.click();
+        const old=await slow.ready<ReceiptListPage>();expect(old.totalCount).toBe(20);
+        await expect(rows).toHaveCount(0);await expect(host.getByText('Cargando recepciones de compra',{exact:true})).toBeVisible();
+        await selectOption(page,stateSelect,'Recibida');pending=response(page,base);await filter.click();
+        await assertPage(pending,[docs[20]],1,10,1,'Recibida');
+        await slow.finish();await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+        await expect(numbers).toHaveText([docs[20].numeroRecepcion]);
+        await expect(pager.locator('.mat-mdc-paginator-range-label')).toHaveText('1–1 de 1');
+      }finally{await slow.cleanup();}
+      const reject=async(route:Route)=>{
+        if(route.request().method()!=='GET'){await route.fallback();return;}
+        await route.fulfill({status:503,contentType:'application/json',headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},body:JSON.stringify({success:false,data:null,message:'QA transporte controlado',errors:[]})});
+      };
+      await page.route(matcher,reject);
+      try{
+        pending=response(page,base);await filter.click();expect((await pending).status()).toBe(503);
+        await expect(error).toContainText('No fue posible cargar las recepciones de compra');
+        await expect(rows).toHaveCount(0);await expect(pager).toHaveCount(0);
+      }finally{await page.unroute(matcher,reject);}
+      pending=response(page,base);await host.getByRole('button',{name:'Reintentar',exact:true}).click();await assertPage(pending,[docs[20]],1,10,1,'Recibida');
+      const wrongPage=async(route:Route)=>{
+        if(route.request().method()!=='GET'){await route.fallback();return;}
+        const actual=await route.fetch({maxRedirects:0,maxRetries:0});expect(actual.ok()).toBe(true);
+        const body=await actual.json() as Envelope<ReceiptListPage>;
+        expect(body.success).toBe(true);expect(body.data.items.map(x=>x.id)).toEqual([docs[20].id]);
+        await route.fulfill({response:actual,json:{...body,data:{...body.data,page:body.data.page+1}}});
+      };
+      await page.route(matcher,wrongPage);
+      try{
+        pending=response(page,base);await filter.click();expect((await pending).status()).toBe(200);
+        await expect(error).toContainText('No fue posible cargar las recepciones de compra');
+        await expect(rows).toHaveCount(0);await expect(pager).toHaveCount(0);
+      }finally{await page.unroute(matcher,wrongPage);}
+      pending=response(page,base);await host.getByRole('button',{name:'Reintentar',exact:true}).click();await assertPage(pending,[docs[20]],1,10,1,'Recibida');
+      const detail=response(page,base+'/'+docs[20].id);
+      await rows.first().getByRole('button',{name:'Ver',exact:true}).click();
+      expect((await browserData<Receipt>(await detail,'selected receipt')).id).toBe(docs[20].id);
+      await heading(page.locator(detailSelector),docs[20]);
+      const reloaded=response(page,base);await page.goto(base);await browserData<ReceiptListPage>(await reloaded,'return to real list');
+      await order.fill(String(primary.order.id));pending=response(page,base);await filter.click();
+      await assertPage(pending,ordered.slice(0,20),1,20,22);
+      pending=response(page,base);await host.getByRole('button',{name:'Limpiar',exact:true}).click();
+      const cleared=await pending,clearedQuery=new URL(cleared.url()).searchParams;
+      for(const field of ['ordenCompraId','estado','desdeUtc','hastaUtc'])expect(clearedQuery.has(field)).toBe(false);
+      const unfiltered=await browserData<ReceiptListPage>(cleared,'cleared actual list');
+      expect(unfiltered.totalCount).toBeGreaterThanOrEqual(23);
+      await expect(numbers).toHaveText(unfiltered.items.map(x=>x.numeroRecepcion));
+      expect(writes).toEqual([]);
+      for(const before of snapshots)expect(await readReceipt(admin,before.id)).toEqual(before);
+      expect(await readReceipt(admin,outsider.id)).toEqual(outsider);
+      expect((await receipts(foreign,primary.order.id)).items).toEqual([]);
+      console.log('QA_RECEIPT_LIST=PASS documents=22 pages=3 widths=16 late_read=PASS recovery=PASS');
+    });
+  }finally{await ctx.dispose();}
+});

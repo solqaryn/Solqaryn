@@ -69,6 +69,7 @@ jobs:
       catalog_retry: ${{ steps.plan.outputs.catalog_retry }}
       supplier_forms: ${{ steps.plan.outputs.supplier_forms }}
       receipt_integral: ${{ steps.plan.outputs.receipt_integral }}
+      receipt_list: ${{ steps.plan.outputs.receipt_list }}
       catalog_live_probe: ${{ steps.plan.outputs.catalog_live_probe }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
@@ -366,6 +367,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.receipt_integral == 'true'
     uses: ./.github/workflows/qa-ui01-receipt-integral.yml
+    with:
+      list_only: ${{ needs.plan.outputs.receipt_list == 'true' }}
   verify-required-closure:
     needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
@@ -403,6 +406,7 @@ jobs:
       SUPPLIER_FORMS_REQUIRED: ${{ needs.plan.outputs.supplier_forms }}
       SUPPLIER_FORMS_RESULT: ${{ needs.supplier-forms.result }}
       RECEIPT_REQUIRED: ${{ needs.plan.outputs.receipt_integral }}
+      RECEIPT_LIST: ${{ needs.plan.outputs.receipt_list }}
       RECEIPT_RESULT: ${{ needs.receipt-integral.result }}
       CATALOG_LIVE_PROBE: ${{ needs.plan.outputs.catalog_live_probe }}
       CATALOG_LIVE_RESULT: ${{ needs.catalog-live.result }}
@@ -432,6 +436,11 @@ jobs:
           esac
           case "$PURCHASE_BROWSER_RETRY" in
             true) test "$PURCHASE_REQUIRED" = true ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
+          case "$RECEIPT_LIST" in
+            true) test "$RECEIPT_REQUIRED" = true ;;
             false) ;;
             *) exit 1 ;;
           esac

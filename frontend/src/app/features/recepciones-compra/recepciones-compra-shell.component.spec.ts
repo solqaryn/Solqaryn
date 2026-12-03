@@ -101,6 +101,48 @@ describe('RecepcionesCompraShellComponent RBAC y estados de consulta', () => {
     expect(final.observed).toBe(false);
   });
 
+  it('rechaza páginas incorrectas, metadatos inconsistentes y registros duplicados', () => {
+    const { component, service } = crear(['Compras:Ver']);
+    component.ngOnInit();
+    const valida = respuesta([recepcion]);
+    for (const error of [
+      { ...valida, data: { ...valida.data, page: 2 } },
+      { ...valida, data: { ...valida.data, pageSize: 10 } },
+      { ...valida, data: { ...valida.data, totalPages: 2 } },
+      { ...valida, data: { ...valida.data, totalCount: 2 } },
+      respuesta([recepcion, recepcion])
+    ]) {
+      service.getPaged.mockReturnValueOnce(of(error));
+      component.cargar();
+      expect(component.error()).toBeTruthy();
+      expect(component.recepciones()).toEqual([]);
+      expect(component.totalCount()).toBe(0);
+      expect(component.loading()).toBe(false);
+    }
+    service.getPaged.mockReturnValueOnce(of(valida));
+    component.cargar();
+    expect(component.error()).toBe('');
+    expect(component.recepciones()).toEqual([recepcion]);
+  });
+
+  it('no amplía la búsqueda con un ID de orden inválido', () => {
+    const { component, service } = crear(['Compras:Ver']);
+    component.ngOnInit();
+    service.getPaged.mockClear();
+    for (const id of [0, -1, 1.5, 2147483648]) {
+      component.ordenCompraId = id;
+      component.aplicarFiltros();
+      expect(component.error()).toContain('ID de orden');
+      expect(component.recepciones()).toEqual([]);
+      expect(component.loading()).toBe(false);
+    }
+    expect(service.getPaged).not.toHaveBeenCalled();
+    component.limpiarFiltros();
+    expect(service.getPaged).toHaveBeenCalledTimes(1);
+    expect(component.ordenCompraId).toBeNull();
+    expect(component.error()).toBe('');
+  });
+
   it('sanitiza el error del backend y no expone detail/message sensibles', () => {
     const { component, service } = crear(['Compras:Ver']);
     service.getPaged.mockImplementation(() => throwError(() => ({
