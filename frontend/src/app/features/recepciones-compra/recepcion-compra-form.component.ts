@@ -123,7 +123,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
-    .page-shell{display:grid;gap:1.25rem;max-width:1280px;margin:0 auto}.page-header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}.eyebrow{margin:0 0 .25rem;text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;font-weight:700;opacity:.7}h1{margin:.1rem 0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.span-2{grid-column:1/-1}.state-panel{min-height:96px;display:flex;align-items:center;justify-content:center;gap:.75rem;border:1px solid rgba(127,127,127,.18);border-radius:14px;padding:1rem}.error,.line-error{color:var(--mat-sys-error,#b3261e)}.summary{display:flex;justify-content:space-between;gap:1rem;padding:1rem;border-radius:12px;background:rgba(127,127,127,.08)}.summary span{opacity:.78}.lines{display:grid;gap:1rem}.line-card{padding:1rem;border:1px solid rgba(127,127,127,.2);border-radius:14px}.line-card header{display:flex;justify-content:space-between;gap:1rem;margin-bottom:1rem}.line-card header div:first-child{display:grid;gap:.2rem}.line-card header span{opacity:.72}.pending{display:grid;text-align:right}.line-grid{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(4,minmax(110px,1fr));gap:.75rem}.line-error{margin:.1rem 0 0;font-size:.9rem}.actions{display:flex;justify-content:flex-end;gap:.75rem;align-items:center}@media(max-width:960px){.line-grid{grid-template-columns:repeat(2,minmax(140px,1fr))}.warehouse{grid-column:1/-1}}@media(max-width:680px){.page-header{flex-direction:column}.form-grid,.line-grid{grid-template-columns:1fr}.span-2,.warehouse{grid-column:1}.summary{flex-direction:column}.line-card header{flex-direction:column}.pending{text-align:left}}
+    .page-shell{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:1.25rem;max-width:1280px;margin:0 auto}.page-header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}.eyebrow{margin:0 0 .25rem;text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;font-weight:700;opacity:.7}h1{margin:.1rem 0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.span-2{grid-column:1/-1}.state-panel{min-height:96px;display:flex;align-items:center;justify-content:center;gap:.75rem;border:1px solid rgba(127,127,127,.18);border-radius:14px;padding:1rem}.error,.line-error{color:var(--mat-sys-error,#b3261e)}.summary{display:flex;justify-content:space-between;gap:1rem;padding:1rem;border-radius:12px;background:rgba(127,127,127,.08)}.summary span{opacity:.78}.lines{display:grid;gap:1rem}.line-card{padding:1rem;border:1px solid rgba(127,127,127,.2);border-radius:14px}.line-card header{display:flex;justify-content:space-between;gap:1rem;margin-bottom:1rem}.line-card header div:first-child{display:grid;gap:.2rem}.line-card header span{opacity:.72}.pending{display:grid;text-align:right}.line-grid{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(4,minmax(0,1fr));gap:.75rem}.line-error{margin:.1rem 0 0;font-size:.9rem}.actions{display:flex;justify-content:flex-end;gap:.75rem;align-items:center}.page-header,.actions,.state-panel{flex-wrap:wrap}mat-form-field,.line-card,.lines,.line-card header>div{min-width:0;max-width:100%;overflow-wrap:anywhere}@media(max-width:1100px){.line-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.warehouse{grid-column:1/-1}}@media(max-width:680px){.page-header{flex-direction:column}.form-grid,.line-grid{grid-template-columns:minmax(0,1fr)}.span-2,.warehouse{grid-column:1}.summary{flex-direction:column}.line-card header{flex-direction:column}.pending{text-align:left}}
   `]
 })
 export class RecepcionCompraFormComponent implements OnInit {
@@ -137,6 +137,7 @@ export class RecepcionCompraFormComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private saldoSubscription?: Subscription;
   private secuenciaSaldo = 0;
+  private readonly clavesGuardado = new Map<string, string>();
 
   readonly ordenes = signal<OrdenCompra[]>([]);
   readonly almacenes = signal<Almacen[]>([]);
@@ -262,14 +263,27 @@ export class RecepcionCompraFormComponent implements OnInit {
       })
     };
 
+    // Preserve the key for the same payload across transport failures. A
+    // committed request with a lost response must recover the original draft.
+    const huella = JSON.stringify(payload);
+    let clave = this.clavesGuardado.get(huella);
+    if (!clave) {
+      clave = 'recepcion-compra:' + (globalThis.crypto?.randomUUID?.() ?? (Date.now() + ':' + Math.random().toString(36).slice(2)));
+      this.clavesGuardado.set(huella, clave);
+    }
     this.guardando.set(true);
+    this.form.disable({ emitEvent: false });
     this.error.set('');
-    this.recepciones.create(payload).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.guardando.set(false))).subscribe({
+    this.recepciones.create(payload, clave).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+      this.form.enable({ emitEvent: false });
+      this.guardando.set(false);
+    })).subscribe({
       next: response => {
-        if (!response.success || !response.data || !Number.isInteger(response.data.id) || response.data.id <= 0) {
+        if (!response.success || !response.data || !Number.isSafeInteger(response.data.id) || response.data.id <= 0 || response.data.ordenCompraId !== ordenCompraId) {
           this.error.set(response.message || 'No fue posible guardar la recepción de compra.');
           return;
         }
+        this.clavesGuardado.delete(huella);
         void this.router.navigate(['/recepciones-compra', response.data.id]);
       },
       error: () => this.error.set('No fue posible guardar la recepción de compra.')

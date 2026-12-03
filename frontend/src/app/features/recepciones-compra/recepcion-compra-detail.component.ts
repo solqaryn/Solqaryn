@@ -1,5 +1,5 @@
 
-import { Component, Inject, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, Inject, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { configurarModal } from '../../shared/modal-institucional/modal-institucional';
@@ -7,6 +7,10 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DetalleDocumentalConsulta } from '../../shared/detalle-documental/detalle-documental-consulta';
+import type { ApiResponse } from '../../core/models/api-response.model';
+import type { Observable } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { EstadoRecepcionCompra, RecepcionCompra } from '../../core/models/recepcion-compra.model';
 import { RecepcionCompraService } from '../../services/recepcion-compra.service';
@@ -48,9 +52,9 @@ export class ConfirmarRecepcionDialogComponent {
       @if (!puedeVer()) {
         <div class="state-panel error" role="alert"><mat-icon>lock</mat-icon><span>No tienes permiso para consultar esta recepción de compra.</span></div>
       } @else if (loading()) {
-        <div class="state-panel" role="status"><mat-spinner diameter="36"></mat-spinner><span>Cargando recepción…</span></div>
+        <div class="state-panel" role="status" aria-busy="true"><mat-spinner diameter="36"></mat-spinner><span>Cargando recepción…</span></div>
       } @else if (error()) {
-        <div class="state-panel error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span><button mat-stroked-button type="button" (click)="cargar()">Reintentar</button></div>
+        <div class="state-panel error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span>@if (reintentable()) { <button mat-stroked-button type="button" (click)="cargar()">Reintentar</button> }</div>
       } @else if (recepcion(); as item) {
         <div class="summary-grid">
           <div><small>Estado</small><strong class="status" [attr.data-status]="item.estado">{{ estadoNombre(item.estado) }}</strong></div>
@@ -96,7 +100,7 @@ export class ConfirmarRecepcionDialogComponent {
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
-    .page-shell{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:1.25rem;max-width:1400px;margin:0 auto}.page-header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}.eyebrow{margin:0 0 .25rem;text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;font-weight:700;opacity:.7}h1{margin:.1rem 0}.state-panel{min-height:120px;display:flex;align-items:center;justify-content:center;gap:.75rem;border:1px solid rgba(127,127,127,.18);border-radius:14px}.error{color:var(--mat-sys-error,#b3261e)}.summary-grid{display:grid;grid-template-columns:repeat(6,minmax(120px,1fr));gap:.75rem}.summary-grid>div{display:grid;gap:.3rem;padding:1rem;border:1px solid rgba(127,127,127,.18);border-radius:12px}.summary-grid small{opacity:.7}.summary-grid strong{font-size:1.1rem}.note{padding:1rem;border-radius:12px;background:rgba(127,127,127,.08)}.note p{margin:.4rem 0 0}.table-wrap{overflow:auto;border:1px solid rgba(127,127,127,.18);border-radius:12px}table{width:100%;border-collapse:collapse;min-width:900px}th,td{padding:.75rem;border-bottom:1px solid rgba(127,127,127,.15);text-align:left}td:first-child{display:grid;gap:.2rem}td:first-child span{opacity:.72}.numeric{text-align:right}.actions{display:flex;justify-content:flex-end;align-items:center;gap:.75rem}@media(max-width:1200px){.summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.summary-grid>div{min-width:0}}@media(max-width:620px){.page-header{flex-direction:column}.summary-grid{grid-template-columns:repeat(2,1fr)}}
+    .page-shell{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:1.25rem;max-width:1400px;margin:0 auto}.page-header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}.eyebrow{margin:0 0 .25rem;text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;font-weight:700;opacity:.7}h1{margin:.1rem 0}.state-panel{min-height:120px;display:flex;align-items:center;justify-content:center;gap:.75rem;border:1px solid rgba(127,127,127,.18);border-radius:14px}.error{color:var(--mat-sys-error,#b3261e)}.summary-grid{display:grid;grid-template-columns:repeat(6,minmax(120px,1fr));gap:.75rem}.summary-grid>div{display:grid;gap:.3rem;padding:1rem;border:1px solid rgba(127,127,127,.18);border-radius:12px}.summary-grid small{opacity:.7}.summary-grid strong{font-size:1.1rem}.note{padding:1rem;border-radius:12px;background:rgba(127,127,127,.08)}.note p{margin:.4rem 0 0}.table-wrap{overflow:auto;border:1px solid rgba(127,127,127,.18);border-radius:12px}table{width:100%;border-collapse:collapse;min-width:900px}th,td{padding:.75rem;border-bottom:1px solid rgba(127,127,127,.15);text-align:left}td:first-child{display:grid;gap:.2rem}td:first-child span{opacity:.72}.numeric{text-align:right}.actions{display:flex;justify-content:flex-end;align-items:center;gap:.75rem}@media(max-width:1200px){.summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.summary-grid>div{min-width:0}}@media(max-width:620px){.page-header{flex-direction:column}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}.page-header>div,.summary-grid>div,.note{min-width:0;overflow-wrap:anywhere}.page-header,.actions,.state-panel{flex-wrap:wrap}
   `]
 })
 export class RecepcionCompraDetailComponent implements OnInit {
@@ -106,43 +110,55 @@ export class RecepcionCompraDetailComponent implements OnInit {
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly dialog = inject(MatDialog);
 
-  readonly recepcion = signal<RecepcionCompra | null>(null);
-  readonly loading = signal(false);
-  readonly procesando = signal(false);
-  readonly error = signal('');
+  private readonly destroyRef = inject(DestroyRef);
+  private cerrarModal?: () => void;
+  private readonly consulta = new DetalleDocumentalConsulta<RecepcionCompra>(
+    this.destroyRef, id => this.service.getById(id),
+    item => typeof item.numeroRecepcion === 'string' && item.numeroRecepcion.length > 0 &&
+      Number.isSafeInteger(item.ordenCompraId) && item.ordenCompraId > 0 &&
+      [1, 2, 3, 'Borrador', 'Recibida', 'Anulada'].includes(item.estado) &&
+      [item.cantidadRecibidaTotal, item.cantidadAceptadaTotal, item.cantidadDanadaTotal,
+        item.cantidadFaltanteTotal, item.cantidadSobranteTotal].every(Number.isFinite) &&
+      Array.isArray(item.detalles) && item.detalles.every(linea => !!linea && Number.isSafeInteger(linea.id)),
+    { invalido: 'El identificador de la recepción no es válido.',
+      noDisponible: 'No se encontró la recepción de compra o no está disponible.',
+      error: 'No fue posible cargar la recepción de compra.' }
+  );
+
+  readonly recepcion = this.consulta.registro;
+  readonly loading = this.consulta.cargando;
+  readonly procesando = this.consulta.ocupado;
+  readonly error = this.consulta.error;
+  readonly reintentable = this.consulta.reintentable;
   readonly puedeVer = signal(false);
   readonly puedeConfirmar = signal(false);
   readonly puedeAnular = signal(false);
-  private recepcionId = 0;
 
   ngOnInit(): void {
     this.puedeVer.set(this.permisos.puede('Compras', 'Ver'));
     this.puedeConfirmar.set(this.permisos.puede('Compras', 'Confirmar'));
     this.puedeAnular.set(this.permisos.puede('Compras', 'Anular'));
     if (!this.puedeVer()) return;
-
-    this.recepcionId = Number(this.route.snapshot.paramMap.get('id'));
-    if (!Number.isInteger(this.recepcionId) || this.recepcionId <= 0) {
-      this.error.set('El identificador de la recepción no es válido.');
-      return;
-    }
-    this.cargar();
+    this.destroyRef.onDestroy(() => this.cerrarModal?.());
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      // Invalidate the document before closing any dialog from the prior route.
+      this.consulta.cargar(params.get('id'));
+      this.cerrarModal?.();
+      this.cerrarModal = undefined;
+    });
   }
 
   cargar(): void {
-    if (!this.puedeVer() || this.recepcionId <= 0 || this.loading()) return;
-    this.loading.set(true);
-    this.error.set('');
-    this.service.getById(this.recepcionId).pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: response => this.recepcion.set(response.data),
-      error: () => this.error.set('No fue posible cargar la recepción de compra.')
-    });
+    if (!this.puedeVer() || !this.permisos.puede('Compras', 'Ver')) return;
+    this.consulta.cargar(this.route.snapshot.paramMap.get('id'));
   }
 
   confirmar(): void {
     const actual = this.recepcion();
-    if (!actual || !this.esBorrador(actual.estado) || !this.puedeConfirmar() || this.procesando()) return;
-    this.procesando.set(true);
+    if (!actual || !this.esBorrador(actual.estado) || !this.puedeConfirmar() ||
+        !this.permisos.puede('Compras', 'Confirmar')) return;
+    const version = this.consulta.iniciarAccion();
+    if (version === null) return;
     const ref = this.dialog.open(ConfirmarRecepcionDialogComponent, configurarModal({
       disableClose: true,
       data: {
@@ -150,23 +166,24 @@ export class RecepcionCompraDetailComponent implements OnInit {
         message: 'Al confirmar se materializará la cantidad aceptada en el stock físico. Esta acción queda auditada.'
       }
     }));
-    ref.afterClosed().subscribe((confirmado: boolean | undefined) => {
-      if (!confirmado) {
-        this.procesando.set(false);
+    const cerrar = () => ref.close();
+    this.cerrarModal = cerrar;
+    ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((confirmado: boolean | undefined) => {
+      if (this.cerrarModal === cerrar) this.cerrarModal = undefined;
+      if (!confirmado || !this.consulta.vigente(version) || !this.permisos.puede('Compras', 'Confirmar')) {
+        this.consulta.terminarAccion(version);
         return;
       }
-      this.error.set('');
-      this.service.confirmar(this.recepcionId).pipe(finalize(() => this.procesando.set(false))).subscribe({
-        next: response => this.recepcion.set(response.data),
-        error: () => this.error.set('No fue posible confirmar la recepción.')
-      });
+      this.ejecutar(version, this.service.confirmar(actual.id), item => this.esRecibida(item.estado));
     });
   }
 
   anular(): void {
     const actual = this.recepcion();
-    if (!actual || !this.esRecibida(actual.estado) || !this.puedeAnular() || this.procesando()) return;
-    this.procesando.set(true);
+    if (!actual || !this.esRecibida(actual.estado) || !this.puedeAnular() ||
+        !this.permisos.puede('Compras', 'Anular')) return;
+    const version = this.consulta.iniciarAccion();
+    if (version === null) return;
     const ref = this.dialog.open(AnularDialogComponent, configurarModal({
       disableClose: true,
       data: {
@@ -174,17 +191,33 @@ export class RecepcionCompraDetailComponent implements OnInit {
         message: 'La anulación revertirá el stock materializado. Indica el motivo obligatorio:'
       }
     }));
-    ref.afterClosed().subscribe((motivo: string | undefined) => {
+    const cerrar = () => ref.close();
+    this.cerrarModal = cerrar;
+    ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((motivo: string | undefined) => {
+      if (this.cerrarModal === cerrar) this.cerrarModal = undefined;
       const normalizado = motivo?.trim();
-      if (!normalizado) {
-        this.procesando.set(false);
+      if (!normalizado || !this.consulta.vigente(version) || !this.permisos.puede('Compras', 'Anular')) {
+        this.consulta.terminarAccion(version);
         return;
       }
-      this.error.set('');
-      this.service.anular(this.recepcionId, normalizado).pipe(finalize(() => this.procesando.set(false))).subscribe({
-        next: response => this.recepcion.set(response.data),
-        error: () => this.error.set('No fue posible anular la recepción.')
-      });
+      this.ejecutar(version, this.service.anular(actual.id, normalizado),
+        item => item.estado === 3 || item.estado === 'Anulada');
+    });
+  }
+
+  private ejecutar(version: number, operacion: Observable<ApiResponse<RecepcionCompra>>,
+    estadoEsperado: (item: RecepcionCompra) => boolean): void {
+    let emitida = false;
+    operacion.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+      if (!emitida) this.consulta.resultadoIncierto(version);
+      this.consulta.terminarAccion(version);
+    })).subscribe({
+      next: respuesta => {
+        emitida = true;
+        if (!respuesta?.data || !estadoEsperado(respuesta.data)) this.consulta.resultadoIncierto(version);
+        else this.consulta.aplicarAccion(version, respuesta);
+      },
+      error: () => this.consulta.resultadoIncierto(version)
     });
   }
 

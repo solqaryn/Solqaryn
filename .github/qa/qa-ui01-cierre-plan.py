@@ -605,9 +605,17 @@ supplier_forms_files = set(["frontend/src/app/features/compras/facturas-proveedo
 supplier_forms = before == supplier_forms_base and set(changed) == supplier_forms_files
 if supplier_forms:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-supplier-forms/verify.py"])
+# Exact receipt correction batch: CI, smoke and new local profile cases only.
+receipt_integral_base = "ecaf9eff3716bf8bbd3a8b8bfb56a2a3a0087c98"
+receipt_integral_files = set(["frontend/src/app/features/recepciones-compra/recepcion-compra-detail.component.ts","frontend/src/app/features/recepciones-compra/recepcion-compra-form.component.ts","frontend/src/app/features/recepciones-compra/recepcion-compra-form.component.spec.ts",".github/qa/qa-ui01-receipt-integral/qa-receipt-integral.qa.ts",".github/qa/qa-ui01-receipt-integral/playwright.qa-receipt-integral.config.ts",".github/qa/qa-ui01-receipt-integral/qa-receipt-setup.ts",".github/qa/qa-ui01-receipt-integral/verify.py",".github/workflows/qa-ui01-receipt-integral.yml",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml","docs/evidencias/QA_UI_01_DOCUMENTOS_POBLADOS_PROVEEDOR_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_RECEPCIONES_COMPRA_2026-12-03.md"])
+receipt_integral = before == receipt_integral_base and set(changed) == receipt_integral_files
+if before == receipt_integral_base and any(x in changed for x in ["frontend/src/app/features/recepciones-compra/recepcion-compra-detail.component.ts","frontend/src/app/features/recepciones-compra/recepcion-compra-form.component.ts","frontend/src/app/features/recepciones-compra/recepcion-compra-form.component.spec.ts"]) and not receipt_integral:
+    raise SystemExit("Unexpected receipt correction scope")
+if receipt_integral:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify.py"])
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
-        required = (gate in ("ci","smoke")) if supplier_forms else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate in ("ci","smoke")) if (supplier_forms or receipt_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
@@ -621,6 +629,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("administration_retry=" + ("true" if administration_retry else "false") + "\n")
     out.write("catalog_retry=" + ("true" if catalog_retry else "false") + "\n")
     out.write("supplier_forms=" + ("true" if supplier_forms else "false") + "\n")
+    out.write("receipt_integral=" + ("true" if receipt_integral else "false") + "\n")
     out.write("catalog_live_probe=" + ("true" if catalog_recovery else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))

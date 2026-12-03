@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { RecepcionCompraSaldoOrden } from '../../core/models/recepcion-compra.model';
 import { ApiResponse } from '../../core/models/api-response.model';
@@ -79,4 +79,24 @@ describe('QA — recepción de compra: selección y rechazo', () => {
     component.guardar();
     expect(recepciones.create).toHaveBeenCalledTimes(1);
   });
+  it('reutiliza la clave de idempotencia de un payload después de una respuesta perdida', () => {
+    recepciones.getSaldoOrden.mockReturnValue(of(respuesta(saldo(2))));
+    seleccionar(2);
+    component.detalle(0).patchValue({ almacenId: 1, cantidadRecibida: 3 });
+    recepciones.create.mockReturnValue(throwError(() => new Error('transporte')));
+    component.guardar();
+    component.guardar();
+    expect(recepciones.create).toHaveBeenCalledTimes(2);
+    const [payload, clave] = recepciones.create.mock.calls[0];
+    expect(typeof clave).toBe('string');
+    expect(recepciones.create.mock.calls[1]).toEqual([payload, clave]);
+    component.detalle(0).patchValue({ cantidadRecibida: 2 });
+    component.guardar();
+    expect(recepciones.create.mock.calls[2][1]).not.toBe(clave);
+    component.detalle(0).patchValue({ cantidadRecibida: 3 });
+    component.guardar();
+    expect(recepciones.create.mock.calls[3]).toEqual([payload, clave]);
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
 });
