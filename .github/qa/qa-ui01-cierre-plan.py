@@ -655,8 +655,11 @@ if receipt_orders:
 receipt_form = receipt_form or receipt_orders
 receipt_evaluation_base = "a971b395f9bfadb138d3b48532769d5d06dd765a"
 receipt_evaluation_files = set(["frontend/src/app/features/compras/evaluaciones-proveedor/evaluaciones-proveedor.component.ts","frontend/src/app/features/compras/evaluaciones-proveedor/evaluaciones-proveedor.component.spec.ts",".github/qa/qa-ui01-receipt-integral/qa-receipt-integral.qa.ts",".github/qa/qa-ui01-receipt-integral/select-receipt-case.sh",".github/workflows/qa-ui01-receipt-integral.yml",".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-receipt-integral/verify-evaluation.py","docs/evidencias/QA_UI_01_RECEPCIONES_COMPRA_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md"])
-receipt_evaluation = before == receipt_evaluation_base and set(changed) == receipt_evaluation_files
-if before == receipt_evaluation_base and not receipt_evaluation:
+receipt_evaluation_retry_base = "8f1b8ed9e3096f22d5a318f61c6dcd610f5265e6"
+receipt_evaluation_retry_files = set([".github/workflows/qa-ui01-receipt-integral.yml",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-receipt-integral/verify-evaluation.py","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md"])
+receipt_evaluation_retry = before == receipt_evaluation_retry_base and set(changed) == receipt_evaluation_retry_files
+receipt_evaluation = (before == receipt_evaluation_base and set(changed) == receipt_evaluation_files) or receipt_evaluation_retry
+if before in (receipt_evaluation_base, receipt_evaluation_retry_base) and not receipt_evaluation:
     raise SystemExit("Unexpected evaluation changeset")
 if receipt_evaluation:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-evaluation.py"])

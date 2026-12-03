@@ -9,6 +9,8 @@ import subprocess
 import zipfile
 
 BASE = "a971b395f9bfadb138d3b48532769d5d06dd765a"
+RETRY_BASE = "8f1b8ed9e3096f22d5a318f61c6dcd610f5265e6"
+RETRY_FILES = set([".github/workflows/qa-ui01-receipt-integral.yml",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-receipt-integral/verify-evaluation.py","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md"])
 RUN = 47172745743
 ARTIFACT = 15758178443
 DIGEST = "c5024eb21eb629ef8bf16ec109104ced30d69c92e8868c5ca5a974ec12003e33"
@@ -66,14 +68,37 @@ def git(*args):
 def api(path):
     return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True,timeout=60))
 
+def verify_blocked_submission(head):
+    require(git("rev-parse","HEAD^^").strip()==BASE,"original approved parent")
+    require(set(git("diff","--name-only",BASE,RETRY_BASE).splitlines())==FILES,"original evaluation changeset")
+    require(set(git("diff","--name-only",RETRY_BASE,head).splitlines())==RETRY_FILES,"syntax-only recovery changeset")
+    path = ".github/workflows/qa-ui01-receipt-integral.yml"
+    old = git("show",RETRY_BASE+":"+path)
+    new = git("show",head+":"+path)
+    require(old.count("Evaluaciones de proveedor: lista, detalle, generacion y permisos")==1
+        and new==old.replace("Evaluaciones de proveedor: lista, detalle, generacion y permisos","Evaluaciones de proveedor - lista, detalle, generacion y permisos"),"workflow label only")
+    for run_id, workflow_id, workflow_path in ((47177403563,437580407,".github/workflows/qa-ui01-cierre-unico.yml"),
+            (47177399951,440003104,path)):
+        r=api(f"actions/runs/{run_id}")
+        require(r["head_sha"]==RETRY_BASE and r["head_branch"]=="qa" and r["status"]=="completed"
+            and r["conclusion"]=="failure" and r["event"]=="push" and r["run_attempt"]==1
+            and r["workflow_id"]==workflow_id and r["path"]==workflow_path,"exact rejected submission")
+        j=api(f"actions/runs/{run_id}/jobs?per_page=100")
+        a=api(f"actions/runs/{run_id}/artifacts")
+        require(j["total_count"]==0 and not j["jobs"] and a["total_count"]==0 and not a["artifacts"],"no job or evidence was created")
+    print("QA_EVALUATION_WORKFLOW_RECOVERY=PASS previous_jobs=0",flush=True)
+
 def main():
     head = os.environ["GITHUB_SHA"]
     require(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")=="solqaryn/Solqaryn"
         and os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push"
         and os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and os.environ.get("GITHUB_WORKFLOW")=="QA - Cierre coordinado integral","QA identity")
+    parent=git("rev-parse","HEAD^").strip()
     require(re.fullmatch(r"[0-9a-f]{40}",head) is not None and git("rev-parse","HEAD").strip()==head
-        and git("rev-parse","HEAD^").strip()==BASE and api("branches/qa")["commit"]["sha"]==head,"exact parent and HEAD")
-    require(set(git("diff","--name-only",BASE,head).splitlines())==FILES,"exact changeset")
+        and parent in (BASE,RETRY_BASE) and api("branches/qa")["commit"]["sha"]==head,"exact parent and HEAD")
+    if parent==RETRY_BASE:
+        verify_blocked_submission(head)
+    require(set(git("diff","--name-only",BASE,head).splitlines())==FILES,"exact cumulative changeset")
     subprocess.check_call(["git","diff","--check",BASE,head])
     old=git("show",BASE+":"+SUITE)
     new=git("show",head+":"+SUITE)

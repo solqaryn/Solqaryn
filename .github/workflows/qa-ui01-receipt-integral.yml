@@ -31,7 +31,7 @@ concurrency:
 jobs:
   receipt-integral:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
-    name: ${{ inputs.evaluation_only && 'Evaluaciones de proveedor: lista, detalle, generacion y permisos' || inputs.orders_retry_only && 'Recuperacion exclusiva del catalogo completo de ordenes' || inputs.form_only && 'Recuperacion de dependencias del formulario y alta idempotente' || inputs.list_only && 'Listado poblado de recepciones, paginacion y recuperacion' || 'Ocho perfiles reales, idempotencia y concurrencia de recepciones' }}
+    name: ${{ inputs.evaluation_only && 'Evaluaciones de proveedor - lista, detalle, generacion y permisos' || inputs.orders_retry_only && 'Recuperacion exclusiva del catalogo completo de ordenes' || inputs.form_only && 'Recuperacion de dependencias del formulario y alta idempotente' || inputs.list_only && 'Listado poblado de recepciones, paginacion y recuperacion' || 'Ocho perfiles reales, idempotencia y concurrencia de recepciones' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     services:
