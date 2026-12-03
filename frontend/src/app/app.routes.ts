@@ -82,7 +82,7 @@ export const routes: Routes = [
     loadComponent: () => import('./features/centro-reportes/centro-reportes.component').then(m => m.CentroReportesComponent),
     children: [
       { path: 'financieros', canActivate: [permisoGuard], data: { modulo: 'Finanzas', accion: 'Ver' }, loadComponent: () => import('./features/estados-financieros/estados-financieros.component').then(m => m.EstadosFinancierosComponent) },
-      { path: 'administrativos', canActivate: [permisoGuard], data: { modulo: 'ReportesAdministrativos', accion: 'Ver' }, loadComponent: () => import('./features/reportes-administrativos/reportes-administrativos.component').then(m => m.ReportesAdministrativosComponent) },
+      { path: 'administrativos', canActivate: [permisoGuard], data: { modulo: 'ReportesAdministrativos', accion: 'Ver', soloAdministrador: true }, loadComponent: () => import('./features/reportes-administrativos/reportes-administrativos.component').then(m => m.ReportesAdministrativosComponent) },
       { path: 'inventario/valorizacion', canActivate: [permisoGuard], data: { modulo: 'Inventario', accion: 'Ver' }, loadComponent: () => import('./features/reportes-inventario/valorizacion/valorizacion.component').then(m => m.ValorizacionComponent) },
       { path: 'inventario/kardex', canActivate: [permisoGuard], data: { modulo: 'MovimientosInventario', accion: 'ConsultarHistorial' }, loadComponent: () => import('./features/reportes-inventario/kardex/kardex.component').then(m => m.KardexComponent) },
       { path: 'inventario/stock-health', canActivate: [permisoGuard], data: { modulo: 'Inventario', accion: 'Ver' }, loadComponent: () => import('./features/reportes-inventario/stock-health/stock-health.component').then(m => m.StockHealthComponent) },
