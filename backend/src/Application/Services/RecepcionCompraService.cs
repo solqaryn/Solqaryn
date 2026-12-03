@@ -224,7 +224,7 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
 
             var transiciones = await _existencias.AplicarAsync(recepcion.Detalles);
             await _kardex.RegistrarConfirmacionAsync(recepcion, transiciones);
-            ValidarDominio(() => recepcion.Confirmar(usuarioId, _currentUser.NombreUsuario, DateTime.UtcNow));
+            ValidarDominio(() => recepcion.Confirmar(usuarioId, _currentUser.NombreUsuario, FechaUtcPersistible(DateTime.UtcNow)));
             MarcarActualizacion(recepcion);
             await _repository.SaveChangesAsync();
             await RegistrarAuditoriaAsync(
@@ -266,7 +266,7 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
             var anterior = Snapshot(recepcion);
             var transiciones = await _existencias.RevertirAsync(recepcion.Detalles);
             await _kardex.RegistrarAnulacionAsync(recepcion, transiciones);
-            ValidarDominio(() => recepcion.Anular(usuarioId, dto.Motivo, DateTime.UtcNow));
+            ValidarDominio(() => recepcion.Anular(usuarioId, dto.Motivo, FechaUtcPersistible(DateTime.UtcNow)));
             MarcarActualizacion(recepcion);
             await _repository.SaveChangesAsync();
             await RegistrarAuditoriaAsync(
@@ -472,6 +472,11 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
     }
 
+    // MySQL datetime(6) conserva microsegundos, pero no DateTimeKind. Estas columnas contienen UTC.
+    // Normalizar antes de persistir evita pérdida de precisión y diferencias entre escritura y lectura.
+    private static DateTime FechaUtcPersistible(DateTime fechaUtc) =>
+        new(fechaUtc.Ticks - fechaUtc.Ticks % TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);
+
     private static RecepcionCompraDto Map(RecepcionCompra recepcion) => new()
     {
         Id = recepcion.Id,
@@ -480,10 +485,10 @@ public sealed class RecepcionCompraService : IRecepcionCompraService
         NumeroOrdenCompra = recepcion.OrdenCompra?.NumeroOrden,
         Estado = recepcion.Estado,
         Observaciones = recepcion.Observaciones,
-        FechaRecepcionUtc = recepcion.FechaRecepcionUtc,
+        FechaRecepcionUtc = recepcion.FechaRecepcionUtc is DateTime fechaRecepcion ? FechaUtcPersistible(fechaRecepcion) : null,
         RecibidaPorUsuarioId = recepcion.RecibidaPorUsuarioId,
         RecibidaPorNombreSnapshot = recepcion.RecibidaPorNombreSnapshot,
-        FechaAnulacionUtc = recepcion.FechaAnulacionUtc,
+        FechaAnulacionUtc = recepcion.FechaAnulacionUtc is DateTime fechaAnulacion ? FechaUtcPersistible(fechaAnulacion) : null,
         AnuladaPorUsuarioId = recepcion.AnuladaPorUsuarioId,
         MotivoAnulacion = recepcion.MotivoAnulacion,
         CantidadRecibidaTotal = recepcion.CantidadRecibidaTotal,

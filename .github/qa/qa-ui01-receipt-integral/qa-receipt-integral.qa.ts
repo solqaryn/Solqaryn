@@ -186,7 +186,7 @@ function heldResponse(page:Page,matcher:(u:URL)=>boolean,method:'GET'|'POST'){
 
 const base='/recepciones-compra';
 const listSelector='app-recepciones-compra-shell',detailSelector='app-recepcion-compra-detail',formSelector='app-recepcion-compra-form';
-type Receipt={id:number;ordenCompraId:number;numeroRecepcion:string;estado:number|string;observaciones?:string;motivoAnulacion?:string;cantidadAceptadaTotal:number;detalles:{id:number;ordenCompraDetalleId:number;almacenId:number;cantidadRecibida:number;cantidadAceptada:number}[]};
+type Receipt={id:number;ordenCompraId:number;numeroRecepcion:string;estado:number|string;observaciones?:string;motivoAnulacion?:string;fechaRecepcionUtc?:string|null;fechaAnulacionUtc?:string|null;cantidadAceptadaTotal:number;detalles:{id:number;ordenCompraDetalleId:number;almacenId:number;cantidadRecibida:number;cantidadAceptada:number}[]};
 type Order={id:number;numeroOrden:string;proveedorNombre:string;estado:number|string;detalles:{id:number}[]};
 type Saldo={ordenCompraId:number;lineas:{ordenCompraDetalleId:number;cantidadPendiente:number;cantidadAceptadaAcumulada:number}[]};
 type PageData={items:Receipt[];totalCount:number};
@@ -369,6 +369,8 @@ async function confirmRace(page:Page,admin:APIRequestContext,a:Receipt,b:Receipt
   try{
     await (await clickConfirm(page)).getByRole('button',{name:'Confirmar',exact:true}).click();
     const actual=await action.ready<Receipt>();expect(actual.id).toBe(a.id);expect(receiptState(actual)).toBe('Recibida');
+    expect(actual.fechaRecepcionUtc).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/);
+    expect(await readReceipt(admin,a.id)).toEqual(actual);
     await expect(page.getByTestId('confirmar-recepcion')).toBeDisabled();
     expect((await saldo(admin,a.ordenCompraId)).lineas[0].cantidadPendiente).toBe(0);
     const other=response(page,bPath);await change(page,bPath,host);await browserData<Receipt>(await other,'switch during committed action');
@@ -455,6 +457,8 @@ for(const profile of [...ACTIONS,'Lector','SinAcceso'] as Profile[]){
         expect(receiptState(a)).toBe('Borrador');expect(receiptState(b)).toBe('Borrador');expect(receiptState(c)).toBe('Recibida');
         const ap=base+'/'+a.id,bp=base+'/'+b.id,cp=base+'/'+c.id;
         const beforeA=await readReceipt(admin,a.id),beforeB=await readReceipt(admin,b.id),beforeC=await readReceipt(admin,c.id);
+        expect(c.fechaRecepcionUtc).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/);
+        expect(beforeC).toEqual(c);
         const writes=trackWrites(page,[base]);
         if(profile==='SinAcceso'){
           for(const path of [base,ap,cp,base+'/nueva']){
@@ -514,6 +518,14 @@ for(const profile of [...ACTIONS,'Lector','SinAcceso'] as Profile[]){
           const result=await browserData<Receipt>(await pending,'actual authorized cancellation');
           expect(result.id).toBe(c.id);expect(receiptState(result)).toBe('Anulada');expect(result.motivoAnulacion).toBe(reason);
           await heading(host,result);await expect(trigger).toHaveCount(0);
+          expect(result.fechaAnulacionUtc).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/);
+          expect(result.fechaRecepcionUtc).toBe(beforeC.fechaRecepcionUtc);
+          expect(await readReceipt(admin,c.id)).toEqual(result);
+          expect((await saldo(admin,c.ordenCompraId)).lineas[0].cantidadPendiente).toBe(4);
+          // An idempotent replay must retain the original persisted date and not reverse stock twice.
+          const replay=await invoke(ctx,ops.find(o=>o.action==='Anular')!);
+          expect(replay.status()).toBe(200);
+          expect(await data<Receipt>(replay,'idempotent cancellation')).toEqual(result);
           expect(await readReceipt(admin,c.id)).toEqual(result);
           expect((await saldo(admin,c.ordenCompraId)).lineas[0].cantidadPendiente).toBe(4);
           expect(writes).toEqual(['POST '+cp+'/anular']);

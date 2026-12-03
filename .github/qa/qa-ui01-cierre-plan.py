@@ -613,6 +613,14 @@ if before == receipt_integral_base and any(x in changed for x in ["frontend/src/
     raise SystemExit("Unexpected receipt correction scope")
 if receipt_integral:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify.py"])
+receipt_recovery_base = "4c1d9c686a075e1a66c1580c661fdfe3c22210c2"
+receipt_recovery_files = set(["backend/src/Application/Services/RecepcionCompraService.cs","backend/tests/Solqaryn.Tests/N23RecepcionCompraFechasUtcTests.cs",".github/qa/qa-ui01-receipt-integral/qa-receipt-integral.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-receipt-integral/verify-recovery.py","docs/evidencias/QA_UI_01_RECEPCIONES_COMPRA_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","CHANGELOG_AI.md"])
+receipt_recovery = before == receipt_recovery_base and set(changed) == receipt_recovery_files
+if before == receipt_recovery_base and not receipt_recovery:
+    raise SystemExit("Unexpected receipt UTC recovery scope")
+if receipt_recovery:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-recovery.py"])
+receipt_integral = receipt_integral or receipt_recovery
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
         required = (gate in ("ci","smoke")) if (supplier_forms or receipt_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
