@@ -625,10 +625,15 @@ receipt_list_files = set(["frontend/src/app/features/recepciones-compra/recepcio
 receipt_list_retry_base = "0dac44639eecc2639c2412e614673b3c9bc94d97"
 receipt_list_retry_files = set([".github/qa/qa-ui01-receipt-integral/verify-list.py",".github/qa/qa-ui01-cierre-plan.py","docs/evidencias/QA_UI_01_RECEPCIONES_COMPRA_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md"])
 receipt_list_retry = before == receipt_list_retry_base and set(changed) == receipt_list_retry_files
-receipt_list = (before == receipt_list_base and set(changed) == receipt_list_files) or receipt_list_retry
-if before in (receipt_list_base, receipt_list_retry_base) and not receipt_list:
+receipt_list_pointer_base = "4cccde1811cabbe543d4836594054560ef3d056d"
+receipt_list_pointer_files = set(["frontend/src/styles.scss",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-receipt-integral/verify-paginator.py","docs/evidencias/QA_UI_01_RECEPCIONES_COMPRA_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md"])
+receipt_list_pointer = before == receipt_list_pointer_base and set(changed) == receipt_list_pointer_files
+receipt_list = (before == receipt_list_base and set(changed) == receipt_list_files) or receipt_list_retry or receipt_list_pointer
+if before in (receipt_list_base, receipt_list_retry_base, receipt_list_pointer_base) and not receipt_list:
     raise SystemExit("Unexpected receipt list coverage or retry scope")
-if receipt_list:
+if receipt_list_pointer:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-paginator.py"])
+elif receipt_list:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-list.py"])
 receipt_integral = receipt_integral or receipt_recovery or receipt_list
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
