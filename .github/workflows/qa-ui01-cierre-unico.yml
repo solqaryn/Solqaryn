@@ -71,6 +71,7 @@ jobs:
       receipt_integral: ${{ steps.plan.outputs.receipt_integral }}
       receipt_list: ${{ steps.plan.outputs.receipt_list }}
       receipt_form: ${{ steps.plan.outputs.receipt_form }}
+      receipt_evaluation: ${{ steps.plan.outputs.receipt_evaluation }}
       catalog_live_probe: ${{ steps.plan.outputs.catalog_live_probe }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
@@ -371,6 +372,7 @@ jobs:
     with:
       list_only: ${{ needs.plan.outputs.receipt_list == 'true' }}
       form_only: ${{ needs.plan.outputs.receipt_form == 'true' }}
+      evaluation_only: ${{ needs.plan.outputs.receipt_evaluation == 'true' }}
   verify-required-closure:
     needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
@@ -410,6 +412,7 @@ jobs:
       RECEIPT_REQUIRED: ${{ needs.plan.outputs.receipt_integral }}
       RECEIPT_LIST: ${{ needs.plan.outputs.receipt_list }}
       RECEIPT_FORM: ${{ needs.plan.outputs.receipt_form }}
+      RECEIPT_EVALUATION: ${{ needs.plan.outputs.receipt_evaluation }}
       RECEIPT_RESULT: ${{ needs.receipt-integral.result }}
       CATALOG_LIVE_PROBE: ${{ needs.plan.outputs.catalog_live_probe }}
       CATALOG_LIVE_RESULT: ${{ needs.catalog-live.result }}
@@ -449,6 +452,11 @@ jobs:
           esac
           case "$RECEIPT_FORM" in
             true) test "$RECEIPT_REQUIRED" = true; test "$RECEIPT_LIST" = false ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
+          case "$RECEIPT_EVALUATION" in
+            true) test "$RECEIPT_REQUIRED" = true; test "$RECEIPT_LIST" = false; test "$RECEIPT_FORM" = false ;;
             false) ;;
             *) exit 1 ;;
           esac

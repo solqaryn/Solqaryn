@@ -7,6 +7,15 @@ test "${GITHUB_REPOSITORY:-}" = solqaryn/Solqaryn
 test "${GITHUB_REF:-}" = refs/heads/qa
 test "${GITHUB_EVENT_NAME:-}" = push
 test "${GITHUB_RUN_ATTEMPT:-}" = 1
+# Existing recovery callers omit this new input; only an explicit true selects evaluations.
+case "${RECEIPT_EVALUATION_ONLY-false}" in
+  true)
+    test "${GITHUB_WORKFLOW:-}:${RECEIPT_LIST_ONLY:-}:${RECEIPT_FORM_ONLY:-}:${RECEIPT_ORDERS_RETRY_ONLY:-}" = 'QA - Cierre coordinado integral:false:false:false'
+    printf '%s\n' 'evaluation populated list detail and generation$'
+    exit 0 ;;
+  false) ;;
+  *) echo 'QA_RECEIPT_INVOCATION_BLOCKED: invalid evaluation flag' >&2; exit 1 ;;
+esac
 case "${GITHUB_WORKFLOW:-}:${RECEIPT_LIST_ONLY:-}:${RECEIPT_FORM_ONLY:-}:${RECEIPT_ORDERS_RETRY_ONLY:-}" in
   'QA - Cierre coordinado integral:true:false:false') printf '%s\n' 'receipt-list ' ;;
   'QA - Cierre coordinado integral:false:true:false') printf '%s\n' 'receipt-form |receipt-integral Crear$' ;;

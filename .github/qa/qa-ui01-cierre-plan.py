@@ -653,7 +653,14 @@ if before == receipt_orders_base and not receipt_orders:
 if receipt_orders:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-all-orders.py"])
 receipt_form = receipt_form or receipt_orders
-receipt_integral = receipt_integral or receipt_recovery or receipt_list or receipt_form
+receipt_evaluation_base = "a971b395f9bfadb138d3b48532769d5d06dd765a"
+receipt_evaluation_files = set(["frontend/src/app/features/compras/evaluaciones-proveedor/evaluaciones-proveedor.component.ts","frontend/src/app/features/compras/evaluaciones-proveedor/evaluaciones-proveedor.component.spec.ts",".github/qa/qa-ui01-receipt-integral/qa-receipt-integral.qa.ts",".github/qa/qa-ui01-receipt-integral/select-receipt-case.sh",".github/workflows/qa-ui01-receipt-integral.yml",".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-receipt-integral/verify-evaluation.py","docs/evidencias/QA_UI_01_RECEPCIONES_COMPRA_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md"])
+receipt_evaluation = before == receipt_evaluation_base and set(changed) == receipt_evaluation_files
+if before == receipt_evaluation_base and not receipt_evaluation:
+    raise SystemExit("Unexpected evaluation changeset")
+if receipt_evaluation:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-evaluation.py"])
+receipt_integral = receipt_integral or receipt_recovery or receipt_list or receipt_form or receipt_evaluation
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
         required = (gate in ("ci","smoke")) if (supplier_forms or receipt_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
@@ -673,6 +680,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("receipt_integral=" + ("true" if receipt_integral else "false") + "\n")
     out.write("receipt_list=" + ("true" if receipt_list else "false") + "\n")
     out.write("receipt_form=" + ("true" if receipt_form else "false") + "\n")
+    out.write("receipt_evaluation=" + ("true" if receipt_evaluation else "false") + "\n")
     out.write("catalog_live_probe=" + ("true" if catalog_recovery else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))

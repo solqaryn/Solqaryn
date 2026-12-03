@@ -934,3 +934,172 @@ test('receipt-form catalogo completo de ordenes aprobadas',async({page})=>{
     });
   }finally{await ctx.dispose();}
 });
+
+type Evaluation={id:number;proveedorId:number;ordenCompraId:number;recepcionCompraId:number;cantidadOrdenada:number;cantidadAceptada:number;cantidadDanada:number;cantidadSobrante:number;fechaEsperadaUtc:string;fechaRecepcionUtc:string};
+type EvaluationPage={items:Evaluation[];page:number;pageSize:number;totalCount:number;totalPages:number};
+const evaluationPath='/evaluaciones-proveedor';
+async function materialized(admin:APIRequestContext,tag:string,provider:number,p:Awaited<ReturnType<typeof product>>){
+  const c=await candidateReceipt(admin,tag,provider,p);
+  const draft=await receiptPost(admin,base,c.input,c.key);
+  const confirmed=await receiptPost(admin,base+'/'+draft.id+'/confirmar');
+  expect(receiptState(confirmed)).toBe('Recibida');
+  return {candidate:c,receipt:confirmed};
+}
+async function evaluationPage(ctx:APIRequestContext,provider:number,n=1,size=20){
+  return data<EvaluationPage>(await ctx.get(evaluationPath,{params:{proveedorId:provider,page:n,pageSize:size},maxRedirects:0}),'persisted evaluations');
+}
+test('evaluation populated list detail and generation',async({page})=>{
+  test.setTimeout(300000);
+  const user=purchaseUser('Crear'),ctx=await authenticated(user,purchasePermissions('Crear'));
+  try{
+    await loginProfile(page,user);
+    await actors(async(admin,foreign)=>{
+      const tag=label(),p=await product(admin,tag);
+      const provider=await post(admin,'/proveedores',{nombre:tag+'-PROVEEDOR',correo:'proveedor@example.invalid'});
+      const seeded:Evaluation[]=[];
+      for(let i=0;i<21;i++){
+        const {receipt}=await materialized(admin,tag+'-'+i,provider.id,p);
+        const e=await data<Evaluation>(await admin.post(evaluationPath+'/recepciones/'+receipt.id+'/generar',{data:{},maxRedirects:0}),'seed evaluation from actual confirmed receipt');
+        expect(e).toMatchObject({proveedorId:provider.id,recepcionCompraId:receipt.id,ordenCompraId:receipt.ordenCompraId,cantidadOrdenada:4,cantidadAceptada:4,cantidadDanada:0,cantidadSobrante:0});
+        seeded.push(e);
+      }
+      const target=await materialized(admin,tag+'-NEW',provider.id,p);
+      const before=await evaluationPage(admin,provider.id,1,100);
+      expect(before.totalCount).toBe(21);expect(new Set(before.items.map(x=>x.id))).toEqual(new Set(seeded.map(x=>x.id)));
+      expect((await evaluationPage(foreign,provider.id)).items).toEqual([]);
+      const host=page.locator('app-evaluaciones-proveedor'),table=host.getByRole('region',{name:'Resultados de evaluación de proveedores'});
+      const listAlert=host.locator('mat-card-content > .center[role="alert"]'),detailAlert=host.locator('section > .center[role="alert"]');
+      const apply=host.getByRole('button',{name:'Aplicar',exact:true}),clear=host.getByRole('button',{name:'Limpiar',exact:true});
+      const providerInput=host.locator('.filters [formcontrolname="proveedorId"]');
+      const next=host.getByRole('button',{name:'Siguiente',exact:true}),prev=host.getByRole('button',{name:'Anterior',exact:true});
+      const rows=table.locator('tbody tr');
+      const pending=response(page,evaluationPath);await page.goto(evaluationPath);
+      await browserData<EvaluationPage>(await pending,'initial authenticated evaluation list');
+      await expect(table).toBeVisible();
+      const writes=trackWrites(page,[evaluationPath]);
+      const requests:number[]=[];
+      const watch=(r:import('@playwright/test').Request)=>{const u=new URL(r.url());if(r.method()==='GET'&&local(u)&&u.pathname===evaluationPath)requests.push(1);};
+      page.on('request',watch);
+      for(const value of ['0','-1','1.5','2147483648']){
+        await providerInput.fill(value);await apply.click();await expect(listAlert).toContainText('identificadores');
+        await expect(table).toHaveCount(0);
+      }
+      await providerInput.fill(String(provider.id));
+      await host.locator('[formcontrolname="desde"]').fill('2099-12-31');await host.locator('[formcontrolname="hasta"]').fill('2000-01-01');
+      await apply.click();await expect(listAlert).toContainText('rango de fechas');
+      expect(requests).toEqual([]);page.off('request',watch);
+      await host.locator('[formcontrolname="desde"]').fill('');await host.locator('[formcontrolname="hasta"]').fill('');
+      const listMatch=(u:URL)=>local(u)&&u.pathname===evaluationPath&&u.searchParams.get('proveedorId')===String(provider.id);
+      const fail=async(route:Route)=>{
+        if(route.request().method()!=='GET')return route.fallback();
+        await route.fulfill({status:503,contentType:'application/json',headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},body:JSON.stringify({success:false,data:null,message:'QA transporte controlado',errors:[]})});
+      };
+      await page.route(listMatch,fail);
+      try{
+        const bad=response(page,evaluationPath);await apply.click();expect((await bad).status()).toBe(503);
+        await expect(listAlert).toContainText('No fue posible cargar las evaluaciones.');await expect(table).toHaveCount(0);
+      }finally{await page.unroute(listMatch,fail);}
+      let release!:()=>void;const gate=new Promise<void>(r=>{release=r;});
+      const duplicate=async(route:Route)=>{
+        if(route.request().method()!=='GET')return route.fallback();
+        const actual=await route.fetch({maxRedirects:0,maxRetries:0});expect(actual.ok()).toBe(true);
+        const e=await actual.json() as Envelope<EvaluationPage>;expect(e.data.items.length).toBe(20);
+        await gate;
+        await route.fulfill({response:actual,json:{...e,data:{...e.data,items:[e.data.items[0],...e.data.items.slice(0,19)]}}});
+      };
+      const retry=host.getByRole('button',{name:'Reintentar',exact:true});
+      await page.route(listMatch,duplicate);
+      try{
+        const bad=response(page,evaluationPath);await retry.click();
+        await expect(host.locator('[role="status"][aria-busy="true"]')).toBeVisible();await expect(listAlert).toHaveCount(0);
+        release();expect((await bad).status()).toBe(200);
+        await expect(listAlert).toContainText('No fue posible cargar las evaluaciones.');await expect(table).toHaveCount(0);
+      }finally{release();await page.unroute(listMatch,duplicate);}
+      let pendingList=response(page,evaluationPath);await retry.click();
+      const first=await browserData<EvaluationPage>(await pendingList,'recovered actual first page');
+      expect(first.totalCount).toBe(21);expect(first.page).toBe(1);expect(first.items).toHaveLength(20);
+      await expect(rows).toHaveCount(20);await expect(rows.locator('td:first-child')).toHaveText(first.items.map(x=>String(x.id)));
+      await expect(prev).toBeDisabled();await expect(next).toBeEnabled();
+      pendingList=response(page,evaluationPath);await next.click();
+      const second=await browserData<EvaluationPage>(await pendingList,'second actual page');expect(second.page).toBe(2);expect(second.items).toHaveLength(1);
+      expect(first.items.some(x=>x.id===second.items[0].id)).toBe(false);
+      await expect(rows.locator('td:first-child')).toHaveText(second.items.map(x=>String(x.id)));
+      await expect(next).toBeDisabled();
+      pendingList=response(page,evaluationPath);await prev.click();expect(await browserData<EvaluationPage>(await pendingList,'first page again')).toEqual(first);
+      await expect(rows).toHaveCount(20);
+      const a=first.items[0],b=first.items[1],detailPath=(e:Evaluation)=>evaluationPath+'/'+e.id;
+      const aMatch=(u:URL)=>local(u)&&u.pathname===detailPath(a);
+      const bMatch=(u:URL)=>local(u)&&u.pathname===detailPath(b);
+      const slow=heldResponse(page,aMatch,'GET');await slow.install();
+      const details=host.locator('mat-card.detail');
+      try{
+        await host.getByRole('button',{name:'Ver evaluación '+a.id,exact:true}).click();
+        expect(await slow.ready<Evaluation>()).toEqual(a);
+        await expect(details).toHaveCount(0);
+        const fresh=response(page,detailPath(b));await host.getByRole('button',{name:'Ver evaluación '+b.id,exact:true}).click();
+        expect(await browserData<Evaluation>(await fresh,'current detail')).toEqual(b);
+        await expect(details).toContainText('Evaluación #'+b.id);
+        await slow.finish();
+        await expect(details).toContainText('Evaluación #'+b.id);
+      }finally{await slow.cleanup();}
+      await page.route(bMatch,fail);
+      try{
+        const bad=response(page,detailPath(b));await host.getByRole('button',{name:'Ver evaluación '+b.id,exact:true}).click();
+        expect((await bad).status()).toBe(503);await expect(detailAlert).toContainText('No fue posible cargar el detalle de la evaluación.');await expect(details).toHaveCount(0);
+      }finally{await page.unroute(bMatch,fail);}
+      const detail=response(page,detailPath(b));await host.getByRole('button',{name:'Reintentar detalle',exact:true}).click();
+      expect(await browserData<Evaluation>(await detail,'retried detail')).toEqual(b);
+      await expect(details).toContainText('Evaluación #'+b.id);await expect(detailAlert).toHaveCount(0);
+      await allWidths(page,table);await allWidths(page,details);
+      const generate=host.locator('.generate'),input=generate.locator('[formcontrolname="recepcionCompraId"]'),submit=generate.getByRole('button',{name:'Generar',exact:true});
+      const generatePath=evaluationPath+'/recepciones/'+target.receipt.id+'/generar';
+      await input.fill('0');await submit.click();await expect(page.getByText('Ingrese una recepción válida.',{exact:true})).toBeVisible();expect(writes).toEqual([]);
+      await input.fill(String(target.receipt.id));
+      const reject=(u:URL)=>local(u)&&u.pathname===generatePath;
+      const badEnvelope=async(route:Route)=>{
+        if(route.request().method()!=='POST')return route.fallback();
+        await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},body:JSON.stringify({success:false,data:null,message:'QA rechazo controlado',errors:[]})});
+      };
+      await page.route(reject,badEnvelope);
+      try{
+        const bad=response(page,generatePath,'POST');await submit.click();expect((await bad).status()).toBe(200);
+        await expect(page.getByText('No fue posible generar la evaluación.',{exact:true})).toBeVisible();
+        await expect(input).toHaveValue(String(target.receipt.id));
+        expect((await evaluationPage(admin,provider.id,1,100)).totalCount).toBe(21);
+      }finally{await page.unroute(reject,badEnvelope);}
+      const held=heldResponse(page,reject,'POST');await held.install();
+      let generated:Evaluation;
+      try{
+        await submit.click();generated=await held.ready<Evaluation>();
+        expect(generated).toMatchObject({recepcionCompraId:target.receipt.id,ordenCompraId:target.receipt.ordenCompraId,proveedorId:provider.id,cantidadOrdenada:4,cantidadAceptada:4});
+        await expect(generate.getByRole('button',{name:'Generando...',exact:true})).toBeDisabled();
+        const reread=response(page,detailPath(generated));await held.finish();
+        const persisted=await browserData<Evaluation>(await reread,'persisted generated evaluation');
+        expect(persisted).toMatchObject({id:generated.id,recepcionCompraId:target.receipt.id,cantidadAceptada:4});
+        await expect(details).toContainText('Evaluación #'+generated.id);
+        await expect(input).toHaveValue('');
+      }finally{await held.cleanup();}
+      const after=await evaluationPage(admin,provider.id,1,100);expect(after.totalCount).toBe(22);
+      const persisted=after.items.find(x=>x.recepcionCompraId===target.receipt.id);expect(persisted?.id).toBe(generated!.id);
+      expect(await data<Evaluation>(await admin.post(generatePath,{data:{},maxRedirects:0}),'repeat actual generation')).toMatchObject({id:generated!.id,recepcionCompraId:target.receipt.id});
+      expect((await evaluationPage(admin,provider.id,1,100)).totalCount).toBe(22);
+      expect(writes).toEqual(['POST '+generatePath,'POST '+generatePath]);
+      expect((await foreign.get(detailPath(generated!),{maxRedirects:0})).status()).toBe(404);
+      expect((await evaluationPage(foreign,provider.id)).items).toEqual([]);
+      const reader=await authenticated(QA_CLOSURE_READER,readerPermissions);
+      try{
+        expect((await reader.post(generatePath,{data:{},maxRedirects:0})).status()).toBe(403);
+      }finally{await reader.dispose();}
+      const denied=await authenticated(QA_CATALOG_DENIED,['Dashboard:Ver']);
+      try{expect((await denied.get(evaluationPath,{maxRedirects:0})).status()).toBe(403);}
+      finally{await denied.dispose();}
+      pendingList=response(page,evaluationPath);await providerInput.fill('2147483647');await apply.click();
+      expect((await browserData<EvaluationPage>(await pendingList,'actual filtered empty')).totalCount).toBe(0);
+      await expect(table.getByText('No hay evaluaciones para los filtros seleccionados.',{exact:true})).toBeVisible();
+      await expect(details).toHaveCount(0);await expect(next).toBeDisabled();
+      pendingList=response(page,evaluationPath);await clear.click();await browserData<EvaluationPage>(await pendingList,'clear filter');
+      await expect(table).toBeVisible();
+      console.log('QA_EVALUATION_POPULATED=PASS seeded=21 generated=1 paging=PASS recovery=PASS stale_detail=REJECTED rbac=PASS isolation=PASS widths=16');
+    });
+  }finally{await ctx.dispose();}
+});
