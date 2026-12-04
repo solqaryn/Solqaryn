@@ -34,6 +34,8 @@ on:
       - '.github/workflows/qa-ui01-v10-apply-once.yml'
       - '.github/qa/qa-ui01-v10-source.py'
       - '.github/qa/qa-ui01-cierre-plan.py'
+      - '.github/qa/qa-ui01-cxc-integral/**'
+      - '.github/workflows/qa-ui01-cxc-integral.yml'
       - '.github/qa/qa-ui01-live-auth.py'
       - '.github/qa/qa_ui01_live_identity.py'
       - '.github/qa/qa-ui01-live-browser.mjs'
@@ -74,6 +76,7 @@ jobs:
       receipt_evaluation: ${{ steps.plan.outputs.receipt_evaluation }}
       sales_lists: ${{ steps.plan.outputs.sales_lists }}
       cxp_integral: ${{ steps.plan.outputs.cxp_integral }}
+      cxc_integral: ${{ steps.plan.outputs.cxc_integral }}
       cxp_retry: ${{ steps.plan.outputs.cxp_retry }}
       cxp_browser_retry: ${{ steps.plan.outputs.cxp_browser_retry }}
       catalog_live_probe: ${{ steps.plan.outputs.catalog_live_probe }}
@@ -387,8 +390,12 @@ jobs:
     uses: ./.github/workflows/qa-ui01-cxp-integral.yml
     with:
       reuse_production_build: ${{ needs.plan.outputs.cxp_browser_retry == 'true' }}
+  cxc-integral:
+    needs: plan
+    if: needs.plan.outputs.cxc_integral == 'true'
+    uses: ./.github/workflows/qa-ui01-cxc-integral.yml
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -433,6 +440,8 @@ jobs:
       CXP_REQUIRED: ${{ needs.plan.outputs.cxp_integral }}
       CXP_RETRY: ${{ needs.plan.outputs.cxp_retry }}
       CXP_RESULT: ${{ needs.cxp-integral.result }}
+      CXC_REQUIRED: ${{ needs.plan.outputs.cxc_integral }}
+      CXC_RESULT: ${{ needs.cxc-integral.result }}
       CATALOG_LIVE_PROBE: ${{ needs.plan.outputs.catalog_live_probe }}
       CATALOG_LIVE_RESULT: ${{ needs.catalog-live.result }}
       CATALOG_LIVE_STATE: ${{ needs.catalog-live.outputs.state }}
@@ -481,6 +490,14 @@ jobs:
           esac
           require_if_selected "$RECEIPT_REQUIRED" "$RECEIPT_RESULT"
           if [ "$RECEIPT_REQUIRED" = true ]; then
+            test "$CI_REQUIRED" = true
+            test "$SMOKE_REQUIRED" = true
+            test "$SWEEP_REQUIRED" = false
+            test "$ONE_SHOT" = false
+            test "$POST_V10" = false
+          fi
+          require_if_selected "$CXC_REQUIRED" "$CXC_RESULT"
+          if [ "$CXC_REQUIRED" = true ]; then
             test "$CI_REQUIRED" = true
             test "$SMOKE_REQUIRED" = true
             test "$SWEEP_REQUIRED" = false

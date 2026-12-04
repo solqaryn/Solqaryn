@@ -2,10 +2,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnDestroy, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { finalize, type Subscription } from 'rxjs';
 import { Factura } from '../../core/models/factura.model';
+import { idComercial } from '../../shared/detalle-documental/pagina-comercial';
 import { FacturaService } from '../../services/factura.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 
@@ -21,12 +22,12 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
           <h1 id="cxc-title" class="page-title">Cuentas por cobrar</h1>
           <p class="subtitle page-subtitle">Consulta las facturas pendientes de cobro, sus fechas de vencimiento y los importes pagados. Accede a los pagos cuando tu perfil tenga autorización.</p>
         </div>
-        <button type="button" class="secondary" (click)="cargar()" [disabled]="loading()">
+        <button type="button" class="secondary" (click)="cargar()" [disabled]="loading() || !puedeVer()">
           Actualizar
         </button>
       </header>
     
-      @if (!loading() && !errorMessage()) {
+      @if (puedeVer() && !loading() && !errorMessage()) {
         <div class="summary" aria-live="polite">
           <div class="summary-card">
             <span>Documentos pendientes</span>
@@ -63,14 +64,14 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
         </div>
       }
     
-      @if (!loading() && !errorMessage() && cuentas().length === 0) {
+      @if (puedeVer() && !loading() && !errorMessage() && cuentas().length === 0) {
         <div class="state empty app-list-empty">
           <strong>No hay saldos pendientes.</strong>
           <p>No hay facturas vigentes con saldo pendiente.</p>
         </div>
       }
     
-      @if (!loading() && !errorMessage() && cuentas().length > 0) {
+      @if (puedeVer() && !loading() && !errorMessage() && cuentas().length > 0) {
         <div class="table-shell app-table-shell" role="region" aria-label="Tabla de cuentas por cobrar" tabindex="0">
           <table class="app-data-table">
             <thead>
@@ -165,10 +166,12 @@ export class CuentasPorCobrarComponent implements OnInit, OnDestroy {
   private carga?: Subscription;
   private readonly facturaService = inject(FacturaService);
   private readonly permisos = inject(PermisosRuntimeService);
-  readonly puedeVerVenta = computed(() => this.permisos.puede('Ventas', 'Ver'));
-  readonly puedeAplicarPago = computed(() => this.permisos.puede('Facturacion', 'Aplicar'));
+  readonly puedeVer = computed(() => this.permisos.puede('Facturacion', 'Ver'));
+  readonly puedeVerVenta = computed(() => this.puedeVer() && this.permisos.puede('Ventas', 'Ver'));
+  readonly puedeAplicarPago = computed(() => this.puedeVer() && this.permisos.puede('Facturacion', 'Aplicar'));
 
-  readonly cuentas = signal<Factura[]>([]);
+  private readonly registros = signal<Factura[]>([]);
+  readonly cuentas = computed(() => this.puedeVer() ? this.registros() : []);
   readonly loading = signal(true);
   readonly errorMessage = signal<string | null>(null);
   // No sumar monedas distintas como si fueran una sola ni realizar conversiones implícitas.
@@ -182,6 +185,32 @@ export class CuentasPorCobrarComponent implements OnInit, OnDestroy {
   });
   readonly totalVencidos = computed(() => this.cuentas().filter(cuenta => this.estaVencida(cuenta)).length);
 
+  constructor() {
+    effect(() => {
+      if (!this.puedeVer()) {
+        this.carga?.unsubscribe();
+        this.registros.set([]);
+        this.loading.set(false);
+        this.errorMessage.set('Tu perfil no tiene permiso para consultar cuentas por cobrar.');
+      }
+    });
+  }
+
+  private cuentaValida(cuenta: Factura | null | undefined): cuenta is Factura {
+    if (!cuenta || !idComercial(cuenta.id) || !idComercial(cuenta.ventaId)
+        || typeof cuenta.numeroFactura !== 'string' || !cuenta.numeroFactura.trim()
+        || typeof cuenta.clienteNombre !== 'string'
+        || !['Borrador', 'Emitida', 'Pagada', 'ParcialmentePagada', 'Vencida'].includes(cuenta.estado)
+        || typeof cuenta.moneda !== 'string' || !/^[A-Z]{3}$/.test(cuenta.moneda)
+        || (cuenta.fechaVencimiento != null && (typeof cuenta.fechaVencimiento !== 'string'
+          || !Number.isFinite(Date.parse(cuenta.fechaVencimiento))))
+        || ![cuenta.total, cuenta.totalPagado, cuenta.saldoPendiente].every(n => typeof n === 'number' && Number.isFinite(n))
+        || cuenta.total <= 0 || cuenta.totalPagado < 0 || cuenta.saldoPendiente <= 0
+        || cuenta.totalPagado > cuenta.total) return false;
+    return Math.abs(cuenta.saldoPendiente - (cuenta.total - cuenta.totalPagado))
+      <= Math.max(0.0000001, cuenta.total * Number.EPSILON * 8);
+  }
+
   ngOnInit(): void {
     this.cargar();
   }
@@ -194,21 +223,37 @@ export class CuentasPorCobrarComponent implements OnInit, OnDestroy {
     this.carga?.unsubscribe();
     this.loading.set(true);
     this.errorMessage.set(null);
-    this.cuentas.set([]);
+    this.registros.set([]);
+    if (!this.puedeVer()) {
+      this.loading.set(false);
+      this.errorMessage.set('Tu perfil no tiene permiso para consultar cuentas por cobrar.');
+      return;
+    }
 
     this.carga = this.facturaService.getCuentasPorCobrar()
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
         next: (response) => {
-          if (!response?.success || !Array.isArray(response.data)) {
-            this.cuentas.set([]);
+          if (!this.puedeVer()) {
+            this.registros.set([]);
+            this.errorMessage.set('Tu perfil no tiene permiso para consultar cuentas por cobrar.');
+            return;
+          }
+          if (response?.success !== true || !Array.isArray(response.data)) {
+            this.registros.set([]);
             this.errorMessage.set(response?.message || 'La API rechazó la consulta.');
             return;
           }
-          this.cuentas.set(response.data);
+          if (!response.data.every(row => this.cuentaValida(row))
+              || new Set(response.data.map(row => row.id)).size !== response.data.length) {
+            this.registros.set([]);
+            this.errorMessage.set('Los datos recibidos no permiten confirmar los saldos. Reintenta la consulta.');
+            return;
+          }
+          this.registros.set(response.data);
         },
         error: (error: HttpErrorResponse) => {
-          this.cuentas.set([]);
+          this.registros.set([]);
           this.errorMessage.set(this.extractError(error));
         }
       });

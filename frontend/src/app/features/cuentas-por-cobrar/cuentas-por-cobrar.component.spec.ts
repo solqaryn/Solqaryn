@@ -159,7 +159,7 @@ describe('CuentasPorCobrarComponent', () => {
     const fixture = TestBed.createComponent(CuentasPorCobrarComponent);
     fixture.detectChanges();
     const request = http.expectOne(`${environment.apiUrl}/cuentas-por-cobrar`);
-    const factura = { id: 1, ventaId: 10, numeroFactura: 'FAC-PRIVADA-QA', clienteNombre: 'Cliente de prueba', total: 100, totalPagado: 0, saldoPendiente: 100, moneda: 'HNL' } as unknown as Factura;
+    const factura = { id: 1, ventaId: 10, numeroFactura: 'FAC-PRIVADA-QA', clienteNombre: 'Cliente de prueba', estado: 'Emitida', total: 100, totalPagado: 0, saldoPendiente: 100, moneda: 'HNL' } as unknown as Factura;
     request.flush({ success: true, data: [factura], message: '', errors: [] });
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('FAC-PRIVADA-QA');
@@ -172,19 +172,94 @@ describe('CuentasPorCobrarComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Unauthorized');
   });
 
-  it('no permite aplicar pagos a saldos cero o negativos ni los marca vencidos', () => {
+  it('marca una cuenta positiva vencida y rechaza íntegramente los saldos cero o negativos', () => {
     const fixture = TestBed.createComponent(CuentasPorCobrarComponent);
     fixture.detectChanges();
-    const base = { id: 1, ventaId: 10, numeroFactura: 'FAC-POSITIVA', fechaVencimiento: '2020-01-01T00:00:00Z', clienteNombre: 'Cliente QA', total: 100, totalPagado: 90, saldoPendiente: 10, moneda: 'HNL' } as unknown as Factura;
-    http.expectOne(`${environment.apiUrl}/cuentas-por-cobrar`).flush({ success: true, data: [
-      base, { ...base, id: 2, numeroFactura: 'FAC-CERO', saldoPendiente: 0 }, { ...base, id: 3, numeroFactura: 'FAC-NEGATIVA', saldoPendiente: -5 }
-    ], message: '', errors: [] });
+    const componente = fixture.componentInstance;
+    const url = `${environment.apiUrl}/cuentas-por-cobrar`;
+    const base = { id: 1, ventaId: 10, numeroFactura: 'FAC-POSITIVA', estado: 'ParcialmentePagada', fechaVencimiento: '2020-01-01T00:00:00Z', clienteNombre: 'Cliente QA', total: 100, totalPagado: 90, saldoPendiente: 10, moneda: 'HNL' } as unknown as Factura;
+    http.expectOne(url).flush({ success: true, data: [base], message: '', errors: [] });
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;
     expect(host.querySelector('a[href="/facturas/1/pagos"]')).not.toBeNull();
-    expect(host.querySelector('a[href="/facturas/2/pagos"]')).toBeNull();
-    expect(host.querySelector('a[href="/facturas/3/pagos"]')).toBeNull();
-    expect(fixture.componentInstance.totalVencidos()).toBe(1);
+    expect(componente.totalVencidos()).toBe(1);
+    for (const saldo of [0, -5]) {
+      componente.cargar();
+      http.expectOne(url).flush({ success: true, data: [base, { ...base, id: 2, saldoPendiente: saldo }], message: '', errors: [] });
+      fixture.detectChanges();
+      expect(componente.cuentas()).toEqual([]);
+      expect(componente.totalVencidos()).toBe(0);
+      expect(componente.errorMessage()).toContain('no permiten confirmar los saldos');
+      expect(host.querySelector('.summary')).toBeNull();
+      expect(host.querySelector('a[href$="/pagos"]')).toBeNull();
+    }
+  });
+
+  it('rechaza identidades duplicadas, inválidas y saldos incompatibles sin renderizar datos', () => {
+    const fixture = TestBed.createComponent(CuentasPorCobrarComponent);
+    fixture.detectChanges();
+    const componente = fixture.componentInstance;
+    const url = `${environment.apiUrl}/cuentas-por-cobrar`;
+    const valid = { id: 1, ventaId: 20, numeroFactura: 'FAC-QA', clienteNombre: 'Cliente QA', estado: 'Emitida', total: 100, totalPagado: 25, saldoPendiente: 75, moneda: 'HNL' };
+    const invalid = [
+      [valid, valid], [null], [{ ...valid, id: 0 }], [{ ...valid, ventaId: -1 }],
+      [{ ...valid, saldoPendiente: 74 }], [{ ...valid, totalPagado: -1 }],
+      [{ ...valid, saldoPendiente: '75' }], [{ ...valid, estado: 'Anulada' }],
+      [{ ...valid, estado: 'Cancelada' }], [{ ...valid, moneda: 'HNL USD' }],
+      [{ ...valid, fechaVencimiento: 'fecha inválida' }], [{ ...valid, numeroFactura: '' }]
+    ];
+    for (const [index, data] of invalid.entries()) {
+      if (index > 0) componente.cargar();
+      http.expectOne(url).flush({ success: true, data, message: '', errors: [] });
+      fixture.detectChanges();
+      expect(componente.cuentas()).toEqual([]);
+      expect(componente.errorMessage()).toContain('no permiten confirmar los saldos');
+      expect(fixture.nativeElement.querySelector('.summary, table')).toBeNull();
+    }
+    componente.cargar();
+    http.expectOne(url).flush({ success: true, data: [valid], message: '', errors: [] });
+    fixture.detectChanges();
+    expect(componente.cuentas()).toEqual([valid]);
+    expect(fixture.nativeElement.querySelector('table')).not.toBeNull();
+  });
+
+  it('revoca datos y cancela la lectura en vuelo cuando pierde Facturacion:Ver', () => {
+    const fixture = TestBed.createComponent(CuentasPorCobrarComponent);
+    fixture.detectChanges();
+    const componente = fixture.componentInstance;
+    const url = `${environment.apiUrl}/cuentas-por-cobrar`;
+    const valid = { id: 1, ventaId: 20, numeroFactura: 'FAC-PRIVADA', clienteNombre: 'Cliente QA', estado: 'Emitida', total: 100, totalPagado: 25, saldoPendiente: 75, moneda: 'HNL' };
+    http.expectOne(url).flush({ success: true, data: [valid], message: '', errors: [] });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('table')).not.toBeNull();
+    permisos.set(new Set(['Facturacion:Aplicar', 'Ventas:Ver']));
+    fixture.detectChanges();
+    expect(componente.cuentas()).toEqual([]);
+    expect(fixture.nativeElement.querySelector('.summary, table')).toBeNull();
+    expect(componente.errorMessage()).toContain('no tiene permiso');
+    componente.cargar();
+    http.expectNone(url);
+    permisos.set(new Set(['Facturacion:Ver']));
+    fixture.detectChanges();
+    expect(componente.cuentas()).toEqual([]);
+    componente.cargar();
+    const pending = http.expectOne(url);
+    permisos.set(new Set());
+    fixture.detectChanges();
+    expect(pending.cancelled).toBe(true);
+    expect(componente.loading()).toBe(false);
+    expect(componente.cuentas()).toEqual([]);
+  });
+
+  it('no inicia la consulta sin permiso y conserva el rechazo al reintentar', () => {
+    permisos.set(new Set(['Facturacion:Aplicar']));
+    const fixture = TestBed.createComponent(CuentasPorCobrarComponent);
+    fixture.detectChanges();
+    http.expectNone(`${environment.apiUrl}/cuentas-por-cobrar`);
+    expect(fixture.componentInstance.errorMessage()).toContain('no tiene permiso');
+    expect(fixture.nativeElement.querySelector('table')).toBeNull();
+    fixture.componentInstance.cargar();
+    http.expectNone(`${environment.apiUrl}/cuentas-por-cobrar`);
   });
 
   it('no acepta success=false como carga valida', () => {
