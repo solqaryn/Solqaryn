@@ -134,7 +134,11 @@ test('online payment real rejection, persisted filters, recovery and tenant boun
     expect((await data<OnlinePage>(await load,'initial online list')).total).toBe(0);
     await expect(empty).toBeVisible();await expect(table).toHaveCount(0);
     await expect(online.getByLabel('Moneda del pago online')).toHaveValue(initial.moneda);
-    await expect(online.getByLabel('Moneda del pago online')).toHaveAttribute('readonly','');
+    const currency=online.getByLabel('Moneda del pago online');
+    await expect(currency).toHaveJSProperty('readOnly',true);
+    await expect(currency).toBeEnabled();
+    await expect(currency).not.toBeEditable();
+    console.log('QA_ONLINE_CURRENCY=PASS readonly=TRUE editable=FALSE');
     await provider.click();await page.getByRole('listbox').getByRole('option',{name:'Demo / sandbox',exact:true}).click();
     await expect(page.getByRole('listbox')).toHaveCount(0);
     for(const invalid of ['0','-1','0.001',String(initial.saldoPendiente+1)]){

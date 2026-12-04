@@ -15,6 +15,11 @@ from qa_ui01_live_identity import REPOSITORY, git, require
 
 BASE = "30a5779fbd487b91712c0021e58137b8ebcc1f3b"
 APPROVED = "13325805bf3c83618e1e324790a3a329186038e3"
+FAILED = "17e8463f1582908523d44e5c28bfbd9cdcf19ac7"
+FAILED_RUN = 47432571444
+FAILED_ARTIFACT = 15894695583
+FAILED_DIGEST = "89034d7497ed4cc6ba318e4c35bfb4331e5ecbfe1ad6b51bfeb940279c61ad2a"
+RECOVERY_FILES = frozenset([".github/qa/qa-ui01-payment-online/qa-payment-online.qa.ts",".github/qa/qa-ui01-payment-online/verify.py",".github/workflows/qa-ui01-payment-online.yml","docs/evidencias/QA_UI_01_PAGOS_ONLINE_2026-12-04.md","CHANGELOG_AI.md"])
 RUN = 47429236207
 ARTIFACT = 15893016971
 DIGEST = "faa1b36ae4bc7e64250454b6aaba430155213f2ef7d9ec33f40c9f4d9fedf64e"
@@ -24,6 +29,7 @@ WIDTHS = [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560
 MARKERS = (
     "QA_ONLINE_LOGIN=PASS profile=admin",
     "QA_ONLINE_TENANT_GATE=PASS profile=admin tenant=1",
+    "QA_ONLINE_CURRENCY=PASS readonly=TRUE editable=FALSE",
     "QA_ONLINE_UNCONFIGURED=PASS invalid_amounts=4 writes=0",
     "QA_ONLINE_HISTORY=PASS states=3 filters=4 https_only=PASS",
     "QA_ONLINE_RECOVERY=PASS loading=PASS transport=PASS corrupt=4",
@@ -33,15 +39,67 @@ MARKERS = (
     "QA_ONLINE_READER=PASS guarded_route=DENIED business_requests=0",
     "QA_ONLINE_FORM=PASS provider_unconfigured=PASS persisted_history=PASS filters=PASS recovery=PASS isolation=PASS widths=16",
 )
+def verify_failed_attempt():
+    r=api(f"actions/runs/{FAILED_RUN}")
+    require(r["head_sha"]==FAILED and r["head_branch"]=="qa" and r["status"]=="completed"
+        and r["conclusion"]=="failure" and r["run_attempt"]==1 and r["event"]=="push","exact failed online attempt")
+    j=api(f"actions/runs/{FAILED_RUN}/jobs?per_page=100")
+    jobs={x["id"]:x for x in j["jobs"]}
+    require(j["total_count"]==len(jobs)==3 and set(jobs)=={145389375214,145389510929,145391318581}
+        and all(x["status"]=="completed" for x in jobs.values())
+        and jobs[145389375214]["conclusion"]=="success"
+        and jobs[145389510929]["conclusion"]=="failure"
+        and jobs[145391318581]["conclusion"]=="failure","exact failed job identities")
+    plan_steps={s["name"]:s["conclusion"] for s in jobs[145389375214]["steps"]}
+    require(plan_steps.get("Scope Lock y evidencia causal de pagos online")=="success","approved prior scope")
+    browser={s["name"]:s["conclusion"] for s in jobs[145389510929]["steps"]}
+    require(all(browser.get(n)=="success" for n in ("Scope y credenciales desechables",
+        "Preparar API y MySQL aislado","Regresion unitaria dirigida del componente y servicio",
+        "Comprobar cliente MySQL del runner","Descargar Chromium y comprobar arranque real",
+        "Compilar y comprobar frontend local","Publicar evidencia individual de cierre"))
+        and {n for n,c in browser.items() if c=="failure"}=={"Ejecutar exclusivamente pagos online"},
+        "approved unit, build and isolation steps; only browser failed")
+    closure={s["name"]:s["conclusion"] for s in jobs[145391318581]["steps"]}
+    require(closure.get("Cierre obligatorio de pagos online")=="failure","dependent prior closure")
+    a=api(f"actions/artifacts/{FAILED_ARTIFACT}")
+    require(not a["expired"] and a["digest"]=="sha256:"+FAILED_DIGEST
+        and a["workflow_run"]["id"]==FAILED_RUN and a["workflow_run"]["head_sha"]==FAILED
+        and a["workflow_run"]["head_branch"]=="qa","failed report identity")
+    blob=subprocess.check_output(["gh","api",f"repos/{REPOSITORY}/actions/artifacts/{FAILED_ARTIFACT}/zip"],timeout=90)
+    require(hashlib.sha256(blob).hexdigest()==FAILED_DIGEST,"failed report digest")
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        require(archive.namelist()==["qa-payment-online-results.xml"],"exact failed report member")
+        root=ET.fromstring(archive.read(archive.namelist()[0]))
+    cases=list(root.iter("testcase"))
+    require(root.tag=="testsuites" and root.get("tests")=="1" and root.get("failures")=="1"
+        and root.get("errors")=="0" and root.get("skipped")=="0" and len(cases)==1
+        and cases[0].get("name")=="online payment real rejection, persisted filters, recovery and tenant boundaries",
+        "exact one failed online case")
+    failure=cases[0].find("failure")
+    require(failure is not None and failure.get("type")=="expect.toHaveAttribute"
+        and all(m in (failure.text or "") for m in ('Moneda del pago online','Expected: ""','Received: "true"','readonly="true"'))
+        and cases[0].find("error") is None and cases[0].find("skipped") is None,"actual boolean attribute failure")
+    out=(cases[0].findtext("system-out") or "").splitlines()
+    require(out.count("QA_ONLINE_LOGIN=PASS profile=admin")==1
+        and out.count("QA_ONLINE_TENANT_GATE=PASS profile=admin tenant=1")==1
+        and all(m not in out for m in MARKERS[2:]),"prior case stopped at currency assertion")
+    print("QA_ONLINE_RETRY_CAUSAL=PASS prior_scope=PASS prior_units=PASS browser_failure=READONLY application=IDENTICAL",flush=True)
+
 def plan():
     head=os.environ["GITHUB_SHA"]
     require(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")==REPOSITORY
         and os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push"
         and os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and os.environ.get("GITHUB_WORKFLOW")=="QA - Pagos online de factura"
-        and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE
+        and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==FAILED
+        and git("rev-parse",FAILED+"^")==BASE
         and git("rev-parse",BASE+"^")==APPROVED and api("branches/qa")["commit"]["sha"]==head,"exact QA online changeset")
     require(set(git("diff","--name-only",APPROVED,BASE).splitlines())==DOCS,"exact approved documentary delta")
-    require(set(git("diff","--name-only",BASE,head).splitlines())==FILES,"exact online files")
+    require(set(git("diff","--name-only",BASE,FAILED).splitlines())==FILES,"exact original online files")
+    require(set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY_FILES,"exact online recovery files")
+    require(set(git("diff","--name-only",BASE,head).splitlines())==FILES,"exact cumulative online files")
+    subprocess.check_call(["git","diff","--check",FAILED,head])
+    equivalent(FAILED,head,("frontend","backend",*GUARDS,".github/qa/qa-ui01-payment-form",".github/workflows/qa-ui01-payment-form.yml",".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-cierre-plan.py"))
+    verify_failed_attempt()
     subprocess.check_call(["git","diff","--check",APPROVED,BASE])
     subprocess.check_call(["git","diff","--check",BASE,head])
     equivalent(APPROVED,BASE,("frontend","backend",*GUARDS,".github"))
