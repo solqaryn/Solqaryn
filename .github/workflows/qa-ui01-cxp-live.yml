@@ -1,0 +1,145 @@
+name: QA - Validacion LIVE de cuentas por pagar
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-cxp-live.yml'
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+# Authenticate only against the designated QA deployment; preserve previous local results.
+concurrency:
+  group: qa-ui01-cxp-live-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y recuperación causal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 -m py_compile .github/qa/qa-ui01-equivalence/verify-cxp-live.py
+          node --check .github/qa/qa-ui01-equivalence/cxp-live.mjs
+          python3 .github/qa/qa_catalog_recovery.py self-test
+          python3 .github/qa/qa_v9_transport.py self-test
+          python3 .github/qa/qa-ui01-equivalence/verify-cxp-live.py self-test
+          python3 .github/qa/qa-ui01-equivalence/verify-cxp-live.py plan
+  live:
+    needs: plan
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: QA
+    outputs:
+      authenticated: ${{ steps.browser.outputs.authenticated }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Comprobar referencias de acceso QA sin revelar valores
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          if [[ -z "$QA_LIVE_USERNAME" || -z "$QA_LIVE_PASSWORD" || -z "$QA_LIVE_TENANT" ]]; then
+            echo QA_LIVE_ACCESS=NOT_CONFIGURED
+            exit 1
+          fi
+          if [[ ! "$QA_LIVE_TENANT" =~ ^[1-9][0-9]{0,14}$ ]]; then
+            echo QA_LIVE_ACCESS=INVALID_TENANT
+            exit 1
+          fi
+          echo QA_LIVE_ACCESS=CONFIGURED
+      - name: Scope Lock de QA y sintaxis del navegador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          node --check .github/qa/qa-ui01-equivalence/cxp-live.mjs
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar la aplicación
+        working-directory: frontend
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          smoke() {
+            timeout --kill-after=5s 45s node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000}); try {const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Chromium smoke");} finally {await b.close();}'
+          }
+          if ! smoke; then
+            timeout --kill-after=15s 3m ./node_modules/.bin/playwright install-deps chromium
+            smoke
+          fi
+      - name: Fijar identidad exacta antes del navegador
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/qa/qa-ui01-equivalence/verify-cxp-live.py snapshot
+      - name: Cuentas por pagar autenticadas sin escrituras
+        timeout-minutes: 25
+        id: browser
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-ui01-equivalence/cxp-live.mjs
+      - name: Comprobar estabilidad causal final
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/qa/qa-ui01-equivalence/verify-cxp-live.py finish
+      - name: Publicar únicamente resultados sin datos de negocio
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-cxp-live-${{ github.run_id }}
+          path: ${{ runner.temp }}/qa-cxp-live-results.json
+          if-no-files-found: error
+          retention-days: 14
+  required-closure:
+    needs: [plan, live]
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PLAN: ${{ needs.plan.result }}
+      LIVE: ${{ needs.live.result }}
+      AUTHENTICATED: ${{ needs.live.outputs.authenticated }}
+    steps:
+      - name: Cierre obligatorio del alcance LIVE
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success
+          test "$LIVE" = success
+          case "$AUTHENTICATED" in
+            pass) echo QA_CXP_LIVE_CLOSURE=PASS mandatory=1 ;;
+            not_run) echo 'QA_EQUIVALENCE_AUTHENTICATED_SCOPE=NOT_RUN_MISSING_EXISTING_QA_ACCOUNT'; exit 1 ;;
+            *) echo 'QA_EQUIVALENCE_AUTHENTICATED_SCOPE=UNPROVEN'; exit 1 ;;
+          esac
