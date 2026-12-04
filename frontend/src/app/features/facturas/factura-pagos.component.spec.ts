@@ -76,6 +76,13 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     component.pagoOnline.moneda = 'USD';
     expect(component.puedeIniciarPagoOnline()).toBe(true);
   });
+  it('expone solo los tres estados persistidos y rechaza fracciones inferiores al centavo', () => {
+    expect(component.estadosOnline.map(item => item.value)).toEqual([1, 2, 3]);
+    component.pagoOnline = { monto: 1.001, moneda: 'USD', proveedor: 'demo' };
+    expect(component.puedeIniciarPagoOnline()).toBe(false);
+    component.pagoOnline.monto = 1.01;
+    expect(component.puedeIniciarPagoOnline()).toBe(true);
+  });
   it('impide dos diálogos de anulación simultáneos y revalida permisos', async () => {
     let responder!: (valor: string | null) => void;
     alerts.solicitarTexto.mockReturnValue(new Promise(resolve => { responder = resolve; }));
