@@ -77,6 +77,7 @@ jobs:
       sales_lists: ${{ steps.plan.outputs.sales_lists }}
       cxp_integral: ${{ steps.plan.outputs.cxp_integral }}
       cxc_integral: ${{ steps.plan.outputs.cxc_integral }}
+      cxc_retry: ${{ steps.plan.outputs.cxc_retry }}
       cxp_retry: ${{ steps.plan.outputs.cxp_retry }}
       cxp_browser_retry: ${{ steps.plan.outputs.cxp_browser_retry }}
       catalog_live_probe: ${{ steps.plan.outputs.catalog_live_probe }}
@@ -441,6 +442,7 @@ jobs:
       CXP_RETRY: ${{ needs.plan.outputs.cxp_retry }}
       CXP_RESULT: ${{ needs.cxp-integral.result }}
       CXC_REQUIRED: ${{ needs.plan.outputs.cxc_integral }}
+      CXC_RETRY: ${{ needs.plan.outputs.cxc_retry }}
       CXC_RESULT: ${{ needs.cxc-integral.result }}
       CATALOG_LIVE_PROBE: ${{ needs.plan.outputs.catalog_live_probe }}
       CATALOG_LIVE_RESULT: ${{ needs.catalog-live.result }}
@@ -497,9 +499,22 @@ jobs:
             test "$POST_V10" = false
           fi
           require_if_selected "$CXC_REQUIRED" "$CXC_RESULT"
+          case "$CXC_RETRY" in
+            true)
+              test "$CXC_REQUIRED" = true
+              test "$CI_REQUIRED" = false
+              test "$SMOKE_REQUIRED" = false
+              test "$PRIORITY_REQUIRED" = false
+              ;;
+            false)
+              if [ "$CXC_REQUIRED" = true ]; then
+                test "$CI_REQUIRED" = true
+                test "$SMOKE_REQUIRED" = true
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
           if [ "$CXC_REQUIRED" = true ]; then
-            test "$CI_REQUIRED" = true
-            test "$SMOKE_REQUIRED" = true
             test "$SWEEP_REQUIRED" = false
             test "$ONE_SHOT" = false
             test "$POST_V10" = false

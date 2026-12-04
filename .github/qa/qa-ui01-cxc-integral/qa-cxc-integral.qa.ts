@@ -38,10 +38,52 @@ function pending(page:Page,endpoint=path){
  return page.waitForResponse(r=>r.request().method()==='GET'&&match(new URL(r.url()),endpoint),{timeout:45000});
 }
 async function login(page:Page,user:string){
- await page.goto('/login');await page.locator('input[formcontrolname="nombreUsuario"]').fill(user);
- await page.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);
- await page.locator('button[type="submit"]').click();await page.waitForURL(u=>u.pathname==='/dashboard',{timeout:30000});
+ const profile=user==='e2e_admin'?'admin':'reader';
+ // The anonymous guard revokes tenant intent. Use the real company gate.
+ await page.goto('/login',{waitUntil:'domcontentloaded'});
+ await expect.poll(()=>page.evaluate(()=>localStorage.getItem('solqaryn_empresa_solicitada_id'))).toBeNull();
+ const form=page.locator('app-login form').filter({has:page.locator('input[formcontrolname="nombreUsuario"]')});
+ await expect(form).toBeVisible();
+ await form.locator('input[formcontrolname="nombreUsuario"]').fill(user);
+ await form.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);
+ const reply=page.waitForResponse(r=>r.request().method()==='POST'&&match(new URL(r.url()),'/auth/login'),{timeout:45000});
+ await form.locator('button[type="submit"]').click();
+ const authenticated=await data<{token:string}>(await reply,'browser login '+profile);
+ expect(typeof authenticated.token==='string'&&authenticated.token.length>0).toBe(true);
+ console.log('QA_CXC_LOGIN=PASS profile='+profile);
+ const selector=page.locator('app-tenant-selector');
+ await expect(selector).toBeVisible();
+ await expect(selector.getByRole('heading',{name:'Selecciona tu empresa',exact:true})).toBeVisible();
+ await expect(page.locator('app-cuentas-por-cobrar')).toHaveCount(0);
+ await expect(page).toHaveURL(/\/login$/);
+ await selector.getByLabel('ID de empresa',{exact:true}).fill('1');
+ const tenantReply=pending(page,'/tenant-context/1');
+ const permissionReply=pending(page,'/permisos/mis-permisos/empresa/1');
+ await selector.getByRole('button',{name:'Entrar a la empresa',exact:true}).click();
+ const tenantResponse=await tenantReply;
+ const tenantHeaders=await tenantResponse.request().allHeaders();
+ expect(tenantHeaders.authorization?.startsWith('Bearer ')===true).toBe(true);
+ const tenant=await data<{empresaId:number;usuarioId:number;rolId:number;esAdministrador:boolean}>(tenantResponse,'browser tenant '+profile);
+ expect(tenant.empresaId).toBe(1);
+ expect(Number.isSafeInteger(tenant.usuarioId)&&tenant.usuarioId>0).toBe(true);
+ expect(Number.isSafeInteger(tenant.rolId)&&tenant.rolId>0).toBe(true);
+ expect(tenant.esAdministrador).toBe(user==='e2e_admin');
+ const permsResponse=await permissionReply;
+ const permsHeaders=await permsResponse.request().allHeaders();
+ expect(permsHeaders.authorization?.startsWith('Bearer ')===true).toBe(true);
+ expect(permsHeaders['x-empresa-id']).toBe('1');
+ const perms=await data<{permisos:string[];esAdministrador:boolean}>(permsResponse,'browser grants '+profile);
+ expect(perms.esAdministrador).toBe(user==='e2e_admin');
+ expect(Array.isArray(perms.permisos)).toBe(true);
+ if(profile==='reader'){
+  expect(perms.permisos).toContain('Facturacion:Ver');
+  expect(perms.permisos).not.toContain('Facturacion:Aplicar');
+ }
+ await page.waitForURL(u=>u.origin===front&&u.pathname==='/dashboard',{timeout:30000,waitUntil:'domcontentloaded'});
+ await expect(selector).toHaveCount(0);
+ console.log('QA_CXC_TENANT_GATE=PASS profile='+profile+' tenant=1');
 }
+
 test('cxc real projection recovery navigation and payment readback',async({page,browser})=>{
  test.setTimeout(480000);
  const manifest=JSON.parse(process.env.QA_ROUTE_FIXTURE_MANIFEST||'{}') as RouteFixtureManifest;
@@ -64,7 +106,19 @@ test('cxc real projection recovery navigation and payment readback',async({page,
   expect((await denied.get(path,{maxRedirects:0})).status()).toBe(403);
   console.log('QA_CXC_STAGE=fixture_and_api_isolation');
   await page.setViewportSize({width:1280,height:900});
-  await page.goto(path);await page.waitForURL(u=>u.pathname==='/login');await login(page,'e2e_admin');
+  let anonymousReads=0;
+  const observeAnonymous=(r:import('@playwright/test').Request)=>{if(r.method()==='GET'&&match(new URL(r.url()),path))anonymousReads++;};
+  page.on('request',observeAnonymous);
+  try{
+   await page.goto(path,{waitUntil:'domcontentloaded'});
+   await page.waitForURL(u=>u.origin===front&&u.pathname==='/login',{waitUntil:'domcontentloaded'});
+   await expect(page.locator('app-login input[formcontrolname="nombreUsuario"]')).toBeVisible();
+   await expect.poll(()=>page.evaluate(()=>localStorage.getItem('solqaryn_empresa_solicitada_id'))).toBeNull();
+   await expect(page.locator('app-cuentas-por-cobrar')).toHaveCount(0);
+   expect(anonymousReads).toBe(0);
+   console.log('QA_CXC_ANONYMOUS_GUARD=PASS tenant_request=REVOKED business_reads=0');
+  }finally{page.off('request',observeAnonymous);}
+  await login(page,'e2e_admin');
   const host=page.locator('app-cuentas-por-cobrar'),table=host.getByRole('region',{name:'Tabla de cuentas por cobrar'});
   const rows=table.locator('tbody tr'),summary=host.locator('.summary'),error=host.getByRole('alert');
   const retry=host.getByRole('button',{name:'Reintentar',exact:true}),refresh=host.getByRole('button',{name:'Actualizar',exact:true});
@@ -83,7 +137,7 @@ test('cxc real projection recovery navigation and payment readback',async({page,
   const reject=async(r:Route)=>{if(r.request().method()!=='GET')return r.fallback();await gate;await r.fulfill({status:503,contentType:'application/json',headers:{'access-control-allow-origin':front,'access-control-allow-credentials':'true'},json:{success:false,data:null,message:'QA transporte',errors:[]}});};
   await page.route(listMatch,reject);
   try{
-   const q=pending(page);await page.goto(path);await expect(loading).toBeVisible();await expect(summary).toHaveCount(0);await expect(table).toHaveCount(0);
+   const q=pending(page);await page.goto(path,{waitUntil:'domcontentloaded'});await expect(loading).toBeVisible();await expect(summary).toHaveCount(0);await expect(table).toHaveCount(0);
    release();expect((await q).status()).toBe(503);await expect(error).toBeVisible();await expect(table).toHaveCount(0);await expect(empty).toHaveCount(0);
   }finally{release();await page.unroute(listMatch,reject);}
   for(const kind of ['duplicate','wrong_balance','cancelled'] as const){
@@ -138,7 +192,7 @@ test('cxc real projection recovery navigation and payment readback',async({page,
   q=pending(page);await refresh.click();visible=await render(await q);expect(visible).toContainEqual(expect.objectContaining({id,saldoPendiente:restored.saldoPendiente}));
   await expect(row).toHaveCount(1);
   console.log('QA_CXC_STAGE=payments_readback');
-  const readerCtx=await browser.newContext({baseURL:front,storageState:{cookies:[],origins:[{origin:front,localStorage:[{name:'solqaryn_empresa_solicitada_id',value:'1'}]}]}});
+  const readerCtx=await browser.newContext({baseURL:front,storageState:{cookies:[],origins:[]}});
   try{
    const rp=await readerCtx.newPage();await login(rp,QA_CLOSURE_READER);
    const next=pending(rp);await rp.goto(path);
