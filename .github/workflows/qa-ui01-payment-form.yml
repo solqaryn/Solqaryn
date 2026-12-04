@@ -31,6 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
           python3 -m py_compile .github/qa/qa-ui01-payment-form/verify.py
           python3 .github/qa/qa-ui01-payment-form/verify.py plan
   cxc:

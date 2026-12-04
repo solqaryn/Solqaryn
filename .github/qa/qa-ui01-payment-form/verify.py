@@ -15,10 +15,13 @@ from qa_catalog_recovery import GUARDS, api, equivalent
 from qa_ui01_live_identity import REPOSITORY, git, require
 
 BASE = "d5a36a79a4a092f598b1c6fb8e3d3320a28fb704"
+FAILED = "1a5c42c5e4d8326626ebcd6f445b6b1e93a0da05"
+FAILED_RUN = 47426714828
 RUN = 47424744479
 ARTIFACT = 15889498452
 DIGEST = "6287ef45a1f6dea0edfa711b9bd74c956bb4c58f9b86d49feb3069f1d1024f20"
 FILES = frozenset([".github/qa/qa-ui01-payment-form/qa-payment-form.qa.ts",".github/qa/qa-ui01-payment-form/playwright.qa-payment-form.config.ts",".github/qa/qa-ui01-payment-form/verify.py",".github/workflows/qa-ui01-payment-form.yml","docs/evidencias/QA_UI_01_FORMULARIO_COBROS_2026-12-04.md","docs/evidencias/QA_UI_01_CUENTAS_POR_COBRAR_2026-12-04.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","docs/evidencias/QA_UI_01_CERTIFICACION_2026-11-30.md","docs/evidencias/QA_UI_01_MATRIZ_TABLAS_2026-11-30.md","CHANGELOG_AI.md"])
+RECOVERY_FILES = frozenset([".github/qa/qa-ui01-payment-form/verify.py",".github/workflows/qa-ui01-payment-form.yml","docs/evidencias/QA_UI_01_FORMULARIO_COBROS_2026-12-04.md","CHANGELOG_AI.md"])
 APPROVED = {145362189580,145362350249,145364174895}
 WIDTHS = [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]
 MARKERS = (
@@ -40,10 +43,27 @@ def plan():
     require(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")==REPOSITORY
         and os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push"
         and os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and os.environ.get("GITHUB_WORKFLOW")=="QA - Cobros desde formulario de factura"
-        and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE
+        and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==FAILED
+        and git("rev-parse",FAILED+"^")==BASE
         and api("branches/qa")["commit"]["sha"]==head,"exact QA payment form changeset")
-    require(set(git("diff","--name-only",BASE,head).splitlines())==FILES,"exact new files")
+    require(set(git("diff","--name-only",BASE,FAILED).splitlines())==FILES,"exact original changeset")
+    require(set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY_FILES,"exact recovery changeset")
+    require(set(git("diff","--name-only",BASE,head).splitlines())==FILES,"exact cumulative changeset")
+    subprocess.check_call(["git","diff","--check",FAILED,head])
     subprocess.check_call(["git","diff","--check",BASE,head])
+    failed=api(f"actions/runs/{FAILED_RUN}")
+    require(failed["head_sha"]==FAILED and failed["head_branch"]=="qa" and failed["status"]=="completed"
+        and failed["conclusion"]=="failure" and failed["run_attempt"]==1 and failed["event"]=="push","exact failed predecessor")
+    fj=api(f"actions/runs/{FAILED_RUN}/jobs?per_page=100")
+    failed_jobs={x["id"]:x for x in fj["jobs"]}
+    require(fj["total_count"]==len(failed_jobs)==3
+        and set(failed_jobs)=={145369031783,145369183683,145369186242}
+        and all(x["status"]=="completed" for x in failed_jobs.values())
+        and failed_jobs[145369031783]["conclusion"]=="failure"
+        and failed_jobs[145369183683]["conclusion"]=="failure"
+        and failed_jobs[145369186242]["conclusion"]=="skipped","failed predecessor jobs; browser not executed")
+    failed_steps={x["name"]:x["conclusion"] for x in failed_jobs[145369031783]["steps"]}
+    require(failed_steps.get("Scope Lock y evidencia causal CxC")=="failure","exact predecessor failing step")
     equivalent(BASE,head,("frontend","backend",*GUARDS,".github/qa/qa-ui01-cxc-integral",
         ".github/qa/qa-ui01-equivalence",".github/workflows/qa-ui01-cxc-integral.yml",
         ".github/workflows/qa-ui01-cxc-live.yml",".github/workflows/qa-ui01-cierre-unico.yml",
