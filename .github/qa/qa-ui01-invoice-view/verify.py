@@ -15,6 +15,11 @@ from qa_ui01_live_identity import REPOSITORY, git, require
 
 BASE = "8443281dcf04fe5b3d4f5de706f414fafd686552"
 GENERAL = "17e8463f1582908523d44e5c28bfbd9cdcf19ac7"
+FAILED = "592e1d0f4855f9c06b4093371ab1995e46933fe8"
+FAILED_RUN = 47444379526
+FAILED_ARTIFACT = 15898358850
+FAILED_DIGEST = "4d02b2dad977a5ed681c4aa47ee82c5dca61796d95c483e999d50a0673017aa1"
+RECOVERY_FILES = frozenset([".github/qa/qa-ui01-invoice-view/qa-invoice-view.qa.ts",".github/qa/qa-ui01-invoice-view/verify.py",".github/qa/qa-ui01-invoice-view/playwright.qa-invoice-view.config.ts",".github/workflows/qa-ui01-invoice-view.yml","docs/evidencias/QA_UI_01_VISTA_FACTURA_2026-12-04.md","CHANGELOG_AI.md"])
 RUN = 47434153659
 GENERAL_RUN = 47432571639
 ARTIFACT = 15895092644
@@ -51,10 +56,16 @@ def plan():
     require(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")==REPOSITORY
         and os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push"
         and os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and os.environ.get("GITHUB_WORKFLOW")=="QA - Vista y exportacion de factura"
-        and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE
+        and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==FAILED
+        and git("rev-parse",FAILED+"^")==BASE
         and git("rev-parse",BASE+"^")==GENERAL and api("branches/qa")["commit"]["sha"]==head,"exact QA invoice identity")
     require(set(git("diff","--name-only",GENERAL,BASE).splitlines())==PRIOR_RECOVERY,"approved application-equivalent recovery")
-    require(set(git("diff","--name-only",BASE,head).splitlines())==FILES,"exact invoice changeset")
+    require(set(git("diff","--name-only",BASE,FAILED).splitlines())==FILES,"exact original invoice changeset")
+    require(set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY_FILES,"exact invoice recovery changeset")
+    require(set(git("diff","--name-only",BASE,head).splitlines())==FILES,"exact cumulative invoice changeset")
+    subprocess.check_call(["git","diff","--check",FAILED,head])
+    equivalent(FAILED,head,("frontend","backend",*GUARDS,".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-cierre-plan.py"))
+    failed_evidence()
     subprocess.check_call(["git","diff","--check",BASE,head])
     equivalent(GENERAL,head,("frontend","backend",*GUARDS,".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-cierre-plan.py"))
     equivalent(BASE,head,(".github/qa/qa-ui01-payment-online",".github/workflows/qa-ui01-payment-online.yml",".github/qa/qa-ui01-payment-form",".github/workflows/qa-ui01-payment-form.yml"))
@@ -79,20 +90,77 @@ def plan():
         runpy.run_path(".github/qa/qa-ui01-payment-online/verify.py")["junit"](report)
     print("QA_INVOICE_CAUSAL=PASS online=3 general=10 application=IDENTICAL",flush=True)
 
+def failed_evidence():
+    r=api(f"actions/runs/{FAILED_RUN}")
+    require(r["head_sha"]==FAILED and r["head_branch"]=="qa" and r["status"]=="completed"
+        and r["conclusion"]=="failure" and r["run_attempt"]==1 and r["event"]=="push","exact failed invoice attempt")
+    j=api(f"actions/runs/{FAILED_RUN}/jobs?per_page=100")
+    jobs={x["id"]:x for x in j["jobs"]}
+    require(j["total_count"]==len(jobs)==3 and set(jobs)=={145429974335,145430135407,145431646663}
+        and all(x["status"]=="completed" for x in jobs.values())
+        and jobs[145429974335]["conclusion"]=="success"
+        and jobs[145430135407]["conclusion"]=="failure"
+        and jobs[145431646663]["conclusion"]=="failure","exact failed invoice jobs")
+    p={s["name"]:s["conclusion"] for s in jobs[145429974335]["steps"]}
+    require(p.get("Scope Lock y evidencia causal de factura")=="success","prior scope approved")
+    browser={s["name"]:s["conclusion"] for s in jobs[145430135407]["steps"]}
+    require(all(browser.get(n)=="success" for n in ("Scope y credenciales desechables","Preparar API y MySQL aislado",
+        "Comprobar cliente MySQL del runner","Descargar Chromium y comprobar arranque real",
+        "Compilar y comprobar frontend local","Publicar evidencia individual de cierre"))
+        and {n for n,c in browser.items() if c=="failure"}=={"Ejecutar exclusivamente vista y exportacion de factura"},
+        "only browser residual failed")
+    a=api(f"actions/artifacts/{FAILED_ARTIFACT}")
+    require(not a["expired"] and a["digest"]=="sha256:"+FAILED_DIGEST
+        and a["workflow_run"]["id"]==FAILED_RUN and a["workflow_run"]["head_sha"]==FAILED
+        and a["workflow_run"]["head_branch"]=="qa","failed evidence identity")
+    blob=subprocess.check_output(["gh","api",f"repos/{REPOSITORY}/actions/artifacts/{FAILED_ARTIFACT}/zip"],timeout=90)
+    validate_failed_blob(blob)
+    print("QA_INVOICE_PRIOR_SUBSET=PASS pdf=7 widths=32 navigation=PASS residual=OWNERSHIP application=IDENTICAL",flush=True)
+
+def validate_failed_blob(blob):
+    require(hashlib.sha256(blob).hexdigest()==FAILED_DIGEST,"failed report digest")
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        require(archive.namelist()==["qa-invoice-view-results.xml"],"exact failed report member")
+        root=ET.fromstring(archive.read(archive.namelist()[0]))
+    cases=list(root.iter("testcase"))
+    require(root.tag=="testsuites" and root.get("tests")=="1" and root.get("failures")=="1"
+        and root.get("errors")=="0" and root.get("skipped")=="0" and len(cases)==1
+        and cases[0].get("name")=="invoice real detail, seven PDF downloads, preference and authorization",
+        "exact failed original case")
+    case=cases[0]
+    failure=case.find("failure")
+    require(failure is not None and failure.get("type")=="expect.toBe"
+        and failure.get("message")=="GET /facturas/1 HTTP 404"
+        and "qa-invoice-view.qa.ts:258:13" in (failure.text or "")
+        and case.find("error") is None and case.find("skipped") is None,"exact ownership failure")
+    out=(case.findtext("system-out") or "").splitlines()
+    require(all(out.count(m)==1 for m in MARKERS[:5])
+        and all(m not in out for m in MARKERS[5:]),"prior stages only; reader not certified")
+    require([l for l in out if l.startswith("QA_INVOICE_PDF=PASS format=")]==
+        ["QA_INVOICE_PDF=PASS format="+f for f in FORMATS],"seven prior real downloads")
+    require([l for l in out if l.startswith("QA_INVOICE_VIEWPORT=PASS format=")]==
+        ["QA_INVOICE_VIEWPORT=PASS format="+f+" width="+str(w) for f in ("a4","pos80") for w in WIDTHS],
+        "32 prior exact responsive cases")
+
+RESIDUAL_MARKERS = (
+    "QA_INVOICE_LOGIN=PASS profile=reader",
+    "QA_INVOICE_TENANT_GATE=PASS profile=reader tenant=1",
+    "QA_INVOICE_UNOWNED=PASS reader_http=404 no_document=PASS tenant=PASS denied=PASS",
+    "QA_INVOICE_OWNED=PASS reader_http=200 actions_hidden=PASS guarded_payment=DENIED business_requests=0",
+    "QA_INVOICE_RESTORED=PASS owner=ORIGINAL reader_http=404 invoice_unchanged=PASS",
+    "QA_INVOICE_RESIDUAL=PASS ownership=PASS rbac=PASS tenant=PASS restore=PASS",
+)
 def junit(path):
     root=ET.parse(path).getroot()
     cases=list(root.iter("testcase"))
     require(root.tag=="testsuites" and root.get("tests")=="1"
         and all(root.get(k)=="0" for k in ("errors","failures","skipped")) and len(cases)==1
-        and cases[0].get("name")=="invoice real detail, seven PDF downloads, preference and authorization"
-        and all(cases[0].find(k) is None for k in ("error","failure","skipped")),"exact successful invoice case")
+        and cases[0].get("name")=="invoice ownership and reader authorization residual"
+        and all(cases[0].find(k) is None for k in ("error","failure","skipped")),"exact successful residual case")
     out=(cases[0].findtext("system-out") or "").splitlines()
-    require(all(out.count(m)==1 for m in MARKERS),"all mandatory invoice markers")
-    require([l for l in out if l.startswith("QA_INVOICE_PDF=PASS format=")]==
-        ["QA_INVOICE_PDF=PASS format="+f for f in FORMATS],"all seven real downloads")
-    require([l for l in out if l.startswith("QA_INVOICE_VIEWPORT=PASS format=")]==
-        ["QA_INVOICE_VIEWPORT=PASS format="+f+" width="+str(w) for f in ("a4","pos80") for w in WIDTHS],"32 exact responsive cases")
-    print("QA_INVOICE_JUNIT=PASS cases=1 pdf=7 widths=32",flush=True)
+    require(all(out.count(m)==1 for m in RESIDUAL_MARKERS),"all mandatory ownership markers")
+    require(not any(l.startswith(("QA_INVOICE_PDF=PASS","QA_INVOICE_VIEWPORT=PASS")) for l in out),"do not replay approved stages")
+    print("QA_INVOICE_JUNIT=PASS residual=1 ownership=PASS",flush=True)
 
 if __name__=="__main__":
     if sys.argv[1:]==["plan"]:

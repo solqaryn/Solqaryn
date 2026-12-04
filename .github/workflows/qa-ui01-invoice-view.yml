@@ -252,4 +252,4 @@ jobs:
           set -euo pipefail
           test "$PLAN" = success
           test "$CXC" = success
-          echo QA_INVOICE_CLOSURE=PASS cases=1
+          echo QA_INVOICE_CLOSURE=PASS prior_pdf=7 prior_widths=32 residual=1

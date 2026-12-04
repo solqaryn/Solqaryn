@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { expect, test, request as apiRequest } from '@playwright/test';
 import type { APIRequestContext, Page, Response, Route } from '@playwright/test';
 import { QA_CLOSURE_READER, QA_CATALOG_DENIED } from './qa-closure-reader';
@@ -251,31 +252,105 @@ test('invoice real detail, seven PDF downloads, preference and authorization',as
     expect((await data<Detail>(await back,'back detail')).id).toBe(id);
     await expect(sheet).toHaveAttribute('data-formato','pos80');
     console.log('QA_INVOICE_NAVIGATION=PASS history=PASS payment_link=PASS preference=PASS');
-    expect([403,404]).toContain((await other.get(detailPath,{maxRedirects:0})).status());
-    expect([403,404]).toContain((await other.get(pdfPath+'?formato=a4',{maxRedirects:0})).status());
-    expect((await denied.get(detailPath,{maxRedirects:0})).status()).toBe(403);
-    expect((await reader.get(pdfPath+'?formato=a4',{maxRedirects:0})).status()).toBe(403);
-    expect((await read<Detail>(reader,detailPath)).id).toBe(id);
-    const readerContext=await browser.newContext({baseURL:front,storageState:{cookies:[],origins:[]}});
-    try{
-      const rp=await readerContext.newPage();await login(rp,QA_CLOSURE_READER);
-      const q=pending(rp,detailPath);await rp.goto(detailPath,{waitUntil:'domcontentloaded'});
-      expect((await data<Detail>(await q,'reader invoice')).id).toBe(id);
-      const rt=rp.locator('app-factura-view .toolbar');
-      await expect(rp.locator('.factura-sheet .factura-meta .numero')).toHaveText(invoice.numeroFactura);
-      for(const label of [/^Descargar /,/para imprimir$/,/Compartir por WhatsApp/,/Enviar por correo/,/Revocar enlaces/,/Historial de envíos/]){
-        await expect(rt.getByRole('button',{name:label})).toHaveCount(0);
-      }
-      const requests:string[]=[];
-      const track=(r:import('@playwright/test').Request)=>{if(match(new URL(r.url()),detailPath)||match(new URL(r.url()),'/pagos-online')||match(new URL(r.url()),pdfPath))requests.push(r.method());};
-      rp.on('request',track);
-      try{await rt.getByRole('link',{name:'Pagos y saldo',exact:true}).click();await rp.waitForURL(u=>u.origin===front&&u.pathname==='/dashboard');await expect(rp.locator('app-factura-pagos')).toHaveCount(0);expect(requests).toEqual([]);}
-      finally{rp.off('request',track);}
-    }finally{await readerContext.close();}
     const final=await read<Detail>(admin,detailPath);
     expect(final.saldoPendiente).toBe(invoice.saldoPendiente);expect(final.total).toBe(invoice.total);expect(final.pagos).toEqual(invoice.pagos);
     expect(businessWrites).toBe(0);
-    console.log('QA_INVOICE_SECURITY=PASS tenant=PASS denied=PASS reader=PASS invoice_unchanged=PASS writes=0');
-    console.log('QA_INVOICE_VIEW=PASS detail=PASS pdf=7 widths=32 history=PASS navigation=PASS rbac=PASS');
+    console.log('QA_INVOICE_ADMIN=PASS invoice_unchanged=PASS writes=0');
+  }finally{await Promise.all([admin.dispose(),other.dispose(),reader.dispose(),denied.dispose()]);}
+});
+
+// Exercise both ownership branches on the existing isolated fixture.
+// No permission or application changes; restore the exact original owner.
+function ownershipFixture(id:number){
+  const local=/^Server=127\.0\.0\.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=([^;]+);SslMode=Required;$/.exec(process.env.ConnectionStrings__DefaultConnection||'');
+  if(!local||!Number.isSafeInteger(id)||id<=0)throw Error('QA ownership fixture outside disposable database');
+  const sql=(input:string)=>execFileSync('mysql',['--protocol=tcp','--host=127.0.0.1','--port=3306','--user=root','--batch','--skip-column-names','solqaryn_qa_route_audit'],{input,encoding:'utf8',timeout:15000,env:{...process.env,MYSQL_PWD:local[1]}}).trim();
+  const readerId=Number(sql("SELECT u.Id FROM Usuarios u JOIN UsuarioEmpresas ue ON ue.UsuarioId=u.Id JOIN Roles r ON r.Id=ue.RolId WHERE u.NombreUsuario='e2e_qa_cierre_lector' AND u.Activo=1 AND u.Eliminado=0 AND u.Bloqueado=0 AND ue.EmpresaId=1 AND ue.Activa=1 AND r.EsAdministrador=0 AND r.Activo=1 AND r.Eliminado=0;"));
+  expect(Number.isSafeInteger(readerId)&&readerId>0).toBe(true);
+  const select="SELECT CONCAT(f.VendedorUsuarioId,':',COALESCE(f.GeneradaPorUsuarioId,0),':',COALESCE(v.CreadoPorUsuarioId,0)) FROM Facturas f JOIN Ventas v ON v.Id=f.VentaId WHERE f.Id="+id+" AND f.EmpresaId=1 AND v.EmpresaId=1;";
+  const before=sql(select);
+  expect(before).toMatch(/^[1-9]\d*:\d+:\d+$/);
+  const owners=before.split(':').map(Number);
+  expect(owners).not.toContain(readerId);
+  const old=owners[1]===0?'NULL':String(owners[1]);
+  const update=(from:string,to:string)=>sql('UPDATE Facturas SET GeneradaPorUsuarioId='+to+' WHERE Id='+id+' AND EmpresaId=1 AND GeneradaPorUsuarioId <=> '+from+'; SELECT ROW_COUNT();');
+  let changed=false;
+  return {
+    readerId,
+    grantFixtureOwnership(){
+      const result=update(old,String(readerId));
+      changed=result==='1';
+      expect(result).toBe('1');
+      expect(sql(select)).toBe([owners[0],readerId,owners[2]].join(':'));
+    },
+    restore(){
+      if(changed){
+        expect(update(String(readerId),old)).toBe('1');changed=false;
+      }
+      expect(sql(select)).toBe(before);
+    }
+  };
+}
+
+test('invoice ownership and reader authorization residual',async({page})=>{
+  test.setTimeout(240000);
+  const id=fixture('/facturas/1'), detailPath='/facturas/'+id, paymentPath=detailPath+'/pagos', pdfPath=detailPath+'/pdf';
+  const admin=await actor(1,'e2e_admin'), other=await actor(2,'e2e_admin'), reader=await actor(1,QA_CLOSURE_READER), denied=await actor(1,QA_CATALOG_DENIED);
+  try{
+    const invoice=await read<Detail>(admin,detailPath);
+    expect(invoice.id).toBe(id);
+    const ownership=ownershipFixture(id);
+    const effective=await read<{usuarioId:number;empresaId:number;esAdministrador:boolean}>(reader,'/tenant-context/1');
+    expect(effective.usuarioId).toBe(ownership.readerId);expect(effective.empresaId).toBe(1);expect(effective.esAdministrador).toBe(false);
+    const grants=await read<{permisos:string[];esAdministrador:boolean}>(reader,'/permisos/mis-permisos/empresa/1');
+    expect(grants.esAdministrador).toBe(false);expect(grants.permisos).toContain('Facturacion:Ver');
+    for(const p of ['Aplicar','Exportar','Imprimir','Compartir','CambiarEstado','Anular'])expect(grants.permisos).not.toContain('Facturacion:'+p);
+    expect([403,404]).toContain((await other.get(detailPath,{maxRedirects:0})).status());
+    expect([403,404]).toContain((await other.get(pdfPath+'?formato=a4',{maxRedirects:0})).status());
+    expect((await denied.get(detailPath,{maxRedirects:0})).status()).toBe(403);
+    const unrelated=await reader.get(detailPath,{maxRedirects:0});
+    expect(unrelated.status()).toBe(404);expect((await unrelated.json()).success).toBe(false);
+    expect((await reader.get(pdfPath+'?formato=a4',{maxRedirects:0})).status()).toBe(403);
+    await login(page,QA_CLOSURE_READER);
+    const view=page.locator('app-factura-view'), sheet=view.locator('.factura-sheet');
+    const q=pending(page,detailPath);await page.goto(detailPath,{waitUntil:'domcontentloaded'});
+    expect((await q).status()).toBe(404);
+    await expect(view).toBeAttached();await expect(view.locator('.loading')).toHaveCount(0);
+    await expect(sheet).toHaveCount(0);await expect(view.locator('.print-profile')).toHaveCount(0);
+    await expect(view.getByRole('link',{name:'Pagos y saldo',exact:true})).toHaveCount(0);
+    expect((await view.innerText()).includes(invoice.numeroFactura)).toBe(false);
+    console.log('QA_INVOICE_UNOWNED=PASS reader_http=404 no_document=PASS tenant=PASS denied=PASS');
+    try{
+      ownership.grantFixtureOwnership();
+      const owned=await read<Detail>(reader,detailPath);
+      expect(owned.id).toBe(id);expect(owned.numeroFactura).toBe(invoice.numeroFactura);expect(owned.total).toBe(invoice.total);
+      expect((await reader.get(pdfPath+'?formato=a4',{maxRedirects:0})).status()).toBe(403);
+      const loaded=pending(page,detailPath);await page.reload({waitUntil:'domcontentloaded'});
+      expect((await data<Detail>(await loaded,'reader owned invoice')).id).toBe(id);
+      await expect(sheet.locator('.factura-meta .numero')).toHaveText(invoice.numeroFactura);
+      await expect(sheet.locator('.tabla-productos tbody tr')).toHaveCount(invoice.detalles.length);
+      const toolbar=view.locator('.toolbar');
+      for(const label of [/^Descargar /,/para imprimir$/,/Compartir por WhatsApp/,/Enviar por correo/,/Revocar enlaces/,/Historial de envíos/]){
+        await expect(toolbar.getByRole('button',{name:label})).toHaveCount(0);
+      }
+      const requests:string[]=[];
+      const track=(r:import('@playwright/test').Request)=>{
+        const u=new URL(r.url());
+        if(match(u,detailPath)||match(u,'/pagos-online')||match(u,pdfPath)||match(u,paymentPath))requests.push(r.method());
+      };
+      page.on('request',track);
+      try{
+        await toolbar.getByRole('link',{name:'Pagos y saldo',exact:true}).click();
+        await page.waitForURL(u=>u.origin===front&&u.pathname==='/dashboard');
+        await expect(page.locator('app-factura-pagos')).toHaveCount(0);expect(requests).toEqual([]);
+      }finally{page.off('request',track);}
+      console.log('QA_INVOICE_OWNED=PASS reader_http=200 actions_hidden=PASS guarded_payment=DENIED business_requests=0');
+    }finally{ownership.restore();}
+    expect((await reader.get(detailPath,{maxRedirects:0})).status()).toBe(404);
+    const final=await read<Detail>(admin,detailPath);
+    expect(final.saldoPendiente).toBe(invoice.saldoPendiente);expect(final.total).toBe(invoice.total);expect(final.pagos).toEqual(invoice.pagos);
+    expect(final.detalles).toEqual(invoice.detalles);
+    console.log('QA_INVOICE_RESTORED=PASS owner=ORIGINAL reader_http=404 invoice_unchanged=PASS');
+    console.log('QA_INVOICE_RESIDUAL=PASS ownership=PASS rbac=PASS tenant=PASS restore=PASS');
   }finally{await Promise.all([admin.dispose(),other.dispose(),reader.dispose(),denied.dispose()]);}
 });
