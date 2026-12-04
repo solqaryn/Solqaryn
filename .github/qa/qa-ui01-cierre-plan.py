@@ -713,6 +713,13 @@ cxc_retry_files = set([".github/qa/qa-ui01-cxc-integral/qa-cxc-integral.qa.ts","
 cxc_retry = before == cxc_retry_base and set(changed) == cxc_retry_files
 if before == cxc_retry_base and any(x in changed for x in (".github/qa/qa-ui01-cxc-integral/qa-cxc-integral.qa.ts",".github/qa/qa-ui01-cxc-integral/verify-login-retry.py",".github/workflows/qa-ui01-cxc-integral.yml")) and not cxc_retry:
     raise SystemExit("Unexpected CxC login recovery")
+# Exact recovery of the previous plan failure; do not change the browser case.
+cxc_plan_retry_base = "d6472d82505a64be39b6772baafdd398e48e3818"
+cxc_plan_retry_files = set([".github/qa/qa-ui01-cxc-integral/verify-login-retry.py",".github/qa/qa-ui01-cierre-plan.py","docs/evidencias/QA_UI_01_CUENTAS_POR_COBRAR_2026-12-04.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","docs/evidencias/QA_UI_01_CERTIFICACION_2026-11-30.md","CHANGELOG_AI.md"])
+cxc_plan_retry = before == cxc_plan_retry_base and set(changed) == cxc_plan_retry_files
+if before == cxc_plan_retry_base and any(x in changed for x in (".github/qa/qa-ui01-cxc-integral/verify-login-retry.py",".github/qa/qa-ui01-cierre-plan.py")) and not cxc_plan_retry:
+    raise SystemExit("Unexpected CxC plan recovery")
+cxc_retry = cxc_retry or cxc_plan_retry
 if cxc_retry:
     subprocess.check_call(["python3","-m","py_compile",".github/qa/qa-ui01-cxc-integral/verify-login-retry.py"])
     subprocess.check_call(["python3",".github/qa/qa-ui01-cxc-integral/verify-login-retry.py"])
