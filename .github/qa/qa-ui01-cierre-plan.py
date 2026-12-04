@@ -680,9 +680,18 @@ if before == cxp_base and any(x in changed for x in ["frontend/src/app/features/
     raise SystemExit("Unexpected accounts payable changeset")
 if cxp_integral:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-cxp-integral/verify.py"])
+# Only the exact CxP paginator repair can reuse the approved general gates.
+cxp_retry_base = "0c0b7340334aa25ace51c811084db7c9b28b8e8a"
+cxp_retry_files = set(["frontend/src/styles.scss",".github/qa/qa-ui01-cxp-integral/qa-cxp-integral.qa.ts",".github/qa/qa-ui01-cxp-integral/playwright.qa-cxp-integral.config.ts",".github/workflows/qa-ui01-cxp-integral.yml",".github/qa/qa-ui01-cxp-integral/verify-retry.py",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml","docs/evidencias/QA_UI_01_CUENTAS_POR_PAGAR_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","docs/evidencias/QA_UI_01_CERTIFICACION_2026-11-30.md","CHANGELOG_AI.md"])
+cxp_retry = before == cxp_retry_base and set(changed) == cxp_retry_files
+if before == cxp_retry_base and any(x in changed for x in ["frontend/src/styles.scss",".github/qa/qa-ui01-cxp-integral/qa-cxp-integral.qa.ts",".github/qa/qa-ui01-cxp-integral/playwright.qa-cxp-integral.config.ts",".github/workflows/qa-ui01-cxp-integral.yml",".github/qa/qa-ui01-cxp-integral/verify-retry.py",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml"]) and not cxp_retry:
+    raise SystemExit("Unexpected CxP paginator repair")
+if cxp_retry:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-cxp-integral/verify-retry.py"])
+cxp_integral = cxp_integral or cxp_retry
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
-        required = (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if cxp_retry else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
@@ -702,6 +711,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("receipt_evaluation=" + ("true" if receipt_evaluation else "false") + "\n")
     out.write("sales_lists=" + ("true" if sales_lists else "false") + "\n")
     out.write("cxp_integral=" + ("true" if cxp_integral else "false") + "\n")
+    out.write("cxp_retry=" + ("true" if cxp_retry else "false") + "\n")
     out.write("catalog_live_probe=" + ("true" if catalog_recovery else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))

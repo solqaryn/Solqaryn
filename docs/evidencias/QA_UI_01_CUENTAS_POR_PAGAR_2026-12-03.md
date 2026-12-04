@@ -1,6 +1,15 @@
 # QA-UI-01 — Cuentas por pagar
 
-Estado: **IMPLEMENTADO; pendiente validación causal y LIVE.**
+## 2026-12-04 Honduras — Recuperación del E2E de cuentas por pagar
+
+[Run 47211991288](https://github.com/solqaryn/Solqaryn/actions/runs/47211991288), SHA `0c0b7340334aa25ace51c811084db7c9b28b8e8a`, intento 1 FAILURE. Plan, higiene, backend, smoke y frontend aprobados (jobs 144631527365, 144631687217, 144631687062, 144631687129 y 144631687135). Las 13 unitarias de CxP y la regresión visual de 105 casos aprobaron según logs. E2E 144631687032: timeout de 480 s en línea 161, el elemento `mat-mdc-paginator-touch-target` interceptó 917 intentos sobre el selector de tamaño; la persistencia de 11 cuentas y la recuperación inicial de lectura precedieron al fallo. El JUnit [15779081354](https://github.com/solqaryn/Solqaryn/actions/runs/47211991288/artifacts/15779081354) tiene digest publicado `sha256:dac2abb55bccaccd61434570aa2f89c992276d09bdaf91d15b5adafe277c51f6`. El nuevo verificador exige comprobar ese ZIP y la causa exacta. Los dos cierres fallaron por dependencia.
+
+Causa aplicativa confirmada en `frontend/src/styles.scss`: las reglas existentes de área táctil auxiliar y botones de 44 px contemplaban cuatro consumidores, no CxP. Se incorpora exclusivamente `app-cuentas-por-pagar` a ambas reglas y se aplica a sus tarjetas el patrón móvil ya existente para bitácora, sin alterar los consumidores anteriores. No se cambia el componente TypeScript ni los contratos, RBAC, idempotencia o persistencia. El E2E conserva clic real, añade comprobaciones de hit testing, teclado, objetivos táctiles de 44 px y 16 resoluciones, tiempos de acción acotados y marcadores de etapa. Se comprueba también la recarga de lista tras fallo antes de persistir y se espera el cierre real del modal. Se mantienen las aserciones de datos, aplicaciones, reintento, conciliación, reversión, anulación, generación y permisos. No se acreditan operaciones posteriores al fallo hasta su nueva ejecución.
+
+Única ejecución coordinada: plan con equivalencia estricta de los cinco jobs anteriores, CSS comprobado contra el patrón exacto y JUnit fallido, compilación de producción/presupuestos/routing nuevos por cambio visual, E2E completo de CxP sobre MySQL descartable y cierres obligatorios. Se preservan las 13 unitarias y 105 visuales previas y no se repiten suites generales no afectadas. Revisión estática de diff y contratos; ejecución de compilación y navegador pendiente. Sin cambios de arquitectura, backend, Skills, infraestructura ni datos LIVE. Rollback por revert. QA-UI-01 y CxP integral NO CERTIFICADOS; QA-UI-02 sin iniciar.
+MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+Estado: **Corrección del paginador publicada con recuperación dirigida; CxP integral y LIVE pendientes de certificación.**
 
 ## 2026-12-03 Honduras — Certificación de paginación local de devoluciones y corrección de cuentas por pagar
 

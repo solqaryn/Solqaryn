@@ -74,6 +74,7 @@ jobs:
       receipt_evaluation: ${{ steps.plan.outputs.receipt_evaluation }}
       sales_lists: ${{ steps.plan.outputs.sales_lists }}
       cxp_integral: ${{ steps.plan.outputs.cxp_integral }}
+      cxp_retry: ${{ steps.plan.outputs.cxp_retry }}
       catalog_live_probe: ${{ steps.plan.outputs.catalog_live_probe }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
@@ -427,6 +428,7 @@ jobs:
       SALES_LISTS_REQUIRED: ${{ needs.plan.outputs.sales_lists }}
       SALES_LISTS_RESULT: ${{ needs.sales-lists.result }}
       CXP_REQUIRED: ${{ needs.plan.outputs.cxp_integral }}
+      CXP_RETRY: ${{ needs.plan.outputs.cxp_retry }}
       CXP_RESULT: ${{ needs.cxp-integral.result }}
       CATALOG_LIVE_PROBE: ${{ needs.plan.outputs.catalog_live_probe }}
       CATALOG_LIVE_RESULT: ${{ needs.catalog-live.result }}
@@ -483,9 +485,22 @@ jobs:
             test "$POST_V10" = false
           fi
           require_if_selected "$CXP_REQUIRED" "$CXP_RESULT"
+          case "$CXP_RETRY" in
+            true)
+              test "$CXP_REQUIRED" = true
+              test "$CI_REQUIRED" = false
+              test "$SMOKE_REQUIRED" = false
+              test "$PRIORITY_REQUIRED" = false
+              ;;
+            false)
+              if [ "$CXP_REQUIRED" = true ]; then
+                test "$CI_REQUIRED" = true
+                test "$SMOKE_REQUIRED" = true
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
           if [ "$CXP_REQUIRED" = true ]; then
-            test "$CI_REQUIRED" = true
-            test "$SMOKE_REQUIRED" = true
             test "$SWEEP_REQUIRED" = false
             test "$ONE_SHOT" = false
             test "$POST_V10" = false

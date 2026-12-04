@@ -167,6 +167,16 @@ jobs:
             smoke
           fi
           echo QA_RESIDUAL_CHROMIUM=PASS
+      - name: Compilacion de produccion y presupuestos del ajuste visual
+        working-directory: frontend
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-cxp-angular-build.log"
+          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-cxp-angular-build.log"
+          node scripts/validate-environment-routing.mjs
+          echo QA_CXP_PRODUCTION_BUILD=PASS
       - name: Compilar y comprobar frontend local
         working-directory: frontend
         timeout-minutes: 8
@@ -200,7 +210,7 @@ jobs:
               cp ../.github/qa/qa-ui01-cxp-integral/playwright.qa-cxp-integral.config.ts .
               ./node_modules/.bin/playwright test --config=playwright.qa-cxp-integral.config.ts --list
               ./node_modules/.bin/playwright test --config=playwright.qa-cxp-integral.config.ts --workers=1 --retries=0
-              python3 -c 'import xml.etree.ElementTree as E; root=E.parse("test-results/qa-cxp-integral-results.xml").getroot(); cases=list(root.iter("testcase")); assert len(cases)==1 and cases[0].get("name")=="cxp real paging detail recovery and operation identity" and all(cases[0].find(k) is None for k in ("failure","error","skipped")); assert "QA_CXP_INTEGRAL=PASS seeded=11 paging=PASS draft_filter=ISOLATED list_recovery=PASS detail_identity=PASS retry_key=PASS lost_response=RECONCILED rbac=PASS isolation=PASS widths=16 reversal=PASS annul=PASS generation=PASS" in (cases[0].findtext("system-out") or "").splitlines(); print("QA_CXP_JUNIT=PASS cases=1")'
+              python3 -c 'import xml.etree.ElementTree as E; root=E.parse("test-results/qa-cxp-integral-results.xml").getroot(); cases=list(root.iter("testcase")); assert len(cases)==1 and cases[0].get("name")=="cxp real paging detail recovery and operation identity" and all(cases[0].find(k) is None for k in ("failure","error","skipped")); assert "QA_CXP_PAGINATOR_HIT_AREA=PASS widths=16 pointer=PASS keyboard=PASS navigation=44px" in (cases[0].findtext("system-out") or "").splitlines(); assert "QA_CXP_INTEGRAL=PASS seeded=11 paging=PASS draft_filter=ISOLATED list_recovery=PASS detail_identity=PASS retry_key=PASS lost_response=RECONCILED rbac=PASS isolation=PASS widths=16 reversal=PASS annul=PASS generation=PASS" in (cases[0].findtext("system-out") or "").splitlines(); print("QA_CXP_JUNIT=PASS cases=1")'
               exit 0
             fi
             sleep 1

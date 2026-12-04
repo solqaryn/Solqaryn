@@ -104,6 +104,7 @@ test('cxp real paging detail recovery and operation identity',async({page,browse
  const admin=await actor(1,'e2e_admin');
  try{
   const seeded=await createAccounts(admin),seedIds=seeded.map(a=>a.id);
+  console.log('QA_CXP_STAGE=fixtures_persisted');
   const actual=await read<AccountPage>(admin,path,{page:1,pageSize:100});
   expect(actual.items.map(a=>a.id)).toEqual(expect.arrayContaining(seedIds));
   expect(actual.totalCount).toBe(actual.items.length);expect(actual.totalCount).toBeGreaterThanOrEqual(11);
@@ -157,11 +158,33 @@ test('cxp real paging detail recovery and operation identity',async({page,browse
   finally{await page.unroute(listMatch,corrupt);}
   let p=pending();await retry.click();
   await render(await p,1,20,actual.items.slice(0,20).map(a=>a.id));
-  const sizeSelect=pager.locator('mat-select');
-  await sizeSelect.click();await expect(sizeSelect).toHaveAttribute('aria-expanded','true');
+  console.log('QA_CXP_STAGE=list_recovery');
+  const sizeSelect=pager.getByRole('combobox');
+  const targets=pager.locator('.mat-mdc-paginator-touch-target');
+  const navigation=pager.locator('.mat-mdc-paginator-range-actions button');
+  async function verifyPaginatorHitArea(){
+   await expect(sizeSelect).toBeVisible();
+   await expect(sizeSelect).toBeEnabled();
+   await expect(navigation).toHaveCount(4);
+   await expect(targets).toHaveCount(4);
+   await expect.poll(()=>targets.evaluateAll(nodes=>nodes.every(n=>getComputedStyle(n).pointerEvents==='none'))).toBe(true);
+   await expect.poll(()=>navigation.evaluateAll(nodes=>nodes.every(n=>{const box=n.getBoundingClientRect();return box.width>=44&&box.height>=44;}))).toBe(true);
+   // Trial checks real hit testing; no force click or synthetic dispatch.
+   await sizeSelect.click({trial:true,timeout:10000});
+  }
+  await verifyPaginatorHitArea();
+  await sizeSelect.click({timeout:10000});await expect(sizeSelect).toHaveAttribute('aria-expanded','true');
   p=pending(1,10);await page.getByRole('listbox').getByRole('option',{name:'10',exact:true}).click();
   await render(await p,1,10,actual.items.slice(0,10).map(a=>a.id));
   await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
+  await sizeSelect.focus();
+  await sizeSelect.press('Enter');
+  await expect(sizeSelect).toHaveAttribute('aria-expanded','true');
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await sizeSelect.press('Escape');
+  await expect(sizeSelect).toHaveAttribute('aria-expanded','false');
+  await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
+  console.log('QA_CXP_STAGE=paginator_pointer_and_keyboard');
   await provider.fill('2147483647'); // unapplied draft must not leak into pagination
   const next=pager.getByRole('button',{name:'Página siguiente',exact:true}),prev=pager.getByRole('button',{name:'Página anterior',exact:true});
   p=pending(2,10,{proveedorId:null});await next.click();await render(await p,2,10,actual.items.slice(10,20).map(a=>a.id));
@@ -181,6 +204,7 @@ test('cxp real paging detail recovery and operation identity',async({page,browse
   await filter.getByRole('button',{name:'Filtrar',exact:true}).click();expect((await render(await p,1,10)).totalCount).toBe(0);
   p=pending(1,10,{proveedorId:null,moneda:null});await filter.getByRole('button',{name:'Limpiar',exact:true}).click();
   let visible=await render(await p,1,10);
+  console.log('QA_CXP_STAGE=paging_and_filters');
   const selected=visible.items.find(a=>seedIds.includes(a.id));if(!selected)throw Error('no visible seeded account');
   const other=visible.items.find(a=>a.id!==selected.id);if(!other)throw Error('second account absent');
   const endpoint=path+'/'+selected.id;
@@ -204,6 +228,7 @@ test('cxp real paging detail recovery and operation identity',async({page,browse
   await expect(detail.locator('mat-card-title')).toContainText('Cuenta #'+other.id+' ·');
   d=apiResponse(page,endpoint);await open(selected.id);await d;
   await expect(detail.locator('mat-card-title')).toContainText('Cuenta #'+selected.id+' ·');
+  console.log('QA_CXP_STAGE=detail_recovery');
   const initial=await read<Account>(admin,endpoint);
   expect(initial.saldo).toBeGreaterThan(5);expect(initial.aplicaciones).toEqual([]);
   const applyForm=detail.locator('.apply-form'),amount=applyForm.getByRole('spinbutton',{name:'Monto'}),reference=applyForm.getByRole('textbox',{name:'Referencia'}),apply=applyForm.getByRole('button',{name:'Aplicar',exact:true});
@@ -225,7 +250,9 @@ test('cxp real paging detail recovery and operation identity',async({page,browse
   await expect(host.getByText('Los saldos requieren una nueva consulta para confirmar el resultado de la operación.',{exact:true})).toBeVisible();
   await expect(table).toHaveCount(0);
   expect(firstBody?.idempotencyKey).toBeTruthy();expect((await read<Account>(admin,endpoint)).aplicaciones).toEqual([]);
-  d=apiResponse(page,endpoint);await detailRetry.click();await d;
+  p=pending(1,10);d=apiResponse(page,endpoint);await detailRetry.click();
+  visible=await render(await p,1,10);await d;
+  expect(visible.items.find(a=>a.id===selected.id)?.saldo).toBeCloseTo(initial.saldo,4);
   await expect(amount).toHaveValue('1');await expect(reference).toHaveValue('QA CXP reintento');
   let sent=apiResponse(page,postPath,{},'POST');p=pending(1,10);d=apiResponse(page,endpoint);
   await apply.click();const reply=await sent;expect(reply.request().postDataJSON()).toEqual(firstBody);
@@ -255,10 +282,13 @@ test('cxp real paging detail recovery and operation identity',async({page,browse
   expect(visible.items.find(a=>a.id===selected.id)?.saldo).toBeCloseTo(initial.saldo-3,4);
   await expect(detail.locator('.application')).toHaveCount(2);await expect(amount).toHaveValue('');
   expect((await read<Account>(admin,endpoint)).aplicaciones.filter(a=>a.idempotencyKey===persistedBody?.idempotencyKey)).toHaveLength(1);
+  console.log('QA_CXP_STAGE=application_reconciliation');
   for(const viewport of RESPONSIVE_VIEWPORTS){
    await page.setViewportSize({width:viewport.width,height:viewport.height});await expect(detail).toBeVisible();
    await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+   await verifyPaginatorHitArea();
   }
+  console.log('QA_CXP_PAGINATOR_HIT_AREA=PASS widths=16 pointer=PASS keyboard=PASS navigation=44px');
   await page.setViewportSize({width:1280,height:900});
   const readerCtx=await browser.newContext({baseURL:front,storageState:{cookies:[],origins:[{origin:front,localStorage:[{name:'solqaryn_empresa_solicitada_id',value:'1'}]}]}});
   try{
@@ -278,6 +308,7 @@ test('cxp real paging detail recovery and operation identity',async({page,browse
   try{
    expect((await reader.post(postPath,{data:firstBody,maxRedirects:0})).status()).toBe(403);
   }finally{await reader.dispose();}
+  console.log('QA_CXP_STAGE=rbac_and_isolation');
   // Successful operations through their actual UI, not through fixture APIs.
   // Confirm the same account is re-read after each operation.
   const dialog=page.getByRole('dialog');
@@ -288,8 +319,10 @@ test('cxp real paging detail recovery and operation identity',async({page,browse
    if(index===0){
     await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
     await expect(dialog).toHaveCount(0);
+    await expect(page.locator('.cdk-overlay-backdrop')).toHaveCount(0);
     expect((await read<Account>(admin,endpoint)).aplicaciones.find(a=>a.id===app.id)?.revertida).toBe(false);
     await application.getByRole('button',{name:'Revertir',exact:true}).click();
+    await expect(dialog.getByRole('heading',{name:'Revertir aplicación',exact:true})).toBeVisible();
    }
    await dialog.getByRole('textbox',{name:'Motivo',exact:true}).fill('Reversión de aplicación QA '+index);
    const reversed=apiResponse(page,endpoint+'/aplicaciones/revertir',{},'POST');
@@ -315,6 +348,7 @@ test('cxp real paging detail recovery and operation identity',async({page,browse
   await expect(detail.locator('mat-card-title')).toHaveText('Cuenta #'+selected.id+' · Anulada');
   expect((await read<Account>(admin,endpoint)).estado).toBe(4);
   await expect(dialog).toHaveCount(0);
+  console.log('QA_CXP_STAGE=reversals_and_annulment');
   const invoiceId=fixture('/facturas-proveedor/1');
   expect((await read<AccountPage>(admin,path,{page:1,pageSize:20,facturaProveedorId:invoiceId})).totalCount).toBe(0);
   const form=host.locator('.form-grid');
