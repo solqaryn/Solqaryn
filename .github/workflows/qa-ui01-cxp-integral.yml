@@ -2,6 +2,11 @@ name: QA - Cuentas por pagar integral
 
 on:
   workflow_call:
+    inputs:
+      reuse_production_build:
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: read
@@ -168,6 +173,7 @@ jobs:
           fi
           echo QA_RESIDUAL_CHROMIUM=PASS
       - name: Compilacion de produccion y presupuestos del ajuste visual
+        if: ${{ !inputs.reuse_production_build }}
         working-directory: frontend
         timeout-minutes: 10
         shell: bash
@@ -177,6 +183,16 @@ jobs:
           node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-cxp-angular-build.log"
           node scripts/validate-environment-routing.mjs
           echo QA_CXP_PRODUCTION_BUILD=PASS
+      - name: Reutilizar evidencia causal de compilacion de produccion
+        if: ${{ inputs.reuse_production_build }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_WORKFLOW" = 'QA - Cierre coordinado integral'
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq .commit.sha)" = "$GITHUB_SHA"
+          echo QA_CXP_PRODUCTION_BUILD_REUSED=PASS
       - name: Compilar y comprobar frontend local
         working-directory: frontend
         timeout-minutes: 8

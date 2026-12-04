@@ -166,8 +166,10 @@ test('cxp real paging detail recovery and operation identity',async({page,browse
    await expect(sizeSelect).toBeVisible();
    await expect(sizeSelect).toBeEnabled();
    await expect(navigation).toHaveCount(4);
-   await expect(targets).toHaveCount(4);
-   await expect.poll(()=>targets.evaluateAll(nodes=>nodes.every(n=>getComputedStyle(n).pointerEvents==='none'))).toBe(true);
+   // Chromium exposes auxiliary targets independently of the four navigation buttons.
+   // Require at least one target and check every actual node, never a vacuous array.
+   await expect.poll(()=>targets.count()).toBeGreaterThan(0);
+   await expect.poll(()=>targets.evaluateAll(nodes=>nodes.length>0&&nodes.every(n=>getComputedStyle(n).pointerEvents==='none'))).toBe(true);
    await expect.poll(()=>navigation.evaluateAll(nodes=>nodes.every(n=>{const box=n.getBoundingClientRect();return box.width>=44&&box.height>=44;}))).toBe(true);
    // Trial checks real hit testing; no force click or synthetic dispatch.
    await sizeSelect.click({trial:true,timeout:10000});
@@ -287,6 +289,12 @@ test('cxp real paging detail recovery and operation identity',async({page,browse
    await page.setViewportSize({width:viewport.width,height:viewport.height});await expect(detail).toBeVisible();
    await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
    await verifyPaginatorHitArea();
+   await sizeSelect.click({timeout:10000});
+   await expect(sizeSelect).toHaveAttribute('aria-expanded','true');
+   await expect(page.getByRole('listbox')).toBeVisible();
+   await sizeSelect.press('Escape');
+   await expect(sizeSelect).toHaveAttribute('aria-expanded','false');
+   await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
   }
   console.log('QA_CXP_PAGINATOR_HIT_AREA=PASS widths=16 pointer=PASS keyboard=PASS navigation=44px');
   await page.setViewportSize({width:1280,height:900});

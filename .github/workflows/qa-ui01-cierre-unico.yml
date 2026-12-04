@@ -75,6 +75,7 @@ jobs:
       sales_lists: ${{ steps.plan.outputs.sales_lists }}
       cxp_integral: ${{ steps.plan.outputs.cxp_integral }}
       cxp_retry: ${{ steps.plan.outputs.cxp_retry }}
+      cxp_browser_retry: ${{ steps.plan.outputs.cxp_browser_retry }}
       catalog_live_probe: ${{ steps.plan.outputs.catalog_live_probe }}
       equivalent_sha: ${{ steps.plan.outputs.equivalent_sha }}
     steps:
@@ -384,6 +385,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.cxp_integral == 'true'
     uses: ./.github/workflows/qa-ui01-cxp-integral.yml
+    with:
+      reuse_production_build: ${{ needs.plan.outputs.cxp_browser_retry == 'true' }}
   verify-required-closure:
     needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}

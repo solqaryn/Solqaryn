@@ -688,6 +688,15 @@ if before == cxp_retry_base and any(x in changed for x in ["frontend/src/styles.
     raise SystemExit("Unexpected CxP paginator repair")
 if cxp_retry:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-cxp-integral/verify-retry.py"])
+# Recover the actual browser assertion failure, without changing application trees.
+cxp_browser_retry_base = "2e2eb71ed424d7eb1c2769493bf082e0ecfd2ac4"
+cxp_browser_retry_files = set([".github/qa/qa-ui01-cxp-integral/qa-cxp-integral.qa.ts",".github/qa/qa-ui01-cxp-integral/verify-browser-retry.py",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-ui01-cxp-integral.yml","docs/evidencias/QA_UI_01_CUENTAS_POR_PAGAR_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","docs/evidencias/QA_UI_01_CERTIFICACION_2026-11-30.md","CHANGELOG_AI.md"])
+cxp_browser_retry = before == cxp_browser_retry_base and set(changed) == cxp_browser_retry_files
+if before == cxp_browser_retry_base and any(x in changed for x in [".github/qa/qa-ui01-cxp-integral/qa-cxp-integral.qa.ts",".github/qa/qa-ui01-cxp-integral/verify-browser-retry.py",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-ui01-cxp-integral.yml"]) and not cxp_browser_retry:
+    raise SystemExit("Unexpected CxP browser recovery")
+if cxp_browser_retry:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-cxp-integral/verify-browser-retry.py"])
+cxp_retry = cxp_retry or cxp_browser_retry
 cxp_integral = cxp_integral or cxp_retry
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     for gate, paths in patterns.items():
@@ -712,6 +721,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("sales_lists=" + ("true" if sales_lists else "false") + "\n")
     out.write("cxp_integral=" + ("true" if cxp_integral else "false") + "\n")
     out.write("cxp_retry=" + ("true" if cxp_retry else "false") + "\n")
+    out.write("cxp_browser_retry=" + ("true" if cxp_browser_retry else "false") + "\n")
     out.write("catalog_live_probe=" + ("true" if catalog_recovery else "false") + "\n")
     out.write("equivalent_sha=" + (POST_V10_BASE if post_v10 else "") + "\n")
 print("QA_COORDINATED_PLAN=PASS changes=" + str(len(changed)) + " one_shot=" + str(one or recovery))
