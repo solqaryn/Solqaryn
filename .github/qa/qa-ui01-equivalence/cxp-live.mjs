@@ -115,31 +115,77 @@ async function cxpCase(page,cfg){
   p=pending();await retry.click();first=await render(await p,1,20);check(first.items.length>0,'populated recovery');duplicate='PASS';
  }
  stage='paginator';
- async function hit(){
+ async function hit(label){
   const nav=pager.locator('.mat-mdc-paginator-range-actions button'),targets=pager.locator('.mat-mdc-paginator-touch-target');
-  await expect(select).toBeVisible();await expect(select).toBeEnabled();await expect(nav).toHaveCount(4);
-  await expect.poll(()=>targets.evaluateAll(nodes=>nodes.length>0&&nodes.every(n=>getComputedStyle(n).pointerEvents==='none'))).toBe(true);
-  await expect.poll(()=>nav.evaluateAll(nodes=>nodes.length===4&&nodes.every(n=>{const b=n.getBoundingClientRect();return b.width>=44&&b.height>=44;}))).toBe(true);
-  await select.click({trial:true,timeout:10000});
+  stage=label+'_select_ready';await expect(select).toBeVisible();await expect(select).toBeEnabled();
+  stage=label+'_scroll';await select.scrollIntoViewIfNeeded({timeout:10000});
+  stage=label+'_navigation_count';await expect(nav).toHaveCount(4);
+  stage=label+'_auxiliary';await expect.poll(()=>targets.evaluateAll(nodes=>nodes.length>0&&nodes.every(n=>getComputedStyle(n).pointerEvents==='none'))).toBe(true);
+  stage=label+'_44px';await expect.poll(()=>nav.evaluateAll(nodes=>nodes.length===4&&nodes.every(n=>{const b=n.getBoundingClientRect();return b.width>=44&&b.height>=44;}))).toBe(true);
+  stage=label+'_hit_test';await select.click({trial:true,timeout:10000});
  }
- await hit();await select.click({timeout:10000});await expect(select).toHaveAttribute('aria-expanded','true');
+ const panel=page.locator('.mat-mdc-select-panel');
+ const listbox=page.getByRole('listbox');
+ async function closed(label){
+  stage=label+'_closed';await expect(select).toHaveAttribute('aria-expanded','false');await expect(panel).toHaveCount(0);await expect(listbox).toHaveCount(0);
+ }
+ async function openByPointer(label){
+  await closed(label);await hit(label);
+  stage=label+'_pointer_open';await select.click({timeout:10000});await expect(select).toHaveAttribute('aria-expanded','true');await expect(listbox).toBeVisible();
+ }
+ async function escapeAndClose(label){
+  stage=label+'_escape';await select.press('Escape');await closed(label);
+ }
+ await openByPointer('paginator_desktop');
  p=pending(1,10);await page.getByRole('listbox').getByRole('option',{name:'10',exact:true}).click();
  first=await render(await p,1,10);check((first.items.length>0)===(population==='POPULATED'),'population stable');
- await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
- await select.focus();await select.press('Enter');await expect(select).toHaveAttribute('aria-expanded','true');await expect(page.getByRole('listbox')).toBeVisible();await select.press('Escape');await expect(select).toHaveAttribute('aria-expanded','false');
+ await closed('paginator_size_changed');
+ stage='paginator_keyboard_open';await select.focus();await select.press('Enter');await expect(select).toHaveAttribute('aria-expanded','true');await expect(listbox).toBeVisible();await escapeAndClose('paginator_keyboard');
  let paging=population==='EMPTY'?'NOT_RUN_NO_RECORDS':'NOT_RUN_SINGLE_PAGE';
  if(first.totalPages>1){
   await provider.fill('2147483647');p=pending(2,10,{proveedorId:null});await next.click();
   const second=await render(await p,2,10);check(second.totalCount===first.totalCount&&!second.items.some(x=>first.items.some(y=>y.id===x.id)),'distinct authentic pages');
   p=pending(1,10,{proveedorId:null});await prev.click();const back=await render(await p,1,10);check(back.items.map(x=>x.id).join(',')===first.items.map(x=>x.id).join(','),'first page restored');first=back;paging='PASS';
  }
- stage='responsive';
- for(const v of views()){
-  await page.setViewportSize(v);await expect(first.items.length?table:empty).toBeVisible();
-  await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
-  await hit();await select.click({timeout:10000});await expect(select).toHaveAttribute('aria-expanded','true');await expect(page.getByRole('listbox')).toBeVisible();await select.press('Escape');await expect(select).toHaveAttribute('aria-expanded','false');await expect(page.locator('.mat-mdc-select-panel')).toHaveCount(0);
+ const validatedWidths=[];
+ // Diagnostics contain only fixed control names, boolean values and geometry.
+ // Never log text, IDs, URLs, request headers, screenshots or account data.
+ async function responsiveDiagnostics(v){
+  return page.evaluate(({w,h})=>{
+   const root=document.documentElement,body=document.body,host=document.querySelector('app-cuentas-por-pagar');
+   const p=host?.querySelector('mat-paginator'),trigger=p?.querySelector('[role="combobox"]');
+   const shape=e=>{if(!e)return null;const r=e.getBoundingClientRect();return [r.width,r.height,r.left,r.right,r.top,r.bottom].map(x=>Math.round(x*10)/10);};
+   const n=trigger?.getBoundingClientRect();let hit='OFFSCREEN_OR_ABSENT';
+   if(n&&n.width>0&&n.height>0&&n.left+n.width/2>=0&&n.left+n.width/2<innerWidth&&n.top+n.height/2>=0&&n.top+n.height/2<innerHeight){
+    const e=document.elementFromPoint(n.left+n.width/2,n.top+n.height/2);
+    hit=e&&trigger.contains(e)?'SELECT':e?.closest('.mat-mdc-paginator-touch-target')?'AUXILIARY':e?.closest('.cdk-overlay-backdrop')?'OVERLAY_BACKDROP':'OTHER';
+   }
+   const navigation=Array.from(p?.querySelectorAll('.mat-mdc-paginator-range-actions button')??[]).map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.width*10)/10,Math.round(r.height*10)/10];});
+   const auxiliary=Array.from(p?.querySelectorAll('.mat-mdc-paginator-touch-target')??[]);
+   return {width:w,height:h,viewport:[innerWidth,innerHeight],root:[root.clientWidth,root.scrollWidth,body.scrollWidth],host:shape(host),paginator:shape(p),trigger:shape(trigger),navigation,auxiliaryCount:auxiliary.length,auxiliaryNonIntercepting:auxiliary.every(e=>getComputedStyle(e).pointerEvents==='none'),expanded:trigger?.getAttribute('aria-expanded')==='true',panels:document.querySelectorAll('.mat-mdc-select-panel').length,hit};
+  },{w:v.width,h:v.height});
  }
+ for(const v of views()){
+  const label='responsive_'+v.width;
+  try{
+   await closed(label+'_before_resize');
+   stage=label+'_viewport';await page.setViewportSize(v);
+   // Synchronize the actual resized viewport and two layout frames before
+   // pointer checks; do not disable animations or force actions.
+   await expect.poll(()=>page.evaluate(()=>[innerWidth,innerHeight])).toEqual([v.width,v.height]);
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   stage=label+'_content';await expect(first.items.length?table:empty).toBeVisible();
+   stage=label+'_overflow';await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+   await openByPointer(label);await escapeAndClose(label);
+   validatedWidths.push(v.width);console.log('QA_CXP_LIVE_VIEWPORT=PASS width='+v.width);
+  }catch(error){
+   try{console.error('QA_CXP_LIVE_GEOMETRY '+JSON.stringify(await responsiveDiagnostics(v)));}catch{console.error('QA_CXP_LIVE_GEOMETRY=UNAVAILABLE');}
+   throw error;
+  }
+ }
+ check(validatedWidths.length===16,'all responsive viewports executed');
  await page.setViewportSize({width:1280,height:900});
+ await closed('responsive_complete');
  stage='invalid_filter';
  let requests=0;const observe=r=>{if(r.method()==='GET'&&listMatch(new URL(r.url())))requests++;};
  page.on('request',observe);
@@ -184,7 +230,7 @@ async function cxpCase(page,cfg){
   check(['id','facturaProveedorId','proveedorId','moneda'].every(k=>v[k]===row[k])&&Array.isArray(v.aplicaciones),'authentic detail identity');
   await expect(details.locator('mat-card-title')).toContainText('Cuenta #'+row.id+' ·');await expect(detailRetry).toHaveCount(0);await expect(details.locator('.application')).toHaveCount(v.aplicaciones.length);await geometry(page,details);detail='PASS';
  }
- return {listRecovery:'PASS',inconsistentPage:'PASS',duplicate,population,paging,detail,paginator:'PASS',invalidFilters:'PASS',clearFilters:'PASS',filterCases,combinedState:combined.items.length?'POPULATED':'EMPTY'};
+ return {listRecovery:'PASS',inconsistentPage:'PASS',duplicate,population,paging,detail,paginator:'PASS',validatedWidths,invalidFilters:'PASS',clearFilters:'PASS',filterCases,combinedState:combined.items.length?'POPULATED':'EMPTY'};
 }
 async function main(){
  check(process.env.GITHUB_WORKFLOW==='QA - Validacion LIVE de cuentas por pagar'&&process.env.GITHUB_EVENT_NAME==='push','exact QA caller');
@@ -218,6 +264,7 @@ async function main(){
   await page.waitForURL(u=>u.origin===origin&&u.pathname!=='/login');
   await expect(page.locator('nav[aria-label="Navegación principal"]')).toBeAttached();
   await expect.poll(()=>page.evaluate(({tenant,user})=>localStorage.getItem('solqaryn_empresa_solicitada_id')===String(tenant)&&localStorage.getItem('solqaryn_user')===user,{tenant:cfg.tenant,user})).toBe(true);
+  console.log('QA_CXP_LIVE_SESSION=PASS');
   const result=await cxpCase(page,cfg);
   stage='closure';check(writes===0,'no attempted business mutations');
   const report={sha:process.env.GITHUB_SHA,environment:'QA',anonymousRoutes:1,viewports:16,businessWrites:0,...result};
@@ -226,4 +273,4 @@ async function main(){
   appendFileSync(process.env.GITHUB_OUTPUT,'authenticated=pass\n');
  }finally{if(ctx)await ctx.close();await browser.close();}
 }
-main().catch(()=>{console.error('QA_CXP_LIVE=FAIL stage='+stage);process.exitCode=1;});
+main().catch(error=>{const kind=error?.name==='TimeoutError'?'TIMEOUT':error?.name==='Error'?'ASSERTION_OR_ERROR':'OTHER';console.error('QA_CXP_LIVE=FAIL stage='+stage+' kind='+kind);process.exitCode=1;});

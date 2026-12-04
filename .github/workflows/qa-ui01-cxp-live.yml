@@ -104,7 +104,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/qa/qa-ui01-equivalence/verify-cxp-live.py snapshot
-      - name: Cuentas por pagar autenticadas sin escrituras
+      - name: Cuentas por pagar autenticadas - recuperacion responsive
         timeout-minutes: 25
         id: browser
         env:

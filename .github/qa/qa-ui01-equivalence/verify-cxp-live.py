@@ -11,11 +11,17 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from qa_catalog_recovery import GUARDS, api, equivalent, identity, stable
+from qa_catalog_recovery import GUARDS, api, equivalent, identity, stable, normalize_log
 from qa_ui01_live_identity import REPOSITORY, git, require
 
 BASE = "9aa3e73b1ea240bc3c315a8db8dff7682f1c2c23"
 RUN = 47383795748
+FAILED = "2f752888a6a2b9ea10f5d4abe02ff9d2148e2d02"
+FAILED_RUN = 47408695429
+FAILED_PLAN = 145306082190
+FAILED_LIVE = 145306253162
+FAILED_CLOSURE = 145308052692
+WIDTHS = [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]
 ARTIFACT = 15867450541
 DIGEST = "644310898e516e694cdd5fecf64696c26438f1957e45b227254ed59c4c315998"
 FILES = frozenset([".github/qa/qa-ui01-equivalence/cxp-live.mjs",".github/qa/qa-ui01-equivalence/verify-cxp-live.py",".github/workflows/qa-ui01-cxp-live.yml","docs/evidencias/QA_UI_01_CUENTAS_POR_PAGAR_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","docs/evidencias/QA_UI_01_CERTIFICACION_2026-11-30.md","docs/evidencias/QA_UI_01_MATRIZ_TABLAS_2026-11-30.md","CHANGELOG_AI.md"])
@@ -31,13 +37,14 @@ def scope():
         and os.environ.get("GITHUB_RUN_ATTEMPT") == "1" and os.environ.get("GITHUB_WORKFLOW") == "QA - Validacion LIVE de cuentas por pagar", "QA accounts payable authentication only")
     head = os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}", head) is not None and git("rev-parse","HEAD") == head
-        and git("rev-parse","HEAD^") == BASE, "exact QA parent and HEAD")
-    require(set(git("diff","--name-only",BASE,head).splitlines()) == FILES, "exact QA read-only changeset")
-    subprocess.check_call(["git","diff","--check",BASE,head])
+        and git("rev-parse","HEAD^") == FAILED, "exact QA parent and HEAD")
+    require(set(git("diff","--name-only",FAILED,head).splitlines()) == FILES, "exact QA read-only changeset")
+    subprocess.check_call(["git","diff","--check",FAILED,head])
     equivalent(BASE, head, ("frontend","backend",*GUARDS,".github/qa/qa-ui01-cxp-integral",
         ".github/workflows/qa-ui01-cxp-integral.yml",".github/workflows/qa-ui01-cierre-unico.yml",
         ".github/qa/qa-ui01-equivalence/browser.mjs",".github/qa/qa_catalog_recovery.py",
         ".github/qa/qa_ui01_live_identity.py",".github/qa/qa_v9_transport.py"))
+    equivalent(FAILED, head, ("frontend","backend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"] == head, "QA HEAD changed")
     return head
 
@@ -52,8 +59,28 @@ def validate_artifact(blob):
         and all(cases[0].find(tag) is None for tag in ("failure","error","skipped")), "exact approved case")
     require(all(m in (cases[0].findtext("system-out") or "").splitlines() for m in (MARKER,PAGINATOR)), "exact execution markers")
 
+def verify_failed_live():
+    r = api(f"actions/runs/{FAILED_RUN}")
+    require(r["head_sha"] == FAILED and r["head_branch"] == "qa" and r["status"] == "completed"
+        and r["conclusion"] == "failure" and r["run_attempt"] == 1 and r["event"] == "push", "exact failed LIVE execution")
+    result = api(f"actions/runs/{FAILED_RUN}/jobs?per_page=100")
+    jobs = {x["id"]: x for x in result["jobs"]}
+    require(result["total_count"] == len(jobs) == 3 and set(jobs) == {FAILED_PLAN,FAILED_LIVE,FAILED_CLOSURE}
+        and jobs[FAILED_PLAN]["conclusion"] == "success" and jobs[FAILED_LIVE]["conclusion"] == jobs[FAILED_CLOSURE]["conclusion"] == "failure", "exact failed LIVE job graph")
+    steps = {s["name"]:s["conclusion"] for s in jobs[FAILED_LIVE]["steps"]}
+    require(all(steps.get(n) == "success" for n in ("Comprobar referencias de acceso QA sin revelar valores",
+        "Scope Lock de QA y sintaxis del navegador","Preparar Chromium sin recompilar la aplicación","Fijar identidad exacta antes del navegador"))
+        and steps.get("Cuentas por pagar autenticadas sin escrituras") == "failure"
+        and steps.get("Comprobar estabilidad causal final") == steps.get("Publicar únicamente resultados sin datos de negocio") == "skipped", "previous exact LIVE failure and unexecuted closure")
+    raw = subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/{REPOSITORY}/actions/jobs/{FAILED_LIVE}/logs"],text=True,timeout=90)
+    log = normalize_log(raw)
+    require("QA_CXP_LIVE=FAIL stage=responsive" in log and "QA_CXP_LIVE_IDENTITY=PASS backend="+BASE+" frontend="+FAILED in log, "previous responsive stage and identity proven")
+    require(api(f"actions/runs/{FAILED_RUN}/artifacts?per_page=100")["total_count"] == 0,"no previous complete LIVE artifact")
+    print("QA_CXP_LIVE_RETRY_CAUSAL=PASS previous_stage=responsive prior_live_result=NOT_CERTIFIED",flush=True)
+
 def plan():
     scope()
+    verify_failed_live()
     r = api(f"actions/runs/{RUN}")
     require(r["head_sha"] == BASE and r["head_branch"] == "qa" and r["status"] == "completed"
         and r["conclusion"] == "success" and r["run_attempt"] == 1 and r["event"] == "push", "prior successful CxP run")
@@ -82,10 +109,11 @@ def snapshot():
 
 
 def validate_report(report, head):
-    expected = {"sha","environment","anonymousRoutes","viewports","businessWrites","listRecovery","inconsistentPage","duplicate","population","paging","detail","paginator","invalidFilters","clearFilters","filterCases","combinedState"}
+    expected = {"sha","environment","anonymousRoutes","viewports","businessWrites","listRecovery","inconsistentPage","duplicate","population","paging","detail","paginator","validatedWidths","invalidFilters","clearFilters","filterCases","combinedState"}
     require(set(report) == expected and report["sha"] == head and report["environment"] == "QA"
         and report["anonymousRoutes"] == 1 and report["viewports"] == 16 and report["businessWrites"] == 0
         and type(report["filterCases"]) is int and report["filterCases"] == 6
+        and report["validatedWidths"] == WIDTHS and all(type(w) is int for w in report["validatedWidths"])
         and all(report[k] == "PASS" for k in ("listRecovery","inconsistentPage","paginator","invalidFilters","clearFilters")), "safe mandatory LIVE report")
     require(report["population"] in {"EMPTY","POPULATED"} and report["combinedState"] in {"EMPTY","POPULATED"}, "observed states")
     if report["population"] == "EMPTY":
@@ -94,10 +122,10 @@ def validate_report(report, head):
         require(report["paging"] in {"PASS","NOT_RUN_SINGLE_PAGE"} and report["detail"] == report["duplicate"] == "PASS", "populated evidence")
 
 def self_test():
-    good = {"sha":BASE,"environment":"QA","anonymousRoutes":1,"viewports":16,"businessWrites":0,"listRecovery":"PASS","inconsistentPage":"PASS","paginator":"PASS","invalidFilters":"PASS","clearFilters":"PASS","filterCases":6,"population":"EMPTY","duplicate":"NOT_RUN_NO_RECORDS","paging":"NOT_RUN_NO_RECORDS","detail":"NOT_RUN_NO_RECORDS","combinedState":"EMPTY"}
+    good = {"sha":BASE,"environment":"QA","anonymousRoutes":1,"viewports":16,"businessWrites":0,"listRecovery":"PASS","inconsistentPage":"PASS","paginator":"PASS","validatedWidths":WIDTHS,"invalidFilters":"PASS","clearFilters":"PASS","filterCases":6,"population":"EMPTY","duplicate":"NOT_RUN_NO_RECORDS","paging":"NOT_RUN_NO_RECORDS","detail":"NOT_RUN_NO_RECORDS","combinedState":"EMPTY"}
     for r in (good,{**good,"population":"POPULATED","paging":"PASS","detail":"PASS","duplicate":"PASS"},{**good,"population":"POPULATED","paging":"NOT_RUN_SINGLE_PAGE","detail":"PASS","duplicate":"PASS"}):
         validate_report(r,BASE)
-    negatives = [{"sha":"other"},{"environment":"DEV"},{"anonymousRoutes":0},{"viewports":15},{"businessWrites":1},{"filterCases":5},{"filterCases":True},{"listRecovery":"FAIL"},{"inconsistentPage":"FAIL"},{"paginator":"FAIL"},{"invalidFilters":"FAIL"},{"clearFilters":"FAIL"},{"detail":"PASS"},{"population":"POPULATED"},{"paging":"PASS"},{"duplicate":"PASS"},{"combinedState":"UNKNOWN"},{"extra":True}]
+    negatives = [{"sha":"other"},{"environment":"DEV"},{"anonymousRoutes":0},{"viewports":15},{"businessWrites":1},{"filterCases":5},{"filterCases":True},{"listRecovery":"FAIL"},{"inconsistentPage":"FAIL"},{"paginator":"FAIL"},{"validatedWidths":WIDTHS[:-1]},{"validatedWidths":list(reversed(WIDTHS))},{"validatedWidths":[320]*16},{"invalidFilters":"FAIL"},{"clearFilters":"FAIL"},{"detail":"PASS"},{"population":"POPULATED"},{"paging":"PASS"},{"duplicate":"PASS"},{"combinedState":"UNKNOWN"},{"extra":True}]
     for change in negatives:
         try:
             validate_report({**good,**change},BASE)
