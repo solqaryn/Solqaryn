@@ -39,11 +39,25 @@ async function read<T>(ctx:APIRequestContext,endpoint:string){return data<T>(awa
 function pending(page:Page,endpoint=path){
  return page.waitForResponse(r=>r.request().method()==='GET'&&match(new URL(r.url()),endpoint),{timeout:45000});
 }
-async function login(page:Page,user:string){
+async function login(page:Page,user:string,protectedInvoicePath:string){
  const profile=user==='e2e_admin'?'admin':'reader';
- // The anonymous guard revokes tenant intent. Use the real company gate.
- await page.goto('/login',{waitUntil:'domcontentloaded'});
- await expect.poll(()=>page.evaluate(()=>localStorage.getItem('solqaryn_empresa_solicitada_id'))).toBeNull();
+ // The inherited storageState seeds tenant intent. Only a real protected
+ // navigation invokes authGuard and clears it before the company gate.
+ const requests:string[]=[];
+ const track=(r:import('@playwright/test').Request)=>{
+  const u=new URL(r.url());
+  if(match(u,protectedInvoicePath)||match(u,protectedInvoicePath+'/pdf')||match(u,protectedInvoicePath+'/pagos')||match(u,'/pagos-online'))requests.push(r.method());
+ };
+ page.on('request',track);
+ try{
+  await page.goto(protectedInvoicePath,{waitUntil:'domcontentloaded'});
+  await page.waitForURL(u=>u.origin===front&&u.pathname==='/login',{timeout:30000});
+  await page.goto('/login',{waitUntil:'domcontentloaded'});
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('solqaryn_empresa_solicitada_id'))).toBeNull();
+  await expect(page.locator('app-factura-view')).toHaveCount(0);
+  expect(requests).toEqual([]);
+  console.log('QA_INVOICE_ANONYMOUS_GUARD=PASS profile='+profile+' tenant_intent=ABSENT business_requests=0');
+ }finally{page.off('request',track);}
  const form=page.locator('app-login form').filter({has:page.locator('input[formcontrolname="nombreUsuario"]')});
  await expect(form).toBeVisible();
  await form.locator('input[formcontrolname="nombreUsuario"]').fill(user);
@@ -118,9 +132,7 @@ test('invoice real detail, seven PDF downloads, preference and authorization',as
     const invalid=await admin.get(pdfPath+'?formato=papel-inexistente',{maxRedirects:0});
     expect(invalid.status()).toBe(400);expect((await invalid.json()).success).toBe(false);
     await page.setViewportSize({width:1280,height:900});
-    await page.goto(detailPath,{waitUntil:'domcontentloaded'});
-    await page.waitForURL(u=>u.origin===front&&u.pathname==='/login');
-    await login(page,'e2e_admin');
+    await login(page,'e2e_admin',detailPath);
     const view=page.locator('app-factura-view');
     const sheet=view.locator('.factura-sheet');
     const select=view.getByRole('combobox',{name:'Formato de papel para la factura'});
@@ -311,7 +323,7 @@ test('invoice ownership and reader authorization residual',async({page})=>{
     const unrelated=await reader.get(detailPath,{maxRedirects:0});
     expect(unrelated.status()).toBe(404);expect((await unrelated.json()).success).toBe(false);
     expect((await reader.get(pdfPath+'?formato=a4',{maxRedirects:0})).status()).toBe(403);
-    await login(page,QA_CLOSURE_READER);
+    await login(page,QA_CLOSURE_READER,detailPath);
     const view=page.locator('app-factura-view'), sheet=view.locator('.factura-sheet');
     const q=pending(page,detailPath);await page.goto(detailPath,{waitUntil:'domcontentloaded'});
     expect((await q).status()).toBe(404);

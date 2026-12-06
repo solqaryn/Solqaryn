@@ -20,6 +20,11 @@ FAILED_RUN = 47444379526
 FAILED_ARTIFACT = 15898358850
 FAILED_DIGEST = "4d02b2dad977a5ed681c4aa47ee82c5dca61796d95c483e999d50a0673017aa1"
 RECOVERY_FILES = frozenset([".github/qa/qa-ui01-invoice-view/qa-invoice-view.qa.ts",".github/qa/qa-ui01-invoice-view/verify.py",".github/qa/qa-ui01-invoice-view/playwright.qa-invoice-view.config.ts",".github/workflows/qa-ui01-invoice-view.yml","docs/evidencias/QA_UI_01_VISTA_FACTURA_2026-12-04.md","CHANGELOG_AI.md"])
+LOGIN_FAILED = "97d828f86e4136e76d2e1a50b2717a3f73bd60a7"
+LOGIN_FAILED_RUN = 47445587001
+LOGIN_FAILED_ARTIFACT = 15898439617
+LOGIN_FAILED_DIGEST = "880a4d1865e04a5f684606b37acd3afe3d72281d296fa8640ad8d1913acbc336"
+LOGIN_RECOVERY_FILES = frozenset([".github/qa/qa-ui01-invoice-view/qa-invoice-view.qa.ts",".github/qa/qa-ui01-invoice-view/verify.py",".github/workflows/qa-ui01-invoice-view.yml","docs/evidencias/QA_UI_01_VISTA_FACTURA_2026-12-04.md","CHANGELOG_AI.md"])
 RUN = 47434153659
 GENERAL_RUN = 47432571639
 ARTIFACT = 15895092644
@@ -56,12 +61,17 @@ def plan():
     require(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")==REPOSITORY
         and os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push"
         and os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and os.environ.get("GITHUB_WORKFLOW")=="QA - Vista y exportacion de factura"
-        and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==FAILED
+        and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==LOGIN_FAILED
+        and git("rev-parse",LOGIN_FAILED+"^")==FAILED
         and git("rev-parse",FAILED+"^")==BASE
         and git("rev-parse",BASE+"^")==GENERAL and api("branches/qa")["commit"]["sha"]==head,"exact QA invoice identity")
     require(set(git("diff","--name-only",GENERAL,BASE).splitlines())==PRIOR_RECOVERY,"approved application-equivalent recovery")
     require(set(git("diff","--name-only",BASE,FAILED).splitlines())==FILES,"exact original invoice changeset")
-    require(set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY_FILES,"exact invoice recovery changeset")
+    require(set(git("diff","--name-only",FAILED,LOGIN_FAILED).splitlines())==RECOVERY_FILES,"exact first invoice recovery changeset")
+    require(set(git("diff","--name-only",LOGIN_FAILED,head).splitlines())==LOGIN_RECOVERY_FILES,"exact login recovery changeset")
+    subprocess.check_call(["git","diff","--check",LOGIN_FAILED,head])
+    equivalent(LOGIN_FAILED,head,("frontend","backend",*GUARDS,".github/qa/qa-ui01-invoice-view/playwright.qa-invoice-view.config.ts"))
+    failed_login_evidence()
     require(set(git("diff","--name-only",BASE,head).splitlines())==FILES,"exact cumulative invoice changeset")
     subprocess.check_call(["git","diff","--check",FAILED,head])
     equivalent(FAILED,head,("frontend","backend",*GUARDS,".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-cierre-plan.py"))
@@ -142,7 +152,57 @@ def validate_failed_blob(blob):
         ["QA_INVOICE_VIEWPORT=PASS format="+f+" width="+str(w) for f in ("a4","pos80") for w in WIDTHS],
         "32 prior exact responsive cases")
 
+def failed_login_evidence():
+    r=api(f"actions/runs/{LOGIN_FAILED_RUN}")
+    require(r["head_sha"]==LOGIN_FAILED and r["head_branch"]=="qa" and r["status"]=="completed"
+        and r["conclusion"]=="failure" and r["run_attempt"]==1 and r["event"]=="push","exact failed login attempt")
+    j=api(f"actions/runs/{LOGIN_FAILED_RUN}/jobs?per_page=100")
+    jobs={x["id"]:x for x in j["jobs"]}
+    require(j["total_count"]==len(jobs)==3 and set(jobs)=={145434099304,145434263357,145435914812}
+        and all(x["status"]=="completed" for x in jobs.values())
+        and jobs[145434099304]["conclusion"]=="success"
+        and jobs[145434263357]["conclusion"]=="failure"
+        and jobs[145435914812]["conclusion"]=="failure","exact failed login job graph")
+    p={s["name"]:s["conclusion"] for s in jobs[145434099304]["steps"]}
+    require(p.get("Scope Lock y evidencia causal de factura")=="success","approved previous causal gate")
+    browser={s["name"]:s["conclusion"] for s in jobs[145434263357]["steps"]}
+    require(all(browser.get(n)=="success" for n in ("Scope y credenciales desechables","Preparar API y MySQL aislado",
+        "Comprobar cliente MySQL del runner","Descargar Chromium y comprobar arranque real",
+        "Compilar y comprobar frontend local","Publicar evidencia individual de cierre"))
+        and {n for n,c in browser.items() if c=="failure"}=={"Ejecutar exclusivamente vista y exportacion de factura"},
+        "only previous residual browser failed")
+    closure={s["name"]:s["conclusion"] for s in jobs[145435914812]["steps"]}
+    require(closure.get("Cierre obligatorio de vista de factura")=="failure","dependent previous closure")
+    a=api(f"actions/artifacts/{LOGIN_FAILED_ARTIFACT}")
+    require(not a["expired"] and a["digest"]=="sha256:"+LOGIN_FAILED_DIGEST
+        and a["workflow_run"]["id"]==LOGIN_FAILED_RUN and a["workflow_run"]["head_sha"]==LOGIN_FAILED
+        and a["workflow_run"]["head_branch"]=="qa","exact failed login artifact")
+    blob=subprocess.check_output(["gh","api",f"repos/{REPOSITORY}/actions/artifacts/{LOGIN_FAILED_ARTIFACT}/zip"],timeout=90)
+    validate_login_failed_blob(blob)
+    print("QA_INVOICE_LOGIN_RECOVERY_CAUSAL=PASS failed_before_auth=TRUE prior_scope=PASS application=IDENTICAL",flush=True)
+
+def validate_login_failed_blob(blob):
+    require(hashlib.sha256(blob).hexdigest()==LOGIN_FAILED_DIGEST,"failed login report digest")
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        require(archive.namelist()==["qa-invoice-view-results.xml"],"exact failed login report member")
+        root=ET.fromstring(archive.read(archive.namelist()[0]))
+    cases=list(root.iter("testcase"))
+    require(root.tag=="testsuites" and root.get("tests")=="1" and root.get("failures")=="1"
+        and root.get("errors")=="0" and root.get("skipped")=="0" and len(cases)==1
+        and cases[0].get("name")=="invoice ownership and reader authorization residual"
+        and cases[0].get("classname")=="qa-invoice-view.qa.ts","exact failed residual case")
+    case=cases[0]
+    failure=case.find("failure")
+    require(failure is not None and failure.get("type")=="expect.toBeNull"
+        and failure.get("message")=="expect(received).toBeNull()"
+        and all(x in (failure.text or "") for x in ('Received: "1"',"qa-invoice-view.qa.ts:46:99",
+            "qa-invoice-view.qa.ts:314:5","solqaryn_empresa_solicitada_id"))
+        and case.find("error") is None and case.find("skipped") is None,"exact pre-login tenant-intent failure")
+    require(not any(l.startswith("QA_INVOICE_") for l in (case.findtext("system-out") or "").splitlines()),
+        "no functional browser stage was completed")
+
 RESIDUAL_MARKERS = (
+    "QA_INVOICE_ANONYMOUS_GUARD=PASS profile=reader tenant_intent=ABSENT business_requests=0",
     "QA_INVOICE_LOGIN=PASS profile=reader",
     "QA_INVOICE_TENANT_GATE=PASS profile=reader tenant=1",
     "QA_INVOICE_UNOWNED=PASS reader_http=404 no_document=PASS tenant=PASS denied=PASS",
