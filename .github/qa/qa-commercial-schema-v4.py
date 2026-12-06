@@ -6,12 +6,169 @@ import pathlib
 import re
 import subprocess
 import sys
-from qa_v9_schema import verify as verify_v9, MARKER as V9_MARKER
 
 def require(ok, reason):
     if not ok:
         raise RuntimeError(reason)
 
+def canonical_cost_center_expression(local_mode):
+    """Canonicalize the immutable expression on the existing loopback fixture.
+
+    Live QA credentials are never passed to this connection. The source database
+    remains read-only; the scratch schema exists only in the runner container.
+    """
+    migration = pathlib.Path("backend/src/Infrastructure.Migrations/Migrations/20261201124500_QaCentroCostoOwnershipV10.cs").read_text()
+    expression = "IF(Eliminado = 0, CONCAT(IF(EmpresaId IS NULL, 'LEGACY', CONCAT('E:', EmpresaId)), ':', UPPER(TRIM(Codigo))), NULL)"
+    require("MODIFY COLUMN CodigoActivoUnico varchar(64) GENERATED ALWAYS AS (" + expression + ") STORED," in migration,
+            "Cost-center immutable migration expression changed")
+    password = os.environ.get("LOCAL_MYSQL_PASSWORD", "") if local_mode else "solqaryn-ci-qa-v8-reference-only"
+    require(password == ("solqaryn-ci-qa-disposable-only" if local_mode else "solqaryn-ci-qa-v8-reference-only"),
+            "Disposable reference credential mismatch")
+    local_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "MYSQL_PWD": password, "LANG": "C.UTF-8"}
+    local_args = ["mysql", "--protocol=TCP", "--ssl-mode=DISABLED", "--connect-timeout=12",
+                  "-h", "127.0.0.1", "-P", "3306", "-u", "root", "--batch", "--raw",
+                  "--skip-column-names", "--default-character-set=utf8mb4"]
+    def local_query(sql):
+        result = subprocess.run(local_args, input=sql, text=True, capture_output=True, env=local_env, timeout=30)
+        require(result.returncode == 0, "Disposable cost-center reference failed")
+        return result.stdout.splitlines()
+    version_rows = local_query("SELECT VERSION(),SUBSTRING_INDEX(CURRENT_USER(),'@',1);")
+    require(len(version_rows) == 1 and re.fullmatch(r"8\.4\.11(?:-[^\t]+)?\troot", version_rows[0]) is not None,
+            "Disposable reference identity/version mismatch")
+    # CREATE without IF NOT EXISTS must succeed before cleanup is authorized.
+    local_query("CREATE DATABASE qa_cost_center_reference CHARACTER SET utf8mb4;")
+    try:
+        local_query("USE qa_cost_center_reference; CREATE TABLE CentrosCosto (EmpresaId int NULL, Eliminado tinyint(1) NOT NULL, Codigo varchar(30) NOT NULL, CodigoActivoUnico varchar(64) GENERATED ALWAYS AS (" + expression + ") STORED) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;")
+        rows = local_query("SELECT HEX(GENERATION_EXPRESSION) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='qa_cost_center_reference' AND TABLE_NAME='CentrosCosto' AND COLUMN_NAME='CodigoActivoUnico' AND EXTRA='STORED GENERATED';")
+        require(len(rows) == 1 and re.fullmatch(r"(?:[0-9A-F]{2})+", rows[0]) is not None,
+                "Invalid disposable cost-center reference")
+        return rows[0]
+    finally:
+        local_query("DROP DATABASE qa_cost_center_reference;")
+
+
+COST_CENTER_MIGRATION = "20261201124500_QaCentroCostoOwnershipV10"
+COST_CENTER_INDEXES = ("IX_CentrosCosto_EmpresaId", "IX_CentrosCosto_EmpresaId_SucursalId")
+COST_CENTER_FKS = ("FK_CentrosCosto_Empresas_EmpresaId", "FK_CentrosCosto_SucursalOwner")
+
+
+def cost_center_history(previous, applied, predecessor):
+    require(applied in ("0", "1"), "Unexpected cost-center migration marker")
+    require(applied == "0" or predecessor == "1", "Cost-center predecessor missing")
+    return previous + int(applied)
+
+
+def verify_cost_center_schema(query, scalar, applied, reference):
+    """Check the already-applied ownership delta using read-only queries only."""
+    require(applied in ("0", "1"), "Unexpected cost-center migration marker")
+    columns = query("SELECT /*cost-center:columns*/ CONCAT(COLUMN_NAME,':',COLUMN_TYPE,':',IS_NULLABLE,':',EXTRA) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CentrosCosto' AND COLUMN_NAME IN ('EmpresaId','CodigoActivoUnico') ORDER BY COLUMN_NAME")
+    indexes = query("SELECT /*cost-center:indexes*/ CONCAT(INDEX_NAME,':',SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE,':',INDEX_TYPE,':',COALESCE(CAST(SUB_PART AS CHAR),'FULL'),':',IS_VISIBLE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CentrosCosto' AND INDEX_NAME IN ('IX_CentrosCosto_EmpresaId','IX_CentrosCosto_EmpresaId_SucursalId') ORDER BY INDEX_NAME,SEQ_IN_INDEX")
+    foreign_keys = query("SELECT /*cost-center:fks*/ CONCAT(k.CONSTRAINT_NAME,':',k.ORDINAL_POSITION,':',k.COLUMN_NAME,':',k.REFERENCED_TABLE_NAME,':',k.REFERENCED_COLUMN_NAME,':',r.DELETE_RULE,':',r.UPDATE_RULE,':',IF(k.REFERENCED_TABLE_SCHEMA=DATABASE(),'LOCAL','FOREIGN')) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND r.TABLE_NAME=k.TABLE_NAME AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME='CentrosCosto' AND k.CONSTRAINT_NAME IN ('FK_CentrosCosto_Empresas_EmpresaId','FK_CentrosCosto_SucursalOwner') ORDER BY k.CONSTRAINT_NAME,k.ORDINAL_POSITION")
+    if applied == "0":
+        require(not any(row.startswith("EmpresaId:") for row in columns) and not indexes and not foreign_keys,
+                "Unrecorded cost-center ownership objects")
+        return
+    require(columns == ["CodigoActivoUnico:varchar(64):YES:STORED GENERATED", "EmpresaId:int:YES:"],
+            "Cost-center ownership columns mismatch")
+    require(indexes == [
+        "IX_CentrosCosto_EmpresaId:1:EmpresaId:1:BTREE:FULL:YES",
+        "IX_CentrosCosto_EmpresaId_SucursalId:1:EmpresaId:1:BTREE:FULL:YES",
+        "IX_CentrosCosto_EmpresaId_SucursalId:2:SucursalId:1:BTREE:FULL:YES",
+    ], "Cost-center ownership indexes mismatch")
+    require([row.replace(":NO ACTION", ":RESTRICT") for row in foreign_keys] == [
+        "FK_CentrosCosto_Empresas_EmpresaId:1:EmpresaId:Empresas:Id:RESTRICT:RESTRICT:LOCAL",
+        "FK_CentrosCosto_SucursalOwner:1:EmpresaId:Sucursales:EmpresaId:RESTRICT:RESTRICT:LOCAL",
+        "FK_CentrosCosto_SucursalOwner:2:SucursalId:Sucursales:Id:RESTRICT:RESTRICT:LOCAL",
+    ], "Cost-center ownership foreign keys mismatch")
+    require(isinstance(reference, str) and re.fullmatch(r"(?:[0-9A-F]{2})+", reference) is not None,
+            "Missing independently canonicalized cost-center expression")
+    require(query("SELECT /*cost-center:expression*/ HEX(GENERATION_EXPRESSION) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CentrosCosto' AND COLUMN_NAME='CodigoActivoUnico' AND EXTRA='STORED GENERATED'") == [reference],
+            "Cost-center generated expression mismatch")
+    require(query("SELECT /*cost-center:unique*/ CONCAT(SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE,':',INDEX_TYPE,':',COALESCE(CAST(SUB_PART AS CHAR),'FULL'),':',IS_VISIBLE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CentrosCosto' AND INDEX_NAME='UX_CentrosCosto_Codigo_Activo' ORDER BY SEQ_IN_INDEX") == ["1:CodigoActivoUnico:0:BTREE:FULL:YES"],
+            "Cost-center active-code unique index mismatch")
+    require(scalar("SELECT /*cost-center:values*/ COUNT(*) FROM CentrosCosto WHERE NOT(CodigoActivoUnico <=> IF(Eliminado=0,CONCAT(IF(EmpresaId IS NULL,'LEGACY',CONCAT('E:',EmpresaId)),':',UPPER(TRIM(Codigo))),NULL))") == "0", "Cost-center generated values mismatch")
+    require(scalar("SELECT /*cost-center:owners*/ COUNT(*) FROM CentrosCosto c LEFT JOIN Empresas e ON e.Id=c.EmpresaId WHERE c.EmpresaId IS NOT NULL AND e.Id IS NULL") == "0", "Cost-center orphan company")
+    require(scalar("SELECT /*cost-center:branches*/ COUNT(*) FROM CentrosCosto c LEFT JOIN Sucursales s ON s.Id=c.SucursalId AND s.EmpresaId=c.EmpresaId WHERE c.EmpresaId IS NOT NULL AND c.SucursalId IS NOT NULL AND s.Id IS NULL") == "0", "Cost-center cross-company branch")
+    # Unassigned legacy rows are preserved, never assigned from user membership.
+    require(scalar("SELECT /*cost-center:deterministic*/ COUNT(*) FROM CentrosCosto c JOIN Sucursales s ON s.Id=c.SucursalId WHERE c.Tipo=1 AND s.EmpresaId IS NOT NULL AND NOT(c.EmpresaId <=> s.EmpresaId)") == "0", "Cost-center deterministic owner mismatch")
+
+
+def self_test_cost_center_schema():
+    import copy
+    reference = "independently canonicalized expression".encode().hex().upper()
+    valid = {
+        "columns": ["CodigoActivoUnico:varchar(64):YES:STORED GENERATED", "EmpresaId:int:YES:"],
+        "indexes": ["IX_CentrosCosto_EmpresaId:1:EmpresaId:1:BTREE:FULL:YES", "IX_CentrosCosto_EmpresaId_SucursalId:1:EmpresaId:1:BTREE:FULL:YES", "IX_CentrosCosto_EmpresaId_SucursalId:2:SucursalId:1:BTREE:FULL:YES"],
+        "fks": ["FK_CentrosCosto_Empresas_EmpresaId:1:EmpresaId:Empresas:Id:RESTRICT:RESTRICT:LOCAL", "FK_CentrosCosto_SucursalOwner:1:EmpresaId:Sucursales:EmpresaId:RESTRICT:RESTRICT:LOCAL", "FK_CentrosCosto_SucursalOwner:2:SucursalId:Sucursales:Id:RESTRICT:RESTRICT:LOCAL"],
+        "expression": [reference], "unique": ["1:CodigoActivoUnico:0:BTREE:FULL:YES"],
+        "values": ["0"], "owners": ["0"], "branches": ["0"], "deterministic": ["0"],
+    }
+    cases = 0
+    def check(data, applied="1", expected=True, canonical=reference):
+        nonlocal cases
+        def read(sql):
+            require(sql.startswith("SELECT "), "Non-read-only statement")
+            tag = re.search(r"/\*cost-center:([a-z]+)\*/", sql)
+            require(tag is not None, "Unmapped metadata query")
+            return data[tag.group(1)]
+        def one(sql):
+            rows = read(sql)
+            require(len(rows) == 1, "Expected one metadata row")
+            return rows[0]
+        try:
+            verify_cost_center_schema(read, one, applied, canonical)
+        except RuntimeError:
+            require(not expected, "Valid cost-center metadata rejected")
+        else:
+            require(expected, "Corrupt cost-center metadata accepted")
+        cases += 1
+    check(valid)
+    check({"columns": [valid["columns"][0]], "indexes": [], "fks": []}, "0")
+    check(valid, "0", False)
+    check(valid, "2", False)
+    for key in valid:
+        data = copy.deepcopy(valid); data[key] = []; check(data, expected=False)
+    for key in ("values", "owners", "branches", "deterministic"):
+        data = copy.deepcopy(valid); data[key] = ["1"]; check(data, expected=False)
+    for key, before, after in (
+        ("columns", "EmpresaId:int:YES:", "EmpresaId:int:NO:"),
+        ("columns", "STORED GENERATED", "VIRTUAL GENERATED"),
+        ("indexes", ":FULL:", ":3:"), ("indexes", ":1:BTREE", ":0:BTREE"),
+        ("indexes", ":FULL:YES", ":FULL:NO"),
+        ("fks", ":RESTRICT:RESTRICT:", ":CASCADE:RESTRICT:"),
+        ("fks", ":LOCAL", ":FOREIGN"),
+        ("unique", ":0:BTREE", ":1:BTREE"), ("unique", ":FULL:", ":20:"),
+    ):
+        data = copy.deepcopy(valid); data[key] = [row.replace(before, after) for row in data[key]]
+        check(data, expected=False)
+    data = copy.deepcopy(valid); data["fks"].reverse(); check(data, expected=False)
+    data = copy.deepcopy(valid); data["indexes"].append(data["indexes"][0]); check(data, expected=False)
+    data = copy.deepcopy(valid); data["expression"] = ["00"]; check(data, expected=False)
+    for canonical in ("", "not-hex", "0", "00"):
+        check(valid, expected=False, canonical=canonical)
+    data = copy.deepcopy(valid); data["fks"] = [row.replace(":RESTRICT:", ":NO ACTION:") for row in data["fks"]]
+    check(data)
+    require(cost_center_history(118, "1", "1") == 119, "Applied history regression")
+    require(cost_center_history(118, "0", "1") == 118, "Pre-migration history regression")
+    for marker, predecessor in (("2", "1"), ("1", "0"), ("-1", "1"), ("", "1")):
+        try:
+            cost_center_history(118, marker, predecessor)
+        except RuntimeError:
+            cases += 1
+        else:
+            raise RuntimeError("Invalid history accepted")
+    print(f"QA_COST_CENTER_SCHEMA_SELF_TEST=PASS cases={cases + 2}")
+
+
+if sys.argv[1:] == ["--self-test"]:
+    self_test_cost_center_schema()
+    sys.exit(0)
+
+from qa_v9_schema import verify as verify_v9, MARKER as V9_MARKER
+
+
+self_test_cost_center_schema()
+require(os.environ.get("GITHUB_REPOSITORY") == "solqaryn/Solqaryn", "Repository identity mismatch")
 require(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REF") == "refs/heads/qa", "QA only")
 require(len(sys.argv) == 2 and sys.argv[1] in ("--live", "--local"), "Explicit read-only target required")
 live = sys.argv[1] == "--live"
@@ -74,6 +231,11 @@ require(v8_marker in ("0","1") and (v8_marker=="0" or payment_marker=="1"),"Unex
 v9_marker = scalar(f"SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='{V9_MARKER}'")
 require(v9_marker in ("0","1") and (v9_marker=="0" or v8_marker=="1"),"Unexpected V9 marker")
 history = 113 + int(v5_marker) + int(checkout_marker) + int(payment_marker) + int(v8_marker) + int(v9_marker)
+cost_center_marker = scalar(f"SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='{COST_CENTER_MIGRATION}'")
+history = cost_center_history(history, cost_center_marker, v9_marker)
+cost_center_reference = canonical_cost_center_expression(not live) if cost_center_marker == "1" else ""
+verify_cost_center_schema(query, scalar, cost_center_marker, cost_center_reference)
+print("QA_COST_CENTER_SCHEMA=" + ("PASS" if cost_center_marker == "1" else "PENDING"))
 # Accept only the exact certified V8 delta. No live DDL; reference CHECK is
 # canonicalized by a separate disposable MySQL server in the runner.
 v8_tables = query("SELECT CONCAT(ENGINE,':',TABLE_COLLATION) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='SucursalesGalerias' AND TABLE_TYPE='BASE TABLE'")
@@ -124,7 +286,8 @@ if checkout_marker == "1":
 else:
     require(not checkout_columns and not checkout_checks,"Unrecorded checkout schema")
 print("QA_CHECKOUT_SCHEMA="+("PASS" if checkout_marker=="1" else "PENDING"))
-require(scalar("SELECT COUNT(*) FROM __EFMigrationsHistory") == str(history), "Unexpected migration history")
+observed_history = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory")
+require(observed_history == str(history), f"Unexpected migration history: expected {history}, observed {observed_history}")
 quote_check = scalar("SELECT CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.CONSTRAINT_SCHEMA=DATABASE() AND t.TABLE_NAME='Cotizaciones' AND t.CONSTRAINT_NAME='CK_Cotizaciones_Estado' AND t.CONSTRAINT_TYPE='CHECK'")
 normalized_check = re.sub(r"[\s`()]", "", quote_check).lower()
 require(normalized_check == ("yes:estadoin1,2,3,4,5" if v5_marker == "1" else "yes:estadoin0,1,2,3,4"), "Quote constraint and migration marker disagree")
@@ -170,6 +333,10 @@ if payment_marker == "1":
     new_indexes.add(("FacturaPagos", "UX_FacturaPagos_Factura_ClaveIdempotencia"))
 if v8_marker == "1":
     new_indexes.add(("Sucursales","UX_Sucursales_EmpresaId_Id"))
+# Exclude only the physically verified delta; unknown topology still fails.
+if cost_center_marker == "1":
+    new_fks |= {("CentrosCosto", name) for name in COST_CENTER_FKS}
+    new_indexes |= {("CentrosCosto", name) for name in COST_CENTER_INDEXES}
 fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
 filtered_fks = [r for r in fk_rows if tuple(r.split("|")[:2]) not in new_fks]
 require(digest(filtered_fks) == expected_fks, "Unapproved FK topology delta")

@@ -11,9 +11,10 @@ describe('N7.10.E fiscal issuance UX', () => {
   let httpMock: HttpTestingController;
   const empresaVerificada = signal<number | null>(7);
   const permisoCrear = signal(true);
+  const usuarioVerificado = signal(17);
   const tenantContext = {
     empresaIdVerificada: empresaVerificada,
-    contextoVerificado: () => empresaVerificada() === null ? null : { empresaId: empresaVerificada(), usuarioId: 17 }
+    contextoVerificado: () => empresaVerificada() === null ? null : { empresaId: empresaVerificada(), usuarioId: usuarioVerificado() }
   };
   const permisos = { puede: vi.fn(() => permisoCrear()) };
 
@@ -46,6 +47,7 @@ describe('N7.10.E fiscal issuance UX', () => {
       .forEach(key => sessionStorage.removeItem(key));
     empresaVerificada.set(7);
     permisoCrear.set(true);
+    usuarioVerificado.set(17);
     localStorage.removeItem('solqaryn_empresa_solicitada_id');
 
     TestBed.configureTestingModule({
@@ -145,5 +147,104 @@ describe('N7.10.E fiscal issuance UX', () => {
       idempotente: true,
       reintentoAceptado: true
     });
+  });
+
+  const confirmado = {
+    registroId: 3, estado: 'Confirmado', esTransitorio: false,
+    idempotente: false, reintentoAceptado: false
+  };
+
+  it('rejects a late fiscal result after a user change within the same company', async () => {
+    const component = createComponent();
+    await component.emitir();
+    const req = httpMock.expectOne(`${environment.apiUrl}/facturacion-fiscal/emisiones`);
+    usuarioVerificado.set(18);
+    req.flush(confirmado);
+    expect(component.resultado()).toBeNull();
+    expect(component.emitiendo()).toBe(false);
+    expect(component.mostrarFormulario()).toBe(false);
+    expect(component.error()).toBe('');
+  });
+
+  it('does not expose a late rejection after permission revocation', async () => {
+    const component = createComponent();
+    await component.emitir();
+    const req = httpMock.expectOne(`${environment.apiUrl}/facturacion-fiscal/emisiones`);
+    permisoCrear.set(false);
+    req.flush({ ...confirmado, estado: 'Rechazado', mensaje: 'Prior actor details' },
+      { status: 422, statusText: 'Unprocessable Entity' });
+    expect(component.resultado()).toBeNull();
+    expect(component.error()).toBe('');
+    expect(component.recuperacionPendiente()).toBe(false);
+  });
+
+  it('cancels the old subscription and clears state when the invoice input changes', async () => {
+    const component = createComponent();
+    await component.emitir();
+    const old = httpMock.expectOne(`${environment.apiUrl}/facturacion-fiscal/emisiones`);
+    const oldKey = old.request.body.claveIdempotencia;
+    component.factura = { ...factura, id: 42, numeroFactura: 'FAC-000042' };
+    expect(old.cancelled).toBe(true);
+    expect(component.resultado()).toBeNull();
+    expect(component.emitiendo()).toBe(false);
+    expect(Object.keys(sessionStorage).some(key => sessionStorage.getItem(key) === oldKey)).toBe(true);
+    component.jurisdiccion = 'jurisdiction-configured';
+    component.proveedor = 'provider-adapter';
+    component.tipoDocumento = 'invoice-type';
+    await component.emitir();
+    const current = httpMock.expectOne(`${environment.apiUrl}/facturacion-fiscal/emisiones`);
+    expect(current.request.body.facturaId).toBe(42);
+    expect(current.request.body.claveIdempotencia).not.toBe(oldKey);
+    current.flush(confirmado);
+    expect(component.resultado()?.registroId).toBe(3);
+  });
+
+  for (const completion of ['resolve', 'reject'] as const) {
+    it(`ignores an old snapshot ${completion} while the new invoice is sending`, async () => {
+      const component = createComponent();
+      let finish!: (value: string) => void;
+      let fail!: (reason: Error) => void;
+      const delayed = new Promise<string>((resolve, reject) => { finish = resolve; fail = reject; });
+      const hashing = component as unknown as { crearHashSnapshot(value: Factura): Promise<string> };
+      vi.spyOn(hashing, 'crearHashSnapshot').mockReturnValueOnce(delayed).mockResolvedValue('sha256:current');
+      const first = component.emitir();
+      component.factura = { ...factura, id: 42 };
+      component.jurisdiccion = 'jurisdiction-configured';
+      component.proveedor = 'provider-adapter';
+      component.tipoDocumento = 'invoice-type';
+      await component.emitir();
+      const current = httpMock.expectOne(`${environment.apiUrl}/facturacion-fiscal/emisiones`);
+      if (completion === 'resolve') finish('sha256:previous');
+      else fail(new Error('Previous snapshot failed'));
+      await first;
+      expect(component.emitiendo()).toBe(true);
+      expect(component.error()).toBe('');
+      httpMock.expectNone(`${environment.apiUrl}/facturacion-fiscal/emisiones`);
+      current.flush(confirmado);
+    });
+  }
+
+  it('does not reopen a confirmed emission through a configuration change', async () => {
+    const component = createComponent();
+    await component.emitir();
+    httpMock.expectOne(`${environment.apiUrl}/facturacion-fiscal/emisiones`).flush(confirmado);
+    component.configuracionCambio();
+    expect(component.resultado()?.estado).toBe('Confirmado');
+    expect(component.formularioValido()).toBe(false);
+    await component.emitir();
+    httpMock.expectNone(`${environment.apiUrl}/facturacion-fiscal/emisiones`);
+  });
+
+  it('rejects out-of-contract branch identifiers without sending a request', async () => {
+    const component = createComponent();
+    component.ambitoSucursal = 'sucursal';
+    for (const invalid of [0, -1, 1.5, 2147483648, Number.NaN, Number.POSITIVE_INFINITY]) {
+      component.sucursalId = invalid;
+      expect(component.formularioValido()).toBe(false);
+      await component.emitir();
+    }
+    component.sucursalId = 1;
+    expect(component.formularioValido()).toBe(true);
+    httpMock.expectNone(`${environment.apiUrl}/facturacion-fiscal/emisiones`);
   });
 });

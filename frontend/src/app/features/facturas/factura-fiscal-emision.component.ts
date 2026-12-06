@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, Input, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, Input, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -84,7 +85,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                 <input
                   matInput
                   maxlength="80"
-                  [disabled]="emitiendo()"
+                  [disabled]="emitiendo() || resultado()?.estado === 'Confirmado'"
                   [(ngModel)]="jurisdiccion"
                   (ngModelChange)="configuracionCambio()"
                   placeholder="Código configurado">
@@ -96,7 +97,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                 <input
                   matInput
                   maxlength="80"
-                  [disabled]="emitiendo()"
+                  [disabled]="emitiendo() || resultado()?.estado === 'Confirmado'"
                   [(ngModel)]="proveedor"
                   (ngModelChange)="configuracionCambio()"
                   placeholder="Código del proveedor">
@@ -107,7 +108,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                 <input
                   matInput
                   maxlength="80"
-                  [disabled]="emitiendo()"
+                  [disabled]="emitiendo() || resultado()?.estado === 'Confirmado'"
                   [(ngModel)]="tipoDocumento"
                   (ngModelChange)="configuracionCambio()"
                   placeholder="Código configurado">
@@ -115,7 +116,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
 
               <mat-form-field appearance="outline">
                 <mat-label>Ámbito de sucursal</mat-label>
-                <mat-select [disabled]="emitiendo()" [(ngModel)]="ambitoSucursal" (selectionChange)="configuracionCambio()">
+                <mat-select [disabled]="emitiendo() || resultado()?.estado === 'Confirmado'" [(ngModel)]="ambitoSucursal" (selectionChange)="configuracionCambio()">
                   <mat-option value="empresa">Empresa verificada</mat-option>
                   <mat-option value="sucursal">Sucursal específica</mat-option>
                 </mat-select>
@@ -129,7 +130,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                     type="number"
                     min="1"
                     step="1"
-                    [disabled]="emitiendo()"
+                    [disabled]="emitiendo() || resultado()?.estado === 'Confirmado'"
                     [(ngModel)]="sucursalId"
                     (ngModelChange)="configuracionCambio()">
                   <mat-hint>La sucursal debe pertenecer a la empresa activa verificada.</mat-hint>
@@ -215,7 +216,16 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
   `]
 })
 export class FacturaFiscalEmisionComponent {
-  @Input({ required: true }) factura!: Factura;
+  private facturaActual!: Factura;
+  private emisionSub?: Subscription;
+  private revisionEmision = 0;
+
+  @Input({ required: true })
+  set factura(value: Factura) {
+    if (this.facturaActual !== value) this.invalidarEmision();
+    this.facturaActual = value;
+  }
+  get factura(): Factura { return this.facturaActual; }
 
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
@@ -236,9 +246,58 @@ export class FacturaFiscalEmisionComponent {
   ambitoSucursal: AmbitoSucursal = 'empresa';
   sucursalId: number | null = null;
   readonly recuperacionPendiente = signal(false);
+  private contextoObservado = this.identidadContexto();
+
+  constructor() {
+    effect(() => {
+      const identidad = this.identidadContexto();
+      if (identidad !== this.contextoObservado) {
+        this.contextoObservado = identidad;
+        this.invalidarEmision();
+      }
+    });
+  }
+
+  private identidadContexto(): string {
+    const contexto = this.tenantContext.contextoVerificado();
+    const permitido = this.puedeEmitir();
+    return contexto && permitido ? `${contexto.usuarioId}:${contexto.empresaId}` : '';
+  }
+
+  private invalidarEmision(): void {
+    this.revisionEmision += 1;
+    this.emisionSub?.unsubscribe();
+    this.emisionSub = undefined;
+    this.emitiendo.set(false);
+    this.resultado.set(null);
+    this.recuperacionPendiente.set(false);
+    this.mostrarFormulario.set(false);
+    this.error.set('');
+    this.jurisdiccion = '';
+    this.proveedor = '';
+    this.tipoDocumento = '';
+    this.ambitoSucursal = 'empresa';
+    this.sucursalId = null;
+    // Keep opaque retry keys: cancelling the browser cannot undo server work.
+  }
+
+  private solicitudVigente(factura: Factura, usuarioId: number, empresaId: number, revision: number): boolean {
+    if (this.destroyRef.destroyed || revision !== this.revisionEmision) return false;
+    const contexto = this.tenantContext.contextoVerificado();
+    if (this.factura !== factura || !contexto || contexto.usuarioId !== usuarioId ||
+        contexto.empresaId !== empresaId || !this.puedeEmitir()) {
+      this.invalidarEmision();
+      return false;
+    }
+    return true;
+  }
+
+  private idValido(value: unknown): value is number {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 2147483647;
+  }
 
   abrirFormulario(): void {
-    if (!this.puedeEmitir() || ['Anulada', 'Cancelada'].includes(this.factura.estado)) return;
+    if (!this.factura || !this.puedeEmitir() || ['Anulada', 'Cancelada'].includes(this.factura.estado)) return;
     this.mostrarFormulario.set(true);
     this.error.set('');
   }
@@ -250,7 +309,7 @@ export class FacturaFiscalEmisionComponent {
   }
 
   configuracionCambio(): void {
-    if (this.emitiendo()) return;
+    if (this.emitiendo() || this.resultado()?.estado === 'Confirmado') return;
     this.recuperacionPendiente.set(false);
     this.resultado.set(null);
     this.error.set('');
@@ -262,9 +321,9 @@ export class FacturaFiscalEmisionComponent {
     const codigosValidos = [this.jurisdiccion, this.proveedor, this.tipoDocumento]
       .every((value) => value.trim().length > 0 && value.trim().length <= 80);
     const sucursalValida = this.ambitoSucursal === 'empresa' ||
-      (Number.isInteger(Number(this.sucursalId)) && Number(this.sucursalId) > 0);
+      (this.ambitoSucursal === 'sucursal' && this.idValido(this.sucursalId));
 
-    return this.puedeEmitir() && !!empresaId && empresaId > 0 && codigosValidos && sucursalValida
+    return this.puedeEmitir() && this.idValido(empresaId) && this.idValido(this.factura?.id) && codigosValidos && sucursalValida
       && !['Anulada', 'Cancelada'].includes(this.factura.estado)
       && this.resultado()?.estado !== 'Confirmado' && !this.emitiendo();
   }
@@ -274,6 +333,7 @@ export class FacturaFiscalEmisionComponent {
     const contexto = this.tenantContext.contextoVerificado();
     if (!contexto) return;
     const factura = this.factura;
+    const revision = this.revisionEmision;
     const datos = {
       empresaId: contexto.empresaId,
       sucursalId: this.ambitoSucursal === 'sucursal' ? Number(this.sucursalId) : null,
@@ -285,15 +345,8 @@ export class FacturaFiscalEmisionComponent {
     this.emitiendo.set(true);
     this.error.set('');
     try {
-      const hashSnapshot = await this.crearHashSnapshot();
-      const vigente = this.tenantContext.contextoVerificado();
-      if (this.destroyRef.destroyed) return;
-      if (factura !== this.factura || !vigente || vigente.empresaId !== contexto.empresaId ||
-          vigente.usuarioId !== contexto.usuarioId || !this.puedeEmitir()) {
-        this.emitiendo.set(false);
-        this.error.set('El contexto de la factura cambió. Revisa la información antes de emitir.');
-        return;
-      }
+      const hashSnapshot = await this.crearHashSnapshot(factura);
+      if (!this.solicitudVigente(factura, contexto.usuarioId, contexto.empresaId, revision)) return;
       const alcance = JSON.stringify([contexto.usuarioId, datos.empresaId, datos.facturaId,
         datos.sucursalId, datos.jurisdiccion, datos.proveedor, datos.tipoDocumento, hashSnapshot]);
       // The scope contains identifiers, the configured profile and snapshot digest,
@@ -304,12 +357,12 @@ export class FacturaFiscalEmisionComponent {
         claveIdempotencia = this.crearClaveIdempotencia();
         sessionStorage.setItem(storageKey, claveIdempotencia);
       }
-      this.http.post<DocumentoFiscalEmisionResponse>(this.apiUrl, {
+      this.emisionSub = this.http.post<DocumentoFiscalEmisionResponse>(this.apiUrl, {
         ...datos, claveIdempotencia, hashSnapshot
       }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: res => {
+          if (!this.solicitudVigente(factura, contexto.usuarioId, contexto.empresaId, revision)) return;
           this.emitiendo.set(false);
-          if (this.factura !== factura || this.empresaIdVerificada() !== contexto.empresaId) return;
           if (!this.resultadoValido(res)) {
             this.recuperacionPendiente.set(true);
             this.error.set('No se pudo confirmar la emisión. Reintenta la misma solicitud.');
@@ -319,8 +372,8 @@ export class FacturaFiscalEmisionComponent {
           this.recuperacionPendiente.set(res.estado === 'Pendiente' || res.esTransitorio);
         },
         error: (err: HttpErrorResponse) => {
+          if (!this.solicitudVigente(factura, contexto.usuarioId, contexto.empresaId, revision)) return;
           this.emitiendo.set(false);
-          if (this.factura !== factura || this.empresaIdVerificada() !== contexto.empresaId) return;
           const body = err.error as Partial<DocumentoFiscalEmisionResponse> & { message?: string; error?: string };
           if (err.status === 422 && this.resultadoValido(body)) {
             this.resultado.set(body);
@@ -332,7 +385,7 @@ export class FacturaFiscalEmisionComponent {
         }
       });
     } catch {
-      if (this.destroyRef.destroyed) return;
+      if (!this.solicitudVigente(factura, contexto.usuarioId, contexto.empresaId, revision)) return;
       this.emitiendo.set(false);
       this.error.set('No se pudo conservar la identidad de la solicitud fiscal. No se envió una nueva emisión.');
     }
@@ -347,21 +400,21 @@ export class FacturaFiscalEmisionComponent {
       && typeof r.reintentoAceptado === 'boolean';
   }
 
-  private async crearHashSnapshot(): Promise<string> {
+  private async crearHashSnapshot(factura: Factura): Promise<string> {
     const snapshot = JSON.stringify({
       version: 1,
-      facturaId: this.factura.id,
-      numeroFactura: this.factura.numeroFactura,
-      fechaEmision: this.factura.fechaEmision,
-      estado: this.factura.estado,
-      moneda: this.factura.moneda,
-      empresaRTN: this.factura.empresaRTN ?? null,
-      clienteIdentidadORTN: this.factura.clienteIdentidadORTN ?? null,
-      subtotal: this.factura.subtotal,
-      descuento: this.factura.descuento,
-      impuesto: this.factura.impuesto,
-      total: this.factura.total,
-      detalles: this.factura.detalles.map((detalle) => ({
+      facturaId: factura.id,
+      numeroFactura: factura.numeroFactura,
+      fechaEmision: factura.fechaEmision,
+      estado: factura.estado,
+      moneda: factura.moneda,
+      empresaRTN: factura.empresaRTN ?? null,
+      clienteIdentidadORTN: factura.clienteIdentidadORTN ?? null,
+      subtotal: factura.subtotal,
+      descuento: factura.descuento,
+      impuesto: factura.impuesto,
+      total: factura.total,
+      detalles: factura.detalles.map((detalle) => ({
         productoId: detalle.productoId,
         productoVarianteId: detalle.productoVarianteId ?? null,
         cantidad: detalle.cantidad,
