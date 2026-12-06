@@ -17,7 +17,8 @@ public class FacturaCompartirService : IFacturaCompartirService
 {
     private const int HorasValidezPredeterminadas = 72;
     private const int MaximoAccesosPredeterminado = 25;
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> CorreoLocks = new();
+    private static readonly SemaphoreSlim[] CorreoLocks = Enumerable.Range(0, 128)
+        .Select(_ => new SemaphoreSlim(1, 1)).ToArray();
     private static readonly ConcurrentDictionary<string, CacheCorreo> CorreosProcesados = new();
 
     private readonly IFacturaCompartirRepository _repository;
@@ -91,7 +92,7 @@ public class FacturaCompartirService : IFacturaCompartirService
         var mensaje =
             $"Estimado/a {factura.ClienteNombre}, le compartimos la factura correspondiente a su compra " +
             $"realizada en {factura.EmpresaNombre}. Número de factura: {factura.NumeroFactura}. " +
-            $"Total: L. {factura.Total:N2}. Puede descargarla aquí: {urlPublica} " +
+            $"Total: {FacturaMonedaFormato.Importe(factura.Moneda, factura.Total)}. Puede descargarla aquí: {urlPublica} " +
             $"El enlace estará disponible hasta el {enlace.FechaExpiracion.ToLocalTime():dd/MM/yyyy HH:mm}. " +
             "Gracias por su preferencia.";
 
@@ -255,6 +256,8 @@ public class FacturaCompartirService : IFacturaCompartirService
             };
         }
 
+        // Un resultado en caché no reemplaza la autorización vigente de la factura.
+        _ = await ObtenerFacturaCompartibleAsync(facturaId);
         var claveCache = ConstruirClaveCorreo(facturaId, destinatario, claveIdempotencia);
         if (claveCache is null)
             return await EnviarCorreoCoreAsync(facturaId, destinatario, cancellationToken);
@@ -262,10 +265,11 @@ public class FacturaCompartirService : IFacturaCompartirService
         if (TryObtenerCorreoProcesado(claveCache, out var procesado))
             return ClonarComoProcesado(procesado!);
 
-        var bloqueo = CorreoLocks.GetOrAdd(claveCache, _ => new SemaphoreSlim(1, 1));
+        var bloqueo = CorreoLocks[(int)((uint)StringComparer.Ordinal.GetHashCode(claveCache) % (uint)CorreoLocks.Length)];
         await bloqueo.WaitAsync(cancellationToken);
         try
         {
+            _ = await ObtenerFacturaCompartibleAsync(facturaId);
             if (TryObtenerCorreoProcesado(claveCache, out procesado))
                 return ClonarComoProcesado(procesado!);
 
@@ -287,8 +291,6 @@ public class FacturaCompartirService : IFacturaCompartirService
         finally
         {
             bloqueo.Release();
-            if (bloqueo.CurrentCount == 1)
-                CorreoLocks.TryRemove(claveCache, out _);
         }
     }
 
@@ -341,7 +343,7 @@ public class FacturaCompartirService : IFacturaCompartirService
                       <table role="presentation" width="100%" cellspacing="0" cellpadding="8" style="background:#f8fafc;border-radius:8px">
                         <tr><td><strong>Número de factura</strong></td><td align="right">{numeroFactura}</td></tr>
                         <tr><td><strong>Fecha</strong></td><td align="right">{factura.FechaEmision:dd/MM/yyyy}</td></tr>
-                        <tr><td><strong>Total</strong></td><td align="right"><strong>L. {factura.Total:N2}</strong></td></tr>
+                        <tr><td><strong>Total</strong></td><td align="right"><strong>{FacturaMonedaFormato.Importe(factura.Moneda, factura.Total)}</strong></td></tr>
                       </table>
                       <p>El detalle completo se encuentra en el PDF oficial A4 adjunto.</p>
                       <p style="margin-bottom:0">Gracias por su preferencia.</p>

@@ -1,5 +1,6 @@
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Application.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using QuestPDF.Fluent;
@@ -199,8 +200,8 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
                                 CeldaTexto(table.Cell(), detalle.ProductoMarca, false, compacto);
                                 CeldaTexto(table.Cell(), detalle.ProductoModelo, false, compacto);
                             }
-                            CeldaTexto(table.Cell(), $"L. {detalle.PrecioUnitario:N2}", true, compacto);
-                            CeldaTexto(table.Cell(), $"L. {detalle.Subtotal:N2}", true, compacto);
+                            CeldaTexto(table.Cell(), $"{FacturaMonedaFormato.Importe(factura.Moneda, detalle.PrecioUnitario)}", true, compacto);
+                            CeldaTexto(table.Cell(), $"{FacturaMonedaFormato.Importe(factura.Moneda, detalle.Subtotal)}", true, compacto);
                         }
                     });
 
@@ -210,16 +211,16 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
                         row.ConstantItem(compacto ? 6 : 12);
                         row.ConstantItem(compacto ? 165 : 235).Background(grisFondo).Padding(compacto ? 6 : 9).Column(totales =>
                         {
-                            FilaTotal(totales, "Importe bruto", importeBruto, false, compacto);
+                            FilaTotal(totales, factura.Moneda, "Importe bruto", importeBruto, false, compacto);
                             if (factura.Descuento > 0)
-                                FilaTotal(totales, "Descuento", -factura.Descuento, false, compacto, Colors.Green.Darken2);
-                            FilaTotal(totales, "Subtotal sin impuesto", Math.Max(0, factura.Subtotal), false, compacto);
+                                FilaTotal(totales, factura.Moneda, "Descuento", -factura.Descuento, false, compacto, Colors.Green.Darken2);
+                            FilaTotal(totales, factura.Moneda, "Subtotal sin impuesto", Math.Max(0, factura.Subtotal), false, compacto);
                             if (factura.ImpuestoIncluido > 0)
-                                FilaTotal(totales, "Impuesto incluido", factura.ImpuestoIncluido, false, compacto);
+                                FilaTotal(totales, factura.Moneda, "Impuesto incluido", factura.ImpuestoIncluido, false, compacto);
                             if (factura.ImpuestoAdicional > 0)
-                                FilaTotal(totales, "Impuesto adicional", factura.ImpuestoAdicional, false, compacto);
-                            FilaTotal(totales, factura.EnvioExonerado ? "Envío exonerado" : (factura.CostoEnvioNombre ?? "Costo de envío"), factura.EnvioExonerado ? 0 : factura.CostoEnvio, false, compacto);
-                            FilaTotal(totales, "TOTAL A PAGAR", factura.Total, true, compacto, colorPrimario);
+                                FilaTotal(totales, factura.Moneda, "Impuesto adicional", factura.ImpuestoAdicional, false, compacto);
+                            FilaTotal(totales, factura.Moneda, factura.EnvioExonerado ? "Envío exonerado" : (factura.CostoEnvioNombre ?? "Costo de envío"), factura.EnvioExonerado ? 0 : factura.CostoEnvio, false, compacto);
+                            FilaTotal(totales, factura.Moneda, "TOTAL A PAGAR", factura.Total, true, compacto, colorPrimario);
                         });
                     });
 
@@ -304,27 +305,27 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
                         content.Item().Text(ConstruirProductoCompacto(detalle)).SemiBold();
                         content.Item().Row(row =>
                         {
-                            row.RelativeItem().Text($"{detalle.Cantidad} × L. {detalle.PrecioUnitario:N2}");
-                            row.ConstantItem(compacto ? 62 : 78).AlignRight().Text($"L. {detalle.Subtotal:N2}").SemiBold();
+                            row.RelativeItem().Text($"{detalle.Cantidad} × {FacturaMonedaFormato.Importe(factura.Moneda, detalle.PrecioUnitario)}");
+                            row.ConstantItem(compacto ? 62 : 78).AlignRight().Text($"{FacturaMonedaFormato.Importe(factura.Moneda, detalle.Subtotal)}").SemiBold();
                         });
                         content.Item().LineHorizontal(0.35f).LineColor(Colors.Grey.Lighten2);
                     }
 
-                    FilaTermica(content, "Importe bruto", importeBruto, compacto);
+                    FilaTermica(content, factura.Moneda, "Importe bruto", importeBruto, compacto);
                     if (factura.Descuento > 0)
-                        FilaTermica(content, "Descuento", -factura.Descuento, compacto);
-                    FilaTermica(content, "Subtotal sin impuesto", Math.Max(0, factura.Subtotal), compacto);
+                        FilaTermica(content, factura.Moneda, "Descuento", -factura.Descuento, compacto);
+                    FilaTermica(content, factura.Moneda, "Subtotal sin impuesto", Math.Max(0, factura.Subtotal), compacto);
                     if (factura.ImpuestoIncluido > 0)
-                        FilaTermica(content, "Impuesto incluido", factura.ImpuestoIncluido, compacto);
+                        FilaTermica(content, factura.Moneda, "Impuesto incluido", factura.ImpuestoIncluido, compacto);
                     if (factura.ImpuestoAdicional > 0)
-                        FilaTermica(content, "Impuesto adicional", factura.ImpuestoAdicional, compacto);
-                    FilaTermica(content, factura.EnvioExonerado ? "Envío exonerado" : (factura.CostoEnvioNombre ?? "Costo de envío"), factura.EnvioExonerado ? 0 : factura.CostoEnvio, compacto);
+                        FilaTermica(content, factura.Moneda, "Impuesto adicional", factura.ImpuestoAdicional, compacto);
+                    FilaTermica(content, factura.Moneda, factura.EnvioExonerado ? "Envío exonerado" : (factura.CostoEnvioNombre ?? "Costo de envío"), factura.EnvioExonerado ? 0 : factura.CostoEnvio, compacto);
                     if (factura.EnvioExonerado && !string.IsNullOrWhiteSpace(factura.MotivoExoneracionEnvio))
                         content.Item().Text($"Motivo envío: {factura.MotivoExoneracionEnvio}").FontSize(compacto ? 5.5f : 6.5f);
                     content.Item().PaddingTop(2).BorderTop(1).PaddingTop(3).Row(row =>
                     {
                         row.RelativeItem().Text("TOTAL").FontSize(compacto ? 9 : 11).Bold();
-                        row.ConstantItem(compacto ? 72 : 92).AlignRight().Text($"L. {factura.Total:N2}")
+                        row.ConstantItem(compacto ? 72 : 92).AlignRight().Text($"{FacturaMonedaFormato.Importe(factura.Moneda, factura.Total)}")
                             .FontSize(compacto ? 9 : 11).Bold();
                     });
 
@@ -332,9 +333,9 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
                     {
                         Separador(content);
                         foreach (var descuento in factura.DescuentosAplicados)
-                            content.Item().Text($"Desc.: {descuento.Nombre} - L. {descuento.Monto:N2}");
+                            content.Item().Text($"Desc.: {descuento.Nombre} - {FacturaMonedaFormato.Importe(factura.Moneda, descuento.Monto)}");
                         foreach (var impuesto in factura.ImpuestosAplicados)
-                            content.Item().Text($"Imp.: {impuesto.Nombre} {impuesto.Tasa:N2}% L. {impuesto.Monto:N2} ({(impuesto.IncluidoEnPrecio ? "incl." : "adic.")})");
+                            content.Item().Text($"Imp.: {impuesto.Nombre} {impuesto.Tasa:N2}% {FacturaMonedaFormato.Importe(factura.Moneda, impuesto.Monto)} ({(impuesto.IncluidoEnPrecio ? "incl." : "adic.")})");
                     }
 
                     if (!string.IsNullOrWhiteSpace(factura.Observaciones))
@@ -406,20 +407,20 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
         {
             columna.Item().Text("DESCUENTOS").FontSize(compacto ? 6 : 8).Bold().FontColor(color);
             foreach (var descuento in factura.DescuentosAplicados)
-                columna.Item().Text($"• {descuento.Nombre}: - L. {descuento.Monto:N2}").FontSize(compacto ? 6 : 8);
+                columna.Item().Text($"• {descuento.Nombre}: - {FacturaMonedaFormato.Importe(factura.Moneda, descuento.Monto)}").FontSize(compacto ? 6 : 8);
         }
 
         columna.Item().PaddingTop(4).Text("ENVÍO").FontSize(compacto ? 6 : 8).Bold().FontColor(color);
         columna.Item().Text(factura.EnvioExonerado
                 ? $"• Exonerado: {factura.MotivoExoneracionEnvio ?? "Sin motivo"}"
-                : $"• {factura.CostoEnvioNombre ?? "Costo de envío"}: L. {factura.CostoEnvio:N2}")
+                : $"• {factura.CostoEnvioNombre ?? "Costo de envío"}: {FacturaMonedaFormato.Importe(factura.Moneda, factura.CostoEnvio)}")
             .FontSize(compacto ? 6 : 8);
 
         if (factura.ImpuestosAplicados.Any())
         {
             columna.Item().PaddingTop(4).Text("IMPUESTOS").FontSize(compacto ? 6 : 8).Bold().FontColor(color);
             foreach (var impuesto in factura.ImpuestosAplicados)
-                columna.Item().Text($"• {impuesto.Nombre} ({impuesto.Tasa:N2}%): L. {impuesto.Monto:N2} {(impuesto.IncluidoEnPrecio ? "incluido" : "adicional")}")
+                columna.Item().Text($"• {impuesto.Nombre} ({impuesto.Tasa:N2}%): {FacturaMonedaFormato.Importe(factura.Moneda, impuesto.Monto)} {(impuesto.IncluidoEnPrecio ? "incluido" : "adicional")}")
                     .FontSize(compacto ? 6 : 8);
         }
     }
@@ -500,7 +501,7 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
             celda.Text(texto).FontSize(compacto ? 6 : 8);
     }
 
-    private static void FilaTotal(ColumnDescriptor columna, string etiqueta, decimal monto, bool total, bool compacto, string? color = null)
+    private static void FilaTotal(ColumnDescriptor columna, string moneda, string etiqueta, decimal monto, bool total, bool compacto, string? color = null)
     {
         columna.Item().PaddingVertical(total ? 4 : 1.5f).Row(fila =>
         {
@@ -509,16 +510,16 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
             if (total) estilo = estilo.Bold();
             if (!string.IsNullOrWhiteSpace(color)) estilo = estilo.FontColor(color);
             fila.RelativeItem().Text(etiqueta).Style(estilo);
-            fila.ConstantItem(compacto ? 68 : 96).AlignRight().Text($"L. {monto:N2}").Style(estilo);
+            fila.ConstantItem(compacto ? 68 : 96).AlignRight().Text($"{FacturaMonedaFormato.Importe(moneda, monto)}").Style(estilo);
         });
     }
 
-    private static void FilaTermica(ColumnDescriptor columna, string etiqueta, decimal monto, bool compacto)
+    private static void FilaTermica(ColumnDescriptor columna, string moneda, string etiqueta, decimal monto, bool compacto)
     {
         columna.Item().Row(fila =>
         {
             fila.RelativeItem().Text(etiqueta);
-            fila.ConstantItem(compacto ? 68 : 86).AlignRight().Text($"L. {monto:N2}");
+            fila.ConstantItem(compacto ? 68 : 86).AlignRight().Text($"{FacturaMonedaFormato.Importe(moneda, monto)}");
         });
     }
 

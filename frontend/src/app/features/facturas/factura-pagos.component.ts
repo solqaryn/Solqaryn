@@ -1,10 +1,11 @@
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { Subject, distinctUntilChanged, forkJoin, map, takeUntil } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -46,10 +47,14 @@ import {
 })
 export class FacturaPagosComponent implements OnInit {
   private readonly permisos = inject(PermisosRuntimeService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly cambioFactura = new Subject<void>();
   private secuenciaOnline = 0;
   readonly factura = signal<Factura | null>(null);
   readonly cargando = signal(true);
   readonly cargandoCatalogos = signal(true);
+  readonly errorCarga = signal<string | null>(null);
+  readonly errorCatalogos = signal(false);
   readonly guardando = signal(false);
   readonly pagoPendiente = signal(false);
   readonly almacenamientoSeguro = signal(true);
@@ -61,6 +66,11 @@ export class FacturaPagosComponent implements OnInit {
   readonly cargandoOnline = signal(false);
   readonly iniciandoOnline = signal(false);
   readonly errorOnline = signal<string | null>(null);
+  readonly errorListadoOnline = signal<string | null>(null);
+  readonly paginaOnline = signal(1);
+  readonly totalOnline = signal(0);
+  readonly tamanoPaginaOnline = 25;
+  private readonly solicitudesOnline = new Map<string, string>();
   readonly estadoOnlineFiltro = signal<EstadoPagoOnline | undefined>(undefined);
   readonly estadosOnline = [
     { value: EstadoPagoOnline.Pendiente, label: 'Pendiente' },
@@ -83,19 +93,47 @@ export class FacturaPagosComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargarCatalogos();
-    this.cargar();
+    this.route.paramMap.pipe(
+      map(params => Number(params.get('id'))), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef)
+    ).subscribe(id => this.cargar(id));
   }
 
-  cargar(): void {
-    const id = Number(this.route.snapshot.paramMap.get('id'));
+  cargar(id = Number(this.route.snapshot.paramMap.get('id'))): void {
+    this.cambioFactura.next();
+    this.secuenciaOnline++;
     this.factura.set(null);
+    this.errorCarga.set(null);
     this.pagosOnline.set([]);
+    this.errorOnline.set(null);
+    this.errorListadoOnline.set(null);
+    this.cargandoOnline.set(false);
+    this.iniciandoOnline.set(false);
+    this.guardando.set(false);
+    this.pagoPendiente.set(false);
+    this.almacenamientoSeguro.set(true);
+    this.anulandoId.set(null);
+    this.estadoOnlineFiltro.set(undefined);
+    this.paginaOnline.set(1);
+    this.totalOnline.set(0);
+    this.pago = this.nuevoPago();
+    this.pagoOnline = { monto: 0, moneda: 'HNL', proveedor: 'demo' };
     this.cargando.set(true);
-    this.facturaService.getById(id).subscribe({
+    if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) {
+      this.errorCarga.set('La factura no está disponible o no tienes acceso a ella.');
+      this.cargando.set(false);
+      return;
+    }
+    const empresa = this.tenantContext.empresaIdVerificada();
+    this.facturaService.getById(id).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (respuesta) => {
-        if (!respuesta.success || !respuesta.data || respuesta.data.id !== id) {
+        const f = respuesta?.data;
+        if (respuesta?.success !== true || !f || f.id !== id || !empresa ||
+            empresa !== this.tenantContext.empresaIdVerificada() || typeof f.moneda !== 'string' || !/^[A-Z]{3}$/.test(f.moneda) ||
+            ![f.total, f.totalPagado, f.saldoPendiente].every(Number.isFinite) || !Array.isArray(f.pagos) ||
+            !f.pagos.every(item => item && Number.isSafeInteger(item.id) && Number.isFinite(item.monto) &&
+              Number.isFinite(item.montoRecibido) && Number.isFinite(item.cambio) && typeof item.anulado === 'boolean')) {
+          this.errorCarga.set('No se recibieron datos válidos para los pagos de esta factura.');
           this.cargando.set(false);
-          this.snackBar.open(respuesta.message || 'No se pudo cargar la factura.', 'Cerrar', { duration: 5000 });
           return;
         }
         this.factura.set(respuesta.data);
@@ -103,29 +141,35 @@ export class FacturaPagosComponent implements OnInit {
         const saldo = Math.max(0, respuesta.data.saldoPendiente);
         this.pago.monto = saldo;
         this.pagoOnline.monto = saldo;
+        this.normalizarMetodoPago();
         this.cargando.set(false);
         this.cargarPagosOnline();
         this.comprobarCobroPendiente(respuesta.data);
       },
       error: (error) => {
         this.cargando.set(false);
-        this.snackBar.open(error.error?.message ?? 'No se pudo cargar la factura.', 'Cerrar', { duration: 5000 });
+        this.errorCarga.set(error.status === 403 || error.status === 404
+          ? 'La factura no está disponible o no tienes acceso a ella.'
+          : 'No se pudieron consultar los pagos. Comprueba la conexión y reintenta.');
       }
     });
   }
 
   cargarCatalogos(): void {
     this.cargandoCatalogos.set(true);
+    this.errorCatalogos.set(false);
+    this.metodosPago.set([]);
+    this.bancos.set([]);
     forkJoin({
       metodos: this.metodoPagoService.getActivos(),
       bancos: this.metodoPagoService.getBancosActivos()
-    }).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ metodos, bancos }) => {
         if (!metodos.success || !Array.isArray(metodos.data) || !bancos.success || !Array.isArray(bancos.data)) {
           this.metodosPago.set([]);
           this.bancos.set([]);
           this.cargandoCatalogos.set(false);
-          this.snackBar.open('No se pudieron cargar los métodos de pago y bancos activos.', 'Cerrar', { duration: 5000 });
+          this.errorCatalogos.set(true);
           return;
         }
         const activos = [...metodos.data]
@@ -140,7 +184,7 @@ export class FacturaPagosComponent implements OnInit {
         this.metodosPago.set([]);
         this.bancos.set([]);
         this.cargandoCatalogos.set(false);
-        this.snackBar.open('No se pudieron cargar los métodos de pago y bancos activos.', 'Cerrar', { duration: 5000 });
+        this.errorCatalogos.set(true);
       }
     });
   }
@@ -197,7 +241,7 @@ export class FacturaPagosComponent implements OnInit {
     catch { this.almacenamientoSeguro.set(false); return; }
     if (!clave) return;
     this.guardando.set(true);
-    this.facturaService.recuperarPago(factura.id, clave).subscribe({
+    this.facturaService.recuperarPago(factura.id, clave).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (respuesta) => {
         this.guardando.set(false);
         if (respuesta.success && respuesta.data?.id === factura.id && respuesta.data.cobroIdempotente === true &&
@@ -250,7 +294,7 @@ export class FacturaPagosComponent implements OnInit {
       bancoId: this.pago.bancoId || undefined,
       referencia: this.pago.referencia?.trim() || undefined,
       observaciones: this.pago.observaciones?.trim() || undefined
-    }).subscribe({
+    }).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (respuesta) => {
         this.guardando.set(false);
         if (!respuesta.success || !respuesta.data || respuesta.data.id !== factura.id || respuesta.data.cobroIdempotente !== true) {
@@ -283,16 +327,18 @@ export class FacturaPagosComponent implements OnInit {
       confirmarTexto: 'Anular pago'
       });
     } catch {
-      this.anulandoId.set(null);
+      if (this.factura() === factura) this.anulandoId.set(null);
       return;
     }
-    if (!motivo?.trim() || this.factura() !== factura || empresaId !== this.tenantContext.empresaIdVerificada() ||
+    if (this.destroyRef.destroyed || this.factura() !== factura || empresaId !== this.tenantContext.empresaIdVerificada()) return;
+    if (!motivo?.trim() ||
         !this.permisos.puede('Facturacion', 'Anular') || !factura.pagos.some(item => item.id === pago.id && !item.anulado)) {
       this.anulandoId.set(null);
       return;
     }
-    this.facturaService.anularPago(factura.id, pago.id, motivo).subscribe({
+    this.facturaService.anularPago(factura.id, pago.id, motivo).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (respuesta) => {
+        if (this.factura() !== factura || empresaId !== this.tenantContext.empresaIdVerificada()) return;
         if (!respuesta.success || !respuesta.data || respuesta.data.id !== factura.id) {
           this.anulandoId.set(null);
           this.snackBar.open(respuesta.message || 'No se pudo anular el pago.', 'Cerrar', { duration: 5000 });
@@ -319,6 +365,13 @@ export class FacturaPagosComponent implements OnInit {
       factura.pagos.some(item => item.id === pago.id && !item.anulado);
   }
 
+  cambiarPaginaOnline(pagina: number): void {
+    if (this.cargandoOnline() || !Number.isSafeInteger(pagina) || pagina < 1 ||
+        pagina > Math.max(1, Math.ceil(this.totalOnline() / this.tamanoPaginaOnline))) return;
+    this.paginaOnline.set(pagina);
+    this.cargarPagosOnline();
+  }
+
   cargarPagosOnline(): void {
     const secuencia = ++this.secuenciaOnline;
     const factura = this.factura();
@@ -326,13 +379,18 @@ export class FacturaPagosComponent implements OnInit {
     if (!factura || !empresaId) {
       this.pagosOnline.set([]);
       this.cargandoOnline.set(false);
-      this.errorOnline.set('Selecciona y verifica una empresa para consultar pagos online.');
+      this.errorListadoOnline.set('Selecciona y verifica una empresa para consultar pagos online.');
       return;
     }
 
     this.cargandoOnline.set(true);
-    this.errorOnline.set(null);
-    this.pagoOnlineService.listar(empresaId, factura.id, this.estadoOnlineFiltro()).subscribe({
+    this.pagosOnline.set([]);
+    this.errorListadoOnline.set(null);
+    this.totalOnline.set(0);
+    const pagina = this.paginaOnline();
+    const filtro = this.estadoOnlineFiltro();
+    this.pagoOnlineService.listar(empresaId, factura.id, filtro, pagina, this.tamanoPaginaOnline)
+      .pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (respuesta) => {
         if (secuencia !== this.secuenciaOnline) return;
         this.cargandoOnline.set(false);
@@ -341,9 +399,13 @@ export class FacturaPagosComponent implements OnInit {
           return;
         }
         const items = respuesta?.data?.items;
-        const filtro = this.estadoOnlineFiltro();
+        const total = respuesta?.data?.total;
         const ids = new Set<number>();
-        if (!respuesta?.success || !Array.isArray(items) || !items.every(item => {
+        if (!respuesta?.success || typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0 ||
+            respuesta.data.pagina !== pagina || respuesta.data.tamanoPagina !== this.tamanoPaginaOnline ||
+            !Array.isArray(items) || items.length > this.tamanoPaginaOnline ||
+            items.length !== Math.min(this.tamanoPaginaOnline, Math.max(0, total - (pagina - 1) * this.tamanoPaginaOnline)) ||
+            !items.every(item => {
           if (!item || !Number.isSafeInteger(item.id) || item.id <= 0 || ids.has(item.id)
               || item.empresaId !== empresaId || item.facturaId !== factura.id
               || !this.estadosOnline.some(estado => estado.value === item.estado)
@@ -358,16 +420,22 @@ export class FacturaPagosComponent implements OnInit {
           return true;
         })) {
           this.pagosOnline.set([]);
-          this.errorOnline.set(respuesta?.message || 'No se pudieron cargar los pagos online.');
+          this.errorListadoOnline.set('No se recibieron datos válidos del historial de pagos online.');
           return;
         }
+        if (pagina > Math.max(1, Math.ceil(total / this.tamanoPaginaOnline))) {
+          this.paginaOnline.set(Math.max(1, Math.ceil(total / this.tamanoPaginaOnline)));
+          this.cargarPagosOnline();
+          return;
+        }
+        this.totalOnline.set(total);
         this.pagosOnline.set(items);
       },
       error: (error) => {
         if (secuencia !== this.secuenciaOnline) return;
         this.pagosOnline.set([]);
         this.cargandoOnline.set(false);
-        this.errorOnline.set(error.error?.message ?? 'No se pudieron cargar los pagos online.');
+        this.errorListadoOnline.set('No se pudieron cargar los pagos online. Reintenta la consulta.');
       }
     });
   }
@@ -377,27 +445,48 @@ export class FacturaPagosComponent implements OnInit {
     const empresaId = this.tenantContext.empresaIdVerificada();
     if (!factura || !empresaId || !this.puedeIniciarPagoOnline()) return;
 
-    this.iniciandoOnline.set(true);
-    this.errorOnline.set(null);
-    this.pagoOnlineService.iniciar({
+    const solicitud = {
       empresaId,
       facturaId: factura.id,
       proveedor: this.pagoOnline.proveedor.trim(),
       monto: this.pagoOnline.monto,
       moneda: this.pagoOnline.moneda.trim().toUpperCase()
-    }, this.crearIdempotencyKey()).subscribe({
+    };
+    const alcance = JSON.stringify([empresaId, factura.id, solicitud.proveedor.toLowerCase(), solicitud.monto, solicitud.moneda]);
+    const clave = this.solicitudesOnline.get(alcance) ?? this.crearIdempotencyKey();
+    this.solicitudesOnline.set(alcance, clave);
+    this.iniciandoOnline.set(true);
+    this.errorOnline.set(null);
+    this.pagoOnlineService.iniciar(solicitud, clave).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (respuesta) => {
         this.iniciandoOnline.set(false);
-        if (!respuesta.success || !respuesta.data?.pago) {
+        if (this.factura() !== factura || empresaId !== this.tenantContext.empresaIdVerificada()) return;
+        if (!respuesta.success || !respuesta.data?.pago || respuesta.data.pago.empresaId !== empresaId ||
+            respuesta.data.pago.facturaId !== factura.id || respuesta.data.pago.moneda !== factura.moneda) {
           this.errorOnline.set(respuesta.message || 'No se pudo iniciar el pago online.');
           return;
         }
         const pagoCreado = respuesta.data.pago;
+        if (!Number.isSafeInteger(pagoCreado.id) || pagoCreado.id <= 0 ||
+            pagoCreado.monto !== solicitud.monto || typeof pagoCreado.proveedor !== 'string' || pagoCreado.proveedor.toLowerCase() !== solicitud.proveedor.toLowerCase() ||
+            !this.estadosOnline.some(x => x.value === pagoCreado.estado)) {
+          this.errorOnline.set('No se pudo confirmar la identidad del pago online. Reintenta la misma solicitud.');
+          return;
+        }
+        if (pagoCreado.estado === EstadoPagoOnline.Fallido) {
+          this.solicitudesOnline.delete(alcance);
+          this.errorOnline.set('El proveedor registró un intento fallido. Revisa el historial antes de iniciar otro.');
+          this.paginaOnline.set(1);
+          this.cargarPagosOnline();
+          return;
+        }
+        this.solicitudesOnline.delete(alcance);
         this.snackBar.open(
           respuesta.data.reutilizado ? 'Solicitud de pago recuperada de forma idempotente.' : 'Pago online iniciado.',
           'Cerrar',
           { duration: 4000 }
         );
+        this.paginaOnline.set(1);
         this.cargarPagosOnline();
         if (!this.urlPagoSegura(pagoCreado)) {
           this.errorOnline.set('El proveedor no devolvió todavía una URL HTTPS de checkout.');
@@ -415,7 +504,8 @@ export class FacturaPagosComponent implements OnInit {
     const metodo = this.metodoSeleccionado();
     if (!factura || factura.cobroIdempotente !== true || !this.almacenamientoSeguro() || !metodo || !this.permisos.puede('Facturacion', 'Aplicar') || !this.tenantContext.empresaIdVerificada() ||
         this.cargando() || this.cargandoCatalogos() || this.guardando() || this.anulandoId() !== null || this.iniciandoOnline() ||
-        !Number.isFinite(this.pago.monto)) return false;
+        !Number.isFinite(this.pago.monto) ||
+        Math.abs(this.pago.monto * 100 - Math.round(this.pago.monto * 100)) >= 0.000001) return false;
     if (['Anulada', 'Cancelada'].includes(factura.estado) || factura.saldoPendiente <= 0 || this.pago.monto <= 0) return false;
     if (this.pago.monto > factura.saldoPendiente && !metodo.permiteCambio) return false;
     if (metodo.requiereReferencia && !this.pago.referencia?.trim()) return false;
@@ -429,7 +519,7 @@ export class FacturaPagosComponent implements OnInit {
     return !!factura
       && !!empresaId
       && this.permisos.puede('Facturacion', 'Aplicar')
-      && !this.cargando() && !this.guardando() && this.anulandoId() === null
+      && !this.cargando() && !this.guardando() && !this.pagoPendiente() && this.anulandoId() === null
       && Number.isFinite(this.pagoOnline.monto)
       && Math.abs(this.pagoOnline.monto * 100 - Math.round(this.pagoOnline.monto * 100)) < 0.000001
       && this.pagoOnline.moneda.trim().toUpperCase() === factura.moneda.trim().toUpperCase()
@@ -450,7 +540,7 @@ export class FacturaPagosComponent implements OnInit {
     if (!pago.urlPago) return null;
     try {
       const url = new URL(pago.urlPago);
-      return url.protocol === 'https:' ? url.toString() : null;
+      return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
     } catch {
       return null;
     }

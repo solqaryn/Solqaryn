@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, Input, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, Input, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -55,7 +56,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
               mat-flat-button
               color="primary"
               type="button"
-              [disabled]="factura.estado === 'Anulada'"
+              [disabled]="['Anulada', 'Cancelada'].includes(factura.estado)"
               (click)="abrirFormulario()">
               <mat-icon>receipt_long</mat-icon>
               Preparar emisión fiscal
@@ -63,10 +64,10 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
           }
         </div>
 
-        @if (factura.estado === 'Anulada') {
+        @if (['Anulada', 'Cancelada'].includes(factura.estado)) {
           <div class="status status-error" role="alert">
             <mat-icon>block</mat-icon>
-            <span>Una factura anulada no puede iniciar una nueva emisión fiscal.</span>
+            <span>Una factura anulada o cancelada no puede iniciar una nueva emisión fiscal.</span>
           </div>
         } @else if (!empresaIdVerificada()) {
           <div class="status status-empty" role="status">
@@ -75,7 +76,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
           </div>
         }
 
-        @if (mostrarFormulario() && factura.estado !== 'Anulada') {
+        @if (mostrarFormulario() && !['Anulada', 'Cancelada'].includes(factura.estado)) {
           <div class="fiscal-form" aria-busy="{{ emitiendo() }}">
             <div class="form-grid">
               <mat-form-field appearance="outline">
@@ -83,6 +84,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                 <input
                   matInput
                   maxlength="80"
+                  [disabled]="emitiendo()"
                   [(ngModel)]="jurisdiccion"
                   (ngModelChange)="configuracionCambio()"
                   placeholder="Código configurado">
@@ -94,6 +96,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                 <input
                   matInput
                   maxlength="80"
+                  [disabled]="emitiendo()"
                   [(ngModel)]="proveedor"
                   (ngModelChange)="configuracionCambio()"
                   placeholder="Código del proveedor">
@@ -104,6 +107,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                 <input
                   matInput
                   maxlength="80"
+                  [disabled]="emitiendo()"
                   [(ngModel)]="tipoDocumento"
                   (ngModelChange)="configuracionCambio()"
                   placeholder="Código configurado">
@@ -111,7 +115,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
 
               <mat-form-field appearance="outline">
                 <mat-label>Ámbito de sucursal</mat-label>
-                <mat-select [(ngModel)]="ambitoSucursal" (selectionChange)="configuracionCambio()">
+                <mat-select [disabled]="emitiendo()" [(ngModel)]="ambitoSucursal" (selectionChange)="configuracionCambio()">
                   <mat-option value="empresa">Empresa verificada</mat-option>
                   <mat-option value="sucursal">Sucursal específica</mat-option>
                 </mat-select>
@@ -125,6 +129,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                     type="number"
                     min="1"
                     step="1"
+                    [disabled]="emitiendo()"
                     [(ngModel)]="sucursalId"
                     (ngModelChange)="configuracionCambio()">
                   <mat-hint>La sucursal debe pertenecer a la empresa activa verificada.</mat-hint>
@@ -183,7 +188,7 @@ type AmbitoSucursal = 'empresa' | 'sucursal';
                 } @else {
                   <mat-icon>send</mat-icon>
                 }
-                {{ resultado()?.esTransitorio ? 'Reintentar con la misma clave' : 'Emitir' }}
+                {{ resultado()?.estado === 'Confirmado' ? 'Emitida' : (recuperacionPendiente() ? 'Recuperar emisión' : 'Emitir') }}
               </button>
               <button mat-button type="button" [disabled]="emitiendo()" (click)="cerrarFormulario()">Cerrar</button>
             </div>
@@ -213,6 +218,7 @@ export class FacturaFiscalEmisionComponent {
   @Input({ required: true }) factura!: Factura;
 
   private readonly http = inject(HttpClient);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly permisosRuntime = inject(PermisosRuntimeService);
   private readonly tenantContext = inject(TenantContextService);
   private readonly apiUrl = `${environment.apiUrl}/facturacion-fiscal/emisiones`;
@@ -229,10 +235,10 @@ export class FacturaFiscalEmisionComponent {
   tipoDocumento = '';
   ambitoSucursal: AmbitoSucursal = 'empresa';
   sucursalId: number | null = null;
-  private claveIdempotencia = '';
+  readonly recuperacionPendiente = signal(false);
 
   abrirFormulario(): void {
-    if (!this.puedeEmitir() || this.factura.estado === 'Anulada') return;
+    if (!this.puedeEmitir() || ['Anulada', 'Cancelada'].includes(this.factura.estado)) return;
     this.mostrarFormulario.set(true);
     this.error.set('');
   }
@@ -244,7 +250,8 @@ export class FacturaFiscalEmisionComponent {
   }
 
   configuracionCambio(): void {
-    this.claveIdempotencia = '';
+    if (this.emitiendo()) return;
+    this.recuperacionPendiente.set(false);
     this.resultado.set(null);
     this.error.set('');
     if (this.ambitoSucursal === 'empresa') this.sucursalId = null;
@@ -257,55 +264,87 @@ export class FacturaFiscalEmisionComponent {
     const sucursalValida = this.ambitoSucursal === 'empresa' ||
       (Number.isInteger(Number(this.sucursalId)) && Number(this.sucursalId) > 0);
 
-    return this.puedeEmitir() && !!empresaId && empresaId > 0 && codigosValidos && sucursalValida && !this.emitiendo();
+    return this.puedeEmitir() && !!empresaId && empresaId > 0 && codigosValidos && sucursalValida
+      && !['Anulada', 'Cancelada'].includes(this.factura.estado)
+      && this.resultado()?.estado !== 'Confirmado' && !this.emitiendo();
   }
 
   async emitir(): Promise<void> {
-    if (!this.formularioValido() || this.factura.estado === 'Anulada') return;
-
-    const empresaId = this.empresaIdVerificada();
-    if (!empresaId) {
-      this.error.set('El contexto de empresa dejó de estar verificado. Selecciónalo nuevamente.');
-      return;
-    }
-
-    if (!this.claveIdempotencia) this.claveIdempotencia = this.crearClaveIdempotencia();
-
-    this.emitiendo.set(true);
-    this.error.set('');
-
-    const hashSnapshot = await this.crearHashSnapshot();
-    const request = {
-      empresaId,
+    if (!this.formularioValido()) return;
+    const contexto = this.tenantContext.contextoVerificado();
+    if (!contexto) return;
+    const factura = this.factura;
+    const datos = {
+      empresaId: contexto.empresaId,
       sucursalId: this.ambitoSucursal === 'sucursal' ? Number(this.sucursalId) : null,
-      facturaId: this.factura.id,
+      facturaId: factura.id,
       jurisdiccion: this.jurisdiccion.trim(),
       proveedor: this.proveedor.trim(),
-      tipoDocumento: this.tipoDocumento.trim(),
-      claveIdempotencia: this.claveIdempotencia,
-      hashSnapshot
+      tipoDocumento: this.tipoDocumento.trim()
     };
-
-    this.http.post<DocumentoFiscalEmisionResponse>(this.apiUrl, request).subscribe({
-      next: (res) => {
+    this.emitiendo.set(true);
+    this.error.set('');
+    try {
+      const hashSnapshot = await this.crearHashSnapshot();
+      const vigente = this.tenantContext.contextoVerificado();
+      if (this.destroyRef.destroyed) return;
+      if (factura !== this.factura || !vigente || vigente.empresaId !== contexto.empresaId ||
+          vigente.usuarioId !== contexto.usuarioId || !this.puedeEmitir()) {
         this.emitiendo.set(false);
-        this.resultado.set(res);
-        if (!res.esTransitorio) this.claveIdempotencia = '';
-      },
-      error: (err: HttpErrorResponse) => {
-        this.emitiendo.set(false);
-        const body = err.error as Partial<DocumentoFiscalEmisionResponse> & { mensaje?: string; message?: string; error?: string };
-        if (err.status === 422 && body && typeof body.registroId === 'number' && typeof body.estado === 'string') {
-          this.resultado.set(body as DocumentoFiscalEmisionResponse);
-          this.claveIdempotencia = '';
-          return;
-        }
-
-        const mensaje = body?.mensaje || body?.message || body?.error || 'No se pudo completar la emisión fiscal.';
-        this.error.set(mensaje);
-        if (err.status !== 503) this.claveIdempotencia = '';
+        this.error.set('El contexto de la factura cambió. Revisa la información antes de emitir.');
+        return;
       }
-    });
+      const alcance = JSON.stringify([contexto.usuarioId, datos.empresaId, datos.facturaId,
+        datos.sucursalId, datos.jurisdiccion, datos.proveedor, datos.tipoDocumento, hashSnapshot]);
+      // The scope contains identifiers, the configured profile and snapshot digest,
+      // not the fiscal payload. Store only the opaque request key as its value.
+      const storageKey = 'solqaryn.emision-fiscal.v1:' + encodeURIComponent(alcance);
+      let claveIdempotencia = sessionStorage.getItem(storageKey);
+      if (!claveIdempotencia) {
+        claveIdempotencia = this.crearClaveIdempotencia();
+        sessionStorage.setItem(storageKey, claveIdempotencia);
+      }
+      this.http.post<DocumentoFiscalEmisionResponse>(this.apiUrl, {
+        ...datos, claveIdempotencia, hashSnapshot
+      }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: res => {
+          this.emitiendo.set(false);
+          if (this.factura !== factura || this.empresaIdVerificada() !== contexto.empresaId) return;
+          if (!this.resultadoValido(res)) {
+            this.recuperacionPendiente.set(true);
+            this.error.set('No se pudo confirmar la emisión. Reintenta la misma solicitud.');
+            return;
+          }
+          this.resultado.set(res);
+          this.recuperacionPendiente.set(res.estado === 'Pendiente' || res.esTransitorio);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.emitiendo.set(false);
+          if (this.factura !== factura || this.empresaIdVerificada() !== contexto.empresaId) return;
+          const body = err.error as Partial<DocumentoFiscalEmisionResponse> & { message?: string; error?: string };
+          if (err.status === 422 && this.resultadoValido(body)) {
+            this.resultado.set(body);
+            this.recuperacionPendiente.set(body.esTransitorio);
+            return;
+          }
+          this.recuperacionPendiente.set(err.status === 0 || err.status >= 500);
+          this.error.set(body?.mensaje || body?.message || 'No se pudo confirmar la emisión fiscal. Reintenta la misma solicitud.');
+        }
+      });
+    } catch {
+      if (this.destroyRef.destroyed) return;
+      this.emitiendo.set(false);
+      this.error.set('No se pudo conservar la identidad de la solicitud fiscal. No se envió una nueva emisión.');
+    }
+  }
+
+  private resultadoValido(res: unknown): res is DocumentoFiscalEmisionResponse {
+    if (!res || typeof res !== 'object') return false;
+    const r = res as Partial<DocumentoFiscalEmisionResponse>;
+    return typeof r.registroId === 'number' && Number.isSafeInteger(r.registroId) && r.registroId > 0
+      && typeof r.estado === 'string' && ['Pendiente', 'Confirmado', 'Rechazado'].includes(r.estado)
+      && typeof r.esTransitorio === 'boolean' && typeof r.idempotente === 'boolean'
+      && typeof r.reintentoAceptado === 'boolean';
   }
 
   private async crearHashSnapshot(): Promise<string> {

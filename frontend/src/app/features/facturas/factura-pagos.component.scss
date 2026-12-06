@@ -10,6 +10,22 @@
   place-items: center;
 }
 
+.error-carga {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  h1 { margin: 0 0 .5rem; font-size: 1.25rem; }
+  p { margin: 0; line-height: 1.5; }
+}
+
+.acciones-recuperacion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  margin-block: 1rem;
+  button, a { min-height: 44px; }
+}
+
 .encabezado h1 {
   margin: .5rem 0 .25rem;
 }
@@ -220,4 +236,13 @@ button mat-spinner {
   .online-filtros mat-form-field {
     max-width: none;
   }
+}
+
+.paginacion-online {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: .5rem;
+  button { min-height: 44px; }
 }

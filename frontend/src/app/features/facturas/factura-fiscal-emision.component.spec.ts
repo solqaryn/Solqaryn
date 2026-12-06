@@ -11,7 +11,10 @@ describe('N7.10.E fiscal issuance UX', () => {
   let httpMock: HttpTestingController;
   const empresaVerificada = signal<number | null>(7);
   const permisoCrear = signal(true);
-  const tenantContext = { empresaIdVerificada: empresaVerificada };
+  const tenantContext = {
+    empresaIdVerificada: empresaVerificada,
+    contextoVerificado: () => empresaVerificada() === null ? null : { empresaId: empresaVerificada(), usuarioId: 17 }
+  };
   const permisos = { puede: vi.fn(() => permisoCrear()) };
 
   const factura = {
@@ -39,6 +42,8 @@ describe('N7.10.E fiscal issuance UX', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    Object.keys(sessionStorage).filter(key => key.startsWith('solqaryn.emision-fiscal.v1:'))
+      .forEach(key => sessionStorage.removeItem(key));
     empresaVerificada.set(7);
     permisoCrear.set(true);
     localStorage.removeItem('solqaryn_empresa_solicitada_id');

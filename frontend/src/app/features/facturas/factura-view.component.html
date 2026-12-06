@@ -62,7 +62,7 @@
 
   @if (factura(); as f) {
     @if (f.estado !== 'Anulada' && puedeCompartir()) {
-      <button mat-flat-button color="primary" class="btn-whatsapp" (click)="toggleWhatsApp()" [disabled]="preparandoWhatsApp()">
+      <button mat-flat-button color="primary" class="btn-whatsapp" (click)="toggleWhatsApp()" [disabled]="preparandoWhatsApp() || revocandoEnlaces()">
         @if (preparandoWhatsApp()) {
           <mat-spinner diameter="18"></mat-spinner>
         } @else {
@@ -86,10 +86,10 @@
 
   @if (factura(); as f) {
     @if (f.estado !== 'Anulada' && puedeCompartir()) {
-      <button mat-button (click)="toggleCorreo()">
+      <button mat-button (click)="toggleCorreo()" [disabled]="enviandoCorreo() || cargandoEstadoSmtp() || diagnosticandoSmtp()">
         <mat-icon>email</mat-icon> Enviar por correo
       </button>
-      <button mat-button color="warn" (click)="revocarEnlaces()" [disabled]="revocandoEnlaces()">
+      <button mat-button color="warn" (click)="revocarEnlaces()" [disabled]="revocandoEnlaces() || preparandoWhatsApp()">
         @if (revocandoEnlaces()) {
           <mat-spinner diameter="18"></mat-spinner>
         } @else {
@@ -129,7 +129,7 @@
     @if (cargandoEstadoSmtp()) {
       <div class="smtp-status smtp-loading" aria-live="polite">
         <mat-spinner diameter="20"></mat-spinner>
-        <span>Revisando la configuración SMTP de dev…</span>
+        <span>Revisando la configuración de correo de la empresa…</span>
       </div>
     } @else if (estadoSmtp(); as estado) {
       <div class="smtp-summary" [class.smtp-error]="!estado.configurado">
@@ -163,6 +163,12 @@
       </div>
     }
 
+    @if (!estadoSmtp() && !cargandoEstadoSmtp()) {
+      <button mat-stroked-button type="button" (click)="cargarEstadoCorreo()">
+        <mat-icon>refresh</mat-icon> Reintentar consulta de correo
+      </button>
+    }
+
     @if (estadoSmtp()?.configurado && !diagnosticandoSmtp() && diagnosticoSmtp()?.exito !== true) {
       <button mat-stroked-button type="button" (click)="probarConexionCorreo()">
         <mat-icon>sync</mat-icon> Probar conexión nuevamente
@@ -173,6 +179,7 @@
       <mat-label>Correo del destinatario</mat-label>
       <input
         matInput
+        [disabled]="enviandoCorreo()"
         [ngModel]="correoEditable"
         (ngModelChange)="onCorreoChange($event)"
         autocomplete="email"
@@ -200,7 +207,7 @@
         }
         Enviar
       </button>
-      <button mat-button (click)="toggleCorreo()">Cancelar</button>
+      <button mat-button (click)="toggleCorreo()" [disabled]="enviandoCorreo() || cargandoEstadoSmtp() || diagnosticandoSmtp()">Cerrar</button>
     </div>
   </div>
 }
@@ -227,10 +234,10 @@
       <p class="hint hint-warning" role="status">El navegador bloqueó la apertura automática. <a [href]="enlaceWhatsAppFallback()" target="_blank" rel="noopener noreferrer">Abrir el enlace seguro de WhatsApp</a>.</p>
     }
     <div class="panel-actions">
-      <button mat-flat-button color="primary" [disabled]="!telefonoValido() || !mensajeEditable.trim()" (click)="abrirWhatsApp()">
+      <button mat-flat-button color="primary" [disabled]="!telefonoValido() || !mensajeEditable.trim() || revocandoEnlaces() || preparandoWhatsApp()" (click)="abrirWhatsApp()">
         <mat-icon>open_in_new</mat-icon> Abrir WhatsApp
       </button>
-      <button mat-button color="warn" [disabled]="revocandoEnlaces()" (click)="revocarEnlaces()">
+      <button mat-button color="warn" [disabled]="revocandoEnlaces() || preparandoWhatsApp()" (click)="revocarEnlaces()">
         <mat-icon>link_off</mat-icon> Revocar enlace
       </button>
       <button mat-button (click)="toggleWhatsApp()">Cerrar</button>
@@ -241,7 +248,12 @@
 @if (mostrarHistorial() && puedeCompartir()) {
   <div class="card panel-historial no-print">
     <h3><mat-icon>history</mat-icon> Historial de envíos</h3>
-    @if (historial().length === 0) {
+    @if (cargandoHistorial()) {
+      <div role="status" class="loading"><mat-spinner diameter="28" aria-label="Cargando historial de envíos"></mat-spinner></div>
+    } @else if (errorHistorial()) {
+      <p role="alert">No se pudo consultar el historial de envíos.</p>
+      <button mat-stroked-button type="button" (click)="cargarHistorial(true)">Reintentar historial</button>
+    } @else if (historial().length === 0) {
       <p class="empty">Esta factura no se ha compartido todavía.</p>
     } @else {
       <div class="table-scroll">
@@ -356,8 +368,8 @@
                 </td>
                 <td class="col-marca">{{ d.productoMarca }}</td>
                 <td class="col-modelo">{{ d.productoModelo }}</td>
-                <td class="col-precio">L. {{ d.precioUnitario | number:'1.2-2' }}</td>
-                <td class="col-importe">L. {{ d.subtotal | number:'1.2-2' }}</td>
+                <td class="col-precio">{{ prefijoMoneda(f.moneda) }} {{ d.precioUnitario | number:'1.2-2' }}</td>
+                <td class="col-importe">{{ prefijoMoneda(f.moneda) }} {{ d.subtotal | number:'1.2-2' }}</td>
               </tr>
             }
           </tbody>
@@ -365,22 +377,22 @@
       </div>
 
       <section class="resumen">
-        <div><span>Importe bruto</span><span>L. {{ f.importeBruto | number:'1.2-2' }}</span></div>
+        <div><span>Importe bruto</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.importeBruto | number:'1.2-2' }}</span></div>
         @if (f.descuento > 0) {
-          <div><span>Descuento</span><span>- L. {{ f.descuento | number:'1.2-2' }}</span></div>
+          <div><span>Descuento</span><span>- {{ prefijoMoneda(f.moneda) }} {{ f.descuento | number:'1.2-2' }}</span></div>
         }
-        <div><span>Subtotal sin impuesto</span><span>L. {{ f.subtotal | number:'1.2-2' }}</span></div>
+        <div><span>Subtotal sin impuesto</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.subtotal | number:'1.2-2' }}</span></div>
         @if (f.impuestoIncluido > 0) {
-          <div><span>Impuesto incluido</span><span>L. {{ f.impuestoIncluido | number:'1.2-2' }}</span></div>
+          <div><span>Impuesto incluido</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.impuestoIncluido | number:'1.2-2' }}</span></div>
         }
         @if (f.impuestoAdicional > 0) {
-          <div><span>Impuesto adicional</span><span>+ L. {{ f.impuestoAdicional | number:'1.2-2' }}</span></div>
+          <div><span>Impuesto adicional</span><span>+ {{ prefijoMoneda(f.moneda) }} {{ f.impuestoAdicional | number:'1.2-2' }}</span></div>
         }
-        <div><span>{{ f.envioExonerado ? 'Envío exonerado' : (f.costoEnvioNombre || 'Costo de envío') }}</span><span>{{ f.envioExonerado ? 'L. 0.00' : ('L. ' + (f.costoEnvio | number:'1.2-2')) }}</span></div>
+        <div><span>{{ f.envioExonerado ? 'Envío exonerado' : (f.costoEnvioNombre || 'Costo de envío') }}</span><span>{{ prefijoMoneda(f.moneda) }} {{ (f.envioExonerado ? 0 : f.costoEnvio) | number:'1.2-2' }}</span></div>
         @if (f.envioExonerado && f.motivoExoneracionEnvio) {
           <div><span>Motivo de exoneración</span><span>{{ f.motivoExoneracionEnvio }}</span></div>
         }
-        <div class="total"><span>TOTAL</span><span>L. {{ f.total | number:'1.2-2' }}</span></div>
+        <div class="total"><span>TOTAL</span><span>{{ prefijoMoneda(f.moneda) }} {{ f.total | number:'1.2-2' }}</span></div>
       </section>
 
       @if (f.descuentosAplicados.length || f.impuestosAplicados.length) {
@@ -389,7 +401,7 @@
             <div>
               <h3>Descuentos aplicados</h3>
               @for (d of f.descuentosAplicados; track d.descuentoId) {
-                <p>{{ d.nombre }}: - L. {{ d.monto | number:'1.2-2' }}</p>
+                <p>{{ d.nombre }}: - {{ prefijoMoneda(f.moneda) }} {{ d.monto | number:'1.2-2' }}</p>
               }
             </div>
           }
@@ -397,7 +409,7 @@
             <div>
               <h3>Impuestos aplicados</h3>
               @for (i of f.impuestosAplicados; track i.impuestoId) {
-                <p>{{ i.nombre }}: L. {{ i.monto | number:'1.2-2' }} ({{ i.incluidoEnPrecio ? 'incluido' : 'adicional' }})</p>
+                <p>{{ i.nombre }}: {{ prefijoMoneda(f.moneda) }} {{ i.monto | number:'1.2-2' }} ({{ i.incluidoEnPrecio ? 'incluido' : 'adicional' }})</p>
               }
             </div>
           }

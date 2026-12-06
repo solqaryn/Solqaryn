@@ -1,6 +1,7 @@
 import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
+import { Subject, distinctUntilChanged, map, takeUntil } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -22,6 +23,7 @@ import {
   ResultadoDiagnosticoSmtp
 } from '../../core/models/factura.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { ejecutarFacturaWhatsAppHandoff, normalizarTelefonoWhatsApp, WhatsAppShareService, WHATSAPP_AUDIT_FAILURE_MESSAGE } from '../../core/services/whatsapp-share.service';
 import { descargarBlobSeguro } from '../../shared/descarga-segura';
 import { FacturaFiscalEmisionComponent } from './factura-fiscal-emision.component';
@@ -58,6 +60,9 @@ export class FacturaViewComponent implements OnInit {
   private readonly permisosRuntime = inject(PermisosRuntimeService);
   private readonly whatsappShare = inject(WhatsAppShareService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly tenantContext = inject(TenantContextService);
+  private readonly cambioFactura = new Subject<void>();
+  private ventanaImpresionPendiente: Window | null = null;
 
   readonly factura = signal<Factura | null>(null);
   readonly loading = signal(true);
@@ -82,6 +87,8 @@ export class FacturaViewComponent implements OnInit {
 
   readonly historial = signal<HistorialEnvio[]>([]);
   readonly mostrarHistorial = signal(false);
+  readonly cargandoHistorial = signal(false);
+  readonly errorHistorial = signal(false);
 
   readonly mostrarPanelCorreo = signal(false);
   readonly enviandoCorreo = signal(false);
@@ -91,7 +98,7 @@ export class FacturaViewComponent implements OnInit {
   readonly diagnosticoSmtp = signal<ResultadoDiagnosticoSmtp | null>(null);
   readonly correoUltimoError = signal('');
   correoEditable = '';
-  private correoIdempotencyKey = '';
+  private readonly clavesCorreo = new Map<string, string>();
 
   constructor(
     private facturaService: FacturaService,
@@ -117,27 +124,57 @@ export class FacturaViewComponent implements OnInit {
       error: () => { /* El catálogo local conserva los perfiles disponibles. */ }
     });
 
-    this.cargarFactura();
+    this.destroyRef.onDestroy(() => this.cerrarImpresionPendiente());
+    this.route.paramMap.pipe(
+      map(params => Number(params.get('id'))), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef)
+    ).subscribe(id => this.cargarFactura(id));
   }
 
   reintentarCarga(): void {
     if (this.loading() || !this.errorCarga()) return;
-    this.cargarFactura();
+    this.cargarFactura(Number(this.route.snapshot.paramMap.get('id')));
   }
 
-  private cargarFactura(): void {
+  private cargarFactura(id: number): void {
+    this.cambioFactura.next();
+    this.cerrarImpresionPendiente();
     this.factura.set(null);
     this.errorCarga.set(null);
     this.loading.set(true);
-    const id = Number(this.route.snapshot.paramMap.get('id'));
+    this.descargandoPdf.set(false);
+    this.imprimiendoPdf.set(false);
+    this.alturaTermicaMm.set(null);
+    this.preparandoWhatsApp.set(false);
+    this.revocandoEnlaces.set(false);
+    this.mostrarPanelWhatsApp.set(false);
+    this.enlaceCompartir.set(null);
+    this.enlaceWhatsAppFallback.set('');
+    this.telefonoEditable = '';
+    this.mensajeEditable = '';
+    this.historial.set([]);
+    this.mostrarHistorial.set(false);
+    this.cargandoHistorial.set(false);
+    this.errorHistorial.set(false);
+    this.mostrarPanelCorreo.set(false);
+    this.enviandoCorreo.set(false);
+    this.cargandoEstadoSmtp.set(false);
+    this.diagnosticandoSmtp.set(false);
+    this.estadoSmtp.set(null);
+    this.diagnosticoSmtp.set(null);
+    this.correoUltimoError.set('');
+    this.correoEditable = '';
+    this.puedeExportar.set(this.permisosRuntime.puede('Facturacion', 'Exportar'));
+    this.puedeImprimir.set(this.permisosRuntime.puede('Facturacion', 'Imprimir'));
+    this.puedeCompartir.set(this.permisosRuntime.puede('Facturacion', 'Compartir'));
     if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) {
       this.errorCarga.set('no-disponible');
       this.loading.set(false);
       return;
     }
-    this.facturaService.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    const empresa = this.tenantContext.empresaIdVerificada();
+    this.facturaService.getById(id).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
-        if (res?.success === true && this.esFacturaValida(res.data, id)) {
+        if (empresa && empresa === this.tenantContext.empresaIdVerificada() && res?.success === true && this.esFacturaValida(res.data, id)) {
           this.factura.set(res.data);
         } else {
           this.errorCarga.set('invalida');
@@ -189,77 +226,106 @@ export class FacturaViewComponent implements OnInit {
     }
   }
 
-  imprimir(): void {
-    if (!this.puedeImprimir() || this.imprimiendoPdf()) return;
+  prefijoMoneda(moneda: string): string {
+    return moneda === 'HNL' ? 'L.' : moneda;
+  }
 
+  private vigente(factura: Factura): boolean {
+    return !this.destroyRef.destroyed && this.factura() === factura;
+  }
+
+  private cerrarImpresionPendiente(): void {
+    this.ventanaImpresionPendiente?.close();
+    this.ventanaImpresionPendiente = null;
+  }
+
+  private async esPdfValido(blob: Blob): Promise<boolean> {
+    try {
+      return blob instanceof Blob && blob.size > 5 && await blob.slice(0, 5).text() === '%PDF-';
+    } catch { return false; }
+  }
+
+  imprimir(): void {
+    if (!this.puedeImprimir() || !this.permisosRuntime.puede('Facturacion', 'Imprimir') || this.imprimiendoPdf()) return;
     const factura = this.factura();
     if (!factura) return;
-
     const formato = this.formatoActual();
     const ventanaPdf = window.open('', '_blank');
     if (!ventanaPdf) {
       this.snackBar.open('El navegador bloqueó la ventana de impresión. Habilita las ventanas emergentes.', 'Cerrar', { duration: 6000 });
       return;
     }
-
+    this.ventanaImpresionPendiente = ventanaPdf;
     ventanaPdf.opener = null;
     ventanaPdf.document.title = `Preparando ${factura.numeroFactura} — ${formato.nombre}`;
     ventanaPdf.document.body.textContent = `Preparando PDF ${formato.nombre} para impresión...`;
     this.imprimiendoPdf.set(true);
-
-    this.facturaService.descargarPdf(factura.id, formato.codigo).subscribe({
-      next: async (blob) => {
-        this.imprimiendoPdf.set(false);
-        const url = window.URL.createObjectURL(blob);
-
-        if (formato.esContinuo) {
-          const dimensiones = await this.leerDimensionesPdf(blob);
-          if (dimensiones) {
-            this.alturaTermicaMm.set(dimensiones.altoMm);
-            this.mostrarPreparacionTermica(ventanaPdf, url, factura, formato, dimensiones);
-            return;
+    const error = () => {
+      if (!this.vigente(factura)) return;
+      this.cerrarImpresionPendiente();
+      this.imprimiendoPdf.set(false);
+      this.snackBar.open(`No se pudo abrir el PDF ${formato.nombre} para imprimir.`, 'Cerrar', { duration: 5000 });
+    };
+    this.facturaService.descargarPdf(factura.id, formato.codigo)
+      .pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: async blob => {
+          let url: string | null = null;
+          try {
+            if (!await this.esPdfValido(blob)) { error(); return; }
+            const dimensiones = formato.esContinuo ? await this.leerDimensionesPdf(blob) : null;
+            if (!this.vigente(factura)) return;
+            if (ventanaPdf.closed) { error(); return; }
+            url = window.URL.createObjectURL(blob);
+            if (dimensiones) {
+              if (this.formatoSeleccionado === formato.codigo) this.alturaTermicaMm.set(dimensiones.altoMm);
+              this.mostrarPreparacionTermica(ventanaPdf, url, factura, formato, dimensiones);
+            } else {
+              ventanaPdf.location.href = url;
+              const urlAbierta = url;
+              window.setTimeout(() => window.URL.revokeObjectURL(urlAbierta), 120_000);
+            }
+            this.ventanaImpresionPendiente = null;
+            this.imprimiendoPdf.set(false);
+          } catch {
+            if (url) window.URL.revokeObjectURL(url);
+            error();
           }
-        }
-
-        ventanaPdf.location.href = url;
-        window.setTimeout(() => window.URL.revokeObjectURL(url), 120_000);
-      },
-      error: () => {
-        this.imprimiendoPdf.set(false);
-        ventanaPdf.close();
-        this.snackBar.open(`No se pudo abrir el PDF ${formato.nombre} para imprimir.`, 'Cerrar', { duration: 5000 });
-      }
-    });
+        },
+        error
+      });
   }
 
   descargarPdf(): void {
-    if (!this.puedeExportar() || this.descargandoPdf()) return;
-
+    if (!this.puedeExportar() || !this.permisosRuntime.puede('Facturacion', 'Exportar') || this.descargandoPdf()) return;
     const factura = this.factura();
     if (!factura) return;
-
     const formato = this.formatoActual();
     this.descargandoPdf.set(true);
-    this.facturaService.descargarPdf(factura.id, formato.codigo).subscribe({
-      next: async (blob) => {
-        this.descargandoPdf.set(false);
-        if (formato.esContinuo) {
-          const dimensiones = await this.leerDimensionesPdf(blob);
-          if (dimensiones) this.alturaTermicaMm.set(dimensiones.altoMm);
-        }
-        if (!descargarBlobSeguro(blob, `${factura.numeroFactura}-${formato.codigo}.pdf`, 'factura.pdf')) {
-          this.snackBar.open('El PDF generado está vacío.', 'Cerrar', { duration: 5000 });
-        }
-      },
-      error: () => {
-        this.descargandoPdf.set(false);
-        this.snackBar.open(`No se pudo generar el PDF ${formato.nombre} de la factura.`, 'Cerrar', { duration: 5000 });
-      }
-    });
+    const error = () => {
+      if (!this.vigente(factura)) return;
+      this.descargandoPdf.set(false);
+      this.snackBar.open(`No se pudo generar el PDF ${formato.nombre} de la factura.`, 'Cerrar', { duration: 5000 });
+    };
+    this.facturaService.descargarPdf(factura.id, formato.codigo)
+      .pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: async blob => {
+          try {
+            if (!await this.esPdfValido(blob)) { error(); return; }
+            const dimensiones = formato.esContinuo ? await this.leerDimensionesPdf(blob) : null;
+            if (!this.vigente(factura)) return;
+            if (dimensiones && this.formatoSeleccionado === formato.codigo) this.alturaTermicaMm.set(dimensiones.altoMm);
+            if (!descargarBlobSeguro(blob, `${factura.numeroFactura}-${formato.codigo}.pdf`, 'factura.pdf')) {
+              error(); return;
+            }
+            this.descargandoPdf.set(false);
+          } catch { error(); }
+        },
+        error
+      });
   }
 
   toggleWhatsApp(): void {
-    if (!this.puedeCompartir()) return;
+    if (!this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') || this.preparandoWhatsApp() || this.revocandoEnlaces()) return;
 
     if (this.mostrarPanelWhatsApp()) {
       this.mostrarPanelWhatsApp.set(false);
@@ -271,18 +337,25 @@ export class FacturaViewComponent implements OnInit {
     if (!factura) return;
 
     const enlaceActual = this.enlaceCompartir();
-    if (enlaceActual && new Date(enlaceActual.fechaExpiracion).getTime() > Date.now()) {
+    if (this.enlaceValido(enlaceActual)) {
       this.mostrarPanelWhatsApp.set(true);
       return;
     }
 
     this.preparandoWhatsApp.set(true);
-    this.facturaService.prepararWhatsApp(factura.id).subscribe({
+    this.facturaService.prepararWhatsApp(factura.id).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.preparandoWhatsApp.set(false);
-        this.enlaceCompartir.set(res.data);
-        this.telefonoEditable = res.data.telefonoSugerido;
-        this.mensajeEditable = res.data.mensajeWhatsApp;
+        const enlace = res?.data;
+        if (res?.success !== true || !this.enlaceValido(enlace)) {
+          this.enlaceCompartir.set(null);
+          this.enlaceWhatsAppFallback.set('');
+          this.snackBar.open('No se recibió un enlace de factura válido. Intenta prepararlo nuevamente.', 'Cerrar', { duration: 5000 });
+          return;
+        }
+        this.enlaceCompartir.set(enlace);
+        this.telefonoEditable = enlace.telefonoSugerido;
+        this.mensajeEditable = enlace.mensajeWhatsApp;
         this.enlaceWhatsAppFallback.set('');
         this.mostrarPanelWhatsApp.set(true);
         this.snackBar.open('Enlace temporal A4 creado. Los enlaces anteriores fueron revocados.', 'Cerrar', { duration: 4500 });
@@ -295,17 +368,24 @@ export class FacturaViewComponent implements OnInit {
   }
 
   revocarEnlaces(): void {
-    if (!this.puedeCompartir() || this.revocandoEnlaces()) return;
+    if (!this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') || this.revocandoEnlaces() || this.preparandoWhatsApp()) return;
 
     const factura = this.factura();
     if (!factura) return;
 
     this.revocandoEnlaces.set(true);
-    this.facturaService.revocarEnlaces(factura.id).subscribe({
+    this.enlaceCompartir.set(null);
+    this.enlaceWhatsAppFallback.set('');
+    this.mostrarPanelWhatsApp.set(false);
+    this.facturaService.revocarEnlaces(factura.id).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.revocandoEnlaces.set(false);
         this.enlaceCompartir.set(null);
         this.mostrarPanelWhatsApp.set(false);
+        if (res?.success !== true || !Number.isSafeInteger(res.data?.enlacesRevocados) || res.data.enlacesRevocados < 0) {
+          this.snackBar.open('No se pudo confirmar la revocación. Vuelve a intentarlo.', 'Cerrar', { duration: 5000 });
+          return;
+        }
         const cantidad = res.data.enlacesRevocados;
         this.snackBar.open(
           cantidad > 0 ? 'Los enlaces públicos fueron revocados.' : 'No había enlaces públicos vigentes.',
@@ -320,15 +400,31 @@ export class FacturaViewComponent implements OnInit {
     });
   }
 
+  private enlaceValido(enlace: EnlaceCompartir | null | undefined): enlace is EnlaceCompartir {
+    if (!enlace || typeof enlace.urlPdfPublica !== 'string' || typeof enlace.fechaExpiracion !== 'string'
+        || typeof enlace.telefonoSugerido !== 'string' || typeof enlace.mensajeWhatsApp !== 'string'
+        || !(Date.parse(enlace.fechaExpiracion) > Date.now())) return false;
+    try {
+      const url = new URL(enlace.urlPdfPublica);
+      return url.protocol === 'https:' && !url.username && !url.password;
+    } catch { return false; }
+  }
+
   telefonoValido(): boolean {
     return Boolean(normalizarTelefonoWhatsApp(this.telefonoEditable));
   }
 
   abrirWhatsApp(): void {
-    if (!this.puedeCompartir()) return;
-
+    if (!this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') || this.revocandoEnlaces() || this.preparandoWhatsApp()) return;
     const factura = this.factura();
     if (!factura || !this.telefonoValido() || !this.mensajeEditable.trim()) return;
+    if (!this.enlaceValido(this.enlaceCompartir())) {
+      this.enlaceCompartir.set(null);
+      this.enlaceWhatsAppFallback.set('');
+      this.mostrarPanelWhatsApp.set(false);
+      this.snackBar.open('El enlace ha vencido. Prepara un enlace nuevo antes de compartir la factura.', 'Cerrar', { duration: 5000 });
+      return;
+    }
 
     const numero = normalizarTelefonoWhatsApp(this.telefonoEditable);
     const resultado = ejecutarFacturaWhatsAppHandoff({
@@ -339,7 +435,7 @@ export class FacturaViewComponent implements OnInit {
       registrarAuditoria: (payload) => this.facturaService.registrarIntentoEnvio(
         factura.id, payload.canal, payload.destinatario, payload.resultado
       ),
-      onAuditError: () => this.snackBar.open(WHATSAPP_AUDIT_FAILURE_MESSAGE, 'Cerrar', { duration: 5000 })
+      onAuditError: () => { if (this.vigente(factura)) this.snackBar.open(WHATSAPP_AUDIT_FAILURE_MESSAGE, 'Cerrar', { duration: 5000 }); }
     });
     if (!resultado) {
       this.snackBar.open('Ingresa un teléfono válido y un mensaje permitido.', 'Cerrar', { duration: 4500 });
@@ -367,12 +463,12 @@ export class FacturaViewComponent implements OnInit {
   }
 
   toggleCorreo(): void {
-    if (!this.puedeCompartir()) return;
+    if (!this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') ||
+        this.enviandoCorreo() || this.cargandoEstadoSmtp() || this.diagnosticandoSmtp()) return;
 
     if (this.mostrarPanelCorreo()) {
       this.mostrarPanelCorreo.set(false);
       this.correoUltimoError.set('');
-      this.correoIdempotencyKey = '';
       return;
     }
 
@@ -381,16 +477,15 @@ export class FacturaViewComponent implements OnInit {
 
     this.correoEditable = factura.clienteCorreo || '';
     this.correoUltimoError.set('');
-    this.correoIdempotencyKey = '';
     this.diagnosticoSmtp.set(null);
     this.mostrarPanelCorreo.set(true);
     this.cargarEstadoCorreo();
   }
 
   onCorreoChange(value: string): void {
+    if (this.enviandoCorreo()) return;
     this.correoEditable = value;
     this.correoUltimoError.set('');
-    this.correoIdempotencyKey = '';
   }
 
   correoValido(): boolean {
@@ -407,14 +502,19 @@ export class FacturaViewComponent implements OnInit {
   }
 
   probarConexionCorreo(): void {
-    if (this.diagnosticandoSmtp() || this.estadoSmtp()?.configurado !== true) return;
+    if (!this.factura() || !this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') ||
+        this.diagnosticandoSmtp() || this.estadoSmtp()?.configurado !== true) return;
 
     this.diagnosticandoSmtp.set(true);
     this.diagnosticoSmtp.set(null);
     this.correoUltimoError.set('');
-    this.facturaService.probarConexionCorreo().subscribe({
+    this.facturaService.probarConexionCorreo().pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.diagnosticandoSmtp.set(false);
+        if (res?.success !== true || !res.data || typeof res.data.exito !== 'boolean') {
+          this.correoUltimoError.set('No se pudo confirmar el diagnóstico SMTP. Reintenta la conexión.');
+          return;
+        }
         this.diagnosticoSmtp.set(res.data);
         if (!res.data.exito) this.correoUltimoError.set(res.data.mensaje);
       },
@@ -437,24 +537,35 @@ export class FacturaViewComponent implements OnInit {
   }
 
   enviarCorreo(): void {
-    if (!this.puedeCompartir() || !this.puedeEnviarCorreo()) return;
+    if (!this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') || !this.puedeEnviarCorreo()) return;
 
     const factura = this.factura();
     if (!factura) return;
 
-    if (!this.correoIdempotencyKey) {
-      this.correoIdempotencyKey = this.crearClaveIdempotencia();
+    const contexto = this.tenantContext.contextoVerificado();
+    if (!contexto) return;
+    const destinatario = this.correoEditable.trim();
+    const alcance = JSON.stringify([contexto.empresaId, contexto.usuarioId, factura.id, destinatario.toLowerCase()]);
+    let clave = this.clavesCorreo.get(alcance);
+    if (!clave) {
+      clave = this.crearClaveIdempotencia();
+      this.clavesCorreo.set(alcance, clave);
     }
 
     this.correoUltimoError.set('');
     this.enviandoCorreo.set(true);
     this.facturaService
-      .enviarPorCorreo(factura.id, this.correoEditable.trim(), this.correoIdempotencyKey)
+      .enviarPorCorreo(factura.id, destinatario, clave)
+      .pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
           this.enviandoCorreo.set(false);
+          if (res?.success !== true || res.data?.exito !== true) {
+            this.correoUltimoError.set(res?.data?.mensaje || res?.message || 'No se pudo confirmar el envío. Reintenta con el mismo destinatario.');
+            return;
+          }
+          this.clavesCorreo.delete(alcance);
           this.mostrarPanelCorreo.set(false);
-          this.correoIdempotencyKey = '';
           this.snackBar.open(res.message || res.data.mensaje || 'Correo enviado correctamente.', 'Cerrar', { duration: 5000 });
           if (this.mostrarHistorial()) this.cargarHistorial(false);
         },
@@ -467,13 +578,21 @@ export class FacturaViewComponent implements OnInit {
       });
   }
 
-  private cargarEstadoCorreo(): void {
+  cargarEstadoCorreo(): void {
+    if (!this.factura() || !this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') ||
+        this.cargandoEstadoSmtp() || this.diagnosticandoSmtp() || this.enviandoCorreo()) return;
+    this.correoUltimoError.set('');
     this.cargandoEstadoSmtp.set(true);
     this.estadoSmtp.set(null);
     this.diagnosticoSmtp.set(null);
-    this.facturaService.getEstadoCorreo().subscribe({
+    this.facturaService.getEstadoCorreo().pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.cargandoEstadoSmtp.set(false);
+        if (res?.success !== true || !res.data || typeof res.data.configurado !== 'boolean') {
+          this.estadoSmtp.set(null);
+          this.correoUltimoError.set('No se pudo verificar la configuración de correo. Reintenta la consulta.');
+          return;
+        }
         this.estadoSmtp.set(res.data);
         if (res.data.configurado) {
           this.probarConexionCorreo();
@@ -489,16 +608,30 @@ export class FacturaViewComponent implements OnInit {
     });
   }
 
-  private cargarHistorial(mostrar: boolean): void {
+  cargarHistorial(mostrar: boolean): void {
     const factura = this.factura();
-    if (!factura) return;
-
-    this.facturaService.getHistorialEnvios(factura.id).subscribe({
-      next: (res) => {
+    if (!factura || !this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir')) return;
+    if (mostrar) this.mostrarHistorial.set(true);
+    if (this.cargandoHistorial()) return;
+    this.historial.set([]);
+    this.errorHistorial.set(false);
+    this.cargandoHistorial.set(true);
+    this.facturaService.getHistorialEnvios(factura.id).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        this.cargandoHistorial.set(false);
+        if (res?.success !== true || !Array.isArray(res.data) || !res.data.every(h =>
+          h && Number.isSafeInteger(h.id) && typeof h.fecha === 'string' && Number.isFinite(Date.parse(h.fecha)) &&
+          typeof h.destinatario === 'string' && typeof h.resultado === 'string' &&
+          ['WhatsApp', 'Correo'].includes(h.canal))) {
+          this.errorHistorial.set(true);
+          return;
+        }
         this.historial.set(res.data);
-        if (mostrar) this.mostrarHistorial.set(true);
       },
-      error: () => this.snackBar.open('No se pudo cargar el historial de envíos.', 'Cerrar', { duration: 5000 })
+      error: () => {
+        this.cargandoHistorial.set(false);
+        this.errorHistorial.set(true);
+      }
     });
   }
 
@@ -552,7 +685,7 @@ export class FacturaViewComponent implements OnInit {
     <h1>Ticket térmico listo</h1>
     <p>Solqaryn generó <strong>${numero}</strong> con tamaño real:</p>
     <p class="medida">${ancho} × ${alto} mm</p>
-    <div class="aviso"><strong>Importante:</strong> si el diálogo de impresión muestra 80 × 297 mm, ese largo lo está imponiendo el controlador de la impresora, no el PDF de Solqaryn.</div>
+    <div class="aviso"><strong>Importante:</strong> si el diálogo de impresión muestra ${ancho} × 297 mm, ese largo lo está imponiendo el controlador de la impresora, no el PDF de Solqaryn.</div>
     <ol>
       <li>Abre el PDF con el botón inferior.</li>
       <li>En el diálogo usa papel <strong>Receipt / Rollo / Continuous</strong>, escala 100 % y márgenes desactivados.</li>

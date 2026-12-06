@@ -1,6 +1,14 @@
 <section class="pagina-pagos">
   @if (cargando()) {
-    <div class="cargando"><mat-spinner diameter="42"></mat-spinner></div>
+    <div class="cargando" role="status" aria-label="Cargando pagos de la factura"><mat-spinner diameter="42"></mat-spinner></div>
+  } @else if (errorCarga(); as error) {
+    <mat-card class="formulario error-carga">
+      <div role="alert"><h1>No se pudieron abrir los pagos</h1><p>{{ error }}</p></div>
+      <div class="acciones-recuperacion">
+        <button mat-flat-button color="primary" type="button" (click)="cargar()">Reintentar</button>
+        <a mat-button routerLink="/ventas">Volver a ventas</a>
+      </div>
+    </mat-card>
   } @else if (factura(); as item) {
     <header class="encabezado">
       <div>
@@ -40,6 +48,12 @@
     @if (!['Anulada', 'Cancelada'].includes(item.estado) && item.saldoPendiente > 0) {
       <mat-card class="formulario">
         <h2>Registrar pago</h2>
+        @if (errorCatalogos()) {
+          <div class="acciones-recuperacion">
+            <p role="alert">No se pudieron cargar los métodos de pago y bancos activos.</p>
+            <button mat-stroked-button type="button" (click)="cargarCatalogos()">Reintentar catálogos</button>
+          </div>
+        }
         <div class="campos">
           <mat-form-field appearance="outline">
             <mat-label>Monto recibido</mat-label>
@@ -121,15 +135,15 @@
         <div class="online-form" aria-label="Iniciar pago online">
           <mat-form-field appearance="outline">
             <mat-label>Proveedor</mat-label>
-            <mat-select [(ngModel)]="pagoOnline.proveedor" aria-label="Proveedor de pago">
+            <mat-select [(ngModel)]="pagoOnline.proveedor" [disabled]="iniciandoOnline()" aria-label="Proveedor de pago">
               <mat-option value="demo">Demo / sandbox</mat-option>
             </mat-select>
-            <mat-hint>La integración real se habilita server-side sin exponer secretos al navegador.</mat-hint>
+            <mat-hint>La empresa debe contar con un proveedor configurado para iniciar un pago externo.</mat-hint>
           </mat-form-field>
 
           <mat-form-field appearance="outline">
             <mat-label>Monto</mat-label>
-            <input matInput type="number" min="0.01" [max]="item.saldoPendiente" step="0.01" [(ngModel)]="pagoOnline.monto" aria-label="Monto del pago online">
+            <input matInput type="number" min="0.01" [max]="item.saldoPendiente" step="0.01" [(ngModel)]="pagoOnline.monto" [disabled]="iniciandoOnline()" aria-label="Monto del pago online">
           </mat-form-field>
 
           <mat-form-field appearance="outline">
@@ -152,7 +166,7 @@
       <div class="online-filtros">
         <mat-form-field appearance="outline">
           <mat-label>Filtrar por estado</mat-label>
-          <mat-select [ngModel]="estadoOnlineFiltro()" (selectionChange)="estadoOnlineFiltro.set($event.value); cargarPagosOnline()">
+          <mat-select [ngModel]="estadoOnlineFiltro()" (selectionChange)="estadoOnlineFiltro.set($event.value); paginaOnline.set(1); cargarPagosOnline()">
             <mat-option [value]="undefined">Todos</mat-option>
             @for (estado of estadosOnline; track estado.value) {
               <mat-option [value]="estado.value">{{ estado.label }}</mat-option>
@@ -161,7 +175,7 @@
         </mat-form-field>
       </div>
 
-      @if (errorOnline(); as error) {
+      @if (errorListadoOnline() || errorOnline(); as error) {
         <p class="online-error" role="alert" aria-live="assertive">{{ error }}</p>
       }
 
@@ -170,6 +184,8 @@
           <mat-spinner diameter="28"></mat-spinner>
           <span>Cargando pagos online…</span>
         </div>
+      } @else if (errorListadoOnline()) {
+        <button mat-stroked-button type="button" (click)="cargarPagosOnline()">Reintentar historial online</button>
       } @else if (!pagosOnline().length) {
         <p class="vacio" role="status">No hay pagos online para esta factura y filtro.</p>
       } @else {
@@ -214,6 +230,13 @@
           </table>
         </div>
       }
+      @if (!cargandoOnline() && !errorListadoOnline() && totalOnline() > 0) {
+        <nav class="paginacion-online" aria-label="Páginas de pagos online">
+          <span role="status">{{ (paginaOnline() - 1) * tamanoPaginaOnline + 1 }}–{{ (paginaOnline() - 1) * tamanoPaginaOnline + pagosOnline().length }} de {{ totalOnline() }}</span>
+          <button mat-button type="button" [disabled]="paginaOnline() <= 1" (click)="cambiarPaginaOnline(paginaOnline() - 1)">Anterior</button>
+          <button mat-button type="button" [disabled]="paginaOnline() * tamanoPaginaOnline >= totalOnline()" (click)="cambiarPaginaOnline(paginaOnline() + 1)">Siguiente</button>
+        </nav>
+      }
     </mat-card>
 
     <mat-card class="historial">
@@ -248,7 +271,7 @@
                   <td>{{ pagoItem.cambio | currency:item.moneda:'symbol':'1.2-2':'es-HN' }}</td>
                   <td>{{ pagoItem.anulado ? 'Anulado' : 'Aplicado' }}</td>
                   <td>
-                    <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver pago ' + pagoItem.id" [appConsultaRegistro]="{ titulo: 'Pago #' + pagoItem.id, campos: { 'Fecha': pagoItem.fechaPago, 'Método de pago': pagoItem.metodoPago, 'Banco': pagoItem.bancoNombre, 'Código de banco': pagoItem.bancoCodigo, 'Referencia': pagoItem.referencia, 'Recibido (HNL)': pagoItem.montoRecibido, 'Aplicado (HNL)': pagoItem.monto, 'Cambio (HNL)': pagoItem.cambio, 'Observaciones': pagoItem.observaciones, 'Estado': pagoItem.anulado ? 'Anulado' : 'Aplicado', 'Fecha de anulación': pagoItem.fechaAnulacion, 'Motivo de anulación': pagoItem.motivoAnulacion } }"><mat-icon>visibility</mat-icon></button>
+                    <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver pago ' + pagoItem.id" [appConsultaRegistro]="{ titulo: 'Pago #' + pagoItem.id, campos: { 'Fecha': pagoItem.fechaPago, 'Método de pago': pagoItem.metodoPago, 'Banco': pagoItem.bancoNombre, 'Código de banco': pagoItem.bancoCodigo, 'Referencia': pagoItem.referencia, 'Moneda': item.moneda, 'Recibido': pagoItem.montoRecibido, 'Aplicado': pagoItem.monto, 'Cambio': pagoItem.cambio, 'Observaciones': pagoItem.observaciones, 'Estado': pagoItem.anulado ? 'Anulado' : 'Aplicado', 'Fecha de anulación': pagoItem.fechaAnulacion, 'Motivo de anulación': pagoItem.motivoAnulacion } }"><mat-icon>visibility</mat-icon></button>
                     <button mat-button color="warn"
                       [disabled]="!puedeAnular(pagoItem)"
                       (click)="anularPago(pagoItem)">
