@@ -76,6 +76,24 @@
 
 .loading { display: flex; justify-content: center; padding: 60px 0; }
 
+.factura-read-error {
+  width: min(100%, 640px);
+  margin: 16px auto;
+  padding: clamp(16px, 4vw, 28px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  h2 { margin: 0 0 8px; font-size: 18px; }
+  p { margin: 0; line-height: 1.5; }
+  .factura-read-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 20px;
+    button, a { min-height: 44px; }
+  }
+}
+
 .panel-whatsapp,
 .panel-historial,
 .panel-correo {

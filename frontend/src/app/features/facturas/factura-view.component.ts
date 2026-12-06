@@ -1,4 +1,6 @@
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -55,9 +57,11 @@ interface DimensionesPdf {
 export class FacturaViewComponent implements OnInit {
   private readonly permisosRuntime = inject(PermisosRuntimeService);
   private readonly whatsappShare = inject(WhatsAppShareService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly factura = signal<Factura | null>(null);
   readonly loading = signal(true);
+  readonly errorCarga = signal<'no-disponible' | 'temporal' | 'invalida' | null>(null);
   readonly formatosPdf = signal<FacturaFormatoPdf[]>(FORMATOS_FALLBACK);
   formatoSeleccionado: FacturaFormatoCodigo = 'a4';
 
@@ -101,7 +105,7 @@ export class FacturaViewComponent implements OnInit {
     this.puedeCompartir.set(this.permisosRuntime.puede('Facturacion', 'Compartir'));
     this.restaurarFormatoPreferido();
 
-    this.facturaService.getFormatosPdf().subscribe({
+    this.facturaService.getFormatosPdf().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         if (res.data?.length) {
           this.formatosPdf.set(res.data);
@@ -109,14 +113,61 @@ export class FacturaViewComponent implements OnInit {
             this.formatoSeleccionado = 'a4';
           }
         }
-      }
+      },
+      error: () => { /* El catálogo local conserva los perfiles disponibles. */ }
     });
 
+    this.cargarFactura();
+  }
+
+  reintentarCarga(): void {
+    if (this.loading() || !this.errorCarga()) return;
+    this.cargarFactura();
+  }
+
+  private cargarFactura(): void {
+    this.factura.set(null);
+    this.errorCarga.set(null);
+    this.loading.set(true);
     const id = Number(this.route.snapshot.paramMap.get('id'));
-    this.facturaService.getById(id).subscribe({
-      next: (res) => { this.factura.set(res.data); this.loading.set(false); },
-      error: () => this.loading.set(false)
+    if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) {
+      this.errorCarga.set('no-disponible');
+      this.loading.set(false);
+      return;
+    }
+    this.facturaService.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res) => {
+        if (res?.success === true && this.esFacturaValida(res.data, id)) {
+          this.factura.set(res.data);
+        } else {
+          this.errorCarga.set('invalida');
+        }
+        this.loading.set(false);
+      },
+      error: (err: unknown) => {
+        const status = err instanceof HttpErrorResponse ? err.status : 0;
+        this.errorCarga.set(status === 403 || status === 404 ? 'no-disponible' : 'temporal');
+        this.loading.set(false);
+      }
     });
+  }
+
+  private esFacturaValida(f: Factura | null | undefined, id: number): f is Factura {
+    if (!f || f.id !== id || typeof f.numeroFactura !== 'string' || !f.numeroFactura.trim()
+        || typeof f.moneda !== 'string' || !/^[A-Z]{3}$/.test(f.moneda)
+        || !['Borrador', 'Emitida', 'Pagada', 'ParcialmentePagada', 'Vencida', 'Anulada', 'Cancelada'].includes(f.estado)
+        || typeof f.empresaNombre !== 'string' || typeof f.clienteNombre !== 'string'
+        || typeof f.fechaEmision !== 'string' || !Number.isFinite(Date.parse(f.fechaEmision))
+        || ![f.importeBruto, f.subtotal, f.descuento, f.impuesto, f.impuestoIncluido,
+          f.impuestoAdicional, f.costoEnvio, f.total, f.totalPagado, f.saldoPendiente].every(Number.isFinite)
+        || typeof f.envioExonerado !== 'boolean') return false;
+    return Array.isArray(f.detalles) && f.detalles.every(d => d && typeof d.productoNombre === 'string'
+        && [d.cantidad, d.precioUnitario, d.subtotal].every(Number.isFinite))
+      && Array.isArray(f.pagos) && f.pagos.every(p => p && Number.isSafeInteger(p.id) && Number.isFinite(p.monto))
+      && Array.isArray(f.descuentosAplicados) && f.descuentosAplicados.every(d => d
+        && Number.isSafeInteger(d.descuentoId) && typeof d.nombre === 'string' && Number.isFinite(d.monto))
+      && Array.isArray(f.impuestosAplicados) && f.impuestosAplicados.every(i => i
+        && Number.isSafeInteger(i.impuestoId) && typeof i.nombre === 'string' && Number.isFinite(i.monto));
   }
 
   formatoActual(): FacturaFormatoPdf {

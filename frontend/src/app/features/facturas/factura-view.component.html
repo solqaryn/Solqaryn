@@ -73,7 +73,7 @@
     }
   }
 
-  @if (puedeExportar()) {
+  @if (factura() && puedeExportar()) {
     <button mat-button (click)="descargarPdf()" [disabled]="descargandoPdf()">
       @if (descargandoPdf()) {
         <mat-spinner diameter="18"></mat-spinner>
@@ -100,7 +100,7 @@
     }
   }
 
-  @if (puedeImprimir()) {
+  @if (factura() && puedeImprimir()) {
     <button mat-button (click)="imprimir()" [disabled]="imprimiendoPdf()">
       @if (imprimiendoPdf()) {
         <mat-spinner diameter="18"></mat-spinner>
@@ -111,7 +111,7 @@
     </button>
   }
 
-  @if (puedeCompartir()) {
+  @if (factura() && puedeCompartir()) {
     <button mat-button (click)="toggleHistorial()">
       <mat-icon>history</mat-icon> Historial de envíos
     </button>
@@ -265,7 +265,24 @@
 }
 
 @if (loading()) {
-  <div class="loading no-print"><mat-spinner></mat-spinner></div>
+  <div class="loading no-print" role="status" aria-label="Cargando factura"><mat-spinner></mat-spinner></div>
+} @else if (errorCarga(); as error) {
+  <section class="card factura-read-error no-print" aria-labelledby="factura-read-error-title">
+    <div role="alert">
+      <h2 id="factura-read-error-title">No se pudo abrir la factura</h2>
+      @if (error === 'no-disponible') {
+        <p>La factura no está disponible o no tienes acceso a ella.</p>
+      } @else if (error === 'invalida') {
+        <p>Los datos recibidos no son válidos para esta factura.</p>
+      } @else {
+        <p>No se pudo consultar la factura. Comprueba la conexión y vuelve a intentarlo.</p>
+      }
+    </div>
+    <div class="factura-read-actions">
+      <button type="button" mat-flat-button color="primary" (click)="reintentarCarga()">Reintentar</button>
+      <a mat-button routerLink="/ventas">Volver a ventas</a>
+    </div>
+  </section>
 } @else if (factura(); as f) {
   <div class="preview-shell" [attr.data-formato]="formatoSeleccionado">
     <div class="preview-label no-print">
