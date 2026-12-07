@@ -1,7 +1,7 @@
-import { Injectable, signal } from '@angular/core';
-import { catchError, map, of } from 'rxjs';
+import { Injectable, computed, signal } from '@angular/core';
+import { catchError, defer, map, of } from 'rxjs';
 import { PermisoService } from '../../services/permiso.service';
-import { TenantContextService } from './tenant-context.service';
+import { TenantContextService, TenantContextoVerificado } from './tenant-context.service';
 
 const RUTAS_PROTEGIDAS = [
   { ruta: '/dashboard', modulo: 'Dashboard', accion: 'Ver' },
@@ -30,62 +30,71 @@ const RUTAS_PROTEGIDAS = [
 
 @Injectable({ providedIn: 'root' })
 export class PermisosRuntimeService {
+  private generacion = 0;
   private readonly _permisos = signal<Set<string>>(new Set());
   private readonly _esAdministrador = signal(false);
   private readonly _cargado = signal(false);
+  private readonly _contexto = signal<TenantContextoVerificado | null>(null);
+  readonly esAdministrador = computed(() => this.contextoVigente() && this._esAdministrador());
+  readonly cargado = computed(() => this.contextoVigente() && this._cargado());
 
-  readonly esAdministrador = this._esAdministrador.asReadonly();
-  readonly cargado = this._cargado.asReadonly();
-
-  constructor(
-    private permisoService: PermisoService,
-    private tenantContext: TenantContextService
-  ) {}
+  constructor(private permisoService: PermisoService, private tenantContext: TenantContextService) {}
 
   cargar() {
-    const empresaId = this.tenantContext.empresaIdVerificada();
-    if (!empresaId) {
+    return defer(() => {
       this.limpiar();
-      return of(false);
-    }
-
-    return this.permisoService.getMisPermisos(empresaId).pipe(
-      map((res) => {
-        // No aceptar una respuesta si el tenant cambió mientras la petición estaba en vuelo.
-        if (this.tenantContext.empresaIdVerificada() !== empresaId) {
-          this.limpiar();
-          return false;
-        }
-
-        this._permisos.set(new Set(res.data.permisos));
-        this._esAdministrador.set(res.data.esAdministrador);
-        this._cargado.set(true);
-        return true;
-      }),
-      catchError(() => {
-        this._permisos.set(new Set());
-        this._esAdministrador.set(false);
-        this._cargado.set(true);
-        return of(false);
-      })
-    );
+      const generacion = this.generacion;
+      const contexto = this.tenantContext.contextoVerificado();
+      if (!contexto) return of(false);
+      this._contexto.set(contexto);
+      const vigente = () => generacion === this.generacion &&
+        this.tenantContext.contextoVerificado() === contexto;
+      return this.permisoService.getMisPermisos(contexto.empresaId).pipe(
+        map(res => {
+          if (!vigente()) return false;
+          this.revocarPermisos();
+          this._cargado.set(true);
+          if (res?.success !== true || !Array.isArray(res.data?.permisos) ||
+              typeof res.data.esAdministrador !== 'boolean' ||
+              !res.data.permisos.every(p => typeof p === 'string' && /^[^:\s]+:[^:\s]+$/.test(p))) return false;
+          this._permisos.set(new Set(res.data.permisos));
+          this._esAdministrador.set(res.data.esAdministrador);
+          return true;
+        }),
+        catchError(() => {
+          if (vigente()) { this.revocarPermisos(); this._cargado.set(true); }
+          return of(false);
+        })
+      );
+    });
   }
 
   limpiar(): void {
+    ++this.generacion;
+    this.revocarPermisos();
+    this._cargado.set(false);
+    this._contexto.set(null);
+  }
+
+  private revocarPermisos(): void {
     this._permisos.set(new Set());
     this._esAdministrador.set(false);
-    this._cargado.set(false);
+  }
+
+  private contextoVigente(): boolean {
+    const contexto = this._contexto();
+    return contexto !== null && contexto === this.tenantContext.contextoVerificado();
   }
 
   puede(modulo: string, accion: string): boolean {
-    if (!this.tenantContext.tieneContextoVerificado()) return false;
-    if (this._esAdministrador()) return true;
+    if (!this.cargado()) return false;
+    if (this.esAdministrador()) return true;
     return this._permisos().has(`${modulo}:${accion}`);
   }
 
   rutaInicialPermitida(): string | null {
-    if (!this.tenantContext.tieneContextoVerificado()) return null;
-    if (this._esAdministrador()) return '/dashboard';
+    if (!this.cargado()) return null;
+    if (this.esAdministrador()) return '/dashboard';
     return RUTAS_PROTEGIDAS.find(item =>
       !('soloAdministrador' in item) && this.puede(item.modulo, item.accion)
     )?.ruta ?? null;

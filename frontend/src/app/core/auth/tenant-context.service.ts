@@ -1,8 +1,9 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, catchError, tap, throwError } from 'rxjs';
+import { EMPTY, Observable, catchError, defer, filter, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
+import { AuthService } from './auth.service';
 
 const EMPRESA_SOLICITADA_KEY = 'solqaryn_empresa_solicitada_id';
 
@@ -14,84 +15,88 @@ export interface TenantContextoVerificado {
   esAdministrador: boolean;
 }
 
-/**
- * Contexto tenant del frontend.
- *
- * La empresa elegida por el cliente es solamente una solicitud de contexto. La
- * autoridad efectiva se materializa exclusivamente después de que el backend
- * valida UsuarioEmpresa para el usuario autenticado. Un valor persistido en
- * localStorage nunca se considera autoridad ni restaura un contexto verificado.
- */
+/** A stored preference never grants authority; only the current backend verification does. */
 @Injectable({ providedIn: 'root' })
 export class TenantContextService {
   private readonly apiUrl = `${environment.apiUrl}/tenant-context`;
-
+  private seleccion = 0;
   private readonly _empresaSolicitadaId = signal<number | null>(this.leerEmpresaSolicitada());
   private readonly _contextoVerificado = signal<TenantContextoVerificado | null>(null);
+  private readonly _sesionVerificada = signal<number | null>(null);
 
   readonly empresaSolicitadaId = computed(() => this._empresaSolicitadaId());
-  readonly contextoVerificado = computed(() => this._contextoVerificado());
-  readonly empresaIdVerificada = computed(() => this._contextoVerificado()?.empresaId ?? null);
-  readonly rolVerificado = computed(() => this._contextoVerificado()?.rolNombre ?? null);
-  readonly tieneContextoVerificado = computed(() => this._contextoVerificado() !== null);
+  readonly contextoVerificado = computed(() => this._sesionVerificada() === this.auth.generacionSesion()
+    ? this._contextoVerificado() : null);
+  readonly empresaIdVerificada = computed(() => this.contextoVerificado()?.empresaId ?? null);
+  readonly rolVerificado = computed(() => this.contextoVerificado()?.rolNombre ?? null);
+  readonly tieneContextoVerificado = computed(() => this.contextoVerificado() !== null);
 
-  constructor(private readonly http: HttpClient) {}
+  constructor(private readonly http: HttpClient, private readonly auth: AuthService) {}
 
   seleccionarEmpresa(empresaId: number): Observable<ApiResponse<TenantContextoVerificado>> {
-    if (!Number.isInteger(empresaId) || empresaId <= 0) {
-      this.limpiar();
-      return throwError(() => new Error('El identificador de empresa no es válido.'));
-    }
-
-    // Registrar la intención de selección no concede autoridad. El contexto
-    // verificado permanece vacío hasta recibir una respuesta server-side válida.
-    this._empresaSolicitadaId.set(empresaId);
-    this._contextoVerificado.set(null);
-    localStorage.setItem(EMPRESA_SOLICITADA_KEY, String(empresaId));
-
-    return this.http
-      .get<ApiResponse<TenantContextoVerificado>>(`${this.apiUrl}/${empresaId}`)
-      .pipe(
-        tap((respuesta) => {
-          const contexto = respuesta.success ? respuesta.data : null;
-          if (!this.esContextoCoincidente(contexto, empresaId)) {
-            this.limpiar();
+    return defer(() => {
+      if (!this.esId(empresaId)) {
+        this.limpiar();
+        return throwError(() => new Error('El identificador de empresa no es válido.'));
+      }
+      const seleccion = ++this.seleccion;
+      const sesion = this.auth.generacionSesion();
+      const vigente = () => seleccion === this.seleccion && sesion === this.auth.generacionSesion();
+      this._empresaSolicitadaId.set(empresaId);
+      this._contextoVerificado.set(null);
+      this._sesionVerificada.set(null);
+      this.guardarPreferencia(empresaId);
+      return this.http.get<ApiResponse<TenantContextoVerificado>>(`${this.apiUrl}/${empresaId}`).pipe(
+        filter(vigente),
+        tap(respuesta => {
+          const contexto = respuesta?.success === true ? respuesta.data : null;
+          if (!this.esContextoCoincidente(contexto, empresaId))
             throw new Error('El servidor no confirmó un contexto tenant válido.');
-          }
-
-          this._contextoVerificado.set(contexto);
+          this._contextoVerificado.set(Object.freeze({ ...contexto }));
+          this._sesionVerificada.set(sesion);
         }),
-        catchError((error) => {
-          // 401/403, respuestas inválidas y fallos de transporte revocan cualquier
-          // selección/contexto local para evitar reutilización cross-tenant.
+        catchError(error => {
+          if (!vigente()) return EMPTY;
           this.limpiar();
           return throwError(() => error);
         })
       );
+    });
   }
 
   limpiar(): void {
+    ++this.seleccion;
     this._empresaSolicitadaId.set(null);
     this._contextoVerificado.set(null);
-    localStorage.removeItem(EMPRESA_SOLICITADA_KEY);
+    this._sesionVerificada.set(null);
+    this.guardarPreferencia(null);
   }
 
-  private esContextoCoincidente(
-    contexto: TenantContextoVerificado | null | undefined,
-    empresaSolicitadaId: number
-  ): contexto is TenantContextoVerificado {
-    return !!contexto &&
-      Number.isInteger(contexto.usuarioId) && contexto.usuarioId > 0 &&
-      Number.isInteger(contexto.empresaId) && contexto.empresaId === empresaSolicitadaId &&
-      Number.isInteger(contexto.rolId) && contexto.rolId > 0 &&
-      typeof contexto.rolNombre === 'string' && contexto.rolNombre.trim().length > 0;
+  private esId(value: number): boolean {
+    return Number.isSafeInteger(value) && value > 0 && value <= 2147483647;
+  }
+
+  private esContextoCoincidente(contexto: TenantContextoVerificado | null | undefined,
+    empresaSolicitadaId: number): contexto is TenantContextoVerificado {
+    return !!contexto && this.esId(contexto.usuarioId) && this.esId(contexto.empresaId) &&
+      contexto.empresaId === empresaSolicitadaId && this.esId(contexto.rolId) &&
+      typeof contexto.rolNombre === 'string' && contexto.rolNombre.trim().length > 0 &&
+      typeof contexto.esAdministrador === 'boolean';
+  }
+
+  private guardarPreferencia(empresaId: number | null): void {
+    try {
+      if (empresaId === null) localStorage.removeItem(EMPRESA_SOLICITADA_KEY);
+      else localStorage.setItem(EMPRESA_SOLICITADA_KEY, String(empresaId));
+    } catch { /* Optional preference storage is not authority. */ }
   }
 
   private leerEmpresaSolicitada(): number | null {
-    const raw = localStorage.getItem(EMPRESA_SOLICITADA_KEY);
-    if (!raw) return null;
-
-    const value = Number(raw);
-    return Number.isInteger(value) && value > 0 ? value : null;
+    try {
+      const raw = localStorage.getItem(EMPRESA_SOLICITADA_KEY);
+      if (!raw) return null;
+      const value = Number(raw);
+      return this.esId(value) ? value : null;
+    } catch { return null; }
   }
 }

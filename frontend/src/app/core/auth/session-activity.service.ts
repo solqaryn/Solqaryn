@@ -1,6 +1,6 @@
 import { Injectable, NgZone } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subscription, finalize } from 'rxjs';
 import { AuthService } from './auth.service';
 import { PermisosRuntimeService } from './permisos-runtime.service';
 
@@ -16,68 +16,51 @@ export class SessionActivityService {
   private iniciado = false;
   private cerrando = false;
   private renovando = false;
+  private renovacion?: Subscription;
   private intervalId?: number;
   private routerSubscription?: Subscription;
   private ultimaEscrituraActividad = 0;
   private readonly eventos = [
-    'mousemove',
-    'pointerdown',
-    'click',
-    'keydown',
-    'input',
-    'change',
-    'touchstart',
-    'scroll'
+    'mousemove', 'pointerdown', 'click', 'keydown', 'input', 'change', 'touchstart', 'scroll'
   ];
 
-  constructor(
-    private authService: AuthService,
-    private permisosRuntime: PermisosRuntimeService,
-    private router: Router,
-    private zone: NgZone
-  ) {}
+  constructor(private authService: AuthService, private permisosRuntime: PermisosRuntimeService,
+    private router: Router, private zone: NgZone) {}
 
   iniciar(): void {
     if (this.iniciado || !this.authService.getToken()) return;
-
     const ahora = Date.now();
     const actividadGuardada = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
     if (actividadGuardada > 0 && ahora - actividadGuardada >= INACTIVITY_LIMIT_MS) {
       this.cerrarSesion('Tu sesión expiró por 30 minutos de inactividad.');
       return;
     }
-
     this.iniciado = true;
     this.marcarActividad(true);
-    if (!localStorage.getItem(LAST_RENEW_KEY)) {
-      localStorage.setItem(LAST_RENEW_KEY, String(ahora));
-    }
-
-    this.routerSubscription = this.router.events.subscribe((event) => {
-      if (event instanceof NavigationEnd && this.authService.getToken()) {
-        this.marcarActividad(true);
-      }
+    if (!localStorage.getItem(LAST_RENEW_KEY)) localStorage.setItem(LAST_RENEW_KEY, String(ahora));
+    this.routerSubscription = this.router.events.subscribe(event => {
+      if (event instanceof NavigationEnd && this.authService.getToken()) this.marcarActividad(true);
     });
-
     this.zone.runOutsideAngular(() => {
-      this.eventos.forEach((evento) => window.addEventListener(evento, this.onActividad, { passive: true }));
+      this.eventos.forEach(evento => window.addEventListener(evento, this.onActividad, { passive: true }));
       this.intervalId = window.setInterval(() => this.verificar(), 15_000);
     });
   }
 
   detener(): void {
+    this.renovacion?.unsubscribe();
+    this.renovacion = undefined;
+    this.renovando = false;
     if (!this.iniciado) return;
     this.iniciado = false;
-    this.eventos.forEach((evento) => window.removeEventListener(evento, this.onActividad));
+    this.eventos.forEach(evento => window.removeEventListener(evento, this.onActividad));
     if (this.intervalId) window.clearInterval(this.intervalId);
     this.intervalId = undefined;
     this.routerSubscription?.unsubscribe();
     this.routerSubscription = undefined;
   }
 
-  cerrarPor401(): void {
-    this.cerrarSesion('Tu sesión expiró. Inicia sesión nuevamente.');
-  }
+  cerrarPor401(): void { this.cerrarSesion('Tu sesión expiró. Inicia sesión nuevamente.'); }
 
   cerrarManual(): void {
     this.limpiarMensajePendiente();
@@ -85,16 +68,12 @@ export class SessionActivityService {
   }
 
   tomarMensajePendiente(): string | null {
-    // No se elimina al leerlo: durante el cambio reactivo de layout Angular puede
-    // construir una instancia transitoria de Login antes de completar la
-    // navegación. El mensaje se limpia únicamente al iniciar sesión con éxito o
-    // al cerrar manualmente.
+    // Reading does not clear the message: transient login instances can appear
+    // during reactive layout changes before router navigation completes.
     return sessionStorage.getItem(SESSION_MESSAGE_KEY);
   }
 
-  limpiarMensajePendiente(): void {
-    sessionStorage.removeItem(SESSION_MESSAGE_KEY);
-  }
+  limpiarMensajePendiente(): void { sessionStorage.removeItem(SESSION_MESSAGE_KEY); }
 
   private readonly onActividad = () => {
     if (this.authService.getToken()) this.marcarActividad(false);
@@ -105,54 +84,45 @@ export class SessionActivityService {
     const guardada = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
     const escrituraLocalReciente = ahora - this.ultimaEscrituraActividad < ACTIVITY_WRITE_THROTTLE_MS;
     const almacenamientoReciente = guardada > 0 && ahora - guardada < ACTIVITY_WRITE_THROTTLE_MS;
-
-    // El throttle solo puede omitir una escritura cuando tanto esta pestaña como
-    // el almacenamiento compartido ya reflejan actividad reciente. Si otra
-    // pestaña, una suspensión del navegador o una restauración dejó un valor
-    // vencido, la primera interacción real siempre prevalece y reinicia el reloj.
+    // Both this tab and shared storage must be fresh before throttling a write.
     if (!forzar && escrituraLocalReciente && almacenamientoReciente) return;
-
     this.ultimaEscrituraActividad = ahora;
     localStorage.setItem(LAST_ACTIVITY_KEY, String(ahora));
   }
 
   private verificar(): void {
     if (!this.authService.getToken()) return;
-
     const ahora = Date.now();
     const ultimaActividad = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || ahora);
     const inactividad = ahora - ultimaActividad;
-
     if (inactividad >= INACTIVITY_LIMIT_MS) {
       this.zone.run(() => this.cerrarSesion('Tu sesión expiró por 30 minutos de inactividad.'));
       return;
     }
-
     if (this.authService.isTokenExpired()) {
       this.zone.run(() => this.cerrarSesion('Tu sesión expiró. Inicia sesión nuevamente.'));
       return;
     }
-
     const ultimaRenovacion = Number(localStorage.getItem(LAST_RENEW_KEY) || 0);
-    const huboActividadReciente = inactividad < TOKEN_RENEW_INTERVAL_MS;
-    if (huboActividadReciente && ahora - ultimaRenovacion >= TOKEN_RENEW_INTERVAL_MS) {
-      this.renovar();
-    }
+    if (inactividad < TOKEN_RENEW_INTERVAL_MS && ahora - ultimaRenovacion >= TOKEN_RENEW_INTERVAL_MS) this.renovar();
   }
 
   private renovar(): void {
     if (this.renovando || !this.authService.getToken()) return;
     this.renovando = true;
-
+    const version = this.authService.generacionSesion();
+    const token = this.authService.getToken();
     this.zone.run(() => {
-      this.authService.renovarSesion().subscribe({
-        next: () => {
-          localStorage.setItem(LAST_RENEW_KEY, String(Date.now()));
-          this.renovando = false;
+      this.renovacion = this.authService.renovarSesion().pipe(
+        finalize(() => { this.renovando = false; })
+      ).subscribe({
+        next: respuesta => {
+          if (respuesta.success === true && version === this.authService.generacionSesion())
+            localStorage.setItem(LAST_RENEW_KEY, String(Date.now()));
         },
-        error: (error) => {
-          this.renovando = false;
-          if (error?.status === 401) this.cerrarPor401();
+        error: error => {
+          if (error?.status === 401 && version === this.authService.generacionSesion() &&
+              token === this.authService.getToken()) this.cerrarPor401();
         }
       });
     });
@@ -167,8 +137,6 @@ export class SessionActivityService {
     this.permisosRuntime.limpiar();
     localStorage.removeItem(LAST_ACTIVITY_KEY);
     localStorage.removeItem(LAST_RENEW_KEY);
-    this.router.navigate(['/login']).finally(() => {
-      this.cerrando = false;
-    });
+    this.router.navigate(['/login']).finally(() => { this.cerrando = false; });
   }
 }

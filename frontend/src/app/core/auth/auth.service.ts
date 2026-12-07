@@ -1,6 +1,6 @@
 import { Injectable, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { EMPTY, Observable, catchError, defer, filter, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
 import { LoginRequest, LoginResponse } from '../models/auth.model';
@@ -15,7 +15,9 @@ const EXPIRA_KEY = 'solqaryn_expira_en';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly apiUrl = `${environment.apiUrl}/auth`;
-
+  private readonly _generacionSesion = signal(0);
+  // This is an in-memory identity generation, not a product or token version.
+  readonly generacionSesion = this._generacionSesion.asReadonly();
   private readonly _token = signal<string | null>(localStorage.getItem(TOKEN_KEY));
   private readonly _nombreUsuario = signal<string | null>(localStorage.getItem(USER_KEY));
   private readonly _nombreCompleto = signal<string | null>(localStorage.getItem(NOMBRE_COMPLETO_KEY));
@@ -34,43 +36,49 @@ export class AuthService {
   constructor(private http: HttpClient) {}
 
   login(request: LoginRequest): Observable<ApiResponse<LoginResponse>> {
-    return this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/login`, request).pipe(
-      tap((res) => {
-        if (res.success) this.aplicarSesion(res.data);
-      })
-    );
+    return defer(() => {
+      this.logout();
+      const version = this.generacionSesion();
+      const vigente = () => version === this.generacionSesion();
+      return this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/login`, request).pipe(
+        filter(vigente),
+        tap(res => { if (res.success === true) this.aplicarSesion(res.data); }),
+        catchError(error => vigente() ? throwError(() => error) : EMPTY)
+      );
+    });
   }
 
   renovarSesion(): Observable<ApiResponse<LoginResponse>> {
-    return this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/renovar`, {}).pipe(
-      tap((res) => {
-        if (res.success) this.aplicarSesion(res.data);
-      })
-    );
+    return defer(() => {
+      const version = this.generacionSesion();
+      const token = this.getToken();
+      if (!token) return EMPTY;
+      const vigente = () => version === this.generacionSesion() && token === this.getToken();
+      return this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/renovar`, {}).pipe(
+        filter(vigente),
+        tap(res => { if (res.success === true) this.aplicarSesion(res.data); }),
+        catchError(error => vigente() ? throwError(() => error) : EMPTY)
+      );
+    });
   }
 
-  actualizarIdentidad(datos: {
-    nombreUsuario: string;
-    nombreCompleto: string;
-    fotoPerfilUrl?: string | null;
-  }): void {
+  actualizarIdentidad(datos: { nombreUsuario: string; nombreCompleto: string; fotoPerfilUrl?: string | null }): void {
     this._nombreUsuario.set(datos.nombreUsuario);
     this._nombreCompleto.set(datos.nombreCompleto);
     this._fotoPerfilUrl.set(datos.fotoPerfilUrl || null);
-
     localStorage.setItem(USER_KEY, datos.nombreUsuario);
     localStorage.setItem(NOMBRE_COMPLETO_KEY, datos.nombreCompleto);
     this.persistirFoto(datos.fotoPerfilUrl || null);
   }
 
   logout(): void {
+    this._generacionSesion.update(version => version + 1);
     this._token.set(null);
     this._nombreUsuario.set(null);
     this._nombreCompleto.set(null);
     this._rol.set(null);
     this._fotoPerfilUrl.set(null);
     this._expiraEn.set(null);
-
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem(NOMBRE_COMPLETO_KEY);
@@ -79,9 +87,7 @@ export class AuthService {
     localStorage.removeItem(EXPIRA_KEY);
   }
 
-  getToken(): string | null {
-    return this._token();
-  }
+  getToken(): string | null { return this._token(); }
 
   isTokenExpired(): boolean {
     const expiraEn = this._expiraEn();
@@ -97,7 +103,6 @@ export class AuthService {
     this._rol.set(data.rol);
     this._fotoPerfilUrl.set(data.fotoPerfilUrl || null);
     this._expiraEn.set(data.expiraEn);
-
     localStorage.setItem(TOKEN_KEY, data.token);
     localStorage.setItem(USER_KEY, data.nombreUsuario);
     localStorage.setItem(NOMBRE_COMPLETO_KEY, data.nombreCompleto);

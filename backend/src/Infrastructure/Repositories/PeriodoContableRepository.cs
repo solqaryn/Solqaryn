@@ -1,5 +1,6 @@
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs.Contabilidad;
+using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities.Contabilidad;
 using Solqaryn.Infrastructure.Persistence;
@@ -27,13 +28,23 @@ public sealed class PeriodoContableRepository : IPeriodoContableRepository
     {
         var query = _context.PeriodosContables.AsQueryable();
         if (!tracking) query = query.AsNoTracking();
-        return await query.FirstOrDefaultAsync(p => p.FechaInicio <= date && p.FechaFin >= date, cancellationToken);
+        // An overlapping open period must not override a closed one arbitrarily.
+        var matches = await query.Where(p => p.FechaInicio <= date && p.FechaFin >= date)
+            .OrderBy(p => p.Id).Take(2).ToListAsync(cancellationToken);
+        if (matches.Count > 1)
+            throw new ConflictException("La fecha pertenece a períodos contables superpuestos. Revisa sus rangos antes de continuar.");
+        return matches.SingleOrDefault();
     }
 
-    public Task<bool> IsValidDateAsync(DateTime date, CancellationToken cancellationToken = default) =>
-        _context.PeriodosContables.AnyAsync(
-            p => p.Estado == EstadoPeriodoContable.Abierto && p.FechaInicio <= date && p.FechaFin >= date,
-            cancellationToken);
+    public async Task<bool> IsValidDateAsync(DateTime date, CancellationToken cancellationToken = default)
+    {
+        var period = await GetByDateAsync(date, cancellationToken: cancellationToken);
+        if (period is null) return false;
+        if (!Enum.IsDefined(period.Estado) ||
+            (period.Estado == EstadoPeriodoContable.Cerrado) != period.CerradoEnUtc.HasValue)
+            throw new ConflictException("El estado del período contable es inconsistente.");
+        return period.Estado == EstadoPeriodoContable.Abierto;
+    }
 
     public Task<bool> HasOverlappingPeriodAsync(DateTime fechaInicio, DateTime fechaFin, int? excludeId = null, CancellationToken cancellationToken = default) =>
         _context.PeriodosContables.AnyAsync(
@@ -43,30 +54,16 @@ public sealed class PeriodoContableRepository : IPeriodoContableRepository
     public async Task<PagedResult<PeriodoContable>> GetPagedAsync(PeriodoContableQueryDto filter, CancellationToken cancellationToken = default)
     {
         var query = _context.PeriodosContables.AsNoTracking();
-
-        if (filter.FechaDesde.HasValue)
-            query = query.Where(p => p.FechaInicio >= filter.FechaDesde.Value);
-
-        if (filter.FechaHasta.HasValue)
-            query = query.Where(p => p.FechaFin <= filter.FechaHasta.Value);
-
-        if (filter.Estado.HasValue)
-            query = query.Where(p => p.Estado == filter.Estado.Value);
-
-        query = query.OrderByDescending(p => p.FechaInicio);
-
+        if (filter.FechaDesde.HasValue) query = query.Where(p => p.FechaInicio >= filter.FechaDesde.Value);
+        if (filter.FechaHasta.HasValue) query = query.Where(p => p.FechaFin <= filter.FechaHasta.Value);
+        if (filter.Estado.HasValue) query = query.Where(p => p.Estado == filter.Estado.Value);
+        query = query.OrderByDescending(p => p.FechaInicio).ThenByDescending(p => p.Id);
         var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query
-            .Skip((filter.Page - 1) * filter.PageSize)
-            .Take(filter.PageSize)
-            .ToListAsync(cancellationToken);
-
+        var items = await query.Skip((filter.Page - 1) * filter.PageSize)
+            .Take(filter.PageSize).ToListAsync(cancellationToken);
         return new PagedResult<PeriodoContable>
         {
-            Items = items,
-            Page = filter.Page,
-            PageSize = filter.PageSize,
-            TotalCount = totalCount
+            Items = items, Page = filter.Page, PageSize = filter.PageSize, TotalCount = totalCount
         };
     }
 
