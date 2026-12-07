@@ -117,7 +117,7 @@ public sealed class C0803GymVerifiedActorSource(
             {
                 var now = DateTime.UtcNow;
                 var planIds = await database.Set<Suscripcion>().AsNoTracking()
-                    .Where(s => s.EmpresaId == tenantId && !s.Eliminado &&
+                    .Where(s => s.EmpresaId == tenantId &&
                         s.Estado == EstadoSuscripcion.Activa &&
                         s.InicioUtc <= now &&
                         (!s.FinUtc.HasValue || now < s.FinUtc.Value))
@@ -126,7 +126,7 @@ public sealed class C0803GymVerifiedActorSource(
                 // Ambiguous overlapping subscriptions must not grant authority.
                 return planIds.Count == 1 && await database.Set<Plan>()
                     .AsNoTracking().AnyAsync(p => p.Id == planIds[0] &&
-                        p.Activo && !p.Eliminado, cancellationToken);
+                        p.Activo, cancellationToken);
             }
 
             var scope = await CurrentScopeAsync();
