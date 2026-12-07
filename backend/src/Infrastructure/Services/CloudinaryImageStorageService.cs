@@ -206,9 +206,8 @@ public class CloudinaryImageStorageService : IImageStorageService
             if (!response.IsSuccessStatusCode) return null;
 
             var contentType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
-            var memory = new MemoryStream();
-            await response.Content.CopyToAsync(memory, cancellationToken);
-            memory.Position = 0;
+            var memory = await ImageDownloadBuffer.ReadAsync(response.Content, cancellationToken);
+            if (memory is null) return null;
             return (memory, contentType);
         }
         catch (OperationCanceledException)
