@@ -143,11 +143,16 @@ test('QA5 /metodos-pago CRUD-validation-filters-retry-tenant', async ({ page }) 
         });
       } else await route.fallback();
     };
-    const matcher = (u: URL) => u.pathname === '/metodos-pago';
+    const matcher = (u: URL) => u.origin === API && u.pathname === '/metodos-pago';
     await page.route(matcher, interceptar);
-    const respuesta503 = page.waitForResponse(r => r.request().method() === 'GET' &&
-      new URL(r.url()).pathname === '/metodos-pago' && r.status() === 503, { timeout: 30000 });
-    await page.goto('/metodos-pago');
+    const respuesta503 = page.waitForResponse(r => {
+      const url = new URL(r.url());
+      return url.origin === API && url.pathname === '/metodos-pago' &&
+        r.request().method() === 'GET' && r.status() === 503;
+    }, { timeout: 30000 });
+    const documento = await page.goto('/metodos-pago');
+    expect(documento?.status(), 'El documento Angular no puede recibir el fallo simulado de la API').toBe(200);
+    expect(documento?.headers()['content-type']).toContain('text/html');
     try {
       await respuesta503;
     } catch (error) {

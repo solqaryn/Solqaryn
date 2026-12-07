@@ -1,5 +1,14 @@
 # CHANGELOG_AI
 
+## 2026-12-07 Honduras — Causa raíz del 503 E2E: interceptación del documento frontend
+
+En el escenario aislado de Métodos de pago, `page.route(u => u.pathname === '/metodos-pago')` interceptaba indistintamente **el documento HTML Angular en 127.0.0.1:4200** y el endpoint **API en 127.0.0.1:5005**. La respuesta 503 de Playwright alcanzaba la navegación del frontend y la prueba observaba un 503 sin que Angular pudiera materializar el estado de error. La inspección de los logs [47825552587](https://github.com/solqaryn/Solqaryn/actions/runs/47825552587) confirma 503 simulado y ausencia del título de error; el código establece el cruce de origen. No era evidencia de un fallo 503 del backend LIVE. La publicación [e9f17c73](https://github.com/solqaryn/Solqaryn/commit/e9f17c730c92246210b3ab8ac29d44a97a0a31ad) mantenía la caída pero no limitaba su origen, por lo que su ejecución [47827103506](https://github.com/solqaryn/Solqaryn/actions/runs/47827103506) no se acredita.
+
+Corrección exacta: matcher y `waitForResponse` exigen `url.origin === 'http://127.0.0.1:5005'` y `pathname === '/metodos-pago'`. Se exige explícitamente documento Angular HTTP 200 y contenido HTML, GET API HTTP 503 real para el navegador, visualización del error accesible, ausencia de filas persistidas y recuperación posterior al reintento. Se mantiene la caída de API durante el control, evitando éxitos posteriores que oculten el fallo. Se añade guardia de regresión causal del origen en `verify.py` y se preservan los cuatro JUnit ya verdes; sólo se ejecuta el escenario pendiente de Métodos de pago. Cambian únicamente arnés, verificador y evidencia; no se alteran frontend aplicativo, backend, base de datos, migraciones ni CI coordinada.
+
+Estado de certificación: todavía NO CERTIFICADO. `0/150` rutas integrales hasta completar la matriz y los controles restantes. Rollback: revert exacto del commit; MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+
 ## 2026-12-07 Honduras — Recuperación del único escenario E2E fallido de Métodos de pago
 
 [Run 47825552587](https://github.com/solqaryn/Solqaryn/actions/runs/47825552587), SHA `9afc5920291afb8382427fd777ba79571339fef5`: plan causal SUCCESS, JUnit del navegador 1 PASS (`/tallas`) y 1 FAIL (`/metodos-pago`), cierre fail-closed. El navegador confirmó GET HTTP 503 y ruta `/metodos-pago`, pero el estado visual esperado no se materializó. Fuente causante aún no confirmada: una respuesta 200 posterior puede borrar el error de la simulación que fallaba una sola petición. Se corrige el escenario para mantener **todas las respuestas GET en 503** hasta verificar estado de error accesible sin datos obsoletos; sólo después se libera la falla para acreditar el reintento real. Se añade salida diagnóstica de DOM y ruta si no aparece el estado de error, sin eliminar aserciones ni tolerar falsos éxitos.

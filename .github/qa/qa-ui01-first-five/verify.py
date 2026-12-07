@@ -16,6 +16,13 @@ FAILED_BROWSER_RUN = 47824254673
 FAILED_BROWSER_ARTIFACT = 16062870374
 FAILED_BROWSER_DIGEST = "10fdb4a9e75cbec47db043214e4b786335a627cb3e918ecde3eed2a47d4b1355"
 RESIDUAL_SHA = "9afc5920291afb8382427fd777ba79571339fef5"
+FAULT_INJECTION_SHA = "e9f17c730c92246210b3ab8ac29d44a97a0a31ad"
+ORIGIN_FIX_FILES = {
+    ".github/qa/qa-ui01-first-five/qa-first-five.qa.ts",
+    ".github/qa/qa-ui01-first-five/verify.py",
+    "CHANGELOG_AI.md",
+    "docs/evidencias/QA_UI_01_LOTE_01_CINCO_RUTAS_2026-12-07.md",
+}
 RESIDUAL_RUN = 47825552587
 RESIDUAL_ARTIFACT = 16061114657
 RESIDUAL_DIGEST = "cc68fbce77837ac31bd283dcde26d89f83e343297053df5310f3ae65778cc684"
@@ -58,26 +65,31 @@ def plan() -> None:
             os.getenv("GITHUB_WORKFLOW") == "QA - Primera tanda de cinco rutas",
             "identidad de la ejecución")
     require(git("rev-parse", "HEAD") == os.environ["GITHUB_SHA"] and
-            git("rev-parse", "HEAD^") == RESIDUAL_SHA and
+            git("rev-parse", "HEAD^") == FAULT_INJECTION_SHA and
+            git("rev-parse", FAULT_INJECTION_SHA + "^") == RESIDUAL_SHA and
             git("rev-parse", RESIDUAL_SHA + "^") == RECOVERY and
             git("rev-parse", RECOVERY + "^") == FAILED and
             git("rev-parse", FAILED + "^") == BASE,
-            "HEAD y cuatro generaciones de procedencia exactas")
+            "HEAD y cinco generaciones de procedencia exactas")
     original = set(git("diff", "--name-only", BASE, FAILED).splitlines())
     correction = set(git("diff", "--name-only", FAILED, RECOVERY).splitlines())
     residual = set(git("diff", "--name-only", RECOVERY, RESIDUAL_SHA).splitlines())
-    only_failure = set(git("diff", "--name-only", RESIDUAL_SHA, "HEAD").splitlines())
+    only_failure = set(git("diff", "--name-only", RESIDUAL_SHA, FAULT_INJECTION_SHA).splitlines())
+    origin_fix = set(git("diff", "--name-only", FAULT_INJECTION_SHA, "HEAD").splitlines())
     require(original == EXPECTED_FILES, "intento original intacto: " + str(original ^ EXPECTED_FILES))
     require(correction == CORRECTION_FILES, "recuperación inicial estricta: " + str(correction ^ CORRECTION_FILES))
     require(residual == FINAL_RECOVERY_FILES,
             "reparación anterior limitada a dos pruebas pendientes: " + str(residual ^ FINAL_RECOVERY_FILES))
     require(only_failure == FINAL_RECOVERY_FILES,
-            "reparación nueva limitada al test de Métodos de pago: " + str(only_failure ^ FINAL_RECOVERY_FILES))
+            "intento anterior limitado al test de Métodos de pago: " + str(only_failure ^ FINAL_RECOVERY_FILES))
+    require(origin_fix == ORIGIN_FIX_FILES,
+            "corrección de origen limitada al arnés y su evidencia: " + str(origin_fix ^ ORIGIN_FIX_FILES))
     changed = set(git("diff", "--name-only", BASE, "HEAD").splitlines())
     require(changed == EXPECTED_FILES, "nueve archivos de QA, sin cambios externos")
     subprocess.check_call(["git", "diff", "--check", FAILED, RECOVERY])
     subprocess.check_call(["git", "diff", "--check", RECOVERY, RESIDUAL_SHA])
-    subprocess.check_call(["git", "diff", "--check", RESIDUAL_SHA, "HEAD"])
+    subprocess.check_call(["git", "diff", "--check", RESIDUAL_SHA, FAULT_INJECTION_SHA])
+    subprocess.check_call(["git", "diff", "--check", FAULT_INJECTION_SHA, "HEAD"])
     # El intento anterior quedó en FAILURE antes de crear jobs; no se ejecutaron pruebas funcionales.
     run = json.loads(subprocess.check_output(["gh", "api",
         "repos/solqaryn/Solqaryn/actions/runs/47824057615"], text=True))
@@ -168,8 +180,10 @@ def plan() -> None:
     scenario_file = Path(".github/qa/qa-ui01-first-five/qa-first-five.qa.ts").read_text(encoding="utf-8")
     require("let caidaActiva = true" in scenario_file and
             "caidaActiva = false;" in scenario_file and
-            "await expect(page.getByRole('alert')).toContainText" in scenario_file,
-            "el 503 permanece activo hasta comprobar error accesible y reintentar")
+            "await expect(page.getByRole('alert')).toContainText" in scenario_file and
+            "const matcher = (u: URL) => u.origin === API && u.pathname === '/metodos-pago';" in scenario_file and
+            "return url.origin === API && url.pathname === '/metodos-pago'" in scenario_file,
+            "503 únicamente para origen API; jamás interceptar documento Angular")
     print("QA_UI01_BATCH5_PRIOR=PASS approved=4 failed=1 causal_artifacts=2", flush=True)
     subprocess.check_call(["git", "diff", "--check", BASE, "HEAD"])
     subprocess.check_call(["git", "diff", "--exit-code", BASE, "HEAD", "--",

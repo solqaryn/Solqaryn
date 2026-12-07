@@ -39,6 +39,14 @@ La recuperación **no reejecuta los cuatro casos aprobados**. Su plan verifica l
 
 **Certificación integral:** ninguna ruta nueva hasta acreditar los escenarios pendientes de la matriz, permisos y consumidores aplicables. `QA-UI-01` permanece **NO CERTIFICADO**.
 
+## Diagnóstico definitivo — interceptación de frontend en vez de API
+
+En el escenario de recuperación, la expresión `u.pathname === '/metodos-pago'` estaba capturando también `http://127.0.0.1:4200/metodos-pago` (documento HTML), aunque el control pretendía limitarse a `http://127.0.0.1:5005/metodos-pago` (API). Por eso podía registrar un 503 sin que Angular hubiese cargado la pantalla. Esto explica la observación del log [47825552587](https://github.com/solqaryn/Solqaryn/actions/runs/47825552587), sin atribuirla incorrectamente a un error funcional del backend.
+
+La corrección exige dos identidades simultáneas: **navegación del frontend HTTP 200 `text/html`** y **respuesta API GET 503**. Solamente esta última se intercepta, hasta comprobar el mensaje de error accesible y la ausencia de datos obsoletos; después se libera la caída para validar la recarga del servidor. El plan causal verifica el guardia exacto de origen y conserva los artefactos previos de cuatro pruebas aprobadas. No se crea una cuarta prueba redundante ni se rebaja ninguna aserción.
+
+La ejecución [47827103506](https://github.com/solqaryn/Solqaryn/actions/runs/47827103506) corresponde a un intento ya publicado antes de identificar la captura cruzada de origen: su resultado no acredita el escenario. No emitir certificado integral hasta comprobar el nuevo JUnit y todas las obligaciones de la ruta.
+
 ## Cierre estricto de este lote
 
 El workflow `QA - Primera tanda de cinco rutas` exige: plan Scope Lock e identidad, un JUnit con cinco nombres únicos exactos y sin fallos/errores/skips, y cierre obligatorio. La CI coordinada ejecuta los 13 casos unitarios junto a las regresiones de catálogos, compilación y el barrido aplicable.
