@@ -147,7 +147,7 @@ public sealed class MensajeOutboxRepository : IMensajeOutboxRepository
         if (staleAntesUtc > ahoraUtc)
             throw new ArgumentOutOfRangeException(nameof(staleAntesUtc));
 
-        var ids = await Mensajes.AsNoTracking()
+        var candidatos = await Mensajes.AsNoTracking()
             .Where(mensaje =>
                 mensaje.EmpresaId == empresaId &&
                 mensaje.Estado == EstadoMensajeOutbox.Procesando &&
@@ -155,18 +155,21 @@ public sealed class MensajeOutboxRepository : IMensajeOutboxRepository
                 mensaje.ProcesandoDesdeUtc <= staleAntesUtc)
             .OrderBy(mensaje => mensaje.ProcesandoDesdeUtc)
             .ThenBy(mensaje => mensaje.Id)
-            .Select(mensaje => mensaje.Id)
+            .Select(mensaje => new { mensaje.Id, mensaje.Intentos })
             .Take(maximoMensajes)
             .ToListAsync(cancellationToken);
 
         var recuperados = 0;
-        foreach (var id in ids)
+        foreach (var candidato in candidatos)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // La seleccion de stale y la escritura no son atomicas. No recuperar
+            // un intento posterior, aunque otro reloj lo situe dentro del mismo corte.
             recuperados += await Mensajes
                 .Where(mensaje =>
-                    mensaje.Id == id &&
+                    mensaje.Id == candidato.Id &&
                     mensaje.EmpresaId == empresaId &&
+                    mensaje.Intentos == candidato.Intentos &&
                     mensaje.Estado == EstadoMensajeOutbox.Procesando &&
                     mensaje.ProcesandoDesdeUtc != null &&
                     mensaje.ProcesandoDesdeUtc <= staleAntesUtc)

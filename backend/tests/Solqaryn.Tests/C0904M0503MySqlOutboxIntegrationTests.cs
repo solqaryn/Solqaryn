@@ -234,6 +234,61 @@ public sealed class C0904M0503MySqlOutboxIntegrationTests
                 Assert.Equal(EstadoMensajeOutbox.Procesando, durableA!.Estado);
                 Assert.Equal(1, durableA.Intentos);
             }
+
+            // El recuperador selecciona el intento 1; antes de su UPDATE otro
+            // contexto recupera y gana el intento 2. Ambos relojes pueden
+            // situar los dos claims dentro del corte del recuperador inicial.
+            var staleAt = claimAt.AddMinutes(30);
+            await using (var stage = new AppDbContext(options))
+            {
+                var stageRepo = new MensajeOutboxRepository(stage);
+                await stageRepo.AddAsync(MensajeOutbox.Crear(
+                    tenantB, "crm.mensaje.preparado", "{}", "stale-attempt-race-b"));
+                await stage.SaveChangesAsync();
+                var original = Assert.Single(await stageRepo.ClaimDisponiblesAsync(tenantB, staleAt, 10));
+                Assert.Equal(1, original.Intentos);
+            }
+            MensajeOutbox? vigente = null;
+            var staleHook = new BeforeRecoveryUpdateInterceptor(async () =>
+            {
+                await using var competidor = new AppDbContext(options);
+                var otro = new MensajeOutboxRepository(competidor);
+                Assert.Equal(1, await otro.RecuperarProcesandoStaleAsync(
+                    tenantB, staleAt.AddMinutes(1), staleAt.AddMinutes(2), 10));
+                vigente = Assert.Single(await otro.ClaimDisponiblesAsync(
+                    tenantB, staleAt.AddMinutes(2), 10));
+            });
+            var staleOptions = new DbContextOptionsBuilder<AppDbContext>()
+                .UseMySQL(conexion, o => o.MigrationsAssembly("Solqaryn.Infrastructure.Migrations"))
+                .AddInterceptors(staleHook)
+                .Options;
+            await using (var staleDb = new AppDbContext(staleOptions))
+            {
+                var staleRepo = new MensajeOutboxRepository(staleDb);
+                Assert.Equal(0, await staleRepo.RecuperarProcesandoStaleAsync(
+                    tenantB, staleAt.AddMinutes(10), staleAt.AddMinutes(11), 10));
+                Assert.Equal(1, staleHook.Calls);
+            }
+            await using (var finalDb = new AppDbContext(options))
+            {
+                var finalRepo = new MensajeOutboxRepository(finalDb);
+                Assert.NotNull(vigente);
+                var actual = await finalRepo.GetByClaveIdempotenciaAsync(tenantB, "stale-attempt-race-b");
+                Assert.NotNull(actual);
+                Assert.Equal(EstadoMensajeOutbox.Procesando, actual!.Estado);
+                Assert.Equal(2, actual.Intentos);
+                Assert.Equal(vigente!.Id, actual.Id);
+                Assert.Null(actual.UltimoError);
+                Assert.False(await finalRepo.MarcarEntregadoAsync(
+                    tenantB, actual.Id, 1, staleAt.AddMinutes(12)));
+                Assert.True(await finalRepo.MarcarEntregadoAsync(
+                    tenantB, actual.Id, actual.Intentos, staleAt.AddMinutes(12)));
+                Assert.Null(await finalRepo.GetByClaveIdempotenciaAsync(tenantA, "stale-attempt-race-b"));
+                var aislado = await finalRepo.GetByClaveIdempotenciaAsync(tenantA, "ack-incierto-a");
+                Assert.NotNull(aislado);
+                Assert.Equal(EstadoMensajeOutbox.Procesando, aislado!.Estado);
+                Assert.Equal(1, aislado.Intentos);
+            }
         }
         finally
         {
@@ -257,6 +312,25 @@ public sealed class C0904M0503MySqlOutboxIntegrationTests
                 Interlocked.CompareExchange(ref _calls, 1, 0) == 0)
             {
                 await afterClaim();
+            }
+            return result;
+        }
+    }
+
+    private sealed class BeforeRecoveryUpdateInterceptor(Func<Task> beforeRecovery) : DbCommandInterceptor
+    {
+        private int _calls;
+        public int Calls => _calls;
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("UPDATE", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.Contains("MensajesOutbox", StringComparison.OrdinalIgnoreCase) &&
+                Interlocked.CompareExchange(ref _calls, 1, 0) == 0)
+            {
+                await beforeRecovery();
             }
             return result;
         }
