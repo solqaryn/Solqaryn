@@ -191,13 +191,13 @@ test('QA5-FINAL /metodos-pago operaciones reales de UI, recuperación y persiste
     // Changing status must use the real PATCH and survive reload.
     await page.getByRole('button', { name: 'Limpiar filtros' }).click();
     const off = observed(page, '/metodos-pago/' + first.id + '/desactivar', 'PATCH', async () => {
-      await row(page, renamed).getByRole('switch', { name: 'Desactivar ' + renamed }).click();
+      await row(page, renamed).getByRole('switch', { name: 'Desactivar ' + renamed, exact: true }).click();
       await alertConfirm(page, 'Desactivar');
     });
     await off;
     await expect.poll(async () => (await hasMethod(a, first.id)).activo).toBe(false);
     const on = observed(page, '/metodos-pago/' + first.id + '/activar', 'PATCH', async () => {
-      await row(page, renamed).getByRole('switch', { name: 'Activar ' + renamed }).click();
+      await row(page, renamed).getByRole('switch', { name: 'Activar ' + renamed, exact: true }).click();
       await alertConfirm(page, 'Activar');
     });
     await on;
@@ -294,12 +294,12 @@ test('QA5-FINAL /metodos-pago permisos granulares con perfiles e HTTP reales', a
         await expect(page.getByRole('button', { name: 'Nuevo método' })).toHaveCount(create ? 1 : 0);
         await expect(row(page, active.nombre).getByRole('button', { name: 'Editar método' })).toHaveCount(edit ? 1 : 0);
         await expect(row(page, active.nombre).getByRole('button', { name: 'Eliminar método' })).toHaveCount(remove ? 1 : 0);
-        const inactiveToggle = row(page, inactive.nombre).getByRole('switch', { name: 'Activar ' + inactive.nombre });
+        const inactiveToggle = row(page, inactive.nombre).getByRole('switch', { name: 'Activar ' + inactive.nombre, exact: true });
         console.log('QA5_RBAC_PROFILE=' + profile +
           ' activeSwitches=' + await row(page, active.nombre).getByRole('switch').count() +
           ' inactiveSwitches=' + await inactiveToggle.count() +
           ' permissions=' + JSON.stringify(browserBody.data.permisos));
-        await expect(row(page, active.nombre).getByRole('switch', { name: 'Desactivar ' + active.nombre })).toHaveCount(deactivate ? 1 : 0);
+        await expect(row(page, active.nombre).getByRole('switch', { name: 'Desactivar ' + active.nombre, exact: true })).toHaveCount(deactivate ? 1 : 0);
         await expect(inactiveToggle).toHaveCount(activate ? 1 : 0);
         await expect(row(page, active.nombre).getByRole('button', { name: 'Subir método' })).toHaveCount(edit ? 1 : 0);
 
@@ -330,13 +330,13 @@ test('QA5-FINAL /metodos-pago permisos granulares con perfiles e HTTP reales', a
           active.nombre = newName;
         } else if (profile === 'activar') {
           await observed(page, '/metodos-pago/' + inactive.id + '/activar', 'PATCH', async () => {
-            await row(page, inactive.nombre).getByRole('switch', { name: 'Activar ' + inactive.nombre }).click();
+            await row(page, inactive.nombre).getByRole('switch', { name: 'Activar ' + inactive.nombre, exact: true }).click();
             await alertConfirm(page, 'Activar');
           });
           await hasMethod(admin, inactive.id, true);
         } else if (profile === 'desactivar') {
           await observed(page, '/metodos-pago/' + active.id + '/desactivar', 'PATCH', async () => {
-            await row(page, active.nombre).getByRole('switch', { name: 'Desactivar ' + active.nombre }).click();
+            await row(page, active.nombre).getByRole('switch', { name: 'Desactivar ' + active.nombre, exact: true }).click();
             await alertConfirm(page, 'Desactivar');
           });
           await hasMethod(admin, active.id, false);

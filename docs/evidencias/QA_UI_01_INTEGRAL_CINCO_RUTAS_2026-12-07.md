@@ -13,6 +13,12 @@ La falla de UI estuvo en comparar metadata JSON por bytes pese a que la API pers
 
 Se recuperan exclusivamente los dos casos de Métodos de pago. La validación causal exige JUnit anterior autenticado con un único caso Productos PASS y dos fallidos, hashes Git, cuatro consumidores directos sin cambios y seis certificados históricos. Cualquier incoherencia de permisos de UI sigue siendo motivo de NO_GO; no se marcará la ruta certificada por un resultado parcial.
 
+## 2026-12-07 — Resultado de Métodos de pago UI y causa exacta del fallo RBAC restante
+
+[Run 47849039321](https://github.com/solqaryn/Solqaryn/actions/runs/47849039321), SHA `9727e3c1`: plan PASS; un caso UI de Métodos de pago PASS, RBAC FAIL, cierre obligatorio FAIL. `QA5_FINAL_METODOS_UI=PASS PUT PATCH_BOTH ORDER DELETE metadata tenant=AB` se conserva sin reejecutar. El registro de perfiles del navegador acreditó exactamente los permisos `lector`, `crear`, `editar`, `activar` y `desactivar`; los lectores carecían de controles de mutación. El fallo apareció en `desactivar` porque el locator Playwright con nombre parcial `Activar …` coincidía dentro del nombre real `Desactivar …`: **no se evidenció una concesión RBAC indebida**.
+
+Corrección acotada de todas las interacciones y aserciones de interruptores por nombres accesibles exactos. No se suprime la obligación de negar operaciones HTTP y ocultar botones al carecer de permiso. El plan verifica dos artefactos auténticos: Productos aprobado en `16073166880`, y Métodos de pago UI aprobado en `16073457123` (digest `da5236a8c9a1c6f7e7e43180f51afbc97c303e14da5f1f590187477ab70f1755`). El único escenario nuevo es RBAC granular. El contador integral sólo se actualizará si la evidencia y equivalencia aplicables permiten cerrar las rutas, sin dar por acreditadas operaciones LIVE externas a este alcance.
+
 ## Resultado inicial y cierre exigido
 
 El ciclo anterior completó **5/5 escenarios dirigidos**, no 5 rutas integralmente certificadas. [47829021855](https://github.com/solqaryn/Solqaryn/actions/runs/47829021855) SUCCESS en los tres trabajos; [47824061818](https://github.com/solqaryn/Solqaryn/actions/runs/47824061818) SUCCESS en CI y barrido de 150 rutas a 16 resoluciones. La matriz conserva 0/150 certificadas integralmente. Esta nueva intervención realiza **una sola tanda dirigida para resolver brechas**, sin repetir ninguno de los cinco casos ya verdes ni los 20 de consumidores comerciales.

@@ -155,7 +155,7 @@ jobs:
           # no queda oculto detras de un timeout de nohup/ng serve.
           npm run build -- --configuration development --source-map=false
           test -s dist/solqaryn-frontend/browser/index.html
-      - name: Recuperar únicamente los dos escenarios pendientes de Métodos de pago
+      - name: Recuperar solamente el escenario RBAC residual
         working-directory: frontend
         shell: bash
         run: |
@@ -177,8 +177,8 @@ jobs:
               cp ../.github/qa/qa-ui01-five-integral/qa-five-integral.qa.ts e2e/
               cp ../.github/qa/qa-ui01-five-integral/qa-five-integral-setup.ts e2e/
               cp ../.github/qa/qa-ui01-five-integral/playwright.qa-five-integral.config.ts .
-              npx playwright test --config=playwright.qa-five-integral.config.ts --list --grep 'QA5-FINAL /metodos-pago '
-              npx playwright test --config=playwright.qa-five-integral.config.ts --workers=1 --retries=0 --grep 'QA5-FINAL /metodos-pago '
+              npx playwright test --config=playwright.qa-five-integral.config.ts --list --grep 'QA5-FINAL /metodos-pago permisos granulares '
+              npx playwright test --config=playwright.qa-five-integral.config.ts --workers=1 --retries=0 --grep 'QA5-FINAL /metodos-pago permisos granulares '
               python3 ../.github/qa/qa-ui01-five-integral/verify.py junit test-results/qa-five-integral-results.xml
               exit 0
             fi
@@ -209,4 +209,4 @@ jobs:
           set -euo pipefail
           test "$PLAN" = success
           test "$BROWSER" = success
-          echo QA_UI01_FIVE_INTEGRAL_CLOSURE=PASS direct_consumers=4 preserved=1 recovered=2
+          echo QA_UI01_FIVE_INTEGRAL_CLOSURE=PASS direct_consumers=4 preserved=2 recovered=1
