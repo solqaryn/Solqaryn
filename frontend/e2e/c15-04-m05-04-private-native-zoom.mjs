@@ -1,5 +1,5 @@
-// C15-04.M05.04: independent private native-zoom evidence, only isolated P4 CI.
-// No response interception, JWT storage injection, grants, data writes or product edits.
+// C15-04.M05.04: independent private native-zoom evidence in isolated P4/V19 CI.
+// No response interception, JWT storage injection or grants. V19 seeds synthetic clients via real API only.
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
@@ -10,9 +10,66 @@ import { join, resolve } from 'node:path';
 
 const exec = promisify(execFile);
 const origin = 'http://127.0.0.1:4200';
+const suite = process.env.C1504_NATIVE_ZOOM_SUITE ?? 'P4';
+assert.ok(suite === 'P4' || suite === 'V19', 'Unknown native zoom suite');
+const api = suite === 'P4' ? process.env.P4_API_URL : process.env.C1504_API_URL;
+const password = suite === 'P4' ? process.env.P4_TEST_PASSWORD : process.env.C1504_TEST_PASSWORD;
 assert.ok(process.env.CI === 'true' && /^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA || '') &&
-  process.env.P4_API_URL === 'http://127.0.0.1:5005' && process.env.P4_TEST_PASSWORD &&
-  process.env.DISPLAY, 'Requires isolated P4 GitHub CI and X11');
+  api === 'http://127.0.0.1:5005' && password && process.env.DISPLAY,
+  'Requires isolated GitHub CI and X11');
+const users = suite === 'P4' ? [[1,'p4_admin_a'],[2,'p4_admin_b']] : [[1,'c1504_admin_a'],[2,'c1504_admin_b']];
+async function seedV19Fixtures() {
+  const connection = process.env.ConnectionStrings__DefaultConnection ?? '';
+  assert.ok(process.env.GITHUB_REF === 'refs/heads/dev' &&
+    /(?:^|;)Server=127\.0\.0\.1;/.test(connection) &&
+    /(?:^|;)Database=solqaryn_c1504_real_ci;/.test(connection), 'Requires isolated V19 DEV database');
+  async function call(method, path, status, jwt, tenant, body) {
+    const headers = {};
+    if (jwt) headers.authorization = 'Bearer ' + jwt;
+    if (tenant != null) headers['X-Empresa-Id'] = String(tenant);
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const response = await fetch(api + path, { method, headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect:'error', signal:AbortSignal.timeout(15000) });
+    assert.ok((Array.isArray(status) ? status : [status]).includes(response.status),
+      method + ' ' + path + ': unexpected HTTP ' + response.status);
+    if (response.status >= 400) return null;
+    const data = await response.json();
+    return data?.data ?? data?.Data ?? data;
+  }
+  function idOf(value) {
+    const id = Number(value?.id ?? value?.Id);
+    assert.ok(Number.isInteger(id) && id > 0, 'Fixture ID missing');
+    return id;
+  }
+  const fixtures = [];
+  for (const [tenant, username] of users) {
+    const label = tenant === 1 ? 'A' : 'B';
+    const auth = await call('POST','/auth/login',200,null,null,{nombreUsuario:username,password});
+    const jwt = auth?.token;
+    assert.ok(typeof jwt === 'string' && jwt.split('.').length === 3,'Signed JWT missing');
+    const member = await call('GET','/tenant-context/'+tenant,200,jwt);
+    assert.equal(member?.empresaId,tenant,'Wrong membership');
+    await call('GET','/tenant-context/'+(tenant===1?2:1),[403,404],jwt);
+    const typeId = idOf(await call('POST','/tipo-clientes',201,jwt,tenant,
+      {nombre:'General V19 A/B',colorHex:'#2A4C68',activo:true,esPredeterminado:true}));
+    const id = idOf(await call('POST','/clientes',201,jwt,tenant,
+      {nombre:'Cliente privado '+label,tipoClienteId:typeId}));
+    await call('PUT','/clientes/'+id,200,jwt,tenant,{nombre:'Cliente editado '+label,tipoClienteId:typeId});
+    fixtures.push({tenant,label,jwt,id});
+  }
+  for (const own of fixtures) {
+    const foreign = fixtures.find(x=>x.tenant!==own.tenant);
+    assert.notEqual(own.id,foreign.id,'Fixtures must differ');
+    const rows = await call('GET','/clientes',200,own.jwt,own.tenant);
+    assert.ok(Array.isArray(rows) && rows.some(x=>Number(x.id??x.Id)===own.id) &&
+      !rows.some(x=>Number(x.id??x.Id)===foreign.id),'Fixture list isolation failed');
+    const client = await call('GET','/clientes/'+own.id,200,own.jwt,own.tenant);
+    assert.equal(client?.nombre,'Cliente editado '+own.label);
+    await call('GET','/clientes/'+foreign.id,404,own.jwt,own.tenant);
+  }
+}
+if (suite === 'V19') await seedV19Fixtures();
 const out = resolve('c1504-private-native-zoom-evidence');
 await mkdir(out, { recursive: true });
 const evidence = [];
@@ -80,7 +137,7 @@ async function capture(page, name) {
   assert.equal(png.readUInt32BE(20),1200);
   return { filename: name + '.png', width:1600, height:1200 };
 }
-for (const [tenant, username] of [[1,'p4_admin_a'],[2,'p4_admin_b']]) {
+for (const [tenant, username] of users) {
   const root = await mkdtemp(join(tmpdir(),'c1504-private-'));
   const extension = join(root,'extension');
   let context;
@@ -115,7 +172,7 @@ for (const [tenant, username] of [[1,'p4_admin_a'],[2,'p4_admin_b']]) {
     }
     await page.goto(origin+'/login');
     await page.getByRole('textbox',{name:'Nombre de usuario'}).fill(username);
-    await page.locator('input[formcontrolname="password"]').fill(process.env.P4_TEST_PASSWORD);
+    await page.locator('input[formcontrolname="password"]').fill(password);
     const login = page.waitForResponse(r=>isApi(r,'/auth/login','POST'));
     const membership = page.waitForResponse(r=>isApi(r,'/tenant-context/'+tenant));
     const initialCatalog = page.waitForResponse(r=>isApi(r,'/productos'));
@@ -139,8 +196,8 @@ for (const [tenant, username] of [[1,'p4_admin_a'],[2,'p4_admin_b']]) {
         const rows = (await response.json())?.data;
         const own = tenant===1?'A':'B', foreign = tenant===1?'B':'A';
         assert.ok(Array.isArray(rows),'Expected real client list');
-        assert.ok(rows.some(row=>row.nombre==='Cliente editado '+own),'Own P4 fixture missing');
-        assert.ok(!rows.some(row=>row.nombre==='Cliente editado '+foreign || row.nombre==='Cliente privado '+foreign),'Foreign P4 fixture exposed');
+        assert.ok(rows.some(row=>row.nombre==='Cliente editado '+own),'Own fixture missing');
+        assert.ok(!rows.some(row=>row.nombre==='Cliente editado '+foreign || row.nombre==='Cliente privado '+foreign),'Foreign fixture exposed');
         await expect(page.locator('.results-summary')).toBeVisible();
         await expect(page.getByRole('heading',{name:'Clientes',exact:true})).toBeVisible();
       }

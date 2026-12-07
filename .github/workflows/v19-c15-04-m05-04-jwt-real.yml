@@ -247,6 +247,8 @@ jobs:
       - name: Zoom privado nativo 100 y 200 con JWT real y captura fisica
         working-directory: frontend
         shell: bash
+        env:
+          C1504_NATIVE_ZOOM_SUITE: V19
         run: xvfb-run -a -s '-screen 0 1600x1200x24' node e2e/c15-04-m05-04-private-native-zoom.mjs
       - name: Evidencia de fallos y capturas
         if: always()
@@ -258,5 +260,6 @@ jobs:
             backend/c1504-api.log
             frontend/test-results/
             frontend/playwright-report/
+            frontend/c1504-private-native-zoom-evidence/
           if-no-files-found: warn
           retention-days: 14
