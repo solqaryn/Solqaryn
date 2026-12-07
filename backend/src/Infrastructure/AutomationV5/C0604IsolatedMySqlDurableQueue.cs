@@ -1,11 +1,13 @@
 using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Solqaryn.Infrastructure.AutomationV5;
 
 /// <summary>
 /// C06-04.M03.05 isolated InnoDB queue; deliberately not registered in DI.
 /// This class does not authenticate a JWT or authorize a tenant, and has no provider.
-/// A future server-side adapter must verify its caller before invoking this store.
+/// A future server-side adapter must verify its caller and resolve both tenant and customer before invoking this store.
 /// </summary>
 public sealed class C0604IsolatedMySqlDurableQueue
 {
@@ -18,40 +20,45 @@ public sealed class C0604IsolatedMySqlDurableQueue
     public enum Reservation { Rejected, Stored, Duplicate, Conflict }
 
     public sealed record LeasedWork(
-        long Id, string ResourceId, string Operation, string IdempotencyKey,
+        long Id, string CustomerId, string ResourceId, string Operation, string IdempotencyKey,
         long ResourceVersion, int Attempt);
 
     public async Task<Reservation> ReserveAsync(
-        int trustedTenantId, string? resourceId, string? operation,
+        int trustedTenantId, string? trustedCustomerId, string? resourceId, string? operation,
         string? idempotencyKey, long resourceVersion,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (trustedTenantId <= 0 || !SafeId(resourceId, 128) ||
+        if (trustedTenantId <= 0 || !SafeId(trustedCustomerId, 128) || !SafeId(resourceId, 128) ||
             operation is not ("customer-preference-sync" or "customer-reservation-confirmation") ||
             !SafeId(idempotencyKey, 64) || idempotencyKey!.Length < 8 ||
             resourceVersion <= 0)
             return Reservation.Rejected;
 
+        // Preserve the existing fail-closed policy for case aliases. The digest
+        // defines the reservation bucket; an exact ordinal match of the original
+        // key and immutable payload is still required to report Duplicate.
+        var keyDigest = SHA256.HashData(Encoding.ASCII.GetBytes(idempotencyKey!.ToUpperInvariant()));
+
         await using var connection = _factory();
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await using var insert = Command(connection, transaction,
-            $"INSERT IGNORE INTO {Table} (tenant_id, resource_id, operation, idempotency_key, resource_version, state, attempts) VALUES (@tenant,@resource,@operation,@key,@version,'PENDING',0)",
-            ("@tenant", trustedTenantId), ("@resource", resourceId!),
-            ("@operation", operation!), ("@key", idempotencyKey!),
+            $"INSERT IGNORE INTO {Table} (tenant_id, customer_id, resource_id, operation, idempotency_key, idempotency_key_digest, resource_version, state, attempts) VALUES (@tenant,@customer,@resource,@operation,@key,@digest,@version,'PENDING',0)",
+            ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@resource", resourceId!),
+            ("@operation", operation!), ("@key", idempotencyKey!), ("@digest", keyDigest),
             ("@version", resourceVersion));
         var inserted = await insert.ExecuteNonQueryAsync(cancellationToken);
         await using var read = Command(connection, transaction,
-            $"SELECT idempotency_key, resource_id, operation, resource_version FROM {Table} WHERE tenant_id=@tenant AND idempotency_key=@key FOR UPDATE",
-            ("@tenant", trustedTenantId), ("@key", idempotencyKey!));
+            $"SELECT idempotency_key, resource_id, operation, resource_version FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND operation=@operation AND idempotency_key_digest=@digest FOR UPDATE",
+            ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@operation", operation!), ("@digest", keyDigest));
 
         Reservation result;
         await using (var reader = await read.ExecuteReaderAsync(cancellationToken))
         {
             if (!await reader.ReadAsync(cancellationToken))
                 throw new InvalidOperationException("Durable queue readback unavailable.");
-            // A case-insensitive MySQL UNIQUE index may collide on letter case.
+            // Case aliases intentionally share a digest; they are not exact replays.
             // Only an ordinal match of the ORIGINAL key is an idempotent replay.
             var identical = string.Equals(reader.GetString(0), idempotencyKey, StringComparison.Ordinal) &&
                             string.Equals(reader.GetString(1), resourceId, StringComparison.Ordinal) &&
@@ -66,11 +73,11 @@ public sealed class C0604IsolatedMySqlDurableQueue
     }
 
     public async Task<LeasedWork?> TryLeaseAsync(
-        int trustedTenantId, string? workerId, DateTime nowUtc,
+        int trustedTenantId, string? trustedCustomerId, string? workerId, DateTime nowUtc,
         int leaseMinutes, int maxAttempts, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (trustedTenantId <= 0 || !SafeId(workerId, 64) ||
+        if (trustedTenantId <= 0 || !SafeId(trustedCustomerId, 128) || !SafeId(workerId, 64) ||
             nowUtc.Kind != DateTimeKind.Utc || leaseMinutes is < 1 or > 30 ||
             maxAttempts is < 1 or > 10)
             return null;
@@ -80,23 +87,23 @@ public sealed class C0604IsolatedMySqlDurableQueue
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         // A reduced retry limit can exhaust already-PENDING work as well as
         // expired leases. Neither may remain stranded outside the lease selector.
-        // Preserve unexpired leases and every other tenant's work.
+        // Preserve unexpired leases and every other tenant/customer's work.
         await using (var exhausted = Command(connection, transaction,
-            $"UPDATE {Table} SET state='DEAD', leased_by=NULL, lease_until_utc=NULL WHERE tenant_id=@tenant AND attempts>=@max AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now))",
-            ("@tenant", trustedTenantId), ("@max", maxAttempts), ("@now", nowUtc)))
+            $"UPDATE {Table} SET state='DEAD', leased_by=NULL, lease_until_utc=NULL WHERE tenant_id=@tenant AND customer_id=@customer AND attempts>=@max AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now))",
+            ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@max", maxAttempts), ("@now", nowUtc)))
         {
             await exhausted.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await using var select = Command(connection, transaction,
-            $"SELECT id, resource_id, operation, idempotency_key, resource_version, attempts FROM {Table} WHERE tenant_id=@tenant AND attempts<@max AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now)) ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
-            ("@tenant", trustedTenantId), ("@now", nowUtc), ("@max", maxAttempts));
+            $"SELECT id, resource_id, operation, idempotency_key, resource_version, attempts FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND attempts<@max AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now)) ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
+            ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@now", nowUtc), ("@max", maxAttempts));
 
         LeasedWork? job = null;
         await using (var reader = await select.ExecuteReaderAsync(cancellationToken))
         {
             if (await reader.ReadAsync(cancellationToken))
-                job = new LeasedWork(reader.GetInt64(0), reader.GetString(1),
+                job = new LeasedWork(reader.GetInt64(0), trustedCustomerId!, reader.GetString(1),
                     reader.GetString(2), reader.GetString(3), reader.GetInt64(4),
                     checked(reader.GetInt32(5) + 1));
         }
@@ -107,9 +114,9 @@ public sealed class C0604IsolatedMySqlDurableQueue
         }
 
         await using var update = Command(connection, transaction,
-            $"UPDATE {Table} SET state='LEASED', attempts=attempts+1, leased_by=@worker, lease_until_utc=@until WHERE tenant_id=@tenant AND id=@id",
+            $"UPDATE {Table} SET state='LEASED', attempts=attempts+1, leased_by=@worker, lease_until_utc=@until WHERE tenant_id=@tenant AND customer_id=@customer AND id=@id",
             ("@worker", workerId!), ("@until", nowUtc.AddMinutes(leaseMinutes)),
-            ("@tenant", trustedTenantId), ("@id", job.Id));
+            ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@id", job.Id));
         if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
             throw new InvalidOperationException("Lease CAS failed.");
         cancellationToken.ThrowIfCancellationRequested();
@@ -118,26 +125,27 @@ public sealed class C0604IsolatedMySqlDurableQueue
     }
 
     public async Task<bool> SettleAsync(
-        int trustedTenantId, long workId, string? workerId, int expectedAttempt, DateTime nowUtc,
+        int trustedTenantId, string? trustedCustomerId, long workId, string? workerId, int expectedAttempt, DateTime nowUtc,
         bool providerAcknowledged, int maxAttempts,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (trustedTenantId <= 0 || workId <= 0 || !SafeId(workerId, 64) ||
+        if (trustedTenantId <= 0 || !SafeId(trustedCustomerId, 128) || workId <= 0 || !SafeId(workerId, 64) ||
             nowUtc.Kind != DateTimeKind.Utc || maxAttempts is < 1 or > 10 ||
             expectedAttempt is < 1 or > 10)
             return false;
 
         // Retry policy may shrink after the worker acquired its lease. The
-        // exact tenant/worker/attempt/expiry CAS still fences stale settlements;
+        // exact tenant/customer/worker/attempt/expiry fence rejects stale settlements;
         // a valid ACK must settle DONE, and a valid NACK at the new limit DEAD.
         await using var connection = _factory();
         await connection.OpenAsync(cancellationToken);
         await using var update = connection.CreateCommand();
-        update.CommandText = $"UPDATE {Table} SET state=CASE WHEN @ack=1 THEN 'DONE' WHEN attempts>=@max THEN 'DEAD' ELSE 'PENDING' END, leased_by=NULL, lease_until_utc=NULL WHERE tenant_id=@tenant AND id=@id AND state='LEASED' AND CAST(leased_by AS BINARY)=CAST(@worker AS BINARY) AND attempts=@attempt AND lease_until_utc>@now";
+        update.CommandText = $"UPDATE {Table} SET state=CASE WHEN @ack=1 THEN 'DONE' WHEN attempts>=@max THEN 'DEAD' ELSE 'PENDING' END, leased_by=NULL, lease_until_utc=NULL WHERE tenant_id=@tenant AND customer_id=@customer AND id=@id AND state='LEASED' AND CAST(leased_by AS BINARY)=CAST(@worker AS BINARY) AND attempts=@attempt AND lease_until_utc>@now";
         Add(update, "@ack", providerAcknowledged ? 1 : 0);
         Add(update, "@max", maxAttempts);
         Add(update, "@tenant", trustedTenantId);
+        Add(update, "@customer", trustedCustomerId!);
         Add(update, "@id", workId);
         Add(update, "@worker", workerId!);
         Add(update, "@attempt", expectedAttempt);

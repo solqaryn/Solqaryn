@@ -25,15 +25,17 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
                 CREATE TABLE IF NOT EXISTS {table} (
                   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
                   tenant_id INT NOT NULL,
+                  customer_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
                   resource_id VARCHAR(128) NOT NULL,
                   operation VARCHAR(64) NOT NULL,
                   idempotency_key VARCHAR(64) NOT NULL,
+                  idempotency_key_digest BINARY(32) NOT NULL,
                   resource_version BIGINT NOT NULL,
                   state VARCHAR(8) NOT NULL,
                   attempts INT NOT NULL DEFAULT 0,
                   leased_by VARCHAR(64) NULL,
                   lease_until_utc DATETIME(6) NULL,
-                  UNIQUE KEY uq_tenant_idempotency (tenant_id,idempotency_key)
+                  UNIQUE KEY uq_customer_operation_idempotency (tenant_id,customer_id,operation,idempotency_key_digest)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
                 """;
             await create.ExecuteNonQueryAsync();
@@ -48,82 +50,82 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
             var queue = new Queue(() => new MySqlConnection(connectionString));
             var now = new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Utc);
             Assert.Equal(Queue.Reservation.Rejected,
-                await queue.ReserveAsync(0, "customer_A", "customer-preference-sync", "request_0001", 1));
+                await queue.ReserveAsync(0, "actor_default", "customer_A", "customer-preference-sync", "request_0001", 1));
             Assert.Equal(Queue.Reservation.Rejected,
-                await queue.ReserveAsync(11, "customer_A", "transfer-funds", "request_0001", 1));
+                await queue.ReserveAsync(11, "actor_default", "customer_A", "transfer-funds", "request_0001", 1));
             Assert.Equal(Queue.Reservation.Stored,
-                await queue.ReserveAsync(11, "customer_A", "customer-preference-sync", "request_0001", 3));
+                await queue.ReserveAsync(11, "actor_default", "customer_A", "customer-preference-sync", "request_0001", 3));
             Assert.Equal(Queue.Reservation.Duplicate,
-                await queue.ReserveAsync(11, "customer_A", "customer-preference-sync", "request_0001", 3));
-            // R2 regression: ai_ci UNIQUE makes a case-variant alias collide.
+                await queue.ReserveAsync(11, "actor_default", "customer_A", "customer-preference-sync", "request_0001", 3));
+            // R2 regression: case aliases share the canonical reservation digest.
             // It is NOT the same exact idempotency key and must fail closed.
             Assert.Equal(Queue.Reservation.Conflict,
-                await queue.ReserveAsync(11, "customer_A", "customer-preference-sync", "REQUEST_0001", 3));
+                await queue.ReserveAsync(11, "actor_default", "customer_A", "customer-preference-sync", "REQUEST_0001", 3));
             Assert.Equal(Queue.Reservation.Conflict,
-                await queue.ReserveAsync(11, "customer_B", "customer-preference-sync", "request_0001", 3));
+                await queue.ReserveAsync(11, "actor_default", "customer_B", "customer-preference-sync", "request_0001", 3));
             Assert.Equal(Queue.Reservation.Stored,
-                await queue.ReserveAsync(12, "customer_B", "customer-preference-sync", "request_0001", 3));
+                await queue.ReserveAsync(12, "actor_default", "customer_B", "customer-preference-sync", "request_0001", 3));
 
-            Assert.Null(await queue.TryLeaseAsync(13, "worker_13", now, 1, 2));
-            var first = await queue.TryLeaseAsync(11, "worker_A", now, 1, 2);
+            Assert.Null(await queue.TryLeaseAsync(13, "actor_default", "worker_13", now, 1, 2));
+            var first = await queue.TryLeaseAsync(11, "actor_default", "worker_A", now, 1, 2);
             Assert.NotNull(first);
             Assert.Equal("customer_A", first!.ResourceId);
             Assert.Equal(1, first.Attempt);
-            Assert.Null(await queue.TryLeaseAsync(11, "worker_B", now, 1, 2));
-            Assert.False(await queue.SettleAsync(12, first.Id, "worker_A", first.Attempt, now, true, 2));
-            Assert.False(await queue.SettleAsync(11, first.Id, "worker_B", first.Attempt, now, true, 2));
+            Assert.Null(await queue.TryLeaseAsync(11, "actor_default", "worker_B", now, 1, 2));
+            Assert.False(await queue.SettleAsync(12, "actor_default", first.Id, "worker_A", first.Attempt, now, true, 2));
+            Assert.False(await queue.SettleAsync(11, "actor_default", first.Id, "worker_B", first.Attempt, now, true, 2));
             // The fixture uses a case-insensitive collation. Worker identities
             // must still match the original lease byte-for-byte, not by SQL collation.
-            Assert.False(await queue.SettleAsync(11, first.Id, "WORKER_A", first.Attempt, now, true, 2));
+            Assert.False(await queue.SettleAsync(11, "actor_default", first.Id, "WORKER_A", first.Attempt, now, true, 2));
 
-            Assert.True(await queue.SettleAsync(11, first.Id, "worker_A", first.Attempt, now, false, 2));
-            var retry = await queue.TryLeaseAsync(11, "worker_B", now.AddSeconds(1), 1, 2);
+            Assert.True(await queue.SettleAsync(11, "actor_default", first.Id, "worker_A", first.Attempt, now, false, 2));
+            var retry = await queue.TryLeaseAsync(11, "actor_default", "worker_B", now.AddSeconds(1), 1, 2);
             Assert.NotNull(retry);
             Assert.Equal(first.Id, retry!.Id);
             Assert.Equal(2, retry.Attempt);
-            Assert.True(await queue.SettleAsync(11, retry.Id, "worker_B", retry.Attempt, now.AddSeconds(2), false, 2));
-            Assert.Null(await queue.TryLeaseAsync(11, "worker_C", now.AddMinutes(2), 1, 2));
+            Assert.True(await queue.SettleAsync(11, "actor_default", retry.Id, "worker_B", retry.Attempt, now.AddSeconds(2), false, 2));
+            Assert.Null(await queue.TryLeaseAsync(11, "actor_default", "worker_C", now.AddMinutes(2), 1, 2));
 
-            var otherTenant = await queue.TryLeaseAsync(12, "worker_C", now, 1, 2);
+            var otherTenant = await queue.TryLeaseAsync(12, "actor_default", "worker_C", now, 1, 2);
             Assert.NotNull(otherTenant);
-            Assert.True(await queue.SettleAsync(12, otherTenant!.Id, "worker_C", otherTenant!.Attempt, now, true, 2));
-            Assert.Null(await queue.TryLeaseAsync(12, "worker_D", now.AddMinutes(5), 1, 2));
+            Assert.True(await queue.SettleAsync(12, "actor_default", otherTenant!.Id, "worker_C", otherTenant!.Attempt, now, true, 2));
+            Assert.Null(await queue.TryLeaseAsync(12, "actor_default", "worker_D", now.AddMinutes(5), 1, 2));
 
             Assert.Equal(Queue.Reservation.Stored,
-                await queue.ReserveAsync(14, "customer_C", "customer-reservation-confirmation", "request_0002", 4));
-            var leased = await queue.TryLeaseAsync(14, "worker_D", now, 1, 2);
+                await queue.ReserveAsync(14, "actor_default", "customer_C", "customer-reservation-confirmation", "request_0002", 4));
+            var leased = await queue.TryLeaseAsync(14, "actor_default", "worker_D", now, 1, 2);
             Assert.NotNull(leased);
-            var reclaimed = await queue.TryLeaseAsync(14, "worker_E", now.AddMinutes(2), 1, 2);
+            var reclaimed = await queue.TryLeaseAsync(14, "actor_default", "worker_E", now.AddMinutes(2), 1, 2);
             Assert.NotNull(reclaimed);
             Assert.Equal(leased!.Id, reclaimed!.Id);
-            Assert.False(await queue.SettleAsync(14, leased.Id, "worker_D", leased.Attempt, now.AddMinutes(2), true, 2));
-            Assert.True(await queue.SettleAsync(14, reclaimed.Id, "worker_E", reclaimed.Attempt, now.AddMinutes(2), true, 2));
+            Assert.False(await queue.SettleAsync(14, "actor_default", leased.Id, "worker_D", leased.Attempt, now.AddMinutes(2), true, 2));
+            Assert.True(await queue.SettleAsync(14, "actor_default", reclaimed.Id, "worker_E", reclaimed.Attempt, now.AddMinutes(2), true, 2));
 
             // Regression: a worker that crashes after its final lease leaves no ACK.
             // A later worker must mark the expired attempt DEAD, never deliver twice.
             Assert.Equal(Queue.Reservation.Stored,
-                await queue.ReserveAsync(15, "customer_D", "customer-preference-sync", "request_0003", 1));
-            var abandoned = await queue.TryLeaseAsync(15, "worker_crashed", now, 1, 1);
+                await queue.ReserveAsync(15, "actor_default", "customer_D", "customer-preference-sync", "request_0003", 1));
+            var abandoned = await queue.TryLeaseAsync(15, "actor_default", "worker_crashed", now, 1, 1);
             Assert.NotNull(abandoned);
             Assert.Equal(1, abandoned!.Attempt);
-            Assert.Null(await queue.TryLeaseAsync(16, "foreign_worker", now.AddMinutes(2), 1, 1));
-            Assert.Null(await queue.TryLeaseAsync(15, "worker_after_crash", now.AddMinutes(2), 1, 1));
-            Assert.False(await queue.SettleAsync(15, abandoned.Id, "worker_crashed", abandoned.Attempt, now.AddMinutes(2), true, 1));
+            Assert.Null(await queue.TryLeaseAsync(16, "actor_default", "foreign_worker", now.AddMinutes(2), 1, 1));
+            Assert.Null(await queue.TryLeaseAsync(15, "actor_default", "worker_after_crash", now.AddMinutes(2), 1, 1));
+            Assert.False(await queue.SettleAsync(15, "actor_default", abandoned.Id, "worker_crashed", abandoned.Attempt, now.AddMinutes(2), true, 1));
 
             // Regression P2: a process may reuse the same workerId after a crash.
             // A stale ACK from its first lease must never settle its later lease.
             Assert.Equal(Queue.Reservation.Stored,
-                await queue.ReserveAsync(17, "customer_E", "customer-preference-sync", "request_0004", 5));
-            var firstLease = await queue.TryLeaseAsync(17, "worker_shared", now, 1, 2);
+                await queue.ReserveAsync(17, "actor_default", "customer_E", "customer-preference-sync", "request_0004", 5));
+            var firstLease = await queue.TryLeaseAsync(17, "actor_default", "worker_shared", now, 1, 2);
             Assert.NotNull(firstLease);
             Assert.Equal(1, firstLease!.Attempt);
-            var secondLease = await queue.TryLeaseAsync(17, "worker_shared", now.AddMinutes(2), 1, 2);
+            var secondLease = await queue.TryLeaseAsync(17, "actor_default", "worker_shared", now.AddMinutes(2), 1, 2);
             Assert.NotNull(secondLease);
             Assert.Equal(firstLease!.Id, secondLease!.Id);
             Assert.Equal(2, secondLease!.Attempt);
-            Assert.False(await queue.SettleAsync(17, firstLease!.Id, "worker_shared",
+            Assert.False(await queue.SettleAsync(17, "actor_default", firstLease!.Id, "worker_shared",
                 firstLease.Attempt, now.AddMinutes(2), true, 2));
-            Assert.True(await queue.SettleAsync(17, secondLease!.Id, "worker_shared",
+            Assert.True(await queue.SettleAsync(17, "actor_default", secondLease!.Id, "worker_shared",
                 secondLease.Attempt, now.AddMinutes(2), true, 2));
 
             // Retry policy reduction: pending work at the new limit must reach
@@ -132,20 +134,20 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
             foreach (var tenant in new[] { 18, 19 })
             {
                 Assert.Equal(Queue.Reservation.Stored,
-                    await queue.ReserveAsync(tenant, "customer_retry", "customer-preference-sync", "request_retry", 1));
-                var attempted = await queue.TryLeaseAsync(tenant, "worker_retry", now, 1, 2);
+                    await queue.ReserveAsync(tenant, "actor_default", "customer_retry", "customer-preference-sync", "request_retry", 1));
+                var attempted = await queue.TryLeaseAsync(tenant, "actor_default", "worker_retry", now, 1, 2);
                 Assert.NotNull(attempted);
-                Assert.True(await queue.SettleAsync(tenant, attempted!.Id, "worker_retry",
+                Assert.True(await queue.SettleAsync(tenant, "actor_default", attempted!.Id, "worker_retry",
                     attempted.Attempt, now, false, 2));
             }
-            Assert.Null(await queue.TryLeaseAsync(18, "worker_reduced", now.AddSeconds(1), 1, 1));
-            Assert.Null(await queue.TryLeaseAsync(18, "worker_raised", now.AddSeconds(2), 1, 2));
+            Assert.Null(await queue.TryLeaseAsync(18, "actor_default", "worker_reduced", now.AddSeconds(1), 1, 1));
+            Assert.Null(await queue.TryLeaseAsync(18, "actor_default", "worker_raised", now.AddSeconds(2), 1, 2));
 
             Assert.Equal(Queue.Reservation.Stored,
-                await queue.ReserveAsync(20, "customer_active", "customer-preference-sync", "request_active", 1));
-            var active = await queue.TryLeaseAsync(20, "worker_active", now, 1, 2);
+                await queue.ReserveAsync(20, "actor_default", "customer_active", "customer-preference-sync", "request_active", 1));
+            var active = await queue.TryLeaseAsync(20, "actor_default", "worker_active", now, 1, 2);
             Assert.NotNull(active);
-            Assert.Null(await queue.TryLeaseAsync(20, "worker_reduced", now.AddSeconds(1), 1, 1));
+            Assert.Null(await queue.TryLeaseAsync(20, "actor_default", "worker_reduced", now.AddSeconds(1), 1, 1));
 
             // A policy reduction must not strand an active SECOND attempt.
             // Both ACK and NACK must settle the exact still-valid lease; a
@@ -153,23 +155,23 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
             foreach (var tenant in new[] { 21, 22 })
             {
                 Assert.Equal(Queue.Reservation.Stored,
-                    await queue.ReserveAsync(tenant, "customer_reduce_active",
+                    await queue.ReserveAsync(tenant, "actor_default", "customer_reduce_active",
                         "customer-preference-sync", "request_reduce", 1));
-                var original = await queue.TryLeaseAsync(tenant, "worker_reduce", now, 1, 2);
+                var original = await queue.TryLeaseAsync(tenant, "actor_default", "worker_reduce", now, 1, 2);
                 Assert.NotNull(original);
-                Assert.True(await queue.SettleAsync(tenant, original!.Id, "worker_reduce",
+                Assert.True(await queue.SettleAsync(tenant, "actor_default", original!.Id, "worker_reduce",
                     original.Attempt, now, false, 2));
-                var second = await queue.TryLeaseAsync(tenant, "worker_reduce", now.AddSeconds(1), 1, 2);
+                var second = await queue.TryLeaseAsync(tenant, "actor_default", "worker_reduce", now.AddSeconds(1), 1, 2);
                 Assert.NotNull(second);
                 Assert.Equal(original.Id, second!.Id);
                 Assert.Equal(2, second.Attempt);
-                Assert.Null(await queue.TryLeaseAsync(tenant, "worker_reduced",
+                Assert.Null(await queue.TryLeaseAsync(tenant, "actor_default", "worker_reduced",
                     now.AddSeconds(2), 1, 1));
-                Assert.False(await queue.SettleAsync(tenant, second.Id, "worker_reduce",
+                Assert.False(await queue.SettleAsync(tenant, "actor_default", second.Id, "worker_reduce",
                     original.Attempt, now.AddSeconds(2), true, 1));
-                Assert.True(await queue.SettleAsync(tenant, second.Id, "worker_reduce",
+                Assert.True(await queue.SettleAsync(tenant, "actor_default", second.Id, "worker_reduce",
                     second.Attempt, now.AddSeconds(2), tenant == 21, 1));
-                Assert.Null(await queue.TryLeaseAsync(tenant, "worker_after",
+                Assert.Null(await queue.TryLeaseAsync(tenant, "actor_default", "worker_after",
                     now.AddMinutes(2), 1, 2));
             }
 
@@ -192,8 +194,71 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
             Assert.Contains(snapshot, x => x == (21, "DONE", 2));
             Assert.Contains(snapshot, x => x == (22, "DEAD", 2));
             Assert.Equal(10, snapshot.Count);
-            Assert.True(await queue.SettleAsync(20, active!.Id, "worker_active", active.Attempt,
+            Assert.True(await queue.SettleAsync(20, "actor_default", active!.Id, "worker_active", active.Attempt,
                 now.AddSeconds(2), true, 1));
+
+            // D01 / IDX10: one tenant may contain different authenticated customers.
+            // The same key can be used independently by another customer or operation.
+            const string sync = "customer-preference-sync";
+            const string confirm = "customer-reservation-confirmation";
+            const string request = "request_scope_01";
+            Assert.Equal(Queue.Reservation.Rejected,
+                await queue.ReserveAsync(31, null, "resource_31", sync, request, 1));
+            Assert.Equal(Queue.Reservation.Stored,
+                await queue.ReserveAsync(31, "actor_A1", "resource_31", sync, request, 1));
+            Assert.Equal(Queue.Reservation.Stored,
+                await queue.ReserveAsync(31, "actor_A2", "resource_31", sync, request, 1));
+            Assert.Equal(Queue.Reservation.Stored,
+                await queue.ReserveAsync(31, "actor_A1", "resource_31", confirm, request, 1));
+            Assert.Equal(Queue.Reservation.Stored,
+                await queue.ReserveAsync(32, "actor_A1", "resource_31", sync, request, 1));
+            Assert.Equal(Queue.Reservation.Duplicate,
+                await queue.ReserveAsync(31, "actor_A1", "resource_31", sync, request, 1));
+            Assert.Equal(Queue.Reservation.Conflict,
+                await queue.ReserveAsync(31, "actor_A1", "resource_31", sync, request, 2));
+            Assert.Equal(Queue.Reservation.Conflict,
+                await queue.ReserveAsync(31, "actor_A1", "resource_other", sync, request, 1));
+            Assert.Equal(Queue.Reservation.Conflict,
+                await queue.ReserveAsync(31, "actor_A1", "resource_31", sync, "REQUEST_SCOPE_01", 1));
+
+            Assert.Null(await queue.TryLeaseAsync(31, "actor_a1", "worker_scope", now, 1, 2));
+            var a1 = await queue.TryLeaseAsync(31, "actor_A1", "worker_scope", now, 1, 2);
+            var a2 = await queue.TryLeaseAsync(31, "actor_A2", "worker_scope", now, 1, 2);
+            var b1 = await queue.TryLeaseAsync(32, "actor_A1", "worker_scope", now, 1, 2);
+            Assert.NotNull(a1);
+            Assert.NotNull(a2);
+            Assert.NotNull(b1);
+            Assert.Equal("actor_A1", a1!.CustomerId);
+            Assert.Equal("actor_A2", a2!.CustomerId);
+            Assert.NotEqual(a1.Id, a2.Id);
+            Assert.NotEqual(a1.Id, b1!.Id);
+            Assert.False(await queue.SettleAsync(31, "actor_A2", a1.Id, "worker_scope", a1.Attempt, now, true, 2));
+            Assert.False(await queue.SettleAsync(32, "actor_A1", a1.Id, "worker_scope", a1.Attempt, now, true, 2));
+            Assert.False(await queue.SettleAsync(31, "actor_a1", a1.Id, "worker_scope", a1.Attempt, now, true, 2));
+            Assert.True(await queue.SettleAsync(31, "actor_A1", a1.Id, "worker_scope", a1.Attempt, now, true, 2));
+
+            var nextA1 = await queue.TryLeaseAsync(31, "actor_A1", "worker_scope", now, 1, 1);
+            Assert.NotNull(nextA1);
+            Assert.Equal(confirm, nextA1!.Operation);
+            Assert.Null(await queue.TryLeaseAsync(31, "actor_A1", "worker_scope", now.AddMinutes(2), 1, 1));
+            // Exhausting A1's expired work must not dead-letter A2 or B1.
+            var nextA2 = await queue.TryLeaseAsync(31, "actor_A2", "worker_scope", now.AddMinutes(2), 1, 2);
+            var nextB1 = await queue.TryLeaseAsync(32, "actor_A1", "worker_scope", now.AddMinutes(2), 1, 2);
+            Assert.NotNull(nextA2);
+            Assert.NotNull(nextB1);
+            Assert.Equal(a2.Id, nextA2!.Id);
+            Assert.Equal(b1.Id, nextB1!.Id);
+            Assert.Equal(2, nextA2.Attempt);
+            Assert.Equal(2, nextB1.Attempt);
+            Assert.True(await queue.SettleAsync(31, "actor_A2", nextA2.Id, "worker_scope", nextA2.Attempt, now.AddMinutes(2), true, 2));
+            Assert.True(await queue.SettleAsync(32, "actor_A1", nextB1.Id, "worker_scope", nextB1.Attempt, now.AddMinutes(2), true, 2));
+            await using (var inspectScope = admin.CreateCommand())
+            {
+                inspectScope.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id IN (31,32) AND ((state='DONE' AND attempts IN (1,2)) OR (state='DEAD' AND attempts=1))";
+                Assert.Equal(4L, Convert.ToInt64(await inspectScope.ExecuteScalarAsync()));
+                inspectScope.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=31 AND customer_id='actor_A1' AND operation='customer-reservation-confirmation' AND state='DEAD'";
+                Assert.Equal(1L, Convert.ToInt64(await inspectScope.ExecuteScalarAsync()));
+            }
         }
         finally
         {
