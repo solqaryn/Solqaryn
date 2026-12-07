@@ -20,8 +20,8 @@ public sealed class PeriodoContable : AuditableEntity
 
     public PeriodoContable(DateTime fechaInicio, DateTime fechaFin)
     {
-        var inicio = NormalizeUtc(fechaInicio, nameof(fechaInicio));
-        var fin = NormalizeUtc(fechaFin, nameof(fechaFin));
+        var inicio = NormalizeUtc(fechaInicio);
+        var fin = NormalizeUtc(fechaFin);
         if (fin < inicio)
             throw new ArgumentException("La fecha final del período contable no puede ser anterior a la fecha inicial.");
         FechaInicio = inicio;
@@ -42,7 +42,7 @@ public sealed class PeriodoContable : AuditableEntity
     public void ValidarCambio(DateTime fechaOperacion, bool autorizadoCambioRetroactivo)
     {
         ValidateState();
-        var fecha = NormalizeUtc(fechaOperacion, nameof(fechaOperacion));
+        var fecha = NormalizeUtc(fechaOperacion);
         if (fecha < FechaInicio || fecha > FechaFin)
             throw new InvalidOperationException("La operación está fuera del período contable.");
         if (Estado == EstadoPeriodoContable.Cerrado && !autorizadoCambioRetroactivo)
@@ -56,10 +56,10 @@ public sealed class PeriodoContable : AuditableEntity
             throw new InvalidOperationException("El estado del período contable es inconsistente.");
     }
 
-    private static DateTime NormalizeUtc(DateTime value, string parameter) => value.Kind switch
+    private static DateTime NormalizeUtc(DateTime value) => value.Kind switch
     {
         DateTimeKind.Utc => value,
         DateTimeKind.Local => value.ToUniversalTime(),
-        _ => throw new ArgumentException("Las fechas del período contable deben tener zona horaria explícita.", parameter)
+        _ => throw new ArgumentException("Las fechas del período contable deben tener zona horaria explícita.")
     };
 }
