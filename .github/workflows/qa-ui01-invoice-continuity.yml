@@ -1,0 +1,93 @@
+name: QA - Continuidad agrupada de factura
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/qa/qa-ui01-invoice-continuity/**'
+      - '.github/workflows/qa-ui01-invoice-continuity.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qa-ui01-invoice-continuity-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y preservacion causal de la ejecucion aprobada
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-ui01-invoice-continuity/verify.py self-test
+          python3 .github/qa/qa-ui01-invoice-continuity/verify.py plan
+  invoice:
+    needs: plan
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar dependencias fijadas
+        working-directory: frontend
+        timeout-minutes: 6
+        run: npm ci
+      - name: Ejecutar los 34 escenarios pendientes del componente de factura
+        id: scenarios
+        working-directory: frontend
+        timeout-minutes: 8
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -euo pipefail
+          target=src/app/features/facturas/factura-view.continuity.spec.ts
+          test ! -e "$target"
+          cp ../.github/qa/qa-ui01-invoice-continuity/factura-view.continuity.spec.ts "$target"
+          mkdir -p test-results
+          npm run test:unit -- --include="$target" 2>&1 | tee test-results/qa-invoice-continuity.log
+          python3 ../.github/qa/qa-ui01-invoice-continuity/verify.py report test-results/qa-invoice-continuity.log
+      - name: Conservar resultados sin omisiones
+        if: ${{ always() && !cancelled() && steps.scenarios.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-ui01-invoice-continuity-${{ github.run_id }}
+          path: |
+            frontend/test-results/qa-invoice-continuity.log
+            frontend/test-results/qa-invoice-continuity.json
+          if-no-files-found: error
+          retention-days: 14
+  required-closure:
+    needs: [plan, invoice]
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PLAN: ${{ needs.plan.result }}
+      INVOICE: ${{ needs.invoice.result }}
+    steps:
+      - name: Impedir cierre con controles omitidos o fallidos
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success
+          test "$INVOICE" = success
+          echo 'QA_INVOICE_CONTINUITY_CLOSURE=PASS cases=34 scope=COMPONENT_ONLY live_writes=0'
