@@ -73,6 +73,12 @@ if (suite === 'V19') await seedV19Fixtures();
 const out = resolve('c1504-private-native-zoom-evidence');
 await mkdir(out, { recursive: true });
 const evidence = [];
+// Additional V19 read-pilot lists use existing grants, never grant new access.
+const listCases = suite === 'V19' ? {
+  '/proveedores': { title:'Proveedores', createTitle:'Nuevo Proveedor' },
+  '/tipo-clientes': { title:'Clasificaciones de Clientes', createTitle:'Nueva Clasificación' }
+} : {};
+let lastZoomAt = 0;
 const quarantine = [];
 const isApi = (response, pathname, method = 'GET') => {
   const url = new URL(response.url());
@@ -127,6 +133,9 @@ async function tabTo(page, locator) {
 async function capture(page, name) {
   await page.bringToFront();
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  // Let the native zoom bubble dismiss before physical capture; no DOM masking.
+  const settleMs = Math.max(0, 5000 - (Date.now() - lastZoomAt));
+  if (settleMs) await new Promise(done => setTimeout(done, settleMs));
   const path = join(out, name + '.png');
   await exec('ffmpeg', ['-nostdin','-hide_banner','-loglevel','error','-f','x11grab',
     '-draw_mouse','0','-video_size','1600x1200','-i',process.env.DISPLAY,
@@ -135,7 +144,7 @@ async function capture(page, name) {
   assert.ok(png.length >= 24 && png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));
   assert.equal(png.readUInt32BE(16),1600);
   assert.equal(png.readUInt32BE(20),1200);
-  return { filename: name + '.png', width:1600, height:1200 };
+  return { filename: name + '.png', width:1600, height:1200, settleMs };
 }
 for (const [tenant, username] of users) {
   const root = await mkdtemp(join(tmpdir(),'c1504-private-'));
@@ -152,7 +161,8 @@ for (const [tenant, username] of users) {
     const profile = join(root,'profile');
     await mkdir(join(profile,'Default'),{recursive:true});
     await writeFile(join(profile,'Default','Preferences'),JSON.stringify({
-      credentials_enable_service:false,profile:{password_manager_enabled:false}}));
+      credentials_enable_service:false,profile:{password_manager_enabled:false},
+      translate:{enabled:false},intl:{accept_languages:'es-HN,es,en'}}));
     context = await chromium.launchPersistentContext(profile,{
       headless:false,viewport:null,args:['--window-size=1440,1000',
         '--disable-extensions-except='+extension,'--load-extension='+extension]});
@@ -168,6 +178,7 @@ for (const [tenant, username] of users) {
         return chrome.tabs.getZoom(tab.id);
       },{url:page.url(),factor});
       assert.ok(Math.abs(actual-factor)<0.001,'Native Chrome zoom mismatch');
+      lastZoomAt = Date.now();
       return actual;
     }
     await page.goto(origin+'/login');
@@ -187,7 +198,9 @@ for (const [tenant, username] of users) {
     await expect(page).toHaveURL(origin+'/productos',{timeout:30000});
     await verifiedRequest(await initialCatalog,jwt,tenant);
     await expect(page.getByRole('heading',{name:'Productos',exact:true})).toBeVisible();
-    for (const route of ['/productos','/perfil','/clientes']) {
+    for (const route of ['/productos','/perfil','/clientes',...Object.keys(listCases)]) {
+      const listCase = listCases[route];
+      const listResponse = listCase ? page.waitForResponse(r=>isApi(r,route)) : null;
       const initialClients = route==='/clientes' ? page.waitForResponse(r=>isApi(r,'/clientes')) : null;
       if (route!=='/productos') await page.goto(origin+route);
       if (initialClients) {
@@ -201,9 +214,16 @@ for (const [tenant, username] of users) {
         await expect(page.locator('.results-summary')).toBeVisible();
         await expect(page.getByRole('heading',{name:'Clientes',exact:true})).toBeVisible();
       }
+      if (listResponse) {
+        const response = await listResponse;
+        await verifiedRequest(response,jwt,tenant);
+        assert.ok(Array.isArray((await response.json())?.data),'Expected authenticated list');
+        await expect(page.getByRole('heading',{name:listCase.title,exact:true})).toBeVisible();
+      }
       await expect(page).toHaveURL(origin+route);
       const target = route==='/productos' ? page.getByRole('textbox',{name:'Buscar productos'}) :
         route==='/clientes' ? page.getByRole('textbox',{name:'Buscar clientes'}) :
+        listCase ? page.locator('a[href="'+route+'/nuevo"]') :
         page.locator('section[aria-labelledby="sucursal-contextual-titulo"]').getByRole('button',{name:'Consultar opciones'});
       await expect(target).toBeVisible({timeout:30000});
       const beforeZoom = await zoom(1);
@@ -236,6 +256,14 @@ for (const [tenant, username] of users) {
         await expect(target).toHaveValue(sentinel);
         await expect(page.locator('.results-summary')).toContainText('0 clientes');
         await expect(page.locator('.empty:visible').filter({hasText:'No hay clientes que coincidan con los filtros.'}).first()).toBeVisible();
+      } else if (listCase) {
+        // Navigate with keyboard only; do not submit or modify records.
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(origin+route+'/nuevo');
+        await expect(page.getByRole('heading',{name:listCase.createTitle,exact:true})).toBeVisible();
+        await expect(page.locator('form input[formcontrolname="nombre"]')).toBeVisible();
+        const formGeometry = await geometry(page);
+        assert.ok(formGeometry.scroll<=formGeometry.client+2,'Create form root overflow at 200%');
       } else {
         const options=page.waitForResponse(r=>isApi(r,'/tenant-context/sesion/sucursales/'+tenant));
         await page.keyboard.press('Enter');
@@ -246,7 +274,7 @@ for (const [tenant, username] of users) {
       }
       const functional = await capture(page,`${tenant}-${route.slice(1)}-200-action`);
       evidence.push({tenant,route,beforeZoom,afterZoom,before,after,control100,focus,baseline,focused,functional,
-        action:route==='/productos'?'search-real-GET':route==='/clientes'?'client-filter-after-real-GET':'branch-options-real-GET'});
+        action:route==='/productos'?'search-real-GET':route==='/clientes'?'client-filter-after-real-GET':listCase?'read-list-and-keyboard-create-navigation':'branch-options-real-GET'});
       await zoom(1);
     }
     // The restricted multi-tenant capability contract does not expose /sucursales.
@@ -281,9 +309,9 @@ for (const [tenant, username] of users) {
     await context?.close();
     await rm(root,{recursive:true,force:true});
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
-      scope:'three allowed private routes and restricted branch route, two isolated JWT tenants; not complete global UX or WCAG',
+      scope:'three existing private routes plus V19 provider/classification lists and create navigation; restricted branch route; two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine},null,2));
   }
 }
-assert.equal(evidence.length,6,'All three allowed private routes for both tenants must pass');
+assert.equal(evidence.length,2*(3+Object.keys(listCases).length),'Every selected private route for both tenants must pass');
 assert.equal(quarantine.length,2,'Branch quarantine must be proved for both tenants');
