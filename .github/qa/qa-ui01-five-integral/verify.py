@@ -9,6 +9,10 @@ import xml.etree.ElementTree as ET
 REPO = "solqaryn/Solqaryn"
 BRANCH = "refs/heads/qa"
 PARENT = "d47dca36eff3fd63ae3a4483177a567f5cc95e99"
+FAILED_SCOPE_SHA = "ca1cb46455098aa3863d1c0b13df9157597538d4"
+FAILED_SCOPE_RUN = 47847544047
+REPAIR_FILES = {".github/qa/qa-ui01-five-integral/verify.py", "CHANGELOG_AI.md",
+                "docs/evidencias/QA_UI_01_INTEGRAL_CINCO_RUTAS_2026-12-07.md"}
 EXPECTED = {
     ".github/workflows/qa-ui01-five-integral.yml",
     ".github/qa/qa-ui01-five-integral/qa-five-integral.qa.ts",
@@ -58,10 +62,19 @@ def plan():
          os.getenv("GITHUB_WORKFLOW") == "QA - Cierre integral dirigido de cinco rutas",
          "identity/event/attempt")
     need(git("rev-parse", "HEAD") == os.environ.get("GITHUB_SHA") and
-         git("rev-parse", "HEAD^") == PARENT, "pinned qa parent and HEAD")
+         git("rev-parse", "HEAD^") == FAILED_SCOPE_SHA and
+         git("rev-parse", FAILED_SCOPE_SHA + "^") == PARENT, "pinned QA causal ancestors")
+    original = set(git("diff", "--name-only", PARENT, FAILED_SCOPE_SHA).splitlines())
+    correction = set(git("diff", "--name-only", FAILED_SCOPE_SHA, "HEAD").splitlines())
     changed = set(git("diff", "--name-only", PARENT, "HEAD").splitlines())
-    need(changed == EXPECTED, "exact QA allowlist delta " + str(changed ^ EXPECTED))
-    subprocess.check_call(["git", "diff", "--check", PARENT, "HEAD"])
+    need(original == EXPECTED and changed == EXPECTED, "original batch allowlist unchanged")
+    need(correction == REPAIR_FILES, "scope token correction only")
+    failed = gh(f"repos/{REPO}/actions/runs/{FAILED_SCOPE_RUN}")
+    need(failed["head_sha"] == FAILED_SCOPE_SHA and failed["head_branch"] == "qa" and
+         failed["status"] == "completed" and failed["conclusion"] == "failure",
+         "prior scope failure provenance")
+    subprocess.check_call(["git", "diff", "--check", PARENT, FAILED_SCOPE_SHA])
+    subprocess.check_call(["git", "diff", "--check", FAILED_SCOPE_SHA, "HEAD"])
     subprocess.check_call(["git", "diff", "--exit-code", PARENT, "HEAD", "--",
                            "frontend/src", "backend", "scripts", ".agents", "AGENTS.md",
                            "docs/PROJECT_SCOPE_LOCK.md", "frontend/package.json", "frontend/package-lock.json"])
@@ -115,7 +128,7 @@ def junit(path):
 
 def self_test():
     need(len(DIRECT) == 4 and len(BASELINES) == 6 and len(CASES) == 3 and len(EXPECTED) == 7,
-         "inventory mismatch")
+         "scope cardinalities mismatch")
     print("QA_UI01_FIVE_INTEGRAL_SELFTEST=PASS", flush=True)
 
 if __name__ == "__main__":

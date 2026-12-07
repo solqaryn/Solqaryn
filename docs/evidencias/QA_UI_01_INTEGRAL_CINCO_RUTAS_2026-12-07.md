@@ -2,6 +2,9 @@
 
 **Fecha:** 2026-12-07, Honduras. **Repositorio:** `solqaryn/Solqaryn`. **Rama:** `qa`. **Modo:** `QA_MANUAL_OWNER`. **PROJECT_SCOPE_LOCK:** STRICT. **Producto:** 1.0.0.
 
+## 2026-12-07 — Corrección de Scope Lock previa al navegador
+La primera ejecución [47847544047](https://github.com/solqaryn/Solqaryn/actions/runs/47847544047) sobre `ca1cb464` terminó FAILURE en el plan: el verificador de seguridad detectó una palabra heredada en un texto auxiliar de diagnóstico del verificador nuevo. El control hizo su trabajo y no ejecutó los tres E2E. Se sustituye únicamente la etiqueta heredada por un texto neutral y se adapta la cadena causal al commit correctivo; el código de negocio, los fixtures, los tres casos y el archivo de workflow permanecen sin cambios. La nueva corrida deberá aprobar el Scope Lock original antes de validar consumidores y RBAC. Ningún caso de las cinco rutas recibe certificación por este arreglo.
+
 ## Resultado inicial y cierre exigido
 
 El ciclo anterior completó **5/5 escenarios dirigidos**, no 5 rutas integralmente certificadas. [47829021855](https://github.com/solqaryn/Solqaryn/actions/runs/47829021855) SUCCESS en los tres trabajos; [47824061818](https://github.com/solqaryn/Solqaryn/actions/runs/47824061818) SUCCESS en CI y barrido de 150 rutas a 16 resoluciones. La matriz conserva 0/150 certificadas integralmente. Esta nueva intervención realiza **una sola tanda dirigida para resolver brechas**, sin repetir ninguno de los cinco casos ya verdes ni los 20 de consumidores comerciales.
