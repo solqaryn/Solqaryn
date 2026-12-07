@@ -17,6 +17,7 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
         if (string.IsNullOrWhiteSpace(connectionString)) return;
 
         const string table = "v22_c0604_portal_work";
+        const string quotaTable = "v22_c0604_portal_quota_scope";
         await using var admin = new MySqlConnection(connectionString);
         await admin.OpenAsync();
         await using (var create = admin.CreateCommand())
@@ -36,19 +37,33 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
                   leased_by VARCHAR(64) NULL,
                   lease_until_utc DATETIME(6) NULL,
                   next_attempt_utc DATETIME(6) NULL,
-                  UNIQUE KEY uq_customer_operation_idempotency (tenant_id,customer_id,operation,idempotency_key_digest)
+                  UNIQUE KEY uq_customer_operation_idempotency (tenant_id,customer_id,operation,idempotency_key_digest),
+                  KEY ix_scope_active (tenant_id,operation,state,id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
                 """;
             await create.ExecuteNonQueryAsync();
         }
         try
         {
+            await using (var createQuota = admin.CreateCommand())
+            {
+                createQuota.CommandText = $"""
+                    CREATE TABLE IF NOT EXISTS {quotaTable} (
+                      tenant_id INT NOT NULL,
+                      operation VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                      PRIMARY KEY (tenant_id,operation)
+                    ) ENGINE=InnoDB;
+                    """;
+                await createQuota.ExecuteNonQueryAsync();
+            }
             await using (var clear = admin.CreateCommand())
             {
                 clear.CommandText = $"DELETE FROM {table}";
                 await clear.ExecuteNonQueryAsync();
+                clear.CommandText = $"DELETE FROM {quotaTable}";
+                await clear.ExecuteNonQueryAsync();
             }
-            var queue = new Queue(() => new MySqlConnection(connectionString));
+            var queue = new Queue(() => new MySqlConnection(connectionString), (_, _) => 16);
             var now = new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Utc);
             Assert.Equal(Queue.Reservation.Rejected,
                 await queue.ReserveAsync(0, "actor_default", "customer_A", "customer-preference-sync", "request_0001", 1));
@@ -269,7 +284,7 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
             var n1 = await queue.TryLeaseAsync(41, "actor_A1", "worker_retry", now, 1, 3);
             Assert.NotNull(n1);
             Assert.True(await queue.SettleAsync(41, "actor_A1", n1!.Id, "worker_retry", n1.Attempt, now, false, 3));
-            var restarted = new Queue(() => new MySqlConnection(connectionString));
+            var restarted = new Queue(() => new MySqlConnection(connectionString), (_, _) => 16);
             Assert.Null(await restarted.TryLeaseAsync(41, "actor_A1", "worker_retry", now, 1, 3));
             var independent = await restarted.TryLeaseAsync(41, "actor_A2", "worker_retry", now, 1, 3);
             Assert.NotNull(independent);
@@ -297,11 +312,58 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
             Assert.Equal(2, afterDelay.Attempt);
             Assert.False(await restarted.SettleAsync(42, "actor_A1", stale.Id, "worker_retry", stale.Attempt, now.AddMinutes(1).AddSeconds(1), true, 2));
             Assert.True(await restarted.SettleAsync(42, "actor_A1", afterDelay.Id, "worker_retry", afterDelay.Attempt, now.AddMinutes(1).AddSeconds(1), true, 2));
+
+            // D08: concurrent independent connections cannot overfill a tenant/
+            // operation bucket, even when they belong to distinct customers.
+            var bounded = new Queue(() => new MySqlConnection(connectionString), (_, _) => 1);
+            var boundedPeer = new Queue(() => new MySqlConnection(connectionString), (_, _) => 1);
+            var reservations = await Task.WhenAll(
+                bounded.ReserveAsync(51, "actor_A1", "resource_A1", sync, request, 1),
+                boundedPeer.ReserveAsync(51, "actor_A2", "resource_A2", sync, request, 1));
+            Assert.Single(reservations, x => x == Queue.Reservation.Stored);
+            Assert.Single(reservations, x => x == Queue.Reservation.CapacityExceeded);
+            var firstWon = reservations[0] == Queue.Reservation.Stored;
+            var winner = firstWon ? "actor_A1" : "actor_A2";
+            var loser = firstWon ? "actor_A2" : "actor_A1";
+            var winningResource = firstWon ? "resource_A1" : "resource_A2";
+            var losingResource = firstWon ? "resource_A2" : "resource_A1";
+            Assert.Equal(Queue.Reservation.Duplicate,
+                await boundedPeer.ReserveAsync(51, winner, winningResource, sync, request, 1));
+            Assert.Equal(Queue.Reservation.Conflict,
+                await boundedPeer.ReserveAsync(51, winner, winningResource, sync, request, 2));
+            Assert.Equal(Queue.Reservation.Stored,
+                await bounded.ReserveAsync(51, loser, losingResource, confirm, request, 1));
+            Assert.Equal(Queue.Reservation.Stored,
+                await bounded.ReserveAsync(52, loser, losingResource, sync, request, 1));
+            var winnerWork = await bounded.TryLeaseAsync(51, winner, "worker_quota", now, 1, 1);
+            Assert.NotNull(winnerWork);
+            Assert.Equal(sync, winnerWork!.Operation);
+            Assert.Equal(Queue.Reservation.CapacityExceeded,
+                await boundedPeer.ReserveAsync(51, loser, losingResource, sync, request, 1));
+            Assert.True(await bounded.SettleAsync(51, winner, winnerWork.Id, "worker_quota",
+                winnerWork.Attempt, now, true, 1));
+            Assert.Equal(Queue.Reservation.Stored,
+                await boundedPeer.ReserveAsync(51, loser, losingResource, sync, request, 1));
+            // Capacity rejection must not leave a durable idempotency reservation.
+            Assert.Equal(Queue.Reservation.Duplicate,
+                await bounded.ReserveAsync(51, loser, losingResource, sync, request, 1));
+            await using (var inspectQuota = admin.CreateCommand())
+            {
+                inspectQuota.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=51 AND operation='customer-preference-sync' AND state IN ('PENDING','LEASED')";
+                Assert.Equal(1L, Convert.ToInt64(await inspectQuota.ExecuteScalarAsync()));
+                inspectQuota.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=51 AND operation='customer-preference-sync'";
+                Assert.Equal(2L, Convert.ToInt64(await inspectQuota.ExecuteScalarAsync()));
+            }
+            var disabled = new Queue(() => throw new InvalidOperationException("No DB access on missing capacity policy"), (_, _) => 0);
+            Assert.Equal(Queue.Reservation.Rejected,
+                await disabled.ReserveAsync(53, "actor_A1", "resource_53", sync, request, 1));
         }
         finally
         {
             await using var drop = admin.CreateCommand();
             drop.CommandText = $"DROP TABLE IF EXISTS {table}";
+            await drop.ExecuteNonQueryAsync();
+            drop.CommandText = $"DROP TABLE IF EXISTS {quotaTable}";
             await drop.ExecuteNonQueryAsync();
         }
     }

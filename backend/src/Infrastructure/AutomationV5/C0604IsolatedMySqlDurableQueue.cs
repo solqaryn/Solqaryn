@@ -12,12 +12,19 @@ namespace Solqaryn.Infrastructure.AutomationV5;
 public sealed class C0604IsolatedMySqlDurableQueue
 {
     private const string Table = "v22_c0604_portal_work";
+    private const string QuotaTable = "v22_c0604_portal_quota_scope";
     private readonly Func<DbConnection> _factory;
+    private readonly Func<int, string, int> _maximumOutstandingForScope;
 
-    public C0604IsolatedMySqlDurableQueue(Func<DbConnection> factory)
-        => _factory = factory ?? throw new ArgumentNullException(nameof(factory));
+    // Capacity must be supplied by a trusted server policy. This isolated store
+    // has no default or authorization to enable a commercial policy.
+    public C0604IsolatedMySqlDurableQueue(Func<DbConnection> factory, Func<int, string, int> maximumOutstandingForScope)
+    {
+        _factory = factory ?? throw new ArgumentNullException(nameof(factory));
+        _maximumOutstandingForScope = maximumOutstandingForScope ?? throw new ArgumentNullException(nameof(maximumOutstandingForScope));
+    }
 
-    public enum Reservation { Rejected, Stored, Duplicate, Conflict }
+    public enum Reservation { Rejected, Stored, Duplicate, Conflict, CapacityExceeded }
 
     public sealed record LeasedWork(
         long Id, string CustomerId, string ResourceId, string Operation, string IdempotencyKey,
@@ -35,6 +42,9 @@ public sealed class C0604IsolatedMySqlDurableQueue
             resourceVersion <= 0)
             return Reservation.Rejected;
 
+        var maximumOutstanding = _maximumOutstandingForScope(trustedTenantId, operation!);
+        if (maximumOutstanding <= 0) return Reservation.Rejected;
+
         // Preserve the existing fail-closed policy for case aliases. The digest
         // defines the reservation bucket; an exact ordinal match of the original
         // key and immutable payload is still required to report Duplicate.
@@ -43,6 +53,16 @@ public sealed class C0604IsolatedMySqlDurableQueue
         await using var connection = _factory();
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        // D08: serialize reservations across all customers of this tenant/operation.
+        // The InnoDB unique scope row is locked by the upsert until commit/rollback.
+        // A different tenant or operation has an independent scope.
+        await using (var scope = Command(connection, transaction,
+            $"INSERT INTO {QuotaTable} (tenant_id, operation) VALUES (@tenant,@operation) ON DUPLICATE KEY UPDATE tenant_id=@tenant",
+            ("@tenant", trustedTenantId), ("@operation", operation!)))
+        {
+            await scope.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await using var insert = Command(connection, transaction,
             $"INSERT IGNORE INTO {Table} (tenant_id, customer_id, resource_id, operation, idempotency_key, idempotency_key_digest, resource_version, state, attempts) VALUES (@tenant,@customer,@resource,@operation,@key,@digest,@version,'PENDING',0)",
             ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@resource", resourceId!),
@@ -66,6 +86,26 @@ public sealed class C0604IsolatedMySqlDurableQueue
                             reader.GetInt64(3) == resourceVersion;
             result = !identical ? Reservation.Conflict :
                 inserted == 1 ? Reservation.Stored : Reservation.Duplicate;
+        }
+        // Replays and conflicts keep their established result even when full.
+        // Only a newly inserted PENDING row consumes additional capacity. A
+        // locking current read sees the committed work plus this transaction's
+        // insertion; a rejection rolls back the insertion and leaves no work.
+        if (result == Reservation.Stored)
+        {
+            long outstanding = 0;
+            await using (var count = Command(connection, transaction,
+                $"SELECT id FROM {Table} WHERE tenant_id=@tenant AND operation=@operation AND state IN ('PENDING','LEASED') LIMIT @limit FOR UPDATE",
+                ("@tenant", trustedTenantId), ("@operation", operation!), ("@limit", (long)maximumOutstanding + 1)))
+            {
+                await using var reader = await count.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken)) outstanding++;
+            }
+            if (outstanding > maximumOutstanding)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return Reservation.CapacityExceeded;
+            }
         }
         cancellationToken.ThrowIfCancellationRequested();
         await transaction.CommitAsync(cancellationToken);
