@@ -244,12 +244,60 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
             using (var foreignBranch = await ReadAsync(
                 client, tenantA.Id, branchB.Id, jwt))
                 Assert.Equal(HttpStatusCode.Forbidden, foreignBranch.StatusCode);
+            // Technical SaaS entitlement is separate from the enterprise role,
+            // and the tenant must have exactly one currently valid subscription.
+            using (var noSaas = await ReadAsync(client, tenantA.Id, branchA.Id, jwt))
+                Assert.Equal(HttpStatusCode.Forbidden, noSaas.StatusCode);
+            var plan = new Plan("C0803-" + Guid.NewGuid().ToString("N")[..12],
+                "Isolated SaaS entitlement");
+            db.Set<Plan>().Add(plan);
+            await db.SaveChangesAsync();
+            var now = DateTime.UtcNow;
+            db.Set<Suscripcion>().AddRange(
+                new Suscripcion(tenantB.Id, plan.Id, now.AddDays(-1), now.AddDays(1)),
+                new Suscripcion(tenantA.Id, plan.Id, now.AddDays(-3), now.AddDays(-2)),
+                new Suscripcion(tenantA.Id, plan.Id, now.AddDays(2), now.AddDays(3)));
+            await db.SaveChangesAsync();
+            using (var noCurrentA = await ReadAsync(client, tenantA.Id, branchA.Id, jwt))
+                Assert.Equal(HttpStatusCode.Forbidden, noCurrentA.StatusCode);
+
+            var currentSaas = new Suscripcion(tenantA.Id, plan.Id,
+                now.AddDays(-1), now.AddDays(1));
+            db.Set<Suscripcion>().Add(currentSaas);
+            await db.SaveChangesAsync();
             using (var positive = await ReadAsync(
                 client, tenantA.Id, branchA.Id, jwt))
             {
                 Assert.Equal(HttpStatusCode.OK, positive.StatusCode);
                 Assert.Equal("READONLY_NO_GYM_GRANT",
                     await positive.Content.ReadAsStringAsync());
+            }
+
+            currentSaas.Suspender();
+            await db.SaveChangesAsync();
+            using (var suspended = await ReadAsync(client, tenantA.Id, branchA.Id, jwt))
+                Assert.Equal(HttpStatusCode.Forbidden, suspended.StatusCode);
+            currentSaas.Reactivar();
+            await db.SaveChangesAsync();
+            plan.Desactivar();
+            await db.SaveChangesAsync();
+            using (var inactivePlan = await ReadAsync(client, tenantA.Id, branchA.Id, jwt))
+                Assert.Equal(HttpStatusCode.Forbidden, inactivePlan.StatusCode);
+            plan.Activar();
+            await db.SaveChangesAsync();
+            var overlapping = new Suscripcion(tenantA.Id, plan.Id,
+                now.AddHours(-1), now.AddHours(1));
+            db.Set<Suscripcion>().Add(overlapping);
+            await db.SaveChangesAsync();
+            using (var ambiguous = await ReadAsync(client, tenantA.Id, branchA.Id, jwt))
+                Assert.Equal(HttpStatusCode.Forbidden, ambiguous.StatusCode);
+            overlapping.Cancelar(DateTime.UtcNow);
+            await db.SaveChangesAsync();
+            using (var restored = await ReadAsync(client, tenantA.Id, branchA.Id, jwt))
+            {
+                Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+                Assert.Equal("READONLY_NO_GYM_GRANT",
+                    await restored.Content.ReadAsStringAsync());
             }
 
             // A signed token must not preserve a role disabled in current MySQL.

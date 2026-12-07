@@ -8,7 +8,7 @@ namespace Solqaryn.API.Security;
 /// <summary>
 /// Actual opt-in DEV-only endpoint shared by Program and the GitHub-hosted
 /// TestServer. It only demonstrates current signed JWT/relational read authority.
-/// No gym membership, door, payment, key or hardware entitlement is granted.
+/// Requires current technical SaaS entitlement; no gym membership, door, payment, key or hardware entitlement is granted.
 /// </summary>
 public static class C0803GymReadOnlyProbeEndpoint
 {
@@ -22,7 +22,7 @@ public static class C0803GymReadOnlyProbeEndpoint
                 if (context?.SignedJwtValidated != true ||
                     context.CurrentMembershipAndRbacFromDatabase != true ||
                     context.Actor is null ||
-                    context.Actor.SaaSMembershipActive ||
+                    !context.Actor.SaaSMembershipActive ||
                     context.Actor.GymPermissionGrantedByServer)
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 

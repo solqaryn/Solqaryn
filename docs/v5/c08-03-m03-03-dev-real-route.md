@@ -11,7 +11,7 @@ no endpoint is mapped in qa/production. Route:
 Authentication uses the actual JwtBearer scheme, current relational tenant,
 role, permission, membership and branch state; mismatched tenant, fake JWT,
 revoked permission, disabled role or branch produce 401/403 without exposing
-records. A valid current read authorization returns READONLY_NO_GYM_GRANT,
+records. A valid current read authorization with exactly one persisted, currently active SaaS subscription and active plan returns READONLY_NO_GYM_GRANT. Absent, expired, future-only, suspended, foreign-tenant-only or ambiguous subscriptions and disabled plans return 403; this technical prerequisite is never a gym entitlement,
 never a subscription, payment, door/hardware or business access permission.
 The user-supplied headers X-Empresa-Id and X-Rol-Id are not trusted.
 

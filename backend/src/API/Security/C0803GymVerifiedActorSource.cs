@@ -18,7 +18,7 @@ namespace Solqaryn.API.Security;
 /// <summary>
 /// C08-03.M03.03: read-only DEV probe of a signed bearer, current tenant role,
 /// relational branch grant and branch ownership. OFF by default. A branch
-/// read permission is NEVER a gym membership or door-opening permission.
+/// read permission and technical SaaS subscription are NEVER a gym membership or door-opening permission.
 /// </summary>
 public sealed class C0803GymVerifiedActorSource(
     IHttpContextAccessor contexts,
@@ -110,12 +110,34 @@ public sealed class C0803GymVerifiedActorSource(
                               select grant.Id).AnyAsync(cancellationToken);
             }
 
+            // Reuse the persisted SaaS subscription and plan, not a client assertion.
+            // This is only the technical tenant entitlement prerequisite; it never
+            // stands for the commercial gym member, plan or access permission.
+            async Task<bool> CurrentSaaSSubscriptionAsync()
+            {
+                var now = DateTime.UtcNow;
+                var planIds = await database.Set<Suscripcion>().AsNoTracking()
+                    .Where(s => s.EmpresaId == tenantId && !s.Eliminado &&
+                        s.Estado == EstadoSuscripcion.Activa &&
+                        s.InicioUtc <= now &&
+                        (!s.FinUtc.HasValue || now < s.FinUtc.Value))
+                    .Select(s => s.PlanId).Take(2).ToListAsync(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                // Ambiguous overlapping subscriptions must not grant authority.
+                return planIds.Count == 1 && await database.Set<Plan>()
+                    .AsNoTracking().AnyAsync(p => p.Id == planIds[0] &&
+                        p.Activo && !p.Eliminado, cancellationToken);
+            }
+
             var scope = await CurrentScopeAsync();
             cancellationToken.ThrowIfCancellationRequested();
             if (scope is null || scope.UsuarioId != actorId ||
                 scope.EmpresaId != tenantId || scope.RolId <= 0 ||
                 !await CurrentBranchAndGrantAsync(scope.RolId))
                 return null;
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var saasActive = await CurrentSaaSSubscriptionAsync();
             cancellationToken.ThrowIfCancellationRequested();
 
             // Re-read current scope/grant/branch after async queries. Revocation
@@ -128,12 +150,18 @@ public sealed class C0803GymVerifiedActorSource(
                 return null;
             cancellationToken.ThrowIfCancellationRequested();
 
-            // No real gym entitlement/ERP persistence exists in this atomic
-            // change. Explicit false flags stop Application and Domain from
-            // producing even a conditional gym eligibility candidate.
+            // Re-read the SaaS entitlement after refreshing RBAC and membership.
+            // A change during the snapshot fails closed. This is a read-only
+            // preflight, not an atomic authorization to open doors or write data.
+            if (saasActive != await CurrentSaaSSubscriptionAsync())
+                return null;
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // No real gym-specific entitlement/ERP authority is installed.
+            // The exact gym grant remains false, even for a valid subscription.
             return new Service.AuthenticatedContext(
                 new Rules.VerifiedActor(actorId, tenantId, branchId,
-                    JwtVerified: true, SaaSMembershipActive: false,
+                    JwtVerified: true, SaaSMembershipActive: saasActive,
                     GymPermissionGrantedByServer: false, PermissionRevoked: false),
                 FromTrustedServer: true, SignedJwtValidated: true,
                 CurrentMembershipAndRbacFromDatabase: true,
