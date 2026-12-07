@@ -1,5 +1,13 @@
 # QA-UI-01 — Lote 02: cinco listados prioritarios
 
+## 2026-12-07 Honduras — CIERRE DEFINITIVO DEL LOTE 02 (5/5 CERTIFICADAS)
+
+**Dictamen vigente: 10/150 rutas integralmente CERTIFICADAS (6,67 %), 140 NO CERTIFICADAS; cohorte prioritaria 10/54, 44 pendientes. Lote 01: 5/5; lote 02: 5/5.** Las dos filas residuales /clientes y /tipo-clientes pasan a CERTIFICADA. Se preservan las ocho certificaciones anteriores, y las entradas históricas conservan su estado a la fecha de cada intervención. QA-UI-01 global sigue abierto; no se certifican formularios, subrutas o consumidores independientes por arrastre.
+
+[Run final 47928637386](https://github.com/solqaryn/Solqaryn/actions/runs/47928637386), repositorio solqaryn/Solqaryn, rama qa, SHA `5094edf81475a2fcddd9e2dd02150faa83b47c82`, intento 1, evento push, SUCCESS. Plan 147010700859: Scope Lock y procedencia exacta PASS, cinco recorridos LIVE anteriores y 32 casos locales preservados; integración de segmentación y 2726 pruebas backend acreditadas. Job LIVE 147010941288: login HTTP 502 transitorio recuperado con HTTP 200, membresía/empresa y permisos reales PASS; reconciliación API/UI, segmento y métricas PASS; /clientes y /tipo-clientes con una fila real cada uno y 16/16 resoluciones por ruta (32/32 en total), iconos SVG, menú móvil, contención de tabla y cero escrituras de negocio PASS. Informe validado por el runner: identidad de árboles frontend/backend al inicio y al final, protección anónima y controles autenticados. Cierre obligatorio 147012174916: QA_LOTE02_LIVE_CLOSURE=PASS no_mutations=YES. [Artefacto 16108569476](https://github.com/solqaryn/Solqaryn/actions/runs/47928637386/artifacts/16108569476), digest declarado por GitHub sha256:2f446de374598ccf82f4b324825b5b38629fdcd47f9ed8e67aeae7286f7fd908. En esta reconciliación se consultaron jobs, logs y metadatos del artefacto; no se descargó ni recalculó el ZIP.
+
+Cierre integral por combinación causal con los runs [47892322017](https://github.com/solqaryn/Solqaryn/actions/runs/47892322017) (32/32, siete perfiles, mutaciones y denegaciones), [47892321893](https://github.com/solqaryn/Solqaryn/actions/runs/47892321893) (esquema MySQL), [47915230531](https://github.com/solqaryn/Solqaryn/actions/runs/47915230531) (cinco recorridos LIVE previos) y [47924796724](https://github.com/solqaryn/Solqaryn/actions/runs/47924796724) (integración local con dos tipos y tres clientes, filtros, métricas, navegación, CSV, 16 resoluciones, CI frontend y equivalencia backend). No se reejecutan suites aprobadas. No se atribuyen mutaciones LIVE, CSV LIVE, casos con datos inexistentes, ni ausencia absoluta de errores de transporte. El 502 transitorio no dejó un fallo de cierre. Sin cambios de código, dependencias, workflows, IAM, infraestructura, esquema, datos LIVE, DEV, MAIN, PROD, R1 o automatizaciones. Cambios exclusivamente documentales, equivalencia exacta respecto al SHA causal; rollback por revert. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-07 Honduras — Segmentación local certificada y readback final del lote 02
 
 [Run 47924796724](https://github.com/solqaryn/Solqaryn/actions/runs/47924796724), SHA `6885d0117231f4799619c34326595e1de4783a87`, intento 1 SUCCESS. Jobs plan 146997111966, equivalencia backend 146997382549 (2726 pruebas conservadas), higiene 146997382607, frontend 146997382671, segmentación 146997382740 y cierre 147002169039 SUCCESS. Segmentación real con dos tipos y tres clientes en MySQL desechable, métricas, filtros, navegación, CSV, 16 resoluciones, iconos y cero escrituras desde navegador: PASS. Artefacto [16108190312](https://github.com/solqaryn/Solqaryn/actions/runs/47924796724/artifacts/16108190312), digest de metadatos GitHub sha256:a975a1d6d3c80568241c08e2c2c9b489069fdb06fb655452a1d61d95d866bd83; se consultaron logs y metadatos, no se recalculó el ZIP. Vercel QA alias solqarynqa-nu.vercel.app READY en deployment dpl_J5My55MpNZtoZbfMic5nE1nVZ4t3, rama qa, SHA `6885d0117231f4799619c34326595e1de4783a87`, según lectura autorizada. No sustituye evidencia autenticada.
@@ -102,7 +110,7 @@ Se seleccionan cinco listados de las 54 rutas prioritarias por el patrón común
 - Recarga del listado desde el servidor; mensajes de error cuando el resultado no puede acreditarse. Se mantienen las restricciones de registros de sistema, predeterminados y asignados en tipos de cliente, y la recuperación de página en sucursales.
 - Backend y esquema sin modificación. No se realizan escrituras sobre datos QA LIVE. Las regresiones E2E usan el entorno desechable del flujo coordinado existente.
 
-## Evidencia pendiente
+## Evidencia inicialmente pendiente (histórico)
 
 La prueba unitaria dirigida valida el contrato de mutación, cancelación, exclusión de concurrencia, revocación y contexto. Los cinco recorridos E2E incorporan confirmación/cancelación, rechazo de respuesta incoherente, activación/desactivación reales y eliminación lógica con verificación del servidor. No se presume éxito de CI antes de su conclusión. Para cada ruta resta reconciliar el resultado causal con los permisos granulares, estados/dependencias aplicables y la equivalencia LIVE. Ninguna ruta de este lote se declara certificada por el changeset.
 
@@ -111,7 +119,7 @@ La prueba unitaria dirigida valida el contrato de mutación, cancelación, exclu
 | /categorias | CERTIFICADA |
 | /sucursales | CERTIFICADA |
 | /proveedores | CERTIFICADA |
-| /clientes | NO CERTIFICADA |
-| /tipo-clientes | NO CERTIFICADA |
+| /clientes | CERTIFICADA |
+| /tipo-clientes | CERTIFICADA |
 
-Conteo integral previo conservado: 5/150. No se toca DEV, MAIN, PROD, R1 ni las automatizaciones.
+Conteo integral al cierre: 10/150, 140 pendientes; lote 02 5/5. La evidencia de cierre consta en la entrada vigente y el acta. No se toca DEV, MAIN, PROD, R1 ni las automatizaciones.
