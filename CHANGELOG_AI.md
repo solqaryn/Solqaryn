@@ -1,5 +1,12 @@
 # CHANGELOG_AI
 
+## 2026-12-07 Honduras — Corrección del origen HTTP usado realmente por Angular
+
+[Run 47827395980](https://github.com/solqaryn/Solqaryn/actions/runs/47827395980) sobre `59d85b56`: Scope Lock PASS, navegador FAIL porque el filtro de errores estaba restringido a `http://127.0.0.1:5005`, pero el bundle Angular compilado con `--configuration development` usa `frontend/src/environments/environment.ts` con `apiUrl: 'http://localhost:5005'`. El log informó `QA5_METODOS_NO_503`, interceptaciones 0 y expiración de espera, lo que no corresponde a un error funcional de la API. El documento HTML ya no fue interceptado.
+
+Corrección del **único test pendiente**: `UI_API_ORIGIN='http://localhost:5005'` para el `page.route` y el `waitForResponse`; la API de preparación y las credenciales de MySQL runner continúan fijadas en `http://127.0.0.1:5005`. Se preservan el control de documento HTML 200, la respuesta API 503 hasta que se observe el error accesible, el reintento 200 posterior, la tabla poblada, tenant A/B y responsive. El plan causal ahora comprueba que el origen del test es igual al origen definido por el entorno Angular; no repite los cuatro casos aprobados por dos JUnit anteriores. Cambios: test, plan de verificación y documentos; sin alterar backend, aplicación, migraciones, datos LIVE ni versión 1.0.0. La nueva ejecución es requisito para el cierre; estado 0/150 certificaciones integrales.
+
+
 ## 2026-12-07 Honduras — Causa raíz del 503 E2E: interceptación del documento frontend
 
 En el escenario aislado de Métodos de pago, `page.route(u => u.pathname === '/metodos-pago')` interceptaba indistintamente **el documento HTML Angular en 127.0.0.1:4200** y el endpoint **API en 127.0.0.1:5005**. La respuesta 503 de Playwright alcanzaba la navegación del frontend y la prueba observaba un 503 sin que Angular pudiera materializar el estado de error. La inspección de los logs [47825552587](https://github.com/solqaryn/Solqaryn/actions/runs/47825552587) confirma 503 simulado y ausencia del título de error; el código establece el cruce de origen. No era evidencia de un fallo 503 del backend LIVE. La publicación [e9f17c73](https://github.com/solqaryn/Solqaryn/commit/e9f17c730c92246210b3ab8ac29d44a97a0a31ad) mantenía la caída pero no limitaba su origen, por lo que su ejecución [47827103506](https://github.com/solqaryn/Solqaryn/actions/runs/47827103506) no se acredita.

@@ -47,6 +47,12 @@ La corrección exige dos identidades simultáneas: **navegación del frontend HT
 
 La ejecución [47827103506](https://github.com/solqaryn/Solqaryn/actions/runs/47827103506) corresponde a un intento ya publicado antes de identificar la captura cruzada de origen: su resultado no acredita el escenario. No emitir certificado integral hasta comprobar el nuevo JUnit y todas las obligaciones de la ruta.
 
+## Cierre del segundo problema de origen — `localhost` del frontend
+
+El intento [47827395980](https://github.com/solqaryn/Solqaryn/actions/runs/47827395980) terminó FAILED: el documento Angular se cargó, pero `page.waitForResponse` nunca recibió el 503 esperado y el interceptor reportó cero intervenciones. La fuente de desarrollo `frontend/src/environments/environment.ts` define `apiUrl: 'http://localhost:5005'`, mientras el primer filtro corregido buscaba `http://127.0.0.1:5005`. Son hosts distintos para Playwright aunque apunten al mismo backend local. **El fallo era del arnés de prueba y no constituye una falla demostrada del backend.**
+
+La prueba pendiente ahora usa exactamente `http://localhost:5005/metodos-pago` para interceptar y comprobar 503. Se conserva `http://127.0.0.1:5005` para los contextos API directos del runner, sin mezclar ambas responsabilidades. El verificador causal compara explícitamente la URL con la declaración de Angular, preserva los cuatro casos previos aprobados e impide cierre si la recuperación del quinto no aprueba. QA-UI-01 continúa abierto; no se declara certificación integral por este cambio de prueba.
+
 ## Cierre estricto de este lote
 
 El workflow `QA - Primera tanda de cinco rutas` exige: plan Scope Lock e identidad, un JUnit con cinco nombres únicos exactos y sin fallos/errores/skips, y cierre obligatorio. La CI coordinada ejecuta los 13 casos unitarios junto a las regresiones de catálogos, compilación y el barrido aplicable.

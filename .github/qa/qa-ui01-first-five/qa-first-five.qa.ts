@@ -3,6 +3,9 @@ import type { APIRequestContext, APIResponse, Page } from '@playwright/test';
 
 const API = 'http://127.0.0.1:5005';
 const FRONT = 'http://127.0.0.1:4200';
+// Angular's development environment uses localhost, not 127.0.0.1.
+// APIRequestContext below uses the direct runner address independently.
+const UI_API_ORIGIN = 'http://localhost:5005';
 const catalogos = [
   { path: '/colores', titulo: 'Colores', tipo: 'Color' },
   { path: '/tallas', titulo: 'Tallas', tipo: 'Talla' },
@@ -143,11 +146,11 @@ test('QA5 /metodos-pago CRUD-validation-filters-retry-tenant', async ({ page }) 
         });
       } else await route.fallback();
     };
-    const matcher = (u: URL) => u.origin === API && u.pathname === '/metodos-pago';
+    const matcher = (u: URL) => u.origin === UI_API_ORIGIN && u.pathname === '/metodos-pago';
     await page.route(matcher, interceptar);
     const respuesta503 = page.waitForResponse(r => {
       const url = new URL(r.url());
-      return url.origin === API && url.pathname === '/metodos-pago' &&
+      return url.origin === UI_API_ORIGIN && url.pathname === '/metodos-pago' &&
         r.request().method() === 'GET' && r.status() === 503;
     }, { timeout: 30000 });
     const documento = await page.goto('/metodos-pago');
