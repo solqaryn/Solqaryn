@@ -57,6 +57,25 @@ internal static class CloudinaryFolderResolver
         return true;
     }
 
+    // Validate the exact public ID that will be sent to the provider, not a
+    // trimmed or decoded surrogate. Keep URL and destructive locator checks separate.
+    public static bool HasCanonicalTenantPublicId(string publicId, string tenantFolder)
+    {
+        if (string.IsNullOrWhiteSpace(publicId) ||
+            !publicId.StartsWith(tenantFolder + "/", StringComparison.Ordinal))
+            return false;
+
+        foreach (var segment in publicId.Split('/'))
+        {
+            if (string.IsNullOrWhiteSpace(segment) || segment is "." or ".." ||
+                !string.Equals(segment, segment.Trim(), StringComparison.Ordinal) ||
+                segment.Any(c => char.IsControl(c) || c is '\\' or '%' or '?' or '#'))
+                return false;
+        }
+
+        return true;
+    }
+
     public static bool CanDelete(string? environmentPrefix, string publicId)
     {
         if (string.IsNullOrWhiteSpace(environmentPrefix))

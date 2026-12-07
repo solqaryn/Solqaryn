@@ -294,8 +294,7 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         var tenantFolder = TenantFolder(tenant).Trim('/');
         if (!esUrl)
         {
-            var normalizado = locator.Trim().Trim('/');
-            if (!normalizado.StartsWith($"{tenantFolder}/", StringComparison.Ordinal))
+            if (!CloudinaryFolderResolver.HasCanonicalTenantPublicId(locator, tenantFolder))
             {
                 Denegar(
                     tenant,

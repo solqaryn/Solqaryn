@@ -29,6 +29,59 @@ public class CloudinaryTenantOwnershipTests
         Assert.Contains("no pertenece", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("solqaryn/productos/empresas/31/../32/img")]
+    [InlineData("solqaryn/productos/empresas/31/%2Fimg")]
+    [InlineData("solqaryn/productos/empresas/31/sub\\img")]
+    [InlineData("solqaryn/productos/empresas/31//img")]
+    [InlineData("solqaryn/productos/empresas/31/")]
+    [InlineData(" solqaryn/productos/empresas/31/img")]
+    [InlineData("solqaryn/productos/empresas/31/img#fragment")]
+    public async Task DeleteAsync_PublicIdNoCanonico_RechazaAntesDeProveedor(string publicId)
+    {
+        var storage = CrearStorage();
+        var tenant = CrearScope(usuarioId: 7, empresaId: 31, rolId: 4);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            storage.DeleteAsync(tenant, publicId, cancellation.Token));
+    }
+
+    [Theory]
+    [InlineData("solqaryn/compras/empresas/31/../32/factura.pdf")]
+    [InlineData("solqaryn/compras/empresas/31/%2Ffactura.pdf")]
+    [InlineData("solqaryn/compras/empresas/31/sub\\factura.pdf")]
+    [InlineData("solqaryn/compras/empresas/31//factura.pdf")]
+    [InlineData("solqaryn/compras/empresas/31/")]
+    [InlineData("/solqaryn/compras/empresas/31/factura.pdf")]
+    [InlineData("solqaryn/compras/empresas/31/factura.pdf?other=1")]
+    public async Task CompraDeleteAsync_PublicIdNoCanonico_RechazaAntesDeProveedor(string publicId)
+    {
+        var storage = CrearCompraStorage();
+        var tenant = CrearScope(usuarioId: 7, empresaId: 31, rolId: 4);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            storage.DeleteAsync(tenant, publicId, "raw", cancellation.Token));
+    }
+
+    [Fact]
+    public async Task DeleteAsync_PublicIdsCanonicos_PasanOwnershipSinRed()
+    {
+        var tenant = CrearScope(usuarioId: 7, empresaId: 31, rolId: 4);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CrearStorage().DeleteAsync(tenant,
+                "solqaryn/productos/empresas/31/subfolder/img", cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CrearCompraStorage().DeleteAsync(tenant,
+                "solqaryn/compras/empresas/31/subfolder/factura.pdf", "raw", cancellation.Token));
+    }
+
     [Fact]
     public async Task DeleteAsync_CrossTenant_RegistraDenySafeSinLocatorNiSecretos()
     {
