@@ -300,7 +300,10 @@ public sealed class CargaMasivaService : ICargaMasivaService
         return MapDetalle(carga, filas, errores);
     }
 
-    public async Task AutorizarConfirmacionAsync(int id, CancellationToken cancellationToken = default)
+    public Task AutorizarConfirmacionAsync(int id, CancellationToken cancellationToken = default) =>
+        AutorizarAccesoCargaAsync(id, cancellationToken);
+
+    private async Task AutorizarAccesoCargaAsync(int id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await AutorizarCargaActualAsync(cancellationToken);
@@ -517,7 +520,11 @@ public sealed class CargaMasivaService : ICargaMasivaService
     public async Task<ArchivoDescargableDto> DescargarErroresAsync(int id, string formato)
     {
         var detalle = await GetByIdAsync(id) ?? throw new BusinessRuleException("La carga masiva no existe.");
-        return CargaMasivaArchivoHelper.CrearReporteErrores(detalle.Errores, id, formato);
+        var reporte = CargaMasivaArchivoHelper.CrearReporteErrores(detalle.Errores, id, formato);
+        // La pertenencia/propiedad puede cambiar durante la lectura y generación del archivo.
+        // Revalidar con la autoridad vigente antes de entregar bytes.
+        await AutorizarAccesoCargaAsync(id);
+        return reporte;
     }
 
     private static void ValidarCabeceras(

@@ -65,6 +65,16 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
             CreadoPorUsuarioId = actorId,
             CreadoPorNombreUsuario = name
         };
+        if (file is null)
+        {
+            job.Errores.Add(new CargaMasivaError
+            {
+                NumeroFila = 2, Campo = "Codigo", Codigo = "C1503_CI",
+                Mensaje = "Synthetic job report", ValorOriginal = "C1503_REPORT_" + name,
+                EsAdvertencia = true
+            });
+            job.FilasConAdvertencia = 1;
+        }
         db.CargasMasivas.Add(job);
         await db.SaveChangesAsync();
         Assert.Equal(empresaId, db.Entry(job).Property<int?>("EmpresaId").CurrentValue);
@@ -137,6 +147,21 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                 var service = Service(db, actorA);
                 Assert.Equal(ownA, (await service.GetByIdAsync(ownA))?.Id);
                 await service.AutorizarConfirmacionAsync(ownA);
+                var csv = await service.DescargarErroresAsync(ownA, "csv");
+                var csvText = Encoding.UTF8.GetString(csv.Contenido);
+                Assert.Contains("C1503_REPORT_own-a", csvText);
+                Assert.DoesNotContain("C1503_REPORT_peer-a", csvText);
+                Assert.DoesNotContain("C1503_REPORT_own-b", csvText);
+                var xlsx = await service.DescargarErroresAsync(ownA, "xlsx");
+                using (var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(xlsx.Contenido)))
+                    Assert.Equal("C1503_REPORT_own-a", workbook.Worksheet("Errores").Cell(2, 6).GetString());
+                foreach (var formato in new[] { "csv", "xlsx" })
+                {
+                    await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.DescargarErroresAsync(otherA, formato));
+                    var foreignFile = await Assert.ThrowsAsync<BusinessRuleException>(() => service.DescargarErroresAsync(ownB, formato));
+                    var missingFile = await Assert.ThrowsAsync<BusinessRuleException>(() => service.DescargarErroresAsync(int.MaxValue, formato));
+                    Assert.Equal(missingFile.Message, foreignFile.Message);
+                }
                 await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.AutorizarConfirmacionAsync(otherA));
                 var foreign = await Assert.ThrowsAsync<BusinessRuleException>(() => service.AutorizarConfirmacionAsync(ownB));
                 var missing = await Assert.ThrowsAsync<BusinessRuleException>(() => service.AutorizarConfirmacionAsync(int.MaxValue));
@@ -179,6 +204,11 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
             {
                 var service = Service(db, actorB);
                 Assert.Equal(ownB, (await service.GetByIdAsync(ownB))?.Id);
+                var csvB = Encoding.UTF8.GetString((await service.DescargarErroresAsync(ownB, "csv")).Contenido);
+                Assert.Contains("C1503_REPORT_own-b", csvB);
+                Assert.DoesNotContain("C1503_REPORT_own-a", csvB);
+                Assert.DoesNotContain("C1503_REPORT_peer-a", csvB);
+                await Assert.ThrowsAsync<BusinessRuleException>(() => service.DescargarErroresAsync(ownA, "csv"));
                 Assert.Null(await service.GetByIdAsync(ownA));
                 Assert.Null(await service.GetByIdAsync(otherA));
                 var page = await service.GetPagedAsync(new PagedRequest { PageSize = 100 });
@@ -232,6 +262,8 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
             {
                 var service = Service(db, actorA);
                 await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.GetByIdAsync(ownA));
+                await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.DescargarErroresAsync(ownA, "csv"));
+                await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.DescargarErroresAsync(ownA, "xlsx"));
                 await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.GetPagedAsync(new PagedRequest()));
                 await Assert.ThrowsAsync<ForbiddenAccessException>(() => ValidateAsync(service, confirmedBytes));
                 await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.AutorizarConfirmacionAsync(ownA));
