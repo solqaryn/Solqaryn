@@ -8,6 +8,11 @@ on:
         required: false
         type: boolean
         default: false
+      lote02_retry:
+        description: Recuperación de los nueve casos fallidos del lote 02
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -58,6 +63,7 @@ jobs:
       E2E_TENANT_ID: '1'
       QA_RESPONSIVE_WIDTHS: ${{ matrix.widths }}
       QA_CATALOG_RETRY: ${{ inputs.catalog_retry == true }}
+      QA_LOTE02_RETRY: ${{ inputs.lote02_retry == true }}
       Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
       Cors__AllowedOrigins__1: 'http://localhost:4200'
       AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
@@ -162,7 +168,16 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
-              if [ "$QA_CATALOG_RETRY" = true ]; then
+              if [ "$QA_LOTE02_RETRY" = true ]; then
+                test "$QA_CATALOG_RETRY" = false
+                grep='QA-UI-01 lote 02: mutaciones confirmadas y rechazadas /(proveedores|clientes)$'
+                if [ "$QA_RESPONSIVE_WIDTHS" = '1920,2048,2400,2560' ]; then
+                  grep="$grep|QA-UI-01 catálogos: denegación real de lectura y acceso directo$"
+                fi
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote02-retry.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep "$grep"
+                python3 ../.github/qa/qa-ui01-lote02-retry.py junit test-results/qa-lote02-retry.xml
+              elif [ "$QA_CATALOG_RETRY" = true ]; then
                 test "$QA_RESPONSIVE_WIDTHS" = '768,1024,1280,1440'
                 PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-catalog-rbac-retry.xml \
                   npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 RBAC individual de catálogos: (CREAR|EDITAR) /(colores|tallas|marcas|modelos)$'
@@ -176,6 +191,14 @@ jobs:
           done
           echo 'El frontend local no sirvio el index compilado.' >&2
           exit 1
+      - name: Publicar evidencia de recuperación del lote 02
+        if: ${{ always() && inputs.lote02_retry }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote02-retry-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote02-retry.xml
+          if-no-files-found: error
+          retention-days: 14
       - name: Publicar evidencia individual de recuperación
         if: ${{ always() && inputs.catalog_retry }}
         uses: actions/upload-artifact@v4
@@ -185,7 +208,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Publicar únicamente matriz de rutas y resultados
-        if: ${{ always() && !inputs.catalog_retry }}
+        if: ${{ always() && !inputs.catalog_retry && !inputs.lote02_retry }}
         uses: actions/upload-artifact@v4
         with:
           name: qa-route-audit-${{ strategy.job-index }}

@@ -724,9 +724,19 @@ if cxc_retry:
     subprocess.check_call(["python3","-m","py_compile",".github/qa/qa-ui01-cxc-integral/verify-login-retry.py"])
     subprocess.check_call(["python3",".github/qa/qa-ui01-cxc-integral/verify-login-retry.py"])
 cxc_integral = cxc_integral or cxc_retry
+# Exact recovery of the nine failed browser cases; unchanged application.
+lote02_retry_base = "3d45f7262dbc232843d082f737e5b7bf847a82f7"
+lote02_retry_files = {"frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_LOTE_02_LISTADOS_2026-12-07.md",".github/qa/qa-ui01-lote02-retry.py"}
+lote02_retry = before == lote02_retry_base and set(changed) == lote02_retry_files
+if ".github/qa/qa-ui01-lote02-retry.py" in changed and not lote02_retry:
+    raise SystemExit("Unexpected QA-UI-01 lote 02 recovery changeset")
+if lote02_retry:
+    subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote02-retry.py"])
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-lote02-retry.py", "plan"])
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

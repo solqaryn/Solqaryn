@@ -69,6 +69,7 @@ jobs:
       administration_batch: ${{ steps.plan.outputs.administration_batch }}
       administration_retry: ${{ steps.plan.outputs.administration_retry }}
       catalog_retry: ${{ steps.plan.outputs.catalog_retry }}
+      lote02_retry: ${{ steps.plan.outputs.lote02_retry }}
       supplier_forms: ${{ steps.plan.outputs.supplier_forms }}
       receipt_integral: ${{ steps.plan.outputs.receipt_integral }}
       receipt_list: ${{ steps.plan.outputs.receipt_list }}
@@ -108,6 +109,7 @@ jobs:
     uses: ./.github/workflows/qa-responsive-audit.yml
     with:
       catalog_retry: ${{ needs.plan.outputs.catalog_retry == 'true' }}
+      lote02_retry: ${{ needs.plan.outputs.lote02_retry == 'true' }}
   priority:
     needs: plan
     if: needs.plan.outputs.priority == 'true'
@@ -429,6 +431,7 @@ jobs:
       ADMINISTRATION_RETRY: ${{ needs.plan.outputs.administration_retry }}
       ADMINISTRATION_RESULT: ${{ needs.administration.result }}
       CATALOG_RETRY: ${{ needs.plan.outputs.catalog_retry }}
+      LOTE02_RETRY: ${{ needs.plan.outputs.lote02_retry }}
       SUPPLIER_FORMS_REQUIRED: ${{ needs.plan.outputs.supplier_forms }}
       SUPPLIER_FORMS_RESULT: ${{ needs.supplier-forms.result }}
       RECEIPT_REQUIRED: ${{ needs.plan.outputs.receipt_integral }}
@@ -558,6 +561,11 @@ jobs:
           fi
           require_if_selected "$CI_REQUIRED" "$CI_RESULT"
           require_if_selected "$SWEEP_REQUIRED" "$SWEEP_RESULT"
+          case "$LOTE02_RETRY" in
+            true) test "$SWEEP_REQUIRED" = true; test "$SWEEP_RESULT" = success; test "$CI_REQUIRED" = false; test "$SMOKE_REQUIRED" = false; test "$PRIORITY_REQUIRED" = false; test "$CATALOG_RETRY" = false; test "$ONE_SHOT" = false; test "$POST_V10" = false ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
           case "$CATALOG_RETRY" in
             true) test "$SWEEP_REQUIRED" = true; test "$SWEEP_RESULT" = success; test "$CI_REQUIRED" = false; test "$SMOKE_REQUIRED" = false; test "$ONE_SHOT" = false; test "$POST_V10" = false ;;
             false) ;;

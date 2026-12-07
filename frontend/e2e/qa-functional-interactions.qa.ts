@@ -3161,15 +3161,35 @@ for (const [indice, caso] of catalogosCierre.entries()) {
 test('QA-UI-01 catálogos: denegación real de lectura y acceso directo', async ({ page }) => {
   test.setTimeout(120_000);
   const denegado = await apiAutenticada(1,QA_CATALOG_DENIED);
+  const permisosRuta = '/permisos/mis-permisos/empresa/1';
+  const grants = await data<{ permisos: string[]; esAdministrador: boolean }>(await denegado.get(permisosRuta));
+  expect(grants.esAdministrador).toBe(false);
+  expect(grants.permisos).toContain('Dashboard:Ver');
+  expect(grants.permisos.some(p => /^(Colores|Tallas|Marcas|Modelos):/.test(p))).toBe(false);
   const browser = page.context().browser();
   if (!browser) throw new Error('Navegador local no acreditado');
-  const ctx = await browser.newContext({baseURL:frontendOrigin,viewport:page.viewportSize() ?? {width:320,height:844}});
+  // La empresa almacenada es sólo una solicitud; se valida por el servidor.
+  const ctx = await browser.newContext({
+    baseURL: frontendOrigin,
+    viewport: page.viewportSize() ?? {width:320,height:844},
+    storageState: { cookies: [], origins: [{ origin: frontendOrigin,
+      localStorage: [{ name: 'solqaryn_empresa_solicitada_id', value: '1' }] }] }
+  });
   try {
     const visitante = await ctx.newPage();
     await visitante.goto('/login');
     await visitante.locator('input[formcontrolname="nombreUsuario"]').fill(QA_CATALOG_DENIED);
     await visitante.locator('input[formcontrolname="password"]').fill(credentials().password);
+    const contextoVerificado = responseFor(visitante, '/tenant-context/1');
+    const permisosVerificados = responseFor(visitante, permisosRuta);
     await visitante.locator('button[type="submit"]').click();
+    expect(await data<{ empresaId: number; esAdministrador: boolean }>(await contextoVerificado))
+      .toMatchObject({ empresaId: 1, esAdministrador: false });
+    const permisosHttp = await permisosVerificados;
+    expect((await permisosHttp.request().allHeaders())['x-empresa-id']).toBe('1');
+    const permisosUi = await data<{ permisos: string[]; esAdministrador: boolean }>(permisosHttp);
+    expect(permisosUi.esAdministrador).toBe(false);
+    expect([...permisosUi.permisos].sort()).toEqual([...grants.permisos].sort());
     await visitante.waitForURL(url=>url.pathname==='/dashboard',{timeout:20_000});
     const lecturas: string[] = [];
     visitante.on('request', request => {
@@ -3762,12 +3782,42 @@ for (const caso of listadosMutacionesLote02) {
       expect((await actual()).id).toBe(creado.id);
       await page.unroute(rechazarEliminar);
 
+      // Clientes y Proveedores aplican DELETE como desactivación auditada.
+      // Deben conservar la identidad administrativa y quedar fuera de activos.
+      const conservaInactivo = caso.path === '/clientes' || caso.path === '/proveedores';
+      if (conservaInactivo) {
+        await expect(eliminar).toBeEnabled();
+        await expect(toggle('Desactivar')).toHaveAttribute('aria-checked', 'true');
+        expect(await actual()).toMatchObject({ id: creado.id, nombre, activo: true });
+      }
       const borrado = responseFor(page, endpoint, {}, 'DELETE');
       await eliminar.click();
+      const listadoPosterior = conservaInactivo ? responseFor(page, caso.path) : null;
       await dialogo.getByRole('button', { name: 'Eliminar', exact: true }).click();
-      await data<object>(await borrado);
-      await expect(fila).toHaveCount(0);
-      expect((await api.get(endpoint)).status()).toBe(404);
+      const resultadoBorrado = await data<object>(await borrado);
+      if (conservaInactivo && listadoPosterior) {
+        expect(resultadoBorrado).toEqual({});
+        const persistidos = await data<Registro[]>(await listadoPosterior);
+        expect(persistidos.filter(item => item.id === creado.id)).toMatchObject([
+          { id: creado.id, nombre, activo: false }
+        ]);
+        expect(await actual()).toMatchObject({ id: creado.id, nombre, activo: false });
+        const activos = await data<Registro[]>(await api.get(caso.path + '/activos'));
+        expect(activos.some(item => item.id === creado.id)).toBe(false);
+        const busqueda = await data<Registro[]>(await api.get(caso.path + '/buscar', { params: { termino: nombre } }));
+        expect(busqueda.some(item => item.id === creado.id)).toBe(false);
+        await expect(fila).toHaveCount(1);
+        await expect(toggle('Activar')).toHaveAttribute('aria-checked', 'false');
+        const estado = page.getByRole('combobox', { name: 'Estado', exact: true });
+        await selectOption(page, estado, 'Activos');
+        await expect(fila).toHaveCount(0);
+        await selectOption(page, estado, 'Inactivos');
+        await expect(fila).toHaveCount(1);
+        await expect(toggle('Activar')).toHaveAttribute('aria-checked', 'false');
+      } else {
+        await expect(fila).toHaveCount(0);
+        expect((await api.get(endpoint)).status()).toBe(404);
+      }
       expect(writes).toEqual(['PATCH', 'PATCH', 'PATCH', 'DELETE', 'DELETE']);
     } finally {
       await api.dispose();
