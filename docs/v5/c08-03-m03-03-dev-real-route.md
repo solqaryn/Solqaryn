@@ -25,3 +25,5 @@ then seek independent A5.
 
 Rollback: normal non-destructive git revert of the new commit; disabling the
 flag also removes the route on next app startup. Never change prod secrets.
+
+C08-03.M03.03: el catálogo y la fuente de actor reconocen exclusivamente el permiso explícito Gimnasio.EvaluateGymMembershipAccess. No hay grant por defecto, ni siquiera para administrador. La ruta DEV original no cambia y deniega cuando existe ese grant; el TestServer aislado observa el resultado del adaptador y verifica ausencia, grant explícito, tenant/sucursal ajenos, revocación, permiso inactivo y rollback. No se expone una nueva ruta de aplicación ni se acredita la membresía comercial real. CI causal pendiente.

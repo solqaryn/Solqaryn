@@ -110,15 +110,28 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                 app.UseEndpoints(endpoints =>
                 {
                     if (enableProbe)
+                    {
                         C0803GymReadOnlyProbeEndpoint.Map(endpoints);
+                        // TestServer-only observation of the real actor source.
+                        endpoints.MapGet("/__test/gym-grant/{tenantId:int}/{branchId:int}",
+                            async (IC0803VerifiedGymActorSource source, CancellationToken ct) =>
+                            {
+                                var context = await source.ReadCurrentAsync(ct);
+                                if (context?.Actor is not { } actor || !actor.SaaSMembershipActive)
+                                    return (IResult)Results.StatusCode(403);
+                                return Results.Text(actor.GymPermissionGrantedByServer
+                                    ? "EXPLICIT_GYM_PREFLIGHT" : "NO_GYM_PREFLIGHT");
+                            }).RequireAuthorization();
+                    }
                 });
             })).StartAsync();
     }
 
     private static async Task<HttpResponseMessage> ReadAsync(
-        HttpClient client, int tenant, int branch, string? jwt)
+        HttpClient client, int tenant, int branch, string? jwt, bool checkGymGrant = false)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get,
+            checkGymGrant ? $"/__test/gym-grant/{tenant}/{branch}" :
             $"/__dev/gym-auth-readonly/{tenant}/{branch}");
         if (jwt is not null)
             request.Headers.Authorization = new AuthenticationHeaderValue(
@@ -299,6 +312,55 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                 Assert.Equal("READONLY_NO_GYM_GRANT",
                     await restored.Content.ReadAsStringAsync());
             }
+
+            // No automatic grant: exercise the actual persisted seed and role relation.
+            await new SeedPermisoService(db).SeedDefaultsAsync();
+            var gymPermission = await db.Permisos.IgnoreQueryFilters().SingleAsync(p =>
+                p.Modulo == ModuloSistema.Gimnasio &&
+                p.Accion == AccionPermiso.EvaluateGymMembershipAccess);
+            Assert.False(await db.RolPermisos.IgnoreQueryFilters().AnyAsync(g =>
+                g.PermisoId == gymPermission.Id));
+            async Task AssertGymGrantAsync(string expected)
+            {
+                using var response = await ReadAsync(client, tenantA.Id, branchA.Id, jwt, true);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                Assert.Equal(expected, await response.Content.ReadAsStringAsync());
+            }
+            await AssertGymGrantAsync("NO_GYM_PREFLIGHT");
+
+            var gymGrant = new RolPermiso { RolId = roleA.Id, PermisoId = gymPermission.Id };
+            db.RolPermisos.Add(gymGrant);
+            await db.SaveChangesAsync();
+            await AssertGymGrantAsync("EXPLICIT_GYM_PREFLIGHT");
+            using (var wrongTenant = await ReadAsync(client, tenantB.Id, branchB.Id, jwt, true))
+                Assert.Equal(HttpStatusCode.Forbidden, wrongTenant.StatusCode);
+            using (var wrongBranch = await ReadAsync(client, tenantA.Id, branchB.Id, jwt, true))
+                Assert.Equal(HttpStatusCode.Forbidden, wrongBranch.StatusCode);
+            using (var forgedGym = await ReadAsync(client, tenantA.Id, branchA.Id, Token(actor.Id, forged: true), true))
+                Assert.Equal(HttpStatusCode.Unauthorized, forgedGym.StatusCode);
+            using (var probeWithGymGrant = await ReadAsync(client, tenantA.Id, branchA.Id, jwt))
+                Assert.Equal(HttpStatusCode.Forbidden, probeWithGymGrant.StatusCode);
+            gymPermission.Activo = false;
+            await db.SaveChangesAsync();
+            await AssertGymGrantAsync("NO_GYM_PREFLIGHT");
+            gymPermission.Activo = true;
+            db.RolPermisos.Remove(gymGrant);
+            await db.SaveChangesAsync();
+            await AssertGymGrantAsync("NO_GYM_PREFLIGHT");
+            await using (var sql = new MySqlConnection(scoped))
+            {
+                await sql.OpenAsync();
+                await using var tx = await sql.BeginTransactionAsync();
+                await using var insert = sql.CreateCommand();
+                insert.Transaction = tx;
+                insert.CommandText =
+                    "INSERT INTO RolPermisos (RolId, PermisoId) VALUES (@role,@perm)";
+                insert.Parameters.AddWithValue("@role", roleA.Id);
+                insert.Parameters.AddWithValue("@perm", gymPermission.Id);
+                await insert.ExecuteNonQueryAsync();
+                await tx.RollbackAsync();
+            }
+            await AssertGymGrantAsync("NO_GYM_PREFLIGHT");
 
             // A signed token must not preserve a role disabled in current MySQL.
             var liveRole = await db.Roles.SingleAsync(r => r.Id == roleA.Id);

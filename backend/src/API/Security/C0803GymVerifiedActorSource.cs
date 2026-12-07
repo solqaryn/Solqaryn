@@ -110,6 +110,19 @@ public sealed class C0803GymVerifiedActorSource(
                               select grant.Id).AnyAsync(cancellationToken);
             }
 
+            // This permission is explicitly granted, separate from Sucursales.Ver.
+            // The result is an evaluation prerequisite, not a door or payment grant.
+            Task<bool> CurrentGymGrantAsync(int roleId) =>
+                (from grant in database.RolPermisos.IgnoreQueryFilters().AsNoTracking()
+                 join permission in database.Permisos.IgnoreQueryFilters().AsNoTracking()
+                     on grant.PermisoId equals permission.Id
+                 where grant.RolId == roleId &&
+                       permission.Ambito == AmbitoAutorizacion.Empresa &&
+                       permission.Modulo == ModuloSistema.Gimnasio &&
+                       permission.Accion == AccionPermiso.EvaluateGymMembershipAccess &&
+                       permission.Activo && !permission.Eliminado
+                 select grant.Id).AnyAsync(cancellationToken);
+
             // Reuse the persisted SaaS subscription and plan, not a client assertion.
             // This is only the technical tenant entitlement prerequisite; it never
             // stands for the commercial gym member, plan or access permission.
@@ -137,6 +150,8 @@ public sealed class C0803GymVerifiedActorSource(
                 return null;
             cancellationToken.ThrowIfCancellationRequested();
 
+            var gymGrant = await CurrentGymGrantAsync(scope.RolId);
+            cancellationToken.ThrowIfCancellationRequested();
             var saasActive = await CurrentSaaSSubscriptionAsync();
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -157,12 +172,16 @@ public sealed class C0803GymVerifiedActorSource(
                 return null;
             cancellationToken.ThrowIfCancellationRequested();
 
-            // No real gym-specific entitlement/ERP authority is installed.
-            // The exact gym grant remains false, even for a valid subscription.
+            if (gymGrant != await CurrentGymGrantAsync(fresh.RolId))
+                return null;
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Membership/ERP reconciliation is still a separate mandatory gate.
+            // This snapshot is never an atomic authorization to enter a gym.
             return new Service.AuthenticatedContext(
                 new Rules.VerifiedActor(actorId, tenantId, branchId,
                     JwtVerified: true, SaaSMembershipActive: saasActive,
-                    GymPermissionGrantedByServer: false, PermissionRevoked: false),
+                    GymPermissionGrantedByServer: gymGrant, PermissionRevoked: false),
                 FromTrustedServer: true, SignedJwtValidated: true,
                 CurrentMembershipAndRbacFromDatabase: true,
                 CurrentTenantResolved: true);

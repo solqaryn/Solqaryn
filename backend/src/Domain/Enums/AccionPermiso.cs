@@ -36,5 +36,7 @@ public enum AccionPermiso
     // API12: requiere grant explícito, nunca asignado por defecto.
     ReadAuditCorrelation = 30,
     // P01/P02: independent, explicit case-file version writer; never implied by API12.
-    WriteCaseFileVersion = 31
+    WriteCaseFileVersion = 31,
+    // C08-03: explicit preflight capability only, never door or payment authority.
+    EvaluateGymMembershipAccess = 32
 }

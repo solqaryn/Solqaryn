@@ -24,7 +24,7 @@ public class PermisoSeedServiceTests
 
         var administrador = await context.Roles.IgnoreQueryFilters().SingleAsync(r => r.EsAdministrador);
         var vendedor = await context.Roles.IgnoreQueryFilters().SingleAsync(r => r.NombreNormalizado == "VENDEDOR");
-        var permisosActivos = await context.Permisos.IgnoreQueryFilters().CountAsync(p => p.Activo && !p.Eliminado && p.Accion != AccionPermiso.ReadAuditCorrelation && p.Accion != AccionPermiso.WriteCaseFileVersion);
+        var permisosActivos = await context.Permisos.IgnoreQueryFilters().CountAsync(p => p.Activo && !p.Eliminado && p.Accion != AccionPermiso.ReadAuditCorrelation && p.Accion != AccionPermiso.WriteCaseFileVersion && p.Accion != AccionPermiso.EvaluateGymMembershipAccess);
 
         var grantsAdmin = await context.RolPermisos.CountAsync(rp => rp.RolId == administrador.Id);
         var grantsVendedor = await context.RolPermisos.CountAsync(rp => rp.RolId == vendedor.Id);
@@ -64,6 +64,32 @@ public class PermisoSeedServiceTests
         await context.SaveChangesAsync();
         await service.SeedDefaultsAsync();
         Assert.False(await context.RolPermisos.IgnoreQueryFilters().AnyAsync(r => r.PermisoId == api12.Id));
+    }
+
+    [Fact]
+    public async Task GymEvaluation_CatalogExistsButStartupNeverGrantsOrRestoresIt()
+    {
+        await using var context = CrearContexto();
+        var service = new SeedPermisoService(context);
+        await service.SeedDefaultsAsync();
+        var admin = await context.Roles.IgnoreQueryFilters().SingleAsync(r => r.EsAdministrador);
+        var permission = await context.Permisos.IgnoreQueryFilters().SingleAsync(p =>
+            p.Modulo == ModuloSistema.Gimnasio && p.Accion == AccionPermiso.EvaluateGymMembershipAccess);
+        Assert.True(permission.Activo);
+        Assert.False(await context.RolPermisos.IgnoreQueryFilters().AnyAsync(r => r.PermisoId == permission.Id));
+        var grant = new RolPermiso { RolId = admin.Id, PermisoId = permission.Id };
+        context.RolPermisos.Add(grant);
+        await context.SaveChangesAsync();
+        await service.SeedDefaultsAsync();
+        Assert.Equal(1, await context.RolPermisos.IgnoreQueryFilters().CountAsync(r => r.PermisoId == permission.Id));
+        permission.Activo = false;
+        await context.SaveChangesAsync();
+        await service.SeedDefaultsAsync();
+        Assert.False(permission.Activo);
+        context.RolPermisos.Remove(grant);
+        await context.SaveChangesAsync();
+        await service.SeedDefaultsAsync();
+        Assert.False(await context.RolPermisos.IgnoreQueryFilters().AnyAsync(r => r.PermisoId == permission.Id));
     }
 
     [Fact]

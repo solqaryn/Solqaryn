@@ -152,6 +152,7 @@ public static class CatalogoPermisosBase
             AccionPermiso.EliminarPermanente, AccionPermiso.Duplicar,
             AccionPermiso.Administrar, AccionPermiso.ConsultarHistorial
         }),
+        (ModuloSistema.Gimnasio, new[] { AccionPermiso.EvaluateGymMembershipAccess }),
         (ModuloSistema.Caja, new[]
         {
             AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Activar,
@@ -183,7 +184,8 @@ public static class CatalogoPermisosBase
 
     // A catalog entry is not a grant. API12 stays opt-in even for administrators.
     public static bool RequiereGrantExplicito(AccionPermiso accion) =>
-        accion is AccionPermiso.ReadAuditCorrelation or AccionPermiso.WriteCaseFileVersion;
+        accion is AccionPermiso.ReadAuditCorrelation or AccionPermiso.WriteCaseFileVersion
+            or AccionPermiso.EvaluateGymMembershipAccess;
 
     public static readonly (ModuloSistema Modulo, AccionPermiso Accion)[] NuevosPermisosAdministrador =
         Definicion.SelectMany(d => d.Acciones.Where(a => !RequiereGrantExplicito(a)).Select(a => (d.Modulo, a))).ToArray();
