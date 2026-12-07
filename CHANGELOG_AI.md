@@ -1,3 +1,13 @@
+## 2026-12-07 - DEV02 - C15-04.M05.04 - Evidencia UX privada 100/200%
+
+- TASK_ID: 6af16bb9492c8191b8e8c7d606f11507; RUN_ID: 552755fa-1bb4-8325-b34f-05cb33a75ab0.
+- Base dev: 932e7d7a121ae777a3e4c9ca20fbe3543d3c1f2f; V44/R1/R5/V17. Foco C02-01.M05.04; proveedor C03-01.M03.04 habilitado. WIP historico DEV02 sin nuevo claim; reservar independencia A5 del proveedor.
+- Adopta paquete de la corrida anterior: prueba Chromium real con JWT de dos empresas sinteticas, /productos y /perfil, zoom nativo, teclado, geometria y evidencia X11; integra en P4 CI efimera, sin tocar producto, datos reales, permisos, infraestructura ni otras ramas.
+- SKREF-03 y SKREF-10 consultadas por pin original. A0 revision estatica, node --check previo; A1-A4 runtime y CI pendientes, A5 independiente pendiente. No LISTO. Rollback por revert normal del changeset.
+
+
+
+
 ## 2026-11-26 — DEV06 — C03-01.M03.03 — V44/R1/R5
 
 - TASK_ID=6af16bbad26881918c283abe06e1f32a; RUN_ID=c43551c5-ec84-8333-9a44-12b8bbc4c486; base dac64109ed6eec02c933a8914084a251bbb9922b. Foco C01-04.M03.06 preservado por falta de P01/P02/API12 auténticos; C02-03.M03.03 integración dirigida 2/2 PASS y backend 6728/6728 PASS, otros gates en ejecución. No se cancelan las ejecuciones push por SHA.

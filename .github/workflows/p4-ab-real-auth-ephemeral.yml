@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/p4-ab-real-auth-ephemeral.yml
       - frontend/e2e/c03-01-m03-03-real-branch-consumer.mjs
+      - frontend/e2e/c15-04-m05-04-private-native-zoom.mjs
       - frontend/src/app/features/perfil/perfil.component.ts
       - frontend/src/app/features/perfil/perfil.component.html
       - frontend/src/app/core/auth/tenant-context.service.ts
@@ -31,6 +32,7 @@ on:
     paths:
       - .github/workflows/p4-ab-real-auth-ephemeral.yml
       - frontend/e2e/c03-01-m03-03-real-branch-consumer.mjs
+      - frontend/e2e/c15-04-m05-04-private-native-zoom.mjs
       - frontend/src/app/features/perfil/perfil.component.ts
       - frontend/src/app/features/perfil/perfil.component.html
       - frontend/src/app/core/auth/tenant-context.service.ts
@@ -333,6 +335,27 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: C15-04.M05.04 - zoom nativo privado A/B con JWT real
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v xvfb-run
+          ffmpeg -hide_banner -devices 2>&1 | grep -w x11grab
+          node --check e2e/c15-04-m05-04-private-native-zoom.mjs
+          xvfb-run -a -s '-screen 0 1600x1200x24' node e2e/c15-04-m05-04-private-native-zoom.mjs
+      - name: Evidencia C15 de zoom privado sin JWT ni trazas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c1504-private-native-zoom
+          path: frontend/c1504-private-native-zoom-evidence/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Revocacion inmediata de membresia global JWT
         shell: bash
         env:
