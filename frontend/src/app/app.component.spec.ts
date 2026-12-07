@@ -12,6 +12,7 @@ function crearEscenario(respuestas: Array<Subject<RespuestaTienda>>, opciones: {
   const temas: string[] = [];
   const seo: string[] = [];
   let consulta = 0;
+  let consultasMenu = 0;
   let plataformas = 0;
   let temasTenant = 0;
   let identidadesPlataforma = 0;
@@ -30,7 +31,7 @@ function crearEscenario(respuestas: Array<Subject<RespuestaTienda>>, opciones: {
       tieneContextoVerificado: () => opciones.tenantVerificado === true,
       contextoVerificado: () => opciones.tenantVerificado ? { usuarioId: 11, empresaId: 7 } : null,
       puedeCambiarEmpresa: () => false,
-      listarEmpresasSeleccionables: () => of([{ empresaId: 7, nombre: 'Empresa A' }]),
+      listarEmpresasSeleccionables: () => { consultasMenu += 1; return of([{ empresaId: 7, nombre: 'Empresa A' }]); },
       limpiar: () => undefined
     } as unknown as ConstructorArgs[4],
     { url: opciones.urlInicial ?? '/tienda', events: navegacion.asObservable() } as unknown as ConstructorArgs[5],
@@ -61,6 +62,7 @@ function crearEscenario(respuestas: Array<Subject<RespuestaTienda>>, opciones: {
     temas,
     seo,
     contarPlataformas: () => plataformas,
+    contarConsultasMenu: () => consultasMenu,
     contarTemasTenant: () => temasTenant,
     contarIdentidadesPlataforma: () => identidadesPlataforma,
     identidadesTenant: () => [...identidadesTenant],
@@ -128,11 +130,20 @@ describe('C06-01.M06.06 — metadatos y marca institucional', () => {
     expect(caso.contarIdentidadesPlataforma()).toBe(1);
     expect(caso.identidadesTenant()).toEqual([]);
     expect(caso.seo).toEqual(['PRESENTACION_NO_INDEX']);
+    expect(caso.app.mostrarShellPrivado()).toBe(false);
+    expect(caso.contarConsultasMenu()).toBe(0);
     caso.navegar('/dashboard');
+    expect(caso.app.mostrarShellPrivado()).toBe(true);
+    expect(caso.contarConsultasMenu()).toBe(1);
     expect(caso.identidadesTenant()).toEqual([7]);
     expect(caso.seo).toEqual(['PRESENTACION_NO_INDEX', 'NO_INDEX']);
+    caso.navegar('/conoce-solqaryn?origen=erp');
+    expect(caso.app.mostrarShellPrivado()).toBe(false);
+    expect(caso.contarConsultasMenu()).toBe(1);
     caso.navegar('/conoce-solqaryn-externa');
-    expect(caso.seo).toEqual(['PRESENTACION_NO_INDEX', 'NO_INDEX', 'NO_INDEX']);
+    expect(caso.app.mostrarShellPrivado()).toBe(true);
+    expect(caso.contarConsultasMenu()).toBe(2);
+    expect(caso.seo).toEqual(['PRESENTACION_NO_INDEX', 'NO_INDEX', 'PRESENTACION_NO_INDEX', 'NO_INDEX']);
     caso.app.ngOnDestroy();
   });
 });

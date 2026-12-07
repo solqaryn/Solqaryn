@@ -4,6 +4,8 @@ on:
     branches: [dev]
     paths:
       - 'frontend/src/app/app.routes.ts'
+      - 'frontend/src/app/app.component.ts'
+      - 'frontend/src/app/app.component.spec.ts'
       - 'frontend/e2e/c06-01-m06-06-public-entry.spec.ts'
       - 'frontend/playwright.c0601-final-entry.config.ts'
       - '.github/workflows/v23-c06-01-m06-06-public-entry.yml'
@@ -38,6 +40,7 @@ jobs:
           npm ci
           npx tsc --noEmit -p tsconfig.app.json
           npm run build
+          npm run test:unit -- --include=src/app/app.component.spec.ts
       - name: Install Chromium from locked Playwright
         working-directory: frontend
         run: npx playwright install --with-deps chromium

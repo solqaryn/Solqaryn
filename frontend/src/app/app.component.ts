@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, HostListener, Inject, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import { Component, HostListener, Inject, OnDestroy, ChangeDetectionStrategy, signal } from '@angular/core';
 import { RouterOutlet, RouterLink, Router, NavigationEnd } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
 import { PermisosRuntimeService } from './core/auth/permisos-runtime.service';
@@ -17,7 +17,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
   standalone: true,
   imports: [RouterOutlet, RouterLink, AppNavigationMenuComponent],
   template: `
-    @if (auth.isAuthenticated()) {
+    @if (mostrarShellPrivado()) {
       <a class="skip-link" href="#main-content">Saltar al contenido principal</a>
       <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ routeAnnouncement }}</div>
       <div class="layout">
@@ -110,6 +110,7 @@ export class AppComponent implements OnDestroy {
   // La respuesta HTTP del storefront sólo puede alterar el tema/SEO de la ruta que la solicitó.
   private versionContextoRuta = 0;
   private ultimaConsultaMenu: string | null = null;
+  private readonly presentacionInstitucional = signal(false);
 
   constructor(
     public auth: AuthService,
@@ -125,7 +126,11 @@ export class AppComponent implements OnDestroy {
     @Inject(DOCUMENT) private document: Document
   ) {
     this.performanceBaseline.start();
-    this.aplicarContextoRuta(this.router.url);
+    const pathname = this.document.location?.pathname || '/';
+    const rutaInicial = this.router.url === '/' &&
+      (pathname === '/' || this.esRutaPresentacionInstitucional(pathname))
+      ? '/conoce-solqaryn' : this.router.url;
+    this.aplicarContextoRuta(rutaInicial);
     this.revisarMembresiasDelMenu();
     if (this.auth.isAuthenticated()) {
       this.permisosRuntime.cargar().subscribe();
@@ -210,10 +215,14 @@ export class AppComponent implements OnDestroy {
     this.sessionActivity.cerrarManual();
   }
 
+  mostrarShellPrivado(): boolean {
+    return this.auth.isAuthenticated() && !this.presentacionInstitucional();
+  }
+
   private revisarMembresiasDelMenu(): void {
     // Una sola consulta por identidad y empresa verificadas, nunca por hint local.
     const contexto = this.tenantContext.contextoVerificado();
-    if (!this.auth.isAuthenticated() || !contexto) {
+    if (!this.mostrarShellPrivado() || !contexto) {
       this.ultimaConsultaMenu = null;
       return;
     }
@@ -227,6 +236,8 @@ export class AppComponent implements OnDestroy {
 
   private aplicarContextoRuta(url: string): void {
     const version = ++this.versionContextoRuta;
+    const esPresentacion = this.esRutaPresentacionInstitucional(url);
+    this.presentacionInstitucional.set(esPresentacion);
     if (this.esRutaTienda(url)) {
       this.tiendaIdentidad.cargar().subscribe((bootstrap) => {
         // Cargas antiguas siguen vivas por shareReplay; nunca restaurar tema/SEO ajenos.
@@ -238,7 +249,7 @@ export class AppComponent implements OnDestroy {
       return;
     }
 
-    if (this.esRutaPresentacionInstitucional(url)) {
+    if (esPresentacion) {
       // La presentación pública conserva la marca de plataforma incluso con sesión.
       this.themeApplier.aplicarTemaPlataforma();
       this.identidad.usarPlataforma();
@@ -281,7 +292,7 @@ export class AppComponent implements OnDestroy {
   }
 
   private gestionarFocoTrasNavegacion(): void {
-    if (!this.auth.isAuthenticated()) return;
+    if (!this.mostrarShellPrivado()) return;
 
     window.setTimeout(() => {
       const main = this.document.getElementById('main-content');

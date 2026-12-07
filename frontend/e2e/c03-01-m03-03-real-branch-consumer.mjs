@@ -85,9 +85,20 @@ try {
     await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible();
     console.log('C0201_M0504_REAL_UNIQUE_LOGIN_ROUTE_TENANT_' + f.tenant + '_PASS');
 
+    // C06-01.M06.06: the public institutional surface remains independent of the private shell, even with a real signed session.
+    await page.goto(origin + '/conoce-solqaryn');
+    await expect(page.getByTestId('c0601-public-saas-landing')).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('main')).toHaveCount(1);
+    await expect(page.locator('#main-sidebar, #main-content, .user-copy')).toHaveCount(0);
+    await expect(page).toHaveTitle('SOLQARYN | Plataforma de gestión empresarial');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex,nofollow,noarchive');
+    assert.ok(await page.evaluate(t => localStorage.getItem('solqaryn_token') === t, jwt), 'Base session preserved on institutional landing');
+    console.log('C0601_M0606_REAL_SIGNED_LANDING_TENANT_' + f.tenant + '_PASS');
+
     await page.goto(origin + '/perfil');
     const section = page.locator('section[aria-labelledby="sucursal-contextual-titulo"]');
     await expect(section).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('#main-sidebar')).toHaveCount(1);
     const list = page.waitForResponse(r => matches(r, '/tenant-context/sesion/sucursales/' + f.tenant, 'GET'));
     await section.getByRole('button', { name: 'Consultar opciones' }).click();
     const listResponse = await list;
