@@ -1,3 +1,7 @@
+## 2026-12-07 — DEV06 — C06-01.M06.06 — V44/R1/R5/V17
+
+- TASK_ID=6af16bbad26881918c283abe06e1f32a; RUN_ID=7e982d87-d06c-8330-9627-bf4dd935c571; base 4eb3abe94cc84c229050db9a09ac03ce536f4931; D901/E901/P:S, R1. Excepción R1: foco C02-01.M05.04 pendiente de proveedor C03-01.M03.04 con V17 incierto; C03-03 retención, C04-02 fuente contractual, C05-04 hardware real/CWV. La publicación DEV05 activó M10 job146506564835, fallo exacto tras bootstrap Oracle real PASS 142/0 frente a grep obsoleto 139/0; API y browser SKIPPED. Reparación causal de CI transversal de la UI: conteo exacto 142, 20 recibos, recibos P01/P02 y preferencias, tabla y tres claves de propiedad; preserva todas las aserciones previas, no modifica DDL, datos, auth, permisos, Angular ni entornos. A0 revisión estática, A1-A4 nueva CI M10 pendiente; no repetir V23 Chromium aprobado sin delta causal. A5 de DEV01 o DEV02 sujeto a procedencia, excluye autores DEV03/04/05/06; H/I intactos, V17 H901:I901, R5 directa, rollback revert normal solo dev. Sin QA/main/PROD.
+
 ## 2026-12-07 — DEV05 — C06-01.M06.06 — V44/R1/R5/V17
 
 - TASK_ID=6adc2e55f47c81919f6374e561687076; RUN_ID=500f6d68-3e58-8326-80fa-2c33d964c3c3; base a357abe5f72651cdbd86c99c5bc2dfe497afc00d. D901/E901/P:S, riesgo R1. Excepción R1: foco C02-01.M05.04 bloqueado por proveedor449/V17 de origen incierto; Oracle exacto aprobado, no repetir. C03 auditoría exige política de retención; C04 fuente contractual/DI auténtica; C05 dispositivos físicos/CWV no acreditados.

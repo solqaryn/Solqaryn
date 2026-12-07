@@ -111,7 +111,7 @@ jobs:
           dotnet build Solqaryn.sln --configuration Release --no-restore
 
       # OracleBaseline sobre una base vacía sólo comprueba metadatos;
-      # materializar el modelo EF (137 tablas) y el ledger anti-replay (1) en MySQL descartable
+      # materializar el inventario EF Oracle vigente y el ledger anti-replay en MySQL descartable
       # con el bootstrap EF10 canónico ANTES del seeding de la API.
       - name: Inicializar esquema EF10 Oracle en MySQL descartable
         working-directory: backend
@@ -125,7 +125,7 @@ jobs:
             --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj \
             --configuration Release --no-build \
             | tee "$RUNNER_TEMP/m10-oracle-fresh-bootstrap.log"
-          grep -Fx 'SOLQARYN_ORACLE_BOOTSTRAP=PASS mode=fresh tables=139 pending=0' \
+          grep -Fx 'SOLQARYN_ORACLE_BOOTSTRAP=PASS mode=fresh tables=142 pending=0' \
             "$RUNNER_TEMP/m10-oracle-fresh-bootstrap.log"
           test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot \
             solqaryn_m10_e2e --batch --skip-column-names \
@@ -136,6 +136,21 @@ jobs:
           test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot \
             solqaryn_m10_e2e --batch --skip-column-names \
             -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261016200000_PublicStoreProofReplayGuard';")" = 1
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot \
+            solqaryn_m10_e2e --batch --skip-column-names \
+            -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261126165100_V44CaseFileOwnershipStore';")" = 1
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot \
+            solqaryn_m10_e2e --batch --skip-column-names \
+            -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261207062000_C0301PreferenciaEmpresaUsuario';")" = 1
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot \
+            solqaryn_m10_e2e --batch --skip-column-names \
+            -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME IN ('V5CaseFileOwnerships','V5CaseFileVersions','PreferenciasEmpresaUsuario');")" = 3
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot \
+            solqaryn_m10_e2e --batch --skip-column-names \
+            -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PreferenciasEmpresaUsuario' AND ((CONSTRAINT_NAME='PRIMARY' AND COLUMN_NAME='UsuarioId') OR (CONSTRAINT_NAME='FK_PreferenciasEmpresaUsuario_Usuario' AND COLUMN_NAME='UsuarioId' AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='Usuarios' AND REFERENCED_COLUMN_NAME='Id') OR (CONSTRAINT_NAME='FK_PreferenciasEmpresaUsuario_Empresa' AND COLUMN_NAME='EmpresaId' AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='Empresas' AND REFERENCED_COLUMN_NAME='Id'));")" = 3
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot \
+            solqaryn_m10_e2e --batch --skip-column-names \
+            -e "SELECT COUNT(*) FROM __EFMigrationsHistory;")" = 20
           echo "M10_MYSQL_EF10_FRESH_BOOTSTRAP=PASS"
 
       - name: Iniciar API con MySQL descartable
