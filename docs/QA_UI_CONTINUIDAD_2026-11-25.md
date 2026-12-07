@@ -1,5 +1,10 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-07 Honduras — Cinco rutas administrativas certificadas integralmente
+
+[Acta definitiva QA-UI-01 de cinco rutas](evidencias/QA_UI_01_CERTIFICACION_INTEGRAL_CINCO_RUTAS_2026-12-07.md). La matriz oficial marca CERTIFICADAS `/colores`, `/tallas`, `/marcas`, `/modelos` y `/metodos-pago`. Consumidores directos de catalogación reconciliados por equivalencia, formulario y variantes, con pruebas de CRUD/RBAC y 16 tamaños, sin repetir controles verdes. Métodos de pago aprobó localmente permisos y mutaciones [47851971468](https://github.com/solqaryn/Solqaryn/actions/runs/47851971468) y equivalencia autenticada desplegada [47860855262](https://github.com/solqaryn/Solqaryn/actions/runs/47860855262) (3 jobs SUCCESS, 5 registros reales, 16 anchos, recuperación 503, cero escrituras). Resultado vigente **5/150 rutas integralmente certificadas**, 145 restantes sin certificado integral; QA-UI-01 global permanece abierto. No se toca DEV, MAIN, PROD, R1 ni las seis automatizaciones.
+
+
 ## 2026-12-06 Honduras — Recuperación de lectura acreditada; desarrollo agrupado de facturación
 
 En SHA `55fab6040ddc6b6e3bd961b14c3773f0a549f13a`, [47697228663](https://github.com/solqaryn/Solqaryn/actions/runs/47697228663) y [47697228621](https://github.com/solqaryn/Solqaryn/actions/runs/47697228621) concluyeron SUCCESS. La primera ejecución acredita recuperación de lectura, 404/403/503, seis respuestas inconsistentes, 16 resoluciones y cero escrituras de negocio; JUnit [16007583962](https://github.com/solqaryn/Solqaryn/actions/runs/47697228663/artifacts/16007583962) con digest publicado por GitHub `7014863498b3769ae1cb22d9556cec4b53630d614255ecd29d0b8ab4e976569b`. Conservadas las evidencias de titularidad, pagos y exportación de sus SHA causales.

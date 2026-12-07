@@ -2,6 +2,12 @@
 
 **Fecha:** 2026-12-07 (Honduras). **Ámbito exclusivo:** `solqaryn/Solqaryn`, `qa`, `QA_MANUAL_OWNER`, `PROJECT_SCOPE_LOCK=STRICT`.
 
+## Cierre real QA LIVE — 2026-12-07, certificado
+
+[Run 47860855262](https://github.com/solqaryn/Solqaryn/actions/runs/47860855262), SHA `7b164d4c3354da98b66f216d70df3246adbb3bf5`: **plan SUCCESS, live SUCCESS, required-closure SUCCESS**. Se confirmaron login HTTP 200, tenant verificado, GET HTTP 200 de cinco métodos reales, coincidencia exacta de códigos y nombres, 16 anchos, control de errores 503 y reintento, guard anónimo, identidad de ambas capas estable y `business_writes=0`. Informe mínimo [16079445376](https://github.com/solqaryn/Solqaryn/actions/runs/47860855262/artifacts/16079445376), SHA-256 GitHub `489469a0543a3a0490d802af931f235137210184d89a61d333bdbedea6ad81be`. El resultado no permite nuevas escrituras en datos LIVE: las operaciones de CRUD y RBAC se acreditaron previamente en MySQL descartable [47851971468](https://github.com/solqaryn/Solqaryn/actions/runs/47851971468).
+
+**DICTAMEN:** `/metodos-pago` CERTIFICADA INTEGRALMENTE en su ruta administrativa. Junto con las cuatro rutas de catálogo de producto: **5/150**. Acta definitiva: [QA_UI_01_CERTIFICACION_INTEGRAL_CINCO_RUTAS_2026-12-07.md](QA_UI_01_CERTIFICACION_INTEGRAL_CINCO_RUTAS_2026-12-07.md). Las etapas y pendientes narrados debajo registran el historial anterior al cierre, sin alterar esta certificación.
+
 ## Estado de certificación previo
 Las operaciones de Métodos de pago y RBAC granular, con siete perfiles, quedaron **CERTIFICADAS en MySQL/API/Chromium descartables** por [QA 47851971468](https://github.com/solqaryn/Solqaryn/actions/runs/47851971468), SHA `814f844444f9a7fc50cbf71fda4b8970851685b3`, tres trabajos plan/navegador/required-closure SUCCESS. Este certificado de alcance local conserva [Productos](https://github.com/solqaryn/Solqaryn/actions/runs/47847822787) y [las operaciones UI](https://github.com/solqaryn/Solqaryn/actions/runs/47849039321) aprobadas, sin repetirlos.
 

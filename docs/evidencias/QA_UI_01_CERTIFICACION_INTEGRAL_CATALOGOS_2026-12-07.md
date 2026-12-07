@@ -2,6 +2,10 @@
 
 **Fecha:** 2026-12-07 (Honduras). **Ámbito:** `solqaryn/Solqaryn`, `qa`, `QA_MANUAL_OWNER`, `PROJECT_SCOPE_LOCK=STRICT`, versión de producto `1.0.0`.
 
+## Actualización vigente — 2026-12-07: quinto catálogo cerrado
+
+Esta acta certificó primero las cuatro rutas administrativas de producto, con contador histórico **4/150** en ese momento. El expediente posterior [QA_UI_01_CERTIFICACION_INTEGRAL_CINCO_RUTAS_2026-12-07.md](QA_UI_01_CERTIFICACION_INTEGRAL_CINCO_RUTAS_2026-12-07.md) acredita asimismo `/metodos-pago` mediante [QA 47851971468](https://github.com/solqaryn/Solqaryn/actions/runs/47851971468) y [QA LIVE 47860855262](https://github.com/solqaryn/Solqaryn/actions/runs/47860855262), con operaciones/RBAC y cinco filas reales desplegadas, 16 tamaños, reintentos, cero mutaciones LIVE, tres jobs verdes y cierre obligatorio. **Estado vigente: 5/150 rutas certificadas; QA-UI-01 global permanece abierto.** Las referencias a 4/150 y a la quinta como pendiente en el texto original de esta acta son cronológicas y no el dictamen más reciente.
+
 ## Decisión de certificación
 
 **CERTIFICADAS INTEGRALMENTE en su ámbito funcional de ruta administrativa**: `/colores`, `/tallas`, `/marcas` y `/modelos`.

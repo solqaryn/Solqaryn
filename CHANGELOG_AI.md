@@ -1,5 +1,12 @@
 # CHANGELOG_AI
 
+## 2026-12-07 Honduras — Certificación definitiva de cinco rutas del lote 01
+
+[QA 47860855262](https://github.com/solqaryn/Solqaryn/actions/runs/47860855262), SHA `7b164d4c3354da98b66f216d70df3246adbb3bf5`, terminó plan/live/required-closure en SUCCESS. Login/tenant QA autorizados, GET de cinco Métodos de pago reales, correspondencia exacta de código/nombre, 16 resoluciones, error 503 y recuperación, anónimo denegado, identidad backend/frontend estable y cero mutaciones. [Artefacto 16079445376](https://github.com/solqaryn/Solqaryn/actions/runs/47860855262/artifacts/16079445376), digest GitHub `489469a0543a3a0490d802af931f235137210184d89a61d333bdbedea6ad81be`. La cobertura local de CRUD, estados, orden, eliminación y siete perfiles RBAC ya estaba certificada por [QA 47851971468](https://github.com/solqaryn/Solqaryn/actions/runs/47851971468). Las cuatro rutas de Colores/Tallas/Marcas/Modelos conservaron sus certificados de consumidores reconciliados.
+
+Se publica la [certificación integral de cinco rutas](docs/evidencias/QA_UI_01_CERTIFICACION_INTEGRAL_CINCO_RUTAS_2026-12-07.md) y se actualiza la matriz institucional a **5/150 rutas CERTIFICADAS**. No se infieren certificaciones en las otras 145 rutas, ni se cierra QA-UI-01 global. Sólo cambios documentales/acta en este último commit; frontend, backend, BD, permisos, despliegue, DEV, MAIN, PROD, R1 y seis automatizaciones intactos. Rollback revert, MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+
 ## 2026-12-07 Honduras — Comparación exacta de filas pobladas Métodos de pago desplegado
 
 [Run 47860246515](https://github.com/solqaryn/Solqaryn/actions/runs/47860246515), SHA `c573c524a5bb720431d0452eee245a378a9a4284`: plan SUCCESS, LIVE FAILURE y required-closure FAILURE. Las etapas instrumentadas certificaron causalmente guard anónimo, pareja exacta frontend/backend, formulario, POST de login HTTP 200, empresa solicitada y verificada, navegación protegida, y GET autenticado del catálogo HTTP 200. Con datos reales poblados, la prueba encontró dos filas cuyo texto contiene «Efectivo» al comparar por subcadena en toda la fila. Esta aserción era incorrecta, no una discrepancia demostrada de API/DOM.

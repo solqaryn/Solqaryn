@@ -2,6 +2,10 @@
 
 **Fecha:** 2026-12-07, Honduras. **Repositorio:** `solqaryn/Solqaryn`. **Rama:** `qa`. **Modo:** `QA_MANUAL_OWNER`. **PROJECT_SCOPE_LOCK:** STRICT. **Producto:** 1.0.0.
 
+## Cierre acreditado de las cinco rutas — 2026-12-07
+
+La reconciliación y recuperación del lote 01 concluyeron integralmente en su alcance administrativo. `/colores`, `/tallas`, `/marcas`, `/modelos` y `/metodos-pago`: **CERTIFICADAS**, conforme a [acta definitiva](QA_UI_01_CERTIFICACION_INTEGRAL_CINCO_RUTAS_2026-12-07.md). Operaciones/persistencia y siete perfiles RBAC de pagos [run 47851971468](https://github.com/solqaryn/Solqaryn/actions/runs/47851971468) SUCCESS; verificación LIVE desplegada [run 47860855262](https://github.com/solqaryn/Solqaryn/actions/runs/47860855262) SUCCESS con cinco filas, 16 resoluciones, 503/reintento y cero mutaciones. Estado de la matriz **5/150**; QA-UI-01 global aún no certificado. Los fallos/pendientes siguientes se describen como historial, no como trabajo residual vigente del lote.
+
 ## 2026-12-07 — Corrección de Scope Lock previa al navegador
 La primera ejecución [47847544047](https://github.com/solqaryn/Solqaryn/actions/runs/47847544047) sobre `ca1cb464` terminó FAILURE en el plan: el verificador de seguridad detectó una palabra heredada en un texto auxiliar de diagnóstico del verificador nuevo. El control hizo su trabajo y no ejecutó los tres E2E. Se sustituye únicamente la etiqueta heredada por un texto neutral y se adapta la cadena causal al commit correctivo; el código de negocio, los fixtures, los tres casos y el archivo de workflow permanecen sin cambios. La nueva corrida deberá aprobar el Scope Lock original antes de validar consumidores y RBAC. Ningún caso de las cinco rutas recibe certificación por este arreglo.
 
