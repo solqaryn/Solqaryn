@@ -133,13 +133,13 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
             return dto;
         }
 
-        async Task AssertInventoryLockConflictAsync(AppDbContext stale, Seed seed)
+        async Task AssertConflictoBloqueoInventarioAsync(AppDbContext stale, Seed seed)
         {
             await using var tx = await stale.Database.BeginTransactionAsync();
-            var inventory = new InventarioConcurrencyService(stale,
+            var inventario = new InventarioConcurrencyService(stale,
                 new ProductoRepository(stale), new ProductoVarianteRepository(stale));
             var conflict = await Assert.ThrowsAsync<BusinessRuleException>(() =>
-                inventory.BloquearYValidarInventarioAsync(new[]
+                inventario.BloquearYValidarInventarioAsync(new[]
                 {
                     new Solqaryn.Application.Interfaces.InventarioDemanda(
                         seed.Products[1], seed.Variants[1], 1)
@@ -264,7 +264,7 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                 }
                 Assert.Equal(TipoInventario.MercaderiaVenta, cached.TipoInventario);
 
-                await AssertInventoryLockConflictAsync(stale, seed);
+                await AssertConflictoBloqueoInventarioAsync(stale, seed);
                 var deniedStale = await Assert.ThrowsAsync<BusinessRuleException>(
                     () => Compose(stale, access).ConfirmarAsync(seed.OrderId, Request(seed)));
                 Assert.Contains("no disponibles para reserva comercial", deniedStale.Message);
@@ -293,7 +293,7 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                     await writer.SaveChangesAsync();
                 }
                 Assert.True(cached.Activo);
-                await AssertInventoryLockConflictAsync(stale, seed);
+                await AssertConflictoBloqueoInventarioAsync(stale, seed);
                 var deniedVariant = await Assert.ThrowsAsync<BusinessRuleException>(
                     () => Compose(stale, access).ConfirmarAsync(seed.OrderId, Request(seed)));
                 Assert.Contains("no está activa para reservar inventario", deniedVariant.Message);
@@ -318,9 +318,9 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                 var quantity = variant.Cantidad;
                 await using (var tx = await stale.Database.BeginTransactionAsync())
                 {
-                    var inventory = new InventarioConcurrencyService(stale,
+                    var inventario = new InventarioConcurrencyService(stale,
                         new ProductoRepository(stale), new ProductoVarianteRepository(stale));
-                    var locked = await inventory.BloquearYValidarInventarioAsync(new[]
+                    var locked = await inventario.BloquearYValidarInventarioAsync(new[]
                     {
                         new Solqaryn.Application.Interfaces.InventarioDemanda(product.Id, variant.Id, 1)
                     });
@@ -336,7 +336,7 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                     await writer.SaveChangesAsync();
                 }
                 Assert.Equal(quantity, variant.Cantidad);
-                await AssertInventoryLockConflictAsync(stale, seed);
+                await AssertConflictoBloqueoInventarioAsync(stale, seed);
                 await using (var writer = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
                 {
                     var current = await writer.ProductoVariantes.SingleAsync(x => x.Id == variant.Id);
