@@ -89,14 +89,14 @@ public sealed class C0604IsolatedMySqlDurableQueue
         // expired leases. Neither may remain stranded outside the lease selector.
         // Preserve unexpired leases and every other tenant/customer's work.
         await using (var exhausted = Command(connection, transaction,
-            $"UPDATE {Table} SET state='DEAD', leased_by=NULL, lease_until_utc=NULL WHERE tenant_id=@tenant AND customer_id=@customer AND attempts>=@max AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now))",
+            $"UPDATE {Table} SET state='DEAD', leased_by=NULL, lease_until_utc=NULL, next_attempt_utc=NULL WHERE tenant_id=@tenant AND customer_id=@customer AND attempts>=@max AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now))",
             ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@max", maxAttempts), ("@now", nowUtc)))
         {
             await exhausted.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await using var select = Command(connection, transaction,
-            $"SELECT id, resource_id, operation, idempotency_key, resource_version, attempts FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND attempts<@max AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now)) ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
+            $"SELECT id, resource_id, operation, idempotency_key, resource_version, attempts FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND attempts<@max AND (next_attempt_utc IS NULL OR next_attempt_utc<=@now) AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now)) ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
             ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@now", nowUtc), ("@max", maxAttempts));
 
         LeasedWork? job = null;
@@ -114,8 +114,9 @@ public sealed class C0604IsolatedMySqlDurableQueue
         }
 
         await using var update = Command(connection, transaction,
-            $"UPDATE {Table} SET state='LEASED', attempts=attempts+1, leased_by=@worker, lease_until_utc=@until WHERE tenant_id=@tenant AND customer_id=@customer AND id=@id",
+            $"UPDATE {Table} SET state='LEASED', attempts=attempts+1, leased_by=@worker, lease_until_utc=@until, next_attempt_utc=@retryAfterExpiry WHERE tenant_id=@tenant AND customer_id=@customer AND id=@id",
             ("@worker", workerId!), ("@until", nowUtc.AddMinutes(leaseMinutes)),
+            ("@retryAfterExpiry", RetryAt(nowUtc.AddMinutes(leaseMinutes), job.Attempt)),
             ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@id", job.Id));
         if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
             throw new InvalidOperationException("Lease CAS failed.");
@@ -141,8 +142,9 @@ public sealed class C0604IsolatedMySqlDurableQueue
         await using var connection = _factory();
         await connection.OpenAsync(cancellationToken);
         await using var update = connection.CreateCommand();
-        update.CommandText = $"UPDATE {Table} SET state=CASE WHEN @ack=1 THEN 'DONE' WHEN attempts>=@max THEN 'DEAD' ELSE 'PENDING' END, leased_by=NULL, lease_until_utc=NULL WHERE tenant_id=@tenant AND customer_id=@customer AND id=@id AND state='LEASED' AND CAST(leased_by AS BINARY)=CAST(@worker AS BINARY) AND attempts=@attempt AND lease_until_utc>@now";
+        update.CommandText = $"UPDATE {Table} SET state=CASE WHEN @ack=1 THEN 'DONE' WHEN attempts>=@max THEN 'DEAD' ELSE 'PENDING' END, leased_by=NULL, lease_until_utc=NULL, next_attempt_utc=CASE WHEN @ack=1 OR attempts>=@max THEN NULL ELSE @retryAt END WHERE tenant_id=@tenant AND customer_id=@customer AND id=@id AND state='LEASED' AND CAST(leased_by AS BINARY)=CAST(@worker AS BINARY) AND attempts=@attempt AND lease_until_utc>@now";
         Add(update, "@ack", providerAcknowledged ? 1 : 0);
+        Add(update, "@retryAt", RetryAt(nowUtc, expectedAttempt));
         Add(update, "@max", maxAttempts);
         Add(update, "@tenant", trustedTenantId);
         Add(update, "@customer", trustedCustomerId!);
@@ -152,6 +154,11 @@ public sealed class C0604IsolatedMySqlDurableQueue
         Add(update, "@now", nowUtc);
         return await update.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
+
+    // D07: bounded exponential retry, persisted by the lease/settlement transaction.
+    // Isolated technical default: 1, 2, 4, ... up to 256 seconds; no provider policy enabled.
+    private static DateTime RetryAt(DateTime utc, int attempt) =>
+        utc.AddSeconds(1 << Math.Clamp(attempt - 1, 0, 8));
 
     private static DbCommand Command(DbConnection connection, DbTransaction transaction,
         string sql, params (string Name, object Value)[] values)

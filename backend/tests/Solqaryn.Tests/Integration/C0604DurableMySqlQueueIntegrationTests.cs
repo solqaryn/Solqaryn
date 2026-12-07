@@ -35,6 +35,7 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
                   attempts INT NOT NULL DEFAULT 0,
                   leased_by VARCHAR(64) NULL,
                   lease_until_utc DATETIME(6) NULL,
+                  next_attempt_utc DATETIME(6) NULL,
                   UNIQUE KEY uq_customer_operation_idempotency (tenant_id,customer_id,operation,idempotency_key_digest)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
                 """;
@@ -259,6 +260,43 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
                 inspectScope.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=31 AND customer_id='actor_A1' AND operation='customer-reservation-confirmation' AND state='DEAD'";
                 Assert.Equal(1L, Convert.ToInt64(await inspectScope.ExecuteScalarAsync()));
             }
+
+            // D07: no immediate NACK redelivery; delay doubles and survives a new queue instance.
+            Assert.Equal(Queue.Reservation.Stored,
+                await queue.ReserveAsync(41, "actor_A1", "resource_retry", sync, request, 1));
+            Assert.Equal(Queue.Reservation.Stored,
+                await queue.ReserveAsync(41, "actor_A2", "resource_retry", sync, request, 1));
+            var n1 = await queue.TryLeaseAsync(41, "actor_A1", "worker_retry", now, 1, 3);
+            Assert.NotNull(n1);
+            Assert.True(await queue.SettleAsync(41, "actor_A1", n1!.Id, "worker_retry", n1.Attempt, now, false, 3));
+            var restarted = new Queue(() => new MySqlConnection(connectionString));
+            Assert.Null(await restarted.TryLeaseAsync(41, "actor_A1", "worker_retry", now, 1, 3));
+            var independent = await restarted.TryLeaseAsync(41, "actor_A2", "worker_retry", now, 1, 3);
+            Assert.NotNull(independent);
+            Assert.True(await restarted.SettleAsync(41, "actor_A2", independent!.Id, "worker_retry", independent.Attempt, now, true, 3));
+            var n2 = await restarted.TryLeaseAsync(41, "actor_A1", "worker_retry", now.AddSeconds(1), 1, 3);
+            Assert.NotNull(n2);
+            Assert.Equal(n1.Id, n2!.Id);
+            Assert.Equal(2, n2.Attempt);
+            Assert.True(await restarted.SettleAsync(41, "actor_A1", n2.Id, "worker_retry", n2.Attempt, now.AddSeconds(1), false, 3));
+            Assert.Null(await queue.TryLeaseAsync(41, "actor_A1", "worker_retry", now.AddSeconds(2), 1, 3));
+            var n3 = await queue.TryLeaseAsync(41, "actor_A1", "worker_retry", now.AddSeconds(3), 1, 3);
+            Assert.NotNull(n3);
+            Assert.Equal(3, n3!.Attempt);
+            Assert.True(await queue.SettleAsync(41, "actor_A1", n3.Id, "worker_retry", n3.Attempt, now.AddSeconds(3), true, 3));
+
+            // A crashed worker's expired lease respects the persisted retry delay.
+            Assert.Equal(Queue.Reservation.Stored,
+                await queue.ReserveAsync(42, "actor_A1", "resource_stale", sync, request, 1));
+            var stale = await queue.TryLeaseAsync(42, "actor_A1", "worker_retry", now, 1, 2);
+            Assert.NotNull(stale);
+            Assert.Null(await restarted.TryLeaseAsync(42, "actor_A1", "worker_retry", now.AddMinutes(1), 1, 2));
+            var afterDelay = await restarted.TryLeaseAsync(42, "actor_A1", "worker_retry", now.AddMinutes(1).AddSeconds(1), 1, 2);
+            Assert.NotNull(afterDelay);
+            Assert.Equal(stale!.Id, afterDelay!.Id);
+            Assert.Equal(2, afterDelay.Attempt);
+            Assert.False(await restarted.SettleAsync(42, "actor_A1", stale.Id, "worker_retry", stale.Attempt, now.AddMinutes(1).AddSeconds(1), true, 2));
+            Assert.True(await restarted.SettleAsync(42, "actor_A1", afterDelay.Id, "worker_retry", afterDelay.Attempt, now.AddMinutes(1).AddSeconds(1), true, 2));
         }
         finally
         {
