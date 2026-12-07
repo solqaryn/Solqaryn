@@ -130,7 +130,12 @@ test.describe('Fase 6 — permisos, auditoría y reportes administrativos', () =
       item.modulo === 'Auditoria' && explicitActions.includes(item.accion));
     expect(explicit.map(item => item.accion).sort()).toEqual(explicitActions);
     expect(explicit.every(item => item.permitido === false)).toBe(true);
-    const mandatory = matrix.filter(item => !explicit.includes(item));
+    // Gym evaluation is catalogued, but never implicitly granted to administrators.
+    const gym = matrix.filter(item =>
+      item.modulo === 'Gimnasio' && item.accion === 'EvaluateGymMembershipAccess');
+    expect(gym).toHaveLength(1);
+    expect(gym[0].permitido).toBe(false);
+    const mandatory = matrix.filter(item => !explicit.includes(item) && !gym.includes(item));
     expect(mandatory.length).toBeGreaterThan(20);
     expect(mandatory.every(item => item.permitido === true)).toBe(true);
     expect(matrix.some(item => item.modulo === 'ReportesAdministrativos' && item.accion === 'Ver')).toBe(true);

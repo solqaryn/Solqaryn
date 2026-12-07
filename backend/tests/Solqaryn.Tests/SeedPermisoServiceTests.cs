@@ -31,7 +31,7 @@ public class SeedPermisoServiceTests
         var administrador = Assert.Single(roles.Where(r => r.NombreNormalizado == "ADMINISTRADOR"));
         var vendedor = Assert.Single(roles.Where(r => r.NombreNormalizado == "VENDEDOR"));
         var permisosActivos = await context.Permisos.IgnoreQueryFilters()
-            .CountAsync(p => p.Activo && !p.Eliminado && p.Accion != AccionPermiso.ReadAuditCorrelation && p.Accion != AccionPermiso.WriteCaseFileVersion);
+            .CountAsync(p => p.Activo && !p.Eliminado && p.Accion != AccionPermiso.ReadAuditCorrelation && p.Accion != AccionPermiso.WriteCaseFileVersion && p.Accion != AccionPermiso.EvaluateGymMembershipAccess);
         var grantsAdministrador = await context.RolPermisos
             .CountAsync(p => p.RolId == administrador.Id);
 
@@ -41,6 +41,11 @@ public class SeedPermisoServiceTests
         Assert.False(vendedor.EsAdministrador);
         Assert.True(permisosActivos > 0);
         Assert.Equal(permisosActivos, grantsAdministrador);
+        var gymPermission = await context.Permisos.IgnoreQueryFilters().SingleAsync(p =>
+            p.Modulo == ModuloSistema.Gimnasio && p.Accion == AccionPermiso.EvaluateGymMembershipAccess);
+        Assert.True(gymPermission.Activo && !gymPermission.Eliminado);
+        Assert.False(await context.RolPermisos.IgnoreQueryFilters().AnyAsync(p =>
+            p.RolId == administrador.Id && p.PermisoId == gymPermission.Id));
     }
 
     [Fact]
