@@ -1,4 +1,4 @@
-import { QA_CLOSURE_READER, QA_CATALOG_DENIED, QA_CATALOG_ACTIONS, qaCatalogActionUser } from './qa-closure-reader';
+import { QA_CLOSURE_READER, QA_CATALOG_DENIED, QA_CATALOG_ACTIONS, qaCatalogActionUser, QA_LOTE02_ROLES, qaLote02User, qaLote02Grants } from './qa-closure-reader';
 import { expect, test, request as apiRequest } from '@playwright/test';
 import type { APIRequestContext, Locator, Page, Response } from '@playwright/test';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
@@ -3822,5 +3822,228 @@ for (const caso of listadosMutacionesLote02) {
     } finally {
       await api.dispose();
     }
+  });
+}
+
+/** Cierre RBAC de lote 02. Los perfiles se crean por el setup local aislado.
+ * Cada perfil sólo dispone de lectura y una mutación de los cinco módulos. */
+if (process.env.QA_LOTE02_GRANULAR === 'true' && process.env.QA_RESPONSIVE_WIDTHS === '768,1024,1280,1440') {
+  const nombresCrear: Record<string, string> = {
+    '/categorias': 'Nueva categoría', '/sucursales': 'Nueva sucursal',
+    '/proveedores': 'Nuevo proveedor', '/clientes': 'Nuevo cliente',
+    '/tipo-clientes': 'Nueva clasificación'
+  };
+  type RegistroLote02 = { id: number; nombre: string; activa?: boolean; activo?: boolean; tipoClienteId?: number; codigo?: string; esSistema?: boolean; esPredeterminado?: boolean; totalClientesAsignados?: number };
+  const etiquetaLote02 = () => 'QA2R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  for (const role of QA_LOTE02_ROLES) {
+    test('QA-UI-01 lote 02 RBAC granular: ' + role, async ({ page }) => {
+      test.setTimeout(240_000);
+      const admin = await apiAutenticada(1);
+      try {
+        const actor = await apiAutenticada(1, qaLote02User(role));
+        try {
+          const permiso = await data<{ esAdministrador: boolean; permisos: string[] }>(await actor.get('/permisos/mis-permisos/empresa/1'));
+          expect(permiso.esAdministrador).toBe(false);
+          expect([...permiso.permisos].sort()).toEqual(qaLote02Grants(role).sort());
+          const browser = page.context().browser();
+          if (!browser) throw new Error('Navegador local no acreditado.');
+          const ctx = await browser.newContext({
+            baseURL: frontendOrigin, viewport: { width: 768, height: 900 },
+            storageState: { cookies: [], origins: [{ origin: frontendOrigin,
+              localStorage: [{ name: 'solqaryn_empresa_solicitada_id', value: '1' }] }] }
+          });
+          try {
+            const restricted = await ctx.newPage();
+            await restricted.goto('/login');
+            await restricted.locator('input[formcontrolname="nombreUsuario"]').fill(qaLote02User(role));
+            await restricted.locator('input[formcontrolname="password"]').fill(credentials().password);
+            const membresia = responseFor(restricted, '/tenant-context/1');
+            const permisosUi = responseFor(restricted, '/permisos/mis-permisos/empresa/1');
+            await restricted.locator('button[type="submit"]').click();
+            expect(await data<{ empresaId: number; esAdministrador: boolean }>(await membresia))
+              .toMatchObject({ empresaId: 1, esAdministrador: false });
+            expect([...(await data<{ permisos: string[] }>(await permisosUi)).permisos].sort())
+              .toEqual(qaLote02Grants(role).sort());
+            await restricted.waitForURL(url => url.pathname === '/dashboard');
+
+            for (const caso of listadosMutacionesLote02) {
+              const tag = etiquetaLote02(), nombre = tag + ' Base', nuevo = tag + ' Nuevo', editado = tag + ' Editado';
+              const datos = (n: string, code = tag): Record<string, unknown> => ({
+                ...caso.datos(n, code), ...(caso.path === '/sucursales' ? { empresaId: 1 } : {})
+              });
+              const creado = await data<RegistroLote02>(await admin.post(caso.path, { data: datos(nombre) }));
+              expect(creado.id).toBeGreaterThan(0);
+              const endpoint = caso.path + '/' + creado.id;
+              const leer = () => admin.get(endpoint).then(r => data<RegistroLote02>(r));
+              const activo = role !== 'ACTIVAR';
+              if (!activo) await data<RegistroLote02>(await admin.patch(endpoint + '/desactivar', { data: {} }));
+              expect((await leer())[caso.campo]).toBe(activo);
+              const ops = [
+                { grant: 'CREAR', method: 'POST', url: caso.path, body: datos(nuevo, tag + 'N') },
+                { grant: 'EDITAR', method: 'PUT', url: endpoint, body: { ...datos(editado), [caso.campo]: activo } },
+                { grant: 'ACTIVAR', method: 'PATCH', url: endpoint + '/activar', body: {} },
+                { grant: 'DESACTIVAR', method: 'PATCH', url: endpoint + '/desactivar', body: {} },
+                { grant: 'ELIMINARLOGICO', method: 'DELETE', url: endpoint, body: undefined }
+              ] as const;
+              for (const op of ops) {
+                if (op.grant === role) continue;
+                expect((await actor.fetch(op.url, { method: op.method, data: op.body, maxRedirects: 0 })).status(),
+                  caso.path + ' ' + op.grant + ' denegado para ' + role).toBe(403);
+              }
+              expect(await leer()).toMatchObject({ id: creado.id, nombre, [caso.campo]: activo });
+
+              if (role === 'DENEGADO') {
+                expect((await actor.get(caso.path, { maxRedirects: 0 })).status()).toBe(403);
+                expect((await actor.get(endpoint, { maxRedirects: 0 })).status()).toBe(403);
+                const lecturas: string[] = [];
+                const escuchar = (request: import('@playwright/test').Request) => {
+                  const url = new URL(request.url());
+                  if (localApi(url) && (url.pathname === caso.path || url.pathname.startsWith(caso.path + '/'))) lecturas.push(url.pathname);
+                };
+                restricted.on('request', escuchar);
+                try {
+                  await restricted.goto(caso.path);
+                  await expect(restricted).toHaveURL(url => url.pathname === '/dashboard');
+                  await expect(restricted.locator('a[href="' + caso.path + '"]')).toHaveCount(0);
+                  expect(lecturas).toEqual([]);
+                } finally { restricted.off('request', escuchar); }
+                continue;
+              }
+
+              expect((await data<RegistroLote02>(await actor.get(endpoint))).id).toBe(creado.id);
+              await restricted.goto(caso.path);
+              const filtro = restricted.getByRole('textbox', { name: caso.buscar, exact: true });
+              const fila = (n: string) => restricted.locator('table.app-data-table').getByRole('row').filter({ hasText: n });
+              await filtro.fill(nombre);
+              await expect(fila(nombre)).toHaveCount(1);
+              const crear = restricted.getByRole('button', { name: nombresCrear[caso.path], exact: true });
+              const editar = fila(nombre).locator('button[title="Editar"]');
+              const eliminar = fila(nombre).locator('button[title="Eliminar"]');
+              const accionEstado = activo ? 'Desactivar' : 'Activar';
+              const cambio = fila(nombre).getByRole('switch', { name: accionEstado + ' ' + nombre, exact: true });
+              const confirma = restricted.locator('.solqaryn-modal--s');
+              await expect(crear).toHaveCount(role === 'CREAR' ? 1 : 0);
+              await expect(editar).toHaveCount(role === 'EDITAR' ? 1 : 0);
+              await expect(eliminar).toHaveCount(role === 'ELIMINARLOGICO' ? 1 : 0);
+              await expect(cambio).toHaveCount(role === (activo ? 'DESACTIVAR' : 'ACTIVAR') ? 1 : 0);
+
+              const writes = trackWrites(restricted, caso.path);
+              if (role === 'CREAR' || role === 'EDITAR') {
+                const isEdit = role === 'EDITAR';
+                if (isEdit && caso.path === '/tipo-clientes') {
+                  // PUT de un editor no puede eludir los dos permisos PATCH.
+                  const rejected = await actor.put(endpoint, { data: { ...datos(editado), activo: false } });
+                  expect(rejected.status()).toBe(400);
+                  expect(await leer()).toMatchObject({ nombre, activo: true });
+                  const other = await data<RegistroLote02>(await admin.post(caso.path, { data: datos(tag + ' Inactivo') }));
+                  await data<RegistroLote02>(await admin.patch(caso.path + '/' + other.id + '/desactivar', { data: {} }));
+                  const rejectedReverse = await actor.put(caso.path + '/' + other.id, { data: { ...datos(tag + ' Inactivo'), activo: true } });
+                  expect(rejectedReverse.status()).toBe(400);
+                  expect(await data<RegistroLote02>(await admin.get(caso.path + '/' + other.id))).toMatchObject({ activo: false });
+                }
+                const editor = editorRoutes.find(item => item.api === caso.path);
+                if (!editor) throw new Error('Formulario de lote 02 no identificado.');
+                await (isEdit ? editar : crear).click();
+                const host = restricted.locator(editor.host);
+                const form = host.locator('form#' + editor.form);
+                const input = form.locator('input[formControlName="nombre"]');
+                await expect(input).toBeEnabled();
+                if (isEdit) {
+                  await expect(input).toHaveValue(nombre);
+                  if (caso.path === '/tipo-clientes') {
+                    await expect(form.locator('mat-slide-toggle[formControlName="activo"]').getByRole('switch')).toBeDisabled();
+                  }
+                }
+                const objetivo = isEdit ? editado : nuevo;
+                await input.fill(objetivo);
+                if (!isEdit && caso.path === '/sucursales') {
+                  await form.locator('input[formControlName="codigo"]').fill(tag + 'N');
+                  await form.locator('input[formControlName="zonaHoraria"]').fill('America/Tegucigalpa');
+                  const empresas = await data<{ id: number; nombre: string; activa: boolean }[]>(await actor.get('/empresas'));
+                  const propia = empresas.find(empresa => empresa.id === 1 && empresa.activa);
+                  if (!propia) throw new Error('Empresa del perfil QA no disponible.');
+                  await selectOption(restricted, form.locator('mat-select[formControlName="empresaId"]'), propia.nombre);
+                }
+                const guardar = host.locator('button[type="submit"][form="' + editor.form + '"]');
+                await expect(guardar).toBeEnabled();
+                await guardar.click();
+                await expect(confirma.getByRole('heading', { name: isEdit ? 'Confirmar actualización' : 'Confirmar creación', exact: true })).toBeVisible();
+                const saved = responseFor(restricted, isEdit ? endpoint : caso.path, {}, isEdit ? 'PUT' : 'POST');
+                await confirma.getByRole('button', { name: 'Guardar', exact: true }).click();
+                const persisted = await data<RegistroLote02>(await saved);
+                expect(persisted.id).toBeGreaterThan(0);
+                if (isEdit) expect(persisted.id).toBe(creado.id);
+                expect(await data<RegistroLote02>(await admin.get(caso.path + '/' + persisted.id))).toMatchObject({ nombre: objetivo, [caso.campo]: true });
+                await expect(host).toHaveCount(0);
+                await filtro.fill(objetivo);
+                await expect(fila(objetivo)).toHaveCount(1);
+                expect(writes).toEqual([isEdit ? 'PUT' : 'POST']);
+              } else if (role === 'ACTIVAR' || role === 'DESACTIVAR') {
+                await cambio.click();
+                const changed = responseFor(restricted, endpoint + '/' + accionEstado.toLowerCase(), {}, 'PATCH');
+                await confirma.getByRole('button', { name: accionEstado, exact: true }).click();
+                expect((await data<RegistroLote02>(await changed))[caso.campo]).toBe(!activo);
+                expect((await leer())[caso.campo]).toBe(!activo);
+                await expect(fila(nombre).getByRole('switch')).toHaveCount(0);
+                await expect(fila(nombre).getByText(activo ? /^Inactiv[oa]$/ : /^Activ[oa]$/)).toBeVisible();
+                expect(writes).toEqual(['PATCH']);
+              } else if (role === 'ELIMINARLOGICO') {
+                await eliminar.click();
+                const deleted = responseFor(restricted, endpoint, {}, 'DELETE');
+                if (caso.path === '/clientes' || caso.path === '/proveedores') {
+                  await expect(confirma.getByText(/quedará inactivo y no estará disponible/)).toBeVisible();
+                }
+                await confirma.getByRole('button', { name: 'Eliminar', exact: true }).click();
+                expect(await data<object>(await deleted)).toEqual({});
+                if (caso.path === '/clientes' || caso.path === '/proveedores') {
+                  expect(await leer()).toMatchObject({ id: creado.id, nombre, activo: false });
+                  await expect(fila(nombre).getByText('Inactivo', { exact: true })).toBeVisible();
+                } else {
+                  expect((await admin.get(endpoint)).status()).toBe(404);
+                  await expect(fila(nombre)).toHaveCount(0);
+                }
+                expect(writes).toEqual(['DELETE']);
+              } else {
+                expect(writes).toEqual([]);
+              }
+              console.log('QA_LOTE02_RBAC=PASS profile=' + role + ' route=' + caso.path);
+            }
+          } finally { await ctx.close(); }
+        } finally { await actor.dispose(); }
+      } finally { await admin.dispose(); }
+    });
+  }
+
+  test('QA-UI-01 lote 02 RBAC granular: DEPENDENCIAS', async ({ page }) => {
+    test.setTimeout(120_000);
+    const api = await apiAutenticada(1);
+    try {
+      const tag = etiquetaLote02();
+      const tipos = await data<RegistroLote02[]>(await api.get('/tipo-clientes'));
+      const sistema = tipos.find(tipo => tipo.codigo === 'SIN_CLASIFICAR');
+      expect(sistema?.id).toBeGreaterThan(0);
+      const propio = await data<RegistroLote02>(await api.post('/tipo-clientes', {
+        data: { nombre: tag, colorHex: '#355C7D', activo: true, orden: 94, esPredeterminado: false }
+      }));
+      const cliente = await data<RegistroLote02>(await api.post('/clientes', { data: { nombre: tag + ' Cliente', tipoClienteId: propio.id } }));
+      expect(cliente.tipoClienteId).toBe(propio.id);
+      await page.goto('/tipo-clientes');
+      const filtro = page.getByRole('textbox', { name: 'Buscar por nombre o código', exact: true });
+      const fila = (n: string) => page.locator('table.app-data-table').getByRole('row').filter({ hasText: n });
+      await filtro.fill(tag);
+      await expect(fila(tag)).toHaveCount(1);
+      await expect(fila(tag).locator('button[title="Eliminar"]')).toHaveCount(0);
+      expect((await api.delete('/tipo-clientes/' + propio.id)).status()).toBe(400);
+      expect(await data<RegistroLote02>(await api.get('/clientes/' + cliente.id))).toMatchObject({ tipoClienteId: propio.id });
+      await filtro.fill(sistema!.nombre);
+      await expect(fila(sistema!.nombre)).toHaveCount(1);
+      await expect(fila(sistema!.nombre).getByRole('switch')).toHaveCount(0);
+      await expect(fila(sistema!.nombre).locator('button[title="Eliminar"]')).toHaveCount(0);
+      expect((await api.patch('/tipo-clientes/' + sistema!.id + '/desactivar', { data: {} })).status()).toBe(400);
+      expect((await api.delete('/tipo-clientes/' + sistema!.id)).status()).toBe(400);
+      expect(await data<RegistroLote02>(await api.get('/tipo-clientes/' + sistema!.id))).toMatchObject({ activo: true, codigo: 'SIN_CLASIFICAR' });
+      console.log('QA_LOTE02_DEPENDENCIAS=PASS tipo-cliente cliente-asignado sistema protegido');
+    } finally { await api.dispose(); }
   });
 }

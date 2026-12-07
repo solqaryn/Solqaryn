@@ -86,8 +86,10 @@ export class TipoClienteFormComponent implements OnInit {
         this.esSistema.set(res.data.esSistema);
         this.codigo.set(res.data.codigo);
 
+        // Mantener el estado original en getRawValue; cambiarlo requiere
+        // una acción independiente y autorización específica del listado.
+        this.form.get('activo')?.disable();
         if (res.data.codigo === 'SIN_CLASIFICAR') {
-          this.form.get('activo')?.disable();
           this.form.get('esPredeterminado')?.disable();
         }
       }, error: fail });

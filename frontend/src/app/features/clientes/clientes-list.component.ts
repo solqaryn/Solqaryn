@@ -275,7 +275,7 @@ export class ClientesListComponent implements OnInit, OnDestroy {
       accion: 'EliminarLogico',
       confirmacion: {
         titulo: 'Eliminar cliente',
-        mensaje: `Se ocultará a “${c.nombre}” sin borrar sus ventas históricas.`,
+        mensaje: `“${c.nombre}” quedará inactivo y no estará disponible para nuevas ventas. Se conservarán sus datos y su historial.`,
         tipo: 'peligro',
         confirmarTexto: 'Eliminar',
         cancelarTexto: 'Cancelar'
@@ -283,7 +283,7 @@ export class ClientesListComponent implements OnInit, OnDestroy {
       solicitud: () => this.clienteService.delete(c.id),
       validar: eliminacionRegistroConfirmada,
       alConfirmar: () => {
-        this.snackBar.open('Cliente eliminado correctamente.', 'Cerrar', { duration: 3500 });
+        this.snackBar.open('Cliente inactivado. Se conservó su historial de ventas.', 'Cerrar', { duration: 3500 });
         this.cargar();
       },
       alFallar: error => {

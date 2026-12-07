@@ -131,7 +131,7 @@ export class ProveedoresListComponent implements OnInit, OnDestroy {
       accion: 'EliminarLogico',
       confirmacion: {
         titulo: 'Eliminar proveedor',
-        mensaje: `Se ocultará a “${p.nombre}” sin borrar sus compras históricas.`,
+        mensaje: `“${p.nombre}” quedará inactivo y no estará disponible para nuevas compras. Se conservarán sus datos y su historial.`,
         tipo: 'peligro',
         confirmarTexto: 'Eliminar',
         cancelarTexto: 'Cancelar'
@@ -139,7 +139,7 @@ export class ProveedoresListComponent implements OnInit, OnDestroy {
       solicitud: () => this.proveedorService.delete(p.id),
       validar: eliminacionRegistroConfirmada,
       alConfirmar: () => {
-        this.snackBar.open('Proveedor eliminado correctamente.', 'Cerrar', { duration: 3500 });
+        this.snackBar.open('Proveedor inactivado. Se conservó su historial de compras.', 'Cerrar', { duration: 3500 });
         this.cargar();
       },
       alFallar: error => {

@@ -14,6 +14,8 @@ public interface ITipoClienteRepository
     Task<bool> TieneClientesAsignadosAsync(int id);
     Task AddAsync(TipoCliente tipoCliente);
     void Update(TipoCliente tipoCliente);
+    // La edición de datos no persiste Activo ni los campos de eliminación lógica.
+    void UpdateDatos(TipoCliente tipoCliente);
     void Remove(TipoCliente tipoCliente);
     Task<bool> SaveChangesAsync();
 }

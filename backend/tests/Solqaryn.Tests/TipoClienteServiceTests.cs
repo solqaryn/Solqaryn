@@ -67,6 +67,45 @@ public class TipoClienteServiceTests
         await Assert.ThrowsAsync<BusinessRuleException>(() => _service.UpdateAsync(2, dtoNoPredet));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UpdateAsync_No_Puede_Cambiar_Estado_Con_Permiso_Editar(bool activo)
+    {
+        var tipo = new TipoCliente { Id = 9, Codigo = "QA_CUSTOM", Nombre = "Original", Activo = activo };
+        _repoMock.Setup(r => r.GetByIdAsync(9)).ReturnsAsync(tipo);
+        var dto = new UpdateTipoClienteDto { Nombre = "Editado", ColorHex = "#355C7D", Activo = !activo };
+
+        var error = await Assert.ThrowsAsync<BusinessRuleException>(() => _service.UpdateAsync(9, dto));
+
+        Assert.Contains("Activar o Desactivar", error.Message);
+        Assert.Equal(activo, tipo.Activo);
+        Assert.Equal("Original", tipo.Nombre);
+        _repoMock.Verify(r => r.Update(It.IsAny<TipoCliente>()), Times.Never);
+        _repoMock.Verify(r => r.UpdateDatos(It.IsAny<TipoCliente>()), Times.Never);
+        _repoMock.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UpdateAsync_Permite_Editar_Datos_Sin_Modificar_Estado(bool activo)
+    {
+        var tipo = new TipoCliente { Id = 10, Codigo = "QA_CUSTOM", Nombre = "Original", Activo = activo };
+        _repoMock.Setup(r => r.GetByIdAsync(10)).ReturnsAsync(tipo);
+        _repoMock.Setup(r => r.SaveChangesAsync()).ReturnsAsync(true);
+        var dto = new UpdateTipoClienteDto { Nombre = "Editado", ColorHex = "#355C7D", Activo = activo };
+
+        var resultado = await _service.UpdateAsync(10, dto);
+
+        Assert.NotNull(resultado);
+        Assert.Equal("Editado", resultado!.Nombre);
+        Assert.Equal(activo, resultado.Activo);
+        _repoMock.Verify(r => r.UpdateDatos(tipo), Times.Once);
+        _repoMock.Verify(r => r.Update(It.IsAny<TipoCliente>()), Times.Never);
+        _repoMock.Verify(r => r.SaveChangesAsync(), Times.Once);
+    }
+
     [Fact]
     public async Task DeleteAsync_Bloquea_Tipos_Sistema()
     {

@@ -735,10 +735,20 @@ if ".github/qa/qa-ui01-lote02-retry.py" in changed and not lote02_retry:
 if lote02_retry:
     subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote02-retry.py"])
     subprocess.check_call(["python3", ".github/qa/qa-ui01-lote02-retry.py", "plan"])
+# Lote 02: security fix and directed granular controls, preserving unrelated approvals.
+lote02_granular_base = "0a1852c8d90c44d845d3c526285019570be32c46"
+lote02_granular_files = {"backend/src/Application/Services/TipoClienteService.cs","backend/src/Application/Interfaces/ITipoClienteRepository.cs","backend/src/Infrastructure/Repositories/TipoClienteRepository.cs","backend/tests/Solqaryn.Tests/TipoClienteServiceTests.cs","frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.ts","frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.html","frontend/src/app/features/clientes/clientes-list.component.ts","frontend/src/app/features/proveedores/proveedores-list.component.ts","frontend/e2e/qa-closure-reader.ts","frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_LOTE_02_LISTADOS_2026-12-07.md",".github/qa/qa-ui01-lote02-granular.py"}
+lote02_granular = before == lote02_granular_base and set(changed) == lote02_granular_files
+if ".github/qa/qa-ui01-lote02-granular.py" in changed and not lote02_granular:
+    raise SystemExit("Unexpected lote 02 granular changeset")
+if lote02_granular:
+    subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote02-granular.py"])
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-lote02-granular.py", "plan"])
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

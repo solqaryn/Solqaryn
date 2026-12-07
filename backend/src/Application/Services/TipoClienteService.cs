@@ -139,11 +139,15 @@ public class TipoClienteService : ITipoClienteService
         if (tipo.EsPredeterminado && !dto.EsPredeterminado)
             throw new BusinessRuleException("Debe configurar otro tipo de cliente como predeterminado antes de desmarcar este.");
 
+        // Editar no autoriza las acciones independientes Activar y Desactivar.
+        // Rechazar incluso una solicitud directa con estado distinto o desactualizado.
+        if (tipo.Activo != dto.Activo)
+            throw new BusinessRuleException("El estado se cambia mediante las acciones Activar o Desactivar del listado.");
+
         tipo.Nombre = nombre;
         tipo.NombreNormalizado = normalizado;
         tipo.Descripcion = dto.Descripcion;
         tipo.ColorHex = dto.ColorHex;
-        tipo.Activo = dto.Activo;
         tipo.Orden = dto.Orden;
         
         var cambioPredeterminado = !tipo.EsPredeterminado && dto.EsPredeterminado;
@@ -162,7 +166,7 @@ public class TipoClienteService : ITipoClienteService
                 tipo.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
                 tipo.FechaActualizacion = DateTime.UtcNow;
 
-                _repository.Update(tipo);
+                _repository.UpdateDatos(tipo);
                 await _repository.SaveChangesAsync();
                 await _auditoria.RegistrarAsync(ModuloSistema.TiposClientes, AccionPermiso.Editar, $"Tipo de cliente actualizado: {tipo.Nombre} ({tipo.Codigo})", tipo.Id);
             });
@@ -241,7 +245,7 @@ public class TipoClienteService : ITipoClienteService
         {
             t.EsPredeterminado = false;
             t.FechaActualizacion = DateTime.UtcNow;
-            _repository.Update(t);
+            _repository.UpdateDatos(t);
         }
     }
 

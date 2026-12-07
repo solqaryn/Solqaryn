@@ -8,6 +8,18 @@ export function qaCatalogActionUser(action: QaCatalogAction): string {
   return 'e2e_qa_cat_' + action.toLowerCase();
 }
 
+export const QA_LOTE02_ROLES = ['VER', 'CREAR', 'EDITAR', 'ACTIVAR', 'DESACTIVAR', 'ELIMINARLOGICO', 'DENEGADO'] as const;
+export type QaLote02Role = typeof QA_LOTE02_ROLES[number];
+export const QA_LOTE02_MODULES = ['Categorias', 'Sucursales', 'Proveedores', 'Clientes', 'TiposClientes'] as const;
+export function qaLote02User(role: QaLote02Role): string { return 'e2e_qa_l2_' + role.toLowerCase(); }
+export function qaLote02Grants(role: QaLote02Role): string[] {
+  return role === 'DENEGADO' ? ['Dashboard:Ver'] : [
+    'Dashboard:Ver', 'Configuracion:Ver',
+    ...QA_LOTE02_MODULES.flatMap(module => role === 'VER' ? [module + ':Ver'] :
+      [module + ':Ver', module + ':' + ({ CREAR: 'Crear', EDITAR: 'Editar', ACTIVAR: 'Activar', DESACTIVAR: 'Desactivar', ELIMINARLOGICO: 'EliminarLogico' } as const)[role]])
+  ];
+}
+
 export function prepareQaClosureReader(): void {
   const local = /^Server=127\.0\.0\.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=([^;]+);SslMode=Required;$/
     .exec(process.env.ConnectionStrings__DefaultConnection ?? '');
@@ -91,5 +103,37 @@ export function prepareQaClosureReader(): void {
       SELECT CONCAT(@action_created, ':', COUNT(*)) FROM RolPermisos WHERE RolId=@action_role;
     `);
     if (result !== '1:9') throw new Error('Identidad de acción individual no acreditada: ' + action);
+  }
+
+  // Roles reales exclusivos del lote. La misma barrera local del inicio
+  // impide crearlos en QA LIVE o en cualquier entorno no desechable.
+  if (process.env.QA_LOTE02_GRANULAR === 'true' && process.env.QA_RESPONSIVE_WIDTHS === '768,1024,1280,1440') {
+    for (const role of QA_LOTE02_ROLES) {
+      const user = qaLote02User(role);
+      const grants = qaLote02Grants(role);
+      const permissions = grants.map(g => "'" + g.toUpperCase().replace(':', '.') + "'").join(',');
+      const expected = String(grants.length);
+      if (execute(`SELECT COUNT(DISTINCT Codigo) FROM Permisos WHERE Codigo IN (${permissions}) AND Ambito=1 AND Activo=1 AND Eliminado=0;`) !== expected) {
+        throw new Error('Permisos de lote 02 no acreditados: ' + role);
+      }
+      const result = execute(`
+        START TRANSACTION;
+        INSERT INTO Roles (Nombre,NombreNormalizado,Descripcion,EsSistema,EsAdministrador,Ambito,EmpresaId,Activo,Eliminado,FechaCreacion)
+        VALUES ('${user}','${user.toUpperCase()}','Fixture descartable de lote 02',0,0,1,1,1,0,UTC_TIMESTAMP());
+        SET @l2_role=LAST_INSERT_ID();
+        INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion)
+        SELECT '${user}','QA lote 02',PasswordHash,@l2_role,1,0,0,UTC_TIMESTAMP()
+        FROM Usuarios WHERE NombreUsuario='e2e_admin' AND Activo=1;
+        SET @l2_created=ROW_COUNT();
+        SET @l2_user=LAST_INSERT_ID();
+        INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion)
+        SELECT @l2_user,1,@l2_role,1,UTC_TIMESTAMP(),UTC_TIMESTAMP() WHERE @l2_created=1;
+        INSERT INTO RolPermisos (RolId,PermisoId)
+        SELECT @l2_role,Id FROM Permisos WHERE Codigo IN (${permissions}) AND Ambito=1 AND Activo=1 AND Eliminado=0;
+        COMMIT;
+        SELECT CONCAT(@l2_created, ':', COUNT(*)) FROM RolPermisos WHERE RolId=@l2_role;
+      `);
+      if (result !== '1:' + expected) throw new Error('Identidad del lote 02 no acreditada: ' + role);
+    }
   }
 }

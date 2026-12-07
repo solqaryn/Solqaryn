@@ -56,7 +56,10 @@
             <mat-slide-toggle formControlName="activo">
               Activo
             </mat-slide-toggle>
-            <div class="toggle-desc">Los tipos inactivos no pueden asignarse a nuevos clientes.</div>
+            <div class="toggle-desc">
+              @if (isEdit()) { El estado se cambia desde el listado con el permiso correspondiente. }
+              @else { Los tipos inactivos no pueden asignarse a nuevos clientes. }
+            </div>
           </div>
         }
         @if (errorMessage()) {
