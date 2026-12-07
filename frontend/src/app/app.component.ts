@@ -18,7 +18,7 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
   imports: [RouterOutlet, RouterLink, AppNavigationMenuComponent],
   template: `
     @if (mostrarShellPrivado()) {
-      <a class="skip-link" href="#main-content">Saltar al contenido principal</a>
+      <a class="skip-link" href="#main-content" (click)="saltarAlContenidoPrincipal($event)">Saltar al contenido principal</a>
       <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ routeAnnouncement }}</div>
       <div class="layout">
         @if (sidebarAbierto) {
@@ -289,6 +289,16 @@ export class AppComponent implements OnDestroy {
   private esRutaTienda(url: string): boolean {
     const path = (url || '/').split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
     return path === '/tienda' || path.startsWith('/tienda/');
+  }
+
+  saltarAlContenidoPrincipal(event: MouseEvent): void {
+    // El href mantiene la semántica de enlace; no resolver el fragmento contra <base href="/">.
+    event.preventDefault();
+    if (!this.mostrarShellPrivado()) return;
+    const main = this.document.getElementById('main-content');
+    if (!main) return;
+    main.focus({ preventScroll: true });
+    main.scrollIntoView({ block: 'start', behavior: 'auto' });
   }
 
   private gestionarFocoTrasNavegacion(): void {

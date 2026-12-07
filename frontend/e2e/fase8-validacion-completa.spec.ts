@@ -285,8 +285,10 @@ test.describe('Fase 8 — validación completa automatizada', () => {
     await expect(page.locator('#e2e-focus-sentinel')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(skip).toBeFocused();
+    const rutaAntes = page.url();
     await page.keyboard.press('Enter');
     await expect(main).toBeFocused();
+    await expect(page).toHaveURL(rutaAntes);
   });
 
   test('formularios críticos exponen nombres accesibles y mensajes sin detalles internos', async ({ page, request }) => {
