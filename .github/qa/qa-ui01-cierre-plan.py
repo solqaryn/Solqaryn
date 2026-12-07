@@ -745,8 +745,8 @@ if lote02_granular:
     subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote02-granular.py"])
     subprocess.check_call(["python3", ".github/qa/qa-ui01-lote02-granular.py", "plan"])
 # Recuperación de los dos perfiles fallidos sin tocar la aplicación.
-lote02_granular_retry_base = "219e31b98f31d000548bafa1fd9b5d5ba057844f"
-lote02_granular_retry_files = {"frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-schema-recovery.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_LOTE_02_LISTADOS_2026-12-07.md",".github/qa/qa-ui01-lote02-granular-retry.py"}
+lote02_granular_retry_base = "8004b793089d8e09cc466bc24a494afc28fbf6a2"
+lote02_granular_retry_files = {"frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote02-granular-retry.py",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-schema-recovery.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_LOTE_02_LISTADOS_2026-12-07.md"}
 lote02_granular_retry = before == lote02_granular_retry_base and set(changed) == lote02_granular_retry_files
 if ".github/qa/qa-ui01-lote02-granular-retry.py" in changed and not lote02_granular_retry:
     raise SystemExit("Unexpected lote 02 granular retry changeset")

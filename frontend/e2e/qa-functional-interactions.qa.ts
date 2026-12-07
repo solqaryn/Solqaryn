@@ -3848,26 +3848,52 @@ if (process.env.QA_LOTE02_GRANULAR === 'true' && process.env.QA_RESPONSIVE_WIDTH
           expect([...permiso.permisos].sort()).toEqual(qaLote02Grants(role).sort());
           const browser = page.context().browser();
           if (!browser) throw new Error('Navegador local no acreditado.');
+          const seleccionManual = role === 'ACTIVAR';
           const ctx = await browser.newContext({
             baseURL: frontendOrigin, viewport: { width: 768, height: 900 },
-            storageState: { cookies: [], origins: [{ origin: frontendOrigin,
+            storageState: { cookies: [], origins: seleccionManual ? [] : [{ origin: frontendOrigin,
               localStorage: [{ name: 'solqaryn_empresa_solicitada_id', value: '1' }] }] }
           });
           try {
             const restricted = await ctx.newPage();
+            restricted.setDefaultTimeout(20_000);
+            restricted.setDefaultNavigationTimeout(20_000);
             await restricted.goto('/login');
             await restricted.locator('input[formcontrolname="nombreUsuario"]').fill(qaLote02User(role));
             await restricted.locator('input[formcontrolname="password"]').fill(credentials().password);
-            const membresia = responseFor(restricted, '/tenant-context/1');
-            const permisosUi = responseFor(restricted, '/permisos/mis-permisos/empresa/1');
-            await restricted.locator('button[type="submit"]').click();
-            expect(await data<{ empresaId: number; esAdministrador: boolean }>(await membresia))
-              .toMatchObject({ empresaId: 1, esAdministrador: false });
-            expect([...(await data<{ permisos: string[] }>(await permisosUi)).permisos].sort())
-              .toEqual(qaLote02Grants(role).sort());
-            await restricted.waitForURL(url => url.pathname === '/dashboard');
+            // Activar recorre la selección explícita de empresa de una sesión nueva.
+            // Los otros perfiles conservan el recorrido de preferencia persistida.
+            if (seleccionManual) {
+              await test.step('ACTIVAR: autenticación real antes de seleccionar empresa', async () => {
+                const [respuesta] = await Promise.all([
+                  responseFor(restricted, '/auth/login', {}, 'POST'),
+                  restricted.getByRole('button', { name: 'Ingresar al sistema', exact: true }).click()
+                ]);
+                await data<unknown>(respuesta);
+                await expect(restricted.getByRole('heading', { name: 'Selecciona tu empresa', exact: true })).toBeVisible();
+                await restricted.getByLabel('ID de empresa', { exact: true }).fill('1');
+              });
+            }
+            await test.step(role + ': membresía y permisos reales de empresa 1', async () => {
+              const [membresia, permisosUi] = await Promise.all([
+                responseFor(restricted, '/tenant-context/1'),
+                responseFor(restricted, '/permisos/mis-permisos/empresa/1'),
+                seleccionManual
+                  ? restricted.getByRole('button', { name: 'Entrar a la empresa', exact: true }).click()
+                  : restricted.locator('button[type="submit"]').click()
+              ]);
+              expect(await data<{ empresaId: number; esAdministrador: boolean }>(membresia))
+                .toMatchObject({ empresaId: 1, esAdministrador: false });
+              const permisos = await data<{ permisos: string[]; esAdministrador: boolean }>(permisosUi);
+              expect(permisos.esAdministrador).toBe(false);
+              expect([...permisos.permisos].sort()).toEqual(qaLote02Grants(role).sort());
+              expect((await permisosUi.request().allHeaders())['x-empresa-id']).toBe('1');
+              await restricted.waitForURL(url => url.pathname === '/dashboard');
+            });
+            console.log('QA_LOTE02_RBAC_CONTEXT=PASS profile=' + role);
 
             for (const caso of listadosMutacionesLote02) {
+              console.log('QA_LOTE02_RBAC_ROUTE_START profile=' + role + ' route=' + caso.path);
               const tag = etiquetaLote02(), nombre = tag + ' Base', nuevo = tag + ' Nuevo', editado = tag + ' Editado';
               const datos = (n: string, code = tag): Record<string, unknown> => ({
                 ...caso.datos(n, code), ...(caso.path === '/sucursales' ? { empresaId: 1 } : {})

@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       lote02_granular_retry:
-        description: Recuperación exclusiva de ACTIVAR y DESACTIVAR del lote 02
+        description: Recuperación exclusiva de ACTIVAR del lote 02
         required: false
         type: boolean
         default: false
@@ -186,7 +186,7 @@ jobs:
                 test "$QA_LOTE02_RETRY" = false
                 test "$QA_CATALOG_RETRY" = false
                 PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote02-granular-retry.xml \
-                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 lote 02 RBAC granular: (ACTIVAR|DESACTIVAR)$'
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 lote 02 RBAC granular: ACTIVAR$'
                 python3 ../.github/qa/qa-ui01-lote02-granular-retry.py junit test-results/qa-lote02-granular-retry.xml
               elif [ "$QA_LOTE02_GRANULAR" = true ]; then
                 test "$QA_LOTE02_RETRY" = false

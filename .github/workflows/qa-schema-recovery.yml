@@ -90,7 +90,12 @@ jobs:
           set -euo pipefail
           unset DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD
           export MYSQL_PWD=solqaryn-ci-qa-v8-reference-only
-          qlocal() { mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root --batch --raw --skip-column-names "$@"; }
+          # MySQL guarda los literales de CHECK con el charset de la sesión DDL.
+          # El cliente del contenedor usa latin1 por defecto; la referencia
+          # acreditada y la conexión de auditoría usan utf8mb4.
+          qlocal() { mysql --protocol=TCP --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root --batch --raw --skip-column-names "$@"; }
+          test "$(qlocal -e 'SELECT @@character_set_client')" = utf8mb4
+          test "$(qlocal -e 'SELECT @@character_set_connection')" = utf8mb4
           version="$(qlocal -e 'SELECT VERSION()')"
           case "$version" in 8.4.11|8.4.11-*) ;; *) echo QA_V8_REFERENCE_PATCH_MISMATCH; exit 1;; esac
           qlocal <<'SQL'
