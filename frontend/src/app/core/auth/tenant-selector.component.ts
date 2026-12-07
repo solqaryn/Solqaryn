@@ -1,9 +1,9 @@
-
 import { Component, DestroyRef, EventEmitter, OnInit, Output, ChangeDetectionStrategy, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TimeoutError, finalize } from 'rxjs';
+import { TimeoutError, finalize, map, switchMap } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TenantContextService } from './tenant-context.service';
+import { TenantPreferenceService } from './tenant-preference.service';
 
 @Component({
   selector: 'app-tenant-selector',
@@ -77,46 +77,53 @@ import { TenantContextService } from './tenant-context.service';
 })
 export class TenantSelectorComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly preference = inject(TenantPreferenceService);
   @Output() readonly confirmado = new EventEmitter<void>();
 
-  empresaId: number | null;
+  empresaId: number | null = null;
   cargando = false;
   cargandoEmpresas = false;
   errorLista = false;
   empresas: { empresaId: number; nombre: string }[] = [];
   error = '';
 
-  constructor(public readonly tenant: TenantContextService) {
-    this.empresaId = this.tenant.empresaSolicitadaId();
-  }
+  constructor(public readonly tenant: TenantContextService) {}
 
   ngOnInit(): void {
     this.cargarEmpresas();
   }
 
   cargarEmpresas(): void {
-    if (this.cargandoEmpresas) return;
+    if (this.cargandoEmpresas || this.cargando) return;
+    const token = localStorage.getItem('solqaryn_token');
+    // Do not inherit another account's browser hint, even for overlapping memberships.
+    this.tenant.limpiar();
+    this.empresaId = null;
     this.cargandoEmpresas = true;
     this.errorLista = false;
     this.error = '';
 
     this.tenant.listarEmpresasSeleccionables()
       .pipe(
+        switchMap(empresas => {
+          if (localStorage.getItem('solqaryn_token') !== token) {
+            throw new Error('La identidad cambió durante la consulta empresarial.');
+          }
+          return this.preference.resolver(empresas).pipe(map(preferida => ({ empresas, preferida })));
+        }),
         takeUntilDestroyed(this.destroyRef),
         finalize(() => { this.cargandoEmpresas = false; })
       )
       .subscribe({
-        next: empresas => {
+        next: ({ empresas, preferida }) => {
+          if (localStorage.getItem('solqaryn_token') !== token) return;
           this.empresas = empresas;
-          // El ID recordado no tiene autoridad ni puede seleccionar una empresa
-          // que ya no está en la lista vigente del actor JWT.
+          this.empresaId = preferida;
           if (!this.empresaValida()) this.empresaId = null;
-          // Unica membresia server-side: no forzar selector manual,
-          // pero exigir la confirmacion HTTP antes de emitir confirmado.
+          // A single live membership needs no manual choice, but still requires GET.
           if (this.empresaId === null && empresas.length === 1) {
             this.empresaId = empresas[0].empresaId;
           }
-          // Dos o mas membresias sin preferencia vigente requieren eleccion.
           if (this.empresaValida()) this.activarEmpresa();
         },
         error: () => {
@@ -134,23 +141,28 @@ export class TenantSelectorComponent implements OnInit {
   }
 
   activarEmpresa(): void {
-    // Un segundo submit durante la verificación HTTP no es un error de selección.
-    // No crear una segunda petición ni reabrir el flujo de navegación.
     if (this.cargando) return;
     if (!this.empresaValida()) {
       this.error = 'Selecciona una empresa de tus membresías activas.';
       return;
     }
 
+    const empresaId = Number(this.empresaId);
+    const token = localStorage.getItem('solqaryn_token');
     this.error = '';
     this.cargando = true;
-    this.tenant.seleccionarEmpresa(Number(this.empresaId))
+    this.tenant.seleccionarEmpresa(empresaId)
       .pipe(
+        // The preference is written only AFTER a genuine contextual confirmation.
+        switchMap(() => this.preference.recordar(empresaId)),
         takeUntilDestroyed(this.destroyRef),
         finalize(() => { this.cargando = false; })
       )
       .subscribe({
-        next: () => this.confirmado.emit(),
+        next: () => {
+          if (localStorage.getItem('solqaryn_token') === token &&
+              this.tenant.empresaIdVerificada() === empresaId) this.confirmado.emit();
+        },
         error: (err: unknown) => {
           const status = typeof err === 'object' && err !== null && 'status' in err
             ? Number(err.status) : null;

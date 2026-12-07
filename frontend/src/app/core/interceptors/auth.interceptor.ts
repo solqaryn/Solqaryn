@@ -61,25 +61,29 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     ? String(empresaSolicitadaId)
     : null;
 
-  // X-Empresa-Id expresa únicamente el tenant solicitado por el cliente. Nunca
-  // concede autoridad: los filtros backend vuelven a resolver UsuarioEmpresa y
-  // fallan cerrado si la membresía/rol no corresponde al usuario autenticado.
+  // X-Empresa-Id expresses intent only; the backend always checks membership.
   const headers: Record<string, string> = {};
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  // El control-plane de SOLQARYN (y el propio login) jamás debe arrastrar
-  // la selección de la última empresa. El JWT identifica a la persona;
-  // la autoridad global se comprueba desde MySQL en el endpoint protegido.
   const apiBase = environment.apiUrl.endsWith('/') ? environment.apiUrl.slice(0, -1) : environment.apiUrl;
+  const preferenciaPersonal = req.method === 'POST' && (
+    req.urlWithParams === `${apiBase}/tenant-context/preferencia/resolver` ||
+    req.urlWithParams === `${apiBase}/tenant-context/preferencia/recordar`
+  );
   const identidadGlobal = req.url.startsWith(`${apiBase}/plataforma/`) ||
     req.url.startsWith(`${apiBase}/auth/`);
-  if (token && tenantSolicitado && !identidadGlobal) {
+  if (token && tenantSolicitado && !identidadGlobal && !preferenciaPersonal) {
     headers[TENANT_HEADER] = tenantSolicitado;
   }
 
+  // Exact personal POSTs use the base JWT, never inherited tenant/branch hints.
+  // Do not broaden this exception to other methods, query strings or resources.
+  const baseReq = preferenciaPersonal ? req.clone({
+    headers: req.headers.delete(TENANT_HEADER).delete('X-Sucursal-Id'), redirect: 'error'
+  }) : req;
   const authReq = Object.keys(headers).length > 0
-    ? req.clone({ setHeaders: headers })
-    : req;
+    ? baseReq.clone({ setHeaders: headers })
+    : baseReq;
 
   return next(authReq).pipe(
     catchError((error) => {

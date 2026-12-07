@@ -15,7 +15,7 @@
       </div>
     </aside>
 
-    @if (authService.isAuthenticated() && (!tenantContext.tieneContextoVerificado() || errorPlataforma())) {
+    @if (authService.isAuthenticated() && (esperandoSeleccion() || !tenantContext.tieneContextoVerificado() || errorPlataforma())) {
       <div class="card login-card" aria-label="Selección de empresa">
         <app-tenant-selector (confirmado)="tenantConfirmado()"></app-tenant-selector>
         <div class="plataforma-entry">
@@ -26,7 +26,7 @@
           @if (errorPlataforma()) {
             <p class="plataforma-error" role="alert">{{ errorPlataforma() }}</p>
             @if (tenantContext.tieneContextoVerificado()) {
-              <button mat-stroked-button type="button"
+              <button mat-stroked-button type="button" [disabled]="esperandoSeleccion()"
                 (click)="continuarEmpresaAutorizada()">
                 Continuar a mi empresa autorizada
               </button>

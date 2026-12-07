@@ -10,6 +10,7 @@ on:
       - 'backend/tools/Solqaryn.DatabaseBootstrap/**'
       - '.github/workflows/tenant-commercial-root-expand-ephemeral.yml'
       - 'scripts/ci/commercial-tenant-legacy-fixture.sql'
+      - 'scripts/ci/commercial-tenant-post-v44-prelude.sql'
       - 'scripts/ci/cleanup-orphan-tenant-fk-indexes.sh'
   push:
     branches: [dev]
@@ -19,6 +20,7 @@ on:
       - 'backend/src/Infrastructure.Migrations/**'
       - '.github/workflows/tenant-commercial-root-expand-ephemeral.yml'
       - 'scripts/ci/commercial-tenant-legacy-fixture.sql'
+      - 'scripts/ci/commercial-tenant-post-v44-prelude.sql'
       - 'scripts/ci/cleanup-orphan-tenant-fk-indexes.sh'
 
 permissions:
@@ -90,6 +92,8 @@ jobs:
         run: |
           set -euo pipefail
           mysql_container="${{ job.services.mysql.id }}"
+          # Sólo tablas nuevas VACÍAS de la base CI; guard de nombre/conteos y FK activas.
+          docker exec -i "$mysql_container" mysql -uroot -proot solqaryn_tenant_expand < scripts/ci/commercial-tenant-post-v44-prelude.sql
           # SQL en fixture aislada: preserva la simulación legacy exacta.
           docker exec -i "$mysql_container" mysql -uroot -proot solqaryn_tenant_expand < scripts/ci/commercial-tenant-legacy-fixture.sql
           bash scripts/ci/cleanup-orphan-tenant-fk-indexes.sh "$mysql_container"
@@ -118,9 +122,13 @@ jobs:
           # ni perder registros históricos de prueba de los módulos P3.
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261018200000_TenantRoleOwnershipDeterministicBackfill';")" = 1
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261029150000_EnforceTenantRoleNameUniqueIndex';")" = 1
-          # Verificar la nueva migración Oracle por ID exacto además del total, sin aflojar historia.
+          # Total exacto: las 18 previas más los dos proveedores autorizados actuales.
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261117215700_V19WhatsAppE164LiteralPlus';")" = 1
-          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory;")" = 18
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261126165100_V44CaseFileOwnershipStore';")" = 1
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261207062000_C0301PreferenciaEmpresaUsuario';")" = 1
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory;")" = 20
+          test "$(q "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('V5CaseFileOwnerships','V5CaseFileVersions','PreferenciasEmpresaUsuario');")" = 3
+          test "$(q "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='FK_V5CaseFileOwnership_Sucursal' AND ((ORDINAL_POSITION=1 AND COLUMN_NAME='EmpresaId' AND REFERENCED_COLUMN_NAME='EmpresaId') OR (ORDINAL_POSITION=2 AND COLUMN_NAME='SucursalId' AND REFERENCED_COLUMN_NAME='Id')) AND REFERENCED_TABLE_NAME='Sucursales';")" = 2
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261014112000_PublicStoreAccountEmailPerEmpresa';")" = 1
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261013181500_CommercialTenantScopedRootIndexes';")" = 1
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261013190000_CommercialTenantInvoiceDocuments';")" = 1
@@ -136,7 +144,7 @@ jobs:
           # Nueva tabla tenant-safe: UUID no es autoridad; host/clave global deben ser únicos.
           test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PublicStoreBindings';")" = 1
           test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PublicStoreBindings' AND INDEX_NAME='UX_PublicStoreBindings_Host_Key' AND SEQ_IN_INDEX=1 AND COLUMN_NAME='Host' AND NON_UNIQUE=0;")" = 1
-          test "$(q "SELECT COUNT(DISTINCT CONCAT(TABLE_NAME, '/', INDEX_NAME)) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND NON_UNIQUE=0 AND SEQ_IN_INDEX=1 AND COLUMN_NAME='EmpresaId' AND INDEX_NAME IN ('UX_DevolucionesCliente_Empresa_IdempotencyKey','UX_DevolucionesProveedor_Empresa_IdempotencyKey','UX_DevolucionesProveedor_Empresa_NumeroDevolucion','UX_OrdenesCompra_Empresa_IdempotencyKey','UX_OrdenesCompra_Empresa_NumeroOrden','UX_RecepcionesCompra_Empresa_IdempotencyKey','UX_RecepcionesCompra_Empresa_NumeroRecepcion','UX_ReservasInventario_Empresa_Numero','UX_SeriesInventario_Empresa_NumeroSerie','UX_SolicitudesCompra_Empresa_NumeroSolicitud','UX_Sucursales_Empresa_CodigoActivoUnico','UX_Roles_Empresa_NombreNormalizado');")" = 12
+          test "$(q "SELECT COUNT(DISTINCT CONCAT(TABLE_NAME, '/', INDEX_NAME)) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND NON_UNIQUE=0 AND SEQ_IN_INDEX=1 AND COLUMN_NAME='EmpresaId' AND INDEX_NAME IN ('UX_DevolucionesCliente_Empresa_IdempotencyKey','UX_DevolucionesProveedor_Empresa_IdempotencyKey','UX_DevolucionesProveedor_Empresa_NumeroDevolucion','UX_OrdenesCompra_Empresa_IdempotencyKey','UX_OrdenesCompra_Empresa_NumeroOrden','UX_RecepcionesCompra_Empresa_IdempotencyKey','UX_RecepcionesCompra_Empresa_NumeroRecepcion','UX_ReservasInventario_Numero','UX_SeriesInventario_Empresa_NumeroSerie','UX_SolicitudesCompra_Empresa_NumeroSolicitud','UX_Sucursales_Empresa_CodigoActivoUnico','UX_Roles_Empresa_NombreNormalizado');")" = 12
           test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND NON_UNIQUE=0 AND INDEX_NAME IN ('UX_DevolucionesCliente_IdempotencyKey','UX_DevolucionesProveedor_IdempotencyKey','UX_DevolucionesProveedor_NumeroDevolucion','UX_OrdenesCompra_IdempotencyKey','UX_OrdenesCompra_NumeroOrden','UX_RecepcionesCompra_IdempotencyKey','UX_RecepcionesCompra_NumeroRecepcion','UX_ReservasInventario_Numero','UX_SeriesInventario_NumeroSerie','UX_SolicitudesCompra_NumeroSolicitud','UX_Sucursales_Codigo_Activo','IX_Roles_NombreNormalizado');")" = 0
           test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Roles' AND INDEX_NAME='UX_Roles_NombreNormalizadoGlobalUnico' AND NON_UNIQUE=0;")" = 1
           dotnet tool run dotnet-ef database update --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build

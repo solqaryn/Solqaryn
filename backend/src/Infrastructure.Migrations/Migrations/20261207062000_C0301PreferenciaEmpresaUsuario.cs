@@ -39,7 +39,6 @@ public sealed class C0301PreferenciaEmpresaUsuario : Migration
         // history update. IF NOT EXISTS never replaces a surviving populated store.
         migrationBuilder.Sql(CreateStoreSql.Replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ",
             StringComparison.Ordinal), suppressTransaction: true);
-        migrationBuilder.Sql("SET SESSION check_constraint_checks=ON;", suppressTransaction: true);
 
         // ALTER atomically validates existing rows and installs a durable barrier.
         // UsuarioId is NOT NULL, so no row can satisfy this condition. A populated

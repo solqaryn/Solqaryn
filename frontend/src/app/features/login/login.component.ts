@@ -44,6 +44,8 @@ export class LoginComponent {
   private readonly route = inject(ActivatedRoute);
 
   readonly loading = signal(false);
+  // Keep the selector mounted while the confirmed company's preference is saved.
+  readonly esperandoSeleccion = signal(true);
   readonly errorMessage = signal<string | null>(null);
   readonly hidePassword = signal(true);
   private readonly logoFallido = signal<string | null>(null);
@@ -71,15 +73,12 @@ export class LoginComponent {
 
     if (this.authService.isAuthenticated()) {
       if (this.errorPlataforma()) {
-        // Un 403 global debe permanecer visible. Tener membresía ERP no autoriza
-        // redirigir automáticamente fuera del rechazo, incluso si el selector
-        // confirma la misma empresa de forma asíncrona.
+        // Un 403 global debe permanecer visible, sin navegación automática al ERP.
         this.permisosRuntime.limpiar();
       } else if (this.tenantContext.tieneContextoVerificado()) {
+        this.esperandoSeleccion.set(false);
         this.redirigirSegunPermisos();
       } else {
-        // Sesión válida sin tenant verificado: permanecer en el gate de empresa.
-        // No cargar permisos ni navegar al ERP hasta validar la membresía server-side.
         this.permisosRuntime.limpiar();
       }
       return;
@@ -97,6 +96,11 @@ export class LoginComponent {
 
     this.loading.set(true);
     this.errorMessage.set(null);
+    this.esperandoSeleccion.set(true);
+    // A new login cannot inherit the previous account's local company intent.
+    // TenantSelector is the only coordinator: list -> personal preference -> GET.
+    this.tenantContext.limpiar();
+    this.permisosRuntime.limpiar();
 
     const valor = this.form.getRawValue();
     this.authService.login({
@@ -104,31 +108,12 @@ export class LoginComponent {
       password: valor.password!
     }).subscribe({
       next: () => {
-        const empresaSolicitada = this.tenantContext.empresaSolicitadaId();
         this.sessionActivity.limpiarMensajePendiente();
         this.sessionActivity.iniciar();
         this.permisosRuntime.limpiar();
-
-        // Una empresa persistida sigue siendo sólo una solicitud. Tras autenticar,
-        // la revalidamos contra UsuarioEmpresa antes de navegar. Esto conserva la
-        // continuidad del tenant sin convertir localStorage en autoridad.
-        if (empresaSolicitada) {
-          this.tenantContext.seleccionarEmpresa(empresaSolicitada).subscribe({
-            next: () => this.redirigirSegunPermisos(),
-            error: () => {
-              this.loading.set(false);
-              // TenantContextService ya revocó la solicitud/contexto inválido.
-              // La sesión permanece autenticada y el usuario puede seleccionar
-              // manualmente otra empresa autorizada desde el gate.
-            }
-          });
-          return;
-        }
-
-        this.tenantContext.limpiar();
         this.loading.set(false);
-        // Sin empresa solicitada, el template permanece en el gate de empresa.
-        // No existe navegación ERP antes de una confirmación server-side válida.
+        // The authenticated template mounts the selector. No parallel selection,
+        // browser-hint fallback or navigation before server-side confirmation.
       },
       error: (err: HttpErrorResponse) => {
         this.loading.set(false);
@@ -144,13 +129,14 @@ export class LoginComponent {
 
   tenantConfirmado(): void {
     if (!this.tenantContext.tieneContextoVerificado()) return;
+    this.esperandoSeleccion.set(false);
     // La confirmación automática del selector no debe ocultar un 403 global.
     if (this.errorPlataforma()) return;
     this.redirigirSegunPermisos();
   }
 
   continuarEmpresaAutorizada(): void {
-    if (!this.tenantContext.tieneContextoVerificado()) return;
+    if (!this.tenantContext.tieneContextoVerificado() || this.esperandoSeleccion()) return;
     // Salida EXPLÍCITA del error global, nunca concesión de rol de plataforma.
     this.errorPlataforma.set(null);
     this.redirigirSegunPermisos();
