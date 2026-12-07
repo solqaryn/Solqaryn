@@ -53,12 +53,12 @@ async function auth<T>(callback: (a: APIRequestContext, b: APIRequestContext, an
     await login.dispose();
   }
 }
-async function uiLogin(page: Page) {
+async function uiLogin(page: Page, permitirPerfil = false) {
   await page.goto('/login');
   await page.locator('input[formcontrolname="nombreUsuario"]').fill(process.env.PHASE7_ADMIN_USERNAME!);
   await page.locator('input[formcontrolname="password"]').fill(password());
   await page.locator('button[type="submit"]').click();
-  await page.waitForURL(u => u.origin === FRONT && u.pathname === '/dashboard', { timeout: 30000 });
+  await page.waitForURL(u => u.origin === FRONT && (u.pathname === '/dashboard' || (permitirPerfil && u.pathname === '/perfil')), { timeout: 30000 });
 }
 async function responsive(page: Page, row: import('@playwright/test').Locator) {
   for (const width of [320, 412, 768, 1920]) {
@@ -92,7 +92,7 @@ for (const caso of catalogos) {
       expect(ajenos.some(x => x.id === item.id)).toBe(false);
       expect((await anon.get(caso.path, { maxRedirects: 0 })).status()).toBe(401);
 
-      await uiLogin(page);
+      await uiLogin(page, caso.path === '/tallas');
       await page.goto(caso.path);
       await expect(page.getByRole('heading', { name: caso.titulo, exact: true })).toBeVisible();
       const search = page.getByRole('textbox', { name: 'Buscar', exact: true });
@@ -128,7 +128,7 @@ test('QA5 /metodos-pago CRUD-validation-filters-retry-tenant', async ({ page }) 
     const otro = await data<{ id: number }[]>(await b.get('/metodos-pago', { maxRedirects: 0 }), 'empresa B');
     expect(otro.some(x => x.id === item.id)).toBe(false);
 
-    await uiLogin(page);
+    await uiLogin(page, true);
     let fallo = true;
     const interceptar = async (route: import('@playwright/test').Route) => {
       if (fallo && route.request().method() === 'GET') {
@@ -139,7 +139,18 @@ test('QA5 /metodos-pago CRUD-validation-filters-retry-tenant', async ({ page }) 
     };
     const matcher = (u: URL) => u.pathname === '/metodos-pago';
     await page.route(matcher, interceptar);
+    const respuesta503 = page.waitForResponse(r => r.request().method() === 'GET' &&
+      new URL(r.url()).pathname === '/metodos-pago' && r.status() === 503, { timeout: 30000 });
     await page.goto('/metodos-pago');
+    try {
+      await respuesta503;
+    } catch (error) {
+      console.log('QA5_METODOS_NO_503 url=' + page.url() + ' intercepted=' + String(!fallo));
+      throw error;
+    }
+    console.log('QA5_METODOS_NAV=' + new URL(page.url()).pathname + ' first503=' + String(!fallo));
+    expect(new URL(page.url()).pathname, 'La navegación protegida de Métodos de pago debe continuar autorizada').toBe('/metodos-pago');
+    expect(fallo, 'La primera consulta GET real debe recibir el 503 controlado').toBe(false);
     await expect(page.getByText('No fue posible cargar los métodos de pago')).toBeVisible();
     await page.unroute(matcher, interceptar);
     await page.getByRole('button', { name: 'Reintentar', exact: true }).click();

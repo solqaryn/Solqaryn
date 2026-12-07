@@ -1,12 +1,23 @@
 """QA_MANUAL_OWNER: first five catalog routes; fail closed on scope and omissions."""
+import hashlib
+import io
+import json
 import os
 import subprocess
 import sys
+import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 BASE = "38dce1aa16d5346db212c4935c1277f8a87d81fa"
 FAILED = "1a3e2616da24138895a7e1202090f59fd5bcfac2"
+RECOVERY = "a2ea9739211ff8c9faf169e6b6459ad325d535be"
+FAILED_BROWSER_RUN = 47824254673
+FAILED_BROWSER_ARTIFACT = 16062870374
+FAILED_BROWSER_DIGEST = "10fdb4a9e75cbec47db043214e4b786335a627cb3e918ecde3eed2a47d4b1355"
+FINAL_RECOVERY_FILES = {".github/workflows/qa-ui01-first-five.yml", ".github/qa/qa-ui01-first-five/verify.py",
+                       ".github/qa/qa-ui01-first-five/qa-first-five.qa.ts", "CHANGELOG_AI.md",
+                       "docs/evidencias/QA_UI_01_LOTE_01_CINCO_RUTAS_2026-12-07.md"}
 CORRECTION_FILES = {".github/workflows/qa-ui01-first-five.yml", ".github/qa/qa-ui01-first-five/verify.py",
                     "CHANGELOG_AI.md", "docs/evidencias/QA_UI_01_LOTE_01_CINCO_RUTAS_2026-12-07.md"}
 REPOSITORY = "solqaryn/Solqaryn"
@@ -25,6 +36,8 @@ EXPECTED_FILES = {
 EXPECTED_CASES = {
     "QA5 " + route + " populated-filter-modal-tenant" for route in EXPECTED_ROUTES[:4]
 } | {"QA5 /metodos-pago CRUD-validation-filters-retry-tenant"}
+APPROVED_PREVIOUS = {"QA5 " + r + " populated-filter-modal-tenant" for r in ("/colores", "/marcas", "/modelos")}
+PENDING_ONLY = EXPECTED_CASES - APPROVED_PREVIOUS
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -40,17 +53,22 @@ def plan() -> None:
             os.getenv("GITHUB_WORKFLOW") == "QA - Primera tanda de cinco rutas",
             "identidad de la ejecución")
     require(git("rev-parse", "HEAD") == os.environ["GITHUB_SHA"] and
-            git("rev-parse", "HEAD^") == FAILED and git("rev-parse", FAILED + "^") == BASE,
-            "HEAD, intento fallido y raíz causal exactos")
+            git("rev-parse", "HEAD^") == RECOVERY and
+            git("rev-parse", RECOVERY + "^") == FAILED and
+            git("rev-parse", FAILED + "^") == BASE,
+            "HEAD, recuperación, primer intento y raíz causal exactos")
     original = set(git("diff", "--name-only", BASE, FAILED).splitlines())
-    correction = set(git("diff", "--name-only", FAILED, "HEAD").splitlines())
+    correction = set(git("diff", "--name-only", FAILED, RECOVERY).splitlines())
+    residual = set(git("diff", "--name-only", RECOVERY, "HEAD").splitlines())
     require(original == EXPECTED_FILES, "intento original intacto: " + str(original ^ EXPECTED_FILES))
-    require(correction == CORRECTION_FILES, "corrección sólo de YAML y trazabilidad: " + str(correction ^ CORRECTION_FILES))
+    require(correction == CORRECTION_FILES, "recuperación inicial estricta: " + str(correction ^ CORRECTION_FILES))
+    require(residual == FINAL_RECOVERY_FILES,
+            "reparación limitada a dos pruebas pendientes: " + str(residual ^ FINAL_RECOVERY_FILES))
     changed = set(git("diff", "--name-only", BASE, "HEAD").splitlines())
     require(changed == EXPECTED_FILES, "nueve archivos de QA, sin cambios externos")
-    subprocess.check_call(["git", "diff", "--check", FAILED, "HEAD"])
+    subprocess.check_call(["git", "diff", "--check", FAILED, RECOVERY])
+    subprocess.check_call(["git", "diff", "--check", RECOVERY, "HEAD"])
     # El intento anterior quedó en FAILURE antes de crear jobs; no se ejecutaron pruebas funcionales.
-    import json
     run = json.loads(subprocess.check_output(["gh", "api",
         "repos/solqaryn/Solqaryn/actions/runs/47824057615"], text=True))
     require(run["head_sha"] == FAILED and run["head_branch"] == "qa" and
@@ -60,6 +78,47 @@ def plan() -> None:
     jobs = json.loads(subprocess.check_output(["gh", "api",
         "repos/solqaryn/Solqaryn/actions/runs/47824057615/jobs"], text=True))
     require(jobs["total_count"] == 0 and jobs["jobs"] == [], "fallo antes de ejecutar jobs")
+    previous = json.loads(subprocess.check_output(["gh", "api", f"repos/{REPOSITORY}/actions/runs/{FAILED_BROWSER_RUN}"], text=True))
+    require(previous["head_sha"] == RECOVERY and previous["head_branch"] == "qa" and
+            previous["status"] == "completed" and previous["conclusion"] == "failure" and
+            previous["run_attempt"] == 1 and previous["event"] == "push",
+            "procedencia exacta del navegador fallido")
+    previous_jobs = json.loads(subprocess.check_output(["gh", "api",
+        f"repos/{REPOSITORY}/actions/runs/{FAILED_BROWSER_RUN}/jobs"], text=True))
+    by_name = {j["name"]: j for j in previous_jobs["jobs"]}
+    require(previous_jobs["total_count"] == 3 and len(by_name) == 3 and
+            by_name["plan"]["conclusion"] == "success" and
+            by_name["Lote QA: cinco rutas, estado poblado, recuperación y aislamiento"]["conclusion"] == "failure" and
+            by_name["required-closure"]["conclusion"] == "failure",
+            "tres jobs previos exactos y sus conclusiones")
+    report_meta = json.loads(subprocess.check_output(["gh", "api",
+        f"repos/{REPOSITORY}/actions/artifacts/{FAILED_BROWSER_ARTIFACT}"], text=True))
+    require(not report_meta["expired"] and report_meta["digest"] == "sha256:" + FAILED_BROWSER_DIGEST
+            and report_meta["workflow_run"]["id"] == FAILED_BROWSER_RUN
+            and report_meta["workflow_run"]["head_sha"] == RECOVERY
+            and report_meta["workflow_run"]["head_branch"] == "qa", "identidad ZIP del JUnit anterior")
+    report_zip = subprocess.check_output(["gh", "api",
+        f"repos/{REPOSITORY}/actions/artifacts/{FAILED_BROWSER_ARTIFACT}/zip"], timeout=120)
+    require(hashlib.sha256(report_zip).hexdigest() == FAILED_BROWSER_DIGEST,
+            "digest auténtico del JUnit fallido")
+    with zipfile.ZipFile(io.BytesIO(report_zip)) as archive:
+        require(archive.namelist() == ["qa-first-five-results.xml"], "miembro exacto del ZIP")
+        previous_report = ET.fromstring(archive.read("qa-first-five-results.xml"))
+    cases = list(previous_report.iter("testcase"))
+    require(len(cases) == 5 and {c.get("name") for c in cases} == EXPECTED_CASES,
+            "cinco nombres anteriores")
+    for c in cases:
+        name = c.get("name")
+        if name in APPROVED_PREVIOUS:
+            require(c.find("failure") is None and c.find("error") is None and c.find("skipped") is None,
+                    "caso anterior aprobado preservado: " + str(name))
+        else:
+            require(c.find("failure") is not None or c.find("error") is not None,
+                    "caso anterior realmente fallido: " + str(name))
+    require("await uiLogin(page, caso.path === '/tallas')" in Path(
+        ".github/qa/qa-ui01-first-five/qa-first-five.qa.ts").read_text(encoding="utf-8"),
+        "el login estricto de las otras tres rutas se conserva")
+    print("QA_UI01_BATCH5_PRIOR=PASS preserved=3 failed=2 artifact=VERIFIED", flush=True)
     subprocess.check_call(["git", "diff", "--check", BASE, "HEAD"])
     subprocess.check_call(["git", "diff", "--exit-code", BASE, "HEAD", "--",
                            "backend", "scripts", ".agents", "AGENTS.md", "render.yaml", "docs/PROJECT_SCOPE_LOCK.md",
@@ -85,12 +144,12 @@ def junit(path: str) -> None:
     require(root.tag in ("testsuites", "testsuite"), "raíz JUnit")
     cases = list(root.iter("testcase"))
     names = [case.get("name") for case in cases]
-    require(len(cases) == 5 and set(names) == EXPECTED_CASES and len(set(names)) == 5,
-            "cinco casos únicos y nombres exactos: " + str(names))
+    require(len(cases) == 2 and set(names) == PENDING_ONLY and len(set(names)) == 2,
+            "dos casos residuales exactos sin repetir las tres aprobadas: " + str(names))
     for case in cases:
         require(case.find("failure") is None and case.find("error") is None and
                 case.find("skipped") is None, "un caso no acreditado: " + str(case.get("name")))
-    print("QA_UI01_BATCH5_BROWSER=PASS rutas=5 casos=5 omisiones=0", flush=True)
+    print("QA_UI01_BATCH5_BROWSER=PASS approved_prior=3 executed_residual=2 routes=5 omissions=0", flush=True)
 
 if __name__ == "__main__":
     if len(sys.argv) == 2 and sys.argv[1] == "plan":

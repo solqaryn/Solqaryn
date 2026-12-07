@@ -1,5 +1,12 @@
 # CHANGELOG_AI
 
+## 2026-12-07 Honduras — Recuperación causal de dos escenarios E2E del lote de cinco
+
+La ejecución [47824254673](https://github.com/solqaryn/Solqaryn/actions/runs/47824254673), SHA `a2ea9739211ff8c9faf169e6b6459ad325d535be`, aprobó el Scope Lock y la preparación real de API/MySQL/Angular/Chromium; el navegador ejecutó cinco casos, con 3 PASS (`/colores`, `/marcas`, `/modelos`) y 2 FAIL (`/tallas`, `/metodos-pago`). Artefacto JUnit `16062870374`, digest informado `10fdb4a9e75cbec47db043214e4b786335a627cb3e918ecde3eed2a47d4b1355`. El cierre obligatorio rechazó ese resultado. Tallas exigía la ruta inicial `/dashboard` y observó `/perfil`, fallback definido por `LoginComponent`; se mantiene la exigencia de que la navegación posterior a `/tallas` autorice el acceso real. Métodos de pago no presentó el 503 esperado; se añade espera explícita de la respuesta GET 503 controlada, comprobación de destino protegido y diagnóstico de la causa, sin maquillar la condición.
+
+El verificador causal de recuperación comprueba el informe JUnit auténtico y sus tres casos aprobados, el grafo de jobs y las tres generaciones SHA. El nuevo navegador ejecuta exclusivamente los dos casos fallidos. La fuente de los otros tres escenarios conserva el flujo de login previo; no se cambian aplicación, CI general, backend ni esquemas. Nuevo resultado aún PENDIENTE; QA-UI-01 sigue NO CERTIFICADO 0/150. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+
 ## 2026-12-07 — Recuperación del YAML de la primera tanda
 [47824057615](https://github.com/solqaryn/Solqaryn/actions/runs/47824057615), SHA `1a3e2616da24138895a7e1202090f59fd5bcfac2`, terminó FAILURE sin jobs: la etiqueta `name: Lote QA: ...` contenía un colon sin entrecomillar, causando error de parsing YAML antes del Scope Lock y de los cinco casos. Validación de YAML local confirmó el rechazo y que al entrecomillar se vuelve válido. Se corrige únicamente el nombre del job, la etiqueta de artefacto, el plan causal de recuperación y la documentación, preservando íntegros el código aplicativo, las 13 pruebas unitarias y los cinco casos E2E. La nueva ejecución está pendiente de CI; no se atribuye el fallo a una prueba funcional, porque ninguna se inició. QA-UI-01 sigue NO CERTIFICADO; contador integral sin incremento.
 

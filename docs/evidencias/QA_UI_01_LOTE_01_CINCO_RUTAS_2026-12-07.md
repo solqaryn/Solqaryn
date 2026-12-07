@@ -26,6 +26,11 @@ No se alteran rutas Angular, controladores backend, esquemas, roles, migraciones
 ## Recuperación del parser YAML
 El primer intento [47824057615](https://github.com/solqaryn/Solqaryn/actions/runs/47824057615) sobre `1a3e2616da24138895a7e1202090f59fd5bcfac2` terminó FAILURE sin trabajos iniciados. Causa verificada: dos puntos sin comillas en el nombre del trabajo del workflow; el parser YAML rechazó el archivo antes de ejecutar plan o navegador. La corrección conserva todos los casos funcionales y el cambio frontend, actualiza la procedencia para demostrar el intento fallido y publica de nuevo exclusivamente el workflow afectado. La nueva ejecución permanece sin certificado hasta resultar aprobada.
 
+## Recuperación E2E con tres pruebas conservadas
+[Run 47824254673](https://github.com/solqaryn/Solqaryn/actions/runs/47824254673) sobre `a2ea9739`: plan PASS; navegador 3/5 PASS; cierre FAIL correctamente. Los resultados de `/colores`, `/marcas` y `/modelos` ya aprobaron la lectura poblada, aislamiento A/B y cuatro anchos en MySQL descartable. `/tallas` falló por esperar exclusivamente `/dashboard` al autenticar, mientras el login redirigió a `/perfil` cuando no seleccionó ruta inicial, comportamiento documentado en su código; se exige navegar después realmente a `/tallas` con permiso. `/metodos-pago` no alcanzó el aviso 503: el arnés ahora acredita que el GET recibió efectivamente el 503 y publica la ruta de navegación para distinguir petición ausente/guardia de error de pantalla. No se afirma todavía que el producto funcione si el control falla.
+
+Tres casos verdes preservados mediante JUnit auténtico de artefacto `16062870374`, digest SHA-256 `10fdb4a9e75cbec47db043214e4b786335a627cb3e918ecde3eed2a47d4b1355`. La recuperación selecciona únicamente Tallas y Métodos de pago con `--grep`; el plan valida el ZIP y el grafo de jobs, sin relanzar `/colores`, `/marcas`, `/modelos`. Cierre binario del lote aún PENDIENTE. QA-UI-01 integral NO CERTIFICADO, contador 0/150.
+
 ## Cierre estricto de este lote
 
 El workflow `QA - Primera tanda de cinco rutas` exige: plan Scope Lock e identidad, un JUnit con cinco nombres únicos exactos y sin fallos/errores/skips, y cierre obligatorio. La CI coordinada ejecuta los 13 casos unitarios junto a las regresiones de catálogos, compilación y el barrido aplicable.
