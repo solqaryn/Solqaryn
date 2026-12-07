@@ -111,7 +111,7 @@ jobs:
       LIVE: ${{ needs.live.result }}
       AUTHENTICATED: ${{ needs.live.outputs.authenticated }}
     steps:
-      - name: Cierre binario: cuenta QA, controles y cero escrituras
+      - name: 'Cierre binario: cuenta QA, controles y cero escrituras'
         run: |
           set -euo pipefail
           test "$PLAN" = success

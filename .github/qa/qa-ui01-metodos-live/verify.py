@@ -3,6 +3,14 @@ import json,os,re,subprocess,sys
 from pathlib import Path
 REPO="solqaryn/Solqaryn"
 BASE="814f844444f9a7fc50cbf71fda4b8970851685b3"
+FAILED_YAML_SHA="d307811b9ab9b5313f66089fc69684b5d7d3e553"
+FAILED_YAML_RUN=47853132438
+REPAIR_FILES={
+".github/workflows/qa-ui01-metodos-live.yml",
+".github/qa/qa-ui01-metodos-live/verify.py",
+"CHANGELOG_AI.md",
+"docs/evidencias/QA_UI_01_EQUIVALENCIA_METODOS_LIVE_2026-12-07.md",
+}
 BASE_RUN=47851971468
 FILES={
 ".github/qa/qa-ui01-metodos-live/browser.mjs",
@@ -26,10 +34,21 @@ def plan():
       os.environ.get("GITHUB_WORKFLOW")=="QA - Equivalencia desplegada de MetodosPago","runner identity")
     head=os.environ["GITHUB_SHA"]
     need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and
-      git("rev-parse","HEAD^")==BASE,"source parents")
+      git("rev-parse","HEAD^")==FAILED_YAML_SHA and git("rev-parse",FAILED_YAML_SHA+"^")==BASE,"source parents")
     changed=set(git("diff","--name-only",BASE,head).splitlines())
-    need(changed==FILES,"exact allowlist "+str(changed^FILES))
-    subprocess.check_call(["git","diff","--check",BASE,head])
+    original=set(git("diff","--name-only",BASE,FAILED_YAML_SHA).splitlines())
+    repair=set(git("diff","--name-only",FAILED_YAML_SHA,head).splitlines())
+    need(original==FILES and changed==FILES,"original exact allowlist preserved")
+    need(repair==REPAIR_FILES,"only YAML and documentation correction")
+    failed=gh("actions/runs/"+str(FAILED_YAML_RUN))
+    need(failed["head_sha"]==FAILED_YAML_SHA and failed["head_branch"]=="qa" and
+      failed["status"]=="completed" and failed["conclusion"]=="failure" and
+      failed["run_attempt"]==1,"original parser failure identity")
+    failed_jobs=gh("actions/runs/"+str(FAILED_YAML_RUN)+"/jobs")
+    need(failed_jobs["total_count"]==0 and failed_jobs["jobs"]==[],
+      "parser failure was before any actual work")
+    subprocess.check_call(["git","diff","--check",BASE,FAILED_YAML_SHA])
+    subprocess.check_call(["git","diff","--check",FAILED_YAML_SHA,head])
     subprocess.check_call(["git","diff","--exit-code",BASE,head,"--","frontend","backend","scripts",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     p=gh("actions/runs/"+str(BASE_RUN))
     need(p["head_sha"]==BASE and p["head_branch"]=="qa" and

@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-07 Honduras — Reparación sintáctica de la verificación LIVE read-only
+
+[Run 47853132438](https://github.com/solqaryn/Solqaryn/actions/runs/47853132438), SHA `d307811b9ab9b5313f66089fc69684b5d7d3e553`, terminó FAILURE con **cero jobs**: el nombre de un paso del YAML llevaba dos puntos sin comillas; el parser de GitHub rechazó el workflow antes de iniciar Scope Lock o contactar QA. No hubo regresión funcional ni ningún acceso/despliegue. Se entrecomilla únicamente el nombre del paso, se añade al verificador la comprobación causal del primer intento y se registra en documentación. Código aplicativo y todos los E2E ya certificados permanecen sin cambios. La certificación integral de cuatro rutas de catálogo, 4/150, se conserva; la quinta sigue condicionada al nuevo resultado de equivalencia QA read-only. Rollback revert y MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+
 ## 2026-12-07 Honduras — Certificadas cuatro rutas administrativas; Método de pago local completo y equivalencia desplegada final
 
 [Run 47851971468](https://github.com/solqaryn/Solqaryn/actions/runs/47851971468), SHA `814f844444f9a7fc50cbf71fda4b8970851685b3`, concluyó SUCCESS en plan, un caso RBAC residual de siete perfiles y required-closure. El test `sinacceso` comprobó la redirección real de `permisoGuard`, ausencia del componente y cero solicitudes de negocio tras la corrección del arnés; se preservaron sin reejecución Productos PASS y CRUD/RBAC permitido PASS por JUnit y SHA256 anteriores. La reconciliación de cuatro consumidores directos de `CatalogoProductoService` y los certificados de CRUD, RBAC granular, diálogos, 16 anchos y QA LIVE de lectura de catálogos permite publicar las cuatro certificaciones integrales de rutas administrativas `/colores`, `/tallas`, `/marcas` y `/modelos`: **4/150**. Acta [certificación integral de catálogos](docs/evidencias/QA_UI_01_CERTIFICACION_INTEGRAL_CATALOGOS_2026-12-07.md), matriz oficial actualizada.

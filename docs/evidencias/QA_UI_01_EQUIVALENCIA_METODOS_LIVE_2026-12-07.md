@@ -7,6 +7,10 @@ Las operaciones de Métodos de pago y RBAC granular, con siete perfiles, quedaro
 
 Las cuatro rutas administrativas `/colores`, `/tallas`, `/marcas` y `/modelos` quedan certificadas integralmente en su ámbito a través del [acta de catálogos](QA_UI_01_CERTIFICACION_INTEGRAL_CATALOGOS_2026-12-07.md) y la matriz oficial. Estado acumulado antes de validar esta ruta desplegada: **4/150**.
 
+## 2026-12-07 — Recuperación del YAML antes de cualquier sesión LIVE
+
+El run [47853132438](https://github.com/solqaryn/Solqaryn/actions/runs/47853132438), SHA `d307811b`, terminó FAILURE **sin trabajos iniciados**; el nombre de un paso tenía un carácter de dos puntos sin comillas. Se corrige exactamente ese texto y se exige por GitHub API que el run previo terminó en fallo con cero jobs. Los certificados de `/colores`, `/tallas`, `/marcas` y `/modelos` siguen vigentes: 4/150. `/metodos-pago` sólo recibe certificado integral cuando el workflow de QA LIVE haya ejecutado su lectura autenticada y cierre obligatorio en verde. No se han repetido pruebas ni realizado escrituras empresariales.
+
 ## Control final pendiente: ejecución LIVE read-only
 
 La nueva ejecución `QA - Equivalencia desplegada de MetodosPago` está autorizada **únicamente** sobre `solqarynqa-nu.vercel.app` y `solqaryn.onrender.com`, recursos de QA ya documentados en el repositorio y conectados al proyecto personal SOLQARYN. Se autentica exclusivamente con las referencias existentes `SOLQARYN_QA_LIVE_TEST_USERNAME`, `SOLQARYN_QA_LIVE_TEST_PASSWORD`, `SOLQARYN_QA_LIVE_TEST_TENANT_ID` configuradas en el Environment `QA`, sin mostrar ni copiar los secretos. No crea IAM, roles ni cuentas.
