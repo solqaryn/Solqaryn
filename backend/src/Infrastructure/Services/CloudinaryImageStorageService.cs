@@ -167,6 +167,7 @@ public class CloudinaryImageStorageService : IImageStorageService
         // Producto -> ProductoImagen). Permite imágenes válidas previas a la carpeta
         // /empresas/{id}/ sin aceptar orígenes, cuentas o folders arbitrarios.
         ExigirLocatorProductoAdministrado(url);
+        RequestAborted.ThrowIfCancellationRequested();
         return DownloadInternalAsync(url, RequestAborted);
     }
 
@@ -192,7 +193,10 @@ public class CloudinaryImageStorageService : IImageStorageService
         // La respuesta de Cloudinary se materializa antes de liberar HttpClient/HttpResponseMessage.
         // Devolver directamente response.Content.ReadAsStreamAsync() dejaba al controlador con
         // un stream cuya conexión podía cerrarse al salir de este método.
-        using var httpClient = new HttpClient();
+        // El origen y el locator fueron autorizados antes del I/O; no seguir
+        // redirecciones a otro recurso u origen sin esa misma autorizacion.
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var httpClient = new HttpClient(handler);
         try
         {
             using var response = await httpClient.GetAsync(
@@ -241,9 +245,7 @@ public class CloudinaryImageStorageService : IImageStorageService
         }
 
         var configuredFolder = _folder.Trim('/');
-        var decodedPath = Uri.UnescapeDataString(uri.AbsolutePath);
-        var marker = $"/{configuredFolder}/";
-        if (!decodedPath.Contains(marker, StringComparison.Ordinal))
+        if (!CloudinaryFolderResolver.HasCanonicalTenantPath(uri, configuredFolder))
         {
             throw new BusinessRuleException(
                 "La URL de la imagen no pertenece al folder administrado de productos.");

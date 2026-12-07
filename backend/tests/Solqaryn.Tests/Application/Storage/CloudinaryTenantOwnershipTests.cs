@@ -251,6 +251,34 @@ public class CloudinaryTenantOwnershipTests
                 cancellation.Token));
     }
 
+    [Theory]
+    [InlineData("https://res.cloudinary.com/unit-test/image/upload/v1/foreign/solqaryn/productos/img.jpg")]
+    [InlineData("https://res.cloudinary.com/unit-test/image/upload/v1/solqaryn/productos/sub%2Fforeign.jpg")]
+    [InlineData("https://res.cloudinary.com/unit-test/image/upload/v1/solqaryn/productos/img.jpg?other=1")]
+    [InlineData("https://res.cloudinary.com/unit-test/image/upload/v1/solqaryn/productos/img.jpg#other")]
+    public async Task DownloadAsync_ProductoAdministrado_LocatorNoCanonico_FallaAntesDeHttp(string locator)
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var context = new DefaultHttpContext { RequestAborted = cancellation.Token };
+        var storage = new CloudinaryImageStorageService(CrearConfiguracion(),
+            new HttpContextAccessor { HttpContext = context });
+        await Assert.ThrowsAsync<BusinessRuleException>(() => storage.DownloadAsync(locator));
+    }
+
+    [Theory]
+    [InlineData("https://res.cloudinary.com/unit-test/image/upload/v1/solqaryn/productos/img.jpg")]
+    [InlineData("https://res.cloudinary.com/unit-test/image/upload/solqaryn/productos/img.jpg")]
+    public async Task DownloadAsync_ProductoAdministrado_LegacyCanonico_PasaValidacionSinRed(string locator)
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var context = new DefaultHttpContext { RequestAborted = cancellation.Token };
+        var storage = new CloudinaryImageStorageService(CrearConfiguracion(),
+            new HttpContextAccessor { HttpContext = context });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => storage.DownloadAsync(locator));
+    }
+
     [Fact]
     public async Task ResolverStorageTenant_ContextoSolicitadoSinMembresia_FallaCerrado()
     {
