@@ -89,7 +89,13 @@ for (const [tenant, username] of [[1,'p4_admin_a'],[2,'p4_admin_b']]) {
       name:'SOLQARYN local native zoom evidence',version:'1.0.0',permissions:['tabs'],
       background:{service_worker:'background.js'}}));
     await writeFile(join(extension,'background.js'),'chrome.runtime.onInstalled.addListener(() => {});');
-    context = await chromium.launchPersistentContext(join(root,'profile'),{
+    // Prevent Chromium's native password-save bubble from obscuring physical X11 evidence.
+    // Only the disposable CI profile is configured; application auth remains unchanged.
+    const profile = join(root,'profile');
+    await mkdir(join(profile,'Default'),{recursive:true});
+    await writeFile(join(profile,'Default','Preferences'),JSON.stringify({
+      credentials_enable_service:false,profile:{password_manager_enabled:false}}));
+    context = await chromium.launchPersistentContext(profile,{
       headless:false,viewport:null,args:['--window-size=1440,1000',
         '--disable-extensions-except='+extension,'--load-extension='+extension]});
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker',{timeout:15000});
