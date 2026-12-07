@@ -2,6 +2,12 @@
 
 El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72427b](docs/historial/CHANGELOG_AI_hasta_6c72427b.md), blob Git `e7491cb40d54323a31888594245953fef70431be`. Esta segmentacion documental no sustituye el STANDARD ni cambia autoridad. El verificador V5 sigue leyendo y auditando el contenido historico completo, con las mismas diez anclas y criterios.
 
+## 2026-12-07 - Correccion de asercion SQL causal y 70 pruebas Angular aprobadas
+
+- Angular exact232b2dc6: run47820674226 job146634074691 SUCCESS,6archivos/70tests PASS;23nuevos y47regresiones, artefacto16061560006. Compilacion backend/frontend, lint, Docker e higiene de86d869fd SUCCESS. No se atribuye esto a MySQL ni cierre A5.
+- Legacy run47820340028 job146632924010 supera bootstrap142/0, simulacion legacy con filas preservadas, migraciones Oracle y modelo sin drift. Fallo posterior en asercion28 de12unicidades: esta buscaba UX_ReservasInventario_Numero global en el conjunto tenant. La migracion real20261014130000 crea UX_ReservasInventario_Empresa_Numero y convierte el global en NO_UNIQUE. Corregido nombre positivo, NO rebajado conteo12; se conserva negativa de globales=0 y se agrega diagnostico de linea en fallo sin exponer credenciales. No se modifica migracion ni datos de producto.
+- BASE232b2dc69ff69230a21846d52fa33a81a1548d79; solo workflow legacy fallido yregistro. Producto mantiene mismos blobs86d869fd. Conservar Oracle run47820340079/job146634955743 en curso; no repetir70verdes. A5 yMySQL completo pendientes; manual lock699760267 ypublicacionBIT12435; H449 VALIDANDO, I historico conservado. Sin QA/main/PROD.
+
 ## 2026-12-07 - Correccion de runner causal C0301 sin modificar producto
 
 - FAIL real run47820339901 job146632923503: npm ci rechazo Node24.22.3 resuelto por setup-node '24'; politica institucional exige24.21.0. Corregido pin exacto24.21.0 como V26 existente, conservando npm11.19.0, npm ci, verificador y todas las pruebas. No se relaja preinstall ni se regeneran dependencias.
