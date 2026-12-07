@@ -41,7 +41,8 @@ function crearEscenario(respuestas: Array<Subject<RespuestaTienda>>, opciones: {
     } as unknown as ConstructorArgs[6],
     {
       aplicarRuta: (url: string) => seo.push(url),
-      aplicarNoIndex: () => seo.push('NO_INDEX')
+      aplicarNoIndex: () => seo.push('NO_INDEX'),
+      aplicarPresentacionInstitucionalNoIndex: () => seo.push('PRESENTACION_NO_INDEX')
     } as unknown as ConstructorArgs[7],
     {
       cargar: () => {
@@ -104,6 +105,35 @@ describe('V5 C00-01.M05.01 — contexto de ruta frente a respuestas tardías', (
 
     expect(caso.temas).toEqual([]);
     expect(caso.seo).toEqual([]);
+  });
+});
+
+describe('C06-01.M06.06 — metadatos y marca institucional', () => {
+  it('descarta SEO de tienda tardío y limpia presentación al pasar a login', () => {
+    const respuesta = new Subject<RespuestaTienda>();
+    const caso = crearEscenario([respuesta]);
+
+    caso.navegar('/conoce-solqaryn?origen=tienda');
+    respuesta.next({ tema: { colorPrimario: '#111111' } });
+    expect(caso.temas).toEqual([]);
+    expect(caso.seo).toEqual(['PRESENTACION_NO_INDEX']);
+    caso.navegar('/login');
+    expect(caso.seo).toEqual(['PRESENTACION_NO_INDEX', 'NO_INDEX']);
+    caso.app.ngOnDestroy();
+  });
+
+  it('usa marca institucional en ruta exacta con sesión y restaura marca en ERP', () => {
+    const caso = crearEscenario([], { autenticado: true, tenantVerificado: true, urlInicial: '/conoce-solqaryn/' });
+    expect(caso.contarPlataformas()).toBe(1);
+    expect(caso.contarIdentidadesPlataforma()).toBe(1);
+    expect(caso.identidadesTenant()).toEqual([]);
+    expect(caso.seo).toEqual(['PRESENTACION_NO_INDEX']);
+    caso.navegar('/dashboard');
+    expect(caso.identidadesTenant()).toEqual([7]);
+    expect(caso.seo).toEqual(['PRESENTACION_NO_INDEX', 'NO_INDEX']);
+    caso.navegar('/conoce-solqaryn-externa');
+    expect(caso.seo).toEqual(['PRESENTACION_NO_INDEX', 'NO_INDEX', 'NO_INDEX']);
+    caso.app.ngOnDestroy();
   });
 });
 

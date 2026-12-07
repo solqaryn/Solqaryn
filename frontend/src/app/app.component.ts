@@ -238,6 +238,14 @@ export class AppComponent implements OnDestroy {
       return;
     }
 
+    if (this.esRutaPresentacionInstitucional(url)) {
+      // La presentación pública conserva la marca de plataforma incluso con sesión.
+      this.themeApplier.aplicarTemaPlataforma();
+      this.identidad.usarPlataforma();
+      this.seo.aplicarPresentacionInstitucionalNoIndex();
+      return;
+    }
+
     // La consola global nunca hereda branding del tenant empresarial activo.
     // Limpiar tokens y cargas pendientes antes de pintar superficies V5 protegidas.
     if (this.esRutaPlataforma(url)) {
@@ -255,6 +263,11 @@ export class AppComponent implements OnDestroy {
     }
 
     this.seo.aplicarNoIndex('SOLQARYN');
+  }
+
+  private esRutaPresentacionInstitucional(url: string): boolean {
+    const path = (url || '/').split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+    return path === '/conoce-solqaryn';
   }
 
   private esRutaPlataforma(url: string): boolean {

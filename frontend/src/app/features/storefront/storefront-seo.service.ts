@@ -159,6 +159,20 @@ export class StorefrontSeoService {
     });
   }
 
+  aplicarPresentacionInstitucionalNoIndex(): void {
+    // No indexar DEV ni heredar metadatos de una tienda o sesión previa.
+    this.aplicarNoIndex('SOLQARYN');
+    const title = 'SOLQARYN | Plataforma de gestión empresarial';
+    const description = 'SOLQARYN reúne herramientas para organizar procesos de negocio. El acceso a cada empresa y a sus datos exige una sesión y permisos verificados por el servidor.';
+    this.title.setTitle(title);
+    this.meta.updateTag({ name: 'description', content: description });
+    this.meta.updateTag({ property: 'og:title', content: title }, "property='og:title'");
+    this.meta.updateTag({ property: 'og:description', content: description }, "property='og:description'");
+    this.meta.updateTag({ property: 'og:site_name', content: 'SOLQARYN' }, "property='og:site_name'");
+    this.meta.updateTag({ property: 'og:type', content: 'website' }, "property='og:type'");
+    this.meta.updateTag({ property: 'og:locale', content: 'es_HN' }, "property='og:locale'");
+  }
+
   aplicarNoIndex(nombreMarca = 'Tienda'): void {
     const marca = this.nombreMarca(nombreMarca);
     this.title.setTitle(`${marca} | Acceso privado`);

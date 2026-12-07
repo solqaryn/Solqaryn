@@ -17,6 +17,11 @@ test('C06-01.M06.06 public root lands on real Angular presentation without priva
   await page.goto('/');
   await expect(page).toHaveURL(/\/conoce-solqaryn$/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Tu operación merece');
+  await expect(page).toHaveTitle('SOLQARYN | Plataforma de gestión empresarial');
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /SOLQARYN reúne herramientas/);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex,nofollow,noarchive');
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'SOLQARYN | Plataforma de gestión empresarial');
+  await expect(page.locator('link[rel="canonical"], meta[property="og:url"]')).toHaveCount(0);
   await expect(page.locator('main')).toHaveCount(1);
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('input[type="password"], form, iframe')).toHaveCount(0);
@@ -25,6 +30,9 @@ test('C06-01.M06.06 public root lands on real Angular presentation without priva
   await page.getByRole('link', { name: /Ir a mi cuenta/ }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.locator('app-login')).toBeVisible();
+  await expect(page).toHaveTitle('SOLQARYN | Acceso privado');
+  await expect(page.locator('meta[name="description"], meta[property="og:title"], meta[property="og:description"]')).toHaveCount(0);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex,nofollow,noarchive');
 });
 
 test('C06-01.M06.06 private dashboard still denies anonymous navigation', async ({ page }) => {
