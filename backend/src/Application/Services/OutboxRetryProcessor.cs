@@ -65,6 +65,7 @@ public sealed record OutboxRetryBatchResult(
 public sealed class OutboxRetryProcessor
 {
     private const string AuditEntidad = "MensajeOutbox";
+    private const string PresupuestoAgotado = "RETRY_BUDGET_EXHAUSTED_RECONCILIATION_REQUIRED";
 
     private readonly IMensajeOutboxRepository _repository;
     private readonly OutboxRetryProcessorOptions _options;
@@ -157,6 +158,46 @@ public sealed class OutboxRetryProcessor
         foreach (var mensaje in mensajes)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            // La recuperación stale conserva los intentos y el claim siguiente
+            // incrementa el contador. Si el presupuesto ya se agotó (p.ej. ACK
+            // incierto del último intento), no ejecutar un efecto adicional.
+            // DeadLetter conserva la intención para reconciliación: no es ACK
+            // ni prueba de fallo del proveedor. Solo el intento vigente cambia.
+            if (mensaje.Intentos > _options.MaxAttempts)
+            {
+                var agotadoConfirmado = await _repository.RegistrarFalloAsync(
+                    empresaId,
+                    mensaje.Id,
+                    mensaje.Intentos,
+                    PresupuestoAgotado,
+                    ahoraUtc,
+                    ahoraUtc,
+                    true,
+                    cancellationToken);
+                if (agotadoConfirmado)
+                {
+                    deadLetter++;
+                    await AuditarSeguroAsync(
+                        "OUTBOX_RETRY_DEAD_LETTER",
+                        empresaId,
+                        mensaje,
+                        PresupuestoAgotado,
+                        cancellationToken);
+                }
+                else
+                {
+                    supersedidos++;
+                    await AuditarSeguroAsync(
+                        "OUTBOX_RETRY_SUPERSEDED",
+                        empresaId,
+                        mensaje,
+                        "CLAIM_SUPERSEDED",
+                        cancellationToken);
+                }
+                continue;
+            }
+
             try
             {
                 await dispatcher.DispatchAsync(mensaje, cancellationToken);
@@ -281,9 +322,11 @@ public sealed class OutboxRetryProcessor
             CorrelationId = mensaje.CorrelationId,
             Intento = mensaje.Intentos,
             Resultado = resultado,
-            Error = resultado is "DEAD_LETTER" or "DELIVERY_FAILED"
-                ? "DELIVERY_FAILED"
-                : null
+            Error = resultado == PresupuestoAgotado
+                ? PresupuestoAgotado
+                : resultado is "DEAD_LETTER" or "DELIVERY_FAILED"
+                    ? "DELIVERY_FAILED"
+                    : null
         };
 
         try
