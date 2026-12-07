@@ -9,6 +9,7 @@ from pathlib import Path
 REPO = "solqaryn/Solqaryn"
 BASE = "dc1d290ec83c5ab7dcc30ebc6c7be9702faa38f4"
 FAILED = "ae02c5a0825305fcfe99b6a9968a95af0b9a4ff5"
+DETAIL_FAILED = "4969ec605cb15dd7070dbef91cf89ddb938992d7"
 RECOVERY = {".github/qa/qa-ui01-lote02-live/browser.mjs",".github/qa/qa-ui01-lote02-live/verify.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_02_LISTADOS_2026-12-07.md"}
 CERTIFIED = "b7ebb6cb5620c155e83559aa9dd2cb9e030e8426"
 FILES = {".github/workflows/qa-ui01-lote02-live.yml",".github/qa/qa-ui01-lote02-live/browser.mjs",".github/qa/qa-ui01-lote02-live/verify.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_LOTE_02_LISTADOS_2026-12-07.md"}
@@ -33,14 +34,17 @@ def scope():
          os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "runner identity")
     head = os.environ["GITHUB_SHA"]
     need(re.fullmatch("[a-f0-9]{40}", head) and git("rev-parse","HEAD")==head and
-         git("rev-parse","HEAD^")==FAILED and git("rev-parse",FAILED+"^")==BASE and git("rev-parse",BASE+"^")==CERTIFIED, "source chain")
+         git("rev-parse","HEAD^")==DETAIL_FAILED and git("rev-parse",DETAIL_FAILED+"^")==FAILED and
+         git("rev-parse",FAILED+"^")==BASE and git("rev-parse",BASE+"^")==CERTIFIED, "source chain")
     return head
 
 def plan():
     head = scope()
     need(gh("branches/qa")["commit"]["sha"]==head, "current QA head")
     need(set(git("diff","--name-only",BASE,FAILED).splitlines())==FILES, "original LIVE changeset")
-    need(set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY, "exact LIVE recovery changeset")
+    need(set(git("diff","--name-only",FAILED,DETAIL_FAILED).splitlines())==RECOVERY, "exact authentication recovery changeset")
+    need(set(git("diff","--name-only",DETAIL_FAILED,head).splitlines())==RECOVERY, "exact detail recovery changeset")
+    need(set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY, "exact cumulative LIVE recovery changeset")
     need(set(git("diff","--name-only",BASE,head).splitlines())==FILES, "exact cumulative LIVE changeset")
     failed=gh("actions/runs/47909210753")
     need(failed["head_sha"]==FAILED and failed["head_branch"]=="qa" and failed["status"]=="completed" and
@@ -48,6 +52,13 @@ def plan():
     failed_jobs=gh("actions/runs/47909210753/jobs?per_page=100")
     need(failed_jobs["total_count"]==3 and {j["id"]:j["conclusion"] for j in failed_jobs["jobs"]}==
          {146941799880:"success",146942036270:"failure",146942912367:"failure"},"causal LIVE failure jobs")
+    detail_failed=gh("actions/runs/47912835575")
+    need(detail_failed["head_sha"]==DETAIL_FAILED and detail_failed["head_branch"]=="qa" and
+         detail_failed["status"]=="completed" and detail_failed["conclusion"]=="failure" and
+         detail_failed["run_attempt"]==1 and detail_failed["event"]=="push","causal detail failure")
+    detail_jobs=gh("actions/runs/47912835575/jobs?per_page=100")
+    need(detail_jobs["total_count"]==3 and {j["id"]:j["conclusion"] for j in detail_jobs["jobs"]}==
+         {146954652216:"success",146954908807:"failure",146956558364:"failure"},"causal detail failure jobs")
     need(set(git("diff","--name-only",CERTIFIED,BASE).splitlines())==DOCS, "documentary intermediate")
     subprocess.check_call(["git","diff","--check",BASE,head])
     subprocess.check_call(["git","diff","--exit-code",CERTIFIED,head,"--","frontend","backend","scripts","render.yaml",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])

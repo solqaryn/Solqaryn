@@ -271,17 +271,50 @@ async function routeCheck(page,c,grants) {
 
   stage=c.path+' detail';
   if(initialRows>0) {
-    const expectedName=norm(await rows.first().locator('td:nth-child('+c.nameCell+')'+(c.nameSelector?' '+c.nameSelector:'')).innerText());
-    await rows.first().locator('button[title="Ver detalle"]').click();
+    const row=rows.first();
+    const expectedName=norm(await row.locator('td:nth-child('+c.nameCell+')'+(c.nameSelector?' '+c.nameSelector:'')).innerText());
+    const detailButton=row.locator('button[title="Ver detalle"]');
+    stage=c.path+' detail open';
+    await expect(detailButton).toBeVisible();
+    await expect(detailButton).toBeEnabled();
+    await detailButton.click();
     const detail=page.locator('app-consulta-registro-dialog');
+    await expect(detail).toHaveCount(1);
     await expect(detail).toBeVisible();
-    await expect(detail.getByText('Información de solo lectura',{exact:true})).toBeVisible();
-    await expect.poll(async()=>{
-      const nombre=await detail.locator('dl dt').evaluateAll(nodes=>nodes.find(x=>x.textContent.trim()==='Nombre')?.nextElementSibling?.textContent);
-      return norm(nombre)===expectedName;
-    }).toBe(true);
+    stage=c.path+' detail read-only notice';
+    const note=detail.locator('.consulta-nota');
+    await expect(note).toBeVisible();
+    // The shared template contains an aria-hidden material icon whose text is
+    // "visibility". Verify the literal visible notice, not that decorative glyph.
+    await expect.poll(async()=>await note.evaluate(el=>Array.from(el.childNodes)
+      .filter(n=>n.nodeType===Node.TEXT_NODE)
+      .map(n=>n.textContent).join(' ').replace(/\s+/g,' ').trim()
+    )==='Información de solo lectura').toBe(true);
+    stage=c.path+' detail identity';
+    const expectedTitle=({'/categorias':'Categoría: ','/sucursales':'Sucursal: ','/proveedores':'Proveedor: ','/clientes':'Cliente: ','/tipo-clientes':'Clasificación: '})[c.path]+expectedName;
+    await expect.poll(async()=>norm(await detail.locator('h2[mat-dialog-title]').innerText())===expectedTitle).toBe(true);
+    async function verifyField(label,expected) {
+      await expect.poll(async()=>{
+        const value=await detail.locator('dl.consulta-campos dt').evaluateAll((nodes,label)=>{
+          const matches=nodes.filter(n=>n.textContent.trim()===label);
+          const dd=matches[0]?.nextElementSibling;
+          return matches.length===1&&dd?.tagName==='DD'?dd.textContent:null;
+        },label);
+        return value!==null&&norm(value)===expected;
+      }).toBe(true);
+    }
+    await verifyField('Nombre',expectedName);
+    if(c.codeSelector) {
+      const displayedCode=norm(await row.locator(c.codeSelector).innerText());
+      const code=c.codeParens?displayedCode.slice(1,-1):displayedCode;
+      check(code.length>0,'detail code exists '+c.path);
+      await verifyField('Código',code);
+    }
+    stage=c.path+' detail close';
     await detail.getByRole('button',{name:'Cerrar',exact:true}).click();
     await expect(detail).toHaveCount(0);
+    await expect(row).toBeVisible();
+    console.log('QA_LOTE02_LIVE_DETAIL=PASS route='+c.path);
   }
 
   stage=c.path+' responsive';
@@ -309,7 +342,7 @@ async function routeCheck(page,c,grants) {
   const clear=host.getByRole('button',{name:c.clear,exact:true});
   async function reset() {
     if(c.paged) {
-      const [response]=await Promise.all([waitGet(page,c.path),clear.click()]);
+      const [response]=await Promise.all([waitGet(page,c.path,{activa:null,buscar:null}),clear.click()]);
       original=await listData(response,c);
     } else await clear.click();
     await reconcile(page,c,original.items,grants);
