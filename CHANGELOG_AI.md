@@ -2,6 +2,11 @@
 
 El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72427b](docs/historial/CHANGELOG_AI_hasta_6c72427b.md), blob Git `e7491cb40d54323a31888594245953fef70431be`. Esta segmentacion documental no sustituye el STANDARD ni cambia autoridad. El verificador V5 sigue leyendo y auditando el contenido historico completo, con las mismas diez anclas y criterios.
 
+## 2026-12-07 - Evidencia MySQL dirigida sin repetir las 70 pruebas verdes
+
+- BASE46b563888ef55ad19ff63cad050c656b893b36d5. Workflow causal ejecuta exclusivamente C0301PreferenceMySqlTests (HTTP JWT Oracle real) y los cuatro casos de rollback nuevos; exige exactamente5 resultados Passed sin omitidos y publica TRX. MySQL8.4 localhost desechable, esquemas GUID propios, sin servicios ni datos reales. No crea Tasks ni altera calendarios.
+- Esta ejecucion dirigida permite revisar la reparacion sin esperar la suite global de170+ casos; no cancela ni reemplaza la regresion completa47820340079 ni inventa su PASS. No repite Angular70aprobadas. Codigo de producto conserva blobs86d869fd. Pendiente resultado real y aceptacion; H449 VALIDANDO, lock699760267 propio. Autorizacion manual del propietario vigente.
+
 ## 2026-12-07 - Correccion de asercion SQL causal y 70 pruebas Angular aprobadas
 
 - Angular exact232b2dc6: run47820674226 job146634074691 SUCCESS,6archivos/70tests PASS;23nuevos y47regresiones, artefacto16061560006. Compilacion backend/frontend, lint, Docker e higiene de86d869fd SUCCESS. No se atribuye esto a MySQL ni cierre A5.
