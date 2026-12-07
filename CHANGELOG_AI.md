@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-07 Honduras — Conciliación documental sin repetir pruebas del lote de cinco rutas
+
+La primera tanda funcional dirigida quedó acreditada: [run 47829021855](https://github.com/solqaryn/Solqaryn/actions/runs/47829021855), SHA `a186fa62846037e63e3df361c6389d4de550352f`, plan/navegador/required-closure SUCCESS. Casos individuales preservados: Colores, Marcas y Modelos (47824254673), Tallas (47825552587), Métodos de pago (47829021855): cinco aprobados sin omisiones, informe 16062194953 con SHA256 de metadatos GitHub `77f11e169e15be536df7c24cdc3b00e852ea84d211a77121e63a8b9a0691d655`. Cierre coordinado 47824061818 SUCCESS conservado. Se publica el resultado binario de lo ejecutado y se actualiza la matriz oficial sin nuevas corridas. No existe todavía evidencia suficiente para cerrar **integralmente** esas cinco rutas: consumidores pendientes en los cuatro catálogos, y operaciones UI/RBAC granular y equivalencia desplegada insuficientemente acreditadas para Métodos de pago. La matriz mantiene **0/150 rutas integralmente certificadas**; nadie puede promoverlas por una prueba dirigida o build verde. Acta: [QA_UI_01_LOTE_01_CINCO_RUTAS_2026-12-07.md](docs/evidencias/QA_UI_01_LOTE_01_CINCO_RUTAS_2026-12-07.md). Solo cambios documentales en qa, rollback por revert, sin pruebas ni workflows nuevos; MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+
 ## 2026-12-07 Honduras — Corrección del origen HTTP usado realmente por Angular
 
 [Run 47827395980](https://github.com/solqaryn/Solqaryn/actions/runs/47827395980) sobre `59d85b56`: Scope Lock PASS, navegador FAIL porque el filtro de errores estaba restringido a `http://127.0.0.1:5005`, pero el bundle Angular compilado con `--configuration development` usa `frontend/src/environments/environment.ts` con `apiUrl: 'http://localhost:5005'`. El log informó `QA5_METODOS_NO_503`, interceptaciones 0 y expiración de espera, lo que no corresponde a un error funcional de la API. El documento HTML ya no fue interceptado.

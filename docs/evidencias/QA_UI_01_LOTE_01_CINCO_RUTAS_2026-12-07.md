@@ -1,5 +1,32 @@
 # QA-UI-01 — Lote 01/30: primeras cinco rutas
 
+## 2026-12-07 — Decisión binaria y cierre formal de la tanda dirigida
+
+**CERTIFICADO: cinco de cinco escenarios funcionales dirigidos del lote 01.**
+**NO CERTIFICADO: cierre funcional integral de las cinco rutas y QA-UI-01 completo.**
+Se documenta esta decisión usando únicamente evidencia ya ejecutada; no se solicitan ni disparan nuevas pruebas, y el criterio integral no se reduce.
+
+- Rama y operación: `qa`, `QA_MANUAL_OWNER`, `PROJECT_SCOPE_LOCK=STRICT`.
+- HEAD con ejecución acreditada: `a186fa62846037e63e3df361c6389d4de550352f`.
+- [Run final 47829021855](https://github.com/solqaryn/Solqaryn/actions/runs/47829021855), push/qa, intento 1, completed/SUCCESS, los tres trabajos plan, navegador y required-closure SUCCESS.
+- Evidencia final: [JUnit 16062194953](https://github.com/solqaryn/Solqaryn/actions/runs/47829021855/artifacts/16062194953), digest publicado por GitHub `sha256:77f11e169e15be536df7c24cdc3b00e852ea84d211a77121e63a8b9a0691d655`. El log acredita `QA5_ROUTE_PASS=/metodos-pago`, `QA_UI01_BATCH5_BROWSER=PASS approved_prior=4 executed_residual=1 routes=5 omissions=0` y `QA_UI01_BATCH5_CLOSURE=PASS prior=4 recovered=1 routes=5`. El hash del ZIP procede de metadatos de GitHub; esta actualización documental no volvió a descargarlo ni verificó localmente sus bytes.
+- Cuatro aprobaciones preservadas por verificación causal de ZIP y jobs: `/colores`, `/marcas`, `/modelos` en [47824254673](https://github.com/solqaryn/Solqaryn/actions/runs/47824254673); `/tallas` en [47825552587](https://github.com/solqaryn/Solqaryn/actions/runs/47825552587). Ambos runs globales permanecen FAILURE históricos por sus casos faltantes y cierres fail-closed; no se contabilizan como runs íntegramente verdes.
+- [Cierre CI y responsive 47824061818](https://github.com/solqaryn/Solqaryn/actions/runs/47824061818): SUCCESS en compilación y tests frontend/backend, smoke, cuatro grupos responsive; su SHA `1a3e2616` conserva las correcciones aplicativas de Métodos de pago, mientras los SHAs posteriores modificaron el arnés y la documentación. No atribuir el cierre CI anterior a un nuevo despliegue LIVE.
+- [47129802842](https://github.com/solqaryn/Solqaryn/actions/runs/47129802842) certificó lectura y recuperación LIVE autenticada de los cuatro catálogos en el alcance ejercitado. [46920019397](https://github.com/solqaryn/Solqaryn/actions/runs/46920019397) aprobó 16 casos de diálogos locales y cuatro recorridos comerciales, sin convertir el mapa de 334 archivos en 334 consumidores aprobados.
+
+| Ruta | Resultado E2E dirigido acumulado | Certificación integral | Brecha verificable en matriz vigente |
+| --- | --- | --- | --- |
+| `/colores` | PASS, datos poblados, aislamiento, filtro, detalle y cuatro anchos | NO CERTIFICADA | Reconciliar consumidores aplicables restantes y equivalencia operativa por dependencia |
+| `/tallas` | PASS, datos poblados, aislamiento, filtro, detalle y cuatro anchos | NO CERTIFICADA | Reconciliar consumidores aplicables restantes y equivalencia operativa por dependencia |
+| `/marcas` | PASS, datos poblados, aislamiento, filtro, detalle y cuatro anchos | NO CERTIFICADA | Reconciliar consumidores aplicables restantes y equivalencia operativa por dependencia |
+| `/modelos` | PASS, datos poblados, aislamiento, filtro, detalle y cuatro anchos | NO CERTIFICADA | Reconciliar consumidor por marca y demás dependencias aplicables, especialmente selectores derivados |
+| `/metodos-pago` | PASS, GET 503 y recuperación, filtro, datos poblados, vista, validación, cancelación, A/B y cuatro anchos | NO CERTIFICADA | La evidencia actual no acredita integralmente desde UI edición, activación/desactivación, eliminación, reordenamiento, denegaciones RBAC granulares y equivalencia desplegada |
+
+Las cuatro rutas de catálogo comparten un componente Angular y su alta/edición/consulta se realizan en modales, no mediante subrutas adicionales. No se presume que un E2E de sólo lectura certifique sus consumidores transversales ni que 13 unitarias y un E2E dirigido de Métodos de pago certifiquen todas sus operaciones UI reales. La matriz `QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md` sigue siendo la fuente de criterio integral. **Contador integral: 0/150** hasta que esas brechas se acrediten o se demuestre documentalmente que no aplican; no alterar el criterio para imprimir un certificado.
+
+**Cambios de esta acta:** exclusivamente trazabilidad y documentación; sin aplicación, migraciones, pruebas nuevas, workflows, datos, IAM, proveedor, despliegue o automatización. Cualquier corrección de esta acta se revierte con el commit documental que la publica. `MAPA_ARQUITECTURA: SIN_CAMBIO`.
+
+
 **Fecha:** 2026-12-07, America/Tegucigalpa.
 **Repositorio y alcance:** `solqaryn/Solqaryn`, `qa`, `QA_MANUAL_OWNER`, `PROJECT_SCOPE_LOCK=STRICT`.
 **Versión de producto:** `1.0.0`. **Dato de progreso al preparar esta tanda:** `0/150` rutas con certificación integral.
