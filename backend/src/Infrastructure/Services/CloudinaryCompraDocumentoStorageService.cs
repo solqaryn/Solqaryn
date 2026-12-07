@@ -317,8 +317,7 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         }
 
         var uri = new Uri(locator, UriKind.Absolute);
-        var marker = $"/{tenantFolder}/";
-        if (!uri.AbsolutePath.Contains(marker, StringComparison.Ordinal))
+        if (!CloudinaryFolderResolver.HasCanonicalTenantPath(uri, tenantFolder))
         {
             Denegar(
                 tenant,

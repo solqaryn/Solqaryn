@@ -312,8 +312,7 @@ public class CloudinaryImageStorageService : IImageStorageService
                 "La URL de almacenamiento no pertenece al origen Cloudinary configurado.");
         }
 
-        var marker = $"/{tenantFolder}/";
-        if (!uri.AbsolutePath.Contains(marker, StringComparison.Ordinal) &&
+        if (!CloudinaryFolderResolver.HasCanonicalTenantPath(uri, tenantFolder) &&
             !(operation == "download" && EsImagenDeProductoDevRegistrada(tenant, uri)))
         {
             Denegar(

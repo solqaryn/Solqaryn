@@ -194,6 +194,63 @@ public class CloudinaryTenantOwnershipTests
         Assert.Contains("no pertenece", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("https://res.cloudinary.com/unit-test/raw/upload/v1/solqaryn/compras/empresas/32/solqaryn/compras/empresas/31/factura.pdf")]
+    [InlineData("https://res.cloudinary.com/unit-test/raw/upload/v1/solqaryn/compras/empresas/31/sub%2Fforeign.pdf")]
+    [InlineData("https://res.cloudinary.com/unit-test/raw/upload/v1/solqaryn/compras/empresas/31/factura.pdf?source=otro")]
+    public async Task CompraDownloadAsync_LocatorNoCanonico_FallaAntesDeHttp(string locator)
+    {
+        var storage = CrearCompraStorage();
+        var tenant = CrearScope(usuarioId: 7, empresaId: 31, rolId: 4);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            storage.DownloadAsync(tenant, locator, cancellation.Token));
+    }
+
+    [Theory]
+    [InlineData("https://res.cloudinary.com/unit-test/raw/upload/v1/solqaryn/compras/empresas/31/factura.pdf")]
+    [InlineData("https://res.cloudinary.com/unit-test/image/upload/solqaryn/compras/empresas/31/imagen.jpg")]
+    public async Task CompraDownloadAsync_LocatorCanonico_PasaOwnershipSinRed(string locator)
+    {
+        var storage = CrearCompraStorage();
+        var tenant = CrearScope(usuarioId: 7, empresaId: 31, rolId: 4);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            storage.DownloadAsync(tenant, locator, cancellation.Token));
+    }
+
+    [Theory]
+    [InlineData("https://res.cloudinary.com/unit-test/image/upload/v1/solqaryn/productos/empresas/32/solqaryn/productos/empresas/31/img.jpg")]
+    [InlineData("https://res.cloudinary.com/unit-test/image/upload/v1/solqaryn/productos/empresas/31/sub%2Fforeign.jpg")]
+    public async Task DownloadAsync_LocatorNoCanonico_FallaAntesDeHttp(string locator)
+    {
+        var storage = CrearStorage();
+        var tenant = CrearScope(usuarioId: 7, empresaId: 31, rolId: 4);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            storage.DownloadAsync(tenant, locator, cancellation.Token));
+    }
+
+    [Fact]
+    public async Task DownloadAsync_ImagenCanonica_PasaOwnershipSinRed()
+    {
+        var storage = CrearStorage();
+        var tenant = CrearScope(usuarioId: 7, empresaId: 31, rolId: 4);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            storage.DownloadAsync(tenant,
+                "https://res.cloudinary.com/unit-test/image/upload/v1/solqaryn/productos/empresas/31/img.jpg",
+                cancellation.Token));
+    }
+
     [Fact]
     public async Task ResolverStorageTenant_ContextoSolicitadoSinMembresia_FallaCerrado()
     {
