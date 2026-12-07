@@ -23,6 +23,9 @@
 
 No se alteran rutas Angular, controladores backend, esquemas, roles, migraciones o datos LIVE. Las pruebas de negocio usan MySQL descartable y credenciales generadas por el runner QA.
 
+## Recuperación del parser YAML
+El primer intento [47824057615](https://github.com/solqaryn/Solqaryn/actions/runs/47824057615) sobre `1a3e2616da24138895a7e1202090f59fd5bcfac2` terminó FAILURE sin trabajos iniciados. Causa verificada: dos puntos sin comillas en el nombre del trabajo del workflow; el parser YAML rechazó el archivo antes de ejecutar plan o navegador. La corrección conserva todos los casos funcionales y el cambio frontend, actualiza la procedencia para demostrar el intento fallido y publica de nuevo exclusivamente el workflow afectado. La nueva ejecución permanece sin certificado hasta resultar aprobada.
+
 ## Cierre estricto de este lote
 
 El workflow `QA - Primera tanda de cinco rutas` exige: plan Scope Lock e identidad, un JUnit con cinco nombres únicos exactos y sin fallos/errores/skips, y cierre obligatorio. La CI coordinada ejecuta los 13 casos unitarios junto a las regresiones de catálogos, compilación y el barrido aplicable.

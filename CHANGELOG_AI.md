@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-07 — Recuperación del YAML de la primera tanda
+[47824057615](https://github.com/solqaryn/Solqaryn/actions/runs/47824057615), SHA `1a3e2616da24138895a7e1202090f59fd5bcfac2`, terminó FAILURE sin jobs: la etiqueta `name: Lote QA: ...` contenía un colon sin entrecomillar, causando error de parsing YAML antes del Scope Lock y de los cinco casos. Validación de YAML local confirmó el rechazo y que al entrecomillar se vuelve válido. Se corrige únicamente el nombre del job, la etiqueta de artefacto, el plan causal de recuperación y la documentación, preservando íntegros el código aplicativo, las 13 pruebas unitarias y los cinco casos E2E. La nueva ejecución está pendiente de CI; no se atribuye el fallo a una prueba funcional, porque ninguna se inició. QA-UI-01 sigue NO CERTIFICADO; contador integral sin incremento.
+
+
 ## 2026-12-07 Honduras — Tanda 01/30 de certificación de rutas (cinco catálogos)
 
 Modo QA_MANUAL_OWNER; repositorio `solqaryn/Solqaryn`; rama `qa`; PROJECT_SCOPE_LOCK=STRICT; versión de producto 1.0.0.

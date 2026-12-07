@@ -6,6 +6,9 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 BASE = "38dce1aa16d5346db212c4935c1277f8a87d81fa"
+FAILED = "1a3e2616da24138895a7e1202090f59fd5bcfac2"
+CORRECTION_FILES = {".github/workflows/qa-ui01-first-five.yml", ".github/qa/qa-ui01-first-five/verify.py",
+                    "CHANGELOG_AI.md", "docs/evidencias/QA_UI_01_LOTE_01_CINCO_RUTAS_2026-12-07.md"}
 REPOSITORY = "solqaryn/Solqaryn"
 EXPECTED_ROUTES = ("/colores", "/tallas", "/marcas", "/modelos", "/metodos-pago")
 EXPECTED_FILES = {
@@ -37,9 +40,26 @@ def plan() -> None:
             os.getenv("GITHUB_WORKFLOW") == "QA - Primera tanda de cinco rutas",
             "identidad de la ejecución")
     require(git("rev-parse", "HEAD") == os.environ["GITHUB_SHA"] and
-            git("rev-parse", "HEAD^") == BASE, "HEAD y padre causal exactos")
+            git("rev-parse", "HEAD^") == FAILED and git("rev-parse", FAILED + "^") == BASE,
+            "HEAD, intento fallido y raíz causal exactos")
+    original = set(git("diff", "--name-only", BASE, FAILED).splitlines())
+    correction = set(git("diff", "--name-only", FAILED, "HEAD").splitlines())
+    require(original == EXPECTED_FILES, "intento original intacto: " + str(original ^ EXPECTED_FILES))
+    require(correction == CORRECTION_FILES, "corrección sólo de YAML y trazabilidad: " + str(correction ^ CORRECTION_FILES))
     changed = set(git("diff", "--name-only", BASE, "HEAD").splitlines())
-    require(changed == EXPECTED_FILES, "los nueve archivos deben estar limitados al lote QA: " + str(changed ^ EXPECTED_FILES))
+    require(changed == EXPECTED_FILES, "nueve archivos de QA, sin cambios externos")
+    subprocess.check_call(["git", "diff", "--check", FAILED, "HEAD"])
+    # El intento anterior quedó en FAILURE antes de crear jobs; no se ejecutaron pruebas funcionales.
+    import json
+    run = json.loads(subprocess.check_output(["gh", "api",
+        "repos/solqaryn/Solqaryn/actions/runs/47824057615"], text=True))
+    require(run["head_sha"] == FAILED and run["head_branch"] == "qa" and
+            run["status"] == "completed" and run["conclusion"] == "failure" and
+            run["run_attempt"] == 1 and run["event"] == "push",
+            "procedencia del YAML original fallido")
+    jobs = json.loads(subprocess.check_output(["gh", "api",
+        "repos/solqaryn/Solqaryn/actions/runs/47824057615/jobs"], text=True))
+    require(jobs["total_count"] == 0 and jobs["jobs"] == [], "fallo antes de ejecutar jobs")
     subprocess.check_call(["git", "diff", "--check", BASE, "HEAD"])
     subprocess.check_call(["git", "diff", "--exit-code", BASE, "HEAD", "--",
                            "backend", "scripts", ".agents", "AGENTS.md", "render.yaml", "docs/PROJECT_SCOPE_LOCK.md",

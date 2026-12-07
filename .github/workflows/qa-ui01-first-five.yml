@@ -27,6 +27,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Scope Lock, procedencia y las cinco rutas
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
@@ -35,7 +37,7 @@ jobs:
   browser:
     needs: plan
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
-    name: Lote QA: cinco rutas, estado poblado, recuperación y aislamiento
+    name: 'Lote QA: cinco rutas, estado poblado, recuperación y aislamiento'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     services:
@@ -187,7 +189,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qa-ui01-catalog-consumers-${{ github.run_id }}
+          name: qa-ui01-first-five-${{ github.run_id }}
           path: frontend/test-results/qa-first-five-results.xml
           if-no-files-found: error
           retention-days: 14
