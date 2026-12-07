@@ -165,7 +165,7 @@ public sealed class OutboxRetryProcessor
                     mensaje.Intentos,
                     ahoraUtc,
                     _jitterSample());
-                var confirmado = await _repository.RegistrarFalloAsync(
+                var falloConfirmado = await _repository.RegistrarFalloAsync(
                     empresaId,
                     mensaje.Id,
                     mensaje.Intentos,
@@ -175,7 +175,7 @@ public sealed class OutboxRetryProcessor
                     decision.DeadLetter,
                     cancellationToken);
 
-                if (!confirmado)
+                if (!falloConfirmado)
                 {
                     supersedidos++;
                     await AuditarSeguroAsync(
