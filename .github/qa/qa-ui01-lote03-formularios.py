@@ -3,6 +3,9 @@ import json, os, re, subprocess, sys, xml.etree.ElementTree as ET
 from pathlib import Path
 REPO="solqaryn/Solqaryn"
 BASE="b3d63089b8075b3b73a62be198fea4be747be2fa"
+FAILED="cb6f9528e4f6eb00772be5ced49ea3eeebb85ada"
+FAILED_RUN=47942003084
+RECOVERY=set([".github/qa/qa-ui01-lote03-formularios.py",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_03_FORMULARIOS_2026-12-07.md"])
 LIVE="5094edf81475a2fcddd9e2dd02150faa83b47c82"
 FILES=set(["frontend/src/app/features/clientes/cliente-form.component.ts","frontend/src/app/features/clientes/cliente-form.component.html","frontend/src/app/features/clientes/cliente-form.component.scss","frontend/src/app/features/sucursales/sucursal-form.component.ts","frontend/src/app/features/sucursales/sucursal-form.component.html","frontend/src/app/features/sucursales/sucursal-form.component.scss","frontend/e2e/qa-functional-interactions.qa.ts",".github/workflows/qa-responsive-audit.yml",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-lote03-formularios.py",".github/qa/qa-ui01-lote03-live.mjs","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_LOTE_03_FORMULARIOS_2026-12-07.md"])
 MATRIX="docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"
@@ -19,12 +22,26 @@ def scope():
     need(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")==REPO and
          os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push" and
          os.environ.get("GITHUB_RUN_ATTEMPT")=="1","identity")
-    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE,"source chain")
+    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==FAILED and git("rev-parse",FAILED+"^")==BASE,"source chain")
     return head
 def plan():
     head=scope()
     need(git("rev-parse",BASE+"^")==LIVE and gh("branches/qa")["commit"]["sha"]==head,"current head and predecessor")
-    need(set(git("diff","--name-only",BASE,head).splitlines())==FILES,"exact changeset")
+    need(set(git("diff","--name-only",BASE,FAILED).splitlines())==FILES,"exact original changeset")
+    need(set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY,"exact scope recovery")
+    need(set(git("diff","--name-only",BASE,head).splitlines())==FILES,"exact cumulative changeset")
+    subprocess.check_call(["git","diff","--exit-code",FAILED,head,"--","frontend","backend","scripts","render.yaml",".agents","AGENTS.md",".github/workflows"])
+    failure=gh(f"actions/runs/{FAILED_RUN}")
+    need(failure["head_sha"]==FAILED and failure["head_branch"]=="qa" and failure["status"]=="completed" and
+         failure["conclusion"]=="failure" and failure["run_attempt"]==1 and failure["event"]=="push","causal failed run")
+    failed_jobs=gh(f"actions/runs/{FAILED_RUN}/jobs?per_page=100")
+    need(failed_jobs["total_count"]==len(failed_jobs["jobs"]) and
+         all(j["status"]=="completed" and j["conclusion"] in ("failure","skipped") for j in failed_jobs["jobs"]) and
+         {j["id"] for j in failed_jobs["jobs"] if j["conclusion"]=="failure"}=={147057650212,147057802875},"only plan and closure failed")
+    log=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/{REPO}/actions/jobs/147057650212/logs"],text=True)
+    need("SOLQARYN PROJECT SCOPE GATE FAILED" in log and
+         "retired identity token remains in tracked content: .github/qa/qa-ui01-lote03-formularios.py" in log,"exact scope failure")
+    print("QA_LOTE03_SCOPE_RECOVERY=PASS original_changes_preserved=YES")
     subprocess.check_call(["git","diff","--check",BASE,head])
     subprocess.check_call(["git","diff","--exit-code",BASE,head,"--","backend","scripts","render.yaml",".agents","AGENTS.md"])
     run=gh("actions/runs/47928637386")
@@ -37,7 +54,7 @@ def plan():
         return {line.split("|")[1].strip().strip(chr(96)):line for line in git("show",sha+":"+MATRIX).splitlines()
                 if re.match(r"^\| "+chr(96)+r".*"+chr(96)+r" \|.*\| (CERTIFICADA|NO CERTIFICADA) \|$",line)}
     previous,current=rows(BASE),rows(head)
-    need(len(previous)==len(current)==150 and set(previous)==set(current),"matrix inventory")
+    need(len(previous)==len(current)==150 and set(previous)==set(current),"conteo de rutas de la matriz")
     need({k for k,v in previous.items() if v.endswith("| CERTIFICADA |")}==
          {k for k,v in current.items() if v.endswith("| CERTIFICADA |")} and
          sum(v.endswith("| CERTIFICADA |") for v in current.values())==10,"preserve ten certified")
