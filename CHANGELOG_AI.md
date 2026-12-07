@@ -1,5 +1,12 @@
 # CHANGELOG_AI
 
+## 2026-12-07 Honduras — Diagnóstico por etapas del único control LIVE restante
+
+El [run 47859526914](https://github.com/solqaryn/Solqaryn/actions/runs/47859526914), SHA `6596ac04ff533dce9260876ab936b56e3b6a334c`, terminó plan=SUCCESS, live=FAILURE y required-closure=FAILURE. Chromium reportó `page.waitForResponse: Timeout 30000ms` sin identificar si correspondía a login o al GET del catálogo; ningún informe final se emitió y, por tanto, no existe certificado LIVE. En lugar de atribuir el fallo sin evidencia a credenciales, permisos o Render, esta corrección añade trazas seguras por etapa: guard anónimo, identidad QA, formulario habilitado, número de solicitudes POST de login observado, estado HTTP sin token, navegación/tenant y respuesta de Métodos de pago. El código sigue exigiendo HTTP 200, `success=true` y token no vacío antes de navegación, verificación tenant server-side, identidad SHA y `businessWrites=0`. No se registran contraseñas, tokens, nombres de usuario o contenido comercial. El verificador conserva la cadena causal y los controles funcionales ya aprobados.
+
+Ningún cambio de aplicación, API, base, secrets, infraestructura, Skills ni ramas externas. Los cuatro catálogos certificados permanecen 4/150; `/metodos-pago` NO CERTIFICADA hasta obtener pruebas desplegadas auténticas. Rollback revert; MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+
 ## 2026-12-07 Honduras — Diagnóstico y corrección limitada del gate de acceso QA LIVE
 
 Ejecución [47853352545](https://github.com/solqaryn/Solqaryn/actions/runs/47853352545), SHA `502dcc2dd94cecbea1cd017e939db5a141d47dbb`: plan SUCCESS; LIVE FAILURE en `locator('#empresa-id').fill` (30 s), antes de cualquier lectura de Métodos de pago; required-closure FAILURE. Las credenciales se resolvieron desde Environment QA y Chromium llegó al formulario de login. El código de `LoginComponent` puede exigir `TenantSelector` o navegar automáticamente tras una selección persistida verificada; la prueba anterior exigía siempre `#empresa-id` sin esperar ni comprobar la respuesta de autenticación. Se conserva el alcance read-only y se agrega una comprobación estricta del POST de login (HTTP 200, envelope success y token no vacío, sin imprimirlo), seguida de espera de una de las dos rutas reales del código, confirmación de contexto tenant y navegación protegida. Un 401/403, falta de sesión o falta de empresa se mantienen como NO_GO; no hay bypass ni cambios de permisos.

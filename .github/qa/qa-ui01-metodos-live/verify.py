@@ -7,6 +7,14 @@ FAILED_YAML_SHA="d307811b9ab9b5313f66089fc69684b5d7d3e553"
 FAILED_YAML_RUN=47853132438
 FAILED_LOGIN_SHA="502dcc2dd94cecbea1cd017e939db5a141d47dbb"
 FAILED_LOGIN_RUN=47853352545
+FAILED_RESPONSE_SHA="6596ac04ff533dce9260876ab936b56e3b6a334c"
+FAILED_RESPONSE_RUN=47859526914
+RESPONSE_REPAIR_FILES={
+".github/qa/qa-ui01-metodos-live/browser.mjs",
+".github/qa/qa-ui01-metodos-live/verify.py",
+"CHANGELOG_AI.md",
+"docs/evidencias/QA_UI_01_EQUIVALENCIA_METODOS_LIVE_2026-12-07.md",
+}
 LOGIN_REPAIR_FILES={
 ".github/qa/qa-ui01-metodos-live/browser.mjs",
 ".github/qa/qa-ui01-metodos-live/verify.py",
@@ -42,14 +50,16 @@ def plan():
       os.environ.get("GITHUB_WORKFLOW")=="QA - Equivalencia desplegada de MetodosPago","runner identity")
     head=os.environ["GITHUB_SHA"]
     need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and
-      git("rev-parse","HEAD^")==FAILED_LOGIN_SHA and git("rev-parse",FAILED_LOGIN_SHA+"^")==FAILED_YAML_SHA and git("rev-parse",FAILED_YAML_SHA+"^")==BASE,"source parents")
+      git("rev-parse","HEAD^")==FAILED_RESPONSE_SHA and git("rev-parse",FAILED_RESPONSE_SHA+"^")==FAILED_LOGIN_SHA and git("rev-parse",FAILED_LOGIN_SHA+"^")==FAILED_YAML_SHA and git("rev-parse",FAILED_YAML_SHA+"^")==BASE,"source parents")
     changed=set(git("diff","--name-only",BASE,head).splitlines())
     original=set(git("diff","--name-only",BASE,FAILED_YAML_SHA).splitlines())
     repair=set(git("diff","--name-only",FAILED_YAML_SHA,FAILED_LOGIN_SHA).splitlines())
-    login_repair=set(git("diff","--name-only",FAILED_LOGIN_SHA,head).splitlines())
+    login_repair=set(git("diff","--name-only",FAILED_LOGIN_SHA,FAILED_RESPONSE_SHA).splitlines())
+    response_repair=set(git("diff","--name-only",FAILED_RESPONSE_SHA,head).splitlines())
     need(original==FILES and changed==FILES,"original exact allowlist preserved")
     need(repair==REPAIR_FILES,"only YAML and documentation correction")
     need(login_repair==LOGIN_REPAIR_FILES,"login diagnostic correction only")
+    need(response_repair==RESPONSE_REPAIR_FILES,"only precise stage diagnostics")
     failed=gh("actions/runs/"+str(FAILED_YAML_RUN))
     need(failed["head_sha"]==FAILED_YAML_SHA and failed["head_branch"]=="qa" and
       failed["status"]=="completed" and failed["conclusion"]=="failure" and
@@ -59,7 +69,21 @@ def plan():
       "parser failure was before any actual work")
     subprocess.check_call(["git","diff","--check",BASE,FAILED_YAML_SHA])
     subprocess.check_call(["git","diff","--check",FAILED_YAML_SHA,FAILED_LOGIN_SHA])
-    subprocess.check_call(["git","diff","--check",FAILED_LOGIN_SHA,head])
+    subprocess.check_call(["git","diff","--check",FAILED_LOGIN_SHA,FAILED_RESPONSE_SHA])
+    subprocess.check_call(["git","diff","--check",FAILED_RESPONSE_SHA,head])
+    response_run=gh("actions/runs/"+str(FAILED_RESPONSE_RUN))
+    need(response_run["head_sha"]==FAILED_RESPONSE_SHA and response_run["head_branch"]=="qa"
+      and response_run["status"]=="completed" and response_run["conclusion"]=="failure"
+      and response_run["run_attempt"]==1,"prior failed response provenance")
+    prior=gh("actions/runs/"+str(FAILED_RESPONSE_RUN)+"/jobs")
+    stages={j["name"]:j["conclusion"] for j in prior["jobs"]}
+    need(prior["total_count"]==3 and stages=={"plan":"success","live":"failure",
+      "required-closure":"failure"},"previous result not falsely certified")
+    browser=Path(".github/qa/qa-ui01-metodos-live/browser.mjs").read_text(encoding="utf-8")
+    need("QA_METODOS_LIVE_STAGE=login_response" in browser and
+      "QA_METODOS_LIVE_STAGE=methods_get" in browser and
+      "check(response.status()===200,'authentication HTTP '+response.status())" in browser
+      and "businessWrites===0" in browser,"auth and no-business-write gates remain")
     login_run=gh("actions/runs/"+str(FAILED_LOGIN_RUN))
     need(login_run["head_sha"]==FAILED_LOGIN_SHA and login_run["head_branch"]=="qa" and
       login_run["status"]=="completed" and login_run["conclusion"]=="failure" and

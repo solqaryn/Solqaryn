@@ -57,13 +57,22 @@ async function login(page) {
   await page.goto(FRONT+'/login',{waitUntil:'domcontentloaded'});
   await page.locator('input[autocomplete="username"]').fill(process.env.QA_LIVE_USERNAME);
   await page.locator('input[autocomplete="current-password"]').fill(process.env.QA_LIVE_PASSWORD);
+  check(await page.locator('button[type="submit"]').isEnabled(), 'login form cannot submit');
+  console.log('QA_METODOS_LIVE_STAGE=login_form_valid PASS');
+  let observedLoginRequests=0;
+  page.on('request',r=>{const u=new URL(r.url());if(u.pathname.includes('/auth/login')&&r.method()==='POST')observedLoginRequests++;});
   const loginResponse = page.waitForResponse(r => {
     const url=new URL(r.url());
     return url.origin===FRONT && url.pathname==='/api/auth/login' &&
       r.request().method()==='POST';
   },{timeout:30000});
   await page.locator('button[type="submit"]').click();
-  const response=await loginResponse;
+  const response=await loginResponse.catch(async e => {
+    const route=new URL(page.url()).pathname;
+    const alertVisible=await page.locator('[role="alert"]').isVisible().catch(()=>false);
+    throw new Error('login response absent: requests='+observedLoginRequests+' route='+route+' alert='+alertVisible+' '+e.name);
+  });
+  console.log('QA_METODOS_LIVE_STAGE=login_response HTTP_'+response.status());
   check(response.status()===200,'authentication HTTP '+response.status());
   const envelope=await response.json();
   check(envelope?.success===true && typeof envelope.data?.token==='string' &&
@@ -75,9 +84,11 @@ async function login(page) {
     await expect(page.locator('#empresa-id')).toBeVisible();
     await page.locator('#empresa-id').fill(process.env.QA_LIVE_TENANT);
     await page.getByRole('button',{name:'Entrar a la empresa'}).click();
+    console.log('QA_METODOS_LIVE_STAGE=tenant_selection_requested');
   }
   await page.waitForURL(u=>u.origin===FRONT && u.pathname!=='/login',{timeout:45000});
   await expect(page.locator('nav[aria-label="Navegación principal"]')).toBeAttached();
+  console.log('QA_METODOS_LIVE_STAGE=authenticated_navigation PASS');
   await expect.poll(()=>page.evaluate(
     t=>localStorage.getItem('solqaryn_empresa_solicitada_id')===t,process.env.QA_LIVE_TENANT
   )).toBe(true);
@@ -97,6 +108,7 @@ async function run() {
       await page.waitForURL(u=>u.origin===FRONT && u.pathname==='/login',{timeout:45000});
       await expect(page.locator('app-metodos-pago')).toHaveCount(0);
       check(anonymousBusinessReads===0, 'anonymous protected route cannot read methods');
+      console.log('QA_METODOS_LIVE_STAGE=anonymous_guard PASS');
     } finally {await anon.close();}
 
     const ctx=await browser.newContext({viewport:{width:1280,height:900},acceptDownloads:false});
@@ -112,11 +124,14 @@ async function run() {
     });
     try {
       const original=await identity(ctx);
+      console.log('QA_METODOS_LIVE_STAGE=deployed_identity PASS');
       const page=await ctx.newPage();page.setDefaultTimeout(30000);
       await login(page);
+      console.log('QA_METODOS_LIVE_STAGE=tenant_verified PASS');
       const pending=load(page);
       await page.goto(FRONT+'/metodos-pago',{waitUntil:'domcontentloaded'});
-      const response=await pending;
+      const response=await pending.catch(e=>{throw new Error('methods GET response absent '+e.name)});
+      console.log('QA_METODOS_LIVE_STAGE=methods_get HTTP_'+response.status());
       check(response.status()===200 && header(response,'x-solqaryn-environment')==='QA','method GET QA');
       const req=await response.request().allHeaders();
       check(req.authorization?.startsWith('Bearer ') && req['x-empresa-id']===process.env.QA_LIVE_TENANT,

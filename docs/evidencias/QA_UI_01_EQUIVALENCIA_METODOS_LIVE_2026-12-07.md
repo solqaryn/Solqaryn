@@ -17,6 +17,10 @@ El run [47853132438](https://github.com/solqaryn/Solqaryn/actions/runs/478531324
 
 El control corregido exige respuesta real del POST `/api/auth/login`, código HTTP 200, `success=true` y token presente sin registrarlo; entonces espera el selector o el inicio de navegación autorizado. Si aparece selector, confirma la empresa configurada y vuelve a exigir salida del login, navegación principal y preferencia de tenant consistente. Los 401/403 no se convierten en PASS, y el script de pruebas sólo realiza GETs empresariales permitidos. Sin resultado verde no se cambia el estado de `/metodos-pago`.
 
+## 2026-12-07 — Diagnóstico de la respuesta de API
+
+El intento [47859526914](https://github.com/solqaryn/Solqaryn/actions/runs/47859526914) acreditó de nuevo su plan de Scope Lock y procedencia, pero falló en navegador tras un `page.waitForResponse` de 30 segundos, sin indicar el endpoint que esperaba. Se incorporan trazas no sensibles que distinguen el envío/recepción del login, selección de empresa autorizada y carga de catálogo. El criterio es **fail-closed**: no se acredita la quinta ruta por una respuesta ausente, por un login inválido ni por una llamada no autorizada. Los certificados de cuatro catálogos y todos los E2E locales permanecen intactos y no se repiten.
+
 ## Control final pendiente: ejecución LIVE read-only
 
 La nueva ejecución `QA - Equivalencia desplegada de MetodosPago` está autorizada **únicamente** sobre `solqarynqa-nu.vercel.app` y `solqaryn.onrender.com`, recursos de QA ya documentados en el repositorio y conectados al proyecto personal SOLQARYN. Se autentica exclusivamente con las referencias existentes `SOLQARYN_QA_LIVE_TEST_USERNAME`, `SOLQARYN_QA_LIVE_TEST_PASSWORD`, `SOLQARYN_QA_LIVE_TEST_TENANT_ID` configuradas en el Environment `QA`, sin mostrar ni copiar los secretos. No crea IAM, roles ni cuentas.
