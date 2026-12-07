@@ -75,7 +75,9 @@ public sealed class C0301PreferenciaEmpresaService(
         if (!await reader.ReadAsync(ct)) return null;
         return new Row(reader.GetInt32(0), reader.GetInt64(1),
             reader.IsDBNull(2) ? null : reader.GetDateTime(2),
-            reader.IsDBNull(3) ? null : reader.GetDateTime(3), reader.GetString(4));
+            reader.IsDBNull(3) ? null : reader.GetDateTime(3),
+            // Oracle MySql.Data materializes CHAR(36) UUIDs as Guid, not always string.
+            reader.GetValue(4) is Guid operation ? operation.ToString("D") : reader.GetString(4));
     }
 
     private static bool Active(Row row) => row.RevocadaUtc is null &&
