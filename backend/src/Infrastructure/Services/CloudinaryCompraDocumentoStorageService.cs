@@ -69,7 +69,13 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         ArgumentNullException.ThrowIfNull(archivo);
         cancellationToken.ThrowIfCancellationRequested();
         RegistrarPermitido(tenant, "upload", "TENANT_SCOPE_VERIFIED");
-        return await UploadInternalAsync(archivo, TenantFolder(tenant), cancellationToken);
+        var uploaded = await UploadInternalAsync(archivo, TenantFolder(tenant), cancellationToken);
+        // The provider may commit the upload even if the client disconnects.
+        // Keep the returned locator until cancellation has been compensated.
+        return await CompraDocumentoUploadCompletion.CompleteAsync(
+            uploaded,
+            asset => DeleteAsync(tenant, asset.PublicId, asset.ResourceType, CancellationToken.None),
+            cancellationToken);
     }
 
     private async Task<DocumentoAlmacenado> UploadInternalAsync(
@@ -95,7 +101,6 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
                 };
 
                 var resultado = await _cloudinary.UploadAsync(parametros);
-                cancellationToken.ThrowIfCancellationRequested();
                 if (resultado.Error is not null)
                     throw new BusinessRuleException("Cloudinary rechazó el comprobante PDF.");
 
@@ -116,7 +121,6 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
             };
 
             var resultadoImagen = await _cloudinary.UploadAsync(parametrosImagen);
-            cancellationToken.ThrowIfCancellationRequested();
             if (resultadoImagen.Error is not null)
                 throw new BusinessRuleException("Cloudinary rechazó la imagen del comprobante.");
 
