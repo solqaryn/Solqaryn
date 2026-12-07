@@ -1,5 +1,25 @@
 # CHANGELOG_AI — SOLQARYN
 
+## 2026-12-06 Honduras — QA-UI-01: verificación empresarial concurrente en navegación protegida
+
+Base exacta `73518199e315077cbb787945c37b80e046f76b57`, rama `qa`, `QA_MANUAL_OWNER`, producto `1.0.0`, `PROJECT_SCOPE_LOCK=STRICT`. Se recuperó el canal GitHub de lectura y escritura con la conexión SOLQARYN autorizada; no se requiere repetir la autorización del propietario. La Skill instalable independiente QA no modifica la Skill canónica del repositorio ni la instalada de DEV.
+
+### Corrección agrupada y causa en código
+
+`app.routes.ts` ejecuta `authGuard` y `permisoGuard` en la misma navegación protegida. Ambos pueden suscribirse a `seleccionarEmpresa` antes de recibir el contexto. El incremento incondicional de generación por suscripción introducido en `ec41c0b4` convertía la primera comprobación legítima en obsoleta: su respuesta quedaba filtrada sin decisión de acceso. La corrección comparte exclusivamente la petición todavía en curso para la misma empresa, sesión y selección vigentes. No reutiliza una comprobación terminada ni una petición de otra sesión, y conserva el rechazo de respuestas de selecciones A-B-A anteriores. El último suscriptor cancela el transporte; completar, fallar o cancelar libera la petición, sin que el finalizador de una anterior pueda borrar una selección nueva.
+
+Se añade `tenant-context.concurrency.spec.ts` con once casos de concurrencia y seguridad: ambos guards reales, permiso denegado después de verificar membresía, errores de transporte y contexto ajeno, cancelación individual/total, revalidación posterior a éxito, recuperación tras error, A-B-A, limpieza explícita y cambio de sesión. Se conservan las pruebas anteriores y los controles de autorización. La selección existente `src/app/core/auth/*.spec.ts` de `qa-ci.yml` ya incluye la suite; no se modifica ni se crea ningún workflow. Ninguna respuesta simulada se presenta como autenticación o persistencia LIVE.
+
+### Evidencia comprobada y límites
+
+El [cierre 47742581443](https://github.com/solqaryn/Solqaryn/actions/runs/47742581443), SHA `73518199`, acredita Scope Lock en `146397897872`, higiene en `146398006755` y backend completo aprobado en `146398006804`. Queda resuelto el fallo de contrato de excepción del backend anterior. El nombre real de aquel caso es `PeriodoContableIdempotencyTests.PeriodoContable_FechasSinZonaHoraria_NoPermitidas`; la denominación de la entrada histórica siguiente era inexacta. La [auditoría física 47742581399](https://github.com/solqaryn/Solqaryn/actions/runs/47742581399) sigue aprobada y no se modifica su alcance. El frontend y barridos del cierre permanecían en ejecución en la consulta previa a este changeset; no se declaran aprobados ni se atribuye al defecto corregido todo fallo sin comprobar su evidencia.
+
+Preflight local: archivo aplicativo reconstruido y comprobado contra blob Git `b494fe0ec44914c7cba63a332209851804c7203a`; delta revisado; ambos archivos TypeScript sin errores sintácticos ni espacios finales. No fue posible instalar dependencias locales por resolución DNS; esto no impide publicar mediante el conector autenticado. No se afirma compilación Angular ni ejecución local de la suite. La regresión causal y la verificación de recuperación en navegador quedan pendientes del nuevo SHA en el cierre coordinado existente.
+
+Impacto: servicio frontend de contexto empresarial y navegación protegida de sus consumidores. API, DTO, backend, permisos, validación del contexto, modelos, migraciones, datos LIVE, versiones, dependencias, infraestructura y arquitectura permanecen sin cambio. Se conserva la autoridad backend y el control generacional. Rollback por revert. No se modifica DEV, MAIN, PROD, R1, las seis automatizaciones ni sus Skills. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+**QA-UI-01 integral: NO CERTIFICADO.** Continúan las brechas reales de propiedad empresarial contable, registros desplegados, facturación externa, reconciliación de consumidores y cierre de las 150 rutas. Esta reparación no incrementa los contadores integrales ni inicia QA-UI-02.
+
 ## 2026-12-06 Honduras — Recuperación del contrato de validación de períodos
 
 Intervención `QA_MANUAL_OWNER` exclusivamente en `solqaryn/Solqaryn`, rama `qa`, producto `1.0.0`, `PROJECT_SCOPE_LOCK=STRICT`. Padre exacto `ec41c0b4bcbfcce07e05271ab07661d98288bcf7`.

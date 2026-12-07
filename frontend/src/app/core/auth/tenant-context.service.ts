@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { EMPTY, Observable, catchError, defer, filter, tap, throwError } from 'rxjs';
+import { EMPTY, Observable, catchError, defer, filter, finalize, shareReplay, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
 import { AuthService } from './auth.service';
@@ -20,6 +20,12 @@ export interface TenantContextoVerificado {
 export class TenantContextService {
   private readonly apiUrl = `${environment.apiUrl}/tenant-context`;
   private seleccion = 0;
+  private pendiente: {
+    empresaId: number;
+    sesion: number;
+    seleccion: number;
+    respuesta: Observable<ApiResponse<TenantContextoVerificado>>;
+  } | null = null;
   private readonly _empresaSolicitadaId = signal<number | null>(this.leerEmpresaSolicitada());
   private readonly _contextoVerificado = signal<TenantContextoVerificado | null>(null);
   private readonly _sesionVerificada = signal<number | null>(null);
@@ -39,14 +45,19 @@ export class TenantContextService {
         this.limpiar();
         return throwError(() => new Error('El identificador de empresa no es válido.'));
       }
-      const seleccion = ++this.seleccion;
       const sesion = this.auth.generacionSesion();
+      // Both route guards can subscribe before HTTP completes. Sharing only the
+      // current verification keeps one guard from invalidating the other.
+      const pendiente = this.pendiente;
+      if (pendiente && pendiente.empresaId === empresaId && pendiente.sesion === sesion &&
+          pendiente.seleccion === this.seleccion) return pendiente.respuesta;
+      const seleccion = ++this.seleccion;
       const vigente = () => seleccion === this.seleccion && sesion === this.auth.generacionSesion();
       this._empresaSolicitadaId.set(empresaId);
       this._contextoVerificado.set(null);
       this._sesionVerificada.set(null);
       this.guardarPreferencia(empresaId);
-      return this.http.get<ApiResponse<TenantContextoVerificado>>(`${this.apiUrl}/${empresaId}`).pipe(
+      const respuesta = this.http.get<ApiResponse<TenantContextoVerificado>>(`${this.apiUrl}/${empresaId}`).pipe(
         filter(vigente),
         tap(respuesta => {
           const contexto = respuesta?.success === true ? respuesta.data : null;
@@ -59,13 +70,21 @@ export class TenantContextService {
           if (!vigente()) return EMPTY;
           this.limpiar();
           return throwError(() => error);
-        })
+        }),
+        finalize(() => {
+          // An obsolete request must never clear a newer in-flight selection.
+          if (this.pendiente?.seleccion === seleccion) this.pendiente = null;
+        }),
+        shareReplay({ bufferSize: 1, refCount: true })
       );
+      this.pendiente = { empresaId, sesion, seleccion, respuesta };
+      return respuesta;
     });
   }
 
   limpiar(): void {
     ++this.seleccion;
+    this.pendiente = null;
     this._empresaSolicitadaId.set(null);
     this._contextoVerificado.set(null);
     this._sesionVerificada.set(null);
