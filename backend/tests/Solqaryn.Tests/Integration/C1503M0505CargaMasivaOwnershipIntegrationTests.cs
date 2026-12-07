@@ -1,3 +1,20 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.IdentityModel.Tokens;
+using Solqaryn.API.Controllers;
+using Solqaryn.API.Middleware;
+using Solqaryn.Application.Services;
+using Solqaryn.Infrastructure.Repositories;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Http;
@@ -21,7 +38,8 @@ namespace Solqaryn.Tests;
 
 // C15-03.M05.05: actual Oracle EF/MySQL and service authorization.
 // The authenticated actor and verified request marker are supplied at the
-// service boundary, not through JWT/HTTP. The P0 HTTP quarantine is untouched.
+// service boundary for ownership assertions; a separate signed HTTP check
+// verifies that the P0 quarantine remains closed to all job routes.
 [Trait("Category", "Integration")]
 public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
 {
@@ -141,6 +159,8 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
             var ownB = await JobAsync(options, bId, actorB, "own-b");
             Assert.NotEqual(ownA, otherA);
             Assert.NotEqual(ownA, ownB);
+            await AssertHttpQuarantineAsync(cs.ConnectionString, options, aId, bId,
+                actorA, actorB, ownA, otherA, ownB);
 
             await using (var db = Context(options, aId))
             {
@@ -291,5 +311,122 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
             await using var cleanup = new AppDbContext(options);
             await cleanup.Database.EnsureDeletedAsync();
         }
+    }
+
+    // This is the actual HTTP guard with signed, ephemeral JWTs and two real
+    // companies in Oracle MySQL. It does not opt into a pilot or bypass P0.
+    private static async Task AssertHttpQuarantineAsync(
+        string connectionString, DbContextOptions<AppDbContext> options,
+        int aId, int bId, int actorA, int actorB, int ownA, int otherA, int ownB)
+    {
+        const string issuer = "c1503-ci";
+        const string audience = "c1503-ci-http";
+        var key = new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32));
+        await using var db = new AppDbContext(options);
+        async Task<string> SignAsync(int actorId)
+        {
+            var roleId = await db.Usuarios.IgnoreQueryFilters()
+                .Where(u => u.Id == actorId).Select(u => u.RolId).SingleAsync();
+            return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
+                issuer, audience,
+                new[] { new Claim("id", actorId.ToString()),
+                    new Claim("rolId", roleId.ToString()), new Claim("esAdministrador", "false") },
+                expires: DateTime.UtcNow.AddMinutes(5),
+                signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256)));
+        }
+        var jwtA = await SignAsync(actorA);
+        var jwtB = await SignAsync(actorB);
+        var config = new ConfigurationBuilder().Build();
+        using var host = await new HostBuilder()
+            .ConfigureWebHost(web => web.UseTestServer()
+                .ConfigureServices(services =>
+                {
+                    services.AddDbContext<AppDbContext>(o =>
+                        o.UseMySQL(connectionString, mysql => mysql.MigrationsAssembly(
+                            "Solqaryn.Infrastructure.Migrations")));
+                    services.AddHttpContextAccessor();
+                    services.AddSingleton<IConfiguration>(config);
+                    // Inert collaborators for other routes; the quarantined
+                    // job endpoints cannot execute their actions.
+                    services.AddSingleton(Mock.Of<IPublicStoreHostTenantResolver>());
+                    services.AddSingleton(Mock.Of<IPublicStoreProofReplayStore>());
+                    services.AddScoped<ICurrentUserService, CurrentUserService>();
+                    services.AddScoped<IUsuarioScopeService, UsuarioScopeService>();
+                    services.AddScoped<IRolPermisoRepository, RolPermisoRepository>();
+                    services.AddScoped<IRolRepository, RolRepository>();
+                    services.AddScoped<IPermisoRepository, PermisoRepository>();
+                    services.AddScoped<IPermisoService, PermisoService>();
+                    services.AddScoped<IUnitOfWork, UnitOfWork>();
+                    services.AddScoped<IAuditoriaRepository, AuditoriaRepository>();
+                    services.AddScoped<IAuditoriaService, AuditoriaService>();
+                    services.AddSingleton(Mock.Of<ITipoClientePredeterminadoResolver>());
+                    services.AddScoped<ICargaMasivaService, CargaMasivaService>();
+                    services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+                        .AddJwtBearer(o => o.TokenValidationParameters = new TokenValidationParameters
+                        {
+                            ValidateIssuer = true, ValidateAudience = true,
+                            ValidateLifetime = true, ValidateIssuerSigningKey = true,
+                            ValidIssuer = issuer, ValidAudience = audience,
+                            IssuerSigningKey = key, ClockSkew = TimeSpan.Zero
+                        });
+                    services.AddAuthorization();
+                    services.AddControllers().AddApplicationPart(typeof(CargasMasivasController).Assembly);
+                })
+                .Configure(app =>
+                {
+                    app.UseRouting();
+                    app.UseMiddleware<ExceptionHandlingMiddleware>();
+                    app.UseAuthentication();
+                    app.UseAuthorization();
+                    app.UseMiddleware<UnscopedCommercialTenantGuardMiddleware>();
+                    app.UseEndpoints(routes => routes.MapControllers());
+                })).StartAsync();
+        using var client = host.GetTestClient();
+        async Task DeniedAsync(HttpMethod method, string route, int tenant, string? jwt,
+            HttpStatusCode expected)
+        {
+            using var request = new HttpRequestMessage(method, route);
+            request.Headers.TryAddWithoutValidation("X-Empresa-Id", tenant.ToString());
+            if (jwt is not null)
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
+            using var response = await client.SendAsync(request);
+            Assert.Equal(expected, response.StatusCode);
+            Assert.Null(response.Content.Headers.ContentDisposition);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.DoesNotContain("C1503_REPORT_", body);
+            if (expected == HttpStatusCode.ServiceUnavailable)
+            {
+                using var json = JsonDocument.Parse(body);
+                Assert.Equal("TENANT_DATA_ISOLATION_REQUIRED", json.RootElement.GetProperty("code").GetString());
+                Assert.True(response.Headers.CacheControl?.Private == true);
+                Assert.True(response.Headers.CacheControl?.NoStore == true);
+            }
+        }
+        var ownRoute = $"/cargas-masivas/{ownA}/errores?formato=csv";
+        await DeniedAsync(HttpMethod.Get, ownRoute, aId, null, HttpStatusCode.Unauthorized);
+        await DeniedAsync(HttpMethod.Get, ownRoute, aId, "invalid.jwt.signature", HttpStatusCode.Unauthorized);
+        foreach (var (jwt, tenant) in new[] { (jwtA, aId), (jwtA, bId), (jwtB, bId), (jwtB, aId) })
+        {
+            await DeniedAsync(HttpMethod.Get, "/cargas-masivas", tenant, jwt, HttpStatusCode.ServiceUnavailable);
+            foreach (var id in new[] { ownA, otherA, ownB, int.MaxValue })
+            {
+                foreach (var format in new[] { "csv", "xlsx" })
+                    await DeniedAsync(HttpMethod.Get, $"/cargas-masivas/{id}/errores?formato={format}",
+                        tenant, jwt, HttpStatusCode.ServiceUnavailable);
+                await DeniedAsync(HttpMethod.Get, $"/cargas-masivas/{id}/progreso",
+                    tenant, jwt, HttpStatusCode.ServiceUnavailable);
+                await DeniedAsync(HttpMethod.Post, $"/cargas-masivas/{id}/confirmar",
+                    tenant, jwt, HttpStatusCode.ServiceUnavailable);
+            }
+        }
+        db.ChangeTracker.Clear();
+        var unchanged = await db.CargasMasivas.IgnoreQueryFilters().AsNoTracking()
+            .Where(j => j.Id == ownA || j.Id == otherA || j.Id == ownB).ToListAsync();
+        Assert.Equal(3, unchanged.Count);
+        Assert.All(unchanged, j =>
+        {
+            Assert.Equal(EstadoCargaMasiva.Validada, j.Estado);
+            Assert.Null(j.FechaConfirmacion);
+        });
     }
 }
