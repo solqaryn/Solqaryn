@@ -237,6 +237,60 @@ try {
   await robotsHandler({ headers: { host: 'staging.example.com' }, query: {} }, robotsCustom);
   expect(robotsCustom.body.trim() === 'User-agent: *\nDisallow: /', 'Hosts custom no autorizados también deben bloquear toda indexación.');
 
+  // The public proxy's strict direct Host boundary must also govern SEO.
+  // These requests must not fetch a catalog or publish a cacheable sitemap.
+  const deniedHosts = [
+    { host: 'staging.example.com' },
+    { host: 'solqaryn-prod.vercel.app:443' },
+    { host: 'solqaryn-prod.vercel.app.evil.example' },
+    { host: ' solqaryn-prod.vercel.app' },
+    { host: ['solqaryn-prod.vercel.app'] },
+    { host: 'solqaryn-prod.vercel.app, evil.example' },
+    {}
+  ];
+  const savedFetch = globalThis.fetch;
+  let deniedFetches = 0;
+  globalThis.fetch = async () => {
+    deniedFetches++;
+    throw new Error('Unexpected upstream request from denied SEO host');
+  };
+  try {
+    for (const headers of deniedHosts) {
+      const req = {
+        method: 'GET',
+        headers: { ...headers, 'x-forwarded-host': 'solqaryn-prod.vercel.app' },
+        query: { kind: 'product', slug: 'producto-seo-11' }
+      };
+      const deniedRobots = responseMock();
+      const deniedSitemap = responseMock();
+      const deniedSeo = responseMock();
+      await robotsHandler(req, deniedRobots);
+      await sitemapHandler(req, deniedSitemap);
+      await seoHandler(req, deniedSeo);
+      expect(deniedRobots.body.trim() === 'User-agent: *\nDisallow: /' &&
+        deniedRobots.header('cache-control') === 'no-store',
+        'Host directo inválido no puede permitir robots mediante forwarded-host.');
+      expect(deniedSitemap.statusCode === 200 &&
+        !deniedSitemap.body.includes('<loc>') &&
+        deniedSitemap.header('cache-control') === 'no-store',
+        'Host directo inválido no puede descubrir URLs mediante forwarded-host.');
+      expect(deniedSeo.statusCode === 503 &&
+        deniedSeo.header('x-robots-tag').startsWith('noindex') &&
+        !deniedSeo.body.includes('rel="canonical"'),
+        'Host directo inválido no puede publicar metadata empresarial.');
+    }
+    expect(deniedFetches === 0, 'Hosts SEO denegados no deben consultar upstream.');
+  } finally {
+    globalThis.fetch = savedFetch;
+  }
+  const ignoredForwarded = responseMock();
+  await robotsHandler({ headers: {
+    host: 'SOLQARYN-PROD.VERCEL.APP',
+    'x-forwarded-host': 'staging.example.com'
+  } }, ignoredForwarded);
+  expect(ignoredForwarded.body.includes('Allow: /tienda/'),
+    'El Host directo canónico válido no debe depender de forwarded-host.');
+
   const sitemapRes = responseMock();
   await sitemapHandler({ headers: { host: 'solqaryn-prod.vercel.app' }, query: {} }, sitemapRes);
   expect(sitemapRes.body.includes('/tienda/producto/producto-seo-11'), 'Sitemap debe descubrir productos por slug.');

@@ -1,8 +1,9 @@
 const { resolveEnvironmentBinding } = require('./environment-binding');
-const { buildPublicStoreProxyContext } = require('./public-store-proxy-context');
+const { buildPublicStoreProxyContext, exactPublicHostname } = require('./public-store-proxy-context');
 
 function hostFromRequest(req) {
-  return String(req.headers['x-forwarded-host'] || req.headers.host || '').split(':')[0].toLowerCase();
+  // Same trust boundary as public-store proxy: direct exact Host only.
+  return exactPublicHostname(req.headers?.host);
 }
 function currentBinding() { return resolveEnvironmentBinding(); }
 function isIndexableHost(req) {
