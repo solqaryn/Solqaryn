@@ -128,15 +128,35 @@ public class CompraDocumentoService : ICompraDocumentoService
         var descarga = await _storage.DownloadAsync(tenant, documento.Url, RequestAborted);
         if (descarga is null) return null;
 
-        await _auditoria.RegistrarAsync(
-            ModuloSistema.Compras,
-            AccionPermiso.Exportar,
-            $"Comprobante descargado de la compra {compra.NumeroCompra}: {documento.NombreOriginal}.",
-            documento.Id,
-            entidad: "CompraDocumento",
-            valoresNuevos: new { compraId, documentoId, documento.NombreOriginal });
+        var entregar = false;
+        try
+        {
+            // El proveedor puede tardar: la autoridad obtenida antes del I/O
+            // no basta para entregar bytes si la membresía fue revocada.
+            RequestAborted.ThrowIfCancellationRequested();
+            if (await ResolverStorageTenantAsync() != tenant)
+                throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
+            await ObtenerCompraAutorizadaAsync(compraId);
+            if (await _documentoRepository.GetByIdAsync(compraId, documentoId) is null)
+                return null;
 
-        return (descarga.Value.Contenido, descarga.Value.ContentType, documento.NombreOriginal);
+            await _auditoria.RegistrarAsync(
+                ModuloSistema.Compras,
+                AccionPermiso.Exportar,
+                $"Comprobante descargado de la compra {compra.NumeroCompra}: {documento.NombreOriginal}.",
+                documento.Id,
+                entidad: "CompraDocumento",
+                valoresNuevos: new { compraId, documentoId, documento.NombreOriginal });
+
+            RequestAborted.ThrowIfCancellationRequested();
+            entregar = true;
+            return (descarga.Value.Contenido, descarga.Value.ContentType, documento.NombreOriginal);
+        }
+        finally
+        {
+            if (!entregar)
+                await descarga.Value.Contenido.DisposeAsync();
+        }
     }
 
     public async Task<bool> DeleteAsync(int compraId, int documentoId)

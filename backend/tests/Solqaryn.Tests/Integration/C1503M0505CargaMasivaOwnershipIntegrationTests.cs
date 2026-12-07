@@ -313,6 +313,134 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task RealMySqlPurchaseDownloadRejectsMembershipRevokedDuringStorageIo()
+    {
+        var raw = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+            ?? throw new InvalidOperationException("Ephemeral MySQL is mandatory");
+        var cs = new MySqlConnectionStringBuilder(raw);
+        if (cs.Server is not ("127.0.0.1" or "localhost") || cs.Port != 3306)
+            throw new InvalidOperationException("Only local CI MySQL is allowed");
+        cs.Database = "c1503_files_" + Guid.NewGuid().ToString("N");
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(cs.ConnectionString, x => x.MigrationsAssembly("Solqaryn.Infrastructure.Migrations"))
+            .Options;
+        try
+        {
+            int aId, bId, actorA, actorB;
+            await using (var setup = new AppDbContext(options))
+            {
+                await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
+                var a = new Empresa("C1503 files A");
+                var b = new Empresa("C1503 files B");
+                setup.Set<Empresa>().AddRange(a, b);
+                await setup.SaveChangesAsync();
+                aId = a.Id;
+                bId = b.Id;
+                var roleA = new Rol { Nombre = "C1503 files A member", NombreNormalizado = "C1503_FILES_A_MEMBER",
+                    Ambito = AmbitoAutorizacion.Empresa, EmpresaId = aId, Activo = true };
+                var roleB = new Rol { Nombre = "C1503 files B member", NombreNormalizado = "C1503_FILES_B_MEMBER",
+                    Ambito = AmbitoAutorizacion.Empresa, EmpresaId = bId, Activo = true };
+                setup.Roles.AddRange(roleA, roleB);
+                await setup.SaveChangesAsync();
+                var uA = new Usuario { NombreUsuario = "c1503-file-a", NombreCompleto = "Actor A",
+                    PasswordHash = "not-authenticatable", RolId = roleA.Id, Activo = true };
+                var uB = new Usuario { NombreUsuario = "c1503-file-b", NombreCompleto = "Actor B",
+                    PasswordHash = "not-authenticatable", RolId = roleB.Id, Activo = true };
+                setup.Usuarios.AddRange(uA, uB);
+                await setup.SaveChangesAsync();
+                actorA = uA.Id;
+                actorB = uB.Id;
+                setup.UsuarioEmpresas.AddRange(new UsuarioEmpresa(actorA, aId, roleA.Id),
+                    new UsuarioEmpresa(actorB, bId, roleB.Id));
+                await setup.SaveChangesAsync();
+            }
+
+            async Task<(int CompraId, int DocumentoId)> SeedAsync(int tenant, int actor, string label)
+            {
+                await using var db = Context(options, tenant);
+                var compra = new Compra { EmpresaId = tenant, NumeroCompra = "C1503-FILE-" + label,
+                    ProveedorNombre = "Synthetic CI", CreadoPorUsuarioId = actor };
+                db.Set<Compra>().Add(compra);
+                await db.SaveChangesAsync();
+                var doc = new CompraDocumento { EmpresaId = tenant, CompraId = compra.Id,
+                    NombreOriginal = label + ".pdf", ContentType = "application/pdf", SizeBytes = 3,
+                    Url = "https://example.invalid/c1503-" + label, PublicId = "ci-" + label,
+                    ResourceType = "raw", CreadoPorUsuarioId = actor };
+                db.Set<CompraDocumento>().Add(doc);
+                await db.SaveChangesAsync();
+                return (compra.Id, doc.Id);
+            }
+
+            var ownA = await SeedAsync(aId, actorA, "A");
+            var ownB = await SeedAsync(bId, actorB, "B");
+            var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
+            using var deniedStream = new MemoryStream(new byte[] { 1, 2, 3 });
+            using var allowedStream = new MemoryStream(new byte[] { 4, 5, 6 });
+            storage.Setup(x => x.DownloadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
+                    "https://example.invalid/c1503-A", It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    // Commit a real membership revocation after authorization, during the I/O boundary.
+                    await using var revocation = new AppDbContext(options);
+                    var membership = await revocation.UsuarioEmpresas.IgnoreQueryFilters()
+                        .SingleAsync(x => x.UsuarioId == actorA && x.EmpresaId == aId);
+                    membership.Desactivar();
+                    await revocation.SaveChangesAsync();
+                    return ((Stream Contenido, string ContentType)?)(deniedStream, "application/pdf");
+                });
+            storage.Setup(x => x.DownloadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == bId && t.UsuarioId == actorB),
+                    "https://example.invalid/c1503-B", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(((Stream Contenido, string ContentType)?)(allowedStream, "application/pdf"));
+
+            async Task ExerciseAsync(int tenant, int actorId, bool revoke)
+            {
+                var http = new DefaultHttpContext();
+                http.Items[VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = tenant;
+                http.Request.Headers["X-Empresa-Id"] = tenant.ToString();
+                var accessor = new HttpContextAccessor { HttpContext = http };
+                await using var db = new AppDbContext(options, tenantHttpContextAccessor: accessor);
+                var actor = new Mock<ICurrentUserService>();
+                actor.SetupGet(x => x.UsuarioId).Returns((int?)actorId);
+                actor.SetupGet(x => x.EstaAutenticado).Returns(true);
+                var scope = new UsuarioScopeService(db, actor.Object);
+                var audit = new Mock<IAuditoriaService>();
+                var service = new CompraDocumentoService(new CompraRepository(db, actor.Object, scope),
+                    new CompraDocumentoRepository(db), storage.Object, actor.Object, audit.Object, accessor, scope);
+                if (revoke)
+                {
+                    Assert.Null(await service.DownloadAsync(ownA.CompraId, ownB.DocumentoId));
+                    await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+                        service.DownloadAsync(ownA.CompraId, ownA.DocumentoId));
+                    Assert.False(deniedStream.CanRead);
+                    audit.VerifyNoOtherCalls();
+                    await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+                        service.DownloadAsync(ownA.CompraId, ownA.DocumentoId));
+                }
+                else
+                {
+                    var result = await service.DownloadAsync(ownB.CompraId, ownB.DocumentoId);
+                    Assert.NotNull(result);
+                    Assert.Same(allowedStream, result.Value.Contenido);
+                    Assert.Equal(new byte[] { 4, 5, 6 }, allowedStream.ToArray());
+                    Assert.Equal("B.pdf", result.Value.NombreArchivo);
+                }
+            }
+
+            await ExerciseAsync(aId, actorA, true);
+            await ExerciseAsync(bId, actorB, false);
+            storage.Verify(x => x.DownloadAsync(It.IsAny<StorageTenantContext>(),
+                "https://example.invalid/c1503-A", It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.DownloadAsync(It.IsAny<StorageTenantContext>(),
+                "https://example.invalid/c1503-B", It.IsAny<CancellationToken>()), Times.Once);
+        }
+        finally
+        {
+            await using var cleanup = new AppDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
     // This is the actual HTTP guard with signed, ephemeral JWTs and two real
     // companies in Oracle MySQL. It does not opt into a pilot or bypass P0.
     private static async Task AssertHttpQuarantineAsync(
