@@ -18,6 +18,11 @@ on:
         required: false
         type: boolean
         default: false
+      lote02_granular_retry:
+        description: Recuperación exclusiva de ACTIVAR y DESACTIVAR del lote 02
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -37,7 +42,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        widths: ${{ fromJSON(inputs.catalog_retry && '["768,1024,1280,1440"]' || '["320,360,375,390","412,414,430,480","768,1024,1280,1440","1920,2048,2400,2560"]') }}
+        widths: ${{ fromJSON((inputs.catalog_retry || inputs.lote02_granular_retry) && '["768,1024,1280,1440"]' || '["320,360,375,390","412,414,430,480","768,1024,1280,1440","1920,2048,2400,2560"]') }}
     services:
       mysql:
         image: mysql:8.4
@@ -69,7 +74,8 @@ jobs:
       QA_RESPONSIVE_WIDTHS: ${{ matrix.widths }}
       QA_CATALOG_RETRY: ${{ inputs.catalog_retry == true }}
       QA_LOTE02_RETRY: ${{ inputs.lote02_retry == true }}
-      QA_LOTE02_GRANULAR: ${{ inputs.lote02_granular == true }}
+      QA_LOTE02_GRANULAR: ${{ inputs.lote02_granular == true || inputs.lote02_granular_retry == true }}
+      QA_LOTE02_GRANULAR_RETRY: ${{ inputs.lote02_granular_retry == true }}
       Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
       Cors__AllowedOrigins__1: 'http://localhost:4200'
       AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
@@ -174,7 +180,15 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
-              if [ "$QA_LOTE02_GRANULAR" = true ]; then
+              if [ "$QA_LOTE02_GRANULAR_RETRY" = true ]; then
+                test "$QA_RESPONSIVE_WIDTHS" = '768,1024,1280,1440'
+                test "$QA_LOTE02_GRANULAR" = true
+                test "$QA_LOTE02_RETRY" = false
+                test "$QA_CATALOG_RETRY" = false
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote02-granular-retry.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 lote 02 RBAC granular: (ACTIVAR|DESACTIVAR)$'
+                python3 ../.github/qa/qa-ui01-lote02-granular-retry.py junit test-results/qa-lote02-granular-retry.xml
+              elif [ "$QA_LOTE02_GRANULAR" = true ]; then
                 test "$QA_LOTE02_RETRY" = false
                 test "$QA_CATALOG_RETRY" = false
                 grep='QA-UI-01 lote 02: mutaciones confirmadas y rechazadas /(proveedores|clientes|tipo-clientes)$|QA-UI-01 formularios: alta y validación local /tipo-clientes/nuevo$|QA-UI-01 formularios: detalle de edición y recuperación /tipo-clientes/1/editar$|QA-UI-01 cierre formularios: altas y ediciones con MySQL /tipo-clientes$'
@@ -207,6 +221,14 @@ jobs:
           done
           echo 'El frontend local no sirvio el index compilado.' >&2
           exit 1
+      - name: Publicar evidencia de recuperación granular del lote 02
+        if: ${{ always() && inputs.lote02_granular_retry }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote02-granular-retry
+          path: frontend/test-results/qa-lote02-granular-retry.xml
+          if-no-files-found: error
+          retention-days: 14
       - name: Publicar evidencia de seguridad y permisos del lote 02
         if: ${{ always() && inputs.lote02_granular }}
         uses: actions/upload-artifact@v4
@@ -232,7 +254,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Publicar únicamente matriz de rutas y resultados
-        if: ${{ always() && !inputs.catalog_retry && !inputs.lote02_retry && !inputs.lote02_granular }}
+        if: ${{ always() && !inputs.catalog_retry && !inputs.lote02_retry && !inputs.lote02_granular && !inputs.lote02_granular_retry }}
         uses: actions/upload-artifact@v4
         with:
           name: qa-route-audit-${{ strategy.job-index }}

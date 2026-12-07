@@ -3915,7 +3915,15 @@ if (process.env.QA_LOTE02_GRANULAR === 'true' && process.env.QA_RESPONSIVE_WIDTH
               await restricted.goto(caso.path);
               const filtro = restricted.getByRole('textbox', { name: caso.buscar, exact: true });
               const fila = (n: string) => restricted.locator('table.app-data-table').getByRole('row').filter({ hasText: n });
+              const estadoPaginado = caso.path === '/sucursales' && (role === 'ACTIVAR' || role === 'DESACTIVAR');
+              const busquedaConfirmada = estadoPaginado ? responseFor(restricted, caso.path, { buscar: nombre }) : null;
               await filtro.fill(nombre);
+              if (busquedaConfirmada) {
+                const listado = await data<{ items: RegistroLote02[] }>(await busquedaConfirmada);
+                expect(listado.items.filter(item => item.id === creado.id)).toMatchObject([
+                  { id: creado.id, nombre, activa: activo }
+                ]);
+              }
               await expect(fila(nombre)).toHaveCount(1);
               const crear = restricted.getByRole('button', { name: nombresCrear[caso.path], exact: true });
               const editar = fila(nombre).locator('button[title="Editar"]');
@@ -3982,11 +3990,26 @@ if (process.env.QA_LOTE02_GRANULAR === 'true' && process.env.QA_RESPONSIVE_WIDTH
               } else if (role === 'ACTIVAR' || role === 'DESACTIVAR') {
                 await cambio.click();
                 const changed = responseFor(restricted, endpoint + '/' + accionEstado.toLowerCase(), {}, 'PATCH');
+                const recarga = responseFor(restricted, caso.path, estadoPaginado ? { buscar: nombre } : {});
                 await confirma.getByRole('button', { name: accionEstado, exact: true }).click();
                 expect((await data<RegistroLote02>(await changed))[caso.campo]).toBe(!activo);
                 expect((await leer())[caso.campo]).toBe(!activo);
+                const resultado = await data<RegistroLote02[] | { items: RegistroLote02[] }>(await recarga);
+                const registros = Array.isArray(resultado) ? resultado : resultado.items;
+                expect(registros.filter(item => item.id === creado.id)).toMatchObject([
+                  { id: creado.id, nombre, [caso.campo]: !activo }
+                ]);
+                await expect(fila(nombre)).toHaveCount(1);
                 await expect(fila(nombre).getByRole('switch')).toHaveCount(0);
-                await expect(fila(nombre).getByText(activo ? /^Inactiv[oa]$/ : /^Activ[oa]$/)).toBeVisible();
+                // El texto exacto se comprueba en la celda de estado: la plantilla
+                // de Sucursales contiene espacios/saltos alrededor de la interpolación.
+                const textoEstado = caso.campo === 'activa'
+                  ? (activo ? 'Inactiva' : 'Activa') : (activo ? 'Inactivo' : 'Activo');
+                const badgeEstado = fila(nombre).locator('td.app-col-center span.badge');
+                await expect(badgeEstado).toHaveCount(1);
+                await expect(badgeEstado).toBeVisible();
+                await expect(badgeEstado).toHaveText(textoEstado, { useInnerText: true });
+                await expect(badgeEstado).toHaveClass(activo ? /\bmuted\b/ : /\bsuccess\b/);
                 expect(writes).toEqual(['PATCH']);
               } else if (role === 'ELIMINARLOGICO') {
                 await eliminar.click();
