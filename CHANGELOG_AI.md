@@ -1,3 +1,8 @@
+## 2026-12-07 — V44/R1 — C03-01.M03.04 — DEV03
+- TASK_ID 6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID 34c77e80-4788-8333-8085-fc5f742e5d40; base 5d9c7ad35c0ab62e87df6f8f2a9d9f291f103cd3; R2, fila 449, dependencia causal de C02-01.M05.04. Revisor independiente reservado: DEV01 o DEV02 sujeto a procedencia A5; DEV03 no certifica su autoria.
+- Persistencia Oracle MySQL por UsuarioId, FK usuario/empresa, version, idempotencia de comando inmediato, invalidacion por expiracion/revocacion observada. Transaccion serializable y bloqueo actor; rol base y membresia vigente antes y despues; no JWT/grant/autoridad ni datos reales. API POST tenant-context/preferencia/resolver y recordar; Bearer, no-store, rate limit, rutas exactas, DI. Sin cambios UI, flags, roles ni secretos. El consumidor del login C02-01.M05.04 sigue pendiente.
+- Migracion aditiva 20261207062000_C0301PreferenciaEmpresaUsuario; downgrade solo esquema vacio; rollback DML por transaccion. No plazo arbitrario de retencion/expiracion; no purga. Pruebas nuevas C0301PreferenceMySqlTests (HTTP firmado + Oracle MySQL efimero, aislamiento A/B, JWT vencido/falso, revocacion, carrera, idempotencia, expiracion, fallo y readback); A1-A4 y A5 pendientes de ejecucion real. SKREF-11 pin 49f948faa9258a0c61caceaf225e179651397431; SKREF-03/10 NO_APLICA (sin UI). R5 escritura directa; V17; solo dev.
+
 ## 2026-12-07 - DEV02 - C15-04.M05.04 - Evidencia UX privada 100/200%
 
 - TASK_ID: 6af16bb9492c8191b8e8c7d606f11507; RUN_ID: 552755fa-1bb4-8325-b34f-05cb33a75ab0.

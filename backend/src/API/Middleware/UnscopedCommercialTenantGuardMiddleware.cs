@@ -1333,7 +1333,9 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
 
         if (HttpMethods.IsPost(request.Method) &&
             (EsRutaExacta(path, "/auth/login") || EsRutaExacta(path, "/auth/renovar") ||
-             EsRutaExacta(path, "/tenant-context/sesion")))
+             EsRutaExacta(path, "/tenant-context/sesion") ||
+             EsRutaExacta(path, "/tenant-context/preferencia/resolver") ||
+             EsRutaExacta(path, "/tenant-context/preferencia/recordar")))
             return true;
 
         // Permite a la sesión autenticada consultar su membresía tenant válida, pero

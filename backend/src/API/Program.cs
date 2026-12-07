@@ -103,6 +103,7 @@ if (builder.Environment.IsDevelopment())
     builder.Services.AddScoped<C0103DurableTenantConfigurationAudit>();
 }
 builder.Services.AddScoped<IUsuarioScopeService, UsuarioScopeService>();
+builder.Services.AddScoped<IC0301PreferenciaEmpresaService, C0301PreferenciaEmpresaService>();
 // C02-01.M05.04: verified JWT actor + current Oracle EF/MySQL membership.
 // DEV-only diagnostic DI, no JWT issuance, session switch or resource grants.
 if (builder.Environment.IsDevelopment())
