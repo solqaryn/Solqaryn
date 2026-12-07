@@ -18,6 +18,14 @@ FAILED_RESIDUAL_SHA = "c723e12cc67f854049a88e82503a99901487817a"
 FAILED_RESIDUAL_RUN = 47847822787
 FAILED_RBAC_SHA = "9727e3c1a98ee1875be5fd43173c0547ba558e9f"
 FAILED_RBAC_RUN = 47849039321
+FAILED_GUARD_SHA = "81dafa97f0f6bc23cd7f89f141afd08de053eb32"
+FAILED_GUARD_RUN = 47850576926
+FAILED_GUARD_ARTIFACT = 16073142303
+FAILED_GUARD_DIGEST = "472678efdceb90d2f553389d8a51e0773c395e002ef49749b019e65a0680c5bb"
+GUARD_REPAIR_FILES = {".github/qa/qa-ui01-five-integral/qa-five-integral.qa.ts",
+                      ".github/qa/qa-ui01-five-integral/verify.py",
+                      "docs/evidencias/QA_UI_01_INTEGRAL_CINCO_RUTAS_2026-12-07.md",
+                      "CHANGELOG_AI.md"}
 FAILED_RBAC_ARTIFACT = 16073457123
 FAILED_RBAC_DIGEST = "da5236a8c9a1c6f7e7e43180f51afbc97c303e14da5f1f590187477ab70f1755"
 FAILED_RESIDUAL_ARTIFACT = 16073166880
@@ -81,7 +89,8 @@ def plan():
          os.getenv("GITHUB_WORKFLOW") == "QA - Cierre integral dirigido de cinco rutas",
          "identity/event/attempt")
     need(git("rev-parse", "HEAD") == os.environ.get("GITHUB_SHA") and
-         git("rev-parse", "HEAD^") == FAILED_RBAC_SHA and
+         git("rev-parse", "HEAD^") == FAILED_GUARD_SHA and
+         git("rev-parse", FAILED_GUARD_SHA + "^") == FAILED_RBAC_SHA and
          git("rev-parse", FAILED_RBAC_SHA + "^") == FAILED_RESIDUAL_SHA and
          git("rev-parse", FAILED_RESIDUAL_SHA + "^") == FAILED_SCOPE_SHA and
          git("rev-parse", FAILED_SCOPE_SHA + "^") == PARENT,
@@ -89,12 +98,14 @@ def plan():
     original = set(git("diff", "--name-only", PARENT, FAILED_SCOPE_SHA).splitlines())
     correction = set(git("diff", "--name-only", FAILED_SCOPE_SHA, FAILED_RESIDUAL_SHA).splitlines())
     residual = set(git("diff", "--name-only", FAILED_RESIDUAL_SHA, FAILED_RBAC_SHA).splitlines())
-    rb_fix = set(git("diff", "--name-only", FAILED_RBAC_SHA, "HEAD").splitlines())
+    rb_fix = set(git("diff", "--name-only", FAILED_RBAC_SHA, FAILED_GUARD_SHA).splitlines())
+    guard_fix = set(git("diff", "--name-only", FAILED_GUARD_SHA, "HEAD").splitlines())
     changed = set(git("diff", "--name-only", PARENT, "HEAD").splitlines())
     need(original == EXPECTED and changed == EXPECTED, "original batch allowlist unchanged")
     need(correction == REPAIR_FILES, "first scope correction only")
     need(residual == RECOVERY_FILES and rb_fix == RECOVERY_FILES,
          "preserve two previous causal corrections and restrict RBAC fix to arnes")
+    need(guard_fix == GUARD_REPAIR_FILES, "guard navigation synchronization only")
     failed = gh(f"repos/{REPO}/actions/runs/{FAILED_SCOPE_RUN}")
     need(failed["head_sha"] == FAILED_SCOPE_SHA and failed["head_branch"] == "qa" and
          failed["status"] == "completed" and failed["conclusion"] == "failure",
@@ -102,7 +113,8 @@ def plan():
     subprocess.check_call(["git", "diff", "--check", PARENT, FAILED_SCOPE_SHA])
     subprocess.check_call(["git", "diff", "--check", FAILED_SCOPE_SHA, FAILED_RESIDUAL_SHA])
     subprocess.check_call(["git", "diff", "--check", FAILED_RESIDUAL_SHA, FAILED_RBAC_SHA])
-    subprocess.check_call(["git", "diff", "--check", FAILED_RBAC_SHA, "HEAD"])
+    subprocess.check_call(["git", "diff", "--check", FAILED_RBAC_SHA, FAILED_GUARD_SHA])
+    subprocess.check_call(["git", "diff", "--check", FAILED_GUARD_SHA, "HEAD"])
     subprocess.check_call(["git", "diff", "--exit-code", PARENT, "HEAD", "--",
                            "frontend/src", "backend", "scripts", ".agents", "AGENTS.md",
                            "docs/PROJECT_SCOPE_LOCK.md", "frontend/package.json", "frontend/package-lock.json"])
@@ -175,7 +187,38 @@ def plan():
     need("getByRole('switch', { name: 'Activar ' + inactive.nombre, exact: true })" in current_test and
          "getByRole('switch', { name: 'Desactivar ' + active.nombre, exact: true })" in current_test,
          "exact accessible action names prevent Activar/Desactivar partial match")
-    print("QA_UI01_FIVE_INTEGRAL_PRIOR=PASS approved=2 failed=1 JUNIT_ZIPS=2", flush=True)
+    guard_run = gh(f"repos/{REPO}/actions/runs/{FAILED_GUARD_RUN}")
+    need(guard_run["head_sha"] == FAILED_GUARD_SHA and guard_run["head_branch"] == "qa" and
+         guard_run["status"] == "completed" and guard_run["conclusion"] == "failure" and
+         guard_run["run_attempt"] == 1, "guard predecessor identity")
+    guard_jobs = gh(f"repos/{REPO}/actions/runs/{FAILED_GUARD_RUN}/jobs")
+    by_job = {j["name"]: j for j in guard_jobs["jobs"]}
+    need(guard_jobs["total_count"] == len(by_job) == 3 and
+         by_job["plan"]["conclusion"] == "success" and
+         by_job["Cierre dirigido de cinco rutas y permisos financieros"]["conclusion"] == "failure" and
+         by_job["required-closure"]["conclusion"] == "failure", "guard predecessor job graph")
+    guard_meta = gh(f"repos/{REPO}/actions/artifacts/{FAILED_GUARD_ARTIFACT}")
+    need(guard_meta["digest"] == "sha256:" + FAILED_GUARD_DIGEST and
+         not guard_meta["expired"] and
+         guard_meta["workflow_run"]["id"] == FAILED_GUARD_RUN and
+         guard_meta["workflow_run"]["head_sha"] == FAILED_GUARD_SHA,
+         "guard predecessor JUnit metadata")
+    guard_bytes = subprocess.check_output(["gh", "api",
+        f"repos/{REPO}/actions/artifacts/{FAILED_GUARD_ARTIFACT}/zip"], timeout=120)
+    need(hashlib.sha256(guard_bytes).hexdigest() == FAILED_GUARD_DIGEST,
+         "guard predecessor JUnit digest")
+    with zipfile.ZipFile(io.BytesIO(guard_bytes)) as z:
+        need(z.namelist() == ["qa-five-integral-results.xml"], "guard JUnit exact file")
+        guard_root = ET.fromstring(z.read("qa-five-integral-results.xml"))
+    guard_cases = list(guard_root.iter("testcase"))
+    need(len(guard_cases) == 1 and guard_cases[0].get("name") in RESIDUAL_CASES and
+         (guard_cases[0].find("error") is not None or guard_cases[0].find("failure") is not None),
+         "only prior negative guard wait was unapproved")
+    now = Path(".github/qa/qa-ui01-five-integral/qa-five-integral.qa.ts").read_text(encoding="utf-8")
+    need("await page.waitForURL(u => u.origin === FRONT && u.pathname === '/dashboard'" in now and
+         "expect(restrictedRequests, 'no business requests without MetodosPago:Ver').toEqual([]);" in now,
+         "fail-closed guard must finish before URL assertion and issue no business requests")
+    print("QA_UI01_FIVE_INTEGRAL_PRIOR=PASS approved=2 failed=1 ZIPs=3", flush=True)
     for path in DIRECT:
         need(Path(path).is_file(), "missing direct consumer " + path)
     identified = {str(path) for path in Path("frontend/src/app/features").rglob("*.ts")

@@ -278,10 +278,19 @@ test('QA5-FINAL /metodos-pago permisos granulares con perfiles e HTTP reales', a
         expect(browserBody.success, 'browser effective permissions').toBe(true);
         expect(browserBody.data.esAdministrador, profile + ' must not inherit admin').toBe(false);
         expect([...new Set(browserBody.data.permisos)].sort()).toEqual([...profiles[profile]].sort());
+        const restrictedRequests: string[] = [];
+        if (profile === 'sinacceso') page.on('request', req => {
+          const u = new URL(req.url());
+          if (u.origin === UI_API && u.pathname.startsWith('/metodos-pago')) {
+            restrictedRequests.push(req.method() + ' ' + u.pathname);
+          }
+        });
         await page.goto('/metodos-pago');
         if (profile === 'sinacceso') {
+          await page.waitForURL(u => u.origin === FRONT && u.pathname === '/dashboard', { timeout: 30000 });
           await expect(page.locator('app-metodos-pago')).toHaveCount(0);
-          expect(new URL(page.url()).pathname).not.toBe('/metodos-pago');
+          await expect(page.getByRole('heading', { name: 'Métodos de pago', exact: true })).toHaveCount(0);
+          expect(restrictedRequests, 'no business requests without MetodosPago:Ver').toEqual([]);
           continue;
         }
         await expect(page.getByRole('heading', { name: 'Métodos de pago', exact: true })).toBeVisible();
