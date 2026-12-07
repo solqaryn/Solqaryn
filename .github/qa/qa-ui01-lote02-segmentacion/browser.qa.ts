@@ -144,13 +144,52 @@ test(title,async({page,context})=>{
     await search.fill(prefix);
     await names([a1.nombre,a2.nombre,b1.nombre]);
     await metrics(a,2,1);await metrics(b,1,1);
-    for(const width of [390,1280]){
+    console.log('QA_LOTE02_SEGMENTACION_FUNCTIONAL=PASS tipos=2 clientes=3 filtros=PASS metricas=PASS navegacion=PASS csv=PASS');
+    await expect(page.locator('.cdk-overlay-pane .mat-mdc-select-panel')).toHaveCount(0);
+    await page.evaluate(async()=>{await document.fonts.ready;});
+    const widths=[390,1280,320,360,375,412,414,430,480,768,1024,1440,1920,2048,2400,2560];
+    async function diagnostics(){
+      return page.evaluate(()=>{
+        const viewport=document.documentElement.clientWidth;
+        const scroll=Math.max(document.documentElement.scrollWidth,document.body.scrollWidth);
+        // Exclude descendants of the intentional table scroll, not its shell.
+        // No names, labels, values, IDs or other business data in diagnostics.
+        const categories=['segmentacion-section','segmentacion-heading','segment-grid','segment-card','segment-title','segment-value','segment-meta','segment-sales','header-row','header-actions','product-toolbar','card','table-scroll','mat-mdc-text-field-wrapper','mat-mdc-form-field-flex','mat-mdc-form-field-infix','mat-mdc-select-trigger','mat-mdc-select-value','mat-mdc-paginator-container','mat-mdc-paginator-range-actions','mat-mdc-paginator-page-size','mat-mdc-paginator-range-label','mat-mdc-paginator-touch-target','cdk-overlay-pane','cdk-overlay-connected-position-bounding-box','content','topbar','sidebar'];
+        const candidates=Array.from(document.querySelectorAll('body *')).filter(el=>{
+          if(el.closest('.table-scroll')&&!el.classList.contains('table-scroll'))return false;
+          const s=getComputedStyle(el);
+          return s.visibility==='visible'&&s.display!=='none';
+        }).map(el=>{
+          const rect=el.getBoundingClientRect();
+          return {kind:categories.find(c=>el.classList.contains(c))||el.tagName.toLowerCase(),
+            right:Math.round(rect.right+window.scrollX),left:Math.round(rect.left+window.scrollX),
+            width:Math.round(rect.width),scroll:el.scrollWidth,client:el.clientWidth};
+        }).filter(el=>el.right>viewport+2||el.left < -2).sort((a,b)=>b.right-a.right).slice(0,12);
+        return {viewport,scroll,overflow:scroll-viewport,candidates};
+      });
+    }
+    for(const width of widths){
       await page.setViewportSize({width,height:900});
+      await expect.poll(()=>page.evaluate(()=>window.innerWidth)).toBe(width);
+      await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
       await expect(card(a)).toBeVisible();await expect(card(b)).toBeVisible();
-      await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+      try {
+        await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+        await expect.poll(()=>host.locator('.segment-card').evaluateAll(cards=>Math.max(0,...cards.map(el=>el.scrollWidth-el.clientWidth)))).toBeLessThanOrEqual(2);
+        await expect.poll(()=>host.locator('.table-scroll').evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          return r.left+window.scrollX>=-2&&r.right+window.scrollX<=document.documentElement.clientWidth+2;
+        })).toBe(true);
+        await expect.poll(()=>host.locator('mat-paginator .mat-mdc-paginator-range-actions button').evaluateAll(buttons=>
+          buttons.length>0&&buttons.every(el=>{const r=el.getBoundingClientRect();return r.width>=44&&r.height>=44;}))).toBe(true);
+      } catch(error){
+        console.log('QA_LOTE02_SEGMENTACION_GEOMETRY_FAIL width='+width+' '+JSON.stringify(await diagnostics()));
+        throw error;
+      }
+      console.log('QA_LOTE02_SEGMENTACION_WIDTH=PASS width='+width);
     }
     await persisted();
     expect(writes).toBe(0);
-    console.log('QA_LOTE02_SEGMENTACION=PASS tipos=2 clientes=3 filtros=PASS metricas=PASS navegacion=PASS csv=PASS browser_writes=0');
+    console.log('QA_LOTE02_SEGMENTACION=PASS tipos=2 clientes=3 filtros=PASS metricas=PASS navegacion=PASS csv=PASS widths=16 browser_writes=0');
   } finally {await api.dispose();}
 });

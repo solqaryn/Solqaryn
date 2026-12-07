@@ -652,6 +652,67 @@ h3,
   }
 }
 
+
+/* Clientes: los componentes Material tienen encapsulación propia. Contener
+   únicamente los filtros y el paginador de esta vista cuando se apilan. */
+@media (max-width: 540px) {
+  app-clientes-list .product-toolbar .mat-mdc-form-field-infix {
+    width: 0;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  app-clientes-list .product-toolbar :is(.mat-mdc-text-field-wrapper, .mat-mdc-form-field-flex, .mat-mdc-form-field-subscript-wrapper, .mat-mdc-select-trigger, .mat-mdc-select-value) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  app-clientes-list .card .mat-mdc-paginator-container {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    padding-inline: 0;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 4px;
+  }
+  app-clientes-list .card :is(.mat-mdc-paginator-page-size, .mat-mdc-paginator-range-actions) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-inline: 0;
+  }
+  app-clientes-list .card .mat-mdc-paginator-page-size-label {
+    min-inline-size: 0;
+    margin-inline: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  app-clientes-list .card .mat-mdc-paginator-page-size-select {
+    max-inline-size: 100%;
+    margin-inline: 4px;
+  }
+  app-clientes-list .card .mat-mdc-paginator-range-label {
+    flex: 1 1 100%;
+    min-inline-size: 0;
+    margin-inline: 0;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  app-clientes-list .card .mat-mdc-paginator-range-actions button {
+    position: relative;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  app-clientes-list .card .mat-mdc-paginator-touch-target {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: none;
+    pointer-events: none;
+  }
+}
+
 @media print {
   body {
     background: #fff;

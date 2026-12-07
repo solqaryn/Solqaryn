@@ -42,7 +42,12 @@ mat-paginator { display: block; min-width: 0; max-width: 100%; }
 .segment-card.selected { border-color: var(--color-primary); box-shadow: 0 0 0 1px var(--color-primary); }
 .segment-card.inactive { opacity: .72; }
 .segment-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.segment-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.segment-title strong {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .segment-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; border: 1px solid rgba(0, 0, 0, .15); }
 .segment-status { font-size: 10px; color: var(--color-text-muted); }
 .segment-value { font-size: 17px; font-weight: 700; margin-top: 4px; }
@@ -63,10 +68,23 @@ mat-paginator { display: block; min-width: 0; max-width: 100%; }
 
 @media (max-width: 540px) {
   .segmentacion-heading { flex-direction: column; }
-  .segment-grid { grid-template-columns: 1fr; }
-  .header-actions { width: 100%; }
+  .segment-grid { grid-template-columns: minmax(0, 1fr); }
+  .header-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
   .header-actions > * { flex: 1 1 100%; min-width: 0; max-width: 100%; min-height: 44px; }
-  .product-toolbar .search-field, .product-toolbar mat-form-field, .product-toolbar > button { flex: 1 1 100%; width: 100%; min-width: 0; }
+  .product-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .product-toolbar .search-field, .product-toolbar mat-form-field, .product-toolbar > button {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
   .segmentacion-heading > * { min-width: 0; max-width: 100%; }
 }
 
@@ -86,3 +104,13 @@ mat-paginator { display: block; min-width: 0; max-width: 100%; }
 }
 
 .badge-tipo { max-width: 100%; overflow-wrap: anywhere; }
+
+/* Contener las tarjetas pobladas sin truncar el nombre de la clasificación
+   ni sus métricas. La única superficie con scroll horizontal es la tabla. */
+.segmentacion-section, .segment-grid { min-inline-size: 0; max-inline-size: 100%; }
+.segmentacion-heading { flex-wrap: wrap; }
+.segmentacion-heading > * { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
+.segment-card { width: 100%; min-inline-size: 0; max-inline-size: 100%; }
+.segment-card > * { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
+.segment-status { flex: 0 0 auto; }
+.segment-value, .segment-meta, .segment-sales { white-space: normal; overflow-wrap: anywhere; }

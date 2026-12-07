@@ -753,12 +753,25 @@ if ".github/qa/qa-ui01-lote02-granular-retry.py" in changed and not lote02_granu
 if lote02_granular_retry:
     subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote02-granular-retry.py"])
     subprocess.check_call(["python3", ".github/qa/qa-ui01-lote02-granular-retry.py", "plan"])
+# QA-UI-01 lote 02: scoped application layout correction and one directed case.
+lote02_segmentacion_base = "f6d08c602fe75972ab4d25f9f3325688789843ef"
+lote02_segmentacion_files = set(["frontend/src/app/features/clientes/clientes-list.component.scss","frontend/src/styles.scss",".github/qa/qa-ui01-lote02-segmentacion/browser.qa.ts",".github/qa/qa-ui01-lote02-segmentacion/verify.py",".github/workflows/qa-ui01-lote02-segmentacion.yml",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_LOTE_02_LISTADOS_2026-12-07.md","docs/evidencias/QA_UI_01_CERTIFICACION_LOTE_02_2026-12-07.md"])
+lote02_segmentacion = before == lote02_segmentacion_base and set(changed) == lote02_segmentacion_files
+if before == lote02_segmentacion_base and any(x in changed for x in (
+    ".github/qa/qa-ui01-lote02-segmentacion/browser.qa.ts",
+    ".github/qa/qa-ui01-lote02-segmentacion/verify.py",
+    ".github/workflows/qa-ui01-lote02-segmentacion.yml")) and not lote02_segmentacion:
+    raise SystemExit("Unexpected lote 02 segmentacion recovery changeset")
+if lote02_segmentacion:
+    subprocess.check_call(["python3","-m","py_compile",".github/qa/qa-ui01-lote02-segmentacion/verify.py"])
+    subprocess.check_call(["python3",".github/qa/qa-ui01-lote02-segmentacion/verify.py","plan"])
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("lote02_segmentacion=" + ("true" if lote02_segmentacion else "false") + "\n")
     out.write("lote02_granular_retry=" + ("true" if lote02_granular_retry else "false") + "\n")
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate in ("ci","smoke")) if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

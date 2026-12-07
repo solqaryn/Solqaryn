@@ -37,6 +37,8 @@ on:
       - '.github/qa/qa-ui01-cxc-integral/**'
       - '.github/workflows/qa-ui01-cxc-integral.yml'
       - '.github/qa/qa-ui01-live-auth.py'
+      - '.github/qa/qa-ui01-lote02-segmentacion/**'
+      - '.github/workflows/qa-ui01-lote02-segmentacion.yml'
       - '.github/qa/qa_ui01_live_identity.py'
       - '.github/qa/qa-ui01-live-browser.mjs'
 
@@ -72,6 +74,7 @@ jobs:
       lote02_retry: ${{ steps.plan.outputs.lote02_retry }}
       lote02_granular: ${{ steps.plan.outputs.lote02_granular }}
       lote02_granular_retry: ${{ steps.plan.outputs.lote02_granular_retry }}
+      lote02_segmentacion: ${{ steps.plan.outputs.lote02_segmentacion }}
       supplier_forms: ${{ steps.plan.outputs.supplier_forms }}
       receipt_integral: ${{ steps.plan.outputs.receipt_integral }}
       receipt_list: ${{ steps.plan.outputs.receipt_list }}
@@ -401,8 +404,12 @@ jobs:
     needs: plan
     if: needs.plan.outputs.cxc_integral == 'true'
     uses: ./.github/workflows/qa-ui01-cxc-integral.yml
+  lote02-segmentacion:
+    needs: plan
+    if: needs.plan.outputs.lote02_segmentacion == 'true'
+    uses: ./.github/workflows/qa-ui01-lote02-segmentacion.yml
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -438,6 +445,8 @@ jobs:
       LOTE02_RETRY: ${{ needs.plan.outputs.lote02_retry }}
       LOTE02_GRANULAR: ${{ needs.plan.outputs.lote02_granular }}
       LOTE02_GRANULAR_RETRY: ${{ needs.plan.outputs.lote02_granular_retry }}
+      LOTE02_SEGMENTACION_REQUIRED: ${{ needs.plan.outputs.lote02_segmentacion }}
+      LOTE02_SEGMENTACION_RESULT: ${{ needs.lote02-segmentacion.result }}
       SUPPLIER_FORMS_REQUIRED: ${{ needs.plan.outputs.supplier_forms }}
       SUPPLIER_FORMS_RESULT: ${{ needs.supplier-forms.result }}
       RECEIPT_REQUIRED: ${{ needs.plan.outputs.receipt_integral }}
@@ -562,6 +571,15 @@ jobs:
             test "$CI_REQUIRED" = true
             test "$SMOKE_REQUIRED" = true
             test "$SWEEP_REQUIRED" = false
+            test "$ONE_SHOT" = false
+            test "$POST_V10" = false
+          fi
+          require_if_selected "$LOTE02_SEGMENTACION_REQUIRED" "$LOTE02_SEGMENTACION_RESULT"
+          if [ "$LOTE02_SEGMENTACION_REQUIRED" = true ]; then
+            test "$CI_REQUIRED" = true
+            test "$SMOKE_REQUIRED" = true
+            test "$SWEEP_REQUIRED" = false
+            test "$PRIORITY_REQUIRED" = false
             test "$ONE_SHOT" = false
             test "$POST_V10" = false
           fi

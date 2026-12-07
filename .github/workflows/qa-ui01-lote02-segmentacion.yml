@@ -1,11 +1,7 @@
 name: QA - Integración residual de segmentación lote 02
 
 on:
-  push:
-    branches: [qa]
-    paths:
-      - '.github/workflows/qa-ui01-lote02-segmentacion.yml'
-      - '.github/qa/qa-ui01-lote02-segmentacion/**'
+  workflow_call:
 
 permissions:
   contents: read
