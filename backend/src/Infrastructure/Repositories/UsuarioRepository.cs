@@ -4,6 +4,7 @@ using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Solqaryn.Infrastructure.Repositories;
 
@@ -156,5 +157,76 @@ public class UsuarioRepository : IUsuarioRepository
     public void UpdateEmpresa(UsuarioEmpresa usuarioEmpresa) =>
         _context.UsuarioEmpresas.Update(usuarioEmpresa);
 
-    public async Task<bool> SaveChangesAsync() => await _context.SaveChangesAsync() > 0;
+    public async Task<bool> SaveChangesAsync()
+    {
+        // A preference must never resurrect when the application revokes and later
+        // reactivates a membership without an intervening preference read.
+        var revocations = _context.ChangeTracker.Entries<UsuarioEmpresa>()
+            .Where(e => e.State == EntityState.Deleted ||
+                (e.State == EntityState.Modified && !e.Entity.Activa))
+            .Select(e => (e.Entity.UsuarioId, e.Entity.EmpresaId))
+            .Distinct().OrderBy(e => e.UsuarioId).ThenBy(e => e.EmpresaId).ToArray();
+        if (revocations.Length == 0 || !_context.Database.IsRelational())
+            return await _context.SaveChangesAsync() > 0;
+
+        // The personal hint is a SQL-only store in the current Oracle migration.
+        // Membership revocation and hint invalidation are one transaction; no
+        // new grants, role, tenant context, or session authority are issued.
+        var existing = _context.Database.CurrentTransaction;
+        await using var owned = existing is null
+            ? await _context.Database.BeginTransactionAsync()
+            : null;
+        var transaction = owned ?? existing!;
+        var savepoint = existing is null ? null : "C0301_" + Guid.NewGuid().ToString("N");
+        if (savepoint is not null)
+        {
+            if (!transaction.SupportsSavepoints)
+                throw new InvalidOperationException("La revocación requiere una transacción con rollback.");
+            await transaction.CreateSavepointAsync(savepoint);
+        }
+
+        try
+        {
+            // Same actor-first lock order as C0301PreferenciaEmpresaService,
+            // including when there is no preference row yet.
+            foreach (var actor in revocations.Select(e => e.UsuarioId).Distinct())
+            {
+                await using var command = _context.Database.GetDbConnection().CreateCommand();
+                command.Transaction = transaction.GetDbTransaction();
+                command.CommandText = "SELECT Id FROM Usuarios WHERE Id=@actor FOR UPDATE";
+                var parameter = command.CreateParameter();
+                parameter.ParameterName = "@actor";
+                parameter.Value = actor;
+                command.Parameters.Add(parameter);
+                if (await command.ExecuteScalarAsync() is null)
+                    throw new InvalidOperationException("No se encontró el usuario de la membresía.");
+            }
+
+            var saved = await _context.SaveChangesAsync(acceptAllChangesOnSuccess: false);
+            var invalidated = 0;
+            foreach (var membership in revocations)
+            {
+                invalidated += await _context.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE PreferenciasEmpresaUsuario
+                    SET RevocadaUtc=UTC_TIMESTAMP(6), Version=Version+1,
+                        ActualizadoUtc=UTC_TIMESTAMP(6)
+                    WHERE UsuarioId={membership.UsuarioId} AND EmpresaId={membership.EmpresaId}
+                        AND RevocadaUtc IS NULL
+                    """);
+            }
+
+            if (owned is not null) await owned.CommitAsync();
+            else if (savepoint is not null) await transaction.ReleaseSavepointAsync(savepoint);
+            _context.ChangeTracker.AcceptAllChanges();
+            return saved > 0 || invalidated > 0;
+        }
+        catch
+        {
+            if (savepoint is not null)
+                await transaction.RollbackToSavepointAsync(savepoint);
+            // Disposal rolls back an owned, uncommitted transaction. Never
+            // automatically replay an uncertain SQL commit.
+            throw;
+        }
+    }
 }

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -7,6 +8,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +21,7 @@ using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
+using Solqaryn.Infrastructure.Repositories;
 using Solqaryn.Infrastructure.Services;
 using Xunit;
 
@@ -89,9 +92,17 @@ public sealed class C0301PreferenceMySqlTests
                         };
                     });
                     services.AddAuthorization();
+                    // The real controller requires AuthLogin, as in API Program.cs.
+                    services.AddRateLimiter(o => o.AddFixedWindowLimiter("AuthLogin", limit =>
+                    {
+                        limit.PermitLimit = 60;
+                        limit.Window = TimeSpan.FromMinutes(1);
+                        limit.QueueLimit = 0;
+                        limit.AutoReplenishment = true;
+                    }));
                 }).Configure(app =>
                 {
-                    app.UseRouting(); app.UseAuthentication(); app.UseAuthorization();
+                    app.UseRouting(); app.UseRateLimiter(); app.UseAuthentication(); app.UseAuthorization();
                     app.UseEndpoints(endpoints => endpoints.MapControllers());
                 })).StartAsync();
             using var client = host.GetTestClient();
@@ -138,6 +149,19 @@ public sealed class C0301PreferenceMySqlTests
             Assert.Equal(2L,winner.Version);
             Assert.Equal(3L,(await Ok("recordar",u1,new PreferenciaEmpresaSeleccion(b.Id,2,Guid.NewGuid()))).Version);
 
+            async Task ChangeMembership(bool active)
+            {
+                // Exercise the same repository/EF writer used by
+                // UsuarioService.CambiarEstadoEmpresaAsync, not a synthetic SQL toggle.
+                await using var db = new AppDbContext(options);
+                var repository = new UsuarioRepository(db);
+                var membership = Assert.IsType<UsuarioEmpresa>(await repository.GetEmpresaAsync(u1.Id,b.Id));
+                if (active) membership.Activar(); else membership.Desactivar();
+                membership.FechaActualizacion = DateTime.UtcNow;
+                repository.UpdateEmpresa(membership);
+                Assert.True(await repository.SaveChangesAsync());
+            }
+
             // Database-enforced failure after attempting an update: prior version survives.
             await setup.Database.ExecuteSqlRawAsync("""
                 CREATE TRIGGER C0301PreferenceFixtureFail BEFORE UPDATE ON PreferenciasEmpresaUsuario
@@ -149,20 +173,32 @@ public sealed class C0301PreferenceMySqlTests
                     new PreferenciaEmpresaSeleccion(a.Id,3,Guid.NewGuid()))).StatusCode);
                 Assert.Equal(3L,(await Ok("resolver",u1)).Version);
                 Assert.Equal(b.Id,(await Ok("resolver",u1)).EmpresaId);
+                // A failed invalidation must also roll back the membership revocation.
+                await Assert.ThrowsAnyAsync<DbException>(() => ChangeMembership(false));
+                await using var verify = new AppDbContext(options);
+                Assert.True(await verify.UsuarioEmpresas.AsNoTracking().AnyAsync(m =>
+                    m.UsuarioId == u1.Id && m.EmpresaId == b.Id && m.Activa));
+                Assert.Equal(3L,(await Ok("resolver",u1)).Version);
+                Assert.Equal(b.Id,(await Ok("resolver",u1)).EmpresaId);
             }
             finally { await setup.Database.ExecuteSqlRawAsync("DROP TRIGGER C0301PreferenceFixtureFail"); }
 
-            await setup.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE UsuarioEmpresas SET Activa=0 WHERE UsuarioId={u1.Id} AND EmpresaId={b.Id}");
+            // Revocation followed by reactivation with NO intervening hint read.
+            await ChangeMembership(false);
+            await ChangeMembership(true);
             var revoked = await Ok("resolver",u1);
             Assert.Null(revoked.EmpresaId); Assert.Equal(4L,revoked.Version);
+            Assert.Null((await Ok("resolver",u2)).EmpresaId);
+            // A new explicit selection is permitted only after live authority checks.
+            Assert.Equal(5L,(await Ok("recordar",u1,new PreferenciaEmpresaSeleccion(b.Id,4,Guid.NewGuid()))).Version);
+            await ChangeMembership(false);
             Assert.Equal(HttpStatusCode.Forbidden,(await Send("recordar",Token(u1),
-                new PreferenciaEmpresaSeleccion(b.Id,4,Guid.NewGuid()))).StatusCode);
-            Assert.Equal(5L,(await Ok("recordar",u1,new PreferenciaEmpresaSeleccion(a.Id,4,Guid.NewGuid()))).Version);
+                new PreferenciaEmpresaSeleccion(b.Id,6,Guid.NewGuid()))).StatusCode);
+            Assert.Equal(7L,(await Ok("recordar",u1,new PreferenciaEmpresaSeleccion(a.Id,6,Guid.NewGuid()))).Version);
             await setup.Database.ExecuteSqlInterpolatedAsync(
                 $"UPDATE PreferenciasEmpresaUsuario SET ExpiraUtc=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE UsuarioId={u1.Id}");
             var expired = await Ok("resolver",u1);
-            Assert.Null(expired.EmpresaId); Assert.Equal(6L,expired.Version);
+            Assert.Null(expired.EmpresaId); Assert.Equal(8L,expired.Version);
             Assert.Null((await Ok("resolver",u2)).EmpresaId);
         }
         finally { await setup.Database.EnsureDeletedAsync(); }
