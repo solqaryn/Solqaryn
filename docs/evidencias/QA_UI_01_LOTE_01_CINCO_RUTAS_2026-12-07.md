@@ -31,6 +31,14 @@ El primer intento [47824057615](https://github.com/solqaryn/Solqaryn/actions/run
 
 Tres casos verdes preservados mediante JUnit auténtico de artefacto `16062870374`, digest SHA-256 `10fdb4a9e75cbec47db043214e4b786335a627cb3e918ecde3eed2a47d4b1355`. La recuperación selecciona únicamente Tallas y Métodos de pago con `--grep`; el plan valida el ZIP y el grafo de jobs, sin relanzar `/colores`, `/marcas`, `/modelos`. Cierre binario del lote aún PENDIENTE. QA-UI-01 integral NO CERTIFICADO, contador 0/150.
 
+## Recuperación del último escenario pendiente — Métodos de pago
+
+La ejecución [47825552587](https://github.com/solqaryn/Solqaryn/actions/runs/47825552587) sobre `9afc5920` terminó FAILURE con Scope Lock PASS, Tallas PASS y Métodos de pago FAIL. El caso de métodos acreditó GET 503 y navegación protegida `/metodos-pago`, pero no vio el estado de error; el cierre obligatorio rechazó correctamente el conjunto. Informe JUnit `16061114657`, SHA-256 `cc68fbce77837ac31bd283dcde26d89f83e343297053df5310f3ae65778cc684`.
+
+La recuperación **no reejecuta los cuatro casos aprobados**. Su plan verifica los dos artefactos firmados por digest, el historial de SHAs y el cierre previo. El único caso reejecutado conserva todos los controles y mantiene una caída HTTP 503 para toda consulta GET mientras valida mensaje accesible y ausencia de registros obsoletos. Únicamente tras ello libera la falla y exige reintento efectivo, listado poblado, aislamiento A/B, filtros, detalle, formularios y las cuatro resoluciones. Si vuelve a fallar, registra URL, alertas, número de intercepciones y texto de pantalla para diagnosticar el defecto exacto sin relajar la prueba.
+
+**Certificación integral:** ninguna ruta nueva hasta acreditar los escenarios pendientes de la matriz, permisos y consumidores aplicables. `QA-UI-01` permanece **NO CERTIFICADO**.
+
 ## Cierre estricto de este lote
 
 El workflow `QA - Primera tanda de cinco rutas` exige: plan Scope Lock e identidad, un JUnit con cinco nombres únicos exactos y sin fallos/errores/skips, y cierre obligatorio. La CI coordinada ejecuta los 13 casos unitarios junto a las regresiones de catálogos, compilación y el barrido aplicable.

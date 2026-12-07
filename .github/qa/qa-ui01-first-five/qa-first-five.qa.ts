@@ -129,12 +129,18 @@ test('QA5 /metodos-pago CRUD-validation-filters-retry-tenant', async ({ page }) 
     expect(otro.some(x => x.id === item.id)).toBe(false);
 
     await uiLogin(page, true);
-    let fallo = true;
+    // An outage is not a single failed request: keep every GET at 503 until
+    // the explicit user retry, so an incidental second request cannot mask it.
+    let caidaActiva = true;
+    let respuestas503 = 0;
     const interceptar = async (route: import('@playwright/test').Route) => {
-      if (fallo && route.request().method() === 'GET') {
-        fallo = false;
-        await route.fulfill({ status: 503, contentType: 'application/json',
-          body: JSON.stringify({ success: false, message: 'Error temporal', data: null }) });
+      if (caidaActiva && route.request().method() === 'GET') {
+        respuestas503++;
+        await route.fulfill({
+          status: 503, contentType: 'application/json',
+          headers: { 'access-control-allow-origin': FRONT, 'cache-control': 'no-store' },
+          body: JSON.stringify({ success: false, message: 'Error temporal', data: null })
+        });
       } else await route.fallback();
     };
     const matcher = (u: URL) => u.pathname === '/metodos-pago';
@@ -145,13 +151,27 @@ test('QA5 /metodos-pago CRUD-validation-filters-retry-tenant', async ({ page }) 
     try {
       await respuesta503;
     } catch (error) {
-      console.log('QA5_METODOS_NO_503 url=' + page.url() + ' intercepted=' + String(!fallo));
+      console.log('QA5_METODOS_NO_503 url=' + page.url() + ' interceptados=' + respuestas503);
       throw error;
     }
-    console.log('QA5_METODOS_NAV=' + new URL(page.url()).pathname + ' first503=' + String(!fallo));
     expect(new URL(page.url()).pathname, 'La navegación protegida de Métodos de pago debe continuar autorizada').toBe('/metodos-pago');
-    expect(fallo, 'La primera consulta GET real debe recibir el 503 controlado').toBe(false);
-    await expect(page.getByText('No fue posible cargar los métodos de pago')).toBeVisible();
+    expect(respuestas503, 'El GET real tiene que recibir 503').toBeGreaterThan(0);
+    try {
+      await expect(page.getByRole('heading', { name: 'No fue posible cargar los métodos de pago', exact: true }))
+        .toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole('alert')).toContainText('No se pudieron cargar los métodos de pago.');
+      expect(await page.getByRole('row').count(), 'No mostrar registros de una carga fallida').toBe(0);
+    } catch (error) {
+      const detalle = await page.locator('body').innerText().catch(() => '(cuerpo no disponible)');
+      console.log('QA5_METODOS_DIAGNOSTICO=' + JSON.stringify({
+        url: page.url(), interceptados: respuestas503,
+        body: detalle.slice(0, 1700),
+        alertas: await page.getByRole('alert').allTextContents().catch(() => []),
+        app: await page.locator('app-metodos-pago').count()
+      }));
+      throw error;
+    }
+    caidaActiva = false;
     await page.unroute(matcher, interceptar);
     await page.getByRole('button', { name: 'Reintentar', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Métodos de pago', exact: true })).toBeVisible();

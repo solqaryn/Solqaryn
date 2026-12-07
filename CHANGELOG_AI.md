@@ -1,5 +1,12 @@
 # CHANGELOG_AI
 
+## 2026-12-07 Honduras — Recuperación del único escenario E2E fallido de Métodos de pago
+
+[Run 47825552587](https://github.com/solqaryn/Solqaryn/actions/runs/47825552587), SHA `9afc5920291afb8382427fd777ba79571339fef5`: plan causal SUCCESS, JUnit del navegador 1 PASS (`/tallas`) y 1 FAIL (`/metodos-pago`), cierre fail-closed. El navegador confirmó GET HTTP 503 y ruta `/metodos-pago`, pero el estado visual esperado no se materializó. Fuente causante aún no confirmada: una respuesta 200 posterior puede borrar el error de la simulación que fallaba una sola petición. Se corrige el escenario para mantener **todas las respuestas GET en 503** hasta verificar estado de error accesible sin datos obsoletos; sólo después se libera la falla para acreditar el reintento real. Se añade salida diagnóstica de DOM y ruta si no aparece el estado de error, sin eliminar aserciones ni tolerar falsos éxitos.
+
+El verificador de procedencia exige **dos JUnit anteriores auténticos** y su SHA256: `16062870374` con tres casos verdes y `16061114657` con Tallas verde; restringe la nueva ejecución únicamente a Métodos de pago y no repite los cuatro aprobados. El conjunto de cambios se limita al arnés E2E, al workflow del lote y su bitácora; frontend aplicativo, backend, CI general, datos LIVE y migraciones permanecen intactos. No se certifica hasta un cierre verde y revisión de la matriz integral. QA-UI-01: 0/150 rutas con certificación integral. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+
 ## 2026-12-07 Honduras — Recuperación causal de dos escenarios E2E del lote de cinco
 
 La ejecución [47824254673](https://github.com/solqaryn/Solqaryn/actions/runs/47824254673), SHA `a2ea9739211ff8c9faf169e6b6459ad325d535be`, aprobó el Scope Lock y la preparación real de API/MySQL/Angular/Chromium; el navegador ejecutó cinco casos, con 3 PASS (`/colores`, `/marcas`, `/modelos`) y 2 FAIL (`/tallas`, `/metodos-pago`). Artefacto JUnit `16062870374`, digest informado `10fdb4a9e75cbec47db043214e4b786335a627cb3e918ecde3eed2a47d4b1355`. El cierre obligatorio rechazó ese resultado. Tallas exigía la ruta inicial `/dashboard` y observó `/perfil`, fallback definido por `LoginComponent`; se mantiene la exigencia de que la navegación posterior a `/tallas` autorice el acceso real. Métodos de pago no presentó el 503 esperado; se añade espera explícita de la respuesta GET 503 controlada, comprobación de destino protegido y diagnóstico de la causa, sin maquillar la condición.

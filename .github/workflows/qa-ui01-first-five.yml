@@ -155,7 +155,7 @@ jobs:
           # no queda oculto detras de un timeout de nohup/ng serve.
           npm run build -- --configuration development --source-map=false
           test -s dist/solqaryn-frontend/browser/index.html
-      - name: Recuperar exclusivamente los dos casos fallidos
+      - name: Recuperar exclusivamente Método de pago
         working-directory: frontend
         shell: bash
         run: |
@@ -176,8 +176,8 @@ jobs:
               # Preserve approved suites and run the new exact case set only.
               cp ../.github/qa/qa-ui01-first-five/qa-first-five.qa.ts e2e/
               cp ../.github/qa/qa-ui01-first-five/playwright.qa-first-five.config.ts .
-              npx playwright test --config=playwright.qa-first-five.config.ts --list --grep 'QA5 /(tallas|metodos-pago) '
-              npx playwright test --config=playwright.qa-first-five.config.ts --workers=1 --retries=0 --grep 'QA5 /(tallas|metodos-pago) '
+              npx playwright test --config=playwright.qa-first-five.config.ts --list --grep 'QA5 /metodos-pago '
+              npx playwright test --config=playwright.qa-first-five.config.ts --workers=1 --retries=0 --grep 'QA5 /metodos-pago '
               python3 ../.github/qa/qa-ui01-first-five/verify.py junit test-results/qa-first-five-results.xml
               exit 0
             fi
@@ -208,4 +208,4 @@ jobs:
           set -euo pipefail
           test "$PLAN" = success
           test "$BROWSER" = success
-          echo QA_UI01_BATCH5_CLOSURE=PASS prior=3 recovered=2 routes=5
+          echo QA_UI01_BATCH5_CLOSURE=PASS prior=4 recovered=1 routes=5
