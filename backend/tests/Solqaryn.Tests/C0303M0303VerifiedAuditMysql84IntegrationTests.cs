@@ -101,6 +101,89 @@ public sealed class C0303M0303VerifiedAuditMysql84IntegrationTests
     }
 
     [Fact]
+    public async Task PhysicalMysql84UserAgentBoundariesPreserveAudit()
+    {
+        var raw = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+            ?? throw new InvalidOperationException("EPHEMERAL_MYSQL84_REQUIRED");
+        var source = new MySqlConnectionStringBuilder(raw);
+        if (source.Server is not ("127.0.0.1" or "localhost") ||
+            source.Port != 3306 || source.UserID != "root" ||
+            !source.Database.StartsWith("solqaryn_", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Only CI disposable MySQL 8.4 localhost is allowed");
+
+        var connection = new MySqlConnectionStringBuilder(raw)
+        {
+            Database = "v26_c0303_ua_" + Guid.NewGuid().ToString("N")
+        }.ConnectionString;
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(connection, o => o.MigrationsAssembly("Solqaryn.Infrastructure.Migrations"))
+            .Options;
+
+        try
+        {
+            await using var db = new AppDbContext(options);
+            await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
+            await db.Database.OpenConnectionAsync();
+            try
+            {
+                await using var command = db.Database.GetDbConnection().CreateCommand();
+                command.CommandText = "SELECT VERSION()";
+                Assert.StartsWith("8.4.", Convert.ToString(await command.ExecuteScalarAsync()), StringComparison.Ordinal);
+                await db.Database.ExecuteSqlRawAsync("SET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION'");
+
+                // Reproduce the former unbounded persistence path on the real
+                // column before testing the repaired service.
+                db.RegistrosAuditoria.Add(new RegistroAuditoria
+                {
+                    NombreUsuario = "Synthetic",
+                    Modulo = ModuloSistema.Auditoria,
+                    Accion = AccionPermiso.Ver,
+                    Descripcion = "UA raw rejected",
+                    UserAgent = new string('a', 301),
+                    Resultado = "Exito"
+                });
+                var failure = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+                Assert.Equal(1406, Assert.IsType<MySqlException>(failure.InnerException).Number);
+                db.ChangeTracker.Clear();
+                Assert.False(await db.RegistrosAuditoria.IgnoreQueryFilters().AnyAsync(x => x.Descripcion == "UA raw rejected"));
+
+                var http = new DefaultHttpContext();
+                var accessor = new Mock<IHttpContextAccessor>();
+                accessor.SetupGet(x => x.HttpContext).Returns(http);
+                var service = new AuditoriaService(new AuditoriaRepository(db),
+                    Mock.Of<ICurrentUserService>(), accessor.Object, Mock.Of<ILogger<AuditoriaService>>());
+
+                foreach (var length in new[] { 299, 300, 301 })
+                {
+                    http.Request.Headers["User-Agent"] = new string('a', length);
+                    http.TraceIdentifier = "ua-boundary-" + length;
+                    await service.RegistrarEstrictoAsync(ModuloSistema.Auditoria, AccionPermiso.Ver, "UA bounded");
+                }
+                db.ChangeTracker.Clear();
+                var persisted = await db.RegistrosAuditoria.IgnoreQueryFilters().AsNoTracking()
+                    .Where(x => x.Descripcion == "UA bounded").ToListAsync();
+                Assert.Equal(3, persisted.Count);
+                foreach (var length in new[] { 299, 300, 301 })
+                {
+                    var record = Assert.Single(persisted.Where(x => x.CorrelationId == "ua-boundary-" + length));
+                    Assert.Equal(new string('a', Math.Min(300, length)), record.UserAgent);
+                    Assert.Null(record.EmpresaId);
+                    Assert.Equal("Exito", record.Resultado);
+                }
+            }
+            finally
+            {
+                await db.Database.CloseConnectionAsync();
+            }
+        }
+        finally
+        {
+            await using var cleanup = new AppDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
     public async Task PhysicalMysql84SignedJwtTenantAbGrantRevocationAndRollbackFailClosed()
     {
         var raw = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")

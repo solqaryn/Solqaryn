@@ -176,6 +176,37 @@ public sealed class AuditoriaTenantOwnershipTests
         Assert.Single(logger.Entries);
     }
 
+    [Theory]
+    [InlineData(299, 299)]
+    [InlineData(300, 300)]
+    [InlineData(301, 300)]
+    public async Task UserAgent_acotado_sin_perder_auditoria(int inputLength, int expectedLength)
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Headers["User-Agent"] = new string('a', inputLength);
+        http.Items[VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 7;
+        http.TraceIdentifier = "ua-boundary";
+        var (service, records) = Create(http);
+
+        await service.RegistrarEstrictoAsync(ModuloSistema.Auditoria, AccionPermiso.Ver, "UA prueba");
+        var record = Assert.Single(records);
+        Assert.Equal(new string('a', expectedLength), record.UserAgent);
+        Assert.Equal(7, record.EmpresaId);
+        Assert.Equal("ua-boundary", record.CorrelationId);
+    }
+
+    [Fact]
+    public async Task UserAgent_no_divide_par_sustituto()
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Headers["User-Agent"] = new string('a', 299) + "\U0001F600";
+        var (service, records) = Create(http);
+
+        await service.RegistrarAsync(ModuloSistema.Auditoria, AccionPermiso.Ver, "UA Unicode prueba");
+
+        Assert.Equal(new string('a', 299), Assert.Single(records).UserAgent);
+    }
+
     private sealed class CapturingAuditLogger : ILogger<AuditoriaService>
     {
         public List<(LogLevel Level, Exception? Exception, string Message,

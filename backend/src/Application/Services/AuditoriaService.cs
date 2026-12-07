@@ -74,12 +74,27 @@ public class AuditoriaService : IAuditoriaService
             ValoresNuevos = valoresNuevos is null ? null : JsonSerializer.Serialize(valoresNuevos, JsonOptions),
             Motivo = motivo,
             Ip = http?.Connection.RemoteIpAddress?.ToString(),
-            UserAgent = http?.Request.Headers["User-Agent"].FirstOrDefault(),
+            UserAgent = LimitUserAgent(http?.Request.Headers["User-Agent"].FirstOrDefault()),
             CorrelationId = correlationId,
             Resultado = resultado,
             Error = error
         });
         await _repository.SaveChangesAsync();
+    }
+
+    // User-Agent is untrusted metadata; keep it within the existing VARCHAR(300)
+    // without splitting a UTF-16 surrogate pair or losing the audit event.
+    private static string? LimitUserAgent(string? value)
+    {
+        const int maxLength = 300;
+        if (value is null || value.Length <= maxLength)
+            return value;
+
+        var length = char.IsHighSurrogate(value[maxLength - 1]) &&
+                     char.IsLowSurrogate(value[maxLength])
+            ? maxLength - 1
+            : maxLength;
+        return value[..length];
     }
 
     public async Task<PagedResult<RegistroAuditoriaDto>> GetFilteredAsync(AuditoriaFiltroDto filtro)
