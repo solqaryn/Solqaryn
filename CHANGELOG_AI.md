@@ -1,5 +1,12 @@
 # CHANGELOG_AI
 
+## 2026-12-07 Honduras — Diagnóstico y corrección limitada del gate de acceso QA LIVE
+
+Ejecución [47853352545](https://github.com/solqaryn/Solqaryn/actions/runs/47853352545), SHA `502dcc2dd94cecbea1cd017e939db5a141d47dbb`: plan SUCCESS; LIVE FAILURE en `locator('#empresa-id').fill` (30 s), antes de cualquier lectura de Métodos de pago; required-closure FAILURE. Las credenciales se resolvieron desde Environment QA y Chromium llegó al formulario de login. El código de `LoginComponent` puede exigir `TenantSelector` o navegar automáticamente tras una selección persistida verificada; la prueba anterior exigía siempre `#empresa-id` sin esperar ni comprobar la respuesta de autenticación. Se conserva el alcance read-only y se agrega una comprobación estricta del POST de login (HTTP 200, envelope success y token no vacío, sin imprimirlo), seguida de espera de una de las dos rutas reales del código, confirmación de contexto tenant y navegación protegida. Un 401/403, falta de sesión o falta de empresa se mantienen como NO_GO; no hay bypass ni cambios de permisos.
+
+El verificador exige el run fallido anterior, sus tres jobs y exactitud de diff: sólo arnés de navegador, plan causal y documentación, sin cambiar frontend/backend, datos LIVE, servicios, secretos, migraciones o Skills. Cuatro rutas de catálogos siguen CERTIFICADAS, 4/150; `/metodos-pago` todavía NO CERTIFICADA hasta aprobación efectiva del gate desplegado. Rollback revert. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+
 ## 2026-12-07 Honduras — Reparación sintáctica de la verificación LIVE read-only
 
 [Run 47853132438](https://github.com/solqaryn/Solqaryn/actions/runs/47853132438), SHA `d307811b9ab9b5313f66089fc69684b5d7d3e553`, terminó FAILURE con **cero jobs**: el nombre de un paso del YAML llevaba dos puntos sin comillas; el parser de GitHub rechazó el workflow antes de iniciar Scope Lock o contactar QA. No hubo regresión funcional ni ningún acceso/despliegue. Se entrecomilla únicamente el nombre del paso, se añade al verificador la comprobación causal del primer intento y se registra en documentación. Código aplicativo y todos los E2E ya certificados permanecen sin cambios. La certificación integral de cuatro rutas de catálogo, 4/150, se conserva; la quinta sigue condicionada al nuevo resultado de equivalencia QA read-only. Rollback revert y MAPA_ARQUITECTURA: SIN_CAMBIO.

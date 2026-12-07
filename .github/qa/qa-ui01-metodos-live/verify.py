@@ -5,6 +5,14 @@ REPO="solqaryn/Solqaryn"
 BASE="814f844444f9a7fc50cbf71fda4b8970851685b3"
 FAILED_YAML_SHA="d307811b9ab9b5313f66089fc69684b5d7d3e553"
 FAILED_YAML_RUN=47853132438
+FAILED_LOGIN_SHA="502dcc2dd94cecbea1cd017e939db5a141d47dbb"
+FAILED_LOGIN_RUN=47853352545
+LOGIN_REPAIR_FILES={
+".github/qa/qa-ui01-metodos-live/browser.mjs",
+".github/qa/qa-ui01-metodos-live/verify.py",
+"CHANGELOG_AI.md",
+"docs/evidencias/QA_UI_01_EQUIVALENCIA_METODOS_LIVE_2026-12-07.md",
+}
 REPAIR_FILES={
 ".github/workflows/qa-ui01-metodos-live.yml",
 ".github/qa/qa-ui01-metodos-live/verify.py",
@@ -34,12 +42,14 @@ def plan():
       os.environ.get("GITHUB_WORKFLOW")=="QA - Equivalencia desplegada de MetodosPago","runner identity")
     head=os.environ["GITHUB_SHA"]
     need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and
-      git("rev-parse","HEAD^")==FAILED_YAML_SHA and git("rev-parse",FAILED_YAML_SHA+"^")==BASE,"source parents")
+      git("rev-parse","HEAD^")==FAILED_LOGIN_SHA and git("rev-parse",FAILED_LOGIN_SHA+"^")==FAILED_YAML_SHA and git("rev-parse",FAILED_YAML_SHA+"^")==BASE,"source parents")
     changed=set(git("diff","--name-only",BASE,head).splitlines())
     original=set(git("diff","--name-only",BASE,FAILED_YAML_SHA).splitlines())
-    repair=set(git("diff","--name-only",FAILED_YAML_SHA,head).splitlines())
+    repair=set(git("diff","--name-only",FAILED_YAML_SHA,FAILED_LOGIN_SHA).splitlines())
+    login_repair=set(git("diff","--name-only",FAILED_LOGIN_SHA,head).splitlines())
     need(original==FILES and changed==FILES,"original exact allowlist preserved")
     need(repair==REPAIR_FILES,"only YAML and documentation correction")
+    need(login_repair==LOGIN_REPAIR_FILES,"login diagnostic correction only")
     failed=gh("actions/runs/"+str(FAILED_YAML_RUN))
     need(failed["head_sha"]==FAILED_YAML_SHA and failed["head_branch"]=="qa" and
       failed["status"]=="completed" and failed["conclusion"]=="failure" and
@@ -48,7 +58,23 @@ def plan():
     need(failed_jobs["total_count"]==0 and failed_jobs["jobs"]==[],
       "parser failure was before any actual work")
     subprocess.check_call(["git","diff","--check",BASE,FAILED_YAML_SHA])
-    subprocess.check_call(["git","diff","--check",FAILED_YAML_SHA,head])
+    subprocess.check_call(["git","diff","--check",FAILED_YAML_SHA,FAILED_LOGIN_SHA])
+    subprocess.check_call(["git","diff","--check",FAILED_LOGIN_SHA,head])
+    login_run=gh("actions/runs/"+str(FAILED_LOGIN_RUN))
+    need(login_run["head_sha"]==FAILED_LOGIN_SHA and login_run["head_branch"]=="qa" and
+      login_run["status"]=="completed" and login_run["conclusion"]=="failure" and
+      login_run["run_attempt"]==1,"prior login failure SHA and status")
+    login_jobs=gh("actions/runs/"+str(FAILED_LOGIN_RUN)+"/jobs")
+    by_name={x["name"]:x for x in login_jobs["jobs"]}
+    need(login_jobs["total_count"]==3 and set(by_name)=={"plan","live","required-closure"} and
+      by_name["plan"]["conclusion"]=="success" and by_name["live"]["conclusion"]=="failure" and
+      by_name["required-closure"]["conclusion"]=="failure","only LIVE was negative")
+    test=Path(".github/qa/qa-ui01-metodos-live/browser.mjs").read_text(encoding="utf-8")
+    need("check(response.status()===200,'authentication HTTP '+response.status())" in test and
+      "await page.waitForFunction(() =>" in test and
+      "envelope?.success===true" in test and
+      "await expect(page.locator('nav[aria-label=" in test,
+      "authentication response and tenant guard preserved")
     subprocess.check_call(["git","diff","--exit-code",BASE,head,"--","frontend","backend","scripts",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
     p=gh("actions/runs/"+str(BASE_RUN))
     need(p["head_sha"]==BASE and p["head_branch"]=="qa" and

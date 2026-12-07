@@ -57,9 +57,25 @@ async function login(page) {
   await page.goto(FRONT+'/login',{waitUntil:'domcontentloaded'});
   await page.locator('input[autocomplete="username"]').fill(process.env.QA_LIVE_USERNAME);
   await page.locator('input[autocomplete="current-password"]').fill(process.env.QA_LIVE_PASSWORD);
+  const loginResponse = page.waitForResponse(r => {
+    const url=new URL(r.url());
+    return url.origin===FRONT && url.pathname==='/api/auth/login' &&
+      r.request().method()==='POST';
+  },{timeout:30000});
   await page.locator('button[type="submit"]').click();
-  await page.locator('#empresa-id').fill(process.env.QA_LIVE_TENANT);
-  await page.getByRole('button',{name:'Entrar a la empresa'}).click();
+  const response=await loginResponse;
+  check(response.status()===200,'authentication HTTP '+response.status());
+  const envelope=await response.json();
+  check(envelope?.success===true && typeof envelope.data?.token==='string' &&
+    envelope.data.token.length>0,'authentication accepted by QA');
+  await page.waitForFunction(() =>
+    location.pathname!=='/login' || document.querySelector('#empresa-id') !== null,
+    null,{timeout:45000});
+  if(new URL(page.url()).pathname==='/login'){
+    await expect(page.locator('#empresa-id')).toBeVisible();
+    await page.locator('#empresa-id').fill(process.env.QA_LIVE_TENANT);
+    await page.getByRole('button',{name:'Entrar a la empresa'}).click();
+  }
   await page.waitForURL(u=>u.origin===FRONT && u.pathname!=='/login',{timeout:45000});
   await expect(page.locator('nav[aria-label="Navegación principal"]')).toBeAttached();
   await expect.poll(()=>page.evaluate(
