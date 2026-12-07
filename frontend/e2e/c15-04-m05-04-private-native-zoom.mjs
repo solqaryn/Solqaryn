@@ -213,7 +213,9 @@ for (const [tenant, username] of [[1,'p4_admin_a'],[2,'p4_admin_b']]) {
         Array.isArray(dto.capacidadesHabilitadas),'Expected live restricted capabilities');
       assert.ok(!dto.rutasHabilitadas.includes('sucursales') &&
         !dto.capacidadesHabilitadas.includes('Sucursales:Ver'),'Branch route unexpectedly enabled');
-      await expect(page).toHaveURL(origin+'/productos');
+      // Productos restaura la búsqueda sintética del caso positivo previo al redirigir.
+      await expect(page).toHaveURL(origin+'/productos?search=C15-native-zoom-no-match');
+      await expect(page.locator('app-sucursales-list')).toHaveCount(0);
       await expect(page.getByRole('heading',{name:'Productos',exact:true})).toBeVisible();
       assert.equal(branchGets,0,'Quarantined branch route must not issue branch list GET');
       quarantine.push({tenant,route:'/sucursales',outcome:'DENIED',branchGets});
