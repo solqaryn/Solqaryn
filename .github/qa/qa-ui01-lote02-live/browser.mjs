@@ -61,13 +61,13 @@ let businessWrites=0;
 function apiMatch(url,path) {
   return url.origin===FRONT && url.pathname==='/api'+path;
 }
-function waitGet(page,path,params={},status=null) {
+function waitGet(page,path,params={},status=null,timeout=45000) {
   return page.waitForResponse(r=>{
     const url=new URL(r.url());
     return apiMatch(url,path) && r.request().method()==='GET' &&
       (status===null || r.status()===status) &&
       Object.entries(params).every(([key,value])=>url.searchParams.get(key)===value);
-  },{timeout:45000});
+  },{timeout});
 }
 async function guard(ctx) {
   await ctx.route('**/*',async route=>{
@@ -149,44 +149,111 @@ async function selectState(page,host,label) {
   await page.getByRole('option',{name:label,exact:true}).click();
 }
 async function login(page) {
+  const user=process.env.QA_LIVE_USERNAME;
+  const tenant=process.env.QA_LIVE_TENANT;
+  const authPath='/auth/login';
+  stage='login form';
   await page.goto(FRONT+'/login',{waitUntil:'domcontentloaded'});
-  await page.locator('input[autocomplete="username"]').fill(process.env.QA_LIVE_USERNAME);
-  await page.locator('input[autocomplete="current-password"]').fill(process.env.QA_LIVE_PASSWORD);
-  check(await page.locator('button[type="submit"]').isEnabled(), 'login form cannot submit');
-  console.log('QA_LOTE02_LIVE_STAGE=login_form_valid PASS');
-  let observedLoginRequests=0;
-  page.on('request',r=>{const u=new URL(r.url());if(u.pathname.includes('/auth/login')&&r.method()==='POST')observedLoginRequests++;});
-  const loginResponse = page.waitForResponse(r => {
-    const url=new URL(r.url());
-    return url.origin===FRONT && url.pathname==='/api/auth/login' &&
-      r.request().method()==='POST';
-  },{timeout:30000});
-  await page.locator('button[type="submit"]').click();
-  const response=await loginResponse.catch(async e => {
-    const route=new URL(page.url()).pathname;
-    const alertVisible=await page.locator('[role="alert"]').isVisible().catch(()=>false);
-    throw new Error('login response absent: requests='+observedLoginRequests+' route='+route+' alert='+alertVisible+' '+e.name);
-  });
-  console.log('QA_LOTE02_LIVE_STAGE=login_response HTTP_'+response.status());
-  check(response.status()===200,'authentication HTTP '+response.status());
-  const envelope=await response.json();
-  check(envelope?.success===true && typeof envelope.data?.token==='string' &&
-    envelope.data.token.length>0,'authentication accepted by QA');
-  await page.waitForFunction(() =>
-    location.pathname!=='/login' || document.querySelector('#empresa-id') !== null,
-    null,{timeout:45000});
-  if(new URL(page.url()).pathname==='/login'){
-    await expect(page.locator('#empresa-id')).toBeVisible();
-    await page.locator('#empresa-id').fill(process.env.QA_LIVE_TENANT);
-    await page.getByRole('button',{name:'Entrar a la empresa'}).click();
-    console.log('QA_LOTE02_LIVE_STAGE=tenant_selection_requested');
-  }
-  await page.waitForURL(u=>u.origin===FRONT && u.pathname!=='/login',{timeout:45000});
+  const form=page.locator('app-login form[aria-labelledby="login-title"]');
+  const username=form.locator('input[autocomplete="username"]');
+  const password=form.locator('input[autocomplete="current-password"]');
+  const submit=form.locator('button[type="submit"]');
+  await expect(form).toBeVisible();
+  await expect(username).toBeEditable();
+  await expect(password).toBeEditable();
+
+  const requests=[];
+  const collect=r=>{
+    if(apiMatch(new URL(r.url()),authPath)&&r.method()==='POST')requests.push(r);
+  };
+  page.on('request',collect);
+  try {
+    let response;
+    for(let attempt=1;attempt<=2;attempt++) {
+      stage='login form ready';
+      await expect(form).toBeVisible({timeout:45000});
+      await username.fill(user);
+      await password.fill(process.env.QA_LIVE_PASSWORD);
+      await expect(submit).toBeEnabled();
+      const offset=requests.length;
+      console.log('QA_LOTE02_LIVE_STAGE=login_form_valid PASS attempt='+attempt);
+      stage='login request';
+      // Use the native keyboard submit first. Recover once via the visible
+      // button only when no authentication POST was observed.
+      await password.press('Enter');
+      try {
+        await expect.poll(()=>requests.length-offset,{timeout:15000}).toBeGreaterThan(0);
+      } catch {
+        if(requests.length===offset) {
+          await expect(form).toBeVisible();
+          await expect(submit).toBeEnabled();
+          if(requests.length===offset)await submit.click();
+        }
+        await expect.poll(()=>requests.length-offset,{timeout:15000}).toBeGreaterThan(0);
+      }
+      check(requests.length===offset+1,'one authentication request per attempt');
+      console.log('QA_LOTE02_LIVE_STAGE=login_request_observed PASS');
+      stage='login response';
+      const request=requests[offset];
+      let timer;
+      try {
+        response=await Promise.race([
+          request.response(),
+          new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('QA_LOTE02_LIVE_NO_GO:login response deadline')),90000);})
+        ]);
+      } finally {clearTimeout(timer);}
+      if(response)console.log('QA_LOTE02_LIVE_STAGE=login_response HTTP_'+response.status());
+      else console.log('QA_LOTE02_LIVE_STAGE=login_transport_no_response');
+      // No retry on denial, invalid credentials, ambiguous deadline or any
+      // non-transient HTTP result. A transport failure/502/503/504 may recover
+      // once, through the same real login form; no token or storage injection.
+      if(attempt===1&&(!response||[502,503,504].includes(response.status()))) {
+        console.log('QA_LOTE02_LIVE_STAGE=login_transient_recovery');
+        continue;
+      }
+      break;
+    }
+    check(response&&response.status()===200,'authentication HTTP '+(response?.status()??'NO_RESPONSE'));
+    check(header(response,'x-solqaryn-environment')==='QA','authentication environment');
+    const body=await response.json();
+    check(body?.success===true&&typeof body.data?.token==='string'&&body.data.token.length>0&&
+      typeof body.data.nombreUsuario==='string'&&body.data.nombreUsuario.toLocaleLowerCase()===user.trim().toLocaleLowerCase(),
+      'authentication accepted by QA for designated account');
+  } finally {page.off('request',collect);}
+
+  stage='tenant selector';
+  // A fresh context has no tenant preference. Require the explicit gate,
+  // then start membership/grants timers only when this step can issue them.
+  const tenantInput=page.locator('#empresa-id');
+  const tenantButton=page.getByRole('button',{name:'Entrar a la empresa',exact:true});
+  await expect(tenantInput).toBeVisible({timeout:45000});
+  await tenantInput.fill(tenant);
+  await expect(tenantButton).toBeEnabled();
+  const tenantPath='/tenant-context/'+tenant;
+  const grantsPath='/permisos/mis-permisos/empresa/'+tenant;
+  stage='tenant membership and grants';
+  const [tenantResponse,grantResponse]=await Promise.all([
+    waitGet(page,tenantPath,{},null,90000).catch(()=>{throw Error('QA_LOTE02_LIVE_NO_GO:membership response absent');}),
+    waitGet(page,grantsPath,{},null,90000).catch(()=>{throw Error('QA_LOTE02_LIVE_NO_GO:permissions response absent');}),
+    tenantButton.click()
+  ]);
+  check(tenantResponse.status()===200&&header(tenantResponse,'x-solqaryn-environment')==='QA','membership environment/status');
+  const membershipHeaders=await tenantResponse.request().allHeaders();
+  check(membershipHeaders.authorization?.startsWith('Bearer '),'authenticated membership request');
+  const membership=await tenantResponse.json();
+  check(membership?.success===true&&String(membership.data?.empresaId)===tenant,'verified membership');
+  const grants=await envelope(grantResponse,grantsPath);
+  check(typeof grants.esAdministrador==='boolean'&&Array.isArray(grants.permisos)&&
+    grants.permisos.every(p=>typeof p==='string'&&/^[^:\s]+:[^:\s]+$/.test(p)),'verified grants');
+  stage='authenticated navigation';
+  await page.waitForURL(u=>u.origin===FRONT&&u.pathname!=='/login',{timeout:45000});
   await expect(page.locator('nav[aria-label="Navegación principal"]')).toBeAttached();
-  console.log('QA_LOTE02_LIVE_STAGE=authenticated_navigation PASS');
-  await expect.poll(()=>page.evaluate(
-    t=>localStorage.getItem('solqaryn_empresa_solicitada_id')===t,process.env.QA_LIVE_TENANT
-  )).toBe(true);
+  await expect.poll(()=>page.evaluate(({tenant,user})=>
+    localStorage.getItem('solqaryn_empresa_solicitada_id')===tenant&&
+    localStorage.getItem('solqaryn_user')?.toLocaleLowerCase()===user.trim().toLocaleLowerCase(),
+    {tenant,user})).toBe(true);
+  console.log('QA_LOTE02_LIVE_CONTEXT=PASS');
+  return grants;
 }
 
 async function routeCheck(page,c,grants) {
@@ -313,20 +380,8 @@ async function run() {
       const page=await ctx.newPage();
       page.setDefaultTimeout(30000);
       page.setDefaultNavigationTimeout(45000);
-      stage='login and membership';
-      const tenantPath='/tenant-context/'+process.env.QA_LIVE_TENANT;
-      const grantsPath='/permisos/mis-permisos/empresa/'+process.env.QA_LIVE_TENANT;
-      const [tenantResponse,grantResponse]=await Promise.all([
-        waitGet(page,tenantPath),waitGet(page,grantsPath),login(page)
-      ]);
-      // The membership request is sent before the verified tenant header exists.
-      check(tenantResponse.status()===200 && header(tenantResponse,'x-solqaryn-environment')==='QA','membership environment/status');
-      const membership=await tenantResponse.json();
-      check(membership?.success===true && String(membership.data?.empresaId)===process.env.QA_LIVE_TENANT,'verified membership');
-      const grants=await envelope(grantResponse,grantsPath);
-      check(typeof grants.esAdministrador==='boolean' && Array.isArray(grants.permisos) &&
-        grants.permisos.every(p=>typeof p==='string'),'verified grants');
-      console.log('QA_LOTE02_LIVE_CONTEXT=PASS');
+      const grants=await login(page);
+      check(businessWrites===0,'zero business writes during authentication');
       const results=[];
       for(const c of routes)results.push(await routeCheck(page,c,grants));
       stage='final deployed identity';
