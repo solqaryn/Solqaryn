@@ -151,32 +151,7 @@ public sealed class OutboxRetryProcessor
             try
             {
                 await dispatcher.DispatchAsync(mensaje, cancellationToken);
-                var confirmado = await _repository.MarcarEntregadoAsync(
-                    empresaId,
-                    mensaje.Id,
-                    mensaje.Intentos,
-                    ahoraUtc,
-                    cancellationToken);
-                if (confirmado)
-                {
-                    entregados++;
-                    await AuditarSeguroAsync(
-                        "OUTBOX_RETRY_DELIVERED",
-                        empresaId,
-                        mensaje,
-                        "DELIVERED",
-                        cancellationToken);
-                }
-                else
-                {
-                    supersedidos++;
-                    await AuditarSeguroAsync(
-                        "OUTBOX_RETRY_SUPERSEDED",
-                        empresaId,
-                        mensaje,
-                        "CLAIM_SUPERSEDED",
-                        cancellationToken);
-                }
+
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -232,6 +207,36 @@ public sealed class OutboxRetryProcessor
                         "DELIVERY_FAILED",
                         cancellationToken);
                 }
+                continue;
+            }
+
+            // El efecto externo ya pudo ocurrir. Un error de ACK no es un fallo
+            // de entrega: conservar el claim durable y propagar el resultado incierto.
+            var confirmado = await _repository.MarcarEntregadoAsync(
+                empresaId,
+                mensaje.Id,
+                mensaje.Intentos,
+                ahoraUtc,
+                cancellationToken);
+            if (confirmado)
+            {
+                entregados++;
+                await AuditarSeguroAsync(
+                    "OUTBOX_RETRY_DELIVERED",
+                    empresaId,
+                    mensaje,
+                    "DELIVERED",
+                    cancellationToken);
+            }
+            else
+            {
+                supersedidos++;
+                await AuditarSeguroAsync(
+                    "OUTBOX_RETRY_SUPERSEDED",
+                    empresaId,
+                    mensaje,
+                    "CLAIM_SUPERSEDED",
+                    cancellationToken);
             }
         }
 

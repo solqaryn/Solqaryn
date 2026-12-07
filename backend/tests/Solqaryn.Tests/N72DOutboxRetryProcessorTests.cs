@@ -69,6 +69,25 @@ public sealed class N72DOutboxRetryProcessorTests
     }
 
     [Fact]
+    public async Task Ack_Incierto_No_Registra_Fallo_Ni_Continua_Despachando()
+    {
+        var primero = CrearClaimed();
+        var segundo = MensajeOutbox.Crear(7, "inventario.cambiado", "{}", "idem-2",
+            creadoEnUtc: AhoraUtc.AddMinutes(-2));
+        segundo.MarcarProcesando(AhoraUtc);
+        var repo = new FakeRepository(primero, segundo) { AckError = true };
+        var dispatcher = new CountingDispatcher();
+        var processor = new OutboxRetryProcessor(repo, new OutboxRetryProcessorOptions(), () => 0.5);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            processor.ProcesarLoteAsync(7, AhoraUtc, dispatcher));
+
+        Assert.Equal(1, dispatcher.Calls);
+        Assert.Equal(new[] { "recover", "claim", "delivered" }, repo.Calls);
+        Assert.Null(repo.LastSafeError);
+    }
+
+    [Fact]
     public async Task Claim_Supersedido_No_Se_Contabiliza_Como_Entrega()
     {
         var mensaje = CrearClaimed();
@@ -244,6 +263,7 @@ public sealed class N72DOutboxRetryProcessorTests
         public int StaleResult { get; init; }
         public DateTime? StaleBefore { get; private set; }
         public bool ConfirmOutcome { get; init; } = true;
+        public bool AckError { get; init; }
         public string? LastSafeError { get; private set; }
         public DateTime? LastAvailableAt { get; private set; }
         public bool LastDeadLetter { get; private set; }
@@ -268,6 +288,7 @@ public sealed class N72DOutboxRetryProcessorTests
         public Task<bool> MarcarEntregadoAsync(int empresaId, int mensajeId, int intentoEsperado, DateTime ahoraUtc, CancellationToken cancellationToken = default)
         {
             Calls.Add("delivered");
+            if (AckError) return Task.FromException<bool>(new InvalidOperationException("ACK incierto"));
             return Task.FromResult(ConfirmOutcome);
         }
 

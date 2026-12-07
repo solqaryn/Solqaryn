@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MySql.Data.MySqlClient;
 using MySql.EntityFrameworkCore.Extensions;
+using Solqaryn.Application.Services;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
@@ -146,11 +147,54 @@ public sealed class C0904M0503MySqlOutboxIntegrationTests
                 Assert.Null(await repositorio.GetByClaveIdempotenciaAsync(
                     tenantA, "rollback-no-publicar"));
             }
+
+            // Fallo fisico de ACK, sin fallo del efecto: el trigger existe solo
+            // en esta base efimera. El procesador real no debe reprogramar el claim.
+            await using (var ackDb = new AppDbContext(options))
+            {
+                var ackRepo = new MensajeOutboxRepository(ackDb);
+                await ackRepo.AddAsync(MensajeOutbox.Crear(tenantA, "crm.mensaje.preparado", "{}", "ack-incierto-a"));
+                await ackDb.SaveChangesAsync();
+                await ackDb.Database.ExecuteSqlRawAsync("CREATE TRIGGER test_outbox_ack_fault BEFORE UPDATE ON MensajesOutbox FOR EACH ROW BEGIN IF NEW.EntregadoEnUtc IS NOT NULL AND OLD.EntregadoEnUtc IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ACK test fault'; END IF; END");
+                try
+                {
+                    var dispatcher = new CountingDispatcher();
+                    var processor = new OutboxRetryProcessor(ackRepo, new OutboxRetryProcessorOptions(), () => 0.5);
+                    var error = await Record.ExceptionAsync(() => processor.ProcesarLoteAsync(tenantA, ahora.AddMinutes(9), dispatcher));
+                    Assert.NotNull(error);
+                    var sql = error;
+                    while (sql is not null && sql is not MySqlException) sql = sql.InnerException;
+                    Assert.Equal(1644, Assert.IsType<MySqlException>(sql).Number);
+                    Assert.Equal(1, dispatcher.Calls);
+                    var durable = await ackRepo.GetByClaveIdempotenciaAsync(tenantA, "ack-incierto-a");
+                    Assert.NotNull(durable);
+                    Assert.Equal(EstadoMensajeOutbox.Procesando, durable.Estado);
+                    Assert.Equal(1, durable.Intentos);
+                    Assert.Null(durable.UltimoError);
+                    Assert.Null(durable.EntregadoEnUtc);
+                    Assert.Empty(await ackRepo.ClaimDisponiblesAsync(tenantA, ahora.AddMinutes(10), 10));
+                    Assert.Null(await ackRepo.GetByClaveIdempotenciaAsync(tenantB, "ack-incierto-a"));
+                }
+                finally
+                {
+                    await ackDb.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS test_outbox_ack_fault");
+                }
+            }
         }
         finally
         {
             await using var cleanup = new AppDbContext(options);
             await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
+    private sealed class CountingDispatcher : IOutboxEffectDispatcher
+    {
+        public int Calls { get; private set; }
+        public Task DispatchAsync(MensajeOutbox mensaje, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Task.CompletedTask;
         }
     }
 }
