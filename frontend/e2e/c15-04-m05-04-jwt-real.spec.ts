@@ -1061,7 +1061,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       });
       try {
         const page = await contexto.newPage();
-        const jwt = await ingresar(page, 'c1504_admin_b');
+        const jwt = await ingresarParaLectura(page, 'c1504_admin_b');
         const respuestaApi = await request.get(api + '/plataforma/sesion', {
           headers: { Authorization: 'Bearer ' + jwt }
         });
@@ -2466,7 +2466,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       test(`A0.72 - JWT con firma alterada denegado en ${destino.ruta} a ${ancho}px`,
         async ({ page, request }) => {
           await page.setViewportSize({ width: ancho, height: 840 });
-          const jwt = await ingresar(page, 'c1504_platform_only');
+          const jwt = await ingresarParaLectura(page, 'c1504_platform_only');
           const autentica = await request.get(api + '/plataforma/sesion', {
             headers: { Authorization: 'Bearer ' + jwt }
           });
@@ -2629,7 +2629,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
     { ruta: '/plataforma/gobierno-cambios-v5', titulo: 'Decisiones y controles V5' }
   ]) {
     test('A0.76 - landmark unico real en ' + destino.ruta, async ({ page, request }) => {
-      const jwt = await ingresar(page, 'c1504_platform_only');
+      const jwt = await ingresarParaLectura(page, 'c1504_platform_only');
       const autorizado = await request.get(api + '/plataforma/sesion', {
         headers: { Authorization: 'Bearer ' + jwt }
       });
