@@ -24,6 +24,19 @@ async function ingresar(page: Page, usuario: string): Promise<string> {
   return jwt as string;
 }
 
+// La respuesta de autenticacion precede al selector asincrono. El caso de lectura
+// empieza solo cuando termina ese flujo legitimo, sin filtrar POST ni usar sleeps.
+async function ingresarParaLectura(page: Page, usuario: 'c1504_platform_only' | 'c1504_admin_b'): Promise<string> {
+  const jwt = await ingresar(page, usuario);
+  if (usuario === 'c1504_platform_only') {
+    await expect(page.getByText('No tienes membresías empresariales activas disponibles.', { exact: true }))
+      .toBeVisible({ timeout: 30_000 });
+  } else {
+    await expect(page).not.toHaveURL(/\/login(?:\?|$)/, { timeout: 30_000 });
+  }
+  return jwt;
+}
+
 // Los casos A0.78/A0.79 prueban el guard con JWT real, NO el formulario de login.
  // Login HTTP contra API ASP.NET Core + MySQL 8.4 efimero: ninguna credencial o token simulado.
 async function ingresarConJwtRealParaGuard(
@@ -391,7 +404,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       { path: '/plataforma/auditoria-tenancy-v5', heading: 'Fronteras de aislamiento y evidencia' },
       { path: '/plataforma/respuesta-incidentes-v5', heading: 'Respuesta, revocación y recuperación segura' }
     ];
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method())) {
@@ -444,7 +457,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       { path: '/plataforma/auditoria-tenancy-v5', accion: 'Revalidar sesión de auditoría de tenancy' },
       { path: '/plataforma/respuesta-incidentes-v5', accion: 'Revalidar sesión de plataforma' }
     ];
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method())) {
@@ -599,7 +612,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
   // A0.39: rutas globales adicionales no incluidas en las 22 pruebas previas.
   // JWT firmado y API/MySQL efimeros, sin page.route ni mocks HTTP.
   test('A0.39 - cobertura y flujo V5 solo para plataforma global en dos anchos', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const rutas = [
       { path: '/plataforma/cobertura-v5', heading: 'Cobertura V5 · trazabilidad' },
       { path: '/plataforma/flujo-v5', heading: 'Ciclo V5 · estados y controles' }
@@ -644,7 +657,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         });
         try {
           const page = await contexto.newPage();
-          const jwt = await ingresar(page, 'c1504_admin_b');
+          const jwt = await ingresarParaLectura(page, 'c1504_admin_b');
           const directa = await request.get(api + '/plataforma/sesion', {
             headers: { Authorization: 'Bearer ' + jwt }
           });
@@ -795,7 +808,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       { path: '/plataforma/inventario-rutas-v19', heading: 'Inventario de programas y rutas declaradas' },
       { path: '/plataforma/trazabilidad-cobertura-v5', heading: 'Revisión de cobertura del plan' }
     ];
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method())) {
@@ -875,7 +888,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
   // A0.43: la raiz autenticada ya expone main#main-content.
   // La guia es una section interna y no puede duplicar ese landmark.
   test('A0.43 - guia de amenazas con JWT plataforma y un solo landmark principal', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method())) {
@@ -937,7 +950,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
   // A0.44: ampliar muestra de rutas globales con rol autentico y empresa B
   // denegada. API JWT firmada y MySQL efimero: cero page.route y cero mocks.
   test('A0.44 - pantallas globales de arquitectura y QA con JWT real y teclado', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const rutas = ['/plataforma/qa-global-v19', '/plataforma/revision-arquitectura-v20'];
     const mutaciones: string[] = [];
     page.on('request', req => {
@@ -980,7 +993,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         });
         try {
           const page = await contexto.newPage();
-          const jwt = await ingresar(page, 'c1504_admin_b');
+          const jwt = await ingresarParaLectura(page, 'c1504_admin_b');
           const respuestaApi = await request.get(api + '/plataforma/sesion', {
             headers: { Authorization: 'Bearer ' + jwt }
           });
@@ -1011,7 +1024,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
   // A0.46: prueba adversarial de landmark y lectura global. El shell ya
   // contiene main#main-content; el componente interno debe ser section.
   test('A0.46 - consola global JWT plataforma, landmark unico y Tab real', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method())) {
@@ -1077,7 +1090,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.47: contraste local con JWT real; nunca grants ni persistencia.
   test('A0.47 - contraste global con teclado es local, reversible y sin escrituras', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method())) {
@@ -1124,7 +1137,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.48: nueva superficie privada, JWT firmado y MySQL efimero en CI.
   test('A0.48 - observabilidad privada: teclado, responsive y revalidacion sin mutaciones', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method())) {
@@ -1188,7 +1201,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.49: pantalla privada de incidentes, sin iniciar restauraciones reales.
   test('A0.49 - incidentes privados: JWT real, teclado, responsive y solo lectura', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method())) {
@@ -1253,7 +1266,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.50: gobierno de cambios real; detecta main anidado y denegacion por JWT.
   test('A0.50 - gobierno V5: JWT real, main unico, teclado y GET sin mutaciones', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const cambios: string[] = [];
     page.on('request', request => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
@@ -1355,7 +1368,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.52: placement privado, sin DSN ni cutover; JWT/API/MySQL reales de CI.
   test('A0.52 - placement: plataforma con JWT real, Tab/Enter y solo GET', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method())) {
@@ -1422,7 +1435,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.53: sustituye la sesion sintetica de C15-01 por JWT firmado y API/MySQL reales.
   test('A0.53 - cobertura real: plataforma JWT, teclado Tab y 4 dimensiones NO_MEDIDO', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method())) {
@@ -1492,7 +1505,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.54: cobertura global autenticada adicional; cutover permanece solo lectura.
   test('A0.54 - cutover privado: JWT real, tema por teclado y cero mutaciones', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method())) {
@@ -1571,7 +1584,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
 
   test('A0.56 - auditoría operativa privada conserva un main, teclado y HTTP GET auténticos', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', solicitud => {
       if (/^(POST|PUT|PATCH|DELETE)$/.test(solicitud.method()) &&
@@ -1633,7 +1646,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.57: another private route with the same nested-main accessibility regression.
   test('A0.57 - experiencia visual JWT real: región única, Tab/Space y responsive', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', solicitud => {
       if (/^(POST|PUT|PATCH|DELETE)$/.test(solicitud.method()) &&
@@ -1706,7 +1719,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.59: dos pruebas R2 de alcance limitado, sin mocks ni concesiones empresariales.
   test('A0.59 - estados multicanal JWT real: vacio, lectura y responsive', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const escrituras: string[] = [];
     page.on('request', solicitud => {
       if (/^(POST|PUT|PATCH|DELETE)$/.test(solicitud.method()) &&
@@ -1759,7 +1772,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.60: P2 a11y, ruta existente con shell main. JWT y base reales, sin HTTP mock.
   test('A0.60 - capacidades privadas: un main, region etiquetada y Tab con JWT real', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method()) &&
@@ -1822,7 +1835,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.61: ruta anteriormente no cubierta. JWT firmado, API .NET10 y MySQL8.4 efimero.
   test('A0.61 - auditoria de tenancy privada: JWT, cuatro frentes y teclado real', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const escrituras: string[] = [];
     page.on('request', req => {
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method()) &&
@@ -1943,7 +1956,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.64: alcance R2 test-only; un usuario global autenticado debe acceder sin mouse.
   test('A0.64 - revalidación privada de tenancy por Tab y Enter reales', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (/^(POST|PUT|PATCH|DELETE)$/.test(req.method()) &&
@@ -1985,7 +1998,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.65: region viva y salto accesible con JWT firmado, sin autorizacion simulada.
   test('A0.65 - acceso a frentes por teclado y anuncio de sesión', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (/^(POST|PUT|PATCH|DELETE)$/.test(req.method()) &&
@@ -3411,14 +3424,27 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
     const mutaciones: string[] = [];
     page.on('request', peticion => {
       if (peticion.url().includes('localhost:5005') &&
-          /^(POST|PUT|PATCH|DELETE)$/.test(peticion.method()) &&
-          !new URL(peticion.url()).pathname.endsWith('/auth/login')) {
+          /^(POST|PUT|PATCH|DELETE)$/.test(peticion.method())) {
         mutaciones.push(peticion.method() + ' ' + new URL(peticion.url()).pathname);
       }
     });
     for (const ancho of [320, 390, 768, 1280, 1440]) {
       await page.setViewportSize({ width: ancho, height: 840 });
-      const jwt = await ingresar(page, 'c1504_platform_only');
+      // El navegador recibe exclusivamente el token adulterado; el login de fixture
+      // usa API real, como las pruebas del guard A0.78/A0.79.
+      await page.goto('/login');
+      const autenticacion = await request.post(api + '/auth/login', {
+        data: { nombreUsuario: 'c1504_platform_only', password: clave! }
+      });
+      expect(autenticacion.status()).toBe(200);
+      const cuerpo = await autenticacion.json();
+      expect(cuerpo?.success).toBe(true);
+      const sesion = cuerpo?.data;
+      expect(sesion?.nombreUsuario).toBe('c1504_platform_only');
+      expect(typeof sesion?.token).toBe('string');
+      expect(typeof sesion?.rol).toBe('string');
+      expect(typeof sesion?.expiraEn).toBe('string');
+      const jwt: string = sesion.token;
       const control = await request.get(api + '/plataforma/sesion', {
         headers: { Authorization: 'Bearer ' + jwt }
       });
@@ -3434,7 +3460,15 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       });
       expect([401, 403], 'Firma adulterada rechazada por API real')
         .toContain(rechazo.status());
-      await page.evaluate(token => localStorage.setItem('solqaryn_token', token), falso);
+      await page.evaluate(({ token, nombreUsuario, nombreCompleto, rol, expiraEn }) => {
+        localStorage.setItem('solqaryn_token', token);
+        localStorage.setItem('solqaryn_user', nombreUsuario);
+        localStorage.setItem('solqaryn_nombre_completo', nombreCompleto);
+        localStorage.setItem('solqaryn_rol', rol);
+        localStorage.setItem('solqaryn_expira_en', expiraEn);
+        localStorage.removeItem('solqaryn_empresa_solicitada_id');
+      }, { token: falso, nombreUsuario: sesion.nombreUsuario,
+        nombreCompleto: String(sesion.nombreCompleto ?? ''), rol: sesion.rol, expiraEn: sesion.expiraEn });
       await page.goto('/plataforma/capacidades-branding-v19');
       await expect(page).toHaveURL(/\/login(?:\?|$)/);
       await expect(page.getByRole('heading', {
@@ -3644,7 +3678,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
   // Probar texto raiz al 200% conservando ancho natural. No es zoom NATIVO.
   test('A0.95 - texto 200 por ciento en auditoria privada sin overflow', async ({ page }) => {
     test.setTimeout(180_000);
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (req.url().includes('localhost:5005') &&
