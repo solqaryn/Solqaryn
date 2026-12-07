@@ -22,8 +22,9 @@ await db.Database.OpenConnectionAsync();
 var known = db.Database.GetMigrations().ToArray();
 if (!known.Contains("20261016095000_PublicStoreBindingsPersistence", StringComparer.Ordinal) ||
     !known.Contains("20261016200000_PublicStoreProofReplayGuard", StringComparer.Ordinal) ||
-    !known.Contains("20261031140000_P1003ATemporaryPlatformSupportSessions", StringComparer.Ordinal))
-    throw new InvalidOperationException("Las migraciones Oracle de tiendas y soporte P1-003 no están registradas en EF.");
+    !known.Contains("20261031140000_P1003ATemporaryPlatformSupportSessions", StringComparer.Ordinal) ||
+    !known.Contains("20261207062000_C0301PreferenciaEmpresaUsuario", StringComparer.Ordinal))
+    throw new InvalidOperationException("Las migraciones Oracle de tiendas, soporte P1-003 y preferencia C03-01 no están registradas en EF.");
 
 static async Task<long> ScalarLongAsync(AppDbContext db, string sql)
 {
@@ -142,6 +143,14 @@ var caseFileTablesBeforeAdoption = await ScalarLongAsync(db, """
     """);
 if (caseFileTablesBeforeAdoption is not (0 or 2))
     throw new InvalidOperationException("P01/P02 storage is incomplete; refusing bootstrap.");
+
+var preferenceTableBeforeAdoption = await ScalarLongAsync(db, """
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'
+      AND TABLE_NAME = 'PreferenciasEmpresaUsuario';
+    """);
+if (mode == "fresh" && preferenceTableBeforeAdoption != 0)
+    throw new InvalidOperationException("Fresh bootstrap refused unexpected preference table before its migration.");
 
 await db.Database.CloseConnectionAsync();
 if (mode == "fresh")
@@ -313,6 +322,16 @@ if (mode == "adopt")
     if ((caseFileTablesBeforeAdoption == 2) != (caseFileMigrationRecorded == 1))
         throw new InvalidOperationException(
             "P01/P02 tables and V44 migration marker are inconsistent; refusing implicit adoption.");
+
+    await db.Database.OpenConnectionAsync();
+    var preferenceMigrationRecorded = await ScalarLongAsync(db, """
+        SELECT COUNT(*) FROM __EFMigrationsHistory
+        WHERE MigrationId = '20261207062000_C0301PreferenciaEmpresaUsuario';
+        """);
+    await db.Database.CloseConnectionAsync();
+    if ((preferenceTableBeforeAdoption == 1) != (preferenceMigrationRecorded == 1))
+        throw new InvalidOperationException(
+            "Preference table and C03-01 migration marker are inconsistent; refusing implicit adoption.");
 }
 else
 {
@@ -342,7 +361,8 @@ var afterAdoption = await ScalarLongAsync(
 var expectedAfterAdoption = beforeAdoption + (publicStoreTableBeforeAdoption == 0 ? 1 : 0)
     + (replayTableBeforeAdoption == 0 ? 1 : 0)
     + (supportTableBeforeAdoption == 0 ? 1 : 0)
-    + (caseFileTablesBeforeAdoption == 0 ? 2 : 0);
+    + (caseFileTablesBeforeAdoption == 0 ? 2 : 0)
+    + (preferenceTableBeforeAdoption == 0 ? 1 : 0);
 if (afterAdoption != expectedAfterAdoption)
     throw new InvalidOperationException($"Oracle bootstrap changed unexpected table count: before={beforeAdoption}, after={afterAdoption}, expected={expectedAfterAdoption}.");
 
@@ -358,6 +378,33 @@ var caseFileMarker = await ScalarLongAsync(db, """
     """);
 if (caseFileTablesAfterAdoption != 2 || caseFileMarker != 1)
     throw new InvalidOperationException("P01/P02 bootstrap table or migration receipt mismatch.");
+
+// The C03-01 store is SQL-managed, not part of EnsureCreated. Check its
+// physical identity, ownership keys and actual EF receipt in both modes.
+var preferenceTableAfterAdoption = await ScalarLongAsync(db, """
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'
+      AND TABLE_NAME = 'PreferenciasEmpresaUsuario';
+    """);
+var preferenceMarker = await ScalarLongAsync(db, """
+    SELECT COUNT(*) FROM __EFMigrationsHistory
+    WHERE MigrationId = '20261207062000_C0301PreferenciaEmpresaUsuario';
+    """);
+var preferenceOwnershipKeys = await ScalarLongAsync(db, """
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'PreferenciasEmpresaUsuario'
+      AND (
+        (CONSTRAINT_NAME = 'PRIMARY' AND COLUMN_NAME = 'UsuarioId')
+        OR (CONSTRAINT_NAME = 'FK_PreferenciasEmpresaUsuario_Usuario'
+            AND COLUMN_NAME = 'UsuarioId' AND REFERENCED_TABLE_SCHEMA = DATABASE()
+            AND REFERENCED_TABLE_NAME = 'Usuarios' AND REFERENCED_COLUMN_NAME = 'Id')
+        OR (CONSTRAINT_NAME = 'FK_PreferenciasEmpresaUsuario_Empresa'
+            AND COLUMN_NAME = 'EmpresaId' AND REFERENCED_TABLE_SCHEMA = DATABASE()
+            AND REFERENCED_TABLE_NAME = 'Empresas' AND REFERENCED_COLUMN_NAME = 'Id')
+      );
+    """);
+if (preferenceTableAfterAdoption != 1 || preferenceMarker != 1 || preferenceOwnershipKeys != 3)
+    throw new InvalidOperationException("C03-01 preference bootstrap table, ownership keys or migration receipt mismatch.");
 
 var marker = await ScalarLongAsync(
     db,
