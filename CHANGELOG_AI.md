@@ -1,5 +1,12 @@
 # CHANGELOG_AI
 
+## 2026-12-07 Honduras — Comparación exacta de filas pobladas Métodos de pago desplegado
+
+[Run 47860246515](https://github.com/solqaryn/Solqaryn/actions/runs/47860246515), SHA `c573c524a5bb720431d0452eee245a378a9a4284`: plan SUCCESS, LIVE FAILURE y required-closure FAILURE. Las etapas instrumentadas certificaron causalmente guard anónimo, pareja exacta frontend/backend, formulario, POST de login HTTP 200, empresa solicitada y verificada, navegación protegida, y GET autenticado del catálogo HTTP 200. Con datos reales poblados, la prueba encontró dos filas cuyo texto contiene «Efectivo» al comparar por subcadena en toda la fila. Esta aserción era incorrecta, no una discrepancia demostrada de API/DOM.
+
+Se conserva exactamente la cardinalidad de filas e identidad única. Se sustituye únicamente la comparación de texto parcial por conjuntos ordenados de **celdas de código y nombre exactas** `td:nth-child(2) code` y `td:nth-child(3) strong` frente a los valores de la respuesta autenticada, sin suponer que el nombre no contiene el código. Continúan las pruebas de 16 anchos, filtro, recuperación 503, identidad y cero escrituras. El verificador fija la cadena de intentos y permite sólo arnés/documentación. Nada de aplicación, backend, base, permisos o datos QA LIVE cambia. Cuatro catálogos siguen certificados, 4/150; quinta ruta en revisión read-only. Rollback revert, MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+
 ## 2026-12-07 Honduras — Diagnóstico por etapas del único control LIVE restante
 
 El [run 47859526914](https://github.com/solqaryn/Solqaryn/actions/runs/47859526914), SHA `6596ac04ff533dce9260876ab936b56e3b6a334c`, terminó plan=SUCCESS, live=FAILURE y required-closure=FAILURE. Chromium reportó `page.waitForResponse: Timeout 30000ms` sin identificar si correspondía a login o al GET del catálogo; ningún informe final se emitió y, por tanto, no existe certificado LIVE. En lugar de atribuir el fallo sin evidencia a credenciales, permisos o Render, esta corrección añade trazas seguras por etapa: guard anónimo, identidad QA, formulario habilitado, número de solicitudes POST de login observado, estado HTTP sin token, navegación/tenant y respuesta de Métodos de pago. El código sigue exigiendo HTTP 200, `success=true` y token no vacío antes de navegación, verificación tenant server-side, identidad SHA y `businessWrites=0`. No se registran contraseñas, tokens, nombres de usuario o contenido comercial. El verificador conserva la cadena causal y los controles funcionales ya aprobados.

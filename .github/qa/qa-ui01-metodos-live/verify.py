@@ -9,6 +9,14 @@ FAILED_LOGIN_SHA="502dcc2dd94cecbea1cd017e939db5a141d47dbb"
 FAILED_LOGIN_RUN=47853352545
 FAILED_RESPONSE_SHA="6596ac04ff533dce9260876ab936b56e3b6a334c"
 FAILED_RESPONSE_RUN=47859526914
+FAILED_ROW_SHA="c573c524a5bb720431d0452eee245a378a9a4284"
+FAILED_ROW_RUN=47860246515
+ROW_REPAIR_FILES={
+".github/qa/qa-ui01-metodos-live/browser.mjs",
+".github/qa/qa-ui01-metodos-live/verify.py",
+"CHANGELOG_AI.md",
+"docs/evidencias/QA_UI_01_EQUIVALENCIA_METODOS_LIVE_2026-12-07.md",
+}
 RESPONSE_REPAIR_FILES={
 ".github/qa/qa-ui01-metodos-live/browser.mjs",
 ".github/qa/qa-ui01-metodos-live/verify.py",
@@ -50,16 +58,18 @@ def plan():
       os.environ.get("GITHUB_WORKFLOW")=="QA - Equivalencia desplegada de MetodosPago","runner identity")
     head=os.environ["GITHUB_SHA"]
     need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and
-      git("rev-parse","HEAD^")==FAILED_RESPONSE_SHA and git("rev-parse",FAILED_RESPONSE_SHA+"^")==FAILED_LOGIN_SHA and git("rev-parse",FAILED_LOGIN_SHA+"^")==FAILED_YAML_SHA and git("rev-parse",FAILED_YAML_SHA+"^")==BASE,"source parents")
+      git("rev-parse","HEAD^")==FAILED_ROW_SHA and git("rev-parse",FAILED_ROW_SHA+"^")==FAILED_RESPONSE_SHA and git("rev-parse",FAILED_RESPONSE_SHA+"^")==FAILED_LOGIN_SHA and git("rev-parse",FAILED_LOGIN_SHA+"^")==FAILED_YAML_SHA and git("rev-parse",FAILED_YAML_SHA+"^")==BASE,"source parents")
     changed=set(git("diff","--name-only",BASE,head).splitlines())
     original=set(git("diff","--name-only",BASE,FAILED_YAML_SHA).splitlines())
     repair=set(git("diff","--name-only",FAILED_YAML_SHA,FAILED_LOGIN_SHA).splitlines())
     login_repair=set(git("diff","--name-only",FAILED_LOGIN_SHA,FAILED_RESPONSE_SHA).splitlines())
-    response_repair=set(git("diff","--name-only",FAILED_RESPONSE_SHA,head).splitlines())
+    response_repair=set(git("diff","--name-only",FAILED_RESPONSE_SHA,FAILED_ROW_SHA).splitlines())
+    row_repair=set(git("diff","--name-only",FAILED_ROW_SHA,head).splitlines())
     need(original==FILES and changed==FILES,"original exact allowlist preserved")
     need(repair==REPAIR_FILES,"only YAML and documentation correction")
     need(login_repair==LOGIN_REPAIR_FILES,"login diagnostic correction only")
     need(response_repair==RESPONSE_REPAIR_FILES,"only precise stage diagnostics")
+    need(row_repair==ROW_REPAIR_FILES,"only exact column comparison correction")
     failed=gh("actions/runs/"+str(FAILED_YAML_RUN))
     need(failed["head_sha"]==FAILED_YAML_SHA and failed["head_branch"]=="qa" and
       failed["status"]=="completed" and failed["conclusion"]=="failure" and
@@ -70,7 +80,20 @@ def plan():
     subprocess.check_call(["git","diff","--check",BASE,FAILED_YAML_SHA])
     subprocess.check_call(["git","diff","--check",FAILED_YAML_SHA,FAILED_LOGIN_SHA])
     subprocess.check_call(["git","diff","--check",FAILED_LOGIN_SHA,FAILED_RESPONSE_SHA])
-    subprocess.check_call(["git","diff","--check",FAILED_RESPONSE_SHA,head])
+    subprocess.check_call(["git","diff","--check",FAILED_RESPONSE_SHA,FAILED_ROW_SHA])
+    subprocess.check_call(["git","diff","--check",FAILED_ROW_SHA,head])
+    row_run=gh("actions/runs/"+str(FAILED_ROW_RUN))
+    need(row_run["head_sha"]==FAILED_ROW_SHA and row_run["head_branch"]=="qa" and
+      row_run["status"]=="completed" and row_run["conclusion"]=="failure" and
+      row_run["run_attempt"]==1,"exact failed row assertion SHA")
+    row_jobs=gh("actions/runs/"+str(FAILED_ROW_RUN)+"/jobs")
+    names={j["name"]:j["conclusion"] for j in row_jobs["jobs"]}
+    need(row_jobs["total_count"]==3 and names=={"plan":"success","live":"failure",
+      "required-closure":"failure"},"previous failed row browser isolated")
+    browser=Path(".github/qa/qa-ui01-metodos-live/browser.mjs").read_text(encoding="utf-8")
+    need("td:nth-child(2) code" in browser and "td:nth-child(3) strong" in browser and
+      "exact method code cells" in browser and "exact method name cells" in browser and
+      "businessWrites===0" in browser,"exact persisted row identities and zero writes")
     response_run=gh("actions/runs/"+str(FAILED_RESPONSE_RUN))
     need(response_run["head_sha"]==FAILED_RESPONSE_SHA and response_run["head_branch"]=="qa"
       and response_run["status"]=="completed" and response_run["conclusion"]=="failure"

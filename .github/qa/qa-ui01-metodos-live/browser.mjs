@@ -147,7 +147,15 @@ async function run() {
       const rows=page.locator('app-metodos-pago .app-data-table tbody tr');
       if(methods.length) {
         await expect(rows).toHaveCount(methods.length);
-        for(const m of methods) await expect(rows.filter({hasText:m.codigo})).toHaveCount(1);
+        // A code such as "Efectivo" may also occur in another row's name:
+        // compare the actual code and name cells, not substrings of the entire row.
+        const actualCodes=(await rows.locator('td:nth-child(2) code').allTextContents()).map(v=>v.trim()).sort();
+        const expectedCodes=methods.map(m=>m.codigo.trim()).sort();
+        check(JSON.stringify(actualCodes)===JSON.stringify(expectedCodes),'exact method code cells');
+        const actualNames=(await rows.locator('td:nth-child(3) strong').allTextContents()).map(v=>v.trim()).sort();
+        const expectedNames=methods.map(m=>m.nombre.trim()).sort();
+        check(JSON.stringify(actualNames)===JSON.stringify(expectedNames),'exact method name cells');
+        console.log('QA_METODOS_LIVE_STAGE=exact_code_and_name_cells PASS');
       } else {
         await expect(page.getByText('No hay métodos de pago registrados.',{exact:true})).toBeVisible();
       }
