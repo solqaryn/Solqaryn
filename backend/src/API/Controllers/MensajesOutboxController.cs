@@ -75,6 +75,15 @@ public sealed class MensajesOutboxController : ControllerBase
 
         try
         {
+            // Validate before trimming: the Application service rejects control
+            // characters, including terminal ones, and normalization must not
+            // turn a rejected identity into an existing valid idempotency key.
+            foreach (var caracter in idempotencyKey)
+            {
+                if (char.IsControl(caracter))
+                    throw new ArgumentException("Idempotency-Key contiene caracteres de control.");
+            }
+
             var mensaje = await _service.RegistrarAsync(
                 empresaId,
                 request,
