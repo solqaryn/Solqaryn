@@ -1,0 +1,18 @@
+# SOLQARYN QA — Equivalencia desplegada de Métodos de pago
+
+**Fecha:** 2026-12-07 (Honduras). **Ámbito exclusivo:** `solqaryn/Solqaryn`, `qa`, `QA_MANUAL_OWNER`, `PROJECT_SCOPE_LOCK=STRICT`.
+
+## Estado de certificación previo
+Las operaciones de Métodos de pago y RBAC granular, con siete perfiles, quedaron **CERTIFICADAS en MySQL/API/Chromium descartables** por [QA 47851971468](https://github.com/solqaryn/Solqaryn/actions/runs/47851971468), SHA `814f844444f9a7fc50cbf71fda4b8970851685b3`, tres trabajos plan/navegador/required-closure SUCCESS. Este certificado de alcance local conserva [Productos](https://github.com/solqaryn/Solqaryn/actions/runs/47847822787) y [las operaciones UI](https://github.com/solqaryn/Solqaryn/actions/runs/47849039321) aprobadas, sin repetirlos.
+
+Las cuatro rutas administrativas `/colores`, `/tallas`, `/marcas` y `/modelos` quedan certificadas integralmente en su ámbito a través del [acta de catálogos](QA_UI_01_CERTIFICACION_INTEGRAL_CATALOGOS_2026-12-07.md) y la matriz oficial. Estado acumulado antes de validar esta ruta desplegada: **4/150**.
+
+## Control final pendiente: ejecución LIVE read-only
+
+La nueva ejecución `QA - Equivalencia desplegada de MetodosPago` está autorizada **únicamente** sobre `solqarynqa-nu.vercel.app` y `solqaryn.onrender.com`, recursos de QA ya documentados en el repositorio y conectados al proyecto personal SOLQARYN. Se autentica exclusivamente con las referencias existentes `SOLQARYN_QA_LIVE_TEST_USERNAME`, `SOLQARYN_QA_LIVE_TEST_PASSWORD`, `SOLQARYN_QA_LIVE_TEST_TENANT_ID` configuradas en el Environment `QA`, sin mostrar ni copiar los secretos. No crea IAM, roles ni cuentas.
+
+El control comprueba, en la misma sesión, identidad de frontend y backend con encabezados QA y equivalencia **exacta de árboles de entrada de build con HEAD**, acceso anónimo rechazado antes de consultar negocio, login normal y empresa seleccionada con permiso efectivo, GET autenticado de Métodos de pago, cantidad/identidad de filas contra la API cuando existan, filtros y vacío real, geometría de 16 resoluciones, fallo simulado HTTP 503 sin alcanzar el backend, estado de error accesible y recuperación con GET verdadero, y estabilidad de las dos capas antes y después. Si faltan registros LIVE, se declara explícitamente el total real cero; la cobertura de filas pobladas persiste en la prueba MySQL descartable previa y **no se infiere población LIVE**.
+
+Se interceptan y abortan todas las escrituras de negocio (POST/PUT/PATCH/DELETE), excepto autenticación/renovación de la propia sesión, y la ejecución falla ante cualquier intento de mutación. El informe JSON sólo contiene los SHAs, el total de registros, 16 viewports y marcadores de resultado, sin contraseñas, tokens, registros comerciales ni identificadores de empresa. El cierre requiere `plan=success`, `live=success`, `authenticated=pass`, `businessWrites=0` y **cero controles omitidos**.
+
+**NO CERTIFICAR anticipadamente `/metodos-pago` ni modificar la matriz a 5/150 hasta obtener SUCCESS y evidencia de este recorrido.** La publicación de este plan/read-only no despliega ni migra backend, no modifica datos LIVE, no repite la CI general ni los cinco E2E del lote anterior. Rollback: revert documental y del arnés. MAPA_ARQUITECTURA: SIN_CAMBIO.

@@ -1,0 +1,66 @@
+"""QA-UI-01 /metodos-pago deployed read-only equivalence: strict scope and result."""
+import json,os,re,subprocess,sys
+from pathlib import Path
+REPO="solqaryn/Solqaryn"
+BASE="814f844444f9a7fc50cbf71fda4b8970851685b3"
+BASE_RUN=47851971468
+FILES={
+".github/qa/qa-ui01-metodos-live/browser.mjs",
+".github/qa/qa-ui01-metodos-live/verify.py",
+".github/workflows/qa-ui01-metodos-live.yml",
+"docs/evidencias/QA_UI_01_EQUIVALENCIA_METODOS_LIVE_2026-12-07.md",
+"docs/evidencias/QA_UI_01_CERTIFICACION_INTEGRAL_CATALOGOS_2026-12-07.md",
+"docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",
+"docs/evidencias/QA_UI_01_INTEGRAL_CINCO_RUTAS_2026-12-07.md",
+"CHANGELOG_AI.md",
+}
+def need(ok,msg):
+    if not ok:raise RuntimeError("QA_UI01_METODOS_LIVE_NO_GO:"+msg)
+def git(*args):return subprocess.check_output(["git",*args],text=True).strip()
+def gh(route):return json.loads(subprocess.check_output(["gh","api","repos/"+REPO+"/"+route],text=True,timeout=40))
+def plan():
+    need(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")==REPO and
+      os.environ.get("GITHUB_REF")=="refs/heads/qa" and
+      os.environ.get("GITHUB_EVENT_NAME")=="push" and
+      os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and
+      os.environ.get("GITHUB_WORKFLOW")=="QA - Equivalencia desplegada de MetodosPago","runner identity")
+    head=os.environ["GITHUB_SHA"]
+    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and
+      git("rev-parse","HEAD^")==BASE,"source parents")
+    changed=set(git("diff","--name-only",BASE,head).splitlines())
+    need(changed==FILES,"exact allowlist "+str(changed^FILES))
+    subprocess.check_call(["git","diff","--check",BASE,head])
+    subprocess.check_call(["git","diff","--exit-code",BASE,head,"--","frontend","backend","scripts",".agents","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md"])
+    p=gh("actions/runs/"+str(BASE_RUN))
+    need(p["head_sha"]==BASE and p["head_branch"]=="qa" and
+      p["status"]=="completed" and p["conclusion"]=="success" and p["run_attempt"]==1,
+      "only deploy after full local RBAC certification")
+    jobs=gh("actions/runs/"+str(BASE_RUN)+"/jobs")
+    names={j["name"]:j for j in jobs["jobs"]}
+    need(jobs["total_count"]==3 and len(names)==3 and
+      set(names)=={"plan","Cierre dirigido de cinco rutas y permisos financieros","required-closure"} and
+      all(j["conclusion"]=="success" for j in jobs["jobs"]),"all prior jobs green")
+    m=Path("docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md").read_text(encoding="utf-8")
+    tick=chr(96)
+    for route in ("colores","tallas","marcas","modelos"):
+      matches=[x for x in m.splitlines() if x.startswith("| "+tick+"/"+route+tick+" |")]
+      need(len(matches)==1 and matches[0].endswith("| CERTIFICADA |"),"four catalogs "+route)
+    need(any(x.startswith("| "+tick+"/metodos-pago"+tick+" |") and x.endswith("| NO CERTIFICADA |")
+      for x in m.splitlines()),"fifth route no premature certificate")
+    print("QA_UI01_METODOS_LIVE_PLAN=PASS catalog_routes=4 local_RBAC=PASS frontend_backend_unchanged=YES",flush=True)
+def result(path):
+    r=json.loads(Path(path).read_text(encoding="utf-8"))
+    required={"repository","branch","head","frontendSha","backendSha","authenticated","anonymousGuard",
+      "tenantVerified","responsesFromQA","errorRecovery","viewports","displayedRows",
+      "crossLayerStable","businessWrites","skipped"}
+    need(set(r)==required,"report fields must not contain records/secrets")
+    need(r["repository"]==REPO and r["branch"]=="qa" and r["head"]==os.environ["GITHUB_SHA"],"qa identity")
+    need(all(re.fullmatch("[a-f0-9]{40}",r[x]) for x in ("frontendSha","backendSha")),"served git IDs")
+    need(all(r[x] is True for x in ("authenticated","anonymousGuard","tenantVerified","responsesFromQA","errorRecovery","crossLayerStable")),"functional controls")
+    need(r["viewports"]==16 and isinstance(r["displayedRows"],int) and r["displayedRows"]>=0 and
+      r["businessWrites"]==0 and r["skipped"]==0,"no omissions or business writes")
+    print("QA_UI01_METODOS_LIVE_RESULT=PASS width=16 reads=REAL mutations=0",flush=True)
+if __name__=="__main__":
+    if sys.argv[1:]==["plan"]:plan()
+    elif len(sys.argv)==3 and sys.argv[1]=="result":result(sys.argv[2])
+    else:raise SystemExit("usage: verify.py plan|result FILE")

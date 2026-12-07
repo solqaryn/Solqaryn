@@ -25,6 +25,14 @@ Corrección acotada de todas las interacciones y aserciones de interruptores por
 
 La nueva aserción espera explícitamente la ruta `/dashboard`, exige ausencia del componente y de su encabezado y comprueba cero peticiones de negocio a `/metodos-pago` durante la navegación. Esta corrección mantiene fail-closed y no cambia autorizaciones del servidor. Se reejecuta exclusivamente RBAC; Productos y el recorrido UI de Métodos de pago se conservan por artefactos y digest SHA-256 de sus JUnit anteriores. El cierre integral del quinto catálogo permanece pendiente hasta el resultado de GitHub y la equivalencia QA desplegada aplicable.
 
+## 2026-12-07 — Cierre local definitivo y equivalencia desplegada final
+
+[Run 47851971468](https://github.com/solqaryn/Solqaryn/actions/runs/47851971468) sobre `814f8444` terminó **SUCCESS en plan, navegador y required-closure**. Los siete perfiles RBAC, incluidos `sinacceso`, se acreditaron con las denegaciones efectivas de API, acciones autorizadas/denegadas de la UI, acceso negado a ruta y cero consultas de negocio para el usuario sin `Ver`. Se conservan por evidencia causal el E2E de Producto (cuatro filtros, registro y variante propios) y el E2E de Métodos de pago (PUT, PATCH ambos, PUT orden, DELETE y persistencia) sin repetirlos. Los controles del arnés no alteran código aplicativo.
+
+La certificación de los cuatro catálogos administrativos queda recogida en [acta integral](QA_UI_01_CERTIFICACION_INTEGRAL_CATALOGOS_2026-12-07.md) y matriz: `/colores`, `/tallas`, `/marcas`, `/modelos` pasan a **CERTIFICADA** en su propio alcance. La quinta `/metodos-pago` permanece **NO CERTIFICADA** hasta la equivalencia de QA desplegado read-only, prevista en [acta de equivalencia](QA_UI_01_EQUIVALENCIA_METODOS_LIVE_2026-12-07.md). El alcance de compra/venta/ERP consumidor no hereda automáticamente certificación integral.
+
+**Progreso actual: 4/150** rutas certificadas integralmente. No iniciar QA-UI-02. No se repite ni un caso local verde.
+
 ## Resultado inicial y cierre exigido
 
 El ciclo anterior completó **5/5 escenarios dirigidos**, no 5 rutas integralmente certificadas. [47829021855](https://github.com/solqaryn/Solqaryn/actions/runs/47829021855) SUCCESS en los tres trabajos; [47824061818](https://github.com/solqaryn/Solqaryn/actions/runs/47824061818) SUCCESS en CI y barrido de 150 rutas a 16 resoluciones. La matriz conserva 0/150 certificadas integralmente. Esta nueva intervención realiza **una sola tanda dirigida para resolver brechas**, sin repetir ninguno de los cinco casos ya verdes ni los 20 de consumidores comerciales.
