@@ -108,11 +108,15 @@ jobs:
         run: |
           set -euo pipefail
           dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build | tee "$RUNNER_TEMP/solqaryn-m11-bootstrap.log"
-          grep -F "SOLQARYN_ORACLE_BOOTSTRAP=PASS mode=fresh tables=141 pending=0" "$RUNNER_TEMP/solqaryn-m11-bootstrap.log"
+          grep -F "SOLQARYN_ORACLE_BOOTSTRAP=PASS mode=fresh tables=142 pending=0" "$RUNNER_TEMP/solqaryn-m11-bootstrap.log"
           dotnet tool run dotnet-ef migrations has-pending-model-changes             --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj             --startup-project src/API/Solqaryn.API.csproj             --context AppDbContext             --configuration Release --no-build
           export MYSQL_PWD=root
           test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot solqaryn_m11_source -Nse "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261006111818_OracleBaseline';")" = 1
           test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot solqaryn_m11_source -Nse "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261126165100_V44CaseFileOwnershipStore';")" = 1
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot solqaryn_m11_source -Nse "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261207062000_C0301PreferenciaEmpresaUsuario';")" = 1
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot solqaryn_m11_source -Nse "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME='PreferenciasEmpresaUsuario';")" = 1
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot solqaryn_m11_source -Nse "SELECT COUNT(*) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PreferenciasEmpresaUsuario' AND ((CONSTRAINT_NAME='PRIMARY' AND COLUMN_NAME='UsuarioId') OR (CONSTRAINT_NAME='FK_PreferenciasEmpresaUsuario_Usuario' AND COLUMN_NAME='UsuarioId' AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='Usuarios' AND REFERENCED_COLUMN_NAME='Id') OR (CONSTRAINT_NAME='FK_PreferenciasEmpresaUsuario_Empresa' AND COLUMN_NAME='EmpresaId' AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='Empresas' AND REFERENCED_COLUMN_NAME='Id'));")" = 3
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot solqaryn_m11_source -Nse "SELECT COUNT(*) FROM __EFMigrationsHistory;")" = 20
           test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot solqaryn_m11_source -Nse "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME IN ('V5CaseFileOwnerships','V5CaseFileVersions');")" = 2
           unset MYSQL_PWD
           echo "PHASE11_ORACLE_EPHEMERAL_SOURCE=PASS"
@@ -252,10 +256,14 @@ jobs:
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261016095000_PublicStoreBindingsPersistence';")" = 1
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261016200000_PublicStoreProofReplayGuard';")" = 1
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261126165100_V44CaseFileOwnershipStore';")" = 1
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261207062000_C0301PreferenciaEmpresaUsuario';")" = 1
+          test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME='PreferenciasEmpresaUsuario';")" = 1
+          test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PreferenciasEmpresaUsuario' AND ((CONSTRAINT_NAME='PRIMARY' AND COLUMN_NAME='UsuarioId') OR (CONSTRAINT_NAME='FK_PreferenciasEmpresaUsuario_Usuario' AND COLUMN_NAME='UsuarioId' AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='Usuarios' AND REFERENCED_COLUMN_NAME='Id') OR (CONSTRAINT_NAME='FK_PreferenciasEmpresaUsuario_Empresa' AND COLUMN_NAME='EmpresaId' AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='Empresas' AND REFERENCED_COLUMN_NAME='Id'));")" = 3
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory;")" = 20
           test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME IN ('V5CaseFileOwnerships','V5CaseFileVersions');")" = 2
-          test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME <> '__EFMigrationsHistory';")" = 141
+          test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME <> '__EFMigrationsHistory';")" = 142
           unset MYSQL_PWD
-          echo "PHASE11_ORACLE_RESTORE_CONTRACT=PASS tables=141 baseline=1 p01p02=2"
+          echo "PHASE11_ORACLE_RESTORE_CONTRACT=PASS tables=142 baseline=1 p01p02=2 preference=1"
 
       - name: Arrancar API contra restore descartable
         working-directory: backend

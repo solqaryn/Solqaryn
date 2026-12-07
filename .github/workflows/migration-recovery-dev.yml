@@ -170,8 +170,11 @@ jobs:
           # Verificar la nueva migración Oracle por ID exacto además del total, sin aflojar historia.
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261117215700_V19WhatsAppE164LiteralPlus';")" = 1
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261126165100_V44CaseFileOwnershipStore';")" = 1
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261207062000_C0301PreferenciaEmpresaUsuario';")" = 1
+          test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME='PreferenciasEmpresaUsuario';")" = 1
+          test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PreferenciasEmpresaUsuario' AND ((CONSTRAINT_NAME='PRIMARY' AND COLUMN_NAME='UsuarioId') OR (CONSTRAINT_NAME='FK_PreferenciasEmpresaUsuario_Usuario' AND COLUMN_NAME='UsuarioId' AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='Usuarios' AND REFERENCED_COLUMN_NAME='Id') OR (CONSTRAINT_NAME='FK_PreferenciasEmpresaUsuario_Empresa' AND COLUMN_NAME='EmpresaId' AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='Empresas' AND REFERENCED_COLUMN_NAME='Id'));")" = 3
           test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME IN ('V5CaseFileOwnerships','V5CaseFileVersions');")" = 2
-          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory;")" = 19
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory;")" = 20
           test "$(q "SELECT COUNT(*) FROM (
             SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
              WHERE TABLE_SCHEMA=DATABASE()
@@ -184,7 +187,7 @@ jobs:
 
           table_count_after="$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME <> '__EFMigrationsHistory';")"
           test "$table_count_after" -ge 136
-          test "$table_count_after" = 141
+          test "$table_count_after" = 142
           test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('Empresas','Productos','ConfigEmpresas','AutomatizacionConfiguraciones','SuscripcionSaaSIdempotencia');")" = 5
           echo "RECOVERY_TABLES_AFTER=$table_count_after"
           echo 'ORACLE_BASELINE_RECOVERY=PASS'
