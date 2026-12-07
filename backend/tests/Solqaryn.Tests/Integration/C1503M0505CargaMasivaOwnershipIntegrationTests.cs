@@ -314,6 +314,140 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
     }
 
     [Fact]
+    public async Task RealMySqlPurchaseUploadRejectsMembershipRevokedDuringStorageIo()
+    {
+        var raw = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+            ?? throw new InvalidOperationException("Ephemeral MySQL is mandatory");
+        var cs = new MySqlConnectionStringBuilder(raw);
+        if (cs.Server is not ("127.0.0.1" or "localhost") || cs.Port != 3306)
+            throw new InvalidOperationException("Only local CI MySQL is allowed");
+        cs.Database = "c1503_upload_" + Guid.NewGuid().ToString("N");
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(cs.ConnectionString, x => x.MigrationsAssembly("Solqaryn.Infrastructure.Migrations"))
+            .Options;
+        try
+        {
+            int aId, bId, actorA, actorB;
+            await using (var setup = new AppDbContext(options))
+            {
+                await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
+                var a = new Empresa("C1503 files A");
+                var b = new Empresa("C1503 files B");
+                setup.Set<Empresa>().AddRange(a, b);
+                await setup.SaveChangesAsync();
+                aId = a.Id;
+                bId = b.Id;
+                var roleA = new Rol { Nombre = "C1503 files A member", NombreNormalizado = "C1503_FILES_A_MEMBER",
+                    Ambito = AmbitoAutorizacion.Empresa, EmpresaId = aId, Activo = true };
+                var roleB = new Rol { Nombre = "C1503 files B member", NombreNormalizado = "C1503_FILES_B_MEMBER",
+                    Ambito = AmbitoAutorizacion.Empresa, EmpresaId = bId, Activo = true };
+                setup.Roles.AddRange(roleA, roleB);
+                await setup.SaveChangesAsync();
+                var uA = new Usuario { NombreUsuario = "c1503-file-a", NombreCompleto = "Actor A",
+                    PasswordHash = "not-authenticatable", RolId = roleA.Id, Activo = true };
+                var uB = new Usuario { NombreUsuario = "c1503-file-b", NombreCompleto = "Actor B",
+                    PasswordHash = "not-authenticatable", RolId = roleB.Id, Activo = true };
+                setup.Usuarios.AddRange(uA, uB);
+                await setup.SaveChangesAsync();
+                actorA = uA.Id;
+                actorB = uB.Id;
+                setup.UsuarioEmpresas.AddRange(new UsuarioEmpresa(actorA, aId, roleA.Id),
+                    new UsuarioEmpresa(actorB, bId, roleB.Id));
+                await setup.SaveChangesAsync();
+            }
+
+            async Task<int> SeedPurchaseAsync(int tenant, int actor, string label)
+            {
+                await using var db = Context(options, tenant);
+                var compra = new Compra { EmpresaId = tenant, NumeroCompra = "C1503-UPLOAD-" + label,
+                    ProveedorNombre = "Synthetic CI", CreadoPorUsuarioId = actor };
+                db.Set<Compra>().Add(compra);
+                await db.SaveChangesAsync();
+                return compra.Id;
+            }
+
+            var ownA = await SeedPurchaseAsync(aId, actorA, "A");
+            var ownB = await SeedPurchaseAsync(bId, actorB, "B");
+            var assetA = new DocumentoAlmacenado("https://example.invalid/upload-A", "ci-A", "raw", "application/pdf", 9);
+            var assetB = new DocumentoAlmacenado("https://example.invalid/upload-B", "ci-B", "raw", "application/pdf", 9);
+            var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
+            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
+                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    await using var revocation = new AppDbContext(options);
+                    var membership = await revocation.UsuarioEmpresas.IgnoreQueryFilters()
+                        .SingleAsync(x => x.UsuarioId == actorA && x.EmpresaId == aId);
+                    membership.Desactivar();
+                    await revocation.SaveChangesAsync();
+                    return assetA;
+                });
+            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == bId && t.UsuarioId == actorB),
+                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(assetB);
+            storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
+                    assetA.PublicId, assetA.ResourceType, CancellationToken.None))
+                .Returns(Task.CompletedTask);
+
+            async Task ExerciseAsync(int tenant, int actorId, bool revoke)
+            {
+                var http = new DefaultHttpContext();
+                http.Items[VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = tenant;
+                http.Request.Headers["X-Empresa-Id"] = tenant.ToString();
+                var accessor = new HttpContextAccessor { HttpContext = http };
+                await using var db = new AppDbContext(options, tenantHttpContextAccessor: accessor);
+                var actor = new Mock<ICurrentUserService>();
+                actor.SetupGet(x => x.UsuarioId).Returns((int?)actorId);
+                actor.SetupGet(x => x.EstaAutenticado).Returns(true);
+                var scope = new UsuarioScopeService(db, actor.Object);
+                var audit = new Mock<IAuditoriaService>();
+                var service = new CompraDocumentoService(new CompraRepository(db, actor.Object, scope),
+                    new CompraDocumentoRepository(db), storage.Object, actor.Object, audit.Object, accessor, scope);
+
+                using var bytes = new MemoryStream(Encoding.ASCII.GetBytes("%PDF-1.4\n"));
+                var file = new FormFile(bytes, 0, bytes.Length, "archivo", "receipt.pdf")
+                    { Headers = new HeaderDictionary(), ContentType = "application/pdf" };
+                if (revoke)
+                {
+                    await Assert.ThrowsAsync<BusinessRuleException>(() => service.UploadAsync(ownB, file));
+                    await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UploadAsync(ownA, file));
+                    audit.VerifyNoOtherCalls();
+                    await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UploadAsync(ownA, file));
+                }
+                else
+                {
+                    var result = await service.UploadAsync(ownB, file);
+                    Assert.Equal(ownB, result.CompraId);
+                    Assert.Equal("receipt.pdf", result.NombreOriginal);
+                }
+            }
+
+            await ExerciseAsync(aId, actorA, true);
+            await ExerciseAsync(bId, actorB, false);
+            storage.Verify(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
+                It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == bId && t.UsuarioId == actorB),
+                It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
+                assetA.PublicId, assetA.ResourceType, CancellationToken.None), Times.Once);
+            storage.VerifyNoOtherCalls();
+
+            await using var readback = new AppDbContext(options);
+            var persisted = await readback.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                .Where(x => x.CompraId == ownA || x.CompraId == ownB).ToListAsync();
+            var only = Assert.Single(persisted);
+            Assert.Equal(ownB, only.CompraId);
+            Assert.Equal(bId, only.EmpresaId);
+            Assert.Equal(assetB.PublicId, only.PublicId);
+        }
+        finally
+        {
+            await using var cleanup = new AppDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
     public async Task RealMySqlPurchaseDownloadRejectsMembershipRevokedDuringStorageIo()
     {
         var raw = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")

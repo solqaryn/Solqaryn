@@ -86,16 +86,26 @@ public class CompraDocumentoService : ICompraDocumentoService
 
         try
         {
+            // La carga remota puede terminar después de una revocación.
+            // No persistir metadatos usando una autorización anterior al I/O.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (await ResolverStorageTenantAsync() != tenant)
+                throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
+            await ObtenerCompraAutorizadaAsync(compraId);
+            cancellationToken.ThrowIfCancellationRequested();
+
             await _documentoRepository.AddAsync(documento);
             await _documentoRepository.SaveChangesAsync();
         }
         catch
         {
+            // Compensar sólo el objeto recién creado en el tenant verificado.
+            // La cancelación de la petición no debe impedir esta compensación.
             await _storage.DeleteAsync(
                 tenant,
                 almacenado.PublicId,
                 almacenado.ResourceType,
-                cancellationToken);
+                CancellationToken.None);
             throw;
         }
 
