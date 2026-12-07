@@ -16,6 +16,7 @@ assert.ok(process.env.CI === 'true' && process.env.GITHUB_SHA &&
 const out = resolve('c0301-branch-browser-evidence');
 await mkdir(out, { recursive: true });
 const results = [];
+const preferenceResults = [];
 const matches = (response, path, method) => {
   const url = new URL(response.url());
   return ['127.0.0.1', 'localhost'].includes(url.hostname) && url.port === '5005' &&
@@ -215,12 +216,107 @@ try {
     console.log('C0301_M0303_REAL_BROWSER_TENANT_' + f.tenant + '_PASS');
   }
   assert.equal(results.length, 2);
+
+  // D317: retain actual per-user preference across completely fresh browser contexts.
+  // Both actors have the SAME two active memberships but DIFFERENT saved selections.
+  // The only writes to the preference store are the genuine UI requests above.
+  assert.equal(process.env.GITHUB_REPOSITORY, 'solqaryn/Solqaryn');
+  assert.equal(process.env.GITHUB_REF, 'refs/heads/dev');
+  assert.equal(sql('SELECT DATABASE()'), 'solqaryn_p4_http_ab_ci');
+  const readPreferences = () => sql(
+    "SELECT CONCAT(u.NombreUsuario, ':', p.EmpresaId, ':', p.Version) " +
+    "FROM PreferenciasEmpresaUsuario p JOIN Usuarios u ON u.Id=p.UsuarioId " +
+    "WHERE u.NombreUsuario IN ('p4_admin_a','p4_admin_b') AND p.RevocadaUtc IS NULL " +
+    "ORDER BY u.NombreUsuario");
+  const saved = readPreferences();
+  const rows = saved.split('\n');
+  assert.equal(rows.length, 2, 'Both real unique selections must have been persisted');
+  assert.match(rows[0], /^p4_admin_a:1:[1-9][0-9]*$/);
+  assert.match(rows[1], /^p4_admin_b:2:[1-9][0-9]*$/);
+  const crossPair = "((u.NombreUsuario='p4_admin_a' AND m.EmpresaId=2) OR " +
+    "(u.NombreUsuario='p4_admin_b' AND m.EmpresaId=1))";
+  assert.equal(sql("SELECT COUNT(*) FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE " + crossPair),
+    '0', 'Only fresh isolated cross-membership fixtures may be inserted');
+  let expanded = false;
+  try {
+    const inserted = sql(
+      "INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion) " +
+      "SELECT actor.Id,m.EmpresaId,m.RolId,TRUE,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) " +
+      "FROM Usuarios actor JOIN Usuarios existing ON " +
+      "((actor.NombreUsuario='p4_admin_a' AND existing.NombreUsuario='p4_admin_b') OR " +
+      "(actor.NombreUsuario='p4_admin_b' AND existing.NombreUsuario='p4_admin_a')) " +
+      "JOIN UsuarioEmpresas m ON m.UsuarioId=existing.Id AND m.Activa=1 " +
+      "WHERE ((existing.NombreUsuario='p4_admin_b' AND m.EmpresaId=2) OR " +
+      "(existing.NombreUsuario='p4_admin_a' AND m.EmpresaId=1)); SELECT ROW_COUNT();");
+    expanded = true;
+    assert.equal(inserted, '2', 'Copy only existing fixture membership roles; no new grants');
+    for (let i = 0; i < fixture.length; i++) {
+      const f = fixture[i];
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      contexts.push(context);
+      const page = await context.newPage();
+      await page.goto(origin + '/login');
+      assert.ok(await page.evaluate(() => !localStorage.getItem('solqaryn_token')),
+        'No session transferred from another browser context');
+      // A browser hint for the OTHER authorized company must not override SQL.
+      await page.evaluate(other => localStorage.setItem('solqaryn_empresa_solicitada_id', String(other)), fixture[1-i].tenant);
+      await page.getByRole('textbox', { name: 'Nombre de usuario' }).fill(f.username);
+      await page.locator('input[formcontrolname="password"]').fill(password);
+      const wait = (route, method) => page.waitForResponse(r => matches(r, route, method), { timeout: 30000 });
+      const authenticated = wait('/auth/login', 'POST');
+      const memberships = wait('/tenant-context/empresas', 'GET');
+      const preference = wait('/tenant-context/preferencia/resolver', 'POST');
+      const verified = wait('/tenant-context/' + f.tenant, 'GET');
+      const permissions = wait('/permisos/mis-permisos/empresa/' + f.tenant, 'GET');
+      const catalog = wait('/productos', 'GET');
+      await page.getByRole('button', { name: /Ingresar al sistema/ }).click();
+      const responses = await Promise.all([authenticated, memberships, preference, verified, permissions, catalog]);
+      for (const response of responses) assert.equal(response.status(), 200, 'Actual authorized HTTP response');
+      const jwt = (await responses[0].json())?.data?.token;
+      assert.ok(typeof jwt === 'string' && jwt.split('.').length === 3, 'Real signed login JWT');
+      const list = (await responses[1].json())?.data;
+      assert.ok(Array.isArray(list) && list.length === 2, 'Two live memberships');
+      assert.deepEqual(list.map(x => x.empresaId).sort((a,b) => a-b), [1,2]);
+      const pref = await responses[2].json();
+      const expectedVersion = Number(rows[i].split(':')[2]);
+      assert.ok(Number.isSafeInteger(expectedVersion) && expectedVersion > 0);
+      assert.equal(pref.codigo, 'OK');
+      assert.equal(pref.empresaId, f.tenant, 'Resolve the persistent personal hint, not storage');
+      assert.equal(pref.version, expectedVersion);
+      const preferenceHeaders = await responses[2].request().allHeaders();
+      assert.ok(preferenceHeaders.authorization === 'Bearer ' + jwt, 'Personal API uses signed actor');
+      assert.ok(!preferenceHeaders['x-empresa-id'], 'Personal lookup has no client tenant authority');
+      assert.equal((await responses[3].json())?.data?.empresaId, f.tenant);
+      const rights = (await responses[4].json())?.data;
+      assert.ok(rights?.permisos?.includes('Productos:Ver') &&
+        rights?.rutasHabilitadas?.includes('productos'), 'Server actually permits initial route');
+      await expect(page).toHaveURL(origin + '/productos', { timeout: 30000 });
+      await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible();
+      const headers = await responses[5].request().allHeaders();
+      assert.ok(headers.authorization === 'Bearer ' + jwt, 'Initial catalog uses real base JWT');
+      assert.equal(headers['x-empresa-id'], String(f.tenant));
+      assert.equal(await page.evaluate(() => localStorage.getItem('solqaryn_empresa_solicitada_id')), String(f.tenant));
+      await page.screenshot({ path: join(out, 'persistent-preference-tenant-' + f.tenant + '.png') });
+      preferenceResults.push({ tenant: f.tenant, memberships: [1,2], persistentVersion: expectedVersion,
+        freshBrowser: true, foreignHintIgnored: true, resolver: 200, verified: 200, allowedRoute: '/productos', catalog: 200 });
+      console.log('C0201_M0504_REAL_PERSISTENT_LOGIN_TENANT_' + f.tenant + '_PASS');
+    }
+    assert.equal(preferenceResults.length, 2);
+    assert.equal(readPreferences(), saved, 'Automatic reuse must not rewrite either actor preference');
+  } finally {
+    if (expanded) {
+      assert.equal(sql("DELETE m FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE " +
+        crossPair + "; SELECT ROW_COUNT();"), '2', 'Remove exactly the two synthetic test memberships');
+    }
+  }
+
 } finally {
   try {
     await writeFile(join(out, 'metrics.json'), JSON.stringify({
       sha: process.env.GITHUB_SHA, mechanism: 'real browser UI + signed JWT + ephemeral Oracle EF MySQL 8.4',
-      scope: 'unique membership real automatic authorized catalog navigation, profile branch consumer, cross-tenant rejection and revocation; no durable preference or all ERP routes claimed',
-      results
+      scope: 'unique membership and durable personal preference across two fresh authenticated browsers, real authorized catalog navigation, profile branch consumer, cross-tenant rejection and revocation; no all ERP routes claim',
+      results,
+      preferenceResults
     }, null, 2));
   } finally {
     await Promise.all(contexts.map(c => c.close()));
