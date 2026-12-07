@@ -1,4 +1,6 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using MySql.Data.MySqlClient;
 using MySql.EntityFrameworkCore.Extensions;
 using Solqaryn.Application.Services;
@@ -180,11 +182,83 @@ public sealed class C0904M0503MySqlOutboxIntegrationTests
                     await ackDb.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS test_outbox_ack_fault");
                 }
             }
+
+            // Carrera determinista en SQL real: el primer UPDATE gana, pero
+            // antes de su readback un segundo DbContext recupera y reclama.
+            // El primer worker no puede recibir el nuevo intento como propio.
+            await using (var stage = new AppDbContext(options))
+            {
+                await new MensajeOutboxRepository(stage).AddAsync(MensajeOutbox.Crear(
+                    tenantB, "crm.mensaje.preparado", "{}", "claim-readback-race-b"));
+                await stage.SaveChangesAsync();
+            }
+
+            var claimAt = ahora.AddMinutes(20);
+            MensajeOutbox? segundoClaim = null;
+            var hook = new AfterClaimUpdateInterceptor(async () =>
+            {
+                await using var competidor = new AppDbContext(options);
+                var otroRepo = new MensajeOutboxRepository(competidor);
+                Assert.Equal(1, await otroRepo.RecuperarProcesandoStaleAsync(
+                    tenantB, claimAt.AddMinutes(1), claimAt.AddMinutes(11), 10));
+                segundoClaim = Assert.Single(await otroRepo.ClaimDisponiblesAsync(
+                    tenantB, claimAt.AddMinutes(11), 10));
+            });
+            var racedOptions = new DbContextOptionsBuilder<AppDbContext>()
+                .UseMySQL(conexion, o => o.MigrationsAssembly("Solqaryn.Infrastructure.Migrations"))
+                .AddInterceptors(hook)
+                .Options;
+            await using (var primeroDb = new AppDbContext(racedOptions))
+            {
+                var primeroRepo = new MensajeOutboxRepository(primeroDb);
+                Assert.Empty(await primeroRepo.ClaimDisponiblesAsync(tenantB, claimAt, 10));
+                Assert.Equal(1, hook.Calls);
+                Assert.NotNull(segundoClaim);
+                Assert.Equal(2, segundoClaim!.Intentos);
+                Assert.False(await primeroRepo.MarcarEntregadoAsync(
+                    tenantB, segundoClaim.Id, 1, claimAt.AddMinutes(12)));
+            }
+            await using (var finalDb = new AppDbContext(options))
+            {
+                var finalRepo = new MensajeOutboxRepository(finalDb);
+                Assert.NotNull(segundoClaim);
+                Assert.True(await finalRepo.MarcarEntregadoAsync(
+                    tenantB, segundoClaim!.Id, segundoClaim.Intentos, claimAt.AddMinutes(12)));
+                var durableB = await finalRepo.GetByClaveIdempotenciaAsync(tenantB, "claim-readback-race-b");
+                Assert.NotNull(durableB);
+                Assert.Equal(EstadoMensajeOutbox.Entregado, durableB!.Estado);
+                Assert.Equal(2, durableB.Intentos);
+                Assert.Null(await finalRepo.GetByClaveIdempotenciaAsync(tenantA, "claim-readback-race-b"));
+                var durableA = await finalRepo.GetByClaveIdempotenciaAsync(tenantA, "ack-incierto-a");
+                Assert.NotNull(durableA);
+                Assert.Equal(EstadoMensajeOutbox.Procesando, durableA!.Estado);
+                Assert.Equal(1, durableA.Intentos);
+            }
         }
         finally
         {
             await using var cleanup = new AppDbContext(options);
             await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
+    private sealed class AfterClaimUpdateInterceptor(Func<Task> afterClaim) : DbCommandInterceptor
+    {
+        private int _calls;
+        public int Calls => _calls;
+
+        public override async ValueTask<int> NonQueryExecutedAsync(
+            DbCommand command, CommandExecutedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (result == 1 &&
+                command.CommandText.Contains("UPDATE", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.Contains("MensajesOutbox", StringComparison.OrdinalIgnoreCase) &&
+                Interlocked.CompareExchange(ref _calls, 1, 0) == 0)
+            {
+                await afterClaim();
+            }
+            return result;
         }
     }
 

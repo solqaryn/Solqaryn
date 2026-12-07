@@ -83,7 +83,7 @@ public sealed class MensajeOutboxRepository : IMensajeOutboxRepository
                 mensaje.ProcesandoDesdeUtc == null)
             .OrderBy(mensaje => mensaje.DisponibleDesdeUtc)
             .ThenBy(mensaje => mensaje.Id)
-            .Select(mensaje => mensaje.Id)
+            .Select(mensaje => new { mensaje.Id, mensaje.Intentos })
             .Take(maximoMensajes)
             .ToListAsync(cancellationToken);
 
@@ -91,13 +91,16 @@ public sealed class MensajeOutboxRepository : IMensajeOutboxRepository
             return Array.Empty<MensajeOutbox>();
 
         var reclamados = new List<MensajeOutbox>(candidatos.Count);
-        foreach (var id in candidatos)
+        foreach (var candidato in candidatos)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var id = candidato.Id;
+            var intentoReclamado = checked(candidato.Intentos + 1);
             var afectados = await Mensajes
                 .Where(mensaje =>
                     mensaje.Id == id &&
                     mensaje.EmpresaId == empresaId &&
+                    mensaje.Intentos == candidato.Intentos &&
                     (mensaje.Estado == EstadoMensajeOutbox.Pendiente || mensaje.Estado == EstadoMensajeOutbox.Fallido) &&
                     mensaje.DisponibleDesdeUtc <= ahoraUtc &&
                     mensaje.ProcesandoDesdeUtc == null)
@@ -114,9 +117,17 @@ public sealed class MensajeOutboxRepository : IMensajeOutboxRepository
             if (afectados != 1)
                 continue;
 
-            reclamados.Add(await Mensajes.AsNoTracking().SingleAsync(
-                mensaje => mensaje.Id == id && mensaje.EmpresaId == empresaId,
-                cancellationToken));
+            // El UPDATE y esta lectura no constituyen una sola operacion. Si otro
+            // worker recupero el claim entre ambos, nunca apropiarse de su intento.
+            var reclamado = await Mensajes.AsNoTracking().SingleOrDefaultAsync(
+                mensaje => mensaje.Id == id &&
+                    mensaje.EmpresaId == empresaId &&
+                    mensaje.Intentos == intentoReclamado &&
+                    mensaje.Estado == EstadoMensajeOutbox.Procesando &&
+                    mensaje.ProcesandoDesdeUtc != null,
+                cancellationToken);
+            if (reclamado is not null)
+                reclamados.Add(reclamado);
         }
 
         return reclamados;
