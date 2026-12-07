@@ -184,7 +184,9 @@ test('QA5-FINAL /metodos-pago operaciones reales de UI, recuperación y persiste
     });
     await updated;
     await expect(row(page, renamed)).toBeVisible();
-    expect(await hasMethod(a, first.id)).toMatchObject({ nombre: renamed, codigo: p.codigo, metadata: '{"qa":"lote-final"}' });
+    const actualizado = await hasMethod(a, first.id);
+    expect(actualizado).toMatchObject({ nombre: renamed, codigo: p.codigo });
+    expect(JSON.parse(actualizado.metadata ?? 'null')).toEqual({ qa: 'lote-final' });
 
     // Changing status must use the real PATCH and survive reload.
     await page.getByRole('button', { name: 'Limpiar filtros' }).click();
@@ -265,7 +267,17 @@ test('QA5-FINAL /metodos-pago permisos granulares con perfiles e HTTP reales', a
       const isolated = await browser.newContext({ baseURL: FRONT, viewport: { width: 412, height: 900 } });
       try {
         const page = await isolated.newPage();
+        const browserPermissions = page.waitForResponse(r => {
+          const url = new URL(r.url());
+          return url.origin === UI_API && url.pathname === '/permisos/mis-permisos/empresa/1' &&
+            r.request().method() === 'GET';
+        }, { timeout: 30000 });
         await uiLogin(page, username);
+        const browserGrants = await browserPermissions;
+        const browserBody = await browserGrants.json() as Envelope<{ esAdministrador: boolean; permisos: string[] }>;
+        expect(browserBody.success, 'browser effective permissions').toBe(true);
+        expect(browserBody.data.esAdministrador, profile + ' must not inherit admin').toBe(false);
+        expect([...new Set(browserBody.data.permisos)].sort()).toEqual([...profiles[profile]].sort());
         await page.goto('/metodos-pago');
         if (profile === 'sinacceso') {
           await expect(page.locator('app-metodos-pago')).toHaveCount(0);
@@ -282,8 +294,13 @@ test('QA5-FINAL /metodos-pago permisos granulares con perfiles e HTTP reales', a
         await expect(page.getByRole('button', { name: 'Nuevo método' })).toHaveCount(create ? 1 : 0);
         await expect(row(page, active.nombre).getByRole('button', { name: 'Editar método' })).toHaveCount(edit ? 1 : 0);
         await expect(row(page, active.nombre).getByRole('button', { name: 'Eliminar método' })).toHaveCount(remove ? 1 : 0);
+        const inactiveToggle = row(page, inactive.nombre).getByRole('switch', { name: 'Activar ' + inactive.nombre });
+        console.log('QA5_RBAC_PROFILE=' + profile +
+          ' activeSwitches=' + await row(page, active.nombre).getByRole('switch').count() +
+          ' inactiveSwitches=' + await inactiveToggle.count() +
+          ' permissions=' + JSON.stringify(browserBody.data.permisos));
         await expect(row(page, active.nombre).getByRole('switch', { name: 'Desactivar ' + active.nombre })).toHaveCount(deactivate ? 1 : 0);
-        await expect(row(page, inactive.nombre).getByRole('switch', { name: 'Activar ' + inactive.nombre })).toHaveCount(activate ? 1 : 0);
+        await expect(inactiveToggle).toHaveCount(activate ? 1 : 0);
         await expect(row(page, active.nombre).getByRole('button', { name: 'Subir método' })).toHaveCount(edit ? 1 : 0);
 
         // Positive permission is not just a visible button: require persisted action.
@@ -327,7 +344,8 @@ test('QA5-FINAL /metodos-pago permisos granulares con perfiles e HTTP reales', a
           const deleted = await data<Method>(await admin.post('/metodos-pago', {
             data: methodPayload('QA ELIMINABLE ' + key, key + 'D', 92), maxRedirects: 0
           }), 'delete fixture');
-          await page.getByRole('button', { name: 'Limpiar filtros' }).click();
+          await page.reload();
+          await expect(page.getByRole('heading', { name: 'Métodos de pago', exact: true })).toBeVisible();
           await expect(row(page, deleted.nombre)).toBeVisible();
           await observed(page, '/metodos-pago/' + deleted.id, 'DELETE', async () => {
             await row(page, deleted.nombre).getByRole('button', { name: 'Eliminar método' }).click();

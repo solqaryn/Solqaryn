@@ -1,16 +1,28 @@
 """SOLQARYN QA-UI-01, five-route residual certification. Fail closed."""
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+import zipfile
 
 REPO = "solqaryn/Solqaryn"
 BRANCH = "refs/heads/qa"
 PARENT = "d47dca36eff3fd63ae3a4483177a567f5cc95e99"
 FAILED_SCOPE_SHA = "ca1cb46455098aa3863d1c0b13df9157597538d4"
 FAILED_SCOPE_RUN = 47847544047
+FAILED_RESIDUAL_SHA = "c723e12cc67f854049a88e82503a99901487817a"
+FAILED_RESIDUAL_RUN = 47847822787
+FAILED_RESIDUAL_ARTIFACT = 16073166880
+FAILED_RESIDUAL_DIGEST = "4c3f7357c99db3c6283f5c85da966f3c1933efd9b9ed6d7ad096742955e449b8"
+RECOVERY_FILES = {".github/qa/qa-ui01-five-integral/qa-five-integral.qa.ts",
+                  ".github/qa/qa-ui01-five-integral/verify.py",
+                  ".github/workflows/qa-ui01-five-integral.yml",
+                  "docs/evidencias/QA_UI_01_INTEGRAL_CINCO_RUTAS_2026-12-07.md",
+                  "CHANGELOG_AI.md"}
 REPAIR_FILES = {".github/qa/qa-ui01-five-integral/verify.py", "CHANGELOG_AI.md",
                 "docs/evidencias/QA_UI_01_INTEGRAL_CINCO_RUTAS_2026-12-07.md"}
 EXPECTED = {
@@ -22,11 +34,13 @@ EXPECTED = {
     "docs/evidencias/QA_UI_01_INTEGRAL_CINCO_RUTAS_2026-12-07.md",
     "CHANGELOG_AI.md",
 }
+APPROVED_CASE = "QA5-FINAL /productos filtros Marca Modelo Color Talla con variante propia y aislamiento"
 CASES = {
-    "QA5-FINAL /productos filtros Marca Modelo Color Talla con variante propia y aislamiento",
+    APPROVED_CASE,
     "QA5-FINAL /metodos-pago operaciones reales de UI, recuperación y persistencia",
     "QA5-FINAL /metodos-pago permisos granulares con perfiles e HTTP reales",
 }
+RESIDUAL_CASES = CASES - {APPROVED_CASE}
 # Direct Angular consumers of the four administrative product catalogs.
 DIRECT = {
     "frontend/src/app/features/catalogos-producto/catalogo-producto-list.component.ts",
@@ -62,22 +76,61 @@ def plan():
          os.getenv("GITHUB_WORKFLOW") == "QA - Cierre integral dirigido de cinco rutas",
          "identity/event/attempt")
     need(git("rev-parse", "HEAD") == os.environ.get("GITHUB_SHA") and
-         git("rev-parse", "HEAD^") == FAILED_SCOPE_SHA and
-         git("rev-parse", FAILED_SCOPE_SHA + "^") == PARENT, "pinned QA causal ancestors")
+         git("rev-parse", "HEAD^") == FAILED_RESIDUAL_SHA and
+         git("rev-parse", FAILED_RESIDUAL_SHA + "^") == FAILED_SCOPE_SHA and
+         git("rev-parse", FAILED_SCOPE_SHA + "^") == PARENT,
+         "pinned QA causal ancestors")
     original = set(git("diff", "--name-only", PARENT, FAILED_SCOPE_SHA).splitlines())
-    correction = set(git("diff", "--name-only", FAILED_SCOPE_SHA, "HEAD").splitlines())
+    correction = set(git("diff", "--name-only", FAILED_SCOPE_SHA, FAILED_RESIDUAL_SHA).splitlines())
+    residual = set(git("diff", "--name-only", FAILED_RESIDUAL_SHA, "HEAD").splitlines())
     changed = set(git("diff", "--name-only", PARENT, "HEAD").splitlines())
     need(original == EXPECTED and changed == EXPECTED, "original batch allowlist unchanged")
-    need(correction == REPAIR_FILES, "scope token correction only")
+    need(correction == REPAIR_FILES, "first scope correction only")
+    need(residual == RECOVERY_FILES, "residual recovery only")
     failed = gh(f"repos/{REPO}/actions/runs/{FAILED_SCOPE_RUN}")
     need(failed["head_sha"] == FAILED_SCOPE_SHA and failed["head_branch"] == "qa" and
          failed["status"] == "completed" and failed["conclusion"] == "failure",
          "prior scope failure provenance")
     subprocess.check_call(["git", "diff", "--check", PARENT, FAILED_SCOPE_SHA])
-    subprocess.check_call(["git", "diff", "--check", FAILED_SCOPE_SHA, "HEAD"])
+    subprocess.check_call(["git", "diff", "--check", FAILED_SCOPE_SHA, FAILED_RESIDUAL_SHA])
+    subprocess.check_call(["git", "diff", "--check", FAILED_RESIDUAL_SHA, "HEAD"])
     subprocess.check_call(["git", "diff", "--exit-code", PARENT, "HEAD", "--",
                            "frontend/src", "backend", "scripts", ".agents", "AGENTS.md",
                            "docs/PROJECT_SCOPE_LOCK.md", "frontend/package.json", "frontend/package-lock.json"])
+    previous = gh(f"repos/{REPO}/actions/runs/{FAILED_RESIDUAL_RUN}")
+    need(previous["head_sha"] == FAILED_RESIDUAL_SHA and
+         previous["head_branch"] == "qa" and previous["event"] == "push" and
+         previous["run_attempt"] == 1 and previous["status"] == "completed" and
+         previous["conclusion"] == "failure", "prior directed browser identity")
+    jobs = gh(f"repos/{REPO}/actions/runs/{FAILED_RESIDUAL_RUN}/jobs")
+    by_name = {j["name"]: j for j in jobs["jobs"]}
+    need(jobs["total_count"] == 3 and len(by_name) == 3 and
+         by_name["plan"]["conclusion"] == "success" and
+         by_name["Cierre dirigido de cinco rutas y permisos financieros"]["conclusion"] == "failure" and
+         by_name["required-closure"]["conclusion"] == "failure", "prior directed jobs")
+    metadata = gh(f"repos/{REPO}/actions/artifacts/{FAILED_RESIDUAL_ARTIFACT}")
+    need(metadata["digest"] == "sha256:" + FAILED_RESIDUAL_DIGEST and
+         not metadata["expired"] and
+         metadata["workflow_run"]["id"] == FAILED_RESIDUAL_RUN and
+         metadata["workflow_run"]["head_sha"] == FAILED_RESIDUAL_SHA and
+         metadata["workflow_run"]["head_branch"] == "qa", "authentic JUnit artifact")
+    archived = subprocess.check_output(["gh", "api",
+        f"repos/{REPO}/actions/artifacts/{FAILED_RESIDUAL_ARTIFACT}/zip"], timeout=120)
+    need(hashlib.sha256(archived).hexdigest() == FAILED_RESIDUAL_DIGEST, "historical zip digest")
+    with zipfile.ZipFile(io.BytesIO(archived)) as z:
+        need(z.namelist() == ["qa-five-integral-results.xml"], "one exact JUnit member")
+        old = ET.fromstring(z.read("qa-five-integral-results.xml"))
+    old_cases = list(old.iter("testcase"))
+    need(len(old_cases) == 3 and {c.get("name") for c in old_cases} == CASES,
+         "exact prior case identities")
+    for row in old_cases:
+        if row.get("name") == APPROVED_CASE:
+            need(all(row.find(tag) is None for tag in ("error", "failure", "skipped")),
+                 "preserve approved product filters")
+        else:
+            need(row.find("error") is not None or row.find("failure") is not None,
+                 "a previously approved method case must not repeat")
+    print("QA_UI01_FIVE_INTEGRAL_PRIOR=PASS approved=1 failed=2 ZIP=VERIFIED", flush=True)
     for path in DIRECT:
         need(Path(path).is_file(), "missing direct consumer " + path)
     identified = {str(path) for path in Path("frontend/src/app/features").rglob("*.ts")
@@ -120,14 +173,15 @@ def junit(path):
     root = ET.parse(path).getroot()
     rows = list(root.iter("testcase"))
     names = [r.get("name") for r in rows]
-    need(len(rows) == 3 and set(names) == CASES and len(set(names)) == 3, "three unique residual scenarios")
+    need(len(rows) == 2 and set(names) == RESIDUAL_CASES and len(set(names)) == 2,
+         "only two previously failed method scenarios")
     for row in rows:
         need(all(row.find(tag) is None for tag in ("error", "failure", "skipped")),
              "unapproved scenario " + str(row.get("name")))
-    print("QA_UI01_FIVE_INTEGRAL_BROWSER=PASS new=3 skipped=0 failures=0", flush=True)
+    print("QA_UI01_FIVE_INTEGRAL_BROWSER=PASS preserved=1 recovered=2 skipped=0 failures=0", flush=True)
 
 def self_test():
-    need(len(DIRECT) == 4 and len(BASELINES) == 6 and len(CASES) == 3 and len(EXPECTED) == 7,
+    need(len(DIRECT) == 4 and len(BASELINES) == 6 and len(CASES) == 3 and len(RESIDUAL_CASES) == 2 and len(EXPECTED) == 7,
          "scope cardinalities mismatch")
     print("QA_UI01_FIVE_INTEGRAL_SELFTEST=PASS", flush=True)
 
