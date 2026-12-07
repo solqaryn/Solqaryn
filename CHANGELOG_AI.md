@@ -2,6 +2,11 @@
 
 El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72427b](docs/historial/CHANGELOG_AI_hasta_6c72427b.md), blob Git `e7491cb40d54323a31888594245953fef70431be`. Esta segmentacion documental no sustituye el STANDARD ni cambia autoridad. El verificador V5 sigue leyendo y auditando el contenido historico completo, con las mismas diez anclas y criterios.
 
+## 2026-12-07 - Correccion de runner causal C0301 sin modificar producto
+
+- FAIL real run47820339901 job146632923503: npm ci rechazo Node24.22.3 resuelto por setup-node '24'; politica institucional exige24.21.0. Corregido pin exacto24.21.0 como V26 existente, conservando npm11.19.0, npm ci, verificador y todas las pruebas. No se relaja preinstall ni se regeneran dependencias.
+- BASE=86d869fd8273895e06cf9b2143ae229192df2582; codigo Angular/backend y fixtures identicos a esa entrega. Solo workflow causal fallido y este registro. No repetir workflows verdes por dispatch; conservar CI de producto en curso y demostrar equivalencia de blobs. Estado de tests nuevos sigue pendiente hasta ejecucion real. Intervencion manual autorizada, lock699760267 propio, sin A5 independiente ni LISTO supuesto.
+
 ## 2026-12-07 - Integracion funcional de preferencia personal y reparacion causal CI
 
 - Intervencion manual expresamente autorizada, dev exclusivamente, C03-01.M03.04 y consumidor C02-01.M05.04. BASE=c51c6051d49c9010d0996d78ada16a0fa2e4e480. Rectificacion de registro: el ID REAL del candado manual creado en BIT12434 es 699760267, nombre SQV17_C03_01_M03_04, H449:I449, comprobado por inventario fisico; 2000000450 en la entrada anterior fue un error de transcripcion, no otra adquisicion. Ningun candado ajeno eliminado.
