@@ -129,10 +129,20 @@ for (const [tenant, username] of [[1,'p4_admin_a'],[2,'p4_admin_b']]) {
     await expect(page).toHaveURL(origin+'/productos',{timeout:30000});
     await verifiedRequest(await initialCatalog,jwt,tenant);
     await expect(page.getByRole('heading',{name:'Productos',exact:true})).toBeVisible();
-    for (const route of ['/productos','/perfil']) {
-      if (route==='/perfil') await page.goto(origin+route);
+    for (const route of ['/productos','/perfil','/sucursales']) {
+      const initialBranches = route==='/sucursales' ? page.waitForResponse(r=>isApi(r,'/sucursales')) : null;
+      if (route!=='/productos') await page.goto(origin+route);
+      if (initialBranches) {
+        const response = await initialBranches;
+        await verifiedRequest(response,jwt,tenant);
+        const data = (await response.json())?.data;
+        assert.ok(Array.isArray(data?.items) && data.items.every(row=>row.empresaId===tenant),'Unexpected branch ownership');
+        await expect(page.locator('.results-summary')).toBeVisible();
+        await expect(page.getByRole('heading',{name:'Sucursales',exact:true})).toBeVisible();
+      }
       await expect(page).toHaveURL(origin+route);
       const target = route==='/productos' ? page.getByRole('textbox',{name:'Buscar productos'}) :
+        route==='/sucursales' ? page.getByRole('textbox',{name:'Buscar sucursal'}) :
         page.locator('section[aria-labelledby="sucursal-contextual-titulo"]').getByRole('button',{name:'Consultar opciones'});
       await expect(target).toBeVisible({timeout:30000});
       const beforeZoom = await zoom(1);
@@ -159,6 +169,17 @@ for (const [tenant, username] of [[1,'p4_admin_a'],[2,'p4_admin_b']]) {
         await expect(target).toHaveValue(sentinel);
         await expect(page.locator('.catalog-success')).toContainText('0 productos');
         await expect(page.locator('.empty:visible').filter({hasText:'No se encontraron productos con los filtros seleccionados.'}).first()).toBeVisible();
+      } else if (route==='/sucursales') {
+        const sentinel='C15-native-zoom-no-branch';
+        const search=page.waitForResponse(r=>isApi(r,'/sucursales') &&
+          new URL(r.url()).searchParams.get('buscar')===sentinel);
+        await page.keyboard.type(sentinel);
+        const response=await search;
+        await verifiedRequest(response,jwt,tenant);
+        const data=(await response.json())?.data;
+        assert.ok(Array.isArray(data?.items) && data.items.length===0 && data.total===0,'Expected an empty branch search');
+        await expect(target).toHaveValue(sentinel);
+        await expect(page.locator('.results-summary')).toContainText('0 sucursales encontradas');
       } else {
         const options=page.waitForResponse(r=>isApi(r,'/tenant-context/sesion/sucursales/'+tenant));
         await page.keyboard.press('Enter');
@@ -169,15 +190,15 @@ for (const [tenant, username] of [[1,'p4_admin_a'],[2,'p4_admin_b']]) {
       }
       const functional = await capture(page,`${tenant}-${route.slice(1)}-200-action`);
       evidence.push({tenant,route,beforeZoom,afterZoom,before,after,control100,focus,baseline,focused,functional,
-        action:route==='/productos'?'search-real-GET':'branch-options-real-GET'});
+        action:route==='/productos'?'search-real-GET':route==='/sucursales'?'branch-search-real-GET':'branch-options-real-GET'});
       await zoom(1);
     }
   } finally {
     await context?.close();
     await rm(root,{recursive:true,force:true});
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
-      scope:'two private routes, two isolated JWT tenants; not complete global UX or WCAG',
+      scope:'three private routes, two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence},null,2));
   }
 }
-assert.equal(evidence.length,4,'Both private routes for both tenants must pass');
+assert.equal(evidence.length,6,'All three private routes for both tenants must pass');
