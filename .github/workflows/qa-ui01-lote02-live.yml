@@ -1,4 +1,4 @@
-name: QA - Equivalencia desplegada lote 02
+name: QA - Cierre desplegado final de Clientes y Clasificaciones
 
 on:
   push:
@@ -78,7 +78,7 @@ jobs:
           timeout --kill-after=15s 5m npm ci
           timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
           node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Browser smoke");}finally{await b.close();}'
-      - name: Equivalencia autenticada QA de cinco listados sin escrituras
+      - name: Equivalencia autenticada QA de Clientes y Clasificaciones sin escrituras
         id: browser
         timeout-minutes: 25
         env:

@@ -54,9 +54,9 @@ const routes = [
   { path:'/clientes', module:'Clientes', heading:'Clientes', search:'Buscar clientes', clear:'Limpiar filtros', create:'Nuevo cliente', field:'activo', state:'Activo', inactive:'Inactivo', error:'No fue posible cargar los clientes', nameCell:1, clientPage:true },
   { path:'/tipo-clientes', module:'TiposClientes', heading:'Clasificaciones de Clientes', search:'Buscar por nombre o código', clear:'Limpiar filtros', create:'Nueva clasificación', field:'activo', state:'Activo', inactive:'Inactivo', error:'No fue posible cargar las clasificaciones', nameCell:2, nameSelector:'.badge-tipo', codeSelector:'.codigo-tecnico', codeParens:true }
 ];
-const pendingRoutes=routes.filter(c=>c.path==='/tipo-clientes');
-const priorEvidence={run:47914134395,job:146959474021,sha:'d1d5aa47b03d2a08b2a6f044a77fc754998190f3',
-  routes:['/categorias','/sucursales','/proveedores','/clientes']};
+const pendingRoutes=routes.filter(c=>['/clientes','/tipo-clientes'].includes(c.path));
+const priorEvidence={liveRun:47915230531,liveSha:'31fe4696665136b234166cd70e23b01d03a5fecd',
+  localRun:47924796724,localSha:'6885d0117231f4799619c34326595e1de4783a87'};
 const norm = x => String(x ?? '').replace(/\s+/g,' ').trim();
 const ordered = a => JSON.stringify(a.map(x=>JSON.stringify(x)).sort());
 let stage='scope';
@@ -79,6 +79,12 @@ async function guard(ctx) {
         !(method==='POST' && url.origin===FRONT &&
           ['/api/auth/login','/api/auth/renovar'].includes(url.pathname))) {
       businessWrites++;
+      await route.abort();
+      return;
+    }
+    // Repeat the corrected shell's real no-external-font scenario. No API,
+    // auth, business payload, or application script is intercepted.
+    if(['fonts.googleapis.com','fonts.gstatic.com'].includes(url.hostname)) {
       await route.abort();
       return;
     }
@@ -261,143 +267,113 @@ async function login(page) {
 
 async function routeCheck(page,c,grants) {
   const host=page.locator('app-'+c.path.slice(1)+'-list');
-  stage=c.path+' initial';
+  stage=c.path+' deployed initial';
   check(can(grants,c,'Ver'),'designated account lacks read permission '+c.path);
-  const [first]=await Promise.all([waitGet(page,c.path),page.goto(FRONT+c.path,{waitUntil:'domcontentloaded'})]);
-  let original=await listData(first,c);
+  // Clients and classifications were both previously approved in LIVE.
+  // Only re-accredit the presentation changes and relevant segment readback.
+  const pending=[waitGet(page,c.path)];
+  if(c.clientPage) {
+    check(can(grants,{module:'TiposClientes'},'Ver'),'classification read permission');
+    pending.push(waitGet(page,'/tipo-clientes'));
+  }
+  const responses=await Promise.all([...pending,page.goto(FRONT+c.path,{waitUntil:'domcontentloaded'})]);
+  const original=await listData(responses[0],c);
   await expect(host.locator('h1')).toHaveText(c.heading);
   const search=host.getByRole('textbox',{name:c.search,exact:true});
   await expect(search).toBeVisible();
   await expect(host.getByRole('button',{name:c.create,exact:true})).toHaveCount(can(grants,c,'Crear')?1:0);
-  let rows=await reconcile(page,c,original.items,grants);
-  const initialRows=await rows.count();
-  if(c.path==='/tipo-clientes')check(initialRows>0,'classification detail recovery requires a real populated list');
-
-  stage=c.path+' detail';
-  if(initialRows>0) {
-    const row=rows.first();
-    // CSS uppercases .badge-tipo visually. Identity is the exact original
-    // DOM value already reconciled against the real API, not innerText.
-    const nameCell=row.locator('td:nth-child('+c.nameCell+')'+(c.nameSelector?' '+c.nameSelector:''));
-    await expect(nameCell).toBeVisible();
-    const expectedName=norm(await nameCell.textContent());
-    const displayedCode=c.codeSelector?norm(await row.locator(c.codeSelector).textContent()):'';
-    if(c.codeParens)check(displayedCode.startsWith('(')&&displayedCode.endsWith(')'),'technical code delimiters '+c.path);
-    const expectedCode=c.codeParens?norm(displayedCode.slice(1,-1)):displayedCode;
-    check(original.items.some(item=>norm(item.nombre)===expectedName&&
-      (!c.codeSelector||norm(item.codigo)===expectedCode)), 'detail row identity matches API '+c.path);
-    const detailButton=row.locator('button[title="Ver detalle"]');
-    stage=c.path+' detail open';
-    await expect(detailButton).toBeVisible();
-    await expect(detailButton).toBeEnabled();
-    await detailButton.click();
-    const detail=page.locator('app-consulta-registro-dialog');
-    await expect(detail).toHaveCount(1);
-    await expect(detail).toBeVisible();
-    stage=c.path+' detail read-only notice';
-    const note=detail.locator('.consulta-nota');
-    await expect(note).toBeVisible();
-    // The shared template contains an aria-hidden material icon whose text is
-    // "visibility". Verify the literal visible notice, not that decorative glyph.
-    await expect.poll(async()=>await note.evaluate(el=>Array.from(el.childNodes)
-      .filter(n=>n.nodeType===Node.TEXT_NODE)
-      .map(n=>n.textContent).join(' ').replace(/\s+/g,' ').trim()
-    )==='Información de solo lectura').toBe(true);
-    stage=c.path+' detail title identity';
-    const expectedTitle=({'/categorias':'Categoría: ','/sucursales':'Sucursal: ','/proveedores':'Proveedor: ','/clientes':'Cliente: ','/tipo-clientes':'Clasificación: '})[c.path]+expectedName;
-    await expect(detail.locator('h2[mat-dialog-title]')).toBeVisible();
-    await expect.poll(async()=>norm(await detail.locator('h2[mat-dialog-title]').textContent())===expectedTitle).toBe(true);
-    async function verifyField(label,expected) {
-      await expect.poll(async()=>{
-        const value=await detail.locator('dl.consulta-campos dt').evaluateAll((nodes,label)=>{
-          const matches=nodes.filter(n=>n.textContent.trim()===label);
-          const dd=matches[0]?.nextElementSibling;
-          return matches.length===1&&dd?.tagName==='DD'?dd.textContent:null;
-        },label);
-        return value!==null&&norm(value)===expected;
-      }).toBe(true);
+  await reconcile(page,c,original.items,grants);
+  let segmentVerified=false;
+  if(c.clientPage) {
+    stage=c.path+' deployed segmentation';
+    const catalog=await envelope(responses[1],'/tipo-clientes');
+    check(Array.isArray(catalog)&&catalog.length>0&&catalog.every(t=>t&&Number.isSafeInteger(t.id)&&t.id>0&&typeof t.nombre==='string'&&typeof t.activo==='boolean'),'classification catalog contract');
+    check(original.items.every(x=>Number.isSafeInteger(x.tipoClienteId)&&x.tipoClienteId>0&&typeof x.tipoClienteNombre==='string'&&Number.isSafeInteger(x.totalVentas)&&x.totalVentas>=0&&typeof x.totalVendido==='number'&&Number.isFinite(x.totalVendido)),'client segment inputs');
+    const types=new Map(catalog.map(t=>[t.id,t]));
+    for(const client of original.items)if(!types.has(client.tipoClienteId))types.set(client.tipoClienteId,{id:client.tipoClienteId,nombre:client.tipoClienteNombre});
+    await expect(host.getByRole('heading',{name:'Segmentación',exact:true})).toBeVisible();
+    await expect(host.locator('.segment-card')).toHaveCount(types.size);
+    for(const t of types.values()){
+      const matching=original.items.filter(x=>x.tipoClienteId===t.id);
+      const active=matching.filter(x=>x.activo).length;
+      const sales=matching.reduce((sum,x)=>sum+x.totalVentas,0);
+      const card=host.getByRole('button',{name:'Filtrar por '+t.nombre,exact:true});
+      await expect(card).toBeVisible();
+      await expect.poll(async()=>norm(await card.locator('.segment-value').textContent())===matching.length+' cliente'+(matching.length===1?'':'s')).toBe(true);
+      await expect.poll(async()=>norm(await card.locator('.segment-meta').textContent())===active+' activo'+(active===1?'':'s')+' · '+sales+' venta'+(sales===1?'':'s')).toBe(true);
     }
-    stage=c.path+' detail name identity';
-    await verifyField('Nombre',expectedName);
-    if(c.codeSelector) {
-      stage=c.path+' detail code identity';
-      check(expectedCode.length>0,'detail code exists '+c.path);
-      await verifyField('Código',expectedCode);
-    }
-    stage=c.path+' detail close';
-    await detail.getByRole('button',{name:'Cerrar',exact:true}).click();
-    await expect(detail).toHaveCount(0);
-    await expect(row).toBeVisible();
-    console.log('QA_LOTE02_LIVE_DETAIL=PASS route='+c.path);
+    const sample=original.items.length?types.get(original.items[0].tipoClienteId):types.values().next().value;
+    check(!!sample,'real available classification');
+    const card=host.getByRole('button',{name:'Filtrar por '+sample.nombre,exact:true});
+    await card.click();
+    await expect(card).toHaveAttribute('aria-pressed','true');
+    await page.waitForURL(u=>u.pathname===c.path&&u.searchParams.get('tipoClienteId')===String(sample.id));
+    await reconcile(page,c,original.items.filter(x=>x.tipoClienteId===sample.id),grants);
+    await host.getByRole('button',{name:'Quitar segmento',exact:true}).click();
+    await expect(card).toHaveAttribute('aria-pressed','false');
+    await page.waitForURL(u=>u.pathname===c.path&&!u.searchParams.has('tipoClienteId'));
+    await reconcile(page,c,original.items,grants);
+    segmentVerified=true;
+    console.log('QA_LOTE02_DEPLOYED_SEGMENT=PASS');
   }
-
-  stage=c.path+' responsive';
+  stage=c.path+' shell and responsive';
+  await page.evaluate(async()=>{await document.fonts.ready;});
+  const logout=page.getByRole('button',{name:'Cerrar sesión',exact:true});
+  const menu=page.locator('#menu-toggle');
+  const close=page.locator('#main-sidebar .cerrar-sidebar');
+  await expect(logout).toBeVisible();
+  await expect(logout.locator('svg.shell-icon')).toHaveCount(1);
+  await expect(logout).toHaveText('');
+  await expect(menu.locator('svg.shell-icon')).toHaveCount(1);
+  await expect(close.locator('svg.shell-icon')).toHaveCount(1);
+  await expect(page.locator('.shell-icon-button .material-icons')).toHaveCount(0);
+  let menuVerified=false;
   for(const width of widths) {
+    stage=c.path+' responsive '+width;
     await page.setViewportSize({width,height:width<768?900:1080});
+    await expect.poll(()=>page.evaluate(()=>window.innerWidth)).toBe(width);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await expect(host.locator('h1')).toBeVisible();
     await expect(search).toBeVisible();
-    await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth<=2)).toBe(true);
+    await expect(logout.locator('svg.shell-icon')).toHaveCSS('width','24px');
+    await expect(logout.locator('svg.shell-icon')).toHaveCSS('height','24px');
+    if(width<=900){
+      await expect(menu).toBeVisible();
+      await expect(menu.locator('svg.shell-icon')).toHaveCSS('width','24px');
+      await expect(menu).toHaveText('');
+    }
+    if(width===390){
+      stage=c.path+' mobile menu';
+      await expect(menu).toHaveAttribute('aria-expanded','false');
+      await menu.click();
+      await expect(menu).toHaveAttribute('aria-expanded','true');
+      await expect(close).toBeVisible();
+      await expect(close.locator('svg.shell-icon')).toHaveCSS('width','24px');
+      await close.click();
+      await expect(menu).toHaveAttribute('aria-expanded','false');
+      await expect(menu).toBeFocused();
+      menuVerified=true;
+    }
+    stage=c.path+' responsive '+width;
+    await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+    await expect.poll(()=>host.locator('.app-table-shell').evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return r.left+window.scrollX>=-2&&r.right+window.scrollX<=document.documentElement.clientWidth+2;
+    })).toBe(true);
+    if(c.clientPage){
+      await expect.poll(()=>host.locator('.segment-card').evaluateAll(cards=>Math.max(0,...cards.map(el=>el.scrollWidth-el.clientWidth)))).toBeLessThanOrEqual(2);
+      await expect.poll(()=>host.locator('mat-paginator .mat-mdc-paginator-range-actions button').evaluateAll(buttons=>
+        buttons.length>0&&buttons.every(el=>{const r=el.getBoundingClientRect();return r.width>=44&&r.height>=44;}))).toBe(true);
+    }
+    console.log('QA_LOTE02_DEPLOYED_WIDTH=PASS route='+c.path+' width='+width);
   }
   await page.setViewportSize({width:1280,height:900});
-
-  stage=c.path+' status filters';
-  for(const active of [true,false]) {
-    const label=c.paged?(active?'Activas':'Inactivas'):(active?'Activos':'Inactivos');
-    if(c.paged) {
-      const [response]=await Promise.all([waitGet(page,c.path,{activa:String(active)}),selectState(page,host,label)]);
-      const filtered=await listData(response,c);
-      check(filtered.items.every(x=>x[c.field]===active),'server status filter '+c.path);
-      await reconcile(page,c,filtered.items,grants);
-    } else {
-      await selectState(page,host,label);
-      await reconcile(page,c,original.items.filter(x=>x[c.field]===active),grants);
-    }
-  }
-  const clear=host.getByRole('button',{name:c.clear,exact:true});
-  async function reset() {
-    if(c.paged) {
-      const [response]=await Promise.all([waitGet(page,c.path,{activa:null,buscar:null}),clear.click()]);
-      original=await listData(response,c);
-    } else await clear.click();
-    await reconcile(page,c,original.items,grants);
-  }
-  await reset();
-
-  stage=c.path+' search';
-  const unmatched='QA-NO-MATCH-'+process.env.GITHUB_RUN_ID;
-  if(c.paged) {
-    const [response]=await Promise.all([waitGet(page,c.path,{buscar:unmatched}),search.fill(unmatched)]);
-    const empty=await listData(response,c);
-    check(empty.total===0 && empty.items.length===0,'server search empty '+c.path);
-  } else await search.fill(unmatched);
-  await reconcile(page,c,[],grants);
-  await reset();
-
-  stage=c.path+' error and recovery';
-  const exact=u=>apiMatch(u,c.path);
-  let injected=0;
-  const fail=async route=>{
-    if(route.request().method()==='GET') {
-      injected++;
-      await route.fulfill({status:503,contentType:'application/json',
-        body:JSON.stringify({success:false,data:null,message:'QA temporary transport'})});
-    } else await route.fallback();
-  };
-  await page.route(exact,fail);
-  try {
-    const [failed]=await Promise.all([waitGet(page,c.path,{},503),page.reload({waitUntil:'domcontentloaded'})]);
-    check(failed.status()===503 && injected>0,'observed outage '+c.path);
-    await expect(host.getByText(c.error,{exact:true})).toBeVisible();
-    await expect(host.locator('table.app-data-table tbody tr:has(td.actions)')).toHaveCount(0);
-  } finally { await page.unroute(exact,fail); }
-  const [recovered]=await Promise.all([waitGet(page,c.path),host.getByRole('button',{name:'Reintentar',exact:true}).click()]);
-  const fresh=await listData(recovered,c);
-  await reconcile(page,c,fresh.items,grants);
-  check(businessWrites===0,'zero business writes');
-  console.log('QA_LOTE02_LIVE_ROUTE=PASS route='+c.path+' widths=16 rows='+initialRows+' recovered='+fresh.items.length);
-  return {path:c.path,read:true,rbac:true,filters:true,detail:initialRows>0?'verified':'empty-live-list',
-    rows:initialRows,responsive:widths.length,recovered:true,businessWrites:0};
+  check(menuVerified&&businessWrites===0,'menu operation and zero business writes');
+  console.log('QA_LOTE02_DEPLOYED_ROUTE=PASS route='+c.path+' widths=16 rows='+original.items.length);
+  return {path:c.path,read:true,rbac:true,rows:original.items.length,responsive:16,
+    shellIcons:true,menu:true,tableContained:true,segmentVerified,businessWrites:0};
 }
+
 async function run() {
   scope();
   const browser=await chromium.launch({headless:true});
@@ -433,15 +409,16 @@ async function run() {
       for(const c of pendingRoutes)results.push(await routeCheck(page,c,grants));
       stage='final deployed identity';
       const end=await identity(ctx);
-      check(businessWrites===0 && results.length===1 && results[0].path==='/tipo-clientes' &&
-        results[0].detail==='verified','complete pending populated route without business writes');
+      check(businessWrites===0 && results.length===2 && results[0].path==='/clientes' &&
+        results[0].segmentVerified && results[1].path==='/tipo-clientes' &&
+        results.every(r=>r.shellIcons&&r.menu&&r.responsive===16),'complete two deployed routes without business writes');
       // Both served source trees are identical to the certified HEAD before and
       // after; a documentary-only redeployment may change the metadata SHA.
       const result={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,
         start,end,authenticated:true,anonymousGuard:true,tenantVerified:true,
         priorEvidence,routes:results,businessWrites:0,skipped:0};
       writeFileSync('qa-ui01-lote02-live.json',JSON.stringify(result,null,2)+'\n',{mode:0o600});
-      console.log('QA_LOTE02_LIVE=PASS executed=1 preserved=4 widths=16 business_writes=0');
+      console.log('QA_LOTE02_LIVE=PASS deployed=2 preserved_live=5 preserved_local=32 widths=16 business_writes=0');
       if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'authenticated=pass\n');
     } finally {await ctx.close();}
   } finally {await browser.close();}
