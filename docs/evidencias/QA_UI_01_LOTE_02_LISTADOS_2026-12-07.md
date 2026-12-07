@@ -1,5 +1,11 @@
 # QA-UI-01 — Lote 02: cinco listados prioritarios
 
+## 2026-12-07 Honduras — Cierre LIVE 5/5 y dictamen binario del lote 02
+
+[Run 47915230531](https://github.com/solqaryn/Solqaryn/actions/runs/47915230531), SHA `31fe4696665136b234166cd70e23b01d03a5fecd`, intento 1 SUCCESS, jobs plan 146963153740, live 146963454387 y required-closure 146964098013 SUCCESS. El plan preserva los cuatro recorridos del run 47914134395 mediante sus marcadores exactos; Clasificaciones de Clientes: login HTTP 200, contexto, detalle poblado, recuperación, 16 resoluciones y cero escrituras. Resultado acumulado LIVE 5/5. [Artefacto 16101439131](https://github.com/solqaryn/Solqaryn/actions/runs/47915230531/artifacts/16101439131), SHA-256 de metadatos GitHub `5c6bb03425f95ca457523a51d1014da5ea9137cd438dabb94f82b3801d2f81c7`; el runner validó el JSON. No se afirma haber recalculado localmente el ZIP. Equivalencia de aplicación respecto al cierre local y de esquema b7ebb6cb acreditada por diff y gate causal.
+
+Dictamen [acta de reconciliación del lote 02](https://github.com/solqaryn/Solqaryn/blob/qa/docs/evidencias/QA_UI_01_CERTIFICACION_LOTE_02_2026-12-07.md): **CERTIFICADAS** en su alcance administrativo propio /categorias, /sucursales y /proveedores. **NO CERTIFICADAS** /clientes y /tipo-clientes: resta acreditar la integración de clasificación y segmentación operativa (dos clasificaciones y clientes distintos, métricas, filtros, restauración de navegación y CSV segmentado). El documento M5 cita un run de otra rama (31339633125, Desarrollo), que no se utiliza como certificación QA. No se invalidan sus 32 casos locales ni sus cinco recorridos LIVE. Contador integral **8/150**; QA-UI-01 global abierto. Las subrutas y demás consumidores mantienen su expediente propio. Se incorpora una sola ejecución local específica en MySQL efímero para cerrar la brecha conjunta sin repetir las suites ya acreditadas ni mutar LIVE. Sin cambios de aplicación, infraestructura, esquema, IAM, DEV, MAIN, PROD, R1 o automatizaciones. Rollback por revert. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-07 Honduras — Recuperación exclusiva de Clasificaciones de Clientes
 
 Run [47914134395](https://github.com/solqaryn/Solqaryn/actions/runs/47914134395), SHA `d1d5aa47b03d2a08b2a6f044a77fc754998190f3`, intento 1 FAILURE. Plan 146959273407 SUCCESS; job LIVE 146959474021 acredita contexto real, Categorías (0 filas), Sucursales (2), Proveedores (0), Clientes (1), cada ruta con 16 anchos, reconciliación API/UI, recuperación y cero escrituras según los marcadores emitidos después de comprobar estos controles. Falla después en /tipo-clientes detail identity; cierre 146960668839 FAILURE. No hubo informe final ni identidad final de ese intento.
@@ -82,9 +88,9 @@ La prueba unitaria dirigida valida el contrato de mutación, cancelación, exclu
 
 | Ruta | Estado integral |
 |---|---|
-| /categorias | NO CERTIFICADA |
-| /sucursales | NO CERTIFICADA |
-| /proveedores | NO CERTIFICADA |
+| /categorias | CERTIFICADA |
+| /sucursales | CERTIFICADA |
+| /proveedores | CERTIFICADA |
 | /clientes | NO CERTIFICADA |
 | /tipo-clientes | NO CERTIFICADA |
 
