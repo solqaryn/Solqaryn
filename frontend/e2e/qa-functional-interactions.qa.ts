@@ -4096,3 +4096,179 @@ if (process.env.QA_LOTE02_GRANULAR === 'true' && process.env.QA_RESPONSIVE_WIDTH
     } finally { await api.dispose(); }
   });
 }
+
+
+// Lote 03: los errores sólo se inyectan en las lecturas del navegador.
+// Los guardados y su relectura usan la API y el MySQL desechables reales.
+for (const family of [
+  { api: '/clientes', create: '/clientes/nuevo', edit: '/clientes/1/editar', host: 'app-cliente-form',
+    form: 'cliente-form-institucional', dependency: '/tipo-clientes/activos', control: 'tipoClienteId',
+    retry: 'Reintentar clasificaciones' },
+  { api: '/sucursales', create: '/sucursales/nueva', edit: '/sucursales/1/editar', host: 'app-sucursal-form',
+    form: 'sucursal-form-institucional', dependency: '/empresas', control: 'empresaId',
+    retry: 'Reintentar empresas' }
+] as const) {
+  for (const action of ['alta', 'edición'] as const) {
+    test('QA-UI-01 lote 03 catálogo dependiente: ' + action + ' ' + family.api, async ({ page }) => {
+      test.setTimeout(180_000);
+      const api = await apiAutenticada(1);
+      const writes = trackWrites(page, family.api);
+      const host = page.locator(family.host);
+      const form = host.locator('form#' + family.form);
+      const name = form.locator('input[formControlName="nombre"]');
+      const save = form.locator('button[type="submit"]');
+      const select = form.locator('mat-select[formControlName="' + family.control + '"]');
+      const retry = host.getByRole('button', { name: family.retry, exact: true });
+      const error = host.locator('.catalogo-recuperacion[role="alert"]');
+      const matches = (url: URL) => localApi(url) && url.pathname === family.dependency;
+      const edit = action === 'edición';
+      const id = edit ? fixtureId(family.edit, new RegExp('^' + family.api + '/(\\d+)/editar$')) : null;
+      const target = edit ? family.api + '/' + id + '/editar' : family.create;
+      type Option = { id: number; nombre: string; activo?: boolean; activa?: boolean; colorHex?: string };
+      type Saved = { id: number; nombre: string; tipoClienteId?: number; empresaId?: number };
+      try {
+        const options = await data<Option[]>(await api.get(family.dependency));
+        const selected = options.find(o => family.control === 'empresaId' ? o.id === 1 && o.activa : o.activo);
+        if (!selected) throw Error('Catálogo real requerido para el escenario');
+        const original = edit ? await data<Saved>(await api.get(family.api + '/' + id)) : null;
+        const failures = [
+          { status: 200, success: false, data: options },
+          { status: 200, success: true, data: family.control === 'empresaId' ? [{ ...selected, id: 2 }] : [{ ...selected, activo: false }] },
+          { status: 200, success: true, data: family.control === 'empresaId' ? [{ ...selected, activa: false }] : [selected, selected] },
+          ...(family.control === 'empresaId' ? [{ status: 200, success: true, data: [] }] : []),
+          { status: 503, success: false, data: null }
+        ];
+        let attempt = 0;
+        await page.route(matches, async route => {
+          if (route.request().method() !== 'GET') { await route.continue(); return; }
+          const fault = failures[attempt++];
+          if (!fault) { await route.abort(); return; }
+          await route.fulfill({
+            status: fault.status,
+            contentType: 'application/json',
+            headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+            body: JSON.stringify({ success: fault.success, data: fault.data, message: '', errors: [] })
+          });
+        });
+        try {
+          await page.goto(target);
+          await expect(error).toBeVisible();
+          await expect(name).toBeEnabled();
+          if (original) await expect(name).toHaveValue(original.nombre);
+          const draft = 'QA L03 ' + action + ' ' + Date.now().toString(36);
+          await name.fill(draft);
+          if (!edit && family.control === 'empresaId') {
+            await form.locator('input[formControlName="codigo"]').fill('QL03-' + Date.now().toString(36));
+          }
+          await expect(save).toBeDisabled();
+          await expect(select).toHaveAttribute('aria-disabled', 'true');
+          for (const fault of failures.slice(1)) {
+            const next = responseFor(page, family.dependency);
+            await retry.click();
+            expect((await next).status()).toBe(fault.status);
+            await expect(error).toBeVisible();
+            await expect(name).toHaveValue(draft);
+            await expect(save).toBeDisabled();
+            await expect(select).toHaveAttribute('aria-disabled', 'true');
+            expect(writes).toEqual([]);
+          }
+          expect(attempt).toBe(failures.length);
+          for (const width of (process.env.QA_RESPONSIVE_WIDTHS ?? '').split(',').map(Number)) {
+            await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+            await expect(retry).toBeVisible();
+            await comprobarAnchoRecuperacion(page, family.api + ' catálogo rechazado');
+          }
+          await page.unroute(matches);
+          const recovered = responseFor(page, family.dependency);
+          await retry.click();
+          const fresh = await data<Option[]>(await recovered);
+          expect(fresh.some(o => o.id === selected.id)).toBe(true);
+          await expect(error).toHaveCount(0);
+          await expect(name).toHaveValue(draft);
+          await expect(select).not.toHaveAttribute('aria-disabled', 'true');
+          await selectOption(page, select, selected.nombre);
+          await expect(save).toBeEnabled();
+          for (const width of (process.env.QA_RESPONSIVE_WIDTHS ?? '').split(',').map(Number)) {
+            await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+            await expect(save).toBeVisible();
+            await comprobarAnchoRecuperacion(page, family.api + ' catálogo recuperado');
+          }
+          const method = edit ? 'PUT' : 'POST';
+          const path = edit ? family.api + '/' + id : family.api;
+          await save.click();
+          const dialog = page.locator('.solqaryn-modal--s');
+          await expect(dialog).toBeVisible();
+          const response = responseFor(page, path, {}, method);
+          await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+          const actual = await response;
+          const payload = actual.request().postDataJSON();
+          expect(payload[family.control]).toBe(selected.id);
+          const saved = await data<Saved>(actual);
+          expect(Number.isSafeInteger(saved.id) && saved.id > 0).toBe(true);
+          if (edit) expect(saved.id).toBe(id);
+          await expect(page).toHaveURL(new RegExp(family.api + '$'));
+          const persisted = await data<Saved>(await api.get(family.api + '/' + saved.id));
+          expect(persisted.nombre).toBe(draft);
+          expect(persisted[family.control]).toBe(selected.id);
+          expect(writes).toEqual([method]);
+          console.log('QA_LOTE03_DEPENDENCIA=PASS action=' + action + ' route=' + family.api + ' rejected=' + failures.length + ' recovered=1 writes=1 persisted=YES');
+        } finally { await page.unroute(matches); }
+      } finally { await api.dispose(); }
+    });
+  }
+}
+
+test('QA-UI-01 lote 03 clasificación inactiva: conservar y reasignar /clientes', async ({ page }) => {
+  test.setTimeout(180_000);
+  const api = await apiAutenticada(1);
+  try {
+    type Tipo = { id: number; nombre: string; activo: boolean };
+    type Cliente = { id: number; nombre: string; tipoClienteId: number };
+    const tag = 'QL03 inactivo ' + Date.now().toString(36);
+    const tipo = await data<Tipo>(await api.post('/tipo-clientes', {
+      data: { nombre: tag, colorHex: '#355C7D', activo: true, orden: 510, esPredeterminado: false }
+    }));
+    const cliente = await data<Cliente>(await api.post('/clientes', { data: { nombre: tag, tipoClienteId: tipo.id } }));
+    expect(cliente.tipoClienteId).toBe(tipo.id);
+    const inactive = await data<Tipo>(await api.patch('/tipo-clientes/' + tipo.id + '/desactivar', { data: {} }));
+    expect(inactive.activo).toBe(false);
+    const active = await data<Tipo[]>(await api.get('/tipo-clientes/activos'));
+    expect(active.some(t => t.id === tipo.id)).toBe(false);
+    const replacement = active.find(t => t.activo);
+    if (!replacement) throw Error('Clasificación activa requerida');
+    const path = '/clientes/' + cliente.id;
+    const host = page.locator('app-cliente-form');
+    const form = host.locator('#cliente-form-institucional');
+    const name = form.locator('input[formControlName="nombre"]');
+    const select = form.locator('mat-select[formControlName="tipoClienteId"]');
+    const save = form.locator('button[type="submit"]');
+    const writes = trackWrites(page, '/clientes');
+    async function saveAndRead(expected: number | null, finalId: number, draft: string) {
+      await expect(save).toBeEnabled();
+      await save.click();
+      const dialog = page.locator('.solqaryn-modal--s');
+      await expect(dialog).toBeVisible();
+      const next = responseFor(page, path, {}, 'PUT');
+      await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+      const response = await next;
+      expect(response.request().postDataJSON().tipoClienteId).toBe(expected);
+      expect((await data<Cliente>(response)).id).toBe(cliente.id);
+      await expect(page).toHaveURL(/\/clientes$/);
+      const persisted = await data<Cliente>(await api.get(path));
+      expect(persisted).toMatchObject({ id: cliente.id, nombre: draft, tipoClienteId: finalId });
+    }
+    await page.goto(path + '/editar');
+    await expect(name).toHaveValue(tag);
+    await expect(select).toContainText('Asignación actual no disponible para nuevas asignaciones');
+    await name.fill(tag + ' conserva');
+    await saveAndRead(null, tipo.id, tag + ' conserva');
+    await page.goto(path + '/editar');
+    await expect(name).toHaveValue(tag + ' conserva');
+    await expect(select).toContainText('Asignación actual no disponible para nuevas asignaciones');
+    await selectOption(page, select, replacement.nombre);
+    await name.fill(tag + ' reasignado');
+    await saveAndRead(replacement.id, replacement.id, tag + ' reasignado');
+    expect(writes).toEqual(['PUT', 'PUT']);
+    console.log('QA_LOTE03_CLASIFICACION_INACTIVA=PASS retain=YES reassign=YES persisted=YES writes=2');
+  } finally { await api.dispose(); }
+});

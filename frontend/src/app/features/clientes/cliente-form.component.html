@@ -20,18 +20,33 @@
         <mat-form-field appearance="outline">
           <mat-label>Clasificación de Cliente</mat-label>
           <mat-select formControlName="tipoClienteId">
-            <mat-option [value]="null">Sin clasificar (Por defecto)</mat-option>
-            @for (tipo of tiposClientes(); track tipo) {
+            <mat-option [value]="null">{{ isEdit() ? 'Conservar clasificación actual' : 'Clasificación predeterminada' }}</mat-option>
+            @if (tipoOriginalNoDisponible()) {
+              @if (tipoOriginal(); as original) {
+                <mat-option [value]="original.id">{{ original.nombre }} · Asignación actual no disponible para nuevas asignaciones</mat-option>
+              }
+            }
+            @for (tipo of tiposClientes(); track tipo.id) {
               <mat-option [value]="tipo.id"><span class="tipo-color" [style.background-color]="tipo.colorHex"></span>{{ tipo.nombre }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
+        @if (tiposLoading()) {
+          <p class="catalogo-estado" role="status" aria-live="polite" aria-busy="true">Cargando clasificaciones de clientes…</p>
+        } @else if (tiposError()) {
+          <div class="error-message catalogo-recuperacion" role="alert">
+            <span>{{ tiposError() }}</span>
+            <button mat-stroked-button type="button" (click)="cargarTiposCliente()" [disabled]="saving() || loading()">Reintentar clasificaciones</button>
+          </div>
+        } @else if (!clasificacionValida()) {
+          <p class="error-message" role="alert">Selecciona una clasificación disponible antes de guardar.</p>
+        }
         @if (errorMessage()) {
           <div class="error-message" role="alert">{{ errorMessage() }}</div>
         }
         @if (!editor.ref) {
 <div class="actions">
-          <button type="submit" mat-raised-button color="primary" [disabled]="form.invalid || form.disabled || loading() || saving()">{{ isEdit() ? 'Actualizar' : 'Crear' }}</button>
+          <button type="submit" mat-raised-button color="primary" [disabled]="form.invalid || form.disabled || loading() || saving() || creditoSaving() || !clasificacionValida()">{{ isEdit() ? 'Actualizar' : 'Crear' }}</button>
           <a routerLink="/clientes" mat-button>Cancelar</a>
         </div>
 }
@@ -41,7 +56,7 @@
     <div class="loading-container" role="status" aria-busy="true"><mat-spinner></mat-spinner><p>Cargando registro…</p></div>
   }
 
-  @if (isEdit()) {
+  @if (isEdit() && registroCargado()) {
     <section class="form-container" aria-labelledby="credito-cliente-title">
       <div class="header">
         <div>
@@ -124,7 +139,7 @@
 @if (editor.ref) {
   <mat-dialog-actions align="end">
     <button mat-button type="button" [disabled]="saving() || creditoSaving()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="cliente-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || creditoSaving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-flat-button color="primary" type="submit" form="cliente-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || creditoSaving() || !clasificacionValida()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }
 </div>

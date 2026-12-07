@@ -36,6 +36,10 @@ export class ClienteFormComponent implements OnInit {
   readonly saving = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly tiposClientes = signal<TipoCliente[]>([]);
+  readonly tiposLoading = signal(false);
+  readonly tiposError = signal<string | null>(null);
+  readonly registroCargado = signal(false);
+  readonly tipoOriginal = signal<{ id: number; nombre: string } | null>(null);
   readonly credito = signal<CreditoCliente | null>(null);
   readonly creditoLoading = signal(false);
   readonly creditoError = signal<string | null>(null);
@@ -82,15 +86,19 @@ export class ClienteFormComponent implements OnInit {
     this.puedeCrearCredito.set(this.permisosRuntime.puede('Clientes', 'Crear'));
     this.puedeEditarCredito.set(this.permisosRuntime.puede('Clientes', 'Editar'));
 
-    this.tipoClienteService.getActivos().pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: (res) => this.tiposClientes.set(res.data) });
-
     const idParam = this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id');
     if (this.editor.ref && !this.editor.valido(idParam ? 'Editar' : 'Crear')) { this.editor.cerrar(false); return; }
     if (idParam) {
       this.isEdit.set(true);
       this.clienteId = Number(idParam);
       this.deshabilitarFormulariosCredito();
+      if (!Number.isSafeInteger(this.clienteId) || this.clienteId <= 0) {
+        this.form.disable();
+        this.errorMessage.set('El identificador del cliente no es válido.');
+        return;
+      }
       this.loading.set(true);
+      this.cargarTiposCliente();
       const fail = () => {
         this.loading.set(false);
         this.form.disable();
@@ -99,25 +107,82 @@ export class ClienteFormComponent implements OnInit {
       this.clienteService.getById(this.clienteId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
         next: res => {
           if (res?.success !== true || res.data?.id !== this.clienteId || typeof res.data?.nombre !== 'string' || !res.data.nombre.trim() ||
-              typeof res.data.activo !== 'boolean') {
+              typeof res.data.activo !== 'boolean' ||
+              !Number.isSafeInteger(res.data.tipoClienteId) || res.data.tipoClienteId <= 0 ||
+              typeof res.data.tipoClienteNombre !== 'string' || !res.data.tipoClienteNombre.trim()) {
             fail();
             return;
           }
           this.activoOriginal = res.data.activo;
+          this.tipoOriginal.set({ id: res.data.tipoClienteId, nombre: res.data.tipoClienteNombre });
           this.form.patchValue(res.data);
+          this.registroCargado.set(true);
           this.loading.set(false);
+          if (!this.tiposLoading() && !this.tiposError()) this.form.get('tipoClienteId')?.enable();
           this.cargarCredito();
         },
         error: fail
       });
+    } else {
+      this.cargarTiposCliente();
     }
   }
 
+  cargarTiposCliente(): void {
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (this.tiposLoading() || this.saving() || !this.editor.valido(accion) ||
+        (this.isEdit() && !this.loading() && !this.registroCargado())) return;
+    this.tiposLoading.set(true);
+    this.tiposError.set(null);
+    this.tiposClientes.set([]);
+    const selector = this.form.get('tipoClienteId');
+    selector?.disable();
+    const fail = () => {
+      this.tiposClientes.set([]);
+      this.tiposLoading.set(false);
+      this.tiposError.set('No se pudieron cargar las clasificaciones de clientes. Reintenta antes de guardar.');
+    };
+    this.tipoClienteService.getActivos().pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: res => {
+        if (!this.editor.valido(accion) || res?.success !== true || !Array.isArray(res.data) ||
+            !res.data.every(t => t && Number.isSafeInteger(t.id) && t.id > 0 &&
+              typeof t.nombre === 'string' && !!t.nombre.trim() && t.activo === true &&
+              typeof t.colorHex === 'string') ||
+            new Set(res.data.map(t => t.id)).size !== res.data.length) {
+          fail();
+          return;
+        }
+        this.tiposClientes.set(res.data);
+        this.tiposLoading.set(false);
+        if (!this.loading() && !this.form.disabled && (!this.isEdit() || this.registroCargado())) selector?.enable();
+      },
+      error: fail
+    });
+  }
+
+  tipoOriginalNoDisponible(): boolean {
+    const original = this.tipoOriginal();
+    return !!original && !this.tiposClientes().some(t => t.id === original.id);
+  }
+
+  clasificacionValida(): boolean {
+    if (this.tiposLoading() || this.tiposError()) return false;
+    const id = this.form.get('tipoClienteId')?.value;
+    return id === null || this.tiposClientes().some(t => t.id === id) ||
+      (this.isEdit() && this.registroCargado() && this.tipoOriginal()?.id === id);
+  }
+
   async submit(): Promise<void> {
-    if (this.form.invalid || this.form.disabled || this.loading() || this.saving()) return;
+    if (this.form.invalid || this.form.disabled || this.loading() || this.saving() || this.creditoSaving() ||
+        !this.clasificacionValida() || (this.isEdit() && !this.registroCargado())) return;
     this.saving.set(true);
     this.errorMessage.set(null);
     const value = this.form.getRawValue() as any;
+    // PUT conserva la clasificación existente cuando no se envía un ID positivo.
+    // No reenviar un tipo inactivo ni sustituirlo silenciosamente por el predeterminado.
+    if (this.isEdit() && this.tipoOriginalNoDisponible() && value.tipoClienteId === this.tipoOriginal()?.id) {
+      value.tipoClienteId = null;
+    }
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!await this.editor.confirmar(accion, { titulo: 'Confirmar ' + (this.isEdit() ? 'actualización' : 'creación'), mensaje: '¿Deseas guardar los datos del registro?', confirmarTexto: 'Guardar' })) { this.saving.set(false); return; }
     const request$ = this.isEdit()
@@ -139,7 +204,7 @@ export class ClienteFormComponent implements OnInit {
   }
 
   cargarCredito(): void {
-    if (!this.clienteId || this.creditoLoading() || this.creditoSaving()) return;
+    if (!this.clienteId || !this.registroCargado() || this.creditoLoading() || this.creditoSaving()) return;
     const clienteId = this.clienteId;
     this.creditoLoading.set(true);
     this.creditoError.set(null);

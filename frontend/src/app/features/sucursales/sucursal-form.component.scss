@@ -26,3 +26,8 @@
   .form-actions { flex-direction: column-reverse; align-items: stretch; }
   .form-actions a, .form-actions button { width: 100%; }
 }
+
+.catalogo-estado { margin: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
+.catalogo-recuperacion { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-inline-size: 0; }
+.catalogo-recuperacion > span { flex: 1 1 180px; min-inline-size: 0; overflow-wrap: anywhere; }
+.catalogo-recuperacion > button { min-height: 44px; max-inline-size: 100%; white-space: normal; }

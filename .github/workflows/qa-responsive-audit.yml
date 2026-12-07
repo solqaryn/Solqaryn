@@ -23,6 +23,11 @@ on:
         required: false
         type: boolean
         default: false
+      lote03_formularios:
+        description: Cuatro rutas de alta y edición de clientes y sucursales
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -76,6 +81,7 @@ jobs:
       QA_LOTE02_RETRY: ${{ inputs.lote02_retry == true }}
       QA_LOTE02_GRANULAR: ${{ inputs.lote02_granular == true || inputs.lote02_granular_retry == true }}
       QA_LOTE02_GRANULAR_RETRY: ${{ inputs.lote02_granular_retry == true }}
+      QA_LOTE03_FORMULARIOS: ${{ inputs.lote03_formularios == true }}
       Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
       Cors__AllowedOrigins__1: 'http://localhost:4200'
       AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
@@ -180,7 +186,16 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
-              if [ "$QA_LOTE02_GRANULAR_RETRY" = true ]; then
+              if [ "$QA_LOTE03_FORMULARIOS" = true ]; then
+                test "$QA_LOTE02_GRANULAR_RETRY" = false
+                test "$QA_LOTE02_GRANULAR" = false
+                test "$QA_LOTE02_RETRY" = false
+                test "$QA_CATALOG_RETRY" = false
+                grep='QA-UI-01 lote 03 (catálogo dependiente: (alta|edición) /(clientes|sucursales)|clasificación inactiva: conservar y reasignar /clientes)$|QA-UI-01 formularios: alta y validación local /(clientes/nuevo|sucursales/nueva)$|QA-UI-01 formularios: detalle de edición y recuperación /(clientes|sucursales)/1/editar$|QA-UI-01 cierre formularios: altas y ediciones con MySQL /(clientes|sucursales)$'
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote03-formularios.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep "$grep"
+                python3 ../.github/qa/qa-ui01-lote03-formularios.py junit test-results/qa-lote03-formularios.xml
+              elif [ "$QA_LOTE02_GRANULAR_RETRY" = true ]; then
                 test "$QA_RESPONSIVE_WIDTHS" = '768,1024,1280,1440'
                 test "$QA_LOTE02_GRANULAR" = true
                 test "$QA_LOTE02_RETRY" = false
@@ -221,6 +236,14 @@ jobs:
           done
           echo 'El frontend local no sirvio el index compilado.' >&2
           exit 1
+      - name: Publicar evidencia dirigida del lote 03
+        if: ${{ inputs.lote03_formularios && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote03-formularios-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote03-formularios.xml
+          if-no-files-found: error
+          retention-days: 14
       - name: Publicar evidencia de recuperación granular del lote 02
         if: ${{ always() && inputs.lote02_granular_retry }}
         uses: actions/upload-artifact@v4
@@ -254,7 +277,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Publicar únicamente matriz de rutas y resultados
-        if: ${{ always() && !inputs.catalog_retry && !inputs.lote02_retry && !inputs.lote02_granular && !inputs.lote02_granular_retry }}
+        if: ${{ always() && !inputs.catalog_retry && !inputs.lote02_retry && !inputs.lote02_granular && !inputs.lote02_granular_retry && !inputs.lote03_formularios }}
         uses: actions/upload-artifact@v4
         with:
           name: qa-route-audit-${{ strategy.job-index }}

@@ -16,6 +16,7 @@ import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../../core/models/api-response.model';
 import { SucursalFormValue } from '../../core/models/sucursal.model';
 import { SucursalService } from '../../services/sucursal.service';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { SucursalGaleriaComponent } from './sucursal-galeria.component';
 
 interface EmpresaOpcion {
@@ -51,12 +52,14 @@ export class SucursalFormComponent implements OnInit {
   galeriaPendiente(): boolean { return this.galeriaEnOperacion() || !!this.galeria()?.modificada(); }
 
   private readonly fb = inject(FormBuilder);
+  private readonly tenant = inject(TenantContextService);
+  private registroCargado = false;
   readonly isEdit = signal(false);
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly empresas = signal<EmpresaOpcion[]>([]);
-  readonly empresasLoading = signal(true);
+  readonly empresasLoading = signal(false);
   readonly empresasError = signal<string | null>(null);
   readonly zonasSugeridas = [
     'America/Tegucigalpa',
@@ -90,14 +93,15 @@ export class SucursalFormComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.cargarEmpresas();
-
     const idParam = this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id');
     if (this.editor.ref && !this.editor.valido(idParam ? 'Editar' : 'Crear')) { this.editor.cerrar(false); return; }
-    if (!idParam) return;
+    if (!idParam) {
+      this.cargarEmpresas();
+      return;
+    }
 
     const id = Number(idParam);
-    if (!Number.isInteger(id) || id <= 0) {
+    if (!Number.isSafeInteger(id) || id <= 0) {
       this.errorMessage.set('El identificador de la sucursal no es válido.');
       this.form.disable();
       return;
@@ -106,18 +110,19 @@ export class SucursalFormComponent implements OnInit {
     this.isEdit.set(true);
     this.sucursalId = id;
     this.cargarSucursal(id);
+    this.cargarEmpresas();
   }
 
   async submit(): Promise<void> {
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.form.disabled || this.saving() || this.loading() || this.empresasLoading() || this.empresasError() || this.galeriaPendiente()) return;
+    if (this.form.invalid || this.form.disabled || this.saving() || this.loading() || !this.empresaPropietariaValida() || this.galeriaPendiente() || (this.isEdit() && !this.registroCargado)) return;
 
     this.saving.set(true);
     this.errorMessage.set(null);
 
     const raw = this.form.getRawValue();
     const empresaId = Number(raw.empresaId);
-    if (!Number.isInteger(empresaId) || empresaId <= 0) {
+    if (!Number.isSafeInteger(empresaId) || empresaId <= 0 || !this.empresaPropietariaValida()) {
       this.saving.set(false);
       this.form.controls.empresaId.setErrors({ tenantOwnerRequired: true });
       return;
@@ -158,20 +163,47 @@ export class SucursalFormComponent implements OnInit {
     });
   }
 
-  private cargarEmpresas(): void {
+  empresaPropietariaValida(): boolean {
+    if (this.empresasLoading() || this.empresasError()) return false;
+    const id = this.form.controls.empresaId.value;
+    return Number.isSafeInteger(id) && id === this.tenant.empresaIdVerificada() &&
+      this.empresas().some(e => e.id === id && e.activa);
+  }
+
+  cargarEmpresas(): void {
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (this.empresasLoading() || this.saving() || !this.editor.valido(accion)) return;
+    const empresaAutorizada = this.tenant.empresaIdVerificada();
     this.empresasLoading.set(true);
     this.empresasError.set(null);
+    this.empresas.set([]);
+    this.form.controls.empresaId.disable();
+    const fail = () => {
+      this.empresas.set([]);
+      this.empresasLoading.set(false);
+      this.empresasError.set('No se pudieron cargar las empresas. Reintenta antes de guardar.');
+      this.form.controls.empresaId.disable();
+    };
     this.http.get<ApiResponse<EmpresaOpcion[]>>(this.empresasUrl).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (res) => {
-        this.empresas.set(res.data ?? []);
+      next: res => {
+        // /empresas retorna exclusivamente la empresa autorizada de la sesión.
+        if (!empresaAutorizada || !this.editor.valido(accion) ||
+            empresaAutorizada !== this.tenant.empresaIdVerificada() ||
+            res?.success !== true || !Array.isArray(res.data) || res.data.length > 1 ||
+            !res.data.every(e => e && e.id === empresaAutorizada &&
+              typeof e.nombre === 'string' && !!e.nombre.trim() && typeof e.activa === 'boolean')) {
+          fail();
+          return;
+        }
+        this.empresas.set(res.data);
         this.empresasLoading.set(false);
+        if (!res.data.some(e => e.activa)) {
+          this.empresasError.set('No hay una empresa propietaria activa disponible. Reintenta antes de guardar.');
+          return;
+        }
+        if (!this.loading() && !this.form.disabled && (!this.isEdit() || this.registroCargado)) this.form.controls.empresaId.enable();
       },
-      error: () => {
-        this.empresas.set([]);
-        this.empresasLoading.set(false);
-        this.empresasError.set('No se pudieron cargar las empresas. Reintenta antes de guardar.');
-        this.form.controls.empresaId.disable();
-      }
+      error: fail
     });
   }
 
@@ -201,8 +233,9 @@ export class SucursalFormComponent implements OnInit {
           zonaHoraria: sucursal.zonaHoraria
         });
         this.galeriaPropietaria.set(sucursal.empresaId && sucursal.empresaId > 0 ? { id: sucursal.id, empresaId: sucursal.empresaId } : null);
+        this.registroCargado = true;
         this.form.enable();
-        if (this.empresasError()) this.form.controls.empresaId.disable();
+        if (this.empresasLoading() || this.empresasError()) this.form.controls.empresaId.disable();
         if (!sucursal.empresaId) {
           this.form.controls.empresaId.markAsTouched();
           this.errorMessage.set('Esta sucursal proviene del rollout legado y todavía no tiene una empresa propietaria válida. Selecciona un Empresa ID antes de guardar.');

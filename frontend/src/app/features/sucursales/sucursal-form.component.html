@@ -99,10 +99,10 @@
               <mat-option disabled>Cargando empresas…</mat-option>
             }
             @for (empresa of empresas(); track empresa.id) {
-              <mat-option [value]="empresa.id">{{ empresa.nombre }}{{ empresa.activa ? '' : ' · Inactiva' }}</mat-option>
+              <mat-option [value]="empresa.id" [disabled]="!empresa.activa">{{ empresa.nombre }}{{ empresa.activa ? '' : ' · Inactiva' }}</mat-option>
             }
           </mat-select>
-          <mat-hint>{{ empresasError() || 'Selecciona la Empresa raíz responsable de esta sucursal.' }}</mat-hint>
+          <mat-hint>Selecciona la Empresa raíz responsable de esta sucursal.</mat-hint>
           @if (form.controls.empresaId.touched && form.controls.empresaId.hasError('required')) {
             <mat-error>La empresa propietaria es obligatoria.</mat-error>
           } @else if (form.controls.empresaId.touched && (form.controls.empresaId.hasError('min') || form.controls.empresaId.hasError('tenantOwnerRequired'))) {
@@ -110,6 +110,14 @@
           }
         </mat-form-field>
       </div>
+      @if (empresasLoading()) {
+        <p class="catalogo-estado" role="status" aria-live="polite" aria-busy="true">Cargando empresas…</p>
+      } @else if (empresasError()) {
+        <div class="form-error catalogo-recuperacion" role="alert">
+          <span>{{ empresasError() }}</span>
+          <button mat-stroked-button type="button" (click)="cargarEmpresas()" [disabled]="saving() || loading()">Reintentar empresas</button>
+        </div>
+      }
     </section>
 
     @if (errorMessage()) {
@@ -122,7 +130,7 @@
     @if (!editor.ref) {
 <div class="form-actions">
       <a routerLink="/sucursales" mat-button type="button">Cancelar</a>
-      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || loading() || galeriaPendiente()">
+      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || loading() || !empresaPropietariaValida() || galeriaPendiente()">
         @if (saving()) { <mat-spinner diameter="20"></mat-spinner> }
         <span>{{ saving() ? 'Guardando…' : 'Guardar sucursal' }}</span>
       </button>
@@ -134,7 +142,7 @@
 @if (editor.ref) {
   <mat-dialog-actions align="end">
     <button mat-button type="button" [disabled]="saving() || galeriaEnOperacion()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="sucursal-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || empresasLoading() || !!empresasError() || galeriaPendiente()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-flat-button color="primary" type="submit" form="sucursal-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || !empresaPropietariaValida() || galeriaPendiente()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }
 </div>
