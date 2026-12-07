@@ -583,6 +583,8 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         await expect(page).toHaveURL(/\/login\?plataforma=denegado/);
         await expect(page.getByRole('heading', { name: 'Controles de recuperación y aislamiento' })).toHaveCount(0);
         await expect(page.getByRole('region', { name: 'Límites de autoridad' })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Seleccionar mi empresa autorizada', exact: true })).toBeVisible();
+        await expect(page.locator('app-tenant-selector')).toHaveCount(0);
         expect(mutantes, 'Una denegacion no modifica datos').toEqual([]);
         const ancho = await page.evaluate(() => document.documentElement.scrollWidth);
         expect(ancho, 'Pantalla denegada sin desbordamiento').toBeLessThanOrEqual(width + 1);

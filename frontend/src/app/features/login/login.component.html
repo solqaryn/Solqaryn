@@ -17,7 +17,13 @@
 
     @if (authService.isAuthenticated() && (esperandoSeleccion() || !tenantContext.tieneContextoVerificado() || errorPlataforma())) {
       <div class="card login-card" aria-label="Selección de empresa">
-        <app-tenant-selector (confirmado)="tenantConfirmado()"></app-tenant-selector>
+        @if (!errorPlataforma() || seleccionSolicitadaTrasErrorGlobal()) {
+          <app-tenant-selector (confirmado)="tenantConfirmado()"></app-tenant-selector>
+        } @else {
+          <button mat-stroked-button type="button" (click)="seleccionSolicitadaTrasErrorGlobal.set(true)">
+            Seleccionar mi empresa autorizada
+          </button>
+        }
         <div class="plataforma-entry">
           <p>¿Administras la plataforma SOLQARYN?</p>
           <button mat-stroked-button type="button" (click)="entrarPlataforma()">

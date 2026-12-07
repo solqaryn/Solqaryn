@@ -46,6 +46,8 @@ export class LoginComponent {
   readonly loading = signal(false);
   // Keep the selector mounted while the confirmed company's preference is saved.
   readonly esperandoSeleccion = signal(true);
+  // A global denial must not initialize a preference write without user intent.
+  readonly seleccionSolicitadaTrasErrorGlobal = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly hidePassword = signal(true);
   private readonly logoFallido = signal<string | null>(null);
