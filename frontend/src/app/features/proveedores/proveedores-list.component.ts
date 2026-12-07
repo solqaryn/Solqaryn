@@ -23,6 +23,8 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 export class ProveedoresListComponent implements OnInit {
   readonly proveedores = signal<Proveedor[]>([]);
   readonly loading = signal(true);
+  readonly errorCarga = signal(false);
+  private cargaVersion = 0;
   readonly puedeCrear = signal(false);
   readonly puedeEditar = signal(false);
   readonly puedeActivar = signal(false);
@@ -46,10 +48,23 @@ export class ProveedoresListComponent implements OnInit {
   }
 
   cargar(): void {
+    const version = ++this.cargaVersion;
     this.loading.set(true);
+    this.errorCarga.set(false);
+    const fallo = () => {
+      if (version !== this.cargaVersion) return;
+      this.proveedores.set([]);
+      this.errorCarga.set(true);
+      this.loading.set(false);
+    };
     this.proveedorService.getAll().subscribe({
-      next: (res) => { this.proveedores.set(res.data); this.loading.set(false); },
-      error: () => this.loading.set(false)
+      next: (res) => {
+        if (version !== this.cargaVersion) return;
+        if (!res.success || !Array.isArray(res.data)) { fallo(); return; }
+        this.proveedores.set(res.data);
+        this.loading.set(false);
+      },
+      error: fallo
     });
   }
 

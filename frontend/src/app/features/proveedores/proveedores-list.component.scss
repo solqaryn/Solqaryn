@@ -1,6 +1,8 @@
 .header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; a[mat-flat-button] { text-decoration: none; } }
 .page-title { margin: 0; font-size: 22px; }
 .loading { display: flex; justify-content: center; padding: 40px 0; }
+.load-error { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 12px; text-align: center; }
+.load-error p { margin: 0; color: var(--color-text); overflow-wrap: anywhere; }
 .table { width: 100%; border-collapse: collapse; font-size: 13px; th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--color-border); } }
 .actions { white-space: nowrap; }
 .empty { text-align: center; color: var(--color-text-muted); padding: 30px 0; }

@@ -46,6 +46,7 @@ on:
       - 'frontend/src/app/core/guards/permiso.guard.ts'
       - 'frontend/src/app/core/interceptors/auth.interceptor.ts'
       - 'frontend/src/app/features/perfil/perfil.component.*'
+      - 'frontend/src/app/features/proveedores/proveedores-list.component.*'
   workflow_dispatch:
 permissions:
   contents: read
@@ -227,6 +228,9 @@ jobs:
           set -euo pipefail
           npm run lint
           npm run build:prod
+      - name: Regresion Angular dirigida - error y reintento de proveedores
+        working-directory: frontend
+        run: npm run test:unit -- --include=src/app/features/proveedores/proveedores-list.component.spec.ts
       - name: Instalar Chromium
         working-directory: frontend
         run: npx playwright install --with-deps chromium
