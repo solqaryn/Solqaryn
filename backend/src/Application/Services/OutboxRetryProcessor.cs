@@ -116,6 +116,11 @@ public sealed class OutboxRetryProcessor
             _options.BatchSize,
             cancellationToken);
 
+        // No confiar en el tamaño devuelto por el adaptador: la cuota del lote
+        // debe aplicarse antes de cualquier efecto externo.
+        if (mensajes is null || mensajes.Count > _options.BatchSize)
+            throw new InvalidOperationException("El lote outbox es inválido o supera el límite autorizado.");
+
         // Defensa de salida: incluso si un repositorio/worker devuelve por
         // error un claim de B al procesar A, nunca enviar efectos externos ni
         // confirmar/reprogramar filas con una autoridad tenant distinta.
@@ -130,6 +135,10 @@ public sealed class OutboxRetryProcessor
         var clavesReclamadas = new HashSet<string>(StringComparer.Ordinal);
         foreach (var mensaje in mensajes)
         {
+            if (mensaje.Estado != EstadoMensajeOutbox.Procesando ||
+                mensaje.Intentos <= 0 || mensaje.ProcesandoDesdeUtc is null)
+                throw new InvalidOperationException("El lote outbox contiene una reclamación inválida.");
+
             if (mensaje.EventoId == Guid.Empty ||
                 string.IsNullOrWhiteSpace(mensaje.ClaveIdempotencia) ||
                 !eventosReclamados.Add(mensaje.EventoId) ||

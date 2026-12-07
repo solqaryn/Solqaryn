@@ -113,3 +113,8 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ## 2026-12-07 — C08-03.M03.03 — DEV04 — reparación compilación CS1061
 
 - RUN_ID=ee98ed73-8644-8324-a544-ff89ccb46a6f; TASK_ID=6aeacb7820ac8191b7d768a6f33dfa09; base d0fe75130c868c4f4f4eb2a8b778f8cc39a880db. CI 47868699697/job146801919042 y backend/security fallaron por referenciar Eliminado inexistente en Suscripcion y Plan. Verificados dominio y configuración EF: se retiran esos dos predicados inválidos, conservando estado Activa, intervalo UTC, tenant exacto, plan activo, rechazo de ambigüedad y revalidación. Sin schema/grant ni cambio de entorno. CI del nuevo SHA pendiente, A5 independiente pendiente, H VALIDANDO/I DEV04. Rollback git revert ordinario dev.
+
+## 2026-12-07 - DEV05 C11-03.M06.06 valida reclamaciones y cuota del lote antes del despacho
+
+- V44/R1/V17/R5; TASK_ID=6adc2e55f47c81919f6374e561687076; RUN_ID=d837e03e-35c0-8330-923c-08cd7b55ac36; BASE=cc862da644c276a5a95d08f66b672af905461308; D/E1693 B10/B12/ID09/L01. Se cierra brecha real en OutboxRetryProcessor (no en el relay aislado ya corregido): se deniega lote nulo o superior a BatchSize y fila no Procesando/sin intento positivo/sin timestamp de claim antes del primer efecto. Dos regresiones unitarias con adaptador adversarial exigen cero dispatch, ACK y registro de fallo. Conserva tenant, deduplicación, ACK incierto y transición SQL; no se altera modelo, grants ni destinos.
+- CI del SHA nuevo pendiente; evidencia histórica 9c8354cc 16 workflows SUCCESS, equivalencia localizada de Outbox antes de este cambio. No se certifica proveedor/consumidor real, HTTP/DI ni dedup durable; no LISTO/A5. Rollback git revert ordinario en dev. Historial íntegro preservado.

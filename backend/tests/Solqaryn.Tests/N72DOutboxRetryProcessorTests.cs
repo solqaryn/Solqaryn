@@ -187,6 +187,43 @@ public sealed class N72DOutboxRetryProcessorTests
     }
 
     [Fact]
+    public async Task Lote_Superior_Al_Limite_No_Despacha_Ningun_Efecto()
+    {
+        var primero = CrearClaimed();
+        var segundo = MensajeOutbox.Crear(7, "inventario.cambiado", "{}", "idem-2",
+            creadoEnUtc: AhoraUtc.AddMinutes(-2));
+        segundo.MarcarProcesando(AhoraUtc);
+        var repo = new FakeRepository(primero, segundo);
+        var dispatcher = new CountingDispatcher();
+        var processor = new OutboxRetryProcessor(repo, new OutboxRetryProcessorOptions(BatchSize: 1));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            processor.ProcesarLoteAsync(7, AhoraUtc, dispatcher));
+
+        Assert.Equal(0, dispatcher.Calls);
+        Assert.Equal(new[] { "recover", "claim" }, repo.Calls);
+        Assert.Null(repo.LastSafeError);
+    }
+
+    [Fact]
+    public async Task Lote_Con_Fila_Sin_Reclamacion_No_Despacha_Ningun_Efecto()
+    {
+        var primero = CrearClaimed();
+        var pendiente = MensajeOutbox.Crear(7, "inventario.cambiado", "{}", "idem-2",
+            creadoEnUtc: AhoraUtc.AddMinutes(-2));
+        var repo = new FakeRepository(primero, pendiente);
+        var dispatcher = new CountingDispatcher();
+        var processor = new OutboxRetryProcessor(repo, new OutboxRetryProcessorOptions());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            processor.ProcesarLoteAsync(7, AhoraUtc, dispatcher));
+
+        Assert.Equal(0, dispatcher.Calls);
+        Assert.Equal(new[] { "recover", "claim" }, repo.Calls);
+        Assert.Null(repo.LastSafeError);
+    }
+
+    [Fact]
     public void Configuracion_Invalida_Falla_Cerrado()
     {
         var repo = new FakeRepository();
