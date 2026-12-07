@@ -49,6 +49,9 @@
           <mat-slide-toggle formControlName="esPredeterminado">
             Clasificación por Defecto
           </mat-slide-toggle>
+          @if (predeterminadoProtegido()) {
+            <div class="toggle-desc">Para cambiar la clasificación predeterminada, asigna otra clasificación activa como predeterminada.</div>
+          }
           <div class="toggle-desc">Si se marca, los nuevos clientes recibirán esta clasificación de manera automática si no se les asigna ninguna otra.</div>
         </div>
         @if (codigo() !== 'SIN_CLASIFICAR') {
@@ -62,10 +65,16 @@
             </div>
           </div>
         }
+        @if (form.hasError('predeterminadoInactivo')) {
+          <p class="error-message" role="alert">La clasificación predeterminada debe estar activa.</p>
+        }
         @if (errorMessage()) {
           <div class="error-message" role="alert">
             {{ errorMessage() }}
           </div>
+          @if (detalleFallido()) {
+            <button class="recuperacion" mat-stroked-button type="button" [disabled]="loading() || saving()" (click)="recargarDetalle()">Reintentar clasificación</button>
+          }
         }
         @if (!editor.ref) {
 <div class="actions">

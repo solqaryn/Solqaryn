@@ -34,6 +34,8 @@ import { TipoCliente } from '../../core/models/tipo-cliente.model';
 export class TipoClienteFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('TiposClientes');
   readonly loading = signal(false);
+  readonly detalleFallido = signal(false);
+  readonly predeterminadoProtegido = signal(false);
   cancelarModal(): void { if (!this.saving()) this.editor.cerrar(false); }
 
   readonly isEdit = signal(false);
@@ -54,46 +56,68 @@ export class TipoClienteFormComponent implements OnInit {
 
   ngOnInit(): void {
     this.form = this.fb.group({
-      nombre: ['', [Validators.required, Validators.maxLength(100)]],
+      nombre: ['', [Validators.required, Validators.maxLength(100), Validators.pattern(/\S/)]],
       descripcion: ['', Validators.maxLength(500)],
       colorHex: ['#9E9E9E', [Validators.required, Validators.pattern(/^#[0-9A-Fa-f]{6}$/)]],
-      orden: [0, [Validators.required, Validators.min(0)]],
+      orden: [0, [Validators.required, Validators.min(0), Validators.max(2147483647), Validators.pattern(/^\d+$/)]],
       esPredeterminado: [false],
       activo: [true]
-    });
+    }, { validators: group => group.get('esPredeterminado')?.value === true && group.get('activo')?.value === false
+      ? { predeterminadoInactivo: true } : null });
 
     const idParam = this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id');
     if (this.editor.ref && !this.editor.valido(idParam ? 'Editar' : 'Crear')) { this.editor.cerrar(false); return; }
     if (idParam) {
       this.isEdit.set(true);
       this.tipoId = Number(idParam);
-      this.loading.set(true);
-      const fail = () => {
-        this.loading.set(false);
-        this.form.disable();
-        this.errorMessage.set('No se pudo cargar el registro.');
-      };
-      this.tipoClienteService.getById(this.tipoId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: (res) => {
-        if (res?.success !== true || res.data?.id !== this.tipoId || typeof res.data?.nombre !== 'string' || !res.data.nombre.trim() ||
-            typeof res.data.codigo !== 'string' || !res.data.codigo.trim() || typeof res.data.esSistema !== 'boolean' ||
-            typeof res.data.activo !== 'boolean' || typeof res.data.colorHex !== 'string' ||
-            !Number.isSafeInteger(res.data.orden) || res.data.orden < 0) {
+      this.recargarDetalle();
+    }
+  }
+
+  recargarDetalle(): void {
+    if (!this.isEdit() || this.loading() || this.saving() || !this.editor.valido('Editar')) return;
+    this.form.disable();
+    this.detalleFallido.set(false);
+    this.errorMessage.set(null);
+    const id = this.tipoId;
+    if (id === null || !Number.isSafeInteger(id) || id <= 0) {
+      this.errorMessage.set('No se pudo cargar el registro. La identidad no es válida.');
+      return;
+    }
+    this.loading.set(true);
+    const fail = () => {
+      this.loading.set(false);
+      this.form.disable();
+      this.detalleFallido.set(true);
+      this.errorMessage.set('No se pudo cargar el registro. Reintenta la carga de la clasificación.');
+    };
+    this.tipoClienteService.getById(id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: res => {
+        if (!this.editor.valido('Editar') || this.tipoId !== id) { this.loading.set(false); return; }
+        const registro = res?.data;
+        if (res?.success !== true || registro?.id !== id || typeof registro.nombre !== 'string' || !registro.nombre.trim() ||
+            typeof registro.codigo !== 'string' || !registro.codigo.trim() || typeof registro.esSistema !== 'boolean' ||
+            typeof registro.activo !== 'boolean' || typeof registro.esPredeterminado !== 'boolean' ||
+            (registro.esPredeterminado && !registro.activo) ||
+            typeof registro.colorHex !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(registro.colorHex) ||
+            !Number.isSafeInteger(registro.orden) || registro.orden < 0 || registro.orden > 2147483647 ||
+            (registro.descripcion != null && typeof registro.descripcion !== 'string')) {
           fail();
           return;
         }
-        this.loading.set(false);
-        this.form.patchValue(res.data);
-        this.esSistema.set(res.data.esSistema);
-        this.codigo.set(res.data.codigo);
-
-        // Mantener el estado original en getRawValue; cambiarlo requiere
-        // una acción independiente y autorización específica del listado.
+        this.form.patchValue({ ...registro, descripcion: registro.descripcion ?? '' });
+        this.esSistema.set(registro.esSistema);
+        this.codigo.set(registro.codigo);
+        this.predeterminadoProtegido.set(registro.esPredeterminado);
+        this.form.enable();
+        // Cambiar el estado requiere una acción independiente. Quitar el
+        // predeterminado actual exige asignar otro tipo, no desmarcarlo aquí.
         this.form.get('activo')?.disable();
-        if (res.data.codigo === 'SIN_CLASIFICAR') {
-          this.form.get('esPredeterminado')?.disable();
-        }
-      }, error: fail });
-    }
+        if (registro.esPredeterminado) this.form.get('esPredeterminado')?.disable();
+        this.loading.set(false);
+      },
+      error: fail
+    });
   }
 
   async submit(): Promise<void> {
@@ -104,9 +128,17 @@ export class TipoClienteFormComponent implements OnInit {
 
     const value = this.form.getRawValue();
     const accion = this.isEdit() ? 'Editar' : 'Crear';
+    const id = this.tipoId;
     if (!await this.editor.confirmar(accion, { titulo: 'Confirmar ' + (this.isEdit() ? 'actualización' : 'creación'), mensaje: '¿Deseas guardar los datos del registro?', confirmarTexto: 'Guardar' })) { this.saving.set(false); return; }
-    const request$ = this.isEdit()
-      ? this.tipoClienteService.update(this.tipoId!, value)
+    const actual = this.form.getRawValue();
+    if (this.form.invalid || this.form.disabled || !this.editor.valido(accion) || id !== this.tipoId ||
+        Object.keys(value).some(key => value[key] !== actual[key])) {
+      this.saving.set(false);
+      this.errorMessage.set('Los datos cambiaron durante la confirmación. Confirma nuevamente.');
+      return;
+    }
+    const request$ = accion === 'Editar'
+      ? this.tipoClienteService.update(id!, value)
       : this.tipoClienteService.create(value);
 
     request$.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({

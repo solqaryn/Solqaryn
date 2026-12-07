@@ -126,7 +126,7 @@ public class TipoClienteService : ITipoClienteService
             {
                 if (!dto.Activo)
                     throw new BusinessRuleException("El tipo de cliente 'Sin clasificar' no puede ser desactivado.");
-                if (!dto.EsPredeterminado)
+                if (tipo.EsPredeterminado && !dto.EsPredeterminado)
                     throw new BusinessRuleException("El tipo de cliente 'Sin clasificar' no puede dejar de ser predeterminado a menos que asigne otro tipo como predeterminado.");
             }
         }

@@ -26,6 +26,7 @@
       </div>
       <span class="counter">{{ imagenes().length }}/{{ maxImagenes }} fotos</span>
     </div>
+    @if (galeriaCargando()) { <p role="status" aria-busy="true">Cargando fotografías…</p> }
     @if (galeriaDisponible()) {
       <div class="gallery-grid">
         @for (imagen of imagenes(); track imagen.url; let i = $index) {
@@ -56,16 +57,22 @@
       <p class="gallery-help">La edición de fotografías requiere permiso de edición de categorías y una galería disponible.</p>
     }
     @if (errorGaleria()) { <p class="error" role="alert">{{ errorGaleria() }}</p> }
+    @if (galeriaFallida()) {
+      <button class="recuperacion" mat-stroked-button type="button" [disabled]="galeriaCargando() || saving() || loading()" (click)="recargarGaleria()">Reintentar fotografías</button>
+    }
   </section>
 
   @if (errorMessage()) {
     <p class="error" role="alert">{{ errorMessage() }}</p>
+    @if (detalleFallido()) {
+      <button class="recuperacion" mat-stroked-button type="button" [disabled]="loading() || saving()" (click)="recargarDetalle()">Reintentar categoría</button>
+    }
   }
 
   @if (!modalRef) {
   <div class="form-actions">
     <a routerLink="/categorias" mat-button type="button">Cancelar</a>
-    <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || loading() || preparando()">Guardar</button>
+    <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || loading() || galeriaCargando() || preparando()">Guardar</button>
   </div>
   }
 </form>
@@ -73,7 +80,7 @@
 @if (modalRef) {
   <mat-dialog-actions align="end">
     <button mat-button type="button" [disabled]="saving()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="categoria-form-institucional" [disabled]="form.invalid || form.disabled || saving() || loading() || preparando()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-flat-button color="primary" type="submit" form="categoria-form-institucional" [disabled]="form.invalid || form.disabled || saving() || loading() || galeriaCargando() || preparando()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }
 </div>

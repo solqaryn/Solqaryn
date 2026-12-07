@@ -67,6 +67,25 @@ public class TipoClienteServiceTests
         await Assert.ThrowsAsync<BusinessRuleException>(() => _service.UpdateAsync(2, dtoNoPredet));
     }
 
+    [Fact]
+    public async Task UpdateAsync_Sin_Clasificar_No_Predeterminado_Permite_Editar_Sin_Reasignar()
+    {
+        var tipo = new TipoCliente { Id = 2, Codigo = "SIN_CLASIFICAR", Nombre = "Sin clasificar", EsSistema = true, EsPredeterminado = false, Activo = true };
+        _repoMock.Setup(r => r.GetByIdAsync(2)).ReturnsAsync(tipo);
+        _repoMock.Setup(r => r.SaveChangesAsync()).ReturnsAsync(true);
+        var dto = new UpdateTipoClienteDto { Nombre = "Sin clasificar", Descripcion = "Editado", ColorHex = "#355C7D", Activo = true, EsPredeterminado = false };
+
+        var resultado = await _service.UpdateAsync(2, dto);
+
+        Assert.NotNull(resultado);
+        Assert.True(resultado!.Activo);
+        Assert.True(resultado.EsSistema);
+        Assert.False(resultado.EsPredeterminado);
+        Assert.Equal("Editado", resultado.Descripcion);
+        _repoMock.Verify(r => r.UpdateDatos(tipo), Times.Once);
+        _repoMock.Verify(r => r.SaveChangesAsync(), Times.Once);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

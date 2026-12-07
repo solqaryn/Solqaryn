@@ -133,3 +133,20 @@
   .form-container { padding: 16px; }
   .actions { flex-direction: column; }
 }
+
+.tipo-cliente-form-container {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  .header, .form-container, form, .system-badge, .color-picker-container, .hex-input { min-inline-size: 0; }
+  .header { flex-wrap: wrap; gap: 8px; }
+  .system-badge span, .error-message, .toggle-desc { overflow-wrap: anywhere; }
+  .color-picker-container { flex-wrap: wrap; }
+  .color-picker-container .hex-input { flex: 1 1 140px; }
+  .color-preview, .native-color-picker { flex: 0 0 48px; }
+  .recuperacion { min-height: 44px; max-inline-size: 100%; white-space: normal; }
+  @media (max-width: 480px) {
+    padding: 12px;
+    .form-container { padding: 12px; }
+    .form-container .actions { flex-direction: column; align-items: stretch; }
+  }
+}

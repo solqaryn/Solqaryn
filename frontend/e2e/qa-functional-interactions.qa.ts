@@ -4272,3 +4272,237 @@ test('QA-UI-01 lote 03 clasificación inactiva: conservar y reasignar /clientes'
     console.log('QA_LOTE03_CLASIFICACION_INACTIVA=PASS retain=YES reassign=YES persisted=YES writes=2');
   } finally { await api.dispose(); }
 });
+
+// Lote 04: recuperar el detalle en el formulario, sin volver al listado.
+const lote04Editors = [
+  { api: '/categorias', create: '/categorias/nueva', edit: '/categorias/1/editar', host: 'app-categoria-form',
+    retry: 'Reintentar categoría', error: 'No pudimos cargar la categoría.' },
+  { api: '/tipo-clientes', create: '/tipo-clientes/nuevo', edit: '/tipo-clientes/1/editar', host: 'app-tipo-cliente-form',
+    retry: 'Reintentar clasificación', error: 'No se pudo cargar el registro.' }
+] as const;
+
+async function anchoLote04(page: Page, fase: string) {
+  for (const width of (process.env.QA_RESPONSIVE_WIDTHS || '').split(',').map(Number)) {
+    expect(Number.isSafeInteger(width) && width >= 320).toBe(true);
+    await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+    await comprobarAnchoRecuperacion(page, fase + ' ' + width);
+  }
+}
+
+for (const caso of lote04Editors) {
+  test('QA-UI-01 lote 04 detalle recuperable ' + caso.api, async ({ page }) => {
+    test.setTimeout(180_000);
+    const id = fixtureId(caso.edit, new RegExp('^' + caso.api + '/(\\d+)/editar$'));
+    const endpoint = caso.api + '/' + id;
+    const api = await apiAutenticada();
+    try {
+      const real = await data<Record<string, unknown> & {id: number; nombre: string}>(await api.get(endpoint));
+      expect(real.id).toBe(id);
+      const host = page.locator(caso.host);
+      const name = host.locator('input[formControlName="nombre"]');
+      const save = host.locator('form button[type="submit"]');
+      const retry = host.getByRole('button', { name: caso.retry, exact: true });
+      const error = host.getByRole('alert').filter({ hasText: caso.error });
+      const writes = trackWrites(page, caso.api);
+      const match = (url: URL) => localApi(url) && url.pathname === endpoint;
+      const rejected = [
+        { status: 503, body: { success: false, data: null } },
+        { status: 200, body: { success: false, data: real } },
+        { status: 200, body: { success: true, data: { ...real, id: id + 100000 } } },
+        { status: 200, body: { success: true, data: { ...real, ...(caso.api === '/categorias' ? { activa: null } : { orden: 1.5 }) } } }
+      ];
+      let reads = 0;
+      await page.route(match, async route => {
+        if (route.request().method() !== 'GET') { await route.continue(); return; }
+        const answer = rejected[reads++];
+        if (!answer) throw new Error('Lectura no prevista en recuperación de detalle');
+        await route.fulfill({ status: answer.status, contentType: 'application/json',
+          headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+          body: JSON.stringify({ ...answer.body, message: '', errors: [] }) });
+      });
+      try {
+        for (let i = 0; i < rejected.length; i++) {
+          const response = responseFor(page, endpoint);
+          if (i === 0) await page.goto(endpoint + '/editar');
+          else await retry.click();
+          expect((await response).status()).toBe(rejected[i].status);
+          await expect(error).toBeVisible();
+          await expect(name).toBeDisabled();
+          await expect(save).toBeDisabled();
+          await expect(retry).toBeEnabled();
+          if (i === 0) await anchoLote04(page, caso.edit + ' rechazo');
+        }
+        expect(reads).toBe(4);
+      } finally { await page.unroute(match); }
+      const response = responseFor(page, endpoint);
+      await retry.click();
+      const returned = await data<{id: number; nombre: string}>(await response);
+      expect(returned).toMatchObject({id, nombre: real.nombre});
+      await expect(name).toHaveValue(real.nombre);
+      await expect(name).toBeEnabled();
+      await expect(retry).toHaveCount(0);
+      await expect(error).toHaveCount(0);
+      await name.fill('Borrador QA sin guardar');
+      await expect(save).toBeEnabled();
+      await anchoLote04(page, caso.edit + ' recuperado');
+      await host.getByRole('link', {name:'Cancelar',exact:true}).click();
+      await expect(page).toHaveURL(new RegExp(caso.api + '$'));
+      expect(writes).toEqual([]);
+      expect(await data<{id: number; nombre: string}>(await api.get(endpoint))).toMatchObject({id, nombre: real.nombre});
+      console.log('QA_LOTE04_DETALLE=PASS route=' + caso.edit + ' rejected=4 recovered=1 writes=0');
+    } finally { await api.dispose(); }
+  });
+
+  test('QA-UI-01 lote 04 validación de alta ' + caso.api, async ({ page }) => {
+    test.setTimeout(120_000);
+    const host = page.locator(caso.host);
+    const name = host.locator('input[formControlName="nombre"]');
+    const save = host.locator('form button[type="submit"]');
+    const writes = trackWrites(page, caso.api);
+    await page.goto(caso.create);
+    await expect(name).toBeEnabled();
+    await name.fill('   ');
+    await expect(save).toBeDisabled();
+    await name.fill('QA alta descartable');
+    await expect(save).toBeEnabled();
+    if (caso.api === '/tipo-clientes') {
+      const order = host.locator('input[formControlName="orden"]');
+      for (const invalid of ['1.5', '-1', '2147483648']) {
+        await order.fill(invalid);
+        await expect(save).toBeDisabled();
+      }
+      await order.fill('7');
+      const active = host.locator('mat-slide-toggle[formControlName="activo"]').getByRole('switch');
+      const defaultControl = host.locator('mat-slide-toggle[formControlName="esPredeterminado"]').getByRole('switch');
+      await expect(active).toBeChecked();
+      await active.click();
+      await defaultControl.click();
+      await expect(host.getByRole('alert').filter({hasText:'La clasificación predeterminada debe estar activa.'})).toBeVisible();
+      await expect(save).toBeDisabled();
+      await active.click();
+      await expect(save).toBeEnabled();
+    }
+    await anchoLote04(page, caso.create);
+    await host.getByRole('link', {name:'Cancelar',exact:true}).click();
+    await expect(page).toHaveURL(new RegExp(caso.api + '$'));
+    expect(writes).toEqual([]);
+    console.log('QA_LOTE04_ALTA=PASS route=' + caso.create + ' writes=0');
+  });
+}
+
+test('QA-UI-01 lote 04 galería de categoría recuperable', async ({ page }) => {
+  test.setTimeout(180_000);
+  const id = fixtureId('/categorias/1/editar', /^\/categorias\/(\d+)\/editar$/);
+  const detail = '/categorias/' + id;
+  const endpoint = detail + '/imagenes';
+  const api = await apiAutenticada();
+  try {
+    const original = await data<{id:number;nombre:string}>(await api.get(detail));
+    const gallery = await data<{version:string;imagenes:unknown[]}>(await api.get(endpoint));
+    const host = page.locator('app-categoria-form');
+    const name = host.locator('input[formControlName="nombre"]');
+    const save = host.locator('form button[type="submit"]');
+    const retry = host.getByRole('button',{name:'Reintentar fotografías',exact:true});
+    const upload = host.locator('input[type="file"]');
+    const error = host.getByRole('alert').filter({hasText:'No pudimos cargar la galería.'});
+    const writes = trackWrites(page, '/categorias');
+    const match = (url: URL) => localApi(url) && url.pathname === endpoint;
+    const rejected = [
+      {status:200,body:{success:false,data:gallery}},
+      {status:200,body:{success:true,data:{version:null,imagenes:[]}}},
+      {status:200,body:{success:true,data:{version:'qa',imagenes:[{id:'duplicada',url:'https://example.invalid/a.webp'},{id:'duplicada',url:'https://example.invalid/b.webp'}]}}},
+      {status:503,body:{success:false,data:null}}
+    ];
+    let reads = 0;
+    const draft = 'Borrador QA conserva fotografías';
+    await page.route(match, async route => {
+      if (route.request().method() !== 'GET') { await route.continue(); return; }
+      const answer = rejected[reads++];
+      if (!answer) throw new Error('Lectura de galería no prevista');
+      await route.fulfill({status:answer.status,contentType:'application/json',
+        headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},
+        body:JSON.stringify({...answer.body,message:'',errors:[]})});
+    });
+    try {
+      for (let i=0;i<rejected.length;i++) {
+        const reading=responseFor(page,endpoint);
+        if (i===0) await page.goto(detail+'/editar'); else await retry.click();
+        expect((await reading).status()).toBe(rejected[i].status);
+        await expect(error).toBeVisible();
+        await expect(upload).toHaveCount(0);
+        await expect(name).toBeEnabled();
+        if (i===0) {
+          await expect(name).toHaveValue(original.nombre);
+          await name.fill(draft);
+          await anchoLote04(page,'galería rechazada');
+        }
+        await expect(name).toHaveValue(draft);
+        await expect(save).toBeEnabled();
+        await expect(retry).toBeEnabled();
+      }
+      expect(reads).toBe(4);
+    } finally { await page.unroute(match); }
+    const reading=responseFor(page,endpoint);
+    await retry.click();
+    const current=await data<{version:string;imagenes:unknown[]}>(await reading);
+    expect(current).toEqual(gallery);
+    await expect(name).toHaveValue(draft);
+    await expect(error).toHaveCount(0);
+    await expect(retry).toHaveCount(0);
+    await expect(upload).toHaveCount(1);
+    await expect(host.locator('.gallery-item')).toHaveCount(gallery.imagenes.length);
+    await anchoLote04(page,'galería recuperada');
+    await host.getByRole('link',{name:'Cancelar',exact:true}).click();
+    await expect(page).toHaveURL(/\/categorias$/);
+    expect(writes).toEqual([]);
+    expect(await data<{version:string;imagenes:unknown[]}>(await api.get(endpoint))).toEqual(gallery);
+    expect(await data<{id:number;nombre:string}>(await api.get(detail))).toMatchObject(original);
+    console.log('QA_LOTE04_GALERIA=PASS rejected=4 recovered=1 draft=YES writes=0');
+  } finally { await api.dispose(); }
+});
+
+test('QA-UI-01 lote 04 clasificación del sistema no predeterminada', async ({ page }) => {
+  test.setTimeout(180_000);
+  type Clasificacion = {id:number;nombre:string;codigo:string;descripcion:string|null;colorHex:string;orden:number;activo:boolean;esPredeterminado:boolean;esSistema:boolean};
+  const api=await apiAutenticada();
+  try {
+    const rows=await data<Clasificacion[]>(await api.get('/tipo-clientes'));
+    const system=rows.find(x=>x.codigo==='SIN_CLASIFICAR');
+    const initial=rows.find(x=>x.esPredeterminado);
+    expect(system?.activo).toBe(true);
+    expect(initial?.activo).toBe(true);
+    if (!system || !initial) throw new Error('Clasificación inicial no acreditada');
+    const custom=await data<Clasificacion>(await api.post('/tipo-clientes',{data:{
+      nombre:'QA predeterminada '+Date.now().toString(36),colorHex:'#355C7D',orden:99,activo:true,esPredeterminado:true
+    }}));
+    const detail='/tipo-clientes/'+system.id;
+    const real=await data<Clasificacion>(await api.get(detail));
+    expect(real.esPredeterminado).toBe(false);
+    const host=page.locator('app-tipo-cliente-form');
+    const save=host.locator('form button[type="submit"]');
+    const description=host.locator('textarea[formControlName="descripcion"]');
+    const toggle=host.locator('mat-slide-toggle[formControlName="esPredeterminado"]').getByRole('switch');
+    await page.goto(detail+'/editar');
+    await expect(description).toBeEnabled();
+    await expect(toggle).not.toBeChecked();
+    await expect(toggle).toBeEnabled();
+    await description.fill('QA edición sin reasignar predeterminada');
+    await save.click();
+    const modal=page.locator('.solqaryn-modal--s');
+    await expect(modal.getByRole('heading',{name:'Confirmar actualización',exact:true})).toBeVisible();
+    const saving=responseFor(page,detail,{},'PUT');
+    await modal.getByRole('button',{name:'Guardar',exact:true}).click();
+    const persisted=await data<Clasificacion>(await saving);
+    expect(persisted).toMatchObject({id:system.id,esPredeterminado:false,activo:true,esSistema:true,descripcion:'QA edición sin reasignar predeterminada'});
+    await expect(page).toHaveURL(/\/tipo-clientes$/);
+    expect(await data<Clasificacion>(await api.get(detail))).toMatchObject({esPredeterminado:false,activo:true,esSistema:true});
+    expect(await data<Clasificacion>(await api.get('/tipo-clientes/'+custom.id))).toMatchObject({esPredeterminado:true});
+    // Restablecer los metadatos y la selección inicial en la base descartable.
+    await data<Clasificacion>(await api.put(detail,{data:{nombre:system.nombre,descripcion:system.descripcion,colorHex:system.colorHex,orden:system.orden,activo:true,esPredeterminado:initial.id===system.id}}));
+    if(initial.id!==system.id) await data<Clasificacion>(await api.put('/tipo-clientes/'+initial.id,{data:{nombre:initial.nombre,descripcion:initial.descripcion,colorHex:initial.colorHex,orden:initial.orden,activo:true,esPredeterminado:true}}));
+    const after=await data<Clasificacion[]>(await api.get('/tipo-clientes'));
+    expect(after.filter(x=>x.esPredeterminado).map(x=>x.id)).toEqual([initial.id]);
+    expect((await api.delete('/tipo-clientes/'+custom.id)).ok()).toBe(true);
+    console.log('QA_LOTE04_PREDETERMINADA=PASS retained=YES persisted=YES unique=YES');
+  } finally { await api.dispose(); }
+});

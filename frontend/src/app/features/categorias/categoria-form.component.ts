@@ -10,6 +10,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { catchError, forkJoin, of, switchMap, tap, throwError } from 'rxjs';
 import { CategoriaService } from '../../services/categoria.service';
+import type { ApiResponse } from '../../core/models/api-response.model';
+import type { CategoriaGaleria } from '../../core/models/categoria.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { MAX_MB_FOTO_CATEGORIA, MAX_BYTES_FOTO_OPTIMIZADA_CATEGORIA, esFotoCategoriaValida } from './categoria-galeria-limites';
@@ -44,6 +46,9 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
   readonly saving = signal(false);
   readonly loading = signal(false);
   readonly preparando = signal(false);
+  readonly detalleFallido = signal(false);
+  readonly galeriaFallida = signal(false);
+  readonly galeriaCargando = signal(false);
   readonly galeriaDisponible = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly errorGaleria = signal<string | null>(null);
@@ -56,7 +61,7 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
   private galeriaModificada = false;
 
   form = this.fb.group({
-    nombre: ['', Validators.required],
+    nombre: ['', [Validators.required, Validators.pattern(/\S/)]],
     descripcion: ['']
   });
 
@@ -72,49 +77,107 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
     if (this.modalRef && (!this.contextoModal || !this.permisos.puede('Categorias', this.modalData?.id ? 'Editar' : 'Crear'))) { this.modalRef.close(false); return; }
     this.empresaId = this.tenant.empresaIdVerificada();
     const idParam = this.modalRef ? this.modalData?.id : this.route.snapshot.paramMap.get('id');
-    const permiteGaleria = this.permisos.puede('Categorias', 'Editar');
-    this.galeriaDisponible.set(permiteGaleria);
-    if (!idParam) return;
+    if (!idParam) {
+      this.galeriaDisponible.set(this.permisos.puede('Categorias', 'Editar'));
+      return;
+    }
     this.isEdit.set(true);
     this.categoriaId = Number(idParam);
+    this.recargarDetalle();
+  }
+
+  recargarDetalle(): void {
+    if (!this.isEdit() || this.loading() || this.saving() || this.destruido ||
+        !this.contextoValido() || !this.permisos.puede('Categorias', 'Editar')) return;
+    this.form.disable();
+    this.detalleFallido.set(false);
+    this.galeriaDisponible.set(false);
+    this.galeriaFallida.set(false);
+    this.errorMessage.set(null);
+    this.errorGaleria.set(null);
+    const id = this.categoriaId;
+    if (id === null || !Number.isSafeInteger(id) || id <= 0) {
+      this.errorMessage.set('No pudimos cargar la categoría. La identidad del registro no es válida.');
+      return;
+    }
     this.loading.set(true);
+    const permiteGaleria = this.permisos.puede('Categorias', 'Editar');
     const galeria$ = permiteGaleria
-      ? this.categoriaService.obtenerGaleria(this.categoriaId).pipe(catchError(() => {
-          this.galeriaDisponible.set(false);
-          this.errorGaleria.set('No pudimos cargar la galería. Puedes editar los datos sin modificar las fotografías.');
-          return of(null);
-        }))
+      ? this.categoriaService.obtenerGaleria(id).pipe(catchError(() => of(null)))
       : of(null);
     const fail = () => {
       this.loading.set(false);
       this.galeriaDisponible.set(false);
-      this.errorMessage.set('No pudimos cargar la categoría. Vuelve al listado e intenta nuevamente.');
+      this.detalleFallido.set(true);
+      this.errorMessage.set('No pudimos cargar la categoría. Reintenta la carga del registro.');
       this.form.disable();
     };
-    forkJoin({ categoria: this.categoriaService.getById(this.categoriaId), galeria: galeria$ })
+    forkJoin({ categoria: this.categoriaService.getById(id), galeria: galeria$ })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ categoria, galeria }) => {
-          if (!this.contextoValido()) { this.loading.set(false); return; }
-          if (categoria?.success !== true || categoria.data?.id !== this.categoriaId || typeof categoria.data?.nombre !== 'string' ||
-              !categoria.data.nombre.trim() || typeof categoria.data.activa !== 'boolean') {
+          if (!this.contextoValido() || this.categoriaId !== id || !this.permisos.puede('Categorias', 'Editar')) {
+            this.loading.set(false);
+            return;
+          }
+          if (categoria?.success !== true || categoria.data?.id !== id || typeof categoria.data?.nombre !== 'string' ||
+              !categoria.data.nombre.trim() || typeof categoria.data.activa !== 'boolean' ||
+              (categoria.data.descripcion != null && typeof categoria.data.descripcion !== 'string')) {
             fail();
             return;
           }
           this.activa = categoria.data.activa;
-          this.form.patchValue({ nombre: categoria.data.nombre, descripcion: categoria.data.descripcion });
-          if (galeria?.data) {
-            this.version = galeria.data.version;
-            this.imagenes.set(galeria.data.imagenes.map(imagen => ({ id: imagen.id, url: imagen.url })));
-          }
+          this.form.patchValue({ nombre: categoria.data.nombre, descripcion: categoria.data.descripcion ?? '' });
+          this.form.enable();
+          if (permiteGaleria) this.aplicarGaleria(galeria);
           this.loading.set(false);
         },
         error: fail
       });
   }
 
+  private aplicarGaleria(res: ApiResponse<CategoriaGaleria> | null): void {
+    const datos = res?.data;
+    const imagenes = datos?.imagenes;
+    if (res?.success !== true || typeof datos?.version !== 'string' || !Array.isArray(imagenes) ||
+        imagenes.length > this.maxImagenes || (imagenes.length > 0 && !datos.version.trim()) ||
+        imagenes.some(imagen => !imagen || typeof imagen.id !== 'string' || !imagen.id.trim() ||
+          typeof imagen.url !== 'string' || !imagen.url.trim()) ||
+        new Set(imagenes.map(imagen => imagen.id)).size !== imagenes.length) {
+      this.galeriaDisponible.set(false);
+      this.galeriaFallida.set(true);
+      this.errorGaleria.set('No pudimos cargar la galería. Puedes reintentar o guardar los datos sin modificar las fotografías.');
+      return;
+    }
+    this.version = datos.version;
+    this.imagenes.set(imagenes.map(imagen => ({ id: imagen.id, url: imagen.url })));
+    this.galeriaDisponible.set(true);
+    this.galeriaFallida.set(false);
+    this.errorGaleria.set(null);
+  }
+
+  recargarGaleria(): void {
+    const id = this.categoriaId;
+    if (id === null || !this.galeriaFallida() || this.galeriaCargando() || this.loading() ||
+        this.saving() || this.preparando() || this.galeriaModificada || this.form.disabled ||
+        this.destruido || !this.contextoValido() || !this.permisos.puede('Categorias', 'Editar')) return;
+    this.galeriaCargando.set(true);
+    this.errorGaleria.set(null);
+    this.categoriaService.obtenerGaleria(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        this.galeriaCargando.set(false);
+        if (this.contextoValido() && this.categoriaId === id && this.permisos.puede('Categorias', 'Editar')) this.aplicarGaleria(res);
+      },
+      error: () => {
+        this.galeriaCargando.set(false);
+        if (this.contextoValido()) this.aplicarGaleria(null);
+      }
+    });
+  }
+
   private contextoValido(): boolean {
-    if (!this.empresaId || this.tenant.empresaIdVerificada() !== this.empresaId) {
+    if (!this.empresaId || !this.contextoModal || this.tenant.contextoVerificado() !== this.contextoModal ||
+        this.tenant.empresaIdVerificada() !== this.empresaId) {
       this.errorMessage.set('La empresa activa cambió. Vuelve a abrir el formulario.');
       return false;
     }
@@ -196,7 +259,7 @@ export class CategoriaFormComponent implements OnInit, OnDestroy {
   }
 
   async submit(): Promise<void> {
-    if (this.form.invalid || this.form.disabled || this.loading() || this.saving() || this.preparando() || !this.contextoValido()) return;
+    if (this.form.invalid || this.form.disabled || this.loading() || this.galeriaCargando() || this.saving() || this.preparando() || !this.contextoValido()) return;
     this.saving.set(true);
     const contexto = this.tenant.contextoVerificado();
     // Capturar la selección ya hidratada antes de la confirmación y conservarla
