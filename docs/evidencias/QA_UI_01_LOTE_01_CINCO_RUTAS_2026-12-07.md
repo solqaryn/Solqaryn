@@ -1,0 +1,34 @@
+# QA-UI-01 — Lote 01/30: primeras cinco rutas
+
+**Fecha:** 2026-12-07, America/Tegucigalpa.
+**Repositorio y alcance:** `solqaryn/Solqaryn`, `qa`, `QA_MANUAL_OWNER`, `PROJECT_SCOPE_LOCK=STRICT`.
+**Versión de producto:** `1.0.0`. **Dato de progreso al preparar esta tanda:** `0/150` rutas con certificación integral.
+
+## Inventario de las cinco rutas y su evidencia
+
+| Ruta | Escenarios previos conservados | Nueva cobertura y condición de cierre | Estado inicial |
+| --- | --- | --- | --- |
+| `/colores` | CRUD, vacío, filtros, recuperación, roles, A/B, 16 anchos, diálogos, producto variante y lectura LIVE en alcance ejercitado | Revalidación integrada de registro propio poblado, filtro, detalle, aislamiento y cuatro dimensiones; reconciliar consumidores aplicables | NO CERTIFICADA integral |
+| `/tallas` | Mismos controles aprobados, incluido tamaño mínimo de un carácter | Revalidación integrada; reconciliar consumidores aplicables | NO CERTIFICADA integral |
+| `/marcas` | Mismos controles, modelos dependientes, restricciones e identidad LIVE | Revalidación integrada con datos propios/ajenos; reconciliar consumidores aplicables | NO CERTIFICADA integral |
+| `/modelos` | Mismos controles y dependencia de marca activa, local/LIVE | Revalidación integrada de marca persistida, dato poblado, filtro, detalle y A/B; reconciliar consumidores aplicables | NO CERTIFICADA integral |
+| `/metodos-pago` | Comprobación de routing/permiso y regresión comercial parcial | Corrección de código y autoridad; 13 pruebas unitarias, E2E de recuperación 503, datos reales, filtros, modal, validación, cancelación, API propia/ajena/anónima y responsive; faltan otras operaciones para cierre integral | NO CERTIFICADA integral |
+
+## Defectos confirmados y corrección
+
+1. Contrato UI/API de código de método de pago incompatible: 50 y guiones admitidos en la UI frente a máximo 40, caracteres alfanuméricos y `_` en el backend. El formulario ahora valida el mismo subconjunto seguro.
+2. Los botones de Métodos de pago conservaban un booleano de permisos del inicio, incluso si el backend revocaba permisos durante la sesión. Pasan a derivarse del permiso runtime reactivo.
+3. Mutaciones interpretadas como éxito sin comprobar `success=true` ni el documento y estado devueltos. Se exige respuesta coherente y relectura; los mensajes no aseguran éxito cuando el servidor rechaza.
+4. Lecturas y confirmaciones podían extenderse a un contexto empresarial obsoleto. Se liga el listado/editor a la sesión empresarial verificada y se rechazan respuestas anteriores.
+
+No se alteran rutas Angular, controladores backend, esquemas, roles, migraciones o datos LIVE. Las pruebas de negocio usan MySQL descartable y credenciales generadas por el runner QA.
+
+## Cierre estricto de este lote
+
+El workflow `QA - Primera tanda de cinco rutas` exige: plan Scope Lock e identidad, un JUnit con cinco nombres únicos exactos y sin fallos/errores/skips, y cierre obligatorio. La CI coordinada ejecuta los 13 casos unitarios junto a las regresiones de catálogos, compilación y el barrido aplicable.
+
+**No contabilizar ninguna ruta completa** por aprobar sólo el barrido visual o los cinco E2E dirigidos. Tras los resultados, reconciliar estados de cada ruta, autorización efectiva, operaciones CRUD, dependencias/consumidores, datos desplegados aplicables y las otras doce resoluciones conservadas. Marcar `CERTIFICADA` de forma binaria sólo cuando la matriz detallada demuestre que no hay operaciones/estados aplicables pendientes.
+
+Fuentes previas: [CI catálogos 46724093407](https://github.com/solqaryn/Solqaryn/actions/runs/46724093407), [RBAC 46730660627](https://github.com/solqaryn/Solqaryn/actions/runs/46730660627), [diálogos/consumidores 46920019397](https://github.com/solqaryn/Solqaryn/actions/runs/46920019397), [LIVE autenticada 47129802842](https://github.com/solqaryn/Solqaryn/actions/runs/47129802842) y [barrido 47754024649](https://github.com/solqaryn/Solqaryn/actions/runs/47754024649). Estas evidencias se conservan con el alcance realmente ejercitado, no se convierten automáticamente en certificación integral del HEAD nuevo.
+
+**Otros lotes:** los restantes 145 identificadores están registrados en `frontend/src/app/testing/qa-responsive-catalog.ts` y `QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md`; no se inician fuera de QA-UI-01 hasta cerrar esta primera tanda. No iniciar QA-UI-02. MAPA_ARQUITECTURA: SIN_CAMBIO.

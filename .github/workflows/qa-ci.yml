@@ -103,8 +103,8 @@ jobs:
         run: npm run test:unit -- --include=src/app/shared/registro-galeria/registro-galeria.component.spec.ts --include=src/app/services/registro-galeria.service.spec.ts
       - name: Regresión de contrato del historial comercial
         run: npm run test:unit -- --include=src/app/services/historial-comercial.service.spec.ts
-      - name: Regresión de nombres de tallas
-        run: npm run test:unit -- --include=src/app/features/catalogos-producto/catalogo-producto-list.component.spec.ts
+      - name: Regresión de catálogos y métodos de pago
+        run: npm run test:unit -- --include=src/app/features/catalogos-producto/catalogo-producto-list.component.spec.ts --include=src/app/features/metodos-pago/metodos-pago.component.spec.ts
       - name: Regresión de tabla única de Clientes
         run: npm run test:unit -- --include=src/app/features/clientes/clientes-list.component.spec.ts
       - name: Regresión de edición y stock inicial de variantes

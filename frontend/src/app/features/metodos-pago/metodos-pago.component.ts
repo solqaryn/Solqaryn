@@ -2,7 +2,7 @@ import { TenantContextoVerificado } from '../../core/auth/tenant-context.service
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
-import { Component, OnInit, OnDestroy, DestroyRef, inject, signal, computed, ChangeDetectionStrategy, TemplateRef, ViewChild } from '@angular/core';
+import { Component, OnInit, OnDestroy, DestroyRef, inject, signal, computed, effect, ChangeDetectionStrategy, TemplateRef, ViewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -58,7 +58,7 @@ import { MetodoPagoService } from '../../services/metodo-pago.service';
           <div class="form-grid">
             <mat-form-field appearance="outline">
               <mat-label>Código</mat-label>
-              <input matInput formControlName="codigo" maxlength="50" autocomplete="off">
+              <input matInput formControlName="codigo" maxlength="40" autocomplete="off">
               @if (form.controls.codigo.hasError('required')) { <mat-error>El código es obligatorio.</mat-error> }
               @if (form.controls.codigo.hasError('pattern')) { <mat-error>Usa letras, números, guion o guion bajo.</mat-error> }
             </mat-form-field>
@@ -185,7 +185,28 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
   @ViewChild('formularioModal') private formularioModal?: TemplateRef<unknown>;
   private editorRef?: MatDialogRef<unknown>;
   private contextoEditor: TenantContextoVerificado | null = null;
+  private contextoLista: TenantContextoVerificado | null = null;
   readonly cambiandoEstado = signal(false);
+  readonly eliminando = signal(false);
+  readonly mutacionPendiente = computed(() => this.saving() || this.reordering() || this.cambiandoEstado() || this.eliminando());
+
+  constructor() {
+    effect(() => {
+      const actual = this.acciones.contexto();
+      if (this.contextoLista && actual !== this.contextoLista) {
+        this.consulta?.unsubscribe();
+        this.metodos.set([]);
+        this.contextoLista = null;
+        this.loading.set(false);
+        this.errorMessage.set('La empresa cambió. Vuelve a consultar los métodos de pago.');
+      }
+      if (this.mostrandoFormulario() && actual !== this.contextoEditor) {
+        this.editorRef?.close();
+        this.mostrandoFormulario.set(false);
+        this.editandoId.set(null);
+      }
+    });
+  }
 
   private abrirFormulario(): void {
     const contexto = this.acciones.contexto();
@@ -225,31 +246,26 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
   readonly editandoId = signal<number | null>(null);
   readonly metadataError = signal('');
 
-  readonly puedeCrear = signal(false);
-  readonly puedeEditar = signal(false);
-  readonly puedeActivar = signal(false);
-  readonly puedeDesactivar = signal(false);
-  readonly puedeEliminar = signal(false);
+  readonly puedeCrear = computed(() => this.permisos.puede('MetodosPago', 'Crear'));
+  readonly puedeEditar = computed(() => this.permisos.puede('MetodosPago', 'Editar'));
+  readonly puedeActivar = computed(() => this.permisos.puede('MetodosPago', 'Activar'));
+  readonly puedeDesactivar = computed(() => this.permisos.puede('MetodosPago', 'Desactivar'));
+  readonly puedeEliminar = computed(() => this.permisos.puede('MetodosPago', 'EliminarLogico'));
   readonly tipos = ['Efectivo', 'Transferencia', 'Tarjeta', 'Cheque', 'Credito', 'Otro'];
 
   readonly form = this.fb.group({
-    codigo: ['', [Validators.required, Validators.maxLength(50), Validators.pattern(/^[A-Za-z0-9_-]+$/)]],
+    codigo: ['', [Validators.required, Validators.maxLength(40), Validators.pattern(/^[A-Za-z0-9_]+$/)]],
     nombre: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(120)]],
     tipo: ['Otro', [Validators.required, Validators.maxLength(50)]],
     activo: [true],
     requiereReferencia: [false],
     requiereBanco: [false],
     permiteCambio: [false],
-    orden: [0, [Validators.required, Validators.min(0)]],
+    orden: [0, [Validators.required, Validators.min(0), Validators.max(2147483647), Validators.pattern(/^\d+$/)]],
     metadata: ['']
   });
 
   ngOnInit(): void {
-    this.puedeCrear.set(this.permisos.puede('MetodosPago', 'Crear'));
-    this.puedeEditar.set(this.permisos.puede('MetodosPago', 'Editar'));
-    this.puedeActivar.set(this.permisos.puede('MetodosPago', 'Activar'));
-    this.puedeDesactivar.set(this.permisos.puede('MetodosPago', 'Desactivar'));
-    this.puedeEliminar.set(this.permisos.puede('MetodosPago', 'EliminarLogico'));
     this.cargar();
   }
 
@@ -263,19 +279,38 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
     this.loading.set(true);
     this.errorMessage.set(null);
     this.metodos.set([]);
+    const contexto = this.acciones.contexto();
+    this.contextoLista = contexto;
+    if (!this.acciones.vigente(contexto, 'Ver')) {
+      this.falloConsulta();
+      return;
+    }
     this.consulta = this.service.getAll().subscribe({
       next: res => {
+        if (contexto !== this.acciones.contexto() || !this.acciones.vigente(contexto, 'Ver')) return;
         if (res?.success !== true || !Array.isArray(res.data) ||
-            !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
-              typeof item.nombre === 'string' && typeof item.activo === 'boolean' && typeof item.codigo === 'string' && typeof item.tipo === 'string' && Number.isFinite(item.orden))) {
+            !res.data.every(item => this.registroValido(item)) ||
+            new Set(res.data.map(item => item.id)).size !== res.data.length) {
           this.falloConsulta();
           return;
         }
         this.metodos.set([...res.data].sort((a, b) => a.orden - b.orden || a.codigo.localeCompare(b.codigo) || a.id - b.id));
         this.loading.set(false);
       },
-      error: () => this.falloConsulta()
+      error: () => {
+        if (contexto === this.acciones.contexto()) this.falloConsulta();
+      }
     });
+  }
+
+  private registroValido(item: MetodoPago | null | undefined, id?: number): item is MetodoPago {
+    return !!item && Number.isSafeInteger(item.id) && item.id > 0 && (id === undefined || item.id === id) &&
+      typeof item.codigo === 'string' && !!item.codigo.trim() &&
+      typeof item.nombre === 'string' && !!item.nombre.trim() &&
+      typeof item.tipo === 'string' && !!item.tipo.trim() && typeof item.activo === 'boolean' &&
+      typeof item.requiereReferencia === 'boolean' && typeof item.requiereBanco === 'boolean' &&
+      typeof item.permiteCambio === 'boolean' && Number.isSafeInteger(item.orden) && item.orden >= 0 &&
+      (item.metadata === null || item.metadata === undefined || typeof item.metadata === 'string');
   }
 
   private falloConsulta(): void {
@@ -285,7 +320,7 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
   }
 
   nuevo(): void {
-    if (this.mostrandoFormulario()) return;
+    if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeCrear()) return;
     this.editandoId.set(null);
     this.form.controls.codigo.enable();
     this.form.reset({ codigo: '', nombre: '', tipo: 'Otro', activo: true, requiereReferencia: false, requiereBanco: false, permiteCambio: false, orden: this.siguienteOrden(), metadata: '' });
@@ -294,7 +329,7 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
   }
 
   editar(metodo: MetodoPago): void {
-    if (this.mostrandoFormulario()) return;
+    if (this.mostrandoFormulario() || this.mutacionPendiente() || !this.puedeEditar()) return;
     this.editandoId.set(metodo.id);
     this.form.reset({
       codigo: metodo.codigo,
@@ -324,15 +359,18 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
   }
 
   async guardar(): Promise<void> {
-    if (this.form.invalid || this.saving()) {
+    if (this.form.invalid || this.mutacionPendiente()) {
       this.form.markAllAsTouched();
       return;
     }
+    const id = this.editandoId();
+    const accion = id ? 'Editar' : 'Crear';
+    const contexto = this.contextoEditor;
+    if (!this.mostrandoFormulario() || !this.acciones.vigente(contexto, accion)) return;
 
     const raw = this.form.getRawValue();
     const metadata = this.normalizarMetadata(raw.metadata ?? '');
     if (metadata === undefined) return;
-
     const base = {
       nombre: raw.nombre!.trim(),
       tipo: raw.tipo!.trim(),
@@ -343,27 +381,44 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
       orden: Number(raw.orden ?? 0),
       metadata
     } satisfies MetodoPagoUpdate;
-
-    const id = this.editandoId();
     this.saving.set(true);
-    const confirmado = await this.acciones.confirmar(id ? 'Editar' : 'Crear', { titulo: id ? 'Confirmar actualización' : 'Confirmar creación', mensaje: '¿Deseas guardar los cambios del método de pago?', confirmarTexto: 'Guardar' }).catch(() => false);
-    if (!confirmado || !this.mostrandoFormulario() || !this.acciones.vigente(this.contextoEditor, id ? 'Editar' : 'Crear')) { this.saving.set(false); return; }
-    const request$ = id
-      ? this.service.update(id, base)
-      : this.service.create({ ...base, codigo: raw.codigo!.trim().toUpperCase() } satisfies MetodoPagoCreate);
-
-    request$.subscribe({
-      next: () => {
-        this.saving.set(false);
-        this.cancelar();
-        this.snackBar.open('Método de pago guardado correctamente.', 'Cerrar', { duration: 3500 });
-        this.cargar();
-      },
-      error: err => {
-        this.saving.set(false);
-        this.error(err.error?.message ?? 'No se pudo guardar el método de pago.');
+    try {
+      const confirmado = await this.acciones.confirmar(accion, {
+        titulo: id ? 'Confirmar actualización' : 'Confirmar creación',
+        mensaje: '¿Deseas guardar los cambios del método de pago?',
+        confirmarTexto: 'Guardar'
+      });
+      if (!confirmado || !this.mostrandoFormulario() || this.editandoId() !== id ||
+          !this.acciones.vigente(contexto, accion)) return;
+      if (this.form.invalid || JSON.stringify(this.form.getRawValue()) !== JSON.stringify(raw)) {
+        this.error('Los datos cambiaron durante la confirmación. Revísalos y vuelve a guardar.');
+        return;
       }
-    });
+      const result = await firstValueFrom(id
+        ? this.service.update(id, base)
+        : this.service.create({ ...base, codigo: raw.codigo!.trim().toUpperCase() } satisfies MetodoPagoCreate));
+      if (!this.acciones.vigente(contexto, accion)) return;
+      if (result?.success !== true || !this.registroValido(result.data, id ?? undefined) ||
+          result.data.nombre !== base.nombre ||
+          result.data.codigo !== raw.codigo!.trim().toUpperCase()) {
+        this.error('No se pudo confirmar el registro guardado. Consulta el catálogo antes de reintentar.');
+        return;
+      }
+      this.saving.set(false);
+      this.cancelar();
+      this.snackBar.open('Método de pago guardado correctamente.', 'Cerrar', { duration: 3500 });
+      this.cargar();
+    } catch (err: unknown) {
+      if (this.acciones.vigente(contexto, accion)) this.error(this.mensajeMutacion(err, 'No se pudo guardar el método de pago.'));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private mensajeMutacion(err: unknown, fallback: string): string {
+    const value = err as { error?: { detail?: unknown; message?: unknown } } | null;
+    const texto = value?.error?.detail ?? value?.error?.message;
+    return typeof texto === 'string' && texto.trim() ? texto : fallback;
   }
 
   puedeCambiarEstado(metodo: MetodoPago): boolean {
@@ -372,59 +427,93 @@ export class MetodosPagoComponent implements OnInit, OnDestroy {
 
   async cambiarEstado(metodo: MetodoPago, evento: MatSlideToggleChange): Promise<void> {
     evento.source.checked = metodo.activo;
-    if (!this.puedeCambiarEstado(metodo) || this.cambiandoEstado()) return;
+    if (!this.puedeCambiarEstado(metodo) || this.mutacionPendiente()) return;
+    const accion = metodo.activo ? 'Desactivar' : 'Activar';
+    const contexto = this.acciones.contexto();
+    if (!this.acciones.vigente(contexto, accion)) return;
     this.cambiandoEstado.set(true);
     try {
-      const accion = metodo.activo ? 'Desactivar' : 'Activar';
-      if (!await this.acciones.confirmar(accion, { titulo: accion + ' método', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + metodo.nombre + '»?', confirmarTexto: accion }) || !this.permisos.puede('MetodosPago', accion)) return;
-      const { data } = await firstValueFrom(metodo.activo ? this.service.desactivar(metodo.id) : this.service.activar(metodo.id));
-      this.metodos.update(items => items.map(item => item.id === data.id ? data : item));
-    } catch { this.error('No se pudo cambiar el estado del método de pago.'); }
-    finally { this.cambiandoEstado.set(false); }
+      const confirmado = await this.acciones.confirmar(accion, {
+        titulo: accion + ' método', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + metodo.nombre + '»?', confirmarTexto: accion
+      });
+      if (!confirmado || !this.acciones.vigente(contexto, accion)) return;
+      const result = await firstValueFrom(metodo.activo ? this.service.desactivar(metodo.id) : this.service.activar(metodo.id));
+      if (!this.acciones.vigente(contexto, accion)) return;
+      if (result?.success !== true || !this.registroValido(result.data, metodo.id) ||
+          result.data.activo === metodo.activo) {
+        this.error('No se pudo confirmar el estado del método de pago.');
+      }
+      this.cargar();
+    } catch (err: unknown) {
+      if (this.acciones.vigente(contexto, accion)) {
+        this.error(this.mensajeMutacion(err, 'No se pudo cambiar el estado del método de pago.'));
+        this.cargar();
+      }
+    } finally {
+      this.cambiandoEstado.set(false);
+    }
   }
 
   async eliminar(metodo: MetodoPago): Promise<void> {
-    const confirmado = await this.acciones.confirmar('EliminarLogico', {
-      titulo: 'Eliminar método de pago',
-      mensaje: `Se ocultará “${metodo.nombre}” para nuevas operaciones sin borrar su historial relacionado.`,
-      tipo: 'peligro',
-      confirmarTexto: 'Eliminar',
-      cancelarTexto: 'Cancelar'
-    });
-    if (!confirmado) return;
-
-    this.service.delete(metodo.id).subscribe({
-      next: () => {
-        this.metodos.update(items => items.filter(item => item.id !== metodo.id));
-        this.snackBar.open('Método de pago eliminado correctamente.', 'Cerrar', { duration: 3500 });
-      },
-      error: err => this.error(err.error?.message ?? 'No se pudo eliminar el método de pago.')
-    });
+    if (this.mutacionPendiente()) return;
+    const contexto = this.acciones.contexto();
+    if (!this.acciones.vigente(contexto, 'EliminarLogico')) return;
+    this.eliminando.set(true);
+    try {
+      const confirmado = await this.acciones.confirmar('EliminarLogico', {
+        titulo: 'Eliminar método de pago',
+        mensaje: `Se ocultará “${metodo.nombre}” para nuevas operaciones sin borrar su historial relacionado.`,
+        tipo: 'peligro',
+        confirmarTexto: 'Eliminar',
+        cancelarTexto: 'Cancelar'
+      });
+      if (!confirmado || !this.acciones.vigente(contexto, 'EliminarLogico')) return;
+      const result = await firstValueFrom(this.service.delete(metodo.id));
+      if (!this.acciones.vigente(contexto, 'EliminarLogico')) return;
+      if (result?.success !== true) {
+        this.error('No se pudo confirmar la eliminación del método de pago.');
+        this.cargar();
+        return;
+      }
+      this.snackBar.open('Método de pago eliminado correctamente.', 'Cerrar', { duration: 3500 });
+      this.cargar();
+    } catch (err: unknown) {
+      if (this.acciones.vigente(contexto, 'EliminarLogico')) {
+        this.error(this.mensajeMutacion(err, 'No se pudo eliminar el método de pago.'));
+        this.cargar();
+      }
+    } finally {
+      this.eliminando.set(false);
+    }
   }
 
   async mover(indice: number, delta: -1 | 1): Promise<void> {
-    if (this.reordering() || this.filtrado()) return;
+    if (this.mutacionPendiente() || this.filtrado() || !this.puedeEditar()) return;
     const destino = indice + delta;
     const actual = [...this.metodos()];
     if (destino < 0 || destino >= actual.length) return;
-
+    const contexto = this.acciones.contexto();
+    if (!this.acciones.vigente(contexto, 'Editar')) return;
     this.reordering.set(true);
-    const confirmado = await this.acciones.confirmar('Editar', { titulo: 'Confirmar orden', mensaje: '¿Deseas cambiar el orden de este método de pago?', confirmarTexto: 'Mover' }).catch(() => false);
-    if (!confirmado || !this.permisos.puede('MetodosPago', 'Editar')) { this.reordering.set(false); return; }
-    [actual[indice], actual[destino]] = [actual[destino], actual[indice]];
-    const normalizados = actual.map((item, position) => ({ ...item, orden: position }));
-    this.reordering.set(true);
-    this.service.reordenar(normalizados.map(item => ({ id: item.id, orden: item.orden }))).subscribe({
-      next: () => {
-        this.metodos.set(normalizados);
-        this.reordering.set(false);
-      },
-      error: err => {
-        this.reordering.set(false);
-        this.error(err.error?.message ?? 'No se pudo actualizar el orden.');
+    try {
+      const confirmado = await this.acciones.confirmar('Editar', {
+        titulo: 'Confirmar orden', mensaje: '¿Deseas cambiar el orden de este método de pago?', confirmarTexto: 'Mover'
+      });
+      if (!confirmado || !this.acciones.vigente(contexto, 'Editar')) return;
+      [actual[indice], actual[destino]] = [actual[destino], actual[indice]];
+      const normalizados = actual.map((item, position) => ({ id: item.id, orden: position }));
+      const result = await firstValueFrom(this.service.reordenar(normalizados));
+      if (!this.acciones.vigente(contexto, 'Editar')) return;
+      if (result?.success !== true) this.error('No se pudo confirmar el orden de los métodos de pago.');
+      this.cargar();
+    } catch (err: unknown) {
+      if (this.acciones.vigente(contexto, 'Editar')) {
+        this.error(this.mensajeMutacion(err, 'No se pudo actualizar el orden.'));
         this.cargar();
       }
-    });
+    } finally {
+      this.reordering.set(false);
+    }
   }
 
   private normalizarMetadata(valor: string): string | null | undefined {
