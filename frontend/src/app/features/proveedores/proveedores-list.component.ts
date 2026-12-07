@@ -1,7 +1,8 @@
+import { ejecutarMutacionListado, estadoRegistroConfirmado, eliminacionRegistroConfirmada, mensajeErrorMutacionListado } from '../../shared/modal-institucional/mutacion-listado';
 import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
-import { firstValueFrom, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -42,6 +43,7 @@ export class ProveedoresListComponent implements OnInit, OnDestroy {
   limpiarFiltros(): void { this.buscar.set(''); this.estadoFiltro.set('todos'); }
 
   async abrirEditor(id?: number): Promise<void> {
+    if (this.cambiandoEstado()) return;
     if (await this.acciones.abrir(() => import('./proveedor-form.component').then(m => m.ProveedorFormComponent), 'm', id ? 'Editar' : 'Crear', id)) this.cargar();
   }
 
@@ -49,11 +51,11 @@ export class ProveedoresListComponent implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly errorMessage = signal<string | null>(null);
   private consulta?: Subscription;
-  readonly puedeCrear = signal(false);
-  readonly puedeEditar = signal(false);
-  readonly puedeActivar = signal(false);
-  readonly puedeDesactivar = signal(false);
-  readonly puedeEliminar = signal(false);
+  readonly puedeCrear = computed(() => this.permisosRuntime.puede('Proveedores', 'Crear'));
+  readonly puedeEditar = computed(() => this.permisosRuntime.puede('Proveedores', 'Editar'));
+  readonly puedeActivar = computed(() => this.permisosRuntime.puede('Proveedores', 'Activar'));
+  readonly puedeDesactivar = computed(() => this.permisosRuntime.puede('Proveedores', 'Desactivar'));
+  readonly puedeEliminar = computed(() => this.permisosRuntime.puede('Proveedores', 'EliminarLogico'));
 
   constructor(
     private proveedorService: ProveedorService,
@@ -62,11 +64,6 @@ export class ProveedoresListComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.puedeCrear.set(this.permisosRuntime.puede('Proveedores', 'Crear'));
-    this.puedeEditar.set(this.permisosRuntime.puede('Proveedores', 'Editar'));
-    this.puedeActivar.set(this.permisosRuntime.puede('Proveedores', 'Activar'));
-    this.puedeDesactivar.set(this.permisosRuntime.puede('Proveedores', 'Desactivar'));
-    this.puedeEliminar.set(this.permisosRuntime.puede('Proveedores', 'EliminarLogico'));
     this.cargar();
   }
 
@@ -107,27 +104,48 @@ export class ProveedoresListComponent implements OnInit, OnDestroy {
 
   async toggleActivo(p: Proveedor, evento: MatSlideToggleChange): Promise<void> {
     evento.source.checked = p.activo;
-    if (!this.puedeCambiarEstado(p) || this.cambiandoEstado()) return;
-    this.cambiandoEstado.set(true);
-    try {
-      const accion = p.activo ? 'Desactivar' : 'Activar';
-      if (!await this.acciones.confirmar(accion, { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + p.nombre + '»?', confirmarTexto: accion })) return;
-      await firstValueFrom(p.activo ? this.proveedorService.desactivar(p.id) : this.proveedorService.activar(p.id));
-      this.cargar();
-    } catch { this.snackBar.open('No se pudo cambiar el estado.', 'Cerrar', { duration: 5000 }); }
-    finally { this.cambiandoEstado.set(false); }
+    if (this.loading() || this.errorMessage() || !this.puedeCambiarEstado(p)) return;
+    const accion = p.activo ? 'Desactivar' : 'Activar';
+    await ejecutarMutacionListado({
+      acciones: this.acciones,
+      ocupado: this.cambiandoEstado,
+      accion,
+      confirmacion: { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + p.nombre + '»?', confirmarTexto: accion },
+      solicitud: () => p.activo ? this.proveedorService.desactivar(p.id) : this.proveedorService.activar(p.id),
+      validar: datos => estadoRegistroConfirmado(datos, p.id, 'activo', !p.activo),
+      alConfirmar: () => {
+        this.cargar();
+      },
+      alFallar: () => {
+        this.snackBar.open('No se pudo cambiar el estado.', 'Cerrar', { duration: 5000 });
+        this.cargar();
+      }
+    });
   }
 
   async eliminar(p: Proveedor): Promise<void> {
-    const confirmado = await this.acciones.confirmar('EliminarLogico', { titulo: 'Eliminar proveedor', mensaje: `Se ocultará a "${p.nombre}" sin borrar sus compras históricas.`, tipo: 'peligro', confirmarTexto: 'Eliminar' });
-    if (!confirmado) return;
-
-    this.proveedorService.delete(p.id).subscribe({
-      next: () => {
+    if (this.loading() || this.errorMessage() || this.cambiandoEstado()) return;
+    await ejecutarMutacionListado({
+      acciones: this.acciones,
+      ocupado: this.cambiandoEstado,
+      accion: 'EliminarLogico',
+      confirmacion: {
+        titulo: 'Eliminar proveedor',
+        mensaje: `Se ocultará a “${p.nombre}” sin borrar sus compras históricas.`,
+        tipo: 'peligro',
+        confirmarTexto: 'Eliminar',
+        cancelarTexto: 'Cancelar'
+      },
+      solicitud: () => this.proveedorService.delete(p.id),
+      validar: eliminacionRegistroConfirmada,
+      alConfirmar: () => {
         this.snackBar.open('Proveedor eliminado correctamente.', 'Cerrar', { duration: 3500 });
         this.cargar();
       },
-      error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo eliminar el proveedor.', 'Cerrar', { duration: 5000 })
+      alFallar: error => {
+        this.snackBar.open(mensajeErrorMutacionListado(error, 'No se pudo eliminar el proveedor.'), 'Cerrar', { duration: 5000 });
+        this.cargar();
+      }
     });
   }
 }

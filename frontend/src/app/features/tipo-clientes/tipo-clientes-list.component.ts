@@ -1,5 +1,6 @@
+import { ejecutarMutacionListado, estadoRegistroConfirmado, eliminacionRegistroConfirmada, mensajeErrorMutacionListado } from '../../shared/modal-institucional/mutacion-listado';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
-import { firstValueFrom, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -38,6 +39,7 @@ export class TipoClientesListComponent implements OnInit, OnDestroy {
   limpiarFiltros(): void { this.buscar.set(''); this.estadoFiltro.set('todos'); }
 
   async abrirEditor(id?: number): Promise<void> {
+    if (this.cambiandoEstado()) return;
     if (await this.acciones.abrir(() => import('./tipo-cliente-form.component').then(m => m.TipoClienteFormComponent), 'm', id ? 'Editar' : 'Crear', id)) this.cargar();
   }
 
@@ -45,11 +47,11 @@ export class TipoClientesListComponent implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly errorMessage = signal<string | null>(null);
   private consulta?: Subscription;
-  readonly puedeCrear = signal(false);
-  readonly puedeEditar = signal(false);
-  readonly puedeActivar = signal(false);
-  readonly puedeDesactivar = signal(false);
-  readonly puedeEliminar = signal(false);
+  readonly puedeCrear = computed(() => this.permisosRuntime.puede('TiposClientes', 'Crear'));
+  readonly puedeEditar = computed(() => this.permisosRuntime.puede('TiposClientes', 'Editar'));
+  readonly puedeActivar = computed(() => this.permisosRuntime.puede('TiposClientes', 'Activar'));
+  readonly puedeDesactivar = computed(() => this.permisosRuntime.puede('TiposClientes', 'Desactivar'));
+  readonly puedeEliminar = computed(() => this.permisosRuntime.puede('TiposClientes', 'EliminarLogico'));
 
   constructor(
     private tipoClienteService: TipoClienteService,
@@ -58,11 +60,6 @@ export class TipoClientesListComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.puedeCrear.set(this.permisosRuntime.puede('TiposClientes', 'Crear'));
-    this.puedeEditar.set(this.permisosRuntime.puede('TiposClientes', 'Editar'));
-    this.puedeActivar.set(this.permisosRuntime.puede('TiposClientes', 'Activar'));
-    this.puedeDesactivar.set(this.permisosRuntime.puede('TiposClientes', 'Desactivar'));
-    this.puedeEliminar.set(this.permisosRuntime.puede('TiposClientes', 'EliminarLogico'));
     this.cargar();
   }
 
@@ -104,19 +101,27 @@ export class TipoClientesListComponent implements OnInit, OnDestroy {
 
   async toggleActivo(tipo: TipoCliente, evento: MatSlideToggleChange): Promise<void> {
     evento.source.checked = tipo.activo;
-    if (!this.puedeCambiarEstado(tipo) || this.cambiandoEstado()) return;
-    this.cambiandoEstado.set(true);
-    
-    try {
-      const accion = tipo.activo ? 'Desactivar' : 'Activar';
-      if (!await this.acciones.confirmar(accion, { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + tipo.nombre + '»?', confirmarTexto: accion })) return;
-      await firstValueFrom(tipo.activo ? this.tipoClienteService.desactivar(tipo.id) : this.tipoClienteService.activar(tipo.id));
-      this.cargar();
-    } catch { this.snackBar.open('No se pudo cambiar el estado.', 'Cerrar', { duration: 5000 }); }
-    finally { this.cambiandoEstado.set(false); }
+    if (this.loading() || this.errorMessage() || !this.puedeCambiarEstado(tipo)) return;
+    const accion = tipo.activo ? 'Desactivar' : 'Activar';
+    await ejecutarMutacionListado({
+      acciones: this.acciones,
+      ocupado: this.cambiandoEstado,
+      accion,
+      confirmacion: { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + tipo.nombre + '»?', confirmarTexto: accion },
+      solicitud: () => tipo.activo ? this.tipoClienteService.desactivar(tipo.id) : this.tipoClienteService.activar(tipo.id),
+      validar: datos => estadoRegistroConfirmado(datos, tipo.id, 'activo', !tipo.activo),
+      alConfirmar: () => {
+        this.cargar();
+      },
+      alFallar: () => {
+        this.snackBar.open('No se pudo cambiar el estado.', 'Cerrar', { duration: 5000 });
+        this.cargar();
+      }
+    });
   }
 
   async eliminar(tipo: TipoCliente): Promise<void> {
+    if (this.loading() || this.errorMessage() || this.cambiandoEstado()) return;
     if (tipo.esSistema) {
       this.snackBar.open('Los tipos de cliente del sistema no pueden eliminarse.', 'Cerrar', { duration: 3000 });
       return;
@@ -129,21 +134,27 @@ export class TipoClientesListComponent implements OnInit, OnDestroy {
       this.snackBar.open('No se puede eliminar porque tiene clientes asignados.', 'Cerrar', { duration: 4000 });
       return;
     }
-
-    const confirmado = await this.acciones.confirmar('EliminarLogico', {
-      titulo: 'Eliminar clasificación',
-      mensaje: `¿Desea eliminar la clasificación de cliente "${tipo.nombre}"? Esta acción no se puede deshacer.`,
-      tipo: 'peligro',
-      confirmarTexto: 'Eliminar'
-    });
-    if (!confirmado) return;
-
-    this.tipoClienteService.delete(tipo.id).subscribe({
-      next: () => {
+    await ejecutarMutacionListado({
+      acciones: this.acciones,
+      ocupado: this.cambiandoEstado,
+      accion: 'EliminarLogico',
+      confirmacion: {
+        titulo: 'Eliminar clasificación',
+        mensaje: `¿Desea eliminar la clasificación de cliente “${tipo.nombre}”? Esta acción no se puede deshacer.`,
+        tipo: 'peligro',
+        confirmarTexto: 'Eliminar',
+        cancelarTexto: 'Cancelar'
+      },
+      solicitud: () => this.tipoClienteService.delete(tipo.id),
+      validar: eliminacionRegistroConfirmada,
+      alConfirmar: () => {
         this.snackBar.open('Clasificación eliminada correctamente.', 'Cerrar', { duration: 3500 });
         this.cargar();
       },
-      error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo eliminar la clasificación.', 'Cerrar', { duration: 5000 })
+      alFallar: error => {
+        this.snackBar.open(mensajeErrorMutacionListado(error, 'No se pudo eliminar la clasificación.'), 'Cerrar', { duration: 5000 });
+        this.cargar();
+      }
     });
   }
 }

@@ -1,7 +1,7 @@
 <div class="header-row">
   <h1 class="page-title">Proveedores</h1>
   @if (puedeCrear()) {
-    <button type="button" (click)="abrirEditor()" mat-flat-button color="primary">
+    <button [disabled]="cambiandoEstado()" type="button" (click)="abrirEditor()" mat-flat-button color="primary">
       <mat-icon>add</mat-icon> Nuevo proveedor
     </button>
   }
@@ -52,10 +52,10 @@
               </ng-template>
               <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + p.nombre" [appConsultaRegistro]="{ historial: { tipo: 'proveedores', id: p.id }, titulo: 'Proveedor: ' + p.nombre, campos: { 'Nombre': p.nombre, 'Documento': p.documento, 'Teléfono': p.telefono, 'Correo': p.correo, 'Dirección': p.direccion, 'Estado': p.activo ? 'Activo' : 'Inactivo', 'Compras': p.totalCompras, 'Total comprado (HNL)': p.totalComprado, 'Creado por': p.creadoPorNombreUsuario, 'Fecha de creación': p.fechaCreacion }, galeriaPrivada: galeriaEmpresa() ? galeriaRegistro : undefined }"><mat-icon>visibility</mat-icon></button>
               @if (puedeEditar()) {
-                <button type="button"  (click)="abrirEditor(p.id)" mat-icon-button [attr.aria-label]="'Editar ' + p.nombre" title="Editar"><mat-icon>edit</mat-icon></button>
+                <button [disabled]="cambiandoEstado()" type="button"  (click)="abrirEditor(p.id)" mat-icon-button [attr.aria-label]="'Editar ' + p.nombre" title="Editar"><mat-icon>edit</mat-icon></button>
               }
               @if (puedeEliminar()) {
-                <button mat-icon-button title="Eliminar" (click)="eliminar(p)"><mat-icon>delete</mat-icon></button>
+                <button [disabled]="cambiandoEstado()" mat-icon-button title="Eliminar" (click)="eliminar(p)"><mat-icon>delete</mat-icon></button>
               }
             </td>
           </tr>

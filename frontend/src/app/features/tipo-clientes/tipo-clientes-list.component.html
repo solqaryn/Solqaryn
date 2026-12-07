@@ -1,7 +1,7 @@
 <div class="header-row">
   <h1 class="page-title">Clasificaciones de Clientes</h1>
   @if (puedeCrear()) {
-    <button type="button" (click)="abrirEditor()" mat-flat-button color="primary">
+    <button [disabled]="cambiandoEstado()" type="button" (click)="abrirEditor()" mat-flat-button color="primary">
       <mat-icon>add</mat-icon> Nueva clasificación
     </button>
   }
@@ -65,10 +65,10 @@
             <td class="actions">
               <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + t.nombre" [appConsultaRegistro]="{ titulo: 'Clasificación: ' + t.nombre, campos: { 'Nombre': t.nombre, 'Código': t.codigo, 'Descripción': t.descripcion, 'Color': t.colorHex, 'Orden': t.orden, 'Clasificación de sistema': t.esSistema, 'Predeterminada': t.esPredeterminado, 'Clientes asignados': t.totalClientesAsignados, 'Estado': t.activo ? 'Activa' : 'Inactiva' } }"><mat-icon>visibility</mat-icon></button>
               @if (puedeEditar()) {
-                <button type="button"  (click)="abrirEditor(t.id)" mat-icon-button title="Editar"><mat-icon>edit</mat-icon></button>
+                <button [disabled]="cambiandoEstado()" type="button"  (click)="abrirEditor(t.id)" mat-icon-button title="Editar"><mat-icon>edit</mat-icon></button>
               }
               @if (puedeEliminar() && !t.esSistema && !t.esPredeterminado && t.totalClientesAsignados === 0) {
-                <button mat-icon-button title="Eliminar" (click)="eliminar(t)"><mat-icon>delete</mat-icon></button>
+                <button [disabled]="cambiandoEstado()" mat-icon-button title="Eliminar" (click)="eliminar(t)"><mat-icon>delete</mat-icon></button>
               }
             </td>
           </tr>

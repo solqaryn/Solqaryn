@@ -10,7 +10,7 @@
       <mat-icon>download</mat-icon> Exportar CSV
     </button>
     @if (puedeCrear()) {
-      <button type="button" (click)="abrirEditor()" mat-flat-button color="primary">
+      <button [disabled]="cambiandoEstado()" type="button" (click)="abrirEditor()" mat-flat-button color="primary">
         <mat-icon>add</mat-icon> Nuevo cliente
       </button>
     }
@@ -130,10 +130,10 @@
             <td class="actions">
               <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + c.nombre" [appConsultaRegistro]="{ historial: { tipo: 'clientes', id: c.id }, titulo: 'Cliente: ' + c.nombre, campos: { 'Nombre': c.nombre, 'Identidad/RTN': c.identidadORTN, 'Teléfono': c.telefono, 'Correo': c.correo, 'Dirección': c.direccion, 'Clasificación': c.tipoClienteNombre, 'Estado': c.activo ? 'Activo' : 'Inactivo', 'Ventas': c.totalVentas, 'Total vendido (HNL)': c.totalVendido, 'Creado por': c.creadoPorNombreUsuario, 'Fecha de creación': c.fechaCreacion } }"><mat-icon>visibility</mat-icon></button>
               @if (puedeEditar()) {
-                <button type="button"  (click)="abrirEditor(c.id)" mat-icon-button title="Editar"><mat-icon>edit</mat-icon></button>
+                <button [disabled]="cambiandoEstado()" type="button"  (click)="abrirEditor(c.id)" mat-icon-button title="Editar"><mat-icon>edit</mat-icon></button>
               }
               @if (puedeEliminar()) {
-                <button mat-icon-button title="Eliminar" (click)="eliminar(c)"><mat-icon>delete</mat-icon></button>
+                <button [disabled]="cambiandoEstado()" mat-icon-button title="Eliminar" (click)="eliminar(c)"><mat-icon>delete</mat-icon></button>
               }
             </td>
           </tr>

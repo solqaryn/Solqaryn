@@ -1,8 +1,8 @@
+import { ejecutarMutacionListado, estadoRegistroConfirmado, eliminacionRegistroConfirmada, mensajeErrorMutacionListado } from '../../shared/modal-institucional/mutacion-listado';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
-import { firstValueFrom } from 'rxjs';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
-import { Component, OnInit, OnDestroy, signal, ChangeDetectionStrategy, inject, DestroyRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, signal, ChangeDetectionStrategy, inject, DestroyRef, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -56,6 +56,7 @@ export class ClientesListComponent implements OnInit, OnDestroy {
   readonly cambiandoEstado = signal(false);
 
   async abrirEditor(id?: number): Promise<void> {
+    if (this.cambiandoEstado()) return;
     if (await this.acciones.abrir(() => import('./cliente-form.component').then(m => m.ClienteFormComponent), 'xl', id ? 'Editar' : 'Crear', id)) this.cargar();
   }
 
@@ -67,12 +68,12 @@ export class ClientesListComponent implements OnInit, OnDestroy {
   readonly errorMessage = signal<string | null>(null);
   readonly tiposLoading = signal(false);
   readonly tiposError = signal<string | null>(null);
-  readonly puedeCrear = signal(false);
-  readonly puedeEditar = signal(false);
-  readonly puedeActivar = signal(false);
-  readonly puedeDesactivar = signal(false);
-  readonly puedeEliminar = signal(false);
-  readonly puedeVerTiposCliente = signal(false);
+  readonly puedeCrear = computed(() => this.permisosRuntime.puede('Clientes', 'Crear'));
+  readonly puedeEditar = computed(() => this.permisosRuntime.puede('Clientes', 'Editar'));
+  readonly puedeActivar = computed(() => this.permisosRuntime.puede('Clientes', 'Activar'));
+  readonly puedeDesactivar = computed(() => this.permisosRuntime.puede('Clientes', 'Desactivar'));
+  readonly puedeEliminar = computed(() => this.permisosRuntime.puede('Clientes', 'EliminarLogico'));
+  readonly puedeVerTiposCliente = computed(() => this.permisosRuntime.puede('TiposClientes', 'Ver'));
 
   search = '';
   estado: EstadoClienteFiltro = 'todos';
@@ -115,12 +116,6 @@ export class ClientesListComponent implements OnInit, OnDestroy {
     this.page = Math.max(1, Math.trunc(state.page));
     this.pageSize = [10, 25, 50].includes(state.pageSize) ? state.pageSize : 10;
 
-    this.puedeCrear.set(this.permisosRuntime.puede('Clientes', 'Crear'));
-    this.puedeEditar.set(this.permisosRuntime.puede('Clientes', 'Editar'));
-    this.puedeActivar.set(this.permisosRuntime.puede('Clientes', 'Activar'));
-    this.puedeDesactivar.set(this.permisosRuntime.puede('Clientes', 'Desactivar'));
-    this.puedeEliminar.set(this.permisosRuntime.puede('Clientes', 'EliminarLogico'));
-    this.puedeVerTiposCliente.set(this.permisosRuntime.puede('TiposClientes', 'Ver'));
 
     this.persistirEstado();
     this.cargarTiposCliente();
@@ -253,28 +248,48 @@ export class ClientesListComponent implements OnInit, OnDestroy {
 
   async toggleActivo(c: Cliente, evento: MatSlideToggleChange): Promise<void> {
     evento.source.checked = c.activo;
-    if (!this.puedeCambiarEstado(c) || this.cambiandoEstado()) return;
-    this.cambiandoEstado.set(true);
-    
-    try {
-      const accion = c.activo ? 'Desactivar' : 'Activar';
-      if (!await this.acciones.confirmar(accion, { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + c.nombre + '»?', confirmarTexto: accion })) return;
-      await firstValueFrom(c.activo ? this.clienteService.desactivar(c.id) : this.clienteService.activar(c.id));
-      this.cargar();
-    } catch { this.snackBar.open('No se pudo cambiar el estado.', 'Cerrar', { duration: 5000 }); }
-    finally { this.cambiandoEstado.set(false); }
+    if (this.loading() || this.errorMessage() || !this.puedeCambiarEstado(c)) return;
+    const accion = c.activo ? 'Desactivar' : 'Activar';
+    await ejecutarMutacionListado({
+      acciones: this.acciones,
+      ocupado: this.cambiandoEstado,
+      accion,
+      confirmacion: { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + c.nombre + '»?', confirmarTexto: accion },
+      solicitud: () => c.activo ? this.clienteService.desactivar(c.id) : this.clienteService.activar(c.id),
+      validar: datos => estadoRegistroConfirmado(datos, c.id, 'activo', !c.activo),
+      alConfirmar: () => {
+        this.cargar();
+      },
+      alFallar: () => {
+        this.snackBar.open('No se pudo cambiar el estado.', 'Cerrar', { duration: 5000 });
+        this.cargar();
+      }
+    });
   }
 
   async eliminar(c: Cliente): Promise<void> {
-    const confirmado = await this.acciones.confirmar('EliminarLogico', { titulo: 'Eliminar cliente', mensaje: `Se ocultará a "${c.nombre}" sin borrar sus ventas históricas.`, tipo: 'peligro', confirmarTexto: 'Eliminar' });
-    if (!confirmado) return;
-
-    this.clienteService.delete(c.id).subscribe({
-      next: () => {
+    if (this.loading() || this.errorMessage() || this.cambiandoEstado()) return;
+    await ejecutarMutacionListado({
+      acciones: this.acciones,
+      ocupado: this.cambiandoEstado,
+      accion: 'EliminarLogico',
+      confirmacion: {
+        titulo: 'Eliminar cliente',
+        mensaje: `Se ocultará a “${c.nombre}” sin borrar sus ventas históricas.`,
+        tipo: 'peligro',
+        confirmarTexto: 'Eliminar',
+        cancelarTexto: 'Cancelar'
+      },
+      solicitud: () => this.clienteService.delete(c.id),
+      validar: eliminacionRegistroConfirmada,
+      alConfirmar: () => {
         this.snackBar.open('Cliente eliminado correctamente.', 'Cerrar', { duration: 3500 });
         this.cargar();
       },
-      error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo eliminar el cliente.', 'Cerrar', { duration: 5000 })
+      alFallar: error => {
+        this.snackBar.open(mensajeErrorMutacionListado(error, 'No se pudo eliminar el cliente.'), 'Cerrar', { duration: 5000 });
+        this.cargar();
+      }
     });
   }
 

@@ -3672,3 +3672,105 @@ test('QA-UI-01 catálogos: autorización de todos los endpoints sin permiso ni s
     } finally { await denied.dispose(); }
   } finally { await admin.dispose(); }
 });
+
+// Segunda tanda: registros propios por caso para no modificar los fixtures
+// compartidos con los demás recorridos que se ejecutan en paralelo.
+const listadosMutacionesLote02 = [
+  { path: '/categorias', buscar: 'Buscar por nombre', campo: 'activa', datos: (nombre: string, _codigo: string) => ({ nombre, descripcion: 'Categoría QA descartable' }) },
+  { path: '/sucursales', buscar: 'Buscar sucursal', campo: 'activa', datos: (nombre: string, codigo: string) => ({ nombre, codigo, direccion: 'QA descartable', zonaHoraria: 'America/Tegucigalpa' }) },
+  { path: '/proveedores', buscar: 'Buscar por nombre', campo: 'activo', datos: (nombre: string, _codigo: string) => ({ nombre, correo: 'qa-proveedor@example.invalid' }) },
+  { path: '/clientes', buscar: 'Buscar clientes', campo: 'activo', datos: (nombre: string, _codigo: string) => ({ nombre, correo: 'qa-cliente@example.invalid' }) },
+  { path: '/tipo-clientes', buscar: 'Buscar por nombre o código', campo: 'activo', datos: (nombre: string, _codigo: string) => ({ nombre, descripcion: 'QA descartable', colorHex: '#355C7D', activo: true, orden: 93, esPredeterminado: false }) }
+] as const;
+
+for (const caso of listadosMutacionesLote02) {
+  test('QA-UI-01 lote 02: mutaciones confirmadas y rechazadas ' + caso.path, async ({ page }) => {
+    test.setTimeout(150_000);
+    const api = await apiAutenticada();
+    type Registro = { id: number; nombre: string; activa?: boolean; activo?: boolean };
+    try {
+      const codigo = 'QA2-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+      const nombre = 'QA lote 02 ' + codigo;
+      const creado = await data<Registro>(await api.post(caso.path, { data: caso.datos(nombre, codigo) }));
+      expect(creado.id).toBeGreaterThan(0);
+      const endpoint = caso.path + '/' + creado.id;
+      const actual = () => api.get(endpoint).then(res => data<Registro>(res));
+      expect((await actual())[caso.campo]).toBe(true);
+
+      await page.goto(caso.path);
+      const filtro = page.getByRole('textbox', { name: caso.buscar, exact: true });
+      await filtro.fill(nombre);
+      const fila = page.locator('table.app-data-table').getByRole('row').filter({ hasText: nombre });
+      const dialogo = page.locator('.solqaryn-modal--s');
+      const toggle = (accion: string) => fila.getByRole('switch', { name: accion + ' ' + nombre, exact: true });
+      const eliminar = fila.locator('button[title="Eliminar"]');
+      const writes = trackWrites(page, caso.path);
+      await expect(fila).toHaveCount(1);
+      await expect(toggle('Desactivar')).toBeVisible();
+
+      await toggle('Desactivar').click();
+      await expect(dialogo.getByRole('heading', { name: 'Desactivar registro', exact: true })).toBeVisible();
+      await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await expect(dialogo).toHaveCount(0);
+      expect(writes).toEqual([]);
+
+      // La respuesta inconsistente nunca se envía a la API. El GET de
+      // reconciliación y la comprobación independiente de persistencia son reales.
+      const rechazarEstado = (url: URL) => localApi(url) && url.pathname === endpoint + '/desactivar';
+      await page.route(rechazarEstado, async route => {
+        if (route.request().method() !== 'PATCH') { await route.continue(); return; }
+        await route.fulfill({
+          status: 200, contentType: 'application/json',
+          headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+          body: JSON.stringify({ success: true, data: { ...creado, id: creado.id + 100000, [caso.campo]: false }, message: '', errors: [] })
+        });
+      });
+      await toggle('Desactivar').click();
+      await dialogo.getByRole('button', { name: 'Desactivar', exact: true }).click();
+      await expect(page.getByText('No se pudo cambiar el estado.', { exact: true })).toBeVisible();
+      await expect(toggle('Desactivar')).toHaveAttribute('aria-checked', 'true');
+      expect((await actual())[caso.campo]).toBe(true);
+      await page.unroute(rechazarEstado);
+
+      for (const accion of ['Desactivar', 'Activar'] as const) {
+        const esperado = accion === 'Activar';
+        const cambio = responseFor(page, endpoint + '/' + accion.toLowerCase(), {}, 'PATCH');
+        await toggle(accion).click();
+        await dialogo.getByRole('button', { name: accion, exact: true }).click();
+        expect((await data<Registro>(await cambio))[caso.campo]).toBe(esperado);
+        expect((await actual())[caso.campo]).toBe(esperado);
+        await expect(toggle(esperado ? 'Desactivar' : 'Activar')).toHaveAttribute('aria-checked', String(esperado));
+      }
+      await comprobarAnchoRecuperacion(page, caso.path + ' estado persistido');
+
+      await eliminar.click();
+      await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await expect(dialogo).toHaveCount(0);
+      const rechazarEliminar = (url: URL) => localApi(url) && url.pathname === endpoint;
+      await page.route(rechazarEliminar, async route => {
+        if (route.request().method() !== 'DELETE') { await route.continue(); return; }
+        await route.fulfill({
+          status: 200, contentType: 'application/json',
+          headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+          body: JSON.stringify({ success: false, data: {}, message: '', errors: [] })
+        });
+      });
+      await eliminar.click();
+      await dialogo.getByRole('button', { name: 'Eliminar', exact: true }).click();
+      await expect(page.getByText(/No se pudo eliminar (la|el) /)).toBeVisible();
+      await expect(fila).toHaveCount(1);
+      expect((await actual()).id).toBe(creado.id);
+      await page.unroute(rechazarEliminar);
+
+      const borrado = responseFor(page, endpoint, {}, 'DELETE');
+      await eliminar.click();
+      await dialogo.getByRole('button', { name: 'Eliminar', exact: true }).click();
+      await data<object>(await borrado);
+      await expect(fila).toHaveCount(0);
+      expect((await api.get(endpoint)).status()).toBe(404);
+      expect(writes).toEqual(['PATCH', 'PATCH', 'PATCH', 'DELETE', 'DELETE']);
+    } finally {
+      await api.dispose();
+    }
+  });
+}

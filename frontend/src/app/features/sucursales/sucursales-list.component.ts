@@ -1,12 +1,13 @@
+import { ejecutarMutacionListado, estadoRegistroConfirmado, eliminacionRegistroConfirmada, mensajeErrorMutacionListado } from '../../shared/modal-institucional/mutacion-listado';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
-import { firstValueFrom, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { SucursalGaleriaComponent } from './sucursal-galeria.component';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
 import { HttpClient } from '@angular/common/http';
-import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -56,6 +57,7 @@ export class SucursalesListComponent implements OnInit, OnDestroy {
   readonly cambiandoEstado = signal(false);
 
   async abrirEditor(id?: number): Promise<void> {
+    if (this.cambiandoEstado()) return;
     if (await this.acciones.abrir(() => import('./sucursal-form.component').then(m => m.SucursalFormComponent), 'l', id ? 'Editar' : 'Crear', id)) this.cargar();
   }
 
@@ -67,13 +69,12 @@ export class SucursalesListComponent implements OnInit, OnDestroy {
   readonly empresas = signal<EmpresaOpcion[]>([]);
   readonly empresasLoading = signal(true);
   readonly empresasError = signal<string | null>(null);
-  readonly operandoIds = signal<Set<number>>(new Set<number>());
 
-  readonly puedeCrear = signal(false);
-  readonly puedeEditar = signal(false);
-  readonly puedeActivar = signal(false);
-  readonly puedeDesactivar = signal(false);
-  readonly puedeEliminar = signal(false);
+  readonly puedeCrear = computed(() => this.permisosRuntime.puede('Sucursales', 'Crear'));
+  readonly puedeEditar = computed(() => this.permisosRuntime.puede('Sucursales', 'Editar'));
+  readonly puedeActivar = computed(() => this.permisosRuntime.puede('Sucursales', 'Activar'));
+  readonly puedeDesactivar = computed(() => this.permisosRuntime.puede('Sucursales', 'Desactivar'));
+  readonly puedeEliminar = computed(() => this.permisosRuntime.puede('Sucursales', 'EliminarLogico'));
 
   buscar = '';
   estado: EstadoSucursalFiltro = 'todas';
@@ -96,11 +97,6 @@ export class SucursalesListComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.puedeCrear.set(this.permisosRuntime.puede('Sucursales', 'Crear'));
-    this.puedeEditar.set(this.permisosRuntime.puede('Sucursales', 'Editar'));
-    this.puedeActivar.set(this.permisosRuntime.puede('Sucursales', 'Activar'));
-    this.puedeDesactivar.set(this.permisosRuntime.puede('Sucursales', 'Desactivar'));
-    this.puedeEliminar.set(this.permisosRuntime.puede('Sucursales', 'EliminarLogico'));
 
     this.searchSubject
       .pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
@@ -224,58 +220,57 @@ export class SucursalesListComponent implements OnInit, OnDestroy {
   }
 
   puedeCambiarEstado(sucursal: Sucursal): boolean {
-    return !this.estaOperando(sucursal.id) && (sucursal.activa ? this.puedeDesactivar() : this.puedeActivar());
+    return sucursal.activa ? this.puedeDesactivar() : this.puedeActivar();
   }
 
-  estaOperando(id: number): boolean {
-    return this.operandoIds().has(id);
-  }
 
   async toggleActiva(sucursal: Sucursal, evento: MatSlideToggleChange): Promise<void> {
     evento.source.checked = sucursal.activa;
-    if (!this.puedeCambiarEstado(sucursal) || this.cambiandoEstado()) return;
-    this.cambiandoEstado.set(true);
-    this.marcarOperacion(sucursal.id, true);
-    try {
-      const accion = sucursal.activa ? 'Desactivar' : 'Activar';
-      if (!await this.acciones.confirmar(accion, { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + sucursal.nombre + '»?', confirmarTexto: accion })) return;
-      const res = await firstValueFrom(sucursal.activa ? this.sucursalService.desactivar(sucursal.id) : this.sucursalService.activar(sucursal.id));
-      this.sucursales.update(items => items.map(item => item.id === sucursal.id ? res.data : item));
-    } catch { this.snackBar.open('No se pudo cambiar el estado.', 'Cerrar', { duration: 5000 }); }
-    finally { this.marcarOperacion(sucursal.id, false); this.cambiandoEstado.set(false); }
-  }
-
-  async eliminar(sucursal: Sucursal): Promise<void> {
-    if (this.estaOperando(sucursal.id)) return;
-
-    const confirmado = await this.acciones.confirmar('EliminarLogico', {
-      titulo: 'Eliminar sucursal',
-      mensaje: `Se ocultará “${sucursal.codigo} · ${sucursal.nombre}” sin borrar su historial.`,
-      tipo: 'peligro',
-      confirmarTexto: 'Eliminar',
-      cancelarTexto: 'Cancelar'
-    });
-    if (!confirmado) return;
-
-    this.marcarOperacion(sucursal.id, true);
-    this.sucursalService.delete(sucursal.id).subscribe({
-      next: () => {
-        this.marcarOperacion(sucursal.id, false);
-        if (this.sucursales().length === 1 && this.pagina > 1) this.pagina -= 1;
-        this.snackBar.open('Sucursal eliminada correctamente.', 'Cerrar', { duration: 3500 });
+    if (this.loading() || this.errorMessage() || !this.puedeCambiarEstado(sucursal)) return;
+    const accion = sucursal.activa ? 'Desactivar' : 'Activar';
+    await ejecutarMutacionListado({
+      acciones: this.acciones,
+      ocupado: this.cambiandoEstado,
+      accion,
+      confirmacion: { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + sucursal.nombre + '»?', confirmarTexto: accion },
+      solicitud: () => sucursal.activa ? this.sucursalService.desactivar(sucursal.id) : this.sucursalService.activar(sucursal.id),
+      validar: datos => estadoRegistroConfirmado(datos, sucursal.id, 'activa', !sucursal.activa),
+      alConfirmar: () => {
+        if (this.estado !== 'todas' && this.sucursales().length === 1 && this.pagina > 1) this.pagina -= 1;
         this.cargar();
       },
-      error: (err) => {
-        this.marcarOperacion(sucursal.id, false);
-        this.snackBar.open(err.error?.message ?? 'No se pudo eliminar la sucursal.', 'Cerrar', { duration: 5000 });
+      alFallar: () => {
+        this.snackBar.open('No se pudo cambiar el estado.', 'Cerrar', { duration: 5000 });
+        this.cargar();
       }
     });
   }
 
-  private marcarOperacion(id: number, activa: boolean): void {
-    const ids = new Set(this.operandoIds());
-    if (activa) ids.add(id);
-    else ids.delete(id);
-    this.operandoIds.set(ids);
+  async eliminar(sucursal: Sucursal): Promise<void> {
+    if (this.loading() || this.errorMessage() || this.cambiandoEstado()) return;
+    await ejecutarMutacionListado({
+      acciones: this.acciones,
+      ocupado: this.cambiandoEstado,
+      accion: 'EliminarLogico',
+      confirmacion: {
+        titulo: 'Eliminar sucursal',
+        mensaje: `Se ocultará “${sucursal.codigo} · ${sucursal.nombre}” sin borrar su historial.`,
+        tipo: 'peligro',
+        confirmarTexto: 'Eliminar',
+        cancelarTexto: 'Cancelar'
+      },
+      solicitud: () => this.sucursalService.delete(sucursal.id),
+      validar: eliminacionRegistroConfirmada,
+      alConfirmar: () => {
+        if (this.sucursales().length === 1 && this.pagina > 1) this.pagina -= 1;
+        this.snackBar.open('Sucursal eliminada correctamente.', 'Cerrar', { duration: 3500 });
+        this.cargar();
+      },
+      alFallar: error => {
+        this.snackBar.open(mensajeErrorMutacionListado(error, 'No se pudo eliminar la sucursal.'), 'Cerrar', { duration: 5000 });
+        this.cargar();
+      }
+    });
   }
+
 }

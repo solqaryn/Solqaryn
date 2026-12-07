@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-07 Honduras — Lote 02: corrección coordinada de cinco listados prioritarios
+
+Alcance: `/categorias`, `/sucursales`, `/proveedores`, `/clientes` y `/tipo-clientes`. Este changeset corrige el tratamiento de respuestas de activación, desactivación y eliminación lógica: exige éxito explícito e identidad/estado coherentes (o el objeto vacío contractual de DELETE), revalida el contexto y el permiso efectivo antes y después de la solicitud, evita confirmaciones/escrituras simultáneas, recupera el listado desde la API y conserva las restricciones de cada catálogo. Se añaden regresiones unitarias y cinco recorridos E2E dirigidos con registros desechables. Se utiliza el cierre coordinado QA existente, sin modificaciones al backend, al esquema ni a datos LIVE. No se ha acreditado aún el resultado causal de CI ni el cierre integral RBAC/dependencias/LIVE de estas cinco rutas: permanecen **NO CERTIFICADAS**. Se conservan las cinco certificaciones previas (5/150).
+
 ## 2026-12-07 Honduras — Certificación definitiva de cinco rutas del lote 01
 
 [QA 47860855262](https://github.com/solqaryn/Solqaryn/actions/runs/47860855262), SHA `7b164d4c3354da98b66f216d70df3246adbb3bf5`, terminó plan/live/required-closure en SUCCESS. Login/tenant QA autorizados, GET de cinco Métodos de pago reales, correspondencia exacta de código/nombre, 16 resoluciones, error 503 y recuperación, anónimo denegado, identidad backend/frontend estable y cero mutaciones. [Artefacto 16079445376](https://github.com/solqaryn/Solqaryn/actions/runs/47860855262/artifacts/16079445376), digest GitHub `489469a0543a3a0490d802af931f235137210184d89a61d333bdbedea6ad81be`. La cobertura local de CRUD, estados, orden, eliminación y siete perfiles RBAC ya estaba certificada por [QA 47851971468](https://github.com/solqaryn/Solqaryn/actions/runs/47851971468). Las cuatro rutas de Colores/Tallas/Marcas/Modelos conservaron sus certificados de consumidores reconciliados.

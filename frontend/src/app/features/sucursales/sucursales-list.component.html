@@ -4,7 +4,7 @@
     <p class="page-subtitle">Administra los puntos operativos con su empresa propietaria visible y trazable.</p>
   </div>
   @if (puedeCrear()) {
-    <button type="button" (click)="abrirEditor()" mat-flat-button color="primary">
+    <button [disabled]="cambiandoEstado()" type="button" (click)="abrirEditor()" mat-flat-button color="primary">
       <mat-icon>add_business</mat-icon> Nueva sucursal
     </button>
   }
@@ -117,7 +117,7 @@
               @if (puedeCambiarEstado(s)) {
                 <mat-slide-toggle
                   [checked]="s.activa"
-                  [disabled]="estaOperando(s.id)"
+                  [disabled]="cambiandoEstado()"
                   (change)="toggleActiva(s, $event)"
                   [aria-label]="(s.activa ? 'Desactivar ' : 'Activar ') + s.nombre">
                 </mat-slide-toggle>
@@ -135,7 +135,7 @@
               </ng-template>
               <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + s.nombre" [appConsultaRegistro]="{ historial: { tipo: 'sucursales', id: s.id }, titulo: 'Sucursal: ' + s.nombre, campos: { 'Nombre': s.nombre, 'Código': s.codigo, 'Empresa propietaria': nombreEmpresa(s.empresaId), 'Dirección': s.direccion, 'Teléfono': s.telefono, 'Correo': s.correo, 'Zona horaria': s.zonaHoraria, 'Estado': s.activa ? 'Activa' : 'Inactiva', 'Creado por': s.creadoPorNombreUsuario, 'Actualizado por': s.actualizadoPorNombreUsuario, 'Fecha de creación': s.fechaCreacion, 'Fecha de actualización': s.fechaActualizacion }, galeriaPrivada: s.empresaId ? galeriaSucursal : undefined }"><mat-icon>visibility</mat-icon></button>
               @if (puedeEditar()) {
-                <button type="button"  (click)="abrirEditor(s.id)" mat-icon-button [attr.aria-label]="'Editar ' + s.nombre" title="Editar">
+                <button [disabled]="cambiandoEstado()" type="button"  (click)="abrirEditor(s.id)" mat-icon-button [attr.aria-label]="'Editar ' + s.nombre" title="Editar">
                   <mat-icon>edit</mat-icon>
                 </button>
               }
@@ -143,7 +143,7 @@
                 <button
                   mat-icon-button
                   type="button"
-                  [disabled]="estaOperando(s.id)"
+                  [disabled]="cambiandoEstado()"
                   [attr.aria-label]="'Eliminar ' + s.nombre"
                   title="Eliminar"
                   (click)="eliminar(s)">
