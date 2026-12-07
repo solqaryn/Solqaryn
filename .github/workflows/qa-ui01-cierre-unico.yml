@@ -108,6 +108,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.ci == 'true'
     uses: ./.github/workflows/qa-ci.yml
+    with:
+      reuse_segmentacion_backend: ${{ needs.plan.outputs.lote02_segmentacion == 'true' }}
   sweep:
     needs: plan
     if: needs.plan.outputs.sweep == 'true'
@@ -577,7 +579,7 @@ jobs:
           require_if_selected "$LOTE02_SEGMENTACION_REQUIRED" "$LOTE02_SEGMENTACION_RESULT"
           if [ "$LOTE02_SEGMENTACION_REQUIRED" = true ]; then
             test "$CI_REQUIRED" = true
-            test "$SMOKE_REQUIRED" = true
+            test "$SMOKE_REQUIRED" = false
             test "$SWEEP_REQUIRED" = false
             test "$PRIORITY_REQUIRED" = false
             test "$ONE_SHOT" = false

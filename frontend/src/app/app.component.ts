@@ -30,7 +30,9 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
             <img class="brand-logo" [src]="identidad.logoUrl()" [alt]="identidad.nombreSistema()">
             <span>{{ identidad.nombreSistema() }}</span>
             <button type="button" class="cerrar-sidebar shell-icon-button" (click)="cerrarSidebar(true)" aria-label="Cerrar menú">
-              <span class="material-icons" aria-hidden="true">close</span>
+              <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
             </button>
           </div>
           <nav aria-label="Navegación principal">
@@ -47,7 +49,9 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
               aria-controls="main-sidebar"
               [attr.aria-expanded]="sidebarAbierto"
               [attr.aria-label]="sidebarAbierto ? 'Cerrar menú principal' : 'Abrir menú principal'">
-              <span class="material-icons" aria-hidden="true">{{ sidebarAbierto ? 'close' : 'menu' }}</span>
+              <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path [attr.d]="sidebarAbierto ? 'M6 6l12 12M18 6 6 18' : 'M3 6h18M3 12h18M3 18h18'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
             </button>
             <span class="header-text">
               @if (identidad.config().encabezadoActivo) {
@@ -67,7 +71,9 @@ import { PerformanceBaselineService } from './core/performance/performance-basel
                 }
               </button>
               <button type="button" class="topbar-icon-button shell-icon-button" (click)="logout()" aria-label="Cerrar sesión" title="Cerrar sesión">
-                <span class="material-icons" aria-hidden="true">logout</span>
+                <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5v-2H5V5h5zM17 7l-1.4 1.4 2.6 2.6H9v2h9.2l-2.6 2.6L17 17l5-5z" fill="currentColor"/>
+                </svg>
               </button>
             </div>
           </header>

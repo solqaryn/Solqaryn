@@ -147,6 +147,15 @@ test(title,async({page,context})=>{
     console.log('QA_LOTE02_SEGMENTACION_FUNCTIONAL=PASS tipos=2 clientes=3 filtros=PASS metricas=PASS navegacion=PASS csv=PASS');
     await expect(page.locator('.cdk-overlay-pane .mat-mdc-select-panel')).toHaveCount(0);
     await page.evaluate(async()=>{await document.fonts.ready;});
+    // This scenario blocks external resources. The three shell icons must
+    // render as SVG without fallback ligature text or a font dependency.
+    const logout=page.getByRole('button',{name:'Cerrar sesión',exact:true});
+    await expect(logout).toBeVisible();
+    await expect(logout.locator('svg.shell-icon')).toHaveCount(1);
+    await expect(logout).toHaveText('');
+    await expect(page.locator('#menu-toggle svg.shell-icon')).toHaveCount(1);
+    await expect(page.locator('#main-sidebar .cerrar-sidebar svg.shell-icon')).toHaveCount(1);
+    await expect(page.locator('.shell-icon-button .material-icons')).toHaveCount(0);
     const widths=[390,1280,320,360,375,412,414,430,480,768,1024,1440,1920,2048,2400,2560];
     async function diagnostics(){
       return page.evaluate(()=>{
@@ -175,6 +184,15 @@ test(title,async({page,context})=>{
       await expect(card(a)).toBeVisible();await expect(card(b)).toBeVisible();
       try {
         await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+        await expect(logout.locator('svg.shell-icon')).toBeVisible();
+        await expect(logout.locator('svg.shell-icon')).toHaveCSS('width','24px');
+        await expect(logout.locator('svg.shell-icon')).toHaveCSS('height','24px');
+        if(width<=900){
+          const menu=page.locator('#menu-toggle');
+          await expect(menu).toBeVisible();
+          await expect(menu.locator('svg.shell-icon')).toHaveCSS('width','24px');
+          await expect(menu).toHaveText('');
+        }
         await expect.poll(()=>host.locator('.segment-card').evaluateAll(cards=>Math.max(0,...cards.map(el=>el.scrollWidth-el.clientWidth)))).toBeLessThanOrEqual(2);
         await expect.poll(()=>host.locator('.table-scroll').evaluate(el=>{
           const r=el.getBoundingClientRect();
@@ -190,6 +208,7 @@ test(title,async({page,context})=>{
     }
     await persisted();
     expect(writes).toBe(0);
+    console.log('QA_LOTE02_SHELL_ICONS=PASS widths=16 no_font_dependency=YES');
     console.log('QA_LOTE02_SEGMENTACION=PASS tipos=2 clientes=3 filtros=PASS metricas=PASS navegacion=PASS csv=PASS widths=16 browser_writes=0');
   } finally {await api.dispose();}
 });

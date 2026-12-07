@@ -231,11 +231,15 @@
   cursor: pointer;
 }
 
-.shell-icon-button .material-icons {
-  width: 24px;
-  height: 24px;
-  font-size: 24px;
-  line-height: 24px;
+.shell-icon-button .shell-icon {
+  // Inline SVGs remain usable when the icon font is unavailable; text
+  // ligatures must never escape the 24px icon box into document scroll.
+  display: block;
+  inline-size: 24px;
+  block-size: 24px;
+  max-inline-size: 100%;
+  flex: none;
+  pointer-events: none;
 }
 
 .profile-button,
