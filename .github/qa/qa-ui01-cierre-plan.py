@@ -727,7 +727,9 @@ cxc_integral = cxc_integral or cxc_retry
 # Exact recovery of the nine failed browser cases; unchanged application.
 lote02_retry_base = "3d45f7262dbc232843d082f737e5b7bf847a82f7"
 lote02_retry_files = {"frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_LOTE_02_LISTADOS_2026-12-07.md",".github/qa/qa-ui01-lote02-retry.py"}
-lote02_retry = before == lote02_retry_base and set(changed) == lote02_retry_files
+lote02_plan_failed = "e56a39dfea1fd32207c5e5e84443a2d8082c6ed0"
+lote02_plan_recovery_files = {".github/qa/qa-ui01-lote02-retry.py",".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_LOTE_02_LISTADOS_2026-12-07.md"}
+lote02_retry = (before == lote02_retry_base and set(changed) == lote02_retry_files) or (before == lote02_plan_failed and set(changed) == lote02_plan_recovery_files)
 if ".github/qa/qa-ui01-lote02-retry.py" in changed and not lote02_retry:
     raise SystemExit("Unexpected QA-UI-01 lote 02 recovery changeset")
 if lote02_retry:
