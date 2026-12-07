@@ -54,6 +54,9 @@ const routes = [
   { path:'/clientes', module:'Clientes', heading:'Clientes', search:'Buscar clientes', clear:'Limpiar filtros', create:'Nuevo cliente', field:'activo', state:'Activo', inactive:'Inactivo', error:'No fue posible cargar los clientes', nameCell:1, clientPage:true },
   { path:'/tipo-clientes', module:'TiposClientes', heading:'Clasificaciones de Clientes', search:'Buscar por nombre o código', clear:'Limpiar filtros', create:'Nueva clasificación', field:'activo', state:'Activo', inactive:'Inactivo', error:'No fue posible cargar las clasificaciones', nameCell:2, nameSelector:'.badge-tipo', codeSelector:'.codigo-tecnico', codeParens:true }
 ];
+const pendingRoutes=routes.filter(c=>c.path==='/tipo-clientes');
+const priorEvidence={run:47914134395,job:146959474021,sha:'d1d5aa47b03d2a08b2a6f044a77fc754998190f3',
+  routes:['/categorias','/sucursales','/proveedores','/clientes']};
 const norm = x => String(x ?? '').replace(/\s+/g,' ').trim();
 const ordered = a => JSON.stringify(a.map(x=>JSON.stringify(x)).sort());
 let stage='scope';
@@ -268,11 +271,21 @@ async function routeCheck(page,c,grants) {
   await expect(host.getByRole('button',{name:c.create,exact:true})).toHaveCount(can(grants,c,'Crear')?1:0);
   let rows=await reconcile(page,c,original.items,grants);
   const initialRows=await rows.count();
+  if(c.path==='/tipo-clientes')check(initialRows>0,'classification detail recovery requires a real populated list');
 
   stage=c.path+' detail';
   if(initialRows>0) {
     const row=rows.first();
-    const expectedName=norm(await row.locator('td:nth-child('+c.nameCell+')'+(c.nameSelector?' '+c.nameSelector:'')).innerText());
+    // CSS uppercases .badge-tipo visually. Identity is the exact original
+    // DOM value already reconciled against the real API, not innerText.
+    const nameCell=row.locator('td:nth-child('+c.nameCell+')'+(c.nameSelector?' '+c.nameSelector:''));
+    await expect(nameCell).toBeVisible();
+    const expectedName=norm(await nameCell.textContent());
+    const displayedCode=c.codeSelector?norm(await row.locator(c.codeSelector).textContent()):'';
+    if(c.codeParens)check(displayedCode.startsWith('(')&&displayedCode.endsWith(')'),'technical code delimiters '+c.path);
+    const expectedCode=c.codeParens?norm(displayedCode.slice(1,-1)):displayedCode;
+    check(original.items.some(item=>norm(item.nombre)===expectedName&&
+      (!c.codeSelector||norm(item.codigo)===expectedCode)), 'detail row identity matches API '+c.path);
     const detailButton=row.locator('button[title="Ver detalle"]');
     stage=c.path+' detail open';
     await expect(detailButton).toBeVisible();
@@ -290,9 +303,10 @@ async function routeCheck(page,c,grants) {
       .filter(n=>n.nodeType===Node.TEXT_NODE)
       .map(n=>n.textContent).join(' ').replace(/\s+/g,' ').trim()
     )==='Información de solo lectura').toBe(true);
-    stage=c.path+' detail identity';
+    stage=c.path+' detail title identity';
     const expectedTitle=({'/categorias':'Categoría: ','/sucursales':'Sucursal: ','/proveedores':'Proveedor: ','/clientes':'Cliente: ','/tipo-clientes':'Clasificación: '})[c.path]+expectedName;
-    await expect.poll(async()=>norm(await detail.locator('h2[mat-dialog-title]').innerText())===expectedTitle).toBe(true);
+    await expect(detail.locator('h2[mat-dialog-title]')).toBeVisible();
+    await expect.poll(async()=>norm(await detail.locator('h2[mat-dialog-title]').textContent())===expectedTitle).toBe(true);
     async function verifyField(label,expected) {
       await expect.poll(async()=>{
         const value=await detail.locator('dl.consulta-campos dt').evaluateAll((nodes,label)=>{
@@ -303,12 +317,12 @@ async function routeCheck(page,c,grants) {
         return value!==null&&norm(value)===expected;
       }).toBe(true);
     }
+    stage=c.path+' detail name identity';
     await verifyField('Nombre',expectedName);
     if(c.codeSelector) {
-      const displayedCode=norm(await row.locator(c.codeSelector).innerText());
-      const code=c.codeParens?displayedCode.slice(1,-1):displayedCode;
-      check(code.length>0,'detail code exists '+c.path);
-      await verifyField('Código',code);
+      stage=c.path+' detail code identity';
+      check(expectedCode.length>0,'detail code exists '+c.path);
+      await verifyField('Código',expectedCode);
     }
     stage=c.path+' detail close';
     await detail.getByRole('button',{name:'Cerrar',exact:true}).click();
@@ -397,7 +411,7 @@ async function run() {
         const url=new URL(r.url());
         if(r.method()==='GET' && routes.some(c=>apiMatch(url,c.path)))anonymousReads++;
       });
-      for(const c of routes) {
+      for(const c of pendingRoutes) {
         stage='anonymous '+c.path;
         await page.goto(FRONT+c.path,{waitUntil:'domcontentloaded'});
         await page.waitForURL(u=>u.origin===FRONT && u.pathname==='/login',{timeout:45000});
@@ -416,17 +430,18 @@ async function run() {
       const grants=await login(page);
       check(businessWrites===0,'zero business writes during authentication');
       const results=[];
-      for(const c of routes)results.push(await routeCheck(page,c,grants));
+      for(const c of pendingRoutes)results.push(await routeCheck(page,c,grants));
       stage='final deployed identity';
       const end=await identity(ctx);
-      check(businessWrites===0 && results.length===routes.length,'complete without business writes');
+      check(businessWrites===0 && results.length===1 && results[0].path==='/tipo-clientes' &&
+        results[0].detail==='verified','complete pending populated route without business writes');
       // Both served source trees are identical to the certified HEAD before and
       // after; a documentary-only redeployment may change the metadata SHA.
       const result={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,
         start,end,authenticated:true,anonymousGuard:true,tenantVerified:true,
-        routes:results,businessWrites:0,skipped:0};
+        priorEvidence,routes:results,businessWrites:0,skipped:0};
       writeFileSync('qa-ui01-lote02-live.json',JSON.stringify(result,null,2)+'\n',{mode:0o600});
-      console.log('QA_LOTE02_LIVE=PASS routes=5 widths=16 business_writes=0');
+      console.log('QA_LOTE02_LIVE=PASS executed=1 preserved=4 widths=16 business_writes=0');
       if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'authenticated=pass\n');
     } finally {await ctx.close();}
   } finally {await browser.close();}

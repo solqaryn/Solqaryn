@@ -1,5 +1,13 @@
 # CHANGELOG_AI
 
+## 2026-12-07 Honduras — Recuperación exclusiva de Clasificaciones de Clientes
+
+Run [47914134395](https://github.com/solqaryn/Solqaryn/actions/runs/47914134395), SHA `d1d5aa47b03d2a08b2a6f044a77fc754998190f3`, intento 1 FAILURE. Plan 146959273407 SUCCESS; job LIVE 146959474021 acredita contexto real, Categorías (0 filas), Sucursales (2), Proveedores (0), Clientes (1), cada ruta con 16 anchos, reconciliación API/UI, recuperación y cero escrituras según los marcadores emitidos después de comprobar estos controles. Falla después en /tipo-clientes detail identity; cierre 146960668839 FAILURE. No hubo informe final ni identidad final de ese intento.
+
+Defecto reproducido de forma aislada en Chromium: el CSS canónico de .badge-tipo aplica text-transform: uppercase, por lo que innerText transforma el nombre mostrado mientras textContent conserva el valor del API y del modal. Se compara el contenido original exacto, sin convertir mayúsculas/minúsculas, y se exige correspondencia del nombre y código con la fila de la respuesta API autenticada, título visible, nombre y código del modal, aviso de solo lectura y cierre; etapas separadas y sin imprimir datos. Se exige una clasificación poblada para recuperar precisamente el fallo. Se conservan búsqueda, filtros, 16 anchos, recuperación de 503 y guardia de cero escrituras.
+
+La corrida recupera exclusivamente /tipo-clientes. El plan comprueba el SHA y la cadena de cambios, el Scope Lock anterior, el conjunto y orden exactos de los cuatro PASS y el fallo mediante los logs del job real, además de la equivalencia de los árboles aplicativos. El informe distingue las cuatro evidencias históricas del único resultado nuevo; no atribuye al intento anterior una identidad final inexistente. La nueva ejecución comprueba identidad inicial y final y cuenta QA real. Se conservan 32 casos locales, siete perfiles y esquema MySQL; sin cambios aplicativos, credenciales, IAM, datos LIVE, migraciones, DEV, MAIN, PROD, R1 ni automatizaciones. Pendiente resultado y reconciliación de la matriz; contador integral 5/150, lote 02 NO CERTIFICADO. Rollback por revert. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-07 Honduras — Recuperación del detalle LIVE del lote 02
 
 Run [47912835575](https://github.com/solqaryn/Solqaryn/actions/runs/47912835575), SHA `4969ec605cb15dd7070dbef91cf89ddb938992d7`, intento 1 FAILURE. Plan 146954652216 SUCCESS. El job 146954908807 acredita POST real, HTTP 502 transitorio, recuperación HTTP 200, QA_LOTE02_LIVE_CONTEXT=PASS y QA_LOTE02_LIVE_ROUTE=PASS route=/categorias widths=16 rows=0 recovered=0. Falla después en la etapa /sucursales detail; cierre 146956558364 FAILURE. No se confunde este fallo con el de autenticación ya recuperado.
