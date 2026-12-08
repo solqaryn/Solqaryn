@@ -17,10 +17,12 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   const token = authService.getToken();
   const tokenPersistido = localStorage.getItem(TOKEN_KEY);
+  const revisionOrigen = authService.getSessionRevision();
   // A late rejection belongs to the session that sent the request, not to a
   // replacement login or a session changed by another tab. Never adopt the
   // token from storage as a new authenticated identity here.
-  const mismaSesion = () => authService.getToken() === token &&
+  const mismaSesion = () => authService.getSessionRevision() === revisionOrigen &&
+    authService.getToken() === token &&
     localStorage.getItem(TOKEN_KEY) === tokenPersistido && tokenPersistido === token;
   // A contextual credential is never a base login token or a general API grant.
   const contextual = req.context.get(CREDENCIAL_SUCURSAL);

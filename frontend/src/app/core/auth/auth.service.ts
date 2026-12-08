@@ -108,6 +108,11 @@ export class AuthService {
     localStorage.removeItem(EXPIRA_KEY);
   }
 
+  /** Monotonic local revision for requests tied to an observed session. */
+  getSessionRevision(): number {
+    return this.sessionRevision;
+  }
+
   getToken(): string | null {
     return this._token();
   }

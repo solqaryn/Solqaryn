@@ -11,10 +11,12 @@ describe('Auth interceptor - identidad plataforma y tenant aislados', () => {
   let http: HttpClient;
   let testing: HttpTestingController;
   let token: string | null;
+  let revision: number;
   let cerrarPor401: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     token = 'signed-test-only';
+    revision = 0;
     cerrarPor401 = vi.fn();
     localStorage.setItem('solqaryn_token', token);
     localStorage.setItem('solqaryn_empresa_solicitada_id', '1');
@@ -22,7 +24,7 @@ describe('Auth interceptor - identidad plataforma y tenant aislados', () => {
       providers: [
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
-        { provide: AuthService, useValue: { getToken: () => token, isTokenExpired: () => false } },
+        { provide: AuthService, useValue: { getToken: () => token, getSessionRevision: () => revision, isTokenExpired: () => false } },
         { provide: SessionActivityService, useValue: { cerrarPor401 } }
       ]
     });
@@ -100,6 +102,27 @@ describe('Auth interceptor - identidad plataforma y tenant aislados', () => {
     expect(status).toBe(401);
     expect(cerrarPor401).not.toHaveBeenCalled();
     expect(localStorage.getItem('solqaryn_token')).toBe('signed-new-session');
+  });
+
+  it('un 401 tardío de A no cierra la sesión tras una transición observada A-B-A', () => {
+    const url = environment.apiUrl + '/tenant-context/1';
+    let status = 0;
+    http.get(url).subscribe({ error: e => { status = e.status; } });
+    const old = testing.expectOne(url);
+    token = 'signed-new-session';
+    localStorage.setItem('solqaryn_token', token);
+    revision++;
+    token = 'signed-test-only';
+    localStorage.setItem('solqaryn_token', token);
+    revision++;
+    old.flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(status).toBe(401);
+    expect(cerrarPor401).not.toHaveBeenCalled();
+    expect(localStorage.getItem('solqaryn_token')).toBe('signed-test-only');
+    // A rejection originating in the current revision still closes it.
+    http.get(url).subscribe({ error: () => undefined });
+    testing.expectOne(url).flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(cerrarPor401).toHaveBeenCalledTimes(1);
   });
 
   it('401 de otra pestaña no elimina la identidad nueva persistida', () => {

@@ -18,7 +18,7 @@ describe('C03-01 personal preference interceptor boundaries', () => {
     closed = 0;
     TestBed.configureTestingModule({ providers: [
       provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(),
-      { provide: AuthService, useValue: { getToken: () => 'fixture-A', isTokenExpired: () => false } },
+      { provide: AuthService, useValue: { getToken: () => 'fixture-A', getSessionRevision: () => 0, isTokenExpired: () => false } },
       { provide: SessionActivityService, useValue: { cerrarPor401: () => closed++ } }
     ] });
     http = TestBed.inject(HttpTestingController);
