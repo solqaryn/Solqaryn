@@ -1,6 +1,7 @@
 name: SOLQARYN Project Scope Lock
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - dev
