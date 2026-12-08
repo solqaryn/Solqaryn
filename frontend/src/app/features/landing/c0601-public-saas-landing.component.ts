@@ -68,7 +68,8 @@ import { C0601PublicStatusComponent } from './c0601-public-status.component';
     :host { display: block; color: #172d34; background: #f4f2ec; font-family: Arial, Helvetica, sans-serif; }
     * { box-sizing: border-box; }
     .skip-link { position: absolute; top: -60px; left: 1rem; z-index: 10; padding: .8rem; color: #11292f; background: white; }
-    .skip-link:focus { top: .5rem; }
+    /* Anchor the focused skip link to the viewport, including after scrolling or switching contrast. */
+    .skip-link:focus { position: fixed; top: .5rem; max-width: calc(100% - 2rem); overflow-wrap: anywhere; }
     /* The enterprise focus rule uses !important; keep this two-tone indicator local. */
     @media (forced-colors: none) {
       .skip-link:focus-visible { outline: 3px solid #11292f !important; outline-offset: 2px !important; box-shadow: 0 0 0 5px white !important; }
