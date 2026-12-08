@@ -9,6 +9,7 @@ import { TenantPreferenceService } from './tenant-preference.service';
   selector: 'app-tenant-selector',
   standalone: true,
   imports: [FormsModule],
+  host: { '(window:storage)': 'alCambiarSesionCompartida($event)' },
   template: `
     <section class="tenant-card" aria-labelledby="tenant-title">
       <div class="tenant-icon" aria-hidden="true">🏢</div>
@@ -82,6 +83,7 @@ export class TenantSelectorComponent implements OnInit {
 
   // The displayed memberships are bound to the identity that fetched them.
   private tokenEmpresas: string | null | undefined = undefined;
+  private revisionSesionCompartida = 0;
   empresaId: number | null = null;
   cargando = false;
   cargandoEmpresas = false;
@@ -98,6 +100,7 @@ export class TenantSelectorComponent implements OnInit {
   cargarEmpresas(): void {
     if (this.cargandoEmpresas || this.cargando) return;
     const token = localStorage.getItem('solqaryn_token');
+    const revision = this.revisionSesionCompartida;
     // Do not inherit another account's browser hint, even for overlapping memberships.
     this.tenant.limpiar();
     this.empresaId = null;
@@ -110,7 +113,7 @@ export class TenantSelectorComponent implements OnInit {
     this.tenant.listarEmpresasSeleccionables()
       .pipe(
         switchMap(empresas => {
-          if (localStorage.getItem('solqaryn_token') !== token) {
+          if (this.revisionSesionCompartida !== revision || localStorage.getItem('solqaryn_token') !== token) {
             throw new Error('La identidad cambió durante la consulta empresarial.');
           }
           return this.preference.resolver(empresas).pipe(map(preferida => ({ empresas, preferida })));
@@ -120,7 +123,7 @@ export class TenantSelectorComponent implements OnInit {
       )
       .subscribe({
         next: ({ empresas, preferida }) => {
-          if (localStorage.getItem('solqaryn_token') !== token) {
+          if (this.revisionSesionCompartida !== revision || localStorage.getItem('solqaryn_token') !== token) {
             this.invalidarListado();
             return;
           }
@@ -141,6 +144,17 @@ export class TenantSelectorComponent implements OnInit {
           this.error = 'No pudimos consultar tus empresas autorizadas. Inténtalo de nuevo.';
         }
       });
+  }
+
+  alCambiarSesionCompartida(event: StorageEvent): void {
+    if (event.storageArea !== localStorage ||
+        (event.key !== null && event.key !== 'solqaryn_token') ||
+        (event.key !== null && event.oldValue === event.newValue)) return;
+    // A token replaced and later restored must not revive an earlier membership list.
+    this.revisionSesionCompartida++;
+    if (this.tokenEmpresas !== undefined || this.cargandoEmpresas || this.cargando) {
+      this.invalidarListado();
+    }
   }
 
   listaDesactualizada(): boolean {
@@ -175,18 +189,24 @@ export class TenantSelectorComponent implements OnInit {
 
     const empresaId = Number(this.empresaId);
     const token = localStorage.getItem('solqaryn_token');
+    const revision = this.revisionSesionCompartida;
     this.error = '';
     this.cargando = true;
     this.tenant.seleccionarEmpresa(empresaId)
       .pipe(
         // The preference is written only AFTER a genuine contextual confirmation.
-        switchMap(() => this.preference.recordar(empresaId)),
+        switchMap(() => {
+          if (this.revisionSesionCompartida !== revision || localStorage.getItem('solqaryn_token') !== token) {
+            throw new Error('La sesión cambió durante la selección empresarial.');
+          }
+          return this.preference.recordar(empresaId);
+        }),
         takeUntilDestroyed(this.destroyRef),
         finalize(() => { this.cargando = false; })
       )
       .subscribe({
         next: () => {
-          if (localStorage.getItem('solqaryn_token') === token &&
+          if (this.revisionSesionCompartida === revision && localStorage.getItem('solqaryn_token') === token &&
               this.tenant.empresaIdVerificada() === empresaId) this.confirmado.emit();
         },
         error: (err: unknown) => {

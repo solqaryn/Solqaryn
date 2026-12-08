@@ -260,4 +260,65 @@ describe('TenantSelectorComponent - P1-006.A', () => {
     http.expectNone(`${environment.apiUrl}/tenant-context/preferencia/resolver`);
   });
 
+  it('C02-01.M05.06: un cambio de JWT en otra pestaña invalida el listado incluso si se restaura A', () => {
+    const tokenA = 'synthetic-session-a';
+    const tokenB = 'synthetic-session-b';
+    localStorage.setItem('solqaryn_token', tokenA);
+    const fixture = TestBed.createComponent(TenantSelectorComponent);
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiUrl}/tenant-context/empresas`).flush({
+      success: true,
+      data: [{ empresaId: 7, nombre: 'Empresa A' }, { empresaId: 8, nombre: 'Otra A' }]
+    });
+    http.expectOne(`${environment.apiUrl}/tenant-context/preferencia/resolver`).flush({
+      codigo: 'SIN_PREFERENCIA', empresaId: null, version: null
+    });
+    const component = fixture.componentInstance;
+    component.empresaId = 7;
+    expect(component.empresaValida()).toBe(true);
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'unrelated', oldValue: '1', newValue: '2', storageArea: localStorage
+    }));
+    expect(component.empresaValida()).toBe(true);
+    localStorage.setItem('solqaryn_token', tokenB);
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'solqaryn_token', oldValue: tokenA, newValue: tokenB, storageArea: localStorage
+    }));
+    expect(component.empresas).toEqual([]);
+    expect(component.errorLista).toBe(true);
+    localStorage.setItem('solqaryn_token', tokenA);
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'solqaryn_token', oldValue: tokenB, newValue: tokenA, storageArea: localStorage
+    }));
+    fixture.detectChanges();
+    expect(component.empresaValida()).toBe(false);
+    expect(fixture.nativeElement.querySelector('button.retry')).not.toBeNull();
+    component.empresaId = 7;
+    component.activarEmpresa();
+    http.expectNone(`${environment.apiUrl}/tenant-context/7`);
+  });
+
+  it('C02-01.M05.06: una consulta en vuelo no revive por restaurar el JWT anterior', () => {
+    const tokenA = 'synthetic-session-a';
+    const tokenB = 'synthetic-session-b';
+    localStorage.setItem('solqaryn_token', tokenA);
+    const fixture = TestBed.createComponent(TenantSelectorComponent);
+    fixture.detectChanges();
+    const request = http.expectOne(`${environment.apiUrl}/tenant-context/empresas`);
+    localStorage.setItem('solqaryn_token', tokenB);
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'solqaryn_token', oldValue: tokenA, newValue: tokenB, storageArea: localStorage
+    }));
+    localStorage.setItem('solqaryn_token', tokenA);
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'solqaryn_token', oldValue: tokenB, newValue: tokenA, storageArea: localStorage
+    }));
+    request.flush({ success: true, data: [{ empresaId: 7, nombre: 'Empresa A' }] });
+    expect(fixture.componentInstance.empresas).toEqual([]);
+    expect(fixture.componentInstance.empresaValida()).toBe(false);
+    expect(fixture.componentInstance.errorLista).toBe(true);
+    http.expectNone(`${environment.apiUrl}/tenant-context/preferencia/resolver`);
+    http.expectNone(`${environment.apiUrl}/tenant-context/7`);
+  });
+
 });
