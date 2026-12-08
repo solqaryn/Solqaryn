@@ -164,7 +164,7 @@ public class CompraDocumentoService : ICompraDocumentoService
             await _auditoria.RegistrarAsync(
                 ModuloSistema.Compras,
                 AccionPermiso.Exportar,
-                $"Comprobante descargado de la compra {compra.NumeroCompra}: {documento.NombreOriginal}.",
+                $"Solicitud de descarga de comprobante de la compra {compra.NumeroCompra}: {documento.NombreOriginal}; entrega no confirmada.",
                 documento.Id,
                 entidad: "CompraDocumento",
                 valoresNuevos: new { compraId, documentoId, documento.NombreOriginal });
