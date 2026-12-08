@@ -21,7 +21,7 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
             .ToListAsync();
 
     public async Task<CompraDocumento?> GetByIdAsync(int compraId, int documentoId) =>
-        await _context.CompraDocumentos
+        await _context.CompraDocumentos.AsNoTracking()
             .FirstOrDefaultAsync(d => d.Id == documentoId && d.CompraId == compraId);
 
     public async Task<int> CountByCompraIdAsync(int compraId) =>

@@ -138,6 +138,17 @@ public class CompraDocumentoService : ICompraDocumentoService
         var descarga = await _storage.DownloadAsync(tenant, documento.Url, RequestAborted);
         if (descarga is null) return null;
 
+        async Task<bool> DocumentoVigenteAsync()
+        {
+            var vigente = await _documentoRepository.GetByIdAsync(compraId, documentoId);
+            return vigente is not null && vigente.EmpresaId == documento.EmpresaId
+                && vigente.CompraId == documento.CompraId && !vigente.Eliminado
+                && vigente.Url == documento.Url && vigente.PublicId == documento.PublicId
+                && vigente.ResourceType == documento.ResourceType
+                && vigente.NombreOriginal == documento.NombreOriginal
+                && vigente.ContentType == documento.ContentType && vigente.SizeBytes == documento.SizeBytes;
+        }
+
         var entregar = false;
         try
         {
@@ -147,7 +158,7 @@ public class CompraDocumentoService : ICompraDocumentoService
             if (await ResolverStorageTenantAsync() != tenant)
                 throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
             await ObtenerCompraAutorizadaAsync(compraId);
-            if (await _documentoRepository.GetByIdAsync(compraId, documentoId) is null)
+            if (!await DocumentoVigenteAsync())
                 return null;
 
             await _auditoria.RegistrarAsync(
@@ -158,6 +169,14 @@ public class CompraDocumentoService : ICompraDocumentoService
                 entidad: "CompraDocumento",
                 valoresNuevos: new { compraId, documentoId, documento.NombreOriginal });
 
+            // La auditoría también cruza un límite asíncrono: no entregar
+            // bytes si se revocó la membresía o cambió el objeto en ese intervalo.
+            RequestAborted.ThrowIfCancellationRequested();
+            if (await ResolverStorageTenantAsync() != tenant)
+                throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
+            await ObtenerCompraAutorizadaAsync(compraId);
+            if (!await DocumentoVigenteAsync())
+                return null;
             RequestAborted.ThrowIfCancellationRequested();
             entregar = true;
             return (descarga.Value.Contenido, descarga.Value.ContentType, documento.NombreOriginal);
