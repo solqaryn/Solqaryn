@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-08 Honduras — Recuperación de higiene del lote 08
+
+Run [48122935819](https://github.com/solqaryn/Solqaryn/actions/runs/48122935819), SHA `9e7d8c4788dace2e5e617f69db07029d4c994f5b`: Scope Lock y self-tests aprobados; plan 147678164207 falló exclusivamente en `git diff --check` por una línea vacía final en el documento nuevo. No se ejecutaron compilación, casos de navegador ni LIVE. Se elimina el blanco final y se admite sólo la recuperación de padre y diff exactos, con comprobación del fallo causal y doble control de higiene. Se preserva íntegramente el código de Roles y el workflow original; el próximo run mantiene los ocho casos, la evidencia LIVE y la equivalencia backend, sin repetir pruebas backend ya acreditadas. Matriz 24/150 intacta. No se modifican datos, esquema, reglas de permisos, infraestructura ni otros entornos. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-08 Honduras — Lote 08: roles
 
 Base documental `86b000861e35456a983a443163e6ba42cb55b283`, evidencia causal del lote 07 en `9aa022d037ca6c85f6d9601e30d614e48aedab0f` / run 48118620589 SUCCESS. Contador 24/150 (16 %), 126 pendientes. Se elige /roles por prioridad y protección RBAC; no se modifica su API, reglas de autorización ni esquema.

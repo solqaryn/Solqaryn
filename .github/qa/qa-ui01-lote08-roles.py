@@ -3,6 +3,8 @@ import json, os, re, subprocess, sys, xml.etree.ElementTree as ET
 
 BASE = "86b000861e35456a983a443163e6ba42cb55b283"
 SOURCE = "9aa022d037ca6c85f6d9601e30d614e48aedab0f"
+FAILED = "9e7d8c4788dace2e5e617f69db07029d4c994f5b"
+RECOVERY_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote08-roles.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_08_ROLES_2026-12-08.md"])
 REPO = "solqaryn/Solqaryn"
 FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote08-live.mjs",".github/qa/qa-ui01-lote08-roles.py",".github/workflows/qa-ci.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_08_ROLES_2026-12-08.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","frontend/e2e/qa-functional-interactions.qa.ts","frontend/src/app/features/roles/rol-form.component.html","frontend/src/app/features/roles/rol-form.component.ts","frontend/src/app/features/roles/rol-validacion.ts","frontend/src/app/features/roles/roles-list.component.html","frontend/src/app/features/roles/roles-list.component.ts"])
 ROUTES = {"/roles"}
@@ -22,7 +24,22 @@ def backend():
     head = os.environ["GITHUB_SHA"]
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO
          and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
-    need(git("rev-parse", "HEAD") == head and git("rev-parse", "HEAD^") == BASE, "base")
+    parent = git("rev-parse", "HEAD^")
+    need(git("rev-parse", "HEAD") == head and parent in {BASE, FAILED}, "base")
+    if parent == FAILED:
+        need(git("rev-parse", FAILED + "^") == BASE, "parent original")
+        need(set(git("diff", "--name-only", FAILED, head).splitlines()) == RECOVERY_FILES, "corrección estricta")
+        subprocess.check_call(["git", "diff", "--check", FAILED, head])
+        subprocess.check_call(["git", "diff", "--exit-code", FAILED, head, "--", "frontend", "backend", "scripts", "render.yaml", ".agents", "AGENTS.md", ".github/workflows", ".github/qa/qa-ui01-lote08-live.mjs"])
+        failed_run = gh("actions/runs/48122935819")
+        need(failed_run["head_sha"] == FAILED and failed_run["head_branch"] == "qa" and failed_run["status"] == "completed" and failed_run["conclusion"] == "failure" and failed_run["run_attempt"] == 1, "fallo causal")
+        failed_jobs = gh("actions/runs/48122935819/jobs?per_page=100")
+        need(failed_jobs["total_count"] == len(failed_jobs["jobs"]), "jobs de recuperación completos")
+        plan = next((job for job in failed_jobs["jobs"] if job["id"] == 147678164207), {})
+        need(plan.get("name") == "plan" and plan.get("conclusion") == "failure", "plan causal")
+        log = subprocess.check_output(["gh", "api", "--allow-escape-sequences", "repos/" + REPO + "/actions/jobs/147678164207/logs"], text=True)
+        need("SOLQARYN PROJECT SCOPE GATE OK" in log and "docs/evidencias/QA_UI_01_LOTE_08_ROLES_2026-12-08.md:10: new blank line at EOF." in log, "diagnóstico causal")
+        print("QA_LOTE08_ROLES_RECOVERY=PASS unchanged_application=true")
     need(gh("branches/qa")["commit"]["sha"] == head, "HEAD vivo")
     need(set(git("diff", "--name-only", BASE, head).splitlines()) == FILES, "changeset exacto")
     subprocess.check_call(["git", "diff", "--check", BASE, head])

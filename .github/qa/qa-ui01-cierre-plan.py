@@ -839,6 +839,8 @@ if lote07_comercial:
     subprocess.check_call(["node", "--check", ".github/qa/qa-ui01-lote07-live.mjs"])
     subprocess.check_call(["python3", ".github/qa/qa-ui01-lote07-comercial.py", "plan"])
 lote08_roles = before == "86b000861e35456a983a443163e6ba42cb55b283" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote08-live.mjs",".github/qa/qa-ui01-lote08-roles.py",".github/workflows/qa-ci.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_08_ROLES_2026-12-08.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","frontend/e2e/qa-functional-interactions.qa.ts","frontend/src/app/features/roles/rol-form.component.html","frontend/src/app/features/roles/rol-form.component.ts","frontend/src/app/features/roles/rol-validacion.ts","frontend/src/app/features/roles/roles-list.component.html","frontend/src/app/features/roles/roles-list.component.ts"])
+lote08_roles_recovery = before == "9e7d8c4788dace2e5e617f69db07029d4c994f5b" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote08-roles.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_08_ROLES_2026-12-08.md"])
+lote08_roles = lote08_roles or lote08_roles_recovery
 if (".github/qa/qa-ui01-lote08-roles.py" in changed or ".github/qa/qa-ui01-lote08-live.mjs" in changed) and not lote08_roles:
     raise SystemExit("Unexpected lote 08 roles changeset")
 if lote08_roles:
