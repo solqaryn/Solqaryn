@@ -1,5 +1,13 @@
 # QA-UI-01 — Matriz de cobertura dirigida de estados internos
 
+## 2026-12-08 Honduras — CIERRE LOTE 08 (1/1 CERTIFICADA)
+
+**Dictamen vigente: 25/150 rutas CERTIFICADAS (16,67 %); 125 NO CERTIFICADAS. Prioridad: 25/54, 29 pendientes.** Se incorpora /roles (listado y modales propios); se preservan 24 certificaciones. No se transfiere a rutas independientes de alta o edición.
+
+[Run 48131178194](https://github.com/solqaryn/Solqaryn/actions/runs/48131178194), SHA `64eb809eea4fc559198998e81d39f909468724e5`, intento 1 SUCCESS. Plan 147707438956 y equivalencia backend 147707677521: Scope Lock y QA_LOTE08_ROLES_RECOVERY=PASS unchanged_application=true, QA_LOTE08_ROLES_BACKEND=PASS tests=2731 preserved_routes=24. Higiene 147707677591, frontend 147707677904, smoke 147707677625 y cuatro grupos 147707677823/147707677641/147707677779/147707677963 SUCCESS: 8/8 casos, 16 anchos, lista, rechazo y recuperación, creación, detalle, edición y respuesta rechazada, estado, copia sin permisos ni usuarios asignados y eliminación lógica persistida en MySQL descartable. Protección de roles de sistema y denegación real API 403 al perfil sin Roles. Se preserva evidencia previa de perfiles; no se afirma que todos los perfiles granulares se volvieron a ejecutar. JUnit 16199269996, 16201085095, 16198134131, 16199818830.
+
+LIVE 147713503224: QA_LOTE08_ROLES_LIVE=PASS routes=1 populated=1 widths=16 writes=0. Rol de sistema protegido, registro empresarial editable real, listado, filtros, alta y edición sin guardar y detalle; 16 anchos, cero escrituras. [Artefacto 16200418752](https://github.com/solqaryn/Solqaryn/actions/runs/48131178194/artifacts/16200418752), digest sha256:de8d0cc57186622bd3c609e1be21a453ee400dfe550545085879fc496c104696 coincide en log y metadatos; ZIP no descargado. Cierre 147714481813: QA_LOTE08_ROLES_CLOSURE=PASS routes=1 y QA_REQUIRED_CLOSURE=PASS. Sin cambios de aplicación, esquema, infraestructura o datos. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-08 Honduras — Lote 08: roles
 
 Base documental `86b000861e35456a983a443163e6ba42cb55b283`, evidencia causal del lote 07 en `9aa022d037ca6c85f6d9601e30d614e48aedab0f` / run 48118620589 SUCCESS. Contador 24/150 (16 %), 126 pendientes. Se elige /roles por prioridad y protección RBAC; no se modifica su API, reglas de autorización ni esquema.
@@ -877,7 +885,7 @@ Origen: catálogo de rutas QA de 04a82a15; 150 rutas. Alcance exclusivo QA manua
 | `/usuarios` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
 | `/usuarios/1` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
 | `/usuarios/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
-| `/roles` | Acreditada en alcance probado; CI bd41f1aa: caso complementario 4/4 aprobado; CI de3a67ca 4/4 | Revisar estados dependientes y vacío real si no se ejercitó Consulta UI/API por perfil y guard complementarios aprobados; no inferir todas las operaciones de tablas, modales y dependencias a partir de la prueba. | 54 prioritarias | NO CERTIFICADA |
+| `/roles` | Acreditada en alcance probado; CI bd41f1aa: caso complementario 4/4 aprobado; CI de3a67ca 4/4 Lote 08: 48131178194, 8/8 casos locales, 16 resoluciones, CRUD lógico, copia, rechazo y recuperación, rol protegido y 403 real; LIVE autenticada poblada, filtros, detalle, alta/edición modal y cancelación, 16 anchos, cero escrituras. | Sin brecha residual identificada para listado y modales; subrutas independientes pendientes. | 54 prioritarias / Lote 08 | CERTIFICADA |
 | `/roles/nuevo` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
 | `/roles/1/editar` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
 | `/permisos` | Por reconciliar con pruebas existentes | Inventariar estados aplicables y cubrir brechas | Posterior | NO CERTIFICADA |
