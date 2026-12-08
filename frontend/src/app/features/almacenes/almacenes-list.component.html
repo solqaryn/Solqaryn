@@ -4,7 +4,7 @@
     <p class="page-subtitle">Consulta y administra los almacenes de cada sucursal.</p>
   </div>
   @if (puedeCrear()) {
-    <button type="button" (click)="abrirEditor()" mat-flat-button color="primary">
+    <button type="button" [disabled]="loading() || !!errorMessage() || cambiandoEstado()" (click)="abrirEditor()" mat-flat-button color="primary">
       <mat-icon>add_business</mat-icon> Nuevo almacén
     </button>
   }
@@ -25,7 +25,7 @@
 
     <mat-form-field appearance="outline">
       <mat-label>Sucursal</mat-label>
-      <mat-select [(ngModel)]="sucursalId" (selectionChange)="aplicarFiltros()" [disabled]="loadingCatalogos()">
+      <mat-select [(ngModel)]="sucursalId" (selectionChange)="aplicarFiltros()" [disabled]="loadingCatalogos() || !!catalogosError()">
         <mat-option [value]="null">Todas</mat-option>
         @for (s of sucursales(); track s.id) {
           <mat-option [value]="s.id">{{ s.codigo }} · {{ s.nombre }}</mat-option>
@@ -35,7 +35,7 @@
 
     <mat-form-field appearance="outline">
       <mat-label>Tipo</mat-label>
-      <mat-select [(ngModel)]="tipo" (selectionChange)="aplicarFiltros()" [disabled]="loadingCatalogos()">
+      <mat-select [(ngModel)]="tipo" (selectionChange)="aplicarFiltros()" [disabled]="loadingCatalogos() || !!catalogosError()">
         <mat-option value="">Todos</mat-option>
         @for (t of tipos(); track t.codigo) {
           <mat-option [value]="t.codigo">{{ t.nombre }}</mat-option>
@@ -56,6 +56,13 @@
       <mat-icon>filter_alt_off</mat-icon> Limpiar
     </button>
   </div>
+
+  @if (catalogosError()) {
+    <div class="error-state" role="alert">
+      <span>{{ catalogosError() }}</span>
+      <button mat-stroked-button type="button" (click)="cargarCatalogos()" [disabled]="loadingCatalogos()">Reintentar catálogos</button>
+    </div>
+  }
 
   @if (loading()) {
     <div class="loading" role="status" aria-live="polite" aria-busy="true">
@@ -108,7 +115,7 @@
               @if (puedeCambiarEstado(a)) {
                 <mat-slide-toggle
                   [checked]="a.activo"
-                  [disabled]="estaOperando(a.id)"
+                  [disabled]="cambiandoEstado() || estaOperando(a.id)"
                   (change)="toggleActivo(a, $event)"
                   [aria-label]="(a.activo ? 'Desactivar ' : 'Activar ') + a.nombre">
                 </mat-slide-toggle>
@@ -126,7 +133,7 @@
               </ng-template>
               <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + a.nombre" [appConsultaRegistro]="{ historial: { tipo: 'almacenes', id: a.id }, titulo: 'Almacén: ' + a.nombre, campos: { 'Nombre': a.nombre, 'Código': a.codigo, 'Sucursal': a.sucursalCodigo + ' · ' + a.sucursalNombre, 'Tipo': a.tipo, 'Estado': a.activo ? 'Activo' : 'Inactivo', 'Creado por': a.creadoPorNombreUsuario, 'Actualizado por': a.actualizadoPorNombreUsuario, 'Fecha de creación': a.fechaCreacion, 'Fecha de actualización': a.fechaActualizacion }, galeriaPrivada: galeriaEmpresa() ? galeriaRegistro : undefined }"><mat-icon>visibility</mat-icon></button>
               @if (puedeEditar()) {
-                <button type="button"  (click)="abrirEditor(a.id)" mat-icon-button [attr.aria-label]="'Editar ' + a.nombre" title="Editar">
+                <button type="button" [disabled]="cambiandoEstado()" (click)="abrirEditor(a.id)" mat-icon-button [attr.aria-label]="'Editar ' + a.nombre" title="Editar">
                   <mat-icon>edit</mat-icon>
                 </button>
               }
@@ -134,7 +141,7 @@
                 <button
                   mat-icon-button
                   type="button"
-                  [disabled]="estaOperando(a.id)"
+                  [disabled]="cambiandoEstado() || estaOperando(a.id)"
                   [attr.aria-label]="'Eliminar ' + a.nombre"
                   title="Eliminar"
                   (click)="eliminar(a)">

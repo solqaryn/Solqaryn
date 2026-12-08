@@ -66,16 +66,16 @@
           <mat-label>Código</mat-label>
           <input matInput formControlName="codigo" maxlength="40" autocomplete="off" required>
           <mat-hint>Único entre almacenes activos/no eliminados.</mat-hint>
-          @if (form.controls.codigo.touched && form.controls.codigo.hasError('required')) {
-            <mat-error>El código es obligatorio.</mat-error>
+          @if (form.controls.codigo.touched && form.controls.codigo.invalid) {
+            <mat-error>Ingresa un código válido, no sólo espacios.</mat-error>
           }
         </mat-form-field>
 
         <mat-form-field appearance="outline">
           <mat-label>Nombre</mat-label>
           <input matInput formControlName="nombre" maxlength="150" autocomplete="organization" required>
-          @if (form.controls.nombre.touched && form.controls.nombre.hasError('required')) {
-            <mat-error>El nombre es obligatorio.</mat-error>
+          @if (form.controls.nombre.touched && form.controls.nombre.invalid) {
+            <mat-error>Ingresa un nombre válido, no sólo espacios.</mat-error>
           }
         </mat-form-field>
       </div>
@@ -91,12 +91,15 @@
         <mat-icon>error_outline</mat-icon>
         <span>{{ errorMessage() }}</span>
       </div>
+      @if (cargaFallida()) {
+        <button mat-stroked-button type="button" (click)="recargarRegistro()">Reintentar registro</button>
+      }
     }
 
     @if (!editor.ref) {
 <div class="form-actions">
       <a routerLink="/almacenes" mat-button type="button">Cancelar</a>
-      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || loading() || galeriaPendiente()">
+      <button mat-flat-button color="primary" type="submit" [disabled]="!puedeGuardar()">
         @if (saving()) { <mat-spinner diameter="20"></mat-spinner> }
         <span>{{ saving() ? 'Guardando…' : 'Guardar almacén' }}</span>
       </button>
@@ -108,7 +111,7 @@
 @if (editor.ref) {
   <mat-dialog-actions align="end">
     <button mat-button type="button" [disabled]="saving() || galeriaEnOperacion()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="almacen-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || galeriaPendiente()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-flat-button color="primary" type="submit" form="almacen-form-institucional" [disabled]="!puedeGuardar()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }
 </div>

@@ -4664,3 +4664,139 @@ test('QA-UI-01 lote 05 navegación entre proveedores', async ({ page }) => {
     expect(writes).toEqual([]);
   } finally {await api.dispose();}
 });
+
+
+const lote06Topologia = [
+  {path:'/almacenes',host:'app-almacenes-list',form:'app-almacen-form',fixture:'/almacenes/1/editar',
+    catalog:'/sucursales/activas',select:'Sucursal',newLabel:'Nuevo almacén',field:'activo',deleteTitle:'Eliminar almacén'},
+  {path:'/ubicaciones-almacen',host:'app-ubicaciones-almacen-list',form:'app-ubicacion-almacen-form',fixture:'/ubicaciones-almacen/1/editar',
+    catalog:'/almacenes/activos',select:'Almacén',newLabel:'Nueva ubicación',field:'activa',deleteTitle:'Eliminar ubicación'}
+] as const;
+for(const c of lote06Topologia){
+  test('QA-UI-01 lote 06 catálogos y formulario recuperables '+c.path,async({page})=>{
+    test.setTimeout(150_000);
+    const host=page.locator(c.host);
+    const catalog=(url:URL)=>localApi(url)&&url.pathname===c.catalog;
+    const writes=trackWrites(page,c.path);
+    const reject=async(route:import('@playwright/test').Route)=>{
+      if(route.request().method()!=='GET'){await route.continue();return;}
+      await route.fulfill({status:200,contentType:'application/json',
+        headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},
+        body:JSON.stringify({success:false,data:[],message:'QA catálogo rechazado',errors:[]})});
+    };
+    await page.route(catalog,reject);
+    try{
+      const [response]=await Promise.all([responseFor(page,c.catalog),page.goto(c.path)]);
+      expect((await response.json()).success).toBe(false);
+      const retry=host.getByRole('button',{name:'Reintentar catálogos',exact:true});
+      await expect(retry).toBeVisible();
+      await expect(host.getByRole('combobox',{name:c.select,exact:true})).toHaveAttribute('aria-disabled','true');
+      await page.unroute(catalog,reject);
+      const [restored]=await Promise.all([responseFor(page,c.catalog),retry.click()]);
+      expect(Array.isArray(await data(restored))).toBe(true);
+      await expect(retry).toHaveCount(0);
+      await expect(host.getByRole('combobox',{name:c.select,exact:true})).not.toHaveAttribute('aria-disabled','true');
+      await anchoLote04(page,c.path);
+      await page.route(catalog,reject);
+      await host.getByRole('button',{name:c.newLabel,exact:true}).click();
+      const editor=page.locator('.solqaryn-modal--l');
+      const save=editor.getByRole('button',{name:'Guardar',exact:true});
+      const retryForm=editor.getByRole('button',{name:'Reintentar registro',exact:true});
+      await expect(retryForm).toBeVisible();
+      await expect(save).toBeDisabled();
+      await page.unroute(catalog,reject);
+      const [formResponse]=await Promise.all([responseFor(page,c.catalog),retryForm.click()]);
+      expect(Array.isArray(await data(formResponse))).toBe(true);
+      await expect(retryForm).toHaveCount(0);
+      await expect(editor.locator('input[formcontrolname="nombre"]')).toBeEnabled();
+      await expect(save).toBeDisabled();
+      await editor.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await expect(editor).toHaveCount(0);
+      expect(writes).toEqual([]);
+    }finally{await page.unroute(catalog,reject);}
+  });
+
+  test('QA-UI-01 lote 06 mutación y respuesta rechazada '+c.path,async({page})=>{
+    test.setTimeout(180_000);
+    const api=await apiAutenticada();
+    const id=fixtureId(c.fixture,/\/(\d+)\/editar$/);
+    const detail=c.path+'/'+id;
+    try{
+      // Crear una fila independiente, sin dependencias comerciales, en el MySQL descartable.
+      const original=await data<Record<string,unknown>>(await api.get(detail));
+      const code='QA06-'+Date.now().toString(36).toUpperCase();
+      const payload=c.path==='/almacenes'
+        ? {sucursalId:original['sucursalId'],codigo:code,nombre:code,tipo:original['tipo']}
+        : {almacenId:original['almacenId'],ubicacionPadreId:null,codigo:code,nombre:code,tipo:original['tipo']};
+      const record=await data<{id:number;nombre:string}>(await api.post(c.path,{data:payload}));
+      const target=c.path+'/'+record.id;
+      const host=page.locator(c.host);
+      const writes=trackWrites(page,c.path);
+      const [list]=await Promise.all([responseFor(page,c.path),page.goto(c.path)]);
+      await data(list);
+      const search=host.locator('input[matinput]');
+      const [filtered]=await Promise.all([responseFor(page,c.path,{buscar:code}),search.fill(code)]);
+      await data(filtered);
+      const row=host.locator('tbody tr').filter({hasText:code});
+      await expect(row).toHaveCount(1);
+      const toggle=row.getByRole('switch');
+      await expect(toggle).toBeChecked();
+      const confirm=page.locator('.solqaryn-modal--s');
+      const match=(url:URL)=>localApi(url)&&url.pathname===target+'/desactivar';
+      const fail=async(route:import('@playwright/test').Route)=>{
+        if(route.request().method()!=='PATCH'){await route.continue();return;}
+        await route.fulfill({status:200,contentType:'application/json',
+          headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},
+          body:JSON.stringify({success:false,data:null,message:'QA mutación rechazada',errors:[]})});
+      };
+      await page.route(match,fail);
+      try{
+        await toggle.click();
+        await expect(confirm.getByRole('heading',{name:'Desactivar registro',exact:true})).toBeVisible();
+        const [rejected,reload]=await Promise.all([responseFor(page,target+'/desactivar',{},'PATCH'),responseFor(page,c.path,{buscar:code}),
+          confirm.getByRole('button',{name:'Desactivar',exact:true}).click()]);
+        expect((await rejected.json()).success).toBe(false);
+        await data(reload);
+        await expect(toggle).toBeChecked();
+        expect((await data<Record<string,unknown>>(await api.get(target)))[c.field]).toBe(true);
+      }finally{await page.unroute(match,fail);}
+      await toggle.click();
+      const [changed,reload]=await Promise.all([responseFor(page,target+'/desactivar',{},'PATCH'),responseFor(page,c.path,{buscar:code}),
+        confirm.getByRole('button',{name:'Desactivar',exact:true}).click()]);
+      expect((await data<Record<string,unknown>>(changed))[c.field]).toBe(false);
+      await data(reload);
+      await expect(toggle).not.toBeChecked();
+      await toggle.click();
+      const [active,reload2]=await Promise.all([responseFor(page,target+'/activar',{},'PATCH'),responseFor(page,c.path,{buscar:code}),
+        confirm.getByRole('button',{name:'Activar',exact:true}).click()]);
+      expect((await data<Record<string,unknown>>(active))[c.field]).toBe(true);
+      await data(reload2);
+      await expect(toggle).toBeChecked();
+      const edit=row.getByRole('button',{name:'Editar '+code,exact:true});
+      await edit.click();
+      const editor=page.locator('.solqaryn-modal--l');
+      const name=editor.locator('input[formcontrolname="nombre"]');
+      await expect(name).toHaveValue(code);
+      const save=editor.getByRole('button',{name:'Guardar',exact:true});
+      await name.fill('   ');
+      await expect(save).toBeDisabled();
+      await name.fill(code+' editado');
+      await expect(save).toBeEnabled();
+      await save.click();
+      await expect(confirm.getByRole('heading',{name:'Confirmar actualización',exact:true})).toBeVisible();
+      const [edited]=await Promise.all([responseFor(page,target,{},'PUT'),confirm.getByRole('button',{name:'Guardar',exact:true}).click()]);
+      expect((await data<{id:number;nombre:string}>(edited)).nombre).toBe(code+' editado');
+      await expect(editor).toHaveCount(0);
+      await expect(row).toContainText(code+' editado');
+      expect((await data<{nombre:string}>(await api.get(target))).nombre).toBe(code+' editado');
+      await anchoLote04(page,c.path);
+      await row.getByRole('button',{name:'Eliminar '+code+' editado',exact:true}).click();
+      await expect(confirm.getByRole('heading',{name:c.deleteTitle,exact:true})).toBeVisible();
+      const [deleted]=await Promise.all([responseFor(page,target,{},'DELETE'),confirm.getByRole('button',{name:'Eliminar',exact:true}).click()]);
+      expect(await data(deleted)).toEqual({});
+      await expect(row).toHaveCount(0);
+      expect((await api.get(target)).status()).toBe(404);
+      expect(writes).toEqual(['PATCH','PATCH','PATCH','PUT','DELETE']);
+    }finally{await api.dispose();}
+  });
+}

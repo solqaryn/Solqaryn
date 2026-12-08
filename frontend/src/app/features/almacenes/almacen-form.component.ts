@@ -13,8 +13,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { forkJoin } from 'rxjs';
+import { forkJoin, Subscription } from 'rxjs';
 import { AlmacenFormValue, TipoAlmacenOpcion } from '../../core/models/almacen.model';
+import { Sucursal } from '../../core/models/sucursal.model';
 import { AlmacenService } from '../../services/almacen.service';
 import { SucursalService } from '../../services/sucursal.service';
 
@@ -28,7 +29,7 @@ interface SucursalAlmacenOpcion {
 @Component({
   selector: 'app-almacen-form',
   standalone: true,
-  imports: [RegistroGaleriaComponent, MatDialogModule, 
+  imports: [RegistroGaleriaComponent, MatDialogModule,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,
@@ -45,11 +46,12 @@ interface SucursalAlmacenOpcion {
 export class AlmacenFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Almacenes');
   private readonly galeriaTenant = inject(TenantContextService);
-  readonly galeriaEmpresa = computed(() => this.galeriaTenant.contextoVerificado()?.empresaId ?? null);
+  private readonly contextoInicial = this.galeriaTenant.contextoVerificado();
+  readonly galeriaEmpresa = computed(() => this.contextoInicial === this.galeriaTenant.contextoVerificado() ? this.contextoInicial?.empresaId ?? null : null);
   readonly galeriaId = signal<number | null>(null);
   readonly galeria = viewChild(RegistroGaleriaComponent);
   galeriaEnOperacion(): boolean { return !!(this.galeria()?.guardando() || this.galeria()?.preparando()); }
-  galeriaPendiente(): boolean { return this.galeriaEnOperacion() || !!this.galeria()?.modificada(); }
+  galeriaPendiente(): boolean { return this.galeriaEnOperacion() || !!this.galeria()?.cargando() || !!this.galeria()?.modificada(); }
   cancelarModal(): void { if (!this.saving() && !this.galeriaEnOperacion()) this.editor.cerrar(false); }
 
   private readonly fb = inject(FormBuilder);
@@ -57,6 +59,10 @@ export class AlmacenFormComponent implements OnInit {
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly cargaFallida = signal(false);
+  private generacion = 0;
+  private consulta?: Subscription;
+  private sucursalOriginal: number | null = null;
   readonly sucursales = signal<SucursalAlmacenOpcion[]>([]);
   readonly tipos = signal<TipoAlmacenOpcion[]>([]);
 
@@ -64,9 +70,9 @@ export class AlmacenFormComponent implements OnInit {
 
   readonly form = this.fb.group({
     sucursalId: this.fb.control<number | null>(null, [Validators.required, Validators.min(1)]),
-    codigo: ['', [Validators.required, Validators.maxLength(40)]],
-    nombre: ['', [Validators.required, Validators.maxLength(150)]],
-    tipo: ['', [Validators.required, Validators.maxLength(30)]]
+    codigo: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(40)]],
+    nombre: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(150)]],
+    tipo: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(30)]]
   });
 
   constructor(
@@ -76,35 +82,84 @@ export class AlmacenFormComponent implements OnInit {
     private router: Router
   ) {}
 
+  private contextoValido(accion = this.isEdit() ? 'Editar' : 'Crear'): boolean {
+    return !!this.contextoInicial && this.contextoInicial === this.galeriaTenant.contextoVerificado() &&
+      this.editor.valido(accion) && (!this.isEdit() || this.editor.valido('Ver'));
+  }
+
+  puedeGuardar(): boolean {
+    const raw = this.form.getRawValue();
+    const propietario = this.sucursales().find(r => r.id === raw.sucursalId);
+    return this.contextoValido() && !this.form.invalid && !this.form.disabled && !this.loading() &&
+      !this.saving() && !this.cargaFallida() && !this.galeriaPendiente() &&
+      !!propietario && (propietario.activa || (this.isEdit() && propietario.id === this.sucursalOriginal)) &&
+      this.tipos().some(t => t.codigo === raw.tipo);
+  }
+
   ngOnInit(): void {
-    const idParam = this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id');
-    if (this.editor.ref && !this.editor.valido(idParam ? 'Editar' : 'Crear')) { this.editor.cerrar(false); return; }
-    if (!idParam) {
-      this.cargarNuevo();
+    if (this.editor.ref) this.abrirRegistro(this.editor.id ?? null);
+    else this.route.paramMap.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe(p => this.abrirRegistro(p.get('id')));
+  }
+
+  private abrirRegistro(param: string | number | null): void {
+    ++this.generacion;
+    this.consulta?.unsubscribe();
+    this.sucursalOriginal = null;
+    this.galeriaId.set(null);
+    this.almacenId = null;
+    this.isEdit.set(param !== null);
+    this.saving.set(false);
+    this.loading.set(false);
+    this.cargaFallida.set(false);
+    this.errorMessage.set(null);
+    this.form.reset();
+    this.form.disable();
+    this.sucursales.set([]);
+    this.tipos.set([]);
+    if (!this.contextoValido()) {
+      this.errorMessage.set('No tienes autorización para abrir este registro en la empresa activa.');
+      if (this.editor.ref) this.editor.cerrar(false);
       return;
     }
-
-    const id = Number(idParam);
-    if (!Number.isInteger(id) || id <= 0) {
-      this.loading.set(false);
-      this.errorMessage.set('El identificador del almacén no es válido.');
-      this.form.disable();
+    if (param === null) { this.cargarNuevo(); return; }
+    const identificador = Number(param);
+    if (!Number.isSafeInteger(identificador) || identificador <= 0 || !/^[1-9]\d*$/.test(String(param))) {
+      this.errorMessage.set('El identificador del registro no es válido.');
       return;
     }
+    this.almacenId = identificador;
+    this.cargarEdicion(identificador);
+  }
 
-    this.isEdit.set(true);
-    this.almacenId = id;
-    this.cargarEdicion(id);
+  recargarRegistro(): void {
+    if (!this.cargaFallida() || this.loading() || this.saving() || !this.contextoValido()) return;
+    if (this.isEdit() && this.almacenId) this.cargarEdicion(this.almacenId);
+    else if (!this.isEdit()) this.cargarNuevo();
+  }
+
+  private falloCarga(g: number, mensaje: string): void {
+    if (g !== this.generacion || this.editor.destroyRef.destroyed) return;
+    this.form.disable();
+    this.galeriaId.set(null);
+    this.sucursales.set([]);
+    this.tipos.set([]);
+    this.loading.set(false);
+    this.cargaFallida.set(true);
+    this.errorMessage.set(mensaje);
   }
 
   async submit(): Promise<void> {
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.form.disabled || this.saving() || this.loading() || this.galeriaPendiente()) return;
+    if (!this.puedeGuardar()) return;
+    const g = this.generacion;
+    const id = this.almacenId;
+    const vigente = () => g === this.generacion && id === this.almacenId && !this.editor.destroyRef.destroyed;
 
     this.saving.set(true);
     this.errorMessage.set(null);
 
     const raw = this.form.getRawValue();
+    const snapshot = JSON.stringify(raw);
     const value: AlmacenFormValue = {
       sucursalId: Number(raw.sucursalId),
       codigo: raw.codigo?.trim() ?? '',
@@ -113,57 +168,105 @@ export class AlmacenFormComponent implements OnInit {
     };
 
     const accion = this.isEdit() ? 'Editar' : 'Crear';
-    if (!await this.editor.confirmar(accion, { titulo: 'Confirmar ' + (this.isEdit() ? 'actualización' : 'creación'), mensaje: '¿Deseas guardar los datos del registro?', confirmarTexto: 'Guardar' })) { this.saving.set(false); return; }
-    const request$ = this.isEdit()
-      ? this.almacenService.update(this.almacenId!, value)
-      : this.almacenService.create(value);
+    const confirmado = await this.editor.confirmar(accion, { titulo: 'Confirmar ' + (accion === 'Editar' ? 'actualización' : 'creación'), mensaje: '¿Deseas guardar los datos del registro?', confirmarTexto: 'Guardar' });
+    if (!vigente()) return;
+    this.saving.set(false);
+    if (!confirmado || !this.puedeGuardar() || JSON.stringify(this.form.getRawValue()) !== snapshot) {
+      if (confirmado && this.contextoValido(accion)) this.errorMessage.set('Los datos cambiaron durante la confirmación. Confirma nuevamente.');
+      return;
+    }
+    this.saving.set(true);
+    const request$ = accion === 'Editar' && id !== null ? this.almacenService.update(id, value) : this.almacenService.create(value);
 
     request$.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: () => {
+      next: res => {
+        if (!vigente()) return;
         this.saving.set(false);
+        if (!this.contextoValido(accion)) return;
+        const dato = res?.data;
+        if (res?.success !== true || !dato || !Number.isSafeInteger(dato.id) || dato.id <= 0 ||
+            (accion === 'Editar' && dato.id !== id) || dato.sucursalId !== value.sucursalId ||
+            dato.nombre !== value.nombre || typeof dato.activo !== 'boolean') {
+          this.errorMessage.set('No se confirmó el guardado del registro. Verifica los datos antes de reintentar.');
+          return;
+        }
         if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/almacenes']);
       },
       error: (err) => {
+        if (!vigente()) return;
         this.saving.set(false);
+        if (!this.contextoValido(accion)) return;
         this.errorMessage.set(err.error?.message ?? 'No se pudo guardar el almacén.');
       }
     });
   }
 
+  private catalogosValidos(propietarios: { success: boolean; data: Sucursal[] }, tipos: { success: boolean; data: TipoAlmacenOpcion[] }): boolean {
+    return propietarios?.success === true && Array.isArray(propietarios.data) &&
+      propietarios.data.every(r => r && Number.isSafeInteger(r.id) && r.id > 0 &&
+        typeof r.codigo === 'string' && !!r.codigo.trim() && typeof r.nombre === 'string' &&
+        !!r.nombre.trim() && r.activa === true) &&
+      new Set(propietarios.data.map(r => r.id)).size === propietarios.data.length &&
+      tipos?.success === true && Array.isArray(tipos.data) && tipos.data.length > 0 &&
+      tipos.data.every(t => t && typeof t.codigo === 'string' && !!t.codigo.trim() &&
+        typeof t.nombre === 'string' && !!t.nombre.trim()) &&
+      new Set(tipos.data.map(t => t.codigo)).size === tipos.data.length;
+  }
+
   private cargarNuevo(): void {
+    this.consulta?.unsubscribe();
+    const g = ++this.generacion;
+    this.cargaFallida.set(false);
+    this.errorMessage.set(null);
     this.loading.set(true);
     this.errorMessage.set(null);
     this.form.disable();
 
-    forkJoin({
+    this.consulta = forkJoin({
       sucursales: this.sucursalService.getActivas(),
       tipos: this.almacenService.getTipos()
     }).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: ({ sucursales, tipos }) => {
+        if (g !== this.generacion) return;
+        if (!this.contextoValido() || !this.catalogosValidos(sucursales, tipos)) {
+          this.falloCarga(g, 'No se pudieron cargar los catálogos del registro.');
+          return;
+        }
         this.sucursales.set(sucursales.data.map(s => ({ id: s.id, codigo: s.codigo, nombre: s.nombre, activa: true })));
         this.tipos.set(tipos.data);
         this.form.enable();
         this.loading.set(false);
       },
-      error: (err) => {
-        this.loading.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudieron cargar las sucursales y tipos disponibles.');
-      }
+      error: () => this.falloCarga(g, 'No se pudo cargar el registro y sus catálogos.')
     });
   }
 
   private cargarEdicion(id: number): void {
+    this.consulta?.unsubscribe();
+    const g = ++this.generacion;
+    this.cargaFallida.set(false);
+    this.errorMessage.set(null);
     this.loading.set(true);
     this.errorMessage.set(null);
     this.form.disable();
 
-    forkJoin({
+    this.consulta = forkJoin({
       almacen: this.almacenService.getById(id),
       sucursales: this.sucursalService.getActivas(),
       tipos: this.almacenService.getTipos()
     }).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: ({ almacen, sucursales, tipos }) => {
-        const actual = almacen.data;
+        if (g !== this.generacion || id !== this.almacenId) return;
+        const actual = almacen?.data;
+        if (!this.contextoValido() || !this.catalogosValidos(sucursales, tipos) || almacen?.success !== true ||
+            !actual || actual.id !== id || !Number.isSafeInteger(actual.sucursalId) || actual.sucursalId <= 0 ||
+            typeof actual.codigo !== 'string' || !actual.codigo.trim() || typeof actual.nombre !== 'string' ||
+            !actual.nombre.trim() || typeof actual.activo !== 'boolean' ||
+            !tipos.data.some(t => t.codigo === actual.tipo)) {
+          this.falloCarga(g, 'No se pudo cargar el registro y sus catálogos.');
+          return;
+        }
+        this.sucursalOriginal = actual.sucursalId;
         this.galeriaId.set(Number.isSafeInteger(actual.id) && actual.id > 0 && actual.id === id ? actual.id : null);
         const opciones: SucursalAlmacenOpcion[] = sucursales.data.map(s => ({
           id: s.id,
@@ -192,10 +295,7 @@ export class AlmacenFormComponent implements OnInit {
         this.form.enable();
         this.loading.set(false);
       },
-      error: (err) => {
-        this.loading.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudo cargar el almacén.');
-      }
+      error: () => this.falloCarga(g, 'No se pudo cargar el registro y sus catálogos.')
     });
   }
 }

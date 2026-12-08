@@ -2,7 +2,7 @@ import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
-import { firstValueFrom } from 'rxjs';
+import { ejecutarMutacionListado, estadoRegistroConfirmado, eliminacionRegistroConfirmada, mensajeErrorMutacionListado } from '../../shared/modal-institucional/mutacion-listado';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
 import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy, computed, inject } from '@angular/core';
@@ -47,10 +47,15 @@ type PadreFiltro = 'todos' | 'raiz' | number;
 })
 export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
   private readonly galeriaTenant = inject(TenantContextService);
+  private readonly contextoInicial = this.galeriaTenant.contextoVerificado();
+  private contextoVigente(): boolean {
+    return !!this.contextoInicial && this.contextoInicial === this.galeriaTenant.contextoVerificado() && this.permisosRuntime.puede('UbicacionesAlmacen', 'Ver');
+  }
   readonly galeriaEmpresa = computed(() => this.galeriaTenant.contextoVerificado()?.empresaId ?? null);
   private readonly acciones = crearAccionesInstitucionales('UbicacionesAlmacen');
   readonly cambiandoEstado = signal(false);
   async abrirEditor(id?: number): Promise<void> {
+    if (!this.contextoVigente() || this.cambiandoEstado() || this.loading() || this.errorMessage()) return;
     if (await this.acciones.abrir(() => import('./ubicacion-almacen-form.component').then(m => m.UbicacionAlmacenFormComponent), 'l', id ? 'Editar' : 'Crear', id)) this.cargar();
   }
 
@@ -62,15 +67,17 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
   readonly totalPaginas = signal(0);
   readonly loading = signal(true);
   readonly loadingCatalogos = signal(true);
+  readonly catalogosError = signal<string | null>(null);
+  readonly padresError = signal<string | null>(null);
   readonly loadingPadres = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly operandoIds = signal<Set<number>>(new Set<number>());
 
-  readonly puedeCrear = signal(false);
-  readonly puedeEditar = signal(false);
-  readonly puedeActivar = signal(false);
-  readonly puedeDesactivar = signal(false);
-  readonly puedeEliminar = signal(false);
+  readonly puedeCrear = computed(() => this.permisosRuntime.puede('UbicacionesAlmacen', 'Crear'));
+  readonly puedeEditar = computed(() => this.permisosRuntime.puede('UbicacionesAlmacen', 'Editar'));
+  readonly puedeActivar = computed(() => this.permisosRuntime.puede('UbicacionesAlmacen', 'Activar'));
+  readonly puedeDesactivar = computed(() => this.permisosRuntime.puede('UbicacionesAlmacen', 'Desactivar'));
+  readonly puedeEliminar = computed(() => this.permisosRuntime.puede('UbicacionesAlmacen', 'EliminarLogico'));
 
   buscar = '';
   estado: EstadoFiltro = 'todos';
@@ -94,11 +101,6 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.puedeCrear.set(this.permisosRuntime.puede('UbicacionesAlmacen', 'Crear'));
-    this.puedeEditar.set(this.permisosRuntime.puede('UbicacionesAlmacen', 'Editar'));
-    this.puedeActivar.set(this.permisosRuntime.puede('UbicacionesAlmacen', 'Activar'));
-    this.puedeDesactivar.set(this.permisosRuntime.puede('UbicacionesAlmacen', 'Desactivar'));
-    this.puedeEliminar.set(this.permisosRuntime.puede('UbicacionesAlmacen', 'EliminarLogico'));
 
     this.searchSubject
       .pipe(debounceTime(300), takeUntil(this.destroy$))
@@ -128,6 +130,10 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
     this.totalPaginas.set(0);
 
     const padreId = typeof this.padreFiltro === 'number' ? this.padreFiltro : undefined;
+    if (!this.contextoVigente()) {
+      this.falloConsulta('El contexto de empresa ya no está autorizado.');
+      return;
+    }
     this.consulta = this.ubicacionService.buscar({
       buscar: this.buscar,
       almacenId: this.almacenId ?? undefined,
@@ -139,7 +145,13 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
       tamanoPagina: this.tamanoPagina
     }).subscribe({
       next: (res) => {
-        if (res?.success !== true || !Array.isArray(res.data?.items) ||
+        if (!this.contextoVigente() || res?.success !== true || !Array.isArray(res.data?.items) ||
+            !res.data.items.every(r => r && Number.isSafeInteger(r.id) && r.id > 0 &&
+              typeof r.codigo === 'string' && !!r.codigo.trim() && typeof r.nombre === 'string' &&
+              !!r.nombre.trim() && typeof r.tipo === 'string' && !!r.tipo.trim() && typeof r.activa === 'boolean' &&
+              Number.isSafeInteger(r.almacenId) && r.almacenId > 0 && (r.ubicacionPadreId == null || (Number.isSafeInteger(r.ubicacionPadreId) && r.ubicacionPadreId > 0 && r.ubicacionPadreId !== r.id))) ||
+            new Set(res.data.items.map(r => r.id)).size !== res.data.items.length ||
+            res.data.total < res.data.items.length ||
             !Number.isInteger(res.data.total) || res.data.total < 0 ||
             !Number.isInteger(res.data.totalPaginas) || res.data.totalPaginas < 0 ||
             !Number.isInteger(res.data.pagina) || res.data.pagina < 1 ||
@@ -169,22 +181,49 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
   cargarCatalogos(): void {
     this.consultaCatalogos?.unsubscribe();
     this.loadingCatalogos.set(true);
+    this.catalogosError.set(null);
+    this.almacenes.set([]);
+    this.tipos.set([]);
+    if (!this.contextoVigente()) {
+      this.falloCatalogos();
+      return;
+    }
     this.consultaCatalogos = forkJoin({
       almacenes: this.almacenService.getActivos(),
       tipos: this.ubicacionService.getTipos()
     }).subscribe({
       next: ({ almacenes, tipos }) => {
+        if (!this.contextoVigente() || almacenes?.success !== true || !Array.isArray(almacenes.data) ||
+            !almacenes.data.every(r => r && Number.isSafeInteger(r.id) && r.id > 0 &&
+              typeof r.codigo === 'string' && !!r.codigo.trim() && typeof r.nombre === 'string' &&
+              !!r.nombre.trim() && r.activo === true) ||
+            new Set(almacenes.data.map(r => r.id)).size !== almacenes.data.length ||
+            tipos?.success !== true || !Array.isArray(tipos.data) || !tipos.data.length ||
+            !tipos.data.every(t => t && typeof t.codigo === 'string' && !!t.codigo.trim() &&
+              typeof t.nombre === 'string' && !!t.nombre.trim()) ||
+            new Set(tipos.data.map(t => t.codigo)).size !== tipos.data.length) {
+          this.falloCatalogos();
+          return;
+        }
         this.almacenes.set(almacenes.data);
         this.tipos.set(tipos.data);
         this.loadingCatalogos.set(false);
+        if ((this.almacenId !== null && !almacenes.data.some(r => r.id === this.almacenId)) ||
+            (this.tipo && !tipos.data.some(t => t.codigo === this.tipo))) {
+          if (this.almacenId !== null && !almacenes.data.some(r => r.id === this.almacenId)) this.almacenId = null;
+          if (this.tipo && !tipos.data.some(t => t.codigo === this.tipo)) this.tipo = '';
+          this.onAlmacenChange();
+        }
       },
-      error: (err) => {
-        this.almacenes.set([]);
-        this.tipos.set([]);
-        this.loadingCatalogos.set(false);
-        this.snackBar.open(err.error?.message ?? 'No se pudieron cargar los catálogos de ubicaciones.', 'Cerrar', { duration: 5000 });
-      }
+      error: () => this.falloCatalogos()
     });
+  }
+
+  private falloCatalogos(): void {
+    this.almacenes.set([]);
+    this.tipos.set([]);
+    this.loadingCatalogos.set(false);
+    this.catalogosError.set('No se pudieron cargar los catálogos de ubicaciones.');
   }
 
   onSearchChange(value: string): void {
@@ -227,7 +266,7 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
   }
 
   puedeCambiarEstado(ubicacion: UbicacionAlmacen): boolean {
-    return !this.estaOperando(ubicacion.id) && (ubicacion.activa ? this.puedeDesactivar() : this.puedeActivar());
+    return this.contextoVigente() && (ubicacion.activa ? this.puedeDesactivar() : this.puedeActivar());
   }
 
   estaOperando(id: number): boolean {
@@ -236,45 +275,54 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
 
   async toggleActiva(ubicacion: UbicacionAlmacen, evento: MatSlideToggleChange): Promise<void> {
     evento.source.checked = ubicacion.activa;
-    if (!this.puedeCambiarEstado(ubicacion) || this.cambiandoEstado()) return;
-    this.cambiandoEstado.set(true);
+    if (this.loading() || this.errorMessage() || this.cambiandoEstado() || !this.puedeCambiarEstado(ubicacion)) return;
+    const accion = ubicacion.activa ? 'Desactivar' : 'Activar';
     this.marcarOperacion(ubicacion.id, true);
     try {
-      const accion = ubicacion.activa ? 'Desactivar' : 'Activar';
-      if (!await this.acciones.confirmar(accion, { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + ubicacion.nombre + '»?', confirmarTexto: accion })) return;
-      const res = await firstValueFrom(ubicacion.activa ? this.ubicacionService.desactivar(ubicacion.id) : this.ubicacionService.activar(ubicacion.id));
-      this.ubicaciones.update(items => items.map(item => item.id === ubicacion.id ? res.data : item));
-      if (this.almacenId) this.cargarPadres(this.almacenId);
-    } catch { this.snackBar.open('No se pudo cambiar el estado.', 'Cerrar', { duration: 5000 }); }
-    finally { this.marcarOperacion(ubicacion.id, false); this.cambiandoEstado.set(false); }
+      await ejecutarMutacionListado({
+        acciones: this.acciones,
+        ocupado: this.cambiandoEstado,
+        accion,
+        confirmacion: { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + ubicacion.nombre + '»?', confirmarTexto: accion },
+        solicitud: () => ubicacion.activa ? this.ubicacionService.desactivar(ubicacion.id) : this.ubicacionService.activar(ubicacion.id),
+        validar: datos => estadoRegistroConfirmado(datos, ubicacion.id, 'activa', !ubicacion.activa),
+        alConfirmar: () => { if (this.almacenId) this.cargarPadres(this.almacenId); this.cargar(); },
+        alFallar: error => {
+          this.snackBar.open(mensajeErrorMutacionListado(error, 'No se pudo confirmar el cambio de estado.'), 'Cerrar', { duration: 5000 });
+          if (this.almacenId) this.cargarPadres(this.almacenId);
+          this.cargar();
+        }
+      });
+    } finally { this.marcarOperacion(ubicacion.id, false); }
   }
 
   async eliminar(ubicacion: UbicacionAlmacen): Promise<void> {
-    if (this.estaOperando(ubicacion.id)) return;
-
-    const confirmado = await this.acciones.confirmar('EliminarLogico', {
-      titulo: 'Eliminar ubicación',
-      mensaje: `Se ocultará “${ubicacion.codigo} · ${ubicacion.nombre}” sin borrar su historial. Si tiene ubicaciones hijas no eliminadas, la operación será rechazada.`,
-      tipo: 'peligro',
-      confirmarTexto: 'Eliminar',
-      cancelarTexto: 'Cancelar'
-    });
-    if (!confirmado) return;
-
+    if (this.loading() || this.errorMessage() || this.cambiandoEstado() || !this.puedeEliminar()) return;
     this.marcarOperacion(ubicacion.id, true);
-    this.ubicacionService.delete(ubicacion.id).subscribe({
-      next: () => {
-        this.marcarOperacion(ubicacion.id, false);
-        if (this.ubicaciones().length === 1 && this.pagina > 1) this.pagina -= 1;
-        this.snackBar.open('Ubicación eliminada correctamente.', 'Cerrar', { duration: 3500 });
-        if (this.almacenId) this.cargarPadres(this.almacenId);
-        this.cargar();
-      },
-      error: (err) => {
-        this.marcarOperacion(ubicacion.id, false);
-        this.snackBar.open(err.error?.message ?? 'No se pudo eliminar la ubicación.', 'Cerrar', { duration: 5000 });
-      }
-    });
+    try {
+      await ejecutarMutacionListado({
+        acciones: this.acciones,
+        ocupado: this.cambiandoEstado,
+        accion: 'EliminarLogico',
+        confirmacion: {
+          titulo: 'Eliminar ubicación',
+          mensaje: 'Se ocultará «' + ubicacion.codigo + ' · ' + ubicacion.nombre + '» sin borrar su historial. Si tiene ubicaciones hijas no eliminadas, la operación será rechazada.',
+          tipo: 'peligro', confirmarTexto: 'Eliminar', cancelarTexto: 'Cancelar'
+        },
+        solicitud: () => this.ubicacionService.delete(ubicacion.id),
+        validar: eliminacionRegistroConfirmada,
+        alConfirmar: () => {
+          if (this.ubicaciones().length === 1 && this.pagina > 1) this.pagina -= 1;
+          this.snackBar.open('Ubicación eliminada correctamente.', 'Cerrar', { duration: 3500 });
+          if (this.almacenId) this.cargarPadres(this.almacenId);
+          this.cargar();
+        },
+        alFallar: error => {
+          this.snackBar.open(mensajeErrorMutacionListado(error, 'No se pudo eliminar la ubicación.'), 'Cerrar', { duration: 5000 });
+          this.cargar();
+        }
+      });
+    } finally { this.marcarOperacion(ubicacion.id, false); }
   }
 
   etiquetaPadre(ubicacion: UbicacionAlmacen): string {
@@ -286,14 +334,24 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
   private cancelarConsultaPadres(): void {
     this.consultaPadres?.unsubscribe();
     this.loadingPadres.set(false);
+    this.padresError.set(null);
   }
 
   private cargarPadres(almacenId: number): void {
     this.cancelarConsultaPadres();
     this.loadingPadres.set(true);
+    this.padresError.set(null);
+    this.padresDisponibles.set([]);
     this.consultaPadres = this.ubicacionService.getActivas(almacenId).subscribe({
       next: (res) => {
         if (this.almacenId !== almacenId) return;
+        if (!this.contextoVigente() || res?.success !== true || !Array.isArray(res.data) ||
+            !res.data.every(p => p && Number.isSafeInteger(p.id) && p.id > 0 && p.almacenId === almacenId &&
+              typeof p.codigo === 'string' && !!p.codigo.trim() && typeof p.nombre === 'string' &&
+              !!p.nombre.trim() && p.activa === true) || new Set(res.data.map(p => p.id)).size !== res.data.length) {
+          this.falloPadres(almacenId);
+          return;
+        }
         this.padresDisponibles.set(res.data);
         if (typeof this.padreFiltro === 'number' && !res.data.some(padre => padre.id === this.padreFiltro)) {
           this.padreFiltro = 'todos';
@@ -302,11 +360,19 @@ export class UbicacionesAlmacenListComponent implements OnInit, OnDestroy {
         }
         this.loadingPadres.set(false);
       },
-      error: () => {
-        this.padresDisponibles.set([]);
-        this.loadingPadres.set(false);
-      }
+      error: () => this.falloPadres(almacenId)
     });
+  }
+
+  reintentarPadres(): void {
+    if (this.almacenId && this.contextoVigente() && !this.loadingPadres()) this.cargarPadres(this.almacenId);
+  }
+
+  private falloPadres(almacenId: number): void {
+    if (this.almacenId !== almacenId) return;
+    this.padresDisponibles.set([]);
+    this.loadingPadres.set(false);
+    this.padresError.set('No se pudieron cargar las ubicaciones padre.');
   }
 
   private marcarOperacion(id: number, activo: boolean): void {

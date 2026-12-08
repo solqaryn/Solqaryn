@@ -4,7 +4,7 @@
     <p class="page-subtitle">Organiza las zonas, pasillos y estantes de cada almacén.</p>
   </div>
   @if (puedeCrear()) {
-    <button type="button" (click)="abrirEditor()" mat-flat-button color="primary">
+    <button type="button" [disabled]="loading() || !!errorMessage() || cambiandoEstado()" (click)="abrirEditor()" mat-flat-button color="primary">
       <mat-icon>add_location_alt</mat-icon> Nueva ubicación
     </button>
   }
@@ -25,7 +25,7 @@
 
     <mat-form-field appearance="outline">
       <mat-label>Almacén</mat-label>
-      <mat-select [(ngModel)]="almacenId" (selectionChange)="onAlmacenChange()" [disabled]="loadingCatalogos()">
+      <mat-select [(ngModel)]="almacenId" (selectionChange)="onAlmacenChange()" [disabled]="loadingCatalogos() || !!catalogosError()">
         <mat-option [value]="null">Todos</mat-option>
         @for (a of almacenes(); track a.id) {
           <mat-option [value]="a.id">{{ a.codigo }} · {{ a.nombre }}</mat-option>
@@ -35,7 +35,7 @@
 
     <mat-form-field appearance="outline">
       <mat-label>Nivel / padre</mat-label>
-      <mat-select [(ngModel)]="padreFiltro" (selectionChange)="aplicarFiltros()" [disabled]="!almacenId || loadingPadres()">
+      <mat-select [(ngModel)]="padreFiltro" (selectionChange)="aplicarFiltros()" [disabled]="!almacenId || loadingPadres() || !!padresError()">
         <mat-option value="todos">Todos los niveles</mat-option>
         <mat-option value="raiz">Solo raíz</mat-option>
         @for (p of padresDisponibles(); track p.id) {
@@ -47,7 +47,7 @@
 
     <mat-form-field appearance="outline">
       <mat-label>Tipo</mat-label>
-      <mat-select [(ngModel)]="tipo" (selectionChange)="aplicarFiltros()" [disabled]="loadingCatalogos()">
+      <mat-select [(ngModel)]="tipo" (selectionChange)="aplicarFiltros()" [disabled]="loadingCatalogos() || !!catalogosError()">
         <mat-option value="">Todos</mat-option>
         @for (t of tipos(); track t.codigo) {
           <mat-option [value]="t.codigo">{{ t.nombre }}</mat-option>
@@ -68,6 +68,19 @@
       <mat-icon>filter_alt_off</mat-icon> Limpiar
     </button>
   </div>
+
+  @if (catalogosError()) {
+    <div class="error-state" role="alert">
+      <span>{{ catalogosError() }}</span>
+      <button mat-stroked-button type="button" (click)="cargarCatalogos()" [disabled]="loadingCatalogos()">Reintentar catálogos</button>
+    </div>
+  }
+  @if (padresError()) {
+    <div class="error-state" role="alert">
+      <span>{{ padresError() }}</span>
+      <button mat-stroked-button type="button" (click)="reintentarPadres()" [disabled]="loadingPadres()">Reintentar ubicaciones padre</button>
+    </div>
+  }
 
   @if (loading()) {
     <div class="loading" role="status" aria-live="polite" aria-busy="true">
@@ -126,7 +139,7 @@
               @if (puedeCambiarEstado(u)) {
                 <mat-slide-toggle
                   [checked]="u.activa"
-                  [disabled]="estaOperando(u.id)"
+                  [disabled]="cambiandoEstado() || estaOperando(u.id)"
                   (change)="toggleActiva(u, $event)"
                   [aria-label]="(u.activa ? 'Desactivar ' : 'Activar ') + u.nombre">
                 </mat-slide-toggle>
@@ -142,10 +155,10 @@
               </ng-template>
               <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + u.nombre" [appConsultaRegistro]="{ historial: { tipo: 'ubicaciones-almacen', id: u.id }, titulo: 'Ubicación: ' + u.nombre, campos: { 'Nombre': u.nombre, 'Código': u.codigo, 'Almacén': u.almacenCodigo + ' · ' + u.almacenNombre, 'Ubicación padre': u.ubicacionPadreNombre || 'Raíz', 'Tipo': u.tipo, 'Estado': u.activa ? 'Activa' : 'Inactiva', 'Creado por': u.creadoPorNombreUsuario, 'Actualizado por': u.actualizadoPorNombreUsuario, 'Fecha de creación': u.fechaCreacion, 'Fecha de actualización': u.fechaActualizacion }, galeriaPrivada: galeriaEmpresa() ? galeriaRegistro : undefined }"><mat-icon>visibility</mat-icon></button>
               @if (puedeEditar()) {
-                <button type="button"  (click)="abrirEditor(u.id)" mat-icon-button [attr.aria-label]="'Editar ' + u.nombre" title="Editar"><mat-icon>edit</mat-icon></button>
+                <button type="button" [disabled]="cambiandoEstado()" (click)="abrirEditor(u.id)" mat-icon-button [attr.aria-label]="'Editar ' + u.nombre" title="Editar"><mat-icon>edit</mat-icon></button>
               }
               @if (puedeEliminar()) {
-                <button mat-icon-button type="button" [disabled]="estaOperando(u.id)" [attr.aria-label]="'Eliminar ' + u.nombre" title="Eliminar" (click)="eliminar(u)"><mat-icon>delete</mat-icon></button>
+                <button mat-icon-button type="button" [disabled]="cambiandoEstado() || estaOperando(u.id)" [attr.aria-label]="'Eliminar ' + u.nombre" title="Eliminar" (click)="eliminar(u)"><mat-icon>delete</mat-icon></button>
               }
             </td>
           </tr>

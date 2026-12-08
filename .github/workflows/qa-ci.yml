@@ -7,6 +7,10 @@ on:
         description: Evidencia backend causal para la recuperación exacta de iconos del lote 02
         type: boolean
         default: false
+      reuse_lote06_backend:
+        description: Equivalencia causal del backend aprobado para topología
+        type: boolean
+        default: false
       reuse_lote05_backend:
         description: Equivalencia causal del backend aprobado para los formularios de proveedores
         type: boolean
@@ -88,8 +92,25 @@ jobs:
           node scripts/verify-project-scope.mjs
           python3 .github/qa/qa-ui01-lote05-formularios.py backend
 
+  backend-equivalence-lote06:
+    if: inputs.reuse_lote06_backend == true && inputs.reuse_segmentacion_backend != true
+    name: Backend aprobado - equivalencia causal lote 06
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acreditar 2731 pruebas y esquema sin modificar backend
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-ui01-lote06-formularios.py backend
+
   backend:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true
     name: Backend Release y pruebas
     runs-on: ubuntu-latest
     defaults:
