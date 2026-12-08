@@ -70,6 +70,17 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         cancellationToken.ThrowIfCancellationRequested();
         RegistrarPermitido(tenant, "upload", "TENANT_SCOPE_VERIFIED");
         var uploaded = await UploadInternalAsync(archivo, TenantFolder(tenant), cancellationToken);
+        try
+        {
+            CompraDocumentoUploadLocatorPolicy.RequireConfirmedLocator(
+                uploaded, _cloudName, TenantFolder(tenant).Trim('/'));
+        }
+        catch (BusinessRuleException)
+        {
+            // A mismatched provider locator is not authority to delete any asset.
+            RegistrarDenegado(tenant, "upload", "PROVIDER_LOCATOR_MISMATCH");
+            throw;
+        }
         // The provider may commit the upload even if the client disconnects.
         // Keep the returned locator until cancellation has been compensated.
         return await CompraDocumentoUploadCompletion.CompleteAsync(
@@ -327,25 +338,8 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         }
     }
 
-    private bool EsUrlCloudinaryPermitida(string url)
-    {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
-            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(uri.Host, "res.cloudinary.com", StringComparison.OrdinalIgnoreCase) ||
-            !uri.IsDefaultPort ||
-            !string.IsNullOrEmpty(uri.UserInfo))
-        {
-            return false;
-        }
-
-        var segments = uri.AbsolutePath
-            .Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return segments.Length >= 3 &&
-               string.Equals(Uri.UnescapeDataString(segments[0]), _cloudName, StringComparison.Ordinal) &&
-               (string.Equals(segments[1], "image", StringComparison.Ordinal) ||
-                string.Equals(segments[1], "raw", StringComparison.Ordinal)) &&
-               string.Equals(segments[2], "upload", StringComparison.Ordinal);
-    }
+    private bool EsUrlCloudinaryPermitida(string url) =>
+        CompraDocumentoUploadLocatorPolicy.IsAllowedDeliveryUrl(url, _cloudName);
 
     private void RegistrarPermitido(
         StorageTenantContext tenant,
@@ -415,5 +409,67 @@ public static class CompraDocumentoDeletionPolicy
         {
             throw new BusinessRuleException("No se pudo confirmar el retiro del comprobante de Cloudinary.");
         }
+    }
+}
+
+/// <summary>Validates the provider's returned delivery and destructive locators before persistence.</summary>
+public static class CompraDocumentoUploadLocatorPolicy
+{
+    public static void RequireConfirmedLocator(
+        DocumentoAlmacenado asset, string cloudName, string tenantFolder)
+    {
+        if (!IsAllowedDeliveryUrl(asset.Url, cloudName) ||
+            !CloudinaryFolderResolver.HasCanonicalTenantPublicId(asset.PublicId, tenantFolder) ||
+            !Uri.TryCreate(asset.Url, UriKind.Absolute, out var uri) ||
+            !CloudinaryFolderResolver.HasCanonicalTenantPath(uri, tenantFolder))
+            throw InvalidLocator();
+
+        var segments = uri.AbsolutePath.Split('/');
+        if (asset.ResourceType is not ("raw" or "image") ||
+            !string.Equals(segments[2], asset.ResourceType, StringComparison.Ordinal))
+            throw InvalidLocator();
+
+        var start = 4;
+        if (segments[start].Length > 1 && segments[start][0] == 'v' &&
+            segments[start].Skip(1).All(char.IsAsciiDigit))
+            start++;
+
+        var delivered = string.Join("/", segments.Skip(start).Select(segment => Uri.UnescapeDataString(segment)));
+        // Raw public IDs include the file extension; image delivery appends a format
+        // to the public ID, which itself may contain periods.
+        if (asset.ResourceType == "image")
+        {
+            var dot = delivered.LastIndexOf('.');
+            if (dot <= delivered.LastIndexOf('/') || dot == delivered.Length - 1 ||
+                !delivered[(dot + 1)..].All(char.IsAsciiLetterOrDigit))
+                throw InvalidLocator();
+            delivered = delivered[..dot];
+        }
+
+        if (!string.Equals(delivered, asset.PublicId, StringComparison.Ordinal))
+            throw InvalidLocator();
+    }
+
+    private static BusinessRuleException InvalidLocator() =>
+        new("Cloudinary devolvió un identificador de comprobante que no coincide con el contexto autorizado.");
+
+    internal static bool IsAllowedDeliveryUrl(string url, string cloudName)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(uri.Host, "res.cloudinary.com", StringComparison.OrdinalIgnoreCase) ||
+            !uri.IsDefaultPort ||
+            !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return false;
+        }
+
+        var segments = uri.AbsolutePath
+            .Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return segments.Length >= 3 &&
+               string.Equals(Uri.UnescapeDataString(segments[0]), cloudName, StringComparison.Ordinal) &&
+               (string.Equals(segments[1], "image", StringComparison.Ordinal) ||
+                string.Equals(segments[1], "raw", StringComparison.Ordinal)) &&
+               string.Equals(segments[2], "upload", StringComparison.Ordinal);
     }
 }

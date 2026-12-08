@@ -105,4 +105,35 @@ public class CompraDocumentoUploadCompletionTests
     {
         Assert.Throws<BusinessRuleException>(() => CompraDocumentoDeletionPolicy.RequireConfirmedDeletion(null));
     }
+    [Theory]
+    [InlineData("raw", "file.pdf", "raw/upload/v123/dev/solqaryn/compras/tenant-1/file.pdf")]
+    [InlineData("image", "file", "image/upload/v123/dev/solqaryn/compras/tenant-1/file.jpg")]
+    [InlineData("image", "file.name", "image/upload/dev/solqaryn/compras/tenant-1/file.name.png")]
+    [InlineData("raw", "nested/file.pdf", "raw/upload/dev/solqaryn/compras/tenant-1/nested/file.pdf")]
+    public void UploadLocatorAcceptsSameCanonicalAsset(string type, string id, string path)
+    {
+        var asset = new DocumentoAlmacenado(
+            "https://res.cloudinary.com/demo-test/" + path,
+            "dev/solqaryn/compras/tenant-1/" + id, type, "application/octet-stream", 9);
+        CompraDocumentoUploadLocatorPolicy.RequireConfirmedLocator(
+            asset, "demo-test", "dev/solqaryn/compras/tenant-1");
+    }
+
+    [Theory]
+    [InlineData("raw", "dev/solqaryn/compras/tenant-1/file.pdf", "https://res.cloudinary.com/demo-test/raw/upload/v1/dev/solqaryn/compras/tenant-1/other.pdf")]
+    [InlineData("image", "dev/solqaryn/compras/tenant-1/file", "https://res.cloudinary.com/demo-test/image/upload/v1/dev/solqaryn/compras/tenant-1/other.jpg")]
+    [InlineData("raw", "dev/solqaryn/compras/tenant-2/file.pdf", "https://res.cloudinary.com/demo-test/raw/upload/v1/dev/solqaryn/compras/tenant-1/file.pdf")]
+    [InlineData("raw", "dev/solqaryn/compras/tenant-1/file.pdf", "https://res.cloudinary.com/demo-test/raw/upload/v1/dev/solqaryn/compras/tenant-2/file.pdf")]
+    [InlineData("raw", "dev/solqaryn/compras/tenant-1/file.pdf", "https://res.cloudinary.com/foreign/raw/upload/v1/dev/solqaryn/compras/tenant-1/file.pdf")]
+    [InlineData("raw", "dev/solqaryn/compras/tenant-1/file.pdf", "https://res.cloudinary.com/demo-test/image/upload/v1/dev/solqaryn/compras/tenant-1/file.pdf")]
+    [InlineData("image", "dev/solqaryn/compras/tenant-1/file", "https://res.cloudinary.com/demo-test/image/upload/v1/dev/solqaryn/compras/tenant-1/file")]
+    [InlineData("raw", "dev/solqaryn/compras/tenant-1/file.pdf", "https://res.cloudinary.com/demo-test/raw/upload/v1/dev/solqaryn/compras/tenant-1/file.pdf?token=x")]
+    [InlineData("raw", "dev/solqaryn/compras/tenant-1/file.pdf", "https://res.cloudinary.com/demo-test/raw/upload/v1/dev/solqaryn/compras/tenant-1/file%2F.pdf")]
+    [InlineData("raw", "dev/solqaryn/compras/tenant-1/file.pdf", "http://res.cloudinary.com/demo-test/raw/upload/v1/dev/solqaryn/compras/tenant-1/file.pdf")]
+    public void UploadLocatorRejectsUnboundOrForeignProviderResponse(string type, string id, string url)
+    {
+        var asset = new DocumentoAlmacenado(url, id, type, "application/octet-stream", 9);
+        Assert.Throws<BusinessRuleException>(() => CompraDocumentoUploadLocatorPolicy.RequireConfirmedLocator(
+            asset, "demo-test", "dev/solqaryn/compras/tenant-1"));
+    }
 }
