@@ -24,11 +24,11 @@ import { TenantPreferenceService } from './tenant-preference.service';
           name="empresaId"
           required
           [(ngModel)]="empresaId"
-          [attr.disabled]="cargando || cargandoEmpresas || empresas.length === 0 ? '' : null"
+          [attr.disabled]="cargando || cargandoEmpresas || listaDesactualizada() || empresas.length === 0 ? '' : null"
           [attr.aria-invalid]="error ? 'true' : null"
           aria-describedby="tenant-help-inline">
           <option [ngValue]="null" disabled>Selecciona tu empresa</option>
-          @for (empresa of empresas; track empresa.empresaId) {
+          @for (empresa of listaDesactualizada() ? [] : empresas; track empresa.empresaId) {
             <option [ngValue]="empresa.empresaId">{{ empresa.nombre }}</option>
           }
         </select>
@@ -41,10 +41,10 @@ import { TenantPreferenceService } from './tenant-preference.service';
       @if (cargandoEmpresas) {
         <p class="status" role="status" aria-live="polite">Buscando tus empresas autorizadas…</p>
       }
-      @if (!cargandoEmpresas && empresas.length === 0 && !errorLista) {
+      @if (!cargandoEmpresas && empresas.length === 0 && !errorLista && !listaDesactualizada()) {
         <p class="status" role="status">No tienes membresías empresariales activas disponibles.</p>
       }
-      @if (errorLista && !cargandoEmpresas) {
+      @if ((errorLista || listaDesactualizada()) && !cargandoEmpresas && !cargando) {
         <button class="retry" type="button" (click)="cargarEmpresas()">Volver a consultar empresas</button>
       }
 
@@ -80,6 +80,8 @@ export class TenantSelectorComponent implements OnInit {
   private readonly preference = inject(TenantPreferenceService);
   @Output() readonly confirmado = new EventEmitter<void>();
 
+  // The displayed memberships are bound to the identity that fetched them.
+  private tokenEmpresas: string | null | undefined = undefined;
   empresaId: number | null = null;
   cargando = false;
   cargandoEmpresas = false;
@@ -99,6 +101,8 @@ export class TenantSelectorComponent implements OnInit {
     // Do not inherit another account's browser hint, even for overlapping memberships.
     this.tenant.limpiar();
     this.empresaId = null;
+    this.empresas = [];
+    this.tokenEmpresas = undefined;
     this.cargandoEmpresas = true;
     this.errorLista = false;
     this.error = '';
@@ -116,7 +120,11 @@ export class TenantSelectorComponent implements OnInit {
       )
       .subscribe({
         next: ({ empresas, preferida }) => {
-          if (localStorage.getItem('solqaryn_token') !== token) return;
+          if (localStorage.getItem('solqaryn_token') !== token) {
+            this.invalidarListado();
+            return;
+          }
+          this.tokenEmpresas = token;
           this.empresas = empresas;
           this.empresaId = preferida;
           if (!this.empresaValida()) this.empresaId = null;
@@ -135,13 +143,31 @@ export class TenantSelectorComponent implements OnInit {
       });
   }
 
+  listaDesactualizada(): boolean {
+    return this.tokenEmpresas !== undefined &&
+      localStorage.getItem('solqaryn_token') !== this.tokenEmpresas;
+  }
+
+  private invalidarListado(): void {
+    this.empresas = [];
+    this.empresaId = null;
+    this.tokenEmpresas = undefined;
+    this.errorLista = true;
+    this.error = 'La sesión cambió. Vuelve a consultar tus empresas autorizadas.';
+  }
+
   empresaValida(): boolean {
-    return Number.isInteger(this.empresaId) &&
+    return this.tokenEmpresas !== undefined && !this.listaDesactualizada() &&
+      Number.isInteger(this.empresaId) &&
       this.empresas.some(empresa => empresa.empresaId === Number(this.empresaId));
   }
 
   activarEmpresa(): void {
     if (this.cargando) return;
+    if (this.listaDesactualizada()) {
+      this.invalidarListado();
+      return;
+    }
     if (!this.empresaValida()) {
       this.error = 'Selecciona una empresa de tus membresías activas.';
       return;

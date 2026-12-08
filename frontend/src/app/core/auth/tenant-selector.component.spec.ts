@@ -200,4 +200,64 @@ describe('TenantSelectorComponent - P1-006.A', () => {
     expect(TestBed.inject(TenantContextService).empresaIdVerificada()).toBe(7);
   });
 
+  it('C02-01.M05.06: no usa el listado de A tras sustituir el JWT por B', () => {
+    localStorage.setItem('solqaryn_token', 'synthetic-session-a');
+    const fixture = TestBed.createComponent(TenantSelectorComponent);
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiUrl}/tenant-context/empresas`).flush({
+      success: true, data: [{ empresaId: 7, nombre: 'Empresa A' }, { empresaId: 8, nombre: 'Otra A' }]
+    });
+    http.expectOne(`${environment.apiUrl}/tenant-context/preferencia/resolver`).flush({
+      codigo: 'SIN_PREFERENCIA', empresaId: null, version: null
+    });
+    const component = fixture.componentInstance;
+    component.empresaId = 7;
+    expect(component.empresaValida()).toBe(true);
+    localStorage.setItem('solqaryn_token', 'synthetic-session-b');
+    fixture.detectChanges();
+    expect(component.empresaValida()).toBe(false);
+    const selector = fixture.nativeElement.querySelector('select#empresa-id') as HTMLSelectElement;
+    expect(selector.disabled).toBe(true);
+    expect(selector.textContent).not.toContain('Empresa A');
+    expect(fixture.nativeElement.querySelector('button.retry')).not.toBeNull();
+    component.activarEmpresa(); // direct call cannot bypass disabled UI
+    http.expectNone(`${environment.apiUrl}/tenant-context/7`);
+    expect(component.empresas).toEqual([]);
+    expect(component.errorLista).toBe(true);
+    let confirmed = 0;
+    component.confirmado.subscribe(() => { confirmed++; });
+    component.cargarEmpresas();
+    http.expectOne(`${environment.apiUrl}/tenant-context/empresas`).flush({
+      success: true, data: [{ empresaId: 11, nombre: 'Empresa B' }, { empresaId: 12, nombre: 'Otra B' }]
+    });
+    http.expectOne(`${environment.apiUrl}/tenant-context/preferencia/resolver`).flush({
+      codigo: 'SIN_PREFERENCIA', empresaId: null, version: null
+    });
+    component.empresaId = 11;
+    component.activarEmpresa();
+    component.activarEmpresa();
+    const get = http.expectOne(`${environment.apiUrl}/tenant-context/11`);
+    get.flush({ success: true, data: { usuarioId: 20, empresaId: 11, rolId: 4, rolNombre: 'Operador', esAdministrador: false } });
+    http.expectOne(`${environment.apiUrl}/tenant-context/preferencia/recordar`).flush({
+      codigo: 'OK', empresaId: 11, version: 1
+    });
+    expect(confirmed).toBe(1);
+    expect(TestBed.inject(TenantContextService).empresaIdVerificada()).toBe(11);
+  });
+
+  it('C02-01.M05.06: descarta consulta en vuelo al renovar la sesión', () => {
+    localStorage.setItem('solqaryn_token', 'synthetic-session-a');
+    const fixture = TestBed.createComponent(TenantSelectorComponent);
+    fixture.detectChanges();
+    const request = http.expectOne(`${environment.apiUrl}/tenant-context/empresas`);
+    localStorage.setItem('solqaryn_token', 'synthetic-session-b');
+    request.flush({ success: true, data: [{ empresaId: 7, nombre: 'Empresa A' }] });
+    const component = fixture.componentInstance;
+    expect(component.empresas).toEqual([]);
+    expect(component.errorLista).toBe(true);
+    expect(component.empresaValida()).toBe(false);
+    http.expectNone(`${environment.apiUrl}/tenant-context/7`);
+    http.expectNone(`${environment.apiUrl}/tenant-context/preferencia/resolver`);
+  });
+
 });
