@@ -8,6 +8,9 @@ PRIOR_RUN=47944933933
 FAILED="8e0a4496f83333c75d861e779d86df6691d238dd"
 FAILED_RUN=47949399338
 SCHEMA_RUN=47949399243
+HYGIENE_FAILED="72c5ea8958ef1aa7f35e5566a7b874c4024bbd90"
+HYGIENE_RUN=47952309888
+HYGIENE_FILES=set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
 RECOVERY_FILES=set(["backend/src/Application/Services/TipoClienteService.cs","backend/tests/Solqaryn.Tests/TipoClienteServiceTests.cs",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ci.yml","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md"])
 FAILED_CASE="QA-UI-01 lote 04 clasificación del sistema no predeterminada"
 FILES=set(["frontend/src/app/features/categorias/categoria-form.component.ts","frontend/src/app/features/categorias/categoria-form.component.html","frontend/src/app/features/categorias/categoria-form.component.scss","frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.ts","frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.html","frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.scss","backend/src/Application/Services/TipoClienteService.cs","backend/tests/Solqaryn.Tests/TipoClienteServiceTests.cs","frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md",".github/qa/qa-ui01-lote04-formularios.py",".github/qa/qa-ui01-lote04-live.mjs"])
@@ -25,7 +28,7 @@ def scope():
     need(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")==REPO and
          os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push" and
          os.environ.get("GITHUB_RUN_ATTEMPT")=="1","identidad")
-    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^") in (BASE,FAILED),"procedencia")
+    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^") in (BASE,FAILED,HYGIENE_FAILED),"procedencia")
     return head
 def rows(sha):
     result={}
@@ -37,7 +40,7 @@ def rows(sha):
     return result
 def plan():
     head=scope()
-    if git("rev-parse","HEAD^")==FAILED:
+    if git("rev-parse","HEAD^") in (FAILED,HYGIENE_FAILED):
         recovery_plan(head)
         return
     need(git("rev-parse",BASE+"^")==PRIOR and gh("branches/qa")["commit"]["sha"]==head,"base documental y HEAD")
@@ -75,15 +78,32 @@ def prior_run(run_id,conclusion):
     need(r["head_sha"]==FAILED and r["head_branch"]=="qa" and r["status"]=="completed" and
          r["conclusion"]==conclusion and r["event"]=="push" and r["run_attempt"]==1,"ejecución causal "+str(run_id))
 def frontend_equivalence(head):
-    need(git("rev-parse","HEAD^")==FAILED and set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY_FILES,"alcance recuperación frontend")
+    need(git("rev-parse","HEAD^") in (FAILED,HYGIENE_FAILED) and set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY_FILES,"alcance recuperación frontend")
     need(git("rev-parse",FAILED+":frontend")==git("rev-parse",head+":frontend"),"árbol frontend intacto")
     prior_run(FAILED_RUN,"failure")
-    j=gh("actions/jobs/147083350749")
-    need(j["run_id"]==FAILED_RUN and j["head_sha"]==FAILED and j["status"]=="completed" and
+    jobs=gh(f"actions/runs/{FAILED_RUN}/jobs?per_page=100")
+    need(jobs["total_count"]==len(jobs["jobs"]),"lista completa de trabajos")
+    matching=[j for j in jobs["jobs"] if j["id"]==147083350749]
+    need(len(matching)==1,"trabajo frontend exacto")
+    j=matching[0]
+    need(j["run_id"]==FAILED_RUN and j.get("head_sha",FAILED)==FAILED and j["status"]=="completed" and
          j["conclusion"]=="success" and j["name"]=="ci / Frontend producción y routing","frontend aprobado")
     print("QA_LOTE04_FRONTEND_EQUIVALENCE=PASS")
 def recovery_plan(head):
     need(git("rev-parse",FAILED+"^")==BASE and gh("branches/qa")["commit"]["sha"]==head,"base fallida y HEAD")
+    if git("rev-parse","HEAD^")==HYGIENE_FAILED:
+        need(git("rev-parse",HYGIENE_FAILED+"^")==FAILED and
+             set(git("diff","--name-only",HYGIENE_FAILED,head).splitlines())==HYGIENE_FILES,"alcance reparación de higiene")
+        subprocess.check_call(["git","diff","--exit-code",HYGIENE_FAILED,head,"--","frontend","backend","scripts","render.yaml",".agents","AGENTS.md",".github/workflows"])
+        previous_run=gh(f"actions/runs/{HYGIENE_RUN}")
+        need(previous_run["head_sha"]==HYGIENE_FAILED and previous_run["head_branch"]=="qa" and
+             previous_run["status"]=="completed" and previous_run["conclusion"]=="failure" and
+             previous_run["run_attempt"]==1 and previous_run["event"]=="push","identidad de recuperación bloqueada")
+        previous_jobs=gh(f"actions/runs/{HYGIENE_RUN}/jobs?per_page=100")
+        need(previous_jobs["total_count"]==len(previous_jobs["jobs"]) and
+             all(j["status"]=="completed" and j["conclusion"] in ("failure","skipped") for j in previous_jobs["jobs"]) and
+             {j["id"] for j in previous_jobs["jobs"] if j["conclusion"]=="failure"}=={147093273325,147093402513},"bloqueo previo exclusivo de plan y cierre")
+        subprocess.check_call(["git","diff","--check",HYGIENE_FAILED,head])
     need(set(git("diff","--name-only",BASE,FAILED).splitlines())==FILES,"lote original exacto")
     need(set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY_FILES,"recuperación exacta")
     subprocess.check_call(["git","diff","--check",FAILED,head])
@@ -107,7 +127,7 @@ def recovery_plan(head):
     for job_id,widths in groups.items():
         j=next(x for x in jobs["jobs"] if x["id"]==job_id)
         need(j["name"]=="sweep / Rutas y tema - "+widths,"grupo de resolución")
-        logs=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/{REPO}/actions/jobs/{job_id}/logs"],text=True)
+        logs=subprocess.check_output(["gh","api",f"repos/{REPO}/actions/jobs/{job_id}/logs"],text=True)
         logs=re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]","",logs)
         passed=re.findall(r"✓\s+\d+\s+e2e/qa-functional-interactions\.qa\.ts:\d+:\d+\s+›\s+(.+?)\s+\([^)]+\)",logs)
         failed=re.findall(r"✘\s+\d+\s+e2e/qa-functional-interactions\.qa\.ts:\d+:\d+\s+›\s+(.+?)\s+\([^)]+\)",logs)
