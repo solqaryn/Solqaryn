@@ -190,7 +190,8 @@ test.describe('Fase 6 — permisos, auditoría y reportes administrativos', () =
     const matrix = await dataOf(matrixResponse) as Array<Record<string, any>>;
     const denied = matrix.filter(item => item.permitido === false);
     expect(denied.map(item => `${item.modulo}:${item.accion}`).sort()).toEqual([
-      'Auditoria:ReadAuditCorrelation', 'Auditoria:WriteCaseFileVersion'
+      'Auditoria:ReadAuditCorrelation', 'Auditoria:WriteCaseFileVersion',
+      'Gimnasio:EvaluateGymMembershipAccess'
     ]);
     const granted = matrix.filter(item => item.permitido === true)
       .map(item => `${item.modulo}:${item.accion}`).sort();
