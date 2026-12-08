@@ -1,5 +1,13 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-08 — QA-UI-01: inicio lote 07, descuentos e impuestos
+
+- Base QA: `5423e6503c4a46f2d1b25571df346634f89bd7b3` (lote 06 certificado, 22/150, 128 pendientes; 22/54 prioritarias).
+- Corregidos ambos formularios: rechazo integral de identificadores inválidos, alcance global exclusivamente explícito, comprobación de identidad y alcance en carga, reintento de lectura, validaciones de formulario y de permiso/estado durante confirmación y respuesta de guardado. Sin cambios backend ni reglas fiscales.
+- Regresión unitaria dirigida integrada en QA CI. Compilación, ejecución de pruebas y validación funcional LIVE pendientes de resultados; no se certifican nuevas rutas en este cambio.
+- No se modifica el estado de las demás rutas ni se autorizan escrituras LIVE.
+
+
 ## 2026-12-08 Honduras — Recuperación de regresión unitaria del lote 06
 
 [Run 48070286804](https://github.com/solqaryn/Solqaryn/actions/runs/48070286804), SHA `3a01ff29f969e2cdf6945f15066fe7c4fc519519`, 35 jobs: ocho aprobados, dos fallidos y 25 omitidos. Plan 147490992836, smoke 147491287193, higiene 147491287375, backend 147491287457 y los cuatro barridos 147491287403, 147491287496, 147491287530, 147491287745 aprobados. Verificados los seis casos exactos por grupo mediante logs, 24/24 y 16 resoluciones. Frontend 147491287435: 11 grupos unitarios anteriores aprobados; grupo de operaciones financieras, físicas y configuración, 55 casos aprobados y cuatro fallidos en ubicaciones-almacen-list.component.spec.ts. El cierre 147494163169 bloqueó correctamente el resultado; LIVE 147494163009 no se ejecutó.

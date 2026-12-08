@@ -13,10 +13,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { DescuentoService } from '../../services/descuento.service';
 
-function parseIds(texto: string | null | undefined): number[] {
-  if (!texto) return [];
-  return texto.split(',').map((s) => Number(s.trim())).filter((n) => !isNaN(n) && n > 0);
-}
+import { esIdAlcance, guardadoComercialConfirmado, idsRespuestaValidos, parseIdsAlcance, validarIdsAlcance } from '../../shared/validacion/alcance-comercial';
 
 @Component({
   selector: 'app-descuento-form',
@@ -38,6 +35,7 @@ function parseIds(texto: string | null | undefined): number[] {
 export class DescuentoFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Descuentos');
   readonly loading = signal(false);
+  readonly errorCarga = signal(false);
   cancelarModal(): void { if (!this.saving()) this.editor.cerrar(false); }
 
   private readonly fb = inject(FormBuilder);
@@ -47,9 +45,9 @@ export class DescuentoFormComponent implements OnInit {
   private descuentoId: number | null = null;
 
   form = this.fb.group({
-    nombre: ['', Validators.required],
+    nombre: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(150)]],
     descripcion: [''],
-    codigoPromocional: [''],
+    codigoPromocional: ['', Validators.maxLength(50)],
     tipo: ['Porcentaje' as 'Porcentaje' | 'MontoFijo', Validators.required],
     valor: [0, [Validators.required, Validators.min(0)]],
     fechaInicio: [''],
@@ -64,24 +62,44 @@ export class DescuentoFormComponent implements OnInit {
     limiteUsosPorCliente: [null as number | null],
     // Simplificación (documentada): IDs separados por coma en vez de
     // autocompletado visual de productos/categorías/clientes/roles.
-    productoIdsTexto: [''],
-    categoriaIdsTexto: [''],
-    clienteIdsTexto: [''],
-    rolIdsTexto: ['']
+    productoIdsTexto: ['', validarIdsAlcance],
+    categoriaIdsTexto: ['', validarIdsAlcance],
+    clienteIdsTexto: ['', validarIdsAlcance],
+    rolIdsTexto: ['', validarIdsAlcance]
   });
 
   constructor(private service: DescuentoService, private route: ActivatedRoute, private router: Router) {}
 
   ngOnInit(): void {
     const idParam = this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id');
-    if (this.editor.ref && !this.editor.valido(idParam ? 'Editar' : 'Crear')) { this.editor.cerrar(false); return; }
-    if (idParam) {
+    const edicion = idParam != null;
+    if (!this.editor.valido(edicion ? 'Editar' : 'Crear')) { this.form.disable(); this.editor.cerrar(false); return; }
+    if (edicion) {
       this.isEdit.set(true);
       this.descuentoId = Number(idParam);
-      this.loading.set(true);
-      this.service.getById(this.descuentoId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: (res) => {
+      if (!esIdAlcance(this.descuentoId)) { this.form.disable(); this.errorMessage.set('Identificador de registro inválido.'); return; }
+      this.reintentarRegistro();
+    }
+  }
+
+  reintentarRegistro(): void {
+    const id = this.descuentoId;
+    if (!esIdAlcance(id) || this.loading() || this.saving() || !this.editor.valido('Editar')) return;
+    this.loading.set(true);
+    this.errorCarga.set(false);
+    this.errorMessage.set(null);
+    this.form.disable();
+    this.service.getById(id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: (res) => {
         this.loading.set(false);
-        const d = res.data;
+        const d = res?.data;
+        if (!this.editor.valido('Editar') || res?.success !== true || !d || d.id !== id ||
+            !idsRespuestaValidos(d.productoIds) || !idsRespuestaValidos(d.categoriaIds) || !idsRespuestaValidos(d.clienteIds) || !idsRespuestaValidos(d.rolIds) ||
+            (d.fechaInicio != null && typeof d.fechaInicio !== 'string') || (d.fechaFin != null && typeof d.fechaFin !== 'string')) {
+          this.errorCarga.set(true);
+          this.errorMessage.set('No se pudo confirmar la identidad o el alcance del registro.');
+          return;
+        }
+        this.form.enable();
         this.form.patchValue({
           nombre: d.nombre, descripcion: d.descripcion, codigoPromocional: d.codigoPromocional,
           tipo: d.tipo, valor: d.valor,
@@ -95,33 +113,63 @@ export class DescuentoFormComponent implements OnInit {
           clienteIdsTexto: d.clienteIds.join(', '),
           rolIdsTexto: d.rolIds.join(', ')
         });
-      }, error: () => { this.loading.set(false); this.form.disable(); this.errorMessage.set('No se pudo cargar el registro.'); } });
-    }
+      }, error: () => { this.loading.set(false); this.form.disable(); this.errorCarga.set(true); this.errorMessage.set('No se pudo cargar el registro.'); } });
   }
 
   async submit(): Promise<void> {
-    if (this.form.invalid || this.form.disabled || this.loading() || this.saving()) return;
-    this.saving.set(true);
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (!this.editor.valido(accion) || this.form.disabled || this.loading() || this.saving()) return;
+    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     this.errorMessage.set(null);
-
     const v = this.form.getRawValue();
+    const productoIds = parseIdsAlcance(v.productoIdsTexto);
+    const categoriaIds = parseIdsAlcance(v.categoriaIdsTexto);
+    const clienteIds = parseIdsAlcance(v.clienteIdsTexto);
+    const rolIds = parseIdsAlcance(v.rolIdsTexto);
+    if (productoIds === null || categoriaIds === null || clienteIds === null || rolIds === null) {
+      this.errorMessage.set('Corrige los identificadores del alcance antes de guardar.');
+      return;
+    }
+    if (v.fechaInicio && v.fechaFin && v.fechaInicio > v.fechaFin) {
+      this.errorMessage.set('La fecha final no puede preceder a la inicial.');
+      return;
+    }
+    if (v.valor == null || !Number.isFinite(v.valor) || v.valor < 0 || (v.tipo === 'Porcentaje' && v.valor > 100) ||
+        [v.montoMinimo, v.montoMaximoDescuento].some(n => n != null && (!Number.isFinite(n) || n < 0)) ||
+        [v.cantidadMinima, v.limiteTotalUsos, v.limiteUsosPorCliente].some(n => n != null && (!Number.isSafeInteger(n) || n < 0))) {
+      this.errorMessage.set('Revisa el valor, los importes y los límites del descuento.');
+      return;
+    }
     const valor = {
-      nombre: v.nombre!, descripcion: v.descripcion || undefined, codigoPromocional: v.codigoPromocional || undefined,
+      nombre: v.nombre!.trim(), descripcion: v.descripcion || undefined, codigoPromocional: v.codigoPromocional || undefined,
       tipo: v.tipo!, valor: v.valor!,
       fechaInicio: v.fechaInicio || undefined, fechaFin: v.fechaFin || undefined,
       montoMinimo: v.montoMinimo ?? undefined, montoMaximoDescuento: v.montoMaximoDescuento ?? undefined,
       cantidadMinima: v.cantidadMinima ?? undefined,
       requiereAprobacion: !!v.requiereAprobacion, acumulable: !!v.acumulable, prioridad: v.prioridad!,
       limiteTotalUsos: v.limiteTotalUsos ?? undefined, limiteUsosPorCliente: v.limiteUsosPorCliente ?? undefined,
-      productoIds: parseIds(v.productoIdsTexto), categoriaIds: parseIds(v.categoriaIdsTexto),
-      clienteIds: parseIds(v.clienteIdsTexto), rolIds: parseIds(v.rolIdsTexto)
+      productoIds, categoriaIds,
+      clienteIds, rolIds
     };
 
-    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    this.saving.set(true);
     if (!await this.editor.confirmar(accion, { titulo: 'Confirmar ' + (this.isEdit() ? 'actualización' : 'creación'), mensaje: '¿Deseas guardar los datos del registro?', confirmarTexto: 'Guardar' })) { this.saving.set(false); return; }
+    if (!this.editor.valido(accion) || this.form.invalid || this.form.disabled || JSON.stringify(this.form.getRawValue()) !== JSON.stringify(v)) {
+      this.saving.set(false);
+      this.errorMessage.set('El registro o sus permisos cambiaron durante la confirmación. Revisa los datos.');
+      return;
+    }
     const request$ = this.isEdit() ? this.service.update(this.descuentoId!, valor) : this.service.create(valor);
     request$.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: () => { this.saving.set(false); if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/descuentos']); },
+      next: res => {
+        this.saving.set(false);
+        if (!this.editor.valido(accion)) return;
+        if (!guardadoComercialConfirmado(res, this.descuentoId)) {
+          this.errorMessage.set('El servidor no confirmó el guardado. Verifica el registro antes de volver a intentarlo.');
+          return;
+        }
+        if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/descuentos']);
+      },
       error: (err) => { this.saving.set(false); this.errorMessage.set(err.error?.message ?? 'No se pudo guardar el descuento.'); }
     });
   }

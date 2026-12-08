@@ -1,5 +1,13 @@
 # QA-UI-01 — Matriz de cobertura dirigida de estados internos
 
+## 2026-12-08 — QA-UI-01: inicio lote 07, descuentos e impuestos
+
+- Base QA: `5423e6503c4a46f2d1b25571df346634f89bd7b3` (lote 06 certificado, 22/150, 128 pendientes; 22/54 prioritarias).
+- Corregidos ambos formularios: rechazo integral de identificadores inválidos, alcance global exclusivamente explícito, comprobación de identidad y alcance en carga, reintento de lectura, validaciones de formulario y de permiso/estado durante confirmación y respuesta de guardado. Sin cambios backend ni reglas fiscales.
+- Regresión unitaria dirigida integrada en QA CI. Compilación, ejecución de pruebas y validación funcional LIVE pendientes de resultados; no se certifican nuevas rutas en este cambio.
+- No se modifica el estado de las demás rutas ni se autorizan escrituras LIVE.
+
+
 ## 2026-12-08 Honduras — CIERRE DEFINITIVO DEL LOTE 06 (2/2 CERTIFICADAS)
 
 **Dictamen vigente: 22/150 rutas CERTIFICADAS (14,67 %); 128 NO CERTIFICADAS. Cohorte prioritaria: 22/54 certificadas y 32 pendientes. Lote 06: 2/2 CERTIFICADAS.** Se certifican /almacenes y /ubicaciones-almacen; se conservan las 20 certificaciones anteriores. Las cuatro rutas independientes de alta/edición no se certifican por extrapolación. QA-UI-01 global continúa abierto.

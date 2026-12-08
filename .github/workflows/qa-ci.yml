@@ -242,6 +242,8 @@ jobs:
         run: npm run test:unit -- --include=src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.spec.ts
       - name: Regresión de lectura y concurrencia de detalles documentales
         run: npm run test:unit -- --include=src/app/features/compras/detalle-proveedor-consulta.spec.ts
+      - name: Regresión de alcance comercial en descuentos e impuestos
+        run: npm run test:unit -- --include=src/app/shared/validacion/alcance-comercial.spec.ts
       - name: Compilación de producción con evidencia de tamaño
         shell: bash
         run: |

@@ -1,0 +1,36 @@
+import type { AbstractControl, ValidationErrors } from '@angular/forms';
+
+/** Un campo vacío expresa alcance global; un campo inválido nunca lo expresa. */
+export function parseIdsAlcance(texto: unknown): number[] | null {
+  if (texto == null) return [];
+  if (typeof texto !== 'string') return null;
+  if (!texto.trim()) return [];
+  const ids: number[] = [];
+  for (const fragmento of texto.split(',')) {
+    const token = fragmento.trim();
+    if (!/^\d+$/.test(token)) return null;
+    const id = Number(token);
+    if (!esIdAlcance(id)) return null;
+    ids.push(id);
+  }
+  return [...new Set(ids)];
+}
+
+export function esIdAlcance(id: unknown): id is number {
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 && id <= 2147483647;
+}
+
+export function idsRespuestaValidos(ids: unknown): ids is number[] {
+  return Array.isArray(ids) && ids.every(esIdAlcance);
+}
+
+export function validarIdsAlcance(control: AbstractControl): ValidationErrors | null {
+  return parseIdsAlcance(control.value) === null ? { idsInvalidos: true } : null;
+}
+
+export function guardadoComercialConfirmado(respuesta: unknown, idEsperado: number | null): boolean {
+  if (!respuesta || typeof respuesta !== 'object') return false;
+  const res = respuesta as { success?: unknown; data?: { id?: unknown } | null };
+  return res.success === true && esIdAlcance(res.data?.id) &&
+    (idEsperado === null || res.data.id === idEsperado);
+}

@@ -51,15 +51,16 @@
     Alcance (opcional): deja vacío para que aplique globalmente, o indica IDs separados por coma.
   </p>
   <div class="grid-2">
-    <mat-form-field appearance="outline"><mat-label>IDs de producto</mat-label><input matInput formControlName="productoIdsTexto" /></mat-form-field>
-    <mat-form-field appearance="outline"><mat-label>IDs de categoría</mat-label><input matInput formControlName="categoriaIdsTexto" /></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>IDs de producto</mat-label><input matInput formControlName="productoIdsTexto" />@if (form.controls.productoIdsTexto.hasError('idsInvalidos')) { <mat-error>Usa enteros positivos separados por comas.</mat-error> }</mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>IDs de categoría</mat-label><input matInput formControlName="categoriaIdsTexto" />@if (form.controls.categoriaIdsTexto.hasError('idsInvalidos')) { <mat-error>Usa enteros positivos separados por comas.</mat-error> }</mat-form-field>
   </div>
   <div class="grid-2">
-    <mat-form-field appearance="outline"><mat-label>IDs de cliente exento</mat-label><input matInput formControlName="clienteExentoIdsTexto" /></mat-form-field>
-    <mat-form-field appearance="outline"><mat-label>IDs de proveedor exento</mat-label><input matInput formControlName="proveedorExentoIdsTexto" /></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>IDs de cliente exento</mat-label><input matInput formControlName="clienteExentoIdsTexto" />@if (form.controls.clienteExentoIdsTexto.hasError('idsInvalidos')) { <mat-error>Usa enteros positivos separados por comas.</mat-error> }</mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>IDs de proveedor exento</mat-label><input matInput formControlName="proveedorExentoIdsTexto" />@if (form.controls.proveedorExentoIdsTexto.hasError('idsInvalidos')) { <mat-error>Usa enteros positivos separados por comas.</mat-error> }</mat-form-field>
   </div>
 
-  @if (errorMessage()) { <p class="error">{{ errorMessage() }}</p> }
+  @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
+  @if (errorCarga()) { <button mat-stroked-button type="button" [disabled]="loading() || saving()" (click)="reintentarRegistro()">Reintentar carga</button> }
 
   @if (!editor.ref) {
 <div class="form-actions">
