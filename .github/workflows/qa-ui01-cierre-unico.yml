@@ -83,6 +83,7 @@ jobs:
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
       lote04_retry: ${{ steps.plan.outputs.lote04_retry }}
       lote04_live_only: ${{ steps.plan.outputs.lote04_live_only }}
+      lote04_empty_recovery: ${{ steps.plan.outputs.lote04_empty_recovery }}
       supplier_forms: ${{ steps.plan.outputs.supplier_forms }}
       receipt_integral: ${{ steps.plan.outputs.receipt_integral }}
       receipt_list: ${{ steps.plan.outputs.receipt_list }}
@@ -486,6 +487,7 @@ jobs:
           retention-days: 14
 
   lote04-live:
+    name: ${{ needs.plan.outputs.lote04_empty_recovery == 'true' && 'Lote 04 LIVE - rutas independientes y registro real' || 'lote04-live' }}
     needs: [plan, ci, sweep, smoke]
     if: >-
       ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' &&
@@ -498,6 +500,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
+    outputs:
+      routes: ${{ steps.report.outputs.routes }}
+      blocked: ${{ steps.report.outputs.blocked }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -536,6 +541,7 @@ jobs:
         id: browser
         timeout-minutes: 25
         env:
+          QA_LOTE04_EMPTY_RECOVERY: ${{ needs.plan.outputs.lote04_empty_recovery }}
           QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
           QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
           QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
@@ -543,9 +549,17 @@ jobs:
           set -euo pipefail
           node .github/qa/qa-ui01-lote04-live.mjs
       - name: Validar evidencia segura de identidad y controles LIVE
+        id: report
+        env:
+          QA_LOTE04_EMPTY_RECOVERY: ${{ needs.plan.outputs.lote04_empty_recovery }}
         run: |
           set -euo pipefail
-          python3 .github/qa/qa-ui01-lote04-formularios.py result qa-ui01-lote04-live.json
+          case "$QA_LOTE04_EMPTY_RECOVERY" in
+            true) mode=result-empty-recovery ;;
+            false) mode=result ;;
+            *) exit 1 ;;
+          esac
+          python3 .github/qa/qa-ui01-lote04-formularios.py "$mode" qa-ui01-lote04-live.json
       - name: Conservar informe mínimo sin datos ni credenciales
         if: success()
         uses: actions/upload-artifact@v4
@@ -598,6 +612,9 @@ jobs:
       LOTE04_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote04_formularios }}
       LOTE04_RETRY: ${{ needs.plan.outputs.lote04_retry }}
       LOTE04_LIVE_ONLY: ${{ needs.plan.outputs.lote04_live_only }}
+      LOTE04_EMPTY_RECOVERY: ${{ needs.plan.outputs.lote04_empty_recovery }}
+      LOTE04_LIVE_ROUTES: ${{ needs.lote04-live.outputs.routes }}
+      LOTE04_LIVE_BLOCKED: ${{ needs.lote04-live.outputs.blocked }}
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
       LOTE02_SEGMENTACION_RESULT: ${{ needs.lote02-segmentacion.result }}
       SUPPLIER_FORMS_REQUIRED: ${{ needs.plan.outputs.supplier_forms }}
@@ -752,6 +769,11 @@ jobs:
             false) ;;
             *) exit 1 ;;
           esac
+          case "$LOTE04_EMPTY_RECOVERY" in
+            true) test "$LOTE04_LIVE_ONLY" = true; test "$LOTE04_FORMULARIOS_REQUIRED" = true ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
           case "$LOTE04_FORMULARIOS_REQUIRED" in
             true)
               if [ "$LOTE04_LIVE_ONLY" = true ]; then
@@ -773,6 +795,14 @@ jobs:
               test "$LOTE02_SEGMENTACION_REQUIRED" = false
               test "$LOTE03_FORMULARIOS_REQUIRED" = false
               test "$LOTE04_LIVE_RESULT" = success
+              if [ "$LOTE04_EMPTY_RECOVERY" = true ] && [ "$LOTE04_LIVE_ROUTES" = 3 ]; then
+                test "$LOTE04_LIVE_BLOCKED" = 1
+                echo 'QA_LOTE04_SUBSET_CLOSURE=PASS routes=3; /categorias/1/editar NO CERTIFICADA'
+              else
+                test "$LOTE04_LIVE_ROUTES" = 4
+                test "$LOTE04_LIVE_BLOCKED" = 0
+                echo QA_LOTE04_FULL_CLOSURE=PASS
+              fi
               ;;
             false) test "$LOTE04_LIVE_RESULT" = skipped ;;
             *) exit 1 ;;

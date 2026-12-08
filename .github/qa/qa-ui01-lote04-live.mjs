@@ -11,6 +11,7 @@ const expect = baseExpect.configure({ timeout: 30000 });
 const FRONT = 'https://solqarynqa-nu.vercel.app';
 const BACKEND = 'https://solqaryn.onrender.com';
 const widths = [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560];
+const emptyRecovery=process.env.QA_LOTE04_EMPTY_RECOVERY==='true';
 function check(value, label) { if (!value) throw Error('QA_LOTE04_LIVE_NO_GO:' + label); }
 function scope() {
   check(process.env.CI === 'true' && process.env.GITHUB_REPOSITORY === 'solqaryn/Solqaryn' &&
@@ -235,6 +236,10 @@ async function readFixture(page,c) {
   stage=c.path+' read existing fixture';
   const [response]=await Promise.all([waitGet(page,c.path),page.goto(FRONT+c.path,{waitUntil:'domcontentloaded'})]);
   const items=(await listData(response,c)).items;
+  if(emptyRecovery && c.gallery && items.length===0) {
+    console.log('QA_LOTE04_LIVE_DATA_BLOCKED route='+c.edit+' reason=catalogo_real_vacio rows=0');
+    return null;
+  }
   check(items.length>0,'existing LIVE record required '+c.path);
   return (items.find(x=>x[c.field]===true)||items[0]).id;
 }
@@ -384,19 +389,36 @@ async function run(){
       page.setDefaultTimeout(30000);
       page.setDefaultNavigationTimeout(45000);
       const grants=await login(page);
-      const results=[];
-      for(const c of families){
-        const id=await readFixture(page,c);
-        results.push(await formCheck(page,c,null,grants));
-        results.push(await formCheck(page,c,id,grants));
+      const results=[],blocked=[];
+      if(emptyRecovery) {
+        // Las altas no dependen de registros existentes. Validarlas primero.
+        for(const c of families)results.push(await formCheck(page,c,null,grants));
+        // La clasificación sí debe tener registro real; no se sustituye con datos simulados.
+        for(const c of [...families].reverse()){
+          check(can(grants,c,'Editar')&&can(grants,c,'Ver'),'required effective permission '+c.edit);
+          const id=await readFixture(page,c);
+          if(id===null) {
+            check(c.gallery&&c.edit==='/categorias/1/editar','only category edit may be data-blocked');
+            blocked.push({path:c.edit,reason:'catalogo_real_vacio',rows:0});
+          } else results.push(await formCheck(page,c,id,grants));
+        }
+      } else {
+        for(const c of families){
+          const id=await readFixture(page,c);
+          results.push(await formCheck(page,c,null,grants));
+          results.push(await formCheck(page,c,id,grants));
+        }
       }
       stage='final identity and evidence';
       const end=await identity(ctx);
-      check(businessWrites===0&&results.length===4&&results.every(r=>r.responsive===16),'complete without writes');
+      check(businessWrites===0&&results.length+blocked.length===4&&results.every(r=>r.responsive===16)&&
+        blocked.length<2&&(!blocked.length||emptyRecovery),'complete scoped evidence without writes');
       const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,
-        start,end,authenticated:true,anonymousGuard:true,tenantVerified:true,routes:results,businessWrites:0,skipped:0};
+        start,end,authenticated:true,anonymousGuard:true,tenantVerified:true,routes:results,businessWrites:0,skipped:blocked.length};
+      if(emptyRecovery)report.blocked=blocked;
       writeFileSync('qa-ui01-lote04-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
-      console.log('QA_LOTE04_LIVE=PASS routes=4 widths=16 writes=0');
+      if(blocked.length)console.log('QA_LOTE04_LIVE_SUBSET=PASS routes=3 excluded=/categorias/1/editar widths=16 writes=0');
+      else console.log('QA_LOTE04_LIVE=PASS routes=4 widths=16 writes=0');
     } finally {await ctx.close();}
   } finally {await browser.close();}
 }
