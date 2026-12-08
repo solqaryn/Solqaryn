@@ -11,6 +11,10 @@ on:
         description: Recuperar exclusivamente las pruebas frontend fallidas y pendientes del lote 06
         type: boolean
         default: false
+      reuse_lote08_roles_backend:
+        description: Equivalencia causal del backend de roles
+        type: boolean
+        default: false
       reuse_lote07_comercial_backend:
         description: Equivalencia causal del backend del lote comercial
         type: boolean
@@ -155,8 +159,25 @@ jobs:
           node scripts/verify-project-scope.mjs
           python3 .github/qa/qa-ui01-lote07-comercial.py backend
 
+  backend-equivalence-lote08-roles:
+    if: inputs.reuse_lote08_roles_backend == true
+    name: Backend aprobado - equivalencia roles lote 08
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acreditar backend y cierre previo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-ui01-lote08-roles.py backend
+
   backend:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true
     name: Backend Release y pruebas
     runs-on: ubuntu-latest
     defaults:

@@ -44,6 +44,8 @@ on:
       - '.github/qa/qa-ui01-lote05-formularios.py'
       - '.github/qa/qa-ui01-lote05-live.mjs'
       - '.github/qa/qa-ui01-lote07-comercial.py'
+      - '.github/qa/qa-ui01-lote08-roles.py'
+      - '.github/qa/qa-ui01-lote08-live.mjs'
       - '.github/qa/qa-ui01-lote07-live.mjs'
       - '.github/qa/qa-ui01-lote07-login-recovery.py'
       - '.github/qa/qa-ui01-lote06-formularios.py'
@@ -89,6 +91,7 @@ jobs:
       lote03_formularios: ${{ steps.plan.outputs.lote03_formularios }}
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
       lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
+      lote08_roles: ${{ steps.plan.outputs.lote08_roles }}
       lote07_comercial: ${{ steps.plan.outputs.lote07_comercial }}
       lote07_login_recovery: ${{ steps.plan.outputs.lote07_login_recovery }}
       lote06_formularios: ${{ steps.plan.outputs.lote06_formularios }}
@@ -134,6 +137,7 @@ jobs:
       reuse_segmentacion_backend: ${{ needs.plan.outputs.lote02_segmentacion == 'true' }}
       reuse_lote04_frontend: ${{ needs.plan.outputs.lote04_retry == 'true' }}
       reuse_lote05_backend: ${{ needs.plan.outputs.lote05_formularios == 'true' }}
+      reuse_lote08_roles_backend: ${{ needs.plan.outputs.lote08_roles == 'true' }}
       reuse_lote07_comercial_backend: ${{ needs.plan.outputs.lote07_comercial == 'true' }}
       reuse_lote07_backend: ${{ needs.plan.outputs.lote07_login_recovery == 'true' }}
       reuse_lote06_backend: ${{ needs.plan.outputs.lote06_formularios == 'true' }}
@@ -151,6 +155,7 @@ jobs:
       lote04_formularios: ${{ needs.plan.outputs.lote04_formularios == 'true' }}
       lote04_retry: ${{ needs.plan.outputs.lote04_retry == 'true' }}
       lote05_formularios: ${{ needs.plan.outputs.lote05_formularios == 'true' }}
+      lote08_roles: ${{ needs.plan.outputs.lote08_roles == 'true' }}
       lote07_comercial: ${{ needs.plan.outputs.lote07_comercial == 'true' }}
       lote07_login_recovery: ${{ needs.plan.outputs.lote07_login_recovery == 'true' }}
       lote06_formularios: ${{ needs.plan.outputs.lote06_formularios == 'true' }}
@@ -784,8 +789,71 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  lote08-live:
+    needs: [plan, ci, sweep, smoke]
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.outputs.lote08_roles == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar credenciales QA preexistentes sin imprimirlas
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'solqaryn/Solqaryn'
+          test "$GITHUB_REF" = 'refs/heads/qa'
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test -n "$QA_LIVE_USERNAME"
+          test -n "$QA_LIVE_PASSWORD"
+          [[ "$QA_LIVE_TENANT" =~ ^[1-9][0-9]{0,14}$ ]]
+          echo QA_LOTE08_LIVE_CREDENTIALS=EXISTING_QA_ACCOUNT
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador sin compilar ni modificar la aplicación
+        working-directory: frontend
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Browser smoke");}finally{await b.close();}'
+      - name: Equivalencia autenticada de roles sin escrituras
+        id: browser
+        timeout-minutes: 25
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          node .github/qa/qa-ui01-lote08-live.mjs
+      - name: Validar evidencia segura de identidad y controles LIVE
+        run: |
+          set -euo pipefail
+          python3 .github/qa/qa-ui01-lote08-roles.py result qa-ui01-lote08-live.json
+      - name: Conservar informe mínimo sin datos ni credenciales
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ui01-lote08-live-${{ github.run_id }}
+          path: qa-ui01-lote08-live.json
+          if-no-files-found: error
+          retention-days: 14
+
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -834,6 +902,8 @@ jobs:
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
       LOTE05_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote05_formularios }}
       LOTE05_LIVE_RESULT: ${{ needs.lote05-live.result }}
+      LOTE08_ROLES_REQUIRED: ${{ needs.plan.outputs.lote08_roles }}
+      LOTE08_ROLES_LIVE: ${{ needs.lote08-live.result }}
       LOTE07_COMERCIAL_REQUIRED: ${{ needs.plan.outputs.lote07_comercial }}
       LOTE07_COMERCIAL_LIVE: ${{ needs.lote07-live.result }}
       LOTE07_LOGIN_REQUIRED: ${{ needs.plan.outputs.lote07_login_recovery }}
@@ -1081,6 +1151,15 @@ jobs:
           fi
           require_if_selected "$CI_REQUIRED" "$CI_RESULT"
           require_if_selected "$SWEEP_REQUIRED" "$SWEEP_RESULT"
+          require_if_selected "$LOTE08_ROLES_REQUIRED" "$LOTE08_ROLES_LIVE"
+          if [ "$LOTE08_ROLES_REQUIRED" = true ]; then
+            test "$CI_REQUIRED" = true
+            test "$CI_RESULT" = success
+            test "$SWEEP_REQUIRED" = true
+            test "$SWEEP_RESULT" = success
+            test "$SMOKE_REQUIRED" = true
+            echo QA_LOTE08_ROLES_CLOSURE=PASS routes=1
+          fi
           require_if_selected "$LOTE07_COMERCIAL_REQUIRED" "$LOTE07_COMERCIAL_LIVE"
           if [ "$LOTE07_COMERCIAL_REQUIRED" = true ]; then
             test "$CI_REQUIRED" = true

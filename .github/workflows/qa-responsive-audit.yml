@@ -37,6 +37,10 @@ on:
         description: Reutilizar los 24 casos aprobados del lote 06 con código funcional idéntico
         type: boolean
         default: false
+      lote08_roles:
+        description: Operaciones de roles y protección de roles de sistema
+        type: boolean
+        default: false
       lote07_comercial:
         description: Operaciones comerciales de descuentos e impuestos
         type: boolean
@@ -133,6 +137,7 @@ jobs:
       QA_LOTE03_FORMULARIOS: ${{ inputs.lote03_formularios == true }}
       QA_LOTE04_FORMULARIOS: ${{ inputs.lote04_formularios == true }}
       QA_LOTE04_RETRY: ${{ inputs.lote04_retry == true }}
+      QA_LOTE08_ROLES: ${{ inputs.lote08_roles == true }}
       QA_LOTE07_COMERCIAL: ${{ inputs.lote07_comercial == true }}
       QA_LOTE07_LOGIN_RECOVERY: ${{ inputs.lote07_login_recovery == true }}
       QA_LOTE06_FORMULARIOS: ${{ inputs.lote06_formularios == true }}
@@ -241,7 +246,12 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
-              if [ "$QA_LOTE07_COMERCIAL" = true ]; then
+              if [ "$QA_LOTE08_ROLES" = true ]; then
+                test "$QA_LOTE07_COMERCIAL" = false
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote08-roles.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 (lote 08 roles: operaciones, sistema protegido y acceso denegado|estados internos: listado local, rechazo y recuperación /roles)$'
+                python3 ../.github/qa/qa-ui01-lote08-roles.py junit test-results/qa-lote08-roles.xml
+              elif [ "$QA_LOTE07_COMERCIAL" = true ]; then
                 test "$QA_LOTE07_LOGIN_RECOVERY" = false
                 PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote07-comercial.xml \
                   npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 (lote 07 operaciones comerciales|estados internos: listado local, rechazo y recuperación) /(descuentos|impuestos)$'
@@ -417,6 +427,14 @@ jobs:
           path: frontend/test-results/qa-catalog-rbac-retry.xml
           if-no-files-found: error
           retention-days: 14
+      - name: Publicar evidencia de roles del lote 08
+        if: ${{ always() && inputs.lote08_roles }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote08-roles-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote08-roles.xml
+          if-no-files-found: error
+          retention-days: 14
       - name: Publicar evidencia comercial del lote 07
         if: ${{ always() && inputs.lote07_comercial }}
         uses: actions/upload-artifact@v4
@@ -434,7 +452,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Publicar únicamente matriz de rutas y resultados
-        if: ${{ always() && !inputs.catalog_retry && !inputs.lote02_retry && !inputs.lote02_granular && !inputs.lote02_granular_retry && !inputs.lote03_formularios && !inputs.lote04_formularios && !inputs.lote05_formularios && !inputs.lote06_formularios && !inputs.lote07_login_recovery && !inputs.lote07_comercial }}
+        if: ${{ always() && !inputs.catalog_retry && !inputs.lote02_retry && !inputs.lote02_granular && !inputs.lote02_granular_retry && !inputs.lote03_formularios && !inputs.lote04_formularios && !inputs.lote05_formularios && !inputs.lote06_formularios && !inputs.lote07_login_recovery && !inputs.lote07_comercial && !inputs.lote08_roles }}
         uses: actions/upload-artifact@v4
         with:
           name: qa-route-audit-${{ strategy.job-index }}

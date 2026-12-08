@@ -4922,3 +4922,109 @@ for (const c of [
     } finally { await api.dispose(); }
   });
 }
+
+
+test('QA-UI-01 lote 08 roles: operaciones, sistema protegido y acceso denegado', async ({ page }) => {
+  test.setTimeout(240_000);
+  const api = await apiAutenticada();
+  const denied = await apiAutenticada(1, QA_CATALOG_DENIED);
+  const tag = 'QA08-' + Date.now().toString(36).toUpperCase();
+  const host = page.locator('app-roles-list');
+  const editor = page.locator('app-rol-form');
+  const alert = page.locator('app-alert-dialog');
+  const nombre = editor.locator('input[formcontrolname="nombre"]');
+  const save = editor.getByRole('button', { name: 'Guardar', exact: true });
+  const writes = trackWrites(page, '/roles');
+  type Registro = { id:number; nombre:string; activo:boolean; esSistema:boolean; esAdministrador:boolean; cantidadUsuarios:number; cantidadPermisos:number };
+  const row = (name:string) => host.locator('tbody tr').filter({has:page.getByRole('cell',{name,exact:true})});
+  const confirmar = (text:string) => alert.getByRole('button',{name:text,exact:true}).click();
+  const detalle = async(id:number) => data<Registro>(await api.get('/roles/'+id));
+  try {
+    const initial = responseFor(page,'/roles');
+    await page.goto('/roles');
+    const rows = await data<Registro[]>(await initial);
+    await expect(host.getByRole('table')).toBeVisible();
+    const sistema = rows.find(r=>r.esSistema);
+    expect(sistema, 'Rol de sistema real').toBeDefined();
+    const protectedRow = row(sistema!.nombre);
+    await expect(protectedRow.getByRole('button',{name:'Editar '+sistema!.nombre,exact:true})).toHaveCount(0);
+    await expect(protectedRow.getByRole('switch')).toHaveCount(0);
+    await expect(protectedRow.getByRole('button',{name:'Eliminar '+sistema!.nombre,exact:true})).toHaveCount(0);
+    expect((await denied.get('/roles')).status()).toBe(403);
+    expect((await denied.get('/roles/'+sistema!.id)).status()).toBe(403);
+    const body = {nombre: tag, descripcion:'QA aislado', esAdministrador:false};
+    expect((await denied.post('/roles',{data:body})).status()).toBe(403);
+    await host.getByRole('button',{name:'Nuevo rol',exact:true}).click();
+    await expect(save).toBeDisabled();
+    await nombre.fill('   ');
+    await expect(save).toBeDisabled();
+    await nombre.fill('x'.repeat(81));
+    await expect(save).toBeDisabled();
+    await nombre.fill(tag);
+    await expect(editor.getByRole('checkbox',{name:'Acceso total (administrador)'})).not.toBeChecked();
+    await expect(save).toBeEnabled();
+    await anchoLote04(page,'roles alta');
+    await save.click();
+    const [createdResponse]=await Promise.all([responseFor(page,'/roles',{},'POST'),confirmar('Guardar')]);
+    const created=await data<Registro>(createdResponse);
+    expect(created).toMatchObject({nombre:tag,esSistema:false,esAdministrador:false,activo:true,cantidadUsuarios:0});
+    await expect(editor).toHaveCount(0);
+    await expect(row(tag)).toHaveCount(1);
+    const endpoint='/roles/'+created.id;
+    const edited=tag+' editado';
+    await row(tag).getByRole('button',{name:'Ver '+tag,exact:true}).click();
+    const view=page.locator('app-consulta-registro-dialog');
+    await expect(view).toContainText(tag);
+    await view.getByRole('button',{name:'Cerrar',exact:true}).click();
+    await expect(view).toHaveCount(0);
+    await row(tag).getByRole('button',{name:'Editar '+tag,exact:true}).click();
+    await expect(nombre).toHaveValue(tag);
+    await expect(editor.getByRole('checkbox',{name:'Acceso total (administrador)'})).toHaveCount(0);
+    await nombre.fill(edited);
+    await anchoLote04(page,'roles edición');
+    const match=(u:URL)=>localApi(u)&&u.pathname===endpoint;
+    const reject=async(route:import('@playwright/test').Route)=>{
+      if(route.request().method()!=='PUT'){await route.continue();return;}
+      await route.fulfill({status:200,contentType:'application/json',
+        headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},
+        body:JSON.stringify({success:false,data:null,message:'QA rechazo',errors:[]})});
+    };
+    await page.route(match,reject);
+    try {
+      await save.click();
+      const [rejected]=await Promise.all([responseFor(page,endpoint,{},'PUT'),confirmar('Guardar')]);
+      expect((await rejected.json()).success).toBe(false);
+      await expect(editor.getByRole('alert')).toContainText('El servidor no confirmó el guardado');
+      expect((await detalle(created.id)).nombre).toBe(tag);
+    } finally { await page.unroute(match,reject); }
+    await save.click();
+    const [updated]=await Promise.all([responseFor(page,endpoint,{},'PUT'),confirmar('Guardar')]);
+    expect(await data<Registro>(updated)).toMatchObject({id:created.id,nombre:edited,esAdministrador:false});
+    await expect(editor).toHaveCount(0);
+    await expect(row(edited)).toHaveCount(1);
+    const toggle=row(edited).getByRole('switch');
+    for(const action of ['Desactivar','Activar'] as const){
+      await toggle.click();
+      const [changed]=await Promise.all([responseFor(page,endpoint+'/'+action.toLowerCase(),{},'PATCH'),confirmar(action)]);
+      expect(await data<Registro>(changed)).toMatchObject({id:created.id,activo:action==='Activar'});
+      await expect(toggle).toHaveAttribute('aria-checked',String(action==='Activar'));
+      expect((await detalle(created.id)).activo).toBe(action==='Activar');
+    }
+    await row(edited).getByRole('button',{name:'Duplicar '+edited,exact:true}).click();
+    const copyName=tag+' copia';
+    await alert.getByRole('textbox',{name:'Nombre del nuevo rol'}).fill(copyName);
+    const [duplicated]=await Promise.all([responseFor(page,endpoint+'/duplicar',{},'POST'),confirmar('Crear copia')]);
+    const copy=await data<Registro>(duplicated);
+    expect(copy).toMatchObject({nombre:copyName,esSistema:false,esAdministrador:false,cantidadUsuarios:0,cantidadPermisos:0,activo:true});
+    expect(copy.id).not.toBe(created.id);
+    await expect(row(copyName)).toHaveCount(1);
+    await row(copyName).getByRole('button',{name:'Eliminar '+copyName,exact:true}).click();
+    const [deleted]=await Promise.all([responseFor(page,'/roles/'+copy.id,{},'DELETE'),confirmar('Eliminar rol')]);
+    expect(await data(deleted)).toEqual({});
+    await expect(row(copyName)).toHaveCount(0);
+    expect((await data<Registro[]>(await api.get('/roles'))).some(x=>x.id===copy.id)).toBe(false);
+    await anchoLote04(page,'roles listado');
+    expect(writes).toEqual(['POST','PUT','PUT','PATCH','PATCH','POST','DELETE']);
+    console.log('QA_LOTE08_ROLES_OPERACIONES=PASS');
+  } finally { await denied.dispose(); await api.dispose(); }
+});

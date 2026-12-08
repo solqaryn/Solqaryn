@@ -1,7 +1,7 @@
 <div class="header-row">
   <h1 class="page-title">Roles</h1>
   @if (puedeCrear()) {
-    <button type="button" (click)="abrirRol()" mat-flat-button color="primary">
+    <button type="button" (click)="abrirRol()" [disabled]="cambiandoEstado() || loading() || !!errorMessage()" mat-flat-button color="primary">
       <mat-icon>add</mat-icon> Nuevo rol
     </button>
   }
@@ -55,18 +55,18 @@
             </td>
             <td class="actions">
               <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + r.nombre" [appConsultaRegistro]="{ titulo: 'Rol: ' + r.nombre, campos: { 'Nombre': r.nombre, 'Descripción': r.descripcion, 'Rol del sistema': r.esSistema, 'Administrador': r.esAdministrador, 'Estado': r.activo ? 'Activo' : 'Inactivo', 'Usuarios asignados': r.cantidadUsuarios, 'Permisos registrados': r.cantidadPermisos, 'Fecha de creación': r.fechaCreacion, 'Fecha de actualización': r.fechaActualizacion } }"><mat-icon>visibility</mat-icon></button>
-              @if (puedeEditar()) {
-                <button type="button"  (click)="abrirRol(r.id)" mat-icon-button title="Editar">
+              @if (puedeEditar() && !r.esSistema) {
+                <button type="button"  (click)="abrirRol(r.id)" mat-icon-button title="Editar" [disabled]="cambiandoEstado()" [attr.aria-label]="'Editar ' + r.nombre">
                   <mat-icon>edit</mat-icon>
                 </button>
               }
               @if (puedeDuplicar()) {
-                <button mat-icon-button title="Duplicar" (click)="duplicar(r)">
+                <button mat-icon-button title="Duplicar" (click)="duplicar(r)" [disabled]="cambiandoEstado()" [attr.aria-label]="'Duplicar ' + r.nombre">
                   <mat-icon>content_copy</mat-icon>
                 </button>
               }
               @if (puedeEliminar() && !r.esSistema && r.cantidadUsuarios === 0) {
-                <button mat-icon-button title="Eliminar" (click)="eliminar(r)">
+                <button mat-icon-button title="Eliminar" (click)="eliminar(r)" [disabled]="cambiandoEstado()" [attr.aria-label]="'Eliminar ' + r.nombre">
                   <mat-icon>delete_outline</mat-icon>
                 </button>
               }
