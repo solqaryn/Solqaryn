@@ -149,6 +149,7 @@ function responseMock() {
 
 const originalFetch = globalThis.fetch;
 let forceSitemapFailure = false;
+let sitemapProductPageOverride = null;
 let forceMissingCommercial = false;
 const { createHmac } = await import('node:crypto');
 const signedCatalogCalls = [];
@@ -199,6 +200,8 @@ globalThis.fetch = async (input, options = {}) => {
     payload = { success: true, data: { id: 11, slug: 'tecnologia-11', nombre: 'Tecnología SEO', descripcion: 'Categoría SEO.', totalProductos: 1 } };
   } else if (url.endsWith('/tienda/categorias')) {
     payload = { success: true, data: [{ id: 11, slug: 'tecnologia-11', nombre: 'Tecnología SEO', descripcion: 'Categoría SEO.', totalProductos: 1 }] };
+  } else if (url.includes('/tienda/productos?page=') && sitemapProductPageOverride) {
+    payload = { success: true, data: sitemapProductPageOverride(Number(new URL(url).searchParams.get('page'))) };
   } else if (url.includes('/tienda/productos?page=')) {
     payload = {
       success: true,
@@ -351,6 +354,45 @@ try {
   } finally {
     process.env.SOLQARYN_PUBLIC_STORE_PROOF_ENABLED = savedProofFlag;
     process.env.SOLQARYN_PUBLIC_STORE_SIGNING_KEY = savedKey;
+  }
+
+  // The upstream count/page contract must not allow incomplete cached XML.
+  const pageProduct = id => ({ id, slug: 'sitemap-product-' + id, activo: true });
+  const pageData = (page, items, totalCount = 3, pageSize = 2) =>
+    ({ page, pageSize, totalCount, items });
+  const fullFirst = pageData(1, [pageProduct(1), pageProduct(2)]);
+  const fullLast = pageData(2, [pageProduct(3)]);
+  try {
+    sitemapProductPageOverride = page => page === 1 ? fullFirst : fullLast;
+    const complete = responseMock();
+    await sitemapHandler(prodReq, complete);
+    expect(complete.statusCode === 200 && [1, 2, 3].every(id =>
+      complete.body.includes('/tienda/producto/sitemap-product-' + id + '</loc>')),
+      'Sitemap multipágina íntegro debe conservar todos los productos, incluida la última página parcial.');
+    sitemapProductPageOverride = page => pageData(page, [], 0, 2);
+    const empty = responseMock();
+    await sitemapHandler(prodReq, empty);
+    expect(empty.statusCode === 200 && !empty.body.includes('/tienda/producto/'),
+      'Catálogo realmente vacío debe conservar sitemap válido sin productos.');
+
+    const invalidPages = [
+      page => page === 1 ? pageData(1, [pageProduct(1)]) : fullLast,
+      page => page === 1 ? fullFirst : pageData(2, []),
+      page => page === 1 ? fullFirst : pageData(2, [], 2),
+      page => page === 1 ? fullFirst : pageData(2, [pageProduct(3)], 3, 1),
+      page => page === 1 ? fullFirst : pageData(2, [pageProduct(2)]),
+      page => page === 1 ? fullFirst : pageData(2, [pageProduct(0)])
+    ];
+    for (const fixture of invalidPages) {
+      sitemapProductPageOverride = fixture;
+      const rejected = responseMock();
+      await sitemapHandler(prodReq, rejected);
+      expect(rejected.statusCode === 503 && rejected.header('cache-control') === 'no-store' &&
+        rejected.header('retry-after') === '300' && !rejected.body.includes('<loc>'),
+        'Página corta, count/size cambiante o identidad repetida/inválida no puede publicar sitemap parcial.');
+    }
+  } finally {
+    sitemapProductPageOverride = null;
   }
 
   forceSitemapFailure = true;

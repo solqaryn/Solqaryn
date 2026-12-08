@@ -31,6 +31,9 @@ async function loadProducts(req) {
   const all = [];
   let page = 1;
   let totalPages = 1;
+  let expectedPageSize;
+  let expectedTotalCount;
+  const seenProductIds = new Set();
 
   while (page <= totalPages) {
     const payload = await fetchVerifiedStoreJson(req, 'tienda/productos', `?page=${page}&pageSize=96`);
@@ -45,14 +48,31 @@ async function loadProducts(req) {
       throw new Error('Respuesta de productos no válida para sitemap.');
     }
 
-    all.push(...data.items.filter(item => item && item.activo !== false && safeSlug(item.slug)));
-
     const pageSize = Number(data.pageSize);
     const totalCount = Number(data.totalCount);
-    totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    if (page === 1) {
+      expectedPageSize = pageSize;
+      expectedTotalCount = totalCount;
+      totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    } else if (pageSize !== expectedPageSize || totalCount !== expectedTotalCount) {
+      throw new Error('El catálogo cambió durante la construcción del sitemap.');
+    }
 
     if (totalCount + 4 > MAX_SITEMAP_URLS) {
       throw new Error('El catálogo requiere sitemap index por exceder el límite de URLs.');
+    }
+
+    // A short or duplicated page must not become a complete cacheable sitemap.
+    const expectedItems = Math.min(pageSize, Math.max(0, totalCount - (page - 1) * pageSize));
+    if (data.items.length !== expectedItems) {
+      throw new Error('Página incompleta de productos para sitemap.');
+    }
+    for (const item of data.items) {
+      if (!Number.isSafeInteger(item?.id) || item.id <= 0 || seenProductIds.has(item.id)) {
+        throw new Error('Identidad de producto inválida o repetida en sitemap.');
+      }
+      seenProductIds.add(item.id);
+      if (item.activo !== false && safeSlug(item.slug)) all.push(item);
     }
     page += 1;
   }
