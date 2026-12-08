@@ -504,6 +504,10 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
                     return;
                 }
 
+                // The binding is revocable: do not let a shared HTTP cache or
+                // conditional GET bypass the next live company/binding check.
+                // Keep the server-side, tenant-keyed memory cache available.
+                RequireBoundStoreNoStore(httpContext);
                 httpContext.Items[VerifiedPublicStoreTenant.AuthorizedEmpresaIdItemKey] =
                     empresaPublica.Value;
                 await _next(httpContext);
@@ -540,6 +544,10 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
                 await RechazarAsync(httpContext);
                 return;
             }
+            // The original single-company fallback retains its existing public
+            // cache policy. A persisted multi-company owner is mutable.
+            if (empresas.Length != 1)
+                RequireBoundStoreNoStore(httpContext);
             httpContext.Items[VerifiedPublicStoreTenant.AuthorizedEmpresaIdItemKey] =
                 legacyId.Value;
             await _next(httpContext);
@@ -1467,6 +1475,20 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
 
     private static bool EsRutaExacta(PathString path, string expected) =>
         string.Equals(path.Value, expected, StringComparison.OrdinalIgnoreCase);
+
+    private static void RequireBoundStoreNoStore(HttpContext context)
+    {
+        if (VerifiedPublicStoreTenant.RequiresPrivateNoStore(context))
+            return;
+
+        VerifiedPublicStoreTenant.RequirePrivateNoStore(context);
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers.CacheControl = "private, no-store, max-age=0";
+            context.Response.Headers.Remove("ETag");
+            return Task.CompletedTask;
+        });
+    }
 
     private static async Task RechazarAsync(HttpContext context)
     {

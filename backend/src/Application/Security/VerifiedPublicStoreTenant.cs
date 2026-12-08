@@ -12,8 +12,8 @@ namespace Solqaryn.Application.Security;
 public static class VerifiedPublicStoreTenant
 {
     public const string AuthorizedEmpresaIdItemKey = "SOLQARYN_VERIFIED_PUBLIC_STORE_EMPRESA_ID";
-    // Solamente el middleware que comprobo el proxy firmado o el owner legacy
-    // puede marcar esta respuesta como privada ANTES del filtro MVC de ETag.
+    // El middleware que comprobo una vinculacion revocable (proxy firmado,
+    // host aprobado u owner legacy persistido) marca la respuesta ANTES del filtro MVC de ETag.
     public const string PrivateNoStoreItemKey = "SOLQARYN_PUBLIC_STORE_PRIVATE_NOSTORE";
 
     public static void RequirePrivateNoStore(HttpContext context)
