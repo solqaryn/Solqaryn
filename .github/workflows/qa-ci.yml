@@ -7,6 +7,10 @@ on:
         description: Evidencia backend causal para la recuperación exacta de iconos del lote 02
         type: boolean
         default: false
+      reuse_lote06_frontend:
+        description: Recuperar exclusivamente las pruebas frontend fallidas y pendientes del lote 06
+        type: boolean
+        default: false
       reuse_lote06_backend:
         description: Equivalencia causal del backend aprobado para topología
         type: boolean
@@ -174,6 +178,8 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.21.0'
@@ -183,29 +189,50 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
+      - name: Acreditar regresiones anteriores por equivalencia exacta
+        if: inputs.reuse_lote06_frontend == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: python3 .github/qa/qa-ui01-lote06-formularios.py frontend-equivalence
       - name: Regresión de límite de galerías de categorías
+        if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/features/categorias/categoria-galeria-limites.spec.ts --include=src/app/features/categorias/categoria-form.component.spec.ts
       - name: Regresión de galería privada de sucursales
+        if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/features/sucursales/sucursal-galeria.component.spec.ts --include=src/app/services/sucursal-galeria.service.spec.ts --include=src/app/features/sucursales/sucursales-list.component.spec.ts --include=src/app/shared/modal-institucional/mutacion-listado.spec.ts
       - name: Regresión de galerías privadas de almacenes, ubicaciones y proveedores
+        if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/shared/registro-galeria/registro-galeria.component.spec.ts --include=src/app/services/registro-galeria.service.spec.ts
       - name: Regresión de contrato del historial comercial
+        if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/services/historial-comercial.service.spec.ts
       - name: Regresión de catálogos y métodos de pago
+        if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/features/catalogos-producto/catalogo-producto-list.component.spec.ts --include=src/app/features/metodos-pago/metodos-pago.component.spec.ts
       - name: Regresión de tabla única de Clientes
+        if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/features/clientes/clientes-list.component.spec.ts
       - name: Regresión de edición y stock inicial de variantes
+        if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/features/productos/producto-variantes.component.spec.ts --include=src/app/features/productos/productos-list.component.spec.ts
       - name: Regresión de consulta de registros y catálogo de permisos
+        if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/shared/consulta-registro/consulta-registro.spec.ts --include=src/app/shared/modal-institucional/modal-institucional.spec.ts --include=src/app/shared/modal-institucional/acciones-institucionales.spec.ts --include=src/app/features/permisos/permisos-matrix.component.spec.ts --include=src/app/shared/paginador-institucional.spec.ts --include=src/app/features/inventario/costeo-presentacion.spec.ts
       - name: Regresión de rutas únicas y permisos
+        if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/app.routes.centros-costo.spec.ts --include=src/app/core/auth/*.spec.ts
       - name: Regresión del contrato visual empresarial
+        if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/services/theme-applier.service.spec.ts
       - name: Regresión de listados de Solicitudes, Centros de costo y Cuentas por cobrar
+        if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/features/solicitudes-compra/solicitudes-compra-shell.component.spec.ts --include=src/app/features/centros-costo/centros-costo.a11y.spec.ts --include=src/app/features/centros-costo/centros-costo.component.spec.ts --include=src/app/services/centro-costo.service.spec.ts --include=src/app/features/cuentas-por-cobrar/cuentas-por-cobrar.component.spec.ts --include=src/app/features/recepciones-compra/recepcion-compra-form.component.spec.ts --include=src/app/features/recepciones-compra/recepciones-compra-shell.component.spec.ts --include=src/app/features/ordenes-compra/ordenes-compra-shell.component.spec.ts --include=src/app/features/periodos-contables/periodos-contables.component.spec.ts
+      - name: Recuperación de concurrencia, identidad y catálogos de topología
+        if: inputs.reuse_lote06_frontend == true
+        run: npm run test:unit -- --include=src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.spec.ts
       - name: Regresión de operaciones financieras, inventario y configuración
+        if: inputs.reuse_lote06_frontend != true
         run: npm run test:unit -- --include=src/app/features/facturas/factura-pagos.component.spec.ts --include=src/app/features/facturas/factura-fiscal-emision.component.spec.ts --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts --include=src/app/features/inventario/existencia-variante-form.component.spec.ts --include=src/app/features/inventario/reservas-inventario-list.component.spec.ts --include=src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.spec.ts --include=src/app/features/asientos-contables/asientos-contables.component.spec.ts --include=src/app/features/configuracion/secuencia-documento-card.component.spec.ts
       - name: Regresión de listados comerciales de venta
         working-directory: frontend

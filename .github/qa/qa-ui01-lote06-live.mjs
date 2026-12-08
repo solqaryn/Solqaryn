@@ -42,7 +42,13 @@ async function identity(ctx) {
   const front = header(proxy,'x-solqaryn-frontend-commit');
   check(header(proxy,'x-solqaryn-environment')==='QA','qa environment');
   const head=process.env.GITHUB_SHA;
-  check(gitBlob(front,'frontend')===gitBlob(head,'frontend'), 'served frontend equals verified qa tree');
+  const exactFrontend=gitBlob(front,'frontend')===gitBlob(head,'frontend');
+  if(!exactFrontend){
+    const failed='3a01ff29f969e2cdf6945f15066fe7c4fc519519';
+    check(execFileSync('git',['rev-parse','HEAD^'],{encoding:'utf8'}).trim()===failed&&
+      gitBlob(front,'frontend')===gitBlob(failed,'frontend'),'served frontend exact recovery base');
+    execFileSync('git',['diff','--exit-code',failed,head,'--','frontend',':!frontend/src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.spec.ts'],{stdio:'ignore'});
+  }
   check(gitBlob(back,'backend')===gitBlob(head,'backend'), 'served backend equals verified qa tree');
   return {back,front};
 }

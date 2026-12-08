@@ -815,7 +815,10 @@ if lote05_formularios:
     subprocess.check_call(["python3",".github/qa/qa-ui01-lote05-formularios.py","plan"])
 lote06_base = "aa38d28920ffe0d5fc98c5045b913cc2ce513bbd"
 lote06_files = set(["frontend/src/app/features/almacenes/almacenes-list.component.ts","frontend/src/app/features/almacenes/almacenes-list.component.html","frontend/src/app/features/almacenes/almacen-form.component.ts","frontend/src/app/features/almacenes/almacen-form.component.html","frontend/src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.ts","frontend/src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.html","frontend/src/app/features/ubicaciones-almacen/ubicacion-almacen-form.component.ts","frontend/src/app/features/ubicaciones-almacen/ubicacion-almacen-form.component.html","frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-lote06-formularios.py",".github/qa/qa-ui01-lote06-live.mjs",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ci.yml","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_LOTE_06_ALMACENES_2026-12-08.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","CHANGELOG_AI.md"])
-lote06_formularios = before == lote06_base and set(changed) == lote06_files
+lote06_failed = "3a01ff29f969e2cdf6945f15066fe7c4fc519519"
+lote06_repair_files = set(["frontend/src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.spec.ts",".github/qa/qa-ui01-lote06-formularios.py",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ci.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-lote06-live.mjs","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_06_ALMACENES_2026-12-08.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+lote06_recovery = before == lote06_failed and set(changed) == lote06_repair_files
+lote06_formularios = (before == lote06_base and set(changed) == lote06_files) or lote06_recovery
 if (".github/qa/qa-ui01-lote06-formularios.py" in changed or ".github/qa/qa-ui01-lote06-live.mjs" in changed) and not lote06_formularios:
     raise SystemExit("Unexpected lote 06 changeset")
 if lote06_formularios:
@@ -823,6 +826,7 @@ if lote06_formularios:
     subprocess.check_call(["node","--check",".github/qa/qa-ui01-lote06-live.mjs"])
     subprocess.check_call(["python3",".github/qa/qa-ui01-lote06-formularios.py","plan"])
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("lote06_recovery=" + ("true" if lote06_recovery else "false") + "\n")
     out.write("lote06_formularios=" + ("true" if lote06_formularios else "false") + "\n")
     out.write("lote05_formularios=" + ("true" if lote05_formularios else "false") + "\n")
     out.write("lote04_formularios=" + ("true" if lote04_formularios else "false") + "\n")

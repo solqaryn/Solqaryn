@@ -33,6 +33,10 @@ on:
         required: false
         type: boolean
         default: false
+      reuse_lote06_sweep:
+        description: Reutilizar los 24 casos aprobados del lote 06 con código funcional idéntico
+        type: boolean
+        default: false
       lote06_formularios:
         description: Almacenes y ubicaciones internas
         required: false
@@ -52,14 +56,31 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: qa-responsive-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  equivalence-lote06:
+    if: github.ref == 'refs/heads/qa' && inputs.reuse_lote06_sweep == true && inputs.lote06_formularios == true
+    name: Barrido aprobado - equivalencia causal lote 06
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acreditar 24 casos y 16 resoluciones previas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-ui01-lote06-formularios.py sweep-equivalence
   responsive:
-    if: github.ref == 'refs/heads/qa'
+    if: github.ref == 'refs/heads/qa' && inputs.reuse_lote06_sweep != true
     name: Rutas y tema - ${{ matrix.widths }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120

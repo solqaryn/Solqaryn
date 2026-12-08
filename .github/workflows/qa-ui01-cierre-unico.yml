@@ -87,6 +87,7 @@ jobs:
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
       lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
       lote06_formularios: ${{ steps.plan.outputs.lote06_formularios }}
+      lote06_recovery: ${{ steps.plan.outputs.lote06_recovery }}
       lote04_retry: ${{ steps.plan.outputs.lote04_retry }}
       lote04_live_only: ${{ steps.plan.outputs.lote04_live_only }}
       lote04_empty_recovery: ${{ steps.plan.outputs.lote04_empty_recovery }}
@@ -129,6 +130,7 @@ jobs:
       reuse_lote04_frontend: ${{ needs.plan.outputs.lote04_retry == 'true' }}
       reuse_lote05_backend: ${{ needs.plan.outputs.lote05_formularios == 'true' }}
       reuse_lote06_backend: ${{ needs.plan.outputs.lote06_formularios == 'true' }}
+      reuse_lote06_frontend: ${{ needs.plan.outputs.lote06_recovery == 'true' }}
   sweep:
     needs: plan
     if: needs.plan.outputs.sweep == 'true'
@@ -143,6 +145,7 @@ jobs:
       lote04_retry: ${{ needs.plan.outputs.lote04_retry == 'true' }}
       lote05_formularios: ${{ needs.plan.outputs.lote05_formularios == 'true' }}
       lote06_formularios: ${{ needs.plan.outputs.lote06_formularios == 'true' }}
+      reuse_lote06_sweep: ${{ needs.plan.outputs.lote06_recovery == 'true' }}
   priority:
     needs: plan
     if: needs.plan.outputs.priority == 'true'

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Subject } from 'rxjs';
-import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { AlmacenService } from '../../services/almacen.service';
 import { SucursalService } from '../../services/sucursal.service';
@@ -16,12 +16,28 @@ describe('QA — filtros físicos: vigencia del listado y catálogo dependiente'
   const aviso = { open: vi.fn() };
   let almacenes: AlmacenesListComponent;
   let ubicaciones: UbicacionesAlmacenListComponent;
-  const pagina = (id: number) => ({ success: true, message: '', errors: [], data: { items: [{ id }], total: 1, totalPaginas: 1, pagina: 1, tamanoPagina: 10 } });
+  let contexto: TenantContextoVerificado | null;
+  const almacen = (id: number, sucursalId = 2) => ({
+    id, codigo: 'ALM-' + id, nombre: 'Almacén ' + id, tipo: 'Bodega', activo: true,
+    sucursalId, sucursalCodigo: 'S-' + sucursalId, sucursalNombre: 'Sucursal ' + sucursalId,
+    fechaCreacion: '2026-12-08T00:00:00Z', fechaActualizacion: '2026-12-08T00:00:00Z'
+  });
+  const ubicacion = (id: number, almacenId = 2) => ({
+    id, codigo: 'UB-' + id, nombre: 'Ubicación ' + id, tipo: 'Estante', activa: true,
+    almacenId, almacenCodigo: 'ALM-' + almacenId, almacenNombre: 'Almacén ' + almacenId,
+    ubicacionPadreId: null, fechaCreacion: '2026-12-08T00:00:00Z', fechaActualizacion: '2026-12-08T00:00:00Z'
+  });
+  const respuesta = <T>(data: T) => ({ success: true, message: '', errors: [], data });
+  const pagina = (id: number, esUbicacion = false) => respuesta({
+    items: [esUbicacion ? ubicacion(id) : almacen(id)], total: 1, totalPaginas: 1, pagina: 1, tamanoPagina: 10
+  });
 
   beforeEach(() => {
     vi.resetAllMocks();
+    // Igual que TenantContextService: una identidad estable hasta una nueva verificación.
+    contexto = Object.freeze({ usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'Administrador', esAdministrador: true });
     TestBed.configureTestingModule({ providers: [
-      { provide: TenantContextService, useValue: { contextoVerificado: () => ({ empresaId: 1 }) } }
+      { provide: TenantContextService, useValue: { contextoVerificado: () => contexto } }
     ] });
     almacenes = TestBed.runInInjectionContext(() => new AlmacenesListComponent(
       servicioAlmacen as unknown as AlmacenService, {} as SucursalService,
@@ -61,7 +77,7 @@ describe('QA — filtros físicos: vigencia del listado y catálogo dependiente'
       service.buscar.mockReturnValueOnce(inicial).mockReturnValueOnce(rechazado)
         .mockReturnValueOnce(transporte).mockReturnValueOnce(recuperado);
       componente.cargar();
-      inicial.next(pagina(1));
+      inicial.next(pagina(1, componente === ubicaciones));
       expect(filas().map(item => item.id)).toEqual([1]);
       componente.cargar();
       expect(componente.loading()).toBe(true);
@@ -79,7 +95,7 @@ describe('QA — filtros físicos: vigencia del listado y catálogo dependiente'
       expect(componente.loading()).toBe(false);
       expect(componente.totalPaginas()).toBe(0);
       componente.cargar();
-      recuperado.next(pagina(2));
+      recuperado.next(pagina(2, componente === ubicaciones));
       expect(componente.errorMessage()).toBeNull();
       expect(filas().map(item => item.id)).toEqual([2]);
       expect(componente.loading()).toBe(false);
@@ -101,10 +117,10 @@ describe('QA — filtros físicos: vigencia del listado y catálogo dependiente'
     expect(listaAnterior.observed).toBe(false);
     expect(padresAnterior.observed).toBe(false);
     expect(ubicaciones.loadingPadres()).toBe(true);
-    padresActual.next({ data: [{ id: 22 }] });
-    padresAnterior.next({ data: [{ id: 11 }] });
-    listaActual.next(pagina(2));
-    listaAnterior.next(pagina(1));
+    padresActual.next(respuesta([ubicacion(22, 2)]));
+    padresAnterior.next(respuesta([ubicacion(11, 1)]));
+    listaActual.next(pagina(2, true));
+    listaAnterior.next(pagina(1, true));
     expect(ubicaciones.padresDisponibles().map(item => item.id)).toEqual([22]);
     expect(ubicaciones.ubicaciones().map(item => item.id)).toEqual([2]);
     expect(ubicaciones.loadingPadres()).toBe(false);
@@ -122,7 +138,7 @@ describe('QA — filtros físicos: vigencia del listado y catálogo dependiente'
     ubicaciones.limpiarFiltros();
     expect(padres.observed).toBe(false);
     expect(primera.observed).toBe(false);
-    padres.next({ data: [{ id: 11 }] });
+    padres.next(respuesta([ubicacion(11, 1)]));
     expect(ubicaciones.padresDisponibles()).toEqual([]);
     expect(ubicaciones.loadingPadres()).toBe(false);
     expect(ubicaciones.almacenId).toBeNull();
@@ -130,5 +146,44 @@ describe('QA — filtros físicos: vigencia del listado y catálogo dependiente'
     expect(servicioUbicacion.buscar).toHaveBeenLastCalledWith(expect.objectContaining({ almacenId: undefined, pagina: 1 }));
     ubicaciones.ngOnDestroy();
     expect(segunda.observed).toBe(false);
+  });
+
+  it('rechaza una fila inválida y una respuesta de una identidad sustituida', () => {
+    const invalida = new Subject<unknown>();
+    const obsoleta = new Subject<unknown>();
+    servicioAlmacen.buscar.mockReturnValueOnce(invalida).mockReturnValueOnce(obsoleta);
+    almacenes.cargar();
+    invalida.next(respuesta({ items: [{ id: 1 }], total: 1, totalPaginas: 1, pagina: 1, tamanoPagina: 10 }));
+    expect(almacenes.almacenes()).toEqual([]);
+    expect(almacenes.errorMessage()).toBeTruthy();
+    almacenes.cargar();
+    contexto = Object.freeze({ ...contexto!, empresaId: 2 });
+    obsoleta.next(pagina(2));
+    expect(almacenes.almacenes()).toEqual([]);
+    expect(almacenes.errorMessage()).toBeTruthy();
+    expect(almacenes.loading()).toBe(false);
+    almacenes.cargar();
+    expect(servicioAlmacen.buscar).toHaveBeenCalledTimes(2);
+  });
+
+  it('rechaza padres de otro almacén y permite recuperar el catálogo correcto', () => {
+    const lista = new Subject<unknown>();
+    const invalido = new Subject<unknown>();
+    const valido = new Subject<unknown>();
+    servicioUbicacion.buscar.mockReturnValueOnce(lista);
+    servicioUbicacion.getActivas.mockReturnValueOnce(invalido).mockReturnValueOnce(valido);
+    ubicaciones.almacenId = 2;
+    ubicaciones.onAlmacenChange();
+    lista.next(pagina(2, true));
+    invalido.next(respuesta([ubicacion(11, 1)]));
+    expect(ubicaciones.padresDisponibles()).toEqual([]);
+    expect(ubicaciones.padresError()).toBeTruthy();
+    expect(ubicaciones.loadingPadres()).toBe(false);
+    ubicaciones.reintentarPadres();
+    expect(servicioUbicacion.getActivas).toHaveBeenLastCalledWith(2);
+    valido.next(respuesta([ubicacion(22, 2)]));
+    expect(ubicaciones.padresDisponibles().map(p => p.id)).toEqual([22]);
+    expect(ubicaciones.padresError()).toBeNull();
+    expect(ubicaciones.loadingPadres()).toBe(false);
   });
 });
