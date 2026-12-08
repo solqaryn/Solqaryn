@@ -1,4 +1,4 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, signal } from '@angular/core';
 import { HttpClient, HttpContext, HttpContextToken } from '@angular/common/http';
 import { Observable, defer, switchMap, catchError, finalize, map, shareReplay, tap, throwError, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -69,6 +69,7 @@ export class TenantContextService {
   private tokenContextoVerificado: string | null = null;
   private versionSeleccion = 0;
   private versionListado = 0;
+  private revisionStorage = 0;
 
   readonly empresaSolicitadaId = computed(() => this._empresaSolicitadaId());
   readonly contextoVerificado = computed(() => this._contextoVerificado());
@@ -81,7 +82,19 @@ export class TenantContextService {
     return actual != null && ids.length > 1 && ids.includes(actual);
   });
 
-  constructor(private readonly http: HttpClient) {}
+  constructor(private readonly http: HttpClient, destroyRef: DestroyRef) {
+    const invalidarPorStorage = (event: StorageEvent): void => {
+      if (event.storageArea !== localStorage ||
+          (event.key !== null && event.key !== TOKEN_ACTOR_KEY && event.key !== EMPRESA_SOLICITADA_KEY) ||
+          (event.key !== null && event.oldValue === event.newValue)) return;
+      // A → B → A no restaura la autoridad previa, aunque los valores vuelvan a coincidir.
+      // Revocar exclusivamente esta pestaña; el storage compartido pertenece al nuevo intento.
+      this.revisionStorage++;
+      this.invalidarContextoLocal();
+    };
+    window.addEventListener('storage', invalidarPorStorage);
+    destroyRef.onDestroy(() => window.removeEventListener('storage', invalidarPorStorage));
+  }
 
   /** Snapshot autorizado por HTTP para la caché de permisos; nunca restaura autoridad desde storage. */
   contextoParaPermisos(): TenantContextoVerificado | null {
@@ -170,6 +183,7 @@ export class TenantContextService {
   listarEmpresasSeleccionables(): Observable<EmpresaSeleccionable[]> {
     const version = this.versionSeleccion;
     const listado = ++this.versionListado;
+    const revisionStorage = this.revisionStorage;
     const tokenOrigen = localStorage.getItem(TOKEN_ACTOR_KEY);
     // La lista se resuelve en MySQL por membresías activas del JWT actual.
     // Este método nunca considera localStorage ni cabeceras tenant una autoridad.
@@ -178,7 +192,7 @@ export class TenantContextService {
       map(respuesta => {
         // Los resultados de A nunca pueden habilitar el selector de B tras
         // un cambio de JWT concurrente (incluido desde otra pestaña).
-        if (localStorage.getItem(TOKEN_ACTOR_KEY) !== tokenOrigen) {
+        if (revisionStorage !== this.revisionStorage || localStorage.getItem(TOKEN_ACTOR_KEY) !== tokenOrigen) {
           throw new Error('La identidad cambió durante la consulta empresarial.');
         }
         const empresas = respuesta?.success === true ? respuesta.data : null;

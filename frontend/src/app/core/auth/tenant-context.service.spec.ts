@@ -415,6 +415,63 @@ describe('TenantContextService', () => {
     expect(localStorage.getItem('solqaryn_token')).toBe('jwt-B');
   });
 
+  it('revoca selección HTTP pendiente si el JWT cambia A-B-A entre pestañas', () => {
+    const key = 'solqaryn_token';
+    localStorage.setItem(key, 'jwt-A');
+    const service = TestBed.inject(TenantContextService);
+    let rechazado = false;
+    service.seleccionarEmpresa(1).subscribe({ error: () => { rechazado = true; } });
+    const anterior = httpMock.expectOne(`${environment.apiUrl}/tenant-context/1`);
+    localStorage.setItem(key, 'jwt-B');
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue: 'jwt-A', newValue: 'jwt-B', storageArea: localStorage }));
+    localStorage.setItem(key, 'jwt-A');
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue: 'jwt-B', newValue: 'jwt-A', storageArea: localStorage }));
+    anterior.flush(tenant1);
+    expect(rechazado).toBe(true);
+    expect(service.contextoVerificado()).toBeNull();
+    expect(localStorage.getItem(key)).toBe('jwt-A');
+    expect(localStorage.getItem('solqaryn_empresa_solicitada_id')).toBe('1');
+    service.seleccionarEmpresa(1).subscribe();
+    httpMock.expectOne(`${environment.apiUrl}/tenant-context/1`).flush(tenant1);
+    expect(service.contextoParaPermisos()?.empresaId).toBe(1);
+  });
+
+  it('no resucita contexto confirmado al restaurar el tenant compartido', () => {
+    const key = 'solqaryn_empresa_solicitada_id';
+    localStorage.setItem('solqaryn_token', 'jwt-A');
+    const service = TestBed.inject(TenantContextService);
+    service.seleccionarEmpresa(1).subscribe();
+    httpMock.expectOne(`${environment.apiUrl}/tenant-context/1`).flush(tenant1);
+    expect(service.contextoParaPermisos()?.empresaId).toBe(1);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'unrelated', newValue: 'x', storageArea: localStorage }));
+    expect(service.contextoParaPermisos()?.empresaId).toBe(1);
+    localStorage.setItem(key, '2');
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue: '1', newValue: '2', storageArea: localStorage }));
+    localStorage.setItem(key, '1');
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue: '2', newValue: '1', storageArea: localStorage }));
+    expect(service.contextoVerificado()).toBeNull();
+    expect(service.contextoParaPermisos()).toBeNull();
+    expect(service.puedeCambiarEmpresa()).toBe(false);
+    expect(localStorage.getItem(key)).toBe('1');
+    expect(localStorage.getItem('solqaryn_token')).toBe('jwt-A');
+  });
+
+  it('rechaza listado HTTP anterior aunque el JWT compartido vuelva a coincidir', () => {
+    const key = 'solqaryn_token';
+    localStorage.setItem(key, 'jwt-A');
+    const service = TestBed.inject(TenantContextService);
+    let rechazado = false;
+    service.listarEmpresasSeleccionables().subscribe({ error: () => { rechazado = true; } });
+    const anterior = httpMock.expectOne(`${environment.apiUrl}/tenant-context/empresas`);
+    localStorage.setItem(key, 'jwt-B');
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue: 'jwt-A', newValue: 'jwt-B', storageArea: localStorage }));
+    localStorage.setItem(key, 'jwt-A');
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue: 'jwt-B', newValue: 'jwt-A', storageArea: localStorage }));
+    anterior.flush({ success: true, data: [{ empresaId: 1, nombre: 'A' }] });
+    expect(rechazado).toBe(true);
+    expect(service.puedeCambiarEmpresa()).toBe(false);
+  });
+
   it('no comparte la petición del actor A con el actor B aunque el tenant coincida', () => {
     localStorage.setItem('solqaryn_token', 'jwt-A');
     const service = TestBed.inject(TenantContextService);
