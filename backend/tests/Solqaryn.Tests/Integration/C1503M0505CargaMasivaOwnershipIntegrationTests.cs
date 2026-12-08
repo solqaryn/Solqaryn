@@ -667,7 +667,11 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                         It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()))
                         .Returns(async () =>
                         {
-                            await using var mutation = Context(options, aId);
+                            // Keep the authenticated request's ambient HttpContext intact.
+                            // HttpContextAccessor instances share an AsyncLocal holder;
+                            // constructing another one here clears the caller's holder.
+                            // A second DbContext still supplies independent persisted state.
+                            await using var mutation = new AppDbContext(options, tenantHttpContextAccessor: accessor);
                             if (revokeMembership)
                             {
                                 var membership = await mutation.UsuarioEmpresas.IgnoreQueryFilters()
@@ -681,6 +685,7 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                                 changed.PublicId = "ci-replaced";
                             }
                             await mutation.SaveChangesAsync();
+                            Assert.Same(http, accessor.HttpContext);
                         });
                 }
                 var service = new CompraDocumentoService(new CompraRepository(db, actor.Object, scope),
@@ -689,8 +694,11 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                 {
                     Assert.Null(await service.DownloadAsync(ownA.CompraId, ownB.DocumentoId));
                     if (revokeMembership)
-                        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+                    {
+                        var denial = await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
                             service.DownloadAsync(ownA.CompraId, ownA.DocumentoId));
+                        Assert.Equal("El usuario autenticado no tiene una membresía activa en la empresa solicitada.", denial.Message);
+                    }
                     else
                         Assert.Null(await service.DownloadAsync(ownA.CompraId, ownA.DocumentoId));
                     Assert.False(deniedStream.CanRead);
