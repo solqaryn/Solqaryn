@@ -920,7 +920,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       });
       try {
         const page = await contexto.newPage();
-        const jwt = await ingresar(page, 'c1504_admin_b');
+        const jwt = await ingresarParaLectura(page, 'c1504_admin_b');
         const global = await request.get(api + '/plataforma/sesion', {
           headers: { Authorization: 'Bearer ' + jwt }
         });
