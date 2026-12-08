@@ -84,6 +84,11 @@ public sealed class C0604PortalClienteApplicationService
             request.ClientTenantHint.Value != verified.ServerVerifiedEmpresaId)
             return Deny("CLIENT_TENANT_OVERRIDE_DENIED");
 
+        // The authenticated customer must be the same persisted customer that
+        // owns the verified account and session, not just the requested resource.
+        if (verified.PersistedCustomer.Id != verified.ServerVerifiedCustomerId)
+            return Deny("CUSTOMER_TENANT_SESSION_OR_VERSION_DENIED");
+
         try
         {
             C0604PortalClienteDomainRules.ExigirSesionYPropiedad(

@@ -92,6 +92,24 @@ public sealed class C0604PortalClienteApplicationServiceTests
     }
 
     [Fact]
+    public async Task VerifiedCustomerCannotUseAnotherCustomersPersistedAccountInSameTenant()
+    {
+        var source = new Source
+        {
+            Snapshot = Good() with { ServerVerifiedCustomerId = 102, PersistedResourceCustomerId = 102 }
+        };
+        var app = new C0604PortalClienteApplicationService(source);
+        var result = await app.PreflightAsync(Request());
+        Assert.Equal("CUSTOMER_TENANT_SESSION_OR_VERSION_DENIED", result.Code);
+        Assert.False(result.AllowsPrivateRead);
+        Assert.False(result.AllowsWrite);
+        Assert.False(result.AuthorizesOrder);
+        Assert.Equal(1, source.Reads);
+        source.Snapshot = Good();
+        Assert.Equal("AUTHENTICATED_CUSTOMER_ADAPTER_REQUIRED", (await app.PreflightAsync(Request())).Code);
+    }
+
+    [Fact]
     public async Task CustomerLegacyWithoutOwnerDenied()
     {
         var snapshot = Good();

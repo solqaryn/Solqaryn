@@ -187,6 +187,28 @@ public sealed class C0604PortalClienteAuthorizationGateTests
     }
 
     [Fact]
+    public async Task MatchingEvidenceAndResourceCannotSubstituteAnotherCustomersAccount()
+    {
+        var reader = new Reader
+        {
+            Current = Good() with
+            {
+                VerifiedCustomerId = 102,
+                Snapshot = Snapshot() with { ServerVerifiedCustomerId = 102, PersistedResourceCustomerId = 102 }
+            }
+        };
+        var gate = new Gate(reader);
+        var result = await gate.EvaluateAsync(Request());
+        Assert.Equal("CUSTOMER_TENANT_SESSION_OR_VERSION_DENIED", result.Code);
+        Assert.False(result.GrantsPrivateRead);
+        Assert.False(result.GrantsWrite);
+        Assert.False(result.CertifiesLiveAuthentication);
+        Assert.Equal(1, reader.Calls);
+        reader.Current = Good();
+        Assert.Equal("AUTHENTICATED_CUSTOMER_RUNTIME_ADAPTER_REQUIRED", (await gate.EvaluateAsync(Request())).Code);
+    }
+
+    [Fact]
     public async Task ExpiredSessionAndInvalidAuditEvidenceFailClosed()
     {
         var snap = Snapshot();
