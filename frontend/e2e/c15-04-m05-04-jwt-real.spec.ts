@@ -2668,7 +2668,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
     { ruta: '/plataforma/mysql-cutover-readonly-v5', titulo: 'Controles de preparación para cutover' }
   ]) {
     test('A0.77 - main y H1 con JWT real en ' + destino.ruta, async ({ page, request }) => {
-      const jwt = await ingresar(page, 'c1504_platform_only');
+      const jwt = await ingresarParaLectura(page, 'c1504_platform_only');
       const autorizada = await request.get(api + '/plataforma/sesion', {
         headers: { Authorization: 'Bearer ' + jwt }
       });
