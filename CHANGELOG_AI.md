@@ -1,5 +1,17 @@
 # CHANGELOG_AI
 
+## 2026-12-08 Honduras — CIERRE DEFINITIVO DEL LOTE 05 (2/2 CERTIFICADAS)
+
+**Dictamen vigente: 20/150 rutas CERTIFICADAS (13,33 %); 130 NO CERTIFICADAS. Cohorte prioritaria: 20/54 certificadas y 34 pendientes. Lote 05: 2/2 CERTIFICADAS; cierre integral.** Se certifican /proveedores/nuevo y /proveedores/1/editar, preservando las 18 certificaciones anteriores y los estados históricos. QA-UI-01 global continúa abierto.
+
+[Run 48065331748](https://github.com/solqaryn/Solqaryn/actions/runs/48065331748), repositorio solqaryn/Solqaryn, rama qa, SHA `3f980eb770f6bf84185a467ddee377ae1a2aba32`, evento push, SUCCESS. Lista completa de 33 jobs: 11 aprobados y 22 omitidos por no pertenecer al alcance; cero fallos. Plan 147473792603 y equivalencia backend 147474003402: 2731 pruebas y esquema causal preservados. Higiene 147474003405, smoke 147474003194 y frontend 147474003522 aprobados (105 casos de regresión de navegador). Barrido dirigido: 147474003946 (320,360,375,390), 147474003981 (412,414,430,480), 147474003901 (768,1024,1280,1440) y 147474003976 (1920,2048,2400,2560), seis casos exactos por grupo, 24/24 sin omisiones. Acredita validaciones de campos, recuperación de detalle y galería, navegación entre identificadores, persistencia de alta/edición real en MySQL descartable, permisos y rechazo cruzado.
+
+LIVE 147478650072: identidad de árboles desplegados, autenticación, guardia anónima, empresa autorizada, alta y edición, 16 resoluciones por ruta (32/32), recuperación de detalle y galería, borrador y descarte. QA_LOTE05_SUPPLIER_FIXTURE=CREATED writes=1, QA_LOTE05_SUPPLIER_FIXTURE=INACTIVE_HISTORY_RETAINED y QA_LOTE05_SUPPLIER_FIXTURE=CLEANED writes=1. Se verificó la inactividad del proveedor temporal y ausencia de compras; se conserva historial, sin eliminación física ni cambios a registros preexistentes. QA_LOTE05_LIVE_RESULT=PASS routes=2 widths=16 fixture=temporary. Cierre 147479496020: QA_LOTE05_CLOSURE=PASS routes=2 y QA_REQUIRED_CLOSURE=PASS. [Artefacto LIVE 16169679372](https://github.com/solqaryn/Solqaryn/actions/runs/48065331748/artifacts/16169679372), digest SHA-256 declarado bfef4dd75080ca3b25efdcf1c368344935bf7f0a239d1ac4ebf4eab2f6ae46c8. JUnit de cuatro grupos: 16171015245, 16170690581, 16168588969, 16168189665. Se consultaron logs y metadatos, no se descargaron ni recalcularon los ZIP.
+
+Se acredita edición persistida en MySQL aislado y recuperación de galería real en LIVE, no subida de fotografías ni persistencia de cambios de edición en LIVE. Dos escrituras LIVE controladas: creación y eliminación lógica de proveedor temporal. Sin cambios aplicativos adicionales, esquema, infraestructura, permisos, otros entornos ni automatizaciones. Cierre sólo documental, rollback por revert. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+[Expediente del lote 05](./docs/evidencias/QA_UI_01_LOTE_05_PROVEEDORES_2026-12-08.md).
+
 ## 2026-12-08 Honduras — Inicio del lote 05: alta y edición de proveedores
 
 Autorización vigente del propietario para continuar QA-UI-01 tras el cierre integral del lote 04. Base `75b56c31391c22c90ce601d4b31464994fe926f1`, 18/150 certificadas (18/54 prioritarias). Se seleccionan las dos rutas dependientes del listado de proveedores ya certificado: /proveedores/nuevo y /proveedores/1/editar. Ambas permanecen NO CERTIFICADAS hasta resultado causal completo; el alcance no incluye documentos comerciales de proveedores ni otras rutas.
