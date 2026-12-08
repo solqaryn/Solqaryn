@@ -1,4 +1,6 @@
 using MySqlConnector;
+using Solqaryn.Application.AutomationV5;
+using Boundary = Solqaryn.Application.AutomationV5.C0604PortalWorkDispatchBoundary;
 using Solqaryn.Infrastructure.AutomationV5;
 using Xunit;
 using Queue = Solqaryn.Infrastructure.AutomationV5.C0604IsolatedMySqlDurableQueue;
@@ -387,6 +389,38 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
             Assert.Equal(2, caseRetry.Attempt);
             Assert.True(await queue.SettleAsync(61, exactCustomer, caseRetry.Id,
                 "worker_case", caseRetry.Attempt, now.AddMinutes(2), true, 2));
+
+            // Exercise the actual Application-to-Infrastructure reservation port
+            // with two isolated tenant scopes and a server-supplied capacity of one.
+            var bridgeStore = new Queue(() => new MySqlConnection(connectionString), (_, _) => 1);
+            IC0604PortalWorkQueue bridgeA = new C0604IsolatedMySqlPortalWorkQueue(bridgeStore, 62, "actor_bridge_A");
+            IC0604PortalWorkQueue bridgeB = new C0604IsolatedMySqlPortalWorkQueue(bridgeStore, 63, "actor_bridge_B");
+            IC0604PortalWorkQueue sameTenantOtherCustomer = new C0604IsolatedMySqlPortalWorkQueue(
+                bridgeStore, 62, "actor_bridge_other");
+            var command = new Boundary.Command("resource_bridge_A", "customer-preference-sync", "bridge_0001", 1);
+            Assert.Equal(C0604PortalWorkReservation.Stored, await bridgeA.EnqueueAsync(command, default));
+            Assert.Equal(C0604PortalWorkReservation.Duplicate, await bridgeA.EnqueueAsync(command, default));
+            Assert.Equal(C0604PortalWorkReservation.Conflict,
+                await bridgeA.EnqueueAsync(command with { ExpectedVersion = 2 }, default));
+            Assert.Equal(C0604PortalWorkReservation.CapacityExceeded,
+                await sameTenantOtherCustomer.EnqueueAsync(command with { ResourceId = "resource_other" }, default));
+            Assert.Equal(C0604PortalWorkReservation.Rejected,
+                await bridgeA.EnqueueAsync(command with { Operation = "not-allowed" }, default));
+            Assert.Equal(C0604PortalWorkReservation.Stored,
+                await bridgeB.EnqueueAsync(command with { ResourceId = "resource_bridge_B" }, default));
+            Assert.Null(await bridgeStore.TryLeaseAsync(62, "actor_bridge_other", "worker_bridge", now, 1, 2));
+            var bridgeLeaseA = await bridgeStore.TryLeaseAsync(62, "actor_bridge_A", "worker_bridge", now, 1, 2);
+            var bridgeLeaseB = await bridgeStore.TryLeaseAsync(63, "actor_bridge_B", "worker_bridge", now, 1, 2);
+            Assert.NotNull(bridgeLeaseA);
+            Assert.NotNull(bridgeLeaseB);
+            Assert.Equal("resource_bridge_A", bridgeLeaseA!.ResourceId);
+            Assert.Equal("resource_bridge_B", bridgeLeaseB!.ResourceId);
+            Assert.False(await bridgeStore.SettleAsync(63, "actor_bridge_B", bridgeLeaseA.Id,
+                "worker_bridge", bridgeLeaseA.Attempt, now, true, 2));
+            Assert.True(await bridgeStore.SettleAsync(62, "actor_bridge_A", bridgeLeaseA.Id,
+                "worker_bridge", bridgeLeaseA.Attempt, now, true, 2));
+            Assert.True(await bridgeStore.SettleAsync(63, "actor_bridge_B", bridgeLeaseB.Id,
+                "worker_bridge", bridgeLeaseB.Attempt, now, true, 2));
         }
         finally
         {

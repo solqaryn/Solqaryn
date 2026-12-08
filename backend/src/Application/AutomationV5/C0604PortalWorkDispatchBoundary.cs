@@ -7,9 +7,14 @@ namespace Solqaryn.Application.AutomationV5;
 /// No live adapter is registered by this change. The existing Gate never grants write,
 /// so this component cannot enqueue work with today's backend.
 /// </summary>
+public enum C0604PortalWorkReservation
+{
+    Rejected, Stored, Duplicate, Conflict, CapacityExceeded
+}
+
 public interface IC0604PortalWorkQueue
 {
-    ValueTask EnqueueAsync(
+    ValueTask<C0604PortalWorkReservation> EnqueueAsync(
         C0604PortalWorkDispatchBoundary.Command command,
         CancellationToken cancellationToken);
 }
@@ -34,7 +39,18 @@ public sealed class C0604PortalWorkDispatchBoundary
     public sealed record Command(
         string ResourceId, string Operation, string IdempotencyKey, long ExpectedVersion);
 
-    public readonly record struct Result(string Code, bool Enqueued);
+    // Enqueued means this invocation created a new durable record, not a replay.
+    public readonly record struct Result(string Code, bool Enqueued)
+    {
+        public static Result FromReservation(C0604PortalWorkReservation reservation) => reservation switch
+        {
+            C0604PortalWorkReservation.Stored => new("PORTAL_WORK_QUEUED", true),
+            C0604PortalWorkReservation.Duplicate => new("PORTAL_WORK_DUPLICATE", false),
+            C0604PortalWorkReservation.Conflict => new("PORTAL_WORK_CONFLICT", false),
+            C0604PortalWorkReservation.CapacityExceeded => new("PORTAL_WORK_CAPACITY_EXCEEDED", false),
+            _ => new("PORTAL_WORK_RESERVATION_REJECTED", false)
+        };
+    }
 
     public async ValueTask<Result> TryEnqueueAsync(
         Request? request, CancellationToken cancellationToken = default)
@@ -74,10 +90,10 @@ public sealed class C0604PortalWorkDispatchBoundary
         // Future opt-in is a separate R2 change requiring authorization,
         // atomic deduplication, retry/dead-letter and tenant-aware integration.
         // No production execution can reach this line with the current Gate.
-        await _queue.EnqueueAsync(new Command(
+        var reservation = await _queue.EnqueueAsync(new Command(
             auth.ResourceId!, request.Operation!, request.IdempotencyKey!,
             auth.ExpectedVersion), cancellationToken);
-        return new("PORTAL_WORK_QUEUED", true);
+        return Result.FromReservation(reservation);
     }
 
     private static bool SafeOperation(string? operation) =>

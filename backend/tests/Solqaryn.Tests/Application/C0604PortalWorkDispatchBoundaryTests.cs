@@ -28,10 +28,10 @@ public sealed class C0604PortalWorkDispatchBoundaryTests
     private sealed class Queue : IC0604PortalWorkQueue
     {
         public int Calls { get; private set; }
-        public ValueTask EnqueueAsync(Boundary.Command command, CancellationToken cancellationToken)
+        public ValueTask<C0604PortalWorkReservation> EnqueueAsync(Boundary.Command command, CancellationToken cancellationToken)
         {
             Calls++;
-            return ValueTask.CompletedTask;
+            return ValueTask.FromResult(C0604PortalWorkReservation.Stored);
         }
     }
 
@@ -145,6 +145,21 @@ public sealed class C0604PortalWorkDispatchBoundaryTests
         Assert.True(cts.IsCancellationRequested);
         Assert.Equal(1, reader.Reads);
         Assert.Equal(0, queue.Calls);
+    }
+
+    [Theory]
+    [InlineData(C0604PortalWorkReservation.Stored, "PORTAL_WORK_QUEUED", true)]
+    [InlineData(C0604PortalWorkReservation.Duplicate, "PORTAL_WORK_DUPLICATE", false)]
+    [InlineData(C0604PortalWorkReservation.Conflict, "PORTAL_WORK_CONFLICT", false)]
+    [InlineData(C0604PortalWorkReservation.CapacityExceeded, "PORTAL_WORK_CAPACITY_EXCEEDED", false)]
+    [InlineData(C0604PortalWorkReservation.Rejected, "PORTAL_WORK_RESERVATION_REJECTED", false)]
+    [InlineData((C0604PortalWorkReservation)99, "PORTAL_WORK_RESERVATION_REJECTED", false)]
+    public void OnlyNewDurableReservationIsReportedAsQueued(
+        C0604PortalWorkReservation reservation, string code, bool enqueued)
+    {
+        var result = Boundary.Result.FromReservation(reservation);
+        Assert.Equal(code, result.Code);
+        Assert.Equal(enqueued, result.Enqueued);
     }
 
     [Fact]
