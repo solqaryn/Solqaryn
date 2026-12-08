@@ -37,6 +37,10 @@ on:
         description: Reutilizar los 24 casos aprobados del lote 06 con código funcional idéntico
         type: boolean
         default: false
+      lote10_visual_retry:
+        description: Recuperar exclusivamente los 30 casos visuales fallidos
+        type: boolean
+        default: false
       lote10_inventario:
         description: Seis listados de inventario y recuperación dirigida
         type: boolean
@@ -95,8 +99,24 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           python3 .github/qa/qa-ui01-lote06-formularios.py sweep-equivalence
+  equivalence-lote10-visual:
+    if: github.ref == 'refs/heads/qa' && inputs.lote10_visual_retry == true && inputs.lote10_inventario == true
+    name: Barrido aprobado - equivalencia causal lote 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acreditar 48 casos previos y sus cuatro grupos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-ui01-lote10-inventario.py visual-equivalence
   responsive:
-    if: github.ref == 'refs/heads/qa' && inputs.reuse_lote06_sweep != true
+    if: github.ref == 'refs/heads/qa' && inputs.reuse_lote06_sweep != true && inputs.lote10_visual_retry != true
     name: Rutas y tema - ${{ matrix.widths }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120

@@ -17,3 +17,7 @@ El run 48144375954, SHA `aeb246e4e9aa5c62bee1345735b7656e1f9d7ba5`, confirmó Sc
 ## 2026-12-08 Honduras — Reparación funcional de Ajustes del lote 10
 
 El run 48146462430, SHA `832daf64b8b0172df9bda67628f7099b0217baf6`, aprobó plan, Scope Lock/higiene, equivalencia backend y smoke; fallaron frontend y los cuatro grupos responsive por TS2339 en Ajustes: el botón de cerrar mensaje intentaba escribir una señal derivada de solo lectura. Se conecta al método cerrarMensaje, que limpia únicamente la señal privada de origen y conserva la proyección condicionada a la membresía. Se conserva el historial causal y se exige nuevamente la compilación y los controles afectados; no se alteran pruebas, permisos, datos ni esquema. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
+## 2026-12-08 Honduras — Recuperación visual acotada del lote 10
+
+Run 48147500436, SHA `388cdcdc5f1a9c97fdb67103bd11f02961865d7c`: compilación de producción, presupuestos, unitarias, cuatro grupos responsive (48 casos), backend y smoke aprobados. La regresión visual tuvo 75 aprobados y 30 fallidos: fixtures de Ajustes, Existencias y catálogo Kardex devolvían tamaños 20, 20 y 10 en vez de 10, 25 y 100 solicitados. Se corrigen solo los datos simulados de esos recorridos y se añaden comprobaciones de solicitud; no se modifica la aplicación ni se eliminan aserciones. Se acredita la equivalencia de código, jobs, artefactos y resultados anteriores; se ejecutan los 30 fallos exactos y LIVE pendiente. No se acreditan rutas adicionales. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.

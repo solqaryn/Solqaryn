@@ -15,7 +15,14 @@ async function contexto(page: Page): Promise<void> {
   });
   await page.route(API+'/permisos/mis-permisos/empresa/*', r => r.fulfill({json:ok({esAdministrador:true,permisos:[]})}));
   await page.route(url => url.origin === API && ['/categorias','/marcas','/modelos','/colores','/tallas','/almacenes/activos','/proveedores/activos','/cuentas-por-cobrar'].includes(url.pathname), r=>r.fulfill({json:ok([])}));
-  await page.route(url => url.origin === API && ['/productos','/transferencias-inventario','/reservas-inventario','/conteos-inventario','/inventario/ajustes','/existencias-variante','/ordenes-compra','/recepciones-compra','/api/periodos-contables'].includes(url.pathname), r=>r.fulfill({json:ok(vacio)}));
+  await page.route(url => url.origin === API && ['/productos','/transferencias-inventario','/reservas-inventario','/conteos-inventario','/ordenes-compra','/recepciones-compra','/api/periodos-contables'].includes(url.pathname), r=>r.fulfill({json:ok(vacio)}));
+  await page.route(url => url.origin === API && ['/inventario/ajustes','/existencias-variante'].includes(url.pathname), r => {
+    const url = new URL(r.request().url());
+    const pageSize = url.pathname === '/inventario/ajustes' ? 10 : 25;
+    expect(url.searchParams.get('page')).toBe('1');
+    expect(url.searchParams.get('pageSize')).toBe(String(pageSize));
+    return r.fulfill({json:ok({...vacio, pageSize})});
+  });
 }
 
 // Una consulta vacía debe provenir de una respuesta válida, nunca de un 401

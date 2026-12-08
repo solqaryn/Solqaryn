@@ -306,6 +306,12 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     }
     test('QA visual: miniaturas de Kardex y degradación accesible ' + viewport.width, async ({ page }, testInfo) => {
       const state = await setupConsumidores(page);
+      await page.route(url => url.origin === API && url.pathname === '/productos', route => {
+        const url = new URL(route.request().url());
+        expect(url.searchParams.get('page')).toBe('1');
+        expect(url.searchParams.get('pageSize')).toBe('100');
+        return route.fulfill({ json: ok({ items: [producto], totalCount: 1, page: 1, pageSize: 100, totalPages: 1 }) });
+      });
       await page.goto('/inventario/movimientos');
       const table = page.locator('table').filter({ has: page.locator('.producto-imagen-cell') });
       await verificarMiniaturas(table, '.producto-imagen-cell', 'thumbnail');

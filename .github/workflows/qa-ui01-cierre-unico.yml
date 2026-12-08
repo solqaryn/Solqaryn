@@ -96,6 +96,7 @@ jobs:
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
       lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
       lote10_inventario: ${{ steps.plan.outputs.lote10_inventario }}
+      lote10_visual_retry: ${{ steps.plan.outputs.lote10_visual_retry }}
       lote09_admin: ${{ steps.plan.outputs.lote09_admin }}
       lote08_roles: ${{ steps.plan.outputs.lote08_roles }}
       lote07_comercial: ${{ steps.plan.outputs.lote07_comercial }}
@@ -144,6 +145,7 @@ jobs:
       reuse_lote04_frontend: ${{ needs.plan.outputs.lote04_retry == 'true' }}
       reuse_lote05_backend: ${{ needs.plan.outputs.lote05_formularios == 'true' }}
       reuse_lote10_inventario_backend: ${{ needs.plan.outputs.lote10_inventario == 'true' }}
+      lote10_visual_retry: ${{ needs.plan.outputs.lote10_visual_retry == 'true' }}
       reuse_lote09_admin_backend: ${{ needs.plan.outputs.lote09_admin == 'true' }}
       reuse_lote08_roles_backend: ${{ needs.plan.outputs.lote08_roles == 'true' }}
       reuse_lote07_comercial_backend: ${{ needs.plan.outputs.lote07_comercial == 'true' }}
@@ -164,6 +166,7 @@ jobs:
       lote04_retry: ${{ needs.plan.outputs.lote04_retry == 'true' }}
       lote05_formularios: ${{ needs.plan.outputs.lote05_formularios == 'true' }}
       lote10_inventario: ${{ needs.plan.outputs.lote10_inventario == 'true' }}
+      lote10_visual_retry: ${{ needs.plan.outputs.lote10_visual_retry == 'true' }}
       lote08_roles: ${{ needs.plan.outputs.lote08_roles == 'true' }}
       lote07_comercial: ${{ needs.plan.outputs.lote07_comercial == 'true' }}
       lote07_login_recovery: ${{ needs.plan.outputs.lote07_login_recovery == 'true' }}

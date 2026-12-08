@@ -6,6 +6,9 @@ REPO = "solqaryn/Solqaryn"
 FAILED_SCOPE = "16ebdc5ea53931432480ea5eda458a529411c2e6"
 FAILED_WHITESPACE = "aeb246e4e9aa5c62bee1345735b7656e1f9d7ba5"
 FAILED_COMPILE = "832daf64b8b0172df9bda67628f7099b0217baf6"
+FAILED_VISUAL = "388cdcdc5f1a9c97fdb67103bd11f02961865d7c"
+VISUAL_FIXTURES = set(["frontend/e2e/superficies-institucionales.spec.ts","frontend/e2e/galerias-restantes.spec.ts"])
+VISUAL_RECOVERY_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","frontend/e2e/superficies-institucionales.spec.ts","frontend/e2e/galerias-restantes.spec.ts",".github/workflows/qa-ci.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml"])
 AJUSTES = "frontend/src/app/features/inventario/ajustes-list.component.ts"
 RECOVERY_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md"])
 COMPILE_RECOVERY_FILES = RECOVERY_FILES | {AJUSTES}
@@ -23,11 +26,87 @@ def git(*args):
 def gh(path):
     return json.loads(subprocess.check_output(["gh", "api", "repos/" + REPO + "/" + path], text=True))
 
+def visual_names():
+    widths = (320,360,390,414,480,768,1024,1280,1440,1920,2048,2400,2560)
+    return {f"QA visual: {name} {width}" for name in ("tarjetas de inventario vacias", "tarjetas de compras y contabilidad") for width in widths} | {f"QA visual: {name} {width}" for name in ("miniaturas de Kardex y degradación accesible", "tema de empresa en tarjetas y barra superior") for width in ((390,1280) if name.startswith("miniaturas") else (390,1440))}
+
+def visual_equivalence():
+    head = os.environ["GITHUB_SHA"]
+    need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1" and os.environ.get("GITHUB_EVENT_NAME") == "push", "scope visual")
+    need(git("rev-parse", "HEAD") == head and git("rev-parse", "HEAD^") == FAILED_VISUAL and git("rev-parse", FAILED_VISUAL + "^") == FAILED_COMPILE, "cadena visual exacta")
+    need(gh("branches/qa")["commit"]["sha"] == head, "HEAD vivo")
+    need(set(git("diff", "--name-only", FAILED_VISUAL, head).splitlines()) == VISUAL_RECOVERY_FILES, "changeset visual exacto")
+    need(set(git("diff", "--name-only", FAILED_COMPILE, FAILED_VISUAL).splitlines()) == COMPILE_RECOVERY_FILES, "reparación anterior exacta")
+    need(set(git("diff", "--name-only", FAILED_VISUAL, head, "--", "frontend").splitlines()) == VISUAL_FIXTURES, "solo fixtures visuales")
+    for path in ("frontend/src", "frontend/package.json", "frontend/package-lock.json", "backend", "scripts", MATRIX, ".github/qa/qa-ui01-lote10-live.mjs"):
+        need(git("rev-parse", FAILED_VISUAL + ":" + path) == git("rev-parse", head + ":" + path), "equivalencia " + path)
+    need(git("rev-parse", SOURCE + ":backend") == git("rev-parse", head + ":backend"), "backend original idéntico")
+    subprocess.check_call(["git", "diff", "--check", FAILED_VISUAL, head])
+    subprocess.check_call(["git", "diff", "--check", git("rev-parse", FAILED_SCOPE + "^"), head])
+    run = gh("actions/runs/48147500436")
+    need(run["head_sha"] == FAILED_VISUAL and run["head_branch"] == "qa" and run["status"] == "completed" and run["conclusion"] == "failure" and run["run_attempt"] == 1, "run visual causal")
+    listing = gh("actions/runs/48147500436/jobs?per_page=100")
+    need(listing["total_count"] == len(listing["jobs"]), "jobs completos")
+    jobs = {j["name"]: j for j in listing["jobs"]}
+    expected = {
+        "plan": (147765347415, "success"),
+        "ci / Higiene y scope": (147765832229, "success"),
+        "ci / Backend aprobado - equivalencia inventario lote 10": (147765832287, "success"),
+        "smoke / QA disponibilidad, aislamiento y smoke": (147765832144, "success"),
+        "ci / Frontend producción y routing": (147765832282, "failure"),
+        "sweep / Rutas y tema - 320,360,375,390": (147765832039, "success"),
+        "sweep / Rutas y tema - 412,414,430,480": (147765832074, "success"),
+        "sweep / Rutas y tema - 768,1024,1280,1440": (147765832084, "success"),
+        "sweep / Rutas y tema - 1920,2048,2400,2560": (147765832090, "success"),
+        "verify-required-closure": (147779496960, "failure")
+    }
+    for name, (job_id, conclusion) in expected.items():
+        job = jobs.get(name, {})
+        need(job.get("id") == job_id and job.get("conclusion") == conclusion, "control causal " + name)
+    need(all(j["conclusion"] == "skipped" for n,j in jobs.items() if n not in expected), "otros controles no ejecutados")
+    steps = {s["number"]: s for s in jobs["ci / Frontend producción y routing"]["steps"]}
+    for number in (4,5,6,7,9,10,11,12,13,14,15,16,17,18,19,21,22,23,24,26,27,28,29,30,31,32,34):
+        need(steps.get(number, {}).get("conclusion") == "success", "paso frontend aprobado " + str(number))
+    need(steps.get(33, {}).get("name") == "Regresión QA visual de storefront y módulos institucionales" and steps[33]["conclusion"] == "failure", "único paso visual fallido")
+    artifacts = gh("actions/runs/48147500436/artifacts?per_page=100")
+    need(artifacts["total_count"] == len(artifacts["artifacts"]), "artefactos completos")
+    by_id = {x["id"]: x for x in artifacts["artifacts"]}
+    pinned = {
+        16210991934: ("qa-storefront-browser-regression", "7de4ad59c94751da4de8ddea7fc63d99ff05c4db81499d274652238b32550c7f"),
+        16209730719: ("qa-angular-build-stats", "bba9f432691373bc89d5b60849f3443db1ee87797d4c538feb415de16a4a199f"),
+        16209592124: ("qa-lote10-inventario-2", "d3974d779da2a07dd29ef82a269d7058b53d8f9a455e749ab45ae298279656be"),
+        16209422137: ("qa-lote10-inventario-3", "bf86fb07ac507ada8176332c7baff2b3fd2481ad97451dd686f6c6a9d8ce9b21"),
+        16209377407: ("qa-lote10-inventario-1", "33653ae77b7cf3e70c073152f47252f8144534cfa075759221711e6c491427e1"),
+        16208806816: ("qa-lote10-inventario-0", "e953f2bb651d1e21a93bcbbac3dc46dede87e42860dadfc56c55be63bde8ee4b")
+    }
+    for aid, (name, digest) in pinned.items():
+        item = by_id.get(aid, {})
+        need(item.get("name") == name and item.get("digest") == "sha256:" + digest and item.get("expired") is False and item.get("workflow_run", {}).get("head_sha") == FAILED_VISUAL, "evidencia fijada " + name)
+    raw = subprocess.run(["gh", "api", "--allow-escape-sequences", "repos/" + REPO + "/actions/jobs/147765832282/logs"], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90, check=True).stdout
+    normalized = re.sub(r"\x1b\[[0-9;]*m", "", raw)
+    normalized = re.sub(r"(?m)^\d{4}-\d{2}-\d{2}T\S+Z ", "", normalized)
+    summary = re.search(r"(?m)^\s*30 failed\s*$([\s\S]*?)^\s*75 passed\b", normalized)
+    need(summary is not None and "Running 105 tests" in normalized, "conteo visual anterior")
+    names = re.findall(r"QA visual: (?:tarjetas de inventario vacias|tarjetas de compras y contabilidad|miniaturas de Kardex y degradación accesible|tema de empresa en tarjetas y barra superior) \d+", summary.group(1))
+    need(len(names) == 30 and set(names) == visual_names(), "30 fallos exactos")
+    print("QA_LOTE10_VISUAL_EQUIVALENCE=PASS prior=48147500436 preserved_visual=75 preserved_sweep=48 backend=2731")
+
+def visual_junit(filename):
+    cases = list(ET.parse(filename).getroot().iter("testcase"))
+    names = [c.get("name", "") for c in cases]
+    expected = visual_names()
+    need(len(cases) == len(expected) == 30 and all(not any(x.tag in {"failure", "error", "skipped"} for x in c) for c in cases), "30 casos visuales sin omitir")
+    need(all(sum(n.endswith(e) for n in names) == 1 for e in expected), "identidad exacta de casos recuperados")
+    print("QA_LOTE10_VISUAL_RECOVERY=PASS cases=30")
+
 def backend():
     head = os.environ["GITHUB_SHA"]
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
+    if parent == FAILED_VISUAL:
+        visual_equivalence()
+        return
     compile_retry = parent == FAILED_COMPILE
     if compile_retry:
         need(git("rev-parse", FAILED_COMPILE + "^") == FAILED_WHITESPACE, "cadena de recuperación de compilación")
@@ -133,6 +212,8 @@ def result(filename):
 
 if __name__ == "__main__":
     if sys.argv[1:] in (["plan"],["backend"]): backend()
+    elif sys.argv[1:]==["visual-equivalence"]: visual_equivalence()
+    elif len(sys.argv)==3 and sys.argv[1]=="visual-junit": visual_junit(sys.argv[2])
     elif len(sys.argv)==3 and sys.argv[1]=="junit": junit(sys.argv[2])
     elif len(sys.argv)==3 and sys.argv[1]=="result": result(sys.argv[2])
     else: raise SystemExit("Modo desconocido")
