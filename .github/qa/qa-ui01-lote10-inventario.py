@@ -190,11 +190,38 @@ def live_retry_equivalence(head):
     need({x["id"]: x["digest"] for x in artifacts["artifacts"] if x["expired"] is False and x.get("workflow_run", {}).get("head_sha") == LIVE_RETRY_SOURCE} == pinned, "artefactos fijados")
     print("QA_LOTE10_LIVE_RETRY_EQUIVALENCE=PASS prior=48156173075 backend=2731 visual=105 sweep=48")
 
+DOCUMENT_SOURCE = "deaaac224f235310bdec51ea645b33b4a8b1dae1"
+DOCUMENT_FILES = set(["frontend/src/app/features/inventario/contexto-listado-inventario.ts","frontend/src/app/features/inventario/transferencia-detail.component.ts","frontend/src/app/features/inventario/conteo-inventario-detail.component.ts","frontend/src/app/features/inventario/reserva-inventario-detail.component.ts","frontend/src/app/features/inventario/listados-inventario-residuales.spec.ts",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py",".github/qa/qa-ui01-lote10-live.mjs","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+
+def document_backend(head):
+    need(os.environ.get("GITHUB_EVENT_NAME") == "push", "evento de documentos")
+    need(git("rev-parse", "HEAD^") == DOCUMENT_SOURCE and gh("branches/qa")["commit"]["sha"] == head, "predecesor exacto")
+    need(set(git("diff", "--name-only", DOCUMENT_SOURCE, head).splitlines()) == DOCUMENT_FILES, "changeset exacto")
+    subprocess.check_call(["git", "diff", "--check", DOCUMENT_SOURCE, head])
+    subprocess.check_call(["git", "diff", "--exit-code", DOCUMENT_SOURCE, head, "--", "backend", "frontend/package.json", "frontend/package-lock.json", "scripts", ".github/workflows", "AGENTS.md", ".agents"])
+    need(git("rev-parse", SOURCE + ":backend") == git("rev-parse", head + ":backend"), "backend original idéntico")
+    run = gh("actions/runs/48165441955")
+    need(run["head_sha"] == DOCUMENT_SOURCE and run["head_branch"] == "qa" and run["status"] == "completed" and run["conclusion"] == "success" and run["run_attempt"] == 1, "cierre anterior")
+    listing = gh("actions/runs/48165441955/jobs?per_page=100")
+    need(listing["total_count"] == len(listing["jobs"]), "jobs completos")
+    expected = {147828956291: "plan", 147829128025: "lote10-live", 147830873900: "verify-required-closure"}
+    need({j["id"]: j["name"] for j in listing["jobs"] if j["conclusion"] == "success"} == expected and all(j["conclusion"] in ("success", "skipped") for j in listing["jobs"]), "cierre acreditado")
+    artifacts = gh("actions/runs/48165441955/artifacts?per_page=100")
+    need(artifacts["total_count"] == len(artifacts["artifacts"]) == 1, "artefacto LIVE")
+    item = artifacts["artifacts"][0]
+    need(item["id"] == 16216694855 and item["digest"] == "sha256:6e2208e0c7561e431f5b93afbd15f2f191cfbd7c351c48b0b5a30af5ef67aa6f" and item["expired"] is False and item["workflow_run"]["head_sha"] == DOCUMENT_SOURCE, "evidencia LIVE fijada")
+    rows = lambda sha: [line for line in git("show", sha + ":" + MATRIX).splitlines() if re.fullmatch(r"\| \x60/[^\x60]*\x60 \|.*\| (?:NO )?CERTIFICADA \|", line)]
+    need(len(rows(head)) == 150 and rows(head) == rows(DOCUMENT_SOURCE), "matriz preservada")
+    print("QA_LOTE10_DOCUMENT_BACKEND=PASS prior=48165441955 tests=2731")
+
 def backend():
     head = os.environ["GITHUB_SHA"]
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
+    if parent == DOCUMENT_SOURCE:
+        document_backend(head)
+        return
     if parent == LIVE_RETRY_SOURCE:
         live_retry_equivalence(head)
         return
@@ -305,10 +332,14 @@ def result(filename):
     need(len(r["routes"])==6 and {x["path"] for x in r["routes"]}==ROUTES,"seis rutas")
     for x in r["routes"]:
         need(x["responsive"]==16 and x["businessWrites"]==0 and x["readValidated"] is True and isinstance(x["populated"],bool),"lectura "+x["path"])
-    if git("rev-parse", "HEAD^") in (RESIDUAL_SOURCE, LIVE_RETRY_SOURCE):
+    if git("rev-parse", "HEAD^") in (RESIDUAL_SOURCE, LIVE_RETRY_SOURCE, DOCUMENT_SOURCE):
         for route in r["routes"]:
             if route["path"] in ("/inventario/movimientos", "/inventario/existencias") and route["populated"]:
                 need(route.get("detailValidated") is True, "detalle LIVE " + route["path"])
+    if git("rev-parse", "HEAD^") == DOCUMENT_SOURCE:
+        for route in r["routes"]:
+            if route["path"] == "/inventario/reservas" and route["populated"]:
+                need(route.get("detailValidated") is True, "detalle LIVE de reservas")
     print("QA_LOTE10_INVENTARIO_LIVE=PASS routes=6 widths=16 writes=0")
 
 if __name__ == "__main__":

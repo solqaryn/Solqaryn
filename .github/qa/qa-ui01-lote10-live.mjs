@@ -286,6 +286,30 @@ async function checkList(page,c,grants){
     detailValidated=true;
     console.log('QA_LOTE10_LIVE_DETAIL=PASS route='+c.path+' widths=16 writes=0');
   }
+  if(data.items.length && c.path==='/inventario/reservas'){
+    const row=data.items[0];
+    stage=c.path+' detalle: solicitud';
+    const path=c.api+'/'+row.id;
+    const [detailResponse]=await Promise.all([
+      waitGet(page,path),
+      host.locator('tbody tr').first().getByRole('button',{name:'Ver reserva',exact:true}).click()
+    ]);
+    const detail=await envelope(detailResponse,path);
+    check(detail.id===row.id&&detail.numero===row.numero&&Array.isArray(detail.detalles),'reserva: identidad');
+    stage=c.path+' detalle: contenido';
+    const dialog=page.getByRole('dialog');
+    await expect(dialog).toHaveCount(1);
+    await expect(dialog.getByRole('heading',{name:detail.numero,exact:true})).toBeVisible();
+    const table=dialog.getByRole('table');
+    await expect(table).toBeVisible();
+    await expect(table.locator('tbody tr')).toHaveCount(detail.detalles.length);
+    await geometry(page,c.path+' detalle',dialog);
+    stage=c.path+' detalle: cerrar';
+    await dialog.getByRole('button',{name:'Cerrar detalle',exact:true}).click();
+    await expect(dialog).toHaveCount(0);
+    detailValidated=true;
+    console.log('QA_LOTE10_LIVE_DETAIL=PASS route='+c.path+' widths=16 writes=0');
+  }
   console.log('QA_LOTE10_LIVE_ROUTE=PASS route='+c.path+' populated='+Boolean(data.items.length)+' widths=16 writes=0');
   return {path:c.path,responsive:16,businessWrites:0,readValidated:true,populated:data.items.length>0,detailValidated};
 }

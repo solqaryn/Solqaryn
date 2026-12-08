@@ -8,7 +8,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { finalize } from 'rxjs';
+import { finalize, type Subscription } from 'rxjs';
+import { documentoInventarioValido } from './contexto-listado-inventario';
 import { TransferenciaInventario } from '../../core/models/transferencia-inventario.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TransferenciaInventarioService } from '../../services/transferencia-inventario.service';
@@ -49,7 +50,7 @@ type RecepcionLinea = {
         <div class="state"><mat-spinner diameter="36"></mat-spinner><span>Cargando transferencia…</span></div>
       }
       @if (!loading && error) {
-        <div class="state error">{{ error }}</div>
+        <div class="state error" role="alert">{{ error }}<button mat-button type="button" (click)="cargar()" [disabled]="busy || editor.pendiente()">Reintentar</button></div>
       }
     
       @if (!loading && item; as transferencia) {
@@ -184,7 +185,10 @@ type RecepcionLinea = {
 export class TransferenciaDetailComponent implements OnInit {
   readonly editor = crearEditorInstitucional('MovimientosInventario');
   readonly id: number;
-  item: TransferenciaInventario | null = null;
+  private _item: TransferenciaInventario | null = null;
+  get item(): TransferenciaInventario | null { return this.editor.valido('Ver') ? this._item : null; }
+  private consulta?: Subscription;
+  private readonly estadosValidos = ['Borrador', 'Solicitada', 'Aprobada', 'EnTransito', 'Recibida', 'Cancelada'];
   recepcion: Record<number, RecepcionLinea> = {};
   loading = false;
   busy = false;
@@ -202,26 +206,37 @@ export class TransferenciaDetailComponent implements OnInit {
 
   ngOnInit(): void { if (!this.editor.valido('Ver') || !Number.isInteger(this.id) || this.id <= 0) { this.error = 'Registro no autorizado o inválido.'; return; } this.cargar(); }
 
-  get puedeEditar(): boolean { return this.permisos.puede('MovimientosInventario', 'Editar'); }
-  get puedeCambiarEstado(): boolean { return this.permisos.puede('MovimientosInventario', 'CambiarEstado'); }
-  get puedeAprobar(): boolean { return this.permisos.puede('MovimientosInventario', 'Aprobar'); }
-  get puedeConfirmar(): boolean { return this.permisos.puede('MovimientosInventario', 'Confirmar'); }
-  get puedeAnular(): boolean { return this.permisos.puede('MovimientosInventario', 'Anular'); }
+  get puedeEditar(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Editar'); }
+  get puedeCambiarEstado(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'CambiarEstado'); }
+  get puedeAprobar(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Aprobar'); }
+  get puedeConfirmar(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Confirmar'); }
+  get puedeAnular(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Anular'); }
   get recepcionValida(): boolean {
     const transferencia = this.item;
     return !!transferencia && transferencia.detalles.length > 0 && transferencia.detalles.every(d => this.lineaRecepcionValida(d.id, d.cantidadDespachada));
   }
 
   cargar(): void {
-    this.loading = true;
+    if (this.busy || this.editor.pendiente()) return;
+    this.consulta?.unsubscribe();
+    this._item = null;
+    this.recepcion = {};
+    this.actionError = '';
     this.error = '';
-    this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
+    if (!this.editor.valido('Ver') || !Number.isSafeInteger(this.id) || this.id <= 0) {
+      this.loading = false; this.error = 'Registro no autorizado o inválido.'; return;
+    }
+    this.loading = true;
+    this.consulta = this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
       next: response => {
-        if (!response.success) { this.error = response.message || 'No se pudo cargar la transferencia.'; return; }
-        this.item = response.data;
+        if (!this.editor.valido('Ver')) return;
+        if (response?.success !== true || !documentoInventarioValido(response.data, this.id, this.estadosValidos)) {
+          this.error = 'No se pudo verificar la transferencia solicitada.'; return;
+        }
+        this._item = response.data;
         this.prepararRecepcion(response.data);
       },
-      error: () => this.error = 'No se pudo cargar la transferencia.'
+      error: () => { if (this.editor.valido('Ver')) this.error = 'No se pudo cargar la transferencia.'; }
     });
   }
 
@@ -242,7 +257,7 @@ export class TransferenciaDetailComponent implements OnInit {
       confirmarTexto: 'Solicitar'
     });
     if (!confirmado || !(this.item?.estado === 'Borrador')) return;
-    this.runAction(() => this.service.solicitar(this.id));
+    this.runAction(() => this.service.solicitar(this.id), 'Solicitada', 'CambiarEstado');
   }
 
   async aprobar(): Promise<void> {
@@ -255,10 +270,10 @@ export class TransferenciaDetailComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Aprobar'
     });
-    if (!confirmado || !(this.item?.estado === 'Solicitada')) return;
+    if (!confirmado || this.item !== transferencia || transferencia.estado !== 'Solicitada') return;
     this.runAction(() => this.service.aprobar(this.id, {
       detalles: transferencia.detalles.map(d => ({ detalleId: d.id, cantidadAprobada: d.cantidadSolicitada }))
-    }));
+    }), 'Aprobada', 'Aprobar');
   }
 
   async despachar(): Promise<void> {
@@ -271,10 +286,10 @@ export class TransferenciaDetailComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Despachar'
     });
-    if (!confirmado || !(this.item?.estado === 'Aprobada')) return;
+    if (!confirmado || this.item !== transferencia || transferencia.estado !== 'Aprobada') return;
     this.runAction(() => this.service.despachar(this.id, {
       detalles: transferencia.detalles.map(d => ({ detalleId: d.id, cantidadDespachada: d.cantidadAprobada }))
-    }));
+    }), 'EnTransito', 'Confirmar');
   }
 
   async recibir(): Promise<void> {
@@ -287,7 +302,7 @@ export class TransferenciaDetailComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Registrar recepción'
     });
-    if (!confirmado || !(this.item?.estado === 'EnTransito' && this.recepcionValida)) return;
+    if (!confirmado || this.item !== transferencia || transferencia.estado !== 'EnTransito' || !this.recepcionValida) return;
     this.runAction(() => this.service.recibir(this.id, {
       detalles: transferencia.detalles.map(d => {
         const linea = this.recepcion[d.id];
@@ -299,7 +314,7 @@ export class TransferenciaDetailComponent implements OnInit {
           cantidadSobrante: linea.sobrante
         };
       })
-    }));
+    }), 'Recibida', 'Confirmar');
   }
 
   async cancelar(): Promise<void> {
@@ -312,7 +327,7 @@ export class TransferenciaDetailComponent implements OnInit {
       entrada: { etiqueta: 'Motivo de cancelación', requerida: true }
     });
     if (!motivo || !(!!this.item && !['Recibida', 'Cancelada'].includes(this.item.estado))) return;
-    this.runAction(() => this.service.cancelar(this.id, { motivo }));
+    this.runAction(() => this.service.cancelar(this.id, { motivo }), 'Cancelada', 'Anular');
   }
 
   async editar(): Promise<void> { if (this.busy || this.loading || this.editor.pendiente() || this.item?.estado !== 'Borrador' || !this.editor.valido('Editar')) return; if (this.editor.ref) { if (await this.editor.abrir(() => import('./transferencia-form.component').then(m => m.TransferenciaFormComponent), 'xl', 'Editar', this.id)) this.cargar(); } else void this.router.navigate(['/inventario/transferencias', this.id, 'editar']); }
@@ -330,16 +345,26 @@ export class TransferenciaDetailComponent implements OnInit {
     }));
   }
 
-  private runAction(operationFactory: () => ReturnType<TransferenciaInventarioService['solicitar']>): void {
+  private runAction(operationFactory: () => ReturnType<TransferenciaInventarioService['solicitar']>, estado: string, permiso: string): void {
+    if (this.busy || this.loading || this.editor.pendiente() || !this.item || !this.editor.valido(permiso)) return;
     this.busy = true;
     this.actionError = '';
     operationFactory().pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.busy = false)).subscribe({
       next: response => {
-        if (!response.success) { this.actionError = response.message || 'La operación no pudo completarse.'; return; }
-        this.item = response.data;
+        if (!this.editor.valido('Ver') || !this.editor.valido(permiso)) { this.invalidarOperacion(); return; }
+        if (response?.success !== true || !documentoInventarioValido(response.data, this.id, [estado])) {
+          this.invalidarOperacion(); return;
+        }
+        this._item = response.data;
         this.prepararRecepcion(response.data);
       },
-      error: error => this.actionError = error?.error?.message || 'La operación no pudo completarse.'
+      error: () => this.invalidarOperacion()
     });
+  }
+
+  private invalidarOperacion(): void {
+    this._item = null;
+    this.recepcion = {};
+    this.error = 'No se pudo verificar el resultado de la operación. Consulta nuevamente el registro antes de continuar.';
   }
 }

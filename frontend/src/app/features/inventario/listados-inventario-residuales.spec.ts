@@ -15,6 +15,14 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
 import { AjustesListComponent } from './ajustes-list.component';
 import { ExistenciasVarianteListComponent } from './existencias-variante-list.component';
 import { MovimientosListComponent } from './movimientos-list.component';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { TransferenciaInventarioService } from '../../services/transferencia-inventario.service';
+import { ConteoInventarioService } from '../../services/conteo-inventario.service';
+import { ReservaInventarioService } from '../../services/reserva-inventario.service';
+import { EstadoConteoInventario } from '../../core/models/conteo-inventario.model';
+import { TransferenciaDetailComponent } from './transferencia-detail.component';
+import { ConteoInventarioDetailComponent } from './conteo-inventario-detail.component';
+import { ReservaInventarioDetailComponent } from './reserva-inventario-detail.component';
 
 const ok = (data: unknown) => ({ success: true, message: 'OK', errors: [], data });
 const pagina = (items: unknown[], pageSize: number) => ok({
@@ -128,5 +136,105 @@ describe('QA — inventario: operaciones y dependencias vigentes', () => {
     componente.confirmar(ajuste);
     expect(componente.dialogAjuste()).toBeNull();
     componente.ngOnDestroy();
+  });
+});
+
+describe('QA — operaciones de documentos: identidad y estado confirmados', () => {
+  const inicial: TenantContextoVerificado = { usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'Operador', esAdministrador: false };
+  const contexto = signal<TenantContextoVerificado | null>(inicial);
+  const permisos = { puede: vi.fn(() => true) };
+  const alertas = { confirmar: vi.fn(async () => true), solicitarTexto: vi.fn(async () => 'Motivo QA') };
+  const route = { snapshot: { paramMap: { get: () => '1' } } } as unknown as ActivatedRoute;
+  const router = { navigate: vi.fn() } as unknown as Router;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    permisos.puede.mockReturnValue(true);
+    contexto.set(inicial);
+    TestBed.configureTestingModule({ providers: [
+      { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
+      { provide: PermisosRuntimeService, useValue: permisos },
+      { provide: AppAlertService, useValue: alertas }
+    ] });
+  });
+
+  it('Transferencia descarta la respuesta ajena y exige lectura antes de otra solicitud', async () => {
+    const documento = { id: 1, numero: 'TR-QA', estado: 'Borrador', detalles: [] };
+    const servicio = {
+      getById: vi.fn().mockReturnValueOnce(of(ok({ ...documento, id: 2 }))).mockReturnValueOnce(of(ok(documento))).mockReturnValueOnce(of(ok({ ...documento, estado: 'Solicitada' }))),
+      solicitar: vi.fn(() => of(ok({ ...documento, id: 2, estado: 'Solicitada' })))
+    };
+    const c = TestBed.runInInjectionContext(() => new TransferenciaDetailComponent(route, router, servicio as unknown as TransferenciaInventarioService, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    expect(c.item).toBeNull();
+    expect(c.error).toContain('verificar');
+    c.cargar();
+    expect(c.item?.id).toBe(1);
+    await c.solicitar();
+    expect(c.item).toBeNull();
+    expect(c.error).toContain('Consulta nuevamente');
+    await c.solicitar();
+    expect(servicio.solicitar).toHaveBeenCalledTimes(1);
+    c.cargar();
+    expect(c.item?.estado).toBe('Solicitada');
+    contexto.set({ ...inicial, empresaId: 2 });
+    expect(c.item).toBeNull();
+  });
+
+  it('Conteo rechaza estado de respuesta incorrecto y no duplica el inicio', async () => {
+    const documento = { id: 1, numero: 'CT-QA', estado: EstadoConteoInventario.Borrador, detalles: [] };
+    const servicio = {
+      getById: vi.fn().mockReturnValueOnce(of(ok(documento))).mockReturnValueOnce(of(ok({ ...documento, estado: EstadoConteoInventario.EnProceso }))),
+      iniciar: vi.fn(() => of(ok(documento)))
+    };
+    const c = TestBed.runInInjectionContext(() => new ConteoInventarioDetailComponent(servicio as unknown as ConteoInventarioService, route, router, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    expect(c.conteo?.estado).toBe(EstadoConteoInventario.Borrador);
+    await c.iniciar();
+    expect(c.conteo).toBeNull();
+    expect(c.error).toContain('Consulta nuevamente');
+    await c.iniciar();
+    expect(servicio.iniciar).toHaveBeenCalledTimes(1);
+    c.cargar();
+    expect(c.conteo?.estado).toBe(EstadoConteoInventario.EnProceso);
+  });
+
+  it('Conteo conserva el ajuste idempotente confirmado y exige comprobar su vínculo persistido', async () => {
+    const detalle = { id: 9, conteoInventarioId: 1, diferencia: 2, ajusteInventarioId: 17 };
+    const documento = { id: 1, numero: 'CT-QA', estado: EstadoConteoInventario.Aprobado, cantidadConDiferencia: 1, detalles: [detalle] };
+    const ajuste = { id: 17, numeroAjuste: 'AJ-QA', estado: 'Confirmado', detalles: [] };
+    const servicio = {
+      getById: vi.fn().mockReturnValueOnce(of(ok(documento))).mockReturnValueOnce(of(ok({ ...documento, detalles: [{ ...detalle, ajusteInventarioId: 99 }] }))).mockReturnValueOnce(of(ok(documento))).mockReturnValueOnce(of(ok(documento))),
+      generarAjuste: vi.fn(() => of(ok(ajuste)))
+    };
+    const c = TestBed.runInInjectionContext(() => new ConteoInventarioDetailComponent(servicio as unknown as ConteoInventarioService, route, router, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    await c.generarAjuste();
+    expect(c.conteo).toBeNull();
+    expect(router.navigate).not.toHaveBeenCalled();
+    c.cargar();
+    await c.generarAjuste();
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+    expect(router.navigate).toHaveBeenCalledWith(['/inventario/ajustes', 17]);
+  });
+
+  it('Reserva descarta una respuesta tardía tras cambiar de empresa y no anuncia éxito', async () => {
+    const documento = { id: 1, numero: 'RS-QA', estado: 'Borrador', detalles: [] };
+    const respuesta = new Subject<unknown>();
+    const servicio = {
+      getById: vi.fn(() => of(ok(documento))),
+      activar: vi.fn(() => respuesta)
+    };
+    const c = TestBed.runInInjectionContext(() => new ReservaInventarioDetailComponent(route, router, servicio as unknown as ReservaInventarioService, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    expect(c.reserva?.estado).toBe('Borrador');
+    await c.activar();
+    expect(servicio.activar).toHaveBeenCalledTimes(1);
+    contexto.set({ ...inicial, empresaId: 2 });
+    respuesta.next(ok({ ...documento, estado: 'Activa' }));
+    respuesta.complete();
+    expect(c.reserva).toBeNull();
+    expect(c.mensaje).toBe('');
+    await c.activar();
+    expect(servicio.activar).toHaveBeenCalledTimes(1);
   });
 });

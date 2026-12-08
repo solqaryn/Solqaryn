@@ -19,3 +19,12 @@ export function catalogoInventarioValido<T extends { id: number }>(
   return Array.isArray(items) && items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 && validar(item)) &&
     new Set(items.map(item => item.id)).size === items.length;
 }
+
+/** Una respuesta no puede sustituir la identidad ni el estado de un documento. */
+export function documentoInventarioValido<T extends { id: number; numero: string; estado: string | number; detalles: { id: number }[] }>(
+  documento: T | null | undefined, id: number, estados: readonly (string | number)[]
+): documento is T {
+  return !!documento && Number.isSafeInteger(id) && id > 0 && documento.id === id &&
+    typeof documento.numero === 'string' && documento.numero.trim().length > 0 &&
+    estados.includes(documento.estado) && catalogoInventarioValido(documento.detalles, () => true);
+}

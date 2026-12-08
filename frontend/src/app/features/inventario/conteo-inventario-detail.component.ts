@@ -10,7 +10,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { finalize } from 'rxjs';
+import { finalize, map, switchMap, type Subscription } from 'rxjs';
+import { documentoInventarioValido } from './contexto-listado-inventario';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { CapturarConteoInventarioLinea, ConteoInventario, ConteoInventarioDetalle, EstadoConteoInventario } from '../../core/models/conteo-inventario.model';
 import { ConteoInventarioService } from '../../services/conteo-inventario.service';
@@ -74,7 +75,9 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
         }@if (item.estado !== Estado.EnProceso || !puedeEditar) {
         <span>{{ detalle.cantidadContada ?? 'Pendiente' }}</span>
         }</td><td [class.diff]="detalle.diferencia !== 0 && detalle.diferencia != null">{{ detalle.diferencia ?? '—' }}</td><td>@if (detalle.ajusteInventarioId) {
-        <button mat-button type="button" (click)="verAjuste(detalle.ajusteInventarioId)">#{{ detalle.ajusteInventarioId }}</button>
+        @if (puedeVerAjuste) {
+          <button mat-button type="button" (click)="verAjuste(detalle.ajusteInventarioId)">#{{ detalle.ajusteInventarioId }}</button>
+        } @else { <span>#{{ detalle.ajusteInventarioId }}</span> }
         }@if (!detalle.ajusteInventarioId) {
         <span>—</span>
       }</td></tr>
@@ -102,7 +105,10 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
 export class ConteoInventarioDetailComponent implements OnInit {
   readonly editor = crearEditorInstitucional('MovimientosInventario');
   readonly Estado = EstadoConteoInventario;
-  conteo: ConteoInventario | null = null;
+  private _conteo: ConteoInventario | null = null;
+  get conteo(): ConteoInventario | null { return this.editor.valido('Ver') ? this._conteo : null; }
+  private consulta?: Subscription;
+  private readonly estadosValidos = [EstadoConteoInventario.Borrador, EstadoConteoInventario.EnProceso, EstadoConteoInventario.Cerrado, EstadoConteoInventario.Aprobado, EstadoConteoInventario.Cancelado];
   capturas: Record<number, number | null> = {};
   loading = true;
   accionando = false;
@@ -117,12 +123,13 @@ export class ConteoInventarioDetailComponent implements OnInit {
     private readonly permisos: PermisosRuntimeService
   ) {}
   ngOnInit(): void { if (!this.editor.valido('Ver')) { this.loading = false; this.error = 'Registro no autorizado.'; return; } this.id = Number((this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id'))); this.cargar(); }
-  get puedeEditar(): boolean { return this.permisos.puede('MovimientosInventario', 'Editar'); }
-  get puedeCrear(): boolean { return this.permisos.puede('MovimientosInventario', 'Crear'); }
-  get puedeCerrar(): boolean { return this.permisos.puede('MovimientosInventario', 'Cerrar'); }
-  get puedeAprobar(): boolean { return this.permisos.puede('MovimientosInventario', 'Aprobar'); }
-  get puedeAnular(): boolean { return this.permisos.puede('MovimientosInventario', 'Anular'); }
-  get puedeCambiarEstado(): boolean { return this.permisos.puede('MovimientosInventario', 'CambiarEstado'); }
+  get puedeEditar(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Editar'); }
+  get puedeCrear(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Crear'); }
+  get puedeVerAjuste(): boolean { return this.editor.valido('Ver') && this.permisos.puede('Inventario', 'Ver'); }
+  get puedeCerrar(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Cerrar'); }
+  get puedeAprobar(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Aprobar'); }
+  get puedeAnular(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Anular'); }
+  get puedeCambiarEstado(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'CambiarEstado'); }
   get hayCapturasPendientes(): boolean {
     return Object.entries(this.capturas).some(([detalleId, value]) => {
       const id = Number(detalleId);
@@ -131,21 +138,28 @@ export class ConteoInventarioDetailComponent implements OnInit {
   }
 
   cargar(): void {
-    if (!Number.isInteger(this.id) || this.id <= 0) { this.loading = false; this.error = 'Identificador de conteo inválido.'; return; }
-    this.loading = true; this.error = '';
-    this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
+    if (this.accionando || this.editor.pendiente()) return;
+    this.consulta?.unsubscribe();
+    this._conteo = null;
+    this.capturas = {};
+    this.capturasOriginales = {};
+    this.error = '';
+    if (!this.editor.valido('Ver') || !Number.isSafeInteger(this.id) || this.id <= 0) { this.loading = false; this.error = 'Registro no autorizado o inválido.'; return; }
+    this.loading = true;
+    this.consulta = this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
       next: response => {
-        if (!response.success) { this.error = response.message || 'No se pudo cargar el conteo.'; return; }
-        this.conteo = response.data;
-        this.capturas = {};
-        this.capturasOriginales = {};
+        if (!this.editor.valido('Ver')) return;
+        if (response?.success !== true || !documentoInventarioValido(response.data, this.id, this.estadosValidos) || response.data.detalles.some(d => d.conteoInventarioId !== this.id)) {
+          this.error = 'No se pudo verificar el conteo solicitado.'; return;
+        }
+        this._conteo = response.data;
         for (const detalle of response.data.detalles) {
           const cantidad = detalle.cantidadContada ?? null;
           this.capturas[detalle.id] = cantidad;
           this.capturasOriginales[detalle.id] = cantidad;
         }
       },
-      error: () => this.error = 'No se pudo cargar el conteo.'
+      error: () => { if (this.editor.valido('Ver')) this.error = 'No se pudo cargar el conteo.'; }
     });
   }
 
@@ -160,7 +174,7 @@ export class ConteoInventarioDetailComponent implements OnInit {
     }
     if (!lineas.length) { this.error = 'No hay cambios de captura pendientes.'; return; }
     if (!await this.editor.confirmar('Editar', { titulo: 'Confirmar capturas', mensaje: '¿Guardar las cantidades contadas?', confirmarTexto: 'Guardar' }) || this.conteo?.estado !== EstadoConteoInventario.EnProceso) return;
-    this.ejecutar(this.service.capturarLote(this.id, lineas));
+    this.ejecutar(() => this.service.capturarLote(this.id, lineas), EstadoConteoInventario.EnProceso, 'Editar');
   }
   async iniciar(): Promise<void> {
     if (this.accionando || this.loading || this.editor.pendiente() || !(this.conteo?.estado === EstadoConteoInventario.Borrador)) return;
@@ -170,7 +184,7 @@ export class ConteoInventarioDetailComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Iniciar'
     });
-    if (confirmado && (this.conteo?.estado === EstadoConteoInventario.Borrador)) this.ejecutar(this.service.iniciar(this.id));
+    if (confirmado && (this.conteo?.estado === EstadoConteoInventario.Borrador)) this.ejecutar(() => this.service.iniciar(this.id), EstadoConteoInventario.EnProceso, 'CambiarEstado');
   }
 
   async cerrar(): Promise<void> {
@@ -181,7 +195,7 @@ export class ConteoInventarioDetailComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Cerrar conteo'
     });
-    if (confirmado && (!!this.conteo && this.conteo.estado === EstadoConteoInventario.EnProceso && this.conteo.cantidadCapturadas === this.conteo.cantidadLineas)) this.ejecutar(this.service.cerrar(this.id));
+    if (confirmado && (!!this.conteo && this.conteo.estado === EstadoConteoInventario.EnProceso && this.conteo.cantidadCapturadas === this.conteo.cantidadLineas)) this.ejecutar(() => this.service.cerrar(this.id), EstadoConteoInventario.Cerrado, 'Cerrar');
   }
 
   async aprobar(): Promise<void> {
@@ -192,7 +206,7 @@ export class ConteoInventarioDetailComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Aprobar'
     });
-    if (confirmado && (this.conteo?.estado === EstadoConteoInventario.Cerrado)) this.ejecutar(this.service.aprobar(this.id));
+    if (confirmado && (this.conteo?.estado === EstadoConteoInventario.Cerrado)) this.ejecutar(() => this.service.aprobar(this.id), EstadoConteoInventario.Aprobado, 'Aprobar');
   }
 
   async generarAjuste(): Promise<void> {
@@ -203,19 +217,39 @@ export class ConteoInventarioDetailComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Generar ajuste'
     });
-    if (!confirmado || !(!!this.conteo && this.conteo.estado === EstadoConteoInventario.Aprobado && this.conteo.cantidadConDiferencia > 0)) return;
+    if (!confirmado || this.accionando || this.loading || !this.editor.valido('Crear') || !(!!this.conteo && this.conteo.estado === EstadoConteoInventario.Aprobado && this.conteo.cantidadConDiferencia > 0)) return;
     this.accionando = true;
     this.error = '';
-    this.service.generarAjuste(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.accionando = false)).subscribe({
-      next: response => {
-        if (!response.success) {
-          this.error = response.message || 'No se pudo generar el ajuste.';
-          return;
+    this.service.generarAjuste(this.id).pipe(
+      switchMap(response => {
+        if (!this.editor.valido('Ver') || !this.editor.valido('Crear') || response?.success !== true ||
+            !Number.isSafeInteger(response.data?.id) || response.data.id <= 0 ||
+            !['Borrador', 'Confirmado', 'Anulado'].includes(response.data.estado) ||
+            typeof response.data.numeroAjuste !== 'string' || !response.data.numeroAjuste.trim() ||
+            !Array.isArray(response.data.detalles)) throw new Error('Resultado de ajuste no verificable.');
+        const ajusteId = response.data.id;
+        return this.service.getById(this.id).pipe(map(lectura => ({ ajusteId, lectura })));
+      }),
+      takeUntilDestroyed(this.editor.destroyRef),
+      finalize(() => this.accionando = false)
+    ).subscribe({
+      next: ({ ajusteId, lectura }) => {
+        if (!this.editor.valido('Ver') || !this.editor.valido('Crear') || lectura?.success !== true ||
+            !documentoInventarioValido(lectura.data, this.id, [EstadoConteoInventario.Aprobado]) ||
+            lectura.data.detalles.some(d => d.conteoInventarioId !== this.id)) {
+          this.invalidarOperacion(); return;
         }
-        if (this.editor.ref) this.editor.cerrar(true);
-        void this.router.navigate(['/inventario/ajustes', response.data.id]);
+        const diferencias = lectura.data.detalles.filter(d => d.diferencia != null && d.diferencia !== 0);
+        if (!diferencias.length || !diferencias.every(d => d.ajusteInventarioId === ajusteId)) {
+          this.invalidarOperacion(); return;
+        }
+        this._conteo = lectura.data;
+        if (this.puedeVerAjuste) {
+          if (this.editor.ref) this.editor.cerrar(true);
+          void this.router.navigate(['/inventario/ajustes', ajusteId]);
+        }
       },
-      error: err => this.error = err?.error?.message || 'No se pudo generar el ajuste.'
+      error: () => this.invalidarOperacion()
     });
   }
 
@@ -228,16 +262,40 @@ export class ConteoInventarioDetailComponent implements OnInit {
       confirmarTexto: 'Cancelar conteo',
       entrada: { etiqueta: 'Motivo de cancelación', requerida: true }
     });
-    if (motivo && (!!this.conteo && ![EstadoConteoInventario.Aprobado, EstadoConteoInventario.Cancelado].includes(this.conteo.estado))) this.ejecutar(this.service.cancelar(this.id, motivo));
+    if (motivo && (!!this.conteo && ![EstadoConteoInventario.Aprobado, EstadoConteoInventario.Cancelado].includes(this.conteo.estado))) this.ejecutar(() => this.service.cancelar(this.id, motivo), EstadoConteoInventario.Cancelado, 'Anular');
   }
   async editar(): Promise<void> { if (this.accionando || this.loading || this.editor.pendiente() || this.conteo?.estado !== EstadoConteoInventario.Borrador || !this.editor.valido('Editar')) return; if (this.editor.ref) { if (await this.editor.abrir(() => import('./conteo-inventario-form.component').then(m => m.ConteoInventarioFormComponent), 'xl', 'Editar', this.id)) this.cargar(); } else void this.router.navigate(['/inventario/conteos', this.id, 'editar']); }
   volver(): void { if (this.accionando || this.editor.pendiente()) return; if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/conteos']); }
-  verAjuste(id: number): void { if (this.editor.ref) this.editor.cerrar(true); void this.router.navigate(['/inventario/ajustes', id]); }
+  verAjuste(id: number): void {
+    if (this.accionando || this.loading || this.editor.pendiente() || !Number.isSafeInteger(id) || id <= 0 ||
+        !this.puedeVerAjuste || !this.conteo?.detalles.some(d => d.ajusteInventarioId === id)) return;
+    if (this.editor.ref) this.editor.cerrar(true);
+    void this.router.navigate(['/inventario/ajustes', id]);
+  }
   descripcion(detalle: ConteoInventarioDetalle): string { return [detalle.productoMarca, detalle.productoModelo, detalle.productoColor, detalle.productoTalla].filter(Boolean).join(' · ') || `Variante #${detalle.productoVarianteId}`; }
   stockEsperadoVisible(detalle: ConteoInventarioDetalle): string | number { return this.conteo?.esCiego && this.conteo.estado === EstadoConteoInventario.EnProceso ? 'Oculto' : (detalle.stockEsperado ?? '—'); }
 
-  private ejecutar(request: ReturnType<ConteoInventarioService['iniciar']>): void {
-    this.accionando = true; this.error = '';
-    request.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.accionando = false)).subscribe({ next: response => { if (!response.success) { this.error = response.message || 'No se pudo completar la operación.'; return; } this.conteo = response.data; this.cargar(); }, error: err => this.error = err?.error?.message || 'No se pudo completar la operación.' });
+  private ejecutar(factory: () => ReturnType<ConteoInventarioService['iniciar']>, estado: EstadoConteoInventario, permiso: string): void {
+    if (this.accionando || this.loading || this.editor.pendiente() || !this.conteo || !this.editor.valido(permiso)) return;
+    this.accionando = true;
+    this.error = '';
+    factory().pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.accionando = false)).subscribe({
+      next: response => {
+        if (!this.editor.valido('Ver') || !this.editor.valido(permiso) || response?.success !== true ||
+            !documentoInventarioValido(response.data, this.id, [estado]) || response.data.detalles.some(d => d.conteoInventarioId !== this.id)) {
+          this.invalidarOperacion(); return;
+        }
+        this.accionando = false;
+        this.cargar();
+      },
+      error: () => this.invalidarOperacion()
+    });
+  }
+
+  private invalidarOperacion(): void {
+    this._conteo = null;
+    this.capturas = {};
+    this.capturasOriginales = {};
+    this.error = 'No se pudo verificar el resultado de la operación. Consulta nuevamente el registro antes de continuar.';
   }
 }

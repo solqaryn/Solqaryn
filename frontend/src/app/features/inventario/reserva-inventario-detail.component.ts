@@ -7,7 +7,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { finalize } from 'rxjs';
+import { finalize, type Subscription } from 'rxjs';
+import { documentoInventarioValido } from './contexto-listado-inventario';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ReservaInventario } from '../../core/models/reserva-inventario.model';
 import { ReservaInventarioService } from '../../services/reserva-inventario.service';
@@ -83,7 +84,10 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
 })
 export class ReservaInventarioDetailComponent implements OnInit {
   readonly editor = crearEditorInstitucional('MovimientosInventario');
-  reserva: ReservaInventario | null = null;
+  private _reserva: ReservaInventario | null = null;
+  get reserva(): ReservaInventario | null { return this.editor.valido('Ver') ? this._reserva : null; }
+  private consulta?: Subscription;
+  private readonly estadosValidos = ['Borrador', 'Activa', 'Consumida', 'Liberada', 'Expirada', 'Cancelada'];
   loading = false;
   procesando = false;
   error = '';
@@ -97,17 +101,37 @@ export class ReservaInventarioDetailComponent implements OnInit {
     private readonly permisos: PermisosRuntimeService
   ) {}
   ngOnInit(): void { if (!this.editor.valido('Ver')) { this.loading = false; this.error = 'Registro no autorizado.'; return; } this.id = Number((this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id'))); if (!Number.isInteger(this.id) || this.id <= 0) { this.error = 'Identificador de reserva inválido.'; return; } this.cargar(); }
-  get puedeEditar(): boolean { return this.permisos.puede('MovimientosInventario', 'Editar'); }
-  get puedeConfirmar(): boolean { return this.permisos.puede('MovimientosInventario', 'Confirmar'); }
-  get puedeAnular(): boolean { return this.permisos.puede('MovimientosInventario', 'Anular'); }
-  get puedeCambiarEstado(): boolean { return this.permisos.puede('MovimientosInventario', 'CambiarEstado'); }
+  get puedeEditar(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Editar'); }
+  get puedeConfirmar(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Confirmar'); }
+  get puedeAnular(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Anular'); }
+  get puedeCambiarEstado(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'CambiarEstado'); }
   get reservaPuedeExpirar(): boolean {
     if (!this.reserva?.fechaExpiracion) return false;
     const expiracion = Date.parse(this.reserva.fechaExpiracion);
     return !Number.isNaN(expiracion) && expiracion <= Date.now();
   }
 
-  cargar(): void { this.loading = true; this.error = ''; this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({ next: r => { if (!r.success) { this.error = r.message || 'No se pudo cargar la reserva.'; return; } this.reserva = r.data; }, error: () => this.error = 'No se pudo cargar la reserva.' }); }
+  cargar(): void {
+    if (this.procesando || this.editor.pendiente()) return;
+    this.consulta?.unsubscribe();
+    this._reserva = null;
+    this.error = '';
+    this.mensaje = '';
+    if (!this.editor.valido('Ver') || !Number.isSafeInteger(this.id) || this.id <= 0) {
+      this.loading = false; this.error = 'Registro no autorizado o inválido.'; return;
+    }
+    this.loading = true;
+    this.consulta = this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
+      next: r => {
+        if (!this.editor.valido('Ver')) return;
+        if (r?.success !== true || !documentoInventarioValido(r.data, this.id, this.estadosValidos)) {
+          this.error = 'No se pudo verificar la reserva solicitada.'; return;
+        }
+        this._reserva = r.data;
+      },
+      error: () => { if (this.editor.valido('Ver')) this.error = 'No se pudo cargar la reserva.'; }
+    });
+  }
   async activar(): Promise<void> {
     if (this.procesando || this.loading || this.editor.pendiente() || !(this.reserva?.estado === 'Borrador')) return;
     const confirmado = await this.editor.confirmar('Confirmar', {
@@ -116,7 +140,7 @@ export class ReservaInventarioDetailComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Activar'
     });
-    if (confirmado && (this.reserva?.estado === 'Borrador')) this.ejecutar(() => this.service.activar(this.id), 'Reserva activada.');
+    if (confirmado && (this.reserva?.estado === 'Borrador')) this.ejecutar(() => this.service.activar(this.id), 'Reserva activada.', 'Activa', 'Confirmar');
   }
 
   async consumir(): Promise<void> {
@@ -127,7 +151,7 @@ export class ReservaInventarioDetailComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Consumir'
     });
-    if (confirmado && (this.reserva?.estado === 'Activa')) this.ejecutar(() => this.service.consumir(this.id), 'Reserva consumida.');
+    if (confirmado && (this.reserva?.estado === 'Activa')) this.ejecutar(() => this.service.consumir(this.id), 'Reserva consumida.', 'Consumida', 'Confirmar');
   }
 
   async expirar(): Promise<void> {
@@ -142,7 +166,7 @@ export class ReservaInventarioDetailComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Expirar'
     });
-    if (confirmado && (this.reserva?.estado === 'Activa' && this.reservaPuedeExpirar)) this.ejecutar(() => this.service.expirar(this.id), 'Reserva expirada.');
+    if (confirmado && (this.reserva?.estado === 'Activa' && this.reservaPuedeExpirar)) this.ejecutar(() => this.service.expirar(this.id), 'Reserva expirada.', 'Expirada', 'CambiarEstado');
   }
 
   async liberar(): Promise<void> {
@@ -154,7 +178,7 @@ export class ReservaInventarioDetailComponent implements OnInit {
       confirmarTexto: 'Liberar',
       entrada: { etiqueta: 'Motivo de liberación', requerida: true }
     });
-    if (motivo && (this.reserva?.estado === 'Activa')) this.ejecutar(() => this.service.liberar(this.id, motivo), 'Reserva liberada.');
+    if (motivo && (this.reserva?.estado === 'Activa')) this.ejecutar(() => this.service.liberar(this.id, motivo), 'Reserva liberada.', 'Liberada', 'Anular');
   }
 
   async cancelar(): Promise<void> {
@@ -166,10 +190,32 @@ export class ReservaInventarioDetailComponent implements OnInit {
       confirmarTexto: 'Cancelar reserva',
       entrada: { etiqueta: 'Motivo de cancelación', requerida: true }
     });
-    if (motivo && (!!this.reserva && ['Borrador', 'Activa'].includes(this.reserva.estado))) this.ejecutar(() => this.service.cancelar(this.id, motivo), 'Reserva cancelada.');
+    if (motivo && (!!this.reserva && ['Borrador', 'Activa'].includes(this.reserva.estado))) this.ejecutar(() => this.service.cancelar(this.id, motivo), 'Reserva cancelada.', 'Cancelada', 'Anular');
   }
   async editar(): Promise<void> { if (this.procesando || this.loading || this.editor.pendiente() || this.reserva?.estado !== 'Borrador' || !this.editor.valido('Editar')) return; if (this.editor.ref) { if (await this.editor.abrir(() => import('./reserva-inventario-form.component').then(m => m.ReservaInventarioFormComponent), 'xl', 'Editar', this.id)) this.cargar(); } else void this.router.navigate(['/inventario/reservas', this.id, 'editar']); }
   volver(): void { if (this.procesando || this.editor.pendiente()) return; if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/reservas']); }
   descripcionProducto(d: ReservaInventario['detalles'][number]): string { return [d.productoMarca, d.productoModelo, d.productoColor, d.productoTalla].filter(Boolean).join(' · '); }
-  private ejecutar(factory: () => ReturnType<ReservaInventarioService['activar']>, ok: string): void { this.procesando = true; this.error = ''; this.mensaje = ''; factory().pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.procesando = false)).subscribe({ next: r => { if (!r.success) { this.error = r.message || 'No se pudo completar la operación.'; return; } this.reserva = r.data; this.mensaje = ok; }, error: () => this.error = 'No se pudo completar la operación.' }); }
+  private ejecutar(factory: () => ReturnType<ReservaInventarioService['activar']>, ok: string, estado: string, permiso: string): void {
+    if (this.procesando || this.loading || this.editor.pendiente() || !this.reserva || !this.editor.valido(permiso)) return;
+    this.procesando = true;
+    this.error = '';
+    this.mensaje = '';
+    factory().pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.procesando = false)).subscribe({
+      next: r => {
+        if (!this.editor.valido('Ver') || !this.editor.valido(permiso) || r?.success !== true ||
+            !documentoInventarioValido(r.data, this.id, [estado])) {
+          this.invalidarOperacion(); return;
+        }
+        this._reserva = r.data;
+        this.mensaje = ok;
+      },
+      error: () => this.invalidarOperacion()
+    });
+  }
+
+  private invalidarOperacion(): void {
+    this._reserva = null;
+    this.mensaje = '';
+    this.error = 'No se pudo verificar el resultado de la operación. Consulta nuevamente el registro antes de continuar.';
+  }
 }
