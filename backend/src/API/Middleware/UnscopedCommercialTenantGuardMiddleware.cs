@@ -372,7 +372,8 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
             // No aceptar X-Forwarded-Host, X-Empresa-Id ni rutas inventadas.
             var configPublica = httpContext.RequestServices?.GetService<IConfiguration>();
             int? empresaPublica;
-            string? configuredRootHost = null;
+            string? configuredBindingHost = null;
+            var configuredBindingKey = string.Empty;
             var tieneProof = PublicStoreProxyProof.HasProofHeaders(httpContext.Request);
             // Identidad pública y binding sólo se habilitan con prueba HMAC.
             // Nunca heredan el fallback monoempresa ni confían en cabeceras del cliente.
@@ -406,8 +407,6 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
                     return;
                 }
                 empresaPublica = publicHostResolver.ResolveEmpresaId(verifiedHost, verifiedStoreKey);
-                if (verifiedStoreKey is null)
-                    configuredRootHost = verifiedHost.Host;
                 // Para nuevas tiendas, el registro indexado de MySQL reemplaza
                 // la lista manual de variables por empresa, pero sólo con
                 // opt-in explícito y proof HMAC previamente verificado.
@@ -419,6 +418,12 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
                                     x.StoreKey == verifiedStoreKey)
                         .Select(x => (int?)x.EmpresaId)
                         .SingleOrDefaultAsync(httpContext.RequestAborted);
+                }
+                else
+                {
+                    // A configured binding is only a fallback when no persisted binding exists.
+                    configuredBindingHost = verifiedHost.Host;
+                    configuredBindingKey = verifiedStoreKey ?? string.Empty;
                 }
                 // Mientras se certifica la identidad/caché por tienda, no permitir
                 // almacenar el mismo path interno /tienda en un CDN compartido.
@@ -488,21 +493,21 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
                     // Compatibilidad original intacta mientras no haya opt-in.
                     empresaPublica = publicHostResolver?.ResolveEmpresaId(httpContext.Request.Host);
                     if (publicHostResolver?.IsEnabled == true)
-                        configuredRootHost = httpContext.Request.Host.Host.ToLowerInvariant();
+                        configuredBindingHost = httpContext.Request.Host.Host.ToLowerInvariant();
                 }
             }
             if (empresaPublica is > 0)
             {
-                // A configured root is a migration allowlist, not authority to
-                // resurrect or override an existing persisted root binding.
-                if (configuredRootHost is not null)
+                // A configured root or secondary binding cannot resurrect a
+                // revoked persisted binding or override its owner.
+                if (configuredBindingHost is not null)
                 {
-                    var persistedRoot = await db.PublicStoreBindings.IgnoreQueryFilters().AsNoTracking()
-                        .Where(x => x.Host == configuredRootHost && x.StoreKey == "")
+                    var persistedBinding = await db.PublicStoreBindings.IgnoreQueryFilters().AsNoTracking()
+                        .Where(x => x.Host == configuredBindingHost && x.StoreKey == configuredBindingKey)
                         .Select(x => new { x.EmpresaId, x.Activa })
                         .SingleOrDefaultAsync(httpContext.RequestAborted);
-                    if (persistedRoot is not null &&
-                        (!persistedRoot.Activa || persistedRoot.EmpresaId != empresaPublica.Value))
+                    if (persistedBinding is not null &&
+                        (!persistedBinding.Activa || persistedBinding.EmpresaId != empresaPublica.Value))
                     {
                         await RechazarAsync(httpContext);
                         return;

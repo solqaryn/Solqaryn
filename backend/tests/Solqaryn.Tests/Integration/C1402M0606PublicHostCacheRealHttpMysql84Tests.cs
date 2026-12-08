@@ -155,22 +155,24 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
 
             const string proxyFixtureKey = "c14-synthetic-local-fixture-not-a-production-key";
             async Task<string> GetAsync(HttpClient client, string hostName, HttpStatusCode expected,
-                int? expectedCategory = null, string path = "/tienda/categorias", bool signedRoot = false)
+                int? expectedCategory = null, string path = "/tienda/categorias", bool signedRoot = false,
+                string? signedStoreKey = null, int? expectedBindingEmpresa = null)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, path);
                 request.Headers.Host = hostName;
                 request.Headers.TryAddWithoutValidation("X-Empresa-Id", idB.ToString());
                 request.Headers.TryAddWithoutValidation("X-Forwarded-Host", "b.shop.example.test");
                 request.Headers.TryAddWithoutValidation("If-None-Match", "*");
-                if (signedRoot)
+                if (signedRoot || signedStoreKey is not null)
                 {
+                    var key = signedStoreKey ?? "-";
                     var at = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
                     var nonce = Guid.NewGuid().ToString("N");
-                    var canonical = $"v2\n{at}\nGET\n{path}\n{hostName}\n-\n{nonce}";
+                    var canonical = $"v2\n{at}\nGET\n{path}\n{hostName}\n{key}\n{nonce}";
                     var proof = Convert.ToHexString(HMACSHA256.HashData(
                         Encoding.UTF8.GetBytes(proxyFixtureKey), Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
                     request.Headers.TryAddWithoutValidation(PublicStoreProxyProof.OriginHeader, hostName);
-                    request.Headers.TryAddWithoutValidation(PublicStoreProxyProof.KeyHeader, "-");
+                    request.Headers.TryAddWithoutValidation(PublicStoreProxyProof.KeyHeader, key);
                     request.Headers.TryAddWithoutValidation(PublicStoreProxyProof.AtHeader, at);
                     request.Headers.TryAddWithoutValidation(PublicStoreProxyProof.NonceHeader, nonce);
                     request.Headers.TryAddWithoutValidation(PublicStoreProxyProof.ProofHeader, proof);
@@ -181,6 +183,14 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
                 Assert.True(response.Headers.CacheControl?.Private == true);
                 Assert.Null(response.Headers.ETag);
                 var body = await response.Content.ReadAsStringAsync();
+                if (expectedBindingEmpresa.HasValue)
+                {
+                    using var json = JsonDocument.Parse(body);
+                    var binding = json.RootElement.GetProperty("data");
+                    Assert.Equal(expectedBindingEmpresa.Value, binding.GetProperty("empresaId").GetInt32());
+                    Assert.True(binding.GetProperty("verificada").GetBoolean());
+                    return body;
+                }
                 if (expectedCategory.HasValue)
                 {
                     using var json = JsonDocument.Parse(body);
@@ -248,9 +258,25 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
                     ["PublicStore:ProxySigningKey"] = proxyFixtureKey,
                     ["PublicStore:HostBindings:0:Host"] = legacyHost,
                     ["PublicStore:HostBindings:0:EmpresaId"] = idA.ToString(),
+                    ["PublicStore:HostBindings:1:Host"] = legacyHost,
+                    ["PublicStore:HostBindings:1:StoreKey"] = "secondary",
+                    ["PublicStore:HostBindings:1:EmpresaId"] = idA.ToString(),
+                    ["PublicStore:HostBindings:2:Host"] = legacyHost,
+                    ["PublicStore:HostBindings:2:StoreKey"] = "config-only",
+                    ["PublicStore:HostBindings:2:EmpresaId"] = idA.ToString(),
+                    ["PublicStore:EnableDatabaseBindings"] = "false",
                     ["PublicStore:LegacyUpstreamHost"] = legacyHost,
                     ["PublicStore:LegacyRootEmpresaId"] = idA.ToString()
                 }).Build();
+            await using (var secondary = new AppDbContext(options))
+            {
+                secondary.PublicStoreBindings.Add(new PublicStoreBinding
+                {
+                    Host = "legacy.shop.example.test", StoreKey = "secondary",
+                    EmpresaId = idA, Activa = true
+                });
+                await secondary.SaveChangesAsync();
+            }
             // During migration an explicit configured owner can coexist with
             // the persisted owner, but cannot resurrect a revoked binding.
             using var legacyProof = await StartAsync(LegacyProofConfig("legacy.shop.example.test"));
@@ -259,6 +285,35 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
                 "legacy.shop.example.test", HttpStatusCode.OK, categoryA));
             Assert.Equal("C14 category A updated", await GetAsync(legacyProofClient,
                 "legacy.shop.example.test", HttpStatusCode.OK, categoryA, signedRoot: true));
+            // The configured secondary allowlist must respect a persisted revocation
+            // even when the database resolver opt-in is disabled.
+            const string secondaryHost = "legacy.shop.example.test";
+            const string bindingPath = "/tienda/binding";
+            await GetAsync(legacyProofClient, secondaryHost, HttpStatusCode.OK,
+                path: bindingPath, signedStoreKey: "secondary", expectedBindingEmpresa: idA);
+            await GetAsync(legacyProofClient, secondaryHost, HttpStatusCode.OK,
+                path: bindingPath, signedStoreKey: "config-only", expectedBindingEmpresa: idA);
+            await using (var secondaryMismatch = new AppDbContext(options))
+            {
+                var binding = await secondaryMismatch.PublicStoreBindings.IgnoreQueryFilters().SingleAsync(
+                    x => x.Host == secondaryHost && x.StoreKey == "secondary");
+                binding.EmpresaId = idB;
+                await secondaryMismatch.SaveChangesAsync();
+            }
+            await GetAsync(legacyProofClient, secondaryHost, HttpStatusCode.ServiceUnavailable,
+                path: bindingPath, signedStoreKey: "secondary");
+            await using (var secondaryRevoke = new AppDbContext(options))
+            {
+                var binding = await secondaryRevoke.PublicStoreBindings.IgnoreQueryFilters().SingleAsync(
+                    x => x.Host == secondaryHost && x.StoreKey == "secondary");
+                binding.EmpresaId = idA;
+                binding.Activa = false;
+                await secondaryRevoke.SaveChangesAsync();
+            }
+            await GetAsync(legacyProofClient, secondaryHost, HttpStatusCode.ServiceUnavailable,
+                path: bindingPath, signedStoreKey: "secondary");
+            await GetAsync(legacyProofClient, secondaryHost, HttpStatusCode.OK,
+                path: bindingPath, signedStoreKey: "config-only", expectedBindingEmpresa: idA);
             using var configuredRoot = await StartAsync(LegacyProofConfig("legacy.shop.example.test", false));
             using var configuredRootClient = configuredRoot.GetTestClient();
             Assert.Equal("C14 category A updated", await GetAsync(configuredRootClient,
