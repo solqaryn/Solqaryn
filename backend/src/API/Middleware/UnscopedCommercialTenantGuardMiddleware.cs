@@ -372,6 +372,7 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
             // No aceptar X-Forwarded-Host, X-Empresa-Id ni rutas inventadas.
             var configPublica = httpContext.RequestServices?.GetService<IConfiguration>();
             int? empresaPublica;
+            string? configuredRootHost = null;
             var tieneProof = PublicStoreProxyProof.HasProofHeaders(httpContext.Request);
             // Identidad pública y binding sólo se habilitan con prueba HMAC.
             // Nunca heredan el fallback monoempresa ni confían en cabeceras del cliente.
@@ -405,6 +406,8 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
                     return;
                 }
                 empresaPublica = publicHostResolver.ResolveEmpresaId(verifiedHost, verifiedStoreKey);
+                if (verifiedStoreKey is null)
+                    configuredRootHost = verifiedHost.Host;
                 // Para nuevas tiendas, el registro indexado de MySQL reemplaza
                 // la lista manual de variables por empresa, pero sólo con
                 // opt-in explícito y proof HMAC previamente verificado.
@@ -484,10 +487,27 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
                 {
                     // Compatibilidad original intacta mientras no haya opt-in.
                     empresaPublica = publicHostResolver?.ResolveEmpresaId(httpContext.Request.Host);
+                    if (publicHostResolver?.IsEnabled == true)
+                        configuredRootHost = httpContext.Request.Host.Host.ToLowerInvariant();
                 }
             }
             if (empresaPublica is > 0)
             {
+                // A configured root is a migration allowlist, not authority to
+                // resurrect or override an existing persisted root binding.
+                if (configuredRootHost is not null)
+                {
+                    var persistedRoot = await db.PublicStoreBindings.IgnoreQueryFilters().AsNoTracking()
+                        .Where(x => x.Host == configuredRootHost && x.StoreKey == "")
+                        .Select(x => new { x.EmpresaId, x.Activa })
+                        .SingleOrDefaultAsync(httpContext.RequestAborted);
+                    if (persistedRoot is not null &&
+                        (!persistedRoot.Activa || persistedRoot.EmpresaId != empresaPublica.Value))
+                    {
+                        await RechazarAsync(httpContext);
+                        return;
+                    }
+                }
                 // Comprueba el propietario en MySQL y el estado vigente EN CADA
                 // solicitud: una tienda suspendida no recibe checkout ni sesión.
                 var autorizada = await db.Set<Empresa>()

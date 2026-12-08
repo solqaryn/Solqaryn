@@ -1,4 +1,7 @@
 using System.Net;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -150,14 +153,28 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
                         app.UseEndpoints(routes => routes.MapControllers());
                     })).StartAsync();
 
+            const string proxyFixtureKey = "c14-synthetic-local-fixture-not-a-production-key";
             async Task<string> GetAsync(HttpClient client, string hostName, HttpStatusCode expected,
-                int? expectedCategory = null, string path = "/tienda/categorias")
+                int? expectedCategory = null, string path = "/tienda/categorias", bool signedRoot = false)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, path);
                 request.Headers.Host = hostName;
                 request.Headers.TryAddWithoutValidation("X-Empresa-Id", idB.ToString());
                 request.Headers.TryAddWithoutValidation("X-Forwarded-Host", "b.shop.example.test");
                 request.Headers.TryAddWithoutValidation("If-None-Match", "*");
+                if (signedRoot)
+                {
+                    var at = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+                    var nonce = Guid.NewGuid().ToString("N");
+                    var canonical = $"v2\n{at}\nGET\n{path}\n{hostName}\n-\n{nonce}";
+                    var proof = Convert.ToHexString(HMACSHA256.HashData(
+                        Encoding.UTF8.GetBytes(proxyFixtureKey), Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+                    request.Headers.TryAddWithoutValidation(PublicStoreProxyProof.OriginHeader, hostName);
+                    request.Headers.TryAddWithoutValidation(PublicStoreProxyProof.KeyHeader, "-");
+                    request.Headers.TryAddWithoutValidation(PublicStoreProxyProof.AtHeader, at);
+                    request.Headers.TryAddWithoutValidation(PublicStoreProxyProof.NonceHeader, nonce);
+                    request.Headers.TryAddWithoutValidation(PublicStoreProxyProof.ProofHeader, proof);
+                }
                 using var response = await client.SendAsync(request);
                 Assert.Equal(expected, response.StatusCode);
                 Assert.True(response.Headers.CacheControl?.NoStore == true);
@@ -223,11 +240,12 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
             using var legacyClient = legacy.GetTestClient();
             Assert.Equal("C14 category A updated", await GetAsync(legacyClient, "legacy.shop.example.test", HttpStatusCode.OK, categoryA));
 
-            IConfiguration LegacyProofConfig(string legacyHost) => new ConfigurationBuilder()
+            IConfiguration LegacyProofConfig(string legacyHost, bool requireProof = true) => new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["PublicStore:EnableMultiEmpresaBinding"] = "true",
-                    ["PublicStore:RequireVerifiedProxyProof"] = "true",
+                    ["PublicStore:RequireVerifiedProxyProof"] = requireProof.ToString(),
+                    ["PublicStore:ProxySigningKey"] = proxyFixtureKey,
                     ["PublicStore:HostBindings:0:Host"] = legacyHost,
                     ["PublicStore:HostBindings:0:EmpresaId"] = idA.ToString(),
                     ["PublicStore:LegacyUpstreamHost"] = legacyHost,
@@ -239,21 +257,46 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
             using var legacyProofClient = legacyProof.GetTestClient();
             Assert.Equal("C14 category A updated", await GetAsync(legacyProofClient,
                 "legacy.shop.example.test", HttpStatusCode.OK, categoryA));
+            Assert.Equal("C14 category A updated", await GetAsync(legacyProofClient,
+                "legacy.shop.example.test", HttpStatusCode.OK, categoryA, signedRoot: true));
+            using var configuredRoot = await StartAsync(LegacyProofConfig("legacy.shop.example.test", false));
+            using var configuredRootClient = configuredRoot.GetTestClient();
+            Assert.Equal("C14 category A updated", await GetAsync(configuredRootClient,
+                "legacy.shop.example.test", HttpStatusCode.OK, categoryA));
             // Preserve compatibility when no persisted binding has existed.
             using var configOnly = await StartAsync(LegacyProofConfig("config-only.shop.example.test"));
             using var configOnlyClient = configOnly.GetTestClient();
             Assert.Equal("C14 category A updated", await GetAsync(configOnlyClient,
                 "config-only.shop.example.test", HttpStatusCode.OK, categoryA));
 
+            Assert.Equal("C14 category A updated", await GetAsync(configOnlyClient,
+                "config-only.shop.example.test", HttpStatusCode.OK, categoryA, signedRoot: true));
+
+            await using (var mismatch = new AppDbContext(options))
+            {
+                var binding = await mismatch.PublicStoreBindings.IgnoreQueryFilters().SingleAsync(
+                    x => x.Host == "legacy.shop.example.test" && x.StoreKey == "");
+                binding.EmpresaId = idB;
+                await mismatch.SaveChangesAsync();
+            }
+            // The configured owner A is still active; a persisted mismatch must
+            // deny rather than grant A or switch to the other persisted tenant.
+            await GetAsync(legacyProofClient, "legacy.shop.example.test", HttpStatusCode.ServiceUnavailable,
+                signedRoot: true);
+            await GetAsync(configuredRootClient, "legacy.shop.example.test", HttpStatusCode.ServiceUnavailable);
+
             await using (var rebind = new AppDbContext(options))
             {
                 var binding = await rebind.PublicStoreBindings.IgnoreQueryFilters().SingleAsync(
                     x => x.Host == "legacy.shop.example.test" && x.StoreKey == "");
+                binding.EmpresaId = idA;
                 binding.Activa = false;
                 await rebind.SaveChangesAsync();
             }
             await GetAsync(legacyClient, "legacy.shop.example.test", HttpStatusCode.ServiceUnavailable);
             await GetAsync(legacyProofClient, "legacy.shop.example.test", HttpStatusCode.ServiceUnavailable);
+            await GetAsync(legacyProofClient, "legacy.shop.example.test", HttpStatusCode.ServiceUnavailable, signedRoot: true);
+            await GetAsync(configuredRootClient, "legacy.shop.example.test", HttpStatusCode.ServiceUnavailable);
             Assert.Equal("C14 category A updated", await GetAsync(configOnlyClient,
                 "config-only.shop.example.test", HttpStatusCode.OK, categoryA));
         }
