@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../../core/models/api-response.model';
 import type { TiendaIdentidadPublica } from './storefront.models';
 import { EmpresaConfiguracionService } from '../../services/empresa-configuracion.service';
-import { switchMap, throwError } from 'rxjs';
+import { catchError, distinctUntilChanged, map, of, switchMap, throwError } from 'rxjs';
 
 /**
  * Puerta pública de Microfase 1. No carga el storefront legacy hasta que
@@ -50,39 +51,44 @@ export class TiendaVinculacionComponent {
   readonly estado = signal<'verificando' | 'verificada' | 'rechazada'>('verificando');
 
   constructor() {
-    const key = this.route.snapshot.paramMap.get('storeKey') || '';
-    if (!/^[a-z][a-z0-9-]{0,46}[a-z0-9]$/.test(key)) {
-      this.estado.set('rechazada');
-      return;
-    }
-
-    this.http.get<ApiResponse<{ empresaId: number; verificada: boolean }>>(
-      `${environment.apiUrl}/tiendas/${encodeURIComponent(key)}/tienda/binding`,
-      { headers: { 'Cache-Control': 'no-store' } }
-    ).pipe(
-      switchMap(respuesta => {
-        const ok = respuesta?.success === true &&
-          respuesta.data?.verificada === true &&
-          Number.isSafeInteger(respuesta.data?.empresaId) &&
-          (respuesta.data?.empresaId ?? 0) > 0;
-        return ok ? this.configuracion.getPublicaTienda(key)
-          : throwError(() => new Error('Vinculación pública no autorizada.'));
-      })
-    ).subscribe({
-      next: respuesta => {
-        const identidad = respuesta?.data;
-        const ok = respuesta?.success === true &&
-          typeof identidad?.nombreComercial === 'string' &&
-          identidad.nombreComercial.trim().length > 0 &&
-          typeof identidad.moneda === 'string' &&
-          /^[A-Z]{3}$/.test(identidad.moneda);
-        this.identidad.set(ok ? identidad! : null);
-        this.estado.set(ok ? 'verificada' : 'rechazada');
-      },
-      error: () => {
+    // Angular can reuse this route instance when only :storeKey changes.
+    // Clear the previous identity immediately and cancel its in-flight reads.
+    this.route.paramMap.pipe(
+      map(params => params.get('storeKey') || ''),
+      distinctUntilChanged(),
+      switchMap(key => {
         this.identidad.set(null);
-        this.estado.set('rechazada');
-      }
+        this.estado.set('verificando');
+        if (!/^[a-z][a-z0-9-]{0,46}[a-z0-9]$/.test(key)) {
+          return of(null);
+        }
+
+        return this.http.get<ApiResponse<{ empresaId: number; verificada: boolean }>>(
+          `${environment.apiUrl}/tiendas/${encodeURIComponent(key)}/tienda/binding`,
+          { headers: { 'Cache-Control': 'no-store' } }
+        ).pipe(
+          switchMap(respuesta => {
+            const ok = respuesta?.success === true &&
+              respuesta.data?.verificada === true &&
+              Number.isSafeInteger(respuesta.data?.empresaId) &&
+              (respuesta.data?.empresaId ?? 0) > 0;
+            return ok ? this.configuracion.getPublicaTienda(key)
+              : throwError(() => new Error('Vinculación pública no autorizada.'));
+          }),
+          // A rejection belongs only to this key, not to future navigations.
+          catchError(() => of(null))
+        );
+      }),
+      takeUntilDestroyed()
+    ).subscribe(respuesta => {
+      const identidad = respuesta?.data;
+      const ok = respuesta?.success === true &&
+        typeof identidad?.nombreComercial === 'string' &&
+        identidad.nombreComercial.trim().length > 0 &&
+        typeof identidad.moneda === 'string' &&
+        /^[A-Z]{3}$/.test(identidad.moneda);
+      this.identidad.set(ok ? identidad! : null);
+      this.estado.set(ok ? 'verificada' : 'rechazada');
     });
   }
 }

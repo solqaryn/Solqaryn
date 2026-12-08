@@ -38,6 +38,68 @@ async function noOverflow(page:Page){
 test.describe('C15-04.M05.04 UX real, incremento no global',()=>{
   test.describe.configure({retries:0});
 
+  // Router reuse: same route configuration, different public store key.
+  // Synthetic HTTP responses exercise Angular/browser state only, not server HMAC or grants.
+  test('vinculacion publica: historial A/B denegada y vuelta a A sin identidad obsoleta', async ({page}) => {
+    const requests: string[] = [];
+    let releaseB!: () => void;
+    const pendingB = new Promise<void>(resolve => { releaseB = resolve; });
+    const cors = {'Access-Control-Allow-Origin':'http://127.0.0.1:4200',
+      'Access-Control-Allow-Headers':'Cache-Control, Authorization, Content-Type, X-Empresa-Id',
+      'Access-Control-Allow-Methods':'GET, OPTIONS'};
+    await page.route(/\/tiendas\/(ci-tienda-a|ci-tienda-b)\/tienda\/(binding|configuracion)(?:\?|$)/, async route => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({status:204,headers:cors});
+        return;
+      }
+      const match = new URL(route.request().url()).pathname.match(/\/tiendas\/(ci-tienda-a|ci-tienda-b)\/tienda\/(binding|configuracion)$/)!;
+      const [,key,operation] = match;
+      expect(route.request().method()).toBe('GET');
+      requests.push(key+'/'+operation);
+      if (key === 'ci-tienda-b' && operation === 'binding') {
+        await pendingB;
+        await route.fulfill({status:403,headers:cors,contentType:'application/json',body:JSON.stringify({success:false,data:null})});
+        return;
+      }
+      const data = operation === 'binding' ? {empresaId:901,verificada:true}
+        : {nombreComercial:key === 'ci-tienda-a' ? 'Tienda A CI' : 'Tienda B CI',moneda:'HNL'};
+      await route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({success:true,data})});
+    });
+    await page.setViewportSize({width:320,height:800});
+    await page.goto('/tiendas/ci-tienda-a',{waitUntil:'domcontentloaded'});
+    const entry=page.locator('app-tienda-vinculacion');
+    await expect(entry.getByRole('heading',{level:1,name:'Tienda A CI'})).toBeVisible();
+    await expect(entry.getByRole('status')).toContainText('Identidad de empresa verificada');
+    await noOverflow(page);
+
+    // Prepare two history entries in the same document; Back emits a real popstate,
+    // and Angular must react to the changed parameter without a page reload.
+    await page.evaluate(() => {
+      const original = location.pathname + location.search + location.hash;
+      const state = history.state;
+      history.replaceState({...state,navigationId:0},'', '/tiendas/ci-tienda-b');
+      history.pushState(state,'',original);
+    });
+    try {
+      await page.goBack();
+      await expect(page).toHaveURL(/\/tiendas\/ci-tienda-b$/);
+      await expect(entry.getByRole('status')).toContainText('Verificando');
+      await expect(entry.getByText('Tienda A CI',{exact:true})).toHaveCount(0);
+    } finally {
+      releaseB();
+    }
+    await expect(entry.getByRole('alert')).toContainText('no está disponible o no está autorizada');
+    await expect(entry.getByRole('heading',{level:1,name:'Tienda independiente'})).toBeVisible();
+    expect(requests).not.toContain('ci-tienda-b/configuracion');
+    await noOverflow(page);
+    await page.goForward();
+    await expect(page).toHaveURL(/\/tiendas\/ci-tienda-a$/);
+    await expect(entry.getByRole('heading',{level:1,name:'Tienda A CI'})).toBeVisible();
+    await expect(entry.getByRole('status')).toContainText('Identidad de empresa verificada');
+    expect(requests).toEqual(['ci-tienda-a/binding','ci-tienda-a/configuracion','ci-tienda-b/binding','ci-tienda-a/binding','ci-tienda-a/configuracion']);
+  });
+
+
   // C15-04.M05.04: el skip-link publico es hermano, no descendiente, del tema.
   // Comprueba teclado y estilo efectivo en los dos temas, sin simular zoom nativo.
   test('landing SaaS: foco visible autonomo del skip-link y acceso al contenido',async({page})=>{
