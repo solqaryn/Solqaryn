@@ -70,7 +70,7 @@ public sealed class C0604IsolatedMySqlDurableQueue
             ("@version", resourceVersion));
         var inserted = await insert.ExecuteNonQueryAsync(cancellationToken);
         await using var read = Command(connection, transaction,
-            $"SELECT idempotency_key, resource_id, operation, resource_version FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND operation=@operation AND idempotency_key_digest=@digest FOR UPDATE",
+            $"SELECT idempotency_key, resource_id, operation, resource_version, customer_id FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND operation=@operation AND idempotency_key_digest=@digest FOR UPDATE",
             ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@operation", operation!), ("@digest", keyDigest));
 
         Reservation result;
@@ -80,7 +80,8 @@ public sealed class C0604IsolatedMySqlDurableQueue
                 throw new InvalidOperationException("Durable queue readback unavailable.");
             // Case aliases intentionally share a digest; they are not exact replays.
             // Only an ordinal match of the ORIGINAL key is an idempotent replay.
-            var identical = string.Equals(reader.GetString(0), idempotencyKey, StringComparison.Ordinal) &&
+            var identical = string.Equals(reader.GetString(4), trustedCustomerId, StringComparison.Ordinal) &&
+                            string.Equals(reader.GetString(0), idempotencyKey, StringComparison.Ordinal) &&
                             string.Equals(reader.GetString(1), resourceId, StringComparison.Ordinal) &&
                             string.Equals(reader.GetString(2), operation, StringComparison.Ordinal) &&
                             reader.GetInt64(3) == resourceVersion;
@@ -129,14 +130,14 @@ public sealed class C0604IsolatedMySqlDurableQueue
         // expired leases. Neither may remain stranded outside the lease selector.
         // Preserve unexpired leases and every other tenant/customer's work.
         await using (var exhausted = Command(connection, transaction,
-            $"UPDATE {Table} SET state='DEAD', leased_by=NULL, lease_until_utc=NULL, next_attempt_utc=NULL WHERE tenant_id=@tenant AND customer_id=@customer AND attempts>=@max AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now))",
+            $"UPDATE {Table} SET state='DEAD', leased_by=NULL, lease_until_utc=NULL, next_attempt_utc=NULL WHERE tenant_id=@tenant AND customer_id=@customer AND CAST(customer_id AS BINARY)=CAST(@customer AS BINARY) AND attempts>=@max AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now))",
             ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@max", maxAttempts), ("@now", nowUtc)))
         {
             await exhausted.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await using var select = Command(connection, transaction,
-            $"SELECT id, resource_id, operation, idempotency_key, resource_version, attempts FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND attempts<@max AND (next_attempt_utc IS NULL OR next_attempt_utc<=@now) AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now)) ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
+            $"SELECT id, resource_id, operation, idempotency_key, resource_version, attempts FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND CAST(customer_id AS BINARY)=CAST(@customer AS BINARY) AND attempts<@max AND (next_attempt_utc IS NULL OR next_attempt_utc<=@now) AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now)) ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
             ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@now", nowUtc), ("@max", maxAttempts));
 
         LeasedWork? job = null;
@@ -154,7 +155,7 @@ public sealed class C0604IsolatedMySqlDurableQueue
         }
 
         await using var update = Command(connection, transaction,
-            $"UPDATE {Table} SET state='LEASED', attempts=attempts+1, leased_by=@worker, lease_until_utc=@until, next_attempt_utc=@retryAfterExpiry WHERE tenant_id=@tenant AND customer_id=@customer AND id=@id",
+            $"UPDATE {Table} SET state='LEASED', attempts=attempts+1, leased_by=@worker, lease_until_utc=@until, next_attempt_utc=@retryAfterExpiry WHERE tenant_id=@tenant AND customer_id=@customer AND CAST(customer_id AS BINARY)=CAST(@customer AS BINARY) AND id=@id",
             ("@worker", workerId!), ("@until", nowUtc.AddMinutes(leaseMinutes)),
             ("@retryAfterExpiry", RetryAt(nowUtc.AddMinutes(leaseMinutes), job.Attempt)),
             ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@id", job.Id));
@@ -182,7 +183,7 @@ public sealed class C0604IsolatedMySqlDurableQueue
         await using var connection = _factory();
         await connection.OpenAsync(cancellationToken);
         await using var update = connection.CreateCommand();
-        update.CommandText = $"UPDATE {Table} SET state=CASE WHEN @ack=1 THEN 'DONE' WHEN attempts>=@max THEN 'DEAD' ELSE 'PENDING' END, leased_by=NULL, lease_until_utc=NULL, next_attempt_utc=CASE WHEN @ack=1 OR attempts>=@max THEN NULL ELSE @retryAt END WHERE tenant_id=@tenant AND customer_id=@customer AND id=@id AND state='LEASED' AND CAST(leased_by AS BINARY)=CAST(@worker AS BINARY) AND attempts=@attempt AND lease_until_utc>@now";
+        update.CommandText = $"UPDATE {Table} SET state=CASE WHEN @ack=1 THEN 'DONE' WHEN attempts>=@max THEN 'DEAD' ELSE 'PENDING' END, leased_by=NULL, lease_until_utc=NULL, next_attempt_utc=CASE WHEN @ack=1 OR attempts>=@max THEN NULL ELSE @retryAt END WHERE tenant_id=@tenant AND customer_id=@customer AND CAST(customer_id AS BINARY)=CAST(@customer AS BINARY) AND id=@id AND state='LEASED' AND CAST(leased_by AS BINARY)=CAST(@worker AS BINARY) AND attempts=@attempt AND lease_until_utc>@now";
         Add(update, "@ack", providerAcknowledged ? 1 : 0);
         Add(update, "@retryAt", RetryAt(nowUtc, expectedAttempt));
         Add(update, "@max", maxAttempts);

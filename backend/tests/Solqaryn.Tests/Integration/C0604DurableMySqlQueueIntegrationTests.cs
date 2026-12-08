@@ -357,6 +357,36 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
             var disabled = new Queue(() => throw new InvalidOperationException("No DB access on missing capacity policy"), (_, _) => 0);
             Assert.Equal(Queue.Reservation.Rejected,
                 await disabled.ReserveAsync(53, "actor_A1", "resource_53", sync, request, 1));
+
+            // R2: exercise a real non-binary customer collation in the ephemeral
+            // fixture. SQL equality must not turn another customer into the owner.
+            await using (var drift = admin.CreateCommand())
+            {
+                drift.CommandText = $"ALTER TABLE {table} MODIFY customer_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL";
+                await drift.ExecuteNonQueryAsync();
+            }
+            const string exactCustomer = "actor_CaseExact";
+            const string aliasCustomer = "actor_caseexact";
+            Assert.Equal(Queue.Reservation.Stored,
+                await queue.ReserveAsync(61, exactCustomer, "resource_case", sync, request, 1));
+            Assert.Equal(Queue.Reservation.Conflict,
+                await queue.ReserveAsync(61, aliasCustomer, "resource_case", sync, request, 1));
+            Assert.Equal(Queue.Reservation.Duplicate,
+                await queue.ReserveAsync(61, exactCustomer, "resource_case", sync, request, 1));
+            Assert.Null(await queue.TryLeaseAsync(61, aliasCustomer, "worker_case", now, 1, 2));
+            var caseLease = await queue.TryLeaseAsync(61, exactCustomer, "worker_case", now, 1, 2);
+            Assert.NotNull(caseLease);
+            Assert.Equal(exactCustomer, caseLease!.CustomerId);
+            Assert.False(await queue.SettleAsync(61, aliasCustomer, caseLease.Id,
+                "worker_case", caseLease.Attempt, now, true, 2));
+            // The alias also cannot dead-letter the exact owner's expired lease.
+            Assert.Null(await queue.TryLeaseAsync(61, aliasCustomer, "worker_case", now.AddMinutes(2), 1, 1));
+            var caseRetry = await queue.TryLeaseAsync(61, exactCustomer, "worker_case", now.AddMinutes(2), 1, 2);
+            Assert.NotNull(caseRetry);
+            Assert.Equal(caseLease.Id, caseRetry!.Id);
+            Assert.Equal(2, caseRetry.Attempt);
+            Assert.True(await queue.SettleAsync(61, exactCustomer, caseRetry.Id,
+                "worker_case", caseRetry.Attempt, now.AddMinutes(2), true, 2));
         }
         finally
         {
