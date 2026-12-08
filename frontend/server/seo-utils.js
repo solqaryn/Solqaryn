@@ -20,6 +20,8 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}) {
   try {
     const response = await fetch(url, {
       headers: { accept: 'application/json', 'user-agent': 'SOLQARYN-SEO/1.0', ...trustedHeaders },
+      // A proof authenticates only this exact upstream path and host. Never forward it on a redirect.
+      redirect: 'error',
       signal: controller.signal
     });
     if (!response.ok) {

@@ -149,6 +149,7 @@ function responseMock() {
 
 const originalFetch = globalThis.fetch;
 let forceSitemapFailure = false;
+let redirectedUpstreamPath = null;
 let sitemapProductPageOverride = null;
 let forceMissingCommercial = false;
 const { createHmac } = await import('node:crypto');
@@ -158,6 +159,11 @@ globalThis.fetch = async (input, options = {}) => {
   const url = String(input);
   upstreamCalls++;
   const path = new URL(url).pathname;
+  expect(options.redirect === 'error', 'SEO no debe reenviar una prueba HMAC a un destino redirigido.');
+  if (redirectedUpstreamPath === path) {
+    if (options.redirect === 'error') throw new TypeError('Redirect refused by fetch');
+    throw new Error('SEO intentó seguir una redirección no autorizada.');
+  }
   if (path.startsWith('/tienda/productos') || path.startsWith('/tienda/categorias')) {
     const h = options.headers || {};
     const canonical = ['v2', h['x-solqaryn-store-at'], 'GET', path,
@@ -354,6 +360,26 @@ try {
   } finally {
     process.env.SOLQARYN_PUBLIC_STORE_PROOF_ENABLED = savedProofFlag;
     process.env.SOLQARYN_PUBLIC_STORE_SIGNING_KEY = savedKey;
+  }
+
+  // A redirect is not a new verified origin/path. The signed request must fail closed.
+  try {
+    for (const route of ['/tienda/configuracion', '/tienda/productos/producto-seo-11']) {
+      redirectedUpstreamPath = route;
+      const rejected = responseMock();
+      await seoHandler(prodReq, rejected);
+      expect(rejected.statusCode === 503 && rejected.header('cache-control') === 'no-store' &&
+        rejected.header('x-robots-tag').startsWith('noindex') && !rejected.body.includes('rel="canonical"'),
+        'Una redirección de marca o detalle no puede producir metadata verificable ni cacheable.');
+    }
+    redirectedUpstreamPath = '/tienda/productos';
+    const rejectedSitemap = responseMock();
+    await sitemapHandler(prodReq, rejectedSitemap);
+    expect(rejectedSitemap.statusCode === 503 && rejectedSitemap.header('cache-control') === 'no-store' &&
+      rejectedSitemap.header('retry-after') === '300' && !rejectedSitemap.body.includes('<loc>'),
+      'Una redirección de catálogo no puede producir sitemap parcial ni cacheable.');
+  } finally {
+    redirectedUpstreamPath = null;
   }
 
   // The upstream count/page contract must not allow incomplete cached XML.
