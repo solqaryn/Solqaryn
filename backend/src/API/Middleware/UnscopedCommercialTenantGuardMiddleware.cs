@@ -556,18 +556,23 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
                 await RechazarAsync(httpContext);
                 return;
             }
+            // An existing root binding remains authoritative even in the
+            // original single-company mode with the opt-in resolver disabled.
+            var legacyBinding = await db.PublicStoreBindings.IgnoreQueryFilters().AsNoTracking()
+                .Where(x => x.Host == httpContext.Request.Host.Host.ToLowerInvariant() &&
+                            x.StoreKey == "")
+                .Select(x => new { x.EmpresaId, x.Activa })
+                .SingleOrDefaultAsync(httpContext.RequestAborted);
             int? legacyId;
-            if (empresas.Length == 1)
+            if (legacyBinding is not null)
             {
-                legacyId = empresas[0].Activa ? empresas[0].Id : null;
+                legacyId = legacyBinding.Activa &&
+                    (empresas.Length != 1 || legacyBinding.EmpresaId == empresas[0].Id)
+                    ? legacyBinding.EmpresaId : null;
             }
             else
             {
-                legacyId = await db.PublicStoreBindings.IgnoreQueryFilters().AsNoTracking()
-                    .Where(x => x.Host == httpContext.Request.Host.Host &&
-                                x.StoreKey == "" && x.Activa)
-                    .Select(x => (int?)x.EmpresaId)
-                    .SingleOrDefaultAsync(httpContext.RequestAborted);
+                legacyId = empresas.Length == 1 && empresas[0].Activa ? empresas[0].Id : null;
             }
             if (legacyId is not > 0 ||
                 !await db.Set<Empresa>().IgnoreQueryFilters().AsNoTracking()
@@ -579,7 +584,7 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
             }
             // The original single-company fallback retains its existing public
             // cache policy. A persisted multi-company owner is mutable.
-            if (empresas.Length != 1)
+            if (legacyBinding is not null || empresas.Length != 1)
                 RequireBoundStoreNoStore(httpContext);
             httpContext.Items[VerifiedPublicStoreTenant.AuthorizedEmpresaIdItemKey] =
                 legacyId.Value;

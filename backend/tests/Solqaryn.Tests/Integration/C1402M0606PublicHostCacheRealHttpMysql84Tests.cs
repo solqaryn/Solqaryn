@@ -51,7 +51,7 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
                 "Solqaryn.Infrastructure.Migrations")).Options;
         try
         {
-            int idA, idB;
+            int idA, idB = 0;
             await using (var setup = new AppDbContext(options))
             {
                 await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
@@ -63,11 +63,9 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
                 }
                 await setup.Database.CloseConnectionAsync();
                 var a = new Empresa("C14 host cache A");
-                var b = new Empresa("C14 host cache B");
-                setup.Set<Empresa>().AddRange(a, b);
+                setup.Set<Empresa>().Add(a);
                 await setup.SaveChangesAsync();
                 idA = a.Id;
-                idB = b.Id;
                 setup.PublicStoreBindings.Add(new PublicStoreBinding
                 {
                     Host = "legacy.shop.example.test", StoreKey = "",
@@ -94,16 +92,6 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
             }
 
             var categoryA = await SeedAsync(idA, "C14 category A");
-            var categoryB = await SeedAsync(idB, "C14 category B");
-            var config = new ConfigurationBuilder().AddInMemoryCollection(
-                new Dictionary<string, string?>
-                {
-                    ["PublicStore:EnableMultiEmpresaBinding"] = "true",
-                    ["PublicStore:HostBindings:0:Host"] = "a.shop.example.test",
-                    ["PublicStore:HostBindings:0:EmpresaId"] = idA.ToString(),
-                    ["PublicStore:HostBindings:1:Host"] = "b.shop.example.test",
-                    ["PublicStore:HostBindings:1:EmpresaId"] = idB.ToString()
-                }).Build();
 
             // Actual MVC result filter, controller, bootstrap/category services,
             // repositories, tenant resolver and shared memory cache. Only unrelated
@@ -203,6 +191,60 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
                 return body;
             }
 
+            // Exercise the original single-company mode before creating tenant B.
+            // A persisted root must not be resurrected by the implicit fallback.
+            using (var mono = await StartAsync(new ConfigurationBuilder().Build()))
+            using (var monoClient = mono.GetTestClient())
+            {
+                const string monoHost = "legacy.shop.example.test";
+                Assert.Equal("C14 category A", await GetAsync(monoClient, monoHost,
+                    HttpStatusCode.OK, categoryA));
+                await using (var revoke = new AppDbContext(options))
+                {
+                    var binding = await revoke.PublicStoreBindings.IgnoreQueryFilters().SingleAsync(
+                        x => x.Host == monoHost && x.StoreKey == "");
+                    binding.Activa = false;
+                    await revoke.SaveChangesAsync();
+                }
+                await GetAsync(monoClient, monoHost, HttpStatusCode.ServiceUnavailable);
+                // Preserve the original fallback when no persisted root exists.
+                using (var unboundRequest = new HttpRequestMessage(HttpMethod.Get, "/tienda/categorias"))
+                {
+                    unboundRequest.Headers.Host = "mono-unbound.shop.example.test";
+                    using var unboundResponse = await monoClient.SendAsync(unboundRequest);
+                    Assert.Equal(HttpStatusCode.OK, unboundResponse.StatusCode);
+                    using var json = JsonDocument.Parse(await unboundResponse.Content.ReadAsStringAsync());
+                    var category = Assert.Single(json.RootElement.GetProperty("data").EnumerateArray());
+                    Assert.Equal(categoryA, category.GetProperty("id").GetInt32());
+                }
+                await using (var restore = new AppDbContext(options))
+                {
+                    var binding = await restore.PublicStoreBindings.IgnoreQueryFilters().SingleAsync(
+                        x => x.Host == monoHost && x.StoreKey == "");
+                    binding.Activa = true;
+                    await restore.SaveChangesAsync();
+                }
+                Assert.Equal("C14 category A", await GetAsync(monoClient, monoHost,
+                    HttpStatusCode.OK, categoryA));
+            }
+
+            await using (var addSecond = new AppDbContext(options))
+            {
+                var b = new Empresa("C14 host cache B");
+                addSecond.Set<Empresa>().Add(b);
+                await addSecond.SaveChangesAsync();
+                idB = b.Id;
+            }
+            var categoryB = await SeedAsync(idB, "C14 category B");
+            var config = new ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["PublicStore:EnableMultiEmpresaBinding"] = "true",
+                    ["PublicStore:HostBindings:0:Host"] = "a.shop.example.test",
+                    ["PublicStore:HostBindings:0:EmpresaId"] = idA.ToString(),
+                    ["PublicStore:HostBindings:1:Host"] = "b.shop.example.test",
+                    ["PublicStore:HostBindings:1:EmpresaId"] = idB.ToString()
+                }).Build();
             using var host = await StartAsync(config);
             using var client = host.GetTestClient();
             Assert.Equal("C14 category A", await GetAsync(client, "a.shop.example.test", HttpStatusCode.OK, categoryA));
