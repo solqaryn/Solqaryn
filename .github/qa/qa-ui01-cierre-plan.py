@@ -831,7 +831,15 @@ if ".github/qa/qa-ui01-lote07-login-recovery.py" in changed and not lote07_login
 if lote07_login_recovery:
     subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote07-login-recovery.py"])
     subprocess.check_call(["python3", ".github/qa/qa-ui01-lote07-login-recovery.py", "plan"])
+lote07_comercial = before == "3ff9fe77c3f130cf5d9330120eabcedd2a66bc8c" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote07-comercial.py",".github/qa/qa-ui01-lote07-live.mjs",".github/workflows/qa-ci.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_07_DESCUENTOS_IMPUESTOS_2026-12-08.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","frontend/e2e/qa-functional-interactions.qa.ts","frontend/src/app/features/descuentos/descuentos-list.component.html","frontend/src/app/features/descuentos/descuentos-list.component.ts","frontend/src/app/features/impuestos/impuestos-list.component.html","frontend/src/app/features/impuestos/impuestos-list.component.ts"])
+if (".github/qa/qa-ui01-lote07-comercial.py" in changed or ".github/qa/qa-ui01-lote07-live.mjs" in changed) and not lote07_comercial:
+    raise SystemExit("Unexpected lote 07 comercial changeset")
+if lote07_comercial:
+    subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote07-comercial.py"])
+    subprocess.check_call(["node", "--check", ".github/qa/qa-ui01-lote07-live.mjs"])
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-lote07-comercial.py", "plan"])
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("lote07_comercial=" + ("true" if lote07_comercial else "false") + "\n")
     out.write("lote07_login_recovery=" + ("true" if lote07_login_recovery else "false") + "\n")
     out.write("lote06_recovery=" + ("true" if lote06_recovery else "false") + "\n")
     out.write("lote06_formularios=" + ("true" if lote06_formularios else "false") + "\n")
@@ -847,7 +855,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

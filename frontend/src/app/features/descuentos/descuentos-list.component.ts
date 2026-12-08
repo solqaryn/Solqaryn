@@ -1,5 +1,7 @@
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { firstValueFrom, Subscription } from 'rxjs';
+import { ejecutarMutacionListado, estadoRegistroConfirmado, eliminacionRegistroConfirmada, mensajeErrorMutacionListado } from '../../shared/modal-institucional/mutacion-listado';
+import { esIdAlcance, idsRespuestaValidos } from '../../shared/validacion/alcance-comercial';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -26,10 +28,14 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 export class DescuentosListComponent implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   private readonly acciones = crearAccionesInstitucionales('Descuentos');
+  private readonly contextoInicial = this.acciones.contexto();
+  private contextoVigente(): boolean { return this.acciones.vigente(this.contextoInicial, 'Ver'); }
+  private disponible(): boolean { return this.contextoVigente() && !this.loading() && !this.errorMessage() && !this.cambiandoEstado(); }
   readonly cambiandoEstado = signal(false);
   readonly buscar = signal('');
   readonly estadoFiltro = signal<'todos' | 'activos' | 'inactivos'>('todos');
   readonly visibles = computed(() => {
+    if (!this.contextoVigente()) return [];
     const termino = this.buscar().trim().toLocaleLowerCase('es-HN');
     return this.descuentos().filter(item => (!termino || item.nombre.toLocaleLowerCase('es-HN').includes(termino)) &&
       (this.estadoFiltro() === 'todos' || item.activo === (this.estadoFiltro() === 'activos')));
@@ -37,6 +43,7 @@ export class DescuentosListComponent implements OnInit, OnDestroy {
   limpiarFiltros(): void { this.buscar.set(''); this.estadoFiltro.set('todos'); }
 
   async abrirEditor(id?: number): Promise<void> {
+    if (!this.disponible()) return;
     if (await this.acciones.abrir(() => import('./descuento-form.component').then(m => m.DescuentoFormComponent), 'l', id ? 'Editar' : 'Crear', id)) this.cargar();
   }
 
@@ -44,12 +51,12 @@ export class DescuentosListComponent implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly errorMessage = signal<string | null>(null);
   private consulta?: Subscription;
-  readonly puedeCrear = signal(false);
-  readonly puedeEditar = signal(false);
-  readonly puedeActivar = signal(false);
-  readonly puedeDesactivar = signal(false);
-  readonly puedeEliminar = signal(false);
-  readonly puedeDuplicar = signal(false);
+  readonly puedeCrear = computed(() => this.contextoVigente() && this.permisosRuntime.puede('Descuentos', 'Crear'));
+  readonly puedeEditar = computed(() => this.contextoVigente() && this.permisosRuntime.puede('Descuentos', 'Editar'));
+  readonly puedeActivar = computed(() => this.contextoVigente() && this.permisosRuntime.puede('Descuentos', 'Activar'));
+  readonly puedeDesactivar = computed(() => this.contextoVigente() && this.permisosRuntime.puede('Descuentos', 'Desactivar'));
+  readonly puedeEliminar = computed(() => this.contextoVigente() && this.permisosRuntime.puede('Descuentos', 'EliminarLogico'));
+  readonly puedeDuplicar = computed(() => this.contextoVigente() && this.permisosRuntime.puede('Descuentos', 'Duplicar'));
 
   constructor(
     private service: DescuentoService,
@@ -58,12 +65,6 @@ export class DescuentosListComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.puedeCrear.set(this.permisosRuntime.puede('Descuentos', 'Crear'));
-    this.puedeEditar.set(this.permisosRuntime.puede('Descuentos', 'Editar'));
-    this.puedeActivar.set(this.permisosRuntime.puede('Descuentos', 'Activar'));
-    this.puedeDesactivar.set(this.permisosRuntime.puede('Descuentos', 'Desactivar'));
-    this.puedeEliminar.set(this.permisosRuntime.puede('Descuentos', 'EliminarLogico'));
-    this.puedeDuplicar.set(this.permisosRuntime.puede('Descuentos', 'Duplicar'));
     this.cargar();
   }
 
@@ -74,14 +75,17 @@ export class DescuentosListComponent implements OnInit, OnDestroy {
   cargar(): void {
     if (this.destroyRef.destroyed) return;
     this.consulta?.unsubscribe();
+    if (!this.contextoVigente()) { this.falloConsulta(); return; }
     this.loading.set(true);
     this.errorMessage.set(null);
     this.descuentos.set([]);
     this.consulta = this.service.getAll().subscribe({
       next: res => {
-        if (res?.success !== true || !Array.isArray(res.data) ||
-            !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
-              typeof item.nombre === 'string' && typeof item.activo === 'boolean')) {
+        if (!this.contextoVigente() || res?.success !== true || !Array.isArray(res.data) ||
+            !res.data.every(item => item && esIdAlcance(item.id) &&
+              typeof item.nombre === 'string' && !!item.nombre.trim() && typeof item.activo === 'boolean' &&
+              idsRespuestaValidos(item.productoIds) && idsRespuestaValidos(item.categoriaIds) && idsRespuestaValidos(item.clienteIds) && idsRespuestaValidos(item.rolIds)) ||
+            new Set(res.data.map(item => item.id)).size !== res.data.length) {
           this.falloConsulta();
           return;
         }
@@ -102,53 +106,65 @@ export class DescuentosListComponent implements OnInit, OnDestroy {
     return descuento.activo ? this.puedeDesactivar() : this.puedeActivar();
   }
 
-  async toggleActivo(descuento: Descuento, evento: MatSlideToggleChange): Promise<void> {
-    evento.source.checked = descuento.activo;
-    if (!this.puedeCambiarEstado(descuento) || this.cambiandoEstado()) return;
+  private falloMutacion(error: unknown, mensaje: string): void {
+    if (!this.contextoVigente()) return;
+    this.snackBar.open(mensajeErrorMutacionListado(error, mensaje), 'Cerrar', { duration: 5000 });
+    this.cargar();
+  }
+
+  async toggleActivo(registro: Descuento, evento: MatSlideToggleChange): Promise<void> {
+    evento.source.checked = registro.activo;
+    if (!this.disponible() || !this.puedeCambiarEstado(registro)) return;
+    const accion = registro.activo ? 'Desactivar' : 'Activar';
+    await ejecutarMutacionListado({
+      acciones: this.acciones, ocupado: this.cambiandoEstado, accion,
+      confirmacion: { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + registro.nombre + '»?', confirmarTexto: accion },
+      solicitud: () => registro.activo ? this.service.desactivar(registro.id) : this.service.activar(registro.id),
+      validar: datos => estadoRegistroConfirmado(datos, registro.id, 'activo', !registro.activo),
+      alConfirmar: () => this.cargar(),
+      alFallar: error => this.falloMutacion(error, 'No se pudo confirmar el cambio de estado.')
+    });
+  }
+
+  async eliminar(registro: Descuento): Promise<void> {
+    if (!this.disponible() || !this.puedeEliminar()) return;
+    await ejecutarMutacionListado({
+      acciones: this.acciones, ocupado: this.cambiandoEstado, accion: 'EliminarLogico',
+      confirmacion: {
+        titulo: 'Eliminar descuento', mensaje: 'Se eliminará el descuento «' + registro.nombre + '».',
+        detalle: 'Dejará de estar disponible para nuevas operaciones.', tipo: 'peligro', confirmarTexto: 'Eliminar descuento'
+      },
+      solicitud: () => this.service.eliminarLogico(registro.id),
+      validar: eliminacionRegistroConfirmada,
+      alConfirmar: () => this.cargar(),
+      alFallar: error => this.falloMutacion(error, 'No se pudo confirmar la eliminación.')
+    });
+  }
+
+  async duplicar(registro: Descuento): Promise<void> {
+    if (!this.disponible() || !this.puedeDuplicar()) return;
+    const vigente = () => this.contextoVigente() && this.acciones.vigente(this.contextoInicial, 'Duplicar');
+    if (!vigente()) return;
     this.cambiandoEstado.set(true);
     try {
-      const accion = descuento.activo ? 'Desactivar' : 'Activar';
-      if (!await this.acciones.confirmar(accion, { titulo: accion + ' registro', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + descuento.nombre + '»?', confirmarTexto: accion })) return;
-      await firstValueFrom(descuento.activo ? this.service.desactivar(descuento.id) : this.service.activar(descuento.id));
+      const nuevoNombre = await this.acciones.solicitarTexto('Duplicar', {
+        titulo: 'Duplicar descuento', mensaje: 'Define el nombre de la copia de «' + registro.nombre + '».',
+        confirmarTexto: 'Crear copia',
+        entrada: { etiqueta: 'Nombre del descuento', valor: registro.nombre + ' (copia)', requerida: true }
+      });
+      if (!nuevoNombre || !vigente()) return;
+      if (nuevoNombre.length > 150) { this.snackBar.open('El nombre admite hasta 150 caracteres.', 'Cerrar', { duration: 5000 }); return; }
+      const res = await firstValueFrom(this.service.duplicar(registro.id, nuevoNombre));
+      if (!vigente()) return;
+      const copia = res?.data;
+      if (res?.success !== true || !copia || !esIdAlcance(copia.id) || copia.id === registro.id ||
+          copia.nombre !== nuevoNombre || copia.activo !== true || !!copia.codigoPromocional) {
+        this.falloMutacion(null, 'No se pudo confirmar la copia. Verifica el listado antes de reintentar.');
+        return;
+      }
       this.cargar();
-    } catch { this.snackBar.open('No se pudo cambiar el estado.', 'Cerrar', { duration: 5000 }); }
-    finally { this.cambiandoEstado.set(false); }
-  }
-
-  async eliminar(descuento: Descuento): Promise<void> {
-    if (!this.puedeEliminar()) return;
-
-    const confirmado = await this.acciones.confirmar('EliminarLogico', {
-      titulo: 'Eliminar descuento',
-      mensaje: `Se eliminará el descuento "${descuento.nombre}".`,
-      detalle: 'Dejará de estar disponible para nuevas operaciones.',
-      tipo: 'peligro',
-      confirmarTexto: 'Eliminar descuento'
-    });
-    if (!confirmado) return;
-
-    this.service.eliminarLogico(descuento.id).subscribe({
-      next: () => this.cargar(),
-      error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo eliminar.', 'Cerrar', { duration: 5000 })
-    });
-  }
-
-  async duplicar(descuento: Descuento): Promise<void> {
-    if (!this.puedeDuplicar()) return;
-    const contexto = this.acciones.contexto();
-    if (!this.acciones.vigente(contexto, 'Duplicar')) return;
-
-    const nuevoNombre = await this.acciones.solicitarTexto('Duplicar', {
-      titulo: 'Duplicar descuento',
-      mensaje: `Define el nombre de la copia de "${descuento.nombre}".`,
-      confirmarTexto: 'Crear copia',
-      entrada: { etiqueta: 'Nombre del descuento', valor: `${descuento.nombre} (copia)`, requerida: true }
-    });
-    if (!nuevoNombre || !this.acciones.vigente(contexto, 'Duplicar')) return;
-
-    this.service.duplicar(descuento.id, nuevoNombre).subscribe({
-      next: () => this.cargar(),
-      error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo duplicar.', 'Cerrar', { duration: 5000 })
-    });
+    } catch (error) {
+      if (vigente()) this.falloMutacion(error, 'No se pudo duplicar.');
+    } finally { this.cambiandoEstado.set(false); }
   }
 }

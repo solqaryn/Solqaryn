@@ -4809,3 +4809,116 @@ for(const c of lote06Topologia){
     }finally{await api.dispose();}
   });
 }
+
+
+for (const c of [
+  { path: '/descuentos', singular: 'descuento', host: 'app-descuentos-list', impuesto: false },
+  { path: '/impuestos', singular: 'impuesto', host: 'app-impuestos-list', impuesto: true }
+] as const) {
+  test('QA-UI-01 lote 07 operaciones comerciales ' + c.path, async ({ page }) => {
+    test.setTimeout(240_000);
+    const api = await apiAutenticada();
+    const idProducto = fixtureId('/productos/1/editar', /^\/productos\/(\d+)\/editar$/);
+    const tag = 'QA07-' + Date.now().toString(36).toUpperCase();
+    const host = page.locator(c.host);
+    const editor = page.locator('.solqaryn-modal--l');
+    const alert = page.locator('app-alert-dialog');
+    const nombre = editor.locator('input[formcontrolname="nombre"]');
+    const ids = editor.locator('input[formcontrolname="productoIdsTexto"]');
+    const save = editor.getByRole('button', {name:'Guardar', exact:true});
+    const writes = trackWrites(page,c.path);
+    type Registro = {id:number; nombre:string; activo:boolean; productoIds:number[]; codigo?:string; codigoPromocional?:string};
+    const detalle = async (id:number) => data<Registro>(await api.get(c.path+'/'+id));
+    const confirmar = (text:string) => alert.getByRole('button',{name:text,exact:true}).click();
+    const row = (name:string) => host.locator('tbody tr').filter({has:page.getByRole('cell',{name,exact:true})});
+    try {
+      const original = responseFor(page,c.path);
+      await page.goto(c.path);
+      await data<Registro[]>(await original);
+      await host.getByRole('button',{name:'Nuevo '+c.singular,exact:true}).click();
+      await expect(save).toBeDisabled();
+      await nombre.fill(tag);
+      if(c.impuesto) await editor.locator('input[formcontrolname="codigo"]').fill(tag);
+      await editor.locator('input[formcontrolname="'+(c.impuesto?'tasa':'valor')+'"]').fill('5');
+      await ids.fill(idProducto+', inválido');
+      await ids.blur();
+      await expect(save).toBeDisabled();
+      await expect(editor.getByText('Usa enteros positivos separados por comas.',{exact:true})).toBeVisible();
+      expect(writes).toEqual([]);
+      await ids.fill(String(idProducto));
+      await expect(save).toBeEnabled();
+      await anchoLote04(page,c.path+' alta modal');
+      await save.click();
+      const [createdResponse] = await Promise.all([responseFor(page,c.path,{},'POST'),confirmar('Guardar')]);
+      const created = await data<Registro>(createdResponse);
+      expect(created).toMatchObject({nombre:tag,productoIds:[idProducto],activo:true});
+      const endpoint = c.path+'/'+created.id;
+      await expect(editor).toHaveCount(0);
+      await expect(row(tag)).toHaveCount(1);
+      expect(await detalle(created.id)).toMatchObject({nombre:tag,productoIds:[idProducto]});
+      await row(tag).getByRole('button',{name:'Ver '+tag,exact:true}).click();
+      const view = page.locator('app-consulta-registro-dialog');
+      await expect(view).toContainText(tag);
+      await view.getByRole('button',{name:'Cerrar',exact:true}).click();
+      await expect(view).toHaveCount(0);
+      await row(tag).getByRole('button',{name:'Editar '+tag,exact:true}).click();
+      await expect(nombre).toHaveValue(tag);
+      await expect(ids).toHaveValue(String(idProducto));
+      if(c.impuesto) await expect(editor.locator('input[formcontrolname="codigo"]')).toBeDisabled();
+      const edited=tag+' editado';
+      await nombre.fill(edited);
+      await anchoLote04(page,c.path+' edición modal');
+      const match=(u:URL)=>localApi(u)&&u.pathname===endpoint;
+      const reject=async(route:import('@playwright/test').Route)=>{
+        if(route.request().method()!=='PUT'){await route.continue();return;}
+        await route.fulfill({status:200,contentType:'application/json',
+          headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},
+          body:JSON.stringify({success:false,data:null,message:'QA guardado rechazado',errors:[]})});
+      };
+      await page.route(match,reject);
+      try {
+        await save.click();
+        const [rejected]=await Promise.all([responseFor(page,endpoint,{},'PUT'),confirmar('Guardar')]);
+        expect((await rejected.json()).success).toBe(false);
+        await expect(editor.getByRole('alert')).toContainText('El servidor no confirmó el guardado');
+        await expect(nombre).toHaveValue(edited);
+        expect((await detalle(created.id)).nombre).toBe(tag);
+      } finally { await page.unroute(match,reject); }
+      await save.click();
+      const [updated]=await Promise.all([responseFor(page,endpoint,{},'PUT'),confirmar('Guardar')]);
+      expect(await data<Registro>(updated)).toMatchObject({id:created.id,nombre:edited,productoIds:[idProducto]});
+      await expect(editor).toHaveCount(0);
+      await expect(row(edited)).toHaveCount(1);
+      const toggle=row(edited).getByRole('switch');
+      for(const action of ['Desactivar','Activar'] as const){
+        await toggle.click();
+        const [changed]=await Promise.all([responseFor(page,endpoint+'/'+action.toLowerCase(),{},'PATCH'),confirmar(action)]);
+        expect(await data<Registro>(changed)).toMatchObject({id:created.id,activo:action==='Activar'});
+        await expect(toggle).toHaveAttribute('aria-checked',String(action==='Activar'));
+        expect((await detalle(created.id)).activo).toBe(action==='Activar');
+      }
+      await row(edited).getByRole('button',{name:'Duplicar '+edited,exact:true}).click();
+      const copyName=tag+' copia';
+      await alert.getByRole('textbox',{name:'Nombre del '+c.singular}).fill(copyName);
+      if(c.impuesto){
+        await confirmar('Continuar');
+        await alert.getByRole('textbox',{name:'Código único'}).fill(tag+'-COPIA');
+      }
+      const [duplicated]=await Promise.all([responseFor(page,endpoint+'/duplicar',{},'POST'),confirmar('Crear copia')]);
+      const copy=await data<Registro>(duplicated);
+      expect(copy).toMatchObject({nombre:copyName,productoIds:[idProducto],activo:true});
+      expect(copy.id).not.toBe(created.id);
+      if(c.impuesto)expect(copy.codigo).toBe(tag+'-COPIA');
+      else expect(copy.codigoPromocional ?? '').toBe('');
+      await expect(row(copyName)).toHaveCount(1);
+      await row(copyName).getByRole('button',{name:'Eliminar '+copyName,exact:true}).click();
+      const [deleted]=await Promise.all([responseFor(page,c.path+'/'+copy.id,{},'DELETE'),confirmar('Eliminar '+c.singular)]);
+      expect(await data(deleted)).toEqual({});
+      await expect(row(copyName)).toHaveCount(0);
+      expect((await data<Registro[]>(await api.get(c.path))).some(x=>x.id===copy.id)).toBe(false);
+      await anchoLote04(page,c.path+' listado');
+      expect(writes).toEqual(['POST','PUT','PUT','PATCH','PATCH','POST','DELETE']);
+      console.log('QA_LOTE07_OPERACIONES=PASS route='+c.path);
+    } finally { await api.dispose(); }
+  });
+}
