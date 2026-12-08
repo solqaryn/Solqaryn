@@ -1,7 +1,9 @@
+import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
+import { crearContextoListadoInventario, catalogoInventarioValido } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, computed, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { Subscription } from 'rxjs';
 import { FormsModule } from '@angular/forms';
@@ -52,17 +54,33 @@ interface OpcionFiltro {
 })
 export class MovimientosListComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly ctx = crearContextoListadoInventario('MovimientosInventario');
+  private catalogoRequest?: Subscription;
+  private varianteRequest?: Subscription;
+  private ubicacionRequest?: Subscription;
+  private catalogosListos = false;
+  private consultaPendiente = false;
   private listRequest?: Subscription;
-  readonly movimientos = signal<MovimientoInventario[]>([]);
-  readonly totalCount = signal(0);
-  readonly loading = signal(true);
-  readonly error = signal('');
-  readonly productos = signal<Producto[]>([]);
-  readonly variantes = signal<ProductoVariante[]>([]);
-  readonly almacenes = signal<Almacen[]>([]);
-  readonly ubicaciones = signal<UbicacionAlmacen[]>([]);
-  readonly cargandoVariantes = signal(false);
-  readonly cargandoUbicaciones = signal(false);
+  private readonly _movimientos = signal<MovimientoInventario[]>([]);
+  readonly movimientos = computed(() => this.ctx.vigente() ? this._movimientos() : []);
+  private readonly _totalCount = signal(0);
+  readonly totalCount = computed(() => this.ctx.vigente() ? this._totalCount() : 0);
+  private readonly _loading = signal(true);
+  readonly loading = computed(() => this.ctx.vigente() ? this._loading() : false);
+  private readonly _error = signal('');
+  readonly error = computed(() => this.ctx.vigente() ? this._error() : 'El contexto de inventario cambió. Vuelve a abrir la sección.');
+  private readonly _productos = signal<Producto[]>([]);
+  readonly productos = computed(() => this.ctx.vigente() ? this._productos() : []);
+  private readonly _variantes = signal<ProductoVariante[]>([]);
+  readonly variantes = computed(() => this.ctx.vigente() ? this._variantes() : []);
+  private readonly _almacenes = signal<Almacen[]>([]);
+  readonly almacenes = computed(() => this.ctx.vigente() ? this._almacenes() : []);
+  private readonly _ubicaciones = signal<UbicacionAlmacen[]>([]);
+  readonly ubicaciones = computed(() => this.ctx.vigente() ? this._ubicaciones() : []);
+  private readonly _cargandoVariantes = signal(false);
+  readonly cargandoVariantes = computed(() => this.ctx.vigente() ? this._cargandoVariantes() : false);
+  private readonly _cargandoUbicaciones = signal(false);
+  readonly cargandoUbicaciones = computed(() => this.ctx.vigente() ? this._cargandoUbicaciones() : false);
 
   readonly tipos: OpcionFiltro[] = [
     { valor: 'Entrada', etiqueta: 'Entrada' },
@@ -144,48 +162,76 @@ export class MovimientosListComponent implements OnInit {
     this.page = Math.max(1, Math.trunc(Number(state.page) || 1));
     this.pageSize = [10, 25, 50, 100].includes(Number(state.pageSize)) ? Number(state.pageSize) : 25;
 
-    forkJoin({
+    this.cargarCatalogos();
+  }
+
+  private cargarCatalogos(): void {
+    if (!this.ctx.vigente()) return;
+    this.catalogoRequest?.unsubscribe();
+    this._loading.set(true);
+    this._error.set('');
+    this._productos.set([]);
+    this._almacenes.set([]);
+    this.catalogoRequest = forkJoin({
       productos: this.productoService.getPaged({ page: 1, pageSize: 100, activo: true, sortBy: 'nombre', sortDirection: 'asc' }),
       almacenes: this.almacenService.getActivos()
-    }).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ productos, almacenes }) => {
-        this.productos.set(productos.data?.items ?? []);
-        this.almacenes.set(almacenes.data ?? []);
+        if (!this.ctx.vigente()) return;
+        if (productos?.success !== true || !paginaCoherente(productos.data, 1, 100) ||
+            almacenes?.success !== true || !catalogoInventarioValido(almacenes.data, a => typeof a.nombre === 'string' && typeof a.codigo === 'string')) {
+          this._loading.set(false);
+          this._error.set('No fue posible cargar los catálogos para consultar el Kardex.');
+          return;
+        }
+        this.catalogosListos = true;
+        this._productos.set(productos.data.items);
+        this._almacenes.set(almacenes.data);
         if (this.productoId) this.cargarVariantes(this.productoId);
         if (this.almacenId) this.cargarUbicaciones(this.almacenId);
         this.cargar();
       },
       error: err => {
-        this.loading.set(false);
-        this.error.set(this.extraerError(err, 'No fue posible cargar los catálogos para consultar el Kardex.'));
+        this._loading.set(false);
+        this._error.set(this.extraerError(err, 'No fue posible cargar los catálogos para consultar el Kardex.'));
       }
     });
   }
 
   cargar(): void {
     this.listRequest?.unsubscribe();
-    this.error.set('');
-    this.loading.set(true);
-    this.movimientos.set([]);
-    this.totalCount.set(0);
+    if (!this.ctx.vigente()) return;
+    if (!this.catalogosListos) { this.cargarCatalogos(); return; }
+    if (this.cargandoVariantes() || this.cargandoUbicaciones()) { this.consultaPendiente = true; return; }
+    this.consultaPendiente = false;
+    this._error.set('');
+    this._loading.set(true);
+    this._movimientos.set([]);
+    this._totalCount.set(0);
     const mensaje = 'No fue posible consultar el Kardex.';
-    this.listRequest = this.movimientoService.getPaged(this.construirQuery())
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loading.set(false)))
+    if (this.desde && this.hasta && this.desde > this.hasta) {
+      this._loading.set(false);
+      this._error.set('La fecha inicial no puede ser posterior a la fecha final.');
+      return;
+    }
+    const query = this.construirQuery();
+    this.listRequest = this.movimientoService.getPaged(query)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this._loading.set(false)))
       .subscribe({
         next: response => {
           const page = response?.data;
-          if (response?.success !== true || !page || !Array.isArray(page.items) ||
-              !Number.isSafeInteger(page.totalCount) || page.totalCount < page.items.length) {
-            this.error.set(mensaje);
+          if (!this.ctx.vigente()) return;
+          if (response?.success !== true || !paginaCoherente(page, query.page, query.pageSize) ||
+              !page.items.every(item => typeof item.productoNombre === 'string' && typeof item.fecha === 'string' &&
+                [item.cantidad, item.stockAnterior, item.stockNuevo].every(Number.isFinite))) {
+            this._error.set(mensaje);
             return;
           }
-          this.movimientos.set(page.items);
-          this.totalCount.set(page.totalCount);
-          this.page = page.page || this.page;
-          this.pageSize = page.pageSize || this.pageSize;
+          this._movimientos.set(page.items);
+          this._totalCount.set(page.totalCount);
           this.persistirEstado();
         },
-        error: () => this.error.set(mensaje)
+        error: () => this._error.set(mensaje)
       });
   }
 
@@ -196,6 +242,9 @@ export class MovimientosListComponent implements OnInit {
   }
 
   limpiarFiltros(): void {
+    this.consultaPendiente = false;
+    this.varianteRequest?.unsubscribe();
+    this.ubicacionRequest?.unsubscribe();
     this.navigationState.clear('inventario-movimientos');
     this.productoId = null;
     this.productoVarianteId = null;
@@ -210,24 +259,29 @@ export class MovimientosListComponent implements OnInit {
     this.hasta = '';
     this.page = 1;
     this.pageSize = 25;
-    this.variantes.set([]);
-    this.ubicaciones.set([]);
+    this._variantes.set([]);
+    this._ubicaciones.set([]);
     this.cargar();
   }
 
   onProductoChange(): void {
+    this.consultaPendiente = false;
+    this.varianteRequest?.unsubscribe();
     this.productoVarianteId = null;
-    this.variantes.set([]);
+    this._variantes.set([]);
     if (this.productoId) this.cargarVariantes(this.productoId);
   }
 
   onAlmacenChange(): void {
+    this.consultaPendiente = false;
+    this.ubicacionRequest?.unsubscribe();
     this.ubicacionAlmacenId = null;
-    this.ubicaciones.set([]);
+    this._ubicaciones.set([]);
     if (this.almacenId) this.cargarUbicaciones(this.almacenId);
   }
 
   onPageChange(event: PageEvent): void {
+    if (!this.ctx.vigente() || this.loading() || this.error()) return;
     this.page = event.pageIndex + 1;
     this.pageSize = event.pageSize;
     this.persistirEstado();
@@ -278,23 +332,62 @@ export class MovimientosListComponent implements OnInit {
     };
   }
 
+  private reanudarConsulta(): void {
+    if (this.consultaPendiente && this.catalogosListos && this.ctx.vigente() && !this.cargandoVariantes() && !this.cargandoUbicaciones()) this.cargar();
+  }
+
+  private falloDependencia(mensaje: string): void {
+    if (!this.ctx.vigente()) return;
+    this.consultaPendiente = false;
+    this.catalogosListos = false;
+    this._movimientos.set([]);
+    this._totalCount.set(0);
+    this._loading.set(false);
+    this._error.set(mensaje);
+  }
+
   private cargarVariantes(productoId: number): void {
-    this.cargandoVariantes.set(true);
-    this.productoService.getVariantes(productoId, false)
-      .pipe(finalize(() => this.cargandoVariantes.set(false)))
-      .subscribe({
-        next: response => this.variantes.set((response.data ?? []).filter(v => v.activo)),
-        error: err => this.error.set(this.extraerError(err, 'No fue posible cargar las variantes del producto.'))
+    this.varianteRequest?.unsubscribe();
+    this._cargandoVariantes.set(true);
+    this._variantes.set([]);
+    this.varianteRequest = this.productoService.getVariantes(productoId, false)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+        this._cargandoVariantes.set(false);
+        this.reanudarConsulta();
+      })).subscribe({
+        next: response => {
+          if (!this.ctx.vigente() || this.productoId !== productoId) return;
+          if (response?.success !== true || !catalogoInventarioValido(response.data, v => v.productoId === productoId && typeof v.activo === 'boolean')) {
+            this.falloDependencia('No fue posible cargar las variantes del producto.');
+            return;
+          }
+          const activas = response.data.filter(v => v.activo);
+          this._variantes.set(activas);
+          if (this.productoVarianteId && !activas.some(v => v.id === this.productoVarianteId)) this.productoVarianteId = null;
+        },
+        error: () => { if (this.productoId === productoId) this.falloDependencia('No fue posible cargar las variantes del producto.'); }
       });
   }
 
   private cargarUbicaciones(almacenId: number): void {
-    this.cargandoUbicaciones.set(true);
-    this.ubicacionService.getActivas(almacenId)
-      .pipe(finalize(() => this.cargandoUbicaciones.set(false)))
-      .subscribe({
-        next: response => this.ubicaciones.set(response.data ?? []),
-        error: err => this.error.set(this.extraerError(err, 'No fue posible cargar las ubicaciones del almacén.'))
+    this.ubicacionRequest?.unsubscribe();
+    this._cargandoUbicaciones.set(true);
+    this._ubicaciones.set([]);
+    this.ubicacionRequest = this.ubicacionService.getActivas(almacenId)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+        this._cargandoUbicaciones.set(false);
+        this.reanudarConsulta();
+      })).subscribe({
+        next: response => {
+          if (!this.ctx.vigente() || this.almacenId !== almacenId) return;
+          if (response?.success !== true || !catalogoInventarioValido(response.data, u => u.almacenId === almacenId && typeof u.codigo === 'string' && typeof u.nombre === 'string')) {
+            this.falloDependencia('No fue posible cargar las ubicaciones del almacén.');
+            return;
+          }
+          this._ubicaciones.set(response.data);
+          if (this.ubicacionAlmacenId && !response.data.some(u => u.id === this.ubicacionAlmacenId)) this.ubicacionAlmacenId = null;
+        },
+        error: () => { if (this.almacenId === almacenId) this.falloDependencia('No fue posible cargar las ubicaciones del almacén.'); }
       });
   }
 
@@ -319,7 +412,7 @@ export class MovimientosListComponent implements OnInit {
   private normalizarId(value: unknown): number | null {
     if (value === null || value === undefined || value === '') return null;
     const numero = Number(value);
-    return Number.isInteger(numero) && numero > 0 ? numero : null;
+    return Number.isSafeInteger(numero) && numero > 0 ? numero : null;
   }
 
   private extraerError(err: any, fallback: string): string {

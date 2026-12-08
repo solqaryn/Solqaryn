@@ -113,7 +113,7 @@
     </div>
 
     <div class="filter-actions">
-      <button mat-flat-button color="primary" type="button" (click)="aplicarFiltros()" [disabled]="loading()">
+      <button mat-flat-button color="primary" type="button" (click)="aplicarFiltros()" [disabled]="loading() || cargandoVariantes() || cargandoUbicaciones()">
         <mat-icon>filter_alt</mat-icon> Aplicar filtros
       </button>
       <button mat-stroked-button type="button" (click)="limpiarFiltros()" [disabled]="loading()">

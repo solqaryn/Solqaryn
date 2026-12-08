@@ -1,3 +1,5 @@
+import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
+import { crearContextoListadoInventario, catalogoInventarioValido } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 import { CommonModule } from '@angular/common';
@@ -79,15 +81,21 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
 })
 export class ReservasInventarioListComponent implements OnInit, OnDestroy {
   readonly acciones = crearAccionesInstitucionales('MovimientosInventario');
-  items: ReservaInventario[] = [];
-  almacenes: Almacen[] = [];
-  loading = false;
-  error = '';
+  private readonly ctx = crearContextoListadoInventario('MovimientosInventario');
+  private _items: ReservaInventario[] = [];
+  get items(): ReservaInventario[] { return this.ctx.vigente() ? this._items : []; }
+  private _almacenes: Almacen[] = [];
+  get almacenes(): Almacen[] { return this.ctx.vigente() ? this._almacenes : []; }
+  private _loading = false;
+  get loading() { return this.ctx.vigente() ? this._loading : false; }
+  private _error = '';
+  get error() { return this.ctx.vigente() ? this._error : 'El contexto de inventario cambió. Vuelve a abrir la sección.'; }
   errorFiltros = false;
   catalogoError = '';
   private consulta?: Subscription;
   private consultaCatalogo?: Subscription;
-  totalCount = 0;
+  private _totalCount = 0;
+  get totalCount() { return this.ctx.vigente() ? this._totalCount : 0; }
   page = 1;
   pageSize = 20;
   busqueda = '';
@@ -102,17 +110,35 @@ export class ReservasInventarioListComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void { this.cargarAlmacenes(); this.cargar(); }
   ngOnDestroy(): void { this.consulta?.unsubscribe(); this.consultaCatalogo?.unsubscribe(); }
-  get puedeCrear(): boolean { return this.permisos.puede('MovimientosInventario', 'Crear'); }
-  get puedeEditar(): boolean { return this.permisos.puede('MovimientosInventario', 'Editar'); }
+  get puedeCrear(): boolean { return this.ctx.vigente('Crear') && this.permisos.puede('MovimientosInventario', 'Crear'); }
+  get puedeEditar(): boolean { return this.ctx.vigente('Editar') && this.permisos.puede('MovimientosInventario', 'Editar'); }
 
-  cargarAlmacenes(): void { this.consultaCatalogo?.unsubscribe(); this.catalogoError = ''; this.consultaCatalogo = this.almacenesService.getActivos().subscribe({ next: response => { if (response.success) this.almacenes = response.data; else this.catalogoError = response.message || 'No se pudo cargar el catálogo de almacenes.'; }, error: () => this.catalogoError = 'No se pudo cargar el catálogo de almacenes.' }); }
+  cargarAlmacenes(): void {
+    this.consultaCatalogo?.unsubscribe();
+    this._almacenes = [];
+    this.catalogoError = '';
+    if (!this.ctx.vigente()) return;
+    this.consultaCatalogo = this.almacenesService.getActivos().subscribe({
+      next: response => {
+        if (!this.ctx.vigente()) return;
+        if (response?.success !== true || !catalogoInventarioValido(response.data, item => typeof item.codigo === 'string' && typeof item.nombre === 'string')) {
+          this.catalogoError = 'No se pudo cargar el catálogo de almacenes.';
+          return;
+        }
+        this._almacenes = response.data;
+      },
+      error: () => { if (this.ctx.vigente()) this.catalogoError = 'No se pudo cargar el catálogo de almacenes.'; }
+    });
+  }
   cargar(): void {
     this.consulta?.unsubscribe();
-    this.loading = true;
-    this.error = '';
+    if (!this.ctx.vigente()) { this._items = []; this._totalCount = 0; this._loading = false; return; }
+    this._loading = true;
+    this._error = '';
     this.errorFiltros = false;
-    this.items = [];
-    this.totalCount = 0;
+    this._items = [];
+    this._totalCount = 0;
+    if (!this.rangoValido()) return;
     const filtro: ReservaInventarioFiltro = {
       page: this.page,
       pageSize: this.pageSize,
@@ -123,50 +149,49 @@ export class ReservasInventarioListComponent implements OnInit, OnDestroy {
       expiraDesde: this.toIso(this.expiraDesde),
       expiraHasta: this.toIso(this.expiraHasta)
     };
-    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this.loading = false)).subscribe({
+    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this._loading = false)).subscribe({
       next: response => {
-        if (response?.success !== true || !Array.isArray(response.data?.items) ||
-            !Number.isInteger(response.data.totalCount) || response.data.totalCount < 0) {
+        if (!this.ctx.vigente()) return;
+        if (response?.success !== true || !paginaCoherente(response.data, filtro.page, filtro.pageSize) ||
+            !response.data.items.every(item => typeof item.numero === 'string' && this.estados.some(e => e === item.estado) && Array.isArray(item.detalles) && item.detalles.every(d => d && Number.isFinite(d.cantidadReservada)))) {
           this.falloConsulta(response?.message?.trim() || 'No se pudieron cargar las reservas.');
           return;
         }
-        this.items = response.data.items;
-        this.totalCount = response.data.totalCount;
+        this._items = response.data.items;
+        this._totalCount = response.data.totalCount;
       },
       error: () => this.falloConsulta('No se pudieron cargar las reservas.')
     });
   }
 
   private falloConsulta(message: string): void {
-    this.items = [];
-    this.totalCount = 0;
-    this.error = message;
-    this.loading = false;
+    this._items = [];
+    this._totalCount = 0;
+    this._error = message;
+    this._loading = false;
   }
-  aplicarFiltros(): void {
+  private rangoValido(): boolean {
     const desde = this.parseFecha(this.expiraDesde);
     const hasta = this.parseFecha(this.expiraHasta);
     if ((this.expiraDesde && !desde) || (this.expiraHasta && !hasta)) {
-      this.consulta?.unsubscribe();
       this.falloConsulta('El rango de expiración contiene una fecha inválida.');
       this.errorFiltros = true;
-      return;
+      return false;
     }
     if (desde && hasta && desde.getTime() > hasta.getTime()) {
-      this.consulta?.unsubscribe();
       this.falloConsulta('La fecha “Expira desde” no puede ser posterior a “Expira hasta”.');
       this.errorFiltros = true;
-      return;
+      return false;
     }
-    this.page = 1;
-    this.cargar();
+    return true;
   }
-  limpiar(): void { this.busqueda = ''; this.estado = null; this.ventaId = null; this.almacenId = null; this.expiraDesde = null; this.expiraHasta = null; this.page = 1; this.error = ''; this.errorFiltros = false; this.cargar(); }
+  aplicarFiltros(): void { this.page = 1; this.cargar(); }
+  limpiar(): void { this.busqueda = ''; this.estado = null; this.ventaId = null; this.almacenId = null; this.expiraDesde = null; this.expiraHasta = null; this.page = 1; this._error = ''; this.errorFiltros = false; this.cargar(); }
   cambiarPagina(event: PageEvent): void { if (this.loading || this.error || this.errorFiltros) return; this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
   totalReservado(item: ReservaInventario): number { return item.detalles.reduce((total, detalle) => total + detalle.cantidadReservada, 0); }
-  async nuevo(): Promise<void> { if (await this.acciones.abrir(() => import('./reserva-inventario-form.component').then(m => m.ReservaInventarioFormComponent), 'xl', 'Crear')) this.cargar(); }
-  async ver(id: number): Promise<void> { if (await this.acciones.abrir(() => import('./reserva-inventario-detail.component').then(m => m.ReservaInventarioDetailComponent), 'xl', 'Ver', id)) this.cargar(); }
-  async editar(id: number): Promise<void> { if (this.items.find(item => item.id === id)?.estado !== 'Borrador') return; if (await this.acciones.abrir(() => import('./reserva-inventario-form.component').then(m => m.ReservaInventarioFormComponent), 'xl', 'Editar', id)) this.cargar(); }
+  async nuevo(): Promise<void> { if (!this.ctx.vigente('Crear') || this.loading || this.error) return; if (await this.acciones.abrir(() => import('./reserva-inventario-form.component').then(m => m.ReservaInventarioFormComponent), 'xl', 'Crear')) this.cargar(); }
+  async ver(id: number): Promise<void> { if (!this.ctx.vigente() || this.loading || this.error || !this.items.some(item => item.id === id)) return; if (await this.acciones.abrir(() => import('./reserva-inventario-detail.component').then(m => m.ReservaInventarioDetailComponent), 'xl', 'Ver', id)) this.cargar(); }
+  async editar(id: number): Promise<void> { if (!this.ctx.vigente('Editar') || this.loading || this.error) return; if (this.items.find(item => item.id === id)?.estado !== 'Borrador') return; if (await this.acciones.abrir(() => import('./reserva-inventario-form.component').then(m => m.ReservaInventarioFormComponent), 'xl', 'Editar', id)) this.cargar(); }
 
   private parseFecha(value: string | null): Date | null {
     if (!value) return null;

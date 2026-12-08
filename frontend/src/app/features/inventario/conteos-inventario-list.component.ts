@@ -1,3 +1,5 @@
+import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
+import { crearContextoListadoInventario, catalogoInventarioValido } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 
@@ -118,13 +120,19 @@ export class ConteosInventarioListComponent implements OnInit, OnDestroy {
   private consultaAlmacenes?: Subscription;
   catalogoLoading = false;
   readonly acciones = crearAccionesInstitucionales('MovimientosInventario');
+  private readonly ctx = crearContextoListadoInventario('MovimientosInventario');
   readonly EstadoConteoInventario = EstadoConteoInventario;
-  items: ConteoInventario[] = [];
-  almacenes: Almacen[] = [];
-  loading = false;
-  error = '';
+  private _items: ConteoInventario[] = [];
+  get items(): ConteoInventario[] { return this.ctx.vigente() ? this._items : []; }
+  private _almacenes: Almacen[] = [];
+  get almacenes(): Almacen[] { return this.ctx.vigente() ? this._almacenes : []; }
+  private _loading = false;
+  get loading() { return this.ctx.vigente() ? this._loading : false; }
+  private _error = '';
+  get error() { return this.ctx.vigente() ? this._error : 'El contexto de inventario cambió. Vuelve a abrir la sección.'; }
   catalogoError = '';
-  totalCount = 0;
+  private _totalCount = 0;
+  get totalCount() { return this.ctx.vigente() ? this._totalCount : 0; }
   page = 1;
   pageSize = 20;
   search = '';
@@ -153,25 +161,25 @@ export class ConteosInventarioListComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void { this.cargarAlmacenes(); this.cargar(); }
-  get puedeCrear(): boolean { return this.permisos.puede('MovimientosInventario', 'Crear'); }
-  get puedeEditar(): boolean { return this.permisos.puede('MovimientosInventario', 'Editar'); }
+  get puedeCrear(): boolean { return this.ctx.vigente('Crear') && this.permisos.puede('MovimientosInventario', 'Crear'); }
+  get puedeEditar(): boolean { return this.ctx.vigente('Editar') && this.permisos.puede('MovimientosInventario', 'Editar'); }
 
   cargarAlmacenes(): void {
     if (this.destroyRef.destroyed) return;
     this.consultaAlmacenes?.unsubscribe();
+    if (!this.ctx.vigente()) { this._almacenes = []; return; }
     this.catalogoError = '';
     this.catalogoLoading = true;
-    this.almacenes = [];
+    this._almacenes = [];
     this.consultaAlmacenes = this.almacenesService.getActivos()
       .pipe(finalize(() => this.catalogoLoading = false)).subscribe({
         next: response => {
-          if (response?.success !== true || !Array.isArray(response.data) ||
-              !response.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
-                typeof item.nombre === 'string')) {
+          if (!this.ctx.vigente()) return;
+          if (response?.success !== true || !catalogoInventarioValido(response.data, item => typeof item.nombre === 'string' && typeof item.codigo === 'string')) {
             this.catalogoError = 'No se pudo cargar el catálogo de almacenes.';
             return;
           }
-          this.almacenes = response.data;
+          this._almacenes = response.data;
         },
         error: () => this.catalogoError = 'No se pudo cargar el catálogo de almacenes.'
       });
@@ -185,39 +193,36 @@ export class ConteosInventarioListComponent implements OnInit, OnDestroy {
   cargar(): void {
     if (this.destroyRef.destroyed) return;
     this.consulta?.unsubscribe();
-    this.loading = true;
-    this.error = '';
-    this.items = [];
-    this.totalCount = 0;
+    if (!this.ctx.vigente()) { this._items = []; this._totalCount = 0; this._loading = false; return; }
+    this._loading = true;
+    this._error = '';
+    this._items = [];
+    this._totalCount = 0;
     const filtro: ConteoInventarioFiltro = { page: this.page, pageSize: this.pageSize, search: this.search.trim() || undefined, estado: this.estado ?? undefined, tipo: this.tipo ?? undefined, almacenId: this.almacenId || undefined };
-    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this.loading = false)).subscribe({
+    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this._loading = false)).subscribe({
       next: response => {
-        if (!(response?.success === true && Array.isArray(response.data?.items) &&
-            Number.isInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
-            Number.isInteger(response.data.page) && response.data.page > 0 &&
-            Number.isInteger(response.data.pageSize) && response.data.pageSize > 0 &&
-            Number.isInteger(response.data.totalPages) && response.data.totalPages >= 0 &&
-            response.data.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
-              typeof item.numero === 'string'))) {
+        if (!this.ctx.vigente()) return;
+        if (response?.success !== true || !paginaCoherente(response.data, filtro.page, filtro.pageSize) ||
+            !response.data.items.every(item => typeof item.numero === 'string' && this.estados.some(e => e.value === item.estado) && typeof item.estadoNombre === 'string' && typeof item.tipoNombre === 'string')) {
           this.falloConsulta();
           return;
         }
-        this.items = response.data.items;
-        this.totalCount = response.data.totalCount;
+        this._items = response.data.items;
+        this._totalCount = response.data.totalCount;
       },
       error: () => this.falloConsulta()
     });
   }
 
   private falloConsulta(): void {
-    this.items = [];
-    this.totalCount = 0;
-    this.error = 'No se pudieron cargar los conteos.';
+    this._items = [];
+    this._totalCount = 0;
+    this._error = 'No se pudieron cargar los conteos.';
   }
   aplicarFiltros(): void { this.page = 1; this.cargar(); }
   limpiar(): void { this.search = ''; this.estado = null; this.tipo = null; this.almacenId = null; this.page = 1; this.cargar(); }
   cambiarPagina(event: PageEvent): void { if (this.loading || this.error) return; this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
-  async nuevo(): Promise<void> { if (await this.acciones.abrir(() => import('./conteo-inventario-form.component').then(m => m.ConteoInventarioFormComponent), 'xl', 'Crear')) this.cargar(); }
-  async ver(id: number): Promise<void> { if (await this.acciones.abrir(() => import('./conteo-inventario-detail.component').then(m => m.ConteoInventarioDetailComponent), 'xl', 'Ver', id)) this.cargar(); }
-  async editar(id: number): Promise<void> { if (this.items.find(item => item.id === id)?.estado !== EstadoConteoInventario.Borrador) return; if (await this.acciones.abrir(() => import('./conteo-inventario-form.component').then(m => m.ConteoInventarioFormComponent), 'xl', 'Editar', id)) this.cargar(); }
+  async nuevo(): Promise<void> { if (!this.ctx.vigente('Crear') || this.loading || this.error) return; if (await this.acciones.abrir(() => import('./conteo-inventario-form.component').then(m => m.ConteoInventarioFormComponent), 'xl', 'Crear')) this.cargar(); }
+  async ver(id: number): Promise<void> { if (!this.ctx.vigente() || this.loading || this.error || !this.items.some(item => item.id === id)) return; if (await this.acciones.abrir(() => import('./conteo-inventario-detail.component').then(m => m.ConteoInventarioDetailComponent), 'xl', 'Ver', id)) this.cargar(); }
+  async editar(id: number): Promise<void> { if (!this.ctx.vigente('Editar') || this.loading || this.error) return; if (this.items.find(item => item.id === id)?.estado !== EstadoConteoInventario.Borrador) return; if (await this.acciones.abrir(() => import('./conteo-inventario-form.component').then(m => m.ConteoInventarioFormComponent), 'xl', 'Editar', id)) this.cargar(); }
 }

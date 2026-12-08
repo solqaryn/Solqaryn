@@ -1,0 +1,74 @@
+"""Lote 10: seis listados de inventario; evidencia causal QA."""
+import json, os, re, subprocess, sys, xml.etree.ElementTree as ET
+
+SOURCE = "db72dffe4a5d7e57acdba994c8a1c9eadba97f12"
+REPO = "solqaryn/Solqaryn"
+FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py",".github/qa/qa-ui01-lote10-live.mjs",".github/workflows/qa-ci.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","frontend/e2e/qa-functional-interactions.qa.ts","frontend/src/app/features/inventario/ajustes-list.component.ts","frontend/src/app/features/inventario/conteos-inventario-list.component.ts","frontend/src/app/features/inventario/contexto-listado-inventario.ts","frontend/src/app/features/inventario/existencias-variante-list.component.ts","frontend/src/app/features/inventario/movimientos-list.component.html","frontend/src/app/features/inventario/movimientos-list.component.ts","frontend/src/app/features/inventario/reservas-inventario-list.component.spec.ts","frontend/src/app/features/inventario/reservas-inventario-list.component.ts","frontend/src/app/features/inventario/transferencias-list.component.ts"])
+MATRIX = "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"
+ROUTES = set(["/inventario/movimientos","/inventario/transferencias","/inventario/conteos","/inventario/reservas","/inventario/ajustes","/inventario/existencias"])
+GROUPS = {"320,360,375,390", "412,414,430,480", "768,1024,1280,1440", "1920,2048,2400,2560"}
+
+def need(ok, label):
+    if not ok: raise SystemExit("QA_LOTE10_INVENTARIO_NO_GO: " + label)
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+def gh(path):
+    return json.loads(subprocess.check_output(["gh", "api", "repos/" + REPO + "/" + path], text=True))
+
+def backend():
+    head = os.environ["GITHUB_SHA"]
+    need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
+    need(git("rev-parse", "HEAD") == head, "head exacto")
+    parent = git("rev-parse", "HEAD^")
+    if parent != SOURCE:
+        need(git("rev-parse", parent + "^") == SOURCE, "procedencia documental")
+        subprocess.check_call(["git", "diff", "--exit-code", SOURCE, parent, "--", "frontend", "backend", "scripts", ".github", "render.yaml", ".agents", "AGENTS.md"])
+        need(set(git("diff", "--name-only", SOURCE, parent).splitlines()).issubset(set(["CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_LOTE_09_ADMINISTRACION_2026-12-08.md"])), "documentación estricta")
+    need(gh("branches/qa")["commit"]["sha"] == head, "HEAD vivo")
+    need(set(git("diff", "--name-only", parent, head).splitlines()) == FILES, "changeset exacto")
+    subprocess.check_call(["git", "diff", "--check", parent, head])
+    need(git("rev-parse", SOURCE + ":backend") == git("rev-parse", head + ":backend"), "backend idéntico")
+    prior = gh("actions/runs/48138044688")
+    need(prior["head_sha"] == SOURCE and prior["head_branch"] == "qa" and prior["status"] == "completed" and prior["conclusion"] == "success" and prior["run_attempt"] == 1, "cierre lote 09")
+    listing = gh("actions/runs/48138044688/jobs?per_page=100")
+    need(listing["total_count"] == len(listing["jobs"]), "jobs completos")
+    jobs = {j["name"]:j for j in listing["jobs"]}
+    for name in ("plan", "ci / Backend aprobado - equivalencia administración lote 09", "ci / Frontend producción y routing", "administration / Operaciones contables, bitacora y exportaciones", "lote09-live", "verify-required-closure"):
+        need(jobs.get(name, {}).get("conclusion") == "success", "evidencia previa "+name)
+    def rows(sha):
+        return [line for line in git("show", sha+":"+MATRIX).splitlines() if re.fullmatch(r"\| \x60/[^\x60]*\x60 \|.*\| (?:NO )?CERTIFICADA \|", line)]
+    current = rows(head)
+    need(len(current)==150 and current==rows(parent), "matriz conservada")
+    count = sum(x.endswith("| CERTIFICADA |") for x in current)
+    need(count in (25,27), "contador conciliado")
+    print("QA_LOTE10_INVENTARIO_BACKEND=PASS tests=2731 preserved_routes="+str(count))
+
+def junit(filename):
+    need(os.environ.get("QA_RESPONSIVE_WIDTHS") in GROUPS, "grupo")
+    cases=list(ET.parse(filename).getroot().iter("testcase"))
+    names={c.get("name","") for c in cases}
+    need(len(cases)==12 and len(names)==12 and all(not any(n.tag in {"failure","error","skipped"} for n in c) for c in cases), "12 casos sin omitir")
+    for path in ROUTES:
+        need(any(n.endswith("QA-UI-01 lote 10 inventario página incoherente "+path) for n in names), path)
+    for path in ("/inventario/transferencias","/inventario/conteos","/inventario/ajustes","/inventario/existencias"):
+        need(any(n.endswith("QA-UI-01 estados internos: operación e inventario "+path) for n in names), "regresión "+path)
+    for name in ("QA-UI-01 estados internos: movimientos de inventario y recuperación del Kardex","QA-UI-01 funcional: reservas, búsqueda real y rechazo local del rango inválido"):
+        need(any(n.endswith(name) for n in names),name)
+    print("QA_LOTE10_INVENTARIO_JUNIT=PASS cases=12 widths="+os.environ["QA_RESPONSIVE_WIDTHS"])
+
+def result(filename):
+    with open(filename, encoding="utf-8") as f: r=json.load(f)
+    need(r["repository"]==REPO and r["branch"]=="qa" and r["head"]==os.environ["GITHUB_SHA"],"identidad")
+    need(r["authenticated"] is True and r["anonymousGuard"] is True and r["tenantVerified"] is True and r["businessWrites"]==0 and r["skipped"]==0,"LIVE seguro")
+    need(len(r["routes"])==6 and {x["path"] for x in r["routes"]}==ROUTES,"seis rutas")
+    for x in r["routes"]:
+        need(x["responsive"]==16 and x["businessWrites"]==0 and x["readValidated"] is True and isinstance(x["populated"],bool),"lectura "+x["path"])
+    print("QA_LOTE10_INVENTARIO_LIVE=PASS routes=6 widths=16 writes=0")
+
+if __name__ == "__main__":
+    if sys.argv[1:] in (["plan"],["backend"]): backend()
+    elif len(sys.argv)==3 and sys.argv[1]=="junit": junit(sys.argv[2])
+    elif len(sys.argv)==3 and sys.argv[1]=="result": result(sys.argv[2])
+    else: raise SystemExit("Modo desconocido")

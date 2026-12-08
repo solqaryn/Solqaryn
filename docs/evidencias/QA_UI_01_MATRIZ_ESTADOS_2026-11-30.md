@@ -1,5 +1,11 @@
 # QA-UI-01 — Matriz de cobertura dirigida de estados internos
 
+## 2026-12-08 Honduras — Lote 10: seis listados de inventario
+
+Base aplicativo `db72dffe4a5d7e57acdba994c8a1c9eadba97f12` (lote 09). Trabajo agrupado sobre /inventario/movimientos, /inventario/transferencias, /inventario/conteos, /inventario/reservas, /inventario/ajustes y /inventario/existencias. Se protege la información y los permisos contra cambios de membresía; se rechazan páginas equivocadas, registros duplicados y respuestas inconsistentes; se corrigen cargas dependientes del Kardex, catálogos y rangos inválidos, navegación desde datos obsoletos, y confirmación de estado e identidad al confirmar/anular ajustes. No se modifica backend, DDL, permisos concedidos ni datos LIVE. Se conserva la evidencia anterior y el contrato de trazabilidad (Editar).
+
+Se preparan 12 casos E2E por grupo (seis nuevos más seis regresiones, 48 ejecuciones dirigidas), 16 anchos en los nuevos casos, unitarias de reservas con contratos completos y dos regresiones nuevas, compilación, smoke y equivalencia causal de las 2731 pruebas backend. LIVE: seis lecturas reales, estado poblado o vacío explícito, guard anónimo, identidad por capa, 16 anchos y cero escrituras. No se certifican los recorridos de alta/edición/transiciones no ejercitados por esta tanda ni se incrementa la matriz. No se ejecutó compilación local. No activar el lote mientras 48138044688 tenga validación LIVE pendiente, porque ambos usan la misma rama y despliegue QA. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-08 Honduras — CIERRE LOTE 09 (2 rutas CERTIFICADAS)
 
 **Dictamen: 27/150 certificadas (18 %), 123 NO CERTIFICADAS; cohorte prioritaria 26/54.** Se incorporan /auditoria y /centro-reportes/administrativos. /periodos-contables continúa NO CERTIFICADA: falta reconciliar titularidad y LIVE poblada, sin autorizar reasignación física por inferencia.

@@ -1,3 +1,5 @@
+import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
+import { crearContextoListadoInventario } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
 
@@ -111,12 +113,17 @@ export class TransferenciasListComponent implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   private consulta?: Subscription;
   readonly acciones = crearAccionesInstitucionales('MovimientosInventario');
-  items: TransferenciaInventario[] = [];
-  loading = false;
-  error = '';
+  private readonly ctx = crearContextoListadoInventario('MovimientosInventario');
+  private _items: TransferenciaInventario[] = [];
+  get items(): TransferenciaInventario[] { return this.ctx.vigente() ? this._items : []; }
+  private _loading = false;
+  get loading() { return this.ctx.vigente() ? this._loading : false; }
+  private _error = '';
+  get error() { return this.ctx.vigente() ? this._error : 'El contexto de inventario cambió. Vuelve a abrir la sección.'; }
   page = 1;
   pageSize = 20;
-  totalCount = 0;
+  private _totalCount = 0;
+  get totalCount() { return this.ctx.vigente() ? this._totalCount : 0; }
   numero = '';
   estado: EstadoTransferenciaInventario | null = null;
   almacenOrigenId: number | null = null;
@@ -137,8 +144,8 @@ export class TransferenciasListComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void { this.cargar(); }
 
-  get puedeCrear(): boolean { return this.permisos.puede('MovimientosInventario', 'Crear'); }
-  get puedeEditar(): boolean { return this.permisos.puede('MovimientosInventario', 'Editar'); }
+  get puedeCrear(): boolean { return this.ctx.vigente('Crear') && this.permisos.puede('MovimientosInventario', 'Crear'); }
+  get puedeEditar(): boolean { return this.ctx.vigente('Editar') && this.permisos.puede('MovimientosInventario', 'Editar'); }
 
   ngOnDestroy(): void {
     this.consulta?.unsubscribe();
@@ -147,10 +154,11 @@ export class TransferenciasListComponent implements OnInit, OnDestroy {
   cargar(): void {
     if (this.destroyRef.destroyed) return;
     this.consulta?.unsubscribe();
-    this.loading = true;
-    this.error = '';
-    this.items = [];
-    this.totalCount = 0;
+    if (!this.ctx.vigente()) { this._items = []; this._totalCount = 0; this._loading = false; return; }
+    this._loading = true;
+    this._error = '';
+    this._items = [];
+    this._totalCount = 0;
     const filtro: TransferenciaInventarioFiltro = {
       page: this.page,
       pageSize: this.pageSize,
@@ -161,35 +169,31 @@ export class TransferenciasListComponent implements OnInit, OnDestroy {
       almacenOrigenId: this.almacenOrigenId || undefined,
       almacenDestinoId: this.almacenDestinoId || undefined
     };
-    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this.loading = false)).subscribe({
+    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this._loading = false)).subscribe({
       next: response => {
-        if (!(response?.success === true && Array.isArray(response.data?.items) &&
-            Number.isInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
-            Number.isInteger(response.data.page) && response.data.page > 0 &&
-            Number.isInteger(response.data.pageSize) && response.data.pageSize > 0 &&
-            Number.isInteger(response.data.totalPages) && response.data.totalPages >= 0 &&
-            response.data.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
-              typeof item.numero === 'string' && Array.isArray(item.detalles)))) {
+        if (!this.ctx.vigente()) return;
+        if (response?.success !== true || !paginaCoherente(response.data, filtro.page, filtro.pageSize) ||
+            !response.data.items.every(item => typeof item.numero === 'string' && typeof item.estado === 'string' && Array.isArray(item.detalles))) {
           this.falloConsulta();
           return;
         }
-        this.items = response.data.items;
-        this.totalCount = response.data.totalCount;
+        this._items = response.data.items;
+        this._totalCount = response.data.totalCount;
       },
       error: () => this.falloConsulta()
     });
   }
 
   private falloConsulta(): void {
-    this.items = [];
-    this.totalCount = 0;
-    this.error = 'No se pudieron cargar las transferencias.';
+    this._items = [];
+    this._totalCount = 0;
+    this._error = 'No se pudieron cargar las transferencias.';
   }
 
   aplicarFiltros(): void { this.page = 1; this.cargar(); }
   limpiar(): void { this.numero = ''; this.estado = null; this.almacenOrigenId = null; this.almacenDestinoId = null; this.page = 1; this.cargar(); }
   cambiarPagina(event: PageEvent): void { if (this.loading || this.error) return; this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
-  async nueva(): Promise<void> { if (await this.acciones.abrir(() => import('./transferencia-form.component').then(m => m.TransferenciaFormComponent), 'xl', 'Crear')) this.cargar(); }
-  async ver(id: number): Promise<void> { if (await this.acciones.abrir(() => import('./transferencia-detail.component').then(m => m.TransferenciaDetailComponent), 'xl', 'Ver', id)) this.cargar(); }
-  async editar(id: number): Promise<void> { if (this.items.find(item => item.id === id)?.estado !== 'Borrador') return; if (await this.acciones.abrir(() => import('./transferencia-form.component').then(m => m.TransferenciaFormComponent), 'xl', 'Editar', id)) this.cargar(); }
+  async nueva(): Promise<void> { if (!this.ctx.vigente('Crear') || this.loading || this.error) return; if (await this.acciones.abrir(() => import('./transferencia-form.component').then(m => m.TransferenciaFormComponent), 'xl', 'Crear')) this.cargar(); }
+  async ver(id: number): Promise<void> { if (!this.ctx.vigente() || this.loading || this.error || !this.items.some(item => item.id === id)) return; if (await this.acciones.abrir(() => import('./transferencia-detail.component').then(m => m.TransferenciaDetailComponent), 'xl', 'Ver', id)) this.cargar(); }
+  async editar(id: number): Promise<void> { if (!this.ctx.vigente('Editar') || this.loading || this.error) return; if (this.items.find(item => item.id === id)?.estado !== 'Borrador') return; if (await this.acciones.abrir(() => import('./transferencia-form.component').then(m => m.TransferenciaFormComponent), 'xl', 'Editar', id)) this.cargar(); }
 }

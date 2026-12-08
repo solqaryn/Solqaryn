@@ -1,7 +1,9 @@
+import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
+import { crearContextoListadoInventario } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 
-import { Component, OnInit, OnDestroy, inject, DestroyRef, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, DestroyRef, computed, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -116,13 +118,18 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
 })
 export class ExistenciasVarianteListComponent implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly ctx = crearContextoListadoInventario('Inventario');
   private consulta?: Subscription;
-  readonly existencias = signal<ExistenciaVariante[]>([]);
-  readonly totalCount = signal(0);
-  readonly loading = signal(false);
-  readonly error = signal('');
-  readonly puedeCrear = signal(false);
-  readonly puedeEditar = signal(false);
+  private readonly _existencias = signal<ExistenciaVariante[]>([]);
+  readonly existencias = computed(() => this.ctx.vigente() ? this._existencias() : []);
+  private readonly _totalCount = signal(0);
+  readonly totalCount = computed(() => this.ctx.vigente() ? this._totalCount() : 0);
+  private readonly _loading = signal(false);
+  readonly loading = computed(() => this.ctx.vigente() ? this._loading() : false);
+  private readonly _error = signal('');
+  readonly error = computed(() => this.ctx.vigente() ? this._error() : 'El contexto de inventario cambió. Vuelve a abrir la sección.');
+  readonly puedeCrear = computed(() => this.ctx.vigente('Crear') && this.permisosRuntime.puede('Inventario', 'Crear'));
+  readonly puedeEditar = computed(() => this.ctx.vigente('Editar') && this.permisosRuntime.puede('Inventario', 'Editar'));
   productoVarianteId: number | null = null;
   almacenId: number | null = null;
   ubicacionAlmacenId: number | null = null;
@@ -133,8 +140,6 @@ export class ExistenciasVarianteListComponent implements OnInit, OnDestroy {
   constructor(private readonly service: ExistenciaVarianteService, private readonly permisosRuntime: PermisosRuntimeService, private readonly router: Router) {}
 
   ngOnInit(): void {
-    this.puedeCrear.set(this.permisosRuntime.puede('Inventario','Crear'));
-    this.puedeEditar.set(this.permisosRuntime.puede('Inventario','Editar'));
     this.cargar();
   }
 
@@ -145,44 +150,39 @@ export class ExistenciasVarianteListComponent implements OnInit, OnDestroy {
   cargar(): void {
     if (this.destroyRef.destroyed) return;
     this.consulta?.unsubscribe();
-    this.loading.set(true);
-    this.error.set('');
-    this.existencias.set([]);
-    this.totalCount.set(0);
+    if (!this.ctx.vigente()) { this._existencias.set([]); this._totalCount.set(0); this._loading.set(false); return; }
+    this._loading.set(true);
+    this._error.set('');
+    this._existencias.set([]);
+    this._totalCount.set(0);
     const filtro: ExistenciaVarianteFiltro = { page:this.page, pageSize:this.pageSize, productoVarianteId:this.positivo(this.productoVarianteId), almacenId:this.positivo(this.almacenId), ubicacionAlmacenId:this.positivo(this.ubicacionAlmacenId), stockBajo:this.estadoStock==='bajo'?true:undefined, agotada:this.estadoStock==='agotado'?true:undefined, sortBy:'ProductoVarianteId', sortDirection:'asc' };
-    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this.loading.set(false))).subscribe({
+    this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this._loading.set(false))).subscribe({
       next: response => {
-        if (!(response?.success === true && Array.isArray(response.data?.items) &&
-            Number.isInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
-            Number.isInteger(response.data.page) && response.data.page > 0 &&
-            Number.isInteger(response.data.pageSize) && response.data.pageSize > 0 &&
-            Number.isInteger(response.data.totalPages) && response.data.totalPages >= 0 &&
-            response.data.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
-              typeof item.varianteSku === 'string' && Number.isSafeInteger(item.productoVarianteId) && item.productoVarianteId > 0))) {
+        if (!this.ctx.vigente()) return;
+        if (response?.success !== true || !paginaCoherente(response.data, filtro.page, filtro.pageSize) ||
+            !response.data.items.every(item => typeof item.varianteSku === 'string' && typeof item.productoNombre === 'string' && Number.isSafeInteger(item.productoVarianteId) && item.productoVarianteId > 0 && [item.stockFisico, item.stockReservado, item.stockDisponible, item.stockTransito, item.stockMinimo].every(Number.isFinite))) {
           this.falloConsulta();
           return;
         }
-        this.existencias.set(response.data.items);
-        this.totalCount.set(response.data.totalCount);
-        this.page = response.data.page;
-        this.pageSize = response.data.pageSize;
+        this._existencias.set(response.data.items);
+        this._totalCount.set(response.data.totalCount);
       },
       error: () => this.falloConsulta()
     });
   }
 
   private falloConsulta(): void {
-    this.existencias.set([]);
-    this.totalCount.set(0);
-    this.error.set('No se pudieron cargar las existencias.');
+    this._existencias.set([]);
+    this._totalCount.set(0);
+    this._error.set('No se pudieron cargar las existencias.');
   }
 
   nueva(): void { if (this.puedeCrear()) void this.router.navigate(['/inventario/existencias/nueva']); }
-  editar(item: ExistenciaVariante): void { if (this.puedeEditar()) void this.router.navigate(['/inventario/existencias', item.id, 'editar']); }
-  trazabilidad(item: ExistenciaVariante): void { if (this.puedeEditar()) void this.router.navigate(['/inventario/trazabilidad', item.productoVarianteId]); }
+  editar(item: ExistenciaVariante): void { if (this.puedeEditar() && this.existencias().some(x => x.id === item.id)) void this.router.navigate(['/inventario/existencias', item.id, 'editar']); }
+  trazabilidad(item: ExistenciaVariante): void { if (this.puedeEditar() && this.existencias().some(x => x.id === item.id && x.productoVarianteId === item.productoVarianteId)) void this.router.navigate(['/inventario/trazabilidad', item.productoVarianteId]); }
   aplicarFiltros(): void { this.page=1; this.cargar(); }
   limpiarFiltros(): void { this.productoVarianteId=null; this.almacenId=null; this.ubicacionAlmacenId=null; this.estadoStock=''; this.page=1; this.cargar(); }
   onPageChange(event: PageEvent): void { if (this.loading() || this.error()) return; this.page=event.pageIndex+1; this.pageSize=event.pageSize; this.cargar(); }
   trackById(_: number,item: ExistenciaVariante): number { return item.id; }
-  private positivo(value: number|null): number|undefined { return value && value>0 ? value : undefined; }
+  private positivo(value: number|null): number|undefined { return value != null && Number.isSafeInteger(value) && value > 0 ? value : undefined; }
 }

@@ -5028,3 +5028,47 @@ test('QA-UI-01 lote 08 roles: operaciones, sistema protegido y acceso denegado',
     console.log('QA_LOTE08_ROLES_OPERACIONES=PASS');
   } finally { await denied.dispose(); await api.dispose(); }
 });
+
+for (const c of [{"path":"/inventario/movimientos","api":"/inventario/movimientos/paged","host":"app-movimientos-list"},{"path":"/inventario/transferencias","api":"/transferencias-inventario","host":"app-transferencias-list"},{"path":"/inventario/conteos","api":"/conteos-inventario","host":"app-conteos-inventario-list"},{"path":"/inventario/reservas","api":"/reservas-inventario","host":"app-reservas-inventario-list"},{"path":"/inventario/ajustes","api":"/inventario/ajustes","host":"app-ajustes-list"},{"path":"/inventario/existencias","api":"/existencias-variante","host":"app-existencias-variante-list"}] as const) {
+  test('QA-UI-01 lote 10 inventario página incoherente ' + c.path, async ({ page }) => {
+    test.setTimeout(150_000);
+    const host = page.locator(c.host);
+    const writes = trackWrites(page, c.api);
+    const initial = responseFor(page, c.api);
+    await page.goto(c.path);
+    const real = await data<PagedResult<{ id: number }>>(await initial);
+    expect(real.page).toBeGreaterThan(0);
+    expect(real.pageSize).toBeGreaterThan(0);
+    expect(new Set(real.items.map(x => x.id)).size).toBe(real.items.length);
+    const match = (u: URL) => localApi(u) && u.pathname === c.api;
+    const malformed = async (route: import('@playwright/test').Route) => {
+      if (route.request().method() !== 'GET') { await route.continue(); return; }
+      await route.fulfill({
+        status: 200, contentType: 'application/json',
+        headers: { 'access-control-allow-origin': frontendOrigin, 'access-control-allow-credentials': 'true' },
+        body: JSON.stringify({ success: true, message: '', errors: [], data: { ...real, page: real.page + 1 } })
+      });
+    };
+    await page.route(match, malformed);
+    try {
+      const invalid = responseFor(page, c.api);
+      await page.reload();
+      expect((await (await invalid).json()).data.page).toBe(real.page + 1);
+      const retry = host.getByRole('button', { name: 'Reintentar', exact: true });
+      await expect(retry).toBeVisible();
+      await expect(host.locator('mat-paginator')).toHaveCount(0);
+      await expect(host.getByRole('table')).toHaveCount(0);
+      await anchoLote04(page, c.path + ' página rechazada');
+    } finally { await page.unroute(match, malformed); }
+    const recovered = responseFor(page, c.api);
+    await host.getByRole('button', { name: 'Reintentar', exact: true }).click();
+    const actual = await data<PagedResult<{ id: number }>>(await recovered);
+    expect(actual.page).toBe(real.page);
+    expect(actual.pageSize).toBe(real.pageSize);
+    await expect(host.getByRole('button', { name: 'Reintentar', exact: true })).toHaveCount(0);
+    if (actual.items.length) await expect(host.locator('tbody tr')).toHaveCount(actual.items.length);
+    await anchoLote04(page, c.path + ' página recuperada');
+    expect(writes).toEqual([]);
+    console.log('QA_LOTE10_INVENTARIO_LIST=PASS route='+c.path);
+  });
+}

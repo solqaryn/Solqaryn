@@ -1,6 +1,8 @@
+import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
+import { crearContextoListadoInventario } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, OnDestroy, inject, DestroyRef, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, DestroyRef, computed, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -12,6 +14,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { MatSelectModule } from '@angular/material/select';
 import { finalize, Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   AjusteInventario,
   AjusteInventarioFiltro,
@@ -410,20 +413,29 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
 })
 export class AjustesListComponent implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly ctx = crearContextoListadoInventario('Inventario');
   private consulta?: Subscription;
-  readonly ajustes = signal<AjusteInventario[]>([]);
-  readonly totalCount = signal(0);
-  readonly loading = signal(false);
-  readonly error = signal('');
-  readonly success = signal('');
-  readonly modalError = signal('');
+  private readonly _ajustes = signal<AjusteInventario[]>([]);
+  readonly ajustes = computed(() => this.ctx.vigente() ? this._ajustes() : []);
+  private readonly _totalCount = signal(0);
+  readonly totalCount = computed(() => this.ctx.vigente() ? this._totalCount() : 0);
+  private readonly _loading = signal(false);
+  readonly loading = computed(() => this.ctx.vigente() ? this._loading() : false);
+  private readonly _error = signal('');
+  readonly error = computed(() => this.ctx.vigente() ? this._error() : 'El contexto de inventario cambió. Vuelve a abrir la sección.');
+  private readonly _success = signal('');
+  readonly success = computed(() => this.ctx.vigente() ? this._success() : '');
+  private readonly _modalError = signal('');
+  readonly modalError = computed(() => this.ctx.vigente() ? this._modalError() : '');
   readonly processingId = signal<number | null>(null);
-  readonly puedeCrear = signal(false);
-  readonly puedeEditar = signal(false);
-  readonly puedeConfirmar = signal(false);
-  readonly puedeAnular = signal(false);
-  readonly dialogAction = signal<'confirmar' | 'anular' | null>(null);
-  readonly dialogAjuste = signal<AjusteInventario | null>(null);
+  readonly puedeCrear = computed(() => this.ctx.vigente('Crear') && this.permisosRuntime.puede('Inventario', 'Crear'));
+  readonly puedeEditar = computed(() => this.ctx.vigente('Editar') && this.permisosRuntime.puede('Inventario', 'Editar'));
+  readonly puedeConfirmar = computed(() => this.ctx.vigente('Confirmar') && this.permisosRuntime.puede('Inventario', 'Confirmar'));
+  readonly puedeAnular = computed(() => this.ctx.vigente('Anular') && this.permisosRuntime.puede('Inventario', 'Anular'));
+  private readonly _dialogAction = signal<'confirmar' | 'anular' | null>(null);
+  readonly dialogAction = computed(() => this.ctx.vigente() ? this._dialogAction() : null);
+  private readonly _dialogAjuste = signal<AjusteInventario | null>(null);
+  readonly dialogAjuste = computed(() => this.ctx.vigente() ? this._dialogAjuste() : null);
 
   search = '';
   estado: '' | EstadoAjusteInventario = '';
@@ -440,10 +452,6 @@ export class AjustesListComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.puedeCrear.set(this.permisosRuntime.puede('Inventario', 'Crear'));
-    this.puedeEditar.set(this.permisosRuntime.puede('Inventario', 'Editar'));
-    this.puedeConfirmar.set(this.permisosRuntime.puede('Inventario', 'Confirmar'));
-    this.puedeAnular.set(this.permisosRuntime.puede('Inventario', 'Anular'));
     this.cargar();
   }
 
@@ -454,10 +462,16 @@ export class AjustesListComponent implements OnInit, OnDestroy {
   cargar(): void {
     if (this.destroyRef.destroyed) return;
     this.consulta?.unsubscribe();
-    this.loading.set(true);
-    this.error.set('');
-    this.ajustes.set([]);
-    this.totalCount.set(0);
+    if (!this.ctx.vigente()) { this._ajustes.set([]); this._totalCount.set(0); this._loading.set(false); return; }
+    this._loading.set(true);
+    this._error.set('');
+    this._ajustes.set([]);
+    this._totalCount.set(0);
+    if (this.desde && this.hasta && this.desde > this.hasta) {
+      this._error.set('La fecha inicial no puede ser posterior a la fecha final.');
+      this._loading.set(false);
+      return;
+    }
     const filtro: AjusteInventarioFiltro = {
       page: this.page,
       pageSize: this.pageSize,
@@ -468,31 +482,25 @@ export class AjustesListComponent implements OnInit, OnDestroy {
       sortBy: 'fechaAjuste',
       sortDirection: 'desc'
     };
-    this.consulta = this.ajusteService.getPaged(filtro).pipe(finalize(() => this.loading.set(false))).subscribe({
+    this.consulta = this.ajusteService.getPaged(filtro).pipe(finalize(() => this._loading.set(false))).subscribe({
       next: response => {
-        if (!(response?.success === true && Array.isArray(response.data?.items) &&
-            Number.isInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
-            Number.isInteger(response.data.page) && response.data.page > 0 &&
-            Number.isInteger(response.data.pageSize) && response.data.pageSize > 0 &&
-            Number.isInteger(response.data.totalPages) && response.data.totalPages >= 0 &&
-            response.data.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
-              typeof item.numeroAjuste === 'string' && typeof item.estado === 'string' && Array.isArray(item.detalles)))) {
+        if (!this.ctx.vigente()) return;
+        if (response?.success !== true || !paginaCoherente(response.data, filtro.page, filtro.pageSize) ||
+            !response.data.items.every(item => typeof item.numeroAjuste === 'string' && ['Borrador', 'Confirmado', 'Anulado'].includes(item.estado) && Array.isArray(item.detalles))) {
           this.falloConsulta();
           return;
         }
-        this.ajustes.set(response.data.items);
-        this.totalCount.set(response.data.totalCount);
-        this.page = response.data.page;
-        this.pageSize = response.data.pageSize;
+        this._ajustes.set(response.data.items);
+        this._totalCount.set(response.data.totalCount);
       },
       error: () => this.falloConsulta()
     });
   }
 
   private falloConsulta(): void {
-    this.ajustes.set([]);
-    this.totalCount.set(0);
-    this.error.set('No se pudieron cargar los ajustes.');
+    this._ajustes.set([]);
+    this._totalCount.set(0);
+    this._error.set('No se pudieron cargar los ajustes.');
   }
 
   aplicarFiltros(): void {
@@ -522,11 +530,11 @@ export class AjustesListComponent implements OnInit, OnDestroy {
   }
 
   ver(ajuste: AjusteInventario): void {
-    void this.router.navigate(['/inventario/ajustes', ajuste.id]);
+    if (this.ctx.vigente() && this.ajustes().some(x => x.id === ajuste.id)) void this.router.navigate(['/inventario/ajustes', ajuste.id]);
   }
 
   editar(ajuste: AjusteInventario): void {
-    if (!this.puedeEditar() || ajuste.estado !== 'Borrador') return;
+    if (!this.puedeEditar() || !this.ajustes().some(x => x.id === ajuste.id && x.estado === 'Borrador')) return;
     void this.router.navigate(['/inventario/ajustes', ajuste.id, 'editar']);
   }
 
@@ -549,8 +557,14 @@ export class AjustesListComponent implements OnInit, OnDestroy {
     const accion = this.dialogAction();
     const ajuste = this.dialogAjuste();
     if (!accion || !ajuste || this.processingId() !== null) return;
+    const permiso = accion === 'confirmar' ? this.puedeConfirmar() : this.puedeAnular();
+    const estado = accion === 'confirmar' ? 'Borrador' : 'Confirmado';
+    if (!permiso || !this.ajustes().some(x => x.id === ajuste.id && x.estado === estado)) {
+      this.resetModal();
+      return;
+    }
 
-    this.modalError.set('');
+    this._modalError.set('');
     if (accion === 'confirmar') {
       this.ejecutarConfirmacion(ajuste);
       return;
@@ -558,7 +572,7 @@ export class AjustesListComponent implements OnInit, OnDestroy {
 
     const motivo = this.motivoAnulacion.trim();
     if (!motivo) {
-      this.modalError.set('Indica un motivo claro antes de anular el ajuste.');
+      this._modalError.set('Indica un motivo claro antes de anular el ajuste.');
       return;
     }
     this.ejecutarAnulacion(ajuste, motivo);
@@ -569,53 +583,55 @@ export class AjustesListComponent implements OnInit, OnDestroy {
   }
 
   private abrirModal(accion: 'confirmar' | 'anular', ajuste: AjusteInventario): void {
-    this.success.set('');
-    this.modalError.set('');
+    this._success.set('');
+    this._modalError.set('');
     this.motivoAnulacion = '';
-    this.dialogAction.set(accion);
-    this.dialogAjuste.set(ajuste);
+    this._dialogAction.set(accion);
+    this._dialogAjuste.set(ajuste);
   }
 
   private ejecutarConfirmacion(ajuste: AjusteInventario): void {
     this.processingId.set(ajuste.id);
     this.ajusteService.confirmar(ajuste.id)
-      .pipe(finalize(() => this.processingId.set(null)))
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.processingId.set(null)))
       .subscribe({
         next: (response) => {
-          if (!response.success) {
-            this.modalError.set(this.extraerRespuestaFallida(response, 'No fue posible confirmar el ajuste.'));
+          if (!this.ctx.vigente('Confirmar')) return;
+          if (response?.success !== true || response.data?.id !== ajuste.id || response.data.estado !== 'Confirmado') {
+            this._modalError.set(response?.success === true ? 'No se pudo verificar el estado persistido del ajuste. Consulta el registro antes de reintentar.' : this.extraerRespuestaFallida(response ?? {}, 'No fue posible confirmar el ajuste.'));
             return;
           }
           this.resetModal();
-          this.success.set(`El ajuste ${ajuste.numeroAjuste} fue confirmado correctamente y el inventario quedó actualizado.`);
+          this._success.set(`El ajuste ${ajuste.numeroAjuste} fue confirmado correctamente y el inventario quedó actualizado.`);
           this.cargar();
         },
-        error: (err) => this.modalError.set(this.extraerError(err, 'No fue posible confirmar el ajuste.'))
+        error: (err) => { if (this.ctx.vigente('Confirmar')) this._modalError.set(this.extraerError(err, 'No fue posible confirmar el ajuste.')); }
       });
   }
 
   private ejecutarAnulacion(ajuste: AjusteInventario, motivo: string): void {
     this.processingId.set(ajuste.id);
     this.ajusteService.anular(ajuste.id, motivo)
-      .pipe(finalize(() => this.processingId.set(null)))
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.processingId.set(null)))
       .subscribe({
         next: (response) => {
-          if (!response.success) {
-            this.modalError.set(this.extraerRespuestaFallida(response, 'No fue posible anular el ajuste.'));
+          if (!this.ctx.vigente('Anular')) return;
+          if (response?.success !== true || response.data?.id !== ajuste.id || response.data.estado !== 'Anulado') {
+            this._modalError.set(response?.success === true ? 'No se pudo verificar el estado persistido del ajuste. Consulta el registro antes de reintentar.' : this.extraerRespuestaFallida(response ?? {}, 'No fue posible anular el ajuste.'));
             return;
           }
           this.resetModal();
-          this.success.set(`El ajuste ${ajuste.numeroAjuste} fue anulado correctamente y la reversión quedó registrada.`);
+          this._success.set(`El ajuste ${ajuste.numeroAjuste} fue anulado correctamente y la reversión quedó registrada.`);
           this.cargar();
         },
-        error: (err) => this.modalError.set(this.extraerError(err, 'No fue posible anular el ajuste.'))
+        error: (err) => { if (this.ctx.vigente('Anular')) this._modalError.set(this.extraerError(err, 'No fue posible anular el ajuste.')); }
       });
   }
 
   private resetModal(): void {
-    this.dialogAction.set(null);
-    this.dialogAjuste.set(null);
-    this.modalError.set('');
+    this._dialogAction.set(null);
+    this._dialogAjuste.set(null);
+    this._modalError.set('');
     this.motivoAnulacion = '';
   }
 
