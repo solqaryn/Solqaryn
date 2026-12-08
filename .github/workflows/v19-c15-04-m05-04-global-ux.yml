@@ -4,6 +4,8 @@ on:
     branches: [dev]
     paths:
       - 'frontend/e2e/c15-04-m05-04-global-ux.spec.ts'
+      - 'frontend/src/app/features/landing/c0601-public-saas-landing.component.ts'
+      - 'frontend/src/styles/_enterprise-design-system.scss'
       - 'frontend/src/app/features/storefront/storefront-header.component.ts'
       - 'frontend/src/app/features/storefront/storefront-header.component.html'
       - 'frontend/src/app/features/storefront/storefront-producto.component.ts'
@@ -87,6 +89,7 @@ jobs:
           const out = resolve('test-results/c1504-native-zoom');
           const origin = 'http://127.0.0.1:4200';
           const routes = [
+            ['/conoce-solqaryn', '#c0601-content'],
             ['/login', '#login-title'],
             ['/tienda', '#contenido-principal'],
             ['/tienda/productos', '#catalogo-productos'],
@@ -267,8 +270,31 @@ jobs:
                 assert.equal(cart[0].unidades, 2);
                 detailControls.push({ keyboardActivation: true, zoom: 200, quantity: 2, cartVerified: true });
               }
+              const landingControls = [];
+              if (route === '/conoce-solqaryn') {
+                const skip = page.getByRole('link', { name: 'Ir al contenido', exact: true });
+                await page.keyboard.press('Tab');
+                const focus = await skip.evaluate(el => {
+                  const css = getComputedStyle(el);
+                  const rect = el.getBoundingClientRect();
+                  return { focused: document.activeElement === el, keyboard: el.matches(':focus-visible'),
+                    outline: css.outlineStyle, width: parseFloat(css.outlineWidth), color: css.outlineColor,
+                    background: css.backgroundColor, top: rect.top, left: rect.left, right: rect.right,
+                    viewport: document.documentElement.clientWidth };
+                });
+                assert.ok(focus.focused && focus.keyboard && focus.outline === 'solid' &&
+                  focus.width >= 3 && focus.color === 'rgb(17, 41, 47)' &&
+                  focus.background === 'rgb(255, 255, 255)', 'Landing focus at native 200%: ' + JSON.stringify(focus));
+                assert.ok(focus.top >= 5 && focus.left >= 5 && focus.right + 5 <= focus.viewport,
+                  'Landing focus must fit the viewport at 200%: ' + JSON.stringify(focus));
+                const imageFocus = await captureViewport(slug + '-200-focus.png', await metrics());
+                await page.keyboard.press('Enter');
+                await page.waitForFunction(() => document.activeElement?.id === 'c0601-content');
+                assert.equal(new URL(page.url()).pathname, route);
+                landingControls.push({ zoom: 200, focus, imageFocus, keyboardActivation: true });
+              }
               evidence.push({ route, actual100, actual200, before, after, image100,
-                image200, horizontal, loginControls, detailControls });
+                image200, horizontal, loginControls, detailControls, landingControls });
               assert.ok(Math.abs(after.visualScale - 1) < 0.01, route + ': unexpected pinch scale');
               assert.ok(before.scroll <= before.client + 2, route + ': overflow at 100%');
               assert.ok(after.scroll <= after.client + 2, route + ': overflow at 200%');
