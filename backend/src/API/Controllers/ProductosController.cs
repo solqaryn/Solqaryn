@@ -201,13 +201,14 @@ public class ProductosController : ControllerBase
         {
             var imagenes = new[] { imagen };
             await RevalidarDescargaAsync(tenant, id, imagenes, galeriaCompleta: false);
-            await _auditoria.RegistrarAsync(
+            // La evidencia durable precede la entrega; no afirmar recepción por el cliente.
+            await _auditoria.RegistrarEstrictoAsync(
                 ModuloSistema.Productos,
                 AccionPermiso.Exportar,
-                $"Imagen descargada del producto: {producto.Nombre}.",
+                $"Imagen preparada para entrega del producto: {producto.Nombre}.",
                 imagenId,
                 entidad: "ProductoImagen",
-                valoresNuevos: new { productoId = id, imagenId, nombreArchivo });
+                valoresNuevos: new { productoId = id, imagenId, nombreArchivo, fase = "PreparacionEntrega" });
             await RevalidarDescargaAsync(tenant, id, imagenes, galeriaCompleta: false);
             return File(contenido, contentType, nombreArchivo);
         }
@@ -259,16 +260,18 @@ public class ProductosController : ControllerBase
         var nombreZip = $"{producto.Nombre}-imagenes.zip".Replace(" ", "_");
         var bytes = memoryStream.ToArray();
         await RevalidarDescargaAsync(tenant, id, producto.Imagenes, galeriaCompleta: true);
-        await _auditoria.RegistrarAsync(
+        // Una falla de persistencia no permite exportar contenido sin evidencia.
+        await _auditoria.RegistrarEstrictoAsync(
             ModuloSistema.Productos,
             AccionPermiso.Exportar,
-            $"Galería descargada del producto: {producto.Nombre}.",
+            $"Galería preparada para entrega del producto: {producto.Nombre}.",
             id,
             entidad: "Producto",
             valoresNuevos: new
             {
                 productoId = id,
                 imagenes = producto.Imagenes.Count,
+                fase = "PreparacionEntrega",
                 nombreArchivo = nombreZip
             });
 

@@ -19,6 +19,8 @@ public sealed class ProductoMediaFreshAuthorizationTests
     [InlineData(true, "storage-grant")]
     [InlineData(false, "audit-grant")]
     [InlineData(true, "audit-grant")]
+    [InlineData(false, "audit-failure")]
+    [InlineData(true, "audit-failure")]
     [InlineData(false, "membership")]
     [InlineData(true, "membership")]
     [InlineData(false, "ownership")]
@@ -66,13 +68,14 @@ public sealed class ProductoMediaFreshAuthorizationTests
                 return Task.FromResult<(Stream Contenido, string ContentType)?>( (source, "image/jpeg") );
             });
         var audit = new Mock<IAuditoriaService>();
-        audit.Setup(x => x.RegistrarAsync(ModuloSistema.Productos, AccionPermiso.Exportar,
-            It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<object?>(),
+        audit.Setup(x => x.RegistrarEstrictoAsync(ModuloSistema.Productos, AccionPermiso.Exportar,
+            It.Is<string>(s => s.Contains("preparada para entrega")), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<object?>(),
             It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()))
             .Returns(() =>
             {
                 auditCalls++;
                 if (scenario == "audit-grant") grant = false;
+                if (scenario == "audit-failure") return Task.FromException(new InvalidOperationException("AUDIT_WRITE_FAILED"));
                 return Task.CompletedTask;
             });
         using var services = new ServiceCollection()
@@ -88,9 +91,12 @@ public sealed class ProductoMediaFreshAuthorizationTests
 
         if (scenario != "success")
         {
-            await Assert.ThrowsAsync<ForbiddenAccessException>(() => Run());
+            if (scenario == "audit-failure")
+                await Assert.ThrowsAsync<InvalidOperationException>(() => Run());
+            else
+                await Assert.ThrowsAsync<ForbiddenAccessException>(() => Run());
             Assert.False(source.CanRead);
-            Assert.Equal(scenario == "audit-grant" ? 1 : 0, auditCalls);
+            Assert.Equal(scenario is "audit-grant" or "audit-failure" ? 1 : 0, auditCalls);
         }
         else
         {

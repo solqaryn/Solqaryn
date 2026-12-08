@@ -376,6 +376,334 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
         }
     }
 
+    [Fact]
+    public async Task RealMediaExportRevalidatesPersistedGrantAndLocatorAfterStorage()
+    {
+        var raw = Environment.GetEnvironmentVariable("C1402_M0606_MYSQL_TEST")
+            ?? throw new InvalidOperationException("EPHEMERAL_MYSQL84_REQUIRED");
+        var origin = new MySqlConnectionStringBuilder(raw);
+        if (origin.Server is not ("127.0.0.1" or "localhost") ||
+            origin.Port != 3306 || origin.UserID != "root" ||
+            origin.Database != "c1402_m0606_bootstrap")
+            throw new InvalidOperationException("EPHEMERAL_LOOPBACK_ONLY");
+
+        var isolated = new MySqlConnectionStringBuilder(raw)
+        {
+            Database = "c1402_media_" + Guid.NewGuid().ToString("N")
+        }.ConnectionString;
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(isolated, mysql => mysql.MigrationsAssembly(
+                "Solqaryn.Infrastructure.Migrations")).Options;
+        try
+        {
+            await using var db = new AppDbContext(options);
+            await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
+            await db.Database.OpenConnectionAsync();
+            await using (var command = db.Database.GetDbConnection().CreateCommand())
+            {
+                command.CommandText = "SELECT VERSION()";
+                Assert.StartsWith("8.4.", Convert.ToString(await command.ExecuteScalarAsync()));
+            }
+            await db.Database.CloseConnectionAsync();
+
+            var a = new Empresa("C1402M0606 Tenant A");
+            var b = new Empresa("C1402M0606 Tenant B");
+            db.Set<Empresa>().AddRange(a, b);
+            await db.SaveChangesAsync();
+            var roleA = new Rol
+            {
+                Nombre = "C1402M0606 role A", NombreNormalizado = "C1402M0606_A",
+                EmpresaId = a.Id, Ambito = AmbitoAutorizacion.Empresa, Activo = true
+            };
+            var roleB = new Rol
+            {
+                Nombre = "C1402M0606 role B", NombreNormalizado = "C1402M0606_B",
+                EmpresaId = b.Id, Ambito = AmbitoAutorizacion.Empresa, Activo = true
+            };
+            db.Roles.AddRange(roleA, roleB);
+            await db.SaveChangesAsync();
+            var userA = NewUser("a", roleA.Id);
+            var userB = NewUser("b", roleB.Id);
+            db.Usuarios.AddRange(userA, userB);
+            await db.SaveChangesAsync();
+            db.UsuarioEmpresas.AddRange(
+                new UsuarioEmpresa(userA.Id, a.Id, roleA.Id),
+                new UsuarioEmpresa(userB.Id, b.Id, roleB.Id));
+            await db.SaveChangesAsync();
+
+            var permission = await db.Permisos.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(p => p.Modulo == ModuloSistema.Productos &&
+                    p.Accion == AccionPermiso.Exportar &&
+                    p.Ambito == AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado);
+            if (permission is null)
+            {
+                permission = new Permiso
+                {
+                    Codigo = "C1402M0606.PRODUCTOS.EXPORTAR",
+                    Nombre = "C1402 M0606 isolated permission",
+                    Modulo = ModuloSistema.Productos, Accion = AccionPermiso.Exportar,
+                    Ambito = AmbitoAutorizacion.Empresa, Activo = true
+                };
+                db.Permisos.Add(permission);
+                await db.SaveChangesAsync();
+            }
+            db.RolPermisos.AddRange(
+                new RolPermiso { RolId = roleA.Id, PermisoId = permission.Id },
+                new RolPermiso { RolId = roleB.Id, PermisoId = permission.Id });
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            async Task<(int Product, int Variant, int Image)> SeedAsync(int tenant, string name, bool technical, int stock = 0)
+            {
+                var context = new DefaultHttpContext();
+                context.Items[Solqaryn.Application.Security.VerifiedCommercialTenant
+                    .AuthorizedEmpresaIdItemKey] = tenant;
+                await using var owned = new AppDbContext(options,
+                    tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = context });
+                var category = new Categoria { Nombre = "C14 " + name };
+                owned.Categorias.Add(category);
+                await owned.SaveChangesAsync();
+                var product = new Producto
+                {
+                    Nombre = name, CategoriaId = category.Id, Precio = 100m, Costo = 50m
+                };
+                owned.Productos.Add(product);
+                await owned.SaveChangesAsync();
+                var variant = new ProductoVariante
+                {
+                    EmpresaId = tenant, ProductoId = product.Id, Sku = "C14-" + name,
+                    Precio = 100m, Costo = 50m, EsTecnica = technical,
+                    Cantidad = stock, Activo = true
+                };
+                owned.ProductoVariantes.Add(variant);
+                await owned.SaveChangesAsync();
+                Assert.Equal(tenant, product.EmpresaId);
+                Assert.Equal(tenant, variant.EmpresaId);
+                var image = new ProductoImagen
+                {
+                    EmpresaId = tenant, ProductoId = product.Id,
+                    Url = "https://example.invalid/" + name + ".jpg",
+                    PublicId = name, Orden = 0, EsPrincipal = true
+                };
+                owned.ProductoImagenes.Add(image);
+                await owned.SaveChangesAsync();
+                return (product.Id, variant.Id, image.Id);
+            }
+
+            var ownA = await SeedAsync(a.Id, "A-media", true);
+            var ownB = await SeedAsync(b.Id, "B-media", true);
+            // Only external storage is substituted; JWT, guard, RBAC, ownership,
+            // audit and HTTP controller use the actual application and Oracle EF.
+            Func<Task>? duringStorage = null;
+            MemoryStream? lastStream = null;
+            int storageCalls = 0;
+            var storage = new Mock<IImageStorageService>(MockBehavior.Strict);
+            storage.Setup(x => x.DownloadAsync(It.IsAny<StorageTenantContext>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Returns(async (StorageTenantContext tenant, string url, CancellationToken ct) =>
+                {
+                    Assert.Equal(tenant.EmpresaId == a.Id ? userA.Id : userB.Id, tenant.UsuarioId);
+                    Assert.Equal(tenant.EmpresaId == a.Id ? "https://example.invalid/A-media.jpg" :
+                        "https://example.invalid/B-media.jpg", url);
+                    storageCalls++;
+                    var callback = duringStorage;
+                    duringStorage = null;
+                    if (callback is not null) await callback();
+                    ct.ThrowIfCancellationRequested();
+                    lastStream = new MemoryStream(new byte[] { 1, 2, 3 });
+                    return ((Stream Contenido, string ContentType)?)(lastStream, "image/jpeg");
+                });
+            var pilotConfig = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["MultiEmpresa:PrivateMediaExportPilotEnabled"] = "false"
+                })
+                .Build();
+            using var host = await new HostBuilder()
+                .ConfigureLogging(log => log.AddConsole())
+                .ConfigureWebHost(web => web.UseTestServer()
+                    .ConfigureServices(services =>
+                    {
+                        services.AddDbContext<AppDbContext>(o =>
+                            o.UseMySQL(isolated, mysql => mysql.MigrationsAssembly(
+                                "Solqaryn.Infrastructure.Migrations")));
+                        services.AddHttpContextAccessor();
+                        // Reflection-based UseMiddleware resolves InvokeAsync
+                        // parameters from DI even for a path not using public store.
+                        // These inert public-host collaborators are not catalog
+                        // authorization bypasses and are never called by DELETE /productos.
+                        services.AddSingleton(Mock.Of<IPublicStoreHostTenantResolver>());
+                        services.AddSingleton(Mock.Of<IPublicStoreProofReplayStore>());
+                        services.AddSingleton<IConfiguration>(pilotConfig);
+                        services.AddScoped<ICurrentUserService, CurrentUserService>();
+                        services.AddScoped<IUsuarioScopeService, UsuarioScopeService>();
+                        services.AddScoped<IRolPermisoRepository, RolPermisoRepository>();
+                        services.AddScoped<IRolRepository, RolRepository>();
+                        services.AddScoped<IPermisoRepository, PermisoRepository>();
+                        services.AddScoped<IPermisoService, PermisoService>();
+                        services.AddScoped<IProductoRepository, ProductoRepository>();
+                        services.AddScoped<ICategoriaRepository, CategoriaRepository>();
+                        services.AddScoped<ICategoriaService, CategoriaService>();
+                        services.AddScoped<IImpuestoRepository, ImpuestoRepository>();
+                        services.AddScoped<IImpuestoService, ImpuestoService>();
+                        services.AddScoped<IProductoService, ProductoService>();
+                        // Real technical variant and durable audit share the EF transaction.
+                        services.AddScoped<IProductoVarianteRepository, ProductoVarianteRepository>();
+                        services.AddScoped<ICatalogoProductoRepository, CatalogoProductoRepository>();
+                        services.AddScoped<ICatalogoProductoService, CatalogoProductoService>();
+                        services.AddScoped<IProductoVarianteService, ProductoVarianteService>();
+                        services.AddScoped<IUnitOfWork, UnitOfWork>();
+                        services.AddScoped<IAuditoriaRepository, AuditoriaRepository>();
+                        services.AddScoped<IAuditoriaService, AuditoriaService>();
+                        services.AddSingleton(storage.Object);
+                        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+                            .AddJwtBearer(o => o.TokenValidationParameters =
+                                new TokenValidationParameters
+                                {
+                                    ValidateIssuer = true,
+                                    ValidateAudience = true,
+                                    ValidateLifetime = true,
+                                    ValidateIssuerSigningKey = true,
+                                    ValidIssuer = Issuer,
+                                    ValidAudience = Audience,
+                                    IssuerSigningKey = Key,
+                                    ClockSkew = TimeSpan.Zero
+                                });
+                        services.AddAuthorization();
+                        services.AddControllers().AddApplicationPart(
+                            typeof(ProductosController).Assembly);
+                    })
+                    .Configure(app =>
+                    {
+                        app.UseRouting();
+                        app.UseMiddleware<ExceptionHandlingMiddleware>();
+                        app.UseAuthentication();
+                        app.UseAuthorization();
+                        app.UseMiddleware<UnscopedCommercialTenantGuardMiddleware>();
+                        app.UseEndpoints(routes => routes.MapControllers());
+                    }))
+                .StartAsync();
+            using var client = host.GetTestClient();
+
+            var jwtA = Sign(userA.Id, roleA.Id);
+            var jwtB = Sign(userB.Id, roleB.Id);
+
+            async Task ExportAsync((int Product, int Variant, int Image) target, bool zip,
+                int selectedTenant, string? token, HttpStatusCode expected)
+            {
+                var suffix = zip ? "imagenes/descargar-todas" : $"imagenes/{target.Image}/descargar";
+                using var request = new HttpRequestMessage(HttpMethod.Get, $"/productos/{target.Product}/{suffix}");
+                request.Headers.TryAddWithoutValidation("X-Empresa-Id", selectedTenant.ToString());
+                if (token is not null)
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                using var response = await client.SendAsync(request);
+                Assert.Equal(expected, response.StatusCode);
+                if (expected == HttpStatusCode.OK)
+                {
+                    var bytes = await response.Content.ReadAsByteArrayAsync();
+                    if (zip)
+                    {
+                        using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(bytes));
+                        using var entry = Assert.Single(archive.Entries).Open();
+                        using var output = new MemoryStream();
+                        await entry.CopyToAsync(output);
+                        Assert.Equal(new byte[] { 1, 2, 3 }, output.ToArray());
+                    }
+                    else Assert.Equal(new byte[] { 1, 2, 3 }, bytes);
+                }
+                else Assert.Null(response.Content.Headers.ContentDisposition);
+            }
+
+            await ExportAsync(ownA, false, a.Id, null, HttpStatusCode.Unauthorized);
+            await ExportAsync(ownA, false, a.Id, jwtA, HttpStatusCode.ServiceUnavailable);
+            pilotConfig["MultiEmpresa:PrivateMediaExportPilotEnabled"] = "true";
+            foreach (var zip in new[] { false, true })
+            {
+                var calls = storageCalls;
+                await ExportAsync(ownA, zip, a.Id, jwtB, HttpStatusCode.ServiceUnavailable);
+                await ExportAsync(ownB, zip, a.Id, jwtA, HttpStatusCode.NotFound);
+                Assert.Equal(calls, storageCalls);
+                await ExportAsync(ownA, zip, a.Id, jwtA, HttpStatusCode.OK);
+                await ExportAsync(ownB, zip, b.Id, jwtB, HttpStatusCode.OK);
+
+                duringStorage = async () =>
+                {
+                    await using var mutate = new AppDbContext(options);
+                    var grant = await mutate.RolPermisos.SingleAsync(x =>
+                        x.RolId == roleA.Id && x.PermisoId == permission.Id);
+                    mutate.RolPermisos.Remove(grant);
+                    await mutate.SaveChangesAsync();
+                };
+                await ExportAsync(ownA, zip, a.Id, jwtA, HttpStatusCode.Forbidden);
+                Assert.NotNull(lastStream);
+                Assert.False(lastStream!.CanRead);
+                await using (var restore = new AppDbContext(options))
+                {
+                    restore.RolPermisos.Add(new RolPermiso { RolId = roleA.Id, PermisoId = permission.Id });
+                    await restore.SaveChangesAsync();
+                }
+
+                duringStorage = async () =>
+                {
+                    await using var mutate = new AppDbContext(options);
+                    var member = await mutate.UsuarioEmpresas.IgnoreQueryFilters()
+                        .SingleAsync(x => x.UsuarioId == userA.Id && x.EmpresaId == a.Id);
+                    member.Desactivar();
+                    await mutate.SaveChangesAsync();
+                };
+                await ExportAsync(ownA, zip, a.Id, jwtA, HttpStatusCode.Forbidden);
+                Assert.False(lastStream!.CanRead);
+                await using (var restore = new AppDbContext(options))
+                {
+                    var member = await restore.UsuarioEmpresas.IgnoreQueryFilters()
+                        .SingleAsync(x => x.UsuarioId == userA.Id && x.EmpresaId == a.Id);
+                    member.Activar();
+                    await restore.SaveChangesAsync();
+                }
+
+                duringStorage = async () =>
+                {
+                    await using var mutate = new AppDbContext(options);
+                    var locator = "https://example.invalid/changed.jpg";
+                    await mutate.Database.ExecuteSqlInterpolatedAsync(
+                        $"UPDATE ProductoImagenes SET Url = {locator} WHERE Id = {ownA.Image} AND EmpresaId = {a.Id}");
+                };
+                await ExportAsync(ownA, zip, a.Id, jwtA, HttpStatusCode.Forbidden);
+                Assert.False(lastStream!.CanRead);
+                await using (var restore = new AppDbContext(options))
+                {
+                    var locator = "https://example.invalid/A-media.jpg";
+                    await restore.Database.ExecuteSqlInterpolatedAsync(
+                        $"UPDATE ProductoImagenes SET Url = {locator} WHERE Id = {ownA.Image} AND EmpresaId = {a.Id}");
+                }
+                // A fresh authorization must work after restoring the test-only source.
+                await ExportAsync(ownA, zip, a.Id, jwtA, HttpStatusCode.OK);
+            }
+
+            await using var read = new AppDbContext(options);
+            var audits = await read.RegistrosAuditoria.IgnoreQueryFilters().AsNoTracking()
+                .Where(x => x.Modulo == ModuloSistema.Productos &&
+                    x.Accion == AccionPermiso.Exportar &&
+                    ((x.Entidad == "ProductoImagen" &&
+                        (x.ReferenciaId == ownA.Image || x.ReferenciaId == ownB.Image)) ||
+                     (x.Entidad == "Producto" &&
+                        (x.ReferenciaId == ownA.Product || x.ReferenciaId == ownB.Product))))
+                .ToListAsync();
+            Assert.Equal(6, audits.Count);
+            Assert.All(audits, x =>
+            {
+                Assert.Contains("preparada para entrega", x.Descripcion);
+                Assert.Contains("PreparacionEntrega", x.ValoresNuevos!);
+                Assert.Equal(x.EmpresaId == a.Id ? userA.Id : userB.Id, x.UsuarioId);
+                Assert.True(x.EmpresaId == a.Id || x.EmpresaId == b.Id);
+            });
+        }
+        finally
+        {
+            await using var cleanup = new AppDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
     private static Usuario NewUser(string suffix, int roleId) => new()
     {
         NombreUsuario = "c1402_m0606_" + suffix + "_" + Guid.NewGuid().ToString("N")[..9],
