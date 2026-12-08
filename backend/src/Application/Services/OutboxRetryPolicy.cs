@@ -39,7 +39,7 @@ public sealed class OutboxRetryPolicy
             throw new ArgumentOutOfRangeException(nameof(demoraBase));
         if (_demoraMaxima < _demoraBase || _demoraMaxima > DemoraMaximaPermitida)
             throw new ArgumentOutOfRangeException(nameof(demoraMaxima));
-        if (jitterRatio is < 0 or > 1)
+        if (!double.IsFinite(jitterRatio) || jitterRatio is < 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(jitterRatio));
 
         _maximoIntentos = maximoIntentos;
@@ -55,7 +55,7 @@ public sealed class OutboxRetryPolicy
             throw new ArgumentOutOfRangeException(nameof(intentosRealizados));
         if (ahoraUtc.Kind != DateTimeKind.Utc)
             throw new ArgumentException("La fecha debe expresarse en UTC.", nameof(ahoraUtc));
-        if (muestraJitter is < 0 or > 1)
+        if (!double.IsFinite(muestraJitter) || muestraJitter is < 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(muestraJitter));
 
         if (intentosRealizados >= _maximoIntentos)

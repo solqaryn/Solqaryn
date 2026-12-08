@@ -236,6 +236,17 @@ public sealed class N72DOutboxRetryProcessorTests
             new OutboxRetryProcessor(repo, new OutboxRetryProcessorOptions(StaleClaimAfter: TimeSpan.Zero)));
         Assert.Throws<InvalidOperationException>(() =>
             new OutboxRetryProcessor(repo, new OutboxRetryProcessorOptions(JitterRatio: 1.1)));
+
+        foreach (var invalido in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                new OutboxRetryProcessor(repo, new OutboxRetryProcessorOptions(JitterRatio: invalido)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new OutboxRetryPolicy(jitterRatio: invalido));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new OutboxRetryPolicy().EvaluarDespuesDeFallo(1, AhoraUtc, invalido));
+        }
+        Assert.Empty(repo.Calls);
+        Assert.True(new OutboxRetryPolicy().EvaluarDespuesDeFallo(1, AhoraUtc, 0.5).DebeReintentar);
     }
 
     [Fact]

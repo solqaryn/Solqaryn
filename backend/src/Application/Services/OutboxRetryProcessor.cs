@@ -37,7 +37,7 @@ public sealed record OutboxRetryProcessorOptions(
             throw new InvalidOperationException("Outbox:MaxDelay debe ser mayor o igual que BaseDelay y no exceder siete días.");
         if (stale <= TimeSpan.Zero)
             throw new InvalidOperationException("Outbox:StaleClaimAfter debe ser mayor que cero.");
-        if (JitterRatio is < 0 or > 1)
+        if (!double.IsFinite(JitterRatio) || JitterRatio is < 0 or > 1)
             throw new InvalidOperationException("Outbox:JitterRatio debe estar entre 0 y 1.");
 
         return this with
