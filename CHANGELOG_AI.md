@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-08 Honduras — Recuperación causal del lote 10
+
+El run 48140819437 (SHA 16ebdc5ea53931432480ea5eda458a529411c2e6) falló antes de ejecutar controles funcionales: el plan contenía terminología de identidad retirada. Se corrige el texto y la selección causal del changeset de recuperación; se verifican el run fallido, sus jobs omitidos, el changeset original, la matriz y la equivalencia exacta del frontend/backend. Se mantiene el Scope Lock original y se requieren CI, barrido dirigido, smoke, LIVE y cierre. No se acredita ninguna ruta adicional ni se alteran datos, migraciones o infraestructura. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-08 Honduras — Lote 10: seis listados de inventario
 
 Base aplicativo `db72dffe4a5d7e57acdba994c8a1c9eadba97f12` (lote 09). Trabajo agrupado sobre /inventario/movimientos, /inventario/transferencias, /inventario/conteos, /inventario/reservas, /inventario/ajustes y /inventario/existencias. Se protege la información y los permisos contra cambios de membresía; se rechazan páginas equivocadas, registros duplicados y respuestas inconsistentes; se corrigen cargas dependientes del Kardex, catálogos y rangos inválidos, navegación desde datos obsoletos, y confirmación de estado e identidad al confirmar/anular ajustes. No se modifica backend, DDL, permisos concedidos ni datos LIVE. Se conserva la evidencia anterior y el contrato de trazabilidad (Editar).

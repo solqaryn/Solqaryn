@@ -3,6 +3,8 @@ import json, os, re, subprocess, sys, xml.etree.ElementTree as ET
 
 SOURCE = "db72dffe4a5d7e57acdba994c8a1c9eadba97f12"
 REPO = "solqaryn/Solqaryn"
+FAILED_SCOPE = "16ebdc5ea53931432480ea5eda458a529411c2e6"
+RECOVERY_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md"])
 FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py",".github/qa/qa-ui01-lote10-live.mjs",".github/workflows/qa-ci.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","frontend/e2e/qa-functional-interactions.qa.ts","frontend/src/app/features/inventario/ajustes-list.component.ts","frontend/src/app/features/inventario/conteos-inventario-list.component.ts","frontend/src/app/features/inventario/contexto-listado-inventario.ts","frontend/src/app/features/inventario/existencias-variante-list.component.ts","frontend/src/app/features/inventario/movimientos-list.component.html","frontend/src/app/features/inventario/movimientos-list.component.ts","frontend/src/app/features/inventario/reservas-inventario-list.component.spec.ts","frontend/src/app/features/inventario/reservas-inventario-list.component.ts","frontend/src/app/features/inventario/transferencias-list.component.ts"])
 MATRIX = "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"
 ROUTES = set(["/inventario/movimientos","/inventario/transferencias","/inventario/conteos","/inventario/reservas","/inventario/ajustes","/inventario/existencias"])
@@ -22,6 +24,23 @@ def backend():
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
+    if parent == FAILED_SCOPE:
+        need(set(git("diff", "--name-only", parent, head).splitlines()) == RECOVERY_FILES, "recuperación exacta del Scope Lock")
+        subprocess.check_call(["git", "diff", "--check", parent, head])
+        need(git("rev-parse", parent + ":frontend") == git("rev-parse", head + ":frontend"), "frontend del lote sin cambios")
+        need(git("rev-parse", parent + ":backend") == git("rev-parse", head + ":backend"), "backend del lote sin cambios")
+        need(git("rev-parse", parent + ":" + MATRIX) == git("rev-parse", head + ":" + MATRIX), "matriz del lote sin cambios")
+        failed = gh("actions/runs/48140819437")
+        need(failed["head_sha"] == FAILED_SCOPE and failed["head_branch"] == "qa" and failed["status"] == "completed" and failed["conclusion"] == "failure" and failed["run_attempt"] == 1, "ejecución fallida causal")
+        failures = gh("actions/runs/48140819437/jobs?per_page=100")
+        need(failures["total_count"] == len(failures["jobs"]), "jobs de recuperación completos")
+        old_jobs = {j["name"]: j for j in failures["jobs"]}
+        need(old_jobs.get("plan", {}).get("id") == 147741645188 and old_jobs.get("plan", {}).get("conclusion") == "failure", "plan fallido exacto")
+        need(old_jobs.get("verify-required-closure", {}).get("conclusion") == "failure" and all(j["conclusion"] == "skipped" for n,j in old_jobs.items() if n not in ("plan", "verify-required-closure")), "ningún control funcional ejecutado")
+        original_parent = git("rev-parse", parent + "^")
+        need(set(git("diff", "--name-only", original_parent, parent).splitlines()) == FILES, "changeset original íntegro")
+        parent = original_parent
+        print("QA_LOTE10_SCOPE_RECOVERY=PASS prior=48140819437")
     if parent != SOURCE:
         need(git("rev-parse", parent + "^") == SOURCE, "procedencia documental")
         subprocess.check_call(["git", "diff", "--exit-code", SOURCE, parent, "--", "frontend", "backend", "scripts", ".github", "render.yaml", ".agents", "AGENTS.md"])
