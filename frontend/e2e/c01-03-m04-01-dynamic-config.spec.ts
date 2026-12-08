@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 
 // Real running .NET 10 backend with signed JWT and ephemeral MySQL 8.4.
 // Never substitute synthetic HTTP fixtures for these authorization assertions.
@@ -9,8 +9,8 @@ if (process.env['CI'] !== 'true' || api !== 'http://127.0.0.1:5005' || !password
 }
 const target = '/configuracion/dinamica-v5';
 
-async function login(page: Page, username: string): Promise<string> {
-  await page.goto('/login');
+async function login(page: Page, username: string, navigate = true): Promise<string> {
+  if (navigate) await page.goto('/login');
   await page.getByRole('textbox', { name: 'Nombre de usuario' }).fill(username);
   await page.locator('input[formcontrolname="password"]').fill(password!);
   const pending = page.waitForResponse(r => r.url().endsWith('/auth/login') && r.request().method() === 'POST');
@@ -165,6 +165,106 @@ test.describe('V24 C01-03.M04.01 private configuration tenant A/B', () => {
       }
     } finally {
       await tenantBContext.close();
+    }
+  });
+
+
+  // C02-01.M05.06: real JWT/MySQL renewal and permissions overlap a new
+  // login in the SAME Angular document. Delay only the real GET, never its
+  // credentials, status or response body.
+  test('C02-01.M05.06 - renewed A permission response cannot disturb confirmed B session', async ({ page }) => {
+    test.setTimeout(180_000);
+    const jwtA = await login(page, 'c1504_admin_a');
+    const ownA = await page.request.get(api + '/tenant-context/1', {
+      headers: { Authorization: 'Bearer ' + jwtA }
+    });
+    expect(ownA.status()).toBe(200);
+    const actorA = (await ownA.json()).data.usuarioId;
+    await page.evaluate(() => localStorage.setItem('solqaryn_empresa_solicitada_id', '1'));
+    await page.goto(target);
+    await expect(page.getByRole('heading', { name: 'Configuración dinámica' })).toBeVisible();
+    const documentStart = await page.evaluate(() => performance.timeOrigin);
+    let renewalStarted = false;
+    let delayedA: Request | undefined;
+    let releaseA!: () => void;
+    const delay = new Promise<void>(resolve => { releaseA = resolve; });
+    let bContextGets = 0;
+    const onRequest = (request: Request) => {
+      if (request.method() === 'POST' && /\/auth\/renovar(?:\?|$)/.test(request.url())) renewalStarted = true;
+      if (request.method() === 'GET' && /\/tenant-context\/2(?:\?|$)/.test(request.url())) bContextGets++;
+    };
+    page.on('request', onRequest);
+    const aPermissions = /\/permisos\/mis-permisos\/empresa\/1(?:\?|$)/;
+    await page.route(aPermissions, async route => {
+      if (renewalStarted && !delayedA && route.request().method() === 'GET') {
+        delayedA = route.request();
+        await delay;
+      }
+      await route.continue();
+    });
+    try {
+      const renewed = page.waitForResponse(response =>
+        response.request().method() === 'POST' && /\/auth\/renovar(?:\?|$)/.test(response.url()));
+      // Make renewal due; the service's own timer and real API issue the JWT.
+      await page.evaluate(() => {
+        localStorage.setItem('solqaryn_last_renew', String(Date.now() - 6 * 60_000));
+        localStorage.setItem('solqaryn_last_activity', String(Date.now()));
+      });
+      const renewal = await renewed;
+      expect(renewal.status()).toBe(200);
+      const renewalBody = await renewal.json();
+      expect(renewalBody.success).toBe(true);
+      const jwtRenewedA: unknown = renewalBody.data?.token;
+      expect(typeof jwtRenewedA).toBe('string');
+      await expect.poll(() => !!delayedA, { timeout: 45_000 }).toBe(true);
+      const requestA = delayedA!;
+      expect((await requestA.headerValue('authorization')) === 'Bearer ' + jwtRenewedA).toBe(true);
+
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
+      const confirmedB = page.waitForResponse(response =>
+        response.request().method() === 'GET' && /\/tenant-context\/2(?:\?|$)/.test(response.url()));
+      const jwtB = await login(page, 'c1504_admin_b', false);
+      expect(jwtB !== jwtA && jwtB !== jwtRenewedA).toBe(true);
+      const responseB = await confirmedB;
+      expect(responseB.status()).toBe(200);
+      expect((await responseB.request().headerValue('authorization')) === 'Bearer ' + jwtB).toBe(true);
+      const contextB = (await responseB.json()).data;
+      expect(contextB.empresaId).toBe(2);
+      expect(contextB.usuarioId).not.toBe(actorA);
+      await expect(page).not.toHaveURL(/\/login(?:[?#]|$)/, { timeout: 30_000 });
+      await expect(page.locator('.user-name')).toHaveText('Empresa B efimera C15');
+      await expect(page.locator('app-tenant-selector')).toHaveCount(0);
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentStart);
+      const clockB = await page.evaluate(() => localStorage.getItem('solqaryn_last_renew'));
+
+      const late = page.waitForResponse(response => response.request() === requestA);
+      releaseA();
+      const lateResponse = await late;
+      expect(lateResponse.status(), 'old signed A request reaches real backend').toBe(200);
+      expect((await lateResponse.json()).success).toBe(true);
+      await lateResponse.finished();
+      await page.evaluate(() => new Promise<void>(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await expect(page).not.toHaveURL(/\/login(?:[?#]|$)/);
+      await expect(page.locator('.user-name')).toHaveText('Empresa B efimera C15');
+      await expect(page.locator('app-tenant-selector')).toHaveCount(0);
+      const stateB = await page.evaluate(expected => ({
+        tokenPreserved: localStorage.getItem('solqaryn_token') === expected,
+        requestedCompany: localStorage.getItem('solqaryn_empresa_solicitada_id'),
+        lastRenew: localStorage.getItem('solqaryn_last_renew'),
+        sessionError: sessionStorage.getItem('solqaryn_session_message')
+      }), jwtB);
+      expect(stateB).toEqual({ tokenPreserved: true, requestedCompany: '2', lastRenew: clockB, sessionError: null });
+      expect(bContextGets, 'one server confirmation for single-membership B').toBe(1);
+      const denied = await page.request.get(api + '/tenant-context/1', {
+        headers: { Authorization: 'Bearer ' + jwtB, 'X-Empresa-Id': '1' }
+      });
+      expect([403, 404]).toContain(denied.status());
+    } finally {
+      releaseA();
+      page.off('request', onRequest);
+      await page.unroute(aPermissions);
     }
   });
 
