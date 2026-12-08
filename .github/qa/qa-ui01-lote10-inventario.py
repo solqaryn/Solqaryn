@@ -5,7 +5,10 @@ SOURCE = "db72dffe4a5d7e57acdba994c8a1c9eadba97f12"
 REPO = "solqaryn/Solqaryn"
 FAILED_SCOPE = "16ebdc5ea53931432480ea5eda458a529411c2e6"
 FAILED_WHITESPACE = "aeb246e4e9aa5c62bee1345735b7656e1f9d7ba5"
+FAILED_COMPILE = "832daf64b8b0172df9bda67628f7099b0217baf6"
+AJUSTES = "frontend/src/app/features/inventario/ajustes-list.component.ts"
 RECOVERY_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md"])
+COMPILE_RECOVERY_FILES = RECOVERY_FILES | {AJUSTES}
 FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py",".github/qa/qa-ui01-lote10-live.mjs",".github/workflows/qa-ci.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","frontend/e2e/qa-functional-interactions.qa.ts","frontend/src/app/features/inventario/ajustes-list.component.ts","frontend/src/app/features/inventario/conteos-inventario-list.component.ts","frontend/src/app/features/inventario/contexto-listado-inventario.ts","frontend/src/app/features/inventario/existencias-variante-list.component.ts","frontend/src/app/features/inventario/movimientos-list.component.html","frontend/src/app/features/inventario/movimientos-list.component.ts","frontend/src/app/features/inventario/reservas-inventario-list.component.spec.ts","frontend/src/app/features/inventario/reservas-inventario-list.component.ts","frontend/src/app/features/inventario/transferencias-list.component.ts"])
 MATRIX = "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"
 ROUTES = set(["/inventario/movimientos","/inventario/transferencias","/inventario/conteos","/inventario/reservas","/inventario/ajustes","/inventario/existencias"])
@@ -25,8 +28,40 @@ def backend():
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
+    compile_retry = parent == FAILED_COMPILE
+    if compile_retry:
+        need(git("rev-parse", FAILED_COMPILE + "^") == FAILED_WHITESPACE, "cadena de recuperación de compilación")
+        need(set(git("diff", "--name-only", FAILED_WHITESPACE, FAILED_COMPILE).splitlines()) == RECOVERY_FILES, "recuperación de higiene exacta")
+        need(set(git("diff", "--name-only", parent, head).splitlines()) == COMPILE_RECOVERY_FILES, "cambio de compilación exacto")
+        subprocess.check_call(["git", "diff", "--check", parent, head])
+        need(set(git("diff", "--name-only", parent, head, "--", "frontend").splitlines()) == {AJUSTES}, "única corrección funcional de Ajustes")
+        for path in ("backend", MATRIX):
+            need(git("rev-parse", parent + ":" + path) == git("rev-parse", head + ":" + path), "árbol conservado " + path)
+        failed = gh("actions/runs/48146462430")
+        need(failed["head_sha"] == FAILED_COMPILE and failed["head_branch"] == "qa" and failed["status"] == "completed" and failed["conclusion"] == "failure" and failed["run_attempt"] == 1, "run de compilación causal")
+        listing = gh("actions/runs/48146462430/jobs?per_page=100")
+        need(listing["total_count"] == len(listing["jobs"]), "jobs de compilación completos")
+        jobs = {j["name"]:j for j in listing["jobs"]}
+        expected = {
+            "plan": (147761676724, "success"),
+            "ci / Higiene y scope": (147761913071, "success"),
+            "ci / Backend aprobado - equivalencia inventario lote 10": (147761913102, "success"),
+            "smoke / QA disponibilidad, aislamiento y smoke": (147761912776, "success"),
+            "ci / Frontend producción y routing": (147761913177, "failure"),
+            "sweep / Rutas y tema - 320,360,375,390": (147761912878, "failure"),
+            "sweep / Rutas y tema - 412,414,430,480": (147761912889, "failure"),
+            "sweep / Rutas y tema - 768,1024,1280,1440": (147761913036, "failure"),
+            "sweep / Rutas y tema - 1920,2048,2400,2560": (147761912908, "failure"),
+            "verify-required-closure": (147764532301, "failure")
+        }
+        for name, (job_id, conclusion) in expected.items():
+            job = jobs.get(name, {})
+            need(job.get("id") == job_id and job.get("conclusion") == conclusion, "resultado anterior " + name)
+        need(all(j["conclusion"] == "skipped" for n,j in jobs.items() if n not in expected), "ningún otro control funcional ejecutado")
+        parent = FAILED_WHITESPACE
+        print("QA_LOTE10_COMPILE_RECOVERY=PASS prior=48146462430")
     if parent in (FAILED_SCOPE, FAILED_WHITESPACE):
-        need(set(git("diff", "--name-only", parent, head).splitlines()) == RECOVERY_FILES, "recuperación exacta del lote 10")
+        need(set(git("diff", "--name-only", parent, head).splitlines()) == (COMPILE_RECOVERY_FILES if compile_retry else RECOVERY_FILES), "recuperación exacta del lote 10")
         subprocess.check_call(["git", "diff", "--check", parent, head])
         attempts = [(FAILED_SCOPE, 48140819437, 147741645188)]
         if parent == FAILED_WHITESPACE:
@@ -34,8 +69,12 @@ def backend():
             need(set(git("diff", "--name-only", FAILED_SCOPE, FAILED_WHITESPACE).splitlines()) == RECOVERY_FILES, "changeset de recuperación anterior")
             attempts.append((FAILED_WHITESPACE, 48144375954, 147754250065))
         for failed_sha, run_id, plan_id in attempts:
-            for path in ("frontend", "backend", MATRIX):
+            for path in ("backend", MATRIX):
                 need(git("rev-parse", failed_sha + ":" + path) == git("rev-parse", head + ":" + path), "árbol conservado " + path)
+            if compile_retry:
+                need(set(git("diff", "--name-only", failed_sha, head, "--", "frontend").splitlines()) == {AJUSTES}, "frontend conservado salvo Ajustes")
+            else:
+                need(git("rev-parse", failed_sha + ":frontend") == git("rev-parse", head + ":frontend"), "frontend conservado")
             failed = gh("actions/runs/" + str(run_id))
             need(failed["head_sha"] == failed_sha and failed["head_branch"] == "qa" and failed["status"] == "completed" and failed["conclusion"] == "failure" and failed["run_attempt"] == 1, "ejecución fallida causal")
             failures = gh("actions/runs/" + str(run_id) + "/jobs?per_page=100")

@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-08 Honduras — Reparación funcional de Ajustes del lote 10
+
+El run 48146462430, SHA `832daf64b8b0172df9bda67628f7099b0217baf6`, aprobó plan, Scope Lock/higiene, equivalencia backend y smoke; fallaron frontend y los cuatro grupos responsive por TS2339 en Ajustes: el botón de cerrar mensaje intentaba escribir una señal derivada de solo lectura. Se conecta al método cerrarMensaje, que limpia únicamente la señal privada de origen y conserva la proyección condicionada a la membresía. Se conserva el historial causal y se exige nuevamente la compilación y los controles afectados; no se alteran pruebas, permisos, datos ni esquema. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-08 Honduras — Recuperación de higiene del lote 10
 
 El run 48144375954, SHA `aeb246e4e9aa5c62bee1345735b7656e1f9d7ba5`, confirmó Scope Lock, autoevaluación de catálogos e identidad; el plan falló por una línea vacía adicional al final de la evidencia. Se corrige el EOF y se acredita la cadena exacta de ambos intentos fallidos, conservando la comprobación de higiene del cambio nuevo y del lote completo frente a su base original. No se sustituyen controles ni se certifican rutas. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.

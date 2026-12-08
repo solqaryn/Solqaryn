@@ -97,7 +97,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
         <div class="feedback success" role="status" aria-live="polite">
           <mat-icon>check_circle</mat-icon>
           <span>{{ success() }}</span>
-          <button mat-icon-button type="button" aria-label="Cerrar mensaje" (click)="success.set('')">
+          <button mat-icon-button type="button" aria-label="Cerrar mensaje" (click)="cerrarMensaje()">
             <mat-icon>close</mat-icon>
           </button>
         </div>
@@ -546,6 +546,10 @@ export class AjustesListComponent implements OnInit, OnDestroy {
   anular(ajuste: AjusteInventario): void {
     if (!this.puedeAnular() || ajuste.estado !== 'Confirmado' || this.processingId() !== null) return;
     this.abrirModal('anular', ajuste);
+  }
+
+  cerrarMensaje(): void {
+    this._success.set('');
   }
 
   cerrarModal(): void {
