@@ -1,6 +1,6 @@
 import { Injectable, NgZone } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { Subscription, switchMap } from 'rxjs';
+import { Subscription, of, switchMap } from 'rxjs';
 import { AuthService } from './auth.service';
 import { PermisosRuntimeService } from './permisos-runtime.service';
 import { TenantContextService } from './tenant-context.service';
@@ -167,6 +167,20 @@ export class SessionActivityService {
             return;
           }
 
+          // AuthService has applied the renewed JWT before notifying this subscriber.
+          // Bind the following HTTP membership/permission chain to that precise
+          // session, not just the company (another actor can use the same company).
+          const tokenRenovado = this.authService.getToken();
+          const revisionRenovada = this.authService.getSessionRevision();
+          const mismaSesionRenovada = () => !!tokenRenovado &&
+            this.authService.getSessionRevision() === revisionRenovada &&
+            this.authService.getToken() === tokenRenovado &&
+            localStorage.getItem(TOKEN_KEY) === tokenRenovado;
+          if (!mismaSesionRenovada()) {
+            this.renovando = false;
+            return;
+          }
+
           // A user may have started another tenant selection while the JWT POST
           // was pending. Never replay A over an in-flight or verified B switch.
           if (!empresaAnterior ||
@@ -180,10 +194,11 @@ export class SessionActivityService {
           // A successful token renewal must not perpetuate a revoked tenant.
           this.permisosRuntime.limpiar();
           this.tenantContext.seleccionarEmpresa(empresaAnterior).pipe(
-            switchMap(() => this.permisosRuntime.cargar())
+            switchMap(() => mismaSesionRenovada() ? this.permisosRuntime.cargar() : of(false))
           ).subscribe({
             next: autorizado => {
               this.renovando = false;
+              if (!mismaSesionRenovada()) return;
               if (autorizado === true &&
                   this.tenantContext.empresaIdVerificada() === empresaAnterior) {
                 localStorage.setItem(LAST_RENEW_KEY, String(Date.now()));
@@ -193,7 +208,7 @@ export class SessionActivityService {
             },
             error: () => {
               this.renovando = false;
-              this.rechazarTenantTrasRenovacion(empresaAnterior);
+              if (mismaSesionRenovada()) this.rechazarTenantTrasRenovacion(empresaAnterior);
             }
           });
         },

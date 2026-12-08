@@ -179,6 +179,74 @@ describe('C02-01.M05.04: renovación JWT y contexto empresarial real', () => {
     expect(localStorage.getItem('solqaryn_token')).toBe(tokenAnterior);
   });
 
+
+  it('ignora el rechazo de permisos de una renovación anterior si otra identidad confirma la misma empresa', () => {
+    validarEmpresa(7);
+    const permisosPendientes = new Subject<boolean>();
+    cargarPermisos.mockReturnValueOnce(permisosPendientes.asObservable());
+    renovar();
+    http.expectOne(`${environment.apiUrl}/tenant-context/7`).flush(contexto(7));
+
+    token = 'jwt-identidad-nueva';
+    localStorage.setItem('solqaryn_token', token);
+    revisionSesion++;
+    validarEmpresa(7);
+    const contextoNuevo = tenant.contextoVerificado();
+    limpiarPermisos.mockClear();
+    permisosPendientes.next(false);
+    permisosPendientes.complete();
+
+    expect(tenant.contextoVerificado()).toBe(contextoNuevo);
+    expect(limpiarPermisos).not.toHaveBeenCalled();
+    expect(navegar).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('solqaryn_session_message')).toBeNull();
+  });
+
+  it('ignora un error de permisos tardío incluso cuando el JWT vuelve al mismo valor A-B-A', () => {
+    validarEmpresa(7);
+    const permisosPendientes = new Subject<boolean>();
+    cargarPermisos.mockReturnValueOnce(permisosPendientes.asObservable());
+    renovar();
+    http.expectOne(`${environment.apiUrl}/tenant-context/7`).flush(contexto(7));
+
+    const tokenAnterior = token;
+    token = 'jwt-intermedio';
+    localStorage.setItem('solqaryn_token', token);
+    revisionSesion++;
+    token = tokenAnterior;
+    localStorage.setItem('solqaryn_token', token);
+    revisionSesion++;
+    validarEmpresa(7);
+    const contextoNuevo = tenant.contextoVerificado();
+    limpiarPermisos.mockClear();
+    permisosPendientes.error({ status: 403 });
+
+    expect(tenant.contextoVerificado()).toBe(contextoNuevo);
+    expect(limpiarPermisos).not.toHaveBeenCalled();
+    expect(navegar).not.toHaveBeenCalled();
+    expect(localStorage.getItem('solqaryn_last_renew')).toBeNull();
+  });
+
+  it('no registra una renovación exitosa antigua sobre una sesión posterior', () => {
+    validarEmpresa(7);
+    const permisosPendientes = new Subject<boolean>();
+    cargarPermisos.mockReturnValueOnce(permisosPendientes.asObservable());
+    renovar();
+    http.expectOne(`${environment.apiUrl}/tenant-context/7`).flush(contexto(7));
+
+    token = 'jwt-identidad-nueva';
+    localStorage.setItem('solqaryn_token', token);
+    revisionSesion++;
+    validarEmpresa(7);
+    localStorage.setItem('solqaryn_last_renew', '1234');
+    permisosPendientes.next(true);
+    permisosPendientes.complete();
+
+    expect(localStorage.getItem('solqaryn_last_renew')).toBe('1234');
+    expect(tenant.empresaIdVerificada()).toBe(7);
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
   it('401 de renovación vigente sigue cerrando la sesión', () => {
     validarEmpresa(7);
     const pendiente = new Subject<{ success: boolean; data: { token: string } }>();
