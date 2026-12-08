@@ -160,7 +160,23 @@ public class ComprasController : ControllerBase
         if (descarga is null)
             return NotFound(ApiResponse<object>.Fail("El comprobante no existe o el archivo ya no está disponible."));
 
-        return File(descarga.Value.Contenido, descarga.Value.ContentType, descarga.Value.NombreArchivo);
+        try
+        {
+            // Membership and locator are revalidated by the service after I/O.
+            // The initial MVC grant is not authority to release bytes after a revocation.
+            var ct = HttpContext.RequestAborted;
+            ct.ThrowIfCancellationRequested();
+            var empresaId = TenantPermissionContext.GetAuthorizedEmpresaId(HttpContext);
+            var permisos = HttpContext.RequestServices.GetRequiredService<IPermisoService>();
+            await permisos.VerificarPermisoAsync(empresaId, ModuloSistema.Compras, AccionPermiso.Exportar);
+            ct.ThrowIfCancellationRequested();
+            return File(descarga.Value.Contenido, descarga.Value.ContentType, descarga.Value.NombreArchivo);
+        }
+        catch
+        {
+            await descarga.Value.Contenido.DisposeAsync();
+            throw;
+        }
     }
 
     [HttpDelete("{id:int}/documentos/{documentoId:int}")]
