@@ -281,6 +281,9 @@ jobs:
           -- Delete ONLY B's ephemeral dependent rows in child-to-parent order.
           DELETE FROM PlantillasCorreoEmpresa WHERE EmpresaId = 2;
           DELETE FROM ConfigEmpresas WHERE EmpresaId = 2;
+          -- The authenticated A/B login may persist B's company preference.
+          -- Remove only its synthetic rows before deleting the parent company.
+          DELETE FROM PreferenciasEmpresaUsuario WHERE EmpresaId = 2;
           DELETE FROM UsuarioEmpresas WHERE EmpresaId = 2;
           DELETE FROM Empresas WHERE Id = 2;
           SQL
