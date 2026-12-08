@@ -9,6 +9,7 @@ using MySql.Data.MySqlClient;
 using MySql.EntityFrameworkCore.Extensions;
 using Solqaryn.API.Controllers;
 using Solqaryn.API.Middleware;
+using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Security;
 using Solqaryn.Domain.Entities;
@@ -78,7 +79,7 @@ public sealed class PublicStoreAccountSessionMySqlIsolationIntegrationTests
                     Nombre = "Cuenta P4 " + empresa,
                     Correo = correo,
                     CorreoNormalizado = correo.ToLowerInvariant(),
-                    PasswordHash = "hash-sintetico-sin-uso",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("ClaveCI-SoloPrueba123!", workFactor: 4),
                     Activa = true
                 };
                 db.TiendaCuentasCliente.Add(cuenta);
@@ -117,7 +118,13 @@ public sealed class PublicStoreAccountSessionMySqlIsolationIntegrationTests
                 {
                     ControllerContext = new ControllerContext { HttpContext = ctx }
                 };
-                var action = await controller.Perfil();
+                var action = HttpMethods.IsPost(ctx.Request.Method)
+                    ? await controller.Login(new TiendaCuentaLoginDto
+                    {
+                        Correo = ctx.Request.Host.Host == "a.example.test" ? "a@example.test" : "b@example.test",
+                        Clave = "ClaveCI-SoloPrueba123!"
+                    })
+                    : await controller.Perfil();
                 status = action switch
                 {
                     OkObjectResult => 200,
@@ -126,12 +133,13 @@ public sealed class PublicStoreAccountSessionMySqlIsolationIntegrationTests
                 };
             });
 
-            async Task<int> PerfilDesdeHostAsync(string host, string token)
+            async Task<int> PerfilDesdeHostAsync(string host, string token, bool login = false)
             {
                 status = -1;
+                scopedDb.ChangeTracker.Clear();
                 var http = new DefaultHttpContext();
-                http.Request.Method = "GET";
-                http.Request.Path = "/tienda/cuenta";
+                http.Request.Method = login ? "POST" : "GET";
+                http.Request.Path = login ? "/tienda/cuenta/login" : "/tienda/cuenta";
                 http.Request.Host = new HostString(host);
                 http.Request.Headers["X-Storefront-Session"] = token;
                 http.Request.Headers["X-Empresa-Id"] = bId.ToString();
@@ -147,6 +155,36 @@ public sealed class PublicStoreAccountSessionMySqlIsolationIntegrationTests
             Assert.Equal(200, await PerfilDesdeHostAsync("b.example.test", tokenB));
             Assert.Equal(401, await PerfilDesdeHostAsync("a.example.test", tokenB));
             Assert.Equal(503, await PerfilDesdeHostAsync("host-desconocido.example.test", tokenA));
+
+            // El estado del cliente propietario cambia mientras su cuenta y
+            // sesion siguen activas. La autoridad se debe releer desde MySQL.
+            Assert.Equal(200, await PerfilDesdeHostAsync("a.example.test", string.Empty, login: true));
+            var adminA = new DefaultHttpContext();
+            adminA.Items[VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = aId;
+            accessor.HttpContext = adminA;
+            int sesionesAntes;
+            await using (var cambio = new AppDbContext(options, tenantHttpContextAccessor: accessor))
+            {
+                var cuentaA = await cambio.TiendaCuentasCliente.SingleAsync(x => x.CorreoNormalizado == "a@example.test");
+                var clienteA = await cambio.Clientes.SingleAsync(x => x.Id == cuentaA.ClienteId);
+                Assert.True(cuentaA.Activa);
+                Assert.True(clienteA.Activo);
+                sesionesAntes = await cambio.TiendaSesionesCliente.CountAsync(x => x.CuentaClienteId == cuentaA.Id);
+                clienteA.Activo = false;
+                await cambio.SaveChangesAsync();
+            }
+            Assert.Equal(401, await PerfilDesdeHostAsync("a.example.test", tokenA));
+            Assert.Equal(401, await PerfilDesdeHostAsync("a.example.test", string.Empty, login: true));
+            Assert.Equal(200, await PerfilDesdeHostAsync("b.example.test", tokenB));
+            Assert.Equal(200, await PerfilDesdeHostAsync("b.example.test", string.Empty, login: true));
+            accessor.HttpContext = adminA;
+            await using (var verificacion = new AppDbContext(options, tenantHttpContextAccessor: accessor))
+            {
+                var cuentaA = await verificacion.TiendaCuentasCliente.AsNoTracking().SingleAsync(x => x.CorreoNormalizado == "a@example.test");
+                Assert.True(cuentaA.Activa);
+                Assert.False(await verificacion.Clientes.Where(x => x.Id == cuentaA.ClienteId).Select(x => x.Activo).SingleAsync());
+                Assert.Equal(sesionesAntes, await verificacion.TiendaSesionesCliente.CountAsync(x => x.CuentaClienteId == cuentaA.Id));
+            }
         }
         finally
         {

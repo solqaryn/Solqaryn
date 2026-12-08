@@ -98,7 +98,9 @@ public sealed class TiendaCuentaController : ControllerBase
         if (correo is null || string.IsNullOrEmpty(clave))
             return Unauthorized(ApiResponse<object>.Fail("Correo o contraseña incorrectos."));
 
-        var cuenta = await _db.TiendaCuentasCliente.FirstOrDefaultAsync(x => x.CorreoNormalizado == correo);
+        // Una cuenta activa no sustituye el estado vigente del cliente propietario.
+        var cuenta = await _db.TiendaCuentasCliente.FirstOrDefaultAsync(x =>
+            x.CorreoNormalizado == correo && x.Cliente.Activo);
         if (cuenta is null || !cuenta.Activa || !BCrypt.Net.BCrypt.Verify(clave, cuenta.PasswordHash))
             return Unauthorized(ApiResponse<object>.Fail("Correo o contraseña incorrectos."));
 
@@ -374,11 +376,12 @@ public sealed class TiendaCuentaController : ControllerBase
 
     private async Task<TiendaCuentaCliente?> RequerirCuentaAsync()
     {
-        var sesion = await ObtenerSesionActualAsync(tracking: false);
+        var sesion = await ObtenerSesionActualAsync(tracking: false, requiereClienteActivo: true);
         return sesion?.CuentaCliente;
     }
 
-    private async Task<TiendaSesionCliente?> ObtenerSesionActualAsync(bool tracking)
+    private async Task<TiendaSesionCliente?> ObtenerSesionActualAsync(
+        bool tracking, bool requiereClienteActivo = false)
     {
         var raw = Request.Headers[SessionHeader].FirstOrDefault()?.Trim() ?? string.Empty;
         if (raw.Length < 32 || raw.Length > 128 || raw.Any(c => !(char.IsLetterOrDigit(c) || c is '-' or '_')))
@@ -387,6 +390,10 @@ public sealed class TiendaCuentaController : ControllerBase
         var hash = HashToken(raw);
         var ahora = DateTime.UtcNow;
         var query = tracking ? _db.TiendaSesionesCliente.AsTracking() : _db.TiendaSesionesCliente.AsNoTracking();
+        // Releer el cliente persistido en cada acceso privado. Logout conserva
+        // la posibilidad de revocar una sesion aunque el cliente ya este inactivo.
+        if (requiereClienteActivo)
+            query = query.Where(x => x.CuentaCliente.Cliente.Activo);
         return await query
             .Include(x => x.CuentaCliente)
             .FirstOrDefaultAsync(x => x.TokenHash == hash
