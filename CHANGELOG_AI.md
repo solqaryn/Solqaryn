@@ -205,3 +205,9 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 ## 2026-12-08 — DEV06 C14-02.M06.06 — V44R1-J50-B201BF67-C1402-MEDIA-FRESH-AUTH
 - TASK_ID=6af16bbad26881918c283abe06e1f32a; RUN_ID=b201bf67-7934-8333-b64e-b94eb24cc6b8; BASE=f8de86a5e3fb26d86257a23c5d3a07537bdc8b51. C14 D/E: revalidar ownership de producto/imagen/locator persistido con consulta AsNoTracking tenant explícito, membresía y Productos.Exportar después de I/O y nuevamente después de auditoría antes de devolver imagen o ZIP. Denegación/cancelación dispone stream; no cambiar rutas, grants, esquema, DI ni límites previos. Pruebas de controlador con revocación durante storage/auditoría, mismatch de ownership y éxito; CI nueva pendiente; HTTP/JWT/MySQL A/B integral y A5 ajena pendientes. Base Scope Lock 48072943522 y ERP 48072943326 SUCCESS. Rollback git revert ordinario dev; H/I VALIDANDO.
+
+
+## 2026-12-08 — DEV02 — C15-04.M05.04 — V44/R1/R5 — foco de landing
+
+- EVENT_ID=V44R1-J10-B6F1EF76-C1504-FOCUS-CASCADE; TASK_ID=6af16bb9492c8191b8e8c7d606f11507; RUN_ID=b6f1ef76-4d20-8321-abe6-cb96caa854af; BASE=b005b9f01a2423ca3c334b9de3ad6a0b7ecb1e50. V17 H2297:I2297 ID2000002297 adquirido; H/I preservados.
+- V19 5fa5c756 run48068402709/job147484407932: 29 PASS, 1 FAIL, paso zoom nativo omitido; la asercion de color computado esperaba rgb(17,41,47) y recibio rgb(3,105,161). _enterprise-design-system.scss impone outline/offset/sombra !important. Correccion local del skip-link con igual prioridad solo forced-colors:none; conserva Highlight del sistema en forced-colors:active, sin tocar estilos globales, API, datos, JWT/RBAC ni dependencias. Se conserva la prueba exacta Tab/Enter, ambos temas y 320/1280; no se relaja asercion ni se altera workflow. SKREF10 original pin6808966993bf2b2d455d9b6245e960a59a01b9a9 consultada. A0 diff; A1-A4 nuevos pendientes; no A5 ni LISTO. ScopeLock base48075256802 y ERP48075256733 SUCCESS. Rollback git revert ordinario en dev.
