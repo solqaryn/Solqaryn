@@ -82,6 +82,7 @@ jobs:
       lote03_formularios: ${{ steps.plan.outputs.lote03_formularios }}
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
       lote04_retry: ${{ steps.plan.outputs.lote04_retry }}
+      lote04_live_only: ${{ steps.plan.outputs.lote04_live_only }}
       supplier_forms: ${{ steps.plan.outputs.supplier_forms }}
       receipt_integral: ${{ steps.plan.outputs.receipt_integral }}
       receipt_list: ${{ steps.plan.outputs.receipt_list }}
@@ -486,7 +487,14 @@ jobs:
 
   lote04-live:
     needs: [plan, ci, sweep, smoke]
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.outputs.lote04_formularios == 'true'
+    if: >-
+      ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' &&
+          github.ref == 'refs/heads/qa' && github.run_attempt == 1 &&
+          needs.plan.result == 'success' && needs.plan.outputs.lote04_formularios == 'true' &&
+          ((needs.plan.outputs.lote04_live_only == 'true' && needs.ci.result == 'skipped' &&
+            needs.sweep.result == 'skipped' && needs.smoke.result == 'skipped') ||
+           (needs.plan.outputs.lote04_live_only == 'false' && needs.ci.result == 'success' &&
+            needs.sweep.result == 'success' && needs.smoke.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
@@ -589,6 +597,7 @@ jobs:
       LOTE03_LIVE_RESULT: ${{ needs.lote03-live.result }}
       LOTE04_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote04_formularios }}
       LOTE04_RETRY: ${{ needs.plan.outputs.lote04_retry }}
+      LOTE04_LIVE_ONLY: ${{ needs.plan.outputs.lote04_live_only }}
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
       LOTE02_SEGMENTACION_RESULT: ${{ needs.lote02-segmentacion.result }}
       SUPPLIER_FORMS_REQUIRED: ${{ needs.plan.outputs.supplier_forms }}
@@ -738,12 +747,26 @@ jobs:
             false) ;;
             *) exit 1 ;;
           esac
+          case "$LOTE04_LIVE_ONLY" in
+            true) test "$LOTE04_FORMULARIOS_REQUIRED" = true; test "$LOTE04_RETRY" = false ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
           case "$LOTE04_FORMULARIOS_REQUIRED" in
             true)
-              test "$CI_REQUIRED" = true
-              test "$SWEEP_REQUIRED" = true
-              test "$SWEEP_RESULT" = success
-              test "$SMOKE_REQUIRED" = true
+              if [ "$LOTE04_LIVE_ONLY" = true ]; then
+                test "$CI_REQUIRED" = false
+                test "$SWEEP_REQUIRED" = false
+                test "$SMOKE_REQUIRED" = false
+                test "$CI_RESULT" = skipped
+                test "$SWEEP_RESULT" = skipped
+                test "$SMOKE_RESULT" = skipped
+              else
+                test "$CI_REQUIRED" = true
+                test "$SWEEP_REQUIRED" = true
+                test "$SWEEP_RESULT" = success
+                test "$SMOKE_REQUIRED" = true
+              fi
               test "$PRIORITY_REQUIRED" = false
               test "$ONE_SHOT" = false
               test "$POST_V10" = false
