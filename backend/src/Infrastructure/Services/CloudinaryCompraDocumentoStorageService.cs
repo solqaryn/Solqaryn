@@ -186,15 +186,12 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
 
         var parametros = new DeletionParams(publicId)
         {
-            ResourceType = string.Equals(resourceType, "raw", StringComparison.OrdinalIgnoreCase)
-                ? ResourceType.Raw
-                : ResourceType.Image,
+            ResourceType = CompraDocumentoDeletionPolicy.ResolveResourceType(resourceType),
             Invalidate = true
         };
 
         var resultado = await _cloudinary.DestroyAsync(parametros);
-        if (resultado.Error is not null)
-            throw new BusinessRuleException("No se pudo retirar el comprobante de Cloudinary.");
+        CompraDocumentoDeletionPolicy.RequireConfirmedDeletion(resultado);
     }
 
     public async Task<(Stream Contenido, string ContentType)?> DownloadAsync(string url)
@@ -392,5 +389,31 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
     {
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"empresa:{tenant.EmpresaId}"));
         return Convert.ToHexString(bytes.AsSpan(0, 6));
+    }
+}
+
+ 
+/// <summary>Fail-closed contract for the provider's purchase-document deletion response.</summary>
+public static class CompraDocumentoDeletionPolicy
+{
+    public static ResourceType ResolveResourceType(string? resourceType)
+    {
+        if (string.Equals(resourceType, "raw", StringComparison.OrdinalIgnoreCase))
+            return ResourceType.Raw;
+        if (string.Equals(resourceType, "image", StringComparison.OrdinalIgnoreCase))
+            return ResourceType.Image;
+
+        throw new BusinessRuleException("El tipo de recurso del comprobante no está permitido.");
+    }
+
+    public static void RequireConfirmedDeletion(DeletionResult? result)
+    {
+        // "not found" does not establish that the expected resource type was deleted.
+        // Never turn an ambiguous response into a successful compensation.
+        if (result is null || result.Error is not null ||
+            !string.Equals(result.Result, "ok", StringComparison.Ordinal))
+        {
+            throw new BusinessRuleException("No se pudo confirmar el retiro del comprobante de Cloudinary.");
+        }
     }
 }

@@ -1,4 +1,7 @@
 using System;
+using CloudinaryDotNet;
+using CloudinaryDotNet.Actions;
+using Solqaryn.Application.Exceptions;
 using System.Threading;
 using System.Threading.Tasks;
 using Solqaryn.Application.Interfaces;
@@ -51,5 +54,55 @@ public class CompraDocumentoUploadCompletionTests
         var actual = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             CompraDocumentoUploadCompletion.CompleteAsync(asset, _ => Task.FromException(expected), cancel.Token));
         Assert.Same(expected, actual);
+    }
+
+    [Theory]
+    [InlineData("raw", ResourceType.Raw)]
+    [InlineData("image", ResourceType.Image)]
+    [InlineData("RAW", ResourceType.Raw)]
+    public void DeletionUsesOnlyExplicitPurchaseDocumentResourceTypes(string input, ResourceType expected)
+    {
+        Assert.Equal(expected, CompraDocumentoDeletionPolicy.ResolveResourceType(input));
+    }
+
+    [Theory]
+    [InlineData("video")]
+    [InlineData("unknown")]
+    [InlineData(" image ")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void InvalidResourceTypeCannotFallBackToImage(string? input)
+    {
+        Assert.Throws<BusinessRuleException>(() => CompraDocumentoDeletionPolicy.ResolveResourceType(input));
+    }
+
+    [Fact]
+    public void ConfirmedProviderDeletionAcceptsExactOk()
+    {
+        CompraDocumentoDeletionPolicy.RequireConfirmedDeletion(new DeletionResult { Result = "ok" });
+    }
+
+    [Theory]
+    [InlineData("not found")]
+    [InlineData("unexpected")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task UnconfirmedProviderDeletionCannotCompleteCancellation(string? result)
+    {
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        var asset = new DocumentoAlmacenado("https://example.invalid/new", "tenant-1/new", "raw", "application/pdf", 9);
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            CompraDocumentoUploadCompletion.CompleteAsync(asset, _ =>
+            {
+                CompraDocumentoDeletionPolicy.RequireConfirmedDeletion(new DeletionResult { Result = result! });
+                return Task.CompletedTask;
+            }, cancel.Token));
+    }
+
+    [Fact]
+    public void MissingProviderResponseCannotConfirmDeletion()
+    {
+        Assert.Throws<BusinessRuleException>(() => CompraDocumentoDeletionPolicy.RequireConfirmedDeletion(null));
     }
 }
