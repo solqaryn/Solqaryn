@@ -222,6 +222,29 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
             using var legacy = await StartAsync(new ConfigurationBuilder().Build());
             using var legacyClient = legacy.GetTestClient();
             Assert.Equal("C14 category A updated", await GetAsync(legacyClient, "legacy.shop.example.test", HttpStatusCode.OK, categoryA));
+
+            IConfiguration LegacyProofConfig(string legacyHost) => new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["PublicStore:EnableMultiEmpresaBinding"] = "true",
+                    ["PublicStore:RequireVerifiedProxyProof"] = "true",
+                    ["PublicStore:HostBindings:0:Host"] = legacyHost,
+                    ["PublicStore:HostBindings:0:EmpresaId"] = idA.ToString(),
+                    ["PublicStore:LegacyUpstreamHost"] = legacyHost,
+                    ["PublicStore:LegacyRootEmpresaId"] = idA.ToString()
+                }).Build();
+            // During migration an explicit configured owner can coexist with
+            // the persisted owner, but cannot resurrect a revoked binding.
+            using var legacyProof = await StartAsync(LegacyProofConfig("legacy.shop.example.test"));
+            using var legacyProofClient = legacyProof.GetTestClient();
+            Assert.Equal("C14 category A updated", await GetAsync(legacyProofClient,
+                "legacy.shop.example.test", HttpStatusCode.OK, categoryA));
+            // Preserve compatibility when no persisted binding has existed.
+            using var configOnly = await StartAsync(LegacyProofConfig("config-only.shop.example.test"));
+            using var configOnlyClient = configOnly.GetTestClient();
+            Assert.Equal("C14 category A updated", await GetAsync(configOnlyClient,
+                "config-only.shop.example.test", HttpStatusCode.OK, categoryA));
+
             await using (var rebind = new AppDbContext(options))
             {
                 var binding = await rebind.PublicStoreBindings.IgnoreQueryFilters().SingleAsync(
@@ -230,6 +253,9 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
                 await rebind.SaveChangesAsync();
             }
             await GetAsync(legacyClient, "legacy.shop.example.test", HttpStatusCode.ServiceUnavailable);
+            await GetAsync(legacyProofClient, "legacy.shop.example.test", HttpStatusCode.ServiceUnavailable);
+            Assert.Equal("C14 category A updated", await GetAsync(configOnlyClient,
+                "config-only.shop.example.test", HttpStatusCode.OK, categoryA));
         }
         finally
         {

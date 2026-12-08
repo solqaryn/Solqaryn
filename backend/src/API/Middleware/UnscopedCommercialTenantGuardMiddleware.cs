@@ -442,11 +442,19 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
                     var legacyHost = configPublica["PublicStore:LegacyUpstreamHost"];
                     // La empresa legacy está fijada en MySQL antes de crear
                     // otros tenants; no requiere ID manual por nuevo cliente.
-                    var persistedLegacyId = string.IsNullOrWhiteSpace(legacyHost) ? null :
+                    var persistedLegacyBinding = string.IsNullOrWhiteSpace(legacyHost) ? null :
                         await db.PublicStoreBindings.IgnoreQueryFilters().AsNoTracking()
-                            .Where(x => x.Host == legacyHost && x.StoreKey == "" && x.Activa)
-                            .Select(x => (int?)x.EmpresaId)
+                            .Where(x => x.Host == legacyHost && x.StoreKey == "")
+                            .Select(x => new { x.EmpresaId, x.Activa })
                             .SingleOrDefaultAsync(httpContext.RequestAborted);
+                    // A persisted revocation is authoritative. Configuration is a
+                    // migration fallback only if the persisted binding is absent.
+                    if (persistedLegacyBinding?.Activa == false)
+                    {
+                        await RechazarAsync(httpContext);
+                        return;
+                    }
+                    var persistedLegacyId = persistedLegacyBinding?.EmpresaId;
                     var configuredLegacyId = configPublica.GetValue<int>("PublicStore:LegacyRootEmpresaId");
                     // Compatibilidad con instalaciones que ya tienen owner
                     // explícito en variables, sin elegir dinámicamente un ID.
