@@ -256,8 +256,25 @@ async function checkList(page,c,grants){
   if(data.items.length)await expect(host.locator('tbody tr')).toHaveCount(data.items.length);
   else await expect(host.getByText(/No (se encontraron|hay)/).first()).toBeVisible();
   await geometry(page,c.path,host);
+  let detailValidated=false;
+  if(data.items.length && ['/inventario/movimientos','/inventario/existencias'].includes(c.path)){
+    const row=data.items[0];
+    const movement=c.path==='/inventario/movimientos';
+    stage=c.path+' detalle';
+    check(typeof row.productoNombre==='string'&&row.productoNombre.length>0,'detail product');
+    await host.getByRole('button',{name:(movement?'Ver movimiento ':'Ver existencia ')+row.id,exact:true}).click();
+    const dialog=page.getByRole('dialog');
+    await expect(dialog.getByRole('heading',{name:movement?'Movimiento de inventario #'+row.id:'Existencia: '+row.productoNombre,exact:true})).toBeVisible();
+    await expect(dialog.getByText('Información de solo lectura',{exact:true})).toBeVisible();
+    await expect(dialog.locator('dl').getByText(row.productoNombre,{exact:true}).first()).toBeVisible();
+    await geometry(page,c.path+' detalle',dialog);
+    await dialog.getByRole('button',{name:'Cerrar',exact:true}).click();
+    await expect(dialog).toHaveCount(0);
+    detailValidated=true;
+    console.log('QA_LOTE10_LIVE_DETAIL=PASS route='+c.path+' widths=16 writes=0');
+  }
   console.log('QA_LOTE10_LIVE_ROUTE=PASS route='+c.path+' populated='+Boolean(data.items.length)+' widths=16 writes=0');
-  return {path:c.path,responsive:16,businessWrites:0,readValidated:true,populated:data.items.length>0};
+  return {path:c.path,responsive:16,businessWrites:0,readValidated:true,populated:data.items.length>0,detailValidated};
 }
 async function run(){
   scope();

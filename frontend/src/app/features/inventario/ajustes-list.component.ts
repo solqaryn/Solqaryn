@@ -167,7 +167,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
                           mat-stroked-button
                           color="primary"
                           type="button"
-                          [disabled]="processingId() === ajuste.id"
+                          [disabled]="processingId() !== null"
                           (click)="confirmar(ajuste)">
                           <mat-icon>check_circle</mat-icon>
                           Confirmar
@@ -178,7 +178,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
                           mat-stroked-button
                           color="warn"
                           type="button"
-                          [disabled]="processingId() === ajuste.id"
+                          [disabled]="processingId() !== null"
                           (click)="anular(ajuste)">
                           <mat-icon>undo</mat-icon>
                           Anular
@@ -281,7 +281,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
                 mat-flat-button
                 color="primary"
                 type="button"
-                [disabled]="processingId() !== null"
+                [disabled]="processingId() !== null || requiereReconsulta()"
                 (click)="ejecutarAccionModal()">
                 @if (processingId() !== null) {
                   <mat-spinner diameter="18"></mat-spinner>
@@ -297,7 +297,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
                 mat-flat-button
                 color="warn"
                 type="button"
-                [disabled]="processingId() !== null || !motivoAnulacion.trim()"
+                [disabled]="processingId() !== null || requiereReconsulta() || !motivoAnulacion.trim()"
                 (click)="ejecutarAccionModal()">
                 @if (processingId() !== null) {
                   <mat-spinner diameter="18"></mat-spinner>
@@ -425,6 +425,8 @@ export class AjustesListComponent implements OnInit, OnDestroy {
   readonly error = computed(() => this.ctx.vigente() ? this._error() : 'El contexto de inventario cambió. Vuelve a abrir la sección.');
   private readonly _success = signal('');
   readonly success = computed(() => this.ctx.vigente() ? this._success() : '');
+  private readonly _requiereReconsulta = signal(false);
+  readonly requiereReconsulta = computed(() => this.ctx.vigente() && this._requiereReconsulta());
   private readonly _modalError = signal('');
   readonly modalError = computed(() => this.ctx.vigente() ? this._modalError() : '');
   readonly processingId = signal<number | null>(null);
@@ -539,13 +541,15 @@ export class AjustesListComponent implements OnInit, OnDestroy {
   }
 
   confirmar(ajuste: AjusteInventario): void {
-    if (!this.puedeConfirmar() || ajuste.estado !== 'Borrador' || this.processingId() !== null) return;
-    this.abrirModal('confirmar', ajuste);
+    if (!this.puedeConfirmar() || this.loading() || this.error() || this.processingId() !== null) return;
+    const vigente = this.ajustes().find(x => x.id === ajuste.id && x.estado === 'Borrador');
+    if (vigente) this.abrirModal('confirmar', vigente);
   }
 
   anular(ajuste: AjusteInventario): void {
-    if (!this.puedeAnular() || ajuste.estado !== 'Confirmado' || this.processingId() !== null) return;
-    this.abrirModal('anular', ajuste);
+    if (!this.puedeAnular() || this.loading() || this.error() || this.processingId() !== null) return;
+    const vigente = this.ajustes().find(x => x.id === ajuste.id && x.estado === 'Confirmado');
+    if (vigente) this.abrirModal('anular', vigente);
   }
 
   cerrarMensaje(): void {
@@ -554,13 +558,15 @@ export class AjustesListComponent implements OnInit, OnDestroy {
 
   cerrarModal(): void {
     if (this.processingId() !== null) return;
+    const reconciliar = this.requiereReconsulta();
     this.resetModal();
+    if (reconciliar) this.cargar();
   }
 
   ejecutarAccionModal(): void {
     const accion = this.dialogAction();
     const ajuste = this.dialogAjuste();
-    if (!accion || !ajuste || this.processingId() !== null) return;
+    if (!accion || !ajuste || this.processingId() !== null || this.requiereReconsulta() || this.loading() || this.error()) return;
     const permiso = accion === 'confirmar' ? this.puedeConfirmar() : this.puedeAnular();
     const estado = accion === 'confirmar' ? 'Borrador' : 'Confirmado';
     if (!permiso || !this.ajustes().some(x => x.id === ajuste.id && x.estado === estado)) {
@@ -588,6 +594,7 @@ export class AjustesListComponent implements OnInit, OnDestroy {
 
   private abrirModal(accion: 'confirmar' | 'anular', ajuste: AjusteInventario): void {
     this._success.set('');
+    this._requiereReconsulta.set(false);
     this._modalError.set('');
     this.motivoAnulacion = '';
     this._dialogAction.set(accion);
@@ -602,14 +609,15 @@ export class AjustesListComponent implements OnInit, OnDestroy {
         next: (response) => {
           if (!this.ctx.vigente('Confirmar')) return;
           if (response?.success !== true || response.data?.id !== ajuste.id || response.data.estado !== 'Confirmado') {
-            this._modalError.set(response?.success === true ? 'No se pudo verificar el estado persistido del ajuste. Consulta el registro antes de reintentar.' : this.extraerRespuestaFallida(response ?? {}, 'No fue posible confirmar el ajuste.'));
+            if (response?.success !== false) this.marcarResultadoIncierto();
+            else this._modalError.set(this.extraerRespuestaFallida(response, 'No fue posible confirmar el ajuste.'));
             return;
           }
           this.resetModal();
           this._success.set(`El ajuste ${ajuste.numeroAjuste} fue confirmado correctamente y el inventario quedó actualizado.`);
           this.cargar();
         },
-        error: (err) => { if (this.ctx.vigente('Confirmar')) this._modalError.set(this.extraerError(err, 'No fue posible confirmar el ajuste.')); }
+        error: () => { if (this.ctx.vigente('Confirmar')) this.marcarResultadoIncierto(); }
       });
   }
 
@@ -621,18 +629,25 @@ export class AjustesListComponent implements OnInit, OnDestroy {
         next: (response) => {
           if (!this.ctx.vigente('Anular')) return;
           if (response?.success !== true || response.data?.id !== ajuste.id || response.data.estado !== 'Anulado') {
-            this._modalError.set(response?.success === true ? 'No se pudo verificar el estado persistido del ajuste. Consulta el registro antes de reintentar.' : this.extraerRespuestaFallida(response ?? {}, 'No fue posible anular el ajuste.'));
+            if (response?.success !== false) this.marcarResultadoIncierto();
+            else this._modalError.set(this.extraerRespuestaFallida(response, 'No fue posible anular el ajuste.'));
             return;
           }
           this.resetModal();
           this._success.set(`El ajuste ${ajuste.numeroAjuste} fue anulado correctamente y la reversión quedó registrada.`);
           this.cargar();
         },
-        error: (err) => { if (this.ctx.vigente('Anular')) this._modalError.set(this.extraerError(err, 'No fue posible anular el ajuste.')); }
+        error: () => { if (this.ctx.vigente('Anular')) this.marcarResultadoIncierto(); }
       });
   }
 
+  private marcarResultadoIncierto(): void {
+    this._requiereReconsulta.set(true);
+    this._modalError.set('No se pudo verificar el resultado. Cierra este diálogo para consultar nuevamente el estado antes de realizar otra operación.');
+  }
+
   private resetModal(): void {
+    this._requiereReconsulta.set(false);
     this._dialogAction.set(null);
     this._dialogAjuste.set(null);
     this._modalError.set('');

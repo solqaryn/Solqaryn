@@ -112,11 +112,48 @@ def visual_junit(filename):
     need(all(sum(n.endswith(e) for n in names) == 1 for e in expected), "identidad exacta de casos recuperados")
     print("QA_LOTE10_VISUAL_RECOVERY=PASS cases=30")
 
+RESIDUAL_SOURCE = "09126ae2022ddb33a1e91800c496d41a3a2fd508"
+RESIDUAL_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","frontend/src/app/features/inventario/movimientos-list.component.ts","frontend/src/app/features/inventario/ajustes-list.component.ts","frontend/src/app/features/inventario/existencias-variante-list.component.ts","frontend/src/app/features/inventario/listados-inventario-residuales.spec.ts",".github/workflows/qa-ci.yml",".github/qa/qa-ui01-lote10-live.mjs"])
+
+def residual_backend(head):
+    need(os.environ.get("GITHUB_EVENT_NAME") == "push", "evento residual QA")
+    need(git("rev-parse", "HEAD^") == RESIDUAL_SOURCE and gh("branches/qa")["commit"]["sha"] == head, "predecesor residual exacto")
+    need(set(git("diff", "--name-only", RESIDUAL_SOURCE, head).splitlines()) == RESIDUAL_FILES, "changeset residual exacto")
+    subprocess.check_call(["git", "diff", "--check", RESIDUAL_SOURCE, head])
+    subprocess.check_call(["git", "diff", "--exit-code", RESIDUAL_SOURCE, head, "--", "backend", "frontend/package.json", "frontend/package-lock.json", "scripts", "render.yaml", "AGENTS.md", ".agents"])
+    need(git("rev-parse", SOURCE + ":backend") == git("rev-parse", head + ":backend"), "backend original idéntico")
+    rows = lambda sha: [line for line in git("show", sha + ":" + MATRIX).splitlines() if re.fullmatch(r"\| \x60/[^\x60]*\x60 \|.*\| (?:NO )?CERTIFICADA \|", line)]
+    matrix = rows(head)
+    need(len(matrix) == 150 and matrix == rows(RESIDUAL_SOURCE) and sum(x.endswith("| CERTIFICADA |") for x in matrix) == 27, "matriz sin acreditaciones prematuras")
+    run = gh("actions/runs/48152278571")
+    need(run["head_sha"] == RESIDUAL_SOURCE and run["head_branch"] == "qa" and run["status"] == "completed" and run["conclusion"] == "success" and run["run_attempt"] == 1, "cierre anterior")
+    listing = gh("actions/runs/48152278571/jobs?per_page=100")
+    need(listing["total_count"] == len(listing["jobs"]), "jobs completos")
+    expected = {
+        147782274890: "plan",
+        147783195452: "smoke / QA disponibilidad, aislamiento y smoke",
+        147783195487: "sweep / Barrido aprobado - equivalencia causal lote 10",
+        147783195638: "ci / Higiene y scope",
+        147783195680: "ci / Frontend - recuperación de 30 casos visuales lote 10",
+        147783195794: "ci / Backend aprobado - equivalencia inventario lote 10",
+        147786277891: "lote10-live",
+        147787448890: "verify-required-closure"
+    }
+    actual = {j["id"]: j["name"] for j in listing["jobs"] if j["conclusion"] == "success"}
+    need(actual == expected and all(j["conclusion"] in ("success", "skipped") for j in listing["jobs"]), "ocho controles anteriores acreditados")
+    artifacts = gh("actions/runs/48152278571/artifacts?per_page=100")
+    pinned = {16211368390: "sha256:454b489771f29755a5870b9291c53e728825bf01980f9fd225c4c5730a84d0f1", 16211068391: "sha256:1615c2ffc79734e6eb76d01f0f8d35313b84a75d175dcc334e5030875f70d83c"}
+    need(artifacts["total_count"] == len(artifacts["artifacts"]) == 2 and {x["id"]: x["digest"] for x in artifacts["artifacts"] if x["expired"] is False and x.get("workflow_run", {}).get("head_sha") == RESIDUAL_SOURCE} == pinned, "artefactos anteriores fijados")
+    print("QA_LOTE10_RESIDUAL_BACKEND=PASS prior=48152278571 tests=2731 preserved_routes=27")
+
 def backend():
     head = os.environ["GITHUB_SHA"]
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
+    if parent == RESIDUAL_SOURCE:
+        residual_backend(head)
+        return
     if parent in (FAILED_VISUAL, FAILED_VISUAL_CONFIG):
         visual_equivalence()
         return
@@ -221,6 +258,10 @@ def result(filename):
     need(len(r["routes"])==6 and {x["path"] for x in r["routes"]}==ROUTES,"seis rutas")
     for x in r["routes"]:
         need(x["responsive"]==16 and x["businessWrites"]==0 and x["readValidated"] is True and isinstance(x["populated"],bool),"lectura "+x["path"])
+    if git("rev-parse", "HEAD^") == RESIDUAL_SOURCE:
+        for route in r["routes"]:
+            if route["path"] in ("/inventario/movimientos", "/inventario/existencias") and route["populated"]:
+                need(route.get("detailValidated") is True, "detalle LIVE " + route["path"])
     print("QA_LOTE10_INVENTARIO_LIVE=PASS routes=6 widths=16 writes=0")
 
 if __name__ == "__main__":

@@ -167,7 +167,16 @@ export class MovimientosListComponent implements OnInit {
 
   private cargarCatalogos(): void {
     if (!this.ctx.vigente()) return;
+    this.consultaPendiente = false;
+    this.catalogosListos = false;
     this.catalogoRequest?.unsubscribe();
+    this.listRequest?.unsubscribe();
+    this.varianteRequest?.unsubscribe();
+    this.ubicacionRequest?.unsubscribe();
+    this._movimientos.set([]);
+    this._totalCount.set(0);
+    this._variantes.set([]);
+    this._ubicaciones.set([]);
     this._loading.set(true);
     this._error.set('');
     this._productos.set([]);
@@ -189,7 +198,7 @@ export class MovimientosListComponent implements OnInit {
         this._almacenes.set(almacenes.data);
         if (this.productoId) this.cargarVariantes(this.productoId);
         if (this.almacenId) this.cargarUbicaciones(this.almacenId);
-        this.cargar();
+        if (this.catalogosListos) this.cargar();
       },
       error: err => {
         this._loading.set(false);
@@ -202,7 +211,13 @@ export class MovimientosListComponent implements OnInit {
     this.listRequest?.unsubscribe();
     if (!this.ctx.vigente()) return;
     if (!this.catalogosListos) { this.cargarCatalogos(); return; }
-    if (this.cargandoVariantes() || this.cargandoUbicaciones()) { this.consultaPendiente = true; return; }
+    if (this.cargandoVariantes() || this.cargandoUbicaciones()) {
+      this.consultaPendiente = true;
+      this._movimientos.set([]);
+      this._totalCount.set(0);
+      this._loading.set(true);
+      return;
+    }
     this.consultaPendiente = false;
     this._error.set('');
     this._loading.set(true);
@@ -340,6 +355,7 @@ export class MovimientosListComponent implements OnInit {
     if (!this.ctx.vigente()) return;
     this.consultaPendiente = false;
     this.catalogosListos = false;
+    this.listRequest?.unsubscribe();
     this._movimientos.set([]);
     this._totalCount.set(0);
     this._loading.set(false);

@@ -155,6 +155,11 @@ export class ExistenciasVarianteListComponent implements OnInit, OnDestroy {
     this._error.set('');
     this._existencias.set([]);
     this._totalCount.set(0);
+    if ([this.productoVarianteId, this.almacenId, this.ubicacionAlmacenId].some(id => id != null && this.positivo(id) === undefined)) {
+      this._loading.set(false);
+      this._error.set('Los identificadores de variante, almacén y ubicación deben ser enteros positivos.');
+      return;
+    }
     const filtro: ExistenciaVarianteFiltro = { page:this.page, pageSize:this.pageSize, productoVarianteId:this.positivo(this.productoVarianteId), almacenId:this.positivo(this.almacenId), ubicacionAlmacenId:this.positivo(this.ubicacionAlmacenId), stockBajo:this.estadoStock==='bajo'?true:undefined, agotada:this.estadoStock==='agotado'?true:undefined, sortBy:'ProductoVarianteId', sortDirection:'asc' };
     this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this._loading.set(false))).subscribe({
       next: response => {
@@ -178,8 +183,8 @@ export class ExistenciasVarianteListComponent implements OnInit, OnDestroy {
   }
 
   nueva(): void { if (this.puedeCrear()) void this.router.navigate(['/inventario/existencias/nueva']); }
-  editar(item: ExistenciaVariante): void { if (this.puedeEditar() && this.existencias().some(x => x.id === item.id)) void this.router.navigate(['/inventario/existencias', item.id, 'editar']); }
-  trazabilidad(item: ExistenciaVariante): void { if (this.puedeEditar() && this.existencias().some(x => x.id === item.id && x.productoVarianteId === item.productoVarianteId)) void this.router.navigate(['/inventario/trazabilidad', item.productoVarianteId]); }
+  editar(item: ExistenciaVariante): void { if (this.puedeEditar() && !this.loading() && !this.error() && this.existencias().some(x => x.id === item.id)) void this.router.navigate(['/inventario/existencias', item.id, 'editar']); }
+  trazabilidad(item: ExistenciaVariante): void { if (this.puedeEditar() && !this.loading() && !this.error() && this.existencias().some(x => x.id === item.id && x.productoVarianteId === item.productoVarianteId)) void this.router.navigate(['/inventario/trazabilidad', item.productoVarianteId]); }
   aplicarFiltros(): void { this.page=1; this.cargar(); }
   limpiarFiltros(): void { this.productoVarianteId=null; this.almacenId=null; this.ubicacionAlmacenId=null; this.estadoStock=''; this.page=1; this.cargar(); }
   onPageChange(event: PageEvent): void { if (this.loading() || this.error()) return; this.page=event.pageIndex+1; this.pageSize=event.pageSize; this.cargar(); }
