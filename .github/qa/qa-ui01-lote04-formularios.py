@@ -10,6 +10,8 @@ FAILED_RUN=47949399338
 SCHEMA_RUN=47949399243
 HYGIENE_FAILED="72c5ea8958ef1aa7f35e5566a7b874c4024bbd90"
 HYGIENE_RUN=47952309888
+LOG_FAILED="29fbd284759d9ae97099f0659a9f5638c041cb42"
+LOG_RUN=47953436661
 HYGIENE_FILES=set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
 RECOVERY_FILES=set(["backend/src/Application/Services/TipoClienteService.cs","backend/tests/Solqaryn.Tests/TipoClienteServiceTests.cs",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ci.yml","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md"])
 FAILED_CASE="QA-UI-01 lote 04 clasificación del sistema no predeterminada"
@@ -28,7 +30,7 @@ def scope():
     need(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")==REPO and
          os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push" and
          os.environ.get("GITHUB_RUN_ATTEMPT")=="1","identidad")
-    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^") in (BASE,FAILED,HYGIENE_FAILED),"procedencia")
+    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^") in (BASE,FAILED,HYGIENE_FAILED,LOG_FAILED),"procedencia")
     return head
 def rows(sha):
     result={}
@@ -40,7 +42,7 @@ def rows(sha):
     return result
 def plan():
     head=scope()
-    if git("rev-parse","HEAD^") in (FAILED,HYGIENE_FAILED):
+    if git("rev-parse","HEAD^") in (FAILED,HYGIENE_FAILED,LOG_FAILED):
         recovery_plan(head)
         return
     need(git("rev-parse",BASE+"^")==PRIOR and gh("branches/qa")["commit"]["sha"]==head,"base documental y HEAD")
@@ -78,7 +80,7 @@ def prior_run(run_id,conclusion):
     need(r["head_sha"]==FAILED and r["head_branch"]=="qa" and r["status"]=="completed" and
          r["conclusion"]==conclusion and r["event"]=="push" and r["run_attempt"]==1,"ejecución causal "+str(run_id))
 def frontend_equivalence(head):
-    need(git("rev-parse","HEAD^") in (FAILED,HYGIENE_FAILED) and set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY_FILES,"alcance recuperación frontend")
+    need(git("rev-parse","HEAD^") in (FAILED,HYGIENE_FAILED,LOG_FAILED) and set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY_FILES,"alcance recuperación frontend")
     need(git("rev-parse",FAILED+":frontend")==git("rev-parse",head+":frontend"),"árbol frontend intacto")
     prior_run(FAILED_RUN,"failure")
     jobs=gh(f"actions/runs/{FAILED_RUN}/jobs?per_page=100")
@@ -91,9 +93,24 @@ def frontend_equivalence(head):
     print("QA_LOTE04_FRONTEND_EQUIVALENCE=PASS")
 def recovery_plan(head):
     need(git("rev-parse",FAILED+"^")==BASE and gh("branches/qa")["commit"]["sha"]==head,"base fallida y HEAD")
-    if git("rev-parse","HEAD^")==HYGIENE_FAILED:
+    parent=git("rev-parse","HEAD^")
+    if parent==LOG_FAILED:
+        need(git("rev-parse",LOG_FAILED+"^")==HYGIENE_FAILED and
+             set(git("diff","--name-only",LOG_FAILED,head).splitlines())==HYGIENE_FILES,"alcance exacto de reparación de lectura")
+        subprocess.check_call(["git","diff","--exit-code",LOG_FAILED,head,"--","frontend","backend","scripts","render.yaml",".agents","AGENTS.md",".github/workflows"])
+        subprocess.check_call(["git","diff","--check",LOG_FAILED,head])
+        log_run=gh(f"actions/runs/{LOG_RUN}")
+        need(log_run["head_sha"]==LOG_FAILED and log_run["head_branch"]=="qa" and
+             log_run["status"]=="completed" and log_run["conclusion"]=="failure" and
+             log_run["run_attempt"]==1 and log_run["event"]=="push","identidad del intento de lectura")
+        log_jobs=gh(f"actions/runs/{LOG_RUN}/jobs?per_page=100")
+        need(log_jobs["total_count"]==len(log_jobs["jobs"]) and
+             all(j["status"]=="completed" and j["conclusion"] in ("failure","skipped") for j in log_jobs["jobs"]) and
+             {j["id"] for j in log_jobs["jobs"] if j["conclusion"]=="failure"}=={147097204825,147097463201},"bloqueo exclusivo de lectura y cierre")
+    if parent in (HYGIENE_FAILED,LOG_FAILED):
+        hygiene_head=LOG_FAILED if parent==LOG_FAILED else head
         need(git("rev-parse",HYGIENE_FAILED+"^")==FAILED and
-             set(git("diff","--name-only",HYGIENE_FAILED,head).splitlines())==HYGIENE_FILES,"alcance reparación de higiene")
+             set(git("diff","--name-only",HYGIENE_FAILED,hygiene_head).splitlines())==HYGIENE_FILES,"alcance reparación de higiene")
         subprocess.check_call(["git","diff","--exit-code",HYGIENE_FAILED,head,"--","frontend","backend","scripts","render.yaml",".agents","AGENTS.md",".github/workflows"])
         previous_run=gh(f"actions/runs/{HYGIENE_RUN}")
         need(previous_run["head_sha"]==HYGIENE_FAILED and previous_run["head_branch"]=="qa" and
@@ -127,7 +144,9 @@ def recovery_plan(head):
     for job_id,widths in groups.items():
         j=next(x for x in jobs["jobs"] if x["id"]==job_id)
         need(j["name"]=="sweep / Rutas y tema - "+widths,"grupo de resolución")
-        logs=subprocess.check_output(["gh","api",f"repos/{REPO}/actions/jobs/{job_id}/logs"],text=True)
+        # GitHub CLI exige autorización explícita para leer logs con ANSI.
+        # Capturar sin emitir el contenido; eliminar las secuencias antes de analizarlo.
+        logs=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/{REPO}/actions/jobs/{job_id}/logs"],text=True)
         logs=re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]","",logs)
         passed=re.findall(r"✓\s+\d+\s+e2e/qa-functional-interactions\.qa\.ts:\d+:\d+\s+›\s+(.+?)\s+\([^)]+\)",logs)
         failed=re.findall(r"✘\s+\d+\s+e2e/qa-functional-interactions\.qa\.ts:\d+:\d+\s+›\s+(.+?)\s+\([^)]+\)",logs)

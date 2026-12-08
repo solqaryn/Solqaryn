@@ -784,7 +784,8 @@ lote04_retry_base = "8e0a4496f83333c75d861e779d86df6691d238dd"
 lote04_retry_files = set(["backend/src/Application/Services/TipoClienteService.cs","backend/tests/Solqaryn.Tests/TipoClienteServiceTests.cs",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ci.yml","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md"])
 lote04_hygiene_base = "72c5ea8958ef1aa7f35e5566a7b874c4024bbd90"
 lote04_hygiene_files = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
-lote04_retry = (before == lote04_retry_base and set(changed) == lote04_retry_files) or (before == lote04_hygiene_base and set(changed) == lote04_hygiene_files)
+lote04_log_base = "29fbd284759d9ae97099f0659a9f5638c041cb42"
+lote04_retry = (before == lote04_retry_base and set(changed) == lote04_retry_files) or (before in (lote04_hygiene_base,lote04_log_base) and set(changed) == lote04_hygiene_files)
 lote04_formularios = (before == lote04_base and set(changed) == lote04_files) or lote04_retry
 if (".github/qa/qa-ui01-lote04-formularios.py" in changed or ".github/qa/qa-ui01-lote04-live.mjs" in changed) and not lote04_formularios:
     raise SystemExit("Unexpected lote 04 changeset")
