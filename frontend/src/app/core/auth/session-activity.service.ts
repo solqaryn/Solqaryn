@@ -147,7 +147,9 @@ export class SessionActivityService {
     const tokenOrigen = this.authService.getToken();
     if (this.renovando || !tokenOrigen) return;
     const tokenPersistido = localStorage.getItem(TOKEN_KEY);
-    const mismaSesionOrigen = () => this.authService.getToken() === tokenOrigen &&
+    const revisionOrigen = this.authService.getSessionRevision();
+    const mismaSesionOrigen = () => this.authService.getSessionRevision() === revisionOrigen &&
+      this.authService.getToken() === tokenOrigen &&
       localStorage.getItem(TOKEN_KEY) === tokenPersistido && tokenPersistido === tokenOrigen;
     this.renovando = true;
 

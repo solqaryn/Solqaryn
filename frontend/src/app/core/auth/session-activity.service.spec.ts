@@ -18,6 +18,7 @@ describe('C02-01.M05.04: renovación JWT y contexto empresarial real', () => {
   let navegar: ReturnType<typeof vi.fn>;
   let cerrarToken: ReturnType<typeof vi.fn>;
   let token: string;
+  let revisionSesion: number;
 
   const contexto = (empresaId: number) => ({
     success: true,
@@ -34,6 +35,7 @@ describe('C02-01.M05.04: renovación JWT y contexto empresarial real', () => {
     localStorage.clear();
     sessionStorage.clear();
     token = 'jwt-firmado-fixture';
+    revisionSesion = 0;
     localStorage.setItem('solqaryn_token', token);
     renovarSesion = vi.fn(() => of({ success: true, data: { token: 'jwt-renovado' } }));
     limpiarPermisos = vi.fn();
@@ -46,6 +48,7 @@ describe('C02-01.M05.04: renovación JWT y contexto empresarial real', () => {
       providers: [
         { provide: AuthService, useValue: {
           getToken: () => token,
+          getSessionRevision: () => revisionSesion,
           renovarSesion,
           logout: cerrarToken
         } },
@@ -154,6 +157,26 @@ describe('C02-01.M05.04: renovación JWT y contexto empresarial real', () => {
     expect(cerrarToken).not.toHaveBeenCalled();
     expect(tenant.empresaIdVerificada()).toBe(7);
     expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('401 tardío de renovación A no cierra una sesión posterior A después de A-B-A', () => {
+    validarEmpresa(7);
+    const pendiente = new Subject<{ success: boolean; data: { token: string } }>();
+    renovarSesion.mockReturnValueOnce(pendiente.asObservable());
+    renovar();
+
+    const tokenAnterior = token;
+    token = 'jwt-sesion-intermedia';
+    localStorage.setItem('solqaryn_token', token);
+    revisionSesion++;
+    token = tokenAnterior;
+    localStorage.setItem('solqaryn_token', token);
+    revisionSesion++;
+
+    pendiente.error({ status: 401 });
+    expect(cerrarToken).not.toHaveBeenCalled();
+    expect(navegar).not.toHaveBeenCalled();
+    expect(localStorage.getItem('solqaryn_token')).toBe(tokenAnterior);
   });
 
   it('401 de renovación vigente sigue cerrando la sesión', () => {
