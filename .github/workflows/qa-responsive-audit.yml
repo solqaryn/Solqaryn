@@ -33,6 +33,11 @@ on:
         required: false
         type: boolean
         default: false
+      lote04_retry:
+        description: Recuperación del único caso fallido en cuatro grupos
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -88,6 +93,7 @@ jobs:
       QA_LOTE02_GRANULAR_RETRY: ${{ inputs.lote02_granular_retry == true }}
       QA_LOTE03_FORMULARIOS: ${{ inputs.lote03_formularios == true }}
       QA_LOTE04_FORMULARIOS: ${{ inputs.lote04_formularios == true }}
+      QA_LOTE04_RETRY: ${{ inputs.lote04_retry == true }}
       Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
       Cors__AllowedOrigins__1: 'http://localhost:4200'
       AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
@@ -192,7 +198,17 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
-              if [ "$QA_LOTE04_FORMULARIOS" = true ]; then
+              if [ "$QA_LOTE04_RETRY" = true ]; then
+                test "$QA_LOTE04_FORMULARIOS" = true
+                test "$QA_LOTE03_FORMULARIOS" = false
+                test "$QA_LOTE02_GRANULAR_RETRY" = false
+                test "$QA_LOTE02_GRANULAR" = false
+                test "$QA_LOTE02_RETRY" = false
+                test "$QA_CATALOG_RETRY" = false
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote04-formularios.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 lote 04 clasificación del sistema no predeterminada$'
+                python3 ../.github/qa/qa-ui01-lote04-formularios.py junit-retry test-results/qa-lote04-formularios.xml
+              elif [ "$QA_LOTE04_FORMULARIOS" = true ]; then
                 test "$QA_LOTE03_FORMULARIOS" = false
                 test "$QA_LOTE02_GRANULAR_RETRY" = false
                 test "$QA_LOTE02_GRANULAR" = false

@@ -125,6 +125,78 @@ public class TipoClienteServiceTests
         _repoMock.Verify(r => r.SaveChangesAsync(), Times.Once);
     }
 
+    [Theory]
+    [InlineData(2, 91)]
+    [InlineData(91, 2)]
+    public async Task UpdateAsync_ReasignaPredeterminado_LiberaAntesDeAsignar(int destinoId, int anteriorId)
+    {
+        var destino = new TipoCliente { Id = destinoId, Codigo = "DESTINO", Nombre = "Destino", Activo = true };
+        var anterior = new TipoCliente { Id = anteriorId, Codigo = "ANTERIOR", Nombre = "Anterior", Activo = true, EsPredeterminado = true };
+        _repoMock.Setup(r => r.GetByIdAsync(destinoId)).ReturnsAsync(destino);
+        _repoMock.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<TipoCliente> { destino, anterior });
+        var escrituras = new List<(bool Anterior, bool Destino, string Nombre)>();
+        _repoMock.Setup(r => r.SaveChangesAsync()).Callback(() =>
+            escrituras.Add((anterior.EsPredeterminado, destino.EsPredeterminado, destino.Nombre))).ReturnsAsync(true);
+
+        var resultado = await _service.UpdateAsync(destinoId, new UpdateTipoClienteDto
+        {
+            Nombre = "Destino editado", ColorHex = "#355C7D", Activo = true, EsPredeterminado = true
+        });
+
+        Assert.NotNull(resultado);
+        Assert.True(resultado!.EsPredeterminado);
+        Assert.Equal(new[] { (false, false, "Destino"), (false, true, "Destino editado") }, escrituras.ToArray());
+        _repoMock.Verify(r => r.SaveChangesAsync(), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task CreateAsync_ReasignaPredeterminado_LiberaAntesDeInsertar()
+    {
+        var anterior = new TipoCliente { Id = 2, Codigo = "SIN_CLASIFICAR", Nombre = "Sin clasificar", Activo = true, EsPredeterminado = true };
+        _repoMock.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<TipoCliente> { anterior });
+        var etapas = new List<string>();
+        TipoCliente? nuevo = null;
+        _repoMock.Setup(r => r.AddAsync(It.IsAny<TipoCliente>())).Callback<TipoCliente>(t =>
+        {
+            Assert.False(anterior.EsPredeterminado);
+            nuevo = t;
+            etapas.Add("insertar");
+        }).Returns(Task.CompletedTask);
+        _repoMock.Setup(r => r.SaveChangesAsync()).Callback(() =>
+        {
+            Assert.False(anterior.EsPredeterminado);
+            etapas.Add(nuevo is null ? "liberar" : "guardar");
+        }).ReturnsAsync(true);
+
+        var resultado = await _service.CreateAsync(new CreateTipoClienteDto
+        {
+            Nombre = "Nueva predeterminada", ColorHex = "#355C7D", Activo = true, EsPredeterminado = true
+        });
+
+        Assert.True(resultado.EsPredeterminado);
+        Assert.Equal(new[] { "liberar", "insertar", "guardar" }, etapas.ToArray());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_LiberacionNoPersistida_NoActivaDestino()
+    {
+        var anterior = new TipoCliente { Id = 91, Nombre = "Anterior", Activo = true, EsPredeterminado = true };
+        var destino = new TipoCliente { Id = 2, Nombre = "Destino", Activo = true };
+        _repoMock.Setup(r => r.GetByIdAsync(2)).ReturnsAsync(destino);
+        _repoMock.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<TipoCliente> { anterior, destino });
+        _repoMock.Setup(r => r.SaveChangesAsync()).ReturnsAsync(false);
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.UpdateAsync(2, new UpdateTipoClienteDto
+        {
+            Nombre = "Destino editado", ColorHex = "#355C7D", Activo = true, EsPredeterminado = true
+        }));
+
+        Assert.False(destino.EsPredeterminado);
+        Assert.Equal("Destino", destino.Nombre);
+        _repoMock.Verify(r => r.UpdateDatos(destino), Times.Never);
+        _repoMock.Verify(r => r.SaveChangesAsync(), Times.Once);
+    }
+
     [Fact]
     public async Task DeleteAsync_Bloquea_Tipos_Sistema()
     {

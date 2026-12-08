@@ -65,25 +65,27 @@ public class TipoClienteService : ITipoClienteService
             codigo = $"{baseCodigo}_{counter++}";
         }
 
-        var tipo = new TipoCliente
-        {
-            Codigo = codigo,
-            EsSistema = false,
-            Nombre = nombre,
-            NombreNormalizado = normalizado,
-            Descripcion = dto.Descripcion,
-            ColorHex = dto.ColorHex,
-            Activo = dto.Activo,
-            Orden = dto.Orden,
-            EsPredeterminado = dto.EsPredeterminado,
-            CreadoPorUsuarioId = _currentUser.UsuarioId,
-            CreadoPorNombreUsuario = _currentUser.NombreUsuario
-        };
+        TipoClienteDto? resultado = null;
 
         try
         {
             await _unitOfWork.ExecuteInTransactionAsync(async () =>
             {
+                resultado = null;
+                var tipo = new TipoCliente
+                {
+                    Codigo = codigo,
+                    EsSistema = false,
+                    Nombre = nombre,
+                    NombreNormalizado = normalizado,
+                    Descripcion = dto.Descripcion,
+                    ColorHex = dto.ColorHex,
+                    Activo = dto.Activo,
+                    Orden = dto.Orden,
+                    EsPredeterminado = dto.EsPredeterminado,
+                    CreadoPorUsuarioId = _currentUser.UsuarioId,
+                    CreadoPorNombreUsuario = _currentUser.NombreUsuario
+                };
                 if (tipo.EsPredeterminado)
                 {
                     await DesmarcarPredeterminadosExistentesAsync();
@@ -92,6 +94,7 @@ public class TipoClienteService : ITipoClienteService
                 await _repository.AddAsync(tipo);
                 await _repository.SaveChangesAsync();
                 await _auditoria.RegistrarAsync(ModuloSistema.TiposClientes, AccionPermiso.Crear, $"Tipo de cliente creado: {tipo.Nombre} ({tipo.Codigo})", tipo.Id);
+                resultado = ToDto(tipo);
             });
         }
         catch (UniqueConstraintViolationException ex) when (ex.ConstraintName == "TipoClientePredeterminadoUnico")
@@ -99,7 +102,7 @@ public class TipoClienteService : ITipoClienteService
             throw new BusinessRuleException(ex.Message);
         }
 
-        return ToDto(tipo);
+        return resultado ?? throw new InvalidOperationException("La creación no produjo una clasificación.");
     }
 
     public async Task<TipoClienteDto?> UpdateAsync(int id, UpdateTipoClienteDto dto)
@@ -109,59 +112,63 @@ public class TipoClienteService : ITipoClienteService
             throw new BusinessRuleException("El tipo de cliente predeterminado debe estar activo.");
         }
 
-        var tipo = await _repository.GetByIdAsync(id);
-        if (tipo is null) return null;
-
-        var nombre = dto.Nombre.Trim();
-        var normalizado = nombre.ToUpper();
-
-        if (await _repository.ExisteNombreNormalizadoAsync(normalizado, id))
-            throw new BusinessRuleException($"Ya existe un tipo de cliente con el nombre '{nombre}'.");
-
-        // Reglas para tipos de sistema
-        if (tipo.EsSistema)
-        {
-            // SIN_CLASIFICAR no se puede desactivar ni desmarcar como predeterminado directamente
-            if (tipo.Codigo == "SIN_CLASIFICAR")
-            {
-                if (!dto.Activo)
-                    throw new BusinessRuleException("El tipo de cliente 'Sin clasificar' no puede ser desactivado.");
-                if (tipo.EsPredeterminado && !dto.EsPredeterminado)
-                    throw new BusinessRuleException("El tipo de cliente 'Sin clasificar' no puede dejar de ser predeterminado a menos que asigne otro tipo como predeterminado.");
-            }
-        }
-
-        // Si se intenta desactivar el tipo predeterminado actual
-        if (tipo.EsPredeterminado && !dto.Activo)
-            throw new BusinessRuleException("No se puede desactivar el tipo de cliente que está configurado como predeterminado.");
-
-        // Si se intenta quitar el predeterminado sin asignar otro
-        if (tipo.EsPredeterminado && !dto.EsPredeterminado)
-            throw new BusinessRuleException("Debe configurar otro tipo de cliente como predeterminado antes de desmarcar este.");
-
-        // Editar no autoriza las acciones independientes Activar y Desactivar.
-        // Rechazar incluso una solicitud directa con estado distinto o desactualizado.
-        if (tipo.Activo != dto.Activo)
-            throw new BusinessRuleException("El estado se cambia mediante las acciones Activar o Desactivar del listado.");
-
-        tipo.Nombre = nombre;
-        tipo.NombreNormalizado = normalizado;
-        tipo.Descripcion = dto.Descripcion;
-        tipo.ColorHex = dto.ColorHex;
-        tipo.Orden = dto.Orden;
-        
-        var cambioPredeterminado = !tipo.EsPredeterminado && dto.EsPredeterminado;
-
+        TipoClienteDto? resultado = null;
         try
         {
             await _unitOfWork.ExecuteInTransactionAsync(async () =>
             {
+                // Recargar dentro de cada intento: el rollback limpia el tracking.
+                resultado = null;
+                var tipo = await _repository.GetByIdAsync(id);
+                if (tipo is null) return;
+
+                var nombre = dto.Nombre.Trim();
+                var normalizado = nombre.ToUpper();
+
+                if (await _repository.ExisteNombreNormalizadoAsync(normalizado, id))
+                    throw new BusinessRuleException($"Ya existe un tipo de cliente con el nombre '{nombre}'.");
+
+                // Reglas para tipos de sistema
+                if (tipo.EsSistema)
+                {
+                    // SIN_CLASIFICAR no se puede desactivar ni desmarcar como predeterminado directamente
+                    if (tipo.Codigo == "SIN_CLASIFICAR")
+                    {
+                        if (!dto.Activo)
+                            throw new BusinessRuleException("El tipo de cliente 'Sin clasificar' no puede ser desactivado.");
+                        if (tipo.EsPredeterminado && !dto.EsPredeterminado)
+                            throw new BusinessRuleException("El tipo de cliente 'Sin clasificar' no puede dejar de ser predeterminado a menos que asigne otro tipo como predeterminado.");
+                    }
+                }
+
+                // Si se intenta desactivar el tipo predeterminado actual
+                if (tipo.EsPredeterminado && !dto.Activo)
+                    throw new BusinessRuleException("No se puede desactivar el tipo de cliente que está configurado como predeterminado.");
+
+                // Si se intenta quitar el predeterminado sin asignar otro
+                if (tipo.EsPredeterminado && !dto.EsPredeterminado)
+                    throw new BusinessRuleException("Debe configurar otro tipo de cliente como predeterminado antes de desmarcar este.");
+
+                // Editar no autoriza las acciones independientes Activar y Desactivar.
+                // Rechazar incluso una solicitud directa con estado distinto o desactualizado.
+                if (tipo.Activo != dto.Activo)
+                    throw new BusinessRuleException("El estado se cambia mediante las acciones Activar o Desactivar del listado.");
+
+                var cambioPredeterminado = !tipo.EsPredeterminado && dto.EsPredeterminado;
                 if (cambioPredeterminado)
                 {
+                    // El índice único calculado por MySQL no permite que ambos
+                    // registros sean predeterminados ni siquiera durante un lote SQL.
+                    // Liberar primero el anterior, dentro de esta misma transacción.
                     await DesmarcarPredeterminadosExistentesAsync();
                     tipo.EsPredeterminado = true;
                 }
 
+                tipo.Nombre = nombre;
+                tipo.NombreNormalizado = normalizado;
+                tipo.Descripcion = dto.Descripcion;
+                tipo.ColorHex = dto.ColorHex;
+                tipo.Orden = dto.Orden;
                 tipo.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
                 tipo.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
                 tipo.FechaActualizacion = DateTime.UtcNow;
@@ -169,6 +176,7 @@ public class TipoClienteService : ITipoClienteService
                 _repository.UpdateDatos(tipo);
                 await _repository.SaveChangesAsync();
                 await _auditoria.RegistrarAsync(ModuloSistema.TiposClientes, AccionPermiso.Editar, $"Tipo de cliente actualizado: {tipo.Nombre} ({tipo.Codigo})", tipo.Id);
+                resultado = ToDto(tipo);
             });
         }
         catch (UniqueConstraintViolationException ex) when (ex.ConstraintName == "TipoClientePredeterminadoUnico")
@@ -176,7 +184,7 @@ public class TipoClienteService : ITipoClienteService
             throw new BusinessRuleException(ex.Message);
         }
 
-        return ToDto(tipo);
+        return resultado;
     }
 
     public async Task<TipoClienteDto?> CambiarEstadoAsync(int id, bool activo)
@@ -241,12 +249,21 @@ public class TipoClienteService : ITipoClienteService
     private async Task DesmarcarPredeterminadosExistentesAsync()
     {
         var activos = await _repository.GetAllAsync();
-        foreach (var t in activos.Where(x => x.EsPredeterminado))
+        var anteriores = activos.Where(x => x.EsPredeterminado).ToList();
+        if (anteriores.Count == 0) return;
+
+        foreach (var t in anteriores)
         {
             t.EsPredeterminado = false;
             t.FechaActualizacion = DateTime.UtcNow;
             _repository.UpdateDatos(t);
         }
+
+        // El llamador ya está dentro de IUnitOfWork. Persistir la liberación
+        // antes de la nueva asignación o inserción, sin realizar un commit.
+        // Si cualquier escritura posterior falla, la transacción revierte ambas.
+        if (!await _repository.SaveChangesAsync())
+            throw new BusinessRuleException("No se pudo liberar la clasificación predeterminada anterior. Inténtalo de nuevo.");
     }
 
     private static TipoClienteDto ToDto(TipoCliente tc) => new()

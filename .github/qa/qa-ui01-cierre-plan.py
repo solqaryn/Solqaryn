@@ -780,7 +780,10 @@ if lote03_formularios:
 # Lote 04: recuperación de editores de categorías y clasificaciones.
 lote04_base = "cab57075fc65d7a4bfeb56172ad511b38040bf6b"
 lote04_files = set(["frontend/src/app/features/categorias/categoria-form.component.ts","frontend/src/app/features/categorias/categoria-form.component.html","frontend/src/app/features/categorias/categoria-form.component.scss","frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.ts","frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.html","frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.scss","backend/src/Application/Services/TipoClienteService.cs","backend/tests/Solqaryn.Tests/TipoClienteServiceTests.cs","frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md",".github/qa/qa-ui01-lote04-formularios.py",".github/qa/qa-ui01-lote04-live.mjs"])
-lote04_formularios = before == lote04_base and set(changed) == lote04_files
+lote04_retry_base = "8e0a4496f83333c75d861e779d86df6691d238dd"
+lote04_retry_files = set(["backend/src/Application/Services/TipoClienteService.cs","backend/tests/Solqaryn.Tests/TipoClienteServiceTests.cs",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ci.yml","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md"])
+lote04_retry = before == lote04_retry_base and set(changed) == lote04_retry_files
+lote04_formularios = (before == lote04_base and set(changed) == lote04_files) or lote04_retry
 if (".github/qa/qa-ui01-lote04-formularios.py" in changed or ".github/qa/qa-ui01-lote04-live.mjs" in changed) and not lote04_formularios:
     raise SystemExit("Unexpected lote 04 changeset")
 if lote04_formularios:
@@ -789,6 +792,7 @@ if lote04_formularios:
     subprocess.check_call(["python3",".github/qa/qa-ui01-lote04-formularios.py","plan"])
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote04_formularios=" + ("true" if lote04_formularios else "false") + "\n")
+    out.write("lote04_retry=" + ("true" if lote04_retry else "false") + "\n")
     out.write("lote03_formularios=" + ("true" if lote03_formularios else "false") + "\n")
     out.write("lote02_segmentacion=" + ("true" if lote02_segmentacion else "false") + "\n")
     out.write("lote02_granular_retry=" + ("true" if lote02_granular_retry else "false") + "\n")

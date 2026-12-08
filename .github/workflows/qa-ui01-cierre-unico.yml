@@ -81,6 +81,7 @@ jobs:
       lote02_segmentacion: ${{ steps.plan.outputs.lote02_segmentacion }}
       lote03_formularios: ${{ steps.plan.outputs.lote03_formularios }}
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
+      lote04_retry: ${{ steps.plan.outputs.lote04_retry }}
       supplier_forms: ${{ steps.plan.outputs.supplier_forms }}
       receipt_integral: ${{ steps.plan.outputs.receipt_integral }}
       receipt_list: ${{ steps.plan.outputs.receipt_list }}
@@ -116,6 +117,7 @@ jobs:
     uses: ./.github/workflows/qa-ci.yml
     with:
       reuse_segmentacion_backend: ${{ needs.plan.outputs.lote02_segmentacion == 'true' }}
+      reuse_lote04_frontend: ${{ needs.plan.outputs.lote04_retry == 'true' }}
   sweep:
     needs: plan
     if: needs.plan.outputs.sweep == 'true'
@@ -127,6 +129,7 @@ jobs:
       lote02_granular_retry: ${{ needs.plan.outputs.lote02_granular_retry == 'true' }}
       lote03_formularios: ${{ needs.plan.outputs.lote03_formularios == 'true' }}
       lote04_formularios: ${{ needs.plan.outputs.lote04_formularios == 'true' }}
+      lote04_retry: ${{ needs.plan.outputs.lote04_retry == 'true' }}
   priority:
     needs: plan
     if: needs.plan.outputs.priority == 'true'
@@ -585,6 +588,7 @@ jobs:
       LOTE03_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote03_formularios }}
       LOTE03_LIVE_RESULT: ${{ needs.lote03-live.result }}
       LOTE04_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote04_formularios }}
+      LOTE04_RETRY: ${{ needs.plan.outputs.lote04_retry }}
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
       LOTE02_SEGMENTACION_RESULT: ${{ needs.lote02-segmentacion.result }}
       SUPPLIER_FORMS_REQUIRED: ${{ needs.plan.outputs.supplier_forms }}
@@ -727,6 +731,11 @@ jobs:
               test "$LOTE03_LIVE_RESULT" = success
               ;;
             false) test "$LOTE03_LIVE_RESULT" = skipped ;;
+            *) exit 1 ;;
+          esac
+          case "$LOTE04_RETRY" in
+            true) test "$LOTE04_FORMULARIOS_REQUIRED" = true ;;
+            false) ;;
             *) exit 1 ;;
           esac
           case "$LOTE04_FORMULARIOS_REQUIRED" in

@@ -5,6 +5,11 @@ REPO="solqaryn/Solqaryn"
 BASE="cab57075fc65d7a4bfeb56172ad511b38040bf6b"
 PRIOR="7083af39f1e953e08b3dd9815e3912135676a499"
 PRIOR_RUN=47944933933
+FAILED="8e0a4496f83333c75d861e779d86df6691d238dd"
+FAILED_RUN=47949399338
+SCHEMA_RUN=47949399243
+RECOVERY_FILES=set(["backend/src/Application/Services/TipoClienteService.cs","backend/tests/Solqaryn.Tests/TipoClienteServiceTests.cs",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ci.yml","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md"])
+FAILED_CASE="QA-UI-01 lote 04 clasificación del sistema no predeterminada"
 FILES=set(["frontend/src/app/features/categorias/categoria-form.component.ts","frontend/src/app/features/categorias/categoria-form.component.html","frontend/src/app/features/categorias/categoria-form.component.scss","frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.ts","frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.html","frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.scss","backend/src/Application/Services/TipoClienteService.cs","backend/tests/Solqaryn.Tests/TipoClienteServiceTests.cs","frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md",".github/qa/qa-ui01-lote04-formularios.py",".github/qa/qa-ui01-lote04-live.mjs"])
 MATRIX="docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"
 TARGETS={"/categorias/nueva","/categorias/1/editar","/tipo-clientes/nuevo","/tipo-clientes/1/editar"}
@@ -20,7 +25,7 @@ def scope():
     need(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")==REPO and
          os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push" and
          os.environ.get("GITHUB_RUN_ATTEMPT")=="1","identidad")
-    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE,"procedencia")
+    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^") in (BASE,FAILED),"procedencia")
     return head
 def rows(sha):
     result={}
@@ -32,6 +37,9 @@ def rows(sha):
     return result
 def plan():
     head=scope()
+    if git("rev-parse","HEAD^")==FAILED:
+        recovery_plan(head)
+        return
     need(git("rev-parse",BASE+"^")==PRIOR and gh("branches/qa")["commit"]["sha"]==head,"base documental y HEAD")
     need(set(git("diff","--name-only",PRIOR,BASE).splitlines())=={"CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md",MATRIX,"docs/evidencias/QA_UI_01_LOTE_03_FORMULARIOS_2026-12-07.md"},"equivalencia documental lote 03")
     subprocess.check_call(["git","diff","--exit-code",PRIOR,BASE,"--","frontend","backend","scripts","render.yaml",".agents","AGENTS.md",".github"])
@@ -53,9 +61,7 @@ def plan():
     need({k for k in previous if previous[k]!=current[k]}==TARGETS and
          all("54 prioritarias" in current[k] and current[k].endswith("| NO CERTIFICADA |") for k in TARGETS),"cuatro filas pendientes")
     print("QA_LOTE04_PLAN=PASS certified_preserved=14 target_routes=4")
-def junit(path):
-    need(os.environ.get("QA_RESPONSIVE_WIDTHS") in GROUPS,"grupo exacto")
-    cases=list(ET.parse(path).iter("testcase"))
+def expected_cases():
     families={"/categorias","/tipo-clientes"}
     expected={"QA-UI-01 lote 04 detalle recuperable "+p for p in families}
     expected.update("QA-UI-01 lote 04 validación de alta "+p for p in families)
@@ -63,9 +69,63 @@ def junit(path):
     expected.update("QA-UI-01 formularios: alta y validación local "+p for p in ("/categorias/nueva","/tipo-clientes/nuevo"))
     expected.update("QA-UI-01 formularios: detalle de edición y recuperación "+p+"/1/editar" for p in families)
     expected.update("QA-UI-01 cierre formularios: altas y ediciones con MySQL "+p for p in families)
-    need(len(cases)==12 and {c.attrib["name"] for c in cases}==expected,"casos dirigidos exactos")
+    return expected
+def prior_run(run_id,conclusion):
+    r=gh(f"actions/runs/{run_id}")
+    need(r["head_sha"]==FAILED and r["head_branch"]=="qa" and r["status"]=="completed" and
+         r["conclusion"]==conclusion and r["event"]=="push" and r["run_attempt"]==1,"ejecución causal "+str(run_id))
+def frontend_equivalence(head):
+    need(git("rev-parse","HEAD^")==FAILED and set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY_FILES,"alcance recuperación frontend")
+    need(git("rev-parse",FAILED+":frontend")==git("rev-parse",head+":frontend"),"árbol frontend intacto")
+    prior_run(FAILED_RUN,"failure")
+    j=gh("actions/jobs/147083350749")
+    need(j["run_id"]==FAILED_RUN and j["head_sha"]==FAILED and j["status"]=="completed" and
+         j["conclusion"]=="success" and j["name"]=="ci / Frontend producción y routing","frontend aprobado")
+    print("QA_LOTE04_FRONTEND_EQUIVALENCE=PASS")
+def recovery_plan(head):
+    need(git("rev-parse",FAILED+"^")==BASE and gh("branches/qa")["commit"]["sha"]==head,"base fallida y HEAD")
+    need(set(git("diff","--name-only",BASE,FAILED).splitlines())==FILES,"lote original exacto")
+    need(set(git("diff","--name-only",FAILED,head).splitlines())==RECOVERY_FILES,"recuperación exacta")
+    subprocess.check_call(["git","diff","--check",FAILED,head])
+    subprocess.check_call(["git","diff","--exit-code",FAILED,head,"--","frontend","scripts","render.yaml",".agents","AGENTS.md","backend/src/Infrastructure","backend/src/Infrastructure.Migrations","backend/src/API","backend/src/Domain"])
+    frontend_equivalence(head)
+    prior_run(SCHEMA_RUN,"success")
+    schema=gh(f"actions/runs/{SCHEMA_RUN}/jobs?per_page=100")
+    need(schema["total_count"]==len(schema["jobs"])==1 and schema["jobs"][0]["id"]==147083211555 and
+         schema["jobs"][0]["conclusion"]=="success","esquema anterior aprobado")
+    jobs=gh(f"actions/runs/{FAILED_RUN}/jobs?per_page=100")
+    groups={147083350588:"320,360,375,390",147083350658:"412,414,430,480",
+            147083350565:"768,1024,1280,1440",147083350573:"1920,2048,2400,2560"}
+    success={147083212822,147083350568,147083350644,147083350695,147083350749}
+    failures=set(groups)|{147088136052}
+    need(jobs["total_count"]==len(jobs["jobs"]) and
+         all(j["status"]=="completed" and j["conclusion"] in ("success","failure","skipped") for j in jobs["jobs"]) and
+         {j["id"] for j in jobs["jobs"] if j["conclusion"]=="success"}==success and
+         {j["id"] for j in jobs["jobs"] if j["conclusion"]=="failure"}==failures and
+         any(j["id"]==147088136977 and j["conclusion"]=="skipped" for j in jobs["jobs"]),"fallos y aprobaciones causales")
+    expected=expected_cases()-{FAILED_CASE}
+    for job_id,widths in groups.items():
+        j=next(x for x in jobs["jobs"] if x["id"]==job_id)
+        need(j["name"]=="sweep / Rutas y tema - "+widths,"grupo de resolución")
+        logs=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/{REPO}/actions/jobs/{job_id}/logs"],text=True)
+        logs=re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]","",logs)
+        passed=re.findall(r"✓\s+\d+\s+e2e/qa-functional-interactions\.qa\.ts:\d+:\d+\s+›\s+(.+?)\s+\([^)]+\)",logs)
+        failed=re.findall(r"✘\s+\d+\s+e2e/qa-functional-interactions\.qa\.ts:\d+:\d+\s+›\s+(.+?)\s+\([^)]+\)",logs)
+        need(len(passed)==11 and set(passed)==expected and failed==[FAILED_CASE] and "11 passed" in logs and
+             "1 failed" in logs and "Error: Respuesta API HTTP 400" in logs and
+             "qa-functional-interactions.qa.ts:4501:11" in logs,"once casos aprobados y fallo de restauración "+widths)
+    previous,current=rows(FAILED),rows(head)
+    need(len(previous)==len(current)==150 and previous==current and
+         sum(x.endswith("| CERTIFICADA |") for x in current.values())==14 and
+         all(current[k].endswith("| NO CERTIFICADA |") for k in TARGETS),"matriz sin certificación anticipada")
+    print("QA_LOTE04_RECOVERY_PLAN=PASS preserved_cases=44 pending_cases=4")
+def junit(path,retry=False):
+    need(os.environ.get("QA_RESPONSIVE_WIDTHS") in GROUPS,"grupo exacto")
+    cases=list(ET.parse(path).iter("testcase"))
+    expected={FAILED_CASE} if retry else expected_cases()
+    need(len(cases)==len(expected) and {c.attrib["name"] for c in cases}==expected,"casos dirigidos exactos")
     need(all(c.find(k) is None for c in cases for k in ("failure","error","skipped")),"sin fallos u omisiones")
-    print("QA_LOTE04_FORMULARIOS=PASS cases=12 widths="+os.environ["QA_RESPONSIVE_WIDTHS"])
+    print("QA_LOTE04_FORMULARIOS=PASS cases="+str(len(expected))+" widths="+os.environ["QA_RESPONSIVE_WIDTHS"])
 def result(path):
     head=scope()
     r=json.loads(Path(path).read_text())
@@ -87,6 +147,7 @@ def result(path):
     print("QA_LOTE04_LIVE_RESULT=PASS routes=4 widths=16 writes=0")
 if __name__=="__main__":
     if sys.argv[1:]==["plan"]:plan()
-    elif len(sys.argv)==3 and sys.argv[1]=="junit":junit(sys.argv[2])
+    elif sys.argv[1:]==["frontend"]:frontend_equivalence(scope())
+    elif len(sys.argv)==3 and sys.argv[1] in ("junit","junit-retry"):junit(sys.argv[2],sys.argv[1]=="junit-retry")
     elif len(sys.argv)==3 and sys.argv[1]=="result":result(sys.argv[2])
     else:raise SystemExit("Modo inválido")
