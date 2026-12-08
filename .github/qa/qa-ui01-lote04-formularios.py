@@ -17,6 +17,11 @@ LIVE_FAILED_RUN=47953981144
 LIVE_SCHEMA_RUN=47952309602
 EMPTY_BASE="5722cbd4c1735f34a36c8662ee9cdda750bb8207"
 EMPTY_RUN=48036724005
+CATEGORY_BASE="f2567369fbf25d5784d2476131159eb476355019"
+CATEGORY_CAUSAL="9cd008ff88b3e4f7c8a4a7e2b7369ce1f9812a71"
+CATEGORY_FILES=set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-lote04-live.mjs","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+CATEGORY_TARGET="/categorias/1/editar"
+CATEGORY_PRESERVED={"/categorias/nueva","/tipo-clientes/nuevo","/tipo-clientes/1/editar"}
 EMPTY_FILES=set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-lote04-live.mjs","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
 LIVE_FILES=set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
 HYGIENE_FILES=set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
@@ -37,7 +42,7 @@ def scope():
     need(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")==REPO and
          os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push" and
          os.environ.get("GITHUB_RUN_ATTEMPT")=="1","identidad")
-    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^") in (BASE,FAILED,HYGIENE_FAILED,LOG_FAILED,LIVE_BASE,EMPTY_BASE),"procedencia")
+    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^") in (BASE,FAILED,HYGIENE_FAILED,LOG_FAILED,LIVE_BASE,EMPTY_BASE,CATEGORY_BASE),"procedencia")
     return head
 def rows(sha):
     result={}
@@ -49,6 +54,9 @@ def rows(sha):
     return result
 def plan():
     head=scope()
+    if git("rev-parse","HEAD^")==CATEGORY_BASE:
+        category_final_plan(head)
+        return
     if git("rev-parse","HEAD^")==EMPTY_BASE:
         empty_recovery_plan(head)
         return
@@ -243,6 +251,38 @@ def empty_recovery_plan(head):
          "QA_LOTE04_LIVE=FAIL stage=/categorias read existing fixture QA_LOTE04_LIVE_NO_GO:existing LIVE record required /categorias")),
          "causa exacta sin registro y contexto aprobado")
     print("QA_LOTE04_EMPTY_RECOVERY_PLAN=PASS preserved_cases=48 backend_tests=2731")
+def category_final_plan(head):
+    need(git("rev-parse","HEAD^")==CATEGORY_BASE and git("rev-parse",CATEGORY_BASE+"^")==CATEGORY_CAUSAL and
+         gh("branches/qa")["commit"]["sha"]==head,"base documental exacta y HEAD")
+    need(set(git("diff","--name-only",CATEGORY_CAUSAL,CATEGORY_BASE).splitlines())=={
+         "CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md",MATRIX,
+         "docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md"},"certificación previa solo documental")
+    need(set(git("diff","--name-only",CATEGORY_BASE,head).splitlines())==CATEGORY_FILES,"alcance edición categoría")
+    subprocess.check_call(["git","diff","--check",CATEGORY_BASE,head])
+    subprocess.check_call(["git","diff","--exit-code",CATEGORY_CAUSAL,head,"--","frontend","backend","scripts","render.yaml",".agents","AGENTS.md",".github/workflows/qa-ci.yml",".github/workflows/qa-responsive-audit.yml"])
+    prior,current=rows(CATEGORY_CAUSAL),rows(head)
+    need(len(current)==150 and len(prior)==150 and rows(CATEGORY_BASE)==current and
+         sum(x.endswith("| CERTIFICADA |") for x in current.values())==17,"17 certificaciones preservadas")
+    need({k for k in current if current[k].endswith("| CERTIFICADA |") and not prior[k].endswith("| CERTIFICADA |")}==CATEGORY_PRESERVED and
+         current[CATEGORY_TARGET].endswith("| NO CERTIFICADA |"),"tres rutas independientes aprobadas y una pendiente")
+    run=gh(f"actions/runs/{EMPTY_RUN}")
+    need(run["head_sha"]==CATEGORY_CAUSAL and run["head_branch"]=="qa" and run["event"]=="push" and
+         run["run_attempt"]==1 and run["status"]=="completed" and run["conclusion"]=="success","run causal aprobado")
+    jobs=gh(f"actions/runs/{EMPTY_RUN}/jobs?per_page=100")
+    need(jobs["total_count"]==len(jobs["jobs"]) and
+         all(j["status"]=="completed" and j["conclusion"] in ("success","skipped") for j in jobs["jobs"]) and
+         {j["id"] for j in jobs["jobs"] if j["conclusion"]=="success"}=={147378327728,147378520780,147379172557},"plan, LIVE y cierre anteriores")
+    def read_log(job_id):
+        log=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/{REPO}/actions/jobs/{job_id}/logs"],text=True)
+        return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]","",log)
+    need("QA_LOTE04_EMPTY_RECOVERY_PLAN=PASS preserved_cases=48 backend_tests=2731" in read_log(147378327728),"48 casos y 2731 pruebas anteriores")
+    live_log=read_log(147378520780)
+    need("QA_LOTE04_LIVE_SUBSET_RESULT=PASS routes=3 widths=16 writes=0 excluded=/categorias/1/editar" in live_log and
+         "QA_LOTE04_LIVE_DATA_BLOCKED route=/categorias/1/editar reason=catalogo_real_vacio rows=0" in live_log,"única brecha causal")
+    for route in CATEGORY_PRESERVED:
+        need("QA_LOTE04_LIVE_ROUTE=PASS route="+route+" widths=16" in live_log,"ruta previa "+route)
+    need("QA_LOTE04_SUBSET_CLOSURE=PASS routes=3; /categorias/1/editar NO CERTIFICADA" in read_log(147379172557),"cierre de tres rutas")
+    print("QA_LOTE04_CATEGORY_PLAN=PASS preserved_routes=17 preserved_cases=48 backend_tests=2731 pending_routes=1")
 def junit(path,retry=False):
     need(os.environ.get("QA_RESPONSIVE_WIDTHS") in GROUPS,"grupo exacto")
     cases=list(ET.parse(path).iter("testcase"))
@@ -250,17 +290,24 @@ def junit(path,retry=False):
     need(len(cases)==len(expected) and {c.attrib["name"] for c in cases}==expected,"casos dirigidos exactos")
     need(all(c.find(k) is None for c in cases for k in ("failure","error","skipped")),"sin fallos u omisiones")
     print("QA_LOTE04_FORMULARIOS=PASS cases="+str(len(expected))+" widths="+os.environ["QA_RESPONSIVE_WIDTHS"])
-def result(path,empty_recovery=False):
+def result(path,empty_recovery=False,category_final=False):
     head=scope()
     r=json.loads(Path(path).read_text())
-    need(empty_recovery==(git("rev-parse","HEAD^")==EMPTY_BASE),"modo exacto de recuperación")
+    need(empty_recovery==(git("rev-parse","HEAD^")==EMPTY_BASE) and category_final==(git("rev-parse","HEAD^")==CATEGORY_BASE),"modo exacto de recuperación")
     fields={"repository","branch","head","start","end","authenticated","anonymousGuard","tenantVerified","routes","businessWrites","skipped"}
     if empty_recovery: fields.add("blocked")
+    if category_final: fields.update(("preserved","fixture"))
     need(set(r)==fields,"estructura del informe")
     blocked=r.get("blocked",[])
     need(blocked in ([],[{"path":"/categorias/1/editar","reason":"catalogo_real_vacio","rows":0}]),"única exclusión permitida por ausencia real")
     if not empty_recovery: need(not blocked,"sin exclusiones en cierre completo")
     targets=TARGETS-{x["path"] for x in blocked}
+    if category_final:
+        need(r["preserved"]==["/categorias/nueva","/tipo-clientes/nuevo","/tipo-clientes/1/editar"],"tres rutas preservadas explícitamente")
+        fixture=r["fixture"]
+        need(fixture in ({"mode":"existing","created":False,"cleaned":False,"post":0,"deleted":0},
+                         {"mode":"temporary","created":True,"cleaned":True,"post":1,"deleted":1}),"ciclo de vida autorizado y verificado")
+        targets={CATEGORY_TARGET}
     need(r["repository"]==REPO and r["branch"]=="qa" and r["head"]==head,"identidad del informe")
     need(all(r[k] is True for k in ("authenticated","anonymousGuard","tenantVerified")) and r["businessWrites"]==0 and r["skipped"]==len(blocked),"seguridad")
     for identity in (r["start"],r["end"]):
@@ -275,7 +322,9 @@ def result(path,empty_recovery=False):
         gallery=c["path"]=="/categorias/1/editar"
         need(c["edit"] is edit and c["realRecord"] is edit and c["detailRecovered"] is edit and c["galleryRecovered"] is gallery and
              c["validations"] is True and c["discarded"] is True and c["responsive"]==16 and c["businessWrites"]==0,"controles "+c["path"])
-    if blocked:
+    if category_final:
+        print("QA_LOTE04_CATEGORY_RESULT=PASS routes=1 preserved=3 widths=16 fixture="+r["fixture"]["mode"])
+    elif blocked:
         print("QA_LOTE04_LIVE_SUBSET_RESULT=PASS routes=3 widths=16 writes=0 excluded=/categorias/1/editar")
     else:
         print("QA_LOTE04_LIVE_RESULT=PASS routes=4 widths=16 writes=0")
@@ -287,5 +336,5 @@ if __name__=="__main__":
     if sys.argv[1:]==["plan"]:plan()
     elif sys.argv[1:]==["frontend"]:frontend_equivalence(scope())
     elif len(sys.argv)==3 and sys.argv[1] in ("junit","junit-retry"):junit(sys.argv[2],sys.argv[1]=="junit-retry")
-    elif len(sys.argv)==3 and sys.argv[1] in ("result","result-empty-recovery"):result(sys.argv[2],sys.argv[1]=="result-empty-recovery")
+    elif len(sys.argv)==3 and sys.argv[1] in ("result","result-empty-recovery","result-category-final"):result(sys.argv[2],sys.argv[1]=="result-empty-recovery",sys.argv[1]=="result-category-final")
     else:raise SystemExit("Modo inválido")

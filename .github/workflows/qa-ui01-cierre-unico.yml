@@ -84,6 +84,7 @@ jobs:
       lote04_retry: ${{ steps.plan.outputs.lote04_retry }}
       lote04_live_only: ${{ steps.plan.outputs.lote04_live_only }}
       lote04_empty_recovery: ${{ steps.plan.outputs.lote04_empty_recovery }}
+      lote04_category_final: ${{ steps.plan.outputs.lote04_category_final }}
       supplier_forms: ${{ steps.plan.outputs.supplier_forms }}
       receipt_integral: ${{ steps.plan.outputs.receipt_integral }}
       receipt_list: ${{ steps.plan.outputs.receipt_list }}
@@ -487,7 +488,7 @@ jobs:
           retention-days: 14
 
   lote04-live:
-    name: ${{ needs.plan.outputs.lote04_empty_recovery == 'true' && 'Lote 04 LIVE - rutas independientes y registro real' || 'lote04-live' }}
+    name: ${{ needs.plan.outputs.lote04_category_final == 'true' && 'Lote 04 LIVE - edición de categoría' || needs.plan.outputs.lote04_empty_recovery == 'true' && 'Lote 04 LIVE - rutas independientes y registro real' || 'lote04-live' }}
     needs: [plan, ci, sweep, smoke]
     if: >-
       ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' &&
@@ -537,11 +538,12 @@ jobs:
           timeout --kill-after=15s 5m npm ci
           timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
           node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Browser smoke");}finally{await b.close();}'
-      - name: Equivalencia autenticada de cuatro formularios sin escrituras
+      - name: Equivalencia autenticada del alcance y registro QA controlado cuando proceda
         id: browser
         timeout-minutes: 25
         env:
           QA_LOTE04_EMPTY_RECOVERY: ${{ needs.plan.outputs.lote04_empty_recovery }}
+          QA_LOTE04_CATEGORY_FINAL: ${{ needs.plan.outputs.lote04_category_final }}
           QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
           QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
           QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
@@ -552,11 +554,13 @@ jobs:
         id: report
         env:
           QA_LOTE04_EMPTY_RECOVERY: ${{ needs.plan.outputs.lote04_empty_recovery }}
+          QA_LOTE04_CATEGORY_FINAL: ${{ needs.plan.outputs.lote04_category_final }}
         run: |
           set -euo pipefail
-          case "$QA_LOTE04_EMPTY_RECOVERY" in
-            true) mode=result-empty-recovery ;;
-            false) mode=result ;;
+          case "$QA_LOTE04_CATEGORY_FINAL:$QA_LOTE04_EMPTY_RECOVERY" in
+            true:false) mode=result-category-final ;;
+            false:true) mode=result-empty-recovery ;;
+            false:false) mode=result ;;
             *) exit 1 ;;
           esac
           python3 .github/qa/qa-ui01-lote04-formularios.py "$mode" qa-ui01-lote04-live.json
@@ -613,6 +617,7 @@ jobs:
       LOTE04_RETRY: ${{ needs.plan.outputs.lote04_retry }}
       LOTE04_LIVE_ONLY: ${{ needs.plan.outputs.lote04_live_only }}
       LOTE04_EMPTY_RECOVERY: ${{ needs.plan.outputs.lote04_empty_recovery }}
+      LOTE04_CATEGORY_FINAL: ${{ needs.plan.outputs.lote04_category_final }}
       LOTE04_LIVE_ROUTES: ${{ needs.lote04-live.outputs.routes }}
       LOTE04_LIVE_BLOCKED: ${{ needs.lote04-live.outputs.blocked }}
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
@@ -769,6 +774,11 @@ jobs:
             false) ;;
             *) exit 1 ;;
           esac
+          case "$LOTE04_CATEGORY_FINAL" in
+            true) test "$LOTE04_LIVE_ONLY" = true; test "$LOTE04_FORMULARIOS_REQUIRED" = true; test "$LOTE04_EMPTY_RECOVERY" = false ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
           case "$LOTE04_EMPTY_RECOVERY" in
             true) test "$LOTE04_LIVE_ONLY" = true; test "$LOTE04_FORMULARIOS_REQUIRED" = true ;;
             false) ;;
@@ -795,7 +805,11 @@ jobs:
               test "$LOTE02_SEGMENTACION_REQUIRED" = false
               test "$LOTE03_FORMULARIOS_REQUIRED" = false
               test "$LOTE04_LIVE_RESULT" = success
-              if [ "$LOTE04_EMPTY_RECOVERY" = true ] && [ "$LOTE04_LIVE_ROUTES" = 3 ]; then
+              if [ "$LOTE04_CATEGORY_FINAL" = true ]; then
+                test "$LOTE04_LIVE_ROUTES" = 1
+                test "$LOTE04_LIVE_BLOCKED" = 0
+                echo QA_LOTE04_CATEGORY_CLOSURE=PASS preserved=3 executed=1
+              elif [ "$LOTE04_EMPTY_RECOVERY" = true ] && [ "$LOTE04_LIVE_ROUTES" = 3 ]; then
                 test "$LOTE04_LIVE_BLOCKED" = 1
                 echo 'QA_LOTE04_SUBSET_CLOSURE=PASS routes=3; /categorias/1/editar NO CERTIFICADA'
               else

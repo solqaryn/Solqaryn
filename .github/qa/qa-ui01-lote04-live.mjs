@@ -12,6 +12,7 @@ const FRONT = 'https://solqarynqa-nu.vercel.app';
 const BACKEND = 'https://solqaryn.onrender.com';
 const widths = [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560];
 const emptyRecovery=process.env.QA_LOTE04_EMPTY_RECOVERY==='true';
+const categoryFinal=process.env.QA_LOTE04_CATEGORY_FINAL==='true';
 function check(value, label) { if (!value) throw Error('QA_LOTE04_LIVE_NO_GO:' + label); }
 function scope() {
   check(process.env.CI === 'true' && process.env.GITHUB_REPOSITORY === 'solqaryn/Solqaryn' &&
@@ -50,6 +51,26 @@ async function identity(ctx) {
 
 let stage='scope';
 let businessWrites=0;
+// Una sola categoría de prueba, únicamente si el catálogo QA está vacío.
+const fixture={phase:'closed',name:'',description:'',id:null,post:0,deleted:0};
+async function fixtureRequest(r,url,method) {
+  if(!categoryFinal || fixture.phase==='closed' || url.origin!==FRONT || url.search) return false;
+  const h=await r.allHeaders();
+  if(!h.authorization?.startsWith('Bearer ')||h['x-empresa-id']!==process.env.QA_LIVE_TENANT) return false;
+  if(fixture.phase==='create'&&method==='POST'&&apiMatch(url,'/categorias')&&fixture.post===0){
+    const value=r.postDataJSON();
+    if(!value||value.nombre!==fixture.name||value.descripcion!==fixture.description||value.activa!==true||
+       Object.keys(value).some(k=>!['nombre','descripcion','activa'].includes(k)))return false;
+    fixture.post++;
+    return true;
+  }
+  if(fixture.phase==='delete'&&method==='DELETE'&&Number.isSafeInteger(fixture.id)&&fixture.id>0&&
+      apiMatch(url,'/categorias/'+fixture.id)&&fixture.post===1&&fixture.deleted===0&&!r.postData()){
+    fixture.deleted++;
+    return true;
+  }
+  return false;
+}
 function apiMatch(url,path) {
   return url.origin===FRONT && url.pathname==='/api'+path;
 }
@@ -61,12 +82,16 @@ function waitGet(page,path,params={},status=null,timeout=45000) {
       Object.entries(params).every(([key,value])=>url.searchParams.get(key)===value);
   },{timeout});
 }
-async function guard(ctx) {
+async function guard(ctx,allowFixture=false) {
   await ctx.route('**/*',async route=>{
     const r=route.request(),url=new URL(r.url()),method=r.method();
     if (!['GET','HEAD','OPTIONS'].includes(method) &&
         !(method==='POST' && url.origin===FRONT &&
           ['/api/auth/login','/api/auth/renovar'].includes(url.pathname))) {
+      if(allowFixture && await fixtureRequest(r,url,method)){
+        await route.continue();
+        return;
+      }
       businessWrites++;
       await route.abort();
       return;
@@ -80,8 +105,8 @@ async function guard(ctx) {
     await route.continue();
   });
 }
-async function envelope(response,path) {
-  check(response.status()===200,'HTTP status '+path);
+async function envelope(response,path,status=200) {
+  check(response.status()===status,'HTTP status '+path);
   check(header(response,'x-solqaryn-environment')==='QA','environment '+path);
   const h=await response.request().allHeaders();
   check(h.authorization?.startsWith('Bearer ') && h['x-empresa-id']===process.env.QA_LIVE_TENANT,
@@ -359,13 +384,107 @@ async function formCheck(page,c,id,grants) {
   console.log('QA_LOTE04_LIVE_ROUTE=PASS route='+canonical+' widths=16 detail='+detailRecovered+' gallery='+galleryRecovered+' discard=PASS writes=0');
   return {path:canonical,edit,realRecord:edit,detailRecovered,galleryRecovered,validations:true,discarded:true,responsive:16,businessWrites:0};
 }
+async function categoryRows(page,c) {
+  const [response]=await Promise.all([waitGet(page,c.path,{},null,90000),page.goto(FRONT+c.path,{waitUntil:'domcontentloaded'})]);
+  return (await listData(response,c)).items;
+}
+function ownFixture(row) {
+  return row.nombre===fixture.name&&row.descripcion===fixture.description&&row.totalProductos===0&&row.activa===true&&
+    (fixture.id===null||row.id===fixture.id);
+}
+function mutationResponse(page,path,method) {
+  return page.waitForResponse(r=>apiMatch(new URL(r.url()),path)&&r.request().method()===method,{timeout:90000});
+}
+async function createCategoryFixture(page,c,grants) {
+  stage='category fixture permissions';
+  check(['Ver','Crear','Editar','EliminarLogico'].every(action=>can(grants,c,action)),'fixture creation and logical cleanup permissions');
+  check(/^[1-9]\d{0,19}$/.test(process.env.GITHUB_RUN_ID||''),'fixture execution identity');
+  fixture.name='QA temporal lote 04 '+process.env.GITHUB_RUN_ID;
+  fixture.description='Prueba de edición QA; retirar al finalizar la ejecución '+process.env.GITHUB_RUN_ID;
+  stage='category fixture create';
+  await page.setViewportSize({width:1280,height:900});
+  await page.goto(FRONT+c.create,{waitUntil:'domcontentloaded'});
+  const form=page.locator('app-categoria-form form#categoria-form-institucional');
+  await expect(form.locator('input[formControlName="nombre"]')).toBeEnabled();
+  await form.locator('input[formControlName="nombre"]').fill(fixture.name);
+  await form.locator('textarea[formControlName="descripcion"]').fill(fixture.description);
+  await form.locator('button[type="submit"]').click();
+  const dialog=page.locator('.solqaryn-modal--s');
+  await expect(dialog.getByRole('heading',{name:'Confirmar creación',exact:true})).toBeVisible();
+  fixture.phase='create';
+  try {
+    const [response]=await Promise.all([mutationResponse(page,c.path,'POST'),dialog.getByRole('button',{name:'Guardar',exact:true}).click()]);
+    const record=await envelope(response,c.path,201);
+    check(fixture.post===1&&Number.isSafeInteger(record.id)&&record.id>0&&ownFixture(record),'real fixture created');
+    fixture.id=record.id;
+    await page.waitForURL(u=>u.origin===FRONT&&u.pathname===c.path,{timeout:45000});
+  } finally {fixture.phase='closed';}
+  const rows=await categoryRows(page,c);
+  check(rows.filter(x=>x.nombre===fixture.name).length===1&&rows.some(ownFixture),'fixture persisted in authorized catalog');
+  console.log('QA_LOTE04_CATEGORY_FIXTURE=CREATED writes=1');
+  return fixture.id;
+}
+async function cleanupCategoryFixture(page,c) {
+  stage='category fixture cleanup readback';
+  fixture.phase='closed';
+  // No repetir POST ambiguo. Localizar sólo el registro propio y sin productos.
+  await page.setViewportSize({width:1280,height:900});
+  const rows=await categoryRows(page,c);
+  const matches=rows.filter(x=>x.nombre===fixture.name);
+  check(matches.length<=1,'unique cleanup record');
+  if(matches.length===0){
+    check(fixture.id===null,'created fixture unexpectedly missing');
+    console.log('QA_LOTE04_CATEGORY_FIXTURE=NO_RECORD_AFTER_FAILED_CREATE');
+    return false;
+  }
+  const record=matches[0];
+  check(ownFixture(record),'owned fixture identity and no products before cleanup');
+  fixture.id=record.id;
+  const row=page.getByRole('row').filter({has:page.getByRole('cell',{name:fixture.name,exact:true})});
+  await expect(row).toHaveCount(1);
+  await row.locator('button[title="Eliminar"]').click();
+  const dialog=page.locator('.solqaryn-modal--s');
+  await expect(dialog.getByRole('heading',{name:'Eliminar categoría',exact:true})).toBeVisible();
+  await expect(dialog).toContainText(fixture.name);
+  stage='category fixture logical cleanup';
+  fixture.phase='delete';
+  try {
+    const [response]=await Promise.all([mutationResponse(page,c.path+'/'+fixture.id,'DELETE'),dialog.getByRole('button',{name:'Eliminar',exact:true}).click()]);
+    const data=await envelope(response,c.path+'/'+fixture.id);
+    check(fixture.deleted===1&&data&&Object.keys(data).length===0,'logical cleanup confirmed');
+  } finally {fixture.phase='closed';}
+  const after=await categoryRows(page,c);
+  check(after.every(x=>x.id!==fixture.id&&x.nombre!==fixture.name),'fixture absent from real catalog after cleanup');
+  console.log('QA_LOTE04_CATEGORY_FIXTURE=CLEANED writes=1');
+  return true;
+}
+async function categoryFinalCheck(page,grants) {
+  const c=families.find(x=>x.gallery);
+  check(c&&can(grants,c,'Ver')&&can(grants,c,'Editar'),'authorized category edit');
+  stage='category fixture discovery';
+  const rows=await categoryRows(page,c);
+  if(rows.length>0) {
+    const id=(rows.find(x=>x.activa)||rows[0]).id;
+    const route=await formCheck(page,c,id,grants);
+    return {route,fixture:{mode:'existing',created:false,cleaned:false,post:0,deleted:0}};
+  }
+  let route,cleaned=false;
+  try {
+    const id=await createCategoryFixture(page,c,grants);
+    route=await formCheck(page,c,id,grants);
+  } finally {
+    if(fixture.post===1)cleaned=await cleanupCategoryFixture(page,c);
+  }
+  check(route&&cleaned&&fixture.post===1&&fixture.deleted===1&&businessWrites===0,'fixture lifecycle complete');
+  return {route,fixture:{mode:'temporary',created:true,cleaned:true,post:1,deleted:1}};
+}
 async function run(){
   scope();
   const browser=await chromium.launch({headless:true});
   try {
     const ctx=await browser.newContext({viewport:{width:1280,height:900},acceptDownloads:false,serviceWorkers:'block'});
     try {
-      await guard(ctx);
+      await guard(ctx,categoryFinal);
       stage='initial deployed identity';
       const start=await waitIdentity(ctx);
       const anon=await browser.newContext({acceptDownloads:false,serviceWorkers:'block'});
@@ -389,6 +508,19 @@ async function run(){
       page.setDefaultTimeout(30000);
       page.setDefaultNavigationTimeout(45000);
       const grants=await login(page);
+      if(categoryFinal) {
+        const checked=await categoryFinalCheck(page,grants);
+        stage='final category identity and evidence';
+        const end=await identity(ctx);
+        check(businessWrites===0&&checked.route.path==='/categorias/1/editar'&&checked.route.responsive===16,'category route complete');
+        const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,start,end,
+          authenticated:true,anonymousGuard:true,tenantVerified:true,routes:[checked.route],
+          preserved:['/categorias/nueva','/tipo-clientes/nuevo','/tipo-clientes/1/editar'],
+          fixture:checked.fixture,businessWrites:0,skipped:0};
+        writeFileSync('qa-ui01-lote04-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
+        console.log('QA_LOTE04_CATEGORY_FINAL=PASS routes=1 preserved=3 widths=16 fixture='+checked.fixture.mode+' post='+checked.fixture.post+' deleted='+checked.fixture.deleted);
+        return;
+      }
       const results=[],blocked=[];
       if(emptyRecovery) {
         // Las altas no dependen de registros existentes. Validarlas primero.
