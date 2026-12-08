@@ -21,3 +21,7 @@ El run 48146462430, SHA `832daf64b8b0172df9bda67628f7099b0217baf6`, aprobó plan
 ## 2026-12-08 Honduras — Recuperación visual acotada del lote 10
 
 Run 48147500436, SHA `388cdcdc5f1a9c97fdb67103bd11f02961865d7c`: compilación de producción, presupuestos, unitarias, cuatro grupos responsive (48 casos), backend y smoke aprobados. La regresión visual tuvo 75 aprobados y 30 fallidos: fixtures de Ajustes, Existencias y catálogo Kardex devolvían tamaños 20, 20 y 10 en vez de 10, 25 y 100 solicitados. Se corrigen solo los datos simulados de esos recorridos y se añaden comprobaciones de solicitud; no se modifica la aplicación ni se eliminan aserciones. Se acredita la equivalencia de código, jobs, artefactos y resultados anteriores; se ejecutan los 30 fallos exactos y LIVE pendiente. No se acreditan rutas adicionales. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
+## 2026-12-08 Honduras — Reparación de definición del lote 10
+
+GitHub rechazó las definiciones 48152036929 y 48152034215 del SHA `9c9641ed36f6b51dfd67668999ce2fd364aeb6f8` antes de ejecutar trabajos. Se reconstruye qa-ci desde su último contenido válido, conservando el nuevo input, un solo job dirigido y un solo job ordinario; la expresión de selección de 30 casos permanece íntegra. No se modifica código de aplicación ni fixtures en esta reparación; se mantiene la equivalencia causal y el cierre obligatorio. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.

@@ -7,6 +7,8 @@ FAILED_SCOPE = "16ebdc5ea53931432480ea5eda458a529411c2e6"
 FAILED_WHITESPACE = "aeb246e4e9aa5c62bee1345735b7656e1f9d7ba5"
 FAILED_COMPILE = "832daf64b8b0172df9bda67628f7099b0217baf6"
 FAILED_VISUAL = "388cdcdc5f1a9c97fdb67103bd11f02961865d7c"
+FAILED_VISUAL_CONFIG = "9c9641ed36f6b51dfd67668999ce2fd364aeb6f8"
+VISUAL_CONFIG_RECOVERY_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md",".github/workflows/qa-ci.yml"])
 VISUAL_FIXTURES = set(["frontend/e2e/superficies-institucionales.spec.ts","frontend/e2e/galerias-restantes.spec.ts"])
 VISUAL_RECOVERY_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","frontend/e2e/superficies-institucionales.spec.ts","frontend/e2e/galerias-restantes.spec.ts",".github/workflows/qa-ci.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml"])
 AJUSTES = "frontend/src/app/features/inventario/ajustes-list.component.ts"
@@ -33,7 +35,18 @@ def visual_names():
 def visual_equivalence():
     head = os.environ["GITHUB_SHA"]
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1" and os.environ.get("GITHUB_EVENT_NAME") == "push", "scope visual")
-    need(git("rev-parse", "HEAD") == head and git("rev-parse", "HEAD^") == FAILED_VISUAL and git("rev-parse", FAILED_VISUAL + "^") == FAILED_COMPILE, "cadena visual exacta")
+    parent = git("rev-parse", "HEAD^")
+    need(git("rev-parse", "HEAD") == head and parent in (FAILED_VISUAL, FAILED_VISUAL_CONFIG) and git("rev-parse", FAILED_VISUAL + "^") == FAILED_COMPILE, "cadena visual exacta")
+    if parent == FAILED_VISUAL_CONFIG:
+        need(git("rev-parse", parent + "^") == FAILED_VISUAL, "predecesor de configuración")
+        need(set(git("diff", "--name-only", FAILED_VISUAL, parent).splitlines()) == VISUAL_RECOVERY_FILES, "primer changeset visual exacto")
+        need(set(git("diff", "--name-only", parent, head).splitlines()) == VISUAL_CONFIG_RECOVERY_FILES, "reparación exacta de definición")
+        for run_id, workflow_path in ((48152036929, ".github/workflows/qa-ui01-cierre-unico.yml"), (48152034215, ".github/workflows/qa-ci.yml")):
+            rejected = gh("actions/runs/" + str(run_id))
+            need(rejected["head_sha"] == FAILED_VISUAL_CONFIG and rejected["head_branch"] == "qa" and rejected["status"] == "completed" and rejected["conclusion"] == "failure" and rejected["path"] == workflow_path, "definición rechazada causal")
+            no_jobs = gh("actions/runs/" + str(run_id) + "/jobs?per_page=100")
+            need(no_jobs["total_count"] == 0 and not no_jobs["jobs"], "ningún trabajo ejecutado")
+        subprocess.check_call(["git", "diff", "--check", parent, head])
     need(gh("branches/qa")["commit"]["sha"] == head, "HEAD vivo")
     need(set(git("diff", "--name-only", FAILED_VISUAL, head).splitlines()) == VISUAL_RECOVERY_FILES, "changeset visual exacto")
     need(set(git("diff", "--name-only", FAILED_COMPILE, FAILED_VISUAL).splitlines()) == COMPILE_RECOVERY_FILES, "reparación anterior exacta")
@@ -104,7 +117,7 @@ def backend():
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
-    if parent == FAILED_VISUAL:
+    if parent in (FAILED_VISUAL, FAILED_VISUAL_CONFIG):
         visual_equivalence()
         return
     compile_retry = parent == FAILED_COMPILE

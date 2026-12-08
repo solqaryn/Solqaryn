@@ -857,6 +857,10 @@ if lote09_admin:
 lote10_scope_retry = before in ("16ebdc5ea53931432480ea5eda458a529411c2e6", "aeb246e4e9aa5c62bee1345735b7656e1f9d7ba5") and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md"])
 lote10_compile_retry = before == "832daf64b8b0172df9bda67628f7099b0217baf6" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","frontend/src/app/features/inventario/ajustes-list.component.ts"])
 lote10_visual_retry = before == "388cdcdc5f1a9c97fdb67103bd11f02961865d7c" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","frontend/e2e/superficies-institucionales.spec.ts","frontend/e2e/galerias-restantes.spec.ts",".github/workflows/qa-ci.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml"])
+lote10_visual_config_retry = before == "9c9641ed36f6b51dfd67668999ce2fd364aeb6f8" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md",".github/workflows/qa-ci.yml"])
+if before == "9c9641ed36f6b51dfd67668999ce2fd364aeb6f8" and not lote10_visual_config_retry:
+    raise SystemExit("Recuperación de definición visual fuera del changeset autorizado")
+lote10_visual_retry = lote10_visual_retry or lote10_visual_config_retry
 if before == "388cdcdc5f1a9c97fdb67103bd11f02961865d7c" and not lote10_visual_retry:
     raise SystemExit("Recuperación visual del lote 10 fuera del changeset autorizado")
 if before == "832daf64b8b0172df9bda67628f7099b0217baf6" and not lote10_compile_retry:
