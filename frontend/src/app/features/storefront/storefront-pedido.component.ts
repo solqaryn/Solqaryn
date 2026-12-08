@@ -2,6 +2,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
+import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { StorefrontIdentidadService } from './storefront-identidad.service';
 import { StorefrontCarritoService } from './storefront-carrito.service';
 import { StorefrontHeaderComponent } from './storefront-header.component';
@@ -40,17 +41,27 @@ export class StorefrontPedidoComponent implements OnInit {
   } as const;
 
   ngOnInit(): void {
-    this.identidad.cargar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        const referencia = this.route.snapshot.paramMap.get('id') || '';
-        const recibo = this.pedidos.obtener(referencia);
-        this.recibo.set(recibo);
-        this.estado.set(recibo ? 'success' : 'not-found');
-      },
-      error: () => {
-        this.error.set('No pudimos cargar la confirmación en este momento. Intenta nuevamente.');
-        this.estado.set('error');
-      }
+    // The router reuses this component when only the receipt reference changes.
+    // Never display the previous local receipt under a different URL.
+    this.route.paramMap.pipe(
+      map(params => params.get('id') || ''),
+      distinctUntilChanged(),
+      switchMap(referencia => {
+        this.recibo.set(null);
+        this.error.set('');
+        this.estado.set('loading');
+        return this.identidad.cargar().pipe(
+          map(() => this.pedidos.obtener(referencia)),
+          catchError(() => {
+            this.error.set('No pudimos cargar la confirmación en este momento. Intenta nuevamente.');
+            return of(null);
+          })
+        );
+      }),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(recibo => {
+      this.recibo.set(recibo);
+      this.estado.set(this.error() ? 'error' : recibo ? 'success' : 'not-found');
     });
   }
 

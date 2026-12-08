@@ -38,6 +38,56 @@ async function noOverflow(page:Page){
 test.describe('C15-04.M05.04 UX real, incremento no global',()=>{
   test.describe.configure({retries:0});
 
+  // Local receipts are UX snapshots, not payment/order authority or a backend fixture.
+  test('pedido publico: historial entre referencias y ausencia de recibo obsoleto', async ({page}) => {
+    const refs = ['CIREF_A_123', 'CIREF_B_456', 'CIREF_MISSING_789'] as const;
+    await page.addInitScript(([a,b]) => {
+      for (const [referencia,nombre] of [[a,'Articulo CI A'],[b,'Articulo CI B']]) {
+        sessionStorage.setItem('storefront:pedido:v1:' + referencia, JSON.stringify({
+          referencia, estado:'demo', creadoUtc:new Date().toISOString(),
+          expiraUtc:new Date(Date.now()+600000).toISOString(), total:25, moneda:'HNL',
+          lineas:[{productoId:1,modeloId:null,nombre,unidades:1,stockDisponible:1,precioUnitario:25,total:25}]
+        }));
+      }
+    }, refs);
+    const writes:string[]=[];
+    page.on('request',r=>{if(!['GET','HEAD','OPTIONS'].includes(r.method()))writes.push(r.method());});
+    await page.setViewportSize({width:320,height:800});
+    await page.goto('/tienda/pedido/'+refs[0],{waitUntil:'domcontentloaded'});
+    const pedido=page.locator('#pedido-principal');
+    await expect(pedido.getByText(refs[0],{exact:true})).toBeVisible();
+    await expect(pedido.getByText('Articulo CI A',{exact:true})).toBeVisible();
+    await noOverflow(page);
+
+    // Popstate reuses the Angular route instance without reloading sessionStorage.
+    for(const ref of refs.slice(1)){
+      await page.evaluate(ref=>{
+        const original=location.pathname+location.search+location.hash;
+        const state=history.state;
+        history.replaceState({...state,navigationId:0},'', '/tienda/pedido/'+ref);
+        history.pushState(state,'',original);
+      },ref);
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp('/tienda/pedido/'+ref+'$'));
+      await expect(pedido.getByText(refs[0],{exact:true})).toHaveCount(0);
+      await expect(pedido.getByText('Articulo CI A',{exact:true})).toHaveCount(0);
+      if(ref===refs[1]){
+        await expect(pedido.getByText(ref,{exact:true})).toBeVisible();
+        await expect(pedido.getByText('Articulo CI B',{exact:true})).toBeVisible();
+      } else {
+        await expect(pedido.getByRole('heading',{name:'No encontramos una confirmación vigente en esta sesión'})).toBeVisible();
+        await expect(pedido.getByText('Articulo CI B',{exact:true})).toHaveCount(0);
+      }
+      await noOverflow(page);
+      await page.goForward();
+      await expect(page).toHaveURL(new RegExp('/tienda/pedido/'+refs[0]+'$'));
+      await expect(pedido.getByText(refs[0],{exact:true})).toBeVisible();
+      await expect(pedido.getByText('Articulo CI A',{exact:true})).toBeVisible();
+      await expect(pedido.getByText('Articulo CI B',{exact:true})).toHaveCount(0);
+    }
+    expect(writes).toEqual([]);
+  });
+
   // Router reuse: same route configuration, different public store key.
   // Synthetic HTTP responses exercise Angular/browser state only, not server HMAC or grants.
   test('vinculacion publica: historial A/B denegada y vuelta a A sin identidad obsoleta', async ({page}) => {
