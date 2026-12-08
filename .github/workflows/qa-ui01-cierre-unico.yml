@@ -97,6 +97,7 @@ jobs:
       lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
       lote10_inventario: ${{ steps.plan.outputs.lote10_inventario }}
       lote10_visual_retry: ${{ steps.plan.outputs.lote10_visual_retry }}
+      lote10_live_retry: ${{ steps.plan.outputs.lote10_live_retry }}
       lote09_admin: ${{ steps.plan.outputs.lote09_admin }}
       lote08_roles: ${{ steps.plan.outputs.lote08_roles }}
       lote07_comercial: ${{ steps.plan.outputs.lote07_comercial }}
@@ -929,7 +930,7 @@ jobs:
 
   lote10-live:
     needs: [plan, ci, sweep, smoke]
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.outputs.lote10_inventario == 'true'
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.result == 'success' && needs.plan.outputs.lote10_inventario == 'true' && ((needs.plan.outputs.lote10_live_retry == 'true' && needs.ci.result == 'skipped' && needs.sweep.result == 'skipped' && needs.smoke.result == 'skipped') || (needs.plan.outputs.lote10_live_retry == 'false' && needs.ci.result == 'success' && needs.sweep.result == 'success' && needs.smoke.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
@@ -1041,6 +1042,7 @@ jobs:
       LOTE05_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote05_formularios }}
       LOTE05_LIVE_RESULT: ${{ needs.lote05-live.result }}
       LOTE10_INVENTARIO_REQUIRED: ${{ needs.plan.outputs.lote10_inventario }}
+      LOTE10_LIVE_RETRY: ${{ needs.plan.outputs.lote10_live_retry }}
       LOTE10_INVENTARIO_LIVE: ${{ needs.lote10-live.result }}
       LOTE09_ADMIN_REQUIRED: ${{ needs.plan.outputs.lote09_admin }}
       LOTE09_ADMIN_LIVE: ${{ needs.lote09-live.result }}
@@ -1294,12 +1296,32 @@ jobs:
           require_if_selected "$CI_REQUIRED" "$CI_RESULT"
           require_if_selected "$SWEEP_REQUIRED" "$SWEEP_RESULT"
           require_if_selected "$LOTE10_INVENTARIO_REQUIRED" "$LOTE10_INVENTARIO_LIVE"
+          case "$LOTE10_LIVE_RETRY" in
+            true)
+              test "$LOTE10_INVENTARIO_REQUIRED" = true
+              test "$CI_REQUIRED" = false
+              test "$SWEEP_REQUIRED" = false
+              test "$SMOKE_REQUIRED" = false
+              test "$CI_RESULT" = skipped
+              test "$SWEEP_RESULT" = skipped
+              test "$SMOKE_RESULT" = skipped
+              test "$PRIORITY_REQUIRED" = false
+              test "$ONE_SHOT" = false
+              test "$POST_V10" = false
+              echo QA_LOTE10_LIVE_RECOVERY_CLOSURE=PASS prior=48156173075
+              ;;
+            false)
+              if [ "$LOTE10_INVENTARIO_REQUIRED" = true ]; then
+                test "$CI_REQUIRED" = true
+                test "$CI_RESULT" = success
+                test "$SWEEP_REQUIRED" = true
+                test "$SWEEP_RESULT" = success
+                test "$SMOKE_REQUIRED" = true
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
           if [ "$LOTE10_INVENTARIO_REQUIRED" = true ]; then
-            test "$CI_REQUIRED" = true
-            test "$CI_RESULT" = success
-            test "$SWEEP_REQUIRED" = true
-            test "$SWEEP_RESULT" = success
-            test "$SMOKE_REQUIRED" = true
             echo QA_LOTE10_INVENTARIO_CLOSURE=PASS routes=6 scope=listados
           fi
           require_if_selected "$LOTE09_ADMIN_REQUIRED" "$LOTE09_ADMIN_LIVE"

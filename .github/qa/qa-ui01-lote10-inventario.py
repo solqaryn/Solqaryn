@@ -146,11 +146,58 @@ def residual_backend(head):
     need(artifacts["total_count"] == len(artifacts["artifacts"]) == 2 and {x["id"]: x["digest"] for x in artifacts["artifacts"] if x["expired"] is False and x.get("workflow_run", {}).get("head_sha") == RESIDUAL_SOURCE} == pinned, "artefactos anteriores fijados")
     print("QA_LOTE10_RESIDUAL_BACKEND=PASS prior=48152278571 tests=2731 preserved_routes=27")
 
+LIVE_RETRY_SOURCE = "c17df7b4b715ddf61712d2a823db7e52ba923008"
+LIVE_RETRY_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py",".github/qa/qa-ui01-lote10-live.mjs",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"])
+
+def live_retry_equivalence(head):
+    need(os.environ.get("GITHUB_EVENT_NAME") == "push", "evento de recuperación LIVE")
+    need(git("rev-parse", "HEAD^") == LIVE_RETRY_SOURCE and gh("branches/qa")["commit"]["sha"] == head, "predecesor LIVE exacto")
+    need(set(git("diff", "--name-only", LIVE_RETRY_SOURCE, head).splitlines()) == LIVE_RETRY_FILES, "changeset LIVE exacto")
+    subprocess.check_call(["git", "diff", "--check", LIVE_RETRY_SOURCE, head])
+    for path in ("frontend", "backend", "scripts", MATRIX, ".github/workflows/qa-ci.yml", ".github/workflows/qa-responsive-audit.yml", "AGENTS.md", ".agents"):
+        need(git("rev-parse", LIVE_RETRY_SOURCE + ":" + path) == git("rev-parse", head + ":" + path), "equivalencia LIVE " + path)
+    run = gh("actions/runs/48156173075")
+    need(run["head_sha"] == LIVE_RETRY_SOURCE and run["head_branch"] == "qa" and run["status"] == "completed" and run["conclusion"] == "failure" and run["run_attempt"] == 1, "run LIVE causal")
+    listing = gh("actions/runs/48156173075/jobs?per_page=100")
+    need(listing["total_count"] == len(listing["jobs"]), "jobs completos")
+    approved = {
+        147796018049: "plan",
+        147796199808: "ci / Backend aprobado - equivalencia inventario lote 10",
+        147796199831: "ci / Higiene y scope",
+        147796199888: "sweep / Rutas y tema - 768,1024,1280,1440",
+        147796199915: "sweep / Rutas y tema - 320,360,375,390",
+        147796199971: "smoke / QA disponibilidad, aislamiento y smoke",
+        147796199975: "ci / Frontend producción y routing",
+        147796200032: "sweep / Rutas y tema - 412,414,430,480",
+        147796200034: "sweep / Rutas y tema - 1920,2048,2400,2560"
+    }
+    failed = {147801449219: "lote10-live", 147802656651: "verify-required-closure"}
+    need({j["id"]: j["name"] for j in listing["jobs"] if j["conclusion"] == "success"} == approved, "nueve controles aprobados")
+    need({j["id"]: j["name"] for j in listing["jobs"] if j["conclusion"] == "failure"} == failed, "solo LIVE y cierre fallidos")
+    need(all(j["conclusion"] in ("success", "failure", "skipped") for j in listing["jobs"]), "estado completo")
+    live = next(j for j in listing["jobs"] if j["id"] == 147801449219)
+    need([(s["number"], s["name"]) for s in live["steps"] if s["conclusion"] == "failure"] == [(6, "Equivalencia autenticada de inventario sin escrituras")], "paso LIVE fallido")
+    pinned = {
+        16214845535: "sha256:67e4be69c73ba8afb859aea1386de1cf349a18257c3c4ccf65113231a73ab167",
+        16213555990: "sha256:945a33ad2b111e4c2c270ed394ab114bd68aada6ad51b3a024ec97c3841feab9",
+        16213107014: "sha256:7085b8cfc1289f91cfe25c9d85163887a4f40a72f1944aa9912acb114ba3a6a5",
+        16213092112: "sha256:d21a2ab38a30e6a5938092766e4fd5eea366eb4bb78cf4b1b8948f86c854d78b",
+        16212722267: "sha256:5bff43cc73fc959efc077a4d597d42155d8a46b0c414943ecb5943350d80a83d",
+        16212513330: "sha256:010b5e228c98dacc4582414ecb30eefd1d11063632930408192c1ba633749cbf"
+    }
+    artifacts = gh("actions/runs/48156173075/artifacts?per_page=100")
+    need(artifacts["total_count"] == len(artifacts["artifacts"]) == len(pinned), "artefactos completos")
+    need({x["id"]: x["digest"] for x in artifacts["artifacts"] if x["expired"] is False and x.get("workflow_run", {}).get("head_sha") == LIVE_RETRY_SOURCE} == pinned, "artefactos fijados")
+    print("QA_LOTE10_LIVE_RETRY_EQUIVALENCE=PASS prior=48156173075 backend=2731 visual=105 sweep=48")
+
 def backend():
     head = os.environ["GITHUB_SHA"]
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
+    if parent == LIVE_RETRY_SOURCE:
+        live_retry_equivalence(head)
+        return
     if parent == RESIDUAL_SOURCE:
         residual_backend(head)
         return
@@ -258,7 +305,7 @@ def result(filename):
     need(len(r["routes"])==6 and {x["path"] for x in r["routes"]}==ROUTES,"seis rutas")
     for x in r["routes"]:
         need(x["responsive"]==16 and x["businessWrites"]==0 and x["readValidated"] is True and isinstance(x["populated"],bool),"lectura "+x["path"])
-    if git("rev-parse", "HEAD^") == RESIDUAL_SOURCE:
+    if git("rev-parse", "HEAD^") in (RESIDUAL_SOURCE, LIVE_RETRY_SOURCE):
         for route in r["routes"]:
             if route["path"] in ("/inventario/movimientos", "/inventario/existencias") and route["populated"]:
                 need(route.get("detailValidated") is True, "detalle LIVE " + route["path"])
