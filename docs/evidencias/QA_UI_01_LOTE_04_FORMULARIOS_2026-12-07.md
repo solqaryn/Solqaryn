@@ -1,5 +1,13 @@
 # QA-UI-01 — Lote 04: formularios de categorías y clasificaciones
 
+## 2026-12-08 Honduras — CIERRE DEFINITIVO DEL LOTE 04 (4/4 CERTIFICADAS)
+
+**Dictamen vigente: 18/150 rutas CERTIFICADAS (12 %), 132 NO CERTIFICADAS. Cohorte prioritaria: 18/54 certificadas y 36 pendientes. Lote 04: 4/4 CERTIFICADAS; cerrado integralmente.** La única ruta residual /categorias/1/editar pasa a CERTIFICADA. Se preservan las 17 certificaciones anteriores; las entradas históricas conservan sus estados a la fecha de cada intervención. QA-UI-01 global continúa abierto.
+
+[Run final 48058947954](https://github.com/solqaryn/Solqaryn/actions/runs/48058947954), repositorio solqaryn/Solqaryn, rama qa, SHA `11e26a3dab35ecbd2c0a06634e3567e14044de92`, intento 1, evento push, SUCCESS. Plan 147451682176: Scope Lock y QA_LOTE04_CATEGORY_PLAN=PASS preserved_routes=17 preserved_cases=48 backend_tests=2731 pending_routes=1. LIVE 147451859043: identidad de árboles desplegados, autenticación real (HTTP 502 transitorio recuperado con HTTP 200), guardia anónima y contexto autorizado aprobados; categoría temporal creada en el catálogo QA vacío mediante el formulario real, persistencia por lectura acreditada, recuperación de detalle y galería, conservación de borrador, 16/16 resoluciones de 320 a 2560 px y descarte sin guardar cambios de edición. Eliminación lógica de la categoría propia verificada mediante lectura posterior: QA_LOTE04_CATEGORY_FIXTURE=CLEANED writes=1. Informe QA_LOTE04_CATEGORY_FINAL=PASS routes=1 preserved=3 widths=16 fixture=temporary post=1 deleted=1 y QA_LOTE04_CATEGORY_RESULT=PASS. Cierre 147453238829: QA_LOTE04_CATEGORY_CLOSURE=PASS preserved=3 executed=1 y QA_REQUIRED_CLOSURE=PASS. [Artefacto 16168110087](https://github.com/solqaryn/Solqaryn/actions/runs/48058947954/artifacts/16168110087), digest SHA-256 declarado por GitHub 25c730ee311dbca98e59b78dbb9db264f112e77ad2fcf4d5e3806e5ee38364ea; se consultaron logs y metadatos, no se descargó ni recalculó el ZIP.
+
+Cierre causal combinado: 44 casos preservados de 47949399338, cuatro casos recuperados y 2731 pruebas backend aprobadas en 47953981144, esquema Oracle EF10 aprobado en 47952309602, tres recorridos LIVE de 48037615678 y último recorrido LIVE de 48058947954. Cuatro rutas con 16 resoluciones cada una (64 comprobaciones LIVE), persistencia y permisos de operaciones acreditados en MySQL aislado, equivalencia desplegada y recuperación de errores. No se atribuye persistencia de cambios de edición ni subida de fotografías en LIVE; se acredita la recuperación de galería real y descarte. Las únicas dos escrituras de negocio del recorrido final fueron la creación y eliminación lógica del registro temporal de prueba; no se tocaron registros preexistentes ni se borró historial de auditoría. No se declara ausencia absoluta de errores de transporte. Este cierre sólo cambia documentación, preserva código aplicativo y arnés causal; sin cambios de infraestructura, esquema, IAM, DEV, MAIN, PROD, R1 o automatizaciones. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback documental por revert.
+
 ## 2026-12-08 Honduras — Corrección de referencia causal para edición de categoría
 
 [Run 48043027552](https://github.com/solqaryn/Solqaryn/actions/runs/48043027552), SHA `d11be4d9d9ba4a5b94593c2909b406603c7db7de`: Scope Lock, dos self-tests y validación sintáctica aprobados; el plan 147396958846 falló en QA_LOTE04_NO_GO: run causal aprobado. El verificador de la última ruta consultaba por error EMPTY_RUN=48036724005 (fallo de catálogo vacío) en lugar de la ejecución aprobada 48037615678 (SHA 9cd008ff88b3e4f7c8a4a7e2b7369ce1f9812a71). Se separa CATEGORY_CAUSAL_RUN=48037615678 y se verifica contra los tres jobs exactos 147378327728, 147378520780 y 147379172557. Consulta autenticada de ambos runs y listas completas de 24 jobs: tres éxitos y cero fallos en el causal; sólo plan 147396958846 y cierre 147397108161 fallidos en el intento bloqueado. No se ejecutó LIVE ni se crearon datos en ese intento.
@@ -61,8 +69,8 @@ Se incorpora una regresión unitaria backend y seis casos nuevos en el arnés QA
 | Ruta | Estado |
 |---|---|
 | /categorias/nueva | CERTIFICADA |
-| /categorias/1/editar | NO CERTIFICADA |
+| /categorias/1/editar | CERTIFICADA |
 | /tipo-clientes/nuevo | CERTIFICADA |
 | /tipo-clientes/1/editar | CERTIFICADA |
 
-Contador vigente 17/150. Objetivo 18/150 únicamente después de acreditar la edición de categoría en LIVE. Lote 04 abierto; no existe certificación parcial por ruta.
+Contador vigente 18/150. Lote 04 cerrado integralmente: 4/4 CERTIFICADAS.
