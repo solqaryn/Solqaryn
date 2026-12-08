@@ -7,6 +7,8 @@ namespace Solqaryn.Application.Interfaces;
 public interface IProductoRepository
 {
     Task<Producto?> GetByIdAsync(int id);
+    Task<Producto?> GetForMediaOwnershipAsync(int empresaId, int productoId,
+        CancellationToken cancellationToken = default) => Task.FromResult<Producto?>(null);
     Task<Producto?> GetByIdForUpdateAsync(int id);
     Task<List<Producto>> GetByIdsForUpdateAsync(IEnumerable<int> ids);
     // Lectura vigente bajo lock; no reutiliza el identity map ni devuelve entidades para mutar.

@@ -197,14 +197,25 @@ public class ProductosController : ControllerBase
         var extension = contentType.Contains("png") ? "png" : contentType.Contains("webp") ? "webp" : "jpg";
         var nombreArchivo = $"{producto.Nombre}-{imagen.Orden + 1}.{extension}".Replace(" ", "_");
 
-        await _auditoria.RegistrarAsync(
-            ModuloSistema.Productos,
-            AccionPermiso.Exportar,
-            $"Imagen descargada del producto: {producto.Nombre}.",
-            imagenId,
-            entidad: "ProductoImagen",
-            valoresNuevos: new { productoId = id, imagenId, nombreArchivo });
-        return File(contenido, contentType, nombreArchivo);
+        try
+        {
+            var imagenes = new[] { imagen };
+            await RevalidarDescargaAsync(tenant, id, imagenes, galeriaCompleta: false);
+            await _auditoria.RegistrarAsync(
+                ModuloSistema.Productos,
+                AccionPermiso.Exportar,
+                $"Imagen descargada del producto: {producto.Nombre}.",
+                imagenId,
+                entidad: "ProductoImagen",
+                valoresNuevos: new { productoId = id, imagenId, nombreArchivo });
+            await RevalidarDescargaAsync(tenant, id, imagenes, galeriaCompleta: false);
+            return File(contenido, contentType, nombreArchivo);
+        }
+        catch
+        {
+            await contenido.DisposeAsync();
+            throw;
+        }
     }
 
     [HttpGet("{id:int}/imagenes/descargar-todas")]
@@ -246,6 +257,8 @@ public class ProductosController : ControllerBase
 
         memoryStream.Position = 0;
         var nombreZip = $"{producto.Nombre}-imagenes.zip".Replace(" ", "_");
+        var bytes = memoryStream.ToArray();
+        await RevalidarDescargaAsync(tenant, id, producto.Imagenes, galeriaCompleta: true);
         await _auditoria.RegistrarAsync(
             ModuloSistema.Productos,
             AccionPermiso.Exportar,
@@ -259,7 +272,27 @@ public class ProductosController : ControllerBase
                 nombreArchivo = nombreZip
             });
 
-        return File(memoryStream.ToArray(), "application/zip", nombreZip);
+        await RevalidarDescargaAsync(tenant, id, producto.Imagenes, galeriaCompleta: true);
+        return File(bytes, "application/zip", nombreZip);
+    }
+
+    private async Task RevalidarDescargaAsync(StorageTenantContext tenant, int productoId,
+        IReadOnlyCollection<ProductoImagenDto> imagenes, bool galeriaCompleta)
+    {
+        var ct = HttpContext.RequestAborted;
+        ct.ThrowIfCancellationRequested();
+        // No reutilizar las entidades rastreadas antes del I/O externo.
+        if (!await _productoService.ImagenesDescargaVigentesAsync(
+                tenant.EmpresaId, productoId, imagenes, galeriaCompleta, ct))
+            throw new ForbiddenAccessException("La propiedad vigente de las imágenes no pudo verificarse.");
+
+        var vigente = await ResolverTenantDescargaAsync();
+        if (vigente != tenant)
+            throw new ForbiddenAccessException("El contexto de descarga ya no está autorizado.");
+
+        var permisos = HttpContext.RequestServices.GetRequiredService<IPermisoService>();
+        await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Productos, AccionPermiso.Exportar);
+        ct.ThrowIfCancellationRequested();
     }
 
     private async Task<StorageTenantContext> ResolverTenantDescargaAsync()

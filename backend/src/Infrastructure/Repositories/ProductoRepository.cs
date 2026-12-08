@@ -26,6 +26,14 @@ public class ProductoRepository : IProductoRepository
 
     public Task<Producto?> GetByIdAsync(int id) => ConIncludes().FirstOrDefaultAsync(p => p.Id == id);
 
+    public Task<Producto?> GetForMediaOwnershipAsync(int empresaId, int productoId,
+        CancellationToken cancellationToken = default) =>
+        _context.Productos.AsNoTracking()
+            .Include(p => p.Imagenes.Where(i => i.EmpresaId == empresaId && i.ProductoVarianteId == null))
+            .AsSingleQuery()
+            .SingleOrDefaultAsync(p => p.Id == productoId && p.EmpresaId == empresaId && !p.Eliminado,
+                cancellationToken);
+
     public async Task<Producto?> GetByIdForUpdateAsync(int id)
     {
         var tenant = await CommercialTenantSqlLockScope.RequireAsync(_context);

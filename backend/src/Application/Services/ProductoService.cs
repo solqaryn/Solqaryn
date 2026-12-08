@@ -50,6 +50,29 @@ public class ProductoService : IProductoService
         return producto is null ? null : ProductoMapper.ToDto(producto);
     }
 
+    public async Task<bool> ImagenesDescargaVigentesAsync(int empresaId, int productoId,
+        IReadOnlyCollection<ProductoImagenDto> imagenes, bool galeriaCompleta,
+        CancellationToken cancellationToken = default)
+    {
+        if (empresaId <= 0 || productoId <= 0 || imagenes.Count == 0 ||
+            VerifiedCommercialTenant.Resolve(_httpContextAccessor?.HttpContext) != empresaId)
+            return false;
+
+        var producto = await _repository.GetForMediaOwnershipAsync(empresaId, productoId, cancellationToken);
+        if (producto is null || producto.EmpresaId != empresaId || producto.Eliminado)
+            return false;
+
+        var actuales = producto.Imagenes
+            .Where(i => i.EmpresaId == empresaId && i.ProductoId == productoId && i.ProductoVarianteId == null)
+            .ToList();
+        if (galeriaCompleta && actuales.Count != imagenes.Count)
+            return false;
+
+        return imagenes.Select(i => i.Id).Distinct().Count() == imagenes.Count &&
+            imagenes.All(i => i.ProductoVarianteId == null && actuales.Any(a => a.Id == i.Id &&
+                a.Orden == i.Orden && string.Equals(a.Url, i.Url, StringComparison.Ordinal)));
+    }
+
     public async Task<PagedResult<ProductoDto>> GetPagedAsync(PagedRequest request)
     {
         var (items, totalCount) = await _repository.GetPagedAsync(request);
