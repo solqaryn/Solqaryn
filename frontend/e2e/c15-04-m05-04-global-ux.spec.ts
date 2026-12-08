@@ -85,6 +85,45 @@ test.describe('C15-04.M05.04 UX real, incremento no global',()=>{
     }
   });
 
+  // The local focus rule intentionally yields to OS-managed forced colors.
+  // Exercise that media branch, not just the application's contrast toggle.
+  test('landing SaaS: skip-link visible y operable con colores forzados del sistema',async({page})=>{
+    await page.emulateMedia({forcedColors: 'active'});
+    for(const width of [320,1280]){
+      await page.setViewportSize({width,height:800});
+      await page.goto('/conoce-solqaryn',{waitUntil:'domcontentloaded'});
+      const landing=page.locator('app-c0601-public-saas-landing');
+      const skip=landing.getByRole('link',{name:'Ir al contenido',exact:true});
+      const main=landing.locator('main#c0601-content');
+      expect(await page.evaluate(()=>matchMedia('(forced-colors: active)').matches)).toBe(true);
+      await page.keyboard.press('Tab');
+      await expect(skip).toBeFocused();
+      const style=await skip.evaluate(el=>{
+        const css=getComputedStyle(el), rect=el.getBoundingClientRect();
+        return {adjust:css.forcedColorAdjust,outline:css.outlineStyle,
+          width:parseFloat(css.outlineWidth),outlineColor:css.outlineColor,
+          color:css.color,background:css.backgroundColor,keyboard:el.matches(':focus-visible'),
+          top:rect.top,left:rect.left,right:rect.right,bottom:rect.bottom,
+          viewport:innerWidth,height:innerHeight};
+      });
+      expect(style.adjust).toBe('auto');
+      expect(style.keyboard).toBe(true);
+      expect(style.outline).not.toBe('none');
+      expect(style.width).toBeGreaterThanOrEqual(2);
+      expect(style.outlineColor).not.toBe(style.background);
+      expect(style.color).not.toBe(style.background);
+      expect(style.top).toBeGreaterThanOrEqual(0);
+      expect(style.left).toBeGreaterThanOrEqual(0);
+      expect(style.right).toBeLessThanOrEqual(style.viewport);
+      expect(style.bottom).toBeLessThanOrEqual(style.height);
+      await noOverflow(page);
+      await page.screenshot({path:'test-results/c1504-landing-forced-colors-'+width+'.png'});
+      await page.keyboard.press('Enter');
+      await expect(main).toBeFocused();
+      await expect.poll(()=>page.evaluate(()=>location.pathname)).toBe('/conoce-solqaryn');
+    }
+  });
+
   test('login: labels, campos y ancho 320/375/768/1280',async({page})=>{
     for(const width of [320,375,390,768,1280,1440]){
       await page.setViewportSize({width,height:800}); await page.goto('/login');
