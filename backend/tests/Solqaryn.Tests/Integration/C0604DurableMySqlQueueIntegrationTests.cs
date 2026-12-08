@@ -393,21 +393,36 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
             // Exercise the actual Application-to-Infrastructure reservation port
             // with two isolated tenant scopes and a server-supplied capacity of one.
             var bridgeStore = new Queue(() => new MySqlConnection(connectionString), (_, _) => 1);
-            IC0604PortalWorkQueue bridgeA = new C0604IsolatedMySqlPortalWorkQueue(bridgeStore, 62, "actor_bridge_A");
-            IC0604PortalWorkQueue bridgeB = new C0604IsolatedMySqlPortalWorkQueue(bridgeStore, 63, "actor_bridge_B");
+            IC0604PortalWorkQueue bridgeA = new C0604IsolatedMySqlPortalWorkQueue(bridgeStore, 62, "actor_bridge_A", "resource_bridge_A", sync, 1);
+            IC0604PortalWorkQueue bridgeB = new C0604IsolatedMySqlPortalWorkQueue(bridgeStore, 63, "actor_bridge_B", "resource_bridge_B", sync, 1);
             IC0604PortalWorkQueue sameTenantOtherCustomer = new C0604IsolatedMySqlPortalWorkQueue(
-                bridgeStore, 62, "actor_bridge_other");
+                bridgeStore, 62, "actor_bridge_other", "resource_other", sync, 1);
             var command = new Boundary.Command("resource_bridge_A", "customer-preference-sync", "bridge_0001", 1);
             Assert.Equal(C0604PortalWorkReservation.Stored, await bridgeA.EnqueueAsync(command, default));
             Assert.Equal(C0604PortalWorkReservation.Duplicate, await bridgeA.EnqueueAsync(command, default));
-            Assert.Equal(C0604PortalWorkReservation.Conflict,
+            // A different version, resource or operation must not reach the durable store.
+            Assert.Equal(C0604PortalWorkReservation.Rejected,
                 await bridgeA.EnqueueAsync(command with { ExpectedVersion = 2 }, default));
+            Assert.Equal(C0604PortalWorkReservation.Rejected,
+                await bridgeA.EnqueueAsync(command with { ResourceId = "resource_other", IdempotencyKey = "bridge_0002" }, default));
+            Assert.Equal(C0604PortalWorkReservation.Rejected,
+                await bridgeA.EnqueueAsync(command with { Operation = confirm, IdempotencyKey = "bridge_0003" }, default));
+            // A separate genuine server decision for version 2 still preserves store conflict semantics.
+            IC0604PortalWorkQueue bridgeARevision2 = new C0604IsolatedMySqlPortalWorkQueue(
+                bridgeStore, 62, "actor_bridge_A", "resource_bridge_A", sync, 2);
+            Assert.Equal(C0604PortalWorkReservation.Conflict,
+                await bridgeARevision2.EnqueueAsync(command with { ExpectedVersion = 2 }, default));
             Assert.Equal(C0604PortalWorkReservation.CapacityExceeded,
                 await sameTenantOtherCustomer.EnqueueAsync(command with { ResourceId = "resource_other" }, default));
             Assert.Equal(C0604PortalWorkReservation.Rejected,
                 await bridgeA.EnqueueAsync(command with { Operation = "not-allowed" }, default));
             Assert.Equal(C0604PortalWorkReservation.Stored,
                 await bridgeB.EnqueueAsync(command with { ResourceId = "resource_bridge_B" }, default));
+            await using (var inspectBinding = admin.CreateCommand())
+            {
+                inspectBinding.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=62 AND customer_id='actor_bridge_A'";
+                Assert.Equal(1L, Convert.ToInt64(await inspectBinding.ExecuteScalarAsync()));
+            }
             Assert.Null(await bridgeStore.TryLeaseAsync(62, "actor_bridge_other", "worker_bridge", now, 1, 2));
             var bridgeLeaseA = await bridgeStore.TryLeaseAsync(62, "actor_bridge_A", "worker_bridge", now, 1, 2);
             var bridgeLeaseB = await bridgeStore.TryLeaseAsync(63, "actor_bridge_B", "worker_bridge", now, 1, 2);
