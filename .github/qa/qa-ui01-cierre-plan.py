@@ -793,7 +793,9 @@ lote04_empty_files = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui0
 lote04_empty_recovery = before == lote04_empty_base and set(changed) == lote04_empty_files
 lote04_category_base = "f2567369fbf25d5784d2476131159eb476355019"
 lote04_category_files = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-lote04-live.mjs","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
-lote04_category_final = before == lote04_category_base and set(changed) == lote04_category_files
+lote04_category_plan_failed = "d11be4d9d9ba4a5b94593c2909b406603c7db7de"
+lote04_category_plan_repair_files = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+lote04_category_final = (before == lote04_category_base and set(changed) == lote04_category_files) or (before == lote04_category_plan_failed and set(changed) == lote04_category_plan_repair_files)
 lote04_live_only = (before == lote04_live_base and set(changed) == lote04_live_files) or lote04_empty_recovery or lote04_category_final
 lote04_formularios = (before == lote04_base and set(changed) == lote04_files) or lote04_retry or lote04_live_only
 if (".github/qa/qa-ui01-lote04-formularios.py" in changed or ".github/qa/qa-ui01-lote04-live.mjs" in changed) and not lote04_formularios:

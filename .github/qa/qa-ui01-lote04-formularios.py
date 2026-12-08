@@ -19,6 +19,10 @@ EMPTY_BASE="5722cbd4c1735f34a36c8662ee9cdda750bb8207"
 EMPTY_RUN=48036724005
 CATEGORY_BASE="f2567369fbf25d5784d2476131159eb476355019"
 CATEGORY_CAUSAL="9cd008ff88b3e4f7c8a4a7e2b7369ce1f9812a71"
+CATEGORY_CAUSAL_RUN=48037615678
+CATEGORY_PLAN_FAILED="d11be4d9d9ba4a5b94593c2909b406603c7db7de"
+CATEGORY_PLAN_FAILED_RUN=48043027552
+CATEGORY_PLAN_REPAIR_FILES=set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
 CATEGORY_FILES=set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote04-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-lote04-live.mjs","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
 CATEGORY_TARGET="/categorias/1/editar"
 CATEGORY_PRESERVED={"/categorias/nueva","/tipo-clientes/nuevo","/tipo-clientes/1/editar"}
@@ -42,7 +46,7 @@ def scope():
     need(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")==REPO and
          os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push" and
          os.environ.get("GITHUB_RUN_ATTEMPT")=="1","identidad")
-    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^") in (BASE,FAILED,HYGIENE_FAILED,LOG_FAILED,LIVE_BASE,EMPTY_BASE,CATEGORY_BASE),"procedencia")
+    need(re.fullmatch("[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^") in (BASE,FAILED,HYGIENE_FAILED,LOG_FAILED,LIVE_BASE,EMPTY_BASE,CATEGORY_BASE,CATEGORY_PLAN_FAILED),"procedencia")
     return head
 def rows(sha):
     result={}
@@ -54,7 +58,7 @@ def rows(sha):
     return result
 def plan():
     head=scope()
-    if git("rev-parse","HEAD^")==CATEGORY_BASE:
+    if git("rev-parse","HEAD^") in (CATEGORY_BASE,CATEGORY_PLAN_FAILED):
         category_final_plan(head)
         return
     if git("rev-parse","HEAD^")==EMPTY_BASE:
@@ -252,8 +256,24 @@ def empty_recovery_plan(head):
          "causa exacta sin registro y contexto aprobado")
     print("QA_LOTE04_EMPTY_RECOVERY_PLAN=PASS preserved_cases=48 backend_tests=2731")
 def category_final_plan(head):
-    need(git("rev-parse","HEAD^")==CATEGORY_BASE and git("rev-parse",CATEGORY_BASE+"^")==CATEGORY_CAUSAL and
+    parent=git("rev-parse","HEAD^")
+    need(parent in (CATEGORY_BASE,CATEGORY_PLAN_FAILED) and git("rev-parse",CATEGORY_BASE+"^")==CATEGORY_CAUSAL and
          gh("branches/qa")["commit"]["sha"]==head,"base documental exacta y HEAD")
+    if parent==CATEGORY_PLAN_FAILED:
+        need(git("rev-parse",CATEGORY_PLAN_FAILED+"^")==CATEGORY_BASE and
+             set(git("diff","--name-only",CATEGORY_PLAN_FAILED,head).splitlines())==CATEGORY_PLAN_REPAIR_FILES,"reparación exacta del plan")
+        subprocess.check_call(["git","diff","--check",CATEGORY_PLAN_FAILED,head])
+        subprocess.check_call(["git","diff","--exit-code",CATEGORY_PLAN_FAILED,head,"--","frontend","backend","scripts","render.yaml",".agents","AGENTS.md",".github/workflows",".github/qa/qa-ui01-lote04-live.mjs"])
+        failed=gh(f"actions/runs/{CATEGORY_PLAN_FAILED_RUN}")
+        need(failed["head_sha"]==CATEGORY_PLAN_FAILED and failed["head_branch"]=="qa" and
+             failed["event"]=="push" and failed["run_attempt"]==1 and failed["status"]=="completed" and
+             failed["conclusion"]=="failure","identidad exacta del plan bloqueado")
+        failed_jobs=gh(f"actions/runs/{CATEGORY_PLAN_FAILED_RUN}/jobs?per_page=100")
+        need(failed_jobs["total_count"]==len(failed_jobs["jobs"]) and
+             all(j["status"]=="completed" and j["conclusion"] in ("failure","skipped") for j in failed_jobs["jobs"]) and
+             {j["id"] for j in failed_jobs["jobs"] if j["conclusion"]=="failure"}=={147396958846,147397108161},"fallo exclusivo del plan, sin operación LIVE")
+        failed_log=subprocess.check_output(["gh","api","--allow-escape-sequences",f"repos/{REPO}/actions/jobs/147396958846/logs"],text=True)
+        need("QA_LOTE04_NO_GO: run causal aprobado" in failed_log,"causa exacta del identificador incorrecto")
     need(set(git("diff","--name-only",CATEGORY_CAUSAL,CATEGORY_BASE).splitlines())=={
          "CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md",MATRIX,
          "docs/evidencias/QA_UI_01_LOTE_04_FORMULARIOS_2026-12-07.md"},"certificación previa solo documental")
@@ -265,10 +285,10 @@ def category_final_plan(head):
          sum(x.endswith("| CERTIFICADA |") for x in current.values())==17,"17 certificaciones preservadas")
     need({k for k in current if current[k].endswith("| CERTIFICADA |") and not prior[k].endswith("| CERTIFICADA |")}==CATEGORY_PRESERVED and
          current[CATEGORY_TARGET].endswith("| NO CERTIFICADA |"),"tres rutas independientes aprobadas y una pendiente")
-    run=gh(f"actions/runs/{EMPTY_RUN}")
+    run=gh(f"actions/runs/{CATEGORY_CAUSAL_RUN}")
     need(run["head_sha"]==CATEGORY_CAUSAL and run["head_branch"]=="qa" and run["event"]=="push" and
          run["run_attempt"]==1 and run["status"]=="completed" and run["conclusion"]=="success","run causal aprobado")
-    jobs=gh(f"actions/runs/{EMPTY_RUN}/jobs?per_page=100")
+    jobs=gh(f"actions/runs/{CATEGORY_CAUSAL_RUN}/jobs?per_page=100")
     need(jobs["total_count"]==len(jobs["jobs"]) and
          all(j["status"]=="completed" and j["conclusion"] in ("success","skipped") for j in jobs["jobs"]) and
          {j["id"] for j in jobs["jobs"] if j["conclusion"]=="success"}=={147378327728,147378520780,147379172557},"plan, LIVE y cierre anteriores")
@@ -293,7 +313,7 @@ def junit(path,retry=False):
 def result(path,empty_recovery=False,category_final=False):
     head=scope()
     r=json.loads(Path(path).read_text())
-    need(empty_recovery==(git("rev-parse","HEAD^")==EMPTY_BASE) and category_final==(git("rev-parse","HEAD^")==CATEGORY_BASE),"modo exacto de recuperación")
+    need(empty_recovery==(git("rev-parse","HEAD^")==EMPTY_BASE) and category_final==(git("rev-parse","HEAD^") in (CATEGORY_BASE,CATEGORY_PLAN_FAILED)),"modo exacto de recuperación")
     fields={"repository","branch","head","start","end","authenticated","anonymousGuard","tenantVerified","routes","businessWrites","skipped"}
     if empty_recovery: fields.add("blocked")
     if category_final: fields.update(("preserved","fixture"))

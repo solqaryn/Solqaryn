@@ -1,5 +1,11 @@
 # QA-UI-01 — Lote 04: formularios de categorías y clasificaciones
 
+## 2026-12-08 Honduras — Corrección de referencia causal para edición de categoría
+
+[Run 48043027552](https://github.com/solqaryn/Solqaryn/actions/runs/48043027552), SHA `d11be4d9d9ba4a5b94593c2909b406603c7db7de`: Scope Lock, dos self-tests y validación sintáctica aprobados; el plan 147396958846 falló en QA_LOTE04_NO_GO: run causal aprobado. El verificador de la última ruta consultaba por error EMPTY_RUN=48036724005 (fallo de catálogo vacío) en lugar de la ejecución aprobada 48037615678 (SHA 9cd008ff88b3e4f7c8a4a7e2b7369ce1f9812a71). Se separa CATEGORY_CAUSAL_RUN=48037615678 y se verifica contra los tres jobs exactos 147378327728, 147378520780 y 147379172557. Consulta autenticada de ambos runs y listas completas de 24 jobs: tres éxitos y cero fallos en el causal; sólo plan 147396958846 y cierre 147397108161 fallidos en el intento bloqueado. No se ejecutó LIVE ni se crearon datos en ese intento.
+
+Se mantiene el arnés real de categoría, sus controles de permisos, identidad, mutaciones acotadas y limpieza, sin cambios de aplicación ni workflow. Se reconoce exclusivamente este changeset de recuperación, con comparación acumulada desde la base documental, sin retirar aserciones, conservando los 48 casos, 2731 pruebas backend y 17 rutas certificadas. Pendiente el recorrido de edición de categoría; no se declara cierre anticipado. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-08 Honduras — Recuperación final de edición de categoría
 
 Base documental `f2567369fbf25d5784d2476131159eb476355019`, 17/150 rutas certificadas. Orden del propietario QA: resolver inmediatamente la edición de categoría, única ruta pendiente del lote 04. Se conserva íntegramente la evidencia de 48037615678 y las tres rutas certificadas, los 48 casos y las 2731 pruebas backend. Se selecciona exclusivamente /categorias/1/editar, sin repetir las otras rutas ni CI aprobado.
