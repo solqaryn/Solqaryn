@@ -85,4 +85,35 @@ describe('C02-01.M05.04: JWT renewal cannot revive an obsolete session', () => {
     expect(localStorage.getItem('solqaryn_token')).toBe('jwt-from-another-tab');
     expect(auth.getToken()).toBe('jwt-A');
   });
+
+  it('rejects a delayed renewal after observed cross-tab A-B-A and permits a fresh renewal', () => {
+    let failed = false;
+    auth.renovarSesion().subscribe({ error: () => { failed = true; } });
+    const pending = http.expectOne(`${environment.apiUrl}/auth/renovar`);
+    for (const [oldValue, newValue] of [['jwt-A', 'jwt-B'], ['jwt-B', 'jwt-A']]) {
+      localStorage.setItem('solqaryn_token', newValue);
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: 'solqaryn_token', oldValue, newValue, storageArea: localStorage
+      }));
+    }
+    pending.flush({ success: true, data: sesion('jwt-obsolete', 'actorA') });
+    expect(failed).toBe(true);
+    expect(auth.getToken()).toBe('jwt-A');
+    expect(localStorage.getItem('solqaryn_token')).toBe('jwt-A');
+    auth.renovarSesion().subscribe();
+    http.expectOne(`${environment.apiUrl}/auth/renovar`).flush({
+      success: true, data: sesion('jwt-fresh', 'actorA')
+    });
+    expect(auth.getToken()).toBe('jwt-fresh');
+  });
+
+  it('does not invalidate renewal on unrelated cross-tab storage changes', () => {
+    auth.renovarSesion().subscribe();
+    const pending = http.expectOne(`${environment.apiUrl}/auth/renovar`);
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'solqaryn_last_activity', oldValue: '1', newValue: '2', storageArea: localStorage
+    }));
+    pending.flush({ success: true, data: sesion('jwt-fresh', 'actorA') });
+    expect(auth.getToken()).toBe('jwt-fresh');
+  });
 });

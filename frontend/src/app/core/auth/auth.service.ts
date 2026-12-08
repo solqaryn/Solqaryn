@@ -1,4 +1,4 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { DestroyRef, Injectable, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -32,7 +32,19 @@ export class AuthService {
   readonly esAdministrador = computed(() => this._rol() === 'Administrador');
   readonly expiraEn = computed(() => this._expiraEn());
 
-  constructor(private http: HttpClient, private readonly apiAvailability: ApiAvailabilityService) {}
+  // Track observed session transitions, not merely the current token value.
+  private sessionRevision = 0;
+
+  constructor(private http: HttpClient, private readonly apiAvailability: ApiAvailabilityService, destroyRef: DestroyRef) {
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea === localStorage &&
+          (event.key === null || (event.key === TOKEN_KEY && event.oldValue !== event.newValue))) {
+        this.sessionRevision++;
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    destroyRef.onDestroy(() => window.removeEventListener('storage', onStorage));
+  }
 
   login(request: LoginRequest): Observable<ApiResponse<LoginResponse>> {
     // La sonda GET puede reintentarse ante un cold start; el POST de login se emite una sola vez.
@@ -49,13 +61,14 @@ export class AuthService {
     // A late HTTP response must never resurrect a logged-out user or replace
     // a newer login (including a switch observed through another browser tab).
     const tokenOrigen = this._token();
+    const revisionOrigen = this.sessionRevision;
     if (!tokenOrigen || localStorage.getItem(TOKEN_KEY) !== tokenOrigen) {
       return throwError(() => new Error('La sesión cambió antes de su renovación.'));
     }
 
     return this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/renovar`, {}).pipe(
       tap(res => {
-        if (this._token() !== tokenOrigen ||
+        if (this.sessionRevision !== revisionOrigen || this._token() !== tokenOrigen ||
             localStorage.getItem(TOKEN_KEY) !== tokenOrigen) {
           throw new Error('La sesión cambió durante la renovación.');
         }
@@ -79,6 +92,7 @@ export class AuthService {
   }
 
   logout(): void {
+    this.sessionRevision++;
     this._token.set(null);
     this._nombreUsuario.set(null);
     this._nombreCompleto.set(null);
@@ -106,6 +120,7 @@ export class AuthService {
   }
 
   private aplicarSesion(data: LoginResponse): void {
+    this.sessionRevision++;
     this._token.set(data.token);
     this._nombreUsuario.set(data.nombreUsuario);
     this._nombreCompleto.set(data.nombreCompleto);
