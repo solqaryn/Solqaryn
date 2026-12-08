@@ -84,7 +84,7 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
                     var category = new Categoria { Nombre = name, Activa = true };
                     db.Categorias.Add(category);
                     await db.SaveChangesAsync();
-                    Assert.Equal(tenant, category.EmpresaId);
+                    Assert.Equal<int?>(tenant, db.Entry(category).Property<int?>("EmpresaId").CurrentValue);
                     return category.Id;
                 }
                 finally { accessor.HttpContext = null; }
