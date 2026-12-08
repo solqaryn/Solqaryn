@@ -69,6 +69,7 @@ import { C0601PublicStatusComponent } from './c0601-public-status.component';
     * { box-sizing: border-box; }
     .skip-link { position: absolute; top: -60px; left: 1rem; z-index: 10; padding: .8rem; color: #11292f; background: white; }
     .skip-link:focus { top: .5rem; }
+    .skip-link:focus-visible { outline: 3px solid #11292f; outline-offset: 2px; box-shadow: 0 0 0 5px white; }
     .landing-shell {
       --sq-bg: #f4f2ec; --sq-ink: #172d34; --sq-nav: #2e4a4b;
       --sq-muted: #3e5558; --sq-accent: #bd7849; --sq-emphasis: #35665e;

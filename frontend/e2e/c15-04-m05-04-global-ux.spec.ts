@@ -37,6 +37,54 @@ async function noOverflow(page:Page){
 }
 test.describe('C15-04.M05.04 UX real, incremento no global',()=>{
   test.describe.configure({retries:0});
+
+  // C15-04.M05.04: el skip-link publico es hermano, no descendiente, del tema.
+  // Comprueba teclado y estilo efectivo en los dos temas, sin simular zoom nativo.
+  test('landing SaaS: foco visible autonomo del skip-link y acceso al contenido',async({page})=>{
+    for(const width of [320,1280]){
+      await page.setViewportSize({width,height:800});
+      await page.goto('/conoce-solqaryn',{waitUntil:'domcontentloaded'});
+      const landing=page.locator('app-c0601-public-saas-landing');
+      const skip=landing.getByRole('link',{name:'Ir al contenido',exact:true});
+      const toggle=landing.getByRole('button',{name:'Contraste alto',exact:true});
+      const main=landing.locator('main#c0601-content');
+      await expect(toggle).toHaveAttribute('aria-pressed','false');
+      const verifyFocus=async()=>{
+        await expect(skip).toBeFocused();
+        const style=await skip.evaluate(el=>{
+          const css=getComputedStyle(el);
+          const rect=el.getBoundingClientRect();
+          return {outline:css.outlineStyle,width:parseFloat(css.outlineWidth),
+            color:css.outlineColor,background:css.backgroundColor,
+            top:rect.top,left:rect.left,right:rect.right,viewport:window.innerWidth,
+            keyboard:el.matches(':focus-visible')};
+        });
+        expect(style.keyboard).toBe(true);
+        expect(style.outline).toBe('solid');
+        expect(style.width).toBeGreaterThanOrEqual(3);
+        expect(style.color).toBe('rgb(17, 41, 47)');
+        expect(style.background).toBe('rgb(255, 255, 255)');
+        expect(style.top).toBeGreaterThanOrEqual(5);
+        expect(style.left).toBeGreaterThanOrEqual(5);
+        expect(style.right+5).toBeLessThanOrEqual(style.viewport);
+        await noOverflow(page);
+      };
+      await page.keyboard.press('Tab');
+      await verifyFocus();
+      await page.keyboard.press('Enter');
+      await expect(main).toBeFocused();
+      await expect.poll(()=>page.evaluate(()=>location.pathname)).toBe('/conoce-solqaryn');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed','true');
+      await expect(toggle).toBeFocused();
+      for(let i=0;i<5;i++) await page.keyboard.press('Shift+Tab');
+      await verifyFocus();
+      await page.keyboard.press('Enter');
+      await expect(main).toBeFocused();
+      await expect.poll(()=>page.evaluate(()=>location.pathname)).toBe('/conoce-solqaryn');
+    }
+  });
+
   test('login: labels, campos y ancho 320/375/768/1280',async({page})=>{
     for(const width of [320,375,390,768,1280,1440]){
       await page.setViewportSize({width,height:800}); await page.goto('/login');
