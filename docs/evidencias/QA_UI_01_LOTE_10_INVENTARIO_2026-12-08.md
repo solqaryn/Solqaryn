@@ -10,3 +10,6 @@ Se preparan 12 casos E2E por grupo (seis nuevos más seis regresiones, 48 ejecuc
 
 El run 48140819437 (SHA 16ebdc5ea53931432480ea5eda458a529411c2e6) falló antes de ejecutar controles funcionales: el plan contenía terminología de identidad retirada. Se corrige el texto y la selección causal del changeset de recuperación; se verifican el run fallido, sus jobs omitidos, el changeset original, la matriz y la equivalencia exacta del frontend/backend. Se mantiene el Scope Lock original y se requieren CI, barrido dirigido, smoke, LIVE y cierre. No se acredita ninguna ruta adicional ni se alteran datos, migraciones o infraestructura. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
 
+## 2026-12-08 Honduras — Recuperación de higiene del lote 10
+
+El run 48144375954, SHA `aeb246e4e9aa5c62bee1345735b7656e1f9d7ba5`, confirmó Scope Lock, autoevaluación de catálogos e identidad; el plan falló por una línea vacía adicional al final de la evidencia. Se corrige el EOF y se acredita la cadena exacta de ambos intentos fallidos, conservando la comprobación de higiene del cambio nuevo y del lote completo frente a su base original. No se sustituyen controles ni se certifican rutas. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
