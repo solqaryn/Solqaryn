@@ -4506,3 +4506,161 @@ test('QA-UI-01 lote 04 clasificación del sistema no predeterminada', async ({ p
     console.log('QA_LOTE04_PREDETERMINADA=PASS retained=YES persisted=YES unique=YES');
   } finally { await api.dispose(); }
 });
+
+
+test('QA-UI-01 lote 05 límites y validación de proveedor', async ({ page }) => {
+  const host=page.locator('app-proveedor-form');
+  const form=host.locator('form#proveedor-form-institucional');
+  const name=form.locator('input[formControlName="nombre"]');
+  const save=form.locator('button[type="submit"]');
+  const writes=trackWrites(page,'/proveedores');
+  await page.goto('/proveedores/nuevo');
+  await expect(name).toBeEnabled();
+  await name.fill('   ');
+  await expect(save).toBeDisabled();
+  await name.fill('N'.repeat(201));
+  await expect(save).toBeDisabled();
+  await name.fill('N'.repeat(200));
+  await expect(save).toBeEnabled();
+  await name.fill('QA proveedor válido');
+  for(const [field,limit] of [['telefono',30],['documento',50],['direccion',300]] as const){
+    const input=form.locator('input[formControlName="'+field+'"]');
+    await input.fill('X'.repeat(limit+1));
+    await expect(save).toBeDisabled();
+    await input.fill('X'.repeat(limit));
+    await expect(save).toBeEnabled();
+    await input.clear();
+  }
+  const mail=form.locator('input[formControlName="correo"]');
+  await mail.fill('correo inválido');
+  await expect(save).toBeDisabled();
+  await mail.fill('qa@example.invalid');
+  await expect(save).toBeEnabled();
+  await anchoLote04(page,'/proveedores/nuevo');
+  await host.getByRole('link',{name:'Cancelar',exact:true}).click();
+  await expect(page).toHaveURL(/\/proveedores$/);
+  expect(writes).toEqual([]);
+});
+
+test('QA-UI-01 lote 05 recuperación de detalle y galería privada', async ({ page }) => {
+  test.setTimeout(180_000);
+  const id=fixtureId('/proveedores/1/editar',/^\/proveedores\/(\d+)\/editar$/);
+  const endpoint='/proveedores/'+id;
+  const galleryPath=endpoint+'/galeria/empresas/1';
+  const api=await apiAutenticada();
+  try {
+    const original=await data<Proveedor>(await api.get(endpoint));
+    const gallery=await data<{version:string;imagenes:unknown[];retirosPendientes:number}>(await api.get(galleryPath));
+    const host=page.locator('app-proveedor-form');
+    const name=host.locator('input[formControlName="nombre"]');
+    const save=host.locator('form button[type="submit"]');
+    const retry=host.getByRole('button',{name:'Reintentar proveedor',exact:true});
+    const error=host.getByRole('alert').filter({hasText:'No se pudo cargar el registro.'});
+    const writes=trackWrites(page,'/proveedores');
+    const detailMatch=(url:URL)=>localApi(url)&&url.pathname===endpoint;
+    const galleryMatch=(url:URL)=>localApi(url)&&url.pathname===galleryPath;
+    const failures=[
+      {status:503,body:{success:false,data:null}},
+      {status:200,body:{success:false,data:original}},
+      {status:200,body:{success:true,data:{...original,id:id+100000}}},
+      {status:200,body:{success:true,data:{...original,correo:42}}}
+    ];
+    let read=0;
+    const fulfill=(status:number,body:unknown)=>({status,contentType:'application/json',
+      headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},
+      body:JSON.stringify(body)});
+    await page.route(detailMatch,async route=>{
+      if(route.request().method()!=='GET'){await route.continue();return;}
+      const item=failures[read++];
+      if(!item)throw Error('Lectura no prevista');
+      await route.fulfill(fulfill(item.status,item.body));
+    });
+    try {
+      for(let i=0;i<failures.length;i++){
+        const reading=responseFor(page,endpoint);
+        if(i===0)await page.goto(endpoint+'/editar');else await retry.click();
+        expect((await reading).status()).toBe(failures[i].status);
+        await expect(error).toBeVisible();
+        await expect(name).toBeDisabled();
+        await expect(save).toBeDisabled();
+        await expect(host.locator('app-registro-galeria')).toHaveCount(0);
+      }
+      expect(read).toBe(failures.length);
+    } finally {await page.unroute(detailMatch);}
+    await page.route(galleryMatch,async route=>{
+      if(route.request().method()!=='GET'){await route.continue();return;}
+      await route.fulfill(fulfill(503,{success:false,data:null}));
+    });
+    try {
+      const [detail,photos]=await Promise.all([responseFor(page,endpoint),responseFor(page,galleryPath),retry.click()]);
+      expect((await data<Proveedor>(detail)).id).toBe(id);
+      expect(photos.status()).toBe(503);
+      await expect(name).toHaveValue(original.nombre);
+      await expect(name).toBeEnabled();
+      await expect(error).toHaveCount(0);
+      const privateGallery=host.locator('app-registro-galeria');
+      await expect(privateGallery.getByRole('alert')).toContainText('No se pudo cargar la galería.');
+      await expect(privateGallery.locator('input[type="file"]')).toHaveCount(0);
+      await name.fill('QA borrador conserva galería');
+      await expect(save).toBeEnabled();
+    } finally {await page.unroute(galleryMatch);}
+    const privateGallery=host.locator('app-registro-galeria');
+    const [restored]=await Promise.all([responseFor(page,galleryPath),privateGallery.getByRole('button',{name:'Recargar fotos',exact:true}).click()]);
+    expect(await data(restored)).toEqual(gallery);
+    await expect(privateGallery.getByRole('alert')).toHaveCount(0);
+    await expect(privateGallery.locator('input[type="file"]')).toHaveCount(1);
+    await expect(privateGallery.locator('.gallery-item')).toHaveCount(gallery.imagenes.length);
+    await expect(name).toHaveValue('QA borrador conserva galería');
+    await expect(save).toBeEnabled();
+    await anchoLote04(page,'/proveedores/1/editar');
+    await host.getByRole('link',{name:'Cancelar',exact:true}).click();
+    await expect(page).toHaveURL(/\/proveedores$/);
+    expect(writes).toEqual([]);
+    expect(await data(await api.get(endpoint))).toEqual(original);
+    expect(await data(await api.get(galleryPath))).toEqual(gallery);
+  } finally {await api.dispose();}
+});
+
+test('QA-UI-01 lote 05 navegación entre proveedores', async ({ page }) => {
+  test.setTimeout(120_000);
+  const api=await apiAutenticada();
+  try {
+    const first=fixtureId('/proveedores/1/editar',/^\/proveedores\/(\d+)\/editar$/);
+    const other=await data<Proveedor>(await api.post('/proveedores',{data:{nombre:'QA segundo proveedor '+Date.now().toString(36)}}));
+    expect(other.id).not.toBe(first);
+    const firstPath='/proveedores/'+first,otherPath='/proveedores/'+other.id;
+    const name=page.locator('app-proveedor-form input[formControlName="nombre"]');
+    const host=page.locator('app-proveedor-form');
+    const writes=trackWrites(page,'/proveedores');
+    // Retener la primera lectura y navegar por el historial de la misma SPA.
+    let started!:()=>void,release!:()=>void;
+    const requested=new Promise<void>(resolve=>{started=resolve;});
+    const held=new Promise<void>(resolve=>{release=resolve;});
+    const match=(url:URL)=>localApi(url)&&url.pathname===firstPath;
+    await page.route(match,async route=>{
+      if(route.request().method()!=='GET'){await route.continue();return;}
+      started();
+      await held;
+      await route.continue().catch(()=>{});
+    });
+    try {
+      await page.goto(firstPath+'/editar',{waitUntil:'domcontentloaded'});
+      await requested;
+      const next=responseFor(page,otherPath);
+      await page.evaluate(path=>{
+        history.pushState({},'',path);
+        window.dispatchEvent(new PopStateEvent('popstate',{state:history.state}));
+      },otherPath+'/editar');
+      const response=await next;
+      expect((await data<Proveedor>(response)).id).toBe(other.id);
+      await expect(name).toHaveValue(other.nombre);
+      release();
+      await expect(name).toHaveValue(other.nombre);
+      await expect(host.locator('app-registro-galeria')).toHaveCount(1);
+      await expect(host.getByRole('alert').filter({hasText:'No se pudo cargar el registro.'})).toHaveCount(0);
+    } finally {release();await page.unroute(match);}
+    await host.getByRole('link',{name:'Cancelar',exact:true}).click();
+    await expect(page).toHaveURL(/\/proveedores$/);
+    expect(writes).toEqual([]);
+  } finally {await api.dispose();}
+});

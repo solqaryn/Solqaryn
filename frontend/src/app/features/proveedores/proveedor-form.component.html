@@ -26,32 +26,39 @@
         <mat-form-field appearance="outline">
           <mat-label>Nombre *</mat-label>
           <input matInput formControlName="nombre" required>
-          <mat-error>El nombre es obligatorio</mat-error>
+          <mat-error>Ingresa un nombre de 1 a 200 caracteres, no sólo espacios.</mat-error>
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Teléfono</mat-label>
           <input matInput formControlName="telefono">
+          <mat-error>El teléfono no puede superar 30 caracteres.</mat-error>
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Documento</mat-label>
           <input matInput formControlName="documento">
+          <mat-error>El documento no puede superar 50 caracteres.</mat-error>
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Correo</mat-label>
           <input matInput formControlName="correo" type="email">
+          <mat-error>Ingresa un correo válido de hasta 150 caracteres.</mat-error>
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Dirección</mat-label>
           <input matInput formControlName="direccion">
+          <mat-error>La dirección no puede superar 300 caracteres.</mat-error>
         </mat-form-field>
         @if (errorMessage()) {
           <div class="error-message" role="alert">
             {{ errorMessage() }}
           </div>
+          @if (detalleFallido()) {
+            <button mat-stroked-button type="button" class="recuperacion" [disabled]="loading() || saving()" (click)="recargarDetalle()">Reintentar proveedor</button>
+          }
         }
         @if (!editor.ref) {
 <div class="actions">
-          <button type="submit" mat-raised-button color="primary" [disabled]="form.invalid || form.disabled || loading() || saving() || galeriaPendiente()">
+          <button type="submit" mat-raised-button color="primary" [disabled]="!puedeGuardar()">
             {{ isEdit() ? 'Actualizar' : 'Crear' }}
           </button>
           <a routerLink="/proveedores" mat-button>Cancelar</a>
@@ -71,7 +78,7 @@
 @if (editor.ref) {
   <mat-dialog-actions align="end">
     <button mat-button type="button" [disabled]="saving() || galeriaEnOperacion()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="proveedor-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || galeriaPendiente()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-flat-button color="primary" type="submit" form="proveedor-form-institucional" [disabled]="!puedeGuardar()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }
 </div>

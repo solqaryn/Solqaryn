@@ -804,7 +804,17 @@ if lote04_formularios:
     subprocess.check_call(["python3","-m","py_compile",".github/qa/qa-ui01-lote04-formularios.py"])
     subprocess.check_call(["node","--check",".github/qa/qa-ui01-lote04-live.mjs"])
     subprocess.check_call(["python3",".github/qa/qa-ui01-lote04-formularios.py","plan"])
+lote05_base = "75b56c31391c22c90ce601d4b31464994fe926f1"
+lote05_files = set(["frontend/src/app/features/proveedores/proveedor-form.component.ts","frontend/src/app/features/proveedores/proveedor-form.component.html","frontend/src/app/features/proveedores/proveedor-form.component.scss","frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-lote05-formularios.py",".github/qa/qa-ui01-lote05-live.mjs",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ci.yml","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_UI_01_LOTE_05_PROVEEDORES_2026-12-08.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","CHANGELOG_AI.md"])
+lote05_formularios = before == lote05_base and set(changed) == lote05_files
+if (".github/qa/qa-ui01-lote05-formularios.py" in changed or ".github/qa/qa-ui01-lote05-live.mjs" in changed) and not lote05_formularios:
+    raise SystemExit("Unexpected lote 05 changeset")
+if lote05_formularios:
+    subprocess.check_call(["python3","-m","py_compile",".github/qa/qa-ui01-lote05-formularios.py"])
+    subprocess.check_call(["node","--check",".github/qa/qa-ui01-lote05-live.mjs"])
+    subprocess.check_call(["python3",".github/qa/qa-ui01-lote05-formularios.py","plan"])
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("lote05_formularios=" + ("true" if lote05_formularios else "false") + "\n")
     out.write("lote04_formularios=" + ("true" if lote04_formularios else "false") + "\n")
     out.write("lote04_retry=" + ("true" if lote04_retry else "false") + "\n")
     out.write("lote04_live_only=" + ("true" if lote04_live_only else "false") + "\n")
@@ -816,7 +826,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

@@ -41,6 +41,8 @@ on:
       - '.github/qa/qa-ui01-lote03-live.mjs'
       - '.github/qa/qa-ui01-lote04-formularios.py'
       - '.github/qa/qa-ui01-lote04-live.mjs'
+      - '.github/qa/qa-ui01-lote05-formularios.py'
+      - '.github/qa/qa-ui01-lote05-live.mjs'
       - '.github/qa/qa-ui01-lote02-segmentacion/**'
       - '.github/workflows/qa-ui01-lote02-segmentacion.yml'
       - '.github/qa/qa_ui01_live_identity.py'
@@ -81,6 +83,7 @@ jobs:
       lote02_segmentacion: ${{ steps.plan.outputs.lote02_segmentacion }}
       lote03_formularios: ${{ steps.plan.outputs.lote03_formularios }}
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
+      lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
       lote04_retry: ${{ steps.plan.outputs.lote04_retry }}
       lote04_live_only: ${{ steps.plan.outputs.lote04_live_only }}
       lote04_empty_recovery: ${{ steps.plan.outputs.lote04_empty_recovery }}
@@ -121,6 +124,7 @@ jobs:
     with:
       reuse_segmentacion_backend: ${{ needs.plan.outputs.lote02_segmentacion == 'true' }}
       reuse_lote04_frontend: ${{ needs.plan.outputs.lote04_retry == 'true' }}
+      reuse_lote05_backend: ${{ needs.plan.outputs.lote05_formularios == 'true' }}
   sweep:
     needs: plan
     if: needs.plan.outputs.sweep == 'true'
@@ -133,6 +137,7 @@ jobs:
       lote03_formularios: ${{ needs.plan.outputs.lote03_formularios == 'true' }}
       lote04_formularios: ${{ needs.plan.outputs.lote04_formularios == 'true' }}
       lote04_retry: ${{ needs.plan.outputs.lote04_retry == 'true' }}
+      lote05_formularios: ${{ needs.plan.outputs.lote05_formularios == 'true' }}
   priority:
     needs: plan
     if: needs.plan.outputs.priority == 'true'
@@ -573,8 +578,71 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  lote05-live:
+    needs: [plan, ci, sweep, smoke]
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.outputs.lote05_formularios == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar credenciales QA preexistentes sin imprimirlas
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'solqaryn/Solqaryn'
+          test "$GITHUB_REF" = 'refs/heads/qa'
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test -n "$QA_LIVE_USERNAME"
+          test -n "$QA_LIVE_PASSWORD"
+          [[ "$QA_LIVE_TENANT" =~ ^[1-9][0-9]{0,14}$ ]]
+          echo QA_LOTE05_LIVE_CREDENTIALS=EXISTING_QA_ACCOUNT
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador sin compilar ni modificar la aplicación
+        working-directory: frontend
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Browser smoke");}finally{await b.close();}'
+      - name: Equivalencia autenticada del alcance y registro QA controlado cuando proceda
+        id: browser
+        timeout-minutes: 25
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          node .github/qa/qa-ui01-lote05-live.mjs
+      - name: Validar evidencia segura de identidad y controles LIVE
+        run: |
+          set -euo pipefail
+          python3 .github/qa/qa-ui01-lote05-formularios.py result qa-ui01-lote05-live.json
+      - name: Conservar informe mínimo sin datos ni credenciales
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ui01-lote05-live-${{ github.run_id }}
+          path: qa-ui01-lote05-live.json
+          if-no-files-found: error
+          retention-days: 14
+
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -621,6 +689,8 @@ jobs:
       LOTE04_LIVE_ROUTES: ${{ needs.lote04-live.outputs.routes }}
       LOTE04_LIVE_BLOCKED: ${{ needs.lote04-live.outputs.blocked }}
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
+      LOTE05_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote05_formularios }}
+      LOTE05_LIVE_RESULT: ${{ needs.lote05-live.result }}
       LOTE02_SEGMENTACION_RESULT: ${{ needs.lote02-segmentacion.result }}
       SUPPLIER_FORMS_REQUIRED: ${{ needs.plan.outputs.supplier_forms }}
       SUPPLIER_FORMS_RESULT: ${{ needs.supplier-forms.result }}
@@ -764,6 +834,21 @@ jobs:
             false) test "$LOTE03_LIVE_RESULT" = skipped ;;
             *) exit 1 ;;
           esac
+          require_if_selected "$LOTE05_FORMULARIOS_REQUIRED" "$LOTE05_LIVE_RESULT"
+          if [ "$LOTE05_FORMULARIOS_REQUIRED" = true ]; then
+            test "$CI_REQUIRED" = true
+            test "$CI_RESULT" = success
+            test "$SWEEP_REQUIRED" = true
+            test "$SWEEP_RESULT" = success
+            test "$SMOKE_REQUIRED" = true
+            test "$SMOKE_RESULT" = success
+            test "$PRIORITY_REQUIRED" = false
+            test "$LOTE04_FORMULARIOS_REQUIRED" = false
+            test "$LOTE03_FORMULARIOS_REQUIRED" = false
+            test "$ONE_SHOT" = false
+            test "$POST_V10" = false
+            echo QA_LOTE05_CLOSURE=PASS routes=2
+          fi
           case "$LOTE04_RETRY" in
             true) test "$LOTE04_FORMULARIOS_REQUIRED" = true ;;
             false) ;;
