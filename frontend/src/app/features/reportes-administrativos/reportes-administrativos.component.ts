@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, OnDestroy, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin, Subscription } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
@@ -18,6 +18,7 @@ import {
   UsuarioAccesoReporte
 } from '../../core/models/reporte-administrativo.model';
 import { ReporteAdministrativoService } from '../../services/reporte-administrativo.service';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 
 @Component({
   selector: 'app-reportes-administrativos',
@@ -41,19 +42,33 @@ import { ReporteAdministrativoService } from '../../services/reporte-administrat
 })
 export class ReportesAdministrativosComponent implements OnInit, OnDestroy {
   private readonly service = inject(ReporteAdministrativoService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  private rangoCargado: { desde: string; hasta: string } | null = null;
+  private contextoVigente(): boolean {
+    return !this.destruido && !!this.contextoInicial?.esAdministrador && this.tenant.contextoVerificado() === this.contextoInicial;
+  }
   private latestLoadId = 0;
   private consulta?: Subscription;
   private descarga?: Subscription;
   private destruido = false;
 
-  readonly loading = signal(true);
-  readonly exporting = signal<string | null>(null);
-  readonly error = signal<string | null>(null);
-  readonly resumen = signal<ResumenAdministrativo | null>(null);
-  readonly usuarios = signal<UsuarioAccesoReporte[]>([]);
-  readonly roles = signal<RolPermisosReporte[]>([]);
-  readonly auditoria = signal<AuditoriaResumen | null>(null);
-  readonly rolExpandido = signal<number | null>(null);
+  private readonly _loading = signal(true);
+  readonly loading = computed(() => this.contextoVigente() ? this._loading() : false);
+  private readonly _exporting = signal<string | null>(null);
+  readonly exporting = computed(() => this.contextoVigente() ? this._exporting() : null);
+  private readonly _error = signal<string | null>(null);
+  readonly error = computed(() => this.contextoVigente() ? this._error() : 'El contexto administrativo cambió. Vuelve a abrir la sección.');
+  private readonly _resumen = signal<ResumenAdministrativo | null>(null);
+  readonly resumen = computed(() => this.contextoVigente() ? this._resumen() : null);
+  private readonly _usuarios = signal<UsuarioAccesoReporte[]>([]);
+  readonly usuarios = computed(() => this.contextoVigente() ? this._usuarios() : []);
+  private readonly _roles = signal<RolPermisosReporte[]>([]);
+  readonly roles = computed(() => this.contextoVigente() ? this._roles() : []);
+  private readonly _auditoria = signal<AuditoriaResumen | null>(null);
+  readonly auditoria = computed(() => this.contextoVigente() ? this._auditoria() : null);
+  private readonly _rolExpandido = signal<number | null>(null);
+  readonly rolExpandido = computed(() => this.contextoVigente() ? this._rolExpandido() : null);
 
   desde = this.fechaInput(new Date(Date.now() - 29 * 24 * 60 * 60 * 1000));
   hasta = this.fechaInput(new Date());
@@ -76,26 +91,27 @@ export class ReportesAdministrativosComponent implements OnInit, OnDestroy {
   }
 
   private limpiarDatos(): void {
-    this.resumen.set(null);
-    this.usuarios.set([]);
-    this.roles.set([]);
-    this.auditoria.set(null);
-    this.rolExpandido.set(null);
+    this.rangoCargado = null;
+    this._resumen.set(null);
+    this._usuarios.set([]);
+    this._roles.set([]);
+    this._auditoria.set(null);
+    this._rolExpandido.set(null);
   }
 
   cargar(): void {
-    if (this.destruido || this.exporting() !== null) return;
+    if (!this.contextoVigente() || this.exporting() !== null) return;
     const loadId = ++this.latestLoadId;
     this.consulta?.unsubscribe();
     this.limpiarDatos();
-    this.loading.set(false);
-    this.error.set(null);
+    this._loading.set(false);
+    this._error.set(null);
     if (!this.periodoValido()) return;
     const requestedDesde = this.desde;
     const requestedHasta = this.hasta;
 
-    this.loading.set(true);
-    this.error.set(null);
+    this._loading.set(true);
+    this._error.set(null);
 
     this.consulta = forkJoin({
       resumen: this.service.getResumen(requestedDesde, requestedHasta),
@@ -104,7 +120,7 @@ export class ReportesAdministrativosComponent implements OnInit, OnDestroy {
       auditoria: this.service.getAuditoriaResumen(requestedDesde, requestedHasta)
     }).subscribe({
       next: ({ resumen, usuarios, roles, auditoria }) => {
-        if (loadId !== this.latestLoadId) return;
+        if (loadId !== this.latestLoadId || !this.contextoVigente()) return;
         if (requestedDesde !== this.desde || requestedHasta !== this.hasta) {
           this.cargar();
           return;
@@ -118,25 +134,26 @@ export class ReportesAdministrativosComponent implements OnInit, OnDestroy {
               [r.rol, r.nivelPrivilegio, r.estadoConfiguracion].every(v => typeof v === 'string') &&
               Array.isArray(r.permisos) && r.permisos.every(v => typeof v === 'string')) ||
             !auditoria.data || !Array.isArray(auditoria.data.porModulo) || !Array.isArray(auditoria.data.porAccion)) {
-          this.error.set('No se pudo verificar la respuesta de los reportes administrativos. Actualiza para reintentar.');
-          this.loading.set(false);
+          this._error.set('No se pudo verificar la respuesta de los reportes administrativos. Actualiza para reintentar.');
+          this._loading.set(false);
           return;
         }
-        this.resumen.set(resumen.data);
-        this.usuarios.set(usuarios.data);
-        this.roles.set(roles.data);
-        this.auditoria.set(auditoria.data);
-        this.loading.set(false);
+        this.rangoCargado = { desde: requestedDesde, hasta: requestedHasta };
+        this._resumen.set(resumen.data);
+        this._usuarios.set(usuarios.data);
+        this._roles.set(roles.data);
+        this._auditoria.set(auditoria.data);
+        this._loading.set(false);
       },
       error: (err) => {
-        if (loadId !== this.latestLoadId) return;
+        if (loadId !== this.latestLoadId || !this.contextoVigente()) return;
         if (requestedDesde !== this.desde || requestedHasta !== this.hasta) {
           this.cargar();
           return;
         }
 
-        this.error.set(err?.error?.message ?? 'No fue posible cargar los reportes administrativos.');
-        this.loading.set(false);
+        this._error.set(err?.error?.message ?? 'No fue posible cargar los reportes administrativos.');
+        this._loading.set(false);
       }
     });
   }
@@ -163,24 +180,33 @@ export class ReportesAdministrativosComponent implements OnInit, OnDestroy {
   }
 
   toggleRol(id: number): void {
-    if (this.roles().some(r => r.rolId === id)) this.rolExpandido.set(this.rolExpandido() === id ? null : id);
+    if (this.roles().some(r => r.rolId === id)) this._rolExpandido.set(this.rolExpandido() === id ? null : id);
   }
 
   exportar(tipo: 'usuarios' | 'roles' | 'auditoria', formato: 'csv' | 'xlsx' | 'pdf'): void {
-    if (this.destruido || this.loading() || this.exporting() !== null || !this.resumen() || !this.periodoValido()) return;
+    if (!this.contextoVigente() || this.loading() || this.exporting() !== null || !this.resumen() || !this.periodoValido()) return;
     const desde = this.desde, hasta = this.hasta;
+    if (!this.rangoCargado || this.rangoCargado.desde !== desde || this.rangoCargado.hasta !== hasta) {
+      this._error.set('Actualiza los reportes para exportar el período seleccionado.');
+      return;
+    }
     const clave = `${tipo}-${formato}`;
-    this.exporting.set(clave);
-    this.error.set(null);
+    this._exporting.set(clave);
+    this._error.set(null);
 
     this.descarga = this.service.exportar(tipo, formato, desde, hasta).subscribe({
       next: response => {
+        if (!this.contextoVigente() || desde !== this.desde || hasta !== this.hasta) {
+          this._exporting.set(null);
+          if (this.contextoVigente()) this._error.set('El período cambió durante la exportación. Actualiza los reportes.');
+          return;
+        }
         const blob = response.body;
         const mime = response.headers.get('Content-Type') || blob?.type || '';
         const esperado = formato === 'csv' ? 'text/csv' : formato === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
         if (!response.ok || !blob || blob.size === 0 || !mime.toLowerCase().includes(esperado)) {
-          this.error.set('No se recibió un archivo válido en la exportación.');
-          this.exporting.set(null);
+          this._error.set('No se recibió un archivo válido en la exportación.');
+          this._exporting.set(null);
           return;
         }
 
@@ -200,11 +226,11 @@ export class ReportesAdministrativosComponent implements OnInit, OnDestroy {
         enlace.download = filename;
         enlace.click();
         URL.revokeObjectURL(url);
-        this.exporting.set(null);
+        this._exporting.set(null);
       },
       error: (err) => {
-        this.error.set(err?.error?.message ?? 'No fue posible exportar el reporte.');
-        this.exporting.set(null);
+        if (this.contextoVigente()) this._error.set(err?.error?.message ?? 'No fue posible exportar el reporte.');
+        this._exporting.set(null);
       }
     });
   }
@@ -223,11 +249,11 @@ export class ReportesAdministrativosComponent implements OnInit, OnDestroy {
 
   private periodoValido(): boolean {
     if (!this.desde || !this.hasta) {
-      this.error.set('Debes seleccionar las fechas desde y hasta.');
+      this._error.set('Debes seleccionar las fechas desde y hasta.');
       return false;
     }
     if (this.desde > this.hasta) {
-      this.error.set('La fecha desde no puede ser posterior a la fecha hasta.');
+      this._error.set('La fecha desde no puede ser posterior a la fecha hasta.');
       return false;
     }
     return true;

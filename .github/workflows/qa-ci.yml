@@ -11,6 +11,10 @@ on:
         description: Recuperar exclusivamente las pruebas frontend fallidas y pendientes del lote 06
         type: boolean
         default: false
+      reuse_lote09_admin_backend:
+        description: Equivalencia causal del backend administrativo
+        type: boolean
+        default: false
       reuse_lote08_roles_backend:
         description: Equivalencia causal del backend de roles
         type: boolean
@@ -176,8 +180,25 @@ jobs:
           node scripts/verify-project-scope.mjs
           python3 .github/qa/qa-ui01-lote08-roles.py backend
 
+  backend-equivalence-lote09-admin:
+    if: inputs.reuse_lote09_admin_backend == true
+    name: Backend aprobado - equivalencia administración lote 09
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acreditar backend y cierre previo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-ui01-lote09-admin.py backend
+
   backend:
-    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true
+    if: inputs.reuse_segmentacion_backend != true && inputs.reuse_lote05_backend != true && inputs.reuse_lote06_backend != true && inputs.reuse_lote07_backend != true && inputs.reuse_lote07_comercial_backend != true && inputs.reuse_lote08_roles_backend != true && inputs.reuse_lote09_admin_backend != true
     name: Backend Release y pruebas
     runs-on: ubuntu-latest
     defaults:
@@ -305,6 +326,9 @@ jobs:
         run: npm run test:unit -- --include=src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.spec.ts
       - name: Regresión de lectura y concurrencia de detalles documentales
         run: npm run test:unit -- --include=src/app/features/compras/detalle-proveedor-consulta.spec.ts
+      - name: Regresión administrativa de contexto, paginación y exportación
+        if: ${{ inputs.reuse_lote09_admin_backend == true }}
+        run: npm run test:unit -- --include=src/app/features/auditoria/auditoria-list.component.spec.ts --include=src/app/features/reportes-administrativos/reportes-administrativos.component.spec.ts
       - name: Regresión de alcance comercial en descuentos e impuestos
         run: npm run test:unit -- --include=src/app/shared/validacion/alcance-comercial.spec.ts
       - name: Compilación de producción con evidencia de tamaño

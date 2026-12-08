@@ -1,6 +1,6 @@
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, OnDestroy, DestroyRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, DestroyRef, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -10,12 +10,22 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
-import { Subscription } from 'rxjs';
+import { EMPTY, of, map, switchMap, finalize, Subscription } from 'rxjs';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { EstadoPeriodoContable, PeriodoContable } from '../../core/models/periodo-contable.model';
 import { PeriodoContableService } from '../../core/services/periodo-contable.service';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
+import { eliminacionRegistroConfirmada } from '../../shared/modal-institucional/mutacion-listado';
+
+function periodoValido(p: PeriodoContable | null | undefined): p is PeriodoContable {
+  return !!p && Number.isSafeInteger(p.id) && p.id > 0 && typeof p.fechaInicio === 'string' && typeof p.fechaFin === 'string' &&
+    Number.isFinite(Date.parse(p.fechaInicio)) && Number.isFinite(Date.parse(p.fechaFin)) && Date.parse(p.fechaInicio) <= Date.parse(p.fechaFin) &&
+    (p.estado === EstadoPeriodoContable.Abierto ? p.cerradoEnUtc === null :
+      p.estado === EstadoPeriodoContable.Cerrado && typeof p.cerradoEnUtc === 'string' && Number.isFinite(Date.parse(p.cerradoEnUtc)));
+}
 
 @Component({
   selector: 'app-periodos-contables',
@@ -69,7 +79,7 @@ import { PeriodoContableService } from '../../core/services/periodo-contable.ser
         <button mat-button type="button" (click)="limpiarFiltros()">Limpiar filtros</button>
       </form>
     
-      @if (mostrarAlta()) {
+      @if (mostrarAlta() && puedeCrear()) {
         <form class="create" [formGroup]="alta" (ngSubmit)="crear()" aria-label="Crear período contable">
           <mat-form-field appearance="outline">
             <mat-label>Fecha inicial</mat-label>
@@ -163,11 +173,19 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
   private readonly service = inject(PeriodoContableService);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly snack = inject(MatSnackBar);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  private contextoVigente(): boolean {
+    return !this.destroyRef.destroyed && !!this.contextoInicial && this.tenant.contextoVerificado() === this.contextoInicial && this.permisos.puede('Configuracion', 'Ver');
+  }
 
   readonly EstadoPeriodoContable = EstadoPeriodoContable;
-  readonly periodos = signal<PeriodoContable[]>([]);
-  readonly loading = signal(false);
-  readonly errorConsulta = signal<string | null>(null);
+  private readonly _periodos = signal<PeriodoContable[]>([]);
+  readonly periodos = computed(() => this.contextoVigente() ? this._periodos() : []);
+  private readonly _loading = signal(false);
+  readonly loading = computed(() => this.contextoVigente() && this._loading());
+  private readonly _errorConsulta = signal<string | null>(null);
+  readonly errorConsulta = computed(() => this.contextoVigente() ? this._errorConsulta() : 'El contexto contable cambió. Vuelve a abrir la sección.');
   readonly guardando = signal(false);
   readonly cerrandoId = signal<number | null>(null);
   readonly mostrarAlta = signal(false);
@@ -176,8 +194,8 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
   readonly pageSize = 20;
   readonly columnas = ['rango', 'estado', 'cierre', 'acciones'];
 
-  readonly puedeCrear = signal(false);
-  readonly puedeCerrar = signal(false);
+  readonly puedeCrear = computed(() => this.contextoVigente() && this.permisos.puede('Configuracion', 'Crear'));
+  readonly puedeCerrar = computed(() => this.contextoVigente() && this.permisos.puede('Configuracion', 'Cerrar'));
 
   readonly filtros = this.fb.group({
     fechaDesde: [''],
@@ -191,8 +209,6 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
   });
 
   ngOnInit(): void {
-    this.puedeCrear.set(this.permisos.puede('Configuracion', 'Crear'));
-    this.puedeCerrar.set(this.permisos.puede('Configuracion', 'Cerrar'));
     this.cargar();
   }
 
@@ -219,48 +235,45 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
   cargar(): void {
     if (this.destroyRef.destroyed) return;
     this.consulta?.unsubscribe();
+    if (!this.contextoVigente()) { this._periodos.set([]); this._loading.set(false); return; }
     const value = this.filtros.getRawValue();
-    this.loading.set(true);
-    this.errorConsulta.set(null);
-    this.periodos.set([]);
+    this._loading.set(true);
+    this._errorConsulta.set(null);
+    this._periodos.set([]);
     this.totalPages.set(1);
     if (value.fechaDesde && value.fechaHasta && value.fechaDesde > value.fechaHasta) {
       this.falloConsulta('La fecha inicial no puede ser posterior a la fecha final.');
       return;
     }
+    const pagina = this.page();
     this.consulta = this.service.getPaged({
-      page: this.page(),
+      page: pagina,
       pageSize: this.pageSize,
       fechaDesde: value.fechaDesde || undefined,
       fechaHasta: value.fechaHasta ? value.fechaHasta + 'T23:59:59.999999Z' : undefined,
       estado: value.estado ?? undefined
     }).subscribe({
       next: response => {
-        if (response?.success !== true || !Array.isArray(response.data?.items) ||
-            !Number.isInteger(response.data.totalCount) || response.data.totalCount < 0 ||
-            !Number.isInteger(response.data.page) || response.data.page < 1 ||
-            !Number.isInteger(response.data.pageSize) || response.data.pageSize < 1 ||
-            !Number.isInteger(response.data.totalPages) || response.data.totalPages < 0 ||
-            !response.data.items.every(p => p && Number.isSafeInteger(p.id) && p.id > 0 &&
-              typeof p.fechaInicio === 'string' && typeof p.fechaFin === 'string' &&
-              (p.estado === EstadoPeriodoContable.Abierto || p.estado === EstadoPeriodoContable.Cerrado))) {
+        if (!this.contextoVigente()) { this._periodos.set([]); this._loading.set(false); return; }
+        if (response?.success !== true || !paginaCoherente(response.data, pagina, this.pageSize) ||
+            !response.data.items.every(periodoValido)) {
           this.falloConsulta(response?.message);
           return;
         }
-        this.periodos.set(response.data.items);
+        this._periodos.set(response.data.items);
         this.totalPages.set(Math.max(response.data.totalPages, 1));
-        this.loading.set(false);
+        this._loading.set(false);
       },
-      error: () => this.falloConsulta()
+      error: () => { if (this.contextoVigente()) this.falloConsulta(); }
     });
   }
 
   private falloConsulta(mensaje?: string): void {
     const detalle = mensaje || 'No se pudieron cargar los períodos contables.';
-    this.periodos.set([]);
+    this._periodos.set([]);
     this.totalPages.set(1);
-    this.errorConsulta.set(detalle);
-    this.loading.set(false);
+    this._errorConsulta.set(detalle);
+    this._loading.set(false);
     this.snack.open(detalle, 'Cerrar', { duration: 4000 });
   }
 
@@ -278,9 +291,10 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
       next: response => {
         this.guardando.set(false);
         this.alta.enable();
-        if (response?.success !== true || !response.data || !Number.isSafeInteger(response.data.id) || response.data.id <= 0 ||
-            typeof response.data.fechaInicio !== 'string' || response.data.fechaInicio.slice(0, 10) !== value.fechaInicio ||
-            typeof response.data.fechaFin !== 'string' || response.data.fechaFin.slice(0, 10) !== value.fechaFin || response.data.estado !== EstadoPeriodoContable.Abierto) {
+        if (!this.puedeCrear()) return;
+        if (response?.success !== true || !periodoValido(response.data) ||
+            response.data.fechaInicio.slice(0, 10) !== value.fechaInicio ||
+            response.data.fechaFin.slice(0, 10) !== value.fechaFin || response.data.estado !== EstadoPeriodoContable.Abierto) {
           this.snack.open(response?.message || 'No se pudo verificar el período contable creado.', 'Cerrar', { duration: 5000 });
           return;
         }
@@ -293,7 +307,7 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
       error: error => {
         this.guardando.set(false);
         this.alta.enable();
-        this.snack.open(error?.error?.message || 'No se pudo crear el período contable.', 'Cerrar', { duration: 5000 });
+        if (this.puedeCrear()) this.snack.open(error?.error?.message || 'No se pudo crear el período contable.', 'Cerrar', { duration: 5000 });
       }
     });
   }
@@ -312,7 +326,7 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
         tipo: 'peligro'
       });
       if (this.destroyRef.destroyed) return;
-      if (!confirmado || !this.permisos.puede('Configuracion', 'Cerrar') ||
+      if (!confirmado || !this.puedeCerrar() ||
           !this.periodos().some(p => p.id === periodo.id && p.estado === EstadoPeriodoContable.Abierto)) {
         this.cerrandoId.set(null);
         return;
@@ -324,11 +338,26 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
       }
       return;
     }
-    this.escritura = this.service.cerrar(periodo.id).subscribe({
-      next: response => {
-        this.cerrandoId.set(null);
+    this.escritura = this.service.cerrar(periodo.id).pipe(
+      switchMap(response => {
+        if (!this.puedeCerrar()) return EMPTY;
+        if (response?.success !== true || !eliminacionRegistroConfirmada(response.data)) {
+          return of({ response, detalle: null });
+        }
+        return this.service.getById(periodo.id).pipe(map(detalle => ({ response, detalle })));
+      }),
+      finalize(() => this.cerrandoId.set(null))
+    ).subscribe({
+      next: ({ response, detalle }) => {
+        if (!this.puedeCerrar()) return;
         if (response?.success !== true) {
           this.snack.open(response?.message || 'No se pudo cerrar el período contable.', 'Cerrar', { duration: 5000 });
+          return;
+        }
+        if (!detalle || detalle.success !== true || !periodoValido(detalle.data) ||
+            detalle.data.id !== periodo.id || detalle.data.estado !== EstadoPeriodoContable.Cerrado ||
+            detalle.data.fechaInicio !== periodo.fechaInicio || detalle.data.fechaFin !== periodo.fechaFin) {
+          this.snack.open('No se pudo verificar el cierre. Consulta el período antes de reintentar.', 'Cerrar', { duration: 5000 });
           return;
         }
         this.page.set(1);
@@ -336,8 +365,7 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
         this.cargar();
       },
       error: error => {
-        this.cerrandoId.set(null);
-        this.snack.open(error?.error?.message || 'No se pudo cerrar el período contable.', 'Cerrar', { duration: 5000 });
+        if (this.puedeCerrar()) this.snack.open(error?.error?.message || 'No se pudo verificar el cierre. Consulta el período antes de reintentar.', 'Cerrar', { duration: 5000 });
       }
     });
   }

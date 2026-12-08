@@ -1,5 +1,13 @@
 # CHANGELOG_AI
 
+## 2026-12-08 Honduras — Lote 09: auditoría, reportes y períodos contables
+
+Base `1718f009326a450f9d49b84e92919547bb90a344`, run 48131178194 / `64eb809eea4fc559198998e81d39f909468724e5` SUCCESS, 25/150 certificadas y 125 pendientes. Alcance elegido: /auditoria y /centro-reportes/administrativos (consumidor de reportes compartido) y /periodos-contables. Se evita mostrar datos administrativos de una membresía anterior, cargar o exportar fuera del contexto verificado y descargar una respuesta de un período distinto al reportado. Se rechazan páginas incoherentes, IDs duplicados y fechas de auditoría inválidas; se mantienen filtros, recuperación y guards. En períodos se ligan permisos y operaciones a la membresía original, se rechazan estados físicos inconsistentes y se verifica el cierre con lectura persistida del mismo ID y rango antes de anunciar éxito. No se modifica autorización backend ni se repite una mutación.
+
+Se amplían las tres suites unitarias (siete casos nuevos), se reutiliza la corrida administrativa existente (tres E2E dirigidos: 21 períodos, paginación, cierre y rechazo; auditoría poblada y A/B; nueve exportaciones y consumidor autónomo, 16 resoluciones). Cierre único: frontend, equivalencia causal de backend 2731, smoke, navegador administrativo y LIVE autenticada sin escrituras ni archivos con datos. La evidencia LIVE verifica bitácora poblada, filtro, detalle, cuatro consultas y tres pestañas en ambos consumidores, y lectura y filtros de períodos. No se vuelve a lanzar el barrido de las 150 rutas.
+
+Bloqueo conservado de /periodos-contables: modelo/tabla sin EmpresaId, repositorio sin filtro de empresa explícito y contrato de titularidad no reconciliado en la evidencia anterior. No se atribuye aislamiento físico ni se cambia DDL/contrato contable sin resolverlo. La prueba LIVE distingue vacío real de poblado y no certifica titularidad. Auditoría y reportes tampoco se certifican antes de comprobar resultados y evidencias. No se ejecutó compilación local; preflight estático de cambios, anclas e higiene. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-08 Honduras — CIERRE LOTE 08 (1/1 CERTIFICADA)
 
 **Dictamen vigente: 25/150 rutas CERTIFICADAS (16,67 %); 125 NO CERTIFICADAS. Prioridad: 25/54, 29 pendientes.** Se incorpora /roles (listado y modales propios); se preservan 24 certificaciones. No se transfiere a rutas independientes de alta o edición.

@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { FormBuilder } from '@angular/forms';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, Subject, throwError } from 'rxjs';
@@ -11,13 +13,17 @@ import { PeriodosContablesComponent } from './periodos-contables.component';
 describe('QA — períodos contables: rechazos de la API', () => {
   const periodo: PeriodoContable = { id: 1, fechaInicio: '2026-11-01', fechaFin: '2026-11-30', estado: EstadoPeriodoContable.Abierto, cerradoEnUtc: null };
   const respuesta = <T>(data: T, success = true, message = '') => ({ success, message, errors: [], data });
-  const service = { getPaged: vi.fn(), create: vi.fn(), cerrar: vi.fn() };
+  const service = { getPaged: vi.fn(), getById: vi.fn(), create: vi.fn(), cerrar: vi.fn() };
   const snack = { open: vi.fn() };
   const alerts = { confirmar: vi.fn(async () => true) };
   const permisos = { puede: vi.fn(() => true) };
   let component: PeriodosContablesComponent;
+  const inicial: TenantContextoVerificado = { usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'Admin', esAdministrador: true };
+  const contexto = signal<TenantContextoVerificado | null>(inicial);
   beforeEach(() => {
     vi.clearAllMocks();
+    contexto.set(inicial);
+    service.getById.mockReturnValue(of(respuesta({ ...periodo, estado: EstadoPeriodoContable.Cerrado, cerradoEnUtc: '2026-12-08T12:00:00Z' })));
     permisos.puede.mockReturnValue(true);
     alerts.confirmar.mockResolvedValue(true);
     service.getPaged.mockReturnValue(of(respuesta({ items: [periodo], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 })));
@@ -25,7 +31,7 @@ describe('QA — períodos contables: rechazos de la API', () => {
       FormBuilder, { provide: MatSnackBar, useValue: snack },
       { provide: PeriodoContableService, useValue: service },
       { provide: PermisosRuntimeService, useValue: permisos },
-      { provide: AppAlertService, useValue: alerts }
+      { provide: AppAlertService, useValue: alerts }, { provide: TenantContextService, useValue: { contextoVerificado: contexto } }
     ] });
     component = TestBed.runInInjectionContext(() => new PeriodosContablesComponent());
     component.ngOnInit();
@@ -131,5 +137,35 @@ describe('QA — períodos contables: rechazos de la API', () => {
     expect(service.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ fechaHasta: '2026-12-02T23:59:59.999999Z' }));
     component.limpiarFiltros();
     expect(service.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ fechaDesde: undefined, fechaHasta: undefined, estado: undefined, page: 1 }));
+  });
+  it('rechaza paginación inconsistente y un período cerrado sin fecha de cierre', () => {
+    for (const datos of [
+      { items: [periodo, periodo], page: 1, pageSize: 20, totalCount: 2, totalPages: 1 },
+      { items: [periodo], page: 2, pageSize: 20, totalCount: 1, totalPages: 1 },
+      { items: [{ ...periodo, estado: EstadoPeriodoContable.Cerrado }], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 }
+    ]) {
+      service.getPaged.mockReturnValueOnce(of(respuesta(datos)));
+      component.cargar();
+      expect(component.periodos()).toEqual([]);
+      expect(component.errorConsulta()).toBeTruthy();
+    }
+  });
+  it('no anuncia cierre si la lectura persistida todavía indica abierto', async () => {
+    service.cerrar.mockReturnValueOnce(of(respuesta({})));
+    service.getById.mockReturnValueOnce(of(respuesta(periodo)));
+    service.getPaged.mockClear();
+    await component.cerrar(periodo);
+    expect(service.getById).toHaveBeenCalledWith(periodo.id);
+    expect(component.cerrandoId()).toBeNull();
+    expect(service.getPaged).not.toHaveBeenCalled();
+    expect(snack.open).toHaveBeenCalledWith('No se pudo verificar el cierre. Consulta el período antes de reintentar.', 'Cerrar', { duration: 5000 });
+  });
+  it('no cierra un período si cambia la empresa durante la confirmación', async () => {
+    alerts.confirmar.mockImplementationOnce(async () => { contexto.set({ ...inicial, empresaId: 2 }); return true; });
+    await component.cerrar(periodo);
+    expect(service.cerrar).not.toHaveBeenCalled();
+    expect(component.periodos()).toEqual([]);
+    expect(component.puedeCrear()).toBe(false);
+    expect(component.puedeCerrar()).toBe(false);
   });
 });
