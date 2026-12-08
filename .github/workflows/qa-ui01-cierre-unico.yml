@@ -43,6 +43,7 @@ on:
       - '.github/qa/qa-ui01-lote04-live.mjs'
       - '.github/qa/qa-ui01-lote05-formularios.py'
       - '.github/qa/qa-ui01-lote05-live.mjs'
+      - '.github/qa/qa-ui01-lote07-login-recovery.py'
       - '.github/qa/qa-ui01-lote06-formularios.py'
       - '.github/qa/qa-ui01-lote06-live.mjs'
       - '.github/qa/qa-ui01-lote02-segmentacion/**'
@@ -86,6 +87,7 @@ jobs:
       lote03_formularios: ${{ steps.plan.outputs.lote03_formularios }}
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
       lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
+      lote07_login_recovery: ${{ steps.plan.outputs.lote07_login_recovery }}
       lote06_formularios: ${{ steps.plan.outputs.lote06_formularios }}
       lote06_recovery: ${{ steps.plan.outputs.lote06_recovery }}
       lote04_retry: ${{ steps.plan.outputs.lote04_retry }}
@@ -129,6 +131,7 @@ jobs:
       reuse_segmentacion_backend: ${{ needs.plan.outputs.lote02_segmentacion == 'true' }}
       reuse_lote04_frontend: ${{ needs.plan.outputs.lote04_retry == 'true' }}
       reuse_lote05_backend: ${{ needs.plan.outputs.lote05_formularios == 'true' }}
+      reuse_lote07_backend: ${{ needs.plan.outputs.lote07_login_recovery == 'true' }}
       reuse_lote06_backend: ${{ needs.plan.outputs.lote06_formularios == 'true' }}
       reuse_lote06_frontend: ${{ needs.plan.outputs.lote06_recovery == 'true' }}
   sweep:
@@ -144,6 +147,7 @@ jobs:
       lote04_formularios: ${{ needs.plan.outputs.lote04_formularios == 'true' }}
       lote04_retry: ${{ needs.plan.outputs.lote04_retry == 'true' }}
       lote05_formularios: ${{ needs.plan.outputs.lote05_formularios == 'true' }}
+      lote07_login_recovery: ${{ needs.plan.outputs.lote07_login_recovery == 'true' }}
       lote06_formularios: ${{ needs.plan.outputs.lote06_formularios == 'true' }}
       reuse_lote06_sweep: ${{ needs.plan.outputs.lote06_recovery == 'true' }}
   priority:
@@ -762,6 +766,7 @@ jobs:
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
       LOTE05_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote05_formularios }}
       LOTE05_LIVE_RESULT: ${{ needs.lote05-live.result }}
+      LOTE07_LOGIN_REQUIRED: ${{ needs.plan.outputs.lote07_login_recovery }}
       LOTE06_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote06_formularios }}
       LOTE06_LIVE_RESULT: ${{ needs.lote06-live.result }}
       LOTE02_SEGMENTACION_RESULT: ${{ needs.lote02-segmentacion.result }}
@@ -1006,6 +1011,14 @@ jobs:
           fi
           require_if_selected "$CI_REQUIRED" "$CI_RESULT"
           require_if_selected "$SWEEP_REQUIRED" "$SWEEP_RESULT"
+          if [ "$LOTE07_LOGIN_REQUIRED" = true ]; then
+            test "$CI_REQUIRED" = true
+            test "$CI_RESULT" = success
+            test "$SWEEP_REQUIRED" = true
+            test "$SWEEP_RESULT" = success
+            test "$SMOKE_REQUIRED" = true
+            echo QA_LOTE07_LOGIN_CLOSURE=PASS
+          fi
           case "$LOTE02_GRANULAR_RETRY" in
             true)
               test "$SWEEP_REQUIRED" = true

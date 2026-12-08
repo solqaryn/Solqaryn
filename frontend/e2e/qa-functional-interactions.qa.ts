@@ -3159,7 +3159,11 @@ for (const [indice, caso] of catalogosCierre.entries()) {
 }
 
 test('QA-UI-01 catálogos: denegación real de lectura y acceso directo', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
+  const anchos = (process.env.QA_RESPONSIVE_WIDTHS ?? '').split(',').map(Number);
+  expect(anchos).toHaveLength(4);
+  expect(new Set(anchos).size).toBe(4);
+  expect(anchos.every(ancho => Number.isInteger(ancho) && ancho >= 320 && ancho <= 2560)).toBe(true);
   const denegado = await apiAutenticada(1,QA_CATALOG_DENIED);
   const permisosRuta = '/permisos/mis-permisos/empresa/1';
   const grants = await data<{ permisos: string[]; esAdministrador: boolean }>(await denegado.get(permisosRuta));
@@ -3171,7 +3175,7 @@ test('QA-UI-01 catálogos: denegación real de lectura y acceso directo', async 
   // La empresa almacenada es sólo una solicitud; se valida por el servidor.
   const ctx = await browser.newContext({
     baseURL: frontendOrigin,
-    viewport: page.viewportSize() ?? {width:320,height:844},
+    viewport: { width: anchos[0], height: anchos[0] < 768 ? 844 : 900 },
     storageState: { cookies: [], origins: [{ origin: frontendOrigin,
       localStorage: [{ name: 'solqaryn_empresa_solicitada_id', value: '1' }] }] }
   });
@@ -3200,12 +3204,17 @@ test('QA-UI-01 catálogos: denegación real de lectura y acceso directo', async 
       const path = caso.path;
       expect((await denegado.get(path,{maxRedirects:0})).status()).toBe(403);
       expect((await denegado.get(path+'/0',{maxRedirects:0})).status()).toBe(403);
-      await visitante.goto(path);
-      await expect(visitante).toHaveURL(url=>url.pathname==='/dashboard');
-      await expect(visitante.locator('app-catalogo-producto-list')).toHaveCount(0);
-      await expect(visitante.locator('a[href="'+path+'"]')).toHaveCount(0);
+      for (const ancho of anchos) {
+        await visitante.setViewportSize({ width: ancho, height: ancho < 768 ? 844 : 900 });
+        expect(visitante.viewportSize()?.width).toBe(ancho);
+        await visitante.goto(path);
+        await expect(visitante).toHaveURL(url=>url.pathname==='/dashboard');
+        await expect(visitante.locator('app-catalogo-producto-list')).toHaveCount(0);
+        await expect(visitante.locator('a[href="'+path+'"]')).toHaveCount(0);
+      }
     }
     expect(lecturas).toEqual([]);
+    console.log('QA_LOTE07_LOGIN_DENEGACION=PASS widths=' + anchos.join(',') + ' routes=' + catalogosCierre.length);
   } finally {
     await ctx.close();
     await denegado.dispose();

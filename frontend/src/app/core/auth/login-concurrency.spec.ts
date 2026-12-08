@@ -1,0 +1,118 @@
+import { TestBed } from '@angular/core/testing';
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+import { FormBuilder } from '@angular/forms';
+import { Router } from '@angular/router';
+import { environment } from '../../../environments/environment';
+import { LoginComponent } from '../../features/login/login.component';
+import { EmpresaIdentidadService } from '../../services/empresa-identidad.service';
+import { AuthService } from './auth.service';
+import { PermisosRuntimeService } from './permisos-runtime.service';
+import { SessionActivityService } from './session-activity.service';
+import { TenantContextService } from './tenant-context.service';
+
+describe('QA login: una redirección por membresía verificada', () => {
+  const base = environment.apiUrl;
+  const url = (id: number) => base + '/permisos/mis-permisos/empresa/' + id;
+  const respuesta = <T>(data: T) => ({ success: true, message: '', errors: [], data });
+  const contexto = (empresaId: number) => respuesta({
+    empresaId, usuarioId: 3, rolId: 4, rolNombre: 'Operador', esAdministrador: false
+  });
+  const permisos = (keys: string[]) => respuesta({ permisos: keys, esAdministrador: false });
+  const navegar = vi.fn(async () => true);
+  let http: HttpTestingController;
+  let tenant: TenantContextService;
+  let auth: AuthService;
+  let runtime: PermisosRuntimeService;
+
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('solqaryn_token', 'fixture-login');
+    localStorage.setItem('solqaryn_expira_en', new Date(Date.now() + 3600000).toISOString());
+    localStorage.setItem('solqaryn_empresa_solicitada_id', '7');
+    vi.clearAllMocks();
+    TestBed.configureTestingModule({
+      imports: [HttpClientTestingModule],
+      providers: [
+        FormBuilder,
+        { provide: Router, useValue: { navigateByUrl: navegar } },
+        { provide: EmpresaIdentidadService, useValue: { usarPlataforma: vi.fn() } },
+        { provide: SessionActivityService, useValue: {
+          iniciar: vi.fn(), limpiarMensajePendiente: vi.fn(), tomarMensajePendiente: () => null
+        } }
+      ]
+    });
+    http = TestBed.inject(HttpTestingController);
+    tenant = TestBed.inject(TenantContextService);
+    auth = TestBed.inject(AuthService);
+    runtime = TestBed.inject(PermisosRuntimeService);
+  });
+  afterEach(() => { http.verify(); localStorage.clear(); });
+  function verificar(id = 7): void {
+    tenant.seleccionarEmpresa(id).subscribe();
+    http.expectOne(base + '/tenant-context/' + id).flush(contexto(id));
+  }
+  function componente(): LoginComponent {
+    return TestBed.runInInjectionContext(() => new LoginComponent());
+  }
+
+  it('la confirmación automática y la del selector no invalidan Dashboard:Ver', () => {
+    auth.logout();
+    const login = componente();
+    login.form.setValue({ nombreUsuario: 'operador-qa', password: 'fixture-only' });
+    login.submit();
+    http.expectOne(base + '/auth/login').flush(respuesta({
+      token: 'fixture-new', nombreUsuario: 'operador-qa', nombreCompleto: 'QA',
+      rol: 'Operador', expiraEn: new Date(Date.now() + 3600000).toISOString()
+    }));
+    const verificacion = http.expectOne(base + '/tenant-context/7');
+    tenant.seleccionarEmpresa(7).subscribe(() => login.tenantConfirmado());
+    verificacion.flush(contexto(7));
+    login.tenantConfirmado();
+    const consulta = http.expectOne(url(7));
+    expect(navegar).not.toHaveBeenCalled();
+    consulta.flush(permisos(['Dashboard:Ver']));
+    login.tenantConfirmado();
+    http.expectNone(url(7));
+    expect(navegar).toHaveBeenCalledTimes(1);
+    expect(navegar).toHaveBeenCalledWith('/dashboard', { replaceUrl: true });
+    expect(runtime.puede('Dashboard', 'Ver')).toBe(true);
+    expect(runtime.puede('Colores', 'Ver')).toBe(false);
+    expect(login.loading()).toBe(false);
+  });
+
+  it('la selección manual conserva el acceso y no duplica consultas', () => {
+    const login = componente();
+    verificar();
+    login.tenantConfirmado();
+    login.tenantConfirmado();
+    http.expectOne(url(7)).flush(permisos(['Dashboard:Ver']));
+    expect(navegar).toHaveBeenCalledTimes(1);
+    expect(navegar).toHaveBeenCalledWith('/dashboard', { replaceUrl: true });
+  });
+
+  it('la respuesta de una empresa sustituida no navega ni concede permisos', () => {
+    verificar();
+    const login = componente();
+    const anterior = http.expectOne(url(7));
+    verificar(8);
+    login.tenantConfirmado();
+    const actual = http.expectOne(url(8));
+    anterior.flush(permisos(['Dashboard:Ver', 'Colores:Ver']));
+    expect(navegar).not.toHaveBeenCalled();
+    expect(runtime.puede('Colores', 'Ver')).toBe(false);
+    actual.flush(permisos(['Productos:Ver']));
+    expect(navegar).toHaveBeenCalledTimes(1);
+    expect(navegar).toHaveBeenCalledWith('/productos', { replaceUrl: true });
+    expect(runtime.puede('Colores', 'Ver')).toBe(false);
+  });
+
+  it('un rechazo de permisos mantiene la salida segura', () => {
+    verificar();
+    componente();
+    http.expectOne(url(7)).flush({}, { status: 403, statusText: 'Forbidden' });
+    expect(navegar).toHaveBeenCalledTimes(1);
+    expect(navegar).toHaveBeenCalledWith('/perfil', { replaceUrl: true });
+    expect(runtime.puede('Dashboard', 'Ver')).toBe(false);
+    expect(runtime.puede('Colores', 'Ver')).toBe(false);
+  });
+});

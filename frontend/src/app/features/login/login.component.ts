@@ -1,4 +1,5 @@
-import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
@@ -11,7 +12,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { AuthService } from '../../core/auth/auth.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { SessionActivityService } from '../../core/auth/session-activity.service';
-import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { TenantSelectorComponent } from '../../core/auth/tenant-selector.component';
 import { EmpresaIdentidadService } from '../../services/empresa-identidad.service';
 
@@ -39,6 +40,8 @@ export class LoginComponent {
   private readonly sessionActivity = inject(SessionActivityService);
   readonly identidad = inject(EmpresaIdentidadService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private contextoRedireccion: TenantContextoVerificado | null = null;
 
   readonly loading = signal(false);
   readonly errorMessage = signal<string | null>(null);
@@ -73,6 +76,7 @@ export class LoginComponent {
       return;
     }
 
+    this.contextoRedireccion = null;
     this.loading.set(true);
     this.errorMessage.set(null);
 
@@ -82,6 +86,7 @@ export class LoginComponent {
       password: valor.password!
     }).subscribe({
       next: () => {
+        if (this.destroyRef.destroyed) return;
         const empresaSolicitada = this.tenantContext.empresaSolicitadaId();
         this.sessionActivity.limpiarMensajePendiente();
         this.sessionActivity.iniciar();
@@ -91,7 +96,7 @@ export class LoginComponent {
         // la revalidamos contra UsuarioEmpresa antes de navegar. Esto conserva la
         // continuidad del tenant sin convertir localStorage en autoridad.
         if (empresaSolicitada) {
-          this.tenantContext.seleccionarEmpresa(empresaSolicitada).subscribe({
+          this.tenantContext.seleccionarEmpresa(empresaSolicitada).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
             next: () => this.redirigirSegunPermisos(),
             error: () => {
               this.loading.set(false);
@@ -109,6 +114,7 @@ export class LoginComponent {
         // No existe navegación ERP antes de una confirmación server-side válida.
       },
       error: (err: HttpErrorResponse) => {
+        if (this.destroyRef.destroyed) return;
         this.loading.set(false);
         this.errorMessage.set(this.obtenerMensajeLogin(err));
       }
@@ -147,23 +153,33 @@ export class LoginComponent {
   }
 
   private redirigirSegunPermisos(): void {
-    if (!this.tenantContext.tieneContextoVerificado()) {
+    if (this.destroyRef.destroyed) return;
+    const contexto = this.tenantContext.contextoVerificado();
+    if (!contexto) {
+      this.contextoRedireccion = null;
       this.loading.set(false);
       this.permisosRuntime.limpiar();
       return;
     }
 
+    // Una misma membresía sólo puede iniciar una carga y una navegación.
+    if (this.contextoRedireccion === contexto) return;
+    this.contextoRedireccion = contexto;
     this.loading.set(true);
-    this.permisosRuntime.cargar().subscribe({
-      next: () => {
+    const completar = (autorizado: boolean) => {
+      if (this.destroyRef.destroyed || this.contextoRedireccion !== contexto) return;
+      if (this.tenantContext.contextoVerificado() !== contexto) {
+        this.contextoRedireccion = null;
         this.loading.set(false);
-        const ruta = this.permisosRuntime.rutaInicialPermitida() ?? '/perfil';
-        this.router.navigateByUrl(ruta, { replaceUrl: true });
-      },
-      error: () => {
-        this.loading.set(false);
-        this.router.navigateByUrl('/perfil', { replaceUrl: true });
+        return;
       }
+      this.loading.set(false);
+      const ruta = autorizado ? this.permisosRuntime.rutaInicialPermitida() ?? '/perfil' : '/perfil';
+      void this.router.navigateByUrl(ruta, { replaceUrl: true });
+    };
+    this.permisosRuntime.cargar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: completar,
+      error: () => completar(false)
     });
   }
 }
