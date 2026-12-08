@@ -1,8 +1,7 @@
 const {
-  apiBase,
   publicOrigin,
   isIndexableHost,
-  fetchJson,
+  fetchVerifiedStoreJson,
   loadBrand,
   absoluteUrl,
   escapeHtml,
@@ -59,7 +58,7 @@ function renderPage({ title, description, canonical, brand, image, imageAlt, typ
 async function productPage(req, slug, brand) {
   const safe = safeSlug(slug);
   if (!safe) return null;
-  const payload = await fetchJson(`${apiBase(req)}/tienda/productos/${encodeURIComponent(safe)}`);
+  const payload = await fetchVerifiedStoreJson(req, `tienda/productos/${encodeURIComponent(safe)}`);
   const product = payload && payload.success ? payload.data : null;
   if (!product || product.activo === false || !product.slug) return null;
 
@@ -112,7 +111,7 @@ async function productPage(req, slug, brand) {
 async function categoryPage(req, slug, brand) {
   const safe = safeSlug(slug);
   if (!safe) return null;
-  const payload = await fetchJson(`${apiBase(req)}/tienda/categorias/${encodeURIComponent(safe)}`);
+  const payload = await fetchVerifiedStoreJson(req, `tienda/categorias/${encodeURIComponent(safe)}`);
   const category = payload && payload.success ? payload.data : null;
   if (!category || !category.slug || !category.nombre) return null;
 

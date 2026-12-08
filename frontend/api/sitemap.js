@@ -1,8 +1,7 @@
 const {
-  apiBase,
   publicOrigin,
   isIndexableHost,
-  fetchJson,
+  fetchVerifiedStoreJson,
   escapeXml,
   safeSlug
 } = require('../server/seo-utils');
@@ -21,7 +20,7 @@ function emptySitemap() {
 }
 
 async function loadCategories(req) {
-  const payload = await fetchJson(`${apiBase(req)}/tienda/categorias`);
+  const payload = await fetchVerifiedStoreJson(req, 'tienda/categorias');
   if (!payload?.success || !Array.isArray(payload.data)) {
     throw new Error('Respuesta de categorías no válida para sitemap.');
   }
@@ -34,7 +33,7 @@ async function loadProducts(req) {
   let totalPages = 1;
 
   while (page <= totalPages) {
-    const payload = await fetchJson(`${apiBase(req)}/tienda/productos?page=${page}&pageSize=96`);
+    const payload = await fetchVerifiedStoreJson(req, 'tienda/productos', `?page=${page}&pageSize=96`);
     const data = payload?.success ? payload.data : null;
     if (!data
       || !Array.isArray(data.items)

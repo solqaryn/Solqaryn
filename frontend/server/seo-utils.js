@@ -33,6 +33,17 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}) {
   }
 }
 
+// Catalog SEO must use the same verified public-store boundary as its brand.
+ // Each upstream GET obtains a fresh proof for its canonical path (not its query).
+async function fetchVerifiedStoreJson(req, canonicalPath, query = '') {
+  const binding = currentBinding();
+  const proof = buildPublicStoreProxyContext(
+    { headers: req.headers, method: 'GET' }, canonicalPath, process.env, binding);
+  if (proof.error || !proof.headers?.['x-solqaryn-store-proof'])
+    throw new Error('PUBLIC_STORE_CONTEXT_REQUIRED');
+  return fetchJson(`${binding.apiUpstream}${proof.path}${query}`, 6000, proof.headers);
+}
+
 async function loadBrand(req) {
   try {
     const proof = buildPublicStoreProxyContext(
@@ -115,6 +126,7 @@ module.exports = {
   publicOrigin,
   isIndexableHost,
   fetchJson,
+  fetchVerifiedStoreJson,
   loadBrand,
   absoluteUrl,
   escapeHtml,

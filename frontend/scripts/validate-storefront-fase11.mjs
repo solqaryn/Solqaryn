@@ -150,8 +150,25 @@ function responseMock() {
 const originalFetch = globalThis.fetch;
 let forceSitemapFailure = false;
 let forceMissingCommercial = false;
+const { createHmac } = await import('node:crypto');
+const signedCatalogCalls = [];
+let upstreamCalls = 0;
 globalThis.fetch = async (input, options = {}) => {
   const url = String(input);
+  upstreamCalls++;
+  const path = new URL(url).pathname;
+  if (path.startsWith('/tienda/productos') || path.startsWith('/tienda/categorias')) {
+    const h = options.headers || {};
+    const canonical = ['v2', h['x-solqaryn-store-at'], 'GET', path,
+      'solqaryn-prod.vercel.app', '-', h['x-solqaryn-store-nonce']].join('\n');
+    const expected = createHmac('sha256', process.env.SOLQARYN_PUBLIC_STORE_SIGNING_KEY)
+      .update(canonical, 'utf8').digest('hex');
+    expect(h['x-solqaryn-store-origin'] === 'solqaryn-prod.vercel.app' &&
+      h['x-solqaryn-store-key'] === '-' && h['x-solqaryn-store-proof'] === expected &&
+      /^[0-9a-f]{32}$/.test(h['x-solqaryn-store-nonce'] || ''),
+      'El catálogo SEO debe usar firma HMAC v2 exacta del path y host verificado.');
+    signedCatalogCalls.push({ path, nonce: h['x-solqaryn-store-nonce'] });
+  }
   if (forceSitemapFailure && url.includes('/tienda/')) {
     return new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } });
   }
@@ -296,6 +313,45 @@ try {
   expect(sitemapRes.body.includes('/tienda/producto/producto-seo-11'), 'Sitemap debe descubrir productos por slug.');
   expect(sitemapRes.body.includes('/tienda/categoria/tecnologia-11'), 'Sitemap debe descubrir categorías por slug.');
   expect(!sitemapRes.body.includes('/dashboard') && !sitemapRes.body.includes('/checkout'), 'Sitemap no debe incluir rutas privadas/transaccionales.');
+
+  expect(signedCatalogCalls.some(call => call.path === '/tienda/productos/producto-seo-11') &&
+    signedCatalogCalls.some(call => call.path === '/tienda/categorias') &&
+    signedCatalogCalls.some(call => call.path === '/tienda/productos'),
+    'La prueba cubre detalle de producto y ambas lecturas del sitemap.');
+  expect(new Set(signedCatalogCalls.map(call => call.nonce)).size === signedCatalogCalls.length,
+    'Cada lectura de catálogo debe usar nonce nuevo.');
+  const categorySeo = responseMock();
+  await seoHandler({ ...prodReq, query: { kind: 'category', slug: 'tecnologia-11' } }, categorySeo);
+  expect(categorySeo.statusCode === 200 &&
+    signedCatalogCalls.some(call => call.path === '/tienda/categorias/tecnologia-11'),
+    'Detalle SEO de categoría también debe llevar prueba propia.');
+
+  // No usar fallback global para SEO cuando no hay prueba de catálogo.
+  const savedProofFlag = process.env.SOLQARYN_PUBLIC_STORE_PROOF_ENABLED;
+  const savedKey = process.env.SOLQARYN_PUBLIC_STORE_SIGNING_KEY;
+  try {
+    process.env.SOLQARYN_PUBLIC_STORE_PROOF_ENABLED = 'false';
+    const before = upstreamCalls;
+    const denied = responseMock();
+    await sitemapHandler(prodReq, denied);
+    expect(denied.statusCode === 503 && denied.header('cache-control') === 'no-store' &&
+      !denied.body.includes('<loc>') && upstreamCalls === before,
+      'Sitemap sin prueba de catálogo no consulta upstream ni publica URLs.');
+    const deniedDetail = responseMock();
+    await seoHandler(prodReq, deniedDetail);
+    expect(deniedDetail.statusCode === 503 && !deniedDetail.body.includes('rel="canonical"'),
+      'Detalle sin prueba de catálogo no publica metadata aunque la marca esté firmada.');
+    process.env.SOLQARYN_PUBLIC_STORE_PROOF_ENABLED = 'true';
+    delete process.env.SOLQARYN_PUBLIC_STORE_SIGNING_KEY;
+    const beforeNoKey = upstreamCalls;
+    const deniedKey = responseMock();
+    await sitemapHandler(prodReq, deniedKey);
+    expect(deniedKey.statusCode === 503 && !deniedKey.body.includes('<loc>') &&
+      upstreamCalls === beforeNoKey, 'Sitemap sin clave no consulta upstream.');
+  } finally {
+    process.env.SOLQARYN_PUBLIC_STORE_PROOF_ENABLED = savedProofFlag;
+    process.env.SOLQARYN_PUBLIC_STORE_SIGNING_KEY = savedKey;
+  }
 
   forceSitemapFailure = true;
   const sitemapFailure = responseMock();
