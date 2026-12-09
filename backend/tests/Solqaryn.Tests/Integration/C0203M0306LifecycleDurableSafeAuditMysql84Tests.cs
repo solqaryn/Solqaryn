@@ -1,0 +1,257 @@
+using System.Globalization;
+using Microsoft.Extensions.Logging;
+using MySqlConnector;
+using Solqaryn.Infrastructure.AutomationV5;
+using Xunit;
+using OracleConnection = MySql.Data.MySqlClient.MySqlConnection;
+using Rules = Solqaryn.Domain.AutomationV5.V5TenantLifecycleDomainRules;
+using StateStore = Solqaryn.Infrastructure.AutomationV5.C0203IsolatedLifecycleStore;
+using Queue = Solqaryn.Infrastructure.AutomationV5.C0203IsolatedLifecycleDeliveryQueue;
+using Audit = Solqaryn.Infrastructure.AutomationV5.C0203IsolatedLifecycleAuditTrail;
+
+namespace Solqaryn.Tests.Integration;
+
+[Trait("Category", "Integration")]
+public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
+{
+    private static Rules.TrustedPlatformEvidence Evidence(int tenant) => new()
+    {
+        ActorId = "911", VerifiedTargetTenantId = tenant.ToString(CultureInfo.InvariantCulture),
+        BackendVerifiedSignedJwt = true, CurrentExplicitPlatformGrantVerified = true,
+        CurrentOperatorRoleVerified = true, TargetOwnershipVerifiedServerSide = true,
+        FreshPolicyRevisionVerified = true, TrustedLifecycleConfigurationEnabled = true,
+        RequestedCommandEnabledByTrustedConfiguration = true, RevocationPlanVerified = true,
+        MembershipAndGrantsRevalidated = true, RetentionPolicyVerified = true,
+        RestorationEvidenceVerified = true, DurableRecoveryCheckpointVerified = true,
+        AuditAndFencingAvailable = true
+    };
+
+    private static Rules.ProposedLifecycleCommand Command(int tenant,
+        Rules.State state, Rules.Command command, string key) => new()
+    {
+        RequestedTenantId = tenant.ToString(CultureInfo.InvariantCulture),
+        Operation = command, ExpectedSourceState = state, ExpectedRevision = 1,
+        IdempotencyKey = key, PayloadFingerprint = "0123456789abcdef0123456789abcdef",
+        PreservesDataAndAuditHistory = true
+    };
+
+    [Fact]
+    public async Task RealMysqlDurableAuditFencingTamperIsolationReplayCrashAndSafeErrors()
+    {
+        // Identical disposable Oracle/MySQL 8.4 boundary as certified M03.04/05.
+        var raw = Environment.GetEnvironmentVariable("C1502_M0503_MYSQL_TEST")
+            ?? throw new InvalidOperationException("MYSQL84_EPHEMERAL_REQUIRED");
+        var baseInfo = new MySqlConnectionStringBuilder(raw);
+        if (baseInfo.Server != "127.0.0.1" || baseInfo.Port != 3306 ||
+            baseInfo.Database != "solqaryn_c1502_m0503" || baseInfo.UserID != "root" ||
+            baseInfo.SslMode != MySqlSslMode.Disabled)
+            throw new InvalidOperationException("MYSQL84_LOOPBACK_ONLY");
+
+        var schema = "c0203_m0304_" + Guid.NewGuid().ToString("N");
+        await using var admin = new MySqlConnection(raw);
+        await admin.OpenAsync();
+        await using (var version = admin.CreateCommand())
+        {
+            version.CommandText = "SELECT VERSION()";
+            Assert.StartsWith("8.4.", Convert.ToString(await version.ExecuteScalarAsync()));
+        }
+        await using (var create = admin.CreateCommand())
+        {
+            create.CommandText = "CREATE DATABASE " + (char)96 + schema + (char)96;
+            await create.ExecuteNonQueryAsync();
+        }
+        baseInfo.Database = schema;
+        var nativeInfo = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(raw)
+        {
+            Database = schema,
+            Pooling = false
+        };
+        var scopedOracle = nativeInfo.ConnectionString;
+
+        try
+        {
+            await using var fixture = new MySqlConnection(baseInfo.ConnectionString);
+            await fixture.OpenAsync();
+            async Task Sql(string statement)
+            {
+                await using var cmd = fixture.CreateCommand();
+                cmd.CommandText = statement;
+                await cmd.ExecuteNonQueryAsync();
+            }
+            async Task<long> Count(string statement)
+            {
+                await using var cmd = fixture.CreateCommand();
+                cmd.CommandText = statement;
+                return Convert.ToInt64(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
+            }
+
+            await Sql(StateStore.StateSchemaSql);
+            await Sql(StateStore.ReceiptSchemaSql);
+            await Sql(Queue.QueueSchemaSql);
+            await Sql(Audit.AuditSchemaSql);
+            await Sql("""
+                INSERT INTO V44C0203LifecycleState VALUES
+                  (811,3,1,UTC_TIMESTAMP(6)),
+                  (812,1,1,UTC_TIMESTAMP(6)),
+                  (813,1,1,UTC_TIMESTAMP(6))
+                """);
+
+            var store = new StateStore(() => new OracleConnection(scopedOracle));
+            Assert.Equal(StateStore.Status.Applied, (await store.ApplyAsync(
+                Evidence(811), Command(811, Rules.State.Active,
+                    Rules.Command.Suspend, "first-a"))).Code);
+            Assert.Equal(StateStore.Status.Applied, (await store.ApplyAsync(
+                Evidence(812), Command(812, Rules.State.Requested,
+                    Rules.Command.BeginProvisioning, "first-b"))).Code);
+            Assert.Equal(StateStore.Status.Applied, (await store.ApplyAsync(
+                Evidence(813), Command(813, Rules.State.Requested,
+                    Rules.Command.BeginProvisioning, "first-c"))).Code);
+
+            var queue = new Queue(() => new OracleConnection(scopedOracle));
+            Assert.True(await queue.CaptureCommittedAsync(811));
+            Assert.True(await queue.CaptureCommittedAsync(812));
+            Assert.True(await queue.CaptureCommittedAsync(813));
+            var logger = new ProbeLogger();
+            var audit = new Audit(() => new OracleConnection(scopedOracle), logger);
+
+            var recorded = await audit.ObserveAsync(811, 2, Audit.Kind.Committed);
+            Assert.Equal(Audit.Status.Recorded, recorded.Code);
+            Assert.False(recorded.AuthorizesTenantMutation);
+            Assert.False(recorded.GrantsPlatformPermission);
+            Assert.False(recorded.CertifiesSignedJwtOrRbac);
+            Assert.False(recorded.StartsCommercialWorker);
+            Assert.False(recorded.AllowsProductionCutover);
+            Assert.Equal(Audit.Status.Replay,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Committed)).Code);
+            Assert.Equal(Audit.Status.Denied,
+                (await audit.ObserveAsync(999, 2, Audit.Kind.Committed)).Code);
+            Assert.Equal(Audit.Status.Denied,
+                (await audit.ObserveAsync(812, 2, Audit.Kind.Leased)).Code);
+
+            var first = await queue.TryLeaseAsync(811);
+            Assert.NotNull(first);
+            Assert.Equal(Audit.Status.Recorded,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Leased, first)).Code);
+            Assert.Equal(Audit.Status.Denied,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Leased,
+                    first with { Token = new string('0', 32) })).Code);
+            Assert.Equal(Audit.Status.Denied,
+                (await audit.ObserveAsync(812, 2, Audit.Kind.Leased, first)).Code);
+            Assert.True(await queue.TryFailAsync(first, retrySeconds: 0));
+            Assert.Equal(Audit.Status.Recorded,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Retry, first)).Code);
+            Assert.False(await queue.TryAckAsync(first));
+
+            var second = await queue.TryLeaseAsync(811);
+            Assert.NotNull(second);
+            Assert.Equal(2, second.Attempt);
+            Assert.Equal(Audit.Status.Recorded,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Leased, second)).Code);
+            Assert.True(await queue.TryAckAsync(second));
+            Assert.Equal(Audit.Status.Recorded,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Acknowledged, second)).Code);
+            Assert.Equal(Audit.Status.Replay,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Acknowledged, second)).Code);
+            Assert.Null(await queue.TryLeaseAsync(811));
+
+            for (var attempt = 1; attempt <= 4; attempt++)
+            {
+                var lease = await queue.TryLeaseAsync(812);
+                Assert.NotNull(lease);
+                Assert.Equal(attempt, lease.Attempt);
+                Assert.True(await queue.TryFailAsync(lease, retrySeconds: 0));
+                if (attempt == 4)
+                    Assert.Equal(Audit.Status.Recorded,
+                        (await audit.ObserveAsync(812, 2, Audit.Kind.Quarantined, lease)).Code);
+            }
+            Assert.Null(await queue.TryLeaseAsync(812)); // never attempt five
+            Assert.Equal(1L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleQueue
+                WHERE TenantId=812 AND AttemptCount=4 AND DeadLetterUtc IS NOT NULL
+                  AND AckUtc IS NULL AND LeaseToken IS NULL
+                """));
+
+            // A crashed fourth lease is Deferred until real persistent expiry.
+            for (var attempt = 1; attempt <= 3; attempt++)
+            {
+                var lease = await queue.TryLeaseAsync(813);
+                Assert.NotNull(lease);
+                Assert.True(await queue.TryFailAsync(lease, retrySeconds: 0));
+            }
+            var heldFourth = await queue.TryLeaseAsync(813);
+            Assert.NotNull(heldFourth);
+            Assert.Equal(4, heldFourth.Attempt);
+            Assert.Equal(Audit.Status.Deferred,
+                (await audit.ObserveAsync(813, 2, Audit.Kind.Quarantined, heldFourth)).Code);
+            await Sql("""
+                UPDATE V44C0203LifecycleQueue
+                SET LeaseUntilUtc=DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 SECOND)
+                WHERE TenantId=813 AND ResultRevision=2 AND AttemptCount=4
+                """);
+            Assert.Null(await queue.TryLeaseAsync(813));
+            Assert.Equal(Audit.Status.Recorded,
+                (await audit.ObserveAsync(813, 2, Audit.Kind.Quarantined, heldFourth)).Code);
+            Assert.False(await queue.TryAckAsync(heldFourth));
+
+            // A tampered queue copy is denied even after an earlier valid audit.
+            await Sql("""
+                UPDATE V44C0203LifecycleQueue
+                SET ReceiptKeyHash=REPEAT('F',64)
+                WHERE TenantId=811 AND ResultRevision=2
+                """);
+            Assert.Equal(Audit.Status.Denied,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Committed)).Code);
+            Assert.Equal(7L, await Count("SELECT COUNT(*) FROM V44C0203LifecycleAudit"));
+
+            var forbidden = new Audit(() => new OracleConnection(raw), logger);
+            Assert.Equal(Audit.Status.Denied,
+                (await forbidden.ObserveAsync(812, 2, Audit.Kind.Committed)).Code);
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                audit.ObserveAsync(812, 2, Audit.Kind.Committed, cancellationToken: cancelled.Token));
+
+            // Journal outages fail closed with no source, tenant or queue effects.
+            await Sql("DROP TABLE V44C0203LifecycleAudit");
+            Assert.Equal(Audit.Status.Unavailable,
+                (await audit.ObserveAsync(812, 2, Audit.Kind.Committed)).Code);
+            Assert.Equal(2L, await Count(
+                "SELECT Revision FROM V44C0203LifecycleState WHERE TenantId=812"));
+            Assert.True(await queue.CaptureCommittedAsync(812));
+            Assert.Null(await queue.TryLeaseAsync(812));
+            Assert.NotEmpty(logger.Entries);
+            foreach (var line in logger.Entries)
+            {
+                Assert.DoesNotContain("first-a", line);
+                Assert.DoesNotContain("first-b", line);
+                Assert.DoesNotContain("c0203_m0304_", line);
+                Assert.DoesNotContain("811", line);
+                Assert.DoesNotContain("812", line);
+                Assert.DoesNotContain("813", line);
+            }
+        }
+        finally
+        {
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = "DROP DATABASE " + (char)96 + schema + (char)96;
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private sealed class ProbeLogger : ILogger<Audit>
+    {
+        public List<string> Entries { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull =>
+            ProbeScope.Instance;
+        public bool IsEnabled(LogLevel level) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add(formatter(state, exception));
+
+        private sealed class ProbeScope : IDisposable
+        {
+            public static readonly ProbeScope Instance = new();
+            public void Dispose() { }
+        }
+    }
+}
