@@ -1,0 +1,121 @@
+"""Lote 11: formularios de Productos, equivalencia local y evidencia LIVE."""
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+
+REPO = "solqaryn/Solqaryn"
+SOURCE = "c7a12c3727a80b9a1a00b3e5983c8a1351f1781a"
+RUN = 48243440898
+MATRIX = "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"
+FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",".github/qa/qa-ui01-lote11-formularios.py"])
+TITLE = "QA-UI-01 lote 11: alta y edición de producto con existencia persistida"
+PINNED = {
+    16254958713: ("qa-lote11-form-retry-0", 461, "aed70f3272f63c6fc1ea06ca9455f482a9bedac47e4776f70ca446eb843b3d83"),
+    16256410210: ("qa-lote11-form-retry-1", 464, "3911fa0edee12a391b91387c77400ee472e6c2c15863a7856762628d2d6c956d"),
+    16256282212: ("qa-lote11-form-retry-2", 461, "68d8c71ab15c96973a2dac086e2e4d325ccdcd118e83d25d4cf4f3bc3f8a9545"),
+    16256006544: ("qa-lote11-form-retry-3", 463, "50dd61a75149b954084e175ceb6827adac3f9250f26f842f7b3272b623d1e601"),
+}
+JOBS = {
+    148095926946: "plan",
+    148096069466: "sweep / Rutas y tema - 320,360,375,390",
+    148096069478: "sweep / Rutas y tema - 412,414,430,480",
+    148096069639: "sweep / Rutas y tema - 768,1024,1280,1440",
+    148096069449: "sweep / Rutas y tema - 1920,2048,2400,2560",
+    148100861713: "verify-required-closure",
+}
+
+def need(ok, label):
+    if not ok:
+        raise SystemExit("QA_LOTE11_FORM_NO_GO: " + label)
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+def api(path):
+    return json.loads(subprocess.check_output(["gh", "api", "repos/" + REPO + "/" + path], text=True))
+
+def scope():
+    head = os.environ["GITHUB_SHA"]
+    need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and
+         os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME") == "push" and
+         os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
+    need(re.fullmatch(r"[a-f0-9]{40}", head) is not None and git("rev-parse", "HEAD") == head and
+         git("rev-parse", "HEAD^") == SOURCE, "head and parent")
+    return head
+
+def plan():
+    head = scope()
+    need(api("branches/qa")["commit"]["sha"] == head, "live head")
+    need(set(git("diff", "--name-only", SOURCE, head).splitlines()) == FILES, "exact changeset")
+    subprocess.check_call(["git", "diff", "--check", SOURCE, head])
+    for path in ("frontend", "backend", "scripts", "render.yaml", ".agents", "AGENTS.md"):
+        need(git("rev-parse", SOURCE + ":" + path) == git("rev-parse", head + ":" + path), "unchanged " + path)
+    run = api("actions/runs/" + str(RUN))
+    need(run["head_sha"] == SOURCE and run["head_branch"] == "qa" and run["status"] == "completed" and
+         run["conclusion"] == "success" and run["run_attempt"] == 1 and
+         run["path"] == ".github/workflows/qa-ui01-cierre-unico.yml", "local causal run")
+    jobs = api("actions/runs/" + str(RUN) + "/jobs?per_page=100")
+    need(jobs["total_count"] == len(jobs["jobs"]) and
+         {j["id"]: j["name"] for j in jobs["jobs"] if j["conclusion"] == "success"} == JOBS and
+         all(j["status"] == "completed" and j["conclusion"] in ("success", "skipped") for j in jobs["jobs"]),
+         "six successful causal jobs")
+    listing = api("actions/runs/" + str(RUN) + "/artifacts?per_page=100")
+    need(listing["total_count"] == len(listing["artifacts"]) == len(PINNED), "four local reports")
+    actual = {a["id"]: (a["name"], a["size_in_bytes"], a["digest"].removeprefix("sha256:"))
+              for a in listing["artifacts"] if not a["expired"] and a["workflow_run"]["id"] == RUN and
+              a["workflow_run"]["head_sha"] == SOURCE and a["workflow_run"]["head_branch"] == "qa"}
+    need(actual == PINNED, "pinned metadata")
+    for aid, (name, size, digest) in PINNED.items():
+        blob = subprocess.check_output(["gh", "api", "--allow-escape-sequences",
+                                        "repos/" + REPO + "/actions/artifacts/" + str(aid) + "/zip"], timeout=90)
+        need(len(blob) == size and hashlib.sha256(blob).hexdigest() == digest, "verified archive " + name)
+        with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            need(z.namelist() == ["qa-lote11-form-retry.xml"], "single report " + name)
+            root = ET.fromstring(z.read("qa-lote11-form-retry.xml"))
+            cases = list(root.iter("testcase"))
+            need(len(cases) == 1 and cases[0].get("name") == TITLE and
+                 all(n.tag not in {"failure", "error", "skipped"} for n in root.iter()), "approved case " + name)
+        print("QA_LOTE11_FORM_LOCAL_ARTIFACT=PASS " + name, flush=True)
+    old = [x for x in git("show", SOURCE + ":" + MATRIX).splitlines() if re.fullmatch(r"\| `/[^`]*` \|.*\| (?:NO )?CERTIFICADA \|", x)]
+    new = [x for x in git("show", head + ":" + MATRIX).splitlines() if re.fullmatch(r"\| `/[^`]*` \|.*\| (?:NO )?CERTIFICADA \|", x)]
+    need(len(old) == len(new) == 150 and sum(x.endswith("| CERTIFICADA |") for x in new) == 34 and
+         {x for x in old if x.endswith("| CERTIFICADA |")} == {x for x in new if x.endswith("| CERTIFICADA |")}, "certifications unchanged")
+    print("QA_LOTE11_FORM_LOCAL_EQUIVALENCE=PASS cases=4 widths=16 prior=48243440898")
+
+def result(filename):
+    head = scope()
+    with open(filename, encoding="utf-8") as stream:
+        report = json.load(stream)
+    need(report["repository"] == REPO and report["branch"] == "qa" and report["head"] == head and
+         report["authenticated"] is True and report["anonymousGuard"] is True and report["tenantVerified"] is True and
+         report["businessWrites"] == 0 and report["skipped"] == 0, "authenticated safe evidence")
+    for identity in (report["start"], report["end"]):
+        for key, path in (("front", "frontend"), ("back", "backend")):
+            sha = identity[key]
+            need(re.fullmatch(r"[a-f0-9]{40}", sha) is not None and
+                 git("rev-parse", sha + ":" + path) == git("rev-parse", head + ":" + path), "served " + path)
+    routes = report["routes"]
+    need(len(routes) == 2 and {r["path"] for r in routes} == {"/productos/nuevo", "/productos/1/editar"}, "two independent routes")
+    for route in routes:
+        need(route["responsive"] == 16 and route["businessWrites"] == 0 and route["readValidated"] is True and
+             route["formAccess"] == "opened-cancelled" and route["catalogsValidated"] is True and
+             route["validationChecked"] is True, "verified " + route["path"])
+        if route["path"] == "/productos/nuevo":
+            need(route["confirmationCancelled"] is True, "creation confirmation discarded")
+        else:
+            need(all(route[k] is True for k in ("populated", "detailValidated", "variantFieldsLocked", "discardVerified")), "edit identity and locks")
+    print("QA_LOTE11_FORM_RESULT=PASS routes=2 widths=16 writes=0")
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["plan"]:
+        plan()
+    elif len(sys.argv) == 3 and sys.argv[1] == "result":
+        result(sys.argv[2])
+    else:
+        raise SystemExit("Modo desconocido")

@@ -228,9 +228,14 @@ async function waitIdentity(ctx) {
 
 const familiasInventario=[{"path":"/inventario/movimientos","api":"/inventario/movimientos/paged","host":"app-movimientos-list","module":"MovimientosInventario"},{"path":"/inventario/transferencias","api":"/transferencias-inventario","host":"app-transferencias-list","module":"MovimientosInventario"},{"path":"/inventario/conteos","api":"/conteos-inventario","host":"app-conteos-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/reservas","api":"/reservas-inventario","host":"app-reservas-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/ajustes","api":"/inventario/ajustes","host":"app-ajustes-list","module":"Inventario"},{"path":"/inventario/existencias","api":"/existencias-variante","host":"app-existencias-variante-list","module":"Inventario"}];
 const productMode=process.argv[2]==='productos';
-check(process.argv.length===2 || (process.argv.length===3 && productMode),'unsupported mode');
-const families=productMode?[{path:'/productos',api:'/productos',host:'app-productos-list',module:'Productos'}]:familiasInventario;
-const protectedPaths=families.map(c=>c.api);
+const formMode=process.argv[2]==='formularios';
+check(process.argv.length===2 || (process.argv.length===3 && (productMode||formMode)),'unsupported mode');
+const catalogPaths=['/categorias/activas','/colores/activos','/tallas/activos','/marcas/activas','/modelos'];
+const families=formMode?[
+  {path:'/productos/nuevo',api:'/productos',host:'app-producto-form',module:'Productos'},
+  {path:'/productos/1/editar',api:'/productos',host:'app-producto-form',module:'Productos'}
+]:productMode?[{path:'/productos',api:'/productos',host:'app-productos-list',module:'Productos'}]:familiasInventario;
+const protectedPaths=formMode?['/productos',...catalogPaths]:families.map(c=>c.api);
 async function geometry(page,label,control){
   await page.evaluate(async()=>{await document.fonts.ready;});
   for(const width of widths){
@@ -304,6 +309,119 @@ async function checkProduct(page,c,grants){
   }else await expect(create).toHaveCount(0);
   console.log('QA_LOTE11_PRODUCTOS_LIVE=PASS widths=16 writes=0 populated='+Boolean(recovery.items.length));
   return {path:c.path,responsive:16,businessWrites:0,readValidated:true,populated:recovery.items.length>0,detailValidated,formAccess,emptyValidated:true};
+}
+
+async function checkProductForms(page,grants){
+  const c={module:'Productos'};
+  check(can(grants,c,'Ver')&&can(grants,c,'Crear')&&can(grants,c,'Editar'),
+    'designated QA account must authorize read, create and edit');
+  const host=page.locator('app-producto-form');
+  const form=host.locator('form#producto-form-institucional');
+  const nombre=form.locator('input[formcontrolname="nombre"]');
+  const save=form.getByRole('button',{name:'Guardar producto',exact:true});
+  const cards=form.locator('.variant-card');
+  const cancel=async()=>{
+    await Promise.all([
+      page.waitForURL(u=>u.origin===FRONT&&u.pathname==='/productos',{timeout:45000}),
+      form.getByRole('link',{name:'Cancelar',exact:true}).click()
+    ]);
+    await expect(host).toHaveCount(0);
+    await expect(page.locator('app-productos-list')).toBeVisible();
+  };
+  const readCatalogs=async(path,detailPath=null)=>{
+    const pending=catalogPaths.map(p=>waitGet(page,p,{},null,90000));
+    if(detailPath)pending.push(waitGet(page,detailPath,{},null,90000));
+    const responses=await Promise.all([...pending,page.goto(FRONT+path,{waitUntil:'domcontentloaded'})]);
+    const catalogs=await Promise.all(catalogPaths.map((p,i)=>envelope(responses[i],p)));
+    check(catalogs.every(items=>Array.isArray(items)&&items.every(item=>item&&
+      Number.isSafeInteger(item.id)&&item.id>0&&typeof item.nombre==='string')&&
+      new Set(items.map(item=>item.id)).size===items.length),'complete real catalogs');
+    await expect(form).toBeVisible();
+    return {catalogs,detail:detailPath?await envelope(responses[catalogPaths.length],detailPath):null};
+  };
+  stage='product form direct create';
+  const {catalogs}=await readCatalogs('/productos/nuevo');
+  await expect(host.getByRole('heading',{name:'Nuevo producto',exact:true})).toBeVisible();
+  await expect(nombre).toHaveValue('');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.locator('input[formcontrolname="cantidad"]')).toHaveValue('0');
+  await expect(cards.locator('mat-select[formcontrolname="modeloId"]')).toHaveAttribute('aria-disabled','true');
+  await expect(save).toBeDisabled();
+  await geometry(page,'/productos/nuevo',form);
+  stage='product form valid draft and cancellation';
+  // Use an available real dimension without saving or exposing its value.
+  const dimensions=[[1,'colorId'],[2,'tallaId'],[3,'marcaId']];
+  const selected=dimensions.find(([index])=>catalogs[index].length>0);
+  check(selected,'at least one real active variant dimension');
+  const [index,control]=selected;
+  const option=catalogs[index][0];
+  await cards.locator('mat-select[formcontrolname="'+control+'"]').click();
+  const options=page.getByRole('option',{name:option.nombre,exact:true});
+  await expect(options.first()).toBeVisible();
+  await options.first().click();
+  await cards.locator('input[formcontrolname="precio"]').fill('25');
+  await nombre.fill('   ');
+  await expect(save).toBeDisabled();
+  const draft='Borrador QA sin guardar';
+  await nombre.fill(draft);
+  await expect(save).toBeEnabled();
+  await save.click();
+  const confirm=page.locator('app-alert-dialog');
+  await expect(confirm.getByRole('heading',{name:'Confirmar creación',exact:true})).toBeVisible();
+  await confirm.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(nombre).toHaveValue(draft);
+  await expect(save).toBeEnabled();
+  await cancel();
+  check(businessWrites===0,'create cancellation without writes');
+  const create={path:'/productos/nuevo',responsive:16,businessWrites:0,readValidated:true,
+    formAccess:'opened-cancelled',catalogsValidated:true,validationChecked:true,confirmationCancelled:true};
+
+  stage='select real product for direct edit';
+  const [response]=await Promise.all([waitGet(page,'/productos',{},null,90000),
+    page.goto(FRONT+'/productos',{waitUntil:'domcontentloaded'})]);
+  const products=await envelope(response,'/productos');
+  check(Array.isArray(products.items)&&products.items.length>0&&
+    products.items.every(p=>Number.isSafeInteger(p.id)&&p.id>0&&typeof p.nombre==='string'),
+    'populated product list required');
+  const item=products.items[0];
+  const detailPath='/productos/'+item.id;
+  stage='product form direct edit';
+  const {detail}=await readCatalogs(detailPath+'/editar',detailPath);
+  check(detail&&detail.id===item.id&&typeof detail.nombre==='string'&&
+    Array.isArray(detail.variantes)&&Array.isArray(detail.imagenes),'product detail identity and complete aggregate');
+  await expect(host.getByRole('heading',{name:'Editar producto',exact:true})).toBeVisible();
+  await expect(nombre).toHaveValue(detail.nombre);
+  const commercial=detail.variantes.filter(v=>!v.esTecnica);
+  await expect(cards).toHaveCount(commercial.length||1);
+  for(let i=0;i<(commercial.length||1);i++){
+    const card=cards.nth(i);
+    const v=commercial.length?commercial[i]:detail;
+    const qty=card.locator('input[formcontrolname="cantidad"]');
+    const sku=card.locator('input[formcontrolname="sku"]');
+    await expect(qty).toBeDisabled();
+    await expect(qty).toHaveValue(String(v.cantidad));
+    await expect(sku).toBeDisabled();
+    if(commercial.length)await expect(sku).toHaveValue(v.sku||'');
+    await expect(card.locator('input[formcontrolname="precio"]')).toBeDisabled();
+  }
+  await geometry(page,'/productos/1/editar',form);
+  await nombre.fill('   ');
+  await expect(save).toBeDisabled();
+  await nombre.fill(draft);
+  await expect(nombre).toHaveValue(draft);
+  await cancel();
+  // Reopen the same real aggregate and verify that the discarded draft did not persist.
+  const reopened=await readCatalogs(detailPath+'/editar',detailPath);
+  check(reopened.detail.id===detail.id&&reopened.detail.nombre!==draft,'discarded draft not persisted');
+  await expect(nombre).toHaveValue(reopened.detail.nombre);
+  await cancel();
+  check(businessWrites===0,'edit cancellation without writes');
+  const edit={path:'/productos/1/editar',responsive:16,businessWrites:0,readValidated:true,
+    formAccess:'opened-cancelled',catalogsValidated:true,validationChecked:true,
+    populated:true,detailValidated:true,variantFieldsLocked:true,discardVerified:true};
+  console.log('QA_LOTE11_FORM_LIVE=PASS routes=2 widths=16 writes=0');
+  return [create,edit];
 }
 async function checkList(page,c,grants){
   check(can(grants,c,'Ver'),'authorized '+c.path);
@@ -434,14 +552,14 @@ async function run(){
       page.setDefaultTimeout(30000);
       page.setDefaultNavigationTimeout(45000);
       const grants=await login(page);
-      const routes=[];
-      for(const c of families)routes.push(await (productMode?checkProduct(page,c,grants):checkList(page,c,grants)));
+      const routes=formMode?await checkProductForms(page,grants):[];
+      if(!formMode)for(const c of families)routes.push(await (productMode?checkProduct(page,c,grants):checkList(page,c,grants)));
       stage='final identity and evidence';
       const end=await identity(ctx);
-      check(businessWrites===0&&routes.length===(productMode?1:6),'required routes and no writes');
+      check(businessWrites===0&&routes.length===(formMode?2:productMode?1:6),'required routes and no writes');
       const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,start,end,
         authenticated:true,anonymousGuard:true,tenantVerified:true,routes,businessWrites:0,skipped:0};
-      writeFileSync(productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
+      writeFileSync(formMode?'qa-ui01-lote11-form-live.json':productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
       console.log((productMode?'QA_LOTE11_LIVE':'QA_LOTE10_LIVE')+'=PASS routes='+routes.length+' widths=16 writes=0 populated='+routes.filter(r=>r.populated).length);
     }finally{await ctx.close();}
   }finally{await browser.close();}
