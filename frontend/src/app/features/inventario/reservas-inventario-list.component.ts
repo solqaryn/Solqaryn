@@ -40,7 +40,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
         <mat-option [value]="item">{{ item }}</mat-option>
       }</mat-select></mat-form-field>
       <mat-form-field appearance="outline"><mat-label>Venta</mat-label><input matInput type="number" min="1" name="ventaId" [(ngModel)]="ventaId" /></mat-form-field>
-      <mat-form-field appearance="outline"><mat-label>Almacén</mat-label><mat-select name="almacenId" [(ngModel)]="almacenId"><mat-option [value]="null">Todos</mat-option>@for (almacen of almacenes; track almacen) {
+      <mat-form-field appearance="outline"><mat-label>Almacén</mat-label><mat-select name="almacenId" [(ngModel)]="almacenId" [disabled]="catalogoLoading || !!catalogoError"><mat-option [value]="null">Todos</mat-option>@for (almacen of almacenes; track almacen) {
       <mat-option [value]="almacen.id">{{ almacen.codigo }} · {{ almacen.nombre }}</mat-option>
     }</mat-select></mat-form-field>
     <mat-form-field appearance="outline"><mat-label>Expira desde</mat-label><input matInput type="datetime-local" name="expiraDesde" [(ngModel)]="expiraDesde" /></mat-form-field>
@@ -48,7 +48,9 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
     <div class="filter-actions"><button mat-flat-button color="primary" type="submit">Filtrar</button><button mat-button type="button" (click)="limpiar()">Limpiar</button></div>
     </form>
     
-    @if (catalogoError) {
+    @if (catalogoLoading) {
+      <div class="catalog-warning" role="status"><mat-spinner diameter="20"></mat-spinner><span>Cargando almacenes…</span></div>
+    } @else if (catalogoError) {
       <div class="catalog-warning" role="status"><mat-icon>info</mat-icon><span>{{ catalogoError }}</span><button mat-button type="button" (click)="cargarAlmacenes()">Reintentar catálogo</button></div>
     }
     @if (loading) {
@@ -92,6 +94,7 @@ export class ReservasInventarioListComponent implements OnInit, OnDestroy {
   get error() { return this.ctx.vigente() ? this._error : 'El contexto de inventario cambió. Vuelve a abrir la sección.'; }
   errorFiltros = false;
   catalogoError = '';
+  catalogoLoading = false;
   private consulta?: Subscription;
   private consultaCatalogo?: Subscription;
   private _totalCount = 0;
@@ -118,7 +121,8 @@ export class ReservasInventarioListComponent implements OnInit, OnDestroy {
     this._almacenes = [];
     this.catalogoError = '';
     if (!this.ctx.vigente()) return;
-    this.consultaCatalogo = this.almacenesService.getActivos().subscribe({
+    this.catalogoLoading = true;
+    this.consultaCatalogo = this.almacenesService.getActivos().pipe(finalize(() => this.catalogoLoading = false)).subscribe({
       next: response => {
         if (!this.ctx.vigente()) return;
         if (response?.success !== true || !catalogoInventarioValido(response.data, item => typeof item.codigo === 'string' && typeof item.nombre === 'string')) {
@@ -139,6 +143,17 @@ export class ReservasInventarioListComponent implements OnInit, OnDestroy {
     this._items = [];
     this._totalCount = 0;
     if (!this.rangoValido()) return;
+    if ([this.ventaId, this.almacenId].some(id => id != null && (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647))) {
+      this.falloConsulta('Los identificadores de venta y almacén deben ser enteros positivos válidos.');
+      this.errorFiltros = true;
+      return;
+    }
+    if ((this.estado != null && !this.estados.includes(this.estado)) ||
+        (this.almacenId != null && (this.catalogoLoading || !!this.catalogoError || !this.almacenes.some(a => a.id === this.almacenId)))) {
+      this.falloConsulta('Selecciona filtros vigentes de estado y almacén.');
+      this.errorFiltros = true;
+      return;
+    }
     const filtro: ReservaInventarioFiltro = {
       page: this.page,
       pageSize: this.pageSize,

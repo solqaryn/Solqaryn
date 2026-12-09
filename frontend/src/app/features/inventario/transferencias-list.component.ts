@@ -159,6 +159,16 @@ export class TransferenciasListComponent implements OnInit, OnDestroy {
     this._error = '';
     this._items = [];
     this._totalCount = 0;
+    if ([this.almacenOrigenId, this.almacenDestinoId].some(id => id != null && (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647))) {
+      this._loading = false;
+      this._error = 'Los identificadores de almacén deben ser enteros positivos válidos.';
+      return;
+    }
+    if (this.estado != null && !this.estados.some(e => e.value === this.estado)) {
+      this._loading = false;
+      this._error = 'Selecciona un estado de transferencia válido.';
+      return;
+    }
     const filtro: TransferenciaInventarioFiltro = {
       page: this.page,
       pageSize: this.pageSize,
@@ -173,7 +183,7 @@ export class TransferenciasListComponent implements OnInit, OnDestroy {
       next: response => {
         if (!this.ctx.vigente()) return;
         if (response?.success !== true || !paginaCoherente(response.data, filtro.page, filtro.pageSize) ||
-            !response.data.items.every(item => typeof item.numero === 'string' && typeof item.estado === 'string' && Array.isArray(item.detalles))) {
+            !response.data.items.every(item => typeof item.numero === 'string' && ['Borrador', 'Solicitada', 'Aprobada', 'EnTransito', 'Recibida', 'Cancelada'].includes(item.estado) && Array.isArray(item.detalles))) {
           this.falloConsulta();
           return;
         }

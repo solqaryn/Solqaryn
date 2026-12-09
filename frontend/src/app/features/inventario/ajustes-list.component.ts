@@ -474,6 +474,11 @@ export class AjustesListComponent implements OnInit, OnDestroy {
       this._loading.set(false);
       return;
     }
+    if (this.estado && !['Borrador', 'Confirmado', 'Anulado'].includes(this.estado)) {
+      this._loading.set(false);
+      this._error.set('Selecciona un estado de ajuste válido.');
+      return;
+    }
     const filtro: AjusteInventarioFiltro = {
       page: this.page,
       pageSize: this.pageSize,
@@ -527,16 +532,16 @@ export class AjustesListComponent implements OnInit, OnDestroy {
   }
 
   nuevo(): void {
-    if (!this.puedeCrear()) return;
+    if (!this.puedeCrear() || this.loading() || this.error() || this.processingId() !== null || this.dialogAction() !== null || this.requiereReconsulta()) return;
     void this.router.navigate(['/inventario/ajustes/nuevo']);
   }
 
   ver(ajuste: AjusteInventario): void {
-    if (this.ctx.vigente() && this.ajustes().some(x => x.id === ajuste.id)) void this.router.navigate(['/inventario/ajustes', ajuste.id]);
+    if (this.ctx.vigente() && !this.loading() && !this.error() && this.processingId() === null && this.dialogAction() === null && !this.requiereReconsulta() && this.ajustes().some(x => x.id === ajuste.id)) void this.router.navigate(['/inventario/ajustes', ajuste.id]);
   }
 
   editar(ajuste: AjusteInventario): void {
-    if (!this.puedeEditar() || !this.ajustes().some(x => x.id === ajuste.id && x.estado === 'Borrador')) return;
+    if (!this.puedeEditar() || this.loading() || this.error() || this.processingId() !== null || this.dialogAction() !== null || this.requiereReconsulta() || !this.ajustes().some(x => x.id === ajuste.id && x.estado === 'Borrador')) return;
     void this.router.navigate(['/inventario/ajustes', ajuste.id, 'editar']);
   }
 

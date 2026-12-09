@@ -28,6 +28,9 @@ import { TransferenciaInventarioService } from '../../services/transferencia-inv
 import { ConteoInventarioService } from '../../services/conteo-inventario.service';
 import { ReservaInventarioService } from '../../services/reserva-inventario.service';
 import { EstadoConteoInventario } from '../../core/models/conteo-inventario.model';
+import { TransferenciasListComponent } from './transferencias-list.component';
+import { ConteosInventarioListComponent } from './conteos-inventario-list.component';
+import { ReservasInventarioListComponent } from './reservas-inventario-list.component';
 import { TransferenciaDetailComponent } from './transferencia-detail.component';
 import { ConteoInventarioDetailComponent } from './conteo-inventario-detail.component';
 import { ReservaInventarioDetailComponent } from './reserva-inventario-detail.component';
@@ -117,6 +120,59 @@ describe('QA — inventario: operaciones y dependencias vigentes', () => {
     expect(c.error()).toBe('');
   });
 
+  it('Transferencias no convierte almacenes inválidos en una consulta sin filtro', () => {
+    const service = { getPaged: vi.fn(() => of(pagina([], 20))) };
+    const c = TestBed.runInInjectionContext(() => new TransferenciasListComponent(
+      service as unknown as TransferenciaInventarioService, permisos as unknown as PermisosRuntimeService));
+    for (const id of [0, -1, 1.5, 2147483648]) {
+      c.almacenOrigenId = id;
+      c.aplicarFiltros();
+      expect(c.error).toContain('enteros positivos');
+      expect(c.items).toEqual([]);
+      expect(c.loading).toBe(false);
+    }
+    expect(service.getPaged).not.toHaveBeenCalled();
+    c.limpiar();
+    expect(service.getPaged).toHaveBeenCalledTimes(1);
+    expect(c.error).toBe('');
+    c.ngOnDestroy();
+  });
+
+  it('Conteos y reservas exigen almacén vigente y no amplían la consulta', () => {
+    const conteos = { getPaged: vi.fn(() => of(pagina([], 20))) };
+    const reservas = { getPaged: vi.fn(() => of(pagina([], 20))) };
+    const almacenes = { getActivos: vi.fn(() => of(ok([{ id: 7, codigo: 'ALM-7', nombre: 'QA' }]))) };
+    const c = TestBed.runInInjectionContext(() => new ConteosInventarioListComponent(
+      conteos as unknown as ConteoInventarioService, almacenes as unknown as AlmacenService, permisos as unknown as PermisosRuntimeService));
+    const r = TestBed.runInInjectionContext(() => new ReservasInventarioListComponent(
+      reservas as unknown as ReservaInventarioService, almacenes as unknown as AlmacenService, permisos as unknown as PermisosRuntimeService));
+    c.cargarAlmacenes();
+    r.cargarAlmacenes();
+    c.almacenId = 99;
+    r.almacenId = 99;
+    c.aplicarFiltros();
+    r.aplicarFiltros();
+    expect(c.error).toContain('filtros vigentes');
+    expect(r.error).toContain('filtros vigentes');
+    expect(conteos.getPaged).not.toHaveBeenCalled();
+    expect(reservas.getPaged).not.toHaveBeenCalled();
+    r.almacenId = 7;
+    r.ventaId = 0;
+    r.aplicarFiltros();
+    expect(r.error).toContain('enteros positivos');
+    expect(reservas.getPaged).not.toHaveBeenCalled();
+    c.almacenId = 7;
+    c.aplicarFiltros();
+    r.ventaId = null;
+    r.aplicarFiltros();
+    expect(conteos.getPaged).toHaveBeenCalledWith(expect.objectContaining({ almacenId: 7 }));
+    expect(reservas.getPaged).toHaveBeenCalledWith(expect.objectContaining({ almacenId: 7 }));
+    expect(c.error).toBe('');
+    expect(r.error).toBe('');
+    c.ngOnDestroy();
+    r.ngOnDestroy();
+  });
+
   it('Existencias rechaza identificadores inválidos sin emitir una consulta más amplia', () => {
     const service = { getPaged: vi.fn(() => of(pagina([], 25))) };
     const componente = TestBed.runInInjectionContext(() => new ExistenciasVarianteListComponent(
@@ -124,7 +180,7 @@ describe('QA — inventario: operaciones y dependencias vigentes', () => {
       permisos as unknown as PermisosRuntimeService,
       router as unknown as Router
     ));
-    for (const id of [0, -1, 1.5, Number.NaN]) {
+    for (const id of [0, -1, 1.5, Number.NaN, 2147483648]) {
       componente.productoVarianteId = id;
       componente.aplicarFiltros();
       expect(componente.error()).toContain('enteros positivos');
@@ -136,6 +192,25 @@ describe('QA — inventario: operaciones y dependencias vigentes', () => {
     expect(service.getPaged).toHaveBeenCalledTimes(1);
     expect(componente.error()).toBe('');
     componente.ngOnDestroy();
+  });
+
+  it('Existencias rechaza un saldo incoherente y recupera el físico persistido', () => {
+    const registro = { id: 9, productoVarianteId: 4, almacenId: 2, ubicacionAlmacenId: null,
+      varianteSku: 'SKU-QA', productoNombre: 'Producto QA', stockFisico: 5, stockReservado: 2,
+      stockDisponible: 3, stockTransito: 0, stockMinimo: 0, stockMaximo: null };
+    const service = { getPaged: vi.fn().mockReturnValueOnce(of(pagina([{ ...registro, stockDisponible: 5 }], 25)))
+      .mockReturnValueOnce(of(pagina([registro], 25))) };
+    const c = TestBed.runInInjectionContext(() => new ExistenciasVarianteListComponent(
+      service as unknown as ExistenciaVarianteService, permisos as unknown as PermisosRuntimeService, router as unknown as Router));
+    c.cargar();
+    expect(c.existencias()).toEqual([]);
+    expect(c.error()).toContain('No se pudieron cargar');
+    c.nueva();
+    expect(router.navigate).not.toHaveBeenCalled();
+    c.cargar();
+    expect(c.existencias()).toEqual([registro]);
+    expect(c.error()).toBe('');
+    c.ngOnDestroy();
   });
 
   it('Ajustes rechaza filas obsoletas y no repite una confirmación de resultado incierto', () => {
@@ -165,6 +240,10 @@ describe('QA — inventario: operaciones y dependencias vigentes', () => {
     expect(componente.success()).toBe('');
     componente.ejecutarAccionModal();
     expect(service.confirmar).toHaveBeenCalledTimes(1);
+    componente.nuevo();
+    componente.ver(ajuste);
+    componente.editar(ajuste);
+    expect(router.navigate).not.toHaveBeenCalled();
     componente.cerrarModal();
     expect(service.getPaged).toHaveBeenCalledTimes(2);
     expect(componente.dialogAjuste()).toBeNull();

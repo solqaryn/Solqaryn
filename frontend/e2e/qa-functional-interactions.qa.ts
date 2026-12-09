@@ -5068,6 +5068,24 @@ for (const c of [{"path":"/inventario/movimientos","api":"/inventario/movimiento
     await expect(host.getByRole('button', { name: 'Reintentar', exact: true })).toHaveCount(0);
     if (actual.items.length) await expect(host.locator('tbody tr')).toHaveCount(actual.items.length);
     await anchoLote04(page, c.path + ' página recuperada');
+    if (c.path === '/inventario/transferencias' || c.path === '/inventario/reservas' || c.path === '/inventario/existencias') {
+      const campo = c.path === '/inventario/transferencias' ? 'Almacén origen' : c.path === '/inventario/reservas' ? 'Venta' : 'Variante ID';
+      const aplicar = c.path === '/inventario/transferencias' ? 'Buscar' : c.path === '/inventario/reservas' ? 'Filtrar' : 'Aplicar';
+      let lecturas = 0;
+      const contar = (r: import('@playwright/test').Request) => { const u = new URL(r.url()); if (localApi(u) && u.pathname === c.api && r.method() === 'GET') lecturas++; };
+      page.on('request', contar);
+      try {
+        await host.getByRole('spinbutton', { name: campo, exact: true }).fill('0');
+        await host.getByRole('button', { name: aplicar, exact: true }).click();
+        await expect(host.getByText(/enteros positivos/)).toBeVisible();
+        await expect(host.getByRole('table')).toHaveCount(0);
+        expect(lecturas).toBe(0);
+        const restaurada = responseFor(page, c.api);
+        await host.getByRole('button', { name: 'Limpiar', exact: true }).click();
+        expect((await restaurada).ok()).toBe(true);
+        await expect(host.getByText(/enteros positivos/)).toHaveCount(0);
+      } finally { page.off('request', contar); }
+    }
     expect(writes).toEqual([]);
     console.log('QA_LOTE10_INVENTARIO_LIST=PASS route='+c.path);
   });

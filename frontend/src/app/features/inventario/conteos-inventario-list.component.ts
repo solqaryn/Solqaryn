@@ -198,6 +198,14 @@ export class ConteosInventarioListComponent implements OnInit, OnDestroy {
     this._error = '';
     this._items = [];
     this._totalCount = 0;
+    if ((this.estado != null && !this.estados.some(e => e.value === this.estado)) ||
+        (this.tipo != null && !this.tipos.some(t => t.value === this.tipo)) ||
+        (this.almacenId != null && (this.catalogoLoading || !!this.catalogoError ||
+          !Number.isSafeInteger(this.almacenId) || this.almacenId <= 0 || !this.almacenes.some(a => a.id === this.almacenId)))) {
+      this._loading = false;
+      this._error = 'Selecciona filtros vigentes de estado, tipo y almacén.';
+      return;
+    }
     const filtro: ConteoInventarioFiltro = { page: this.page, pageSize: this.pageSize, search: this.search.trim() || undefined, estado: this.estado ?? undefined, tipo: this.tipo ?? undefined, almacenId: this.almacenId || undefined };
     this.consulta = this.service.getPaged(filtro).pipe(finalize(() => this._loading = false)).subscribe({
       next: response => {
