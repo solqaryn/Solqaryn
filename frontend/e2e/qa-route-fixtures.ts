@@ -239,6 +239,30 @@ export async function prepareRouteFixtures(): Promise<void> {
       requireStock();
       const destinoId = idOf(await call('/almacenes', 'POST', { sucursalId, codigo: 'DEST-' + nonce, nombre: label + ' destino', tipo: 'Bodega' }));
       await persisted('/almacenes', destinoId);
+      // Dispatch locks both physical keys. Register the destination without
+      // introducing stock, reservations or transit into the disposable fixture.
+      const destinoQuery = '/existencias-variante?page=1&pageSize=20&productoVarianteId=' +
+        varianteId + '&almacenId=' + destinoId + '&soloRaizAlmacen=true';
+      const antes = await call(destinoQuery);
+      if (!Array.isArray(antes.items) || antes.items.length > 1 || antes.totalCount !== antes.items.length) {
+        throw new Error('Existencia destino ambigua');
+      }
+      const existenciaId = antes.items.length === 1 ? idOf(antes.items[0]) :
+        idOf(await call('/existencias-variante', 'POST', {
+          productoVarianteId: varianteId, almacenId: destinoId, ubicacionAlmacenId: null,
+          stockFisico: 0, stockReservado: 0, stockTransito: 0, stockMinimo: 0, stockMaximo: null
+        }));
+      const existencia = await persisted('/existencias-variante', existenciaId);
+      const despues = await call(destinoQuery);
+      if (Number(existencia.productoVarianteId) !== varianteId || Number(existencia.almacenId) !== destinoId ||
+          existencia.ubicacionAlmacenId != null || existencia.varianteSku !== sku ||
+          existencia.stockFisico !== 0 || existencia.stockReservado !== 0 ||
+          existencia.stockTransito !== 0 || existencia.stockDisponible !== 0 ||
+          !Array.isArray(despues.items) || despues.totalCount !== 1 || despues.items.length !== 1 ||
+          idOf(despues.items[0]) !== existenciaId) {
+        throw new Error('Existencia raíz de destino no acreditada');
+      }
+      console.log('[qa-fixtures] QA_TRANSFER_DESTINATION_STOCK=PASS');
       const id = idOf(await call('/transferencias-inventario', 'POST', {
         almacenOrigenId: almacenId, almacenDestinoId: destinoId, observaciones: label,
         detalles: [{ productoVarianteId: varianteId, cantidadSolicitada: 1 }]

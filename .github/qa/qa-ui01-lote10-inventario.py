@@ -312,11 +312,59 @@ def cycle_backend(head):
     need(len(rows(head)) == 150 and rows(head) == rows(CYCLE_SOURCE), "matriz preservada")
     print("QA_LOTE10_CYCLE_BACKEND=PASS prior=48199362384 tests=2731")
 
+CYCLE_FIXTURE_SOURCE = "3bca08297c89b2864b3ba51a441b1f8f3598bf9d"
+CYCLE_FIXTURE_FILES = set(["frontend/e2e/qa-route-fixtures.ts","frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md"])
+
+def cycle_fixture_backend(head):
+    need(os.environ.get("GITHUB_EVENT_NAME") == "push", "evento de recuperación documental")
+    need(git("rev-parse", "HEAD^") == CYCLE_FIXTURE_SOURCE and gh("branches/qa")["commit"]["sha"] == head, "predecesor y HEAD exactos")
+    need(git("rev-parse", CYCLE_FIXTURE_SOURCE + "^") == CYCLE_SOURCE, "cadena documental")
+    need(set(git("diff", "--name-only", CYCLE_SOURCE, CYCLE_FIXTURE_SOURCE).splitlines()) == CYCLE_FILES, "changeset documental previo")
+    need(set(git("diff", "--name-only", CYCLE_FIXTURE_SOURCE, head).splitlines()) == CYCLE_FIXTURE_FILES, "recuperación de fixture exacta")
+    subprocess.check_call(["git", "diff", "--check", CYCLE_FIXTURE_SOURCE, head])
+    for path in ("backend", "frontend/src", "frontend/package.json", "frontend/package-lock.json", "scripts", ".github/workflows", ".agents", "AGENTS.md", MATRIX):
+        need(git("rev-parse", CYCLE_FIXTURE_SOURCE + ":" + path) == git("rev-parse", head + ":" + path), "equivalencia " + path)
+    need(git("rev-parse", SOURCE + ":backend") == git("rev-parse", head + ":backend"), "backend original idéntico")
+    prior = gh("actions/runs/48199362384")
+    need(prior["head_sha"] == CYCLE_SOURCE and prior["head_branch"] == "qa" and prior["status"] == "completed" and prior["conclusion"] == "success" and prior["run_attempt"] == 1, "cierre físico previo")
+    run = gh("actions/runs/48204287322")
+    need(run["head_sha"] == CYCLE_FIXTURE_SOURCE and run["head_branch"] == "qa" and run["status"] == "completed" and run["conclusion"] == "failure" and run["run_attempt"] == 1 and run["path"] == ".github/workflows/qa-ui01-cierre-unico.yml", "fallo documental causal")
+    listing = gh("actions/runs/48204287322/jobs?per_page=100")
+    expected = {
+        147964124946: ("plan", "success"),
+        147964281570: ("smoke / QA disponibilidad, aislamiento y smoke", "success"),
+        147964281624: ("ci / Higiene y scope", "success"),
+        147964281653: ("ci / Backend aprobado - equivalencia inventario lote 10", "success"),
+        147964281779: ("ci / Frontend producción y routing", "success"),
+        147964281735: ("sweep / Rutas y tema - 320,360,375,390", "failure"),
+        147964281695: ("sweep / Rutas y tema - 412,414,430,480", "failure"),
+        147964281657: ("sweep / Rutas y tema - 768,1024,1280,1440", "failure"),
+        147964281758: ("sweep / Rutas y tema - 1920,2048,2400,2560", "failure"),
+        147968924955: ("verify-required-closure", "failure"),
+    }
+    need(listing["total_count"] == len(listing["jobs"]) and {j["id"]: (j["name"], j["conclusion"]) for j in listing["jobs"] if j["conclusion"] != "skipped"} == expected, "controles previos exactos")
+    artifacts = gh("actions/runs/48204287322/artifacts?per_page=100")
+    pinned = {
+        16239050218: "sha256:e15140d6dd21071ee0d6f332e5a5953aaa0d6368dfb23394b2ebf4da70c4f6bc",
+        16239035025: "sha256:8e43a80f0a8114b5cdc5ff5717877b50077575f894a5189f810711cd89bd1ad2",
+        16238161400: "sha256:dc65ed2a5edd3626db488d51e91271c12295dc060953b9aab445d34e752d1b1a",
+        16237636279: "sha256:789bab35083a3d19c5311ceb6c6ac8d5b95d422fd204a42981acc05d82a2bf03",
+        16237439854: "sha256:304e5cc639d6484d3bb8bc1dcc7146a13df7a34923156f795eb6947680c932d4",
+        16236314708: "sha256:1fca781286a4decca61ad6dc35697d86ffda6f1255d9cf62aa2c7376452313c5",
+    }
+    need(artifacts["total_count"] == len(artifacts["artifacts"]) == len(pinned) and {x["id"]: x["digest"] for x in artifacts["artifacts"] if not x["expired"] and x["workflow_run"]["head_sha"] == CYCLE_FIXTURE_SOURCE} == pinned, "artefactos previos fijados")
+    rows = [line for line in git("show", head + ":" + MATRIX).splitlines() if re.fullmatch(r"\| \x60/[^\x60]*\x60 \|.*\| (?:NO )?CERTIFICADA \|", line)]
+    need(len(rows) == 150 and sum(x.endswith("| CERTIFICADA |") for x in rows) == 27, "matriz preservada")
+    print("QA_LOTE10_CYCLE_FIXTURE_BACKEND=PASS prior=48204287322 tests=2731")
+
 def backend():
     head = os.environ["GITHUB_SHA"]
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
+    if parent == CYCLE_FIXTURE_SOURCE:
+        cycle_fixture_backend(head)
+        return
     if parent == CYCLE_SOURCE:
         cycle_backend(head)
         return
@@ -441,11 +489,11 @@ def result(filename):
     need(len(r["routes"])==6 and {x["path"] for x in r["routes"]}==ROUTES,"seis rutas")
     for x in r["routes"]:
         need(x["responsive"]==16 and x["businessWrites"]==0 and x["readValidated"] is True and isinstance(x["populated"],bool),"lectura "+x["path"])
-    if git("rev-parse", "HEAD^") in (RESIDUAL_SOURCE, LIVE_RETRY_SOURCE, DOCUMENT_SOURCE, FORMS_SOURCE, STOCK_SOURCE, CYCLE_SOURCE):
+    if git("rev-parse", "HEAD^") in (RESIDUAL_SOURCE, LIVE_RETRY_SOURCE, DOCUMENT_SOURCE, FORMS_SOURCE, STOCK_SOURCE, CYCLE_SOURCE, CYCLE_FIXTURE_SOURCE):
         for route in r["routes"]:
             if route["path"] in ("/inventario/movimientos", "/inventario/existencias") and route["populated"]:
                 need(route.get("detailValidated") is True, "detalle LIVE " + route["path"])
-    if git("rev-parse", "HEAD^") in (DOCUMENT_SOURCE, FORMS_SOURCE, STOCK_SOURCE, CYCLE_SOURCE):
+    if git("rev-parse", "HEAD^") in (DOCUMENT_SOURCE, FORMS_SOURCE, STOCK_SOURCE, CYCLE_SOURCE, CYCLE_FIXTURE_SOURCE):
         for route in r["routes"]:
             if route["path"] == "/inventario/reservas" and route["populated"]:
                 need(route.get("detailValidated") is True, "detalle LIVE de reservas")

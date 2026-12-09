@@ -5244,7 +5244,8 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
     }
     const response = responseFor(page, endpoint, {}, method);
     await alert.getByRole('button', { name: confirmar, exact: true }).click();
-    expect((await response).ok()).toBe(true);
+    const respuesta = await response;
+    expect(respuesta.ok(), method + ' ' + endpoint + ' HTTP ' + respuesta.status()).toBe(true);
     await expect(alert).toHaveCount(0);
   };
   try {
@@ -5383,6 +5384,13 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
         return p.items[0];
       };
       const previoDestino = await destino();
+      expect(previoDestino).toEqual(expect.objectContaining({
+        productoVarianteId: linea.productoVarianteId, almacenId: borrador.almacenDestinoId,
+        stockFisico: 0, stockReservado: 0, stockTransito: 0, stockDisponible: 0
+      }));
+      expect(previoDestino?.ubicacionAlmacenId ?? null).toBeNull();
+      expect(borrador.almacenDestinoId).not.toBe(borrador.almacenOrigenId);
+      expect(inicial.stockDisponible).toBeGreaterThanOrEqual(cantidad);
       await page.goto('/inventario/transferencias/' + transferenciaId);
       await expect(host.getByRole('heading', { name: borrador.numero, exact: true })).toBeVisible();
       await act(host, 'Solicitar', 'Solicitar', transferenciaPath + '/solicitar');
@@ -5394,13 +5402,19 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       expect(despachada.estado).toBe('EnTransito');
       expect((await readStock()).stockFisico).toBe(inicial.stockFisico - cantidad);
       const enTransito = await destino();
+      expect(enTransito?.id).toBe(previoDestino?.id);
+      expect(enTransito?.stockFisico).toBe(previoDestino?.stockFisico);
+      expect(enTransito?.stockReservado).toBe(previoDestino?.stockReservado);
       expect(enTransito?.stockTransito).toBe((previoDestino?.stockTransito ?? 0) + cantidad);
       await expect(host.locator('input[name="recibida-' + linea.id + '"]')).toHaveValue(String(cantidad));
       await anchoLote04(page, 'recepción de transferencia');
       await act(host, 'Registrar recepción', 'Registrar recepción', transferenciaPath + '/recibir');
       expect((await data<Transferencia>(await api.get(transferenciaPath))).estado).toBe('Recibida');
       const recibida = await destino();
+      expect(recibida?.id).toBe(previoDestino?.id);
+      expect(recibida?.stockReservado).toBe(previoDestino?.stockReservado);
       expect(recibida?.stockFisico).toBe((previoDestino?.stockFisico ?? 0) + cantidad);
+      expect(recibida?.stockDisponible).toBe((previoDestino?.stockDisponible ?? 0) + cantidad);
       expect(recibida?.stockTransito).toBe(previoDestino?.stockTransito ?? 0);
       const kardexPath = '/inventario/movimientos/paged';
       const params = { origenTipo: 'TransferenciaInventario', origenId: transferenciaId, page: 1, pageSize: 25 };
