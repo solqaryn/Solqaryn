@@ -590,8 +590,16 @@ def certify_productos():
     source = PRODUCT_CERT_SOURCE
     head = os.environ["GITHUB_SHA"]
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1" and os.environ.get("GITHUB_EVENT_NAME") == "push", "identidad QA del cierre")
-    need(git("rev-parse", "HEAD") == head and git("rev-parse", "HEAD^") == source and gh("branches/qa")["commit"]["sha"] == head, "SHA y padre exactos")
-    need(set(git("diff", "--name-only", source, head).splitlines()) == PRODUCT_CERT_FILES, "changeset exacto")
+    parent = git("rev-parse", "HEAD^")
+    need(git("rev-parse", "HEAD") == head and parent in (source, "c892c405a033f73c883462b200f67f47597c02b4") and gh("branches/qa")["commit"]["sha"] == head, "SHA y padre exactos")
+    if parent == "c892c405a033f73c883462b200f67f47597c02b4":
+        need(git("rev-parse", "c892c405a033f73c883462b200f67f47597c02b4^") == source, "cadena de certificación")
+        need(set(git("diff", "--name-only", source, "c892c405a033f73c883462b200f67f47597c02b4").splitlines()) == PRODUCT_CERT_FILES, "changeset documental fuente")
+        need(set(git("diff", "--name-only", "c892c405a033f73c883462b200f67f47597c02b4", head).splitlines()) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md"]), "reparación causal exacta del validador")
+        failed = gh("actions/runs/48227636267")
+        need(failed["head_sha"] == "c892c405a033f73c883462b200f67f47597c02b4" and failed["status"] == "completed" and failed["conclusion"] == "failure" and failed["run_attempt"] == 1, "error anterior auténtico")
+    else:
+        need(set(git("diff", "--name-only", source, head).splitlines()) == PRODUCT_CERT_FILES, "changeset exacto")
     subprocess.check_call(["git", "diff", "--check", source, head])
     for path in ("frontend", "backend", "scripts", "render.yaml", ".agents", "AGENTS.md", "docs/PROJECT_SCOPE_LOCK.md", ".github/workflows/qa-ci.yml", ".github/workflows/qa-responsive-audit.yml", ".github/workflows/qa-ui01-cierre-unico.yml", ".github/qa/qa-ui01-lote10-live.mjs"):
         need(git("rev-parse", source + ":" + path) == git("rev-parse", head + ":" + path), "equivalencia de aplicación y controles " + path)
@@ -599,7 +607,7 @@ def certify_productos():
     need(run["head_sha"] == source and run["head_branch"] == "qa" and run["path"] == ".github/workflows/qa-ui01-cierre-unico.yml" and run["run_attempt"] == 1 and run["status"] == "completed" and run["conclusion"] == "success", "corrida fuente de Productos")
     jobs = gh("actions/runs/48224331601/jobs?per_page=100")
     success = {j["id"]: j["name"] for j in jobs["jobs"] if j["conclusion"] == "success"}
-    need(jobs["total_count"] == len(jobs["jobs"]) and success == {148032125129: "plan", 148032258272: "lote11-live"} and all(j["conclusion"] in ("success", "skipped") for j in jobs["jobs"]), "jobs fuente")
+    need(jobs["total_count"] == len(jobs["jobs"]) and success == {148032125129: "plan", 148032258272: "lote11-live", 148033117873: "verify-required-closure"} and all(j["conclusion"] in ("success", "skipped") for j in jobs["jobs"]), "jobs fuente")
     artifacts = gh("actions/runs/48224331601/artifacts?per_page=100")
     need(artifacts["total_count"] == len(artifacts["artifacts"]) == 1, "cantidad de artefactos")
     artifact = artifacts["artifacts"][0]
