@@ -97,14 +97,21 @@ export class MovimientosListComponent implements OnInit {
     { valor: 'AjusteManual', etiqueta: 'Ajuste manual' },
     { valor: 'AnulacionCompra', etiqueta: 'Anulación de compra' },
     { valor: 'AnulacionVenta', etiqueta: 'Anulación de venta' },
-    { valor: 'ReversionConsumo', etiqueta: 'Reversión de consumo' }
+    { valor: 'ReversionConsumo', etiqueta: 'Reversión de consumo' },
+    { valor: 'TransferenciaDespacho', etiqueta: 'Despacho de transferencia' },
+    { valor: 'TransferenciaRecepcion', etiqueta: 'Recepción de transferencia' },
+    { valor: 'TransferenciaCancelacion', etiqueta: 'Cancelación de transferencia' },
+    { valor: 'RecepcionCompra', etiqueta: 'Recepción de compra' },
+    { valor: 'AnulacionRecepcionCompra', etiqueta: 'Anulación de recepción de compra' }
   ];
 
   readonly origenes: OpcionFiltro[] = [
     { valor: 'Compra', etiqueta: 'Compra' },
     { valor: 'Venta', etiqueta: 'Venta' },
     { valor: 'ConsumoInsumo', etiqueta: 'Consumo administrativo' },
-    { valor: 'AjusteInventario', etiqueta: 'Ajuste de inventario' }
+    { valor: 'AjusteInventario', etiqueta: 'Ajuste de inventario' },
+    { valor: 'TransferenciaInventario', etiqueta: 'Transferencia de inventario' },
+    { valor: 'RecepcionCompra', etiqueta: 'Recepción de compra' }
   ];
 
   productoId: number | null = null;
@@ -152,10 +159,10 @@ export class MovimientosListComponent implements OnInit {
     this.productoVarianteId = this.normalizarId(state.productoVarianteId);
     this.almacenId = this.normalizarId(state.almacenId);
     this.ubicacionAlmacenId = this.normalizarId(state.ubicacionAlmacenId);
-    this.filtroTipo = this.tipos.some(x => x.valor === state.filtroTipo) ? state.filtroTipo : '';
-    this.filtroCausa = this.causas.some(x => x.valor === state.filtroCausa) ? state.filtroCausa : '';
+    this.filtroTipo = String(state.filtroTipo ?? '');
+    this.filtroCausa = String(state.filtroCausa ?? '');
     this.correlationId = String(state.correlationId ?? '').trim();
-    this.origenTipo = this.origenes.some(x => x.valor === state.origenTipo) ? state.origenTipo : '';
+    this.origenTipo = String(state.origenTipo ?? '');
     this.origenId = this.normalizarId(state.origenId);
     this.desde = String(state.desde ?? '');
     this.hasta = String(state.hasta ?? '');
@@ -196,8 +203,8 @@ export class MovimientosListComponent implements OnInit {
         this.catalogosListos = true;
         this._productos.set(productos);
         this._almacenes.set(almacenes.data);
-        if (this.productoId) this.cargarVariantes(this.productoId);
-        if (this.almacenId) this.cargarUbicaciones(this.almacenId);
+        if (this.productoId != null && this.productos().some(p => p.id === this.productoId)) this.cargarVariantes(this.productoId);
+        if (this.almacenId != null && this.almacenes().some(a => a.id === this.almacenId)) this.cargarUbicaciones(this.almacenId);
         if (this.catalogosListos) this.cargar();
       },
       error: err => {
@@ -237,6 +244,13 @@ export class MovimientosListComponent implements OnInit {
       this._error.set('Selecciona filtros vigentes de los catálogos.');
       return;
     }
+    if ((this.filtroTipo && !this.tipos.some(t => t.valor === this.filtroTipo)) ||
+        (this.filtroCausa && !this.causas.some(c => c.valor === this.filtroCausa)) ||
+        (this.origenTipo && !this.origenes.some(o => o.valor === this.origenTipo))) {
+      this._loading.set(false);
+      this._error.set('Los filtros de tipo, causa u origen no son válidos. Selecciona valores vigentes o limpia los filtros.');
+      return;
+    }
     if (this.desde && this.hasta && this.desde > this.hasta) {
       this._loading.set(false);
       this._error.set('La fecha inicial no puede ser posterior a la fecha final.');
@@ -265,7 +279,6 @@ export class MovimientosListComponent implements OnInit {
 
   aplicarFiltros(): void {
     this.page = 1;
-    this.persistirEstado();
     this.cargar();
   }
 
@@ -441,8 +454,9 @@ export class MovimientosListComponent implements OnInit {
 
   private normalizarId(value: unknown): number | null {
     if (value === null || value === undefined || value === '') return null;
-    const numero = Number(value);
-    return Number.isSafeInteger(numero) && numero > 0 ? numero : null;
+    // Un identificador presente pero inválido debe ser rechazado por cargar(),
+    // no desaparecer silenciosamente y ampliar la consulta.
+    return Number(value);
   }
 
   private extraerError(err: any, fallback: string): string {

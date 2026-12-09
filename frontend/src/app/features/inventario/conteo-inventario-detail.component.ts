@@ -53,7 +53,7 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
             <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente()" (click)="iniciar()"><mat-icon>play_arrow</mat-icon>Iniciar</button>
           }
           @if (puedeCerrar && item.estado === Estado.EnProceso) {
-            <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente() || item.cantidadCapturadas !== item.cantidadLineas" (click)="cerrar()"><mat-icon>lock</mat-icon>Cerrar</button>
+            <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente() || hayCapturasPendientes || item.cantidadCapturadas !== item.cantidadLineas" (click)="cerrar()"><mat-icon>lock</mat-icon>Cerrar</button>
           }
           @if (puedeAprobar && item.estado === Estado.Cerrado) {
             <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente()" (click)="aprobar()"><mat-icon>verified</mat-icon>Aprobar</button>
@@ -66,12 +66,12 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
           }
         </div>
         <section class="table-wrap" aria-labelledby="lineas-title">
-          <div class="section-title"><div><h2 id="lineas-title">Líneas de conteo</h2><p>La captura se persiste por clave física. El stock esperado se oculta en modo ciego mientras el conteo está en proceso.</p></div>@if (puedeEditar && item.estado === Estado.EnProceso) {
+          <div class="section-title"><div><h2 id="lineas-title">Líneas de conteo</h2><p>La captura se persiste por clave física. El stock esperado se oculta en modo ciego mientras el conteo está en proceso.</p>@if (hayCapturasPendientes) { <p role="status">Guarda las capturas pendientes antes de cerrar el conteo.</p> }</div>@if (puedeEditar && item.estado === Estado.EnProceso) {
           <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente() || !hayCapturasPendientes" (click)="guardarCapturas()">Guardar capturas</button>
         }</div>
         <div class="scroll app-table-shell" role="region" tabindex="0" aria-label="Detalle de conteos"><table class="app-data-table"><thead><tr><th>Variante</th><th>Ubicación</th><th>Stock esperado</th><th>Conteo</th><th>Diferencia</th><th>Ajuste</th></tr></thead><tbody>@for (detalle of item.detalles; track detalle) {
         <tr><td><strong>{{ detalle.productoSku || ('Variante #' + detalle.productoVarianteId) }}</strong><small>{{ descripcion(detalle) }}</small></td><td>{{ detalle.ubicacionAlmacenId ? ('#' + detalle.ubicacionAlmacenId) : 'Sin ubicación' }}</td><td>{{ stockEsperadoVisible(detalle) }}</td><td>@if (puedeEditar && item.estado === Estado.EnProceso) {
-        <mat-form-field appearance="outline" class="cantidad"><input matInput type="number" min="0" [name]="'cantidad-' + detalle.id" [(ngModel)]="capturas[detalle.id]" [attr.aria-label]="'Cantidad contada para ' + (detalle.productoSku || detalle.productoVarianteId)" /></mat-form-field>
+        <mat-form-field appearance="outline" class="cantidad"><input matInput type="number" min="0" [name]="'cantidad-' + detalle.id" [(ngModel)]="capturas[detalle.id]" [disabled]="accionando || editor.pendiente()" [attr.aria-label]="'Cantidad contada para ' + (detalle.productoSku || detalle.productoVarianteId)" /></mat-form-field>
         }@if (item.estado !== Estado.EnProceso || !puedeEditar) {
         <span>{{ detalle.cantidadContada ?? 'Pendiente' }}</span>
         }</td><td [class.diff]="detalle.diferencia !== 0 && detalle.diferencia != null">{{ detalle.diferencia ?? '—' }}</td><td>@if (detalle.ajusteInventarioId) {
@@ -131,10 +131,7 @@ export class ConteoInventarioDetailComponent implements OnInit {
   get puedeAnular(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Anular'); }
   get puedeCambiarEstado(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'CambiarEstado'); }
   get hayCapturasPendientes(): boolean {
-    return Object.entries(this.capturas).some(([detalleId, value]) => {
-      const id = Number(detalleId);
-      return value !== null && value !== undefined && Number.isInteger(value) && value >= 0 && value !== this.capturasOriginales[id];
-    });
+    return !!this.conteo && this.conteo.detalles.some(d => (this.capturas[d.id] ?? null) !== (this.capturasOriginales[d.id] ?? null));
   }
 
   cargar(): void {
@@ -165,15 +162,19 @@ export class ConteoInventarioDetailComponent implements OnInit {
 
   async guardarCapturas(): Promise<void> {
     if (!this.conteo || this.conteo.estado !== EstadoConteoInventario.EnProceso || this.accionando || this.loading || this.editor.pendiente()) return;
+    const conteo = this.conteo;
     const lineas: CapturarConteoInventarioLinea[] = [];
-    for (const detalle of this.conteo.detalles) {
-      const cantidadContada = this.capturas[detalle.id];
-      if (cantidadContada === null || cantidadContada === undefined || cantidadContada === this.capturasOriginales[detalle.id]) continue;
-      if (!Number.isInteger(cantidadContada) || cantidadContada < 0) { this.error = 'Las cantidades capturadas deben ser enteros mayores o iguales a cero.'; return; }
+    for (const detalle of conteo.detalles) {
+      const cantidadContada = this.capturas[detalle.id] ?? null;
+      if (cantidadContada === (this.capturasOriginales[detalle.id] ?? null)) continue;
+      if (cantidadContada === null || !Number.isSafeInteger(cantidadContada) || cantidadContada < 0) { this.error = 'Las cantidades capturadas deben ser enteros mayores o iguales a cero.'; return; }
       lineas.push({ detalleId: detalle.id, cantidadContada });
     }
     if (!lineas.length) { this.error = 'No hay cambios de captura pendientes.'; return; }
-    if (!await this.editor.confirmar('Editar', { titulo: 'Confirmar capturas', mensaje: '¿Guardar las cantidades contadas?', confirmarTexto: 'Guardar' }) || this.conteo?.estado !== EstadoConteoInventario.EnProceso) return;
+    if (!await this.editor.confirmar('Editar', { titulo: 'Confirmar capturas', mensaje: '¿Guardar las cantidades contadas?', confirmarTexto: 'Guardar' }) || this.conteo !== conteo || conteo.estado !== EstadoConteoInventario.EnProceso) return;
+    if (conteo.detalles.some(d => (this.capturas[d.id] ?? null) !== (lineas.find(l => l.detalleId === d.id)?.cantidadContada ?? this.capturasOriginales[d.id] ?? null))) {
+      this.error = 'Las capturas cambiaron durante la confirmación. Revísalas y confirma nuevamente.'; return;
+    }
     this.ejecutar(() => this.service.capturarLote(this.id, lineas), EstadoConteoInventario.EnProceso, 'Editar');
   }
   async iniciar(): Promise<void> {
@@ -189,13 +190,14 @@ export class ConteoInventarioDetailComponent implements OnInit {
 
   async cerrar(): Promise<void> {
     if (this.accionando || this.loading || this.editor.pendiente() || !(!!this.conteo && this.conteo.estado === EstadoConteoInventario.EnProceso && this.conteo.cantidadCapturadas === this.conteo.cantidadLineas)) return;
+    if (this.hayCapturasPendientes) { this.error = 'Guarda las capturas pendientes antes de cerrar el conteo.'; return; }
     const confirmado = await this.editor.confirmar('Cerrar', {
       titulo: 'Cerrar conteo físico',
       mensaje: '¿Cerrar el conteo? Verifica que todas las líneas estén capturadas.',
       tipo: 'advertencia',
       confirmarTexto: 'Cerrar conteo'
     });
-    if (confirmado && (!!this.conteo && this.conteo.estado === EstadoConteoInventario.EnProceso && this.conteo.cantidadCapturadas === this.conteo.cantidadLineas)) this.ejecutar(() => this.service.cerrar(this.id), EstadoConteoInventario.Cerrado, 'Cerrar');
+    if (confirmado && !this.hayCapturasPendientes && (!!this.conteo && this.conteo.estado === EstadoConteoInventario.EnProceso && this.conteo.cantidadCapturadas === this.conteo.cantidadLineas)) this.ejecutar(() => this.service.cerrar(this.id), EstadoConteoInventario.Cerrado, 'Cerrar');
   }
 
   async aprobar(): Promise<void> {

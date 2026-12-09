@@ -290,11 +290,36 @@ def stock_backend(head):
     need(len(rows(head)) == 150 and rows(head) == rows(STOCK_SOURCE), "matriz preservada")
     print("QA_LOTE10_STOCK_BACKEND=PASS prior=48195778336 tests=2731")
 
+CYCLE_SOURCE = "44836c4978efa340b76c5b21cd3576423585c1ac"
+CYCLE_FILES = set(["frontend/src/app/features/inventario/movimientos-list.component.ts","frontend/src/app/features/inventario/transferencia-detail.component.ts","frontend/src/app/features/inventario/conteo-inventario-detail.component.ts","frontend/src/app/features/inventario/reserva-inventario-detail.component.ts","frontend/src/app/features/inventario/listados-inventario-residuales.spec.ts","frontend/e2e/qa-functional-interactions.qa.ts",".github/workflows/qa-responsive-audit.yml",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+
+def cycle_backend(head):
+    need(os.environ.get("GITHUB_EVENT_NAME") == "push", "evento de ciclo documental")
+    need(git("rev-parse", "HEAD^") == CYCLE_SOURCE and gh("branches/qa")["commit"]["sha"] == head, "predecesor exacto")
+    need(set(git("diff", "--name-only", CYCLE_SOURCE, head).splitlines()) == CYCLE_FILES, "changeset exacto")
+    subprocess.check_call(["git", "diff", "--check", CYCLE_SOURCE, head])
+    subprocess.check_call(["git", "diff", "--exit-code", CYCLE_SOURCE, head, "--", "backend", "frontend/package.json", "frontend/package-lock.json", "scripts", ".github/workflows/qa-ci.yml", ".github/workflows/qa-ui01-cierre-unico.yml", "AGENTS.md", ".agents"])
+    need(git("rev-parse", SOURCE + ":backend") == git("rev-parse", head + ":backend"), "backend original idéntico")
+    run = gh("actions/runs/48199362384")
+    need(run["head_sha"] == CYCLE_SOURCE and run["head_branch"] == "qa" and run["status"] == "completed" and run["conclusion"] == "success" and run["run_attempt"] == 1, "cierre anterior")
+    listing = gh("actions/runs/48199362384/jobs?per_page=100")
+    expected = {147947397503: "plan", 147947560722: "sweep / Rutas y tema - 768,1024,1280,1440", 147947560818: "sweep / Rutas y tema - 412,414,430,480", 147947560828: "ci / Higiene y scope", 147947560871: "sweep / Rutas y tema - 1920,2048,2400,2560", 147947560897: "ci / Backend aprobado - equivalencia inventario lote 10", 147947560940: "sweep / Rutas y tema - 320,360,375,390", 147947560955: "ci / Frontend producción y routing", 147947561161: "smoke / QA disponibilidad, aislamiento y smoke", 147951571562: "lote10-live", 147952295100: "verify-required-closure"}
+    need(listing["total_count"] == len(listing["jobs"]) and {j["id"]:j["name"] for j in listing["jobs"] if j["conclusion"] == "success"} == expected and all(j["conclusion"] in ("success", "skipped") for j in listing["jobs"]), "once controles acreditados")
+    artifacts = gh("actions/runs/48199362384/artifacts?per_page=100")
+    pinned = {16236335963: "sha256:a7e6506aea50803aae4ab6c3c4d83771fb020b085fde054dfba207c754276516", 16236071471: "sha256:6fdcbbdabc6c8aeac00eabf49ee5583665a164f0a583276fed23af57ef63e560", 16235662786: "sha256:7b3eef3fb8b634a3962499fad07ad594cb5c092185b5b482adbb7ccd1f28f2b7", 16235426375: "sha256:1a102e451899e997a99a3af4dc10e8f33b6aadb6c45e088b9beaad301b672233", 16234913847: "sha256:a80b4a818d24a90b76c36c4512a3009427e8749cf6cd8fb329637073c0bfd34f", 16234329861: "sha256:9c1673a95c44a24d604c6a5a6af530577499ed4a2ce3d5f88d0dc8fc63771741", 16234184705: "sha256:82375f86d4656ffea0f9a04be4fe2fa190be043792c628f1a8a5f3db420a563d"}
+    need(artifacts["total_count"] == len(artifacts["artifacts"]) == len(pinned) and {x["id"]:x["digest"] for x in artifacts["artifacts"] if x["expired"] is False and x["workflow_run"]["head_sha"] == CYCLE_SOURCE} == pinned, "artefactos fijados")
+    rows = lambda sha: [line for line in git("show", sha + ":" + MATRIX).splitlines() if re.fullmatch(r"\| \x60/[^\x60]*\x60 \|.*\| (?:NO )?CERTIFICADA \|", line)]
+    need(len(rows(head)) == 150 and rows(head) == rows(CYCLE_SOURCE), "matriz preservada")
+    print("QA_LOTE10_CYCLE_BACKEND=PASS prior=48199362384 tests=2731")
+
 def backend():
     head = os.environ["GITHUB_SHA"]
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
+    if parent == CYCLE_SOURCE:
+        cycle_backend(head)
+        return
     if parent == STOCK_SOURCE:
         stock_backend(head)
         return
@@ -398,7 +423,7 @@ def junit(filename):
     need(os.environ.get("QA_RESPONSIVE_WIDTHS") in GROUPS, "grupo")
     cases=list(ET.parse(filename).getroot().iter("testcase"))
     names={c.get("name","") for c in cases}
-    need(len(cases)==13 and len(names)==13 and all(not any(n.tag in {"failure","error","skipped"} for n in c) for c in cases), "13 casos sin omitir")
+    need(len(cases)==14 and len(names)==14 and all(not any(n.tag in {"failure","error","skipped"} for n in c) for c in cases), "14 casos sin omitir")
     for path in ROUTES:
         need(any(n.endswith("QA-UI-01 lote 10 inventario página incoherente "+path) for n in names), path)
     for path in ("/inventario/transferencias","/inventario/conteos","/inventario/ajustes","/inventario/existencias"):
@@ -406,7 +431,8 @@ def junit(filename):
     for name in ("QA-UI-01 estados internos: movimientos de inventario y recuperación del Kardex","QA-UI-01 funcional: reservas, búsqueda real y rechazo local del rango inválido"):
         need(any(n.endswith(name) for n in names),name)
     need(any(n.endswith("QA-UI-01 lote 10 cierre persistido de ajustes y existencias") for n in names), "ciclo persistido")
-    print("QA_LOTE10_INVENTARIO_JUNIT=PASS cases=13 widths="+os.environ["QA_RESPONSIVE_WIDTHS"])
+    need(any(n.endswith("QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas") for n in names), "ciclo documental")
+    print("QA_LOTE10_INVENTARIO_JUNIT=PASS cases=14 widths="+os.environ["QA_RESPONSIVE_WIDTHS"])
 
 def result(filename):
     with open(filename, encoding="utf-8") as f: r=json.load(f)
@@ -415,11 +441,11 @@ def result(filename):
     need(len(r["routes"])==6 and {x["path"] for x in r["routes"]}==ROUTES,"seis rutas")
     for x in r["routes"]:
         need(x["responsive"]==16 and x["businessWrites"]==0 and x["readValidated"] is True and isinstance(x["populated"],bool),"lectura "+x["path"])
-    if git("rev-parse", "HEAD^") in (RESIDUAL_SOURCE, LIVE_RETRY_SOURCE, DOCUMENT_SOURCE, FORMS_SOURCE, STOCK_SOURCE):
+    if git("rev-parse", "HEAD^") in (RESIDUAL_SOURCE, LIVE_RETRY_SOURCE, DOCUMENT_SOURCE, FORMS_SOURCE, STOCK_SOURCE, CYCLE_SOURCE):
         for route in r["routes"]:
             if route["path"] in ("/inventario/movimientos", "/inventario/existencias") and route["populated"]:
                 need(route.get("detailValidated") is True, "detalle LIVE " + route["path"])
-    if git("rev-parse", "HEAD^") in (DOCUMENT_SOURCE, FORMS_SOURCE, STOCK_SOURCE):
+    if git("rev-parse", "HEAD^") in (DOCUMENT_SOURCE, FORMS_SOURCE, STOCK_SOURCE, CYCLE_SOURCE):
         for route in r["routes"]:
             if route["path"] == "/inventario/reservas" and route["populated"]:
                 need(route.get("detailValidated") is True, "detalle LIVE de reservas")

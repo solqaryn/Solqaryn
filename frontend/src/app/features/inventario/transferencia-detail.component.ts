@@ -125,10 +125,10 @@ type RecepcionLinea = {
                     <tr>
                       <td>#{{ detalle.productoVarianteId }}</td>
                       <td>{{ detalle.cantidadDespachada }}</td>
-                      <td><input class="quantity" type="number" min="0" [name]="'recibida-' + detalle.id" [(ngModel)]="recepcion[detalle.id].recibida" /></td>
-                      <td><input class="quantity" type="number" min="0" [name]="'faltante-' + detalle.id" [(ngModel)]="recepcion[detalle.id].faltante" /></td>
-                      <td><input class="quantity" type="number" min="0" [name]="'danada-' + detalle.id" [(ngModel)]="recepcion[detalle.id].danada" /></td>
-                      <td><input class="quantity" type="number" min="0" [name]="'sobrante-' + detalle.id" [(ngModel)]="recepcion[detalle.id].sobrante" /></td>
+                      <td><input class="quantity" type="number" min="0" [name]="'recibida-' + detalle.id" [(ngModel)]="recepcion[detalle.id].recibida" [disabled]="busy || editor.pendiente()" /></td>
+                      <td><input class="quantity" type="number" min="0" [name]="'faltante-' + detalle.id" [(ngModel)]="recepcion[detalle.id].faltante" [disabled]="busy || editor.pendiente()" /></td>
+                      <td><input class="quantity" type="number" min="0" [name]="'danada-' + detalle.id" [(ngModel)]="recepcion[detalle.id].danada" [disabled]="busy || editor.pendiente()" /></td>
+                      <td><input class="quantity" type="number" min="0" [name]="'sobrante-' + detalle.id" [(ngModel)]="recepcion[detalle.id].sobrante" [disabled]="busy || editor.pendiente()" /></td>
                       <td>
                         @if (lineaRecepcionValida(detalle.id, detalle.cantidadDespachada)) {
                           <span class="ok">Cuadra</span>
@@ -296,6 +296,11 @@ export class TransferenciaDetailComponent implements OnInit {
     if (this.busy || this.loading || this.editor.pendiente() || !(this.item?.estado === 'EnTransito' && this.recepcionValida)) return;
     const transferencia = this.item;
     if (!transferencia || !this.recepcionValida) return;
+    const detalles = transferencia.detalles.map(d => {
+      const linea = this.recepcion[d.id];
+      return { detalleId: d.id, cantidadRecibida: linea.recibida, cantidadFaltante: linea.faltante,
+        cantidadDanada: linea.danada, cantidadSobrante: linea.sobrante };
+    });
     const confirmado = await this.editor.confirmar('Confirmar', {
       titulo: 'Registrar recepción',
       mensaje: '¿Registrar la recepción y sus discrepancias?',
@@ -303,18 +308,15 @@ export class TransferenciaDetailComponent implements OnInit {
       confirmarTexto: 'Registrar recepción'
     });
     if (!confirmado || this.item !== transferencia || transferencia.estado !== 'EnTransito' || !this.recepcionValida) return;
-    this.runAction(() => this.service.recibir(this.id, {
-      detalles: transferencia.detalles.map(d => {
-        const linea = this.recepcion[d.id];
-        return {
-          detalleId: d.id,
-          cantidadRecibida: linea.recibida,
-          cantidadFaltante: linea.faltante,
-          cantidadDanada: linea.danada,
-          cantidadSobrante: linea.sobrante
-        };
-      })
-    }), 'Recibida', 'Confirmar');
+    if (detalles.some(d => {
+      const actual = this.recepcion[d.detalleId];
+      return !actual || actual.recibida !== d.cantidadRecibida || actual.faltante !== d.cantidadFaltante ||
+        actual.danada !== d.cantidadDanada || actual.sobrante !== d.cantidadSobrante;
+    })) {
+      this.actionError = 'Las cantidades cambiaron durante la confirmación. Revísalas y confirma nuevamente.';
+      return;
+    }
+    this.runAction(() => this.service.recibir(this.id, { detalles }), 'Recibida', 'Confirmar');
   }
 
   async cancelar(): Promise<void> {

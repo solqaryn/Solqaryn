@@ -5213,3 +5213,220 @@ test('QA-UI-01 lote 10 cierre persistido de ajustes y existencias', async ({ pag
     console.log('QA_LOTE10_AJUSTES_EXISTENCIAS_PERSISTIDOS=PASS');
   } finally { await api.dispose(); }
 });
+
+test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', async ({ page }) => {
+  test.setTimeout(300_000);
+  type Stock = import('../src/app/core/models/existencia-variante.model').ExistenciaVariante;
+  type Conteo = import('../src/app/core/models/conteo-inventario.model').ConteoInventario;
+  type Transferencia = import('../src/app/core/models/transferencia-inventario.model').TransferenciaInventario;
+  type Ajuste = import('../src/app/core/models/ajuste-inventario.model').AjusteInventario;
+  type Movimiento = import('../src/app/core/models/movimiento-inventario.model').MovimientoInventario;
+  const stockId = fixtureId('/inventario/existencias/1/editar', /\/existencias\/(\d+)\/editar$/);
+  const conteoId = fixtureId('/inventario/conteos/1', /\/conteos\/(\d+)$/);
+  const reservaId = fixtureId('/inventario/reservas/1', /\/reservas\/(\d+)$/);
+  const transferenciaId = fixtureId('/inventario/transferencias/1', /\/transferencias\/(\d+)$/);
+  const stockPath = '/existencias-variante/' + stockId;
+  const conteoPath = '/conteos-inventario/' + conteoId;
+  const reservaPath = '/reservas-inventario/' + reservaId;
+  const transferenciaPath = '/transferencias-inventario/' + transferenciaId;
+  const api = await apiAutenticada();
+  const b = await apiAutenticada(2);
+  const reader = await apiAutenticada(1, QA_CLOSURE_READER);
+  const anon = await apiRequest.newContext({ baseURL: apiOrigin });
+  const alert = page.locator('app-alert-dialog');
+  const readStock = async () => data<Stock>(await api.get(stockPath));
+  const act = async (host: Locator, button: string | RegExp, confirmar: string, endpoint: string, method = 'POST', motivo?: string) => {
+    await host.getByRole('button', { name: button, exact: typeof button === 'string' }).click();
+    await expect(alert).toBeVisible();
+    if (motivo) {
+      await expect(alert.getByRole('button', { name: confirmar, exact: true })).toBeDisabled();
+      await alert.getByRole('textbox').fill(motivo);
+    }
+    const response = responseFor(page, endpoint, {}, method);
+    await alert.getByRole('button', { name: confirmar, exact: true }).click();
+    expect((await response).ok()).toBe(true);
+    await expect(alert).toHaveCount(0);
+  };
+  try {
+    const inicial = await readStock();
+    for (const [path, operation] of [[conteoPath, 'iniciar'], [reservaPath, 'activar'], [transferenciaPath, 'solicitar']] as const) {
+      expect((await reader.get(path)).status()).toBe(200);
+      expect((await reader.post(path + '/' + operation, { data: {} })).status()).toBe(403);
+      expect([403, 404]).toContain((await b.get(path)).status());
+      expect((await anon.get(path)).status()).toBe(401);
+    }
+
+    await test.step('Conteo: captura persistida, cierre, aprobación y ajuste vinculado', async () => {
+      const host = page.locator('app-conteo-inventario-detail');
+      const borrador = await data<Conteo>(await api.get(conteoPath));
+      expect(borrador.estado).toBe(1);
+      await page.goto('/inventario/conteos/' + conteoId);
+      await expect(host.getByRole('heading', { name: borrador.numero, exact: true })).toBeVisible();
+      await act(host, /Iniciar$/, 'Iniciar', conteoPath + '/iniciar');
+      const iniciado = await data<Conteo>(await api.get(conteoPath));
+      expect(iniciado.estado).toBe(2);
+      expect(iniciado.detalles.length).toBeGreaterThan(0);
+      const objetivos = iniciado.detalles.map((d, index) => {
+        expect(Number.isSafeInteger(d.stockEsperado)).toBe(true);
+        return { id: d.id, cantidad: d.stockEsperado! + (index === 0 ? 1 : 0) };
+      });
+      for (const d of objetivos) await host.locator('input[name="cantidad-' + d.id + '"]').fill(String(d.cantidad));
+      await expect(host.getByRole('button', { name: /Cerrar$/ })).toBeDisabled();
+      await anchoLote04(page, 'captura física');
+      await act(host, 'Guardar capturas', 'Guardar', conteoPath + '/detalles/captura-lote', 'PUT');
+      const capturado = await data<Conteo>(await api.get(conteoPath));
+      expect(capturado.cantidadCapturadas).toBe(capturado.cantidadLineas);
+      for (const d of objetivos) expect(capturado.detalles.find(x => x.id === d.id)?.cantidadContada).toBe(d.cantidad);
+      const primera = host.locator('input[name="cantidad-' + objetivos[0].id + '"]');
+      await primera.fill(String(objetivos[0].cantidad + 1));
+      await expect(host.getByRole('button', { name: /Cerrar$/ })).toBeDisabled();
+      await primera.fill(String(objetivos[0].cantidad));
+      await act(host, /Cerrar$/, 'Cerrar conteo', conteoPath + '/cerrar');
+      expect((await data<Conteo>(await api.get(conteoPath))).estado).toBe(3);
+      await act(host, /Aprobar$/, 'Aprobar', conteoPath + '/aprobar');
+      expect((await data<Conteo>(await api.get(conteoPath))).estado).toBe(4);
+      await act(host, /Generar ajuste$/, 'Generar ajuste', conteoPath + '/generar-ajuste');
+      const aprobado = await data<Conteo>(await api.get(conteoPath));
+      const diferencias = aprobado.detalles.filter(d => d.diferencia != null && d.diferencia !== 0);
+      expect(diferencias.length).toBeGreaterThan(0);
+      const ajusteId = diferencias[0].ajusteInventarioId;
+      expect(Number.isSafeInteger(ajusteId) && ajusteId! > 0).toBe(true);
+      expect(diferencias.every(d => d.ajusteInventarioId === ajusteId)).toBe(true);
+      const ajuste = await data<Ajuste>(await api.get('/inventario/ajustes/' + ajusteId));
+      expect(ajuste.estado).toBe('Borrador');
+      await expect(page.getByRole('heading', { name: ajuste.numeroAjuste, exact: true })).toBeVisible();
+      expect((await readStock()).stockFisico).toBe(inicial.stockFisico);
+    });
+
+    await test.step('Reservas: activación, liberación, consumo y cancelación persistidos', async () => {
+      const host = page.locator('app-reserva-inventario-detail');
+      const borrador = await data<ReservaInventario>(await api.get(reservaPath));
+      expect(borrador.estado).toBe('Borrador');
+      expect(borrador.detalles).toHaveLength(1);
+      const linea = borrador.detalles[0];
+      expect(linea.productoVarianteId).toBe(inicial.productoVarianteId);
+      expect(linea.almacenId).toBe(inicial.almacenId);
+      const cantidad = linea.cantidadReservada;
+      expect(cantidad).toBeGreaterThan(0);
+      const crear = async () => data<ReservaInventario>(await api.post('/reservas-inventario', { data: {
+        detalles: [{ productoVarianteId: linea.productoVarianteId, almacenId: linea.almacenId,
+          ubicacionAlmacenId: linea.ubicacionAlmacenId ?? null, cantidad }]
+      } }));
+      const abrir = async (r: ReservaInventario) => {
+        await page.goto('/inventario/reservas/' + r.id);
+        await expect(host.getByRole('heading', { name: r.numero, exact: true })).toBeVisible();
+      };
+      const comprobarStock = async (reservado: number) => {
+        const stock = await readStock();
+        expect(stock.stockFisico).toBe(inicial.stockFisico);
+        expect(stock.stockReservado).toBe(reservado);
+        expect(stock.stockDisponible).toBe(stock.stockFisico - stock.stockReservado);
+      };
+      await abrir(borrador);
+      await act(host, 'Activar', 'Activar', reservaPath + '/activar');
+      expect((await data<ReservaInventario>(await api.get(reservaPath))).estado).toBe('Activa');
+      await comprobarStock(inicial.stockReservado + cantidad);
+      await expect(host.getByRole('button', { name: 'Expirar', exact: true })).toBeDisabled();
+      await anchoLote04(page, 'reserva activa');
+      await act(host, 'Liberar', 'Liberar', reservaPath + '/liberar', 'POST', 'Liberación de fixture QA');
+      expect((await data<ReservaInventario>(await api.get(reservaPath))).estado).toBe('Liberada');
+      await comprobarStock(inicial.stockReservado);
+      const consumo = await crear();
+      const consumoPath = '/reservas-inventario/' + consumo.id;
+      await abrir(consumo);
+      await act(host, 'Activar', 'Activar', consumoPath + '/activar');
+      await comprobarStock(inicial.stockReservado + cantidad);
+      await act(host, 'Consumir', 'Consumir', consumoPath + '/consumir');
+      const consumida = await data<ReservaInventario>(await api.get(consumoPath));
+      expect(consumida.estado).toBe('Consumida');
+      expect(consumida.detalles[0].cantidadConsumida).toBe(cantidad);
+      await comprobarStock(inicial.stockReservado);
+      const cancelacion = await crear();
+      const cancelPath = '/reservas-inventario/' + cancelacion.id;
+      await abrir(cancelacion);
+      await act(host, 'Activar', 'Activar', cancelPath + '/activar');
+      await comprobarStock(inicial.stockReservado + cantidad);
+      await act(host, 'Cancelar', 'Cancelar reserva', cancelPath + '/cancelar', 'POST', 'Cancelación de fixture QA');
+      expect((await data<ReservaInventario>(await api.get(cancelPath))).estado).toBe('Cancelada');
+      await comprobarStock(inicial.stockReservado);
+      const vence = await data<ReservaInventario>(await api.post('/reservas-inventario', { data: {
+        fechaExpiracion: new Date(Date.now() + 25000).toISOString(),
+        detalles: [{ productoVarianteId: linea.productoVarianteId, almacenId: linea.almacenId,
+          ubicacionAlmacenId: linea.ubicacionAlmacenId ?? null, cantidad }]
+      } }));
+      const vencePath = '/reservas-inventario/' + vence.id;
+      await abrir(vence);
+      await act(host, 'Activar', 'Activar', vencePath + '/activar');
+      await comprobarStock(inicial.stockReservado + cantidad);
+      const expirar = host.getByRole('button', { name: 'Expirar', exact: true });
+      await expect(expirar).toBeEnabled({ timeout: 35000 });
+      await act(host, 'Expirar', 'Expirar', vencePath + '/expirar');
+      expect((await data<ReservaInventario>(await api.get(vencePath))).estado).toBe('Expirada');
+      await comprobarStock(inicial.stockReservado);
+    });
+
+    await test.step('Transferencia: solicitud, aprobación, despacho, recepción y Kardex tipado', async () => {
+      const host = page.locator('app-transferencia-detail');
+      const borrador = await data<Transferencia>(await api.get(transferenciaPath));
+      expect(borrador.estado).toBe('Borrador');
+      expect(borrador.detalles).toHaveLength(1);
+      const linea = borrador.detalles[0];
+      expect(linea.productoVarianteId).toBe(inicial.productoVarianteId);
+      expect(borrador.almacenOrigenId).toBe(inicial.almacenId);
+      const cantidad = linea.cantidadSolicitada;
+      const destino = async () => {
+        const p = await data<PagedResult<Stock>>(await api.get('/existencias-variante', { params: {
+          page: 1, pageSize: 25, productoVarianteId: linea.productoVarianteId,
+          almacenId: borrador.almacenDestinoId, soloRaizAlmacen: true
+        } }));
+        expect(p.items.length).toBeLessThanOrEqual(1);
+        return p.items[0];
+      };
+      const previoDestino = await destino();
+      await page.goto('/inventario/transferencias/' + transferenciaId);
+      await expect(host.getByRole('heading', { name: borrador.numero, exact: true })).toBeVisible();
+      await act(host, 'Solicitar', 'Solicitar', transferenciaPath + '/solicitar');
+      expect((await data<Transferencia>(await api.get(transferenciaPath))).estado).toBe('Solicitada');
+      await act(host, 'Aprobar', 'Aprobar', transferenciaPath + '/aprobar');
+      expect((await data<Transferencia>(await api.get(transferenciaPath))).estado).toBe('Aprobada');
+      await act(host, 'Despachar', 'Despachar', transferenciaPath + '/despachar');
+      const despachada = await data<Transferencia>(await api.get(transferenciaPath));
+      expect(despachada.estado).toBe('EnTransito');
+      expect((await readStock()).stockFisico).toBe(inicial.stockFisico - cantidad);
+      const enTransito = await destino();
+      expect(enTransito?.stockTransito).toBe((previoDestino?.stockTransito ?? 0) + cantidad);
+      await expect(host.locator('input[name="recibida-' + linea.id + '"]')).toHaveValue(String(cantidad));
+      await anchoLote04(page, 'recepción de transferencia');
+      await act(host, 'Registrar recepción', 'Registrar recepción', transferenciaPath + '/recibir');
+      expect((await data<Transferencia>(await api.get(transferenciaPath))).estado).toBe('Recibida');
+      const recibida = await destino();
+      expect(recibida?.stockFisico).toBe((previoDestino?.stockFisico ?? 0) + cantidad);
+      expect(recibida?.stockTransito).toBe(previoDestino?.stockTransito ?? 0);
+      const kardexPath = '/inventario/movimientos/paged';
+      const params = { origenTipo: 'TransferenciaInventario', origenId: transferenciaId, page: 1, pageSize: 25 };
+      const movimientos = await data<PagedResult<Movimiento>>(await api.get(kardexPath, { params }));
+      expect(movimientos.items).toContainEqual(expect.objectContaining({ causa: 'TransferenciaDespacho',
+        almacenId: borrador.almacenOrigenId, stockNuevo: inicial.stockFisico - cantidad }));
+      expect(movimientos.items).toContainEqual(expect.objectContaining({ causa: 'TransferenciaRecepcion',
+        almacenId: borrador.almacenDestinoId, stockNuevo: (previoDestino?.stockFisico ?? 0) + cantidad }));
+      expect((await data<PagedResult<Movimiento>>(await b.get(kardexPath, { params }))).totalCount).toBe(0);
+      const kardex = page.locator('app-movimientos-list');
+      await page.goto('/inventario/movimientos');
+      await expect(kardex.getByRole('table')).toBeVisible();
+      await selectOption(page, kardex.getByRole('combobox', { name: 'Documento origen', exact: true }), 'Transferencia de inventario');
+      await selectOption(page, kardex.getByRole('combobox', { name: 'Causa', exact: true }), 'Despacho de transferencia');
+      await kardex.getByLabel('ID de origen', { exact: true }).fill(String(transferenciaId));
+      const filtro = responseFor(page, kardexPath, { origenTipo: 'TransferenciaInventario', origenId: String(transferenciaId), causa: 'TransferenciaDespacho' });
+      await kardex.getByRole('button', { name: 'Aplicar filtros', exact: true }).click();
+      const filtrado = await data<PagedResult<Movimiento>>(await filtro);
+      expect(filtrado.items.length).toBeGreaterThan(0);
+      expect(filtrado.items.every(m => m.causa === 'TransferenciaDespacho' && m.origenId === transferenciaId)).toBe(true);
+      await expect(kardex.locator('tbody tr')).toHaveCount(filtrado.items.length);
+      await anchoLote04(page, 'Kardex de transferencias');
+      await selectOption(page, kardex.getByRole('combobox', { name: 'Documento origen', exact: true }), 'Recepción de compra');
+      await selectOption(page, kardex.getByRole('combobox', { name: 'Causa', exact: true }), 'Anulación de recepción de compra');
+      await kardex.getByRole('button', { name: 'Limpiar', exact: true }).click();
+    });
+    console.log('QA_LOTE10_DOCUMENTOS_PERSISTIDOS=PASS');
+  } finally { await Promise.all([api.dispose(), b.dispose(), reader.dispose(), anon.dispose()]); }
+});

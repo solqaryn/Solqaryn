@@ -2,12 +2,12 @@ import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { finalize, type Subscription } from 'rxjs';
+import { finalize, map, takeWhile, timer, type Subscription } from 'rxjs';
 import { documentoInventarioValido } from './contexto-listado-inventario';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ReservaInventario } from '../../core/models/reserva-inventario.model';
@@ -87,6 +87,8 @@ export class ReservaInventarioDetailComponent implements OnInit {
   private _reserva: ReservaInventario | null = null;
   get reserva(): ReservaInventario | null { return this.editor.valido('Ver') ? this._reserva : null; }
   private consulta?: Subscription;
+  private expiracion?: Subscription;
+  private readonly ahora = signal(Date.now());
   private readonly estadosValidos = ['Borrador', 'Activa', 'Consumida', 'Liberada', 'Expirada', 'Cancelada'];
   loading = false;
   procesando = false;
@@ -106,15 +108,15 @@ export class ReservaInventarioDetailComponent implements OnInit {
   get puedeAnular(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Anular'); }
   get puedeCambiarEstado(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'CambiarEstado'); }
   get reservaPuedeExpirar(): boolean {
-    if (!this.reserva?.fechaExpiracion) return false;
+    if (this.reserva?.estado !== 'Activa' || !this.reserva.fechaExpiracion) return false;
     const expiracion = Date.parse(this.reserva.fechaExpiracion);
-    return !Number.isNaN(expiracion) && expiracion <= Date.now();
+    return Number.isFinite(expiracion) && expiracion <= Math.max(this.ahora(), Date.now());
   }
 
   cargar(): void {
     if (this.procesando || this.editor.pendiente()) return;
     this.consulta?.unsubscribe();
-    this._reserva = null;
+    this.mostrarReserva(null);
     this.error = '';
     this.mensaje = '';
     if (!this.editor.valido('Ver') || !Number.isSafeInteger(this.id) || this.id <= 0) {
@@ -127,7 +129,7 @@ export class ReservaInventarioDetailComponent implements OnInit {
         if (r?.success !== true || !documentoInventarioValido(r.data, this.id, this.estadosValidos)) {
           this.error = 'No se pudo verificar la reserva solicitada.'; return;
         }
-        this._reserva = r.data;
+        this.mostrarReserva(r.data);
       },
       error: () => { if (this.editor.valido('Ver')) this.error = 'No se pudo cargar la reserva.'; }
     });
@@ -155,7 +157,7 @@ export class ReservaInventarioDetailComponent implements OnInit {
   }
 
   async expirar(): Promise<void> {
-    if (this.procesando || this.loading || this.editor.pendiente() || !(this.reserva?.estado === 'Activa' && this.reservaPuedeExpirar)) return;
+    if (this.procesando || this.loading || this.editor.pendiente() || this.reserva?.estado !== 'Activa') return;
     if (!this.reservaPuedeExpirar) {
       this.error = 'La reserva todavía no alcanzó su fecha de expiración.';
       return;
@@ -206,15 +208,30 @@ export class ReservaInventarioDetailComponent implements OnInit {
             !documentoInventarioValido(r.data, this.id, [estado])) {
           this.invalidarOperacion(); return;
         }
-        this._reserva = r.data;
+        this.mostrarReserva(r.data);
         this.mensaje = ok;
       },
       error: () => this.invalidarOperacion()
     });
   }
 
+  private mostrarReserva(reserva: ReservaInventario | null): void {
+    this.expiracion?.unsubscribe();
+    this._reserva = reserva;
+    const ahora = Date.now();
+    this.ahora.set(ahora);
+    const vencimiento = reserva?.fechaExpiracion ? Date.parse(reserva.fechaExpiracion) : NaN;
+    if (reserva?.estado === 'Activa' && Number.isFinite(vencimiento) && vencimiento > ahora) {
+      this.expiracion = timer(1000, 1000).pipe(
+        map(() => Date.now()),
+        takeWhile(fecha => fecha < vencimiento && this.editor.valido('Ver'), true),
+        takeUntilDestroyed(this.editor.destroyRef)
+      ).subscribe(fecha => this.ahora.set(fecha));
+    }
+  }
+
   private invalidarOperacion(): void {
-    this._reserva = null;
+    this.mostrarReserva(null);
     this.mensaje = '';
     this.error = 'No se pudo verificar el resultado de la operación. Consulta nuevamente el registro antes de continuar.';
   }

@@ -88,6 +88,35 @@ describe('QA — inventario: operaciones y dependencias vigentes', () => {
     expect(componente.loading()).toBe(false);
   });
 
+  it('Kardex ofrece todos los orígenes tipados y rechaza un filtro restaurado inválido sin consultar movimientos', () => {
+    const service = { getPaged: vi.fn(() => of(pagina([], 25))) };
+    const productos = { getPaged: vi.fn(() => of(pagina([], 100))) };
+    const almacenes = { getActivos: vi.fn(() => of(ok([]))) };
+    const navigation = {
+      restore: vi.fn((_scope: string, _route: unknown, defaults: object) => ({ ...defaults, origenId: -1, filtroCausa: 'TransferenciaDespacho' })),
+      persist: vi.fn(), clear: vi.fn()
+    };
+    const c = TestBed.runInInjectionContext(() => new MovimientosListComponent(
+      service as unknown as MovimientoInventarioService, productos as unknown as ProductoService,
+      almacenes as unknown as AlmacenService, {} as UbicacionAlmacenService, {} as ActivatedRoute,
+      navigation as unknown as ListNavigationStateService));
+    c.ngOnInit();
+    expect(c.causas.map(x => x.valor)).toContain('TransferenciaDespacho');
+    expect(c.causas.map(x => x.valor)).toContain('AnulacionRecepcionCompra');
+    expect(c.origenes.map(x => x.valor)).toContain('TransferenciaInventario');
+    expect(c.origenes.map(x => x.valor)).toContain('RecepcionCompra');
+    expect(c.error()).toContain('enteros positivos');
+    expect(service.getPaged).not.toHaveBeenCalled();
+    c.origenId = null;
+    c.filtroCausa = 'NoExiste';
+    c.aplicarFiltros();
+    expect(service.getPaged).not.toHaveBeenCalled();
+    expect(navigation.persist).not.toHaveBeenCalled();
+    c.limpiarFiltros();
+    expect(service.getPaged).toHaveBeenCalledTimes(1);
+    expect(c.error()).toBe('');
+  });
+
   it('Existencias rechaza identificadores inválidos sin emitir una consulta más amplia', () => {
     const service = { getPaged: vi.fn(() => of(pagina([], 25))) };
     const componente = TestBed.runInInjectionContext(() => new ExistenciasVarianteListComponent(
@@ -204,6 +233,29 @@ describe('QA — operaciones de documentos: identidad y estado confirmados', () 
     expect(servicio.iniciar).toHaveBeenCalledTimes(1);
     c.cargar();
     expect(c.conteo?.estado).toBe(EstadoConteoInventario.EnProceso);
+  });
+
+  it('Conteo no cierra mientras haya capturas modificadas o borradas sin guardar', async () => {
+    const documento = { id: 1, numero: 'CT-QA', estado: EstadoConteoInventario.EnProceso,
+      cantidadCapturadas: 1, cantidadLineas: 1,
+      detalles: [{ id: 9, conteoInventarioId: 1, cantidadContada: 4 }] };
+    const servicio = { getById: vi.fn(() => of(ok(documento))), cerrar: vi.fn(), capturarLote: vi.fn() };
+    const c = TestBed.runInInjectionContext(() => new ConteoInventarioDetailComponent(
+      servicio as unknown as ConteoInventarioService, route, router, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    expect(c.hayCapturasPendientes).toBe(false);
+    c.capturas[9] = 5;
+    expect(c.hayCapturasPendientes).toBe(true);
+    await c.cerrar();
+    expect(servicio.cerrar).not.toHaveBeenCalled();
+    c.capturas[9] = null;
+    expect(c.hayCapturasPendientes).toBe(true);
+    await c.guardarCapturas();
+    expect(servicio.capturarLote).not.toHaveBeenCalled();
+    await c.cerrar();
+    expect(servicio.cerrar).not.toHaveBeenCalled();
+    c.capturas[9] = 4;
+    expect(c.hayCapturasPendientes).toBe(false);
   });
 
   it('Conteo conserva el ajuste idempotente confirmado y exige comprobar su vínculo persistido', async () => {
