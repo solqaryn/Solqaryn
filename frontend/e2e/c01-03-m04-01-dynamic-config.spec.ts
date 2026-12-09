@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 
 // Real running .NET 10 backend with signed JWT and ephemeral MySQL 8.4.
 // Never substitute synthetic HTTP fixtures for these authorization assertions.
@@ -265,6 +266,144 @@ test.describe('V24 C01-03.M04.01 private configuration tenant A/B', () => {
       releaseA();
       page.off('request', onRequest);
       await page.unroute(aPermissions);
+    }
+  });
+
+
+  // L09: the old renewal is denied by the real API after SQL membership
+  // revocation, not by route.fulfill, a forged token or a simulated 401.
+  test('C02-01.M05.06 - revoked A renewal cannot close confirmed B session', async ({ page }) => {
+    test.setTimeout(180_000);
+    const connection = Object.fromEntries((process.env['ConnectionStrings__DefaultConnection'] ?? '')
+      .split(';').filter(part => part.includes('=')).map(part => {
+        const index = part.indexOf('=');
+        return [part.slice(0, index).trim().toLowerCase(), part.slice(index + 1).trim()];
+      }));
+    if (process.env['GITHUB_ACTIONS'] !== 'true' || process.env['CI'] !== 'true' ||
+        api !== 'http://127.0.0.1:5005' || connection['server'] !== '127.0.0.1' ||
+        connection['port'] !== '3306' || connection['database'] !== 'solqaryn_c1504_real_ci' ||
+        connection['user'] !== 'root' || !connection['password']) {
+      throw new Error('L09 membership mutation requires the isolated V24 MySQL fixture.');
+    }
+    const containers = execFileSync('docker', ['ps', '--filter', 'ancestor=mysql:8.4', '--format', '{{.ID}}'],
+      { encoding: 'utf8', timeout: 10_000 }).trim().split(/\s+/).filter(Boolean);
+    expect(containers).toHaveLength(1);
+    const mysql = (sql: string) => execFileSync('docker', [
+      'exec', '-e', 'MYSQL_PWD', containers[0], 'mysql', '-uroot', 'solqaryn_c1504_real_ci', '-Nse', sql
+    ], { encoding: 'utf8', timeout: 10_000, env: { ...process.env, MYSQL_PWD: connection['password'] } }).trim();
+    const aMembership = " FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId" +
+      " WHERE u.NombreUsuario='c1504_admin_a' AND ue.EmpresaId=1";
+    expect(mysql("SELECT COUNT(*) FROM Empresas WHERE (Id=1 AND Nombre='Empresa A efimera C15')" +
+      " OR (Id=2 AND Nombre='Empresa B efimera C15')")).toBe('2');
+    expect(mysql("SELECT COUNT(*)" + aMembership + " AND ue.Activa=1")).toBe('1');
+    expect(mysql("SELECT COUNT(*) FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId" +
+      " WHERE u.NombreUsuario='c1504_admin_a' AND ue.Activa=1")).toBe('1');
+    expect(mysql("SELECT COUNT(*) FROM Usuarios u JOIN Roles r ON r.Id=u.RolId" +
+      " WHERE u.NombreUsuario='c1504_admin_a' AND r.Ambito=1 AND r.Activo=1 AND r.Eliminado=0")).toBe('1');
+
+    const jwtA = await login(page, 'c1504_admin_a');
+    const ownA = await page.request.get(api + '/tenant-context/1', {
+      headers: { Authorization: 'Bearer ' + jwtA }
+    });
+    expect(ownA.status()).toBe(200);
+    const actorA = (await ownA.json()).data.usuarioId;
+    await page.evaluate(() => localStorage.setItem('solqaryn_empresa_solicitada_id', '1'));
+    await page.goto(target);
+    await expect(page.getByRole('heading', { name: 'Configuración dinámica' })).toBeVisible();
+    const documentStart = await page.evaluate(() => performance.timeOrigin);
+    const renewPath = /\/auth\/renovar(?:\?|$)/;
+    let delayedA: Request | undefined;
+    let releaseA!: () => void;
+    const delay = new Promise<void>(resolve => { releaseA = resolve; });
+    let revoked = false;
+    let bContextGets = 0;
+    let renewPosts = 0;
+    const onRequest = (request: Request) => {
+      if (request.method() === 'POST' && renewPath.test(request.url())) renewPosts++;
+      if (request.method() === 'GET' && /\/tenant-context\/2(?:\?|$)/.test(request.url())) bContextGets++;
+    };
+    page.on('request', onRequest);
+    await page.route(renewPath, async route => {
+      if (!delayedA && route.request().method() === 'POST') {
+        delayedA = route.request();
+        await delay;
+      }
+      await route.continue();
+    });
+    try {
+      await page.evaluate(() => {
+        localStorage.setItem('solqaryn_last_renew', String(Date.now() - 6 * 60_000));
+        localStorage.setItem('solqaryn_last_activity', String(Date.now()));
+      });
+      await expect.poll(() => !!delayedA, { timeout: 45_000 }).toBe(true);
+      const requestA = delayedA!;
+      expect((await requestA.headerValue('authorization')) === 'Bearer ' + jwtA).toBe(true);
+
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
+      const confirmedB = page.waitForResponse(response =>
+        response.request().method() === 'GET' && /\/tenant-context\/2(?:\?|$)/.test(response.url()));
+      const jwtB = await login(page, 'c1504_admin_b', false);
+      expect(jwtB !== jwtA).toBe(true);
+      const responseB = await confirmedB;
+      expect(responseB.status()).toBe(200);
+      expect((await responseB.request().headerValue('authorization')) === 'Bearer ' + jwtB).toBe(true);
+      const contextB = (await responseB.json()).data;
+      expect(contextB.empresaId).toBe(2);
+      expect(contextB.usuarioId).not.toBe(actorA);
+      await expect(page).not.toHaveURL(/\/login(?:[?#]|$)/, { timeout: 30_000 });
+      await expect(page.locator('.user-name')).toHaveText('Empresa B efimera C15');
+      await expect(page.locator('app-tenant-selector')).toHaveCount(0);
+      const clockB = await page.evaluate(() => localStorage.getItem('solqaryn_last_renew'));
+
+      // Only the synthetic membership A, after B is confirmed. Never modify B.
+      // The original signed request still reaches AuthController unchanged.
+      const changed = mysql("UPDATE UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId" +
+        " SET ue.Activa=0 WHERE u.NombreUsuario='c1504_admin_a' AND ue.EmpresaId=1 AND ue.Activa=1;" +
+        " SELECT ROW_COUNT()");
+      revoked = changed === '1';
+      expect(changed).toBe('1');
+      expect(mysql("SELECT COUNT(*)" + aMembership + " AND ue.Activa=0")).toBe('1');
+      const late = page.waitForResponse(response => response.request() === requestA);
+      releaseA();
+      const lateResponse = await late;
+      expect(lateResponse.status(), 'live API denies renewal of revoked A').toBe(401);
+      await lateResponse.finished();
+      await page.evaluate(() => new Promise<void>(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await expect(page).not.toHaveURL(/\/login(?:[?#]|$)/);
+      await expect(page.locator('.user-name')).toHaveText('Empresa B efimera C15');
+      await expect(page.locator('app-tenant-selector')).toHaveCount(0);
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentStart);
+      expect(await page.evaluate(expected => ({
+        tokenPreserved: localStorage.getItem('solqaryn_token') === expected,
+        requestedCompany: localStorage.getItem('solqaryn_empresa_solicitada_id'),
+        lastRenew: localStorage.getItem('solqaryn_last_renew'),
+        sessionError: sessionStorage.getItem('solqaryn_session_message')
+      }), jwtB)).toEqual({ tokenPreserved: true, requestedCompany: '2', lastRenew: clockB, sessionError: null });
+      expect(bContextGets).toBe(1);
+      expect(renewPosts, 'one renewal POST, no duplicate replay').toBe(1);
+      const ownB = await page.request.get(api + '/tenant-context/2', {
+        headers: { Authorization: 'Bearer ' + jwtB }
+      });
+      expect(ownB.status()).toBe(200);
+      const denied = await page.request.get(api + '/tenant-context/1', {
+        headers: { Authorization: 'Bearer ' + jwtB, 'X-Empresa-Id': '1' }
+      });
+      expect([403, 404]).toContain(denied.status());
+    } finally {
+      releaseA();
+      page.off('request', onRequest);
+      try {
+        await page.unroute(renewPath);
+      } finally {
+        if (revoked) {
+          expect(mysql("UPDATE UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId" +
+            " SET ue.Activa=1 WHERE u.NombreUsuario='c1504_admin_a' AND ue.EmpresaId=1 AND ue.Activa=0;" +
+            " SELECT ROW_COUNT()")).toBe('1');
+          expect(mysql("SELECT COUNT(*)" + aMembership + " AND ue.Activa=1")).toBe('1');
+        }
+      }
     }
   });
 
