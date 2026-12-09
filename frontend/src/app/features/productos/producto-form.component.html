@@ -118,12 +118,12 @@
               <mat-label>Talla / tamaño (opcional)</mat-label>
               <mat-select formControlName="tallaId"><mat-option [value]="null">No aplica</mat-option>@for (talla of tallas(); track talla.id) { <mat-option [value]="talla.id">{{ talla.nombre }}</mat-option> }</mat-select>
             </mat-form-field>
-            <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Cantidad disponible</mat-label><input matInput type="number" min="0" formControlName="cantidad" inputmode="numeric"><mat-hint>{{ isEdit() ? 'Solo lectura. Usa Administrar variantes → Ajustar stock.' : 'Cantidad inicial de esta combinación exacta.' }}</mat-hint>@if (variante.get('cantidad')?.hasError('min')) { <mat-error>La cantidad no puede ser negativa.</mat-error> }</mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Cantidad disponible</mat-label><input matInput type="number" min="0" max="2147483647" step="1" formControlName="cantidad" inputmode="numeric"><mat-hint>{{ isEdit() ? 'Solo lectura. Usa Administrar variantes → Ajustar stock.' : 'Cantidad inicial de esta combinación exacta.' }}</mat-hint>@if (variante.get('cantidad')?.hasError('min')) { <mat-error>La cantidad no puede ser negativa.</mat-error> }</mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>SKU (opcional)</mat-label><input matInput formControlName="sku" maxlength="80" autocomplete="off"><mat-hint>Si lo dejas vacío, se generará un SKU único automáticamente.</mat-hint></mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Código de barras (opcional)</mat-label><input matInput formControlName="codigoBarras" maxlength="120" autocomplete="off"><mat-hint>Debe identificar de forma única la variante exacta.</mat-hint></mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Costo unitario (L.)</mat-label><input matInput type="number" min="0" step="0.01" formControlName="costo" inputmode="decimal">@if (variante.get('costo')?.hasError('min')) { <mat-error>El costo no puede ser negativo.</mat-error> }</mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Precio de venta (L.)</mat-label><input matInput type="number" min="0.01" step="0.01" formControlName="precio" inputmode="decimal">@if (variante.get('precio')?.hasError('min')) { <mat-error>Ingresa un precio mayor que cero.</mat-error> }</mat-form-field>
-            <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Umbral de stock bajo</mat-label><input matInput type="number" min="0" formControlName="umbralStockBajo" inputmode="numeric"><mat-hint>Alerta específica de esta variante.</mat-hint></mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Umbral de stock bajo</mat-label><input matInput type="number" min="0" max="2147483647" step="1" formControlName="umbralStockBajo" inputmode="numeric"><mat-hint>Alerta específica de esta variante.</mat-hint></mat-form-field>
           </div>
         </article>
       }
@@ -131,8 +131,9 @@
     @if (!isEdit()) { <button class="add-color-bottom" mat-stroked-button color="primary" type="button" (click)="agregarVariante()"><mat-icon>add_circle</mat-icon>Agregar variante</button> }
   </section>
   @if (errorMessage()) { <p class="message error" role="alert">{{ errorMessage() }}</p> }
+  @if (resultadoIncierto()) { <p role="status"><a routerLink="/productos">Consultar el listado antes de volver a guardar</a></p> }
   @if (!modalRef) {
-  <div class="form-actions"><a routerLink="/productos" mat-button type="button">Cancelar</a><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || variantes.length === 0">@if (saving()) { <mat-spinner diameter="20"></mat-spinner><span>Guardando producto y variantes...</span> } @else { <ng-container><mat-icon>save</mat-icon><span>Guardar producto</span></ng-container> }</button></div>
+  <div class="form-actions"><a routerLink="/productos" mat-button type="button">Cancelar</a><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || resultadoIncierto() || variantes.length === 0">@if (saving()) { <mat-spinner diameter="20"></mat-spinner><span>Guardando producto y variantes...</span> } @else { <ng-container><mat-icon>save</mat-icon><span>Guardar producto</span></ng-container> }</button></div>
   }
 </form>
 }
@@ -140,7 +141,7 @@
 @if (modalRef) {
   <mat-dialog-actions align="end">
     <button mat-button type="button" [disabled]="saving()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="producto-form-institucional" [disabled]="form.invalid || saving() || loading() || variantes.length === 0">{{ saving() ? 'Guardando…' : 'Guardar producto' }}</button>
+    <button mat-flat-button color="primary" type="submit" form="producto-form-institucional" [disabled]="form.invalid || form.disabled || saving() || loading() || resultadoIncierto() || variantes.length === 0">{{ saving() ? 'Guardando…' : 'Guardar producto' }}</button>
   </mat-dialog-actions>
 }
 </div>

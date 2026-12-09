@@ -71,6 +71,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   readonly mensajeAlmacen = signal('');
   readonly loading = signal(false);
   readonly saving = signal(false);
+  readonly resultadoIncierto = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly isEdit = signal(false);
   readonly categorias = signal<Categoria[]>([]);
@@ -110,7 +111,29 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
     private route: ActivatedRoute,
     private router: Router
   ) {
-    if (this.modalRef) effect(() => { if (!this.contextoModal || this.tenant.contextoVerificado() !== this.contextoModal) this.modalRef?.close(false); });
+    effect(() => {
+      if (!this.contextoModal || this.tenant.contextoVerificado() !== this.contextoModal)
+        this.bloquearContexto();
+    });
+  }
+
+  private contextoVigente(accion: 'Crear' | 'Editar'): boolean {
+    return !!this.contextoModal && this.tenant.contextoVerificado() === this.contextoModal &&
+      this.permisosRuntime.puede('Productos', accion);
+  }
+
+  private bloquearContexto(): void {
+    this.loading.set(false);
+    this.saving.set(false);
+    this.form.disable({ emitEvent: false });
+    this.errorMessage.set('La sesión, empresa o autorización de Productos cambió. Vuelve al listado y abre el formulario de nuevo.');
+    this.modalRef?.close(false);
+  }
+
+  private bloquearReenvioIncierto(): void {
+    this.saving.set(false);
+    this.resultadoIncierto.set(true);
+    this.errorMessage.set('No se pudo confirmar si el producto se guardó. No vuelvas a enviarlo: abre el listado de Productos y verifica el registro antes de crear o editar otro.');
   }
 
   get variantes(): FormArray { return this.form.controls.variantes; }
@@ -118,7 +141,9 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   get umbralTotal(): number { return this.variantes.getRawValue().reduce((total, variante) => total + Number(variante.umbralStockBajo ?? 0), 0); }
 
   ngOnInit(): void {
-    if (this.modalRef && (!this.contextoModal || !this.permisosRuntime.puede('Productos', this.modalData?.id ? 'Editar' : 'Crear'))) { this.modalRef.close(false); return; }
+    const idParam = this.modalRef ? this.modalData?.id : this.route.snapshot.paramMap.get('id');
+    const accion = idParam ? 'Editar' : 'Crear';
+    if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }
     this.loading.set(true);
     forkJoin({
       categorias: this.categoriaService.getActivas(),
@@ -128,16 +153,23 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       modelos: this.catalogoService.getAll('Modelo')
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
+        if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }
         this.categorias.set(res.categorias.data);
         this.colores.set(res.colores.data);
         this.tallas.set(res.tallas.data);
         this.marcas.set(res.marcas.data);
         this.modelosTodos.set(res.modelos.data.filter(modelo => modelo.activo));
-        const idParam = this.modalRef ? this.modalData?.id : this.route.snapshot.paramMap.get('id');
         if (idParam) {
+          const id = Number(idParam);
+          if (!Number.isSafeInteger(id) || id <= 0) {
+            this.loading.set(false);
+            this.form.disable({ emitEvent: false });
+            this.errorMessage.set('El identificador del producto es inválido.');
+            return;
+          }
           this.isEdit.set(true);
-          this.productoId = Number(idParam);
-          this.cargarProducto(this.productoId);
+          this.productoId = id;
+          this.cargarProducto(id);
         } else {
           this.agregarVariante();
           this.cargarAlmacenesIniciales();
@@ -145,12 +177,13 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
         }
       },
       error: () => {
+        if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }
         this.loading.set(false);
         this.errorMessage.set('No se pudieron cargar los catálogos necesarios para el producto.');
       }
     });
 
-    this.form.controls.marcaId.valueChanges.subscribe((marcaId) => {
+    this.form.controls.marcaId.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((marcaId) => {
       this.form.controls.modeloId.setValue(null, { emitEvent: false });
       this.actualizarModelosCabecera(marcaId);
 
@@ -165,7 +198,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       }
     });
 
-    this.form.controls.modeloId.valueChanges.subscribe((modeloId) => {
+    this.form.controls.modeloId.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((modeloId) => {
       if (this.isEdit() || !modeloId) return;
       const marcaId = this.normalizarId(this.form.controls.marcaId.value);
       if (!marcaId) return;
@@ -191,8 +224,8 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       tallaId: [variante?.tallaId ?? null as number | null],
       sku: [variante?.sku ?? '', Validators.maxLength(80)],
       codigoBarras: [variante?.codigoBarras ?? '', Validators.maxLength(120)],
-      cantidad: [variante?.cantidad ?? 0, [Validators.required, Validators.min(0)]],
-      umbralStockBajo: [variante?.umbralStockBajo ?? 5, [Validators.required, Validators.min(0)]],
+      cantidad: [variante?.cantidad ?? 0, [Validators.required, Validators.min(0), Validators.max(2147483647), Validators.pattern(/^\d+$/)]],
+      umbralStockBajo: [variante?.umbralStockBajo ?? 5, [Validators.required, Validators.min(0), Validators.max(2147483647), Validators.pattern(/^\d+$/)]],
       costo: [variante?.costo ?? 0, [Validators.required, Validators.min(0)]],
       precio: [variante?.precio ?? 0, [Validators.required, Validators.min(0.01)]],
       activo: [variante?.activo ?? true]
@@ -313,7 +346,14 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   private cargarProducto(id: number): void {
     this.productoService.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
-        const p = res.data;
+        if (!this.contextoVigente('Editar')) { this.bloquearContexto(); return; }
+        const p = res?.success ? res.data : null;
+        if (!p || p.id !== id) {
+          this.loading.set(false);
+          this.form.disable({ emitEvent: false });
+          this.errorMessage.set('El servidor no devolvió el producto solicitado. Vuelve al listado.');
+          return;
+        }
         const marcaId = p.marcaId ?? null;
         this.actualizarModelosCabecera(marcaId);
         const modeloId = p.modeloId && this.modelos().some(m => m.id === p.modeloId) ? p.modeloId : null;
@@ -365,6 +405,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
         this.loading.set(false);
       },
       error: () => {
+        if (!this.contextoVigente('Editar')) { this.bloquearContexto(); return; }
         this.loading.set(false);
         this.errorMessage.set('No se pudo cargar el producto.');
       }
@@ -418,16 +459,22 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
     this.mensajeAlmacen.set('Cargando almacenes activos…');
     this.almacenService.getActivos().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
+        if (!this.contextoVigente('Crear')) { this.bloquearContexto(); return; }
         const almacenes = res.data.filter(a => a.activo && (a.tipo === 'Tienda' || a.tipo === 'Bodega'));
         this.almacenesIniciales.set(almacenes);
         this.mensajeAlmacen.set(almacenes.length ? '' : 'No hay tiendas o bodegas activas. Registra una antes de agregar stock.');
       },
-      error: () => this.mensajeAlmacen.set('No se pudieron cargar los almacenes. Vuelve a abrir el formulario.')
+      error: () => {
+        if (!this.contextoVigente('Crear')) { this.bloquearContexto(); return; }
+        this.mensajeAlmacen.set('No se pudieron cargar los almacenes. Vuelve a abrir el formulario.');
+      }
     });
   }
 
   async submit(): Promise<void> {
-    if (this.saving() || this.loading()) return;
+    if (this.saving() || this.loading() || this.resultadoIncierto()) return;
+    const accion = this.isEdit() ? 'Editar' : 'Crear';
+    if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }
     if (this.form.invalid || this.variantes.length === 0) {
       this.form.markAllAsTouched();
       this.errorMessage.set('Completa los datos obligatorios y agrega al menos una variante física.');
@@ -458,6 +505,15 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       this.errorMessage.set('Toda variante con Modelo debe indicar también su Marca.');
       return;
     }
+    if (variantes.some(v => v.modeloId && !this.modelosTodos().some(m => m.id === v.modeloId && m.catalogoPadreId === v.marcaId && m.activo))) {
+      this.errorMessage.set('El modelo seleccionado no pertenece a la marca de su variante.');
+      return;
+    }
+    if (variantes.some(v => !Number.isSafeInteger(v.cantidad) || v.cantidad < 0 || v.cantidad > 2147483647 ||
+      !Number.isSafeInteger(v.umbralStockBajo) || v.umbralStockBajo < 0 || v.umbralStockBajo > 2147483647)) {
+      this.errorMessage.set('Las cantidades y umbrales deben ser enteros válidos de 0 a 2147483647.');
+      return;
+    }
 
     const combinaciones = variantes.map(v => `${v.marcaId ?? 0}:${v.modeloId ?? 0}:${v.colorId ?? 0}:${v.tallaId ?? 0}`);
     if (new Set(combinaciones).size !== combinaciones.length) {
@@ -484,6 +540,10 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
     const marca = this.marcas().find(item => item.id === marcaComunId);
     const modelo = this.modelosTodos().find(item => item.id === modeloComunId);
     const total = variantes.reduce((suma, variante) => suma + variante.cantidad, 0);
+    if (!Number.isSafeInteger(total) || total > 2147483647) {
+      this.errorMessage.set('El total de unidades excede el máximo permitido por el inventario.');
+      return;
+    }
     const almacenInicialId = !this.isEdit() && total > 0 ? this.form.controls.almacenInicialId.value : null;
     if (!this.isEdit() && total > 0 && !this.almacenesIniciales().some(a => a.id === almacenInicialId)) {
       this.errorMessage.set(this.mensajeAlmacen() || 'Selecciona el almacén donde se encuentran físicamente las unidades iniciales.');
@@ -521,19 +581,33 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       imagenPrincipalId: imagenPrincipal?.id ?? null
     };
 
-    const contexto = this.tenant.contextoVerificado();
     const confirmado = await this.alerts.confirmar({ titulo: this.isEdit() ? 'Confirmar actualización' : 'Confirmar creación', mensaje: '¿Deseas guardar el producto y sus variantes?', confirmarTexto: 'Guardar' }).catch(() => false);
-    if (!confirmado || this.destroyRef.destroyed || !contexto || contexto !== this.tenant.contextoVerificado() || !this.permisosRuntime.puede('Productos', this.isEdit() ? 'Editar' : 'Crear')) { this.saving.set(false); return; }
+    if (!confirmado || this.destroyRef.destroyed) { this.saving.set(false); return; }
+    if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }
     const request$ = this.isEdit() ? this.productoService.update(this.productoId!, value) : this.productoService.create(value);
     request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
+      next: (res) => {
+        if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }
+        if (res?.success !== true || !Number.isSafeInteger(res.data?.id) || res.data.id <= 0 ||
+            (this.isEdit() && res.data.id !== this.productoId)) {
+          this.bloquearReenvioIncierto();
+          return;
+        }
         this.saving.set(false);
         if (this.modalRef) this.modalRef.close(true);
         else void this.router.navigate(['/productos']);
       },
       error: (err) => {
+        if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }
+        const status = Number(err?.status ?? 0);
+        if (status === 0 || status === 408 || status === 429 || status >= 500) {
+          this.bloquearReenvioIncierto();
+          return;
+        }
         this.saving.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudo guardar el producto y sus variantes.');
+        this.errorMessage.set(status === 401 || status === 403
+          ? 'No tienes autorización vigente para guardar este producto.'
+          : (err?.error?.message ?? 'No se pudo guardar el producto y sus variantes.'));
       }
     });
   }
