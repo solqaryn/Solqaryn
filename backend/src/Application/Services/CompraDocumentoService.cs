@@ -135,7 +135,9 @@ public class CompraDocumentoService : ICompraDocumentoService
         var documento = await _documentoRepository.GetByIdAsync(compraId, documentoId);
         if (documento is null) return null;
 
-        var descarga = await _storage.DownloadAsync(tenant, documento.Url, RequestAborted);
+        var asset = new DocumentoAlmacenado(documento.Url, documento.PublicId,
+            documento.ResourceType, documento.ContentType, documento.SizeBytes);
+        var descarga = await _storage.DownloadConfirmedAsync(tenant, asset, RequestAborted);
         if (descarga is null) return null;
 
         async Task<bool> DocumentoVigenteAsync()

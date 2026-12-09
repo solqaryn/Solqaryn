@@ -222,8 +222,32 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
 
         ExigirLocatorTenant(tenant, url, esUrl: true, operation: "download");
         cancellationToken.ThrowIfCancellationRequested();
-        RegistrarPermitido(tenant, "download", "TENANT_LOCATOR_VERIFIED");
-        return DownloadInternalAsync(url, cancellationToken);
+        // El prefijo tenant no identifica por sí solo un comprobante persistido.
+        RegistrarDenegado(tenant, "download", "PERSISTED_IDENTITY_REQUIRED");
+        throw new BusinessRuleException("La descarga requiere la identidad persistida del comprobante.");
+    }
+
+    public Task<(Stream Contenido, string ContentType)?> DownloadConfirmedAsync(
+        StorageTenantContext tenant,
+        DocumentoAlmacenado asset,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        ArgumentNullException.ThrowIfNull(asset);
+        ExigirLocatorTenant(tenant, asset.Url, esUrl: true, operation: "download");
+        try
+        {
+            CompraDocumentoUploadLocatorPolicy.RequireConfirmedLocator(
+                asset, _cloudName, TenantFolder(tenant).Trim('/'));
+        }
+        catch (BusinessRuleException)
+        {
+            RegistrarDenegado(tenant, "download", "PERSISTED_LOCATOR_MISMATCH");
+            throw new BusinessRuleException("La identidad persistida del comprobante no coincide con su localizador.");
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        RegistrarPermitido(tenant, "download", "PERSISTED_LOCATOR_VERIFIED");
+        return DownloadInternalAsync(asset.Url, cancellationToken);
     }
 
     private async Task<(Stream Contenido, string ContentType)?> DownloadInternalAsync(

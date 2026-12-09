@@ -511,8 +511,8 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
             var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
             using var deniedStream = new MemoryStream(new byte[] { 1, 2, 3 });
             using var allowedStream = new MemoryStream(new byte[] { 4, 5, 6 });
-            storage.Setup(x => x.DownloadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
-                    "https://example.invalid/c1503-A", It.IsAny<CancellationToken>()))
+            storage.Setup(x => x.DownloadConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
+                    It.Is<DocumentoAlmacenado>(a => a.Url == "https://example.invalid/c1503-A" && a.PublicId == "ci-A" && a.ResourceType == "raw" && a.ContentType == "application/pdf" && a.SizeBytes == 3), It.IsAny<CancellationToken>()))
                 .Returns(async () =>
                 {
                     // Commit a real membership revocation after authorization, during the I/O boundary.
@@ -523,8 +523,8 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                     await revocation.SaveChangesAsync();
                     return ((Stream Contenido, string ContentType)?)(deniedStream, "application/pdf");
                 });
-            storage.Setup(x => x.DownloadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == bId && t.UsuarioId == actorB),
-                    "https://example.invalid/c1503-B", It.IsAny<CancellationToken>()))
+            storage.Setup(x => x.DownloadConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == bId && t.UsuarioId == actorB),
+                    It.Is<DocumentoAlmacenado>(a => a.Url == "https://example.invalid/c1503-B" && a.PublicId == "ci-B" && a.ResourceType == "raw" && a.ContentType == "application/pdf" && a.SizeBytes == 3), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(((Stream Contenido, string ContentType)?)(allowedStream, "application/pdf"));
 
             async Task ExerciseAsync(int tenant, int actorId, bool revoke)
@@ -563,10 +563,10 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
 
             await ExerciseAsync(aId, actorA, true);
             await ExerciseAsync(bId, actorB, false);
-            storage.Verify(x => x.DownloadAsync(It.IsAny<StorageTenantContext>(),
-                "https://example.invalid/c1503-A", It.IsAny<CancellationToken>()), Times.Once);
-            storage.Verify(x => x.DownloadAsync(It.IsAny<StorageTenantContext>(),
-                "https://example.invalid/c1503-B", It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.DownloadConfirmedAsync(It.IsAny<StorageTenantContext>(),
+                It.Is<DocumentoAlmacenado>(a => a.Url == "https://example.invalid/c1503-A" && a.PublicId == "ci-A" && a.ResourceType == "raw" && a.ContentType == "application/pdf" && a.SizeBytes == 3), It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.DownloadConfirmedAsync(It.IsAny<StorageTenantContext>(),
+                It.Is<DocumentoAlmacenado>(a => a.Url == "https://example.invalid/c1503-B" && a.PublicId == "ci-B" && a.ResourceType == "raw" && a.ContentType == "application/pdf" && a.SizeBytes == 3), It.IsAny<CancellationToken>()), Times.Once);
         }
         finally
         {
@@ -641,11 +641,11 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
             var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
             using var deniedStream = new MemoryStream(new byte[] { 1, 2, 3 });
             using var allowedStream = new MemoryStream(new byte[] { 4, 5, 6 });
-            storage.Setup(x => x.DownloadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
-                    "https://example.invalid/c1503-A", It.IsAny<CancellationToken>()))
+            storage.Setup(x => x.DownloadConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
+                    It.Is<DocumentoAlmacenado>(a => a.Url == "https://example.invalid/c1503-A" && a.PublicId == "ci-A" && a.ResourceType == "raw" && a.ContentType == "application/pdf" && a.SizeBytes == 3), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(((Stream Contenido, string ContentType)?)(deniedStream, "application/pdf"));
-            storage.Setup(x => x.DownloadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == bId && t.UsuarioId == actorB),
-                    "https://example.invalid/c1503-B", It.IsAny<CancellationToken>()))
+            storage.Setup(x => x.DownloadConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == bId && t.UsuarioId == actorB),
+                    It.Is<DocumentoAlmacenado>(a => a.Url == "https://example.invalid/c1503-B" && a.PublicId == "ci-B" && a.ResourceType == "raw" && a.ContentType == "application/pdf" && a.SizeBytes == 3), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(((Stream Contenido, string ContentType)?)(allowedStream, "application/pdf"));
 
             async Task ExerciseAsync(int tenant, int actorId, bool revoke)
@@ -726,10 +726,10 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
 
             await ExerciseAsync(aId, actorA, true);
             await ExerciseAsync(bId, actorB, false);
-            storage.Verify(x => x.DownloadAsync(It.IsAny<StorageTenantContext>(),
-                "https://example.invalid/c1503-A", It.IsAny<CancellationToken>()), Times.Once);
-            storage.Verify(x => x.DownloadAsync(It.IsAny<StorageTenantContext>(),
-                "https://example.invalid/c1503-B", It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.DownloadConfirmedAsync(It.IsAny<StorageTenantContext>(),
+                It.Is<DocumentoAlmacenado>(a => a.Url == "https://example.invalid/c1503-A" && a.PublicId == "ci-A" && a.ResourceType == "raw" && a.ContentType == "application/pdf" && a.SizeBytes == 3), It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.DownloadConfirmedAsync(It.IsAny<StorageTenantContext>(),
+                It.Is<DocumentoAlmacenado>(a => a.Url == "https://example.invalid/c1503-B" && a.PublicId == "ci-B" && a.ResourceType == "raw" && a.ContentType == "application/pdf" && a.SizeBytes == 3), It.IsAny<CancellationToken>()), Times.Once);
         }
         finally
         {

@@ -63,6 +63,21 @@ public interface ICompraDocumentoStorageService
     }
 
     /// <summary>
+    /// Descarga por identidad persistida completa; ninguna implementación puede
+    /// delegarla al contrato que solo recibe una URL.
+    /// </summary>
+    Task<(Stream Contenido, string ContentType)?> DownloadConfirmedAsync(
+        StorageTenantContext tenant,
+        DocumentoAlmacenado asset,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        ArgumentNullException.ThrowIfNull(asset);
+        return Task.FromException<(Stream Contenido, string ContentType)?>(
+            new NotSupportedException("El storage debe verificar la identidad persistida del comprobante."));
+    }
+
+    /// <summary>
     /// Descarga tenant-aware de documentos privados. El default falla cerrado
     /// hasta que infraestructura valide ownership y scope contra el tenant.
     /// </summary>

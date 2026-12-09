@@ -49,6 +49,40 @@ public sealed class P2011CCloudinaryMediaPrivadaTests
             storage.DownloadAsync(tenantVerificado, UrlPropia, cancelacion.Token));
     }
 
+    [Theory]
+    [InlineData("solqaryn/compras/empresas/31/otro.pdf", "raw")]
+    [InlineData("solqaryn/compras/empresas/32/factura.pdf", "raw")]
+    [InlineData("solqaryn/compras/empresas/31/factura.pdf", "image")]
+    public async Task DescargaConfirmada_IdentidadPersistidaDiscordanteSeRechazaAntesDeRed(
+        string publicId, string resourceType)
+    {
+        var asset = new DocumentoAlmacenado(UrlPropia, publicId, resourceType, "application/pdf", 3);
+        using var cancelacion = new CancellationTokenSource();
+        cancelacion.Cancel();
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            CrearStorage().DownloadConfirmedAsync(CrearTenant(31), asset, cancelacion.Token));
+    }
+
+    [Theory]
+    [InlineData("https://res.cloudinary.com/unit-test/raw/upload/v1/solqaryn/compras/empresas/31/factura.pdf", "solqaryn/compras/empresas/31/factura.pdf", "raw")]
+    [InlineData("https://res.cloudinary.com/unit-test/image/upload/v1/solqaryn/compras/empresas/31/factura.jpg", "solqaryn/compras/empresas/31/factura", "image")]
+    public async Task DescargaConfirmada_IdentidadCompletaValidaRespetaCancelacion(
+        string url, string publicId, string resourceType)
+    {
+        var asset = new DocumentoAlmacenado(url, publicId, resourceType, "application/octet-stream", 3);
+        using var cancelacion = new CancellationTokenSource();
+        cancelacion.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CrearStorage().DownloadConfirmedAsync(CrearTenant(31), asset, cancelacion.Token));
+    }
+
+    [Fact]
+    public async Task DescargaSinIdentidadPersistida_NoPuedeInvocarProveedor()
+    {
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            CrearStorage().DownloadAsync(CrearTenant(31), UrlPropia));
+    }
+
     private static CloudinaryCompraDocumentoStorageService CrearStorage()
     {
         var config = new ConfigurationBuilder()
