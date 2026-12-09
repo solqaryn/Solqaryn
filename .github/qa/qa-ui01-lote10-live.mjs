@@ -229,12 +229,14 @@ async function waitIdentity(ctx) {
 const familiasInventario=[{"path":"/inventario/movimientos","api":"/inventario/movimientos/paged","host":"app-movimientos-list","module":"MovimientosInventario"},{"path":"/inventario/transferencias","api":"/transferencias-inventario","host":"app-transferencias-list","module":"MovimientosInventario"},{"path":"/inventario/conteos","api":"/conteos-inventario","host":"app-conteos-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/reservas","api":"/reservas-inventario","host":"app-reservas-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/ajustes","api":"/inventario/ajustes","host":"app-ajustes-list","module":"Inventario"},{"path":"/inventario/existencias","api":"/existencias-variante","host":"app-existencias-variante-list","module":"Inventario"}];
 const productMode=process.argv[2]==='productos';
 const formMode=process.argv[2]==='formularios';
-check(process.argv.length===2 || (process.argv.length===3 && (productMode||formMode)),'unsupported mode');
+const detailMode=process.argv[2]==='detalle';
+check(process.argv.length===2 || (process.argv.length===3 && (productMode||formMode||detailMode)),'unsupported mode');
 const catalogPaths=['/categorias/activas','/colores/activos','/tallas/activos','/marcas/activas','/modelos'];
 const families=formMode?[
   {path:'/productos/nuevo',api:'/productos',host:'app-producto-form',module:'Productos'},
   {path:'/productos/1/editar',api:'/productos',host:'app-producto-form',module:'Productos'}
-]:productMode?[{path:'/productos',api:'/productos',host:'app-productos-list',module:'Productos'}]:familiasInventario;
+]:detailMode?[{path:'/productos/1',api:'/productos',host:'app-producto-detail',module:'Productos'}]:
+  productMode?[{path:'/productos',api:'/productos',host:'app-productos-list',module:'Productos'}]:familiasInventario;
 const protectedPaths=formMode?['/productos',...catalogPaths]:families.map(c=>c.api);
 async function geometry(page,label,control){
   await page.evaluate(async()=>{await document.fonts.ready;});
@@ -309,6 +311,127 @@ async function checkProduct(page,c,grants){
   }else await expect(create).toHaveCount(0);
   console.log('QA_LOTE11_PRODUCTOS_LIVE=PASS widths=16 writes=0 populated='+Boolean(recovery.items.length));
   return {path:c.path,responsive:16,businessWrites:0,readValidated:true,populated:recovery.items.length>0,detailValidated,formAccess,emptyValidated:true};
+}
+
+
+async function checkProductDetail(page,grants){
+  const c={module:'Productos'};
+  check(can(grants,c,'Ver'),'authorized product detail');
+  stage='detail real list';
+  const [response]=await Promise.all([waitGet(page,'/productos',{},null,90000),
+    page.goto(FRONT+'/productos',{waitUntil:'domcontentloaded'})]);
+  const list=await envelope(response,'/productos');
+  check(Array.isArray(list.items)&&list.items.length>0&&list.items.every(p=>
+    Number.isSafeInteger(p.id)&&p.id>0&&typeof p.nombre==='string'),'real populated product list');
+  const first=list.items[0];
+  const host=page.locator('app-producto-detail');
+  const card=host.locator('.detail-card');
+  const readDetail=async(item,keepInstance=false)=>{
+    const path='/productos/'+item.id;
+    const move=keepInstance?()=>page.evaluate(next=>{
+      history.pushState(history.state,'',next);
+      dispatchEvent(new PopStateEvent('popstate',{state:history.state}));
+    },path):()=>page.goto(FRONT+path,{waitUntil:'domcontentloaded'});
+    const [detailResponse]=await Promise.all([waitGet(page,path,{},null,90000),move()]);
+    const detail=await envelope(detailResponse,path);
+    check(detail.id===item.id&&detail.nombre===item.nombre&&
+      Array.isArray(detail.variantes)&&Array.isArray(detail.imagenes)&&
+      Number.isSafeInteger(detail.cantidad)&&detail.cantidad>=0,'real detail identity and aggregate');
+    await expect(host.getByRole('heading',{name:detail.nombre,exact:true})).toBeVisible();
+    await expect(card).toBeVisible();
+    await expect(card.locator('.detail-grid > div').first().locator('span').last()).toHaveText(String(detail.cantidad));
+    await expect(card.locator('.variante-card')).toHaveCount(detail.variantes.length);
+    if(detail.variantes.length)await expect(card.locator('.variante-card .sku')).toHaveText(detail.variantes.map(v=>v.sku));
+    else await expect(card.getByText('Producto legado sin variantes. Puede seguir operando con su stock general.',{exact:true})).toBeVisible();
+    return detail;
+  };
+  stage='direct product detail';
+  const detail=await readDetail(first);
+  await geometry(page,'/productos/1',card);
+  stage='detail gallery and authorization';
+  const gallery=card.locator('.gallery-trigger');
+  await expect(gallery).toHaveCount(detail.imagenes.length);
+  if(detail.imagenes.length){
+    await gallery.first().click();
+    const lightbox=host.locator('.lightbox');
+    await expect(lightbox).toBeVisible();
+    await lightbox.getByRole('button',{name:'Cerrar imagen ampliada',exact:true}).click();
+    await expect(lightbox).toHaveCount(0);
+  }else await expect(card.getByText('Este producto no tiene imágenes cargadas.',{exact:true})).toBeVisible();
+  const canExport=can(grants,c,'Exportar');
+  await expect(card.locator('.galeria-item .btn-descargar')).toHaveCount(canExport?detail.imagenes.length:0);
+  await expect(card.getByRole('button',{name:'Descargar todas',exact:true})).toHaveCount(canExport&&detail.totalImagenes>0?1:0);
+  const canEdit=can(grants,c,'Editar');
+  const editButton=card.getByRole('button',{name:'Editar',exact:true});
+  const variantsButton=card.getByRole('button',{name:'Variantes',exact:true});
+  const stockButton=card.getByRole('button',{name:'Ajustar inventario',exact:true});
+  await expect(editButton).toHaveCount(canEdit?1:0);
+  await expect(variantsButton).toHaveCount(canEdit?1:0);
+  await expect(stockButton).toHaveCount(canEdit&&!detail.usaVariantes?1:0);
+  let editCancelled=false, variantsClosed=false, stockCancelled=false;
+  if(canEdit){
+    stage='detail edit modal and cancel';
+    const editForm=page.locator('app-producto-form');
+    await editButton.click();
+    await expect(editForm.getByRole('heading',{name:'Editar producto',exact:true})).toBeVisible();
+    await expect(editForm.locator('input[formcontrolname="nombre"]')).toHaveValue(detail.nombre);
+    await editForm.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await expect(editForm).toHaveCount(0);
+    editCancelled=true;
+    stage='detail variants modal and close';
+    const variants=page.locator('app-producto-variantes');
+    await variantsButton.click();
+    await expect(variants.getByRole('heading',{name:'Variantes y existencias',exact:true})).toBeVisible();
+    await expect(variants.getByRole('region',{name:'Tabla de variantes',exact:true})).toBeVisible();
+    await variants.getByRole('button',{name:'Cerrar',exact:true}).click();
+    await expect(variants).toHaveCount(0);
+    variantsClosed=true;
+    if(!detail.usaVariantes){
+      stage='detail simple stock cancel';
+      await stockButton.click();
+      const alert=page.locator('app-alert-dialog');
+      await expect(alert.getByRole('heading',{name:'Ajustar inventario',exact:true})).toBeVisible();
+      await alert.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await expect(alert).toHaveCount(0);
+      stockCancelled=true;
+    }
+  }
+  check(businessWrites===0,'detail actions did not write');
+  stage='detail route identity and recovery';
+  await host.evaluate(el=>el.setAttribute('data-qa-detail-instance','retained'));
+  const second=list.items.find(p=>p.id!==first.id);
+  if(second){
+    await readDetail(second,true);
+    await expect(host).toHaveAttribute('data-qa-detail-instance','retained');
+  }
+  let invalidReads=0;
+  const observe=r=>{if(r.method()==='GET'&&apiMatch(new URL(r.url()),'/productos/0'))invalidReads++;};
+  page.on('request',observe);
+  try{
+    await page.evaluate(()=>{
+      history.pushState(history.state,'','/productos/0');
+      dispatchEvent(new PopStateEvent('popstate',{state:history.state}));
+    });
+    await expect(host.getByText('El producto no existe o fue eliminado.',{exact:true})).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await expect(host).toHaveAttribute('data-qa-detail-instance','retained');
+    check(invalidReads===0,'invalid id must not request product');
+    const restored=await readDetail(first,true);
+    check(restored.id===first.id,'recovered original identity');
+    await expect(host).toHaveAttribute('data-qa-detail-instance','retained');
+  }finally{page.off('request',observe);}
+  await Promise.all([
+    page.waitForURL(u=>u.origin===FRONT&&u.pathname==='/productos',{timeout:45000}),
+    host.getByRole('link',{name:'Volver a productos',exact:true}).click()
+  ]);
+  await expect(page.locator('app-productos-list')).toBeVisible();
+  check(businessWrites===0,'zero business writes');
+  console.log('QA_LOTE11_DETAIL_LIVE=PASS widths=16 writes=0');
+  return [{path:'/productos/1',responsive:16,businessWrites:0,readValidated:true,populated:true,
+    detailValidated:true,galleryValidated:true,galleryPopulated:detail.imagenes.length>0,
+    permissionControls:true,canEdit,canExport,editCancelled,variantsClosed,stockCancelled,
+    simpleProduct:!detail.usaVariantes,invalidIdRejected:true,recovered:true,
+    secondRecordAvailable:!!second,retainedInstance:true,returnedToList:true}];
 }
 
 async function checkProductForms(page,grants){
@@ -580,14 +703,14 @@ async function run(){
       page.setDefaultTimeout(30000);
       page.setDefaultNavigationTimeout(45000);
       const grants=await login(page);
-      const routes=formMode?await checkProductForms(page,grants):[];
-      if(!formMode)for(const c of families)routes.push(await (productMode?checkProduct(page,c,grants):checkList(page,c,grants)));
+      const routes=detailMode?await checkProductDetail(page,grants):formMode?await checkProductForms(page,grants):[];
+      if(!formMode&&!detailMode)for(const c of families)routes.push(await (productMode?checkProduct(page,c,grants):checkList(page,c,grants)));
       stage='final identity and evidence';
       const end=await identity(ctx);
-      check(businessWrites===0&&routes.length===(formMode?2:productMode?1:6),'required routes and no writes');
+      check(businessWrites===0&&routes.length===(formMode?2:(productMode||detailMode)?1:6),'required routes and no writes');
       const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,start,end,
         authenticated:true,anonymousGuard:true,tenantVerified:true,routes,businessWrites:0,skipped:0};
-      writeFileSync(formMode?'qa-ui01-lote11-form-live.json':productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
+      writeFileSync(detailMode?'qa-ui01-lote11-detail-live.json':formMode?'qa-ui01-lote11-form-live.json':productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
       console.log((productMode?'QA_LOTE11_LIVE':'QA_LOTE10_LIVE')+'=PASS routes='+routes.length+' widths=16 writes=0 populated='+routes.filter(r=>r.populated).length);
     }finally{await ctx.close();}
   }finally{await browser.close();}

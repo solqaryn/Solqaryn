@@ -211,11 +211,143 @@ def certify_forms():
     need({k for k in old if old[k] != new[k]} == (after - before) | {"| `/productos/1`"}, "only target rows changed")
     print("QA_LOTE11_FORM_CERTIFICATION=PASS 36/150; prior=48301752273; writes=0")
 
+
+DETAIL_SOURCE = "231fa3e87c605301ea2114c40023adea20598289"
+DETAIL_RUN = 48305839755
+DETAIL_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote11-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+DETAIL_WIDTHS = {320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560}
+DETAIL_JOBS = {
+    148309901972: "plan",
+    148310065792: "ci / Higiene y scope",
+    148310065980: "ci / Frontend producción y routing",
+    148310066079: "sweep / Rutas y tema - 768,1024,1280,1440",
+    148310066086: "sweep / Rutas y tema - 412,414,430,480",
+    148310066122: "sweep / Rutas y tema - 1920,2048,2400,2560",
+    148310066139: "sweep / Rutas y tema - 320,360,375,390",
+    148310066148: "smoke / QA disponibilidad, aislamiento y smoke",
+    148310066160: "ci / Backend Release y pruebas",
+    148322227823: "verify-required-closure",
+}
+DETAIL_ARTIFACTS = {
+    16288300522: ("qa-route-audit-3", 14924, "f46d1b7491cecde7e7d5639c0f3eddda1ab5c37635a71a5787e4fc495b567a35"),
+    16288290458: ("qa-route-audit-2", 14913, "9564126d154488172d13e993aad3cfd8677ccd9c98abf203fb42a974f7f22b65"),
+    16286562486: ("qa-route-audit-1", 14885, "18428f50de919a4eab76843381d83ebcba0a8faf2cb09c451421d1ad13f4c8c1"),
+    16285948199: ("qa-route-audit-0", 14890, "9d98c31ade957cc9b9f18c1813d51728d8f0770a7c29b60215c42f172d172eda"),
+}
+
+def detail_scope():
+    head = os.environ["GITHUB_SHA"]
+    need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and
+         os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME") == "push" and
+         os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "detail scope")
+    need(re.fullmatch(r"[a-f0-9]{40}", head) and git("rev-parse", "HEAD") == head and
+         git("rev-parse", "HEAD^") == DETAIL_SOURCE, "detail causal head")
+    return head
+
+def detail_log(job_id):
+    value = subprocess.check_output(["gh", "api", "--allow-escape-sequences",
+                                    "repos/" + REPO + "/actions/jobs/" + str(job_id) + "/logs"],
+                                    text=True, encoding="utf-8", timeout=90)
+    return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", value)
+
+def detail_plan():
+    head = detail_scope()
+    need(api("branches/qa")["commit"]["sha"] == head, "detail current head")
+    need(set(git("diff", "--name-only", DETAIL_SOURCE, head).splitlines()) == DETAIL_FILES, "detail exact changeset")
+    subprocess.check_call(["git", "diff", "--check", DETAIL_SOURCE, head])
+    for path in ("frontend", "backend", "scripts", "render.yaml", ".agents", "AGENTS.md"):
+        need(git("rev-parse", DETAIL_SOURCE + ":" + path) == git("rev-parse", head + ":" + path),
+             "detail unchanged " + path)
+    run = api("actions/runs/" + str(DETAIL_RUN))
+    need(run["head_sha"] == DETAIL_SOURCE and run["head_branch"] == "qa" and run["status"] == "completed" and
+         run["conclusion"] == "success" and run["run_attempt"] == 1 and
+         run["path"] == ".github/workflows/qa-ui01-cierre-unico.yml", "detail source run")
+    jobs = api("actions/runs/" + str(DETAIL_RUN) + "/jobs?per_page=100")
+    need(jobs["total_count"] == len(jobs["jobs"]) and
+         {j["id"]: j["name"] for j in jobs["jobs"] if j["conclusion"] == "success"} == DETAIL_JOBS and
+         all(j["status"] == "completed" and j["conclusion"] in ("success", "skipped") for j in jobs["jobs"]),
+         "detail eleven source jobs")
+    need("QA_LOTE11_FORM_CERTIFICATION=PASS 36/150" in detail_log(148309901972), "ratified forms")
+    frontend_log = detail_log(148310065980)
+    need("producto-detail.component.spec.ts (5 tests)" in frontend_log and "105 passed (" in frontend_log,
+         "detail unit and visual regression")
+    need("Passed:  2731, Skipped:     0, Total:  2731" in detail_log(148310066160), "backend regression")
+    for job_id, name in DETAIL_JOBS.items():
+        if name.startswith("sweep /"):
+            log = detail_log(job_id)
+            need("QA_LOTE11_DETALLE_IDENTIDAD=PASS" in log and "150 passed (" in log and
+                 "QA_LOTE11_FORMULARIOS_PERSISTIDOS=PASS" in log, "detail functional group " + str(job_id))
+    listing = api("actions/runs/" + str(DETAIL_RUN) + "/artifacts?per_page=100")
+    need(listing["total_count"] == len(listing["artifacts"]), "detail artifact list")
+    actual = {a["id"]: (a["name"], a["size_in_bytes"], a["digest"].removeprefix("sha256:"))
+              for a in listing["artifacts"] if a["id"] in DETAIL_ARTIFACTS and not a["expired"] and
+              a["workflow_run"]["id"] == DETAIL_RUN and a["workflow_run"]["head_sha"] == DETAIL_SOURCE and
+              a["workflow_run"]["head_branch"] == "qa"}
+    need(actual == DETAIL_ARTIFACTS, "detail pinned audits")
+    seen = set()
+    for aid, (name, size, digest) in DETAIL_ARTIFACTS.items():
+        blob = subprocess.check_output(["gh", "api", "--allow-escape-sequences",
+                                        "repos/" + REPO + "/actions/artifacts/" + str(aid) + "/zip"], timeout=90)
+        need(len(blob) == size and hashlib.sha256(blob).hexdigest() == digest, "detail audit archive " + name)
+        with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            reports = [p for p in z.namelist() if p.rsplit("/", 1)[-1] == "qa-route-audit.json"]
+            need(len(reports) == 4, "four widths in " + name)
+            for path in reports:
+                report = json.loads(z.read(path))
+                width = report["width"]
+                need(report["sha"] == DETAIL_SOURCE and width in DETAIL_WIDTHS and width not in seen, "audit identity")
+                seen.add(width)
+                target = [r for r in report["resultados"] if r["ruta"] == "/productos/1"]
+                need(len(target) == 1 and target[0]["estado"] == "PASS" and
+                     target[0]["modo"] == "AUTH_FIXTURE" and bool(target[0]["interfaz"]) and
+                     all(r["estado"] == "PASS" for r in report["resultados"]), "detail loaded route audit")
+        print("QA_LOTE11_DETAIL_AUDIT=PASS " + name)
+    need(seen == DETAIL_WIDTHS, "sixteen detail widths")
+    def rows(sha):
+        return {x.split(" | ")[0]: x for x in git("show", sha + ":" + MATRIX).splitlines()
+                if re.fullmatch(r"\| `/[^`]*` \|.*\| (?:NO )?CERTIFICADA \|", x)}
+    old, new = rows(DETAIL_SOURCE), rows(head)
+    need(len(old) == len(new) == 150 and set(old) == set(new) and
+         sum(x.endswith("| CERTIFICADA |") for x in new.values()) == 36 and
+         {k for k in old if old[k] != new[k]} == {"| `/productos/1`"} and
+         new["| `/productos/1`"].endswith("| NO CERTIFICADA |"), "detail matrix unchanged certifications")
+    print("QA_LOTE11_DETAIL_LOCAL_EQUIVALENCE=PASS cases=600 widths=16 prior=48305839755")
+
+def detail_result(filename):
+    head = detail_scope()
+    with open(filename, encoding="utf-8") as stream:
+        report = json.load(stream)
+    need(report["repository"] == REPO and report["branch"] == "qa" and report["head"] == head and
+         report["authenticated"] is True and report["anonymousGuard"] is True and report["tenantVerified"] is True and
+         report["businessWrites"] == 0 and report["skipped"] == 0, "detail safe live evidence")
+    for identity in (report["start"], report["end"]):
+        for key, path in (("front", "frontend"), ("back", "backend")):
+            sha = identity[key]
+            need(re.fullmatch(r"[a-f0-9]{40}", sha) and
+                 git("rev-parse", sha + ":" + path) == git("rev-parse", head + ":" + path), "detail served " + path)
+    routes = report["routes"]
+    need(len(routes) == 1 and routes[0]["path"] == "/productos/1", "independent detail")
+    route = routes[0]
+    need(route["responsive"] == 16 and route["businessWrites"] == 0 and
+         all(route[k] is True for k in ("readValidated", "populated", "detailValidated", "galleryValidated",
+                                       "permissionControls", "invalidIdRejected", "recovered", "retainedInstance", "returnedToList")),
+         "complete detail live read")
+    need(all(type(route[k]) is bool for k in ("galleryPopulated", "canEdit", "canExport", "editCancelled",
+                                             "variantsClosed", "stockCancelled", "simpleProduct", "secondRecordAvailable")),
+         "explicit real conditional states")
+    need(route["editCancelled"] == route["canEdit"] == route["variantsClosed"] and
+         route["stockCancelled"] == (route["canEdit"] and route["simpleProduct"]), "detail authorized actions")
+    print("QA_LOTE11_DETAIL_RESULT=PASS widths=16 writes=0")
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["plan"]:
         plan()
     elif sys.argv[1:] == ["certify-forms"]:
         certify_forms()
+    elif sys.argv[1:] == ["detail-plan"]:
+        detail_plan()
+    elif len(sys.argv) == 3 and sys.argv[1] == "detail-result":
+        detail_result(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "result":
         result(sys.argv[2])
     else:

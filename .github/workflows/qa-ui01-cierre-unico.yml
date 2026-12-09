@@ -96,6 +96,7 @@ jobs:
       lote03_formularios: ${{ steps.plan.outputs.lote03_formularios }}
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
       lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
+      lote11_detail_live: ${{ steps.plan.outputs.lote11_detail_live }}
       lote11_form_live: ${{ steps.plan.outputs.lote11_form_live }}
       lote11_form_retry: ${{ steps.plan.outputs.lote11_form_retry }}
       lote11_evidence_retry: ${{ steps.plan.outputs.lote11_evidence_retry }}
@@ -1000,7 +1001,7 @@ jobs:
 
   lote11-live:
     needs: [plan, ci, sweep, smoke]
-    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.result == 'success' && ((needs.plan.outputs.lote11_form_live == 'true' && needs.ci.result == 'skipped' && needs.sweep.result == 'skipped' && needs.smoke.result == 'skipped') || (needs.plan.outputs.lote11_productos == 'true' && ((needs.plan.outputs.lote11_evidence_retry == 'true' && needs.ci.result == 'skipped' && needs.sweep.result == 'skipped' && needs.smoke.result == 'skipped') || (needs.plan.outputs.lote11_evidence_retry == 'false' && needs.ci.result == 'success' && needs.sweep.result == 'success' && needs.smoke.result == 'success')))) }}
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.result == 'success' && (((needs.plan.outputs.lote11_form_live == 'true' || needs.plan.outputs.lote11_detail_live == 'true') && needs.ci.result == 'skipped' && needs.sweep.result == 'skipped' && needs.smoke.result == 'skipped') || (needs.plan.outputs.lote11_productos == 'true' && ((needs.plan.outputs.lote11_evidence_retry == 'true' && needs.ci.result == 'skipped' && needs.sweep.result == 'skipped' && needs.smoke.result == 'skipped') || (needs.plan.outputs.lote11_evidence_retry == 'false' && needs.ci.result == 'success' && needs.sweep.result == 'success' && needs.smoke.result == 'success')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
@@ -1047,7 +1048,9 @@ jobs:
           QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
         run: |
           set -euo pipefail
-          if [ "${{ needs.plan.outputs.lote11_form_live }}" = true ]; then
+          if [ "${{ needs.plan.outputs.lote11_detail_live }}" = true ]; then
+            node .github/qa/qa-ui01-lote10-live.mjs detalle
+          elif [ "${{ needs.plan.outputs.lote11_form_live }}" = true ]; then
             node .github/qa/qa-ui01-lote10-live.mjs formularios
           else
             node .github/qa/qa-ui01-lote10-live.mjs productos
@@ -1055,7 +1058,9 @@ jobs:
       - name: Validar evidencia segura de identidad y controles LIVE
         run: |
           set -euo pipefail
-          if [ "${{ needs.plan.outputs.lote11_form_live }}" = true ]; then
+          if [ "${{ needs.plan.outputs.lote11_detail_live }}" = true ]; then
+            python3 .github/qa/qa-ui01-lote11-formularios.py detail-result qa-ui01-lote11-detail-live.json
+          elif [ "${{ needs.plan.outputs.lote11_form_live }}" = true ]; then
             python3 .github/qa/qa-ui01-lote11-formularios.py result qa-ui01-lote11-form-live.json
           else
             python3 .github/qa/qa-ui01-lote10-inventario.py product-result qa-ui01-lote11-live.json
@@ -1065,7 +1070,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: qa-ui01-lote11-live-${{ github.run_id }}
-          path: ${{ needs.plan.outputs.lote11_form_live == 'true' && 'qa-ui01-lote11-form-live.json' || 'qa-ui01-lote11-live.json' }}
+          path: ${{ needs.plan.outputs.lote11_detail_live == 'true' && 'qa-ui01-lote11-detail-live.json' || needs.plan.outputs.lote11_form_live == 'true' && 'qa-ui01-lote11-form-live.json' || 'qa-ui01-lote11-live.json' }}
           if-no-files-found: error
           retention-days: 14
 
@@ -1119,6 +1124,7 @@ jobs:
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
       LOTE05_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote05_formularios }}
       LOTE05_LIVE_RESULT: ${{ needs.lote05-live.result }}
+      LOTE11_DETAIL_LIVE: ${{ needs.plan.outputs.lote11_detail_live }}
       LOTE11_FORM_LIVE: ${{ needs.plan.outputs.lote11_form_live }}
       LOTE11_FORM_RETRY: ${{ needs.plan.outputs.lote11_form_retry }}
       LOTE11_EVIDENCE_RETRY: ${{ needs.plan.outputs.lote11_evidence_retry }}
@@ -1396,6 +1402,27 @@ jobs:
             false) ;;
             *) exit 1 ;;
           esac
+          case "$LOTE11_DETAIL_LIVE" in
+            true)
+              test "$LOTE11_FORM_LIVE" = false
+              test "$LOTE11_FORM_RETRY" = false
+              test "$LOTE11_EVIDENCE_RETRY" = false
+              test "$LOTE11_PRODUCTOS_REQUIRED" = false
+              test "$CI_REQUIRED" = false
+              test "$CI_RESULT" = skipped
+              test "$SWEEP_REQUIRED" = false
+              test "$SWEEP_RESULT" = skipped
+              test "$SMOKE_REQUIRED" = false
+              test "$SMOKE_RESULT" = skipped
+              test "$PRIORITY_REQUIRED" = false
+              test "$ONE_SHOT" = false
+              test "$POST_V10" = false
+              test "$LOTE11_PRODUCTOS_LIVE" = success
+              echo QA_LOTE11_DETAIL_LIVE_CLOSURE=PASS prior=48305839755
+              ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
           case "$LOTE11_FORM_LIVE" in
             true)
               test "$LOTE11_FORM_RETRY" = false
@@ -1413,7 +1440,11 @@ jobs:
               test "$LOTE11_PRODUCTOS_LIVE" = success
               echo QA_LOTE11_FORM_LIVE_CLOSURE=PASS routes=2 prior=48243440898
               ;;
-            false) require_if_selected "$LOTE11_PRODUCTOS_REQUIRED" "$LOTE11_PRODUCTOS_LIVE" ;;
+            false)
+              if [ "$LOTE11_DETAIL_LIVE" = false ]; then
+                require_if_selected "$LOTE11_PRODUCTOS_REQUIRED" "$LOTE11_PRODUCTOS_LIVE"
+              fi
+              ;;
             *) exit 1 ;;
           esac
           case "$LOTE11_EVIDENCE_RETRY" in
