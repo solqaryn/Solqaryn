@@ -89,6 +89,9 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
             await Sql(StateStore.ReceiptSchemaSql);
             await Sql(Queue.QueueSchemaSql);
             await Sql(Audit.AuditSchemaSql);
+            // Install audited profile before any state write.
+            await Sql(Audit.ReceiptAuditTriggerSql);
+            await Sql(Audit.QueueAuditTriggerSql);
             await Sql("""
                 INSERT INTO V44C0203LifecycleState VALUES
                   (811,3,1,UTC_TIMESTAMP(6)),
@@ -115,7 +118,7 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
             var audit = new Audit(() => new OracleConnection(scopedOracle), logger);
 
             var recorded = await audit.ObserveAsync(811, 2, Audit.Kind.Committed);
-            Assert.Equal(Audit.Status.Recorded, recorded.Code);
+            Assert.Equal(Audit.Status.Replay, recorded.Code);
             Assert.False(recorded.AuthorizesTenantMutation);
             Assert.False(recorded.GrantsPlatformPermission);
             Assert.False(recorded.CertifiesSignedJwtOrRbac);
@@ -130,7 +133,7 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
 
             var first = await queue.TryLeaseAsync(811);
             Assert.NotNull(first);
-            Assert.Equal(Audit.Status.Recorded,
+            Assert.Equal(Audit.Status.Replay,
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Leased, first)).Code);
             Assert.Equal(Audit.Status.Denied,
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Leased,
@@ -138,18 +141,24 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
             Assert.Equal(Audit.Status.Denied,
                 (await audit.ObserveAsync(812, 2, Audit.Kind.Leased, first)).Code);
             Assert.True(await queue.TryFailAsync(first, retrySeconds: 0));
-            Assert.Equal(Audit.Status.Recorded,
+            Assert.Equal(Audit.Status.Replay,
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Retry, first)).Code);
+            Assert.Equal(Audit.Status.Denied,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Retry,
+                    first with { Token = new string('0', 32) })).Code);
             Assert.False(await queue.TryAckAsync(first));
 
             var second = await queue.TryLeaseAsync(811);
             Assert.NotNull(second);
             Assert.Equal(2, second.Attempt);
-            Assert.Equal(Audit.Status.Recorded,
+            Assert.Equal(Audit.Status.Replay,
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Leased, second)).Code);
             Assert.True(await queue.TryAckAsync(second));
-            Assert.Equal(Audit.Status.Recorded,
+            Assert.Equal(Audit.Status.Replay,
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Acknowledged, second)).Code);
+            Assert.Equal(Audit.Status.Denied,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Acknowledged,
+                    second with { Token = new string('0', 32) })).Code);
             Assert.Equal(Audit.Status.Replay,
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Acknowledged, second)).Code);
             Assert.Null(await queue.TryLeaseAsync(811));
@@ -161,8 +170,13 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                 Assert.Equal(attempt, lease.Attempt);
                 Assert.True(await queue.TryFailAsync(lease, retrySeconds: 0));
                 if (attempt == 4)
-                    Assert.Equal(Audit.Status.Recorded,
+                {
+                    Assert.Equal(Audit.Status.Replay,
                         (await audit.ObserveAsync(812, 2, Audit.Kind.Quarantined, lease)).Code);
+                    Assert.Equal(Audit.Status.Denied,
+                        (await audit.ObserveAsync(812, 2, Audit.Kind.Quarantined,
+                            lease with { Token = new string('0', 32) })).Code);
+                }
             }
             Assert.Null(await queue.TryLeaseAsync(812)); // never attempt five
             Assert.Equal(1L, await Count("""
@@ -183,13 +197,19 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
             Assert.Equal(4, heldFourth.Attempt);
             Assert.Equal(Audit.Status.Deferred,
                 (await audit.ObserveAsync(813, 2, Audit.Kind.Quarantined, heldFourth)).Code);
+            Assert.Equal(Audit.Status.Denied,
+                (await audit.ObserveAsync(813, 2, Audit.Kind.Quarantined,
+                    heldFourth with { Attempt = 3 })).Code);
+            Assert.Equal(Audit.Status.Denied,
+                (await audit.ObserveAsync(813, 2, Audit.Kind.Quarantined,
+                    heldFourth with { Token = new string('0', 32) })).Code);
             await Sql("""
                 UPDATE V44C0203LifecycleQueue
                 SET LeaseUntilUtc=DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 SECOND)
                 WHERE TenantId=813 AND ResultRevision=2 AND AttemptCount=4
                 """);
             Assert.Null(await queue.TryLeaseAsync(813));
-            Assert.Equal(Audit.Status.Recorded,
+            Assert.Equal(Audit.Status.Replay,
                 (await audit.ObserveAsync(813, 2, Audit.Kind.Quarantined, heldFourth)).Code);
             Assert.False(await queue.TryAckAsync(heldFourth));
 
@@ -201,7 +221,8 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                 """);
             Assert.Equal(Audit.Status.Denied,
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Committed)).Code);
-            Assert.Equal(7L, await Count("SELECT COUNT(*) FROM V44C0203LifecycleAudit"));
+            // 3 committed receipts + 4 tenant-A queue transitions + 8 each B/C.
+            Assert.Equal(23L, await Count("SELECT COUNT(*) FROM V44C0203LifecycleAudit"));
 
             var forbidden = new Audit(() => new OracleConnection(raw), logger);
             Assert.Equal(Audit.Status.Denied,
@@ -211,8 +232,34 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 audit.ObserveAsync(812, 2, Audit.Kind.Committed, cancellationToken: cancelled.Token));
 
-            // Journal outages fail closed with no source, tenant or queue effects.
+            // A missing audit table must roll back the ORIGINAL transaction,
+            // not only deny an after-the-fact audit observation.
+            await Sql("""
+                INSERT INTO V44C0203LifecycleState VALUES
+                    (814,1,1,UTC_TIMESTAMP(6)),(815,1,1,UTC_TIMESTAMP(6))
+                """);
+            Assert.Equal(StateStore.Status.Applied, (await store.ApplyAsync(
+                Evidence(814), Command(814, Rules.State.Requested,
+                    Rules.Command.BeginProvisioning, "failure-audit"))).Code);
+            Assert.True(await queue.CaptureCommittedAsync(814));
+            var unacked = await queue.TryLeaseAsync(814);
+            Assert.NotNull(unacked);
             await Sql("DROP TABLE V44C0203LifecycleAudit");
+            Assert.False(await queue.TryAckAsync(unacked));
+            Assert.False(await queue.TryFailAsync(unacked, retrySeconds: 0));
+            Assert.Equal(1L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleQueue
+                WHERE TenantId=814 AND ResultRevision=2
+                  AND LeaseToken IS NOT NULL AND AckUtc IS NULL AND DeadLetterUtc IS NULL
+                """));
+            Assert.Equal(StateStore.Status.Unavailable, (await store.ApplyAsync(
+                Evidence(815), Command(815, Rules.State.Requested,
+                    Rules.Command.BeginProvisioning, "failure-store"))).Code);
+            Assert.Equal(1L, await Count(
+                "SELECT Revision FROM V44C0203LifecycleState WHERE TenantId=815"));
+            Assert.Equal(0L, await Count(
+                "SELECT COUNT(*) FROM V44C0203LifecycleReceipt WHERE TenantId=815"));
+            // Journal outages fail closed with no source, tenant or queue effects.
             Assert.Equal(Audit.Status.Unavailable,
                 (await audit.ObserveAsync(812, 2, Audit.Kind.Committed)).Code);
             Assert.Equal(2L, await Count(

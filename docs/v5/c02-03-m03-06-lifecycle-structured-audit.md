@@ -23,3 +23,12 @@ A3 exige recibos/leases/ACK/retry/quarantine reales, error parcial, recuperacion
 A4 requiere GitHub CI exact SHA, Scope Lock, V5, Backend Release y MySQL. NO declarar PASS antes de su resultado.
 A5 requiere Task distinta de autores/reparadores, evento BITACORA y readback PLAN H379 y COLA E379 en LISTO. No reivindicar worker comercial live/JWT live por una prueba de frontera aislada.
 Rollback: git revert ordinario del changeset en dev. La prueba descarta SOLO su esquema efimero. Nunca migracion/despliegue productivo.
+
+
+## Perfil auditado FULL MACRO: atomicidad y tokens liberados
+
+Este perfil aislado crea AuditSchemaSql y luego instala ReceiptAuditTriggerSql y QueueAuditTriggerSql ANTES de las operaciones. Los triggers persisten COMMITTED, LEASED, ACKNOWLEDGED, RETRY y QUARANTINED en la misma transaccion InnoDB que actualiza la fuente o la cola. Si la auditoria falla, la transaccion original hace rollback; no existe una ventana de escritura exitosa sin audit. El UPDATE de duplicado sin cambios no emite un evento ficticio.
+
+El nuevo campo LastLeaseTokenHash persiste el SHA-256 del token de lease aleatorio en la cola y permanece tras ACK/retry/cuarentena; la tabla de auditoria almacena LeaseTokenHash, nunca token original. ObserveAsync no escribe: solo valida la evidencia ya registrada por el trigger y enlaza hash, tenant, revision, estado e intento. Un evento correcto preexistente retorna Replay; ausencia de evento retorna Unavailable. Tokens ajenos, cuarto intento falso, queue tampering y lease cruzado retornan Denied. Los logs ILogger conservan solo valores fijos y no identificadores sensibles.
+
+Las fixtures certificadas de M03.04/M03.05 sin triggers se mantienen aisladas sin nueva dependencia. No registrar DI, HTTP, workers, migraciones de DB comercial, permisos de plataforma, QA, main o PROD. Prueba Oracle/MySQL 8.4: 23 eventos transaccionales, negativos de token incorrecto tras liberar lease y rollback de Store/Queue al eliminar tabla audit. Las pruebas nuevas y A0-A4 requieren SHA causal nuevo, A5 de Task independiente ajena a autores/reparadores. Revertir mediante git revert normal sobre dev, no reset.

@@ -24,6 +24,7 @@ public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> facto
             ReceiptKeyHash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
             AttemptCount INT NOT NULL DEFAULT 0,
             LeaseToken CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
+            LastLeaseTokenHash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
             LeaseUntilUtc DATETIME(6) NULL,
             NextAttemptUtc DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
             AckUtc DATETIME(6) NULL,
@@ -34,7 +35,9 @@ public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> facto
             CONSTRAINT FK_C0203_QueueCommittedReceipt FOREIGN KEY (TenantId, ResultRevision)
                 REFERENCES V44C0203LifecycleReceipt(TenantId, ResultRevision) ON DELETE RESTRICT,
             CHECK (TenantId > 0 AND ResultRevision > 0 AND ResultState BETWEEN 1 AND 7),
-            CHECK (AttemptCount BETWEEN 0 AND 4)
+            CHECK (AttemptCount BETWEEN 0 AND 4),
+            CHECK ((AttemptCount=0 AND LastLeaseTokenHash IS NULL) OR
+                   (AttemptCount BETWEEN 1 AND 4 AND LastLeaseTokenHash IS NOT NULL))
         ) ENGINE=InnoDB
         """;
 
@@ -150,6 +153,7 @@ public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> facto
                 UPDATE V44C0203LifecycleQueue
                 SET AttemptCount=AttemptCount+1,
                     LeaseToken=@token,
+                    LastLeaseTokenHash=UPPER(SHA2(@token,256)),
                     LeaseUntilUtc=DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 SECOND)
                 WHERE TenantId=@tenant AND ResultRevision=@revision
                   AND AckUtc IS NULL AND DeadLetterUtc IS NULL AND AttemptCount=@previous

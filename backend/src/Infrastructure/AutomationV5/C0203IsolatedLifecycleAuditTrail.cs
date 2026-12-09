@@ -1,5 +1,7 @@
 using System.Data;
 using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Logging;
 using MySql.Data.MySqlClient;
 using Queue = Solqaryn.Infrastructure.AutomationV5.C0203IsolatedLifecycleDeliveryQueue;
@@ -44,13 +46,64 @@ public sealed class C0203IsolatedLifecycleAuditTrail
             AttemptCount TINYINT UNSIGNED NOT NULL,
             ResultState INT NOT NULL,
             AuditCode VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            LeaseTokenHash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
             ObservedUtc DATETIME(6) NOT NULL,
             PRIMARY KEY (TenantId, ResultRevision, AuditKind, AttemptCount),
             CONSTRAINT FK_C0203_AuditCommittedReceipt FOREIGN KEY (TenantId, ResultRevision)
                 REFERENCES V44C0203LifecycleReceipt(TenantId, ResultRevision) ON DELETE RESTRICT,
             CHECK (TenantId > 0 AND ResultRevision > 0 AND AuditKind BETWEEN 1 AND 5
-                AND AttemptCount BETWEEN 0 AND 4 AND ResultState BETWEEN 1 AND 7)
+                AND ResultState BETWEEN 1 AND 7),
+            CHECK ((AuditKind=1 AND AttemptCount=0 AND LeaseTokenHash IS NULL)
+                OR (AuditKind IN (2,3) AND AttemptCount BETWEEN 1 AND 4
+                    AND LeaseTokenHash IS NOT NULL)
+                OR (AuditKind=4 AND AttemptCount BETWEEN 1 AND 3
+                    AND LeaseTokenHash IS NOT NULL)
+                OR (AuditKind=5 AND AttemptCount=4
+                    AND LeaseTokenHash IS NOT NULL))
         ) ENGINE=InnoDB
+        """;
+
+    // Install both triggers explicitly for the AUDITED isolated profile.
+    // Journal inserts occur in the SAME InnoDB transaction as their source
+    // operations, never as a best-effort after-the-fact observer.
+    public const string ReceiptAuditTriggerSql = """
+        CREATE TRIGGER TR_C0203_ReceiptAudit
+        AFTER INSERT ON V44C0203LifecycleReceipt
+        FOR EACH ROW
+        INSERT INTO V44C0203LifecycleAudit
+            (TenantId,ResultRevision,AuditKind,AttemptCount,
+             ResultState,AuditCode,LeaseTokenHash,ObservedUtc)
+        VALUES (NEW.TenantId,NEW.ResultRevision,1,0,
+                NEW.ResultState,'COMMITTED',NULL,UTC_TIMESTAMP(6))
+        """;
+
+    public const string QueueAuditTriggerSql = """
+        CREATE TRIGGER TR_C0203_QueueAudit
+        AFTER UPDATE ON V44C0203LifecycleQueue
+        FOR EACH ROW
+        INSERT INTO V44C0203LifecycleAudit
+            (TenantId,ResultRevision,AuditKind,AttemptCount,
+             ResultState,AuditCode,LeaseTokenHash,ObservedUtc)
+        SELECT NEW.TenantId, NEW.ResultRevision,
+            CASE
+                WHEN OLD.DeadLetterUtc IS NULL AND NEW.DeadLetterUtc IS NOT NULL THEN 5
+                WHEN OLD.AckUtc IS NULL AND NEW.AckUtc IS NOT NULL THEN 3
+                WHEN OLD.LeaseToken IS NOT NULL AND NEW.LeaseToken IS NULL THEN 4
+                ELSE 2
+            END,
+            NEW.AttemptCount, NEW.ResultState,
+            CASE
+                WHEN OLD.DeadLetterUtc IS NULL AND NEW.DeadLetterUtc IS NOT NULL THEN 'QUARANTINED'
+                WHEN OLD.AckUtc IS NULL AND NEW.AckUtc IS NOT NULL THEN 'ACKNOWLEDGED'
+                WHEN OLD.LeaseToken IS NOT NULL AND NEW.LeaseToken IS NULL THEN 'RETRY'
+                ELSE 'LEASED'
+            END,
+            NEW.LastLeaseTokenHash, UTC_TIMESTAMP(6)
+        WHERE (OLD.DeadLetterUtc IS NULL AND NEW.DeadLetterUtc IS NOT NULL)
+           OR (OLD.AckUtc IS NULL AND NEW.AckUtc IS NOT NULL)
+           OR (OLD.LeaseToken IS NOT NULL AND NEW.LeaseToken IS NULL)
+           OR (NEW.LeaseToken IS NOT NULL
+               AND NEW.AttemptCount=OLD.AttemptCount+1)
         """;
 
     /// <summary>
@@ -67,6 +120,7 @@ public sealed class C0203IsolatedLifecycleAuditTrail
             (kind != Kind.Committed && !ValidLease(lease, tenantId, revision)))
             return SafeResult(Status.Denied, kind, 0);
 
+        var expectedHash = lease is null ? null : HashToken(lease.Token);
         try
         {
             await using var db = _factory();
@@ -86,8 +140,8 @@ public sealed class C0203IsolatedLifecycleAuditTrail
             await using (var read = Sql(db, tx, """
                 SELECT r.ResultState, r.KeyHash, s.Revision, s.LifecycleState,
                        q.ResultState, q.ReceiptKeyHash, q.AttemptCount,
-                       q.LeaseToken, q.LeaseUntilUtc, q.AckUtc,
-                       q.DeadLetterUtc, q.NextAttemptUtc, UTC_TIMESTAMP(6)
+                       q.LeaseToken, q.LastLeaseTokenHash, q.LeaseUntilUtc,
+                       q.AckUtc, q.DeadLetterUtc, q.NextAttemptUtc, UTC_TIMESTAMP(6)
                 FROM V44C0203LifecycleReceipt AS r
                 INNER JOIN V44C0203LifecycleState AS s ON s.TenantId=r.TenantId
                 LEFT JOIN V44C0203LifecycleQueue AS q
@@ -109,11 +163,13 @@ public sealed class C0203IsolatedLifecycleAuditTrail
                 var queueHash = queued ? rows.GetString(5) : "";
                 var attempts = queued ? rows.GetInt32(6) : 0;
                 var persistedToken = queued && !rows.IsDBNull(7) ? rows.GetString(7) : null;
-                var leaseUntil = queued && !rows.IsDBNull(8)
-                    ? rows.GetDateTime(8) : (DateTime?)null;
-                var acked = queued && !rows.IsDBNull(9);
-                var quarantined = queued && !rows.IsDBNull(10);
-                var nowUtc = rows.GetDateTime(12);
+                var lastLeaseHash = queued && !rows.IsDBNull(8)
+                    ? rows.GetString(8) : null;
+                var leaseUntil = queued && !rows.IsDBNull(9)
+                    ? rows.GetDateTime(9) : (DateTime?)null;
+                var acked = queued && !rows.IsDBNull(10);
+                var quarantined = queued && !rows.IsDBNull(11);
+                var nowUtc = rows.GetDateTime(13);
 
                 // Every outcome must originate from the immutable committed
                 // receipt. A tampered queue copy is denied, not logged as true.
@@ -123,7 +179,8 @@ public sealed class C0203IsolatedLifecycleAuditTrail
                     receiptHash.Length == 64 &&
                     (!queued || (queueState == committedState &&
                         string.Equals(queueHash, receiptHash, StringComparison.Ordinal) &&
-                        attempts is >= 0 and <= 4));
+                        attempts is >= 0 and <= 4 &&
+                        (attempts == 0 ? lastLeaseHash is null : ValidHash(lastLeaseHash))));
                 if (!coherent) return SafeResult(Status.Denied, kind, 0);
 
                 auditAttempt = kind == Kind.Committed ? 0 : attempts;
@@ -139,6 +196,8 @@ public sealed class C0203IsolatedLifecycleAuditTrail
                 if (kind == Kind.Quarantined && queued && attempts == 4 &&
                     !acked && !quarantined && persistedToken is not null &&
                     string.Equals(persistedToken, lease!.Token, StringComparison.Ordinal) &&
+                    string.Equals(lastLeaseHash, expectedHash, StringComparison.Ordinal) &&
+                    lease.Attempt == attempts && (int)lease.TargetState == committedState &&
                     leaseUntil is not null && leaseUntil.Value > nowUtc)
                     deferred = true;
 
@@ -158,19 +217,21 @@ public sealed class C0203IsolatedLifecycleAuditTrail
                     _ => false
                 };
                 if (kind != Kind.Committed && (lease!.Attempt != attempts ||
-                    (int)lease.TargetState != committedState))
+                    (int)lease.TargetState != committedState ||
+                    !string.Equals(lastLeaseHash, expectedHash, StringComparison.Ordinal)))
                     verified = false;
             }
 
             if (!verified) return SafeResult(deferred ? Status.Deferred : Status.Denied,
                 kind, auditAttempt);
 
-            // Locking the receipt above serializes attempts to journal the
-            // same committed fact, including retries and concurrent observers.
-            bool replayExists = false;
-            bool replayMatches = false;
+            // Observe is READ-ONLY: only the same-transaction trigger may write.
+            // Missing journal evidence is a failure, never invented success.
+            bool exists = false;
+            bool matching = false;
             await using (var existing = Sql(db, tx, """
-                SELECT ResultState, AuditCode FROM V44C0203LifecycleAudit
+                SELECT ResultState, AuditCode, LeaseTokenHash
+                FROM V44C0203LifecycleAudit
                 WHERE TenantId=@tenant AND ResultRevision=@revision
                   AND AuditKind=@kind AND AttemptCount=@attempt
                 FOR UPDATE
@@ -180,35 +241,18 @@ public sealed class C0203IsolatedLifecycleAuditTrail
             {
                 if (await row.ReadAsync(cancellationToken))
                 {
-                    replayExists = true;
-                    replayMatches = row.GetInt32(0) == committedState &&
-                        string.Equals(row.GetString(1), auditCode, StringComparison.Ordinal);
+                    exists = true;
+                    matching = row.GetInt32(0) == committedState &&
+                        string.Equals(row.GetString(1), auditCode, StringComparison.Ordinal) &&
+                        (kind == Kind.Committed ? row.IsDBNull(2) :
+                            !row.IsDBNull(2) &&
+                            string.Equals(row.GetString(2), expectedHash, StringComparison.Ordinal));
                 }
             }
-            // Dispose the reader BEFORE committing: Oracle MySql.Data rejects
-            // commits on connections with an active DbDataReader.
-            if (replayExists)
-            {
-                await tx.CommitAsync(cancellationToken);
-                return SafeResult(replayMatches ? Status.Replay : Status.Denied,
-                    kind, auditAttempt);
-            }
-
-            await using (var insert = Sql(db, tx, """
-                INSERT INTO V44C0203LifecycleAudit
-                    (TenantId, ResultRevision, AuditKind, AttemptCount,
-                     ResultState, AuditCode, ObservedUtc)
-                VALUES (@tenant,@revision,@kind,@attempt,@state,@code,UTC_TIMESTAMP(6))
-                """, ("@tenant", tenantId), ("@revision", revision),
-                ("@kind", (int)kind), ("@attempt", auditAttempt),
-                ("@state", committedState), ("@code", auditCode)))
-            {
-                if (await insert.ExecuteNonQueryAsync(cancellationToken) != 1)
-                    return SafeResult(Status.Unavailable, kind, auditAttempt);
-            }
+            if (!exists) return SafeResult(Status.Unavailable, kind, auditAttempt);
             cancellationToken.ThrowIfCancellationRequested();
             await tx.CommitAsync(cancellationToken);
-            return SafeResult(Status.Recorded, kind, auditAttempt);
+            return SafeResult(matching ? Status.Replay : Status.Denied, kind, auditAttempt);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -235,6 +279,12 @@ public sealed class C0203IsolatedLifecycleAuditTrail
         }
         return new Result(status);
     }
+
+    private static string HashToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+    private static bool ValidHash(string? hash) =>
+        hash is { Length: 64 } && hash.All(Uri.IsHexDigit);
 
     private static bool ValidLease(Queue.Lease? lease, int tenantId, long revision) =>
         lease is not null && lease.TenantId == tenantId && lease.Revision == revision &&
