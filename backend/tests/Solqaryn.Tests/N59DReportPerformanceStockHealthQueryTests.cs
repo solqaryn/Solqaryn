@@ -25,7 +25,12 @@ public sealed class N59DReportPerformanceStockHealthQueryTests
         Assert.Contains("m.Tipo == TipoMovimientoInventario.Salida", source, StringComparison.Ordinal);
         Assert.Contains("m.Fecha >= desde && m.Fecha <= hasta", source, StringComparison.Ordinal);
         Assert.Contains("UltimoMovimientoUtc = g.Max(m => (DateTime?)m.Fecha)", source, StringComparison.Ordinal);
-        Assert.Contains("UnidadesSalidaPeriodo = stats == null ? 0 : stats.UnidadesSalidaPeriodo", source, StringComparison.Ordinal);
+        Assert.Contains("UnidadesSalidaPeriodo = stats.UnidadesSalidaPeriodo ?? 0", source, StringComparison.Ordinal);
+        Assert.Contains("g.Sum(m =>", source, StringComparison.Ordinal);
+        Assert.Contains("? (int?)m.Cantidad : 0", source, StringComparison.Ordinal);
+        Assert.Contains("UbicacionAlmacenId = e.UbicacionAlmacenId ?? 0", source, StringComparison.Ordinal);
+        Assert.Contains("UbicacionAlmacenId = stats.UbicacionAlmacenId ?? 0", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("stats == null", source, StringComparison.Ordinal);
     }
 
     private static string Leer(string relativePath)

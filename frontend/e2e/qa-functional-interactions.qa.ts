@@ -5117,13 +5117,27 @@ test('QA-UI-01 lote 10 cierre persistido de ajustes y existencias', async ({ pag
   test.setTimeout(240_000);
   type Stock = import('../src/app/core/models/existencia-variante.model').ExistenciaVariante;
   type Ajuste = import('../src/app/core/models/ajuste-inventario.model').AjusteInventario;
-  const existenciaId = fixtureId('/inventario/existencias/1/editar', /\/existencias\/(\d+)\/editar$/);
-  const ajusteId = fixtureId('/inventario/ajustes/1/editar', /\/ajustes\/(\d+)\/editar$/);
+  const fixtureAjusteId = fixtureId('/inventario/ajustes/1/editar', /\/ajustes\/(\d+)\/editar$/);
   const api = await apiAutenticada();
   try {
+    // Never confirm or change the records concurrently visited by the read-only route sweep.
+    const tag = 'QA-AJUSTE-' + Date.now().toString(36);
+    const identidad = await closingProduct(api, tag);
+    const stockPage = await data<PagedResult<Stock>>(await api.get('/existencias-variante', { params: {
+      page: 1, pageSize: 20, productoVarianteId: identidad.productoVarianteId, almacenId: identidad.almacenId, soloRaizAlmacen: true
+    } }));
+    expect(stockPage.totalCount).toBe(1);
+    expect(stockPage.items).toHaveLength(1);
+    const existenciaId = stockPage.items[0].id;
     const stockPath = '/existencias-variante/' + existenciaId;
-    const ajustePath = '/inventario/ajustes/' + ajusteId;
     const original = await data<Stock>(await api.get(stockPath));
+    const nuevo = await closingPost<Ajuste>(api, '/inventario/ajustes', { motivo: tag,
+      observaciones: 'Borrador independiente de QA', detalles: [{ ...identidad, ubicacionAlmacenId: null, cantidadObjetivo: original.stockFisico + 2 }]
+    }, tag);
+    const ajusteId = nuevo.id;
+    expect(ajusteId).toBeGreaterThan(0);
+    expect(ajusteId).not.toBe(fixtureAjusteId);
+    const ajustePath = '/inventario/ajustes/' + ajusteId;
     const borrador = await data<Ajuste>(await api.get(ajustePath));
     expect(borrador.estado).toBe('Borrador');
     expect(borrador.detalles).toHaveLength(1);
@@ -5191,7 +5205,34 @@ test('QA-UI-01 lote 10 cierre persistido de ajustes y existencias', async ({ pag
     expect((await confirmar).ok()).toBe(true);
     await expect(dialogo).toHaveCount(0);
     expect((await data<Ajuste>(await api.get(ajustePath))).estado).toBe('Confirmado');
-    expect((await data<Stock>(await api.get(stockPath))).stockFisico).toBe(cantidad);
+    const stockConfirmado = await data<Stock>(await api.get(stockPath));
+    expect(stockConfirmado.stockFisico).toBe(cantidad);
+    expect((await data<Ajuste>(await api.get('/inventario/ajustes/' + fixtureAjusteId))).estado).toBe('Borrador');
+
+    // Query both real reports against the confirmed, independently persisted adjustment.
+    type Reconciliacion = import('../src/app/core/services/reporte-inventario-reconciliacion.service').ReporteReconciliacionDto;
+    type Salud = import('../src/app/core/services/reporte-inventario-stock-health.service').ReporteStockHealthDto;
+    const filtrosReporte = { page: 1, pageSize: 20, productoVarianteId: original.productoVarianteId, almacenId: original.almacenId };
+    const reconciliacion = await data<PagedResult<Reconciliacion>>(await api.get('/inventario/reportes/reconciliacion', {
+      params: { ...filtrosReporte, origen: 3, sortBy: 'Fecha', sortDirection: 'desc' }
+    }));
+    const filasAjuste = reconciliacion.items.filter(row => row.documentoId === ajusteId);
+    expect(filasAjuste).toHaveLength(1);
+    expect(filasAjuste[0]).toEqual(expect.objectContaining({
+      numeroDocumento: editado.numeroAjuste, productoVarianteId: original.productoVarianteId,
+      almacenId: original.almacenId, cantidadEsperada: original.stockFisico,
+      cantidadObservada: cantidad, diferenciaNormalizada: cantidad - original.stockFisico
+    }));
+    const salud = await data<PagedResult<Salud>>(await api.get('/inventario/reportes/stock-health', {
+      params: { ...filtrosReporte, tipoReporte: 4, dias: 30, sortBy: 'Fecha', sortDirection: 'desc' }
+    }));
+    expect(salud.totalCount).toBe(1);
+    expect(salud.items).toHaveLength(1);
+    expect(salud.items[0]).toEqual(expect.objectContaining({
+      productoVarianteId: original.productoVarianteId, almacenId: original.almacenId,
+      stockDisponible: stockConfirmado.stockDisponible, stockMinimo: stockConfirmado.stockMinimo
+    }));
+    expect(salud.items[0].ultimoMovimientoUtc).toBeTruthy();
 
     // Read the movement that the actual adjustment transaction generated.
     type Movimiento = import('../src/app/core/models/movimiento-inventario.model').MovimientoInventario;

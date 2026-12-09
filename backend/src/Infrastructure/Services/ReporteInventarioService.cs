@@ -81,10 +81,9 @@ public sealed class ReporteInventarioService : IReporteInventarioService
                 g.Key.AlmacenId,
                 g.Key.UbicacionAlmacenId,
                 UltimoMovimientoUtc = g.Max(m => (DateTime?)m.Fecha),
-                UnidadesSalidaPeriodo = g
-                    .Where(m => m.Tipo == TipoMovimientoInventario.Salida &&
-                                m.Fecha >= desde && m.Fecha <= hasta)
-                    .Sum(m => (int?)m.Cantidad) ?? 0
+                UnidadesSalidaPeriodo = g.Sum(m =>
+                    m.Tipo == TipoMovimientoInventario.Salida &&
+                    m.Fecha >= desde && m.Fecha <= hasta ? (int?)m.Cantidad : 0)
             });
 
         var query =
@@ -94,9 +93,9 @@ public sealed class ReporteInventarioService : IReporteInventarioService
                 {
                     ProductoVarianteId = (int?)e.ProductoVarianteId,
                     AlmacenId = (int?)e.AlmacenId,
-                    e.UbicacionAlmacenId
+                    UbicacionAlmacenId = e.UbicacionAlmacenId ?? 0
                 }
-                equals new { stats.ProductoVarianteId, stats.AlmacenId, stats.UbicacionAlmacenId }
+                equals new { stats.ProductoVarianteId, stats.AlmacenId, UbicacionAlmacenId = stats.UbicacionAlmacenId ?? 0 }
                 into statsJoin
             from stats in statsJoin.DefaultIfEmpty()
             select new StockHealthRaw
@@ -111,8 +110,9 @@ public sealed class ReporteInventarioService : IReporteInventarioService
                 UbicacionNombre = e.UbicacionAlmacen != null ? e.UbicacionAlmacen.Nombre : null,
                 StockDisponible = e.StockDisponible,
                 StockMinimo = e.StockMinimo,
-                UltimoMovimientoUtc = stats == null ? null : stats.UltimoMovimientoUtc,
-                UnidadesSalidaPeriodo = stats == null ? 0 : stats.UnidadesSalidaPeriodo
+                // A left join without movements produces NULL scalar columns.
+                UltimoMovimientoUtc = stats.UltimoMovimientoUtc,
+                UnidadesSalidaPeriodo = stats.UnidadesSalidaPeriodo ?? 0
             };
 
         query = filtro.TipoReporte switch
@@ -209,6 +209,10 @@ public sealed class ReporteInventarioService : IReporteInventarioService
             if (!alcance.EsAdministrador) source = source.Where(d => d.ConteoInventario.CreadoPorUsuarioId == alcance.UsuarioId);
             source = ApplyConteoFilters(source, filtro);
             total += await source.CountAsync(cancellationToken);
+            source = source.Include(d => d.ConteoInventario)
+                .Include(d => d.Almacen)
+                .Include(d => d.UbicacionAlmacen)
+                .Include(d => d.ProductoVariante).ThenInclude(v => v.Producto);
             var page = descending
                 ? await source.OrderByDescending(d => d.ConteoInventario.FechaCierre).ThenByDescending(d => d.Id).Take(take).ToListAsync(cancellationToken)
                 : await source.OrderBy(d => d.ConteoInventario.FechaCierre).ThenBy(d => d.Id).Take(take).ToListAsync(cancellationToken);
@@ -249,6 +253,9 @@ public sealed class ReporteInventarioService : IReporteInventarioService
             if (!alcance.EsAdministrador) source = source.Where(d => d.TransferenciaInventario.CreadoPorUsuarioId == alcance.UsuarioId);
             source = ApplyTransferFilters(source, filtro);
             total += await source.CountAsync(cancellationToken);
+            source = source.Include(d => d.TransferenciaInventario).ThenInclude(t => t.AlmacenDestino)
+                .Include(d => d.UbicacionDestino)
+                .Include(d => d.ProductoVariante).ThenInclude(v => v.Producto);
             var page = descending
                 ? await source.OrderByDescending(d => d.TransferenciaInventario.FechaRecepcion).ThenByDescending(d => d.Id).Take(take).ToListAsync(cancellationToken)
                 : await source.OrderBy(d => d.TransferenciaInventario.FechaRecepcion).ThenBy(d => d.Id).Take(take).ToListAsync(cancellationToken);
@@ -292,6 +299,11 @@ public sealed class ReporteInventarioService : IReporteInventarioService
             if (!alcance.EsAdministrador) source = source.Where(d => d.AjusteInventario.CreadoPorUsuarioId == alcance.UsuarioId);
             source = ApplyAjusteFilters(source, filtro);
             total += await source.CountAsync(cancellationToken);
+            source = source.Include(d => d.AjusteInventario)
+                .Include(d => d.Almacen)
+                .Include(d => d.UbicacionAlmacen)
+                .Include(d => d.Producto)
+                .Include(d => d.ProductoVariante);
             var page = descending
                 ? await source.OrderByDescending(d => d.AjusteInventario.FechaConfirmacion).ThenByDescending(d => d.Id).Take(take).ToListAsync(cancellationToken)
                 : await source.OrderBy(d => d.AjusteInventario.FechaConfirmacion).ThenBy(d => d.Id).Take(take).ToListAsync(cancellationToken);
