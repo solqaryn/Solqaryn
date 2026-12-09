@@ -348,6 +348,7 @@ builder.Services.AddAuthentication(options => { options.DefaultAuthenticateSchem
 }).AddJwtBearer(TenantSessionToken.Scheme, options =>
     TenantSessionBearer.Configure(options, jwtIssuer, jwtAudience,
         new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))));
+builder.Services.AddSingleton(new CustomerPortalJwt(jwtIssuer, jwtAudience, jwtSecret));
 builder.Services.AddAuthorization();
 var loginRateLimitPerMinute = Math.Clamp(builder.Configuration.GetValue<int?>("Security:LoginRateLimitPerMinute") ?? 60, 5, 300);
 builder.Services.AddRateLimiter(options => { options.RejectionStatusCode = StatusCodes.Status429TooManyRequests; options.OnRejected = async (context, cancellationToken) => { context.HttpContext.Response.ContentType = "application/json"; await context.HttpContext.Response.WriteAsJsonAsync(ApiResponse<object>.Fail("Demasiados intentos de acceso. Espera un minuto e intenta nuevamente."), cancellationToken); }; options.AddPolicy("AuthLogin", httpContext => RateLimitPartition.GetFixedWindowLimiter(partitionKey: TrustedClientIpResolver.Resolve(httpContext, isRender), factory: _ => new FixedWindowRateLimiterOptions { AutoReplenishment = true, PermitLimit = loginRateLimitPerMinute, QueueLimit = 0, Window = TimeSpan.FromMinutes(1) })); });
