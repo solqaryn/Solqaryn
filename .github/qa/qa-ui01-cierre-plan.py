@@ -923,7 +923,8 @@ if lote11_certificacion:
 # Recuperacion exclusiva del formulario del lote 11.
 lote11_form_base = "175969ab47759a382d158e8f42f43c53d0dcc770"
 lote11_form_files = ["frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
-lote11_form_retry = before == lote11_form_base and set(changed) == set(lote11_form_files)
+lote11_form_plan_repair = before == "ecbc9a1897ca0416f453cff1f0c44db3f49c0951" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"])
+lote11_form_retry = (before == lote11_form_base and set(changed) == set(lote11_form_files)) or lote11_form_plan_repair
 if lote11_form_retry:
     def require_form(ok, label):
         if not ok:
@@ -932,15 +933,43 @@ if lote11_form_retry:
     def form_api(suffix):
         return subprocess.check_output(["gh", "api", "repos/solqaryn/Solqaryn/" + suffix], text=True)
 
+    def form_log(job_id):
+        import re
+        # Capture the raw response privately; never echo terminal control sequences.
+        raw = subprocess.check_output(
+            ["gh", "api", "--allow-escape-sequences", "repos/solqaryn/Solqaryn/actions/jobs/" + str(job_id) + "/logs"],
+            text=True, encoding="utf-8", timeout=90)
+        return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", raw)
+
+    if lote11_form_plan_repair:
+        require_form(subprocess.check_output(["git", "rev-parse", before + "^"], text=True).strip() ==
+                     lote11_form_base, "repair ancestry")
+        cumulative = subprocess.check_output(["git", "diff", "--name-only", lote11_form_base, head], text=True).splitlines()
+        require_form(set(cumulative) == set(lote11_form_files), "cumulative changeset")
+        require_form(subprocess.check_output(["git", "diff", "--name-only", before, head, "--", "frontend", "backend", ".github/workflows"], text=True).strip() == "",
+                     "application or workflow changed during plan repair")
+        failed_plan = json.loads(form_api("actions/runs/48242722207"))
+        require_form(failed_plan["head_sha"] == before and failed_plan["head_branch"] == "qa" and
+                     failed_plan["status"] == "completed" and failed_plan["conclusion"] == "failure" and
+                     failed_plan["run_attempt"] == 1, "repair predecessor run")
+        failed_jobs = json.loads(form_api("actions/runs/48242722207/jobs?per_page=100"))
+        require_form(failed_jobs["total_count"] == len(failed_jobs["jobs"]) and
+                     {j["id"] for j in failed_jobs["jobs"] if j["conclusion"] == "failure"} == {148093514854, 148093678020} and
+                     all(j["conclusion"] in ("failure", "skipped") for j in failed_jobs["jobs"]), "repair predecessor jobs")
+        repair_log = form_log(148093514854)
+        require_form("SOLQARYN PROJECT SCOPE GATE OK" in repair_log and
+                     "the response contains terminal escape sequences" in repair_log and
+                     "148083479908/logs" in repair_log, "repair predecessor cause")
+
     form_path = "frontend/e2e/qa-functional-interactions.qa.ts"
     form_title = "test('QA-UI-01 lote 11: alta y edición de producto con existencia persistida',"
-    old_source = subprocess.check_output(["git", "show", before + ":" + form_path], text=True)
+    old_source = subprocess.check_output(["git", "show", lote11_form_base + ":" + form_path], text=True)
     new_source = Path(form_path).read_text(encoding="utf-8")
     require_form(old_source.count(form_title) == new_source.count(form_title) == 1, "test identity")
     require_form(old_source.split(form_title)[0] == new_source.split(form_title)[0], "previous cases changed")
     require_form(json.loads(form_api("branches/qa"))["commit"]["sha"] == head, "current head")
     prior = json.loads(form_api("actions/runs/48239680205"))
-    require_form(prior["head_sha"] == before and prior["head_branch"] == "qa" and
+    require_form(prior["head_sha"] == lote11_form_base and prior["head_branch"] == "qa" and
                  prior["status"] == "completed" and prior["conclusion"] == "failure" and
                  prior["run_attempt"] == 1, "prior run")
     prior_jobs = json.loads(form_api("actions/runs/48239680205/jobs?per_page=100"))
@@ -954,7 +983,7 @@ if lote11_form_retry:
     require_form(all(j["status"] == "completed" for j in jobs.values()), "unfinished jobs")
     for job_id in sorted(failed_groups):
         require_form(jobs[job_id]["name"].startswith("sweep / Rutas y tema - "), "prior group identity")
-        prior_log = form_api("actions/jobs/" + str(job_id) + "/logs")
+        prior_log = form_log(job_id)
         require_form("148 passed (" in prior_log and "1 failed" in prior_log and
                      "Expected: 403" in prior_log and "Received: 400" in prior_log and
                      "5771 |" in prior_log and

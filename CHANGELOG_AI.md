@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-09 Honduras — QA-UI-01 lote 11: recuperación del lector de evidencias
+
+El run [48242722207](https://github.com/solqaryn/Solqaryn/actions/runs/48242722207), SHA `ecbc9a1897ca0416f453cff1f0c44db3f49c0951`, terminó FAILURE en intento 1 antes de ejecutar el navegador. Scope Lock y los dos self-tests aprobaron; GitHub CLI rechazó la respuesta del log por secuencias de escape de terminal. Se captura únicamente la respuesta de logs con la opción explícita requerida por CLI, sin imprimir el contenido, y se normalizan los códigos de color antes de validar las mismas aserciones. Se verificaron los cuatro logs de origen: 148 casos aprobados y un único fallo HTTP 400 frente a 403 en cada grupo. El plan comprueba la ascendencia, el changeset acumulado exacto, la ausencia de modificaciones funcionales y la causa del run intermedio. Se mantiene el recorrido dirigido y todos sus controles de autorización y persistencia. Sin cambios de código funcional, pruebas de navegador, workflows, datos LIVE ni matriz de certificación. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-09 Honduras — QA-UI-01 lote 11: recuperación causal de alta y edición de Productos
 
 El run [48239680205](https://github.com/solqaryn/Solqaryn/actions/runs/48239680205), SHA `175969ab47759a382d158e8f42f43c53d0dcc770`, terminó FAILURE en intento 1. Cada uno de los cuatro grupos aprobó 148 casos (592 en total). CI, las nueve unitarias del formulario, 105 visuales, Scope Lock y smoke aprobaron. El único caso fallido de cada grupo acreditó alta, variante, stock físico y aislamiento de empresa B antes del control del lector. CreateProductoValidator y UpdateProductoValidator rechazan el DTO incompleto (costo y precio requeridos sin variantes) con HTTP 400. Se mantiene la exigencia de 403 con DTO válido de CREAR y EDITAR y se comprueba ausencia de mutaciones. No se cambia código funcional ni autorización.
