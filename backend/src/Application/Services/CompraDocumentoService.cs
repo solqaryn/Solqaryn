@@ -163,7 +163,10 @@ public class CompraDocumentoService : ICompraDocumentoService
             if (!await DocumentoVigenteAsync())
                 return null;
 
-            await _auditoria.RegistrarAsync(
+            // La entrega de un comprobante privado requiere evidencia durable de la
+            // solicitud. Ante un fallo SQL, propagar y disponer el stream en finally;
+            // no usar la auditoría tolerante a fallos de operaciones históricas.
+            await _auditoria.RegistrarEstrictoAsync(
                 ModuloSistema.Compras,
                 AccionPermiso.Exportar,
                 $"Solicitud de descarga de comprobante de la compra {compra.NumeroCompra}: {documento.NombreOriginal}; entrega no confirmada.",

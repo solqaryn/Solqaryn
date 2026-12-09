@@ -793,13 +793,17 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             MemoryStream? lastStream = null;
             var calls = 0;
             var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
-            storage.Setup(x => x.DownloadAsync(It.IsAny<StorageTenantContext>(),
-                    It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                .Returns(async (StorageTenantContext tenant, string url, CancellationToken ct) =>
+            storage.Setup(x => x.DownloadConfirmedAsync(It.IsAny<StorageTenantContext>(),
+                    It.IsAny<DocumentoAlmacenado>(), It.IsAny<CancellationToken>()))
+                .Returns(async (StorageTenantContext tenant, DocumentoAlmacenado asset, CancellationToken ct) =>
                 {
                     Assert.Equal(tenant.EmpresaId == a.Id ? userA.Id : userB.Id, tenant.UsuarioId);
-                    Assert.Equal("https://example.invalid/c1402-purchase-" +
-                        (tenant.EmpresaId == a.Id ? "A" : "B"), url);
+                    var label = tenant.EmpresaId == a.Id ? "A" : "B";
+                    Assert.Equal("https://example.invalid/c1402-purchase-" + label, asset.Url);
+                    Assert.Equal("ci-" + label, asset.PublicId);
+                    Assert.Equal("raw", asset.ResourceType);
+                    Assert.Equal("application/pdf", asset.ContentType);
+                    Assert.Equal(3L, asset.SizeBytes);
                     calls++;
                     var callback = duringStorage;
                     duringStorage = null;
@@ -883,6 +887,36 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             Assert.Equal(0, calls);
             await ExportAsync(ownA, a.Id, jwtA, HttpStatusCode.OK);
             await ExportAsync(ownB, b.Id, jwtB, HttpStatusCode.OK);
+
+            async Task<int> CountExportAuditAsync(int tenant, int actor, int document)
+                => await db.RegistrosAuditoria.IgnoreQueryFilters().AsNoTracking().CountAsync(x =>
+                    x.EmpresaId == tenant && x.UsuarioId == actor &&
+                    x.Modulo == ModuloSistema.Compras && x.Accion == AccionPermiso.Exportar &&
+                    x.Entidad == "CompraDocumento" && x.ReferenciaId == document &&
+                    x.Descripcion.EndsWith("; entrega no confirmada."));
+
+            Assert.Equal(1, await CountExportAuditAsync(a.Id, userA.Id, ownA.Document));
+            Assert.Equal(1, await CountExportAuditAsync(b.Id, userB.Id, ownB.Document));
+
+            // Inject a real persistence failure ONLY in the generated MySQL
+            // schema. The request still has valid JWT, grant and asset ownership.
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TRIGGER C1402RejectExportAudit BEFORE INSERT ON RegistrosAuditoria
+                FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'C1402 synthetic audit failure'
+                """);
+            try
+            {
+                await ExportAsync(ownA, a.Id, jwtA, HttpStatusCode.ServiceUnavailable);
+                Assert.NotNull(lastStream);
+                Assert.False(lastStream!.CanRead);
+                Assert.Equal(1, await CountExportAuditAsync(a.Id, userA.Id, ownA.Document));
+                Assert.Equal(1, await CountExportAuditAsync(b.Id, userB.Id, ownB.Document));
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS C1402RejectExportAudit");
+            }
+
             duringStorage = async () =>
             {
                 await using var mutate = new AppDbContext(options);
@@ -894,10 +928,11 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             await ExportAsync(ownA, a.Id, jwtA, HttpStatusCode.Forbidden);
             Assert.NotNull(lastStream);
             Assert.False(lastStream!.CanRead);
-            Assert.Equal(3, calls);
+            Assert.Equal(4, calls);
             // Revoking A's grant must not change B's legitimate access.
             await ExportAsync(ownB, b.Id, jwtB, HttpStatusCode.OK);
-            Assert.Equal(4, calls);
+            Assert.Equal(5, calls);
+            Assert.Equal(2, await CountExportAuditAsync(b.Id, userB.Id, ownB.Document));
         }
         finally
         {

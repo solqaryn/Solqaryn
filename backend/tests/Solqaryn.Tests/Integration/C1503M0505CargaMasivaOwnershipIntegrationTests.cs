@@ -662,7 +662,7 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                 var audit = new Mock<IAuditoriaService>();
                 if (revoke)
                 {
-                    audit.Setup(x => x.RegistrarAsync(ModuloSistema.Compras, AccionPermiso.Exportar,
+                    audit.Setup(x => x.RegistrarEstrictoAsync(ModuloSistema.Compras, AccionPermiso.Exportar,
                         It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<object?>(),
                         It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()))
                         .Returns(async () =>
@@ -702,11 +702,11 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                     else
                         Assert.Null(await service.DownloadAsync(ownA.CompraId, ownA.DocumentoId));
                     Assert.False(deniedStream.CanRead);
-                    audit.Verify(x => x.RegistrarAsync(ModuloSistema.Compras, AccionPermiso.Exportar,
+                    audit.Verify(x => x.RegistrarEstrictoAsync(ModuloSistema.Compras, AccionPermiso.Exportar,
                         It.Is<string>(message => message.StartsWith("Solicitud de descarga de comprobante de la compra ") && message.EndsWith("; entrega no confirmada.")),
                         It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<object?>(),
                         It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Once);
-                    audit.Verify(x => x.RegistrarAsync(ModuloSistema.Compras, AccionPermiso.Exportar,
+                    audit.Verify(x => x.RegistrarEstrictoAsync(ModuloSistema.Compras, AccionPermiso.Exportar,
                         It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<object?>(),
                         It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Once);
                 }
@@ -717,7 +717,7 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                     Assert.Same(allowedStream, result.Value.Contenido);
                     Assert.Equal(new byte[] { 4, 5, 6 }, allowedStream.ToArray());
                     Assert.Equal("B.pdf", result.Value.NombreArchivo);
-                    audit.Verify(x => x.RegistrarAsync(ModuloSistema.Compras, AccionPermiso.Exportar,
+                    audit.Verify(x => x.RegistrarEstrictoAsync(ModuloSistema.Compras, AccionPermiso.Exportar,
                         It.Is<string>(message => message.StartsWith("Solicitud de descarga de comprobante de la compra ") && message.EndsWith("; entrega no confirmada.")),
                         It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<object?>(),
                         It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Once);
