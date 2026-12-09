@@ -56,7 +56,7 @@ public sealed class C0203M0305LifecycleDeliveryQueueMysql84Tests
         }
         await using (var create = admin.CreateCommand())
         {
-            create.CommandText = $"CREATE DATABASE \`{schema}\`";
+            create.CommandText = $"CREATE DATABASE `{schema}`";
             await create.ExecuteNonQueryAsync();
         }
         baseInfo.Database = schema;
@@ -169,7 +169,7 @@ public sealed class C0203M0305LifecycleDeliveryQueueMysql84Tests
         finally
         {
             await using var drop = admin.CreateCommand();
-            drop.CommandText = $"DROP DATABASE \`{schema}\`";
+            drop.CommandText = $"DROP DATABASE `{schema}`";
             await drop.ExecuteNonQueryAsync();
         }
     }
