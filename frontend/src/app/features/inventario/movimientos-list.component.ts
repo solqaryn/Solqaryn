@@ -1,5 +1,5 @@
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
-import { crearContextoListadoInventario, catalogoInventarioValido } from './contexto-listado-inventario';
+import { crearContextoListadoInventario, catalogoInventarioValido, catalogoPaginadoInventario } from './contexto-listado-inventario';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
@@ -182,19 +182,19 @@ export class MovimientosListComponent implements OnInit {
     this._productos.set([]);
     this._almacenes.set([]);
     this.catalogoRequest = forkJoin({
-      productos: this.productoService.getPaged({ page: 1, pageSize: 100, activo: true, sortBy: 'nombre', sortDirection: 'asc' }),
+      productos: catalogoPaginadoInventario(page => this.productoService.getPaged({ page, pageSize: 100, activo: true, sortBy: 'nombre', sortDirection: 'asc' }), 100, () => this.ctx.vigente()),
       almacenes: this.almacenService.getActivos()
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ productos, almacenes }) => {
         if (!this.ctx.vigente()) return;
-        if (productos?.success !== true || !paginaCoherente(productos.data, 1, 100) ||
+        if (!catalogoInventarioValido(productos, p => typeof p.nombre === 'string') ||
             almacenes?.success !== true || !catalogoInventarioValido(almacenes.data, a => typeof a.nombre === 'string' && typeof a.codigo === 'string')) {
           this._loading.set(false);
           this._error.set('No fue posible cargar los catálogos para consultar el Kardex.');
           return;
         }
         this.catalogosListos = true;
-        this._productos.set(productos.data.items);
+        this._productos.set(productos);
         this._almacenes.set(almacenes.data);
         if (this.productoId) this.cargarVariantes(this.productoId);
         if (this.almacenId) this.cargarUbicaciones(this.almacenId);
@@ -224,6 +224,19 @@ export class MovimientosListComponent implements OnInit {
     this._movimientos.set([]);
     this._totalCount.set(0);
     const mensaje = 'No fue posible consultar el Kardex.';
+    if ([this.productoId, this.productoVarianteId, this.almacenId, this.ubicacionAlmacenId, this.origenId].some(id => id != null && (!Number.isSafeInteger(id) || id <= 0))) {
+      this._loading.set(false);
+      this._error.set('Los identificadores de filtro deben ser enteros positivos.');
+      return;
+    }
+    if ((this.productoId != null && !this.productos().some(p => p.id === this.productoId)) ||
+        (this.productoVarianteId != null && !this.variantes().some(v => v.id === this.productoVarianteId)) ||
+        (this.almacenId != null && !this.almacenes().some(a => a.id === this.almacenId)) ||
+        (this.ubicacionAlmacenId != null && !this.ubicaciones().some(u => u.id === this.ubicacionAlmacenId))) {
+      this._loading.set(false);
+      this._error.set('Selecciona filtros vigentes de los catálogos.');
+      return;
+    }
     if (this.desde && this.hasta && this.desde > this.hasta) {
       this._loading.set(false);
       this._error.set('La fecha inicial no puede ser posterior a la fecha final.');
@@ -379,7 +392,8 @@ export class MovimientosListComponent implements OnInit {
           }
           const activas = response.data.filter(v => v.activo);
           this._variantes.set(activas);
-          if (this.productoVarianteId && !activas.some(v => v.id === this.productoVarianteId)) this.productoVarianteId = null;
+          // El cambio explícito de producto limpia la variante; un filtro restaurado
+          // que no existe se rechaza en cargar() en vez de ampliar la consulta.
         },
         error: () => { if (this.productoId === productoId) this.falloDependencia('No fue posible cargar las variantes del producto.'); }
       });
@@ -401,7 +415,7 @@ export class MovimientosListComponent implements OnInit {
             return;
           }
           this._ubicaciones.set(response.data);
-          if (this.ubicacionAlmacenId && !response.data.some(u => u.id === this.ubicacionAlmacenId)) this.ubicacionAlmacenId = null;
+          // No convertir una ubicación restaurada inválida en una consulta global.
         },
         error: () => { if (this.almacenId === almacenId) this.falloDependencia('No fue posible cargar las ubicaciones del almacén.'); }
       });

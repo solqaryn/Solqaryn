@@ -214,11 +214,57 @@ def document_backend(head):
     need(len(rows(head)) == 150 and rows(head) == rows(DOCUMENT_SOURCE), "matriz preservada")
     print("QA_LOTE10_DOCUMENT_BACKEND=PASS prior=48165441955 tests=2731")
 
+FORMS_SOURCE = "f484556cde12938fa5ed58b14eda71add45b4289"
+FORMS_FILES = set(["frontend/src/app/features/inventario/contexto-listado-inventario.ts","frontend/src/app/features/inventario/movimientos-list.component.ts","frontend/src/app/features/inventario/transferencia-form.component.ts","frontend/src/app/features/inventario/conteo-inventario-form.component.ts","frontend/src/app/features/inventario/reserva-inventario-form.component.ts","frontend/src/app/features/inventario/listados-inventario-residuales.spec.ts","frontend/e2e/modales-inventario.spec.ts","frontend/e2e/transferencias-inventario-form.spec.ts",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+
+def forms_backend(head):
+    need(os.environ.get("GITHUB_EVENT_NAME") == "push", "evento de formularios")
+    need(git("rev-parse", "HEAD^") == FORMS_SOURCE and gh("branches/qa")["commit"]["sha"] == head, "predecesor exacto")
+    need(set(git("diff", "--name-only", FORMS_SOURCE, head).splitlines()) == FORMS_FILES, "changeset exacto")
+    subprocess.check_call(["git", "diff", "--check", FORMS_SOURCE, head])
+    subprocess.check_call(["git", "diff", "--exit-code", FORMS_SOURCE, head, "--", "backend", "frontend/package.json", "frontend/package-lock.json", "scripts", ".github/workflows", "AGENTS.md", ".agents"])
+    need(git("rev-parse", SOURCE + ":backend") == git("rev-parse", head + ":backend"), "backend original idéntico")
+    run = gh("actions/runs/48172159105")
+    need(run["head_sha"] == FORMS_SOURCE and run["head_branch"] == "qa" and run["status"] == "completed" and run["conclusion"] == "success" and run["run_attempt"] == 1, "cierre anterior")
+    listing = gh("actions/runs/48172159105/jobs?per_page=100")
+    need(listing["total_count"] == len(listing["jobs"]), "jobs completos")
+    expected = {
+        147852660765: "plan",
+        147852824321: "ci / Higiene y scope",
+        147852824331: "smoke / QA disponibilidad, aislamiento y smoke",
+        147852824341: "sweep / Rutas y tema - 320,360,375,390",
+        147852824411: "sweep / Rutas y tema - 412,414,430,480",
+        147852824446: "sweep / Rutas y tema - 1920,2048,2400,2560",
+        147852824455: "sweep / Rutas y tema - 768,1024,1280,1440",
+        147852824458: "ci / Backend aprobado - equivalencia inventario lote 10",
+        147852824552: "ci / Frontend producción y routing",
+        147858257511: "lote10-live",
+        147859453982: "verify-required-closure"
+    }
+    need({j["id"]: j["name"] for j in listing["jobs"] if j["conclusion"] == "success"} == expected and all(j["conclusion"] in ("success", "skipped") for j in listing["jobs"]), "once controles acreditados")
+    artifacts = gh("actions/runs/48172159105/artifacts?per_page=100")
+    pinned = {
+        16224330672: "sha256:f6c19fe268c10ef6e4728588a8e1730913cf70cd15fb61cdb1a6d9c82ca08fba",
+        16224150066: "sha256:845aa3659863429aedb677550bc7bbcd77e7744a1acee75309eed656fb9fe972",
+        16223442588: "sha256:264ec1bb7d9526991d08cd516f731c1a4b8dc0171b93894104f1ba5ae8ca7b1d",
+        16223132658: "sha256:7716c9571daab90853c6776b9950799405a45733a7eb36add4e58ae0e62ff64d",
+        16222817466: "sha256:bc743d64879a99178f87903a9766dfd2aa8c28344e7e93a7da48d9acf3c7a120",
+        16222442925: "sha256:40deb36e5e1c803e99250a7fd8eb4adceebe44dbe4829a8731ba31903342afd2",
+        16220829954: "sha256:dab25892344f0695d28353ff4f159894a47b7ef23b90b53e670ece1eb54fd55f"
+    }
+    need(artifacts["total_count"] == len(artifacts["artifacts"]) == len(pinned) and {x["id"]:x["digest"] for x in artifacts["artifacts"] if x["expired"] is False and x["workflow_run"]["head_sha"] == FORMS_SOURCE} == pinned, "artefactos fijados")
+    rows = lambda sha: [line for line in git("show", sha + ":" + MATRIX).splitlines() if re.fullmatch(r"\| \x60/[^\x60]*\x60 \|.*\| (?:NO )?CERTIFICADA \|", line)]
+    need(len(rows(head)) == 150 and rows(head) == rows(FORMS_SOURCE), "matriz preservada")
+    print("QA_LOTE10_FORMS_BACKEND=PASS prior=48172159105 tests=2731")
+
 def backend():
     head = os.environ["GITHUB_SHA"]
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
+    if parent == FORMS_SOURCE:
+        forms_backend(head)
+        return
     if parent == DOCUMENT_SOURCE:
         document_backend(head)
         return
@@ -332,11 +378,11 @@ def result(filename):
     need(len(r["routes"])==6 and {x["path"] for x in r["routes"]}==ROUTES,"seis rutas")
     for x in r["routes"]:
         need(x["responsive"]==16 and x["businessWrites"]==0 and x["readValidated"] is True and isinstance(x["populated"],bool),"lectura "+x["path"])
-    if git("rev-parse", "HEAD^") in (RESIDUAL_SOURCE, LIVE_RETRY_SOURCE, DOCUMENT_SOURCE):
+    if git("rev-parse", "HEAD^") in (RESIDUAL_SOURCE, LIVE_RETRY_SOURCE, DOCUMENT_SOURCE, FORMS_SOURCE):
         for route in r["routes"]:
             if route["path"] in ("/inventario/movimientos", "/inventario/existencias") and route["populated"]:
                 need(route.get("detailValidated") is True, "detalle LIVE " + route["path"])
-    if git("rev-parse", "HEAD^") == DOCUMENT_SOURCE:
+    if git("rev-parse", "HEAD^") in (DOCUMENT_SOURCE, FORMS_SOURCE):
         for route in r["routes"]:
             if route["path"] == "/inventario/reservas" and route["populated"]:
                 need(route.get("detailValidated") is True, "detalle LIVE de reservas")

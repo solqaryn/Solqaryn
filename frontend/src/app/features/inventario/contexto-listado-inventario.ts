@@ -1,6 +1,9 @@
 import { DestroyRef, inject } from '@angular/core';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { defer, EMPTY, expand, map, reduce, type Observable } from 'rxjs';
+import type { ApiResponse, PagedResult } from '../../core/models/api-response.model';
+import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 
 export function crearContextoListadoInventario(modulo: 'Inventario' | 'MovimientosInventario') {
   const tenant = inject(TenantContextService);
@@ -27,4 +30,32 @@ export function documentoInventarioValido<T extends { id: number; numero: string
   return !!documento && Number.isSafeInteger(id) && id > 0 && documento.id === id &&
     typeof documento.numero === 'string' && documento.numero.trim().length > 0 &&
     estados.includes(documento.estado) && catalogoInventarioValido(documento.detalles, () => true);
+}
+
+/** Carga secuencial y cancelable: no presenta un catálogo truncado o incoherente. */
+export function catalogoPaginadoInventario<T extends { id: number }>(
+  solicitar: (pagina: number) => Observable<ApiResponse<PagedResult<T>>>,
+  tamano: number, vigente: () => boolean
+): Observable<T[]> {
+  return defer(() => {
+    let total: number | undefined;
+    const ids = new Set<number>();
+    const cargar = (numero: number) => defer(() => {
+      if (!vigente()) throw new Error('El contexto del catálogo cambió.');
+      return solicitar(numero).pipe(map(respuesta => {
+        if (!vigente() || respuesta?.success !== true || !paginaCoherente(respuesta.data, numero, tamano) ||
+            (total !== undefined && respuesta.data.totalCount !== total)) throw new Error('Catálogo paginado incoherente.');
+        total = respuesta.data.totalCount;
+        for (const item of respuesta.data.items) {
+          if (ids.has(item.id)) throw new Error('Registro duplicado entre páginas del catálogo.');
+          ids.add(item.id);
+        }
+        return respuesta.data;
+      }));
+    });
+    return cargar(1).pipe(
+      expand(pagina => pagina.page < pagina.totalPages ? cargar(pagina.page + 1) : EMPTY, 1),
+      reduce((items, pagina) => { items.push(...pagina.items); return items; }, [] as T[])
+    );
+  });
 }

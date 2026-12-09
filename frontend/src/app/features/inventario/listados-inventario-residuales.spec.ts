@@ -1,7 +1,13 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { firstValueFrom, of, Subject } from 'rxjs';
+import { FormBuilder } from '@angular/forms';
+import { CategoriaService } from '../../services/categoria.service';
+import { catalogoPaginadoInventario } from './contexto-listado-inventario';
+import { TransferenciaFormComponent } from './transferencia-form.component';
+import { ConteoInventarioFormComponent } from './conteo-inventario-form.component';
+import { ReservaInventarioFormComponent } from './reserva-inventario-form.component';
 import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ListNavigationStateService } from '../../core/navigation/list-navigation-state.service';
@@ -236,5 +242,107 @@ describe('QA — operaciones de documentos: identidad y estado confirmados', () 
     expect(c.mensaje).toBe('');
     await c.activar();
     expect(servicio.activar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('QA — catálogos completos y borradores verificables', () => {
+  const contexto = signal<TenantContextoVerificado | null>({ usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'Operador', esAdministrador: false });
+  const permisos = { puede: vi.fn(() => true) };
+  const alertas = { confirmar: vi.fn(async () => true) };
+  const router = { navigate: vi.fn() } as unknown as Router;
+  const ruta = (id: string | null) => ({ snapshot: { paramMap: { get: () => id } } }) as unknown as ActivatedRoute;
+  const almacen = { id: 1, codigo: 'ALM-1', nombre: 'Origen' };
+  const almacenes = { getActivos: vi.fn(() => of(ok([almacen, { id: 2, codigo: 'ALM-2', nombre: 'Destino' }]))) };
+  const ubicaciones = { getActivas: vi.fn(() => of(ok([]))) };
+  const productos = { getPaged: vi.fn(() => of(pagina([{ id: 1, nombre: 'Producto', variantes: [{ id: 1, productoId: 1, activo: true }] }], 200))) };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    TestBed.configureTestingModule({ providers: [
+      { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
+      { provide: PermisosRuntimeService, useValue: permisos },
+      { provide: AppAlertService, useValue: alertas }
+    ] });
+  });
+
+  it('recupera el producto posterior a la primera página sin truncar ni duplicar', async () => {
+    const cargar = vi.fn((page: number) => of({ success: true, message: '', errors: [], data: {
+      items: page === 1 ? Array.from({ length: 100 }, (_, i) => ({ id: i + 1 })) : [{ id: 101 }],
+      totalCount: 101, page, pageSize: 100, totalPages: 2
+    } }));
+    const items = await firstValueFrom(catalogoPaginadoInventario(cargar, 100, () => true));
+    expect(cargar.mock.calls).toEqual([[1], [2]]);
+    expect(items).toHaveLength(101);
+    expect(items[100].id).toBe(101);
+  });
+
+  it('rechaza el catálogo completo cuando una página posterior repite un registro', async () => {
+    const cargar = (page: number) => of({ success: true, message: '', errors: [], data: {
+      items: [{ id: 1 }], totalCount: 2, page, pageSize: 1, totalPages: 2
+    } });
+    await expect(firstValueFrom(catalogoPaginadoInventario(cargar, 1, () => true))).rejects.toThrow('duplicado');
+  });
+
+  it('Transferencia rechaza edición de identidad ajena y bloquea el reenvío de un alta incierta', async () => {
+    const servicio = {
+      getById: vi.fn(() => of(ok({ id: 2, numero: 'TR-QA', estado: 'Borrador', detalles: [] }))),
+      create: vi.fn(() => of(ok({ id: 0, numero: '', estado: 'Borrador', detalles: [] }))),
+      update: vi.fn()
+    };
+    const construir = (id: string | null) => TestBed.runInInjectionContext(() => new TransferenciaFormComponent(ruta(id), router,
+      servicio as unknown as TransferenciaInventarioService, almacenes as unknown as AlmacenService,
+      ubicaciones as unknown as UbicacionAlmacenService, productos as unknown as ProductoService));
+    const editar = construir('1');
+    editar.ngOnInit();
+    expect(editar.registroListo).toBe(false);
+    await editar.guardar();
+    expect(servicio.update).not.toHaveBeenCalled();
+    const crear = construir(null);
+    crear.ngOnInit();
+    crear.model.almacenOrigenId = 1;
+    crear.model.almacenDestinoId = 2;
+    crear.model.detalles[0].productoVarianteId = 1;
+    await crear.guardar();
+    expect(servicio.create).toHaveBeenCalledTimes(1);
+    expect(crear.registroListo).toBe(false);
+    expect(router.navigate).not.toHaveBeenCalled();
+    await crear.guardar();
+    expect(servicio.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('Conteo no convierte un identificador inválido o ajeno en un alta', async () => {
+    const servicio = {
+      getById: vi.fn(() => of(ok({ id: 2, numero: 'CT-QA', estado: EstadoConteoInventario.Borrador, detalles: [] }))),
+      create: vi.fn(), update: vi.fn()
+    };
+    const categorias = { getActivas: vi.fn(() => of(ok([]))) };
+    const construir = (id: string) => TestBed.runInInjectionContext(() => new ConteoInventarioFormComponent(
+      servicio as unknown as ConteoInventarioService, almacenes as unknown as AlmacenService,
+      ubicaciones as unknown as UbicacionAlmacenService, categorias as unknown as CategoriaService, ruta(id), router));
+    const invalido = construir('0');
+    invalido.ngOnInit();
+    expect(invalido.error).toContain('inválido');
+    await invalido.guardar();
+    expect(servicio.create).not.toHaveBeenCalled();
+    const ajeno = construir('1');
+    ajeno.ngOnInit();
+    expect(ajeno.registroListo).toBe(false);
+    await ajeno.guardar();
+    expect(servicio.update).not.toHaveBeenCalled();
+  });
+
+  it('Reserva rechaza el borrador ajeno y no emite una escritura', async () => {
+    const servicio = {
+      getById: vi.fn(() => of(ok({ id: 2, numero: 'RS-QA', estado: 'Borrador', detalles: [] }))),
+      create: vi.fn(), update: vi.fn()
+    };
+    const existencias = { getPaged: vi.fn(() => of(pagina([], 200))) };
+    const c = TestBed.runInInjectionContext(() => new ReservaInventarioFormComponent(new FormBuilder(), ruta('1'), router,
+      servicio as unknown as ReservaInventarioService, existencias as unknown as ExistenciaVarianteService));
+    c.ngOnInit();
+    expect(c.registroListo).toBe(false);
+    expect(c.error).toContain('verificar');
+    await c.guardar();
+    expect(servicio.update).not.toHaveBeenCalled();
+    expect(servicio.create).not.toHaveBeenCalled();
   });
 });

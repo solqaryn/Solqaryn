@@ -99,7 +99,7 @@ test.describe('Transferencias de inventario - formulario', () => {
           }],
           totalCount: 1,
           page: 1,
-          pageSize: 500,
+          pageSize: Number(new URL(route.request().url()).searchParams.get('pageSize')),
           totalPages: 1
         }
       })

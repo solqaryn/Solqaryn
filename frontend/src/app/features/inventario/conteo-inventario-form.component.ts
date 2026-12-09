@@ -1,6 +1,7 @@
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
+import { catalogoInventarioValido, documentoInventarioValido } from './contexto-listado-inventario';
 
 import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +13,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize } from 'rxjs';
+import { finalize, forkJoin, type Subscription } from 'rxjs';
 import { Almacen } from '../../core/models/almacen.model';
 import { Categoria } from '../../core/models/categoria.model';
 import { ConteoInventarioFormValue, TipoConteoInventario, EstadoConteoInventario } from '../../core/models/conteo-inventario.model';
@@ -63,7 +64,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
     @if (error) {
       <div class="error" role="alert">{{ error }}</div>
     }
-    @if (!editor.ref) { <div class="actions"><button mat-button type="button" [disabled]="!registroListo || saving" (click)="volver()">Cancelar</button><button mat-flat-button color="primary" type="submit" [disabled]="!registroListo || saving || cargandoCatalogos || form.invalid">@if (saving) {
+    @if (!editor.ref) { <div class="actions"><button mat-button type="button" [disabled]="saving" (click)="volver()">Cancelar</button><button mat-flat-button color="primary" type="submit" [disabled]="!registroListo || saving || cargandoCatalogos || cargandoUbicaciones || !catalogosValidos || form.invalid">@if (saving) {
     <mat-spinner diameter="20"></mat-spinner>
     }@if (!saving) {
     <span>{{ id ? 'Guardar cambios' : 'Crear conteo' }}</span>
@@ -72,7 +73,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
     </section>
     
       </div>
-      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="saving">Cancelar</button><button mat-flat-button color="primary" type="submit" form="conteo-form-title-form" [disabled]="saving || cargandoCatalogos || !registroListo || form.invalid">{{ id ? 'Guardar cambios' : 'Crear conteo' }}</button></mat-dialog-actions> }
+      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="saving">Cancelar</button><button mat-flat-button color="primary" type="submit" form="conteo-form-title-form" [disabled]="saving || cargandoCatalogos || cargandoUbicaciones || !catalogosValidos || !registroListo || form.invalid">{{ id ? 'Guardar cambios' : 'Crear conteo' }}</button></mat-dialog-actions> }
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -83,6 +84,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
 export class ConteoInventarioFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('MovimientosInventario');
   registroListo = false;
+  catalogosValidos = false;
   readonly tipos = [
     { value: TipoConteoInventario.General, label: 'General' },
     { value: TipoConteoInventario.Ciclico, label: 'Cíclico' },
@@ -91,6 +93,8 @@ export class ConteoInventarioFormComponent implements OnInit {
     { value: TipoConteoInventario.Ciego, label: 'Ciego' }
   ];
   id: number | null = null;
+  private consultaUbicaciones?: Subscription;
+  private ubicacionesValidas = false;
   saving = false;
   cargandoCatalogos = true;
   cargandoUbicaciones = false;
@@ -111,16 +115,21 @@ export class ConteoInventarioFormComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    const value = Number((this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id')));
-    this.id = Number.isInteger(value) && value > 0 ? value : null;
+    const raw = this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id');
+    const value = Number(raw);
+    if (raw != null && (!Number.isSafeInteger(value) || value <= 0)) {
+      this.error = 'Identificador de conteo inválido.'; this.cargandoCatalogos = false; return;
+    }
+    this.id = raw == null ? null : value;
     if (!this.editor.valido(this.id ? 'Editar' : 'Crear')) { this.error = 'No tiene permiso para este registro.'; this.cargandoCatalogos = false; return; }
     this.registroListo = !this.id;
     this.cargarCatalogos();
     if (!this.id) return;
     this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: response => {
-      if (!response.success) { this.error = response.message || 'No se pudo cargar el conteo.'; return; }
+      if (!this.editor.valido('Editar')) return;
+      if (response?.success !== true || !documentoInventarioValido(response.data, value, [EstadoConteoInventario.Borrador]) ||
+          response.data.detalles.some(d => d.conteoInventarioId !== value)) { this.error = 'No se pudo verificar el borrador de conteo solicitado.'; return; }
       const item = response.data;
-      if (item.estado !== EstadoConteoInventario.Borrador) { this.error = 'Sólo los conteos en borrador pueden editarse.'; return; }
       this.registroListo = true;
       this.model = { tipo: item.tipo, almacenId: item.almacenId, ubicacionAlmacenId: item.ubicacionAlmacenId, categoriaId: item.categoriaId, esCiego: item.esCiego, observaciones: item.observaciones, productoVarianteIds: item.detalles.map(x => x.productoVarianteId) };
       this.variantesTexto = this.model.productoVarianteIds.join(', ');
@@ -144,48 +153,82 @@ export class ConteoInventarioFormComponent implements OnInit {
 
   async guardar(): Promise<void> {
     const accion = this.id ? 'Editar' : 'Crear';
-    if (this.saving || !this.registroListo || !this.editor.valido(accion)) return;
+    if (this.saving || this.cargandoCatalogos || this.cargandoUbicaciones || !this.catalogosValidos || !this.registroListo || !this.editor.valido(accion)) return;
     this.error = '';
-    if (!this.model.almacenId || this.model.almacenId < 1) { this.error = 'Selecciona un almacén válido.'; return; }
-    if (this.requiereUbicacion && (!this.model.ubicacionAlmacenId || this.model.ubicacionAlmacenId < 1)) { this.error = 'Selecciona una ubicación válida para el conteo por ubicación.'; return; }
-    if (this.requiereCategoria && (!this.model.categoriaId || this.model.categoriaId < 1)) { this.error = 'Selecciona una categoría válida para el conteo por categoría.'; return; }
+    if (!this.tipos.some(t => t.value === this.model.tipo) || !this.almacenes.some(a => a.id === this.model.almacenId)) { this.error = 'Selecciona un tipo y un almacén válidos.'; return; }
+    if ((this.requiereUbicacion || this.model.ubicacionAlmacenId != null) &&
+        (!this.ubicacionesValidas || !this.ubicaciones.some(u => u.id === this.model.ubicacionAlmacenId && u.almacenId === this.model.almacenId))) { this.error = 'Selecciona una ubicación válida del almacén.'; return; }
+    if ((this.requiereCategoria || this.model.categoriaId != null) && !this.categorias.some(c => c.id === this.model.categoriaId)) { this.error = 'Selecciona una categoría válida para el conteo por categoría.'; return; }
     const tokens = this.variantesTexto.split(',').map(x => x.trim()).filter(Boolean);
-    const ids = tokens.map(x => Number(x)).filter(x => Number.isInteger(x) && x > 0);
+    const ids = tokens.filter(x => /^[1-9]\d*$/.test(x)).map(x => Number(x)).filter(x => Number.isSafeInteger(x) && x > 0);
     if (tokens.length !== ids.length) { this.error = 'Las variantes deben ser IDs numéricos positivos separados por coma.'; return; }
     const value: ConteoInventarioFormValue = { ...this.model, productoVarianteIds: [...new Set(ids)] };
     this.saving = true;
     if (!await this.editor.confirmar(accion, { titulo: 'Confirmar guardado', mensaje: '¿Guardar el borrador de conteo?', confirmarTexto: 'Guardar' })) { this.saving = false; return; }
     const request = this.id ? this.service.update(this.id, value) : this.service.create(value);
-    request.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.saving = false)).subscribe({ next: response => { if (!response.success) { this.error = response.message || 'No se pudo guardar el conteo.'; return; } if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/conteos', response.data.id]); }, error: err => this.error = err?.error?.message || 'No se pudo guardar el conteo.' });
+    request.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.saving = false)).subscribe({
+      next: response => {
+        if (!this.editor.valido(accion)) { this.invalidarGuardado(); return; }
+        if (response?.success === false) { this.error = response.message || 'No se pudo guardar el conteo.'; return; }
+        if (response?.success !== true || !documentoInventarioValido(response.data, this.id ?? response.data?.id ?? 0, [EstadoConteoInventario.Borrador]) ||
+            response.data.detalles.some(d => d.conteoInventarioId !== response.data.id)) { this.invalidarGuardado(); return; }
+        if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/conteos', response.data.id]);
+      },
+      error: () => this.invalidarGuardado()
+    });
   }
 
   volver(): void { if (this.saving || this.editor.pendiente()) return; if (this.editor.ref) this.editor.cerrar(false); else void this.router.navigate(['/inventario/conteos']); }
 
+  private invalidarGuardado(): void {
+    this.registroListo = false;
+    this.error = 'No se pudo verificar el guardado. Cierra este formulario y consulta los conteos antes de volver a guardar.';
+  }
+
   private cargarCatalogos(): void {
     this.cargandoCatalogos = true;
-    let pendientes = 2;
-    const finalizar = () => { pendientes--; if (pendientes === 0) this.cargandoCatalogos = false; };
-
-    this.almacenesService.getActivos().pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: response => { if (response.success) this.almacenes = response.data; else this.error = response.message || 'No se pudieron cargar los almacenes activos.'; finalizar(); },
-      error: () => { this.error = 'No se pudieron cargar los almacenes activos.'; finalizar(); }
-    });
-    this.categoriasService.getActivas().pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: response => { if (response.success) this.categorias = response.data; else this.error = response.message || 'No se pudieron cargar las categorías activas.'; finalizar(); },
-      error: () => { this.error = 'No se pudieron cargar las categorías activas.'; finalizar(); }
-    });
+    this.catalogosValidos = false;
+    this.almacenes = [];
+    this.categorias = [];
+    forkJoin({ almacenes: this.almacenesService.getActivos(), categorias: this.categoriasService.getActivas() })
+      .pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.cargandoCatalogos = false)).subscribe({
+        next: ({ almacenes, categorias }) => {
+          if (!this.editor.valido(this.id ? 'Editar' : 'Crear')) return;
+          if (almacenes?.success !== true || !catalogoInventarioValido(almacenes.data, a => typeof a.nombre === 'string' && typeof a.codigo === 'string') ||
+              categorias?.success !== true || !catalogoInventarioValido(categorias.data, c => typeof c.nombre === 'string')) {
+            this.error = 'No se pudieron verificar los catálogos del conteo.'; return;
+          }
+          this.almacenes = almacenes.data;
+          this.categorias = categorias.data;
+          this.catalogosValidos = true;
+        },
+        error: () => this.error = 'No se pudieron cargar los catálogos del conteo.'
+      });
   }
 
   private cargarUbicaciones(limpiarSiFalla: boolean): void {
-    if (!this.model.almacenId || this.model.almacenId < 1) { this.ubicaciones = []; return; }
+    this.consultaUbicaciones?.unsubscribe();
+    this.ubicaciones = [];
+    this.ubicacionesValidas = false;
+    const almacenId = this.model.almacenId;
+    if (!this.editor.valido(this.id ? 'Editar' : 'Crear') || !Number.isSafeInteger(almacenId) || almacenId <= 0) return;
     this.cargandoUbicaciones = true;
-    this.ubicacionesService.getActivas(this.model.almacenId).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.cargandoUbicaciones = false)).subscribe({
+    this.consultaUbicaciones = this.ubicacionesService.getActivas(almacenId).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.cargandoUbicaciones = false)).subscribe({
       next: response => {
-        if (!response.success) { this.ubicaciones = []; if (limpiarSiFalla) this.model.ubicacionAlmacenId = null; this.error = response.message || 'No se pudieron cargar las ubicaciones del almacén.'; return; }
+        if (!this.editor.valido(this.id ? 'Editar' : 'Crear') || almacenId !== this.model.almacenId) return;
+        if (response?.success !== true || !catalogoInventarioValido(response.data, u => u.almacenId === almacenId)) {
+          if (limpiarSiFalla) this.model.ubicacionAlmacenId = null;
+          this.error = 'No se pudieron verificar las ubicaciones del almacén.'; return;
+        }
         this.ubicaciones = response.data;
+        this.ubicacionesValidas = true;
         if (this.model.ubicacionAlmacenId && !this.ubicaciones.some(x => x.id === this.model.ubicacionAlmacenId)) this.model.ubicacionAlmacenId = null;
       },
-      error: () => { this.ubicaciones = []; if (limpiarSiFalla) this.model.ubicacionAlmacenId = null; this.error = 'No se pudieron cargar las ubicaciones del almacén.'; }
+      error: () => {
+        if (!this.editor.valido(this.id ? 'Editar' : 'Crear') || almacenId !== this.model.almacenId) return;
+        if (limpiarSiFalla) this.model.ubicacionAlmacenId = null;
+        this.error = 'No se pudieron cargar las ubicaciones del almacén.';
+      }
     });
   }
 }

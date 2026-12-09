@@ -1,5 +1,11 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-08 Honduras — Detalles documentales aprobados; formularios y catálogos completos
+
+[Run 48172159105](https://github.com/solqaryn/Solqaryn/actions/runs/48172159105), SHA `f484556cde12938fa5ed58b14eda71add45b4289`, intento 1 SUCCESS, once jobs aprobados: compilación, unitarias (7/7 casos residuales, 70/70 del grupo), 105/105 visuales, 48 dirigidos, equivalencia backend 2731, smoke, seis listados LIVE, tres detalles poblados (Kardex, Reservas, Existencias), 16 anchos por superficie y cero escrituras. Artefacto LIVE 16224330672, sha256:f6c19fe268c10ef6e4728588a8e1730913cf70cd15fb61cdb1a6d9c82ca08fba corroborado en log y metadatos; ZIP no descargado. Se conserva la evidencia de los siete artefactos y los controles anteriores.
+
+Intervención funcional: carga paginada completa, secuencial, cancelable y coherente de productos en Kardex y Transferencias, y de existencias en Reservas; rechazo de páginas repetidas, cambios de total y contexto. Kardex rechaza filtros de identidad inválidos u obsoletos. Formularios de Transferencias, Conteos y Reservas rechazan borradores ajenos, validan catálogos y selecciones físicas y no anuncian éxito ni reenvían guardados de resultado no verificable hasta reconciliar el listado. Conteos cancela catálogos dependientes obsoletos. Se conservan las regresiones y se agregan cinco unitarias; se ajustan exclusivamente dos fixtures a contratos de página reales. Sin cambios de API, backend, migraciones, permisos concedidos, workflows, infraestructura ni datos LIVE. No se certifican aún ciclos documentales persistidos completos; 27/150 certificadas. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-08 Honduras — Cierre de detalles de lectura y operaciones documentales
 
 [Run 48165441955](https://github.com/solqaryn/Solqaryn/actions/runs/48165441955), SHA `deaaac224f235310bdec51ea645b33b4a8b1dae1`, intento 1 SUCCESS: plan 147828956291, LIVE 147829128025 y cierre 147830873900. QA_LOTE10_LIVE_RETRY_EQUIVALENCE=PASS (2731 backend, 105 visuales, 48 dirigidos); seis listados y los detalles de Kardex y Existencias poblados aprobados en 16 anchos cada uno, cero escrituras. Artefacto 16216694855, SHA-256 6e2208e0c7561e431f5b93afbd15f2f191cfbd7c351c48b0b5a30af5ef67aa6f corroborado por metadatos y log; ZIP no descargado.

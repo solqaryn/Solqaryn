@@ -1,6 +1,7 @@
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
+import { catalogoInventarioValido, documentoInventarioValido, catalogoPaginadoInventario } from './contexto-listado-inventario';
 
 import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -113,8 +114,8 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
             <div class="error" role="alert">{{ error }}</div>
           }
           @if (!editor.ref) { <div class="actions">
-            <button mat-stroked-button type="button" (click)="volver()" [disabled]="!registroListo || saving">Cancelar</button>
-            <button mat-flat-button color="primary" type="submit" [disabled]="!registroListo || saving || almacenes.length < 2 || variantes.length === 0">
+            <button mat-stroked-button type="button" (click)="volver()" [disabled]="saving">Cancelar</button>
+            <button mat-flat-button color="primary" type="submit" [disabled]="!registroListo || saving || !catalogosValidos || almacenes.length < 2 || variantes.length === 0">
               @if (saving) {
                 <mat-spinner diameter="20"></mat-spinner>
               }
@@ -128,7 +129,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
     </section>
     
       </div>
-      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="saving">Cancelar</button><button mat-flat-button color="primary" type="submit" form="transferencia-form-title-form" [disabled]="saving || loading || catalogLoading || !registroListo || almacenes.length < 2 || variantes.length === 0">{{ editando ? 'Guardar cambios' : 'Crear transferencia' }}</button></mat-dialog-actions> }
+      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="saving">Cancelar</button><button mat-flat-button color="primary" type="submit" form="transferencia-form-title-form" [disabled]="saving || loading || catalogLoading || !registroListo || !catalogosValidos || almacenes.length < 2 || variantes.length === 0">{{ editando ? 'Guardar cambios' : 'Crear transferencia' }}</button></mat-dialog-actions> }
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -139,7 +140,9 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
 export class TransferenciaFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('MovimientosInventario');
   registroListo = false;
+  catalogosValidos = false;
   readonly id: number;
+  private readonly identificadorPresente: boolean;
   almacenes: Almacen[] = [];
   ubicaciones: UbicacionAlmacen[] = [];
   variantes: ProductoVariante[] = [];
@@ -157,7 +160,9 @@ export class TransferenciaFormComponent implements OnInit {
     private readonly ubicacionService: UbicacionAlmacenService,
     private readonly productoService: ProductoService
   ) {
-    this.id = Number((this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id'))) || 0;
+    const raw = this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id');
+    this.identificadorPresente = raw != null;
+    this.id = raw == null ? 0 : Number(raw);
   }
 
   get editando(): boolean { return this.id > 0; }
@@ -165,6 +170,9 @@ export class TransferenciaFormComponent implements OnInit {
   get ubicacionesDestino(): UbicacionAlmacen[] { return this.ubicaciones.filter(item => item.almacenId === this.model.almacenDestinoId); }
 
   ngOnInit(): void {
+    if (this.identificadorPresente && (!Number.isSafeInteger(this.id) || this.id <= 0)) {
+      this.error = 'Identificador de transferencia inválido.'; this.catalogLoading = false; return;
+    }
     if (!this.editor.valido(this.editando ? 'Editar' : 'Crear')) { this.error = 'No tiene permiso para este registro.'; this.catalogLoading = false; return; }
     this.registroListo = !this.editando;
     this.cargarCatalogos();
@@ -173,18 +181,21 @@ export class TransferenciaFormComponent implements OnInit {
 
   async guardar(): Promise<void> {
     const accion = this.editando ? 'Editar' : 'Crear';
-    if (this.saving || !this.registroListo || !this.editor.valido(accion)) return;
+    if (this.saving || this.loading || this.catalogLoading || !this.catalogosValidos || !this.registroListo || !this.editor.valido(accion)) return;
     this.error = '';
     if (!this.esValido()) return;
+    const value: TransferenciaInventarioFormValue = { ...this.model, detalles: this.model.detalles.map(d => ({ ...d })) };
     this.saving = true;
     if (!await this.editor.confirmar(accion, { titulo: 'Confirmar guardado', mensaje: '¿Guardar el borrador de transferencia?', confirmarTexto: 'Guardar' })) { this.saving = false; return; }
-    const operation = this.editando ? this.service.update(this.id, this.model) : this.service.create(this.model);
+    const operation = this.editando ? this.service.update(this.id, value) : this.service.create(value);
     operation.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.saving = false)).subscribe({
       next: response => {
-        if (!response.success) { this.error = response.message || 'No se pudo guardar la transferencia.'; return; }
+        if (!this.editor.valido(accion)) { this.invalidarGuardado(); return; }
+        if (response?.success === false) { this.error = response.message || 'No se pudo guardar la transferencia.'; return; }
+        if (response?.success !== true || !documentoInventarioValido(response.data, this.editando ? this.id : (response.data?.id ?? 0), ['Borrador'])) { this.invalidarGuardado(); return; }
         if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/transferencias', response.data.id]);
       },
-      error: error => this.error = error?.error?.message || 'No se pudo guardar la transferencia.'
+      error: () => this.invalidarGuardado()
     });
   }
 
@@ -211,19 +222,37 @@ export class TransferenciaFormComponent implements OnInit {
     return `${atributos || variante.productoNombre} — SKU ${variante.sku || variante.id}`;
   }
 
+  private invalidarGuardado(): void {
+    this.registroListo = false;
+    this.error = 'No se pudo verificar el guardado. Cierra este formulario y consulta las transferencias antes de volver a guardar.';
+  }
+
   private cargarCatalogos(): void {
     this.catalogLoading = true;
+    this.catalogosValidos = false;
+    this.almacenes = [];
+    this.ubicaciones = [];
+    this.variantes = [];
     forkJoin({
       almacenes: this.almacenService.getActivos(),
       ubicaciones: this.ubicacionService.getActivas(),
-      productos: this.productoService.getPaged({ page: 1, pageSize: 200, activo: true, sortBy: 'Nombre', sortDirection: 'asc' })
+      productos: catalogoPaginadoInventario(page => this.productoService.getPaged({ page, pageSize: 200, activo: true, sortBy: 'Nombre', sortDirection: 'asc' }), 200, () => this.editor.valido(this.editando ? 'Editar' : 'Crear'))
     }).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.catalogLoading = false)).subscribe({
       next: result => {
-        this.almacenes = result.almacenes.success ? result.almacenes.data : [];
-        this.ubicaciones = result.ubicaciones.success ? result.ubicaciones.data : [];
-        this.variantes = result.productos.success
-          ? result.productos.data.items.flatMap(producto => producto.variantes?.filter(variante => variante.activo && !variante.eliminado) ?? [])
-          : [];
+        if (!this.editor.valido(this.editando ? 'Editar' : 'Crear')) return;
+        if (result.almacenes?.success !== true || !catalogoInventarioValido(result.almacenes.data, a => typeof a.codigo === 'string' && typeof a.nombre === 'string') ||
+            result.ubicaciones?.success !== true || !catalogoInventarioValido(result.ubicaciones.data, u => Number.isSafeInteger(u.almacenId) && u.almacenId > 0) ||
+            !catalogoInventarioValido(result.productos, p => catalogoInventarioValido(p.variantes, v => v.productoId === p.id && typeof v.activo === 'boolean'))) {
+          this.error = 'No se pudieron verificar los catálogos necesarios para la transferencia.'; return;
+        }
+        const variantes = result.productos.flatMap(p => p.variantes.filter(v => v.activo && !v.eliminado));
+        if (!catalogoInventarioValido(variantes, v => Number.isSafeInteger(v.productoId) && v.productoId > 0)) {
+          this.error = 'El catálogo de variantes no es coherente.'; return;
+        }
+        this.almacenes = result.almacenes.data;
+        this.ubicaciones = result.ubicaciones.data;
+        this.variantes = variantes;
+        this.catalogosValidos = true;
         if (this.almacenes.length < 2) this.error = 'Se requieren al menos dos almacenes activos para crear una transferencia.';
         else if (this.variantes.length === 0) this.error = 'No hay variantes activas disponibles para transferir.';
       },
@@ -235,8 +264,8 @@ export class TransferenciaFormComponent implements OnInit {
     this.loading = true;
     this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
       next: response => {
-        if (!response.success) { this.error = response.message || 'No se pudo cargar la transferencia.'; return; }
-        if (response.data.estado !== 'Borrador') { this.error = 'Sólo las transferencias en borrador pueden editarse.'; return; }
+        if (!this.editor.valido('Editar')) return;
+        if (response?.success !== true || !documentoInventarioValido(response.data, this.id, ['Borrador'])) { this.error = 'No se pudo verificar el borrador de transferencia solicitado.'; return; }
         this.registroListo = true;
         this.model = {
           almacenOrigenId: response.data.almacenOrigenId,
@@ -258,9 +287,9 @@ export class TransferenciaFormComponent implements OnInit {
     if (this.model.almacenOrigenId <= 0 || this.model.almacenDestinoId <= 0) { this.error = 'Debes indicar almacenes válidos.'; return false; }
     if (this.model.almacenOrigenId === this.model.almacenDestinoId) { this.error = 'El almacén de origen y destino deben ser diferentes.'; return false; }
     if (!this.almacenes.some(item => item.id === this.model.almacenOrigenId) || !this.almacenes.some(item => item.id === this.model.almacenDestinoId)) { this.error = 'Los almacenes deben estar activos.'; return false; }
-    if (!this.model.detalles.length || this.model.detalles.some(item => item.productoVarianteId <= 0 || item.cantidadSolicitada <= 0)) { this.error = 'Cada línea debe tener variante y cantidad positiva.'; return false; }
-    if (this.model.detalles.some(item => item.ubicacionOrigenId && !this.ubicacionesOrigen.some(u => u.id === item.ubicacionOrigenId))) { this.error = 'Una ubicación de origen no pertenece al almacén origen.'; return false; }
-    if (this.model.detalles.some(item => item.ubicacionDestinoId && !this.ubicacionesDestino.some(u => u.id === item.ubicacionDestinoId))) { this.error = 'Una ubicación de destino no pertenece al almacén destino.'; return false; }
+    if (!this.model.detalles.length || this.model.detalles.some(item => !Number.isSafeInteger(item.productoVarianteId) || !this.variantes.some(v => v.id === item.productoVarianteId) || !Number.isSafeInteger(item.cantidadSolicitada) || item.cantidadSolicitada <= 0)) { this.error = 'Cada línea debe tener variante y cantidad positiva.'; return false; }
+    if (this.model.detalles.some(item => item.ubicacionOrigenId != null && !this.ubicacionesOrigen.some(u => u.id === item.ubicacionOrigenId))) { this.error = 'Una ubicación de origen no pertenece al almacén origen.'; return false; }
+    if (this.model.detalles.some(item => item.ubicacionDestinoId != null && !this.ubicacionesDestino.some(u => u.id === item.ubicacionDestinoId))) { this.error = 'Una ubicación de destino no pertenece al almacén destino.'; return false; }
     return true;
   }
 

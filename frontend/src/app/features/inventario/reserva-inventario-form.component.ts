@@ -1,6 +1,7 @@
 import { MatDialogModule } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
+import { catalogoInventarioValido, documentoInventarioValido, catalogoPaginadoInventario } from './contexto-listado-inventario';
 
 import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -62,7 +63,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
             </div>
           }
         </section>
-        @if (!editor.ref) { <footer><button mat-button type="button" (click)="volver()">Cancelar</button><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || guardando || !hayExistenciasReservables">@if (guardando) {
+        @if (!editor.ref) { <footer><button mat-button type="button" (click)="volver()">Cancelar</button><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || guardando || !registroListo || !catalogosValidos || !hayExistenciasReservables">@if (guardando) {
         <mat-spinner diameter="20"></mat-spinner>
         }@if (!guardando) {
         <span>Guardar reserva</span>
@@ -72,7 +73,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
     </section>
     
       </div>
-      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="guardando">Cancelar</button><button mat-flat-button color="primary" type="submit" form="reserva-form-title-form" [disabled]="guardando || loading || !registroListo || form.invalid || !hayExistenciasReservables">Guardar reserva</button></mat-dialog-actions> }
+      @if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" (click)="volver()" [disabled]="guardando">Cancelar</button><button mat-flat-button color="primary" type="submit" form="reserva-form-title-form" [disabled]="guardando || loading || !registroListo || !catalogosValidos || form.invalid || !hayExistenciasReservables">Guardar reserva</button></mat-dialog-actions> }
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -81,6 +82,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
 export class ReservaInventarioFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('MovimientosInventario');
   registroListo = false;
+  catalogosValidos = false;
   form: FormGroup;
   existencias: ExistenciaVariante[] = [];
   editando = false;
@@ -106,9 +108,9 @@ export class ReservaInventarioFormComponent implements OnInit {
 
   ngOnInit(): void {
     const raw = (this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id'));
-    if (raw) {
+    if (raw != null) {
       this.id = Number(raw);
-      if (!Number.isInteger(this.id) || this.id <= 0) { this.error = 'Identificador de reserva inválido.'; this.loading = false; return; }
+      if (!Number.isSafeInteger(this.id) || this.id <= 0) { this.error = 'Identificador de reserva inválido.'; this.loading = false; return; }
       this.editando = true;
     }
     if (!this.editor.valido(this.editando ? 'Editar' : 'Crear')) { this.loading = false; this.error = 'No tiene permiso para este registro.'; return; }
@@ -154,8 +156,8 @@ export class ReservaInventarioFormComponent implements OnInit {
     this.error = '';
     this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
       next: r => {
-        if (!r.success) { this.error = r.message || 'No se pudo cargar la reserva.'; return; }
-        if (r.data.estado !== 'Borrador') { this.error = 'Sólo las reservas en Borrador pueden editarse.'; return; }
+        if (!this.editor.valido('Editar')) return;
+        if (r?.success !== true || !documentoInventarioValido(r.data, this.id, ['Borrador'])) { this.error = 'No se pudo verificar el borrador de reserva solicitado.'; return; }
         this.registroListo = true;
         this.detalles.clear();
         r.data.detalles.forEach(d => {
@@ -178,7 +180,7 @@ export class ReservaInventarioFormComponent implements OnInit {
 
   async guardar(): Promise<void> {
     const accion = this.editando ? 'Editar' : 'Crear';
-    if (this.guardando || !this.registroListo || !this.editor.valido(accion)) return;
+    if (this.guardando || this.loading || !this.catalogosValidos || !this.registroListo || !this.editor.valido(accion)) return;
     if (this.form.invalid || this.detalles.length === 0) { this.form.markAllAsTouched(); return; }
     const raw = this.form.getRawValue();
     const detalles = raw['detalles'].map((d: Record<string, unknown>) => ({ productoVarianteId: Number(d['productoVarianteId']), almacenId: Number(d['almacenId']), ubicacionAlmacenId: d['ubicacionAlmacenId'] ? Number(d['ubicacionAlmacenId']) : null, cantidad: Number(d['cantidad']) }));
@@ -186,9 +188,14 @@ export class ReservaInventarioFormComponent implements OnInit {
     if (new Set(claves).size !== claves.length) { this.error = 'No puedes reservar dos veces la misma existencia física dentro del documento.'; return; }
     const sobreReserva = raw['detalles'].find((d: Record<string, unknown>) => {
       const existencia = this.existencias.find(x => x.id === Number(d['existenciaVarianteId']));
-      return existencia && Number(d['cantidad']) > existencia.stockDisponible;
+      const cantidad = Number(d['cantidad']);
+      return !existencia || !Number.isSafeInteger(cantidad) || cantidad <= 0 ||
+        Number(d['productoVarianteId']) !== existencia.productoVarianteId ||
+        Number(d['almacenId']) !== existencia.almacenId ||
+        (d['ubicacionAlmacenId'] == null ? null : Number(d['ubicacionAlmacenId'])) !== (existencia.ubicacionAlmacenId ?? null) ||
+        cantidad > existencia.stockDisponible;
     });
-    if (sobreReserva) { this.error = 'La cantidad solicitada supera el stock disponible de una de las existencias seleccionadas.'; return; }
+    if (sobreReserva) { this.error = 'Verifica la existencia física seleccionada y su cantidad entera dentro del stock disponible.'; return; }
 
     const fechaExpiracionRaw = raw['fechaExpiracion'] as string | null;
     if (fechaExpiracionRaw) {
@@ -199,33 +206,56 @@ export class ReservaInventarioFormComponent implements OnInit {
       }
     }
     const ventaIdRaw = raw['ventaId'] as number | null;
+    if (ventaIdRaw != null && (!Number.isSafeInteger(Number(ventaIdRaw)) || Number(ventaIdRaw) <= 0)) { this.error = 'El identificador de venta debe ser un entero positivo.'; return; }
     const fechaExpiracion = fechaExpiracionRaw ? new Date(fechaExpiracionRaw).toISOString() : null;
     this.guardando = true;
     if (!await this.editor.confirmar(accion, { titulo: 'Confirmar guardado', mensaje: '¿Guardar el borrador de reserva?', confirmarTexto: 'Guardar' })) { this.guardando = false; return; }
     const request = this.editando ? this.service.update(this.id, { fechaExpiracion, detalles }) : this.service.create({ ventaId: ventaIdRaw ? Number(ventaIdRaw) : null, fechaExpiracion, detalles });
     this.error = '';
-    request.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.guardando = false)).subscribe({ next: r => { if (!r.success) { this.error = r.message || 'No se pudo guardar la reserva.'; return; } if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/reservas', r.data.id]); }, error: () => this.error = 'No se pudo guardar la reserva.' });
+    request.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.guardando = false)).subscribe({
+      next: r => {
+        if (!this.editor.valido(accion)) { this.invalidarGuardado(); return; }
+        if (r?.success === false) { this.error = r.message || 'No se pudo guardar la reserva.'; return; }
+        if (r?.success !== true || !documentoInventarioValido(r.data, this.editando ? this.id : (r.data?.id ?? 0), ['Borrador'])) { this.invalidarGuardado(); return; }
+        if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/reservas', r.data.id]);
+      },
+      error: () => this.invalidarGuardado()
+    });
   }
 
   volver(): void { if (this.guardando || this.editor.pendiente()) return; if (this.editor.ref) this.editor.cerrar(false); else void this.router.navigate(['/inventario/reservas']); }
 
-  private cargarExistencias(page = 1, acumuladas: ExistenciaVariante[] = []): void {
-    this.existenciaService.getPaged({ page, pageSize: 200, sortBy: 'productoNombre', sortDirection: 'asc' }).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: response => {
-        if (!response.success) { this.error = response.message || 'No se pudieron cargar las existencias físicas.'; this.loading = false; return; }
-        const nuevas = [...acumuladas, ...response.data.items];
-        if (page < response.data.totalPages && page < 50) {
-          this.cargarExistencias(page + 1, nuevas);
-          return;
-        }
-        this.existencias = nuevas;
-        if (response.data.totalPages > 50) this.error = 'El catálogo físico supera el límite operativo de carga. Refina el inventario antes de crear la reserva.';
-        if (this.editando) this.cargar();
-        else this.loading = false;
-      },
-      error: () => { this.error = 'No se pudieron cargar las existencias físicas.'; this.loading = false; }
-    });
+  private invalidarGuardado(): void {
+    this.registroListo = false;
+    this.error = 'No se pudo verificar el guardado. Cierra este formulario y consulta las reservas antes de volver a guardar.';
   }
 
-  private toLocalInput(value?: string | null): string | null { if (!value) return null; const date = new Date(value); const offset = date.getTimezoneOffset() * 60000; return new Date(date.getTime() - offset).toISOString().slice(0,16); }
+  private cargarExistencias(): void {
+    this.catalogosValidos = false;
+    this.existencias = [];
+    this.loading = true;
+    catalogoPaginadoInventario(page => this.existenciaService.getPaged({ page, pageSize: 200, sortBy: 'productoNombre', sortDirection: 'asc' }), 200, () => this.editor.valido(this.editando ? 'Editar' : 'Crear'))
+      .pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+        next: items => {
+          if (!this.editor.valido(this.editando ? 'Editar' : 'Crear')) { this.loading = false; return; }
+          if (!catalogoInventarioValido(items, x => Number.isSafeInteger(x.productoVarianteId) && x.productoVarianteId > 0 &&
+              Number.isSafeInteger(x.almacenId) && x.almacenId > 0 && Number.isFinite(x.stockDisponible))) {
+            this.error = 'No se pudieron verificar las existencias físicas.'; this.loading = false; return;
+          }
+          this.existencias = items;
+          this.catalogosValidos = true;
+          if (this.editando) this.cargar();
+          else this.loading = false;
+        },
+        error: () => { this.error = 'No se pudieron cargar las existencias físicas.'; this.loading = false; }
+      });
+  }
+
+  private toLocalInput(value?: string | null): string | null {
+    if (!value) return null;
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return null;
+    const offset = date.getTimezoneOffset() * 60000;
+    return new Date(date.getTime() - offset).toISOString().slice(0,16);
+  }
 }

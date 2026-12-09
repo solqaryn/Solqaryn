@@ -25,8 +25,22 @@ for (const caso of casos) for (const viewport of [{width:1280,height:900},{width
     await page.route(API+'/almacenes/activos',r=>r.fulfill({json:ok([{id:1,codigo:'ALM-1',nombre:'Origen',sucursalNombre:'QA',activo:true},{id:2,codigo:'ALM-2',nombre:'Destino',sucursalNombre:'QA',activo:true}])}));
     await page.route(API+'/categorias/activas',r=>r.fulfill({json:ok([])}));
     await page.route(API+'/ubicaciones-almacen/activas**',r=>r.fulfill({json:ok([])}));
-    await page.route(url=>url.origin===API&&url.pathname==='/productos',r=>r.fulfill({json:ok({items:[],totalCount:0,totalPages:1})}));
-    await page.route(url=>url.origin===API&&url.pathname==='/existencias-variante',r=>r.fulfill({json:ok({items:[],totalCount:0,totalPages:1})}));
+    await page.route(url=>url.origin===API&&url.pathname==='/productos',r=>{
+      const url=new URL(r.request().url());
+      const pageSize=Number(url.searchParams.get('pageSize'));
+      expect(pageSize).toBeGreaterThan(0);
+      expect(pageSize).toBeLessThanOrEqual(200);
+      expect(url.searchParams.get('page')).toBe('1');
+      return r.fulfill({json:ok({items:[],totalCount:0,page:1,pageSize,totalPages:0})});
+    });
+    await page.route(url=>url.origin===API&&url.pathname==='/existencias-variante',r=>{
+      const url=new URL(r.request().url());
+      const pageSize=Number(url.searchParams.get('pageSize'));
+      expect(pageSize).toBeGreaterThan(0);
+      expect(pageSize).toBeLessThanOrEqual(200);
+      expect(url.searchParams.get('page')).toBe('1');
+      return r.fulfill({json:ok({items:[],totalCount:0,page:1,pageSize,totalPages:0})});
+    });
     await page.route(url=>url.origin===API&&url.pathname==='/'+caso.api,r=>{ if(r.request().method()!=='GET') escrituras++; return r.fulfill({json:ok({items:[registro],totalCount:1,page:1,pageSize:20,totalPages:1})}); });
     await page.route(API+'/'+caso.api+'/41',r=>{ if(r.request().method()!=='GET') escrituras++; return r.fulfill({json:ok(registro)}); });
     await page.route(API+'/'+caso.api+'/41/'+caso.endpoint,r=>{
