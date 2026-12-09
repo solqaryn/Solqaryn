@@ -33,10 +33,10 @@
           </div>
           @if (puedeEditar()) {
             <div class="header-actions">
-              @if (!p.usaVariantes) {
+              @if (puedeAjustarStock()) {
                 <button class="action-edit" mat-button type="button" (click)="ajustarStockProducto()" [disabled]="ajustandoStock()">
                   <mat-icon>warehouse</mat-icon>
-                  {{ ajustandoStock() ? 'Ajustando...' : 'Ajustar inventario' }}
+                  {{ ajustandoStock() ? 'Abriendo ajuste…' : 'Ajustar inventario' }}
                 </button>
               }
               <button class="action-edit" type="button" mat-button (click)="abrirMantenimiento('variantes')"><mat-icon>tune</mat-icon> Variantes</button>

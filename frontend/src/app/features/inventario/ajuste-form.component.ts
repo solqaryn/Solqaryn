@@ -372,7 +372,8 @@ export class AjusteFormComponent implements OnInit {
     });
 
     if (!detallesResueltos.length || detallesResueltos.some(({ existencia, detalle }: any) => !existencia ||
-        !Number.isSafeInteger(Number(detalle.cantidadObjetivo)) || Number(detalle.cantidadObjetivo) < 0)) {
+        !Number.isSafeInteger(Number(detalle.cantidadObjetivo)) || Number(detalle.cantidadObjetivo) < 0 ||
+        Number(detalle.cantidadObjetivo) > 2147483647)) {
       this.error.set('Selecciona una existencia física válida para cada detalle antes de guardar el borrador.');
       return;
     }
@@ -443,9 +444,32 @@ export class AjusteFormComponent implements OnInit {
           }
           this.productos.set(productos);
           this.catalogosValidos.set(true);
+          if (this.ajusteId == null) this.aplicarProductoSugerido();
         },
         error: () => this.error.set('No fue posible cargar los productos disponibles.')
       });
+  }
+
+  private aplicarProductoSugerido(): void {
+    const query = this.route.snapshot.queryParamMap;
+    const productoRaw = query?.get('productoId');
+    const varianteRaw = query?.get('productoVarianteId');
+    if (productoRaw == null && varianteRaw == null) return;
+    const parseId = (raw: string | null | undefined) =>
+      raw && /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) && Number(raw) > 0 && Number(raw) <= 2147483647
+        ? Number(raw) : null;
+    const productoId = parseId(productoRaw);
+    const varianteId = parseId(varianteRaw);
+    if (!productoId || !varianteId || !this.contextoVigente() ||
+        !this.variantesProducto(productoId).some(v => v.id === varianteId && v.productoId === productoId)) {
+      this.error.set('No se pudo verificar el producto y la variante sugeridos. Selecciónalos de nuevo.');
+      return;
+    }
+    const detalle = this.detalles.at(0);
+    if (!detalle) return;
+    detalle.patchValue({ productoId, productoVarianteId: varianteId, existenciaId: null,
+      almacenId: null, ubicacionAlmacenId: null, cantidadObjetivo: null });
+    this.onVarianteChange(0, varianteId);
   }
 
   private cargar(id: number): void {

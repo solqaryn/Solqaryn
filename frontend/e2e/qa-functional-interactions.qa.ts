@@ -5864,3 +5864,165 @@ test('QA-UI-01 lote 11: detalle directo de producto, cambio de identidad y recup
     await Promise.all([api.dispose(), empresaB.dispose()]);
   }
 });
+
+test('QA-UI-01 lote 11: variantes directas, identidad y edición con existencia conservada', async ({ page }) => {
+  test.setTimeout(180_000);
+  const api = await apiAutenticada();
+  const empresaB = await apiAutenticada(2);
+  try {
+    const baseId = fixtureId('/productos/1', /^\/productos\/(\d+)$/);
+    const base = await data<Producto>(await api.get('/productos/' + baseId));
+    const tag = 'QA-VARIANTE-' + Date.now().toString(36).toUpperCase();
+    const identidad = await closingProduct(api, tag);
+    const productoPath = '/productos/' + identidad.productoId;
+    const producto = await data<Producto>(await api.get(productoPath));
+    const v = producto.variantes.find(item => item.id === identidad.productoVarianteId);
+    expect(v).toBeTruthy();
+    if (!v) throw new Error('Variante de prueba no persistida');
+    expect(producto.id).not.toBe(base.id);
+    const writes = trackWrites(page, '/productos');
+    const host = page.locator('app-producto-variantes');
+    await page.goto('/productos/' + baseId + '/variantes');
+    await expect(host.locator('.page-header')).toContainText(base.nombre);
+    await host.evaluate(el => el.setAttribute('data-qa-variant-instance', 'retained'));
+    const response = responseFor(page, productoPath);
+    await page.evaluate(next => {
+      history.pushState(history.state, '', next);
+      dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+    }, productoPath + '/variantes');
+    expect((await data<Producto>(await response)).id).toBe(producto.id);
+    await expect(host).toHaveAttribute('data-qa-variant-instance', 'retained');
+    await expect(host.locator('.page-header')).toContainText(producto.nombre);
+    const row = host.getByRole('row').filter({ hasText: v.sku });
+    await expect(row).toHaveCount(1);
+    await row.getByTitle('Editar metadatos', { exact: true }).click();
+    const form = host.locator('form.variant-form');
+    await expect(form.locator('input[formcontrolname="cantidad"]')).toBeDisabled();
+    await expect(form.locator('input[formcontrolname="cantidad"]')).toHaveValue(String(v.cantidad));
+    await expect(form.locator('input[formcontrolname="sku"]')).toHaveValue(v.sku);
+    await form.locator('input[formcontrolname="precio"]').fill('191');
+    const save = form.getByRole('button', { name: 'Guardar variante', exact: true });
+    await expect(save).toBeEnabled();
+    await save.click();
+    const confirm = page.locator('app-alert-dialog');
+    await expect(confirm.getByRole('heading', { name: 'Guardar cambios de variante', exact: true })).toBeVisible();
+    await confirm.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await expect(confirm).toHaveCount(0);
+    expect(writes).toEqual([]);
+    const variantePath = productoPath + '/variantes/' + v.id;
+    const updated = responseFor(page, variantePath, {}, 'PUT');
+    await save.click();
+    await confirm.getByRole('button', { name: 'Guardar', exact: true }).click();
+    const result = await data<import('../src/app/core/models/producto.model').ProductoVariante>(await updated);
+    expect(result.id).toBe(v.id);
+    expect(result.productoId).toBe(producto.id);
+    await expect(host.getByRole('heading', { name: 'Nueva variante', exact: true })).toBeVisible();
+    const persisted = await data<Producto>(await api.get(productoPath));
+    expect(persisted.variantes.find(item => item.id === v.id)).toEqual(expect.objectContaining({
+      id: v.id, sku: v.sku, cantidad: v.cantidad, precio: 191
+    }));
+    type Stock = import('../src/app/core/models/existencia-variante.model').ExistenciaVariante;
+    const stock = await data<PagedResult<Stock>>(await api.get('/existencias-variante', { params: {
+      page: 1, pageSize: 20, productoVarianteId: v.id, almacenId: identidad.almacenId, soloRaizAlmacen: true
+    } }));
+    expect(stock.items).toHaveLength(1);
+    expect(stock.items[0]).toEqual(expect.objectContaining({ productoVarianteId: v.id, stockFisico: v.cantidad }));
+    await closingForeign(empresaB, productoPath);
+    expect(writes).toEqual(['PUT']);
+    await anchoLote04(page, 'variantes directas');
+    await expect(row).toBeVisible();
+    await row.getByTitle('Nuevo ajuste físico', { exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/inventario/ajustes/nuevo');
+    expect(new URL(page.url()).searchParams.get('productoId')).toBe(String(producto.id));
+    expect(new URL(page.url()).searchParams.get('productoVarianteId')).toBe(String(v.id));
+    const ajuste = page.locator('app-ajuste-form');
+    await expect(ajuste.locator('mat-select[formcontrolname="productoId"]')).toContainText(producto.nombre);
+    await expect(ajuste.locator('mat-select[formcontrolname="productoVarianteId"]')).toContainText(v.sku);
+    await expect(ajuste.locator('input[formcontrolname="cantidadObjetivo"]')).toHaveValue('');
+    await expect(ajuste.getByRole('button', { name: 'Guardar borrador', exact: true })).toBeDisabled();
+    await ajuste.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/inventario/ajustes');
+    expect(writes).toEqual(['PUT']);
+    console.log('QA_LOTE11_VARIANTES_IDENTIDAD_PERSISTIDA=PASS');
+  } finally {
+    await Promise.all([api.dispose(), empresaB.dispose()]);
+  }
+});
+
+test('QA-UI-01 lote 11: ajuste formal desde el detalle de un producto simple', async ({ page }) => {
+  test.setTimeout(240_000);
+  type Stock = import('../src/app/core/models/existencia-variante.model').ExistenciaVariante;
+  type Ajuste = import('../src/app/core/models/ajuste-inventario.model').AjusteInventario;
+  const api = await apiAutenticada();
+  try {
+    const almacenId = closingFixture('/almacenes/1/editar');
+    const tag = 'QA-SIMPLE-' + Date.now().toString(36).toUpperCase();
+    const creado = await data<Producto>(await api.post('/productos', { multipart: {
+      Nombre: tag, TipoInventario: '1', Cantidad: '5', Costo: '12', Precio: '25',
+      UmbralStockBajo: '2', AlmacenInicialId: String(almacenId)
+    } }));
+    const path = '/productos/' + creado.id;
+    const producto = await data<Producto>(await api.get(path));
+    expect(producto.usaVariantes).toBe(false);
+    const tecnicas = producto.variantes.filter(v => v.esTecnica && v.activo);
+    expect(tecnicas).toHaveLength(1);
+    const variante = tecnicas[0];
+    const stocks = await data<PagedResult<Stock>>(await api.get('/existencias-variante', { params: {
+      page: 1, pageSize: 20, productoVarianteId: variante.id, almacenId, soloRaizAlmacen: true
+    } }));
+    expect(stocks.items).toHaveLength(1);
+    const stock = stocks.items[0];
+    expect(stock.stockFisico).toBe(5);
+    const stockPath = '/existencias-variante/' + stock.id;
+    const writes = trackWrites(page, '/productos');
+    await page.goto(path);
+    const detalle = page.locator('app-producto-detail');
+    await expect(detalle.getByRole('heading', { name: tag, exact: true })).toBeVisible();
+    await detalle.getByRole('button', { name: 'Ajustar inventario', exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/inventario/ajustes/nuevo');
+    expect(new URL(page.url()).searchParams.get('productoId')).toBe(String(producto.id));
+    expect(new URL(page.url()).searchParams.get('productoVarianteId')).toBe(String(variante.id));
+    const form = page.locator('app-ajuste-form');
+    await expect(form.locator('mat-select[formcontrolname="productoId"]')).toContainText(tag);
+    await expect(form.locator('mat-select[formcontrolname="productoVarianteId"]')).toContainText(variante.sku || 'Variante #' + variante.id);
+    const objetivo = form.locator('input[formcontrolname="cantidadObjetivo"]');
+    await expect(objetivo).toHaveValue('');
+    const save = form.getByRole('button', { name: 'Guardar borrador', exact: true });
+    await expect(save).toBeDisabled();
+    const existencia = form.locator('mat-select[formcontrolname="existenciaId"]');
+    await expect(existencia).toBeEnabled();
+    await existencia.click();
+    const options = page.getByRole('option');
+    await expect(options).toHaveCount(1);
+    await expect(options.first()).toContainText('Stock 5');
+    await options.first().click();
+    await form.locator('input[formcontrolname="motivo"]').fill(tag);
+    await objetivo.fill('7');
+    await expect(save).toBeEnabled();
+    const respuesta = responseFor(page, '/inventario/ajustes', {}, 'POST');
+    await save.click();
+    const borrador = await data<Ajuste>(await respuesta);
+    await page.waitForURL(url => url.pathname === '/inventario/ajustes');
+    expect(borrador.estado).toBe('Borrador');
+    expect(borrador.detalles).toHaveLength(1);
+    expect(borrador.detalles[0]).toEqual(expect.objectContaining({
+      productoId: producto.id, productoVarianteId: variante.id, almacenId, cantidadObjetivo: 7
+    }));
+    expect((await data<Stock>(await api.get(stockPath))).stockFisico).toBe(5);
+    const lista = page.locator('app-ajustes-list');
+    await lista.locator('input[name="search"]').fill(borrador.numeroAjuste);
+    const lectura = responseFor(page, '/inventario/ajustes', { search: borrador.numeroAjuste });
+    await lista.getByRole('button', { name: 'Aplicar', exact: true }).click();
+    expect((await lectura).ok()).toBe(true);
+    const fila = lista.locator('tbody tr').filter({ hasText: borrador.numeroAjuste });
+    await expect(fila).toHaveCount(1);
+    await fila.getByRole('button', { name: 'Confirmar', exact: true }).click();
+    const confirm = responseFor(page, '/inventario/ajustes/' + borrador.id + '/confirmar', {}, 'POST');
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirmar ajuste', exact: true }).click();
+    expect((await confirm).ok()).toBe(true);
+    expect((await data<Stock>(await api.get(stockPath))).stockFisico).toBe(7);
+    expect((await data<Producto>(await api.get(path))).cantidad).toBe(7);
+    expect(writes).toEqual([]);
+    console.log('QA_LOTE11_AJUSTE_FORMAL_DESDE_PRODUCTO=PASS');
+  } finally { await api.dispose(); }
+});

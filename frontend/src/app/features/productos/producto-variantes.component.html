@@ -11,8 +11,11 @@
   </div>
 </div>
 
-@if (errorMessage()) {
-  <div class="alert" role="alert"><mat-icon>error_outline</mat-icon>{{ errorMessage() }}</div>
+@if (errorMessage() || catalogosFallidos()) {
+  <div class="alert" role="alert"><mat-icon>error_outline</mat-icon>{{ errorMessage() || 'No se pudieron verificar los catálogos de variantes.' }}</div>
+  @if (!contextoBloqueado() && productoId > 0 && !loading() && (!producto() || !catalogosListos())) {
+    <button mat-button type="button" [disabled]="operando()" (click)="reintentar()">Reintentar</button>
+  }
 }
 
 <section class="card form-card" id="editor-variante">
@@ -106,8 +109,8 @@
     </mat-form-field>
 
     <div class="form-actions">
-      @if (editandoId()) { <button mat-button type="button" (click)="cancelar()">Cancelar</button> }
-      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || mutando()">
+      @if (editandoId()) { <button mat-button type="button" [disabled]="operando()" (click)="cancelar()">Cancelar</button> }
+      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || !puedeOperar() || !catalogosListos() || operando()">
         @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
         Guardar variante
       </button>
@@ -165,11 +168,14 @@
           <th mat-header-cell *matHeaderCellDef>Acciones</th>
           <td mat-cell *matCellDef="let v" class="actions">
             <button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver ' + (v.etiqueta || v.sku)" [appConsultaRegistro]="{ historial: { tipo: 'variantes', id: v.id }, titulo: 'Variante: ' + (v.etiqueta || v.sku), campos: { 'Producto': v.productoNombre, 'SKU': v.sku, 'Código de barras': v.codigoBarras, 'Marca': v.marcaNombre, 'Modelo': v.modeloNombre, 'Color': v.colorNombre, 'Talla': v.tallaNombre, 'Stock consolidado': v.cantidad, 'Umbral de stock bajo': v.umbralStockBajo, 'Costo (HNL)': v.costo, 'Precio (HNL)': v.precio, 'Estado': v.activo ? v.estadoInventario : 'Inactiva', 'Variante técnica': v.esTecnica, 'Fecha de creación': v.fechaCreacion, 'Fecha de actualización': v.fechaActualizacion } }"><mat-icon>visibility</mat-icon></button>
-            <button mat-icon-button type="button" title="Galería de la variante" [attr.aria-label]="'Administrar imágenes de ' + (v.etiqueta || v.sku)" (click)="gestionarImagenes(v)"><mat-icon>photo_library</mat-icon></button>
+            <button mat-icon-button type="button" title="Galería de la variante" [attr.aria-label]="'Administrar imágenes de ' + (v.etiqueta || v.sku)" [disabled]="!puedeOperar() || operando()" (click)="gestionarImagenes(v)"><mat-icon>photo_library</mat-icon></button>
             <button mat-icon-button type="button" title="Configurar existencia física" [attr.aria-label]="'Configurar existencia física de ' + (v.etiqueta || v.sku)" [routerLink]="['/inventario/existencias/nueva']" [queryParams]="{ productoId: productoId, productoVarianteId: v.id }"><mat-icon>warehouse</mat-icon></button>
-            <button mat-icon-button type="button" title="Editar metadatos" [disabled]="v.esTecnica" (click)="editar(v)"><mat-icon>edit</mat-icon></button>
-            <button mat-icon-button type="button" [title]="v.activo ? 'Desactivar' : 'Activar'" [disabled]="v.esTecnica || saving() || mutando()" (click)="cambiarEstado(v)"><mat-icon>{{ v.activo ? 'toggle_on' : 'toggle_off' }}</mat-icon></button>
-            <button mat-icon-button type="button" title="Eliminar" [disabled]="v.esTecnica || v.cantidad !== 0" (click)="eliminar(v)"><mat-icon>delete</mat-icon></button>
+            @if (puedeAjustarVariante(v)) {
+              <button mat-icon-button type="button" title="Nuevo ajuste físico" [attr.aria-label]="'Ajustar inventario de ' + (v.etiqueta || v.sku)" [disabled]="operando()" (click)="ajustarStock(v)"><mat-icon>tune</mat-icon></button>
+            }
+            <button mat-icon-button type="button" title="Editar metadatos" [disabled]="v.esTecnica || !puedeOperar() || !catalogosListos() || operando()" (click)="editar(v)"><mat-icon>edit</mat-icon></button>
+            <button mat-icon-button type="button" [title]="v.activo ? 'Desactivar' : 'Activar'" [disabled]="v.esTecnica || !puedeOperar() || operando()" (click)="cambiarEstado(v)"><mat-icon>{{ v.activo ? 'toggle_on' : 'toggle_off' }}</mat-icon></button>
+            <button mat-icon-button type="button" title="Eliminar" [disabled]="v.esTecnica || v.cantidad !== 0 || !puedeOperar() || operando()" (click)="eliminar(v)"><mat-icon>delete</mat-icon></button>
           </td>
         </ng-container>
         <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
@@ -196,7 +202,7 @@
         @if (!variante.esTecnica && !cargandoImagenes()) {
           <span class="counter" aria-live="polite">{{ imagenesEspecificasCount }}/{{ maxImagenesVariante }} específicas</span>
         }
-        <button mat-icon-button type="button" aria-label="Cerrar galería de variante" title="Cerrar galería" (click)="cerrarImagenesVariante()"><mat-icon>close</mat-icon></button>
+        <button mat-icon-button type="button" aria-label="Cerrar galería de variante" title="Cerrar galería" [disabled]="operando()" (click)="cerrarImagenesVariante()"><mat-icon>close</mat-icon></button>
       </div>
     </div>
 
@@ -216,22 +222,22 @@
             </div>
             <div class="variant-image-actions" role="group" aria-label="Acciones de fotografía">
               @if (puedeExportar()) {
-                <button mat-icon-button type="button" title="Descargar imagen" aria-label="Descargar imagen de variante" [disabled]="descargandoImagenId() === imagen.id" (click)="descargarImagenVariante(imagen)">
+                <button mat-icon-button type="button" title="Descargar imagen" aria-label="Descargar imagen de variante" [disabled]="descargandoImagenId() !== null" (click)="descargarImagenVariante(imagen)">
                   @if (descargandoImagenId() === imagen.id) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>download</mat-icon> }
                 </button>
               }
               @if (imagen.productoVarianteId != null) {
                 @if (!imagen.esPrincipal) {
-                  <button mat-icon-button type="button" title="Marcar como principal de esta variante" aria-label="Marcar como principal" (click)="marcarPrincipalVariante(imagen)"><mat-icon>star</mat-icon></button>
+                  <button mat-icon-button type="button" title="Marcar como principal de esta variante" aria-label="Marcar como principal" [disabled]="operando()" (click)="marcarPrincipalVariante(imagen)"><mat-icon>star</mat-icon></button>
                 }
-                <button mat-icon-button type="button" title="Eliminar imagen de esta variante" aria-label="Eliminar imagen" (click)="eliminarImagenVariante(imagen)"><mat-icon>delete</mat-icon></button>
+                <button mat-icon-button type="button" title="Eliminar imagen de esta variante" aria-label="Eliminar imagen" [disabled]="operando()" (click)="eliminarImagenVariante(imagen)"><mat-icon>delete</mat-icon></button>
               }
             </div>
           </article>
         }
         @if (!variante.esTecnica && espaciosImagenesVariante > 0) {
-          <input #variantFileInput type="file" accept="image/jpeg,image/png,image/webp" multiple hidden [disabled]="subiendoImagenes()" (change)="onImagenesVarianteSelected($event)">
-          <button class="gallery-upload" type="button" [disabled]="subiendoImagenes()" (click)="variantFileInput.click()">
+          <input #variantFileInput type="file" accept="image/jpeg,image/png,image/webp" multiple hidden [disabled]="operando() || cargandoImagenes()" (change)="onImagenesVarianteSelected($event)">
+          <button class="gallery-upload" type="button" [disabled]="operando() || cargandoImagenes()" (click)="variantFileInput.click()">
             <mat-icon aria-hidden="true">add_photo_alternate</mat-icon>
             <strong>{{ imagenesSonFallback ? 'Crear galería propia' : 'Agregar imágenes' }}</strong>
             <span>JPG, PNG o WebP</span>
@@ -244,5 +250,5 @@
 }
 
 </div>
-@if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" [disabled]="saving() || mutando() || subiendoImagenes() || ajustandoId() !== null" (click)="cerrarModal()">Cerrar</button></mat-dialog-actions> }
+@if (editor.ref) { <mat-dialog-actions align="end"><button mat-button type="button" [disabled]="operando()" (click)="cerrarModal()">Cerrar</button></mat-dialog-actions> }
 </div>

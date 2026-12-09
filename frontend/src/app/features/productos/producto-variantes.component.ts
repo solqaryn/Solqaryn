@@ -1,12 +1,12 @@
 import { MatDialogModule } from '@angular/material/dialog';
-import { crearEditorInstitucional, crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
+import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, inject, signal, effect, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { forkJoin, Subscription } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -41,7 +41,7 @@ const MAX_IMAGENES_VARIANTE = 5;
 })
 export class ProductoVariantesComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Productos');
-  private readonly acciones = crearAccionesInstitucionales('Productos');
+  private readonly router = inject(Router);
   readonly mutando = signal(false);
   private readonly fb = inject(FormBuilder);
   private readonly productoService = inject(ProductoService);
@@ -73,6 +73,15 @@ export class ProductoVariantesComponent implements OnInit {
   readonly displayedColumns = ['variante', 'sku', 'codigoBarras', 'stock', 'costo', 'precio', 'estado', 'acciones'];
   readonly maxImagenesVariante = MAX_IMAGENES_VARIANTE;
   productoId = 0;
+  private revision = 0;
+  private lectura?: Subscription;
+  private lecturaGaleria?: Subscription;
+  private lecturaCatalogos?: Subscription;
+  private lecturaAlmacenes?: Subscription;
+  private descarga?: Subscription;
+  readonly catalogosListos = signal(false);
+  readonly catalogosFallidos = signal(false);
+  readonly contextoBloqueado = signal(false);
 
   readonly form = this.fb.group({
     marcaId: [null as number | null],
@@ -88,46 +97,176 @@ export class ProductoVariantesComponent implements OnInit {
     precio: [0, [Validators.required, Validators.min(0.01)]]
   });
 
+  constructor() {
+    effect(() => {
+      if (!this.editor.valido('Editar')) {
+        this.contextoBloqueado.set(true);
+        this.limpiarIdentidad();
+        this.catalogosListos.set(false);
+        this.marcas.set([]);
+        this.modelos.set([]);
+        this.colores.set([]);
+        this.tallas.set([]);
+        this.almacenesIniciales.set([]);
+        this.puedeExportar.set(false);
+        this.loading.set(false);
+        this.errorMessage.set('La sesión, empresa o autorización de Productos cambió. Vuelve al listado.');
+        this.editor.cerrar(false);
+      } else if (!this.contextoBloqueado()) {
+        this.puedeExportar.set(this.editor.valido('Exportar'));
+      }
+    });
+  }
+
+  private vigente(id: number, revision: number, accion = 'Editar'): boolean {
+    return !this.contextoBloqueado() && this.editor.valido('Editar') && this.editor.valido(accion) &&
+      id === this.productoId && revision === this.revision && Number.isSafeInteger(id) && id > 0 && id <= 2147483647;
+  }
+
+  puedeOperar(): boolean {
+    return this.vigente(this.productoId, this.revision) && !this.loading() &&
+      this.producto()?.id === this.productoId;
+  }
+
+  operando(): boolean {
+    return this.saving() || this.mutando() || this.subiendoImagenes() || this.ajustandoId() !== null ||
+      this.editor.pendiente();
+  }
+
+  private varianteVigente(variante: ProductoVariante): boolean {
+    return this.puedeOperar() && variante.productoId === this.productoId && this.variantes().includes(variante);
+  }
+
+  private galeriaVigente(variante: ProductoVariante): boolean {
+    return this.varianteVigente(variante) && this.imagenVariante() === variante;
+  }
+
+  private imagenesValidas(variante: ProductoVariante, datos: ProductoImagen[]): boolean {
+    return Array.isArray(datos) && datos.every(i => i && Number.isSafeInteger(i.id) && i.id > 0 &&
+      (i.productoVarianteId == null || i.productoVarianteId === variante.id)) &&
+      new Set(datos.map(i => i.id)).size === datos.length;
+  }
+
+  private limpiarIdentidad(): void {
+    this.revision++;
+    this.lectura?.unsubscribe();
+    this.lecturaGaleria?.unsubscribe();
+    this.producto.set(null);
+    this.variantes.set([]);
+    this.saving.set(false);
+    this.mutando.set(false);
+    this.subiendoImagenes.set(false);
+    this.ajustandoId.set(null);
+    this.cerrarImagenesVariante();
+    this.cancelar();
+  }
+
   ngOnInit(): void {
-    this.puedeExportar.set(this.permisosRuntime.puede('Productos', 'Exportar'));
-    this.cargarAlmacenesIniciales();
-    this.productoId = Number(this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id'));
-    if (!Number.isInteger(this.productoId) || this.productoId <= 0 || !this.editor.valido('Editar')) {
-      this.editor.cerrar(false); this.loading.set(false); this.errorMessage.set('Producto o autorización inválidos.'); return;
+    if (!this.editor.valido('Editar')) {
+      this.contextoBloqueado.set(true);
+      this.loading.set(false);
+      this.errorMessage.set('Producto o autorización inválidos.');
+      this.editor.cerrar(false);
+      return;
     }
-    forkJoin({
+    this.puedeExportar.set(this.editor.valido('Exportar'));
+    this.cargarCatalogos();
+    this.cargarAlmacenesIniciales();
+    if (this.editor.ref) {
+      this.seleccionarProducto(this.editor.id ?? 0);
+    } else {
+      this.route.paramMap.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe(params => {
+        const raw = params.get('id');
+        this.seleccionarProducto(raw && /^\d+$/.test(raw) ? Number(raw) : 0);
+      });
+    }
+  }
+
+  private seleccionarProducto(id: number): void {
+    this.limpiarIdentidad();
+    this.errorMessage.set(null);
+    this.productoId = Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : 0;
+    this.cargar();
+  }
+
+  private cargarCatalogos(): void {
+    if (!this.editor.valido('Editar') || this.contextoBloqueado()) return;
+    this.lecturaCatalogos?.unsubscribe();
+    this.catalogosListos.set(false);
+    this.catalogosFallidos.set(false);
+    this.lecturaCatalogos = forkJoin({
       marcas: this.catalogoService.getActivos('Marca'),
       modelos: this.catalogoService.getAll('Modelo'),
       colores: this.catalogoService.getActivos('Color'),
       tallas: this.catalogoService.getActivos('Talla')
-    }).subscribe({
+    }).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: (res) => {
+        if (!this.editor.valido('Editar') || this.contextoBloqueado()) return;
+        if (![res.marcas, res.modelos, res.colores, res.tallas].every(r => r?.success === true &&
+          Array.isArray(r.data) && r.data.every(c => c && Number.isSafeInteger(c.id) && c.id > 0) &&
+          new Set(r.data.map(c => c.id)).size === r.data.length)) {
+          this.catalogosFallidos.set(true);
+          return;
+        }
         this.marcas.set(res.marcas.data);
         this.modelos.set(res.modelos.data.filter(modelo => modelo.activo));
         this.colores.set(res.colores.data);
         this.tallas.set(res.tallas.data);
+        this.catalogosListos.set(true);
       },
-      error: () => this.errorMessage.set('No se pudieron cargar los catálogos de variantes.')
+      error: () => {
+        if (this.editor.valido('Editar') && !this.contextoBloqueado())
+          this.catalogosFallidos.set(true);
+      }
     });
+  }
+
+  reintentar(): void {
+    if (!this.vigente(this.productoId, this.revision) || this.operando()) return;
+    this.errorMessage.set(null);
+    if (!this.catalogosListos()) this.cargarCatalogos();
+    this.cargarAlmacenesIniciales();
     this.cargar();
   }
 
   cargar(): void {
+    const id = this.productoId;
+    const revision = this.revision;
+    if (!this.vigente(id, revision)) {
+      this.loading.set(false);
+      this.errorMessage.set('Producto o autorización inválidos.');
+      this.editor.cerrar(false);
+      return;
+    }
+    this.lectura?.unsubscribe();
+    const galeriaId = this.imagenVariante()?.id;
+    this.cerrarImagenesVariante();
+    this.producto.set(null);
+    this.variantes.set([]);
     this.loading.set(true);
-    this.productoService.getById(this.productoId).subscribe({
+    this.lectura = this.productoService.getById(id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: (res) => {
-        this.producto.set(res.data);
-        this.variantes.set(res.data.variantes ?? []);
-        const actual = this.imagenVariante();
-        if (actual) {
-          const refrescada = (res.data.variantes ?? []).find(v => v.id === actual.id) ?? null;
-          this.imagenVariante.set(refrescada);
-          if (refrescada) this.cargarImagenesVariante(refrescada, false);
+        if (!this.vigente(id, revision)) return;
+        const p = res?.success === true ? res.data : null;
+        if (!p || p.id !== id || !Array.isArray(p.variantes) ||
+          !p.variantes.every(v => v && v.productoId === id && Number.isSafeInteger(v.id) && v.id > 0) ||
+          new Set(p.variantes.map(v => v.id)).size !== p.variantes.length) {
+          this.errorMessage.set('El servidor no devolvió el producto y sus variantes de forma consistente.');
+          this.loading.set(false);
+          return;
         }
+        this.producto.set(p);
+        this.variantes.set(p.variantes);
         this.loading.set(false);
+        const refrescada = p.variantes.find(v => v.id === galeriaId);
+        if (refrescada) {
+          this.imagenVariante.set(refrescada);
+          this.cargarImagenesVariante(refrescada, false);
+        }
       },
       error: () => {
-        this.errorMessage.set('No se pudo cargar el producto.');
+        if (!this.vigente(id, revision)) return;
+        this.errorMessage.set('No se pudo cargar el producto. Reintenta la consulta.');
         this.loading.set(false);
       }
     });
@@ -155,6 +294,7 @@ export class ProductoVariantesComponent implements OnInit {
   }
 
   editar(variante: ProductoVariante): void {
+    if (!this.varianteVigente(variante) || this.operando() || !this.catalogosListos()) return;
     if (variante.esTecnica) {
       this.errorMessage.set('La variante técnica representa un producto simple. Convierte el producto a variantes desde Editar producto.');
       return;
@@ -181,7 +321,7 @@ export class ProductoVariantesComponent implements OnInit {
     else window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  cerrarModal(): void { if (!this.saving() && !this.mutando() && !this.subiendoImagenes() && this.ajustandoId() === null) this.editor.cerrar(true); }
+  cerrarModal(): void { if (!this.operando()) this.editor.cerrar(true); }
 
   cancelar(): void {
     this.editandoId.set(null);
@@ -202,69 +342,45 @@ export class ProductoVariantesComponent implements OnInit {
     this.sincronizarEstadoModelo();
   }
 
+  puedeAjustarVariante(variante: ProductoVariante): boolean {
+    return this.varianteVigente(variante) && variante.activo && !variante.eliminado &&
+      this.permisosRuntime.puede('Inventario', 'Crear');
+  }
+
   async ajustarStock(variante: ProductoVariante): Promise<void> {
-    if (this.ajustandoId() !== null) return;
-
-    const contexto = this.acciones.contexto();
-    if (!this.editor.valido('Editar')) return;
-    const cantidadTexto = await this.acciones.solicitarTexto('Editar', {
-      titulo: 'Ajustar inventario de variante',
-      mensaje: `Stock actual de ${variante.etiqueta || variante.sku}: ${variante.cantidad}. Ingresa la nueva cantidad.`,
-      tipo: 'advertencia',
-      confirmarTexto: 'Continuar',
-      entrada: { etiqueta: 'Nueva cantidad', valor: String(variante.cantidad), requerida: true }
-    });
-    if (cantidadTexto === null) return;
-
-    const cantidadNueva = Number(cantidadTexto.trim());
-    if (!Number.isInteger(cantidadNueva) || cantidadNueva < 0) {
-      this.errorMessage.set('La nueva cantidad debe ser un entero mayor o igual que cero.');
-      return;
-    }
-
-    if (!this.acciones.vigente(contexto, 'Editar')) return;
-    const motivo = await this.acciones.solicitarTexto('Editar', {
-      titulo: 'Motivo del ajuste',
-      mensaje: 'Registra un motivo para mantener la trazabilidad del cambio de inventario.',
-      tipo: 'advertencia',
-      confirmarTexto: 'Aplicar ajuste',
-      entrada: { etiqueta: 'Motivo obligatorio', requerida: true }
-    });
-    if (!this.acciones.vigente(contexto, 'Editar')) return;
-    if (!motivo) {
-      this.errorMessage.set('El motivo del ajuste es obligatorio.');
-      return;
-    }
-
+    if (!this.puedeAjustarVariante(variante) || this.operando()) return;
+    const id = this.productoId, revision = this.revision;
     this.ajustandoId.set(variante.id);
-    this.errorMessage.set(null);
-    this.productoService.ajustarStockVariante(this.productoId, variante.id, {
-      cantidadActualEsperada: variante.cantidad,
-      cantidadNueva,
-      motivo
-    }).subscribe({
-      next: () => {
-        this.ajustandoId.set(null);
-        this.snackBar.open('Inventario de la variante exacta ajustado correctamente.', 'Cerrar', { duration: 3500 });
-        this.cancelar();
-        this.cargar();
-      },
-      error: (err) => {
-        this.ajustandoId.set(null);
-        this.errorMessage.set(err.error?.message ?? 'No se pudo ajustar el inventario de la variante.');
-        this.cargar();
-      }
-    });
+    try {
+      const abierto = await this.router.navigate(['/inventario/ajustes/nuevo'], {
+        queryParams: { productoId: id, productoVarianteId: variante.id }
+      });
+      if (abierto) this.editor.cerrar(false);
+      else if (this.vigente(id, revision)) this.errorMessage.set('No se pudo abrir el ajuste de inventario.');
+    } catch {
+      if (this.vigente(id, revision)) this.errorMessage.set('No se pudo abrir el ajuste de inventario.');
+    } finally {
+      if (this.vigente(id, revision)) this.ajustandoId.set(null);
+    }
   }
 
   private cargarAlmacenesIniciales(): void {
+    this.lecturaAlmacenes?.unsubscribe();
+    this.almacenesIniciales.set([]);
+    if (!this.editor.valido('Editar') || this.contextoBloqueado()) return;
     if (!this.permisosRuntime.puede('Inventario', 'Crear') || !this.permisosRuntime.puede('Almacenes', 'Ver')) {
       this.mensajeAlmacen.set('Para registrar stock inicial necesitas permisos de Inventario y Almacenes.');
       return;
     }
     this.mensajeAlmacen.set('Cargando almacenes activos…');
-    this.almacenService.getActivos().subscribe({
+    this.lecturaAlmacenes = this.almacenService.getActivos().pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: res => {
+        if (!this.editor.valido('Editar') || this.contextoBloqueado() ||
+            !this.permisosRuntime.puede('Inventario', 'Crear') || !this.permisosRuntime.puede('Almacenes', 'Ver')) return;
+        if (res?.success !== true || !Array.isArray(res.data)) {
+          this.mensajeAlmacen.set('No se pudieron verificar los almacenes activos.');
+          return;
+        }
         const almacenes = res.data.filter(a => a.activo && (a.tipo === 'Tienda' || a.tipo === 'Bodega'));
         this.almacenesIniciales.set(almacenes);
         this.mensajeAlmacen.set(almacenes.length ? '' : 'No hay tiendas o bodegas activas. Registra una antes de agregar stock.');
@@ -274,15 +390,19 @@ export class ProductoVariantesComponent implements OnInit {
   }
 
   async guardar(): Promise<void> {
-    if (this.saving() || this.mutando() || !this.editor.valido('Editar')) return;
-    if (this.form.invalid) {
+    if (this.operando() || !this.puedeOperar() || !this.catalogosListos()) return;
+    const id = this.productoId, revision = this.revision;
+    const vigente = () => this.vigente(id, revision) && this.puedeOperar();
+    if (this.form.invalid || this.form.disabled) {
       this.form.markAllAsTouched();
       return;
     }
 
     const raw = this.form.getRawValue();
     const almacenInicialId = !this.editandoId() && Number(raw.cantidad) > 0 ? raw.almacenInicialId : null;
-    if (!this.editandoId() && Number(raw.cantidad) > 0 && !this.almacenesIniciales().some(a => a.id === almacenInicialId)) {
+    const stockInicial = !this.editandoId() && Number(raw.cantidad) > 0;
+    const autorizadoStock = () => this.permisosRuntime.puede('Inventario', 'Crear') && this.permisosRuntime.puede('Almacenes', 'Ver');
+    if (stockInicial && (!autorizadoStock() || !this.almacenesIniciales().some(a => a.id === almacenInicialId))) {
       this.errorMessage.set(this.mensajeAlmacen() || 'Selecciona el almacén físico del stock inicial.');
       return;
     }
@@ -300,6 +420,11 @@ export class ProductoVariantesComponent implements OnInit {
       precio: Number(raw.precio)
     };
 
+    if (![value.cantidad, value.umbralStockBajo].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 2147483647) ||
+        !Number.isFinite(value.costo) || value.costo < 0 || !Number.isFinite(value.precio) || value.precio <= 0) {
+      this.errorMessage.set('Revisa las cantidades, el umbral, el costo y el precio de la variante.');
+      return;
+    }
     if (!value.marcaId && !value.modeloId && !value.colorId && !value.tallaId) {
       this.errorMessage.set('Define al menos una dimensión: Marca, Modelo, Color o Talla.');
       return;
@@ -323,21 +448,39 @@ export class ProductoVariantesComponent implements OnInit {
 
     this.saving.set(true);
     const editando = this.editandoId();
+    const varianteOriginal = editando === null ? null : this.variantes().find(v => v.id === editando);
+    if (editando !== null && (!varianteOriginal || varianteOriginal.esTecnica || varianteOriginal.cantidad !== value.cantidad)) {
+      this.saving.set(false);
+      this.errorMessage.set('La variante cambió. Vuelve a consultar sus datos antes de editar.');
+      return;
+    }
     const aceptado = await this.editor.confirmar('Editar', { titulo: editando ? 'Guardar cambios de variante' : 'Crear variante', mensaje: '¿Confirma guardar esta combinación de producto?', confirmarTexto: 'Guardar' });
-    if (!aceptado) { this.saving.set(false); return; }
+    if (!vigente()) return;
+    if (!aceptado || editando !== this.editandoId() ||
+        (stockInicial && (!autorizadoStock() || !this.almacenesIniciales().some(a => a.id === almacenInicialId)))) {
+      this.saving.set(false);
+      return;
+    }
     this.errorMessage.set(null);
     const request$ = editando
-      ? this.productoService.actualizarVariante(this.productoId, editando!, value)
-      : this.productoService.crearVariante(this.productoId, value);
+      ? this.productoService.actualizarVariante(id, editando, value)
+      : this.productoService.crearVariante(id, value);
 
     request$.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: () => {
+      next: res => {
+        if (!vigente()) return;
         this.saving.set(false);
-        this.cancelar();
-        this.snackBar.open('Variante multidimensional guardada correctamente.', 'Cerrar', { duration: 3000 });
+        if (res?.success === true && res.data?.productoId === id &&
+            Number.isSafeInteger(res.data.id) && res.data.id > 0 && (!editando || res.data.id === editando)) {
+          this.cancelar();
+          this.snackBar.open('Variante multidimensional guardada correctamente.', 'Cerrar', { duration: 3000 });
+        } else {
+          this.errorMessage.set('No se pudo confirmar la variante guardada. Se consultará el producto.');
+        }
         this.cargar();
       },
       error: (err) => {
+        if (!vigente()) return;
         this.saving.set(false);
         this.errorMessage.set(err.error?.message ?? 'No se pudo guardar la variante.');
       }
@@ -345,57 +488,101 @@ export class ProductoVariantesComponent implements OnInit {
   }
 
   async cambiarEstado(variante: ProductoVariante): Promise<void> {
-    if (variante.esTecnica || this.saving() || this.mutando()) return;
+    if (!this.varianteVigente(variante) || variante.esTecnica || this.operando()) return;
+    const id = this.productoId, revision = this.revision;
+    const vigente = () => this.vigente(id, revision) && this.varianteVigente(variante);
     this.mutando.set(true);
     const accion = variante.activo ? 'Desactivar' : 'Activar';
-    if (!await this.editor.confirmar('Editar', { titulo: accion + ' variante', mensaje: '¿Confirma cambiar el estado de ' + variante.sku + '?', confirmarTexto: accion })) { this.mutando.set(false); return; }
-    this.productoService.cambiarEstadoVariante(this.productoId, variante.id, !variante.activo).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: () => { this.mutando.set(false); this.cargar(); },
-      error: (err) => { this.mutando.set(false); this.errorMessage.set(err.error?.message ?? 'No se pudo cambiar el estado.'); }
+    const aceptado = await this.editor.confirmar('Editar', { titulo: accion + ' variante', mensaje: '¿Confirma cambiar el estado de ' + variante.sku + '?', confirmarTexto: accion });
+    if (!vigente()) return;
+    if (!aceptado) { this.mutando.set(false); return; }
+    this.productoService.cambiarEstadoVariante(id, variante.id, !variante.activo).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: res => {
+        if (!vigente()) return;
+        this.mutando.set(false);
+        if (res?.success !== true) this.errorMessage.set('No se pudo confirmar el estado de la variante.');
+        this.cancelar();
+        this.cargar();
+      },
+      error: err => {
+        if (!vigente()) return;
+        this.mutando.set(false);
+        this.errorMessage.set(err.error?.message ?? 'No se pudo cambiar el estado.');
+      }
     });
   }
 
   async eliminar(variante: ProductoVariante): Promise<void> {
-    if (variante.esTecnica) return;
+    if (!this.varianteVigente(variante) || variante.esTecnica || variante.cantidad !== 0 || this.operando()) return;
+    const id = this.productoId, revision = this.revision;
+    const vigente = () => this.vigente(id, revision) && this.varianteVigente(variante);
+    this.mutando.set(true);
     const confirmado = await this.editor.confirmar('Editar', {
       titulo: 'Eliminar variante',
       mensaje: `¿Eliminar lógicamente la variante ${variante.etiqueta || variante.sku}? Solo es posible con stock cero.`,
-      tipo: 'peligro',
-      confirmarTexto: 'Eliminar variante'
+      tipo: 'peligro', confirmarTexto: 'Eliminar variante'
     });
-    if (!confirmado) return;
-    this.productoService.eliminarVariante(this.productoId, variante.id).subscribe({
-      next: () => {
-        if (this.imagenVariante()?.id === variante.id) this.cerrarImagenesVariante();
-        this.snackBar.open('Variante eliminada lógicamente.', 'Cerrar', { duration: 3000 });
+    if (!vigente()) return;
+    if (!confirmado) { this.mutando.set(false); return; }
+    this.productoService.eliminarVariante(id, variante.id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: res => {
+        if (!vigente()) return;
+        this.mutando.set(false);
+        if (res?.success === true) {
+          if (this.imagenVariante()?.id === variante.id) this.cerrarImagenesVariante();
+          this.snackBar.open('Variante eliminada lógicamente.', 'Cerrar', { duration: 3000 });
+        } else this.errorMessage.set('No se pudo confirmar la eliminación.');
+        this.cancelar();
         this.cargar();
       },
-      error: (err) => this.errorMessage.set(err.error?.message ?? 'No se pudo eliminar la variante.')
+      error: err => {
+        if (!vigente()) return;
+        this.mutando.set(false);
+        this.errorMessage.set(err.error?.message ?? 'No se pudo eliminar la variante.');
+      }
     });
   }
 
   gestionarImagenes(variante: ProductoVariante): void {
+    if (!this.varianteVigente(variante) || this.operando()) return;
+    this.cerrarImagenesVariante();
     this.imagenVariante.set(variante);
     this.cargarImagenesVariante(variante, true);
   }
 
   cerrarImagenesVariante(): void {
+    this.lecturaGaleria?.unsubscribe();
+    this.descarga?.unsubscribe();
     this.imagenVariante.set(null);
     this.imagenesVariante.set([]);
     this.cargandoImagenes.set(false);
+    this.descargandoImagenId.set(null);
   }
 
   cargarImagenesVariante(variante: ProductoVariante, desplazar: boolean): void {
+    if (!this.galeriaVigente(variante)) return;
+    const id = this.productoId, revision = this.revision;
+    const vigente = () => this.vigente(id, revision) && this.galeriaVigente(variante);
+    this.lecturaGaleria?.unsubscribe();
+    this.descarga?.unsubscribe();
+    this.descargandoImagenId.set(null);
+    this.imagenesVariante.set([]);
     this.cargandoImagenes.set(true);
-    this.productoService.getImagenesVariante(this.productoId, variante.id).subscribe({
-      next: (res) => {
-        this.imagenesVariante.set(res.data ?? []);
+    this.lecturaGaleria = this.productoService.getImagenesVariante(id, variante.id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: res => {
+        if (!vigente()) return;
         this.cargandoImagenes.set(false);
-        if (desplazar) {
-          setTimeout(() => document.getElementById('galeria-variante')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        if (res?.success !== true || !this.imagenesValidas(variante, res.data)) {
+          this.errorMessage.set('No se pudo verificar la galería de la variante seleccionada.');
+          return;
         }
+        this.imagenesVariante.set(res.data);
+        if (desplazar) setTimeout(() => {
+          if (vigente()) document.getElementById('galeria-variante')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
       },
-      error: (err) => {
+      error: err => {
+        if (!vigente()) return;
         this.cargandoImagenes.set(false);
         this.errorMessage.set(err.error?.message ?? 'No se pudieron cargar las imágenes de la variante.');
       }
@@ -420,7 +607,9 @@ export class ProductoVariantesComponent implements OnInit {
     const input = event.target as HTMLInputElement;
     const archivos = Array.from(input.files ?? []);
     input.value = '';
-    if (!variante || archivos.length === 0) return;
+    if (!variante || !this.galeriaVigente(variante) || this.operando() || this.cargandoImagenes() || archivos.length === 0) return;
+    const id = this.productoId, revision = this.revision;
+    const vigente = () => this.vigente(id, revision) && this.galeriaVigente(variante);
     if (variante.esTecnica) {
       this.errorMessage.set('La variante técnica usa la galería general del producto.');
       return;
@@ -435,17 +624,31 @@ export class ProductoVariantesComponent implements OnInit {
       this.errorMessage.set(`Solo se cargarán ${seleccion.length} imagen(es); el máximo por variante es ${this.maxImagenesVariante}.`);
     }
 
-    if (this.subiendoImagenes() || !await this.editor.confirmar('Editar', { titulo: 'Agregar imágenes', mensaje: '¿Confirma guardar las imágenes seleccionadas?', confirmarTexto: 'Guardar' })) return;
     this.subiendoImagenes.set(true);
-    this.productoService.agregarImagenesVariante(this.productoId, variante.id, seleccion).subscribe({
-      next: (res) => {
-        this.imagenesVariante.set(res.data ?? []);
+    const aceptado = await this.editor.confirmar('Editar', { titulo: 'Agregar imágenes', mensaje: '¿Confirma guardar las imágenes seleccionadas?', confirmarTexto: 'Guardar' });
+    if (!vigente()) {
+      if (this.vigente(id, revision)) this.subiendoImagenes.set(false);
+      return;
+    }
+    if (!aceptado) { this.subiendoImagenes.set(false); return; }
+    this.productoService.agregarImagenesVariante(id, variante.id, seleccion).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: res => {
+        if (!this.vigente(id, revision)) return;
         this.subiendoImagenes.set(false);
+        if (!vigente()) return;
+        if (res?.success !== true || !this.imagenesValidas(variante, res.data)) {
+          this.errorMessage.set('No se pudo confirmar la galería guardada. Se consultará nuevamente.');
+          this.cargarImagenesVariante(variante, false);
+          return;
+        }
+        this.imagenesVariante.set(res.data);
         this.errorMessage.set(null);
         this.snackBar.open('Galería específica de la variante actualizada.', 'Cerrar', { duration: 3000 });
       },
       error: (err) => {
+        if (!this.vigente(id, revision)) return;
         this.subiendoImagenes.set(false);
+        if (!vigente()) return;
         this.errorMessage.set(err.error?.message ?? 'No se pudieron subir las imágenes de la variante.');
       }
     });
@@ -454,12 +657,17 @@ export class ProductoVariantesComponent implements OnInit {
   descargarImagenVariante(imagen: ProductoImagen): void {
     const producto = this.producto();
     const variante = this.imagenVariante();
-    if (!producto || !variante || !this.puedeExportar() || this.descargandoImagenId() !== null) return;
-
+    if (!producto || !variante || !this.galeriaVigente(variante) || !this.editor.valido('Exportar') ||
+        !this.imagenesVariante().includes(imagen) || this.descargandoImagenId() !== null) return;
+    const id = this.productoId, revision = this.revision;
+    const vigente = () => this.vigente(id, revision, 'Exportar') && this.galeriaVigente(variante) &&
+      this.imagenesVariante().includes(imagen);
     this.descargandoImagenId.set(imagen.id);
-    this.productoService.descargarImagen(this.productoId, imagen.id).subscribe({
+    this.descarga = this.productoService.descargarImagen(id, imagen.id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: (blob) => {
+        if (!this.vigente(id, revision) || !this.galeriaVigente(variante)) return;
         this.descargandoImagenId.set(null);
+        if (!vigente()) return;
         const etiqueta = (variante.etiqueta || variante.sku || 'variante')
           .replace(/[^a-zA-Z0-9_-]+/g, '_');
         const extension = blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : 'jpg';
@@ -469,7 +677,9 @@ export class ProductoVariantesComponent implements OnInit {
         }
       },
       error: () => {
+        if (!this.vigente(id, revision) || !this.galeriaVigente(variante)) return;
         this.descargandoImagenId.set(null);
+        if (!vigente()) return;
         this.snackBar.open('No se pudo descargar la imagen de la variante.', 'Cerrar', { duration: 5000 });
       }
     });
@@ -477,30 +687,58 @@ export class ProductoVariantesComponent implements OnInit {
 
   async marcarPrincipalVariante(imagen: ProductoImagen): Promise<void> {
     const variante = this.imagenVariante();
-    if (!variante || imagen.productoVarianteId == null || imagen.esPrincipal) return;
-    if (!await this.editor.confirmar('Editar', { titulo: 'Cambiar imagen principal', mensaje: '¿Confirma usar esta imagen como principal?', confirmarTexto: 'Guardar' })) return;
-    this.productoService.marcarImagenPrincipalVariante(this.productoId, variante.id, imagen.id).subscribe({
-      next: () => this.cargarImagenesVariante(variante, false),
-      error: (err) => this.errorMessage.set(err.error?.message ?? 'No se pudo cambiar la imagen principal de la variante.')
+    if (!variante || !this.galeriaVigente(variante) || this.operando() || this.cargandoImagenes() ||
+        !this.imagenesVariante().includes(imagen) || imagen.productoVarianteId !== variante.id || imagen.esPrincipal) return;
+    const id = this.productoId, revision = this.revision;
+    const vigente = () => this.vigente(id, revision) && this.galeriaVigente(variante);
+    this.mutando.set(true);
+    const confirmado = await this.editor.confirmar('Editar', { titulo: 'Cambiar imagen principal', mensaje: '¿Confirma usar esta imagen como principal?', confirmarTexto: 'Guardar' });
+    if (!this.vigente(id, revision)) return;
+    if (!confirmado || !vigente() || !this.imagenesVariante().includes(imagen)) { this.mutando.set(false); return; }
+    this.productoService.marcarImagenPrincipalVariante(id, variante.id, imagen.id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: res => {
+        if (!this.vigente(id, revision)) return;
+        this.mutando.set(false);
+        if (!vigente()) return;
+        if (res?.success !== true) this.errorMessage.set('No se pudo confirmar la imagen principal.');
+        this.cargarImagenesVariante(variante, false);
+      },
+      error: err => {
+        if (!this.vigente(id, revision)) return;
+        this.mutando.set(false);
+        if (vigente()) this.errorMessage.set(err.error?.message ?? 'No se pudo cambiar la imagen principal de la variante.');
+      }
     });
   }
 
   async eliminarImagenVariante(imagen: ProductoImagen): Promise<void> {
     const variante = this.imagenVariante();
-    if (!variante || imagen.productoVarianteId == null) return;
+    if (!variante || !this.galeriaVigente(variante) || this.operando() || this.cargandoImagenes() ||
+        !this.imagenesVariante().includes(imagen) || imagen.productoVarianteId !== variante.id) return;
+    const id = this.productoId, revision = this.revision;
+    const vigente = () => this.vigente(id, revision) && this.galeriaVigente(variante);
+    this.mutando.set(true);
     const confirmado = await this.editor.confirmar('Editar', {
       titulo: 'Eliminar imagen de variante',
       mensaje: '¿Eliminar esta imagen de la variante? La imagen general del producto seguirá disponible como respaldo.',
-      tipo: 'peligro',
-      confirmarTexto: 'Eliminar imagen'
+      tipo: 'peligro', confirmarTexto: 'Eliminar imagen'
     });
-    if (!confirmado) return;
-    this.productoService.eliminarImagenVariante(this.productoId, variante.id, imagen.id).subscribe({
-      next: () => {
-        this.snackBar.open('Imagen de variante eliminada.', 'Cerrar', { duration: 2500 });
+    if (!this.vigente(id, revision)) return;
+    if (!confirmado || !vigente() || !this.imagenesVariante().includes(imagen)) { this.mutando.set(false); return; }
+    this.productoService.eliminarImagenVariante(id, variante.id, imagen.id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: res => {
+        if (!this.vigente(id, revision)) return;
+        this.mutando.set(false);
+        if (!vigente()) return;
+        if (res?.success === true) this.snackBar.open('Imagen de variante eliminada.', 'Cerrar', { duration: 2500 });
+        else this.errorMessage.set('No se pudo confirmar la eliminación de la imagen.');
         this.cargarImagenesVariante(variante, false);
       },
-      error: (err) => this.errorMessage.set(err.error?.message ?? 'No se pudo eliminar la imagen de la variante.')
+      error: err => {
+        if (!this.vigente(id, revision)) return;
+        this.mutando.set(false);
+        if (vigente()) this.errorMessage.set(err.error?.message ?? 'No se pudo eliminar la imagen de la variante.');
+      }
     });
   }
 }

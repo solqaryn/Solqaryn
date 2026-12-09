@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ActivatedRoute } from '@angular/router';
-import { NEVER } from 'rxjs';
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
+import { BehaviorSubject, NEVER, Observable, Subject, of } from 'rxjs';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
-import { ProductoVariante } from '../../core/models/producto.model';
+import { Producto, ProductoImagen, ProductoVariante } from '../../core/models/producto.model';
 import { AlmacenService } from '../../services/almacen.service';
 import { CatalogoProductoService } from '../../services/catalogo-producto.service';
 import { ProductoService } from '../../services/producto.service';
@@ -19,10 +19,17 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
     activo: true, tieneStockBajo: false, estaAgotada: false,
     estadoInventario: 'Disponible', fechaCreacion: '', fechaActualizacion: ''
   };
+  const segunda: ProductoVariante = { ...variante, id: 13, sku: 'CAM-L', tallaId: 5 };
+  const producto = (id: number) => ({ id, nombre: 'Producto ' + id,
+    variantes: id === 9 ? [variante, segunda] : [], imagenes: [] }) as unknown as Producto;
   const service = {
-    actualizarVariante: vi.fn(() => NEVER),
-    crearVariante: vi.fn(() => NEVER)
+    actualizarVariante: vi.fn((_id: number, _variante: number, _value: unknown) => NEVER),
+    crearVariante: vi.fn(() => NEVER),
+    getById: vi.fn((id: number): Observable<{ success: boolean; data: Producto }> => of({ success: true, data: producto(id) })),
+    getImagenesVariante: vi.fn(),
+    eliminarImagenVariante: vi.fn()
   };
+  let params = new BehaviorSubject(convertToParamMap({ id: '9' }));
 
   const contexto = { empresaId: 1, usuarioId: 1, rolId: 1 };
   const confirmar = vi.fn(async () => true);
@@ -30,14 +37,19 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
   beforeEach(() => {
     confirmar.mockResolvedValue(true);
     vi.clearAllMocks();
+    params = new BehaviorSubject(convertToParamMap({ id: '9' }));
+    service.getById.mockImplementation(id => of({ success: true, data: producto(id) }));
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     TestBed.configureTestingModule({
       providers: [
         FormBuilder,
-        { provide: ActivatedRoute, useValue: {} },
-        { provide: CatalogoProductoService, useValue: {} },
+        { provide: ActivatedRoute, useValue: { paramMap: params } },
+        { provide: Router, useValue: { navigate: vi.fn(async () => true) } },
+        { provide: CatalogoProductoService, useValue: {
+          getActivos: () => of({ success: true, data: [] }), getAll: () => of({ success: true, data: [] })
+        } },
         { provide: ProductoService, useValue: service },
-        { provide: AlmacenService, useValue: {} },
+        { provide: AlmacenService, useValue: { getActivos: () => of({ success: true, data: [] }) } },
         { provide: PermisosRuntimeService, useValue: { puede: () => true } },
         { provide: MatSnackBar, useValue: {} },
         { provide: AppAlertService, useValue: { confirmar } },
@@ -50,7 +62,7 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
 
   function crearComponente(): ProductoVariantesComponent {
     const component = TestBed.runInInjectionContext(() => new ProductoVariantesComponent());
-    component.productoId = 9;
+    component.ngOnInit();
     return component;
   }
 
@@ -94,5 +106,63 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
     await component.guardar();
     expect(component.errorMessage()).toContain('almacén');
     expect(service.crearVariante).not.toHaveBeenCalled();
+  });
+
+  it('limpia el producto previo al cambiar de URL y rechaza la respuesta de identidad incorrecta', () => {
+    const pendiente = new Subject<{ success: boolean; data: Producto }>();
+    service.getById.mockReturnValueOnce(of({ success: true, data: producto(9) }));
+    const component = crearComponente();
+    component.editar(variante);
+    service.getById.mockReturnValueOnce(pendiente);
+    params.next(convertToParamMap({ id: '10' }));
+    expect(component.producto()).toBeNull();
+    expect(component.variantes()).toEqual([]);
+    expect(component.editandoId()).toBeNull();
+    pendiente.next({ success: true, data: producto(9) });
+    expect(component.producto()).toBeNull();
+    expect(component.puedeOperar()).toBe(false);
+    expect(component.errorMessage()).toContain('consistente');
+    component.reintentar();
+    expect(component.producto()?.id).toBe(10);
+  });
+
+  it('no aplica una galería tardía a otra variante seleccionada', () => {
+    const pendiente = new Subject<{ success: boolean; data: ProductoImagen[] }>();
+    const imagen = { id: 21, url: 'https://qa.invalid/21.png', orden: 0, esPrincipal: true, productoVarianteId: 13 };
+    service.getImagenesVariante.mockReturnValueOnce(pendiente).mockReturnValueOnce(of({ success: true, data: [imagen] }));
+    const component = crearComponente();
+    component.gestionarImagenes(variante);
+    component.gestionarImagenes(segunda);
+    pendiente.next({ success: true, data: [{ ...imagen, id: 20, productoVarianteId: 12 }] });
+    expect(component.imagenVariante()?.id).toBe(13);
+    expect(component.imagenesVariante()).toEqual([imagen]);
+    component.cerrarImagenesVariante();
+    expect(component.imagenesVariante()).toEqual([]);
+  });
+
+  it('rechaza imágenes que pertenecen a otra variante sin permitir su eliminación', async () => {
+    const imagen = { id: 21, url: 'https://qa.invalid/21.png', orden: 0, esPrincipal: true, productoVarianteId: 13 };
+    service.getImagenesVariante.mockReturnValueOnce(of({ success: true, data: [imagen] }));
+    const component = crearComponente();
+    component.gestionarImagenes(variante);
+    expect(component.imagenesVariante()).toEqual([]);
+    expect(component.errorMessage()).toContain('verificar la galería');
+    await component.eliminarImagenVariante(imagen);
+    expect(service.eliminarImagenVariante).not.toHaveBeenCalled();
+  });
+
+  it('no envía la edición al nuevo producto si la URL cambia durante la confirmación', async () => {
+    let resolver!: (valor: boolean) => void;
+    confirmar.mockReturnValueOnce(new Promise<boolean>(resolve => { resolver = resolve; }));
+    const component = crearComponente();
+    component.editar(variante);
+    const pendiente = component.guardar();
+    params.next(convertToParamMap({ id: '10' }));
+    resolver(true);
+    await pendiente;
+    expect(service.actualizarVariante).not.toHaveBeenCalled();
+    expect(service.crearVariante).not.toHaveBeenCalled();
+    expect(component.producto()?.id).toBe(10);
+    expect(component.saving()).toBe(false);
   });
 });
