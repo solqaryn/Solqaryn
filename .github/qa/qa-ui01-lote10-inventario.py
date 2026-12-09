@@ -357,11 +357,57 @@ def cycle_fixture_backend(head):
     need(len(rows) == 150 and sum(x.endswith("| CERTIFICADA |") for x in rows) == 27, "matriz preservada")
     print("QA_LOTE10_CYCLE_FIXTURE_BACKEND=PASS prior=48204287322 tests=2731")
 
+RECEIPT_UI_SOURCE = "60a45f452e5e9bc4f5f83c3ed84ec45e9b9c29e1"
+RECEIPT_UI_FILES = set(["frontend/src/app/features/inventario/transferencia-detail.component.ts","frontend/src/app/features/inventario/listados-inventario-residuales.spec.ts","frontend/e2e/transferencias-inventario-lifecycle.spec.ts","frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md"])
+
+def receipt_ui_backend(head):
+    need(os.environ.get("GITHUB_EVENT_NAME") == "push", "evento de recuperación de recepción")
+    need(git("rev-parse", "HEAD^") == RECEIPT_UI_SOURCE and gh("branches/qa")["commit"]["sha"] == head, "predecesor y HEAD exactos")
+    need(git("rev-parse", RECEIPT_UI_SOURCE + "^") == CYCLE_FIXTURE_SOURCE, "cadena de recuperación física")
+    need(set(git("diff", "--name-only", CYCLE_FIXTURE_SOURCE, RECEIPT_UI_SOURCE).splitlines()) == CYCLE_FIXTURE_FILES, "fixture anterior exacto")
+    need(set(git("diff", "--name-only", RECEIPT_UI_SOURCE, head).splitlines()) == RECEIPT_UI_FILES, "changeset de recepción exacto")
+    subprocess.check_call(["git", "diff", "--check", RECEIPT_UI_SOURCE, head])
+    for path in ("backend", "frontend/package.json", "frontend/package-lock.json", "scripts", ".github/workflows", ".agents", "AGENTS.md", MATRIX, "frontend/e2e/qa-route-fixtures.ts"):
+        need(git("rev-parse", RECEIPT_UI_SOURCE + ":" + path) == git("rev-parse", head + ":" + path), "equivalencia " + path)
+    need(git("rev-parse", SOURCE + ":backend") == git("rev-parse", head + ":backend"), "backend original idéntico")
+    run = gh("actions/runs/48211015495")
+    need(run["head_sha"] == RECEIPT_UI_SOURCE and run["head_branch"] == "qa" and run["run_attempt"] == 1 and run["path"] == ".github/workflows/qa-ui01-cierre-unico.yml", "intento causal")
+    listing = gh("actions/runs/48211015495/jobs?per_page=100")
+    need(listing["total_count"] == len(listing["jobs"]), "jobs completos")
+    jobs = {j["id"]: j for j in listing["jobs"]}
+    expected = {
+        147986939940: ("plan", "success"),
+        147987116209: ("smoke / QA disponibilidad, aislamiento y smoke", "success"),
+        147987116374: ("ci / Higiene y scope", "success"),
+        147987116461: ("ci / Backend aprobado - equivalencia inventario lote 10", "success"),
+        147987116592: ("sweep / Rutas y tema - 320,360,375,390", "failure"),
+        147987116465: ("sweep / Rutas y tema - 412,414,430,480", "failure"),
+        147987116565: ("sweep / Rutas y tema - 768,1024,1280,1440", "failure"),
+        147987116406: ("sweep / Rutas y tema - 1920,2048,2400,2560", "failure"),
+    }
+    for job_id, (name, conclusion) in expected.items():
+        job = jobs.get(job_id, {})
+        need(job.get("name") == name and job.get("status") == "completed" and job.get("conclusion") == conclusion, "control previo " + name)
+    artifacts = gh("actions/runs/48211015495/artifacts?per_page=100")
+    pinned = {
+        16242060932: "sha256:752093f5e176f6a16c229a1a68ec49984ae88eb1d69295245fbf5f631aaf1f06",
+        16241670620: "sha256:1daef6dbe85587d93b001492a9accc021fd2e2c26dfeb3becdce8023b0d94ff2",
+        16241385857: "sha256:1f7f00f0cf562590241a745545ec12a16d53ac5b8db4f4e8c5967d69fdca4616",
+        16240532278: "sha256:9b91e1414cb6c625ff38a5cb5233de898e5aa0fe52bffa6ac149892860ea1a89",
+    }
+    need(artifacts["total_count"] == len(artifacts["artifacts"]) and {x["id"]: x["digest"] for x in artifacts["artifacts"] if x["id"] in pinned and not x["expired"] and x["workflow_run"]["head_sha"] == RECEIPT_UI_SOURCE} == pinned, "cuatro barridos causales conservados")
+    rows = [line for line in git("show", head + ":" + MATRIX).splitlines() if re.fullmatch(r"\| \x60/[^\x60]*\x60 \|.*\| (?:NO )?CERTIFICADA \|", line)]
+    need(len(rows) == 150 and sum(x.endswith("| CERTIFICADA |") for x in rows) == 27, "matriz preservada")
+    print("QA_LOTE10_RECEIPT_UI_BACKEND=PASS prior=48211015495 tests=2731")
+
 def backend():
     head = os.environ["GITHUB_SHA"]
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
+    if parent == RECEIPT_UI_SOURCE:
+        receipt_ui_backend(head)
+        return
     if parent == CYCLE_FIXTURE_SOURCE:
         cycle_fixture_backend(head)
         return
@@ -489,11 +535,11 @@ def result(filename):
     need(len(r["routes"])==6 and {x["path"] for x in r["routes"]}==ROUTES,"seis rutas")
     for x in r["routes"]:
         need(x["responsive"]==16 and x["businessWrites"]==0 and x["readValidated"] is True and isinstance(x["populated"],bool),"lectura "+x["path"])
-    if git("rev-parse", "HEAD^") in (RESIDUAL_SOURCE, LIVE_RETRY_SOURCE, DOCUMENT_SOURCE, FORMS_SOURCE, STOCK_SOURCE, CYCLE_SOURCE, CYCLE_FIXTURE_SOURCE):
+    if git("rev-parse", "HEAD^") in (RESIDUAL_SOURCE, LIVE_RETRY_SOURCE, DOCUMENT_SOURCE, FORMS_SOURCE, STOCK_SOURCE, CYCLE_SOURCE, CYCLE_FIXTURE_SOURCE, RECEIPT_UI_SOURCE):
         for route in r["routes"]:
             if route["path"] in ("/inventario/movimientos", "/inventario/existencias") and route["populated"]:
                 need(route.get("detailValidated") is True, "detalle LIVE " + route["path"])
-    if git("rev-parse", "HEAD^") in (DOCUMENT_SOURCE, FORMS_SOURCE, STOCK_SOURCE, CYCLE_SOURCE, CYCLE_FIXTURE_SOURCE):
+    if git("rev-parse", "HEAD^") in (DOCUMENT_SOURCE, FORMS_SOURCE, STOCK_SOURCE, CYCLE_SOURCE, CYCLE_FIXTURE_SOURCE, RECEIPT_UI_SOURCE):
         for route in r["routes"]:
             if route["path"] == "/inventario/reservas" and route["populated"]:
                 need(route.get("detailValidated") is True, "detalle LIVE de reservas")

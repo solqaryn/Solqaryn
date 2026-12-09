@@ -125,16 +125,16 @@ type RecepcionLinea = {
                     <tr>
                       <td>#{{ detalle.productoVarianteId }}</td>
                       <td>{{ detalle.cantidadDespachada }}</td>
-                      <td><input class="quantity" type="number" min="0" [name]="'recibida-' + detalle.id" [(ngModel)]="recepcion[detalle.id].recibida" [disabled]="busy || editor.pendiente()" /></td>
-                      <td><input class="quantity" type="number" min="0" [name]="'faltante-' + detalle.id" [(ngModel)]="recepcion[detalle.id].faltante" [disabled]="busy || editor.pendiente()" /></td>
-                      <td><input class="quantity" type="number" min="0" [name]="'danada-' + detalle.id" [(ngModel)]="recepcion[detalle.id].danada" [disabled]="busy || editor.pendiente()" /></td>
-                      <td><input class="quantity" type="number" min="0" [name]="'sobrante-' + detalle.id" [(ngModel)]="recepcion[detalle.id].sobrante" [disabled]="busy || editor.pendiente()" /></td>
+                      <td><input class="quantity" type="number" min="0" max="2147483647" step="1" [name]="'recibida-' + detalle.id" [attr.name]="'recibida-' + detalle.id" [attr.aria-label]="'Cantidad recibida, línea ' + detalle.id" [(ngModel)]="recepcion[detalle.id].recibida" [disabled]="busy || editor.pendiente()" /></td>
+                      <td><input class="quantity" type="number" min="0" max="2147483647" step="1" [name]="'faltante-' + detalle.id" [attr.name]="'faltante-' + detalle.id" [attr.aria-label]="'Cantidad faltante, línea ' + detalle.id" [(ngModel)]="recepcion[detalle.id].faltante" [disabled]="busy || editor.pendiente()" /></td>
+                      <td><input class="quantity" type="number" min="0" max="2147483647" step="1" [name]="'danada-' + detalle.id" [attr.name]="'danada-' + detalle.id" [attr.aria-label]="'Cantidad dañada, línea ' + detalle.id" [(ngModel)]="recepcion[detalle.id].danada" [disabled]="busy || editor.pendiente()" /></td>
+                      <td><input class="quantity" type="number" min="0" max="2147483647" step="1" [name]="'sobrante-' + detalle.id" [attr.name]="'sobrante-' + detalle.id" [attr.aria-label]="'Cantidad sobrante, línea ' + detalle.id" [(ngModel)]="recepcion[detalle.id].sobrante" [disabled]="busy || editor.pendiente()" /></td>
                       <td>
                         @if (lineaRecepcionValida(detalle.id, detalle.cantidadDespachada)) {
                           <span class="ok">Cuadra</span>
                         }
                         @if (!lineaRecepcionValida(detalle.id, detalle.cantidadDespachada)) {
-                          <span class="error">Debe sumar {{ detalle.cantidadDespachada }}</span>
+                          <span class="error">Debe sumar {{ detalle.cantidadDespachada }} con cantidades enteras no negativas</span>
                         }
                       </td>
                     </tr>
@@ -244,7 +244,8 @@ export class TransferenciaDetailComponent implements OnInit {
     const linea = this.recepcion[detalleId];
     if (!linea) return false;
     const cantidades = [linea.recibida, linea.faltante, linea.danada, linea.sobrante];
-    if (cantidades.some(valor => !Number.isFinite(valor) || valor < 0)) return false;
+    if (!Number.isSafeInteger(despachada) || despachada <= 0 ||
+        cantidades.some(valor => !Number.isSafeInteger(valor) || valor < 0 || valor > 2147483647)) return false;
     return linea.recibida + linea.faltante + linea.danada === despachada;
   }
 

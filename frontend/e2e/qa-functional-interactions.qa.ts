@@ -5247,6 +5247,7 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
     const respuesta = await response;
     expect(respuesta.ok(), method + ' ' + endpoint + ' HTTP ' + respuesta.status()).toBe(true);
     await expect(alert).toHaveCount(0);
+    return respuesta;
   };
   try {
     const inicial = await readStock();
@@ -5406,10 +5407,36 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       expect(enTransito?.stockFisico).toBe(previoDestino?.stockFisico);
       expect(enTransito?.stockReservado).toBe(previoDestino?.stockReservado);
       expect(enTransito?.stockTransito).toBe((previoDestino?.stockTransito ?? 0) + cantidad);
-      await expect(host.locator('input[name="recibida-' + linea.id + '"]')).toHaveValue(String(cantidad));
+      expect(despachada.detalles).toHaveLength(1);
+      expect(despachada.detalles[0]).toEqual(expect.objectContaining({ id: linea.id, cantidadDespachada: cantidad }));
+      await expect(host.getByRole('heading', { name: 'Recepción y discrepancias', exact: true })).toBeVisible();
+      const campos = host.locator('section.recepcion');
+      await expect(campos.getByRole('spinbutton')).toHaveCount(4);
+      const recibidaInput = campos.getByRole('spinbutton', { name: 'Cantidad recibida, línea ' + linea.id, exact: true });
+      const faltanteInput = campos.getByRole('spinbutton', { name: 'Cantidad faltante, línea ' + linea.id, exact: true });
+      const danadaInput = campos.getByRole('spinbutton', { name: 'Cantidad dañada, línea ' + linea.id, exact: true });
+      const sobranteInput = campos.getByRole('spinbutton', { name: 'Cantidad sobrante, línea ' + linea.id, exact: true });
+      await expect(recibidaInput).toHaveAttribute('name', 'recibida-' + linea.id);
+      await expect(recibidaInput).toHaveValue(String(cantidad));
+      await expect(faltanteInput).toHaveValue('0');
+      await expect(danadaInput).toHaveValue('0');
+      await expect(sobranteInput).toHaveValue('0');
+      await recibidaInput.fill('0.5');
+      await faltanteInput.fill(String(cantidad - 0.5));
+      await expect(host.getByRole('button', { name: 'Registrar recepción', exact: true })).toBeDisabled();
+      await recibidaInput.fill(String(cantidad));
+      await faltanteInput.fill('0');
+      await expect(host.getByRole('button', { name: 'Registrar recepción', exact: true })).toBeEnabled();
       await anchoLote04(page, 'recepción de transferencia');
-      await act(host, 'Registrar recepción', 'Registrar recepción', transferenciaPath + '/recibir');
-      expect((await data<Transferencia>(await api.get(transferenciaPath))).estado).toBe('Recibida');
+      const respuestaRecepcion = await act(host, 'Registrar recepción', 'Registrar recepción', transferenciaPath + '/recibir');
+      expect(respuestaRecepcion.request().postDataJSON()).toEqual({ detalles: [{
+        detalleId: linea.id, cantidadRecibida: cantidad, cantidadFaltante: 0, cantidadDanada: 0, cantidadSobrante: 0
+      }] });
+      const recibidaDocumento = await data<Transferencia>(await api.get(transferenciaPath));
+      expect(recibidaDocumento.estado).toBe('Recibida');
+      expect(recibidaDocumento.detalles).toEqual([expect.objectContaining({ id: linea.id,
+        cantidadRecibida: cantidad, cantidadFaltante: 0, cantidadDanada: 0, cantidadSobrante: 0 })]);
+      await expect(host.locator('.summary strong').filter({ hasText: /^Recibida$/ })).toBeVisible();
       const recibida = await destino();
       expect(recibida?.id).toBe(previoDestino?.id);
       expect(recibida?.stockReservado).toBe(previoDestino?.stockReservado);
@@ -5439,7 +5466,10 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       await anchoLote04(page, 'Kardex de transferencias');
       await selectOption(page, kardex.getByRole('combobox', { name: 'Documento origen', exact: true }), 'Recepción de compra');
       await selectOption(page, kardex.getByRole('combobox', { name: 'Causa', exact: true }), 'Anulación de recepción de compra');
+      const limpia = responseFor(page, kardexPath, { origenTipo: null, origenId: null, causa: null });
       await kardex.getByRole('button', { name: 'Limpiar', exact: true }).click();
+      const restablecido = await data<PagedResult<Movimiento>>(await limpia);
+      expect(restablecido.totalCount).toBeGreaterThanOrEqual(filtrado.totalCount);
     });
     console.log('QA_LOTE10_DOCUMENTOS_PERSISTIDOS=PASS');
   } finally { await Promise.all([api.dispose(), b.dispose(), reader.dispose(), anon.dispose()]); }

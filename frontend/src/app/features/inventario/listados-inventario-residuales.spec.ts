@@ -217,6 +217,37 @@ describe('QA — operaciones de documentos: identidad y estado confirmados', () 
     expect(c.item).toBeNull();
   });
 
+  it('Transferencia valida cantidades enteras y confirma el detalle físico exacto', async () => {
+    const linea = { id: 9, cantidadSolicitada: 3, cantidadAprobada: 3, cantidadDespachada: 3,
+      cantidadRecibida: 0, cantidadFaltante: 0, cantidadDanada: 0, cantidadSobrante: 0 };
+    const documento = { id: 1, numero: 'TR-QA', estado: 'EnTransito', detalles: [linea] };
+    const servicio = {
+      getById: vi.fn(() => of(ok(documento))),
+      recibir: vi.fn(() => of(ok({ ...documento, estado: 'Recibida',
+        detalles: [{ ...linea, cantidadRecibida: 1, cantidadFaltante: 1, cantidadDanada: 1, cantidadSobrante: 2 }] })))
+    };
+    const c = TestBed.runInInjectionContext(() => new TransferenciaDetailComponent(
+      route, router, servicio as unknown as TransferenciaInventarioService, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    expect(c.recepcion[9].recibida).toBe(3);
+    expect(c.recepcionValida).toBe(true);
+    c.recepcion[9] = { recibida: 1.5, faltante: 1.5, danada: 0, sobrante: 0 };
+    expect(c.recepcionValida).toBe(false);
+    await c.recibir();
+    expect(servicio.recibir).not.toHaveBeenCalled();
+    c.recepcion[9] = { recibida: 1, faltante: 1, danada: 1, sobrante: 2147483648 };
+    expect(c.recepcionValida).toBe(false);
+    await c.recibir();
+    expect(servicio.recibir).not.toHaveBeenCalled();
+    c.recepcion[9] = { recibida: 1, faltante: 1, danada: 1, sobrante: 2 };
+    expect(c.recepcionValida).toBe(true);
+    await c.recibir();
+    expect(servicio.recibir).toHaveBeenCalledTimes(1);
+    expect(servicio.recibir).toHaveBeenCalledWith(1, { detalles: [{ detalleId: 9,
+      cantidadRecibida: 1, cantidadFaltante: 1, cantidadDanada: 1, cantidadSobrante: 2 }] });
+    expect(c.item?.estado).toBe('Recibida');
+  });
+
   it('Conteo rechaza estado de respuesta incorrecto y no duplica el inicio', async () => {
     const documento = { id: 1, numero: 'CT-QA', estado: EstadoConteoInventario.Borrador, detalles: [] };
     const servicio = {

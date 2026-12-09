@@ -164,10 +164,19 @@ test.describe('Transferencias de inventario - lifecycle UI', () => {
 
     const cantidades = recepcion.getByRole('spinbutton');
     await expect(cantidades).toHaveCount(4);
-    await cantidades.nth(0).fill('1');
-    await cantidades.nth(1).fill('1');
-    await cantidades.nth(2).fill('1');
-    await cantidades.nth(3).fill('2');
+    const recibida = recepcion.getByRole('spinbutton', { name: 'Cantidad recibida, línea 501', exact: true });
+    const faltante = recepcion.getByRole('spinbutton', { name: 'Cantidad faltante, línea 501', exact: true });
+    const danada = recepcion.getByRole('spinbutton', { name: 'Cantidad dañada, línea 501', exact: true });
+    const sobrante = recepcion.getByRole('spinbutton', { name: 'Cantidad sobrante, línea 501', exact: true });
+    await expect(recibida).toHaveValue('3');
+    await expect(recibida).toHaveAttribute('name', 'recibida-501');
+    await recibida.fill('1.5');
+    await faltante.fill('1.5');
+    await expect(page.getByRole('button', { name: 'Registrar recepción' })).toBeDisabled();
+    await recibida.fill('1');
+    await faltante.fill('1');
+    await danada.fill('1');
+    await sobrante.fill('2');
     await expect(recepcion.getByText('Cuadra', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Registrar recepción' }).click();
