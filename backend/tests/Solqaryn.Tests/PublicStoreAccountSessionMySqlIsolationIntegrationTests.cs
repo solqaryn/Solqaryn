@@ -175,38 +175,36 @@ public sealed class PublicStoreAccountSessionMySqlIsolationIntegrationTests
             const string issuer = "ci-issuer";
             const string audience = "ci-erp";
             var jwt = new CustomerPortalJwt(issuer, audience, rootKey);
-            using var server = new TestServer(new WebHostBuilder()
-                .ConfigureServices(services =>
-                {
-                    services.AddControllers().AddApplicationPart(typeof(TiendaCuentaController).Assembly);
-                    services.AddHttpContextAccessor();
-                    services.AddScoped(sp => new AppDbContext(options,
-                        tenantHttpContextAccessor: sp.GetRequiredService<IHttpContextAccessor>()));
-                    services.AddSingleton(Mock.Of<ITipoClientePredeterminadoResolver>());
-                    services.AddSingleton(jwt);
-                    services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
-                    {
-                        o.TokenValidationParameters = ErpParameters();
-                    });
-                    services.AddAuthorization();
-                    services.AddRateLimiter(o => o.AddFixedWindowLimiter("AuthLogin", limiter =>
-                    {
-                        limiter.PermitLimit = 100;
-                        limiter.Window = TimeSpan.FromMinutes(1);
-                    }));
-                })
-                .Configure(app =>
-                {
-                    app.UseRouting();
-                    app.UseAuthentication();
-                    app.UseAuthorization();
-                    app.UseRateLimiter();
-                    app.Use(next => async context =>
-                        await new UnscopedCommercialTenantGuardMiddleware(next).InvokeAsync(
-                            context, context.RequestServices.GetRequiredService<AppDbContext>(), resolver));
-                    app.UseEndpoints(endpoints => endpoints.MapControllers());
-                }));
-            using var jwtHttp = server.CreateClient();
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseTestServer();
+            builder.Services.AddControllers().AddApplicationPart(typeof(TiendaCuentaController).Assembly);
+            builder.Services.AddHttpContextAccessor();
+            builder.Services.AddScoped(sp => new AppDbContext(options,
+                tenantHttpContextAccessor: sp.GetRequiredService<IHttpContextAccessor>()));
+            builder.Services.AddSingleton(Mock.Of<ITipoClientePredeterminadoResolver>());
+            builder.Services.AddSingleton(jwt);
+            builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
+            {
+                o.TokenValidationParameters = ErpParameters();
+            });
+            builder.Services.AddAuthorization();
+            builder.Services.AddRateLimiter(o => o.AddFixedWindowLimiter("AuthLogin", limiter =>
+            {
+                limiter.PermitLimit = 100;
+                limiter.Window = TimeSpan.FromMinutes(1);
+            }));
+
+            await using var server = builder.Build();
+            server.UseRouting();
+            server.UseAuthentication();
+            server.UseAuthorization();
+            server.UseRateLimiter();
+            server.Use(next => async context =>
+                await new UnscopedCommercialTenantGuardMiddleware(next).InvokeAsync(
+                    context, context.RequestServices.GetRequiredService<AppDbContext>(), resolver));
+            server.MapControllers();
+            await server.StartAsync();
+            using var jwtHttp = server.GetTestClient();
 
             TokenValidationParameters ErpParameters() => new()
             {
