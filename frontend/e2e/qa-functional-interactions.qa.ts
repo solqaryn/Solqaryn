@@ -5072,3 +5072,144 @@ for (const c of [{"path":"/inventario/movimientos","api":"/inventario/movimiento
     console.log('QA_LOTE10_INVENTARIO_LIST=PASS route='+c.path);
   });
 }
+
+test('QA-UI-01 lote 10 cierre persistido de ajustes y existencias', async ({ page }) => {
+  test.setTimeout(240_000);
+  type Stock = import('../src/app/core/models/existencia-variante.model').ExistenciaVariante;
+  type Ajuste = import('../src/app/core/models/ajuste-inventario.model').AjusteInventario;
+  const existenciaId = fixtureId('/inventario/existencias/1/editar', /\/existencias\/(\d+)\/editar$/);
+  const ajusteId = fixtureId('/inventario/ajustes/1/editar', /\/ajustes\/(\d+)\/editar$/);
+  const api = await apiAutenticada();
+  try {
+    const stockPath = '/existencias-variante/' + existenciaId;
+    const ajustePath = '/inventario/ajustes/' + ajusteId;
+    const original = await data<Stock>(await api.get(stockPath));
+    const borrador = await data<Ajuste>(await api.get(ajustePath));
+    expect(borrador.estado).toBe('Borrador');
+    expect(borrador.detalles).toHaveLength(1);
+    expect(borrador.detalles[0]).toEqual(expect.objectContaining({
+      productoVarianteId: original.productoVarianteId, almacenId: original.almacenId
+    }));
+    expect(borrador.detalles[0].ubicacionAlmacenId ?? null).toBe(original.ubicacionAlmacenId ?? null);
+
+    const existenciaForm = page.locator('app-existencia-variante-form');
+    await page.goto('/inventario/existencias/' + existenciaId + '/editar');
+    const minimo = existenciaForm.locator('input[name="stockMinimo"]');
+    const maximo = existenciaForm.locator('input[name="stockMaximo"]');
+    await expect(minimo).toHaveValue(String(original.stockMinimo));
+    const nuevoMinimo = original.stockMinimo === 0 ? 1 : 0;
+    const nuevoMaximo = Math.max(nuevoMinimo + 100, original.stockFisico + 1);
+    await minimo.fill(String(nuevoMinimo));
+    await maximo.fill(String(nuevoMaximo));
+    await anchoLote04(page, 'configuración de existencia');
+    const guardarExistencia = existenciaForm.getByRole('button', { name: 'Guardar configuración', exact: true });
+    await expect(guardarExistencia).toBeEnabled();
+    const escrituraExistencia = responseFor(page, stockPath + '/configuracion', {}, 'PUT');
+    await guardarExistencia.click();
+    expect((await escrituraExistencia).ok()).toBe(true);
+    await page.waitForURL(url => url.pathname === '/inventario/existencias');
+    const configurada = await data<Stock>(await api.get(stockPath));
+    expect(configurada).toEqual(expect.objectContaining({ id: existenciaId, stockMinimo: nuevoMinimo,
+      stockMaximo: nuevoMaximo, stockFisico: original.stockFisico, stockReservado: original.stockReservado, stockTransito: original.stockTransito }));
+
+    const ajusteForm = page.locator('app-ajuste-form');
+    await page.goto('/inventario/ajustes/' + ajusteId + '/editar');
+    const motivo = 'QA cierre persistido ' + ajusteId;
+    const cantidad = original.stockFisico + 1;
+    await expect(ajusteForm.locator('input[formControlName="motivo"]')).toHaveValue(borrador.motivo);
+    await ajusteForm.locator('input[formControlName="motivo"]').fill(motivo);
+    await ajusteForm.locator('input[formControlName="cantidadObjetivo"]').fill(String(cantidad));
+    await anchoLote04(page, 'edición de ajuste');
+    const guardarAjuste = ajusteForm.getByRole('button', { name: 'Guardar borrador', exact: true });
+    await expect(guardarAjuste).toBeEnabled();
+    const escrituraAjuste = responseFor(page, ajustePath, {}, 'PUT');
+    await guardarAjuste.click();
+    expect((await escrituraAjuste).ok()).toBe(true);
+    await page.waitForURL(url => url.pathname === '/inventario/ajustes');
+    const editado = await data<Ajuste>(await api.get(ajustePath));
+    expect(editado).toEqual(expect.objectContaining({ id: ajusteId, motivo, estado: 'Borrador' }));
+    expect(editado.detalles).toHaveLength(1);
+    expect(editado.detalles[0].cantidadObjetivo).toBe(cantidad);
+    expect((await data<Stock>(await api.get(stockPath))).stockFisico).toBe(original.stockFisico);
+
+    const listaAjustes = page.locator('app-ajustes-list');
+    const buscarAjuste = async () => {
+      const buscar = listaAjustes.locator('input[name="search"]');
+      await buscar.fill(editado.numeroAjuste);
+      const lectura = responseFor(page, '/inventario/ajustes', { search: editado.numeroAjuste });
+      await listaAjustes.getByRole('button', { name: 'Aplicar', exact: true }).click();
+      expect((await lectura).ok()).toBe(true);
+    };
+    await buscarAjuste();
+    const fila = listaAjustes.locator('tbody tr').filter({ hasText: editado.numeroAjuste });
+    await expect(fila).toHaveCount(1);
+    await fila.getByRole('button', { name: 'Confirmar', exact: true }).click();
+    const dialogo = page.getByRole('dialog');
+    await expect(dialogo).toBeVisible();
+    const confirmar = responseFor(page, ajustePath + '/confirmar', {}, 'POST');
+    await dialogo.getByRole('button', { name: 'Confirmar ajuste', exact: true }).click();
+    expect((await confirmar).ok()).toBe(true);
+    await expect(dialogo).toHaveCount(0);
+    expect((await data<Ajuste>(await api.get(ajustePath))).estado).toBe('Confirmado');
+    expect((await data<Stock>(await api.get(stockPath))).stockFisico).toBe(cantidad);
+
+    // Read the movement that the actual adjustment transaction generated.
+    type Movimiento = import('../src/app/core/models/movimiento-inventario.model').MovimientoInventario;
+    const kardexPath = '/inventario/movimientos/paged';
+    const origen = { origenTipo: 'AjusteInventario', origenId: ajusteId, productoVarianteId: original.productoVarianteId, almacenId: original.almacenId, page: 1, pageSize: 25 };
+    const movimientos = await data<PagedResult<Movimiento>>(await api.get(kardexPath, { params: origen }));
+    expect(movimientos.items).toHaveLength(1);
+    const movimiento = movimientos.items[0];
+    expect(movimiento).toEqual(expect.objectContaining({ productoId: borrador.detalles[0].productoId,
+      tipo: 'Ajuste', causa: 'AjusteManual', stockAnterior: original.stockFisico, stockNuevo: cantidad }));
+    expect(movimiento.correlationId.trim().length).toBeGreaterThan(0);
+    const kardex = page.locator('app-movimientos-list');
+    await page.goto('/inventario/movimientos');
+    await expect(kardex.getByRole('table')).toBeVisible();
+    await selectOption(page, kardex.getByRole('combobox', { name: 'Tipo de movimiento', exact: true }), 'Ajuste');
+    await selectOption(page, kardex.getByRole('combobox', { name: 'Causa', exact: true }), 'Ajuste manual');
+    await selectOption(page, kardex.getByRole('combobox', { name: 'Documento origen', exact: true }), 'Ajuste de inventario');
+    await kardex.getByLabel('ID de origen', { exact: true }).fill(String(ajusteId));
+    await kardex.getByLabel('Correlation ID', { exact: true }).fill(movimiento.correlationId);
+    const filtros = { tipo: 'Ajuste', causa: 'AjusteManual', origenTipo: 'AjusteInventario', origenId: String(ajusteId), correlationId: movimiento.correlationId };
+    const filtrar = responseFor(page, kardexPath, filtros);
+    await kardex.getByRole('button', { name: 'Aplicar filtros', exact: true }).click();
+    const filtrados = await data<PagedResult<Movimiento>>(await filtrar);
+    expect(filtrados.items.map(m => m.id)).toEqual([movimiento.id]);
+    await kardex.getByRole('button', { name: 'Ver movimiento ' + movimiento.id, exact: true }).click();
+    const consulta = page.getByRole('dialog');
+    await expect(consulta.getByRole('heading', { name: 'Movimiento de inventario #' + movimiento.id, exact: true })).toBeVisible();
+    await expect(consulta.locator('dl > div').filter({ has: page.locator('dt').filter({ hasText: /^Producto$/ }) }).locator('dd')).toHaveText(movimiento.productoNombre);
+    await consulta.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(consulta).toHaveCount(0);
+    const limpiar = responseFor(page, kardexPath, { origenId: null, correlationId: null, tipo: null, causa: null, origenTipo: null, page: '1' });
+    await kardex.getByRole('button', { name: 'Limpiar', exact: true }).click();
+    expect((await limpiar).ok()).toBe(true);
+    await anchoLote04(page, 'Kardex filtrado y recuperado');
+    await page.goto('/inventario/ajustes');
+    await buscarAjuste();
+    await expect(fila).toHaveCount(1);
+
+    await fila.getByRole('button', { name: 'Anular', exact: true }).click();
+    await dialogo.locator('[name="motivoAnulacionModal"]').fill('Reversión de fixture QA');
+    const anular = responseFor(page, ajustePath + '/anular', {}, 'POST');
+    await dialogo.getByRole('button', { name: 'Anular ajuste', exact: true }).click();
+    expect((await anular).ok()).toBe(true);
+    await expect(dialogo).toHaveCount(0);
+    expect((await data<Ajuste>(await api.get(ajustePath))).estado).toBe('Anulado');
+    const revertida = await data<Stock>(await api.get(stockPath));
+    expect(revertida).toEqual(expect.objectContaining({ stockFisico: original.stockFisico,
+      stockReservado: original.stockReservado, stockTransito: original.stockTransito,
+      stockMinimo: nuevoMinimo, stockMaximo: nuevoMaximo }));
+    const kardexRevertido = await data<PagedResult<Movimiento>>(await api.get(kardexPath, { params: origen }));
+    expect(kardexRevertido.items).toHaveLength(2);
+    expect(kardexRevertido.items).toContainEqual(expect.objectContaining({ id: movimiento.id, tipo: 'Ajuste', stockNuevo: cantidad }));
+    expect(kardexRevertido.items).toContainEqual(expect.objectContaining({ tipo: 'Reversion', causa: 'AjusteManual',
+      stockAnterior: cantidad, stockNuevo: original.stockFisico }));
+    await page.goto('/inventario/ajustes/' + ajusteId);
+    await expect(page.getByRole('heading', { name: editado.numeroAjuste, exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Editar borrador/ })).toHaveCount(0);
+    await anchoLote04(page, 'detalle de ajuste anulado');
+    console.log('QA_LOTE10_AJUSTES_EXISTENCIAS_PERSISTIDOS=PASS');
+  } finally { await api.dispose(); }
+});

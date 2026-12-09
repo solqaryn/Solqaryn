@@ -1,10 +1,13 @@
 
-import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, signal, inject, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { crearContextoListadoInventario, catalogoInventarioValido, catalogoPaginadoInventario, ajusteInventarioValido, existenciaInventarioValida } from './contexto-listado-inventario';
 import {
   ReactiveFormsModule,
   UntypedFormArray,
   UntypedFormBuilder,
   UntypedFormGroup,
+  type AbstractControl,
   Validators
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -61,7 +64,10 @@ import { ProductoService } from '../../services/producto.service';
         </div>
       }
     
-      @if (!loading() && !catalogLoading()) {
+      @if (!contextoVigente()) {
+        <div class="error" role="alert">El contexto o permiso de inventario cambió. Vuelve a abrir la sección.</div>
+      }
+      @if (!loading() && !catalogLoading() && contextoVigente()) {
         <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
           <div class="grid two">
             <mat-form-field appearance="outline">
@@ -166,7 +172,7 @@ import { ProductoService } from '../../services/producto.service';
           </div>
           <div class="actions">
             <button mat-button type="button" (click)="volver()" [disabled]="saving()">Cancelar</button>
-            <button mat-flat-button color="primary" type="submit" [disabled]="saving() || form.invalid || productos().length === 0">
+            <button mat-flat-button color="primary" type="submit" [disabled]="saving() || !registroListo() || !catalogosValidos() || form.invalid || productos().length === 0">
               @if (saving()) {
                 <mat-spinner diameter="20"></mat-spinner>
               }
@@ -211,6 +217,11 @@ import { ProductoService } from '../../services/producto.service';
   `]
 })
 export class AjusteFormComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly ctx = crearContextoListadoInventario('Inventario', false);
+  readonly registroListo = signal(false);
+  readonly catalogosValidos = signal(false);
+  private readonly identificadorValido: boolean;
   readonly loading = signal(false);
   readonly catalogLoading = signal(true);
   readonly saving = signal(false);
@@ -230,8 +241,10 @@ export class AjusteFormComponent implements OnInit {
     private readonly route: ActivatedRoute,
     private readonly router: Router
   ) {
-    const rawId = Number(this.route.snapshot.paramMap.get('id'));
-    this.ajusteId = Number.isInteger(rawId) && rawId > 0 ? rawId : null;
+    const raw = this.route.snapshot.paramMap.get('id');
+    const rawId = Number(raw);
+    this.identificadorValido = raw == null || (Number.isSafeInteger(rawId) && rawId > 0);
+    this.ajusteId = raw == null ? null : rawId;
     this.form = this.fb.group({
       fechaAjuste: [''],
       motivo: ['', [Validators.required, Validators.maxLength(250)]],
@@ -244,9 +257,18 @@ export class AjusteFormComponent implements OnInit {
     return this.form.get('detalles') as UntypedFormArray;
   }
 
+  contextoVigente(): boolean { return this.ctx.vigente(this.ajusteId == null ? 'Crear' : 'Editar'); }
+
   ngOnInit(): void {
+    if (!this.identificadorValido || !this.contextoVigente()) {
+      this.error.set('Registro inválido o no autorizado.');
+      this.catalogLoading.set(false);
+      this.form.disable();
+      return;
+    }
+    this.registroListo.set(this.ajusteId == null);
     this.cargarProductos();
-    if (this.ajusteId) this.cargar(this.ajusteId);
+    if (this.ajusteId != null) this.cargar(this.ajusteId);
   }
 
   agregarDetalle(): void {
@@ -332,7 +354,8 @@ export class AjusteFormComponent implements OnInit {
   }
 
   guardar(): void {
-    if (this.form.invalid || this.saving()) {
+    if (this.form.invalid || this.form.disabled || this.saving() || this.loading() || this.catalogLoading() ||
+        !this.registroListo() || !this.catalogosValidos() || !this.contextoVigente()) {
       this.form.markAllAsTouched();
       return;
     }
@@ -340,15 +363,25 @@ export class AjusteFormComponent implements OnInit {
     const raw = this.form.getRawValue();
     const detallesResueltos = raw.detalles.map((detalle: any) => {
       const varianteId = Number(detalle.productoVarianteId);
-      const existencia = this.existenciasVariante(varianteId).find(item => item.id === Number(detalle.existenciaId));
+      const productoId = Number(detalle.productoId);
+      const varianteValida = this.variantesProducto(productoId).some(v => v.id === varianteId && v.productoId === productoId);
+      const existencia = varianteValida && !this.cargandoExistenciasVariante(varianteId)
+        ? this.existenciasVariante(varianteId).find(item => item.id === Number(detalle.existenciaId) && item.productoVarianteId === varianteId)
+        : undefined;
       return { detalle, existencia };
     });
 
-    if (detallesResueltos.some(({ existencia }: any) => !existencia)) {
+    if (!detallesResueltos.length || detallesResueltos.some(({ existencia, detalle }: any) => !existencia ||
+        !Number.isSafeInteger(Number(detalle.cantidadObjetivo)) || Number(detalle.cantidadObjetivo) < 0)) {
       this.error.set('Selecciona una existencia física válida para cada detalle antes de guardar el borrador.');
       return;
     }
 
+    const claves = detallesResueltos.map(({ existencia }: any) => existencia.id);
+    if (new Set(claves).size !== claves.length) { this.error.set('No repitas la misma existencia física en el ajuste.'); return; }
+    if (!String(raw.motivo).trim() || (raw.fechaAjuste && !Number.isFinite(Date.parse(raw.fechaAjuste)))) {
+      this.error.set('Indica un motivo y una fecha válidos.'); return;
+    }
     const value: AjusteInventarioFormValue = {
       fechaAjuste: raw.fechaAjuste ? new Date(raw.fechaAjuste).toISOString() : null,
       motivo: String(raw.motivo).trim(),
@@ -368,63 +401,64 @@ export class AjusteFormComponent implements OnInit {
       ? this.ajusteService.update(this.ajusteId, value)
       : this.ajusteService.create(value);
 
-    request.pipe(finalize(() => this.saving.set(false))).subscribe({
-      next: (response) => {
-        if (!response.success) {
+    request.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
+      next: response => {
+        if (!this.contextoVigente()) { this.invalidarGuardado(); return; }
+        if (response?.success === false) {
           this.error.set(response.message || response.errors?.join(' ') || 'No fue posible guardar el borrador.');
           return;
         }
-        this.router.navigate(['/inventario/ajustes']);
+        if (response?.success !== true || !ajusteInventarioValido(response.data, this.ajusteId ?? response.data?.id ?? 0, ['Borrador']) ||
+            response.data.detalles.length !== value.detalles.length ||
+            !value.detalles.every(d => response.data.detalles.some(r => r.productoId === d.productoId &&
+              r.productoVarianteId === d.productoVarianteId && r.almacenId === d.almacenId &&
+              (r.ubicacionAlmacenId ?? null) === (d.ubicacionAlmacenId ?? null) && r.cantidadObjetivo === d.cantidadObjetivo))) {
+          this.invalidarGuardado(); return;
+        }
+        void this.router.navigate(['/inventario/ajustes']);
       },
-      error: (err) => this.error.set(this.extraerError(err, 'No fue posible guardar el borrador.'))
+      error: () => this.invalidarGuardado()
     });
   }
 
+  private invalidarGuardado(): void {
+    this.registroListo.set(false);
+    this.error.set('No se pudo verificar el guardado. Vuelve al listado y consulta el ajuste antes de repetir la operación.');
+  }
+
   volver(): void {
-    this.router.navigate(['/inventario/ajustes']);
+    if (!this.saving()) void this.router.navigate(['/inventario/ajustes']);
   }
 
   private cargarProductos(): void {
     this.catalogLoading.set(true);
-    this.productoService.getPaged({
-      page: 1,
-      pageSize: 50,
-      activo: true,
-      sortBy: 'Nombre',
-      sortDirection: 'asc'
-    }).pipe(finalize(() => this.catalogLoading.set(false))).subscribe({
-      next: (response) => {
-        if (!response.success) {
-          this.productos.set([]);
-          this.error.set(response.message || 'No fue posible cargar los productos disponibles.');
-          return;
-        }
-        this.productos.set(response.data.items);
-        if (response.data.totalCount > response.data.items.length) {
-          this.error.set('Hay más de 50 productos activos. Refina el catálogo antes de registrar el ajuste para evitar seleccionar un producto incorrecto.');
-        }
-      },
-      error: (err) => {
-        this.productos.set([]);
-        this.error.set(this.extraerError(err, 'No fue posible cargar los productos disponibles.'));
-      }
-    });
+    this.catalogosValidos.set(false);
+    this.productos.set([]);
+    catalogoPaginadoInventario(page => this.productoService.getPaged({ page, pageSize: 50, activo: true, sortBy: 'Nombre', sortDirection: 'asc' }), 50, () => this.contextoVigente())
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.catalogLoading.set(false))).subscribe({
+        next: productos => {
+          if (!this.contextoVigente()) return;
+          if (!catalogoInventarioValido(productos, p => catalogoInventarioValido(p.variantes, v => v.productoId === p.id))) {
+            this.error.set('No se pudieron verificar los productos disponibles.'); return;
+          }
+          this.productos.set(productos);
+          this.catalogosValidos.set(true);
+        },
+        error: () => this.error.set('No fue posible cargar los productos disponibles.')
+      });
   }
 
   private cargar(id: number): void {
     this.loading.set(true);
-    this.error.set('');
+    this.registroListo.set(false);
     this.ajusteService.getById(id)
-      .pipe(finalize(() => this.loading.set(false)))
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loading.set(false)))
       .subscribe({
         next: (response) => {
-          const ajuste = response.data;
-          if (!response.success || !ajuste) {
-            this.error.set(response.message || 'No fue posible cargar el borrador.');
-            return;
-          }
-          if (ajuste.estado !== 'Borrador') {
-            this.error.set('Solo los ajustes en estado Borrador pueden editarse.');
+          if (!this.contextoVigente()) return;
+          const ajuste = response?.data;
+          if (response?.success !== true || !ajusteInventarioValido(ajuste, id, ['Borrador'])) {
+            this.error.set('No se pudo verificar el borrador solicitado.');
             this.form.disable();
             return;
           }
@@ -454,6 +488,7 @@ export class AjusteFormComponent implements OnInit {
             }
           });
           if (this.detalles.length === 0) this.detalles.push(this.crearDetalle());
+          this.registroListo.set(true);
         },
         error: (err) => this.error.set(this.extraerError(err, 'No fue posible cargar el borrador.'))
       });
@@ -465,44 +500,43 @@ export class AjusteFormComponent implements OnInit {
     almacenPersistido?: number | null,
     ubicacionPersistida?: number | null
   ): void {
+    const control = this.detalles.at(detalleIndex);
+    if (!control || !this.contextoVigente()) return;
     const existentes = this.existenciasPorVariante()[varianteId];
     if (existentes) {
-      this.seleccionarExistenciaPersistida(detalleIndex, existentes, almacenPersistido, ubicacionPersistida);
+      this.seleccionarExistenciaPersistida(control, varianteId, existentes, almacenPersistido, ubicacionPersistida);
       return;
     }
 
     this.cargandoExistencias.update(actual => ({ ...actual, [varianteId]: true }));
-    this.existenciaService.getPaged({
-      page: 1,
-      pageSize: 200,
-      productoVarianteId: varianteId
-    }).pipe(finalize(() => {
+    catalogoPaginadoInventario(page => this.existenciaService.getPaged({
+      page, pageSize: 200, productoVarianteId: varianteId
+    }), 200, () => this.contextoVigente()).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
       this.cargandoExistencias.update(actual => ({ ...actual, [varianteId]: false }));
     })).subscribe({
-      next: response => {
-        if (!response.success || !response.data) {
-          this.existenciasPorVariante.update(actual => ({ ...actual, [varianteId]: [] }));
-          this.error.set(response.message || 'No fue posible cargar las existencias físicas de la variante.');
-          return;
+      next: items => {
+        if (!this.contextoVigente()) return;
+        if (!catalogoInventarioValido(items, e => e.productoVarianteId === varianteId && existenciaInventarioValida(e, e.id))) {
+          this.error.set('No se pudieron verificar las existencias físicas de la variante.'); return;
         }
-        const items = response.data.items ?? [];
         this.existenciasPorVariante.update(actual => ({ ...actual, [varianteId]: items }));
-        this.seleccionarExistenciaPersistida(detalleIndex, items, almacenPersistido, ubicacionPersistida);
+        this.seleccionarExistenciaPersistida(control, varianteId, items, almacenPersistido, ubicacionPersistida);
       },
       error: err => {
-        this.existenciasPorVariante.update(actual => ({ ...actual, [varianteId]: [] }));
         this.error.set(this.extraerError(err, 'No fue posible cargar las existencias físicas de la variante.'));
       }
     });
   }
 
   private seleccionarExistenciaPersistida(
-    detalleIndex: number,
+    control: AbstractControl,
+    varianteId: number,
     existencias: ExistenciaVariante[],
     almacenPersistido?: number | null,
     ubicacionPersistida?: number | null
   ): void {
-    if (!almacenPersistido || detalleIndex < 0 || detalleIndex >= this.detalles.length) return;
+    if (!almacenPersistido || !this.detalles.controls.includes(control) ||
+        Number(control.get('productoVarianteId')?.value) !== varianteId) return;
     const ubicacion = ubicacionPersistida ?? null;
     const encontrada = existencias.find(item =>
       item.almacenId === almacenPersistido && (item.ubicacionAlmacenId ?? null) === ubicacion
@@ -511,7 +545,7 @@ export class AjusteFormComponent implements OnInit {
       this.error.set('Una existencia física del borrador ya no está disponible. Revisa el detalle antes de guardarlo.');
       return;
     }
-    this.detalles.at(detalleIndex).patchValue({
+    control.patchValue({
       existenciaId: encontrada.id,
       almacenId: encontrada.almacenId,
       ubicacionAlmacenId: encontrada.ubicacionAlmacenId ?? null

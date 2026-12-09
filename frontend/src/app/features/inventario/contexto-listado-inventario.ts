@@ -4,15 +4,17 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 import { defer, EMPTY, expand, map, reduce, type Observable } from 'rxjs';
 import type { ApiResponse, PagedResult } from '../../core/models/api-response.model';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
+import type { AjusteInventario, EstadoAjusteInventario } from '../../core/models/ajuste-inventario.model';
+import type { ExistenciaVariante } from '../../core/models/existencia-variante.model';
 
-export function crearContextoListadoInventario(modulo: 'Inventario' | 'MovimientosInventario') {
+export function crearContextoListadoInventario(modulo: 'Inventario' | 'MovimientosInventario', requiereLectura = true) {
   const tenant = inject(TenantContextService);
   const permisos = inject(PermisosRuntimeService);
   const destroyRef = inject(DestroyRef);
   const inicial = tenant.contextoVerificado();
   const vigente = (accion = 'Ver') => !destroyRef.destroyed && !!inicial &&
-    inicial === tenant.contextoVerificado() && permisos.puede(modulo, 'Ver') &&
-    (accion === 'Ver' || permisos.puede(modulo, accion));
+    inicial === tenant.contextoVerificado() && (!requiereLectura || permisos.puede(modulo, 'Ver')) &&
+    permisos.puede(modulo, accion);
   return { vigente };
 }
 
@@ -58,4 +60,24 @@ export function catalogoPaginadoInventario<T extends { id: number }>(
       reduce((items, pagina) => { items.push(...pagina.items); return items; }, [] as T[])
     );
   });
+}
+
+export function ajusteInventarioValido(ajuste: AjusteInventario | null | undefined, id: number,
+  estados: readonly EstadoAjusteInventario[]): ajuste is AjusteInventario {
+  return !!ajuste && Number.isSafeInteger(id) && id > 0 && ajuste.id === id &&
+    typeof ajuste.numeroAjuste === 'string' && !!ajuste.numeroAjuste.trim() &&
+    typeof ajuste.motivo === 'string' && Number.isFinite(Date.parse(ajuste.fechaAjuste)) &&
+    estados.includes(ajuste.estado) && catalogoInventarioValido(ajuste.detalles, d =>
+      Number.isSafeInteger(d.productoId) && d.productoId > 0 &&
+      Number.isSafeInteger(d.cantidadObjetivo) && d.cantidadObjetivo >= 0);
+}
+
+export function existenciaInventarioValida(e: ExistenciaVariante | null | undefined, id: number): e is ExistenciaVariante {
+  return !!e && Number.isSafeInteger(id) && id > 0 && e.id === id &&
+    Number.isSafeInteger(e.productoVarianteId) && e.productoVarianteId > 0 &&
+    Number.isSafeInteger(e.almacenId) && e.almacenId > 0 &&
+    (e.ubicacionAlmacenId == null || (Number.isSafeInteger(e.ubicacionAlmacenId) && e.ubicacionAlmacenId > 0)) &&
+    [e.stockFisico, e.stockReservado, e.stockTransito, e.stockMinimo, e.stockDisponible].every(x => Number.isSafeInteger(x) && x >= 0) &&
+    e.stockReservado <= e.stockFisico && e.stockDisponible === e.stockFisico - e.stockReservado &&
+    (e.stockMaximo == null || (Number.isSafeInteger(e.stockMaximo) && e.stockMaximo >= e.stockMinimo));
 }

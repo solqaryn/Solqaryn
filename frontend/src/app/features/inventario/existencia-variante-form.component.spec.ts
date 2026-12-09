@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { Almacen } from '../../core/models/almacen.model';
 import { ProductoVariante } from '../../core/models/producto.model';
@@ -12,6 +14,9 @@ import { ExistenciaVarianteFormComponent } from './existencia-variante-form.comp
 
 describe('QA — existencia por variante: selección vigente', () => {
   const permisos = { puede: vi.fn(() => true) };
+  const inicial: TenantContextoVerificado = { usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'Operador', esAdministrador: false };
+  const contexto = signal<TenantContextoVerificado | null>(inicial);
+  const router = { navigate: vi.fn() };
   const existencia = { create: vi.fn(), updateConfiguracion: vi.fn() };
   const productos = { getVariantes: vi.fn() };
   const ubicaciones = { getActivas: vi.fn() };
@@ -19,12 +24,15 @@ describe('QA — existencia por variante: selección vigente', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     permisos.puede.mockReturnValue(true);
-    TestBed.configureTestingModule({ providers: [{ provide: PermisosRuntimeService, useValue: permisos }] });
+    contexto.set(inicial);
+    TestBed.configureTestingModule({ providers: [{ provide: PermisosRuntimeService, useValue: permisos }, { provide: TenantContextService, useValue: { contextoVerificado: contexto } }] });
     component = TestBed.runInInjectionContext(() => new ExistenciaVarianteFormComponent(
-      {} as ActivatedRoute, {} as Router, existencia as unknown as ExistenciaVarianteService,
+      {} as ActivatedRoute, router as unknown as Router, existencia as unknown as ExistenciaVarianteService,
       productos as unknown as ProductoService, {} as AlmacenService, ubicaciones as unknown as UbicacionAlmacenService
     ));
     component.loading.set(false);
+    component.registroListo.set(true);
+    component.catalogosValidos.set(true);
     component.almacenId = 1;
     component.almacenes.set([{ id: 1, activo: true } as Almacen]);
   });
@@ -59,6 +67,31 @@ describe('QA — existencia por variante: selección vigente', () => {
     component.guardar();
     permisos.puede.mockReturnValue(true);
     component.saving.set(true);
+    component.guardar();
+    expect(existencia.create).not.toHaveBeenCalled();
+  });
+  it('no navega ni repite el alta cuando el servidor responde con una clave física ajena', () => {
+    component.productoId = 2;
+    component.productoVarianteId = 22;
+    component.variantes.set([{ id: 22, productoId: 2, activo: true } as ProductoVariante]);
+    existencia.create.mockReturnValue(of({ success: true, data: {
+      id: 8, productoVarianteId: 23, almacenId: 1, ubicacionAlmacenId: null,
+      stockFisico: 0, stockReservado: 0, stockTransito: 0, stockDisponible: 0, stockMinimo: 0, stockMaximo: null
+    } }));
+    component.guardar();
+    expect(existencia.create).toHaveBeenCalledTimes(1);
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(component.registroListo()).toBe(false);
+    component.guardar();
+    expect(existencia.create).toHaveBeenCalledTimes(1);
+  });
+  it('bloquea una escritura al cambiar de membresía', () => {
+    component.productoId = 2;
+    component.productoVarianteId = 22;
+    component.variantes.set([{ id: 22, productoId: 2, activo: true } as ProductoVariante]);
+    expect(component.puedeGuardar()).toBe(true);
+    contexto.set({ ...inicial, empresaId: 2 });
+    expect(component.puedeGuardar()).toBe(false);
     component.guardar();
     expect(existencia.create).not.toHaveBeenCalled();
   });

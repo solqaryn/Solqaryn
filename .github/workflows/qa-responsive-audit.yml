@@ -273,7 +273,7 @@ jobs:
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
               if [ "$QA_LOTE10_INVENTARIO" = true ]; then
                 PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote10-inventario.xml \
-                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 (lote 10 inventario página incoherente /inventario/(movimientos|transferencias|conteos|reservas|ajustes|existencias)|estados internos: operación e inventario /inventario/(transferencias|conteos|ajustes|existencias)|estados internos: movimientos de inventario y recuperación del Kardex|funcional: reservas, búsqueda real y rechazo local del rango inválido)$'
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep 'QA-UI-01 (lote 10 inventario página incoherente /inventario/(movimientos|transferencias|conteos|reservas|ajustes|existencias)|estados internos: operación e inventario /inventario/(transferencias|conteos|ajustes|existencias)|estados internos: movimientos de inventario y recuperación del Kardex|funcional: reservas, búsqueda real y rechazo local del rango inválido|lote 10 cierre persistido de ajustes y existencias)$'
                 python3 ../.github/qa/qa-ui01-lote10-inventario.py junit test-results/qa-lote10-inventario.xml
               elif [ "$QA_LOTE08_ROLES" = true ]; then
                 test "$QA_LOTE07_COMERCIAL" = false

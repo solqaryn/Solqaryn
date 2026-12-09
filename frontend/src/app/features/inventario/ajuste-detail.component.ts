@@ -1,10 +1,12 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, signal, computed, inject, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { crearContextoListadoInventario, ajusteInventarioValido } from './contexto-listado-inventario';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { finalize } from 'rxjs';
+import { finalize, type Subscription } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { AjusteInventario } from '../../core/models/ajuste-inventario.model';
 import { AjusteInventarioService } from '../../services/ajuste-inventario.service';
@@ -18,7 +20,7 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
       @if (loading()) {
         <div class="loading"><mat-spinner diameter="36"></mat-spinner><span>Cargando ajuste...</span></div>
       } @else if (error()) {
-        <div class="error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></div>
+        <div class="error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span><button mat-button type="button" (click)="cargar()">Reintentar</button><a mat-button routerLink="/inventario/ajustes">Volver</a></div>
       } @else if (ajuste(); as item) {
         <header class="page-header">
           <div>
@@ -135,10 +137,15 @@ import { AjusteInventarioService } from '../../services/ajuste-inventario.servic
   `]
 })
 export class AjusteDetailComponent implements OnInit {
-  readonly ajuste = signal<AjusteInventario | null>(null);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly ctx = crearContextoListadoInventario('Inventario');
+  private consulta?: Subscription;
+  private readonly _ajuste = signal<AjusteInventario | null>(null);
+  readonly ajuste = computed(() => this.ctx.vigente() ? this._ajuste() : null);
   readonly loading = signal(true);
-  readonly error = signal('');
-  readonly puedeEditar = signal(false);
+  private readonly _error = signal('');
+  readonly error = computed(() => this.ctx.vigente() ? this._error() : 'El contexto de inventario cambió. Vuelve a abrir la sección.');
+  readonly puedeEditar = computed(() => this.ctx.vigente('Editar') && this.permisosRuntime.puede('Inventario', 'Editar'));
 
   private readonly ajusteId: number;
 
@@ -150,27 +157,29 @@ export class AjusteDetailComponent implements OnInit {
     this.ajusteId = Number(this.route.snapshot.paramMap.get('id'));
   }
 
-  ngOnInit(): void {
-    this.puedeEditar.set(this.permisosRuntime.puede('Inventario', 'Editar'));
-    if (!Number.isInteger(this.ajusteId) || this.ajusteId <= 0) {
+  ngOnInit(): void { this.cargar(); }
+
+  cargar(): void {
+    this.consulta?.unsubscribe();
+    this._ajuste.set(null);
+    this._error.set('');
+    if (!this.ctx.vigente() || !Number.isSafeInteger(this.ajusteId) || this.ajusteId <= 0) {
       this.loading.set(false);
-      this.error.set('El identificador del ajuste no es válido.');
+      this._error.set('El identificador del ajuste no es válido o no está autorizado.');
       return;
     }
-
-    this.ajusteService.getById(this.ajusteId)
-      .pipe(finalize(() => this.loading.set(false)))
+    this.loading.set(true);
+    this.consulta = this.ajusteService.getById(this.ajusteId)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loading.set(false)))
       .subscribe({
-        next: (response) => {
-          if (!response.success || !response.data) {
-            this.error.set(response.message || 'No fue posible cargar el ajuste.');
-            return;
+        next: response => {
+          if (!this.ctx.vigente()) return;
+          if (response?.success !== true || !ajusteInventarioValido(response.data, this.ajusteId, ['Borrador', 'Confirmado', 'Anulado'])) {
+            this._error.set('No se pudo verificar el ajuste solicitado.'); return;
           }
-          this.ajuste.set(response.data);
+          this._ajuste.set(response.data);
         },
-        error: (err) => this.error.set(
-          err?.error?.message || err?.error?.title || err?.message || 'No fue posible cargar el ajuste.'
-        )
+        error: () => { if (this.ctx.vigente()) this._error.set('No fue posible cargar el ajuste.'); }
       });
   }
 

@@ -10,7 +10,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { forkJoin, finalize, Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { crearContextoListadoInventario, catalogoInventarioValido, catalogoPaginadoInventario, existenciaInventarioValida } from './contexto-listado-inventario';
 import { Almacen } from '../../core/models/almacen.model';
 import { Producto, ProductoVariante } from '../../core/models/producto.model';
 import { UbicacionAlmacen } from '../../core/models/ubicacion-almacen.model';
@@ -46,7 +46,10 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
         <div class="loading" aria-live="polite"><mat-spinner diameter="36"></mat-spinner><span>Cargando datos operativos…</span></div>
       }
     
-      @if (!loading()) {
+      @if (!contextoVigente()) {
+        <div role="alert" class="feedback error">El contexto o permiso de inventario cambió. Vuelve a abrir la sección.</div>
+      }
+      @if (!loading() && contextoVigente()) {
         <form class="card" (ngSubmit)="guardar()" #form="ngForm">
           <fieldset [disabled]="saving()">
             <legend>Clave física</legend>
@@ -146,7 +149,10 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
   `]
 })
 export class ExistenciaVarianteFormComponent implements OnInit {
-  private readonly permisos = inject(PermisosRuntimeService);
+  private readonly ctx = crearContextoListadoInventario('Inventario', false);
+  readonly registroListo = signal(false);
+  readonly catalogosValidos = signal(false);
+  private ubicacionesValidas = false;
   private readonly destroyRef = inject(DestroyRef);
   private variantesRequest?: Subscription;
   private ubicacionesRequest?: Subscription;
@@ -162,6 +168,7 @@ export class ExistenciaVarianteFormComponent implements OnInit {
   readonly cargandoUbicaciones = signal(false);
   readonly error = signal('');
   readonly editando = signal(false);
+  contextoVigente(): boolean { return this.ctx.vigente(this.editando() ? 'Editar' : 'Crear'); }
 
   id = 0;
   productoId: number | null = null;
@@ -184,24 +191,33 @@ export class ExistenciaVarianteFormComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.id = Number(this.route.snapshot.paramMap.get('id') ?? 0);
-    this.editando.set(this.id > 0);
+    const raw = this.route.snapshot.paramMap.get('id');
+    this.id = raw == null ? 0 : Number(raw);
+    this.editando.set(raw != null);
+    if ((raw != null && (!Number.isSafeInteger(this.id) || this.id <= 0)) || !this.contextoVigente()) {
+      this.loading.set(false);
+      this.error.set('Registro inválido o no autorizado.');
+      return;
+    }
 
     const productoSolicitado = Number(this.route.snapshot.queryParamMap.get('productoId') ?? 0);
     const varianteSolicitada = Number(this.route.snapshot.queryParamMap.get('productoVarianteId') ?? 0);
 
     forkJoin({
-      productos: this.productoService.getPaged({ page: 1, pageSize: 200, activo: true, sortBy: 'nombre', sortDirection: 'asc' }),
+      productos: catalogoPaginadoInventario(page => this.productoService.getPaged({ page, pageSize: 200, activo: true, sortBy: 'nombre', sortDirection: 'asc' }), 200, () => this.contextoVigente()),
       almacenes: this.almacenService.getActivos()
-    }).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ productos, almacenes }) => {
-        if (!productos.success || !productos.data || !almacenes.success || !Array.isArray(almacenes.data)) {
+        if (!this.contextoVigente()) return;
+        if (!catalogoInventarioValido(productos, p => typeof p.nombre === 'string') ||
+            almacenes?.success !== true || !catalogoInventarioValido(almacenes.data, a => typeof a.activo === 'boolean')) {
           this.loading.set(false);
           this.error.set('No fue posible cargar productos y almacenes.');
           return;
         }
-        this.productos.set(productos.data.items);
+        this.productos.set(productos);
         this.almacenes.set(almacenes.data);
+        this.catalogosValidos.set(true);
         if (this.editando()) {
           this.cargarExistencia();
           return;
@@ -212,6 +228,7 @@ export class ExistenciaVarianteFormComponent implements OnInit {
           this.productoVarianteId = Number.isInteger(varianteSolicitada) && varianteSolicitada > 0 ? varianteSolicitada : null;
           this.cargarVariantes(productoSolicitado);
         }
+        this.registroListo.set(true);
         this.loading.set(false);
       },
       error: err => {
@@ -235,6 +252,7 @@ export class ExistenciaVarianteFormComponent implements OnInit {
 
   onAlmacenChange(): void {
     ++this.revisionUbicaciones;
+    this.ubicacionesValidas = false;
     this.ubicacionesRequest?.unsubscribe();
     this.cargandoUbicaciones.set(false);
     this.ubicacionAlmacenId = null;
@@ -259,6 +277,8 @@ export class ExistenciaVarianteFormComponent implements OnInit {
       return;
     }
 
+    const esperado = { variante: this.productoVarianteId, almacen: this.almacenId, ubicacion: this.ubicacionAlmacenId,
+      minimo: this.stockMinimo, maximo: this.stockMaximo, fisico: this.stockFisico, reservado: this.stockReservado, transito: this.stockTransito };
     this.saving.set(true);
     const request$ = this.editando()
       ? this.existenciaService.updateConfiguracion(this.id, {
@@ -277,30 +297,45 @@ export class ExistenciaVarianteFormComponent implements OnInit {
           stockMaximo: this.stockMaximo == null ? null : Number(this.stockMaximo)
         });
 
-    request$.pipe(finalize(() => this.saving.set(false))).subscribe({
+    request$.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
       next: response => {
-        if (!response.success) {
+        if (!this.contextoVigente()) { this.invalidarGuardado(); return; }
+        if (response?.success === false) {
           this.error.set(response.message || 'No fue posible guardar la existencia.');
           return;
         }
+        const e = response?.data;
+        if (response?.success !== true || !existenciaInventarioValida(e, this.editando() ? this.id : (e?.id ?? 0)) ||
+            e.productoVarianteId !== esperado.variante || e.almacenId !== esperado.almacen ||
+            (e.ubicacionAlmacenId ?? null) !== esperado.ubicacion || e.stockMinimo !== esperado.minimo ||
+            (e.stockMaximo ?? null) !== esperado.maximo ||
+            (!this.editando() && (e.stockFisico !== esperado.fisico || e.stockReservado !== esperado.reservado || e.stockTransito !== esperado.transito))) {
+          this.invalidarGuardado(); return;
+        }
         void this.router.navigate(['/inventario/existencias']);
       },
-      error: err => this.error.set(this.extraerError(err, 'No fue posible guardar la existencia.'))
+      error: () => this.invalidarGuardado()
     });
   }
 
-  volver(): void { void this.router.navigate(['/inventario/existencias']); }
+  private invalidarGuardado(): void {
+    this.registroListo.set(false);
+    this.error.set('No se pudo verificar el guardado. Vuelve al listado y consulta la existencia antes de repetir la operación.');
+  }
+
+  volver(): void { if (!this.saving()) void this.router.navigate(['/inventario/existencias']); }
 
   puedeGuardar(): boolean {
-    if (!this.permisos.puede('Inventario', this.editando() ? 'Editar' : 'Crear') ||
+    if (!this.contextoVigente() || !this.registroListo() || !this.catalogosValidos() ||
         this.loading() || this.saving() || this.cargandoVariantes() || this.cargandoUbicaciones()) return false;
-    if (!this.almacenId || !Number.isFinite(this.stockMinimo) || this.stockMinimo < 0 ||
-        (this.stockMaximo != null && (!Number.isFinite(this.stockMaximo) || this.stockMaximo < this.stockMinimo))) return false;
-    if (this.ubicacionAlmacenId !== null && !this.ubicaciones().some(ubicacion => ubicacion.id === this.ubicacionAlmacenId && ubicacion.almacenId === this.almacenId)) return false;
-    if (this.editando()) return this.id > 0 && !!this.productoVarianteId;
+    if (!this.almacenId || !Number.isSafeInteger(this.almacenId) || this.almacenId <= 0 ||
+        !Number.isSafeInteger(this.stockMinimo) || this.stockMinimo < 0 ||
+        (this.stockMaximo != null && (!Number.isSafeInteger(this.stockMaximo) || this.stockMaximo < this.stockMinimo))) return false;
+    if (this.ubicacionAlmacenId !== null && (!this.ubicacionesValidas || !this.ubicaciones().some(ubicacion => ubicacion.id === this.ubicacionAlmacenId && ubicacion.almacenId === this.almacenId))) return false;
+    if (this.editando()) return Number.isSafeInteger(this.id) && this.id > 0 && !!this.productoVarianteId && this.ubicacionesValidas;
     return this.almacenes().some(almacen => almacen.id === this.almacenId && almacen.activo) &&
       this.variantes().some(variante => variante.id === this.productoVarianteId && variante.productoId === this.productoId && variante.activo) &&
-      [this.stockFisico, this.stockReservado, this.stockTransito].every(valor => Number.isFinite(valor) && valor >= 0) &&
+      [this.stockFisico, this.stockReservado, this.stockTransito].every(valor => Number.isSafeInteger(valor) && valor >= 0) &&
       this.stockReservado <= this.stockFisico;
   }
 
@@ -309,11 +344,13 @@ export class ExistenciaVarianteFormComponent implements OnInit {
   }
 
   private cargarExistencia(): void {
-    this.existenciaService.getById(this.id).subscribe({
+    this.registroListo.set(false);
+    this.existenciaService.getById(this.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
-        if (!response.success || !response.data) {
+        if (!this.contextoVigente()) return;
+        if (response?.success !== true || !existenciaInventarioValida(response.data, this.id)) {
           this.loading.set(false);
-          this.error.set(response.message || 'Existencia no encontrada.');
+          this.error.set('No se pudo verificar la existencia solicitada.');
           return;
         }
         const e = response.data;
@@ -328,6 +365,7 @@ export class ExistenciaVarianteFormComponent implements OnInit {
         const producto = this.productos().find(p => p.variantes?.some(v => v.id === e.productoVarianteId));
         this.productoId = producto?.id ?? null;
         if (this.productoId) this.cargarVariantes(this.productoId);
+        this.registroListo.set(true);
         this.cargarUbicaciones(e.almacenId, () => this.loading.set(false));
       },
       error: err => {
@@ -346,10 +384,10 @@ export class ExistenciaVarianteFormComponent implements OnInit {
       finalize(() => { if (revision === this.revisionVariantes) this.cargandoVariantes.set(false); })
     ).subscribe({
       next: response => {
-        if (revision !== this.revisionVariantes || this.productoId !== productoId) return;
-        if (!response.success || !Array.isArray(response.data)) {
+        if (!this.contextoVigente() || revision !== this.revisionVariantes || this.productoId !== productoId) return;
+        if (response?.success !== true || !catalogoInventarioValido(response.data, v => v.productoId === productoId && typeof v.activo === 'boolean')) {
           this.variantes.set([]);
-          this.error.set(response.message || 'No fue posible cargar las variantes.');
+          this.error.set('No fue posible verificar las variantes.');
           return;
         }
         const activas = response.data.filter(v => v.productoId === productoId && (v.activo || (this.editando() && v.id === this.productoVarianteId)));
@@ -368,6 +406,8 @@ export class ExistenciaVarianteFormComponent implements OnInit {
     const revision = ++this.revisionUbicaciones;
     this.ubicacionesRequest?.unsubscribe();
     this.cargandoUbicaciones.set(true);
+    this.ubicacionesValidas = false;
+    this.ubicaciones.set([]);
     this.ubicacionesRequest = this.ubicacionService.getActivas(almacenId).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => {
@@ -377,13 +417,14 @@ export class ExistenciaVarianteFormComponent implements OnInit {
       })
     ).subscribe({
       next: response => {
-        if (revision !== this.revisionUbicaciones || this.almacenId !== almacenId) return;
-        if (!response.success || !Array.isArray(response.data)) {
+        if (!this.contextoVigente() || revision !== this.revisionUbicaciones || this.almacenId !== almacenId) return;
+        if (response?.success !== true || !catalogoInventarioValido(response.data, u => u.almacenId === almacenId && typeof u.activa === 'boolean')) {
           this.ubicaciones.set([]);
-          this.error.set(response.message || 'No fue posible cargar las ubicaciones activas.');
+          this.error.set('No fue posible verificar las ubicaciones activas.');
           return;
         }
-        this.ubicaciones.set(response.data.filter(ubicacion => ubicacion.almacenId === almacenId && ubicacion.activa));
+        this.ubicaciones.set(response.data.filter(ubicacion => ubicacion.activa));
+        this.ubicacionesValidas = true;
       },
       error: err => { if (revision === this.revisionUbicaciones) this.error.set(this.extraerError(err, 'No fue posible cargar las ubicaciones activas.')); }
     });

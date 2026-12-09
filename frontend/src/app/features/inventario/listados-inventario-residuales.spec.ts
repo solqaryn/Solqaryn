@@ -2,7 +2,9 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom, of, Subject } from 'rxjs';
-import { FormBuilder } from '@angular/forms';
+import { FormBuilder, UntypedFormBuilder } from '@angular/forms';
+import { AjusteFormComponent } from './ajuste-form.component';
+import { AjusteDetailComponent } from './ajuste-detail.component';
 import { CategoriaService } from '../../services/categoria.service';
 import { catalogoPaginadoInventario } from './contexto-listado-inventario';
 import { TransferenciaFormComponent } from './transferencia-form.component';
@@ -344,5 +346,50 @@ describe('QA — catálogos completos y borradores verificables', () => {
     await c.guardar();
     expect(servicio.update).not.toHaveBeenCalled();
     expect(servicio.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('QA — ajustes: identidad del borrador y del detalle', () => {
+  const inicial: TenantContextoVerificado = { usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'Operador', esAdministrador: false };
+  const contexto = signal<TenantContextoVerificado | null>(inicial);
+  const permisos = { puede: vi.fn(() => true) };
+  const router = { navigate: vi.fn() } as unknown as Router;
+  const ruta = { snapshot: { paramMap: { get: () => '1' } } } as unknown as ActivatedRoute;
+  const ajeno = { id: 2, numeroAjuste: 'AJ-QA', estado: 'Borrador', fechaAjuste: '2026-12-08T00:00:00Z', motivo: 'QA', detalles: [] };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    contexto.set(inicial);
+    TestBed.configureTestingModule({ providers: [
+      { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
+      { provide: PermisosRuntimeService, useValue: permisos }
+    ] });
+  });
+
+  it('rechaza un borrador con otra identidad aunque la API indique éxito', () => {
+    const servicio = { getById: vi.fn(() => of(ok(ajeno))), create: vi.fn(), update: vi.fn() };
+    const productos = { getPaged: vi.fn(() => of(pagina([], 50))) };
+    const c = TestBed.runInInjectionContext(() => new AjusteFormComponent(new UntypedFormBuilder(),
+      servicio as unknown as AjusteInventarioService, productos as unknown as ProductoService,
+      {} as ExistenciaVarianteService, ruta, router));
+    c.ngOnInit();
+    expect(c.registroListo()).toBe(false);
+    expect(c.form.disabled).toBe(true);
+    c.guardar();
+    expect(servicio.update).not.toHaveBeenCalled();
+    expect(servicio.create).not.toHaveBeenCalled();
+  });
+
+  it('el detalle rechaza otro ID, recupera el correcto y lo oculta al cambiar de empresa', () => {
+    const servicio = { getById: vi.fn().mockReturnValueOnce(of(ok(ajeno))).mockReturnValueOnce(of(ok({ ...ajeno, id: 1 }))) };
+    const c = TestBed.runInInjectionContext(() => new AjusteDetailComponent(ruta,
+      servicio as unknown as AjusteInventarioService, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    expect(c.ajuste()).toBeNull();
+    expect(c.error()).toContain('verificar');
+    c.cargar();
+    expect(c.ajuste()?.id).toBe(1);
+    contexto.set({ ...inicial, empresaId: 2 });
+    expect(c.ajuste()).toBeNull();
+    expect(c.puedeEditar()).toBe(false);
   });
 });
