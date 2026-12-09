@@ -5705,3 +5705,93 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
     console.log('QA_LOTE10_DOCUMENTOS_PERSISTIDOS=PASS');
   } finally { await Promise.all([api.dispose(), b.dispose(), reader.dispose(), anon.dispose()]); }
 });
+
+
+test('QA-UI-01 lote 11: alta y edición de producto con existencia persistida', async ({ page }) => {
+  test.setTimeout(180_000);
+  const api = await apiAutenticada();
+  const empresaB = await apiAutenticada(2);
+  const lector = await apiAutenticada(1, QA_CLOSURE_READER);
+  try {
+    const baseId = fixtureId('/productos/1', /^\/productos\/(\d+)$/);
+    const base = await data<Producto>(await api.get('/productos/' + baseId));
+    const colorId = base.variantes.find(v => Number(v.colorId) > 0)?.colorId;
+    const colorNombre = base.variantes.find(v => v.colorId === colorId)?.colorNombre;
+    expect(colorId).toBeTruthy();
+    expect(colorNombre).toBeTruthy();
+    const almacenId = fixtureId('/almacenes/1/editar', /^\/almacenes\/(\d+)\/editar$/);
+    const almacen = await data<Almacen>(await api.get('/almacenes/' + almacenId));
+    const tag = 'QA-PRODUCTO-' + Date.now().toString(36).toUpperCase();
+    const writes = trackWrites(page, '/productos');
+    const host = page.locator('app-producto-form');
+    const nombre = host.locator('input[formcontrolname="nombre"]');
+    const save = host.getByRole('button', { name: 'Guardar producto', exact: true });
+    const confirm = page.locator('app-alert-dialog');
+    await page.goto('/productos/nuevo');
+    await expect(host.getByRole('heading', { name: 'Nuevo producto', exact: true })).toBeVisible();
+    await expect(host.locator('.variant-card')).toHaveCount(1);
+    await nombre.fill('   ');
+    await expect(save).toBeDisabled();
+    await nombre.fill(tag);
+    const variante = host.locator('.variant-card');
+    await selectOption(page, variante.locator('mat-select[formcontrolname="colorId"]'), colorNombre!);
+    await variante.locator('input[formcontrolname="sku"]').fill(tag);
+    await variante.locator('input[formcontrolname="costo"]').fill('12');
+    await variante.locator('input[formcontrolname="precio"]').fill('25');
+    await variante.locator('input[formcontrolname="cantidad"]').fill('4');
+    await variante.locator('input[formcontrolname="umbralStockBajo"]').fill('2');
+    await selectOption(page, host.locator('mat-select[formcontrolname="almacenInicialId"]'), almacen.sucursalNombre + ' · ' + almacen.nombre);
+    await anchoLote04(page, 'alta de producto');
+    await save.click();
+    await expect(confirm.getByRole('heading', { name: 'Confirmar creación', exact: true })).toBeVisible();
+    await confirm.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await expect(confirm).toHaveCount(0);
+    expect(writes).toEqual([]);
+    await expect(nombre).toHaveValue(tag);
+    await save.click();
+    const creadoResponse = responseFor(page, '/productos', {}, 'POST');
+    await confirm.getByRole('button', { name: 'Guardar', exact: true }).click();
+    const creado = await data<Producto>(await creadoResponse);
+    await page.waitForURL(url => url.pathname === '/productos');
+    expect(writes).toEqual(['POST']);
+    const productoPath = '/productos/' + creado.id;
+    const persistido = await data<Producto>(await api.get(productoPath));
+    expect(persistido.nombre).toBe(tag);
+    expect(persistido.variantes).toHaveLength(1);
+    const v = persistido.variantes[0];
+    expect(v).toEqual(expect.objectContaining({ sku: tag, colorId, cantidad: 4, costo: 12, precio: 25, umbralStockBajo: 2 }));
+    type Stock = import('../src/app/core/models/existencia-variante.model').ExistenciaVariante;
+    const fisico = async () => data<PagedResult<Stock>>(await api.get('/existencias-variante', { params: {
+      page: 1, pageSize: 20, productoVarianteId: v.id, almacenId, soloRaizAlmacen: true
+    } }));
+    const antes = await fisico();
+    expect(antes.totalCount).toBe(1);
+    expect(antes.items[0]).toEqual(expect.objectContaining({ productoVarianteId: v.id, almacenId, stockFisico: 4, stockDisponible: 4 }));
+    await closingForeign(empresaB, productoPath);
+    expect((await lector.post('/productos', { multipart: { Nombre: tag + '-DENEGADO' } })).status()).toBe(403);
+    expect((await lector.put(productoPath, { multipart: { Nombre: tag + '-DENEGADO' } })).status()).toBe(403);
+
+    await page.goto(productoPath + '/editar');
+    await expect(nombre).toHaveValue(tag);
+    await expect(variante.locator('input[formcontrolname="cantidad"]')).toBeDisabled();
+    await expect(variante.locator('input[formcontrolname="sku"]')).toBeDisabled();
+    await nombre.fill(tag + '-EDITADO');
+    await anchoLote04(page, 'edición de producto');
+    await save.click();
+    await expect(confirm.getByRole('heading', { name: 'Confirmar actualización', exact: true })).toBeVisible();
+    const editadoResponse = responseFor(page, productoPath, {}, 'PUT');
+    await confirm.getByRole('button', { name: 'Guardar', exact: true }).click();
+    expect((await data<Producto>(await editadoResponse)).id).toBe(creado.id);
+    await page.waitForURL(url => url.pathname === '/productos');
+    const editado = await data<Producto>(await api.get(productoPath));
+    expect(editado.nombre).toBe(tag + '-EDITADO');
+    expect(editado.variantes.map(x => ({ id: x.id, sku: x.sku, cantidad: x.cantidad })))
+      .toEqual([{ id: v.id, sku: tag, cantidad: 4 }]);
+    expect((await fisico()).items.map(x => ({ id: x.id, stockFisico: x.stockFisico })))
+      .toEqual([{ id: antes.items[0].id, stockFisico: 4 }]);
+    expect(writes).toEqual(['POST', 'PUT']);
+    console.log('QA_LOTE11_FORMULARIOS_PERSISTIDOS=PASS');
+  } finally {
+    await Promise.all([api.dispose(), empresaB.dispose(), lector.dispose()]);
+  }
+});

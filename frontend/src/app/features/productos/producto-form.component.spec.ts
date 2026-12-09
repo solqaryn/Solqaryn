@@ -35,12 +35,12 @@ describe('QA-UI-01 lote 11: seguridad del formulario de Productos', () => {
     });
   });
 
-  function preparar(): ProductoFormComponent {
+  function preparar(id: string | null = null): ProductoFormComponent {
     const component = TestBed.runInInjectionContext(() => new ProductoFormComponent(
       producto as unknown as ProductoService,
-      {} as CategoriaService,
-      {} as CatalogoProductoService,
-      { snapshot: { paramMap: { get: () => null } } } as unknown as ActivatedRoute,
+      { getActivas: () => of({ success: true, data: [] }) } as unknown as CategoriaService,
+      { getActivos: () => of({ success: true, data: [] }), getAll: () => of({ success: true, data: [] }) } as unknown as CatalogoProductoService,
+      { snapshot: { paramMap: { get: () => id } } } as unknown as ActivatedRoute,
       router as unknown as Router
     ));
     component.form.controls.nombre.setValue('Producto QA de seguridad');
@@ -96,5 +96,51 @@ describe('QA-UI-01 lote 11: seguridad del formulario de Productos', () => {
     await component.submit();
     expect(producto.create).toHaveBeenCalledTimes(2);
     expect(router.navigate).toHaveBeenCalledWith(['/productos']);
+  });
+
+  it('bloquea edición cuando no se recupera el producto y nunca cambia a creación', async () => {
+    const component = preparar('25');
+    producto.getById.mockReturnValueOnce(throwError(() => ({ status: 404 })));
+    component.ngOnInit();
+    expect(component.isEdit()).toBe(true);
+    expect(component.cargaFallida()).toBe(true);
+    expect(component.form.disabled).toBe(true);
+    await component.submit();
+    expect(producto.create).not.toHaveBeenCalled();
+    expect(producto.update).not.toHaveBeenCalled();
+  });
+
+  it('rechaza identificador inválido antes de consultar o guardar', async () => {
+    const component = preparar('0');
+    component.ngOnInit();
+    expect(component.cargaFallida()).toBe(true);
+    expect(producto.getById).not.toHaveBeenCalled();
+    await component.submit();
+    expect(producto.create).not.toHaveBeenCalled();
+  });
+
+  it('rechaza nombre en blanco y umbral consolidado fuera de Int32', async () => {
+    const component = preparar();
+    component.form.controls.nombre.setValue('   ');
+    await component.submit();
+    expect(producto.create).not.toHaveBeenCalled();
+    component.form.controls.nombre.setValue('Producto válido');
+    component.variantes.at(0).patchValue({ umbralStockBajo: 2147483647 });
+    component.agregarVariante();
+    component.variantes.at(1).patchValue({ colorId: 2, cantidad: 0, umbralStockBajo: 1, costo: 10, precio: 25 });
+    await component.submit();
+    expect(component.errorMessage()).toContain('umbral consolidado');
+    expect(producto.create).not.toHaveBeenCalled();
+  });
+
+  it('envía primero la foto principal elegida y conserva una sola creación', async () => {
+    const component = preparar();
+    const primera = new File(['a'], 'a.png', { type: 'image/png' });
+    const principal = new File(['b'], 'b.png', { type: 'image/png' });
+    component.imagenes.set([{ url: 'a', esPrincipal: true, archivo: primera }, { url: 'b', esPrincipal: false, archivo: principal }]);
+    component.marcarComoPrincipal(1);
+    await component.submit();
+    expect(producto.create).toHaveBeenCalledTimes(1);
+    expect(producto.create.mock.calls[0][0].imagenesNuevas).toEqual([principal, primera]);
   });
 });

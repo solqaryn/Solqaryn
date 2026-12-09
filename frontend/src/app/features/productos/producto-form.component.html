@@ -14,6 +14,9 @@
 }
 @if (loading()) {
   <div class="loading" aria-live="polite"><mat-spinner></mat-spinner></div>
+} @else if (cargaFallida()) {
+  <p class="message error" role="alert">{{ errorMessage() }}</p>
+  @if (!modalRef) { <a routerLink="/productos" mat-button>Volver al listado</a> }
 } @else {
 <form id="producto-form-institucional" class="card form" [formGroup]="form" (ngSubmit)="submit()" aria-labelledby="producto-form-title">
   <section class="gallery-section" aria-labelledby="producto-fotos-title">
@@ -141,7 +144,7 @@
 @if (modalRef) {
   <mat-dialog-actions align="end">
     <button mat-button type="button" [disabled]="saving()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="producto-form-institucional" [disabled]="form.invalid || form.disabled || saving() || loading() || resultadoIncierto() || variantes.length === 0">{{ saving() ? 'Guardando…' : 'Guardar producto' }}</button>
+    <button mat-flat-button color="primary" type="submit" form="producto-form-institucional" [disabled]="form.invalid || form.disabled || saving() || loading() || cargaFallida() || resultadoIncierto() || variantes.length === 0">{{ saving() ? 'Guardando…' : 'Guardar producto' }}</button>
   </mat-dialog-actions>
 }
 </div>

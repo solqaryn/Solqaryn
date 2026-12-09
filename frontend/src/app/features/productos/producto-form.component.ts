@@ -70,6 +70,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   readonly almacenesIniciales = signal<Almacen[]>([]);
   readonly mensajeAlmacen = signal('');
   readonly loading = signal(false);
+  readonly cargaFallida = signal(false);
   readonly saving = signal(false);
   readonly resultadoIncierto = signal(false);
   readonly errorMessage = signal<string | null>(null);
@@ -93,7 +94,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   private imagenesAEliminarIds: number[] = [];
 
   form = this.fb.group({
-    nombre: ['', Validators.required],
+    nombre: ['', [Validators.required, Validators.pattern(/\S/)]],
     tipoInventario: [TipoInventario.MercaderiaVenta, Validators.required],
     marcaId: [null as number | null],
     modeloId: this.fb.control<number | null>({ value: null, disabled: true }),
@@ -122,12 +123,23 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       this.permisosRuntime.puede('Productos', accion);
   }
 
-  private bloquearContexto(): void {
+  private bloquearCarga(mensaje: string): void {
+    this.cargaFallida.set(true);
     this.loading.set(false);
     this.saving.set(false);
     this.form.disable({ emitEvent: false });
-    this.errorMessage.set('La sesión, empresa o autorización de Productos cambió. Vuelve al listado y abre el formulario de nuevo.');
+    this.errorMessage.set(mensaje);
+  }
+
+  private bloquearContexto(): void {
+    this.bloquearCarga('La sesión, empresa o autorización de Productos cambió. Vuelve al listado y abre el formulario de nuevo.');
     this.modalRef?.close(false);
+  }
+
+  private catalogoValido(res: { success: boolean; data: { id: number }[] }): boolean {
+    return res?.success === true && Array.isArray(res.data) &&
+      res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0) &&
+      new Set(res.data.map(item => item.id)).size === res.data.length;
   }
 
   private bloquearReenvioIncierto(): void {
@@ -142,8 +154,17 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     const idParam = this.modalRef ? this.modalData?.id : this.route.snapshot.paramMap.get('id');
-    const accion = idParam ? 'Editar' : 'Crear';
+    const accion = idParam != null ? 'Editar' : 'Crear';
     if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }
+    if (idParam != null) {
+      const id = Number(idParam);
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        this.bloquearCarga('El identificador del producto es inválido.');
+        return;
+      }
+      this.isEdit.set(true);
+      this.productoId = id;
+    }
     this.loading.set(true);
     forkJoin({
       categorias: this.categoriaService.getActivas(),
@@ -154,22 +175,17 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }
+        if (![res.categorias, res.colores, res.tallas, res.marcas, res.modelos].every(r => this.catalogoValido(r))) {
+          this.bloquearCarga('No se pudieron verificar los catálogos necesarios. Vuelve al listado y abre el formulario de nuevo.');
+          return;
+        }
         this.categorias.set(res.categorias.data);
         this.colores.set(res.colores.data);
         this.tallas.set(res.tallas.data);
         this.marcas.set(res.marcas.data);
         this.modelosTodos.set(res.modelos.data.filter(modelo => modelo.activo));
-        if (idParam) {
-          const id = Number(idParam);
-          if (!Number.isSafeInteger(id) || id <= 0) {
-            this.loading.set(false);
-            this.form.disable({ emitEvent: false });
-            this.errorMessage.set('El identificador del producto es inválido.');
-            return;
-          }
-          this.isEdit.set(true);
-          this.productoId = id;
-          this.cargarProducto(id);
+        if (this.productoId != null) {
+          this.cargarProducto(this.productoId);
         } else {
           this.agregarVariante();
           this.cargarAlmacenesIniciales();
@@ -178,8 +194,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       },
       error: () => {
         if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }
-        this.loading.set(false);
-        this.errorMessage.set('No se pudieron cargar los catálogos necesarios para el producto.');
+        this.bloquearCarga('No se pudieron cargar los catálogos necesarios para el producto. Vuelve al listado y abre el formulario de nuevo.');
       }
     });
 
@@ -348,10 +363,8 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       next: (res) => {
         if (!this.contextoVigente('Editar')) { this.bloquearContexto(); return; }
         const p = res?.success ? res.data : null;
-        if (!p || p.id !== id) {
-          this.loading.set(false);
-          this.form.disable({ emitEvent: false });
-          this.errorMessage.set('El servidor no devolvió el producto solicitado. Vuelve al listado.');
+        if (!p || p.id !== id || !Array.isArray(p.variantes) || !Array.isArray(p.imagenes)) {
+          this.bloquearCarga('El servidor no devolvió el producto solicitado de forma completa. Vuelve al listado.');
           return;
         }
         const marcaId = p.marcaId ?? null;
@@ -406,8 +419,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       },
       error: () => {
         if (!this.contextoVigente('Editar')) { this.bloquearContexto(); return; }
-        this.loading.set(false);
-        this.errorMessage.set('No se pudo cargar el producto.');
+        this.bloquearCarga('No se pudo cargar el producto. Vuelve al listado y abre el formulario de nuevo.');
       }
     });
   }
@@ -429,9 +441,9 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
     if (files.length === 0) return;
     const disponibles = this.espaciosDisponibles;
     if (files.length > disponibles) this.errorMessage.set(`Solo puedes agregar ${disponibles} foto(s) más (máximo ${this.maxImagenes}).`);
-    const nuevas: ImagenPreview[] = files.slice(0, disponibles).map((archivo) => ({
+    const nuevas: ImagenPreview[] = files.slice(0, disponibles).map((archivo, index) => ({
       url: URL.createObjectURL(archivo),
-      esPrincipal: this.imagenes().length === 0,
+      esPrincipal: this.imagenes().length === 0 && index === 0,
       archivo
     }));
     this.imagenes.set([...this.imagenes(), ...nuevas]);
@@ -460,6 +472,11 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
     this.almacenService.getActivos().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         if (!this.contextoVigente('Crear')) { this.bloquearContexto(); return; }
+        if (!this.catalogoValido(res)) {
+          this.almacenesIniciales.set([]);
+          this.mensajeAlmacen.set('No se pudo verificar el catálogo de almacenes. Vuelve a abrir el formulario.');
+          return;
+        }
         const almacenes = res.data.filter(a => a.activo && (a.tipo === 'Tienda' || a.tipo === 'Bodega'));
         this.almacenesIniciales.set(almacenes);
         this.mensajeAlmacen.set(almacenes.length ? '' : 'No hay tiendas o bodegas activas. Registra una antes de agregar stock.');
@@ -472,10 +489,10 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
   }
 
   async submit(): Promise<void> {
-    if (this.saving() || this.loading() || this.resultadoIncierto()) return;
+    if (this.saving() || this.loading() || this.resultadoIncierto() || this.cargaFallida()) return;
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }
-    if (this.form.invalid || this.variantes.length === 0) {
+    if (this.form.invalid || this.form.disabled || this.variantes.length === 0) {
       this.form.markAllAsTouched();
       this.errorMessage.set('Completa los datos obligatorios y agrega al menos una variante física.');
       return;
@@ -544,7 +561,17 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       this.errorMessage.set('El total de unidades excede el máximo permitido por el inventario.');
       return;
     }
+    const umbralTotal = variantes.reduce((suma, variante) => suma + variante.umbralStockBajo, 0);
+    if (!Number.isSafeInteger(umbralTotal) || umbralTotal > 2147483647) {
+      this.errorMessage.set('El umbral consolidado excede el máximo permitido por el inventario.');
+      return;
+    }
     const almacenInicialId = !this.isEdit() && total > 0 ? this.form.controls.almacenInicialId.value : null;
+    const puedeRegistrarExistencias = () => this.permisosRuntime.puede('Inventario', 'Crear') && this.permisosRuntime.puede('Almacenes', 'Ver');
+    if (!this.isEdit() && total > 0 && !puedeRegistrarExistencias()) {
+      this.errorMessage.set('No tienes autorización para registrar existencias iniciales.');
+      return;
+    }
     if (!this.isEdit() && total > 0 && !this.almacenesIniciales().some(a => a.id === almacenInicialId)) {
       this.errorMessage.set(this.mensajeAlmacen() || 'Selecciona el almacén donde se encuentran físicamente las unidades iniciales.');
       return;
@@ -559,7 +586,7 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
     this.saving.set(true);
     this.errorMessage.set(null);
     const value = {
-      nombre: this.form.value.nombre!,
+      nombre: this.form.value.nombre!.trim(),
       tipoInventario: Number(this.form.value.tipoInventario) as TipoInventario,
       marca: marca?.nombre ?? '',
       modelo: modelo?.nombre ?? '',
@@ -573,17 +600,24 @@ export class ProductoFormComponent implements OnInit, OnDestroy {
       almacenInicialId,
       costo: Math.round(costo * 100) / 100,
       precio,
-      umbralStockBajo: variantes.reduce((suma, variante) => suma + variante.umbralStockBajo, 0),
+      umbralStockBajo: umbralTotal,
       categoriaId: this.form.value.categoriaId,
       variantes,
-      imagenesNuevas: this.imagenes().filter(img => img.archivo).map(img => img.archivo!),
-      imagenesAEliminarIds: this.imagenesAEliminarIds,
+      // The create API uses the first uploaded file as the primary photo.
+      imagenesNuevas: this.imagenes().filter(img => img.archivo)
+        .sort((a, b) => Number(b.esPrincipal) - Number(a.esPrincipal)).map(img => img.archivo!),
+      imagenesAEliminarIds: [...this.imagenesAEliminarIds],
       imagenPrincipalId: imagenPrincipal?.id ?? null
     };
 
     const confirmado = await this.alerts.confirmar({ titulo: this.isEdit() ? 'Confirmar actualización' : 'Confirmar creación', mensaje: '¿Deseas guardar el producto y sus variantes?', confirmarTexto: 'Guardar' }).catch(() => false);
     if (!confirmado || this.destroyRef.destroyed) { this.saving.set(false); return; }
     if (!this.contextoVigente(accion)) { this.bloquearContexto(); return; }
+    if (!this.isEdit() && total > 0 && !puedeRegistrarExistencias()) {
+      this.saving.set(false);
+      this.errorMessage.set('La autorización para registrar existencias iniciales cambió. No se guardó el producto.');
+      return;
+    }
     const request$ = this.isEdit() ? this.productoService.update(this.productoId!, value) : this.productoService.create(value);
     request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
