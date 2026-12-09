@@ -223,6 +223,15 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Committed)).Code);
             // 3 committed receipts + 4 tenant-A queue transitions + 8 each B/C.
             Assert.Equal(23L, await Count("SELECT COUNT(*) FROM V44C0203LifecycleAudit"));
+            // With the journal PRESENT, repeating capture is a no-op: no
+            // duplicate delivery and no synthetic audit transition.
+            Assert.True(await queue.CaptureCommittedAsync(812));
+            Assert.Equal(23L, await Count("SELECT COUNT(*) FROM V44C0203LifecycleAudit"));
+            Assert.Equal(1L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleQueue
+                WHERE TenantId=812 AND ResultRevision=2 AND AttemptCount=4
+                    AND DeadLetterUtc IS NOT NULL AND AckUtc IS NULL
+                """));
 
             var forbidden = new Audit(() => new OracleConnection(raw), logger);
             Assert.Equal(Audit.Status.Denied,
@@ -264,7 +273,15 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                 (await audit.ObserveAsync(812, 2, Audit.Kind.Committed)).Code);
             Assert.Equal(2L, await Count(
                 "SELECT Revision FROM V44C0203LifecycleState WHERE TenantId=812"));
-            Assert.True(await queue.CaptureCommittedAsync(812));
+            // After DROP of the audit table, MySQL evaluates the installed
+            // AFTER UPDATE trigger even on the idempotent no-op update.
+            // That journal failure MUST reject capture rather than claim success.
+            Assert.False(await queue.CaptureCommittedAsync(812));
+            Assert.Equal(1L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleQueue
+                WHERE TenantId=812 AND ResultRevision=2 AND AttemptCount=4
+                    AND DeadLetterUtc IS NOT NULL AND AckUtc IS NULL
+                """));
             Assert.Null(await queue.TryLeaseAsync(812));
             Assert.NotEmpty(logger.Entries);
             foreach (var line in logger.Entries)
