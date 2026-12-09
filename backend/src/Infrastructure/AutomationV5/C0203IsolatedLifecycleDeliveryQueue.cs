@@ -94,28 +94,57 @@ public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> facto
             await db.OpenAsync(cancellationToken);
             if (!IsMysql84(db)) return null;
             await using var tx = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-            long revision;
-            Rules.State state;
-            int attempts;
+
+            // EXPIRED_FOURTH_LEASE: a crashed worker cannot call TryFailAsync.
+            // Quarantine its exhausted final lease durably before selecting work,
+            // including an exhausted unleased row left by a previous interruption.
+            await using (var quarantine = Sql(db, tx, """
+                UPDATE V44C0203LifecycleQueue
+                SET DeadLetterUtc=UTC_TIMESTAMP(6), LeaseToken=NULL, LeaseUntilUtc=NULL
+                WHERE TenantId=@tenant AND AckUtc IS NULL AND DeadLetterUtc IS NULL
+                  AND AttemptCount>=@maxAttempts
+                  AND (LeaseUntilUtc IS NULL OR LeaseUntilUtc<=UTC_TIMESTAMP(6))
+                """, ("@tenant", tenantId), ("@maxAttempts", MaxAttempts)))
+            {
+                await quarantine.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            // Select the OLDEST unresolved revision first, not just the oldest
+            // due revision. If it is leased or backing off, later revisions must
+            // wait; otherwise consumers can observe tenant states out of order.
+            long revision = 0;
+            Rules.State state = default;
+            int attempts = 0;
+            bool due = false;
+            bool leaseReleased = false;
             await using (var command = Sql(db, tx, """
-                SELECT ResultRevision, ResultState, AttemptCount
+                SELECT ResultRevision, ResultState, AttemptCount,
+                    CASE WHEN NextAttemptUtc<=UTC_TIMESTAMP(6) THEN 1 ELSE 0 END,
+                    CASE WHEN LeaseUntilUtc IS NULL OR LeaseUntilUtc<=UTC_TIMESTAMP(6)
+                        THEN 1 ELSE 0 END
                 FROM V44C0203LifecycleQueue
-                WHERE TenantId=@tenant
-                    AND AckUtc IS NULL AND DeadLetterUtc IS NULL
-                    AND AttemptCount<4
-                    AND NextAttemptUtc<=UTC_TIMESTAMP(6)
-                    AND (LeaseUntilUtc IS NULL OR LeaseUntilUtc<UTC_TIMESTAMP(6))
+                WHERE TenantId=@tenant AND AckUtc IS NULL AND DeadLetterUtc IS NULL
                 ORDER BY ResultRevision LIMIT 1 FOR UPDATE
                 """, ("@tenant", tenantId)))
             await using (var rows = await command.ExecuteReaderAsync(cancellationToken))
             {
-                if (!await rows.ReadAsync(cancellationToken)) return null;
-                revision = rows.GetInt64(0);
-                state = (Rules.State)rows.GetInt32(1);
-                attempts = rows.GetInt32(2);
+                if (await rows.ReadAsync(cancellationToken))
+                {
+                    revision = rows.GetInt64(0);
+                    state = (Rules.State)rows.GetInt32(1);
+                    attempts = rows.GetInt32(2);
+                    due = Convert.ToInt32(rows.GetValue(3)) == 1;
+                    leaseReleased = Convert.ToInt32(rows.GetValue(4)) == 1;
+                }
             }
-            if (!Enum.IsDefined(state) || revision <= 0 || attempts < 0 || attempts >= MaxAttempts)
+            if (!Enum.IsDefined(state) || revision <= 0 || attempts < 0 ||
+                attempts >= MaxAttempts || !due || !leaseReleased)
+            {
+                // Commit even when nothing can be leased: otherwise an expired
+                // final attempt's dead-letter update is silently rolled back.
+                await tx.CommitAsync(cancellationToken);
                 return null;
+            }
             var token = Guid.NewGuid().ToString("N");
             await using var assign = Sql(db, tx, """
                 UPDATE V44C0203LifecycleQueue

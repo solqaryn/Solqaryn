@@ -25,10 +25,10 @@ public sealed class C0203M0305LifecycleDeliveryQueueMysql84Tests
     };
 
     private static Rules.ProposedLifecycleCommand Command(int tenant, Rules.State source,
-        Rules.Command operation, string key) => new()
+        Rules.Command operation, string key, long expectedRevision = 1) => new()
     {
         RequestedTenantId = tenant.ToString(CultureInfo.InvariantCulture),
-        Operation = operation, ExpectedSourceState = source, ExpectedRevision = 1,
+        Operation = operation, ExpectedSourceState = source, ExpectedRevision = expectedRevision,
         IdempotencyKey = key,
         PayloadFingerprint = "0123456789abcdef0123456789abcdef",
         PreservesDataAndAuditHistory = true
@@ -165,6 +165,77 @@ public sealed class C0203M0305LifecycleDeliveryQueueMysql84Tests
             Assert.Equal(2L, await Count("SELECT Revision FROM V44C0203LifecycleState WHERE TenantId=811"));
             Assert.Equal(2L, await Count("SELECT Revision FROM V44C0203LifecycleState WHERE TenantId=812"));
             Assert.False(await new Queue(() => new OracleConnection(raw)).CaptureCommittedAsync(811));
+
+            
+            // Ordered delivery: an older leased or backed-off revision must
+            // block a newer committed revision of the SAME tenant.
+            Assert.Equal(StateStore.Status.Applied, (await lifecycle.ApplyAsync(
+                Evidence(811), Command(811, Rules.State.Suspended,
+                    Rules.Command.Reactivate, "a-reactivate", 2))).Code);
+            Assert.True(await queue.CaptureCommittedAsync(811));
+            var older = await queue.TryLeaseAsync(811);
+            Assert.NotNull(older);
+            Assert.Equal(3L, older.Revision);
+
+            Assert.Equal(StateStore.Status.Applied, (await lifecycle.ApplyAsync(
+                Evidence(811), Command(811, Rules.State.Active,
+                    Rules.Command.Suspend, "a-resuspend", 3))).Code);
+            Assert.True(await queue.CaptureCommittedAsync(811));
+            Assert.Null(await queue.TryLeaseAsync(811)); // older revision leased
+            Assert.True(await queue.TryFailAsync(older, retrySeconds: 300));
+            Assert.Null(await queue.TryLeaseAsync(811)); // older revision backing off
+            await Sql("""
+                UPDATE V44C0203LifecycleQueue
+                SET NextAttemptUtc=DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 SECOND)
+                WHERE TenantId=811 AND ResultRevision=3
+                """);
+            var retriedOlder = await queue.TryLeaseAsync(811);
+            Assert.NotNull(retriedOlder);
+            Assert.Equal(3L, retriedOlder.Revision);
+            Assert.Equal(2, retriedOlder.Attempt);
+            Assert.True(await queue.TryAckAsync(retriedOlder));
+            var newer = await queue.TryLeaseAsync(811);
+            Assert.NotNull(newer);
+            Assert.Equal(4L, newer.Revision);
+            Assert.True(await queue.TryAckAsync(newer));
+
+            // Crash after the fourth lease: no TryFailAsync call is possible.
+            // The next queue poll must durably quarantine the expired lease.
+            await Sql("""
+                INSERT INTO V44C0203LifecycleState
+                VALUES (813,1,1,UTC_TIMESTAMP(6))
+                """);
+            Assert.Equal(StateStore.Status.Applied, (await lifecycle.ApplyAsync(
+                Evidence(813), Command(813, Rules.State.Requested,
+                    Rules.Command.BeginProvisioning, "c-begin"))).Code);
+            Assert.True(await queue.CaptureCommittedAsync(813));
+            for (var attempt = 1; attempt <= 3; attempt++)
+            {
+                var retry = await queue.TryLeaseAsync(813);
+                Assert.NotNull(retry);
+                Assert.Equal(attempt, retry.Attempt);
+                Assert.True(await queue.TryFailAsync(retry, retrySeconds: 0));
+            }
+            var exhausted = await queue.TryLeaseAsync(813);
+            Assert.NotNull(exhausted);
+            Assert.Equal(4, exhausted.Attempt);
+            Assert.Null(await queue.TryLeaseAsync(813)); // final lease still held
+            await Sql("""
+                UPDATE V44C0203LifecycleQueue
+                SET LeaseUntilUtc=DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 SECOND)
+                WHERE TenantId=813 AND ResultRevision=2 AND AttemptCount=4
+                """);
+            Assert.Null(await queue.TryLeaseAsync(813)); // triggers durable quarantine
+            Assert.Equal(1L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleQueue
+                WHERE TenantId=813 AND ResultRevision=2 AND AttemptCount=4
+                  AND DeadLetterUtc IS NOT NULL AND LeaseToken IS NULL
+                  AND LeaseUntilUtc IS NULL AND AckUtc IS NULL
+                """));
+            Assert.False(await queue.TryAckAsync(exhausted));
+            Assert.True(await queue.CaptureCommittedAsync(813));
+            Assert.Null(await queue.TryLeaseAsync(813)); // replay cannot revive
+
         }
         finally
         {
