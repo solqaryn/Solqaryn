@@ -560,16 +560,92 @@ def product_backend(head):
     need(len(diff) == 3 and {a.split(" | ")[0] for a,b in diff} == {"| `/inventario/transferencias`", "| `/inventario/conteos`", "| `/inventario/reservas`"} and all(a.split(" | ")[0] == b.split(" | ")[0] and a.endswith("| NO CERTIFICADA |") and b.endswith("| CERTIFICADA |") for a,b in diff), "certificación exclusiva de tres listados")
     print("QA_LOTE11_PRODUCT_BACKEND=PASS prior=48217157514 tests=2731 certified=33")
 
+PRODUCT_EVIDENCE_SOURCE = "9157f32ad7aeeb9d81374a4e12f06575de85a8e8"
+PRODUCT_EVIDENCE_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md"])
+
+def validate_product_junit(root):
+    cases = list(root.iter("testcase"))
+    need(root.tag in ("testsuite", "testsuites") and len(cases) == 1 and cases[0].get("name", "").endswith("QA-UI-01 punto 2: productos poblados, páginas reales, orden y valores persistidos") and all(n.tag not in {"failure", "error", "skipped"} for n in root.iter()), "recorrido productos íntegro")
+    for suite in root.iter():
+        if suite.tag in ("testsuite", "testsuites"):
+            need(all(suite.get(k, "0") == "0" for k in ("failures", "errors", "skipped")), "informe sin fallos")
+
 def product_junit(filename):
-    need(git("rev-parse", "HEAD^") in (PRODUCT_SOURCE, PRODUCT_RECOVERY_SOURCE) and os.environ.get("QA_RESPONSIVE_WIDTHS") in GROUPS, "grupo productos")
-    cases = list(ET.parse(filename).getroot().iter("testcase"))
-    need(len(cases) == 1 and cases[0].get("name","").endswith("QA-UI-01 punto 2: productos poblados, páginas reales, orden y valores persistidos") and all(n.tag not in {"failure","error","skipped"} for n in cases[0]), "recorrido productos íntegro")
+    # The shallow checkout has the commit object, but not its parent's object.
+    # Read the actual parent header of the verified commit, not HEAD^.
+    head = os.environ["GITHUB_SHA"]
+    need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1" and git("rev-parse", "HEAD") == head, "identidad de barrido")
+    headers = git("cat-file", "-p", head).split("\n\n", 1)[0].splitlines()
+    parents = [line[7:] for line in headers if line.startswith("parent ")]
+    need(len(parents) == 1 and parents[0] in (PRODUCT_SOURCE, PRODUCT_RECOVERY_SOURCE, PRODUCT_EVIDENCE_SOURCE) and os.environ.get("QA_RESPONSIVE_WIDTHS") in GROUPS, "grupo y predecesor productos")
+    validate_product_junit(ET.parse(filename).getroot())
     print("QA_LOTE11_PRODUCT_JUNIT=PASS cases=1 widths="+os.environ["QA_RESPONSIVE_WIDTHS"])
+
+def product_evidence_backend(head):
+    import hashlib, io, zipfile
+    need(os.environ.get("GITHUB_EVENT_NAME") == "push", "evento de recuperación de informes")
+    need(git("rev-parse", "HEAD^") == PRODUCT_EVIDENCE_SOURCE and gh("branches/qa")["commit"]["sha"] == head, "predecesor y HEAD exactos")
+    need(git("rev-parse", PRODUCT_EVIDENCE_SOURCE + "^") == PRODUCT_RECOVERY_SOURCE, "cadena de recuperación")
+    need(set(git("diff", "--name-only", PRODUCT_RECOVERY_SOURCE, PRODUCT_EVIDENCE_SOURCE).splitlines()) == PRODUCT_RECOVERY_FILES, "changeset causal anterior")
+    need(set(git("diff", "--name-only", PRODUCT_EVIDENCE_SOURCE, head).splitlines()) == PRODUCT_EVIDENCE_FILES, "recuperación de informes exacta")
+    subprocess.check_call(["git", "diff", "--check", PRODUCT_EVIDENCE_SOURCE, head])
+    for path in ("frontend", "backend", "scripts", "render.yaml", ".agents", "AGENTS.md", MATRIX, ".github/workflows/qa-ci.yml", ".github/workflows/qa-responsive-audit.yml", ".github/qa/qa-ui01-lote10-live.mjs"):
+        need(git("rev-parse", PRODUCT_EVIDENCE_SOURCE + ":" + path) == git("rev-parse", head + ":" + path), "equivalencia " + path)
+    need(git("rev-parse", SOURCE + ":backend") == git("rev-parse", head + ":backend"), "backend original idéntico")
+    prior = gh("actions/runs/48221011238")
+    need(prior["head_sha"] == PRODUCT_EVIDENCE_SOURCE and prior["head_branch"] == "qa" and prior["status"] == "completed" and prior["conclusion"] == "failure" and prior["run_attempt"] == 1 and prior["path"] == ".github/workflows/qa-ui01-cierre-unico.yml", "run causal")
+    jobs = gh("actions/runs/48221011238/jobs?per_page=100")
+    expected = {
+        148020911651: ("plan", "success"),
+        148021123862: ("smoke / QA disponibilidad, aislamiento y smoke", "success"),
+        148021124184: ("ci / Backend aprobado - equivalencia inventario lote 10", "success"),
+        148021124222: ("ci / Higiene y scope", "success"),
+        148021124352: ("ci / Frontend producción y routing", "success"),
+        148021123972: ("sweep / Rutas y tema - 320,360,375,390", "failure"),
+        148021124004: ("sweep / Rutas y tema - 412,414,430,480", "failure"),
+        148021124032: ("sweep / Rutas y tema - 768,1024,1280,1440", "failure"),
+        148021123967: ("sweep / Rutas y tema - 1920,2048,2400,2560", "failure"),
+        148024615947: ("verify-required-closure", "failure"),
+    }
+    need(jobs["total_count"] == len(jobs["jobs"]) and {j["id"]: (j["name"], j["conclusion"]) for j in jobs["jobs"] if j["conclusion"] != "skipped"} == expected and all(j["status"] == "completed" for j in jobs["jobs"]), "trabajos causales exactos")
+    by_id = {j["id"]: j for j in jobs["jobs"]}
+    need(all(next((s["conclusion"] for s in by_id[148021124352]["steps"] if s["name"] == name), None) == "success" for name in ("Regresión de edición y stock inicial de variantes", "Regresión QA visual de storefront y módulos institucionales")), "frontend y regresión aprobados")
+    listing = gh("actions/runs/48221011238/artifacts?per_page=100")
+    pinned = {
+        16246570245: ("qa-storefront-browser-regression", 12944253, "3966215d66e6e206cdc39e3dfd16a31936cedf857f65221b5f9ac64df1e62273"),
+        16246340640: ("qa-lote11-productos-0", 401, "b4161d6b2a7712605fc9c56a6ce7f52be796191b84ed4ae628fd1b314be835ae"),
+        16245527499: ("qa-lote11-productos-1", 404, "a22c3713760296c500dcd63c2d87ae61c6a2b6664987ac908590b300764bff77"),
+        16246300803: ("qa-lote11-productos-2", 401, "5cb3807f16f9a2e2b6bc5dff784d602c8e3c81e773ea300b2c0b11f889226276"),
+        16245906200: ("qa-lote11-productos-3", 405, "6a88d854cac192bf97efc473dd388f16e90103ebba79ba50eb83a0abb7225939"),
+        16244514309: ("qa-angular-build-stats", 69289, "5abd2f8790f61179fb89d078931f4a4ad411453362281063084a89744b8c8f76"),
+    }
+    need(listing["total_count"] == len(listing["artifacts"]) == len(pinned), "seis artefactos previos")
+    need({a["id"]: (a["name"], a["size_in_bytes"], a["digest"].removeprefix("sha256:")) for a in listing["artifacts"] if not a["expired"] and a["workflow_run"]["id"] == 48221011238 and a["workflow_run"]["head_sha"] == PRODUCT_EVIDENCE_SOURCE and a["workflow_run"]["head_branch"] == "qa"} == pinned, "metadatos de artefactos fijados")
+    groups = (
+        (148021123972, 16246340640, "320,360,375,390"),
+        (148021124004, 16245527499, "412,414,430,480"),
+        (148021124032, 16246300803, "768,1024,1280,1440"),
+        (148021123967, 16245906200, "1920,2048,2400,2560"),
+    )
+    need({g[2] for g in groups} == GROUPS, "cuatro grupos exactos")
+    for job_id, artifact_id, widths in groups:
+        steps = {s["name"]: s["conclusion"] for s in by_id[job_id]["steps"]}
+        need(steps.get("Ejecutar el barrido sin depender de Vercel") == "failure" and steps.get("Publicar evidencia de productos del lote 11") == "success", "publicación de informe causal")
+        name, size, digest = pinned[artifact_id]
+        blob = subprocess.check_output(["gh", "api", f"repos/{REPO}/actions/artifacts/{artifact_id}/zip"])
+        need(len(blob) == size and hashlib.sha256(blob).hexdigest() == digest, "bytes del artefacto " + name)
+        with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            need(z.namelist() == ["qa-lote11-productos.xml"], "informe único " + name)
+            validate_product_junit(ET.fromstring(z.read("qa-lote11-productos.xml")))
+        print("QA_LOTE11_PRODUCT_JUNIT_RECOVERED=PASS widths=" + widths + " artifact=" + str(artifact_id))
+    rows = [line for line in git("show", head + ":" + MATRIX).splitlines() if re.fullmatch(r"\| \x60/[^\x60]*\x60 \|.*\| (?:NO )?CERTIFICADA \|", line)]
+    need(len(rows) == 150 and sum(x.endswith("| CERTIFICADA |") for x in rows) == 33, "matriz preservada")
+    print("QA_LOTE11_PRODUCT_EVIDENCE=PASS prior=48221011238 groups=4 cases=4 widths=16 frontend=preserved backend=2731 smoke=preserved")
 
 def product_result(filename):
     with open(filename, encoding="utf-8") as f: r=json.load(f)
     head = os.environ["GITHUB_SHA"]
-    need(git("rev-parse", "HEAD^") in (PRODUCT_SOURCE, PRODUCT_RECOVERY_SOURCE) and r["repository"]==REPO and r["branch"]=="qa" and r["head"]==head, "identidad productos")
+    need(git("rev-parse", "HEAD^") in (PRODUCT_SOURCE, PRODUCT_RECOVERY_SOURCE, PRODUCT_EVIDENCE_SOURCE) and r["repository"]==REPO and r["branch"]=="qa" and r["head"]==head, "identidad productos")
     need(r["authenticated"] is True and r["anonymousGuard"] is True and r["tenantVerified"] is True and r["businessWrites"]==0 and r["skipped"]==0, "LIVE seguro")
     for identity in (r["start"], r["end"]):
         for key,path in (("front","frontend"),("back","backend")):
@@ -585,6 +661,9 @@ def backend():
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
+    if parent == PRODUCT_EVIDENCE_SOURCE:
+        product_evidence_backend(head)
+        return
     if parent in (PRODUCT_SOURCE, PRODUCT_RECOVERY_SOURCE):
         product_backend(head)
         return

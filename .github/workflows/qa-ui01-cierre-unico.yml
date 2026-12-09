@@ -95,6 +95,7 @@ jobs:
       lote03_formularios: ${{ steps.plan.outputs.lote03_formularios }}
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
       lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
+      lote11_evidence_retry: ${{ steps.plan.outputs.lote11_evidence_retry }}
       lote11_productos: ${{ steps.plan.outputs.lote11_productos }}
       lote10_inventario: ${{ steps.plan.outputs.lote10_inventario }}
       lote10_visual_retry: ${{ steps.plan.outputs.lote10_visual_retry }}
@@ -995,7 +996,7 @@ jobs:
 
   lote11-live:
     needs: [plan, ci, sweep, smoke]
-    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.result == 'success' && needs.plan.outputs.lote11_productos == 'true' && needs.ci.result == 'success' && needs.sweep.result == 'success' && needs.smoke.result == 'success' }}
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.result == 'success' && needs.plan.outputs.lote11_productos == 'true' && ((needs.plan.outputs.lote11_evidence_retry == 'true' && needs.ci.result == 'skipped' && needs.sweep.result == 'skipped' && needs.smoke.result == 'skipped') || (needs.plan.outputs.lote11_evidence_retry == 'false' && needs.ci.result == 'success' && needs.sweep.result == 'success' && needs.smoke.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
@@ -1106,6 +1107,7 @@ jobs:
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
       LOTE05_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote05_formularios }}
       LOTE05_LIVE_RESULT: ${{ needs.lote05-live.result }}
+      LOTE11_EVIDENCE_RETRY: ${{ needs.plan.outputs.lote11_evidence_retry }}
       LOTE11_PRODUCTOS_REQUIRED: ${{ needs.plan.outputs.lote11_productos }}
       LOTE11_PRODUCTOS_LIVE: ${{ needs.lote11-live.result }}
       LOTE10_INVENTARIO_REQUIRED: ${{ needs.plan.outputs.lote10_inventario }}
@@ -1363,11 +1365,33 @@ jobs:
           require_if_selected "$CI_REQUIRED" "$CI_RESULT"
           require_if_selected "$SWEEP_REQUIRED" "$SWEEP_RESULT"
           require_if_selected "$LOTE11_PRODUCTOS_REQUIRED" "$LOTE11_PRODUCTOS_LIVE"
+          case "$LOTE11_EVIDENCE_RETRY" in
+            true)
+              test "$LOTE11_PRODUCTOS_REQUIRED" = true
+              test "$LOTE11_PRODUCTOS_LIVE" = success
+              test "$CI_REQUIRED" = false
+              test "$SWEEP_REQUIRED" = false
+              test "$SMOKE_REQUIRED" = false
+              test "$CI_RESULT" = skipped
+              test "$SWEEP_RESULT" = skipped
+              test "$SMOKE_RESULT" = skipped
+              test "$PRIORITY_REQUIRED" = false
+              test "$ONE_SHOT" = false
+              test "$POST_V10" = false
+              test "$LOTE10_INVENTARIO_REQUIRED" = false
+              echo QA_LOTE11_PRODUCT_EVIDENCE_CLOSURE=PASS prior=48221011238
+              ;;
+            false)
+              if [ "$LOTE11_PRODUCTOS_REQUIRED" = true ]; then
+                test "$CI_REQUIRED" = true
+                test "$SWEEP_REQUIRED" = true
+                test "$SMOKE_REQUIRED" = true
+                test "$LOTE10_INVENTARIO_REQUIRED" = false
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
           if [ "$LOTE11_PRODUCTOS_REQUIRED" = true ]; then
-            test "$CI_REQUIRED" = true
-            test "$SWEEP_REQUIRED" = true
-            test "$SMOKE_REQUIRED" = true
-            test "$LOTE10_INVENTARIO_REQUIRED" = false
             echo QA_LOTE11_PRODUCTOS_CLOSURE=PASS scope=listado
           fi
           require_if_selected "$LOTE10_INVENTARIO_REQUIRED" "$LOTE10_INVENTARIO_LIVE"
