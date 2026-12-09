@@ -187,6 +187,13 @@ export class TransferenciaFormComponent implements OnInit {
     const value: TransferenciaInventarioFormValue = { ...this.model, detalles: this.model.detalles.map(d => ({ ...d })) };
     this.saving = true;
     if (!await this.editor.confirmar(accion, { titulo: 'Confirmar guardado', mensaje: '¿Guardar el borrador de transferencia?', confirmarTexto: 'Guardar' })) { this.saving = false; return; }
+    if (!this.editor.valido(accion) || !this.registroListo || !this.catalogosValidos ||
+        JSON.stringify(this.model) !== JSON.stringify(value)) {
+      this.saving = false;
+      this.error = 'El borrador cambió durante la confirmación. Revisa los datos y vuelve a confirmar.';
+      return;
+    }
+    if (!this.esValido()) { this.saving = false; return; }
     const operation = this.editando ? this.service.update(this.id, value) : this.service.create(value);
     operation.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.saving = false)).subscribe({
       next: response => {
@@ -287,7 +294,10 @@ export class TransferenciaFormComponent implements OnInit {
     if (this.model.almacenOrigenId <= 0 || this.model.almacenDestinoId <= 0) { this.error = 'Debes indicar almacenes válidos.'; return false; }
     if (this.model.almacenOrigenId === this.model.almacenDestinoId) { this.error = 'El almacén de origen y destino deben ser diferentes.'; return false; }
     if (!this.almacenes.some(item => item.id === this.model.almacenOrigenId) || !this.almacenes.some(item => item.id === this.model.almacenDestinoId)) { this.error = 'Los almacenes deben estar activos.'; return false; }
-    if (!this.model.detalles.length || this.model.detalles.some(item => !Number.isSafeInteger(item.productoVarianteId) || !this.variantes.some(v => v.id === item.productoVarianteId) || !Number.isSafeInteger(item.cantidadSolicitada) || item.cantidadSolicitada <= 0)) { this.error = 'Cada línea debe tener variante y cantidad positiva.'; return false; }
+    if (!this.model.detalles.length || this.model.detalles.some(item => !Number.isSafeInteger(item.productoVarianteId) || !this.variantes.some(v => v.id === item.productoVarianteId) || !Number.isSafeInteger(item.cantidadSolicitada) || item.cantidadSolicitada <= 0 || item.cantidadSolicitada > 2147483647)) { this.error = 'Cada línea debe tener variante y cantidad entera positiva válida.'; return false; }
+    const claves = this.model.detalles.map(d => JSON.stringify([d.productoVarianteId, d.ubicacionOrigenId ?? null, d.ubicacionDestinoId ?? null]));
+    if (new Set(claves).size !== claves.length) { this.error = 'No puede repetirse la misma variante y par de ubicaciones dentro de la transferencia.'; return false; }
+    if ((this.model.observaciones ?? '').length > 1000) { this.error = 'Las observaciones no pueden superar 1000 caracteres.'; return false; }
     if (this.model.detalles.some(item => item.ubicacionOrigenId != null && !this.ubicacionesOrigen.some(u => u.id === item.ubicacionOrigenId))) { this.error = 'Una ubicación de origen no pertenece al almacén origen.'; return false; }
     if (this.model.detalles.some(item => item.ubicacionDestinoId != null && !this.ubicacionesDestino.some(u => u.id === item.ubicacionDestinoId))) { this.error = 'Una ubicación de destino no pertenece al almacén destino.'; return false; }
     return true;

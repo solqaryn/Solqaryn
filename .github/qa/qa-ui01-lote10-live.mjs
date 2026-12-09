@@ -310,8 +310,36 @@ async function checkList(page,c,grants){
     detailValidated=true;
     console.log('QA_LOTE10_LIVE_DETAIL=PASS route='+c.path+' widths=16 writes=0');
   }
+  const formularios={
+    '/inventario/transferencias':{boton:'Nueva transferencia',host:'app-transferencia-form',titulo:'Nueva transferencia'},
+    '/inventario/conteos':{boton:'Nuevo conteo',host:'app-conteo-inventario-form',titulo:'Nuevo conteo'},
+    '/inventario/reservas':{boton:'Nueva reserva',host:'app-reserva-inventario-form',titulo:'Nueva reserva'}
+  };
+  const config=formularios[c.path];
+  let formAccess=null;
+  if(config){
+    stage=c.path+' alta modal: autorización';
+    const nuevo=host.getByRole('button',{name:config.boton,exact:true});
+    if(can(grants,c,'Crear')){
+      if(data.items.length)await expect(host.locator('tbody tr')).toHaveCount(data.items.length);
+      else await expect(host.getByText(/No (se encontraron|hay)/).first()).toBeVisible();
+      await nuevo.click();
+      const dialog=page.getByRole('dialog');
+      const form=dialog.locator(config.host);
+      await expect(dialog.getByRole('heading',{name:config.titulo,exact:true})).toBeVisible();
+      await expect(form.locator('form')).toBeVisible();
+      await geometry(page,c.path+' alta modal',dialog);
+      await form.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await expect(dialog).toHaveCount(0);
+      formAccess='opened-cancelled';
+    } else {
+      await expect(nuevo).toHaveCount(0);
+      formAccess='denied';
+    }
+    console.log('QA_LOTE10_LIVE_FORM=PASS route='+c.path+' access='+formAccess+' writes=0');
+  }
   console.log('QA_LOTE10_LIVE_ROUTE=PASS route='+c.path+' populated='+Boolean(data.items.length)+' widths=16 writes=0');
-  return {path:c.path,responsive:16,businessWrites:0,readValidated:true,populated:data.items.length>0,detailValidated};
+  return {path:c.path,responsive:16,businessWrites:0,readValidated:true,populated:data.items.length>0,detailValidated,formAccess};
 }
 async function run(){
   scope();

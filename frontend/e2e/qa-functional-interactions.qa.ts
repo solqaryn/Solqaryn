@@ -5276,6 +5276,156 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       expect((await anon.get(path)).status()).toBe(401);
     }
 
+    await test.step('Altas, edición y consulta desde los tres listados reales', async () => {
+      const originalTransferencia = await data<Transferencia>(await api.get(transferenciaPath));
+      const destino = await data<{ id: number; codigo: string }>(await api.get('/almacenes/' + originalTransferencia.almacenDestinoId));
+      expect(destino.id).toBe(originalTransferencia.almacenDestinoId);
+      expect(inicial.stockDisponible).toBeGreaterThanOrEqual(2);
+      expect(inicial.ubicacionAlmacenId ?? null).toBeNull();
+      const elegir = async (control: Locator, textos: string[]) => {
+        await expect(control).toBeVisible();
+        await expect(control).not.toHaveAttribute('aria-disabled', 'true');
+        await control.locator('.mat-mdc-select-arrow-wrapper').click();
+        let opcion = page.getByRole('option');
+        for (const texto of textos) opcion = opcion.filter({ hasText: texto });
+        await expect(opcion).toHaveCount(1);
+        await opcion.click();
+        await expect(control).toHaveAttribute('aria-expanded', 'false');
+      };
+      const abrirNuevo = async (ruta: string, selector: string, boton: string, formulario: string) => {
+        await page.goto(ruta);
+        const lista = page.locator(selector);
+        await expect(lista.getByRole('table')).toBeVisible();
+        await lista.getByRole('button', { name: boton, exact: true }).click();
+        const editor = page.locator(formulario);
+        await expect(editor.locator('form')).toBeVisible();
+        await comprobarFocoModal(page, page.getByRole('dialog'));
+        return { lista, editor };
+      };
+      const guardarModal = async <T>(editor: Locator, texto: string, endpoint: string, method = 'POST') => {
+        await editor.getByRole('button', { name: texto, exact: true }).click();
+        await expect(alert).toBeVisible();
+        const response = responseFor(page, endpoint, {}, method);
+        await alert.getByRole('button', { name: 'Guardar', exact: true }).click();
+        const registro = await data<T>(await response);
+        await expect(alert).toHaveCount(0);
+        await expect(editor).toHaveCount(0);
+        return registro;
+      };
+      const localizar = async (lista: Locator, endpoint: string, numero: string, campo: string, parametro: string, boton: string, id: number) => {
+        await lista.getByRole('textbox', { name: campo, exact: true }).fill(numero);
+        const respuesta = responseFor(page, endpoint, { [parametro]: numero });
+        await lista.getByRole('button', { name: boton, exact: true }).click();
+        const filtrado = await data<PagedResult<{ id: number }>>(await respuesta);
+        expect(filtrado.items.map(x => x.id)).toEqual([id]);
+        const fila = lista.locator('tbody tr').filter({ hasText: numero });
+        await expect(fila).toHaveCount(1);
+        return fila;
+      };
+      const detalleModal = async (fila: Locator, boton: string, numero: string, fase: string) => {
+        await fila.getByRole('button', { name: boton, exact: true }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByRole('heading', { name: numero, exact: true })).toBeVisible();
+        await comprobarFocoModal(page, dialog);
+        await anchoLote04(page, fase);
+        await dialog.getByRole('button', { name: 'Cerrar detalle', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+      };
+
+      const tr = await abrirNuevo('/inventario/transferencias', 'app-transferencias-list', 'Nueva transferencia', 'app-transferencia-form');
+      await elegir(tr.editor.getByRole('combobox', { name: 'Almacén origen', exact: true }), [inicial.almacenCodigo + ' —']);
+      await elegir(tr.editor.getByRole('combobox', { name: 'Almacén destino', exact: true }), [destino.codigo + ' —']);
+      await elegir(tr.editor.getByRole('combobox', { name: 'Variante', exact: true }), ['SKU ' + inicial.varianteSku]);
+      await tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA alta modal transferencia');
+      await tr.editor.getByRole('button', { name: 'Agregar línea', exact: true }).click();
+      await elegir(tr.editor.getByRole('combobox', { name: 'Variante', exact: true }).nth(1), ['SKU ' + inicial.varianteSku]);
+      await tr.editor.getByRole('button', { name: 'Crear transferencia', exact: true }).click();
+      await expect(tr.editor.getByText(/No puede repetirse la misma variante/)).toBeVisible();
+      await expect(alert).toHaveCount(0);
+      await tr.editor.getByRole('button', { name: 'Eliminar línea', exact: true }).last().click();
+      await anchoLote04(page, 'alta modal transferencia');
+      const transferencia = await guardarModal<Transferencia>(tr.editor, 'Crear transferencia', '/transferencias-inventario');
+      const trEndpoint = '/transferencias-inventario/' + transferencia.id;
+      expect((await data<Transferencia>(await api.get(trEndpoint)))).toEqual(expect.objectContaining({
+        id: transferencia.id, estado: 'Borrador', observaciones: 'QA alta modal transferencia',
+        almacenOrigenId: inicial.almacenId, almacenDestinoId: destino.id,
+        detalles: [expect.objectContaining({ productoVarianteId: inicial.productoVarianteId, cantidadSolicitada: 1 })]
+      }));
+      let fila = await localizar(tr.lista, '/transferencias-inventario', transferencia.numero, 'Número', 'numero', 'Buscar', transferencia.id);
+      await fila.getByRole('button', { name: 'Editar transferencia', exact: true }).click();
+      await expect(tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal transferencia');
+      await tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA descartar transferencia');
+      await tr.editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await expect(tr.editor).toHaveCount(0);
+      expect((await data<Transferencia>(await api.get(trEndpoint))).observaciones).toBe('QA alta modal transferencia');
+      await fila.getByRole('button', { name: 'Editar transferencia', exact: true }).click();
+      await expect(tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal transferencia');
+      await tr.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA edición modal transferencia');
+      await anchoLote04(page, 'edición modal transferencia');
+      await guardarModal<Transferencia>(tr.editor, 'Guardar cambios', trEndpoint, 'PUT');
+      expect((await data<Transferencia>(await api.get(trEndpoint))).observaciones).toBe('QA edición modal transferencia');
+      fila = await localizar(tr.lista, '/transferencias-inventario', transferencia.numero, 'Número', 'numero', 'Buscar', transferencia.id);
+      await detalleModal(fila, 'Ver transferencia ' + transferencia.id, transferencia.numero, 'detalle modal transferencia');
+
+      const co = await abrirNuevo('/inventario/conteos', 'app-conteos-inventario-list', 'Nuevo conteo', 'app-conteo-inventario-form');
+      await elegir(co.editor.getByRole('combobox', { name: 'Almacén', exact: true }), [inicial.almacenCodigo + ' ·']);
+      await co.editor.getByRole('textbox', { name: 'Variantes específicas', exact: true }).fill(String(inicial.productoVarianteId));
+      await co.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA alta modal conteo');
+      await anchoLote04(page, 'alta modal conteo');
+      const conteo = await guardarModal<Conteo>(co.editor, 'Crear conteo', '/conteos-inventario');
+      const coEndpoint = '/conteos-inventario/' + conteo.id;
+      expect(await data<Conteo>(await api.get(coEndpoint))).toEqual(expect.objectContaining({
+        id: conteo.id, estado: 1, almacenId: inicial.almacenId, observaciones: 'QA alta modal conteo',
+        detalles: [expect.objectContaining({ productoVarianteId: inicial.productoVarianteId })]
+      }));
+      fila = await localizar(co.lista, '/conteos-inventario', conteo.numero, 'Buscar', 'search', 'Filtrar', conteo.id);
+      await fila.getByRole('button', { name: 'Editar conteo', exact: true }).click();
+      await expect(co.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal conteo');
+      await co.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA descartar conteo');
+      await co.editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await expect(co.editor).toHaveCount(0);
+      expect((await data<Conteo>(await api.get(coEndpoint))).observaciones).toBe('QA alta modal conteo');
+      await fila.getByRole('button', { name: 'Editar conteo', exact: true }).click();
+      await expect(co.editor.getByRole('textbox', { name: 'Observaciones', exact: true })).toHaveValue('QA alta modal conteo');
+      await co.editor.getByRole('textbox', { name: 'Observaciones', exact: true }).fill('QA edición modal conteo');
+      await anchoLote04(page, 'edición modal conteo');
+      await guardarModal<Conteo>(co.editor, 'Guardar cambios', coEndpoint, 'PUT');
+      expect((await data<Conteo>(await api.get(coEndpoint))).observaciones).toBe('QA edición modal conteo');
+      fila = await localizar(co.lista, '/conteos-inventario', conteo.numero, 'Buscar', 'search', 'Filtrar', conteo.id);
+      await detalleModal(fila, 'Ver conteo', conteo.numero, 'detalle modal conteo');
+
+      const re = await abrirNuevo('/inventario/reservas', 'app-reservas-inventario-list', 'Nueva reserva', 'app-reserva-inventario-form');
+      await elegir(re.editor.getByRole('combobox', { name: 'Existencia física', exact: true }), [inicial.varianteSku, inicial.almacenCodigo + ' / raíz']);
+      await re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true }).fill('1');
+      await anchoLote04(page, 'alta modal reserva');
+      const reserva = await guardarModal<ReservaInventario>(re.editor, 'Guardar reserva', '/reservas-inventario');
+      const reEndpoint = '/reservas-inventario/' + reserva.id;
+      expect(await data<ReservaInventario>(await api.get(reEndpoint))).toEqual(expect.objectContaining({
+        id: reserva.id, estado: 'Borrador', detalles: [expect.objectContaining({
+          productoVarianteId: inicial.productoVarianteId, almacenId: inicial.almacenId, cantidadReservada: 1
+        })]
+      }));
+      fila = await localizar(re.lista, '/reservas-inventario', reserva.numero, 'Buscar', 'busqueda', 'Filtrar', reserva.id);
+      await fila.getByRole('button', { name: 'Editar reserva', exact: true }).click();
+      await expect(re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true })).toHaveValue('1');
+      await re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true }).fill('2');
+      await re.editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await expect(re.editor).toHaveCount(0);
+      expect((await data<ReservaInventario>(await api.get(reEndpoint))).detalles[0].cantidadReservada).toBe(1);
+      await fila.getByRole('button', { name: 'Editar reserva', exact: true }).click();
+      await expect(re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true })).toHaveValue('1');
+      await re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true }).fill('2');
+      await anchoLote04(page, 'edición modal reserva');
+      await guardarModal<ReservaInventario>(re.editor, 'Guardar reserva', reEndpoint, 'PUT');
+      expect((await data<ReservaInventario>(await api.get(reEndpoint))).detalles[0].cantidadReservada).toBe(2);
+      fila = await localizar(re.lista, '/reservas-inventario', reserva.numero, 'Buscar', 'busqueda', 'Filtrar', reserva.id);
+      await detalleModal(fila, 'Ver reserva', reserva.numero, 'detalle modal reserva');
+      expect(await readStock()).toEqual(expect.objectContaining({
+        stockFisico: inicial.stockFisico, stockReservado: inicial.stockReservado, stockTransito: inicial.stockTransito
+      }));
+      console.log('QA_LOTE10_MODALES_PERSISTIDOS=PASS');
+    });
+
     await test.step('Conteo: captura persistida, cierre, aprobación y ajuste vinculado', async () => {
       const host = page.locator('app-conteo-inventario-detail');
       const borrador = await data<Conteo>(await api.get(conteoPath));

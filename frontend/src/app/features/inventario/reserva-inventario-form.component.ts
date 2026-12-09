@@ -189,7 +189,7 @@ export class ReservaInventarioFormComponent implements OnInit {
     const sobreReserva = raw['detalles'].find((d: Record<string, unknown>) => {
       const existencia = this.existencias.find(x => x.id === Number(d['existenciaVarianteId']));
       const cantidad = Number(d['cantidad']);
-      return !existencia || !Number.isSafeInteger(cantidad) || cantidad <= 0 ||
+      return !existencia || !Number.isSafeInteger(cantidad) || cantidad <= 0 || cantidad > 2147483647 ||
         Number(d['productoVarianteId']) !== existencia.productoVarianteId ||
         Number(d['almacenId']) !== existencia.almacenId ||
         (d['ubicacionAlmacenId'] == null ? null : Number(d['ubicacionAlmacenId'])) !== (existencia.ubicacionAlmacenId ?? null) ||
@@ -206,10 +206,21 @@ export class ReservaInventarioFormComponent implements OnInit {
       }
     }
     const ventaIdRaw = raw['ventaId'] as number | null;
-    if (ventaIdRaw != null && (!Number.isSafeInteger(Number(ventaIdRaw)) || Number(ventaIdRaw) <= 0)) { this.error = 'El identificador de venta debe ser un entero positivo.'; return; }
+    if (ventaIdRaw != null && (!Number.isSafeInteger(Number(ventaIdRaw)) || Number(ventaIdRaw) <= 0 || Number(ventaIdRaw) > 2147483647)) { this.error = 'El identificador de venta debe ser un entero positivo.'; return; }
     const fechaExpiracion = fechaExpiracionRaw ? new Date(fechaExpiracionRaw).toISOString() : null;
     this.guardando = true;
     if (!await this.editor.confirmar(accion, { titulo: 'Confirmar guardado', mensaje: '¿Guardar el borrador de reserva?', confirmarTexto: 'Guardar' })) { this.guardando = false; return; }
+    if (!this.editor.valido(accion) || !this.registroListo || !this.catalogosValidos ||
+        JSON.stringify(raw) !== JSON.stringify(this.form.getRawValue())) {
+      this.guardando = false;
+      this.error = 'El borrador cambió durante la confirmación. Revisa los datos y vuelve a confirmar.';
+      return;
+    }
+    if (fechaExpiracion && Date.parse(fechaExpiracion) <= Date.now()) {
+      this.guardando = false;
+      this.error = 'La fecha de expiración debe ser futura.';
+      return;
+    }
     const request = this.editando ? this.service.update(this.id, { fechaExpiracion, detalles }) : this.service.create({ ventaId: ventaIdRaw ? Number(ventaIdRaw) : null, fechaExpiracion, detalles });
     this.error = '';
     request.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.guardando = false)).subscribe({

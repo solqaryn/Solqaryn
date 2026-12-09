@@ -473,6 +473,32 @@ describe('QA — catálogos completos y borradores verificables', () => {
     expect(servicio.create).toHaveBeenCalledTimes(1);
   });
 
+  it('Transferencia rechaza líneas físicas duplicadas y una captura modificada durante la confirmación', async () => {
+    const servicio = { create: vi.fn(), update: vi.fn() };
+    const c = TestBed.runInInjectionContext(() => new TransferenciaFormComponent(ruta(null), router,
+      servicio as unknown as TransferenciaInventarioService, almacenes as unknown as AlmacenService,
+      ubicaciones as unknown as UbicacionAlmacenService, productos as unknown as ProductoService));
+    c.ngOnInit();
+    c.model.almacenOrigenId = 1;
+    c.model.almacenDestinoId = 2;
+    c.model.detalles[0].productoVarianteId = 1;
+    c.model.detalles.push({ ...c.model.detalles[0] });
+    await c.guardar();
+    expect(c.error).toContain('No puede repetirse');
+    expect(alertas.confirmar).not.toHaveBeenCalled();
+    expect(servicio.create).not.toHaveBeenCalled();
+    c.model.detalles.pop();
+    let resolver!: (value: boolean) => void;
+    alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(resolve => { resolver = resolve; }));
+    const pendiente = c.guardar();
+    c.model.detalles[0].cantidadSolicitada = 2;
+    resolver(true);
+    await pendiente;
+    expect(c.error).toContain('cambió durante la confirmación');
+    expect(c.saving).toBe(false);
+    expect(servicio.create).not.toHaveBeenCalled();
+  });
+
   it('Conteo no convierte un identificador inválido o ajeno en un alta', async () => {
     const servicio = {
       getById: vi.fn(() => of(ok({ id: 2, numero: 'CT-QA', estado: EstadoConteoInventario.Borrador, detalles: [] }))),

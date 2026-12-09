@@ -160,11 +160,18 @@ export class ConteoInventarioFormComponent implements OnInit {
         (!this.ubicacionesValidas || !this.ubicaciones.some(u => u.id === this.model.ubicacionAlmacenId && u.almacenId === this.model.almacenId))) { this.error = 'Selecciona una ubicación válida del almacén.'; return; }
     if ((this.requiereCategoria || this.model.categoriaId != null) && !this.categorias.some(c => c.id === this.model.categoriaId)) { this.error = 'Selecciona una categoría válida para el conteo por categoría.'; return; }
     const tokens = this.variantesTexto.split(',').map(x => x.trim()).filter(Boolean);
-    const ids = tokens.filter(x => /^[1-9]\d*$/.test(x)).map(x => Number(x)).filter(x => Number.isSafeInteger(x) && x > 0);
+    const ids = tokens.filter(x => /^[1-9]\d*$/.test(x)).map(x => Number(x)).filter(x => Number.isSafeInteger(x) && x > 0 && x <= 2147483647);
     if (tokens.length !== ids.length) { this.error = 'Las variantes deben ser IDs numéricos positivos separados por coma.'; return; }
     const value: ConteoInventarioFormValue = { ...this.model, productoVarianteIds: [...new Set(ids)] };
+    const captura = JSON.stringify([this.model, this.variantesTexto]);
     this.saving = true;
     if (!await this.editor.confirmar(accion, { titulo: 'Confirmar guardado', mensaje: '¿Guardar el borrador de conteo?', confirmarTexto: 'Guardar' })) { this.saving = false; return; }
+    if (!this.editor.valido(accion) || !this.registroListo || !this.catalogosValidos || this.cargandoUbicaciones ||
+        captura !== JSON.stringify([this.model, this.variantesTexto])) {
+      this.saving = false;
+      this.error = 'El borrador cambió durante la confirmación. Revisa los datos y vuelve a confirmar.';
+      return;
+    }
     const request = this.id ? this.service.update(this.id, value) : this.service.create(value);
     request.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.saving = false)).subscribe({
       next: response => {
