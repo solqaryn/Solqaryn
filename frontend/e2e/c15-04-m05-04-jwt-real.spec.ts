@@ -26,7 +26,7 @@ async function ingresar(page: Page, usuario: string): Promise<string> {
 
 // La respuesta de autenticacion precede al selector asincrono. El caso de lectura
 // empieza solo cuando termina ese flujo legitimo, sin filtrar POST ni usar sleeps.
-async function ingresarParaLectura(page: Page, usuario: 'c1504_platform_only' | 'c1504_admin_b'): Promise<string> {
+async function ingresarParaLectura(page: Page, usuario: 'c1504_platform_only' | 'c1504_admin_a' | 'c1504_admin_b'): Promise<string> {
   const jwt = await ingresar(page, usuario);
   if (usuario === 'c1504_platform_only') {
     await expect(page.getByText('No tienes membresías empresariales activas disponibles.', { exact: true }))
@@ -2427,7 +2427,9 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         test(`A0.71 - empresa ${identidad.empresaId} sin rol plataforma no abre ${destino.ruta} a ${ancho}px`,
           async ({ page, request }) => {
           await page.setViewportSize({ width: ancho, height: 840 });
-          const jwt = await ingresar(page, identidad.usuario);
+          // Completar el selector y su POST personal de preferencia durante
+          // el login, ANTES de auditar si la navegación denegada escribe datos.
+          const jwt = await ingresarParaLectura(page, identidad.usuario);
           const headers = { Authorization: 'Bearer ' + jwt };
           const propio = await request.get(api + '/tenant-context/' + identidad.empresaId, { headers });
           expect(propio.status(), 'Empresa valida con JWT firmado/MySQL reales').toBe(200);
@@ -2445,6 +2447,9 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
           await page.goto(destino.ruta);
           expect((await rechazo).status(), 'La ruta privada consulta backend real').toBe(403);
           await expect(page).toHaveURL(/\/login\?plataforma=denegado/);
+          // Ni selector ni POST de preferencia pueden activarse sin intervención
+          // explícita tras la denegación de privilegio de plataforma.
+          await expect(page.locator('app-tenant-selector')).toHaveCount(0);
           await expect(page.getByRole('heading', { name: destino.titulo })).toHaveCount(0);
           const contenido = await page.evaluate(() => document.documentElement.scrollWidth);
           expect(contenido, 'Sin desborde en pantalla de denegacion').toBeLessThanOrEqual(ancho + 2);
@@ -2582,7 +2587,9 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
     { ruta: '/plataforma/gobierno-cambios-v5', titulo: 'Decisiones y controles V5', volver: 'Volver a administración de plataforma' }
   ]) {
     test('A0.75 - Enter real vuelve desde ' + destino.ruta, async ({ page, request }) => {
-      const jwt = await ingresar(page, 'c1504_platform_only');
+      // Esperar que concluya el login y no contabilizar su POST legítimo de
+      // preferencia como una escritura causada por la navegación de lectura.
+      const jwt = await ingresarParaLectura(page, 'c1504_platform_only');
       const control = await request.get(api + '/plataforma/sesion', {
         headers: { Authorization: 'Bearer ' + jwt }
       });
