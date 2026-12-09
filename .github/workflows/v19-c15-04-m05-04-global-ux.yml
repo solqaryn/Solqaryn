@@ -11,6 +11,10 @@ on:
       - 'frontend/src/app/features/storefront/storefront-producto.component.ts'
       - 'frontend/src/app/features/storefront/storefront-producto.component.html'
       - 'frontend/src/app/features/storefront/storefront-producto.component.scss'
+      - 'frontend/src/app/features/storefront/storefront-categoria.component.*'
+      - 'frontend/src/app/features/storefront/storefront-carrito.component.*'
+      - 'frontend/src/app/features/storefront/storefront-checkout.component.*'
+      - 'frontend/src/app/features/storefront/storefront-pedido.component.*'
       - '.github/workflows/v19-c15-04-m05-04-global-ux.yml'
   workflow_dispatch:
 permissions:
@@ -95,6 +99,9 @@ jobs:
             ['/tienda/productos', '#catalogo-productos'],
             ['/tienda/categorias', '#contenido-categorias'],
             ['/tienda/producto/demo-producto-1', '#detalle-producto .product-info h1'],
+            ['/tienda/categoria/demo-categoria-1', '#categoria-title'],
+            ['/tienda/carrito', '#carrito-principal'],
+            ['/tienda/checkout', '#checkout-principal'],
           ];
           const evidence = [];
           let context;
@@ -210,6 +217,18 @@ jobs:
                 await page.locator('.add-main:enabled').waitFor({ state: 'visible' });
               }
               await page.locator(selector).waitFor({ state: 'visible', timeout: 20000 });
+              if (route === '/tienda/categoria/demo-categoria-1') {
+                await page.getByRole('heading', { name: 'Computadoras', exact: true }).waitFor({ state: 'visible' });
+              }
+              if (route === '/tienda/carrito') {
+                await page.getByRole('link', { name: 'Continuar al checkout' }).waitFor({ state: 'visible' });
+              }
+              if (route === '/tienda/checkout') {
+                await page.getByRole('button', { name: 'Simular continuación segura' }).waitFor({ state: 'visible' });
+              }
+              if (route.startsWith('/tienda/pedido/')) {
+                await page.getByRole('heading', { level: 1, name: 'Vista previa completada' }).waitFor({ state: 'visible' });
+              }
               const actual100 = await zoom(1);
               await page.waitForFunction(() => Math.abs(window.devicePixelRatio - 1) < 0.1);
               const detailControls = [];
@@ -293,8 +312,49 @@ jobs:
                 assert.equal(new URL(page.url()).pathname, route);
                 landingControls.push({ zoom: 200, focus, imageFocus, keyboardActivation: true });
               }
+              const checkoutControls = [];
+              if (route === '/tienda/checkout') {
+                // Local demo only: no WhatsApp launch, payment request or real customer data.
+                const name = page.getByRole('textbox', { name: 'Nombre completo' });
+                const phone = page.getByRole('textbox', { name: 'Teléfono' });
+                const simulate = page.getByRole('button', { name: 'Simular continuación segura' });
+                await name.focus();
+                await page.keyboard.type('Cliente CI');
+                await page.keyboard.press('Tab');
+                assert.ok(await phone.evaluate(el => document.activeElement === el && el.matches(':focus-visible')),
+                  'Tab must reach the phone input at native 200%');
+                await page.keyboard.type('+504 9999-1111');
+                assert.equal(await name.inputValue(), 'Cliente CI');
+                assert.equal(await phone.inputValue(), '+504 9999-1111');
+                for (let n = 0; n < 15 && !(await simulate.evaluate(el => document.activeElement === el)); n++) {
+                  await page.keyboard.press('Tab');
+                }
+                assert.ok(await simulate.evaluate(el => document.activeElement === el && el.matches(':focus-visible')),
+                  'Keyboard must reach the local simulation CTA at native 200%');
+                checkoutControls.push({ keyboardActivation: true, image: await captureViewport(slug + '-200-cta.png', await metrics()) });
+                const writes = [];
+                const observe = r => { if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method())) writes.push(r.method()); };
+                page.on('request', observe);
+                try {
+                  await Promise.all([
+                    page.waitForURL(/\/tienda\/pedido\/demo-[a-z0-9]+$/i),
+                    page.keyboard.press('Enter')
+                  ]);
+                  await page.getByRole('heading', { level: 1, name: 'Vista previa completada' }).waitFor({ state: 'visible' });
+                  const receipt = await page.evaluate(() => Object.entries(sessionStorage)
+                    .filter(([key]) => key.startsWith('storefront:pedido:v1:')).map(([, value]) => value));
+                  assert.equal(receipt.length, 1, 'Only one local demo receipt');
+                  assert.ok(!receipt[0].includes('Cliente CI') && !receipt[0].includes('9999-1111') &&
+                    !receipt[0].includes('99991111'), 'Local receipt must not persist contact data');
+                  assert.deepEqual(writes, [], 'Demo activation must not send a mutation');
+                  routes.push([new URL(page.url()).pathname, '#pedido-principal']);
+                  checkoutControls.push({ localReceipt: true, noContactData: true, noMutations: true });
+                } finally {
+                  page.off('request', observe);
+                }
+              }
               evidence.push({ route, actual100, actual200, before, after, image100,
-                image200, horizontal, loginControls, detailControls, landingControls });
+                image200, horizontal, loginControls, detailControls, landingControls, checkoutControls });
               assert.ok(Math.abs(after.visualScale - 1) < 0.01, route + ': unexpected pinch scale');
               assert.ok(before.scroll <= before.client + 2, route + ': overflow at 100%');
               assert.ok(after.scroll <= after.client + 2, route + ': overflow at 200%');
