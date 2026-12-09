@@ -39,6 +39,12 @@ html {
   text-size-adjust: 100%;
 }
 
+/* El foco por teclado en checkout debe quedar visible sin esperar un scroll animado. */
+html:has(app-storefront-checkout #checkout-principal :focus-visible) {
+  scroll-behavior: auto;
+  scroll-padding-block: 8px;
+}
+
 body {
   min-width: 320px;
   min-height: 100%;

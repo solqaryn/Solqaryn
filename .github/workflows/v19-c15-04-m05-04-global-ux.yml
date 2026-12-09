@@ -6,6 +6,7 @@ on:
       - 'frontend/e2e/c15-04-m05-04-global-ux.spec.ts'
       - 'frontend/src/app/features/landing/c0601-public-saas-landing.component.ts'
       - 'frontend/src/styles/_enterprise-design-system.scss'
+      - 'frontend/src/styles.scss'
       - 'frontend/src/app/features/storefront/storefront-header.component.ts'
       - 'frontend/src/app/features/storefront/storefront-header.component.html'
       - 'frontend/src/app/features/storefront/storefront-producto.component.ts'
@@ -318,6 +319,19 @@ jobs:
                 const name = page.getByRole('textbox', { name: 'Nombre completo' });
                 const phone = page.getByRole('textbox', { name: 'Teléfono' });
                 const simulate = page.getByRole('button', { name: 'Simular continuación segura' });
+                // Layout-only stress case in the real rendered summary; restore the original demo text.
+                const summaryName = page.locator('.summary-lines strong').first();
+                const summaryLayout = await summaryName.evaluate(el => {
+                  const original = el.textContent;
+                  try {
+                    el.textContent = 'DEMO-' + 'X'.repeat(100);
+                    return { scroll: el.scrollWidth, client: el.clientWidth };
+                  } finally {
+                    el.textContent = original;
+                  }
+                });
+                assert.ok(summaryLayout.client > 0 && summaryLayout.scroll <= summaryLayout.client + 1,
+                  'An unbroken product name must wrap rather than be clipped in the checkout summary');
                 await name.focus();
                 await page.keyboard.type('Cliente CI');
                 await page.keyboard.press('Tab');
@@ -331,7 +345,24 @@ jobs:
                 }
                 assert.ok(await simulate.evaluate(el => document.activeElement === el && el.matches(':focus-visible')),
                   'Keyboard must reach the local simulation CTA at native 200%');
-                checkoutControls.push({ keyboardActivation: true, image: await captureViewport(slug + '-200-cta.png', await metrics()) });
+                const ctaGeometry = await simulate.evaluate(async el => {
+                  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                  const r = el.getBoundingClientRect();
+                  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                  return { top: r.top, bottom: r.bottom, left: r.left, right: r.right,
+                    height: window.innerHeight, width: window.innerWidth,
+                    focused: document.activeElement === el && el.matches(':focus-visible'),
+                    unobscured: hit === el || (hit !== null && el.contains(hit)),
+                    behavior: getComputedStyle(document.documentElement).scrollBehavior };
+                });
+                assert.ok(ctaGeometry.focused && ctaGeometry.unobscured &&
+                  ctaGeometry.behavior === 'auto' && ctaGeometry.top >= 3 &&
+                  ctaGeometry.bottom <= ctaGeometry.height - 3 &&
+                  ctaGeometry.left >= 3 && ctaGeometry.right <= ctaGeometry.width - 3,
+                  'After natural Tab the CTA and its focus ring must be visible without forced scrolling: ' +
+                  JSON.stringify(ctaGeometry));
+                checkoutControls.push({ keyboardActivation: true, summaryLayout, ctaGeometry,
+                  image: await captureViewport(slug + '-200-cta.png', await metrics()) });
                 const writes = [];
                 const observe = r => { if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method())) writes.push(r.method()); };
                 page.on('request', observe);
