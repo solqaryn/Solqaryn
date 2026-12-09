@@ -12,6 +12,9 @@ import zipfile
 REPO = "solqaryn/Solqaryn"
 SOURCE = "c7a12c3727a80b9a1a00b3e5983c8a1351f1781a"
 RUN = 48243440898
+LIVE_FAILED = "e205d13c2a74025c34e8467b76d17363843d3e4c"
+LIVE_FAILED_RUN = 48299267644
+LIVE_REPAIR_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote11-formularios.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
 MATRIX = "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"
 FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",".github/qa/qa-ui01-lote11-formularios.py"])
 TITLE = "QA-UI-01 lote 11: alta y edición de producto con existencia persistida"
@@ -46,13 +49,39 @@ def scope():
          os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME") == "push" and
          os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(re.fullmatch(r"[a-f0-9]{40}", head) is not None and git("rev-parse", "HEAD") == head and
-         git("rev-parse", "HEAD^") == SOURCE, "head and parent")
+         git("rev-parse", "HEAD^") in (SOURCE, LIVE_FAILED), "head and parent")
     return head
 
 def plan():
     head = scope()
     need(api("branches/qa")["commit"]["sha"] == head, "live head")
-    need(set(git("diff", "--name-only", SOURCE, head).splitlines()) == FILES, "exact changeset")
+    need(set(git("diff", "--name-only", SOURCE, head).splitlines()) == FILES, "exact cumulative changeset")
+    if git("rev-parse", "HEAD^") == LIVE_FAILED:
+        need(git("rev-parse", LIVE_FAILED + "^") == SOURCE and
+             set(git("diff", "--name-only", LIVE_FAILED, head).splitlines()) == LIVE_REPAIR_FILES,
+             "exact live recovery ancestry and changeset")
+        failed = api("actions/runs/" + str(LIVE_FAILED_RUN))
+        need(failed["head_sha"] == LIVE_FAILED and failed["head_branch"] == "qa" and
+             failed["status"] == "completed" and failed["conclusion"] == "failure" and
+             failed["run_attempt"] == 1 and failed["path"] == ".github/workflows/qa-ui01-cierre-unico.yml",
+             "causal live failure")
+        jobs = api("actions/runs/" + str(LIVE_FAILED_RUN) + "/jobs?per_page=100")
+        expected = {148286883509: ("plan", "success"),
+                    148287078376: ("lote11-live", "failure"),
+                    148288252193: ("verify-required-closure", "failure")}
+        need(jobs["total_count"] == len(jobs["jobs"]) and
+             {j["id"]: (j["name"], j["conclusion"]) for j in jobs["jobs"] if j["conclusion"] != "skipped"} == expected and
+             all(j["status"] == "completed" for j in jobs["jobs"]), "causal live jobs")
+        log = subprocess.check_output(["gh", "api", "--allow-escape-sequences",
+                                      "repos/" + REPO + "/actions/jobs/148287078376/logs"],
+                                      text=True, encoding="utf-8", timeout=90)
+        log = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", log)
+        widths = {int(w) for w in re.findall(r"QA_LOTE10_LIVE_WIDTH=PASS scope=/productos/nuevo width=(\d+)", log)}
+        need("QA_LOTE10_LIVE_IDENTITY=PASS" in log and "QA_LOTE10_LIVE_CONTEXT=PASS" in log and
+             widths == {320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560} and
+             "QA_LOTE10_LIVE_NO_GO:at least one real active variant dimension" in log,
+             "confirmed empty dimension precondition")
+        print("QA_LOTE11_FORM_LIVE_RECOVERY=PASS prior=48299267644")
     subprocess.check_call(["git", "diff", "--check", SOURCE, head])
     for path in ("frontend", "backend", "scripts", "render.yaml", ".agents", "AGENTS.md"):
         need(git("rev-parse", SOURCE + ":" + path) == git("rev-parse", head + ":" + path), "unchanged " + path)
@@ -107,7 +136,14 @@ def result(filename):
              route["formAccess"] == "opened-cancelled" and route["catalogsValidated"] is True and
              route["validationChecked"] is True, "verified " + route["path"])
         if route["path"] == "/productos/nuevo":
-            need(route["confirmationCancelled"] is True, "creation confirmation discarded")
+            state = route["dimensionState"]
+            need(state in ("available", "empty"), "real dimension state")
+            if state == "available":
+                need(route["confirmationCancelled"] is True and route["emptyOptionsValidated"] is False and
+                     route["dimensionRejected"] is False, "creation confirmation discarded")
+            else:
+                need(route["confirmationCancelled"] is False and route["emptyOptionsValidated"] is True and
+                     route["dimensionRejected"] is True, "real empty selects and rejection before confirmation")
         else:
             need(all(route[k] is True for k in ("populated", "detailValidated", "variantFieldsLocked", "discardVerified")), "edit identity and locks")
     print("QA_LOTE11_FORM_RESULT=PASS routes=2 widths=16 writes=0")

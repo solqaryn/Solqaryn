@@ -913,6 +913,7 @@ if before in ("07fc82d5464fd0d7f7947c76c46c4ca4a2c4ba0a", "ae3112ca953785f735dfd
     raise SystemExit("Cierre de inventario y continuidad de productos fuera del changeset autorizado")
 # Lote 11: equivalencia local acreditada y dos formularios directos LIVE.
 lote11_form_live = before == "c7a12c3727a80b9a1a00b3e5983c8a1351f1781a" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",".github/qa/qa-ui01-lote11-formularios.py"])
+lote11_form_live = lote11_form_live or (before == "e205d13c2a74025c34e8467b76d17363843d3e4c" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote11-formularios.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]))
 if lote11_form_live:
     subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote11-formularios.py"])
     subprocess.check_call(["node", "--check", ".github/qa/qa-ui01-lote10-live.mjs"])

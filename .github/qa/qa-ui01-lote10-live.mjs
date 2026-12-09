@@ -349,16 +349,33 @@ async function checkProductForms(page,grants){
   await expect(save).toBeDisabled();
   await geometry(page,'/productos/nuevo',form);
   stage='product form valid draft and cancellation';
-  // Use an available real dimension without saving or exposing its value.
+  // Cover the actual authorized tenant's populated or empty catalog state.
+  // The positive create/confirm/commit path was already proven in isolated MySQL.
   const dimensions=[[1,'colorId'],[2,'tallaId'],[3,'marcaId']];
   const selected=dimensions.find(([index])=>catalogs[index].length>0);
-  check(selected,'at least one real active variant dimension');
-  const [index,control]=selected;
-  const option=catalogs[index][0];
-  await cards.locator('mat-select[formcontrolname="'+control+'"]').click();
-  const options=page.getByRole('option',{name:option.nombre,exact:true});
-  await expect(options.first()).toBeVisible();
-  await options.first().click();
+  const dimensionState=selected?'available':'empty';
+  let confirmationCancelled=false, emptyOptionsValidated=false, dimensionRejected=false;
+  if(selected){
+    const [index,control]=selected;
+    const option=catalogs[index][0];
+    await cards.locator('mat-select[formcontrolname="'+control+'"]').click();
+    const options=page.getByRole('option',{name:option.nombre,exact:true});
+    await expect(options.first()).toBeVisible();
+    await options.first().click();
+  }else{
+    check(dimensions.every(([index])=>catalogs[index].length===0),'real active dimensions empty');
+    for(const [,control] of dimensions){
+      const select=cards.locator('mat-select[formcontrolname="'+control+'"]');
+      await select.click();
+      const options=page.getByRole('option');
+      await expect(options).toHaveCount(1);
+      await expect(options.first()).toHaveText('No aplica');
+      await page.keyboard.press('Escape');
+      await expect(select).toHaveAttribute('aria-expanded','false');
+    }
+    emptyOptionsValidated=true;
+  }
+  await cards.locator('input[formcontrolname="costo"]').fill('12');
   await cards.locator('input[formcontrolname="precio"]').fill('25');
   await nombre.fill('   ');
   await expect(save).toBeDisabled();
@@ -367,15 +384,24 @@ async function checkProductForms(page,grants){
   await expect(save).toBeEnabled();
   await save.click();
   const confirm=page.locator('app-alert-dialog');
-  await expect(confirm.getByRole('heading',{name:'Confirmar creación',exact:true})).toBeVisible();
-  await confirm.getByRole('button',{name:'Cancelar',exact:true}).click();
-  await expect(confirm).toHaveCount(0);
+  if(selected){
+    await expect(confirm.getByRole('heading',{name:'Confirmar creación',exact:true})).toBeVisible();
+    await confirm.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await expect(confirm).toHaveCount(0);
+    confirmationCancelled=true;
+  }else{
+    await expect(form.getByRole('alert')).toHaveText('Cada variante debe definir al menos Marca, Modelo, Color o Talla.');
+    await expect(confirm).toHaveCount(0);
+    dimensionRejected=true;
+  }
   await expect(nombre).toHaveValue(draft);
   await expect(save).toBeEnabled();
   await cancel();
   check(businessWrites===0,'create cancellation without writes');
+  console.log('QA_LOTE11_FORM_CREATE=PASS dimensions='+dimensionState+' writes=0');
   const create={path:'/productos/nuevo',responsive:16,businessWrites:0,readValidated:true,
-    formAccess:'opened-cancelled',catalogsValidated:true,validationChecked:true,confirmationCancelled:true};
+    formAccess:'opened-cancelled',catalogsValidated:true,validationChecked:true,
+    dimensionState,confirmationCancelled,emptyOptionsValidated,dimensionRejected};
 
   stage='select real product for direct edit';
   const [response]=await Promise.all([waitGet(page,'/productos',{},null,90000),
@@ -384,7 +410,7 @@ async function checkProductForms(page,grants){
   check(Array.isArray(products.items)&&products.items.length>0&&
     products.items.every(p=>Number.isSafeInteger(p.id)&&p.id>0&&typeof p.nombre==='string'),
     'populated product list required');
-  const item=products.items[0];
+  const item=products.items.find(p=>p.nombre!==draft) || products.items[0];
   const detailPath='/productos/'+item.id;
   stage='product form direct edit';
   const {detail}=await readCatalogs(detailPath+'/editar',detailPath);
@@ -408,12 +434,14 @@ async function checkProductForms(page,grants){
   await geometry(page,'/productos/1/editar',form);
   await nombre.fill('   ');
   await expect(save).toBeDisabled();
-  await nombre.fill(draft);
-  await expect(nombre).toHaveValue(draft);
+  const editDraft=detail.nombre===draft?draft+' 2':draft;
+  await nombre.fill(editDraft);
+  await expect(nombre).toHaveValue(editDraft);
   await cancel();
   // Reopen the same real aggregate and verify that the discarded draft did not persist.
   const reopened=await readCatalogs(detailPath+'/editar',detailPath);
-  check(reopened.detail.id===detail.id&&reopened.detail.nombre!==draft,'discarded draft not persisted');
+  check(reopened.detail.id===detail.id&&reopened.detail.nombre===detail.nombre&&
+    reopened.detail.nombre!==editDraft,'discarded draft not persisted');
   await expect(nombre).toHaveValue(reopened.detail.nombre);
   await cancel();
   check(businessWrites===0,'edit cancellation without writes');
