@@ -59,6 +59,18 @@ public sealed class C0203M0304IsolatedLifecycleMysql84Tests
         }
         builder.Database = schema;
         var scoped = builder.ConnectionString;
+
+        // MySqlConnector is used for the setup fixtures, but the lifecycle
+        // adapter requires Oracle MySql.Data.  Reconstruct its connection from
+        // the validated, runner-provided source instead of passing a connection
+        // string normalized by a different provider. Disable Oracle pooling for
+        // this disposable schema's concurrent/replay boundary test.
+        var oracleBuilder = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(raw)
+        {
+            Database = schema,
+            Pooling = false
+        };
+        var oracleScoped = oracleBuilder.ConnectionString;
         try
         {
             await using var fixture = new MySqlConnection(scoped);
@@ -78,7 +90,15 @@ public sealed class C0203M0304IsolatedLifecycleMysql84Tests
             await Sql(Store.StateSchemaSql);
             await Sql(Store.ReceiptSchemaSql);
             await Sql("INSERT INTO V44C0203LifecycleState VALUES (811,3,1,UTC_TIMESTAMP(6)),(812,1,1,UTC_TIMESTAMP(6)),(813,2,1,UTC_TIMESTAMP(6))");
-            var store = new Store(() => new OracleConnection(scoped));
+            // Establish Oracle's first connection before testing the concurrent
+            // transition.  This also fails with a causal provider error rather
+            // than a generic Unavailable verdict if the test DSN is unsupported.
+            await using (var oracleProbe = new OracleConnection(oracleScoped))
+            {
+                await oracleProbe.OpenAsync();
+                Assert.StartsWith("8.4.", oracleProbe.ServerVersion);
+            }
+            var store = new Store(() => new OracleConnection(oracleScoped));
             var a = Intent(811, Rules.State.Active, 1, Rules.Command.Suspend, "a-suspend");
             Assert.Equal(Store.Status.Denied, (await store.ApplyAsync(Evidence(812), a)).Code);
             Assert.Equal(Store.Status.Denied, (await store.ApplyAsync(Evidence(811) with { ActorOrGrantRevoked = true }, a)).Code);
