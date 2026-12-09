@@ -581,6 +581,49 @@ def product_junit(filename):
     validate_product_junit(ET.parse(filename).getroot())
     print("QA_LOTE11_PRODUCT_JUNIT=PASS cases=1 widths="+os.environ["QA_RESPONSIVE_WIDTHS"])
 
+
+PRODUCT_CERT_SOURCE = "51ee3034ff7dc878d9a78ce330e86c8d7ffc7730"
+PRODUCT_CERT_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+
+def certify_productos():
+    import hashlib, io, zipfile
+    source = PRODUCT_CERT_SOURCE
+    head = os.environ["GITHUB_SHA"]
+    need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1" and os.environ.get("GITHUB_EVENT_NAME") == "push", "identidad QA del cierre")
+    need(git("rev-parse", "HEAD") == head and git("rev-parse", "HEAD^") == source and gh("branches/qa")["commit"]["sha"] == head, "SHA y padre exactos")
+    need(set(git("diff", "--name-only", source, head).splitlines()) == PRODUCT_CERT_FILES, "changeset exacto")
+    subprocess.check_call(["git", "diff", "--check", source, head])
+    for path in ("frontend", "backend", "scripts", "render.yaml", ".agents", "AGENTS.md", "docs/PROJECT_SCOPE_LOCK.md", ".github/workflows/qa-ci.yml", ".github/workflows/qa-responsive-audit.yml", ".github/workflows/qa-ui01-cierre-unico.yml", ".github/qa/qa-ui01-lote10-live.mjs"):
+        need(git("rev-parse", source + ":" + path) == git("rev-parse", head + ":" + path), "equivalencia de aplicación y controles " + path)
+    run = gh("actions/runs/48224331601")
+    need(run["head_sha"] == source and run["head_branch"] == "qa" and run["path"] == ".github/workflows/qa-ui01-cierre-unico.yml" and run["run_attempt"] == 1 and run["status"] == "completed" and run["conclusion"] == "success", "corrida fuente de Productos")
+    jobs = gh("actions/runs/48224331601/jobs?per_page=100")
+    success = {j["id"]: j["name"] for j in jobs["jobs"] if j["conclusion"] == "success"}
+    need(jobs["total_count"] == len(jobs["jobs"]) and success == {148032125129: "plan", 148032258272: "lote11-live"} and all(j["conclusion"] in ("success", "skipped") for j in jobs["jobs"]), "jobs fuente")
+    artifacts = gh("actions/runs/48224331601/artifacts?per_page=100")
+    need(artifacts["total_count"] == len(artifacts["artifacts"]) == 1, "cantidad de artefactos")
+    artifact = artifacts["artifacts"][0]
+    need(artifact["id"] == 16246829646 and artifact["name"] == "qa-ui01-lote11-live-48224331601" and artifact["size_in_bytes"] == 513 and artifact["digest"] == "sha256:28a069d9eb0a1c3c3c7f4dded9bd358f680b28016eb38763e6ab65ec56f93c80" and not artifact["expired"] and artifact["workflow_run"]["head_sha"] == source and artifact["workflow_run"]["head_branch"] == "qa", "digest LIVE fijado")
+    blob = subprocess.check_output(["gh", "api", f"repos/{REPO}/actions/artifacts/16246829646/zip"])
+    need(len(blob) == 513 and hashlib.sha256(blob).hexdigest() == "28a069d9eb0a1c3c3c7f4dded9bd358f680b28016eb38763e6ab65ec56f93c80", "integridad ZIP LIVE")
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        need(archive.namelist() == ["qa-ui01-lote11-live.json"], "informe LIVE único")
+        report = json.loads(archive.read("qa-ui01-lote11-live.json"))
+    need(report["repository"] == REPO and report["branch"] == "qa" and report["head"] == source and report["authenticated"] is True and report["anonymousGuard"] is True and report["tenantVerified"] is True and report["businessWrites"] == 0 and report["skipped"] == 0, "seguridad e identidad")
+    need(len(report["routes"]) == 1, "solo Productos")
+    route = report["routes"][0]
+    need(route["path"] == "/productos" and route["responsive"] == 16 and route["businessWrites"] == 0 and route["readValidated"] is True and route["emptyValidated"] is True and route["populated"] is True and route["detailValidated"] is True and route["formAccess"] in ("opened-cancelled", "denied"), "Productos LIVE verificado")
+    for identity in (report["start"], report["end"]):
+        for key, path in (("front", "frontend"), ("back", "backend")):
+            need(re.fullmatch("[a-f0-9]{40}", identity[key]) is not None and git("rev-parse", identity[key] + ":" + path) == git("rev-parse", head + ":" + path), "SHA servido LIVE " + path)
+    matcher = r"\| `/[^\`]*` \|.*\| (?:NO )?CERTIFICADA \|"
+    old = [line for line in git("show", source + ":" + MATRIX).splitlines() if re.fullmatch(matcher, line)]
+    new = [line for line in git("show", head + ":" + MATRIX).splitlines() if re.fullmatch(matcher, line)]
+    need(len(old) == len(new) == 150 and sum(x.endswith("| CERTIFICADA |") for x in old) == 33 and sum(x.endswith("| CERTIFICADA |") for x in new) == 34, "matriz 33 a 34")
+    diff = [(a, b) for a, b in zip(old, new) if a != b]
+    need(len(diff) == 1 and diff[0][0].startswith("| `/productos` |") and diff[0][1].startswith("| `/productos` |") and diff[0][0].endswith("| NO CERTIFICADA |") and diff[0][1].endswith("| CERTIFICADA |") and "48224331601" in diff[0][1], "único cambio de ruta certificada")
+    print("QA_LOTE11_PRODUCT_CERTIFICATION=PASS 34/150; 33/54 prioritarias; 4/4 JUnit conservados; LIVE16; writes=0")
+
 def product_evidence_backend(head):
     import hashlib, io, zipfile
     need(os.environ.get("GITHUB_EVENT_NAME") == "push", "evento de recuperación de informes")
@@ -825,4 +868,5 @@ if __name__ == "__main__":
     elif len(sys.argv)==3 and sys.argv[1]=="result": result(sys.argv[2])
     elif len(sys.argv)==3 and sys.argv[1]=="product-junit": product_junit(sys.argv[2])
     elif len(sys.argv)==3 and sys.argv[1]=="product-result": product_result(sys.argv[2])
+    elif sys.argv[1:]==["certify-productos"]: certify_productos()
     else: raise SystemExit("Modo desconocido")
