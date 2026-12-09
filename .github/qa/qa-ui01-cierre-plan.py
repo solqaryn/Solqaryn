@@ -911,6 +911,11 @@ if before == "51ee3034ff7dc878d9a78ce330e86c8d7ffc7730" and any(x in changed for
 lote11_productos = lote11_productos or lote11_recuperacion or lote11_evidence_retry
 if before in ("07fc82d5464fd0d7f7947c76c46c4ca4a2c4ba0a", "ae3112ca953785f735dfdc5a8a5b0ea564f1c523") and (".github/qa/qa-ui01-lote10-inventario.py" in changed or ".github/qa/qa-ui01-lote10-live.mjs" in changed) and not lote11_productos:
     raise SystemExit("Cierre de inventario y continuidad de productos fuera del changeset autorizado")
+# Registro causal de las dos rutas de formulario y continuidad del detalle.
+lote11_form_cert_detail = before == "add6073fc8f787de36af302f86d012563eab74d6" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote11-formularios.py",".github/workflows/qa-ci.yml","frontend/src/app/features/productos/producto-detail.component.ts","frontend/src/app/features/productos/producto-detail.component.html","frontend/e2e/qa-functional-interactions.qa.ts","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","frontend/src/app/features/productos/producto-detail.component.spec.ts"])
+if lote11_form_cert_detail:
+    subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote11-formularios.py"])
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-lote11-formularios.py", "certify-forms"])
 # Lote 11: equivalencia local acreditada y dos formularios directos LIVE.
 lote11_form_live = before == "c7a12c3727a80b9a1a00b3e5983c8a1351f1781a" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",".github/qa/qa-ui01-lote11-formularios.py"])
 lote11_form_live = lote11_form_live or (before == "e205d13c2a74025c34e8467b76d17363843d3e4c" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote11-formularios.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]))

@@ -9,7 +9,12 @@
 @if (loading()) {
   <div class="loading" aria-live="polite"><mat-spinner></mat-spinner></div>
 } @else if (notFound()) {
-  <p class="empty">El producto no existe o fue eliminado.</p>
+  <p class="empty" role="status">El producto no existe o fue eliminado.</p>
+} @else if (errorMessage(); as error) {
+  <div class="empty">
+    <p role="alert">{{ error }}</p>
+    @if (puedeReintentar()) { <button mat-button type="button" (click)="reintentar()">Reintentar</button> }
+  </div>
 } @else if (producto(); as p) {
   <article class="card detail-card">
     <div class="product-overview">
@@ -79,7 +84,7 @@
     <div class="section-heading">
       <div><h3>Galería de imágenes</h3><p>Selecciona una miniatura para ampliarla.</p></div>
       @if (puedeExportar() && p.totalImagenes > 0) {
-        <button mat-button type="button" (click)="descargarTodas()" [disabled]="descargando() === -1">@if (descargando() === -1) { <mat-spinner diameter="16"></mat-spinner> } @else { <mat-icon>archive</mat-icon> } Descargar todas</button>
+        <button mat-button type="button" (click)="descargarTodas()" [disabled]="descargando() !== null">@if (descargando() === -1) { <mat-spinner diameter="16"></mat-spinner> } @else { <mat-icon>archive</mat-icon> } Descargar todas</button>
       }
     </div>
 
@@ -93,7 +98,7 @@
               <app-producto-imagen variant="gallery" [src]="img.url" [alt]="(img.esPrincipal ? 'Imagen principal' : 'Imagen adicional ' + (i + 1)) + ' de ' + p.nombre" [fallbackLabel]="'No se pudo cargar la imagen ' + (i + 1) + ' de ' + p.nombre" loading="lazy"></app-producto-imagen>
             </button>
             @if (img.esPrincipal) { <span class="badge principal">Principal</span> }
-            @if (puedeExportar()) { <button mat-icon-button class="btn-descargar action-view" type="button" title="Descargar" [attr.aria-label]="'Descargar imagen ' + (i + 1) + ' de ' + p.nombre" [disabled]="descargando() === img.id" (click)="descargarImagen(img)">@if (descargando() === img.id) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>download</mat-icon> }</button> }
+            @if (puedeExportar()) { <button mat-icon-button class="btn-descargar action-view" type="button" title="Descargar" [attr.aria-label]="'Descargar imagen ' + (i + 1) + ' de ' + p.nombre" [disabled]="descargando() !== null" (click)="descargarImagen(img)">@if (descargando() === img.id) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>download</mat-icon> }</button> }
           </article>
         }
       </div>

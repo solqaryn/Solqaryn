@@ -5,6 +5,7 @@ import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, HostListener, OnInit, signal, ChangeDetectionStrategy, inject, effect, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Subscription } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
@@ -30,6 +31,10 @@ export class ProductoDetailComponent implements OnInit {
   private readonly modalData = inject<{ id: number }>(MAT_DIALOG_DATA, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  private consulta?: Subscription;
+  private idActual = 0;
+  readonly errorMessage = signal<string | null>(null);
   readonly producto = signal<Producto | null>(null);
   readonly loading = signal(true);
   readonly notFound = signal(false);
@@ -45,31 +50,106 @@ export class ProductoDetailComponent implements OnInit {
     private permisosRuntime: PermisosRuntimeService,
     private snackBar: MatSnackBar
   ) {
-    if (this.modalRef) {
-      const contexto = this.tenant.contextoVerificado();
-      effect(() => { if (!contexto || this.tenant.contextoVerificado() !== contexto) this.modalRef?.close(); });
-    }
+    effect(() => {
+      if (!this.vigente()) {
+        this.invalidarContexto();
+        return;
+      }
+      this.actualizarPermisos();
+    });
+  }
+
+  private vigente(accion = 'Ver'): boolean {
+    return !this.destroyRef.destroyed && !!this.contextoInicial &&
+      this.contextoInicial === this.tenant.contextoVerificado() &&
+      this.permisosRuntime.puede('Productos', 'Ver') &&
+      this.permisosRuntime.puede('Productos', accion);
+  }
+
+  private actualizarPermisos(): void {
+    this.puedeExportar.set(this.vigente('Exportar'));
+    this.puedeEditar.set(this.vigente('Editar'));
+  }
+
+  private limpiarDetalle(): void {
+    this.producto.set(null);
+    this.imagenAmpliada.set(null);
+    this.descargando.set(null);
+    this.ajustandoStock.set(false);
+  }
+
+  private invalidarContexto(): void {
+    this.consulta?.unsubscribe();
+    this.limpiarDetalle();
+    this.puedeExportar.set(false);
+    this.puedeEditar.set(false);
+    this.loading.set(false);
+    this.notFound.set(false);
+    this.errorMessage.set('La sesión, empresa o autorización de Productos cambió. Vuelve al listado.');
+    this.modalRef?.close();
+  }
+
+  private productoVigente(producto: Producto, accion = 'Ver'): boolean {
+    return this.vigente(accion) && this.idActual === producto.id && this.producto() === producto;
   }
 
   ngOnInit(): void {
-    this.puedeExportar.set(this.permisosRuntime.puede('Productos', 'Exportar'));
-    this.puedeEditar.set(this.permisosRuntime.puede('Productos', 'Editar'));
+    if (!this.vigente()) { this.invalidarContexto(); return; }
+    this.actualizarPermisos();
+    if (this.modalRef) {
+      this.seleccionarProducto(Number(this.modalData?.id));
+    } else {
+      this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+        const id = params.get('id');
+        this.seleccionarProducto(id && /^\d+$/.test(id) ? Number(id) : 0);
+      });
+    }
+  }
 
-    const id = Number(this.modalRef ? this.modalData?.id : this.route.snapshot.paramMap.get('id'));
-    if (this.modalRef && (!Number.isInteger(id) || id <= 0 || !this.permisosRuntime.puede('Productos', 'Ver'))) { this.modalRef.close(); return; }
-    this.cargarProducto(id);
+  private seleccionarProducto(id: number): void {
+    this.idActual = Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : 0;
+    this.cargarProducto(this.idActual);
+  }
+
+  puedeReintentar(): boolean {
+    return this.vigente() && Number.isSafeInteger(this.idActual) && this.idActual > 0 && this.idActual <= 2147483647;
+  }
+
+  reintentar(): void {
+    if (this.puedeReintentar()) this.cargarProducto(this.idActual);
   }
 
   private cargarProducto(id: number): void {
+    if (id !== this.idActual) return;
+    if (!this.vigente()) { this.invalidarContexto(); return; }
+    this.consulta?.unsubscribe();
+    this.limpiarDetalle();
+    this.notFound.set(false);
+    this.errorMessage.set(null);
+    if (!this.puedeReintentar()) {
+      this.loading.set(false);
+      this.notFound.set(true);
+      this.modalRef?.close();
+      return;
+    }
     this.loading.set(true);
-    this.productoService.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.consulta = this.productoService.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
-        this.producto.set(res.data);
-        this.notFound.set(false);
+        if (id !== this.idActual) return;
+        if (!this.vigente()) { this.invalidarContexto(); return; }
+        const producto = res?.success === true ? res.data : null;
+        if (!producto || producto.id !== id || !Array.isArray(producto.variantes) || !Array.isArray(producto.imagenes)) {
+          this.errorMessage.set('El servidor no devolvió el detalle completo del producto solicitado.');
+        } else {
+          this.producto.set(producto);
+        }
         this.loading.set(false);
       },
-      error: () => {
-        this.notFound.set(true);
+      error: (err) => {
+        if (id !== this.idActual) return;
+        if (!this.vigente()) { this.invalidarContexto(); return; }
+        this.notFound.set(err?.status === 404);
+        if (err?.status !== 404) this.errorMessage.set('No se pudo cargar el producto. Intenta nuevamente.');
         this.loading.set(false);
       }
     });
@@ -77,16 +157,16 @@ export class ProductoDetailComponent implements OnInit {
 
   async abrirMantenimiento(tipo: 'editar' | 'variantes'): Promise<void> {
     const p = this.producto();
-    if (!p) return;
+    if (!p || !this.productoVigente(p, 'Editar')) return;
     const guardado = await this.acciones.abrir(tipo === 'editar'
       ? () => import('./producto-form.component').then(m => m.ProductoFormComponent)
       : () => import('./producto-variantes.component').then(m => m.ProductoVariantesComponent), 'xl', 'Editar', p.id);
-    if (guardado) this.cargarProducto(p.id);
+    if (guardado && this.productoVigente(p, 'Editar')) this.cargarProducto(p.id);
   }
 
   async ajustarStockProducto(): Promise<void> {
     const producto = this.producto();
-    if (!producto || producto.usaVariantes || this.ajustandoStock()) return;
+    if (!producto || !this.productoVigente(producto, 'Editar') || producto.usaVariantes || this.ajustandoStock()) return;
 
     const contexto = this.acciones.contexto();
     if (!this.acciones.vigente(contexto, 'Editar')) return;
@@ -97,15 +177,15 @@ export class ProductoDetailComponent implements OnInit {
       confirmarTexto: 'Continuar',
       entrada: { etiqueta: 'Nueva cantidad', valor: String(producto.cantidad), requerida: true }
     });
-    if (cantidadTexto === null) return;
+    if (cantidadTexto === null || !this.productoVigente(producto, 'Editar')) return;
 
     const cantidadNueva = Number(cantidadTexto.trim());
-    if (!Number.isInteger(cantidadNueva) || cantidadNueva < 0) {
-      this.snackBar.open('La nueva cantidad debe ser un entero mayor o igual que cero.', 'Cerrar', { duration: 5000 });
+    if (!/^\d+$/.test(cantidadTexto.trim()) || !Number.isSafeInteger(cantidadNueva) || cantidadNueva < 0 || cantidadNueva > 2147483647) {
+      this.snackBar.open('La nueva cantidad debe ser un entero entre 0 y 2147483647.', 'Cerrar', { duration: 5000 });
       return;
     }
 
-    if (!this.acciones.vigente(contexto, 'Editar')) return;
+    if (!this.acciones.vigente(contexto, 'Editar') || !this.productoVigente(producto, 'Editar')) return;
     const motivo = await this.acciones.solicitarTexto('Editar', {
       titulo: 'Motivo del ajuste',
       mensaje: 'Registra un motivo para mantener la trazabilidad del cambio de inventario.',
@@ -113,7 +193,7 @@ export class ProductoDetailComponent implements OnInit {
       confirmarTexto: 'Aplicar ajuste',
       entrada: { etiqueta: 'Motivo obligatorio', requerida: true }
     });
-    if (!this.acciones.vigente(contexto, 'Editar')) return;
+    if (!this.acciones.vigente(contexto, 'Editar') || !this.productoVigente(producto, 'Editar')) return;
     if (!motivo) {
       this.snackBar.open('El motivo del ajuste es obligatorio.', 'Cerrar', { duration: 5000 });
       return;
@@ -124,13 +204,15 @@ export class ProductoDetailComponent implements OnInit {
       cantidadActualEsperada: producto.cantidad,
       cantidadNueva,
       motivo
-    }).subscribe({
-      next: () => {
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res) => {
+        if (!this.productoVigente(producto)) return;
         this.ajustandoStock.set(false);
-        this.snackBar.open('Inventario ajustado correctamente.', 'Cerrar', { duration: 3500 });
+        this.snackBar.open(res?.success === true ? 'Inventario ajustado correctamente.' : 'No se pudo confirmar el ajuste. Se consultará el saldo actual.', 'Cerrar', { duration: 3500 });
         this.cargarProducto(producto.id);
       },
       error: (err) => {
+        if (!this.productoVigente(producto)) return;
         this.ajustandoStock.set(false);
         this.snackBar.open(
           err.error?.message ?? 'No se pudo ajustar el inventario.',
@@ -143,7 +225,8 @@ export class ProductoDetailComponent implements OnInit {
   }
 
   ampliar(imagen: ProductoImagen): void {
-    this.imagenAmpliada.set(imagen);
+    const producto = this.producto();
+    if (producto && this.productoVigente(producto) && producto.imagenes.includes(imagen)) this.imagenAmpliada.set(imagen);
   }
 
   @HostListener('document:keydown.escape')
@@ -170,17 +253,21 @@ export class ProductoDetailComponent implements OnInit {
 
   descargarImagen(imagen: ProductoImagen): void {
     const producto = this.producto();
-    if (!producto) return;
+    if (!producto || !this.productoVigente(producto, 'Exportar') || !producto.imagenes.includes(imagen) || this.descargando() !== null) return;
 
     this.descargando.set(imagen.id);
-    this.productoService.descargarImagen(producto.id, imagen.id).subscribe({
+    this.productoService.descargarImagen(producto.id, imagen.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (blob) => {
+        if (!this.productoVigente(producto)) return;
         this.descargando.set(null);
+        if (!this.vigente('Exportar')) return;
         const extension = blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : 'jpg';
         this.guardarBlob(blob, `${producto.nombre}-${imagen.orden + 1}.${extension}`);
       },
       error: (err) => {
+        if (!this.productoVigente(producto)) return;
         this.descargando.set(null);
+        if (!this.vigente('Exportar')) return;
         this.snackBar.open(this.mensajeErrorDescarga(err?.status, false), 'Cerrar', { duration: 5000 });
       }
     });
@@ -188,16 +275,20 @@ export class ProductoDetailComponent implements OnInit {
 
   descargarTodas(): void {
     const producto = this.producto();
-    if (!producto) return;
+    if (!producto || !this.productoVigente(producto, 'Exportar') || producto.imagenes.length === 0 || this.descargando() !== null) return;
 
     this.descargando.set(-1);
-    this.productoService.descargarTodasLasImagenes(producto.id).subscribe({
+    this.productoService.descargarTodasLasImagenes(producto.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (blob) => {
+        if (!this.productoVigente(producto)) return;
         this.descargando.set(null);
+        if (!this.vigente('Exportar')) return;
         this.guardarBlob(blob, `${producto.nombre}-imagenes.zip`);
       },
       error: (err) => {
+        if (!this.productoVigente(producto)) return;
         this.descargando.set(null);
+        if (!this.vigente('Exportar')) return;
         this.snackBar.open(this.mensajeErrorDescarga(err?.status, true), 'Cerrar', { duration: 5000 });
       }
     });

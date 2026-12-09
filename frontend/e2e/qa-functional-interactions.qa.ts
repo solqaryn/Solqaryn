@@ -5817,3 +5817,50 @@ test('QA-UI-01 lote 11: alta y edición de producto con existencia persistida', 
     await Promise.all([api.dispose(), empresaB.dispose(), lector.dispose()]);
   }
 });
+
+test('QA-UI-01 lote 11: detalle directo de producto, cambio de identidad y recuperación', async ({ page }) => {
+  test.setTimeout(180_000);
+  const api = await apiAutenticada();
+  const empresaB = await apiAutenticada(2);
+  try {
+    const inicialId = fixtureId('/productos/1', /^\/productos\/(\d+)$/);
+    const inicial = await data<Producto>(await api.get('/productos/' + inicialId));
+    const tag = 'QA-DETALLE-' + Date.now().toString(36).toUpperCase();
+    const identidad = await closingProduct(api, tag);
+    const destino = '/productos/' + identidad.productoId;
+    const esperado = await data<Producto>(await api.get(destino));
+    expect(esperado.id).not.toBe(inicial.id);
+    const writes = trackWrites(page, '/productos');
+    const host = page.locator('app-producto-detail');
+    const first = responseFor(page, '/productos/' + inicialId);
+    await page.goto('/productos/' + inicialId);
+    expect((await data<Producto>(await first)).id).toBe(inicial.id);
+    await expect(host.getByRole('heading', { name: inicial.nombre, exact: true })).toBeVisible();
+    await host.evaluate(el => el.setAttribute('data-qa-detail-instance', 'retained'));
+    const pending = responseFor(page, destino);
+    await page.evaluate(next => {
+      history.pushState(history.state, '', next);
+      dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+    }, destino);
+    expect((await data<Producto>(await pending)).id).toBe(esperado.id);
+    await expect(host).toHaveAttribute('data-qa-detail-instance', 'retained');
+    await expect(host.getByRole('heading', { name: esperado.nombre, exact: true })).toBeVisible();
+    await expect(host.getByRole('heading', { name: inicial.nombre, exact: true })).toHaveCount(0);
+    await expect(host.locator('.variante-card')).toHaveCount(esperado.variantes.length);
+    await expect(host.locator('.variante-card .sku')).toHaveText(esperado.variantes.map(v => v.sku));
+    await expect(host.locator('.detail-grid > div').first().locator('span').last()).toHaveText(String(esperado.cantidad));
+    await anchoLote04(page, 'detalle directo de producto');
+    await closingForeign(empresaB, destino);
+    const missing = '/productos/2147483647';
+    expect((await api.get(missing)).status()).toBe(404);
+    await page.goto(missing);
+    await expect(host.getByText('El producto no existe o fue eliminado.', { exact: true })).toBeVisible();
+    await expect(host.locator('.detail-card')).toHaveCount(0);
+    await page.goto(destino);
+    await expect(host.getByRole('heading', { name: esperado.nombre, exact: true })).toBeVisible();
+    expect(writes).toEqual([]);
+    console.log('QA_LOTE11_DETALLE_IDENTIDAD=PASS');
+  } finally {
+    await Promise.all([api.dispose(), empresaB.dispose()]);
+  }
+});

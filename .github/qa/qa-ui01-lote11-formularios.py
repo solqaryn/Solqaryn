@@ -121,6 +121,9 @@ def result(filename):
     head = scope()
     with open(filename, encoding="utf-8") as stream:
         report = json.load(stream)
+    validate_report(report, head)
+
+def validate_report(report, head):
     need(report["repository"] == REPO and report["branch"] == "qa" and report["head"] == head and
          report["authenticated"] is True and report["anonymousGuard"] is True and report["tenantVerified"] is True and
          report["businessWrites"] == 0 and report["skipped"] == 0, "authenticated safe evidence")
@@ -148,9 +151,71 @@ def result(filename):
             need(all(route[k] is True for k in ("populated", "detailValidated", "variantFieldsLocked", "discardVerified")), "edit identity and locks")
     print("QA_LOTE11_FORM_RESULT=PASS routes=2 widths=16 writes=0")
 
+
+def certify_forms():
+    source = "add6073fc8f787de36af302f86d012563eab74d6"
+    head = os.environ["GITHUB_SHA"]
+    expected_files = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote11-formularios.py",".github/workflows/qa-ci.yml","frontend/src/app/features/productos/producto-detail.component.ts","frontend/src/app/features/productos/producto-detail.component.html","frontend/e2e/qa-functional-interactions.qa.ts","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","frontend/src/app/features/productos/producto-detail.component.spec.ts"])
+    need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and
+         os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME") == "push" and
+         os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "certification scope")
+    need(git("rev-parse", "HEAD") == head and git("rev-parse", "HEAD^") == source and
+         api("branches/qa")["commit"]["sha"] == head, "certification ancestry")
+    need(set(git("diff", "--name-only", source, head).splitlines()) == expected_files, "exact certification and detail changeset")
+    subprocess.check_call(["git", "diff", "--check", source, head])
+    # Only the independent detail component, its tests and CI registration change.
+    # Both certified form routes, their services, templates and API remain identical.
+    for path in ("frontend/src/app/features/productos/producto-form.component.ts",
+                 "frontend/src/app/features/productos/producto-form.component.html",
+                 "frontend/src/app/features/productos/producto-form.component.spec.ts",
+                 "frontend/src/app/services", "frontend/src/app/core", "backend",
+                 "frontend/package-lock.json", "frontend/package.json"):
+        need(git("rev-parse", source + ":" + path) == git("rev-parse", head + ":" + path),
+             "certified form equivalence " + path)
+    run_id = 48301752273
+    run = api("actions/runs/" + str(run_id))
+    need(run["head_sha"] == source and run["head_branch"] == "qa" and run["status"] == "completed" and
+         run["conclusion"] == "success" and run["run_attempt"] == 1 and
+         run["path"] == ".github/workflows/qa-ui01-cierre-unico.yml", "source live run")
+    jobs = api("actions/runs/" + str(run_id) + "/jobs?per_page=100")
+    need(jobs["total_count"] == len(jobs["jobs"]) and
+         {j["id"]: j["name"] for j in jobs["jobs"] if j["conclusion"] == "success"} ==
+         {148295587577: "plan", 148295807370: "lote11-live", 148296460661: "verify-required-closure"} and
+         all(j["status"] == "completed" and j["conclusion"] in ("success", "skipped") for j in jobs["jobs"]),
+         "three required source jobs")
+    listing = api("actions/runs/" + str(run_id) + "/artifacts?per_page=100")
+    need(listing["total_count"] == len(listing["artifacts"]) == 1, "one live report")
+    artifact = listing["artifacts"][0]
+    digest = "8b16e9c81414522dfd87da70b72e2f07682ed6d23d00259dc738d50f70bae226"
+    need(artifact["id"] == 16283417049 and artifact["name"] == "qa-ui01-lote11-live-48301752273" and
+         artifact["size_in_bytes"] == 625 and artifact["digest"] == "sha256:" + digest and
+         not artifact["expired"] and artifact["workflow_run"]["id"] == run_id and
+         artifact["workflow_run"]["head_sha"] == source and artifact["workflow_run"]["head_branch"] == "qa", "pinned live report")
+    blob = subprocess.check_output(["gh", "api", "--allow-escape-sequences",
+                                    "repos/" + REPO + "/actions/artifacts/16283417049/zip"], timeout=90)
+    need(len(blob) == 625 and hashlib.sha256(blob).hexdigest() == digest, "live archive digest")
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        need(z.namelist() == ["qa-ui01-lote11-form-live.json"], "single live report")
+        validate_report(json.loads(z.read("qa-ui01-lote11-form-live.json")), source)
+    def rows(sha):
+        return {x.split(" | ")[0]: x for x in git("show", sha + ":" + MATRIX).splitlines()
+                if re.fullmatch(r"\| `/[^`]*` \|.*\| (?:NO )?CERTIFICADA \|", x)}
+    old, new = rows(source), rows(head)
+    need(len(old) == len(new) == 150 and set(old) == set(new), "matrix complete")
+    before = {k for k, v in old.items() if v.endswith("| CERTIFICADA |")}
+    after = {k for k, v in new.items() if v.endswith("| CERTIFICADA |")}
+    need(len(before) == 34 and len(after) == 36 and after - before ==
+         {"| `/productos/nuevo`", "| `/productos/1/editar`"} and
+         before <= after and all(old[k] == new[k] for k in before), "exact two certifications")
+    need(all("48301752273" in new[k] for k in after - before), "causal matrix rows")
+    need({k for k in old if old[k] != new[k]} == (after - before) | {"| `/productos/1`"}, "only target rows changed")
+    print("QA_LOTE11_FORM_CERTIFICATION=PASS 36/150; prior=48301752273; writes=0")
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["plan"]:
         plan()
+    elif sys.argv[1:] == ["certify-forms"]:
+        certify_forms()
     elif len(sys.argv) == 3 and sys.argv[1] == "result":
         result(sys.argv[2])
     else:
