@@ -95,6 +95,7 @@ jobs:
       lote03_formularios: ${{ steps.plan.outputs.lote03_formularios }}
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
       lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
+      lote11_form_retry: ${{ steps.plan.outputs.lote11_form_retry }}
       lote11_evidence_retry: ${{ steps.plan.outputs.lote11_evidence_retry }}
       lote11_productos: ${{ steps.plan.outputs.lote11_productos }}
       lote10_inventario: ${{ steps.plan.outputs.lote10_inventario }}
@@ -168,6 +169,7 @@ jobs:
       lote04_formularios: ${{ needs.plan.outputs.lote04_formularios == 'true' }}
       lote04_retry: ${{ needs.plan.outputs.lote04_retry == 'true' }}
       lote05_formularios: ${{ needs.plan.outputs.lote05_formularios == 'true' }}
+      lote11_form_retry: ${{ needs.plan.outputs.lote11_form_retry == 'true' }}
       lote11_productos: ${{ needs.plan.outputs.lote11_productos == 'true' }}
       lote10_inventario: ${{ needs.plan.outputs.lote10_inventario == 'true' }}
       lote10_visual_retry: ${{ needs.plan.outputs.lote10_visual_retry == 'true' }}
@@ -1107,6 +1109,7 @@ jobs:
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
       LOTE05_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote05_formularios }}
       LOTE05_LIVE_RESULT: ${{ needs.lote05-live.result }}
+      LOTE11_FORM_RETRY: ${{ needs.plan.outputs.lote11_form_retry }}
       LOTE11_EVIDENCE_RETRY: ${{ needs.plan.outputs.lote11_evidence_retry }}
       LOTE11_PRODUCTOS_REQUIRED: ${{ needs.plan.outputs.lote11_productos }}
       LOTE11_PRODUCTOS_LIVE: ${{ needs.lote11-live.result }}
@@ -1364,6 +1367,24 @@ jobs:
           fi
           require_if_selected "$CI_REQUIRED" "$CI_RESULT"
           require_if_selected "$SWEEP_REQUIRED" "$SWEEP_RESULT"
+          case "$LOTE11_FORM_RETRY" in
+            true)
+              test "$CI_REQUIRED" = false
+              test "$CI_RESULT" = skipped
+              test "$SMOKE_REQUIRED" = false
+              test "$SMOKE_RESULT" = skipped
+              test "$SWEEP_REQUIRED" = true
+              test "$SWEEP_RESULT" = success
+              test "$PRIORITY_REQUIRED" = false
+              test "$ONE_SHOT" = false
+              test "$POST_V10" = false
+              test "$LOTE11_PRODUCTOS_REQUIRED" = false
+              test "$LOTE10_INVENTARIO_REQUIRED" = false
+              echo QA_LOTE11_FORM_LOCAL_CLOSURE=PASS prior=48239680205
+              ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
           require_if_selected "$LOTE11_PRODUCTOS_REQUIRED" "$LOTE11_PRODUCTOS_LIVE"
           case "$LOTE11_EVIDENCE_RETRY" in
             true)

@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-09 Honduras — QA-UI-01 lote 11: recuperación causal de alta y edición de Productos
+
+El run [48239680205](https://github.com/solqaryn/Solqaryn/actions/runs/48239680205), SHA `175969ab47759a382d158e8f42f43c53d0dcc770`, terminó FAILURE en intento 1. Cada uno de los cuatro grupos aprobó 148 casos (592 en total). CI, las nueve unitarias del formulario, 105 visuales, Scope Lock y smoke aprobaron. El único caso fallido de cada grupo acreditó alta, variante, stock físico y aislamiento de empresa B antes del control del lector. CreateProductoValidator y UpdateProductoValidator rechazan el DTO incompleto (costo y precio requeridos sin variantes) con HTTP 400. Se mantiene la exigencia de 403 con DTO válido de CREAR y EDITAR y se comprueba ausencia de mutaciones. No se cambia código funcional ni autorización.
+
+El plan de recuperación verifica SHA, changeset, casos anteriores idénticos y los controles aprobados y logs de los cuatro grupos. Solo ejecuta los cuatro recorridos fallidos; exige un JUnit aprobado por grupo, sin omitidas. Alta y edición permanecen NO CERTIFICADAS hasta confirmar el recorrido y LIVE. Sin cambios de datos LIVE, permisos, esquema u otras ramas. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-08 Honduras — QA-UI-01 lote 11: recuperación aprobada y alta/edición de Productos
 
 Los runs [48232947059](https://github.com/solqaryn/Solqaryn/actions/runs/48232947059) y [48232946921](https://github.com/solqaryn/Solqaryn/actions/runs/48232946921), SHA `db1ee61a569afbeea62b406ba2bf34da450a8857`, finalizaron SUCCESS en intento 1: cuatro grupos de 148 casos de navegador (592 casos, 16 anchos), 2731 backend, 105 visuales, Scope Lock, compilación, smoke, cierre obligatorio y esquema Oracle de solo lectura. La recuperación de ajustes y ambos reportes locales quedó acreditada; no equivale a cierre independiente de rutas LIVE.

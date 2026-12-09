@@ -920,7 +920,50 @@ if lote10_inventario or lote11_productos:
 if lote11_certificacion:
     subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote10-inventario.py"])
     subprocess.check_call(["python3", ".github/qa/qa-ui01-lote10-inventario.py", "certify-productos"])
+# Recuperacion exclusiva del formulario del lote 11.
+lote11_form_base = "175969ab47759a382d158e8f42f43c53d0dcc770"
+lote11_form_files = ["frontend/e2e/qa-functional-interactions.qa.ts",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-responsive-audit.yml",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
+lote11_form_retry = before == lote11_form_base and set(changed) == set(lote11_form_files)
+if lote11_form_retry:
+    def require_form(ok, label):
+        if not ok:
+            raise SystemExit("QA_LOTE11_FORM_BLOCKED: " + label)
+
+    def form_api(suffix):
+        return subprocess.check_output(["gh", "api", "repos/solqaryn/Solqaryn/" + suffix], text=True)
+
+    form_path = "frontend/e2e/qa-functional-interactions.qa.ts"
+    form_title = "test('QA-UI-01 lote 11: alta y edición de producto con existencia persistida',"
+    old_source = subprocess.check_output(["git", "show", before + ":" + form_path], text=True)
+    new_source = Path(form_path).read_text(encoding="utf-8")
+    require_form(old_source.count(form_title) == new_source.count(form_title) == 1, "test identity")
+    require_form(old_source.split(form_title)[0] == new_source.split(form_title)[0], "previous cases changed")
+    require_form(json.loads(form_api("branches/qa"))["commit"]["sha"] == head, "current head")
+    prior = json.loads(form_api("actions/runs/48239680205"))
+    require_form(prior["head_sha"] == before and prior["head_branch"] == "qa" and
+                 prior["status"] == "completed" and prior["conclusion"] == "failure" and
+                 prior["run_attempt"] == 1, "prior run")
+    prior_jobs = json.loads(form_api("actions/runs/48239680205/jobs?per_page=100"))
+    require_form(prior_jobs["total_count"] == len(prior_jobs["jobs"]), "complete job list")
+    jobs = {j["id"]: j for j in prior_jobs["jobs"]}
+    approved = {148083372092, 148083479960, 148083479986, 148083480146, 148083480312}
+    failed_groups = {148083479908, 148083479964, 148083479976, 148083480003}
+    require_form(all(jobs.get(i, {}).get("conclusion") == "success" for i in approved), "prior CI and smoke")
+    require_form({i for i, j in jobs.items() if j["conclusion"] == "failure"} ==
+                 failed_groups | {148092275684}, "unexpected failed job")
+    require_form(all(j["status"] == "completed" for j in jobs.values()), "unfinished jobs")
+    for job_id in sorted(failed_groups):
+        require_form(jobs[job_id]["name"].startswith("sweep / Rutas y tema - "), "prior group identity")
+        prior_log = form_api("actions/jobs/" + str(job_id) + "/logs")
+        require_form("148 passed (" in prior_log and "1 failed" in prior_log and
+                     "Expected: 403" in prior_log and "Received: 400" in prior_log and
+                     "5771 |" in prior_log and
+                     "QA-UI-01 lote 11: alta y edición de producto con existencia persistida" in prior_log and
+                     sum("✘" in line for line in prior_log.splitlines()) == 1,
+                     "unexpected prior browser result " + str(job_id))
+    print("QA_LOTE11_FORM_EQUIVALENCE=PASS prior=48239680205 cases=592 ci=YES smoke=YES")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("lote11_form_retry=" + ("true" if lote11_form_retry else "false") + "\n")
     out.write("lote11_certificacion=" + ("true" if lote11_certificacion else "false") + "\n")
     out.write("lote11_evidence_retry=" + ("true" if lote11_evidence_retry else "false") + "\n")
     out.write("lote11_productos=" + ("true" if lote11_productos else "false") + "\n")
@@ -945,7 +988,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

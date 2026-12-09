@@ -5768,8 +5768,30 @@ test('QA-UI-01 lote 11: alta y edición de producto con existencia persistida', 
     expect(antes.totalCount).toBe(1);
     expect(antes.items[0]).toEqual(expect.objectContaining({ productoVarianteId: v.id, almacenId, stockFisico: 4, stockDisponible: 4 }));
     await closingForeign(empresaB, productoPath);
-    expect((await lector.post('/productos', { multipart: { Nombre: tag + '-DENEGADO' } })).status()).toBe(403);
-    expect((await lector.put(productoPath, { multipart: { Nombre: tag + '-DENEGADO' } })).status()).toBe(403);
+    // Send a valid DTO so the permission filter, not model validation, rejects the write.
+    const nombreDenegado = tag + '-DENEGADO';
+    const denegado = {
+      Nombre: nombreDenegado, TipoInventario: '1', Marca: '', Modelo: '',
+      ColorId: String(colorId), Cantidad: '0', Costo: '12', Precio: '25', UmbralStockBajo: '2',
+      EsDestacado: 'false', 'Variantes[0].ColorId': String(colorId),
+      'Variantes[0].Sku': nombreDenegado, 'Variantes[0].Cantidad': '0',
+      'Variantes[0].Costo': '12', 'Variantes[0].Precio': '25',
+      'Variantes[0].UmbralStockBajo': '2', 'Variantes[0].Activo': 'true'
+    };
+    expect((await lector.post('/productos', { multipart: denegado })).status(), 'CREAR con DTO válido sin permiso').toBe(403);
+    const edicionDenegada = {
+      ...denegado, Cantidad: '4', 'Variantes[0].Id': String(v.id),
+      'Variantes[0].Sku': v.sku, 'Variantes[0].Cantidad': '4'
+    };
+    expect((await lector.put(productoPath, { multipart: edicionDenegada })).status(), 'EDITAR con DTO válido sin permiso').toBe(403);
+    const sinMutacion = await data<Producto>(await api.get(productoPath));
+    expect(sinMutacion.nombre).toBe(tag);
+    expect(sinMutacion.variantes.map(x => ({ id: x.id, sku: x.sku, cantidad: x.cantidad })))
+      .toEqual([{ id: v.id, sku: tag, cantidad: 4 }]);
+    const inexistente = await data<PagedResult<Producto>>(await api.get('/productos', {
+      params: { page: 1, pageSize: 10, search: nombreDenegado }
+    }));
+    expect(inexistente.totalCount).toBe(0);
 
     await page.goto(productoPath + '/editar');
     await expect(nombre).toHaveValue(tag);
