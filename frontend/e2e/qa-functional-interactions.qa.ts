@@ -868,6 +868,28 @@ test('QA-UI-01 punto 2: productos poblados, páginas reales, orden y valores per
     await expect(range).toHaveText('1–12 de 12');
     await expect(next).toBeDisabled();
     await expectOwnTableScroll(page, table);
+    const matcher = (url: URL) => localApi(url) && url.pathname === '/productos' && url.searchParams.get('search') === prefix;
+    const corrupta = async (route: import('@playwright/test').Route) => {
+      if (route.request().method() !== 'GET') { await route.continue(); return; }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+        success: true, data: { ...bigger, items: [...bigger.items, bigger.items[0]] }
+      }) });
+    };
+    await page.route(matcher, corrupta);
+    try {
+      const respuesta = responseFor(page, '/productos', { search: prefix, sortDirection: 'asc' });
+      await table.getByRole('columnheader', { name: 'Nombre', exact: true }).press('Enter');
+      expect((await respuesta).ok()).toBe(true);
+      await expect(main.getByText('No fue posible cargar los productos', { exact: true })).toBeVisible();
+      await expect(table).toHaveCount(0);
+      await expect(paginator).toHaveCount(0);
+    } finally { await page.unroute(matcher, corrupta); }
+    const recuperada = responseFor(page, '/productos', { search: prefix, page: '1', pageSize: '25', sortDirection: 'asc' });
+    await main.getByRole('button', { name: 'Reintentar', exact: true }).click();
+    expect((await data<PagedResult<Producto>>(await recuperada)).items.map(p => p.id)).toEqual(created.map(p => p.id));
+    await expectTableNames(table, 2, names);
+    await expect(table.getByRole('columnheader', { name: 'Nombre', exact: true })).toHaveAttribute('aria-sort', 'ascending');
+    await anchoLote04(page, 'productos recuperados y orden accesible');
     expect(writes).toEqual([]);
   } finally {
     await api.dispose();

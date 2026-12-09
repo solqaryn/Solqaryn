@@ -1,5 +1,5 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
-import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy, inject, DestroyRef } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy, inject, DestroyRef, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -27,6 +27,7 @@ import { CatalogoProducto } from '../../core/models/catalogo-producto.model';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ListNavigationStateService } from '../../core/navigation/list-navigation-state.service';
+import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-imagen.component';
 
 type EstadoProductoFiltro = 'todos' | 'activos' | 'inactivos' | 'agotados' | 'disponibles';
@@ -46,6 +47,7 @@ type EstadoProductoFiltro = 'todos' | 'activos' | 'inactivos' | 'agotados' | 'di
 })
 export class ProductosListComponent implements OnInit, OnDestroy {
   private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
   private readonly modalDestroyRef = inject(DestroyRef);
   private modalPendiente = false;
   readonly cambiandoEstado = signal(false);
@@ -115,32 +117,70 @@ export class ProductosListComponent implements OnInit, OnDestroy {
       this.page = 1;
       this.cargar();
     });
+    effect(() => {
+      if (!this.vigente()) this.invalidarContexto();
+    });
+  }
+
+  private vigente(permiso = 'Ver'): boolean {
+    return !this.modalDestroyRef.destroyed && !!this.contextoInicial &&
+      this.contextoInicial === this.tenant.contextoVerificado() &&
+      this.permisosRuntime.puede('Productos', 'Ver') && this.permisosRuntime.puede('Productos', permiso);
+  }
+
+  private invalidarContexto(): void {
+    this.secuenciaCarga++;
+    this.cargaActual?.unsubscribe();
+    this.cargaFiltros?.unsubscribe();
+    this.cargaModelos?.unsubscribe();
+    this.productos.set([]);
+    this.totalCount.set(0);
+    this.categorias.set([]);
+    this.colores.set([]);
+    this.tallas.set([]);
+    this.marcas.set([]);
+    this.modelos.set([]);
+    this.loading.set(false);
+    this.loadingFilters.set(false);
+    this.loadingModelos.set(false);
+    this.errorMessage.set('El contexto de productos cambió. Vuelve a abrir la sección.');
+    this.filtrosError.set('El contexto de los filtros dejó de estar vigente.');
+    this.modelosError.set(null);
+  }
+
+  accionesOcupadas(): boolean { return this.modalPendiente || this.cambiandoEstado(); }
+
+  private filaVigente(producto: Producto): boolean {
+    return !this.loading() && !this.errorMessage() &&
+      this.productos().some(p => p.id === producto.id && p.activo === producto.activo);
   }
 
   async abrirProducto(modo: 'ver' | 'crear' | 'editar' | 'variantes', id?: number): Promise<void> {
     const permiso = modo === 'ver' ? 'Ver' : modo === 'crear' ? 'Crear' : 'Editar';
-    if (this.modalPendiente || !this.permisosRuntime.puede('Productos', permiso)) return;
+    if (this.accionesOcupadas() || !this.vigente(permiso) ||
+        (modo !== 'crear' && (!Number.isSafeInteger(id) || this.loading() || !!this.errorMessage() ||
+          !this.productos().some(p => p.id === id)))) return;
     const contexto = this.tenant.contextoVerificado();
     if (!contexto) return;
     this.modalPendiente = true;
     try {
       if (modo === 'ver') {
         const { ProductoDetailComponent } = await import('./producto-detail.component');
-        if (this.modalDestroyRef.destroyed || contexto !== this.tenant.contextoVerificado() || !this.permisosRuntime.puede('Productos', permiso)) return;
+        if (!this.vigente(permiso) || contexto !== this.tenant.contextoVerificado()) return;
         await firstValueFrom(this.dialog.open(ProductoDetailComponent, modalInstitucional('xl', { data: { id }, ariaLabel: 'Detalle de producto' })).afterClosed());
         if (!this.modalDestroyRef.destroyed && contexto === this.tenant.contextoVerificado()) this.cargar();
       } else if (modo === 'variantes') {
         const { ProductoVariantesComponent } = await import('./producto-variantes.component');
-        if (this.modalDestroyRef.destroyed || contexto !== this.tenant.contextoVerificado() || !this.permisosRuntime.puede('Productos', permiso)) return;
+        if (!this.vigente(permiso) || contexto !== this.tenant.contextoVerificado()) return;
         const guardado = await firstValueFrom(this.dialog.open(ProductoVariantesComponent, modalInstitucional('xl', { data: { id }, ariaLabel: 'Variantes y existencias' })).afterClosed());
         if (guardado === true && !this.modalDestroyRef.destroyed && contexto === this.tenant.contextoVerificado()) this.cargar();
       } else {
         const { ProductoFormComponent } = await import('./producto-form.component');
-        if (this.modalDestroyRef.destroyed || contexto !== this.tenant.contextoVerificado() || !this.permisosRuntime.puede('Productos', permiso)) return;
+        if (!this.vigente(permiso) || contexto !== this.tenant.contextoVerificado()) return;
         const guardado = await firstValueFrom(this.dialog.open(ProductoFormComponent, modalInstitucional('xl', { data: { id }, ariaLabel: modo === 'crear' ? 'Nuevo producto' : 'Editar producto' })).afterClosed());
-        if (guardado === true && !this.modalDestroyRef.destroyed) this.cargar();
+        if (guardado === true && this.vigente(permiso)) this.cargar();
       }
-    } catch { this.modalSnackBar.open('No se pudo abrir el producto.', 'Cerrar', { duration: 5000 }); }
+    } catch { if (this.vigente()) this.modalSnackBar.open('No se pudo abrir el producto.', 'Cerrar', { duration: 5000 }); }
     finally { this.modalPendiente = false; }
   }
 
@@ -200,6 +240,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
 
   cargar(): void {
     if (this.modalDestroyRef.destroyed) return;
+    if (!this.vigente()) { this.invalidarContexto(); return; }
     this.persistirEstado();
     this.loading.set(true);
     this.errorMessage.set(null);
@@ -208,6 +249,8 @@ export class ProductosListComponent implements OnInit, OnDestroy {
 
     const cargaId = ++this.secuenciaCarga;
     this.cargaActual?.unsubscribe();
+    const pagina = this.page;
+    const tamano = this.pageSize;
     this.cargaActual = this.productoService.getPaged({
       page: this.page,
       pageSize: this.pageSize,
@@ -224,14 +267,15 @@ export class ProductosListComponent implements OnInit, OnDestroy {
     }).subscribe({
       next: (res) => {
         if (cargaId !== this.secuenciaCarga) return;
-        if (res?.success !== true || !Array.isArray(res.data?.items) ||
-            !Number.isInteger(res.data.totalCount) || res.data.totalCount < 0 ||
-            !Number.isInteger(res.data.page) || res.data.page < 1 ||
-            !Number.isInteger(res.data.pageSize) || res.data.pageSize < 1 ||
-            !Number.isInteger(res.data.totalPages) || res.data.totalPages < 0 ||
-            !res.data.items.every(p => p && Number.isSafeInteger(p.id) && p.id > 0 &&
-              typeof p.nombre === 'string' && typeof p.activo === 'boolean')) {
+        if (!this.vigente()) { this.invalidarContexto(); return; }
+        if (res?.success !== true || !paginaCoherente(res.data, pagina, tamano) ||
+            !res.data.items.every(p => typeof p.nombre === 'string' && typeof p.activo === 'boolean')) {
           this.falloConsulta();
+          return;
+        }
+        if (pagina > Math.max(1, res.data.totalPages)) {
+          this.page = Math.max(1, res.data.totalPages);
+          this.cargar();
           return;
         }
         this.productos.set(res.data.items);
@@ -239,7 +283,9 @@ export class ProductosListComponent implements OnInit, OnDestroy {
         this.loading.set(false);
       },
       error: () => {
-        if (cargaId === this.secuenciaCarga) this.falloConsulta();
+        if (cargaId === this.secuenciaCarga) {
+          if (!this.vigente()) this.invalidarContexto(); else this.falloConsulta();
+        }
       }
     });
   }
@@ -257,17 +303,27 @@ export class ProductosListComponent implements OnInit, OnDestroy {
 
   async cambiarEstado(producto: Producto, evento: MatSlideToggleChange): Promise<void> {
     evento.source.checked = producto.activo;
-    if (!this.puedeCambiarEstado(producto) || this.cambiandoEstado()) return;
+    if (!this.puedeCambiarEstado(producto) || this.accionesOcupadas() || !this.filaVigente(producto) ||
+        !this.vigente(producto.activo ? 'Desactivar' : 'Activar')) return;
     const contexto = this.tenant.contextoVerificado();
     if (!contexto) return;
     this.cambiandoEstado.set(true);
     try {
       const accion = producto.activo ? 'Desactivar' : 'Activar';
       const confirmado = await this.alerts.confirmar({ titulo: accion + ' producto', mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + producto.nombre + '»?', confirmarTexto: accion });
-      if (!confirmado || contexto !== this.tenant.contextoVerificado() || !this.permisosRuntime.puede('Productos', accion)) return;
-      await firstValueFrom(producto.activo ? this.productoService.desactivar(producto.id) : this.productoService.activar(producto.id));
+      if (!confirmado || contexto !== this.tenant.contextoVerificado() || !this.vigente(accion) || !this.filaVigente(producto)) return;
+      const respuesta = await firstValueFrom(producto.activo ? this.productoService.desactivar(producto.id) : this.productoService.activar(producto.id));
+      if (!this.vigente()) { this.invalidarContexto(); return; }
+      if (respuesta?.success !== true || respuesta.data?.id !== producto.id || respuesta.data.activo !== !producto.activo) {
+        this.modalSnackBar.open('No se pudo verificar el cambio de estado. Consulta el estado actual antes de reintentar.', 'Cerrar', { duration: 5000 });
+      }
       this.cargar();
-    } catch { this.modalSnackBar.open('No se pudo cambiar el estado.', 'Cerrar', { duration: 5000 }); }
+    } catch {
+      if (this.vigente()) {
+        this.modalSnackBar.open('No se pudo cambiar el estado. Consulta el estado actual antes de reintentar.', 'Cerrar', { duration: 5000 });
+        this.cargar();
+      }
+    }
     finally { this.cambiandoEstado.set(false); }
   }
 
@@ -289,21 +345,30 @@ export class ProductosListComponent implements OnInit, OnDestroy {
     this.cargar();
   }
 
-  eliminar(producto: Producto): void {
-    const contexto = this.tenant.contextoVerificado();
-    if (!this.puedeEliminar() || !contexto) return;
-
-    const ref = this.dialog.open(ConfirmDialogComponent, modalInstitucional('s', {
-      data: {
-        title: 'Eliminar producto',
-        message: `¿Deseas eliminar lógicamente "${producto.nombre}"? Su historial e imágenes se conservarán.`
+  async eliminar(producto: Producto): Promise<void> {
+    if (!this.puedeEliminar() || this.accionesOcupadas() || !this.vigente('EliminarLogico') || !this.filaVigente(producto)) return;
+    this.cambiandoEstado.set(true);
+    try {
+      const ref = this.dialog.open(ConfirmDialogComponent, modalInstitucional('s', {
+        data: {
+          title: 'Eliminar producto',
+          message: '¿Deseas eliminar lógicamente "' + producto.nombre + '"? Su historial e imágenes se conservarán.'
+        }
+      }));
+      const confirmado = await firstValueFrom(ref.afterClosed());
+      if (confirmado !== true || !this.vigente('EliminarLogico') || !this.filaVigente(producto)) return;
+      const respuesta = await firstValueFrom(this.productoService.delete(producto.id));
+      if (!this.vigente()) { this.invalidarContexto(); return; }
+      if (respuesta?.success !== true) {
+        this.modalSnackBar.open('No se pudo verificar la eliminación. Consulta el estado actual antes de reintentar.', 'Cerrar', { duration: 5000 });
       }
-    }));
-
-    ref.afterClosed().subscribe((confirmado) => {
-      if (confirmado !== true || contexto !== this.tenant.contextoVerificado() || !this.permisosRuntime.puede('Productos', 'EliminarLogico')) return;
-      this.productoService.delete(producto.id).subscribe(() => this.cargar());
-    });
+      this.cargar();
+    } catch {
+      if (this.vigente()) {
+        this.modalSnackBar.open('No se pudo verificar la eliminación. Consulta el estado actual antes de reintentar.', 'Cerrar', { duration: 5000 });
+        this.cargar();
+      }
+    } finally { this.cambiandoEstado.set(false); }
   }
 
   private restaurarEstado(): void {
@@ -351,6 +416,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
 
   cargarCatalogosFiltro(): void {
     if (this.modalDestroyRef.destroyed) return;
+    if (!this.vigente()) { this.invalidarContexto(); return; }
     this.cargaFiltros?.unsubscribe();
     this.cargaModelos?.unsubscribe();
     this.loadingFilters.set(true);
@@ -369,6 +435,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
       marcas: this.catalogoService.getAll('Marca')
     }).subscribe({
       next: (res) => {
+        if (!this.vigente()) { this.invalidarContexto(); return; }
         if (!Object.values(res).every(r => r?.success === true && Array.isArray(r.data) &&
             r.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 && typeof item.nombre === 'string'))) {
           this.falloFiltros();
@@ -381,7 +448,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
         this.loadingFilters.set(false);
         this.cargarModelosFiltro();
       },
-      error: () => this.falloFiltros()
+      error: () => { if (!this.vigente()) this.invalidarContexto(); else this.falloFiltros(); }
     });
   }
 
@@ -392,6 +459,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
 
   cargarModelosFiltro(): void {
     if (this.modalDestroyRef.destroyed) return;
+    if (!this.vigente()) { this.invalidarContexto(); return; }
     this.cargaModelos?.unsubscribe();
     this.modelos.set([]);
     this.modelosError.set(null);
@@ -402,6 +470,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
     this.cargaModelos = this.catalogoService.getAll('Modelo', '', marca).subscribe({
       next: (res) => {
         if (marca !== this.marcaId) return;
+        if (!this.vigente()) { this.invalidarContexto(); return; }
         if (res?.success !== true || !Array.isArray(res.data) ||
             !res.data.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
               typeof item.nombre === 'string' && item.catalogoPadreId === marca)) {
@@ -411,7 +480,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
         this.modelos.set(res.data);
         this.loadingModelos.set(false);
       },
-      error: () => { if (marca === this.marcaId) this.falloModelos(); }
+      error: () => { if (marca === this.marcaId) { if (!this.vigente()) this.invalidarContexto(); else this.falloModelos(); } }
     });
   }
 

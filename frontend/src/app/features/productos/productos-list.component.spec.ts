@@ -1,3 +1,5 @@
+import { signal } from '@angular/core';
+import { MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
@@ -13,7 +15,11 @@ import { CatalogoProductoService } from '../../services/catalogo-producto.servic
 import { ProductosListComponent } from './productos-list.component';
 
 describe('QA-UI-01: estados de consulta de productos y filtros', () => {
-  const productos = { getPaged: vi.fn() };
+  const productos = { getPaged: vi.fn(), activar: vi.fn(), desactivar: vi.fn(), delete: vi.fn() };
+  const contexto = signal({ empresaId: 1 });
+  const alertas = { confirmar: vi.fn() };
+  const dialog = { open: vi.fn() };
+  const snack = { open: vi.fn() };
   const categorias = { getAll: vi.fn() };
   const catalogos = { getAll: vi.fn() };
   let component: ProductosListComponent;
@@ -23,17 +29,19 @@ describe('QA-UI-01: estados de consulta de productos y filtros', () => {
   } });
   beforeEach(() => {
     vi.resetAllMocks();
+    contexto.set({ empresaId: 1 });
+    alertas.confirmar.mockResolvedValue(true);
     productos.getPaged.mockImplementation(() => of(pagina(1)));
     categorias.getAll.mockImplementation(() => of({ success: true, data: [] }));
     catalogos.getAll.mockImplementation(() => of({ success: true, data: [] }));
     TestBed.configureTestingModule({ providers: [
-      { provide: TenantContextService, useValue: { contextoVerificado: () => ({ empresaId: 1 }) } },
-      { provide: AppAlertService, useValue: { confirmar: vi.fn() } },
-      { provide: MatSnackBar, useValue: { open: vi.fn() } }
+      { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
+      { provide: AppAlertService, useValue: alertas },
+      { provide: MatSnackBar, useValue: snack }
     ] });
     component = TestBed.runInInjectionContext(() => new ProductosListComponent(
       productos as unknown as ProductoService, categorias as unknown as CategoriaService,
-      catalogos as unknown as CatalogoProductoService, {} as MatDialog,
+      catalogos as unknown as CatalogoProductoService, dialog as unknown as MatDialog,
       { puede: () => true } as unknown as PermisosRuntimeService, {} as ActivatedRoute,
       { persist: vi.fn(), clear: vi.fn() } as unknown as ListNavigationStateService
     ));
@@ -64,6 +72,79 @@ describe('QA-UI-01: estados de consulta de productos y filtros', () => {
     expect(component.errorMessage()).toBeNull();
     expect(component.productos().map(p => p.id)).toEqual([2]);
     expect(productos.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'Producto' }));
+  });
+
+  it('rechaza páginas ajenas, duplicadas y truncadas; recupera la página exacta', () => {
+    const base = pagina(1);
+    for (const data of [
+      { ...base.data, page: 2 },
+      { ...base.data, items: [base.data.items[0], base.data.items[0]], totalCount: 2 },
+      { ...base.data, totalCount: 2 }
+    ]) {
+      productos.getPaged.mockReturnValueOnce(of({ success: true, data }));
+      component.cargar();
+      expect(component.productos()).toEqual([]);
+      expect(component.errorMessage()).toBeTruthy();
+    }
+    component.cargar();
+    expect(component.productos().map(p => p.id)).toEqual([1]);
+    expect(component.errorMessage()).toBeNull();
+  });
+
+  it('descarta una página tardía al cambiar el contexto y bloquea las acciones', async () => {
+    const tardia = new Subject<unknown>();
+    component.cargar();
+    const fila = component.productos()[0];
+    component.puedeEliminar.set(true);
+    productos.getPaged.mockReturnValueOnce(tardia);
+    component.cargar();
+    contexto.set({ empresaId: 2 });
+    tardia.next(pagina(2));
+    expect(component.productos()).toEqual([]);
+    expect(component.errorMessage()).toContain('contexto');
+    await component.eliminar(fila);
+    expect(dialog.open).not.toHaveBeenCalled();
+    expect(productos.delete).not.toHaveBeenCalled();
+  });
+
+  it('no reenvía una mutación incierta y reconcilia el estado desde el servidor', async () => {
+    component.cargar();
+    component.puedeDesactivar.set(true);
+    component.puedeEliminar.set(true);
+    const fila = component.productos()[0];
+    const respuesta = new Subject<unknown>();
+    productos.desactivar.mockReturnValueOnce(respuesta);
+    const evento = { source: { checked: false }, checked: false } as MatSlideToggleChange;
+    const operacion = component.cambiarEstado(fila, evento);
+    await Promise.resolve();
+    expect(productos.desactivar).toHaveBeenCalledTimes(1);
+    await component.eliminar(fila);
+    expect(dialog.open).not.toHaveBeenCalled();
+    respuesta.next({ success: true, data: { id: 99, activo: false } });
+    respuesta.complete();
+    await operacion;
+    expect(snack.open).toHaveBeenCalledWith(expect.stringContaining('No se pudo verificar'), 'Cerrar', expect.anything());
+    expect(productos.getPaged).toHaveBeenCalledTimes(2);
+    expect(component.productos()[0].activo).toBe(true);
+    expect(component.cambiandoEstado()).toBe(false);
+  });
+
+  it('bloquea eliminaciones simultáneas y no acepta un rechazo como éxito', async () => {
+    component.cargar();
+    component.puedeEliminar.set(true);
+    const fila = component.productos()[0];
+    const confirmacion = new Subject<boolean>();
+    dialog.open.mockReturnValue({ afterClosed: () => confirmacion });
+    productos.delete.mockReturnValueOnce(of({ success: false, data: null }));
+    const operacion = component.eliminar(fila);
+    await component.eliminar(fila);
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    confirmacion.next(true);
+    confirmacion.complete();
+    await operacion;
+    expect(productos.delete).toHaveBeenCalledTimes(1);
+    expect(snack.open).toHaveBeenCalledWith(expect.stringContaining('No se pudo verificar la eliminación'), 'Cerrar', expect.anything());
+    expect(component.productos().map(p => p.id)).toEqual([1]);
   });
 
   it('recupera un catálogo rechazado y descarta modelos de una marca anterior', () => {

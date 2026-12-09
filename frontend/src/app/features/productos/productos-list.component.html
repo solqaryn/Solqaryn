@@ -4,7 +4,7 @@
     <p class="page-subtitle">Consulta productos, existencias y precios de venta.</p>
   </div>
   @if (puedeCrear()) {
-    <button type="button" (click)="abrirProducto('crear')" mat-flat-button color="primary">
+    <button type="button" [disabled]="accionesOcupadas()" (click)="abrirProducto('crear')" mat-flat-button color="primary">
       <mat-icon>add</mat-icon>
       <span>Nuevo producto</span>
     </button>
@@ -116,13 +116,13 @@
         <thead>
           <tr>
             <th scope="col" class="image-column"><span class="visually-hidden">Imagen</span></th>
-            <th scope="col" (click)="ordenarPor('Nombre')" class="sortable">Nombre</th>
-            <th scope="col" (click)="ordenarPor('Marca')" class="sortable">Marca / modelo</th>
+            <th scope="col" (click)="ordenarPor('Nombre')" tabindex="0" (keydown.enter)="ordenarPor('Nombre')" (keydown.space)="$event.preventDefault(); ordenarPor('Nombre')" [attr.aria-sort]="sortBy === 'Nombre' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'" class="sortable">Nombre</th>
+            <th scope="col" (click)="ordenarPor('Marca')" tabindex="0" (keydown.enter)="ordenarPor('Marca')" (keydown.space)="$event.preventDefault(); ordenarPor('Marca')" [attr.aria-sort]="sortBy === 'Marca' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'" class="sortable">Marca / modelo</th>
             <th scope="col">Color / talla</th>
             <th scope="col">Categoría</th>
-            <th scope="col" (click)="ordenarPor('Cantidad')" class="sortable app-col-number">Stock</th>
-            <th scope="col" (click)="ordenarPor('Costo')" class="sortable app-col-number">Costo</th>
-            <th scope="col" (click)="ordenarPor('Precio')" class="sortable app-col-number">Precio</th>
+            <th scope="col" (click)="ordenarPor('Cantidad')" tabindex="0" (keydown.enter)="ordenarPor('Cantidad')" (keydown.space)="$event.preventDefault(); ordenarPor('Cantidad')" [attr.aria-sort]="sortBy === 'Cantidad' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'" class="sortable app-col-number">Stock</th>
+            <th scope="col" (click)="ordenarPor('Costo')" tabindex="0" (keydown.enter)="ordenarPor('Costo')" (keydown.space)="$event.preventDefault(); ordenarPor('Costo')" [attr.aria-sort]="sortBy === 'Costo' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'" class="sortable app-col-number">Costo</th>
+            <th scope="col" (click)="ordenarPor('Precio')" tabindex="0" (keydown.enter)="ordenarPor('Precio')" (keydown.space)="$event.preventDefault(); ordenarPor('Precio')" [attr.aria-sort]="sortBy === 'Precio' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'" class="sortable app-col-number">Precio</th>
             <th scope="col" class="app-col-center">Estado</th>
             <th scope="col" class="actions-column actions-heading">Acciones</th>
           </tr>
@@ -165,7 +165,7 @@
               <td class="status-cell app-col-center">
                 <div class="status-group">
                   @if (puedeCambiarEstado(p)) {
-                    <mat-slide-toggle class="status-toggle" [checked]="p.activo" [disabled]="cambiandoEstado()" (change)="cambiarEstado(p, $event)" [aria-label]="(p.activo ? 'Desactivar ' : 'Activar ') + p.nombre"></mat-slide-toggle>
+                    <mat-slide-toggle class="status-toggle" [checked]="p.activo" [disabled]="accionesOcupadas()" (change)="cambiarEstado(p, $event)" [aria-label]="(p.activo ? 'Desactivar ' : 'Activar ') + p.nombre"></mat-slide-toggle>
                   } @else {
                     <span class="badge" [class.success]="p.activo" [class.muted]="!p.activo">{{ p.activo ? 'Activo' : 'Inactivo' }}</span>
                   }
@@ -176,13 +176,13 @@
               </td>
               <td class="actions">
                 <div class="actions-group">
-                  <button type="button" class="action-view"  (click)="abrirProducto('ver', p.id)" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + p.nombre"><mat-icon>visibility</mat-icon></button>
+                  <button type="button" class="action-view"  [disabled]="accionesOcupadas()" (click)="abrirProducto('ver', p.id)" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + p.nombre"><mat-icon>visibility</mat-icon></button>
                   @if (puedeEditar()) {
-                    <button type="button" class="action-edit"  (click)="abrirProducto('editar', p.id)" mat-icon-button title="Editar" [attr.aria-label]="'Editar ' + p.nombre"><mat-icon>edit</mat-icon></button>
-                    <button type="button" class="action-edit" (click)="abrirProducto('variantes', p.id)" mat-icon-button title="Administrar variantes" [attr.aria-label]="'Administrar variantes de ' + p.nombre"><mat-icon>tune</mat-icon></button>
+                    <button type="button" class="action-edit"  [disabled]="accionesOcupadas()" (click)="abrirProducto('editar', p.id)" mat-icon-button title="Editar" [attr.aria-label]="'Editar ' + p.nombre"><mat-icon>edit</mat-icon></button>
+                    <button type="button" class="action-edit" [disabled]="accionesOcupadas()" (click)="abrirProducto('variantes', p.id)" mat-icon-button title="Administrar variantes" [attr.aria-label]="'Administrar variantes de ' + p.nombre"><mat-icon>tune</mat-icon></button>
                   }
                   @if (puedeEliminar()) {
-                    <button class="action-delete" mat-icon-button title="Eliminar lógicamente" [attr.aria-label]="'Eliminar ' + p.nombre" (click)="eliminar(p)"><mat-icon>delete</mat-icon></button>
+                    <button class="action-delete" mat-icon-button title="Eliminar lógicamente" [attr.aria-label]="'Eliminar ' + p.nombre" [disabled]="accionesOcupadas()" (click)="eliminar(p)"><mat-icon>delete</mat-icon></button>
                   }
                 </div>
               </td>

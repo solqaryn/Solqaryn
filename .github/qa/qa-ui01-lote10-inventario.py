@@ -496,11 +496,82 @@ def modal_final_backend(head):
     need(len(diff) == 2 and {a.split(" | ")[0] for a,b in diff} == {"| `/inventario/ajustes`", "| `/inventario/existencias`"} and all(a.split(" | ")[0] == b.split(" | ")[0] and a.endswith("| NO CERTIFICADA |") and b.endswith("| CERTIFICADA |") for a,b in diff), "certificación exclusiva de dos listados")
     print("QA_LOTE10_MODAL_FINAL_BACKEND=PASS prior=48214391264 tests=2731 certified=30")
 
+PRODUCT_SOURCE = "07fc82d5464fd0d7f7947c76c46c4ca4a2c4ba0a"
+PRODUCT_FILES = set(["frontend/src/app/features/productos/productos-list.component.ts","frontend/src/app/features/productos/productos-list.component.html","frontend/src/app/features/productos/productos-list.component.spec.ts","frontend/e2e/qa-functional-interactions.qa.ts",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+
+def product_backend(head):
+    need(os.environ.get("GITHUB_EVENT_NAME") == "push", "evento de continuidad")
+    need(git("rev-parse", "HEAD^") == PRODUCT_SOURCE and gh("branches/qa")["commit"]["sha"] == head, "predecesor y HEAD exactos")
+    need(git("rev-parse", PRODUCT_SOURCE + "^") == MODAL_FINAL_SOURCE, "cadena de cierre modal")
+    need(set(git("diff", "--name-only", MODAL_FINAL_SOURCE, PRODUCT_SOURCE).splitlines()) == MODAL_FINAL_FILES, "changeset modal previo")
+    need(set(git("diff", "--name-only", PRODUCT_SOURCE, head).splitlines()) == PRODUCT_FILES, "changeset de productos exacto")
+    subprocess.check_call(["git", "diff", "--check", PRODUCT_SOURCE, head])
+    for path in ("backend", "frontend/package.json", "frontend/package-lock.json", "scripts", ".agents", "AGENTS.md", "frontend/src/app/features/inventario"):
+        need(git("rev-parse", PRODUCT_SOURCE + ":" + path) == git("rev-parse", head + ":" + path), "equivalencia " + path)
+    need(git("rev-parse", SOURCE + ":backend") == git("rev-parse", head + ":backend"), "backend original idéntico")
+    run = gh("actions/runs/48217157514")
+    need(run["head_sha"] == PRODUCT_SOURCE and run["head_branch"] == "qa" and run["status"] == "completed" and run["conclusion"] == "success" and run["run_attempt"] == 1 and run["path"] == ".github/workflows/qa-ui01-cierre-unico.yml", "cierre modal previo")
+    listing = gh("actions/runs/48217157514/jobs?per_page=100")
+    expected = {
+        148007810853: "plan",
+        148007997521: "sweep / Rutas y tema - 768,1024,1280,1440",
+        148007997535: "sweep / Rutas y tema - 412,414,430,480",
+        148007997550: "sweep / Rutas y tema - 1920,2048,2400,2560",
+        148007997597: "ci / Higiene y scope",
+        148007997614: "ci / Backend aprobado - equivalencia inventario lote 10",
+        148007997642: "sweep / Rutas y tema - 320,360,375,390",
+        148007997644: "ci / Frontend producción y routing",
+        148007997875: "smoke / QA disponibilidad, aislamiento y smoke",
+        148012350337: "lote10-live",
+        148012985584: "verify-required-closure",
+    }
+    need(listing["total_count"] == len(listing["jobs"]) and {j["id"]:j["name"] for j in listing["jobs"] if j["conclusion"] == "success"} == expected and all(j["conclusion"] in ("success", "skipped") for j in listing["jobs"]), "once controles causales aprobados")
+    artifacts = gh("actions/runs/48217157514/artifacts?per_page=100")
+    pinned = {
+        16244411240: "sha256:8bdd297911fa7c629e8abb9c3be344a6cac7e15ad57cc7a88a7d23ca3cd95df2",
+        16243836566: "sha256:5bec20e4b4fd5033d6163690143f9ee4377cdcc5902bed77191cbfe73206025b",
+        16243737449: "sha256:34b7c7f770f81157c25d4d33432fc737002b9631631d9bcc339080fb8120f895",
+        16243487013: "sha256:aafffbd4019429813392090c8ce3ac367f72e57e03012dd101556b43471e6102",
+        16243402301: "sha256:a3a54d079c0c04e683055fcb5020021e92dc3c8a6c2bf86a1b059e7a1eb5ca50",
+        16242988780: "sha256:0ea977a7d60a169c2cef2cb6840129d5ff267527eb15582e2c309dbc6b22fccc",
+        16242829798: "sha256:41b8a0be4ca2597f8be94599c5e4feadf56e8cb4567da262fac187416f7f6f99",
+    }
+    need(artifacts["total_count"] == len(artifacts["artifacts"]) == len(pinned) and {x["id"]:x["digest"] for x in artifacts["artifacts"] if not x["expired"] and x["workflow_run"]["head_sha"] == PRODUCT_SOURCE} == pinned, "siete artefactos causales")
+    rows = lambda sha: [line for line in git("show", sha + ":" + MATRIX).splitlines() if re.fullmatch(r"\| \x60/[^\x60]*\x60 \|.*\| (?:NO )?CERTIFICADA \|", line)]
+    before, after = rows(PRODUCT_SOURCE), rows(head)
+    need(len(before) == len(after) == 150 and sum(x.endswith("| CERTIFICADA |") for x in before) == 30 and sum(x.endswith("| CERTIFICADA |") for x in after) == 33, "matriz conciliada")
+    diff = [(a,b) for a,b in zip(before,after) if a != b]
+    need(len(diff) == 3 and {a.split(" | ")[0] for a,b in diff} == {"| `/inventario/transferencias`", "| `/inventario/conteos`", "| `/inventario/reservas`"} and all(a.split(" | ")[0] == b.split(" | ")[0] and a.endswith("| NO CERTIFICADA |") and b.endswith("| CERTIFICADA |") for a,b in diff), "certificación exclusiva de tres listados")
+    print("QA_LOTE11_PRODUCT_BACKEND=PASS prior=48217157514 tests=2731 certified=33")
+
+def product_junit(filename):
+    need(git("rev-parse", "HEAD^") == PRODUCT_SOURCE and os.environ.get("QA_RESPONSIVE_WIDTHS") in GROUPS, "grupo productos")
+    cases = list(ET.parse(filename).getroot().iter("testcase"))
+    need(len(cases) == 1 and cases[0].get("name","").endswith("QA-UI-01 punto 2: productos poblados, páginas reales, orden y valores persistidos") and all(n.tag not in {"failure","error","skipped"} for n in cases[0]), "recorrido productos íntegro")
+    print("QA_LOTE11_PRODUCT_JUNIT=PASS cases=1 widths="+os.environ["QA_RESPONSIVE_WIDTHS"])
+
+def product_result(filename):
+    with open(filename, encoding="utf-8") as f: r=json.load(f)
+    head = os.environ["GITHUB_SHA"]
+    need(git("rev-parse", "HEAD^") == PRODUCT_SOURCE and r["repository"]==REPO and r["branch"]=="qa" and r["head"]==head, "identidad productos")
+    need(r["authenticated"] is True and r["anonymousGuard"] is True and r["tenantVerified"] is True and r["businessWrites"]==0 and r["skipped"]==0, "LIVE seguro")
+    for identity in (r["start"], r["end"]):
+        for key,path in (("front","frontend"),("back","backend")):
+            need(re.fullmatch("[a-f0-9]{40}", identity[key]) is not None and git("rev-parse", identity[key]+":"+path)==git("rev-parse", head+":"+path), "equivalencia LIVE "+path)
+    need(len(r["routes"])==1, "ruta única productos")
+    route=r["routes"][0]
+    need(route["path"]=="/productos" and route["responsive"]==16 and route["businessWrites"]==0 and route["readValidated"] is True and route["emptyValidated"] is True and isinstance(route["populated"],bool) and route["formAccess"] in ("opened-cancelled","denied"), "lectura productos")
+    if route["populated"]: need(route["detailValidated"] is True, "detalle productos poblado")
+    print("QA_LOTE11_PRODUCT_RESULT=PASS routes=1 widths=16 writes=0")
+
 def backend():
     head = os.environ["GITHUB_SHA"]
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
+    if parent == PRODUCT_SOURCE:
+        product_backend(head)
+        return
     if parent == MODAL_FINAL_SOURCE:
         modal_final_backend(head)
         return
@@ -657,4 +728,6 @@ if __name__ == "__main__":
     elif len(sys.argv)==3 and sys.argv[1]=="visual-junit": visual_junit(sys.argv[2])
     elif len(sys.argv)==3 and sys.argv[1]=="junit": junit(sys.argv[2])
     elif len(sys.argv)==3 and sys.argv[1]=="result": result(sys.argv[2])
+    elif len(sys.argv)==3 and sys.argv[1]=="product-junit": product_junit(sys.argv[2])
+    elif len(sys.argv)==3 and sys.argv[1]=="product-result": product_result(sys.argv[2])
     else: raise SystemExit("Modo desconocido")

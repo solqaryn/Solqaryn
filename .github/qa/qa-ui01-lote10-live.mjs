@@ -226,7 +226,10 @@ async function waitIdentity(ctx) {
   throw Error('QA_LOTE10_LIVE_NO_GO:deployed source equivalence not established');
 }
 
-const families=[{"path":"/inventario/movimientos","api":"/inventario/movimientos/paged","host":"app-movimientos-list","module":"MovimientosInventario"},{"path":"/inventario/transferencias","api":"/transferencias-inventario","host":"app-transferencias-list","module":"MovimientosInventario"},{"path":"/inventario/conteos","api":"/conteos-inventario","host":"app-conteos-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/reservas","api":"/reservas-inventario","host":"app-reservas-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/ajustes","api":"/inventario/ajustes","host":"app-ajustes-list","module":"Inventario"},{"path":"/inventario/existencias","api":"/existencias-variante","host":"app-existencias-variante-list","module":"Inventario"}];
+const inventoryFamilies=[{"path":"/inventario/movimientos","api":"/inventario/movimientos/paged","host":"app-movimientos-list","module":"MovimientosInventario"},{"path":"/inventario/transferencias","api":"/transferencias-inventario","host":"app-transferencias-list","module":"MovimientosInventario"},{"path":"/inventario/conteos","api":"/conteos-inventario","host":"app-conteos-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/reservas","api":"/reservas-inventario","host":"app-reservas-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/ajustes","api":"/inventario/ajustes","host":"app-ajustes-list","module":"Inventario"},{"path":"/inventario/existencias","api":"/existencias-variante","host":"app-existencias-variante-list","module":"Inventario"}];
+const productMode=process.argv[2]==='productos';
+check(process.argv.length===2 || (process.argv.length===3 && productMode),'unsupported mode');
+const families=productMode?[{path:'/productos',api:'/productos',host:'app-productos-list',module:'Productos'}]:inventoryFamilies;
 const protectedPaths=families.map(c=>c.api);
 async function geometry(page,label,control){
   await page.evaluate(async()=>{await document.fonts.ready;});
@@ -241,6 +244,67 @@ async function geometry(page,label,control){
   await page.setViewportSize({width:1280,height:900});
 }
 
+async function checkProduct(page,c,grants){
+  check(can(grants,c,'Ver'),'authorized products');
+  const checkedPage=async response=>{
+    const d=await envelope(response,c.api);
+    const url=new URL(response.url());
+    check(d&&Array.isArray(d.items)&&d.page===Number(url.searchParams.get('page'))&&d.pageSize===Number(url.searchParams.get('pageSize'))&&
+      Number.isSafeInteger(d.page)&&d.page>=1&&Number.isSafeInteger(d.pageSize)&&d.pageSize>0&&Number.isSafeInteger(d.totalCount)&&d.totalCount>=0&&
+      d.totalPages===Math.ceil(d.totalCount/d.pageSize)&&d.items.length===Math.max(0,Math.min(d.pageSize,d.totalCount-(d.page-1)*d.pageSize))&&
+      d.items.every(p=>p&&Number.isSafeInteger(p.id)&&p.id>0&&typeof p.nombre==='string'&&typeof p.activo==='boolean')&&
+      new Set(d.items.map(p=>p.id)).size===d.items.length,'product page contract');
+    return d;
+  };
+  const [initial]=await Promise.all([waitGet(page,c.api),page.goto(FRONT+c.path,{waitUntil:'domcontentloaded'})]);
+  const data=await checkedPage(initial);
+  const host=page.locator(c.host);
+  const table=host.getByRole('region',{name:'Tabla de productos',exact:true});
+  await expect(table).toBeVisible();
+  const names=table.locator('tbody .product-name');
+  await expect(names).toHaveCount(data.items.length);
+  if(data.items.length)await expect(names).toHaveText(data.items.map(p=>p.nombre));
+  else await expect(table.getByText('No se encontraron productos con los filtros seleccionados.',{exact:true})).toBeVisible();
+  await geometry(page,c.path,table);
+  const filter=host.getByRole('textbox',{name:'Buscar productos',exact:true});
+  const absent='qa-no-match-'+process.env.GITHUB_SHA.slice(0,20);
+  const [filtered]=await Promise.all([waitGet(page,c.api,{search:absent,page:'1'}),filter.fill(absent)]);
+  check((await checkedPage(filtered)).totalCount===0,'real filtered empty');
+  await expect(names).toHaveCount(0);
+  await expect(table.getByText('No se encontraron productos con los filtros seleccionados.',{exact:true})).toBeVisible();
+  await geometry(page,c.path+' filtered empty',table);
+  const [restored]=await Promise.all([waitGet(page,c.api,{page:'1'}),host.getByRole('button',{name:'Limpiar filtros',exact:true}).click()]);
+  const recovery=await checkedPage(restored);
+  await expect(names).toHaveCount(recovery.items.length);
+  if(recovery.items.length)await expect(names).toHaveText(recovery.items.map(p=>p.nombre));
+  let detailValidated=false;
+  if(recovery.items.length){
+    const row=recovery.items[0];
+    const [resp]=await Promise.all([waitGet(page,c.api+'/'+row.id),table.locator('tbody tr').first().getByRole('button',{name:'Ver '+row.nombre,exact:true}).click()]);
+    const detail=await envelope(resp,c.api+'/'+row.id);
+    check(detail.id===row.id&&detail.nombre===row.nombre,'real product detail identity');
+    const dialog=page.getByRole('dialog');
+    await expect(dialog.getByRole('heading',{name:row.nombre,exact:true})).toBeVisible();
+    await geometry(page,c.path+' detail',dialog);
+    await dialog.getByRole('button',{name:'Cerrar',exact:true}).click();
+    await expect(dialog).toHaveCount(0);
+    detailValidated=true;
+  }
+  const create=host.getByRole('button',{name:'Nuevo producto',exact:true});
+  let formAccess='denied';
+  if(can(grants,c,'Crear')){
+    await create.click();
+    const dialog=page.getByRole('dialog');
+    await expect(dialog.getByRole('heading',{name:'Nuevo producto',exact:true})).toBeVisible();
+    await expect(dialog.locator('form#producto-form-institucional')).toBeVisible();
+    await geometry(page,c.path+' create',dialog);
+    await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await expect(dialog).toHaveCount(0);
+    formAccess='opened-cancelled';
+  }else await expect(create).toHaveCount(0);
+  console.log('QA_LOTE11_PRODUCTOS_LIVE=PASS widths=16 writes=0 populated='+Boolean(recovery.items.length));
+  return {path:c.path,responsive:16,businessWrites:0,readValidated:true,populated:recovery.items.length>0,detailValidated,formAccess,emptyValidated:true};
+}
 async function checkList(page,c,grants){
   check(can(grants,c,'Ver'),'authorized '+c.path);
   stage=c.path+' initial read';
@@ -371,14 +435,14 @@ async function run(){
       page.setDefaultNavigationTimeout(45000);
       const grants=await login(page);
       const routes=[];
-      for(const c of families)routes.push(await checkList(page,c,grants));
+      for(const c of families)routes.push(await (productMode?checkProduct(page,c,grants):checkList(page,c,grants)));
       stage='final identity and evidence';
       const end=await identity(ctx);
-      check(businessWrites===0&&routes.length===6,'six routes and no writes');
+      check(businessWrites===0&&routes.length===(productMode?1:6),'required routes and no writes');
       const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,start,end,
         authenticated:true,anonymousGuard:true,tenantVerified:true,routes,businessWrites:0,skipped:0};
-      writeFileSync('qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
-      console.log('QA_LOTE10_LIVE=PASS routes=6 widths=16 writes=0 populated='+routes.filter(r=>r.populated).length);
+      writeFileSync(productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
+      console.log((productMode?'QA_LOTE11_LIVE':'QA_LOTE10_LIVE')+'=PASS routes='+routes.length+' widths=16 writes=0 populated='+routes.filter(r=>r.populated).length);
     }finally{await ctx.close();}
   }finally{await browser.close();}
 }
