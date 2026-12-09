@@ -354,6 +354,20 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                 setup.UsuarioEmpresas.AddRange(new UsuarioEmpresa(actorA, aId, roleA.Id),
                     new UsuarioEmpresa(actorB, bId, roleB.Id));
                 await setup.SaveChangesAsync();
+                var edit = await setup.Permisos.IgnoreQueryFilters().FirstOrDefaultAsync(p =>
+                    p.Modulo == ModuloSistema.Compras && p.Accion == AccionPermiso.Editar &&
+                    p.Ambito == AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado);
+                if (edit is null)
+                {
+                    edit = new Permiso { Codigo = "C1503.COMPRAS.EDITAR", Nombre = "Synthetic purchase edit",
+                        Modulo = ModuloSistema.Compras, Accion = AccionPermiso.Editar,
+                        Ambito = AmbitoAutorizacion.Empresa, Activo = true };
+                    setup.Permisos.Add(edit);
+                    await setup.SaveChangesAsync();
+                }
+                setup.RolPermisos.AddRange(new RolPermiso { RolId = roleA.Id, PermisoId = edit.Id },
+                    new RolPermiso { RolId = roleB.Id, PermisoId = edit.Id });
+                await setup.SaveChangesAsync();
             }
 
             async Task<int> SeedPurchaseAsync(int tenant, int actor, string label)
@@ -401,8 +415,10 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                 actor.SetupGet(x => x.EstaAutenticado).Returns(true);
                 var scope = new UsuarioScopeService(db, actor.Object);
                 var audit = new Mock<IAuditoriaService>();
+                var permisos = new PermisoService(new RolPermisoRepository(db), new RolRepository(db),
+                    new PermisoRepository(db), audit.Object, actor.Object, scope);
                 var service = new CompraDocumentoService(new CompraRepository(db, actor.Object, scope),
-                    new CompraDocumentoRepository(db), storage.Object, actor.Object, audit.Object, accessor, scope);
+                    new CompraDocumentoRepository(db), storage.Object, actor.Object, audit.Object, accessor, scope, permisos);
 
                 using var bytes = new MemoryStream(Encoding.ASCII.GetBytes("%PDF-1.4\n"));
                 var file = new FormFile(bytes, 0, bytes.Length, "archivo", "receipt.pdf")

@@ -3,6 +3,7 @@ using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Services;
 using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -32,6 +33,9 @@ public sealed class Priority3FileSecurityTests
         usuarioScope
             .Setup(x => x.ObtenerActualAsync(3, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new UsuarioTenantScopeActual(5, 3, 1, "Admin", true));
+        var permisos = new Mock<IPermisoService>(MockBehavior.Strict);
+        permisos.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
+            .Returns(Task.CompletedTask);
         var service = new CompraDocumentoService(
             compraRepository.Object,
             documentoRepository.Object,
@@ -39,7 +43,8 @@ public sealed class Priority3FileSecurityTests
             currentUser.Object,
             auditoria.Object,
             httpContextAccessor,
-            usuarioScope.Object);
+            usuarioScope.Object,
+            permisos.Object);
 
         var bytes = "<html>not-a-pdf</html>"u8.ToArray();
         await using var stream = new MemoryStream(bytes);

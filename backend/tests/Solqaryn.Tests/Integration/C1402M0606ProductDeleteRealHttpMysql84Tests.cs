@@ -765,6 +765,21 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             db.RolPermisos.AddRange(new RolPermiso { RolId = roleA.Id, PermisoId = permission.Id },
                 new RolPermiso { RolId = roleB.Id, PermisoId = permission.Id });
             await db.SaveChangesAsync();
+            var editPermission = await db.Permisos.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(p => p.Modulo == ModuloSistema.Compras &&
+                    p.Accion == AccionPermiso.Editar && p.Ambito == AmbitoAutorizacion.Empresa &&
+                    p.Activo && !p.Eliminado);
+            if (editPermission is null)
+            {
+                editPermission = new Permiso { Codigo = "C1402.COMPRAS.EDITAR",
+                    Nombre = "C1402 isolated purchase edit", Modulo = ModuloSistema.Compras,
+                    Accion = AccionPermiso.Editar, Ambito = AmbitoAutorizacion.Empresa, Activo = true };
+                db.Permisos.Add(editPermission);
+                await db.SaveChangesAsync();
+            }
+            db.RolPermisos.AddRange(new RolPermiso { RolId = roleA.Id, PermisoId = editPermission.Id },
+                new RolPermiso { RolId = roleB.Id, PermisoId = editPermission.Id });
+            await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
 
             async Task<(int Purchase, int Document)> SeedAsync(int tenant, int actor, string name)
@@ -812,6 +827,28 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     lastStream = new MemoryStream(new byte[] { 4, 5, 6 });
                     return ((Stream Contenido, string ContentType)?)(lastStream, "application/pdf");
                 });
+            var uploadA = new DocumentoAlmacenado("https://example.invalid/c1402-upload-A",
+                "ci-upload-A", "raw", "application/pdf", 9);
+            var uploadB = new DocumentoAlmacenado("https://example.invalid/c1402-upload-B",
+                "ci-upload-B", "raw", "application/pdf", 9);
+            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    // Revoke only the edit grant, not membership, while storage is in flight.
+                    await using var mutate = new AppDbContext(options);
+                    var grant = await mutate.RolPermisos.SingleAsync(x =>
+                        x.RolId == roleA.Id && x.PermisoId == editPermission.Id);
+                    mutate.RolPermisos.Remove(grant);
+                    await mutate.SaveChangesAsync();
+                    return uploadA;
+                });
+            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(uploadB);
+            storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
+                    uploadA.PublicId, uploadA.ResourceType, CancellationToken.None))
+                .Returns(Task.CompletedTask);
             var config = new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?> { ["MultiEmpresa:PrivateCommercialFilesPilotEnabled"] = "false" }).Build();
             using var host = await new HostBuilder().ConfigureWebHost(web => web.UseTestServer()
@@ -933,6 +970,36 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             await ExportAsync(ownB, b.Id, jwtB, HttpStatusCode.OK);
             Assert.Equal(5, calls);
             Assert.Equal(2, await CountExportAuditAsync(b.Id, userB.Id, ownB.Document));
+
+            async Task UploadAsync(int purchase, int tenant, string jwt, HttpStatusCode expected)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/compras/{purchase}/documentos");
+                request.Headers.TryAddWithoutValidation("X-Empresa-Id", tenant.ToString());
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
+                using var form = new MultipartFormDataContent();
+                using var file = new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.4\n"));
+                file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+                form.Add(file, "archivo", "receipt.pdf");
+                request.Content = form;
+                using var response = await client.SendAsync(request);
+                Assert.Equal(expected, response.StatusCode);
+            }
+
+            await UploadAsync(ownA.Purchase, a.Id, jwtA, HttpStatusCode.Forbidden);
+            await UploadAsync(ownB.Purchase, b.Id, jwtB, HttpStatusCode.OK);
+            var uploaded = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                .Where(x => x.PublicId == uploadA.PublicId || x.PublicId == uploadB.PublicId).ToListAsync();
+            var legitimate = Assert.Single(uploaded);
+            Assert.Equal(uploadB.PublicId, legitimate.PublicId);
+            Assert.Equal(b.Id, legitimate.EmpresaId);
+            Assert.Equal(ownB.Purchase, legitimate.CompraId);
+            Assert.Equal(userB.Id, legitimate.CreadoPorUsuarioId);
+            storage.Verify(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
+                It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
+                uploadA.PublicId, uploadA.ResourceType, CancellationToken.None), Times.Once);
         }
         finally
         {

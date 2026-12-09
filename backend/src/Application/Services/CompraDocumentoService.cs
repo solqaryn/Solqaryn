@@ -32,6 +32,7 @@ public class CompraDocumentoService : ICompraDocumentoService
     private readonly IAuditoriaService _auditoria;
     private readonly IHttpContextAccessor? _httpContextAccessor;
     private readonly IUsuarioScopeService? _usuarioScopeService;
+    private readonly IPermisoService? _permisoService;
 
     public CompraDocumentoService(
         ICompraRepository compraRepository,
@@ -40,7 +41,8 @@ public class CompraDocumentoService : ICompraDocumentoService
         ICurrentUserService currentUser,
         IAuditoriaService auditoria,
         IHttpContextAccessor? httpContextAccessor = null,
-        IUsuarioScopeService? usuarioScopeService = null)
+        IUsuarioScopeService? usuarioScopeService = null,
+        IPermisoService? permisoService = null)
     {
         _compraRepository = compraRepository;
         _documentoRepository = documentoRepository;
@@ -49,6 +51,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         _auditoria = auditoria;
         _httpContextAccessor = httpContextAccessor;
         _usuarioScopeService = usuarioScopeService;
+        _permisoService = permisoService;
     }
 
     public async Task<List<CompraDocumentoDto>> GetByCompraAsync(int compraId)
@@ -64,6 +67,8 @@ public class CompraDocumentoService : ICompraDocumentoService
         var tenant = await ResolverStorageTenantAsync();
         var cancellationToken = RequestAborted;
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
+        var permisos = _permisoService ?? throw new ForbiddenAccessException("No se puede verificar el permiso de edición de compras.");
+        await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         await ValidarArchivoAsync(archivo);
 
         var cantidad = await _documentoRepository.CountByCompraIdAsync(compraId);
@@ -92,6 +97,8 @@ public class CompraDocumentoService : ICompraDocumentoService
             if (await ResolverStorageTenantAsync() != tenant)
                 throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
             await ObtenerCompraAutorizadaAsync(compraId);
+            // La membresía activa no implica que el grant Editar siga vigente.
+            await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
             cancellationToken.ThrowIfCancellationRequested();
 
             await _documentoRepository.AddAsync(documento);
