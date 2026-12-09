@@ -499,12 +499,28 @@ def modal_final_backend(head):
 PRODUCT_SOURCE = "07fc82d5464fd0d7f7947c76c46c4ca4a2c4ba0a"
 PRODUCT_FILES = set(["frontend/src/app/features/productos/productos-list.component.ts","frontend/src/app/features/productos/productos-list.component.html","frontend/src/app/features/productos/productos-list.component.spec.ts","frontend/e2e/qa-functional-interactions.qa.ts",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-responsive-audit.yml",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
 
+PRODUCT_RECOVERY_SOURCE = "ae3112ca953785f735dfdc5a8a5b0ea564f1c523"
+PRODUCT_RECOVERY_FILES = set([".github/qa/qa-ui01-lote10-live.mjs","frontend/src/app/features/productos/productos-list.component.ts","frontend/e2e/superficies-institucionales.spec.ts",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-inventario.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_LOTE_10_INVENTARIO_2026-12-08.md"])
+
 def product_backend(head):
     need(os.environ.get("GITHUB_EVENT_NAME") == "push", "evento de continuidad")
-    need(git("rev-parse", "HEAD^") == PRODUCT_SOURCE and gh("branches/qa")["commit"]["sha"] == head, "predecesor y HEAD exactos")
+    parent = git("rev-parse", "HEAD^")
+    need(parent in (PRODUCT_SOURCE, PRODUCT_RECOVERY_SOURCE) and gh("branches/qa")["commit"]["sha"] == head, "predecesor y HEAD exactos")
+    expected_files = PRODUCT_FILES
+    if parent == PRODUCT_RECOVERY_SOURCE:
+        need(git("rev-parse", PRODUCT_RECOVERY_SOURCE + "^") == PRODUCT_SOURCE, "padre del fallo de alcance")
+        need(set(git("diff", "--name-only", PRODUCT_SOURCE, PRODUCT_RECOVERY_SOURCE).splitlines()) == PRODUCT_FILES, "changeset original de productos")
+        need(set(git("diff", "--name-only", PRODUCT_RECOVERY_SOURCE, head).splitlines()) == PRODUCT_RECOVERY_FILES, "recuperación exacta de alcance y regresión")
+        subprocess.check_call(["git", "diff", "--check", PRODUCT_RECOVERY_SOURCE, head])
+        failed = gh("actions/runs/48220137494")
+        need(failed["head_sha"] == PRODUCT_RECOVERY_SOURCE and failed["head_branch"] == "qa" and failed["status"] == "completed" and failed["conclusion"] == "failure" and failed["run_attempt"] == 1 and failed["path"] == ".github/workflows/qa-ui01-cierre-unico.yml", "fallo causal de alcance")
+        listing = gh("actions/runs/48220137494/jobs?per_page=100")
+        need(listing["total_count"] == len(listing["jobs"]) and {j["id"]: j["name"] for j in listing["jobs"] if j["conclusion"] == "failure"} == {148017905482: "plan", 148018046185: "verify-required-closure"} and all(j["conclusion"] in ("failure", "skipped") for j in listing["jobs"]), "ningún control funcional previo ejecutado")
+        need(gh("actions/runs/48220137494/artifacts?per_page=100")["total_count"] == 0, "ningún artefacto previo")
+        expected_files = PRODUCT_FILES | PRODUCT_RECOVERY_FILES
     need(git("rev-parse", PRODUCT_SOURCE + "^") == MODAL_FINAL_SOURCE, "cadena de cierre modal")
     need(set(git("diff", "--name-only", MODAL_FINAL_SOURCE, PRODUCT_SOURCE).splitlines()) == MODAL_FINAL_FILES, "changeset modal previo")
-    need(set(git("diff", "--name-only", PRODUCT_SOURCE, head).splitlines()) == PRODUCT_FILES, "changeset de productos exacto")
+    need(set(git("diff", "--name-only", PRODUCT_SOURCE, head).splitlines()) == expected_files, "changeset de productos exacto")
     subprocess.check_call(["git", "diff", "--check", PRODUCT_SOURCE, head])
     for path in ("backend", "frontend/package.json", "frontend/package-lock.json", "scripts", ".agents", "AGENTS.md", "frontend/src/app/features/inventario"):
         need(git("rev-parse", PRODUCT_SOURCE + ":" + path) == git("rev-parse", head + ":" + path), "equivalencia " + path)
@@ -545,7 +561,7 @@ def product_backend(head):
     print("QA_LOTE11_PRODUCT_BACKEND=PASS prior=48217157514 tests=2731 certified=33")
 
 def product_junit(filename):
-    need(git("rev-parse", "HEAD^") == PRODUCT_SOURCE and os.environ.get("QA_RESPONSIVE_WIDTHS") in GROUPS, "grupo productos")
+    need(git("rev-parse", "HEAD^") in (PRODUCT_SOURCE, PRODUCT_RECOVERY_SOURCE) and os.environ.get("QA_RESPONSIVE_WIDTHS") in GROUPS, "grupo productos")
     cases = list(ET.parse(filename).getroot().iter("testcase"))
     need(len(cases) == 1 and cases[0].get("name","").endswith("QA-UI-01 punto 2: productos poblados, páginas reales, orden y valores persistidos") and all(n.tag not in {"failure","error","skipped"} for n in cases[0]), "recorrido productos íntegro")
     print("QA_LOTE11_PRODUCT_JUNIT=PASS cases=1 widths="+os.environ["QA_RESPONSIVE_WIDTHS"])
@@ -553,7 +569,7 @@ def product_junit(filename):
 def product_result(filename):
     with open(filename, encoding="utf-8") as f: r=json.load(f)
     head = os.environ["GITHUB_SHA"]
-    need(git("rev-parse", "HEAD^") == PRODUCT_SOURCE and r["repository"]==REPO and r["branch"]=="qa" and r["head"]==head, "identidad productos")
+    need(git("rev-parse", "HEAD^") in (PRODUCT_SOURCE, PRODUCT_RECOVERY_SOURCE) and r["repository"]==REPO and r["branch"]=="qa" and r["head"]==head, "identidad productos")
     need(r["authenticated"] is True and r["anonymousGuard"] is True and r["tenantVerified"] is True and r["businessWrites"]==0 and r["skipped"]==0, "LIVE seguro")
     for identity in (r["start"], r["end"]):
         for key,path in (("front","frontend"),("back","backend")):
@@ -569,7 +585,7 @@ def backend():
     need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "scope")
     need(git("rev-parse", "HEAD") == head, "head exacto")
     parent = git("rev-parse", "HEAD^")
-    if parent == PRODUCT_SOURCE:
+    if parent in (PRODUCT_SOURCE, PRODUCT_RECOVERY_SOURCE):
         product_backend(head)
         return
     if parent == MODAL_FINAL_SOURCE:

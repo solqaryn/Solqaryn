@@ -49,7 +49,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
   private readonly tenant = inject(TenantContextService);
   private readonly contextoInicial = this.tenant.contextoVerificado();
   private readonly modalDestroyRef = inject(DestroyRef);
-  private modalPendiente = false;
+  private readonly modalPendiente = signal(false);
   readonly cambiandoEstado = signal(false);
   private readonly alerts = inject(AppAlertService);
   private readonly modalSnackBar = inject(MatSnackBar);
@@ -148,7 +148,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
     this.modelosError.set(null);
   }
 
-  accionesOcupadas(): boolean { return this.modalPendiente || this.cambiandoEstado(); }
+  accionesOcupadas(): boolean { return this.modalPendiente() || this.cambiandoEstado(); }
 
   private filaVigente(producto: Producto): boolean {
     return !this.loading() && !this.errorMessage() &&
@@ -162,7 +162,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
           !this.productos().some(p => p.id === id)))) return;
     const contexto = this.tenant.contextoVerificado();
     if (!contexto) return;
-    this.modalPendiente = true;
+    this.modalPendiente.set(true);
     try {
       if (modo === 'ver') {
         const { ProductoDetailComponent } = await import('./producto-detail.component');
@@ -181,7 +181,7 @@ export class ProductosListComponent implements OnInit, OnDestroy {
         if (guardado === true && this.vigente(permiso)) this.cargar();
       }
     } catch { if (this.vigente()) this.modalSnackBar.open('No se pudo abrir el producto.', 'Cerrar', { duration: 5000 }); }
-    finally { this.modalPendiente = false; }
+    finally { this.modalPendiente.set(false); }
   }
 
   ngOnInit(): void {
