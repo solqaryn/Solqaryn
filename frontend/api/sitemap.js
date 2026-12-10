@@ -2,6 +2,7 @@ const {
   publicOrigin,
   isIndexableHost,
   fetchVerifiedStoreJson,
+  loadBrand,
   escapeXml,
   safeSlug
 } = require('../server/seo-utils');
@@ -144,6 +145,13 @@ module.exports = async function handler(req, res) {
   const origin = publicOrigin(req);
 
   try {
+    // Catalog discovery requires the same verified commercial identity as SEO pages.
+    // Do not contact upstream when catalog proof is disabled.
+    if (process.env.SOLQARYN_PUBLIC_STORE_PROOF_ENABLED !== 'true') {
+      throw new Error('Public store proof disabled.');
+    }
+    const brand = await loadBrand({ headers: req.headers, method: 'GET' });
+    if (!brand.verified) throw new Error('Public store identity unavailable.');
     const [categories, products] = await Promise.all([loadCategories(req), loadProducts(req)]);
     const urls = new Map();
 

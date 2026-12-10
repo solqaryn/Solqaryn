@@ -295,6 +295,12 @@ try {
   expect(noCommercialRes.statusCode === 503 && noCommercialRes.header('x-robots-tag').startsWith('noindex'),
     'Sin identidad comercial verificada, el SEO debe fallar cerrado con 503 y noindex.');
   expect(!noCommercialRes.body.includes('Sistema Interno'), 'El nombre interno no debe filtrarse al HTML SEO.');
+  const missingBrandBefore = upstreamCalls;
+  const missingBrandSitemap = responseMock();
+  await sitemapHandler(prodReq, missingBrandSitemap);
+  expect(missingBrandSitemap.statusCode === 503 && missingBrandSitemap.header('cache-control') === 'no-store' &&
+    missingBrandSitemap.header('retry-after') === '300' && !missingBrandSitemap.body.includes('<loc>') &&
+    upstreamCalls === missingBrandBefore + 1, 'Sin identidad comercial, sitemap no debe descubrir catálogo ni cachear URLs.');
   forceMissingCommercial = false;
 
   // Signed transport cannot turn a malformed upstream identity into verified metadata.
@@ -339,6 +345,13 @@ try {
           upstreamCalls === before + 1,
           'Identidad mal tipada no debe publicar metadata ni iniciar lectura de catálogo.');
       }
+      const before = upstreamCalls;
+      const deniedSitemap = responseMock();
+      await sitemapHandler(prodReq, deniedSitemap);
+      expect(deniedSitemap.statusCode === 503 && deniedSitemap.header('cache-control') === 'no-store' &&
+        deniedSitemap.header('retry-after') === '300' && deniedSitemap.header('x-robots-tag') === 'noindex' &&
+        !deniedSitemap.body.includes('<loc>') && upstreamCalls === before + 1,
+        'Identidad mal tipada no debe permitir sitemap ni iniciar lectura de catálogo.');
     }
     for (const fixture of [
       { success: true, data: identity },
@@ -353,6 +366,11 @@ try {
           valid.body.includes('Storefront') && valid.header('x-robots-tag').startsWith('index,follow'),
           'Identidad tipada válida, opcionales ausentes/nulos y espacios exteriores deben conservar compatibilidad.');
       }
+      const validSitemap = responseMock();
+      await sitemapHandler(prodReq, validSitemap);
+      expect(validSitemap.statusCode === 200 && validSitemap.header('cache-control').startsWith('public,') &&
+        validSitemap.body.includes('<loc>https://solqaryn-prod.vercel.app/tienda</loc>'),
+        'Identidad tipada válida debe conservar sitemap público y cacheable.');
     }
   } finally {
     brandOverride = null;
