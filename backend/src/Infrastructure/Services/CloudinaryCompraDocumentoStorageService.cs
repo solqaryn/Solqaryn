@@ -187,6 +187,28 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         await DeleteInternalAsync(publicId, resourceType);
     }
 
+    public async Task DeleteConfirmedAsync(
+        StorageTenantContext tenant,
+        DocumentoAlmacenado asset,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        ArgumentNullException.ThrowIfNull(asset);
+        try
+        {
+            CompraDocumentoUploadLocatorPolicy.RequireConfirmedLocator(
+                asset, _cloudName, TenantFolder(tenant).Trim('/'));
+        }
+        catch (BusinessRuleException)
+        {
+            RegistrarDenegado(tenant, "delete", "PERSISTED_LOCATOR_MISMATCH");
+            throw new BusinessRuleException("La identidad persistida del comprobante no coincide con su localizador.");
+        }
+
+        // Keep the existing tenant/environment, cancellation and provider confirmation gates.
+        await DeleteAsync(tenant, asset.PublicId, asset.ResourceType, cancellationToken);
+    }
+
     private async Task DeleteInternalAsync(string publicId, string resourceType)
     {
         if (!CloudinaryFolderResolver.CanDelete(_environmentPrefix, publicId))

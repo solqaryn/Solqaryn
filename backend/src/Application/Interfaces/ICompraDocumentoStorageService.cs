@@ -63,6 +63,22 @@ public interface ICompraDocumentoStorageService
     }
 
     /// <summary>
+    /// Retiro de un comprobante persistido: el proveedor debe comprobar que
+    /// URL, PublicId y ResourceType identifican el mismo recurso del tenant.
+    /// No delegar por defecto al borrado de compensación de cargas.
+    /// </summary>
+    Task DeleteConfirmedAsync(
+        StorageTenantContext tenant,
+        DocumentoAlmacenado asset,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        ArgumentNullException.ThrowIfNull(asset);
+        return Task.FromException(
+            new NotSupportedException("El storage debe verificar la identidad persistida antes del retiro."));
+    }
+
+    /// <summary>
     /// Descarga por identidad persistida completa; ninguna implementación puede
     /// delegarla al contrato que solo recibe una URL.
     /// </summary>

@@ -862,17 +862,17 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
                     uploadA.PublicId, uploadA.ResourceType, CancellationToken.None))
                 .Returns(Task.CompletedTask);
-            storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
-                    "ci-A", "raw", It.IsAny<CancellationToken>()))
+            storage.Setup(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
+                    It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-A" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-A" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()))
                 .Returns(Task.CompletedTask);
-            storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
-                    "ci-B", "raw", It.IsAny<CancellationToken>()))
+            storage.Setup(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-B" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-B" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()))
                 .Returns(async () =>
                 {
                     Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, ownB.Document));
                 });
-            storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
-                    "ci-C", "raw", It.IsAny<CancellationToken>()))
+            storage.Setup(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-C" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-C" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()))
                 .Returns(async () =>
                 {
                     Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, lostB.Document));
@@ -1070,10 +1070,10 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             await DeleteAsync(ownA, a.Id, jwtB, HttpStatusCode.ServiceUnavailable);
             await DeleteAsync(ownA, a.Id, jwtA, HttpStatusCode.ServiceUnavailable);
             Assert.Equal(readsBeforeGuardDenials, documentReads);
-            storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
-                "ci-A", "raw", It.IsAny<CancellationToken>()), Times.Never);
-            storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
-                "ci-B", "raw", It.IsAny<CancellationToken>()), Times.Never);
+            storage.Verify(x => x.DeleteConfirmedAsync(It.IsAny<StorageTenantContext>(),
+                It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-A"), It.IsAny<CancellationToken>()), Times.Never);
+            storage.Verify(x => x.DeleteConfirmedAsync(It.IsAny<StorageTenantContext>(),
+                It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-B"), It.IsAny<CancellationToken>()), Times.Never);
 
             // Restore A's grant only in this isolated fixture. The next request
             // passes MVC authorization, then loses the grant at the actual SQL read boundary.
@@ -1096,8 +1096,8 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             await DeleteAsync(ownA, a.Id, jwtA, HttpStatusCode.Forbidden);
             Assert.Equal(readsBeforeRevocation + 1, documentReads);
             Assert.Null(duringDocumentRead);
-            storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
-                "ci-A", "raw", It.IsAny<CancellationToken>()), Times.Never);
+            storage.Verify(x => x.DeleteConfirmedAsync(It.IsAny<StorageTenantContext>(),
+                It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-A"), It.IsAny<CancellationToken>()), Times.Never);
             var stillA = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(x => x.Id == ownA.Document);
             Assert.False(stillA.Eliminado);
@@ -1114,8 +1114,8 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             try
             {
                 await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.ServiceUnavailable, guardDenial: false);
-                storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
-                    "ci-B", "raw", It.IsAny<CancellationToken>()), Times.Never);
+                storage.Verify(x => x.DeleteConfirmedAsync(It.IsAny<StorageTenantContext>(),
+                    It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-B"), It.IsAny<CancellationToken>()), Times.Never);
                 var stillB = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
                     .SingleAsync(x => x.Id == ownB.Document);
                 Assert.False(stillB.Eliminado);
@@ -1134,17 +1134,15 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 .SingleAsync(x => x.Id == lostB.Document);
             Assert.False(uncertainB.Eliminado);
             Assert.Null(uncertainB.FechaEliminacion);
-            storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(ctx =>
-                ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id), "ci-C", "raw",
-                It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(ctx =>
+                ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id), It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-C" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-C" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()), Times.Once);
 
             // Tenant B retains its own valid grant and can delete only its own document.
             await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.OK);
             await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.NotFound);
             Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, ownB.Document));
-            storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(ctx =>
-                ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id), "ci-B", "raw",
-                It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(ctx =>
+                ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id), It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-B" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-B" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()), Times.Once);
             var removedB = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(x => x.Id == ownB.Document);
             Assert.True(removedB.Eliminado);

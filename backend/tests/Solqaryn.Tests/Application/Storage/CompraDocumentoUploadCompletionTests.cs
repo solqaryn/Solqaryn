@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using Microsoft.Extensions.Configuration;
+using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Security;
 using CloudinaryDotNet;
 using CloudinaryDotNet.Actions;
 using Solqaryn.Application.Exceptions;
@@ -98,6 +102,51 @@ public class CompraDocumentoUploadCompletionTests
                 CompraDocumentoDeletionPolicy.RequireConfirmedDeletion(new DeletionResult { Result = result! });
                 return Task.CompletedTask;
             }, cancel.Token));
+    }
+
+    [Theory]
+    [InlineData("raw", "file.pdf", "raw/upload/v123/dev/solqaryn/compras/empresas/31/other.pdf")]
+    [InlineData("image", "file", "image/upload/v123/dev/solqaryn/compras/empresas/31/other.jpg")]
+    [InlineData("raw", "file.pdf", "raw/upload/v123/dev/solqaryn/compras/empresas/32/file.pdf")]
+    [InlineData("raw", "file.pdf", "image/upload/v123/dev/solqaryn/compras/empresas/31/file.pdf")]
+    [InlineData("raw", "file.pdf", "raw/upload/v123/dev/solqaryn/compras/empresas/31/file.pdf?token=x")]
+    public async Task PersistedDeleteRejectsMismatchedLocatorBeforeProviderBoundary(string type, string id, string path)
+    {
+        var (storage, tenant) = CreateDeleteFixture();
+        var asset = new DocumentoAlmacenado("https://res.cloudinary.com/demo-test/" + path,
+            "dev/solqaryn/compras/empresas/31/" + id, type, "application/octet-stream", 9);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAsync<BusinessRuleException>(
+            () => storage.DeleteConfirmedAsync(tenant, asset, cancelled.Token));
+    }
+
+    [Theory]
+    [InlineData("raw", "file.pdf", "raw/upload/v123/dev/solqaryn/compras/empresas/31/file.pdf")]
+    [InlineData("image", "file.name", "image/upload/v123/dev/solqaryn/compras/empresas/31/file.name.jpg")]
+    public async Task PersistedDeleteCanonicalLocatorReachesCancellationGateWithoutProviderIo(string type, string id, string path)
+    {
+        var (storage, tenant) = CreateDeleteFixture();
+        var asset = new DocumentoAlmacenado("https://res.cloudinary.com/demo-test/" + path,
+            "dev/solqaryn/compras/empresas/31/" + id, type, "application/octet-stream", 9);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => storage.DeleteConfirmedAsync(tenant, asset, cancelled.Token));
+    }
+
+    private static (ICompraDocumentoStorageService Storage, StorageTenantContext Tenant) CreateDeleteFixture()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Cloudinary:CloudName"] = "demo-test",
+            ["Cloudinary:ApiKey"] = "123456789",
+            ["Cloudinary:ApiSecret"] = "test-only-no-provider-io",
+            ["Cloudinary:EnvironmentPrefix"] = "dev"
+        }).Build();
+        var membership = new UsuarioEmpresa(7, 31, 4);
+        var tenant = StorageTenantContext.Desde(ContextoTenantActual.DesdeMembresia(membership, 7, 31));
+        return (new CloudinaryCompraDocumentoStorageService(config), tenant);
     }
 
     [Fact]

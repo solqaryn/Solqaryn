@@ -245,10 +245,10 @@ public class CompraDocumentoService : ICompraDocumentoService
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         cancellationToken.ThrowIfCancellationRequested();
         documento = vigente;
-        await _storage.DeleteAsync(
+        await _storage.DeleteConfirmedAsync(
             tenant,
-            documento.PublicId,
-            documento.ResourceType,
+            new DocumentoAlmacenado(documento.Url, documento.PublicId, documento.ResourceType,
+                documento.ContentType, documento.SizeBytes),
             cancellationToken);
 
         documento.Eliminado = true;
