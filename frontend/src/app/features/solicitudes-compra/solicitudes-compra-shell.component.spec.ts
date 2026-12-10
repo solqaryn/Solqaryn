@@ -13,7 +13,7 @@ import { SolicitudesCompraShellComponent } from './solicitudes-compra-shell.comp
 describe('QA: listado institucional de solicitudes de compra', () => {
   const borrador: SolicitudCompra = { id: 7, numeroSolicitud: 'SC-007', estado: 'Borrador', proveedorNombre: 'Proveedor de prueba', detalles: [] };
   const aprobada: SolicitudCompra = { ...borrador, id: 8, numeroSolicitud: 'SC-008', estado: 'Aprobada' };
-  const respuesta = (items: SolicitudCompra[]) => ({ success: true, message: '', errors: [], data: { items, page: 1, pageSize: 10, totalCount: items.length, totalPages: 1 } });
+  const respuesta = (items: SolicitudCompra[]) => ({ success: true, message: '', errors: [], data: { items, page: 1, pageSize: 10, totalCount: items.length, totalPages: Math.ceil(items.length / 10) } });
   const detalle = { ...borrador, detalles: [{ id: 1, productoId: 2, cantidadSolicitada: 3 }] };
   const solicitada: SolicitudCompra = { ...detalle, estado: 'Solicitada' };
   const resultado = (data: SolicitudCompra, success = true, message = '') => ({ success, message, errors: [], data });
@@ -77,9 +77,12 @@ describe('QA: listado institucional de solicitudes de compra', () => {
   it('solicita páginas distintas y reinicia la página al aplicar filtros', () => {
     const fixture = TestBed.createComponent(SolicitudesCompraShellComponent);
     fixture.detectChanges();
-    fixture.componentInstance.onPageChange({ pageIndex: 1, pageSize: 25, length: 42 });
+    servicio.getPaged.mockReturnValueOnce(of({ ...respuesta([borrador]), data: { items: [borrador], page: 2, pageSize: 25, totalCount: 26, totalPages: 2 } }));
+    fixture.componentInstance.onPageChange({ pageIndex: 1, pageSize: 25, length: 26 });
+    expect(fixture.componentInstance.solicitudes()).toEqual([borrador]);
     expect(servicio.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, pageSize: 25 }));
     fixture.componentInstance.numero = 'SC-007';
+    servicio.getPaged.mockReturnValueOnce(of({ ...respuesta([borrador]), data: { items: [borrador], page: 1, pageSize: 25, totalCount: 1, totalPages: 1 } }));
     fixture.componentInstance.aplicarFiltros();
     expect(servicio.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, numero: 'SC-007' }));
     fixture.componentInstance.limpiarFiltros();
@@ -209,4 +212,56 @@ describe('QA: listado institucional de solicitudes de compra', () => {
     expect(host.querySelector('.app-list-surface .app-list-empty')?.textContent).toContain('No se encontraron solicitudes');
     expect(host.querySelector('mat-paginator')).toBeNull();
   });
+  it('rechaza filas duplicadas y páginas de una consulta distinta', () => {
+    const fixture = TestBed.createComponent(SolicitudesCompraShellComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    servicio.getPaged.mockReturnValueOnce(of(respuesta([borrador, borrador])));
+    component.cargar();
+    expect(component.error()).toBeTruthy();
+    expect(component.solicitudes()).toEqual([]);
+    servicio.getPaged.mockReturnValueOnce(of({ ...respuesta([borrador]), data: { ...respuesta([borrador]).data, page: 2 } }));
+    component.cargar();
+    expect(component.error()).toBeTruthy();
+    component.cargar();
+    expect(component.error()).toBeNull();
+    expect(component.solicitudes()).toEqual([borrador, aprobada]);
+  });
+
+  it('no sustituye el detalle vigente con una respuesta de acción anterior', () => {
+    permisos.puede.mockReturnValue(true);
+    const respuestaAccion = new Subject<ReturnType<typeof resultado>>();
+    servicio.enviar.mockReturnValue(respuestaAccion);
+    route.queryParamMap.next(convertToParamMap({ detalle: 7 }));
+    const fixture = TestBed.createComponent(SolicitudesCompraShellComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.enviar(detalle);
+    component.volverListado();
+    expect(router.navigate).not.toHaveBeenCalled();
+    servicio.getById.mockReturnValueOnce(of(resultado(aprobada)));
+    route.queryParamMap.next(convertToParamMap({ detalle: 8 }));
+    respuestaAccion.next(resultado(solicitada));
+    respuestaAccion.complete();
+    expect(component.detalleId()).toBe(8);
+    expect(component.detalle()).toEqual(aprobada);
+    expect(component.accionando()).toBe(false);
+  });
+
+  it('exige volver a consultar el detalle tras una acción con identidad equivocada', () => {
+    permisos.puede.mockReturnValue(true);
+    servicio.enviar.mockReturnValue(of(resultado({ ...solicitada, id: 8 })));
+    route.queryParamMap.next(convertToParamMap({ detalle: 7 }));
+    const fixture = TestBed.createComponent(SolicitudesCompraShellComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.enviar(detalle);
+    expect(component.detalle()).toBeNull();
+    expect(component.detalleError()).toContain('verificar el resultado');
+    component.enviar(detalle);
+    expect(servicio.enviar).toHaveBeenCalledTimes(1);
+    component.recargarDetalle();
+    expect(component.detalle()).toEqual(detalle);
+  });
+
 });

@@ -1,7 +1,7 @@
 @if (modoFormulario()) {
   <div class="header-row">
     <div>
-      <button class="back-button" mat-button type="button" (click)="volverListado()"><mat-icon>arrow_back</mat-icon> Volver a solicitudes</button>
+      <button class="back-button" mat-button type="button" (click)="volverListado()" [disabled]="operacionEnCurso()"><mat-icon>arrow_back</mat-icon> Volver a solicitudes</button>
       <h1 class="page-title">{{ modoFormulario() === 'editar' ? 'Editar solicitud de compra' : 'Nueva solicitud de compra' }}</h1>
       <p class="page-subtitle">Prepara la solicitud sin modificar existencias ni registrar movimientos financieros.</p>
     </div>
@@ -97,7 +97,7 @@
     <div class="form-footer">
       <div class="estimate-total"><span>Total estimado</span><strong>L. {{ costoEstimadoFormulario() | number:'1.2-2' }}</strong></div>
       <div class="form-actions">
-        <button mat-stroked-button type="button" (click)="volverListado()">Cancelar</button>
+        <button mat-stroked-button type="button" (click)="volverListado()" [disabled]="operacionEnCurso()">Cancelar</button>
         <button mat-flat-button color="primary" type="submit" [disabled]="guardando() || catalogosLoading() || !!catalogosError() || cargandoVariantes() || variantesFallidas() || solicitudForm.invalid">
           @if (guardando()) { <mat-spinner diameter="20"></mat-spinner> }
           <mat-icon>save</mat-icon> Guardar borrador
@@ -108,7 +108,7 @@
 } @else if (detalleId()) {
   <div class="header-row">
     <div>
-      <button class="back-button" mat-button type="button" (click)="volverListado()"><mat-icon>arrow_back</mat-icon> Volver a solicitudes</button>
+      <button class="back-button" mat-button type="button" (click)="volverListado()" [disabled]="operacionEnCurso()"><mat-icon>arrow_back</mat-icon> Volver a solicitudes</button>
       <h1 class="page-title">Detalle de solicitud de compra</h1>
     </div>
   </div>
@@ -118,7 +118,7 @@
   } @else if (detalleError() && !detalle()) {
     <div class="state-panel error-panel" role="alert">
       <mat-icon>error_outline</mat-icon><span>{{ detalleError() }}</span>
-      <button mat-stroked-button type="button" (click)="recargarDetalle()">Reintentar</button>
+      <button mat-stroked-button type="button" (click)="recargarDetalle()" [disabled]="operacionEnCurso()">Reintentar</button>
     </div>
   } @else if (detalle(); as solicitud) {
     <section class="detail-card" aria-labelledby="solicitud-numero">
@@ -135,7 +135,7 @@
 
       <div class="lifecycle-actions" aria-label="Acciones de la solicitud">
         @if (solicitud.estado === 'Borrador' && puede('Editar')) {
-          <button mat-stroked-button type="button" (click)="abrirEdicion(solicitud.id)"><mat-icon>edit</mat-icon> Editar borrador</button>
+          <button mat-stroked-button type="button" (click)="abrirEdicion(solicitud.id)" [disabled]="operacionEnCurso()"><mat-icon>edit</mat-icon> Editar borrador</button>
         }
         @if (solicitud.estado === 'Borrador' && puede('Confirmar')) {
           <button mat-flat-button color="primary" type="button" [disabled]="accionando() || confirmando()" (click)="enviar(solicitud)"><mat-icon>send</mat-icon> Enviar</button>

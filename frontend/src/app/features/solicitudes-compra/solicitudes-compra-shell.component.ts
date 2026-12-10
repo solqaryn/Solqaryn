@@ -1,3 +1,4 @@
+import { idComercial, paginaComercial } from '../../shared/detalle-documental/pagina-comercial';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -91,6 +92,8 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   private readonly cargasVariantes = new Map<LineaEditorSolicitudCompra, Subscription>();
   private secuenciaLista = 0;
   private secuenciaDetalle = 0;
+  private destruido = false;
+  private mutacionSubscription?: Subscription;
 
   constructor(
     private solicitudService: SolicitudCompraService,
@@ -107,7 +110,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
 
     this.routeSubscription = this.route.queryParamMap.subscribe(params => {
       const raw = Number(params.get('detalle'));
-      const id = Number.isInteger(raw) && raw > 0 ? raw : null;
+      const id = idComercial(raw) ? raw : null;
       const modoRaw = params.get('modo');
       const nueva = modoRaw === 'nueva' && this.puede('Crear');
       const editar = modoRaw === 'editar' && this.puede('Editar') && id !== null;
@@ -142,6 +145,10 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destruido = true;
+    ++this.secuenciaLista;
+    ++this.secuenciaDetalle;
+    this.mutacionSubscription?.unsubscribe();
     this.catalogosSubscription?.unsubscribe();
     this.cancelarTodasLasVariantes();
     this.listaSubscription?.unsubscribe();
@@ -153,12 +160,23 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     return this.permisosRuntime.puede('Compras', accion);
   }
 
+  operacionEnCurso(): boolean {
+    return this.destruido || this.guardando() || this.accionando() || this.confirmando();
+  }
+
+  private solicitudValida(solicitud: SolicitudCompra | null | undefined): solicitud is SolicitudCompra {
+    return !!solicitud && idComercial(solicitud.id) && typeof solicitud.numeroSolicitud === 'string' &&
+      this.estados.includes(solicitud.estado) && Array.isArray(solicitud.detalles);
+  }
+
   aplicarFiltros(): void {
+    if (this.operacionEnCurso()) return;
     this.page = 1;
     this.cargar();
   }
 
   limpiarFiltros(): void {
+    if (this.operacionEnCurso()) return;
     this.page = 1;
     this.pageSize = 10;
     this.numero = '';
@@ -170,24 +188,27 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   abrirNueva(): void {
-    if (!this.puede('Crear')) return;
+    if (this.operacionEnCurso() || !this.puede('Crear')) return;
     void this.router.navigate([], { relativeTo: this.route, queryParams: { modo: 'nueva', detalle: null } });
   }
 
   abrirDetalle(id: number): void {
+    if (this.operacionEnCurso() || !idComercial(id)) return;
     void this.router.navigate([], { relativeTo: this.route, queryParams: { detalle: id, modo: null } });
   }
 
   abrirEdicion(id: number): void {
-    if (!this.puede('Editar')) return;
+    if (this.operacionEnCurso() || !idComercial(id) || !this.puede('Editar')) return;
     void this.router.navigate([], { relativeTo: this.route, queryParams: { detalle: id, modo: 'editar' } });
   }
 
   volverListado(): void {
+    if (this.operacionEnCurso()) return;
     void this.router.navigate([], { relativeTo: this.route, queryParams: { detalle: null, modo: null } });
   }
 
   cargar(): void {
+    if (this.destruido) return;
     const secuencia = ++this.secuenciaLista;
     this.listaSubscription?.unsubscribe();
     this.solicitudes.set([]);
@@ -201,9 +222,11 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     this.loading.set(true);
     this.error.set(null);
 
+    const pagina = this.page;
+    const tamano = this.pageSize;
     this.listaSubscription = this.solicitudService.getPaged({
-      page: this.page,
-      pageSize: this.pageSize,
+      page: pagina,
+      pageSize: tamano,
       numero: this.numero,
       estado: this.estado || null,
       proveedorId: this.proveedorId,
@@ -212,16 +235,21 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     }).subscribe({
       next: res => {
         if (secuencia !== this.secuenciaLista) return;
-        if (!res?.success || !res.data || !Array.isArray(res.data.items) ||
-            !Number.isInteger(res.data.totalCount) || res.data.totalCount < 0) {
+        const datos = paginaComercial(res, pagina, tamano, solicitud => this.solicitudValida(solicitud));
+        if (!datos) {
           this.solicitudes.set([]);
           this.totalCount.set(0);
           this.error.set(res?.message || 'No fue posible cargar las solicitudes de compra.');
           this.loading.set(false);
           return;
         }
-        this.solicitudes.set(res.data.items);
-        this.totalCount.set(res.data.totalCount);
+        if (pagina > 1 && pagina > datos.totalPages) {
+          this.page = 1;
+          this.cargar();
+          return;
+        }
+        this.solicitudes.set(datos.items);
+        this.totalCount.set(datos.totalCount);
         this.loading.set(false);
       },
       error: () => {
@@ -235,12 +263,15 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   onPageChange(event: PageEvent): void {
+    if (this.operacionEnCurso() || this.loading() || this.error() ||
+        !Number.isSafeInteger(event.pageIndex) || event.pageIndex < 0 || ![10, 25, 50].includes(event.pageSize)) return;
     this.page = event.pageIndex + 1;
     this.pageSize = event.pageSize;
     this.cargar();
   }
 
   recargarDetalle(): void {
+    if (this.operacionEnCurso()) return;
     const id = this.detalleId();
     if (id) this.cargarDetalle(id, this.editarDetalleSolicitado && this.puede('Editar'));
   }
@@ -322,7 +353,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   guardar(): void {
-    if (this.guardando()) return;
+    if (this.operacionEnCurso()) return;
     const modo = this.modoFormulario();
     const id = this.detalleId();
     const detalle = this.detalle();
@@ -339,6 +370,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     }
     const payload = this.construirPayload();
     if (!payload) return;
+    const secuencia = this.secuenciaDetalle;
     this.guardando.set(true);
     this.formError.set(null);
 
@@ -346,9 +378,13 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
       ? this.solicitudService.update(id, payload)
       : this.solicitudService.create(payload);
 
-    request.pipe(finalize(() => this.guardando.set(false))).subscribe({
+    this.mutacionSubscription = request.pipe(finalize(() => this.guardando.set(false))).subscribe({
       next: res => {
-        if (!res?.success || !res.data || !Number.isSafeInteger(res.data.id) || res.data.id <= 0 ||
+        if (secuencia !== this.secuenciaDetalle) {
+          if (!this.destruido) this.cargar();
+          return;
+        }
+        if (!res?.success || !this.solicitudValida(res.data) ||
             (modo === 'editar' && res.data.id !== id)) {
           this.formError.set(res?.message || 'No fue posible guardar la solicitud de compra.');
           return;
@@ -359,17 +395,20 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
         this.cargar();
         void this.router.navigate([], { relativeTo: this.route, queryParams: { detalle: res.data.id, modo: null } });
       },
-      error: err => this.formError.set(this.extraerMensaje(err, 'No fue posible guardar la solicitud de compra.'))
+      error: err => {
+        if (secuencia === this.secuenciaDetalle) this.formError.set(this.extraerMensaje(err, 'No fue posible guardar la solicitud de compra.'));
+      }
     });
   }
 
   enviar(solicitud: SolicitudCompra): void {
     if (!this.puedeActuar(solicitud, 'Borrador', 'Confirmar')) return;
-    this.ejecutarAccion(() => this.solicitudService.enviar(solicitud.id), 'No fue posible enviar la solicitud.');
+    this.ejecutarAccion(solicitud.id, 'Solicitada', () => this.solicitudService.enviar(solicitud.id), 'No fue posible enviar la solicitud.');
   }
 
   async aprobar(solicitud: SolicitudCompra): Promise<void> {
     if (!this.puedeActuar(solicitud, 'Solicitada', 'Aprobar')) return;
+    const secuencia = this.secuenciaDetalle;
     this.confirmando.set(true);
     let confirmado: boolean;
     try {
@@ -382,12 +421,13 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     } finally {
       this.confirmando.set(false);
     }
-    if (!confirmado || !this.puedeActuar(solicitud, 'Solicitada', 'Aprobar')) return;
-    this.ejecutarAccion(() => this.solicitudService.aprobar(solicitud.id), 'No fue posible aprobar la solicitud.');
+    if (!confirmado || secuencia !== this.secuenciaDetalle || !this.puedeActuar(solicitud, 'Solicitada', 'Aprobar')) return;
+    this.ejecutarAccion(solicitud.id, 'Aprobada', () => this.solicitudService.aprobar(solicitud.id), 'No fue posible aprobar la solicitud.');
   }
 
   async rechazar(solicitud: SolicitudCompra): Promise<void> {
     if (!this.puedeActuar(solicitud, 'Solicitada', 'Rechazar')) return;
+    const secuencia = this.secuenciaDetalle;
     this.confirmando.set(true);
     let motivo: string | null;
     try {
@@ -402,13 +442,13 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     } finally {
       this.confirmando.set(false);
     }
-    if (!motivo?.trim() || !this.puedeActuar(solicitud, 'Solicitada', 'Rechazar')) return;
-    this.ejecutarAccion(() => this.solicitudService.rechazar(solicitud.id, motivo), 'No fue posible rechazar la solicitud.');
+    if (!motivo?.trim() || secuencia !== this.secuenciaDetalle || !this.puedeActuar(solicitud, 'Solicitada', 'Rechazar')) return;
+    this.ejecutarAccion(solicitud.id, 'Rechazada', () => this.solicitudService.rechazar(solicitud.id, motivo), 'No fue posible rechazar la solicitud.');
   }
 
   private puedeActuar(solicitud: SolicitudCompra, estado: EstadoSolicitudCompra, permiso: string): boolean {
     const actual = this.detalle();
-    return !this.confirmando() && !this.accionando() && !this.modoFormulario() &&
+    return !this.operacionEnCurso() && !this.modoFormulario() &&
       !this.detalleLoading() && this.detalleId() === solicitud.id &&
       actual?.id === solicitud.id && actual.estado === estado && solicitud.estado === estado && this.puede(permiso);
   }
@@ -487,7 +527,7 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
       next: res => {
         if (secuencia !== this.secuenciaDetalle) return;
         this.detalleLoading.set(false);
-        if (!res?.success || !res.data || res.data.id !== id || !Array.isArray(res.data.detalles)) {
+        if (!res?.success || !this.solicitudValida(res.data) || res.data.id !== id) {
           this.detalleError.set(res?.message || 'No fue posible consultar la solicitud de compra.');
           return;
         }
@@ -579,20 +619,38 @@ export class SolicitudesCompraShellComponent implements OnInit, OnDestroy {
     };
   }
 
-  private ejecutarAccion(requestFactory: () => ReturnType<SolicitudCompraService['enviar']>, fallback: string): void {
-    if (this.accionando()) return;
+  private ejecutarAccion(id: number, estadoEsperado: EstadoSolicitudCompra,
+    requestFactory: () => ReturnType<SolicitudCompraService['enviar']>, fallback: string): void {
+    if (this.operacionEnCurso()) return;
+    const secuencia = this.secuenciaDetalle;
     this.accionando.set(true);
     this.detalleError.set(null);
-    requestFactory().pipe(finalize(() => this.accionando.set(false))).subscribe({
+    const reconciliar = () => {
+      if (secuencia === this.secuenciaDetalle) {
+        this.detalle.set(null);
+        this.detalleError.set('No se pudo verificar el resultado de la operación. Consulta nuevamente el detalle antes de repetirla.');
+      }
+      if (!this.destruido) { this.page = 1; this.cargar(); }
+    };
+    this.mutacionSubscription = requestFactory().pipe(finalize(() => this.accionando.set(false))).subscribe({
       next: res => {
-        if (!res.success || !res.data) {
+        if (secuencia !== this.secuenciaDetalle) {
+          if (!this.destruido) this.cargar();
+          return;
+        }
+        if (res?.success === false) {
           this.detalleError.set(res.message || fallback);
           return;
         }
+        if (res?.success !== true || !this.solicitudValida(res.data) || res.data.id !== id || res.data.estado !== estadoEsperado) {
+          reconciliar();
+          return;
+        }
         this.detalle.set(res.data);
+        this.page = 1;
         this.cargar();
       },
-      error: err => this.detalleError.set(this.extraerMensaje(err, fallback))
+      error: reconciliar
     });
   }
 

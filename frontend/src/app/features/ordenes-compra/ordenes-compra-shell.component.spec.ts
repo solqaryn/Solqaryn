@@ -139,4 +139,42 @@ describe('QA — Órdenes de compra: recuperación de detalle y reconciliación 
     expect(component.accionLoading()).toBe(false);
     component.ngOnDestroy();
   });
+  it('rechaza una página con registros duplicados o identidad de página ajena', () => {
+    const { component, service } = crear();
+    component.ngOnInit();
+    service.getPaged.mockReturnValueOnce(of(paged([orden, orden])));
+    component.cargar();
+    expect(component.error()).toBeTruthy();
+    expect(component.ordenes()).toEqual([]);
+    service.getPaged.mockReturnValueOnce(of({ ...paged([orden]), data: { ...paged([orden]).data, page: 2 } }));
+    component.cargar();
+    expect(component.error()).toBeTruthy();
+    component.cargar();
+    expect(component.error()).toBeNull();
+    expect(component.ordenes()).toEqual([orden]);
+    component.ngOnDestroy();
+  });
+
+  it('conserva el detalle mientras una acción está pendiente y exige lectura ante respuesta ajena', async () => {
+    const { component, service } = crear();
+    component.verDetalle(9);
+    const pendiente = new Subject<ApiResponse<OrdenCompra>>();
+    service.enviarAprobacion.mockReturnValueOnce(pendiente);
+    await component.enviarAprobacion(orden);
+    component.aplicarFiltros();
+    component.cerrarDetalle();
+    expect(component.detalleId()).toBe(9);
+    expect(component.detalle()).toEqual(orden);
+    expect(pendiente.observed).toBe(true);
+    pendiente.next({ success: true, message: '', errors: [], data: { ...orden, id: 10, estado: 'PendienteAprobacion' } });
+    pendiente.complete();
+    expect(component.detalle()).toBeNull();
+    expect(component.detalleError()).toContain('verificar el resultado');
+    await component.enviarAprobacion(orden);
+    expect(service.enviarAprobacion).toHaveBeenCalledTimes(1);
+    component.reintentarDetalle();
+    expect(component.detalle()).toEqual(orden);
+    component.ngOnDestroy();
+  });
+
 });

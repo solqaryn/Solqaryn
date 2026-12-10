@@ -1,3 +1,4 @@
+import { idComercial, paginaComercial } from '../../shared/detalle-documental/pagina-comercial';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -44,7 +45,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
           <p>Consulta órdenes de compra y su estado de aprobación. Las existencias cambian al confirmar la recepción.</p>
         </div>
         @if (permisosRuntime.puede('Compras', 'Crear')) {
-          <button mat-flat-button type="button" (click)="nuevaOrden()">
+          <button mat-flat-button type="button" (click)="nuevaOrden()" [disabled]="operacionEnCurso()">
             <mat-icon>add_shopping_cart</mat-icon>
             Nueva orden
           </button>
@@ -84,8 +85,8 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
           <input matInput type="date" [(ngModel)]="hasta" name="hasta">
         </mat-form-field>
         <div class="filter-actions">
-          <button mat-flat-button type="submit"><mat-icon>search</mat-icon> Filtrar</button>
-          <button mat-button type="button" (click)="limpiarFiltros()">Limpiar</button>
+          <button mat-flat-button type="submit" [disabled]="operacionEnCurso()"><mat-icon>search</mat-icon> Filtrar</button>
+          <button mat-button type="button" (click)="limpiarFiltros()" [disabled]="operacionEnCurso()">Limpiar</button>
         </div>
       </form>
 
@@ -124,9 +125,9 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
                   <td>{{ orden.fechaEsperadaUtc ? (orden.fechaEsperadaUtc | date:'mediumDate') : '—' }}</td>
                   <td class="numeric app-col-number">{{ orden.total | currency:orden.moneda:'symbol-narrow':'1.2-2' }}</td>
                   <td class="row-actions actions">
-                    <button mat-stroked-button type="button" (click)="verDetalle(orden.id)"><mat-icon>visibility</mat-icon> Ver</button>
+                    <button mat-stroked-button type="button" (click)="verDetalle(orden.id)" [disabled]="operacionEnCurso()"><mat-icon>visibility</mat-icon> Ver</button>
                     @if (esBorrador(orden) && permisosRuntime.puede('Compras', 'Editar')) {
-                      <button mat-stroked-button type="button" (click)="editarOrden(orden.id)"><mat-icon>edit</mat-icon> Editar</button>
+                      <button mat-stroked-button type="button" (click)="editarOrden(orden.id)" [disabled]="operacionEnCurso()"><mat-icon>edit</mat-icon> Editar</button>
                     }
                   </td>
                 </tr>
@@ -139,6 +140,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
           [pageIndex]="page - 1"
           [pageSize]="pageSize"
           [pageSizeOptions]="[10, 25, 50, 100]"
+          [disabled]="operacionEnCurso()"
           (page)="cambiarPagina($event)"
           aria-label="Paginación de órdenes de compra">
         </mat-paginator>
@@ -337,10 +339,22 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destruido = true;
     ++this.secuenciaLista;
+    ++this.secuenciaDetalle;
     this.listaSubscription?.unsubscribe();
     this.detalleSubscription?.unsubscribe();
     this.proveedoresSubscription?.unsubscribe();
     this.accionSubscription?.unsubscribe();
+  }
+
+  operacionEnCurso(): boolean {
+    return this.destruido || this.accionLoading() || this.confirmando();
+  }
+
+  private ordenValida(orden: OrdenCompra | null | undefined): orden is OrdenCompra {
+    return !!orden && idComercial(orden.id) && typeof orden.numeroOrden === 'string' &&
+      typeof orden.proveedorNombre === 'string' && typeof orden.moneda === 'string' && /^[A-Z]{3}$/.test(orden.moneda) &&
+      Number.isFinite(orden.total) && Array.isArray(orden.detalles) &&
+      [1, 2, 3, 4, 'Borrador', 'PendienteAprobacion', 'Aprobada', 'Cancelada'].includes(orden.estado);
   }
 
   cargar(): void {
@@ -355,10 +369,12 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
       this.loading.set(false);
       return;
     }
+    const pagina = this.page;
+    const tamano = this.pageSize;
     this.loading.set(true);
     this.listaSubscription = this.ordenService.getPaged({
-      page: this.page,
-      pageSize: this.pageSize,
+      page: pagina,
+      pageSize: tamano,
       numero: this.numero || null,
       estado: this.estado || null,
       proveedorId: this.proveedorId,
@@ -371,23 +387,20 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
     })).subscribe({
       next: response => {
         if (secuencia !== this.secuenciaLista) return;
-        if (!(response?.success === true && Array.isArray(response.data?.items) &&
-          Number.isInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
-          Number.isInteger(response.data.page) && response.data.page > 0 &&
-          Number.isInteger(response.data.pageSize) && response.data.pageSize > 0 &&
-          Number.isInteger(response.data.totalPages) && response.data.totalPages >= 0 &&
-            response.data.items.every(orden => orden && Number.isSafeInteger(orden.id) && orden.id > 0 &&
-              typeof orden.numeroOrden === 'string' && typeof orden.proveedorNombre === 'string' &&
-              typeof orden.moneda === 'string' && /^[A-Z]{3}$/.test(orden.moneda) &&
-              Number.isFinite(orden.total) && Array.isArray(orden.detalles) &&
-              [1, 2, 3, 4, 'Borrador', 'PendienteAprobacion', 'Aprobada', 'Cancelada'].includes(orden.estado)))) {
+        const datos = paginaComercial(response, pagina, tamano, orden => this.ordenValida(orden));
+        if (!datos) {
           this.ordenes.set([]);
           this.totalCount.set(0);
           this.error.set('No fue posible cargar las órdenes de compra. Intenta nuevamente.');
           return;
         }
-        this.ordenes.set(response.data.items);
-        this.totalCount.set(response.data.totalCount);
+        if (pagina > 1 && pagina > datos.totalPages) {
+          this.page = 1;
+          this.cargar();
+          return;
+        }
+        this.ordenes.set(datos.items);
+        this.totalCount.set(datos.totalCount);
       },
       error: () => {
         if (secuencia !== this.secuenciaLista) return;
@@ -399,12 +412,14 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   aplicarFiltros(): void {
+    if (this.operacionEnCurso()) return;
     this.page = 1;
     this.cerrarDetalle();
     this.cargar();
   }
 
   limpiarFiltros(): void {
+    if (this.operacionEnCurso()) return;
     this.numero = '';
     this.estado = '';
     this.proveedorId = null;
@@ -414,17 +429,21 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   cambiarPagina(event: PageEvent): void {
-    if (this.loading() || this.error()) return;
+    if (this.operacionEnCurso() || this.loading() || this.error() ||
+        !Number.isSafeInteger(event.pageIndex) || event.pageIndex < 0 || ![10, 25, 50, 100].includes(event.pageSize)) return;
     this.page = event.pageIndex + 1;
     this.pageSize = event.pageSize;
     this.cerrarDetalle();
     this.cargar();
   }
 
-  nuevaOrden(): void { void this.router.navigate(['/ordenes-compra/nueva']); }
+  nuevaOrden(): void {
+    if (this.operacionEnCurso() || !this.permisosRuntime.puede('Compras', 'Crear')) return;
+    void this.router.navigate(['/ordenes-compra/nueva']);
+  }
 
   editarOrden(id: number): void {
-    if (!Number.isInteger(id) || id <= 0) return;
+    if (this.operacionEnCurso() || !idComercial(id) || !this.permisosRuntime.puede('Compras', 'Editar')) return;
     void this.router.navigate(['/ordenes-compra', id, 'editar']);
   }
 
@@ -439,7 +458,7 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   verDetalle(id: number): void {
-    if (this.destruido || !Number.isSafeInteger(id) || id <= 0 || this.accionLoading() || this.confirmando()) return;
+    if (this.operacionEnCurso() || !idComercial(id)) return;
     const secuencia = ++this.secuenciaDetalle;
     this.detalleId.set(id);
     this.detalle.set(null);
@@ -452,7 +471,7 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
     })).subscribe({
       next: response => {
         if (secuencia !== this.secuenciaDetalle) return;
-        if (response?.success !== true || response.data?.id !== id) {
+        if (response?.success !== true || !this.ordenValida(response.data) || response.data.id !== id) {
           this.detalle.set(null);
           this.detalleError.set(response?.message || 'No fue posible cargar el detalle de la orden.');
           return;
@@ -474,7 +493,7 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
 
   private accionPermitida(orden: OrdenCompra, permiso: string, estadoValido: (actual: OrdenCompra) => boolean): boolean {
     const actual = this.detalle();
-    return !this.confirmando() && !this.accionLoading() && !this.detalleLoading() &&
+    return !this.operacionEnCurso() && !this.detalleLoading() &&
       !!actual && actual.id === orden.id && estadoValido(actual) && this.permisosRuntime.puede('Compras', permiso);
   }
 
@@ -494,7 +513,7 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
       });
     } finally { this.confirmando.set(false); }
     if (!confirmado || secuencia !== this.secuenciaDetalle || !autorizado()) return;
-    this.ejecutarAccion(() => this.ordenService.enviarAprobacion(orden.id), 'Orden enviada a aprobación correctamente.');
+    this.ejecutarAccion(orden.id, 'PendienteAprobacion', () => this.ordenService.enviarAprobacion(orden.id), 'Orden enviada a aprobación correctamente.');
   }
 
   async aprobar(orden: OrdenCompra): Promise<void> {
@@ -512,7 +531,7 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
       });
     } finally { this.confirmando.set(false); }
     if (!confirmado || secuencia !== this.secuenciaDetalle || !autorizado()) return;
-    this.ejecutarAccion(() => this.ordenService.aprobar(orden.id), 'Orden de compra aprobada correctamente.');
+    this.ejecutarAccion(orden.id, 'Aprobada', () => this.ordenService.aprobar(orden.id), 'Orden de compra aprobada correctamente.');
   }
 
   async cancelar(orden: OrdenCompra): Promise<void> {
@@ -532,10 +551,11 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
       });
     } finally { this.confirmando.set(false); }
     if (!motivo?.trim() || secuencia !== this.secuenciaDetalle || !autorizado()) return;
-    this.ejecutarAccion(() => this.ordenService.cancelar(orden.id, motivo), 'Orden de compra cancelada correctamente.');
+    this.ejecutarAccion(orden.id, 'Cancelada', () => this.ordenService.cancelar(orden.id, motivo), 'Orden de compra cancelada correctamente.');
   }
 
   cerrarDetalle(): void {
+    if (this.operacionEnCurso()) return;
     this.secuenciaDetalle++;
     this.detalleSubscription?.unsubscribe();
     this.accionSubscription?.unsubscribe();
@@ -571,6 +591,8 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
   }
 
   private ejecutarAccion(
+    id: number,
+    estadoEsperado: EstadoOrdenCompraNombre,
     accion: () => ReturnType<OrdenCompraService['aprobar']>,
     mensajeExito: string
   ): void {
@@ -579,8 +601,13 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
     this.limpiarFeedbackAccion();
     this.accionSubscription = accion().pipe(finalize(() => this.accionLoading.set(false))).subscribe({
       next: response => {
-        if (!response.success || !response.data) {
+        if (response?.success === false) {
           this.accionError.set(response.message || 'La operación fue rechazada por el servidor.');
+          return;
+        }
+        if (response?.success !== true || !this.ordenValida(response.data) || response.data.id !== id ||
+            (response.data.estado !== estadoEsperado && response.data.estado !== this.estados.indexOf(estadoEsperado) + 1)) {
+          this.reconciliarAccion();
           return;
         }
         this.detalle.set(response.data);
@@ -590,15 +617,15 @@ export class OrdenesCompraShellComponent implements OnInit, OnDestroy {
         this.cargar();
         this.accionMensaje.set(response.message || mensajeExito);
       },
-      error: error => {
-        const mensaje = typeof error?.error?.detail === 'string'
-          ? error.error.detail
-          : typeof error?.error?.message === 'string'
-            ? error.error.message
-            : 'No fue posible completar la operación. Intenta nuevamente.';
-        this.accionError.set(mensaje);
-      }
+      error: () => this.reconciliarAccion()
     });
+  }
+
+  private reconciliarAccion(): void {
+    this.detalle.set(null);
+    this.detalleError.set('No se pudo verificar el resultado de la operación. Consulta nuevamente el detalle antes de repetirla.');
+    this.page = 1;
+    this.cargar();
   }
 
   private limpiarFeedbackAccion(): void {
