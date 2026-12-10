@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 
 const frontendDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -85,6 +86,56 @@ expect(rejects({SOLQARYN_ENV:'DEV',API_UPSTREAM:CANONICAL_API_UPSTREAMS.PROD,PUB
 expect(rejects({SOLQARYN_ENV:'QA',API_UPSTREAM:CANONICAL_API_UPSTREAMS.DEV,PUBLIC_ORIGIN:'https://solqarynqa-nu.vercel.app',SEO_INDEXING_ENABLED:'false'}), 'QA -> DEV debe rechazarse.');
 expect(rejects({SOLQARYN_ENV:'QA',API_UPSTREAM:CANONICAL_API_UPSTREAMS.PROD,PUBLIC_ORIGIN:'https://solqarynqa-nu.vercel.app',SEO_INDEXING_ENABLED:'false'}), 'QA -> PROD debe rechazarse.');
 expect(rejects({SOLQARYN_ENV:'PROD',API_UPSTREAM:CANONICAL_API_UPSTREAMS.DEV,PUBLIC_ORIGIN:'https://solqaryn-prod.vercel.app',SEO_INDEXING_ENABLED:'true'}), 'PROD -> DEV debe rechazarse.');
+
+
+expect(vercel.functions?.['api/backend-proxy.js']?.maxDuration === 90, 'QA: presupuesto de función mayor al timeout de autenticación.');
+// Exercise the actual proxy, without network, credentials or waiting for timers.
+const https = require('node:https');
+const handler = require('../api/backend-proxy');
+const originalRequest = https.request;
+const envKeys = ['VERCEL_PROJECT_ID','VERCEL_GIT_COMMIT_REF','SOLQARYN_ENV','API_UPSTREAM','PUBLIC_ORIGIN','SEO_INDEXING_ENABLED'];
+const savedEnv = Object.fromEntries(envKeys.map(key => [key,process.env[key]]));
+const proxyCases = [
+  [QA_PROJECT_ID,'qa','POST','auth/login',80000],
+  [QA_PROJECT_ID,'qa','POST','auth/renovar',30000],
+  [QA_PROJECT_ID,'qa','GET','auth/login',30000],
+  [QA_PROJECT_ID,'qa','GET','solicitudes-compra',30000],
+  [QA_PROJECT_ID,'qa','POST','ordenes-compra',30000],
+  [QA_PROJECT_ID,'dev','POST','auth/login',30000],
+  [DEV_PROJECT_ID,'dev','POST','auth/login',30000],
+  [PROD_PROJECT_ID,'main','POST','auth/login',30000]
+];
+try {
+  for (const [project,branch,method,route,expectedTimeout] of proxyCases) {
+    for (const key of envKeys) delete process.env[key];
+    process.env.VERCEL_PROJECT_ID = project;
+    process.env.VERCEL_GIT_COMMIT_REF = branch;
+    let timeout, requests = 0, ended = 0, target, destroyed = 0, onTimeout;
+    https.request = (url, options) => {
+      requests++;
+      target = url;
+      const fake = new EventEmitter();
+      fake.setTimeout = (ms, callback) => { timeout = ms; onTimeout = callback; return fake; };
+      fake.end = () => { ended++; };
+      fake.destroy = error => { destroyed++; fake.emit('error', error); };
+      return fake;
+    };
+    const response = { headersSent:false, statusCode:0, setHeader(){}, end(){}, destroy(){} };
+    handler({method,query:{path:route},headers:{},body:method==='POST'?'{}':null,
+      pipe(upstream){upstream.end();}},response);
+    const name = [project,branch,method,route].join(' ');
+    expect(timeout === expectedTimeout && requests === 1 && ended === 1, 'Timeout/forward único: '+name);
+    expect(target?.origin === VERCEL_PROJECT_BINDINGS[project].apiUpstream, 'Destino canónico: '+name);
+    if (onTimeout) onTimeout();
+    expect(destroyed === 1 && requests === 1 && response.statusCode === 502, 'Timeout sin reenvío: '+name);
+  }
+} finally {
+  https.request = originalRequest;
+  for (const key of envKeys) {
+    if (savedEnv[key] === undefined) delete process.env[key]; else process.env[key] = savedEnv[key];
+  }
+}
+if (!failures.length) console.log('QA_PROXY_LOGIN_TIMEOUT=PASS cases=8 no_retries=1');
 
 if (failures.length) {
   console.error('Environment routing contract FAILED:');

@@ -124,7 +124,8 @@ async function login(page) {
   page.on('request',collect);
   try {
     let response;
-    for(let attempt=1;attempt<=2;attempt++) {
+    const attempts=purchaseMode?1:2; // Never resend an ambiguous authentication POST in this recovery.
+    for(let attempt=1;attempt<=attempts;attempt++) {
       stage='login form ready';
       await expect(form).toBeVisible({timeout:45000});
       await username.fill(user);
@@ -162,7 +163,7 @@ async function login(page) {
       // No retry on denial, invalid credentials, ambiguous deadline or any
       // non-transient HTTP result. A transport failure/502/503/504 may recover
       // once, through the same real login form; no token or storage injection.
-      if(attempt===1&&(!response||[502,503,504].includes(response.status()))) {
+      if(attempt<attempts&&(!response||[502,503,504].includes(response.status()))) {
         console.log('QA_LOTE10_LIVE_STAGE=login_transient_recovery');
         continue;
       }
@@ -1246,6 +1247,23 @@ async function checkPurchase(page,c,grants){
     recovered:true,inconsistentRejected:true,populated,detailValidated,paginationValidated,confirmationCancelled};
 }
 
+
+async function preparePurchaseDatabase(ctx) {
+  // Liveness alone does not initialize the EF model or validate MySQL.
+  // Warm the designated QA instance with a read-only readiness probe.
+  stage='purchase database readiness';
+  const direct=await ctx.request.get(BACKEND+'/health/ready',{headers:{'Cache-Control':'no-cache'},timeout:120000});
+  check(direct.status()===200,'purchase direct database readiness');
+  const a=await direct.json();
+  check(a.status==='ready'&&a.database==='connected','purchase direct database connected');
+  const proxy=await ctx.request.get(FRONT+'/api/health/ready',{headers:{'Cache-Control':'no-cache'},timeout:45000});
+  check(proxy.status()===200&&header(proxy,'x-solqaryn-environment')==='QA','purchase proxy readiness');
+  const b=await proxy.json();
+  check(b.status==='ready'&&b.database==='connected','purchase proxy database connected');
+  await identity(ctx);
+  console.log('QA_LOTE13_DATABASE_READY=PASS');
+}
+
 async function run(){
   scope();
   const browser=await chromium.launch({headless:true});
@@ -1255,6 +1273,7 @@ async function run(){
       await guard(ctx);
       stage='initial deployed identity';
       const start=await waitIdentity(ctx);
+      if(purchaseMode)await preparePurchaseDatabase(ctx);
       const anon=await browser.newContext({acceptDownloads:false,serviceWorkers:'block'});
       try{
         await guard(anon);

@@ -75,7 +75,14 @@ module.exports = function handler(req, res) {
     }
     upstreamRes.pipe(res);
   });
-  upstreamReq.setTimeout(30000, () => upstreamReq.destroy(new Error('API upstream timeout')));
+  // QA runs on a free Render instance: its first authentication can include
+  // EF model initialization. Keep every other environment and endpoint bounded
+  // by the existing timeout; never retry a POST inside this proxy.
+  const qaLogin = binding.environment === 'QA' &&
+    binding.projectId === 'prj_BIjoIFQz2oSHCosjj7lcc5blck9E' &&
+    process.env.VERCEL_GIT_COMMIT_REF === 'qa' &&
+    req.method === 'POST' && path === 'auth/login';
+  upstreamReq.setTimeout(qaLogin ? 80000 : 30000, () => upstreamReq.destroy(new Error('API upstream timeout')));
   upstreamReq.on('error', () => fail(res, 502, 'API upstream no disponible.'));
   if (bodyBuffer) upstreamReq.end(bodyBuffer); else req.pipe(upstreamReq);
 };

@@ -928,6 +928,7 @@ if ".github/qa/qa-ui01-lote12-topologia.py" in changed and not lote12_topologia_
     raise SystemExit("Changeset inesperado de topologia QA")
 # Lote 13: equivalencia causal de CI y barrido; solo comprobacion LIVE de compras.
 lote13_compras_live = before == "d9be8980b546c78ca09d2736a7aa8f2b35a22f8a" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md",".github/qa/qa-ui01-lote13-compras.py"])
+lote13_compras_live = lote13_compras_live or (before == "689cf6eb0aee338f595ad4ef31cdd28da46d05ee" and set(changed) == set(["frontend/api/backend-proxy.js","frontend/vercel.json","frontend/scripts/validate-environment-routing.mjs",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote13-compras.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"]))
 if ".github/qa/qa-ui01-lote13-compras.py" in changed and not lote13_compras_live:
     raise SystemExit("Changeset inesperado de compras QA")
 if lote13_compras_live:

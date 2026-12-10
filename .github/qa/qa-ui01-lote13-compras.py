@@ -11,6 +11,9 @@ import zipfile
 REPO = "solqaryn/Solqaryn"
 SOURCE = "d9be8980b546c78ca09d2736a7aa8f2b35a22f8a"
 SWEEP = "9eba24de65507e24faa2dc13e19d2bd20267a64d"
+FAILED = "689cf6eb0aee338f595ad4ef31cdd28da46d05ee"
+FAILED_RUN = 48606029936
+LOGIN_RECOVERY_FILES = ["frontend/api/backend-proxy.js","frontend/vercel.json","frontend/scripts/validate-environment-routing.mjs",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote13-compras.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"]
 CI_RUN = 48601776370
 SWEEP_RUN = 48597716356
 ROUTES = {"/solicitudes-compra", "/ordenes-compra"}
@@ -46,7 +49,7 @@ def scope():
          os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push" and
          os.environ.get("GITHUB_RUN_ATTEMPT")=="1","strict QA scope")
     need(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and
-         git("rev-parse","HEAD^")==SOURCE,"causal head")
+         git("rev-parse","HEAD^") in (SOURCE,FAILED),"causal head")
     return head
 
 def run_jobs(rid,sha,conclusion):
@@ -61,11 +64,28 @@ def run_jobs(rid,sha,conclusion):
 def plan():
     head=scope()
     need(api("branches/qa")["commit"]["sha"]==head,"current QA head")
-    need(set(git("diff","--name-only",SOURCE,head).splitlines())==set(FILES),"exact LIVE changeset")
+    recovery=git("rev-parse","HEAD^")==FAILED
+    if recovery:
+        need(git("rev-parse",FAILED+"^")==SOURCE and set(git("diff","--name-only",SOURCE,FAILED).splitlines())==set(FILES),
+             "original LIVE changeset")
+        need(set(git("diff","--name-only",FAILED,head).splitlines())==set(LOGIN_RECOVERY_FILES),"exact login recovery changeset")
+        failed=run_jobs(FAILED_RUN,FAILED,"failure")
+        need(failed.get(149365081751)=="success" and failed.get(149365366372)=="failure","isolated live login failure")
+        need("QA_LOTE13_LOCAL_EQUIVALENCE=PASS" in log(149365081751),"local evidence already reconciled")
+        failure=log(149365366372)
+        need("QA_LOTE10_LIVE_IDENTITY=PASS" in failure and "authentication HTTP 502" in failure and
+             failure.count("QA_LOTE10_LIVE_STAGE=login_response HTTP_502")==2,"confirmed proxy timeout")
+        need(set(git("diff","--name-only",SOURCE,head,"--","frontend").splitlines())==
+             {"frontend/api/backend-proxy.js","frontend/vercel.json","frontend/scripts/validate-environment-routing.mjs"},
+             "only QA proxy and targeted regression")
+        subprocess.check_call(["node","--check","frontend/api/backend-proxy.js"])
+        subprocess.check_call(["node","frontend/scripts/validate-environment-routing.mjs"])
+    else:
+        need(set(git("diff","--name-only",SOURCE,head).splitlines())==set(FILES),"exact LIVE changeset")
     need(git("rev-parse",SOURCE+"^")==SWEEP and set(git("diff","--name-only",SWEEP,SOURCE).splitlines())==RECOVERY_FILES,
          "only visual fixture and documents changed after sweep")
     subprocess.check_call(["git","diff","--check",SOURCE,head])
-    for path in ("frontend","backend","scripts",".agents","AGENTS.md","render.yaml"):
+    for path in (("frontend/src","frontend/e2e","frontend/package.json","frontend/package-lock.json") if recovery else ("frontend",))+("backend","scripts",".agents","AGENTS.md","render.yaml"):
         need(git("rev-parse",SOURCE+":"+path)==git("rev-parse",head+":"+path),"unchanged "+path)
     ci=run_jobs(CI_RUN,SOURCE,"success")
     need(set(ci)==CI_JOBS and all(v=="success" for v in ci.values()),"six required jobs successful")

@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "ignoreCommand": "node scripts/vercel-ignore-build.mjs",
+  "functions": {
+    "api/backend-proxy.js": { "maxDuration": 90 }
+  },
   "outputDirectory": "dist/solqaryn-frontend/browser",
   "rewrites": [
     {
