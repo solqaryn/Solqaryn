@@ -230,13 +230,18 @@ async function waitIdentity(ctx) {
 }
 
 const familiasInventario=[{"path":"/inventario/movimientos","api":"/inventario/movimientos/paged","host":"app-movimientos-list","module":"MovimientosInventario"},{"path":"/inventario/transferencias","api":"/transferencias-inventario","host":"app-transferencias-list","module":"MovimientosInventario"},{"path":"/inventario/conteos","api":"/conteos-inventario","host":"app-conteos-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/reservas","api":"/reservas-inventario","host":"app-reservas-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/ajustes","api":"/inventario/ajustes","host":"app-ajustes-list","module":"Inventario"},{"path":"/inventario/existencias","api":"/existencias-variante","host":"app-existencias-variante-list","module":"Inventario"}];
+const topologyMode=process.argv[2]==='topologia';
 const productMode=process.argv[2]==='productos';
 const formMode=process.argv[2]==='formularios';
 const residualMode=process.argv[2]==='residuales';
 const detailMode=process.argv[2]==='detalle'||residualMode;
-check(process.argv.length===2 || (process.argv.length===3 && (productMode||formMode||detailMode)),'unsupported mode');
+check(process.argv.length===2 || (process.argv.length===3 && (productMode||formMode||detailMode||topologyMode)),'unsupported mode');
 const catalogPaths=['/categorias/activas','/colores/activos','/tallas/activos','/marcas/activas','/modelos'];
-const families=formMode?[
+const topologyFamilies=[
+  {api:'/almacenes',host:'app-almacen-form',module:'Almacenes',owner:'sucursalId',ownerCatalog:'/sucursales/activas',ownerActive:'activa',ownerCode:'sucursalCodigo',ownerName:'sucursalNombre',active:'activo',create:'/almacenes/nuevo',edit:'/almacenes/1/editar',createTitle:'Nuevo almacén',editTitle:'Editar almacén',save:'Guardar almacén'},
+  {api:'/ubicaciones-almacen',host:'app-ubicacion-almacen-form',module:'UbicacionesAlmacen',owner:'almacenId',ownerCatalog:'/almacenes/activos',ownerActive:'activo',ownerCode:'almacenCodigo',ownerName:'almacenNombre',active:'activa',create:'/ubicaciones-almacen/nueva',edit:'/ubicaciones-almacen/1/editar',createTitle:'Nueva ubicación',editTitle:'Editar ubicación',save:'Guardar ubicación'}
+];
+const families=topologyMode?topologyFamilies.flatMap(c=>[{...c,path:c.create},{...c,path:c.edit}]):formMode?[
   {path:'/productos/nuevo',api:'/productos',host:'app-producto-form',module:'Productos'},
   {path:'/productos/1/editar',api:'/productos',host:'app-producto-form',module:'Productos'}
 ]:residualMode?[
@@ -244,7 +249,7 @@ const families=formMode?[
   {path:'/productos/1/variantes',api:'/productos',host:'app-producto-variantes',module:'Productos'}
 ]:detailMode?[{path:'/productos/1',api:'/productos',host:'app-producto-detail',module:'Productos'}]:
   productMode?[{path:'/productos',api:'/productos',host:'app-productos-list',module:'Productos'}]:familiasInventario;
-const protectedPaths=formMode?['/productos',...catalogPaths]:families.map(c=>c.api);
+const protectedPaths=topologyMode?['/almacenes','/ubicaciones-almacen','/sucursales/activas']:formMode?['/productos',...catalogPaths]:families.map(c=>c.api);
 async function geometry(page,label,control){
   await page.evaluate(async()=>{await document.fonts.ready;});
   for(const width of widths){
@@ -675,6 +680,170 @@ async function checkProductVariants(page,grants){
     invalidIdRejected:true,recovered:true,secondRecordAvailable:!!second,retainedInstance:true,returnedToDetail:true};
 }
 
+
+async function checkTopologyForms(page,c,grants){
+  const locations=c.module==='UbicacionesAlmacen';
+  check(can(grants,c,'Ver')&&can(grants,c,'Crear')&&can(grants,c,'Editar'),'authorized topology forms '+c.api);
+  const host=page.locator(c.host);
+  const form=host.locator('form');
+  const name=form.locator('input[formcontrolname="nombre"]');
+  const code=form.locator('input[formcontrolname="codigo"]');
+  const owner=form.locator('mat-select[formcontrolname="'+c.owner+'"]');
+  const type=form.locator('mat-select[formcontrolname="tipo"]');
+  const parent=form.locator('mat-select[formcontrolname="ubicacionPadreId"]');
+  const save=form.getByRole('button',{name:c.save,exact:true});
+  const typesPath=c.api+'/tipos';
+  const parentsPath='/ubicaciones-almacen/activas';
+  const validOwners=items=>Array.isArray(items)&&items.every(v=>v&&Number.isSafeInteger(v.id)&&v.id>0&&
+    typeof v.codigo==='string'&&!!v.codigo.trim()&&typeof v.nombre==='string'&&!!v.nombre.trim()&&v[c.ownerActive]===true)&&
+    new Set(items.map(v=>v.id)).size===items.length;
+  const validTypes=items=>Array.isArray(items)&&items.length>0&&items.every(v=>v&&typeof v.codigo==='string'&&
+    !!v.codigo.trim()&&typeof v.nombre==='string'&&!!v.nombre.trim())&&new Set(items.map(v=>v.codigo)).size===items.length;
+  const validParents=(items,id)=>Array.isArray(items)&&items.every(v=>v&&Number.isSafeInteger(v.id)&&v.id>0&&
+    v.almacenId===id&&v.activa===true&&typeof v.codigo==='string'&&typeof v.nombre==='string')&&new Set(items.map(v=>v.id)).size===items.length;
+  async function choose(selector,label){
+    await expect(selector).not.toHaveAttribute('aria-disabled','true');
+    await selector.locator('.mat-mdc-select-arrow-wrapper').click();
+    await page.getByRole('option',{name:label,exact:true}).click();
+    await expect(selector).toHaveAttribute('aria-expanded','false');
+  }
+  async function read(path,item=null){
+    const detailPath=item?c.api+'/'+item.id:null;
+    const pending=[waitGet(page,c.ownerCatalog,{},null,90000),waitGet(page,typesPath,{},null,90000)];
+    if(item)pending.push(waitGet(page,detailPath,{},null,90000));
+    if(item&&locations)pending.push(waitGet(page,parentsPath,{almacenId:String(item.almacenId)},null,90000));
+    const responses=await Promise.all([...pending,page.goto(FRONT+path,{waitUntil:'domcontentloaded'})]);
+    const owners=await envelope(responses[0],c.ownerCatalog);
+    const types=await envelope(responses[1],typesPath);
+    check(validOwners(owners)&&validTypes(types),'real owner and type catalogs '+c.api);
+    const detail=item?await envelope(responses[2],detailPath):null;
+    const parents=item&&locations?await envelope(responses[3],parentsPath):[];
+    if(item){
+      check(detail.id===item.id&&detail[c.owner]===item[c.owner]&&detail.codigo===item.codigo&&
+        typeof detail.nombre==='string'&&typeof detail[c.active]==='boolean'&&
+        Number.isSafeInteger(detail[c.owner])&&detail[c.owner]>0&&types.some(t=>t.codigo===detail.tipo),
+        'real detail identity '+c.api);
+      if(locations)check(validParents(parents,detail.almacenId),'real edit parent scope');
+    }
+    await expect(form).toBeVisible();
+    await expect(name).toBeEditable();
+    return {owners,types,detail,parents};
+  }
+  async function cancelConfirmation(title){
+    await expect(save).toBeEnabled();
+    await save.click();
+    const dialog=page.locator('app-alert-dialog');
+    await expect(dialog.getByRole('heading',{name:title,exact:true})).toBeVisible();
+    await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(save).toBeEnabled();
+  }
+  async function discard(){
+    await Promise.all([page.waitForURL(u=>u.origin===FRONT&&u.pathname===c.api,{timeout:45000}),
+      form.getByRole('link',{name:'Cancelar',exact:true}).click()]);
+    await expect(host).toHaveCount(0);
+  }
+  stage=c.create+' direct form';
+  const {owners,types}=await read(c.create);
+  await expect(host.getByRole('heading',{name:c.createTitle,exact:true})).toBeVisible();
+  await expect(name).toHaveValue('');
+  await expect(code).toHaveValue('');
+  await expect(save).toBeDisabled();
+  if(locations)await expect(parent).toHaveAttribute('aria-disabled','true');
+  await geometry(page,c.create,form);
+  stage=c.create+' valid draft and parent dependency';
+  let parentsValidated=false;
+  if(owners.length){
+    const chosen=owners[0],label=chosen.codigo+' · '+chosen.nombre;
+    if(locations){
+      const [response]=await Promise.all([waitGet(page,parentsPath,{almacenId:String(chosen.id)},null,90000),choose(owner,label)]);
+      const parents=await envelope(response,parentsPath);
+      check(validParents(parents,chosen.id),'new location parent scope');
+      await expect(parent).not.toHaveAttribute('aria-disabled','true');
+      if(parents.length){
+        await choose(parent,parents[0].codigo+' · '+parents[0].nombre);
+        await expect(parent).toContainText(parents[0].codigo);
+      }
+      parentsValidated=true;
+    }else await choose(owner,label);
+  }
+  await choose(type,types[0].nombre);
+  await code.fill('QA-DESCARTE');
+  await name.fill('   ');
+  await expect(save).toBeDisabled();
+  await name.fill('QA borrador descartado');
+  if(owners.length)await cancelConfirmation('Confirmar creación');
+  else await expect(save).toBeDisabled();
+  await discard();
+  check(businessWrites===0,'create without writes');
+  const created={path:c.create,responsive:16,businessWrites:0,readValidated:true,permissionControls:true,
+    catalogsValidated:true,validationChecked:true,ownerAvailable:owners.length>0,parentsValidated,
+    confirmationCancelled:owners.length>0,discarded:true};
+  console.log('QA_LOTE12_LIVE_ROUTE=PASS route='+c.create+' widths=16 writes=0');
+
+  stage=c.edit+' select actual record';
+  const [listResponse]=await Promise.all([waitGet(page,c.api,{},null,90000),page.goto(FRONT+c.api,{waitUntil:'domcontentloaded'})]);
+  const listing=await envelope(listResponse,c.api);
+  check(Array.isArray(listing.items)&&listing.items.length>0&&listing.items.every(v=>v&&Number.isSafeInteger(v.id)&&v.id>0&&
+    typeof v.codigo==='string'&&typeof v.nombre==='string'&&Number.isSafeInteger(v[c.owner])&&v[c.owner]>0),
+    'populated topology list '+c.api);
+  const item=listing.items[0],path=c.api+'/'+item.id+'/editar';
+  stage=c.edit+' direct record and actual gallery';
+  const loaded=await read(path,item),detail=loaded.detail;
+  await expect(host.getByRole('heading',{name:c.editTitle,exact:true})).toBeVisible();
+  await expect(name).toHaveValue(detail.nombre);
+  await expect(code).toHaveValue(detail.codigo);
+  await expect(owner).toContainText(detail[c.ownerCode]);
+  await expect(type).toContainText(loaded.types.find(t=>t.codigo===detail.tipo).nombre);
+  if(locations){
+    await expect(owner).toHaveAttribute('aria-disabled','true');
+    await expect(parent).not.toHaveAttribute('aria-disabled','true');
+  }
+  const gallery=form.locator('app-registro-galeria');
+  await expect(gallery.getByRole('heading',{name:'Fotografías del registro'})).toBeVisible();
+  await expect(gallery.getByRole('alert')).toHaveCount(0);
+  await geometry(page,c.edit,form);
+  stage=c.edit+' validation and cancellation';
+  await name.fill('   ');
+  await expect(save).toBeDisabled();
+  const draft=detail.nombre==='QA edición descartada'?'QA edición descartada 2':'QA edición descartada';
+  await name.fill(draft);
+  await cancelConfirmation('Confirmar actualización');
+  await discard();
+  const reopened=await read(path,item);
+  check(reopened.detail.id===detail.id&&reopened.detail.nombre===detail.nombre&&reopened.detail.codigo===detail.codigo&&
+    reopened.detail[c.owner]===detail[c.owner]&&reopened.detail.tipo===detail.tipo&&
+    (!locations||(reopened.detail.ubicacionPadreId??null)===(detail.ubicacionPadreId??null)),'discarded edit readback');
+  await expect(name).toHaveValue(detail.nombre);
+
+  stage=c.edit+' invalid identity and recovery';
+  let invalidReads=0;
+  const invalid=c.api+'/2147483648';
+  const observe=r=>{if(r.method()==='GET'&&apiMatch(new URL(r.url()),invalid))invalidReads++;};
+  page.on('request',observe);
+  try{
+    await page.evaluate(next=>{
+      history.pushState(history.state,'',next);
+      dispatchEvent(new PopStateEvent('popstate',{state:history.state}));
+    },invalid+'/editar');
+    await expect(form.getByRole('alert')).toContainText('El identificador del registro no es válido.');
+    await expect(name).toHaveValue('');
+    await expect(name).toBeDisabled();
+    await expect(save).toBeDisabled();
+    await expect(gallery).toHaveCount(0);
+    check(invalidReads===0,'out of range identity did not query');
+  }finally{page.off('request',observe);}
+  const recovered=await read(path,item);
+  check(recovered.detail.id===detail.id,'recovered exact record');
+  await expect(name).toHaveValue(detail.nombre);
+  await discard();
+  check(businessWrites===0,'edit without writes');
+  console.log('QA_LOTE12_LIVE_ROUTE=PASS route='+c.edit+' widths=16 writes=0');
+  return [created,{path:c.edit,responsive:16,businessWrites:0,readValidated:true,permissionControls:true,
+    catalogsValidated:true,validationChecked:true,populated:true,gallery:true,ownerImmutable:locations,
+    parentsValidated:locations,confirmationCancelled:true,discarded:true,readback:true,invalidIdRejected:true,recovered:true}];
+}
+
 async function checkProductForms(page,grants){
   const c={module:'Productos'};
   check(can(grants,c,'Ver')&&can(grants,c,'Crear')&&can(grants,c,'Editar'),
@@ -946,13 +1115,14 @@ async function run(){
       const grants=await login(page);
       const routes=detailMode?await checkProductDetail(page,grants):formMode?await checkProductForms(page,grants):[];
       if(residualMode)routes.push(await checkProductVariants(page,grants));
-      if(!formMode&&!detailMode)for(const c of families)routes.push(await (productMode?checkProduct(page,c,grants):checkList(page,c,grants)));
+      if(topologyMode)for(const c of topologyFamilies)routes.push(...await checkTopologyForms(page,c,grants));
+      if(!topologyMode&&!formMode&&!detailMode)for(const c of families)routes.push(await (productMode?checkProduct(page,c,grants):checkList(page,c,grants)));
       stage='final identity and evidence';
       const end=await identity(ctx);
-      check(businessWrites===0&&routes.length===((formMode||residualMode)?2:(productMode||detailMode)?1:6),'required routes and no writes');
+      check(businessWrites===0&&routes.length===(topologyMode?4:(formMode||residualMode)?2:(productMode||detailMode)?1:6),'required routes and no writes');
       const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,start,end,
         authenticated:true,anonymousGuard:true,tenantVerified:true,routes,businessWrites:0,skipped:0};
-      writeFileSync(residualMode?'qa-ui01-lote11-residual-live.json':detailMode?'qa-ui01-lote11-detail-live.json':formMode?'qa-ui01-lote11-form-live.json':productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
+      writeFileSync(topologyMode?'qa-ui01-lote12-topologia-live.json':residualMode?'qa-ui01-lote11-residual-live.json':detailMode?'qa-ui01-lote11-detail-live.json':formMode?'qa-ui01-lote11-form-live.json':productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
       console.log((productMode?'QA_LOTE11_LIVE':'QA_LOTE10_LIVE')+'=PASS routes='+routes.length+' widths=16 writes=0 populated='+routes.filter(r=>r.populated).length);
     }finally{await ctx.close();}
   }finally{await browser.close();}
