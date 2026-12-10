@@ -239,11 +239,15 @@ export class StorefrontSeoService {
   }
 
   private urlAbsoluta(value: string): string {
-    const url = value.trim();
-    if (!url) return '';
-    if (/^https?:\/\//i.test(url)) return url;
-    const base = this.urlCanonica('/');
-    try { return new URL(url, base).toString(); } catch { return ''; }
+    // Match server-side public image metadata validation.
+    if (typeof value !== 'string' || /[\x00-\x1f\x7f\\]/.test(value)) return '';
+    const raw = value.trim();
+    if (!raw || /^[?#]/.test(raw) || (/^[a-z][a-z\d+.-]*:/i.test(raw) && !/^https?:\/\//i.test(raw))) return '';
+    try {
+      const url = new URL(raw, this.urlCanonica('/'));
+      return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
+        ? url.href : '';
+    } catch { return ''; }
   }
 
   private establecerCanonica(url: string): void {

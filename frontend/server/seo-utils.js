@@ -87,10 +87,15 @@ async function loadBrand(req) {
 }
 
 function absoluteUrl(value, origin) {
-  const raw = String(value || '').trim();
-  if (!raw) return '';
-  if (/^https?:\/\//i.test(raw)) return raw;
-  try { return new URL(raw, `${origin}/`).toString(); } catch { return ''; }
+  // Public metadata must not expose credentials or non-web resource schemes.
+  if (typeof value !== 'string' || /[\x00-\x1f\x7f\\]/.test(value)) return '';
+  const raw = value.trim();
+  if (!raw || /^[?#]/.test(raw) || (/^[a-z][a-z\d+.-]*:/i.test(raw) && !/^https?:\/\//i.test(raw))) return '';
+  try {
+    const url = new URL(raw, origin + '/');
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
+      ? url.href : '';
+  } catch { return ''; }
 }
 
 function escapeHtml(value) {

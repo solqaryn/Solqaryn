@@ -148,6 +148,25 @@ function responseMock() {
 }
 
 const originalFetch = globalThis.fetch;
+const invalidPublicImageUrls = [
+  'javascript:alert(1)', 'data:image/svg+xml,%3Csvg%3E', 'file:///tmp/private',
+  'ftp://cdn.example.com/x.png', 'https://fixture:secret@cdn.example.com/x.png',
+  '//fixture:secret@cdn.example.com/x.png', 'https://', 'https:relative.png',
+  'https://cdn.example.com/a\nb.png', '\\cdn.example.com\\x.png', '?q=1', '#fragment'
+];
+const validPublicImageUrls = [
+  ['/assets/logo.png', 'https://solqaryn-prod.vercel.app/assets/logo.png'],
+  ['assets/a.png', 'https://solqaryn-prod.vercel.app/assets/a.png'],
+  ['https://cdn.example.com/a%2Fb.png?sig=a%2Bb%3D', 'https://cdn.example.com/a%2Fb.png?sig=a%2Bb%3D'],
+  ['http://cdn.example.com/x.png', 'http://cdn.example.com/x.png'],
+  ['//cdn.example.com/a.png', 'https://cdn.example.com/a.png'],
+  ['  /assets/a.png  ', 'https://solqaryn-prod.vercel.app/assets/a.png']
+];
+const withoutImageMetadata = response => response.statusCode === 200 &&
+  response.body.includes('name="twitter:card" content="summary"') &&
+  !response.body.includes('property="og:image"') && !response.body.includes('property="og:image:alt"') &&
+  !response.body.includes('name="twitter:image"') && !response.body.includes('name="twitter:image:alt"') &&
+  !response.body.includes('"image":');
 let forceSitemapFailure = false;
 let redirectedUpstreamPath = null;
 let sitemapProductPageOverride = null;
@@ -281,6 +300,22 @@ try {
   // Signed transport cannot turn a malformed upstream identity into verified metadata.
   try {
     const identity = { nombreComercial: 'Storefront', moneda: 'USD', eslogan: 'Compra', logoUrl: null };
+    // A verified brand may omit an invalid optional logo, never publish it.
+    for (const logoUrl of invalidPublicImageUrls) {
+      brandOverride = { success: true, data: { ...identity, logoUrl } };
+      const response = responseMock();
+      await seoHandler({ ...prodReq, query: { kind: 'home' } }, response);
+      expect(withoutImageMetadata(response) && response.body.includes('Storefront'),
+        'Logo público inválido debe omitirse sin filtrar datos ni romper identidad.');
+    }
+    for (const [logoUrl, expected] of validPublicImageUrls) {
+      brandOverride = { success: true, data: { ...identity, logoUrl } };
+      const response = responseMock();
+      await seoHandler({ ...prodReq, query: { kind: 'home' } }, response);
+      expect(response.statusCode === 200 && response.body.includes('property="og:image" content="' + expected + '"'),
+        'Logo HTTP(S) o relativo válido conserva metadata.');
+    }
+    brandOverride = null;
     const malformedIdentities = [
       { success: 'false', data: identity },
       { success: 1, data: identity },
@@ -476,6 +511,24 @@ try {
           valid.body.includes('"price":"' + price + '"') &&
           valid.body.includes('https://schema.org/' + stock)),
         'Precios, oferta y disponibilidad válidos deben mantener JSON-LD sin inventar precios.');
+    }
+    // Optional media cannot leak credentials or non-HTTP(S) schemes through public SEO.
+    for (const url of invalidPublicImageUrls) {
+      for (const patch of [{ imagenPrincipalUrl: url }, { imagenPrincipalUrl: null, imagenes: [{ url, esPrincipal: true }] }]) {
+        detailOverride = { success: true, data: { ...detail, ...patch } };
+        const response = responseMock();
+        await seoHandler({ ...prodReq, query: { kind: 'product', slug: '11' } }, response);
+        expect(withoutImageMetadata(response) && response.body.includes('"@type":"Product"'),
+          'Imagen opcional inválida no debe aparecer en OG, Twitter ni JSON-LD.');
+      }
+    }
+    for (const [url, expected] of validPublicImageUrls) {
+      detailOverride = { success: true, data: { ...detail, imagenPrincipalUrl: url } };
+      const response = responseMock();
+      await seoHandler({ ...prodReq, query: { kind: 'product', slug: '11' } }, response);
+      expect(response.statusCode === 200 && response.body.includes('property="og:image" content="' + expected + '"') &&
+        response.body.includes('"image":"' + expected + '"'),
+        'Imagen HTTP(S) o relativa válida conserva OG y JSON-LD.');
     }
     // Optional public string fields and selected gallery data must not be coerced
     // into cacheable descriptions, arbitrary JSON-LD nodes or image URLs.

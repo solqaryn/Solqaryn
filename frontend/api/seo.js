@@ -37,12 +37,12 @@ function renderPage({ title, description, canonical, brand, image, imageAlt, typ
   ${meta('og:description', description, true)}
   ${meta('og:url', canonical, true)}
   ${meta('og:image', image, true)}
-  ${meta('og:image:alt', imageAlt || bodyTitle || title, true)}
+  ${meta('og:image:alt', image ? imageAlt || bodyTitle || title : '', true)}
   ${meta('twitter:card', image ? 'summary_large_image' : 'summary')}
   ${meta('twitter:title', title)}
   ${meta('twitter:description', description)}
   ${meta('twitter:image', image)}
-  ${meta('twitter:image:alt', imageAlt || bodyTitle || title)}
+  ${meta('twitter:image:alt', image ? imageAlt || bodyTitle || title : '')}
   ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>` : ''}
 </head>
 <body>
