@@ -45,8 +45,8 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
             await db.OpenAsync(token);
             await using var tx = await db.BeginTransactionAsync(
                 IsolationLevel.ReadCommitted, token);
-            // Pin the table metadata for the transaction before checking its
-            // engine; concurrent DDL must not replace it before the INSERT.
+            // Pin table metadata before checking the storage contract; concurrent
+            // DDL must not replace the engine or replay key before the INSERT.
             await using (var pin = db.CreateCommand())
             {
                 pin.Transaction = tx;
@@ -63,6 +63,20 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
                     WHERE BINARY TABLE_SCHEMA = BINARY DATABASE()
                       AND BINARY TABLE_NAME = BINARY 'V23C0402ContractAuditIsolated'
                       AND TABLE_TYPE = 'BASE TABLE'
+                      AND (
+                          SELECT CASE
+                              WHEN COUNT(*) = 1 AND COUNT(CASE
+                                  WHEN BINARY COLUMN_NAME = BINARY 'EventId'
+                                   AND SEQ_IN_INDEX = 1
+                                   AND NON_UNIQUE = 0
+                                   AND SUB_PART IS NULL
+                                  THEN 1 END) = 1 THEN 1
+                              ELSE 0 END
+                          FROM information_schema.STATISTICS
+                          WHERE BINARY TABLE_SCHEMA = BINARY DATABASE()
+                            AND BINARY TABLE_NAME = BINARY 'V23C0402ContractAuditIsolated'
+                            AND BINARY INDEX_NAME = BINARY 'PRIMARY'
+                      ) = 1
                     """;
                 var engine = await storage.ExecuteScalarAsync(token);
                 token.ThrowIfCancellationRequested();

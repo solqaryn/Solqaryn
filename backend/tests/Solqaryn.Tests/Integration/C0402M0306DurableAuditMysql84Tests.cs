@@ -271,6 +271,56 @@ public sealed class C0402M0306DurableAuditMysql84Tests
                 count.CommandText = "SELECT COUNT(*) FROM V23C0402BackingAudit";
                 Assert.Equal(0L, Convert.ToInt64(await count.ExecuteScalarAsync()));
             }
+
+            // An InnoDB base table without the exact EventId primary key is
+            // not a replay boundary. An absent or composite key can admit
+            // duplicate events or conflicting outcomes for the same EventId.
+            await ExecuteAsync(isolated, "DROP VIEW V23C0402ContractAuditIsolated");
+            await ExecuteAsync(isolated, """
+                CREATE TABLE V23C0402ContractAuditIsolated (
+                    EventId CHAR(32) NOT NULL,
+                    EventCode VARCHAR(64) NOT NULL,
+                    OutcomeCode VARCHAR(96) NOT NULL,
+                    IsDomainCandidateOnly BOOLEAN NOT NULL,
+                    OccurredUtc DATETIME(6) NOT NULL
+                ) ENGINE=InnoDB
+                """);
+
+            async Task AssertUnsafeReplayStorageDenied()
+            {
+                Assert.False(await sink.AppendAsync(replay, CancellationToken.None));
+                Assert.False(await sink.AppendAsync(replay, CancellationToken.None));
+                Assert.False(await sink.AppendAsync(collision, CancellationToken.None));
+                await using var verify = new MySqlConnection(isolated);
+                await verify.OpenAsync();
+                await using var count = verify.CreateCommand();
+                count.CommandText = "SELECT COUNT(*) FROM V23C0402ContractAuditIsolated";
+                Assert.Equal(0L, Convert.ToInt64(await count.ExecuteScalarAsync()));
+            }
+
+            await AssertUnsafeReplayStorageDenied();
+            await ExecuteAsync(isolated, """
+                ALTER TABLE V23C0402ContractAuditIsolated
+                ADD PRIMARY KEY (EventId, OutcomeCode)
+                """);
+            await AssertUnsafeReplayStorageDenied();
+
+            // Restore the supported fixture only; replay again must be
+            // acknowledged once durably, with a conflicting outcome denied.
+            await ExecuteAsync(isolated, """
+                ALTER TABLE V23C0402ContractAuditIsolated
+                DROP PRIMARY KEY, ADD PRIMARY KEY (EventId)
+                """);
+            Assert.True(await sink.AppendAsync(replay, CancellationToken.None));
+            Assert.True(await sink.AppendAsync(replay, CancellationToken.None));
+            Assert.False(await sink.AppendAsync(collision, CancellationToken.None));
+            await using (var verify = new MySqlConnection(isolated))
+            {
+                await verify.OpenAsync();
+                await using var count = verify.CreateCommand();
+                count.CommandText = "SELECT COUNT(*) FROM V23C0402ContractAuditIsolated";
+                Assert.Equal(1L, Convert.ToInt64(await count.ExecuteScalarAsync()));
+            }
         }
         finally
         {
