@@ -3,7 +3,7 @@ import { crearEditorInstitucional } from '../../shared/modal-institucional/accio
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal, effect, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, inject, signal, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, Subscription } from 'rxjs';
@@ -23,6 +23,7 @@ import { AlmacenService } from '../../services/almacen.service';
 import { Almacen } from '../../core/models/almacen.model';
 import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-imagen.component';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { descargarBlobSeguro } from '../../shared/descarga-segura';
 
 const MAX_IMAGENES_VARIANTE = 5;
@@ -49,6 +50,9 @@ export class ProductoVariantesComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly snackBar = inject(MatSnackBar);
   private readonly permisosRuntime = inject(PermisosRuntimeService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  private revalidandoPermisos = false;
   private readonly almacenService = inject(AlmacenService);
   readonly almacenesIniciales = signal<Almacen[]>([]);
   readonly mensajeAlmacen = signal('');
@@ -99,22 +103,42 @@ export class ProductoVariantesComponent implements OnInit {
 
   constructor() {
     effect(() => {
-      if (!this.editor.valido('Editar')) {
-        this.contextoBloqueado.set(true);
-        this.limpiarIdentidad();
-        this.catalogosListos.set(false);
-        this.marcas.set([]);
-        this.modelos.set([]);
-        this.colores.set([]);
-        this.tallas.set([]);
-        this.almacenesIniciales.set([]);
-        this.puedeExportar.set(false);
-        this.loading.set(false);
-        this.errorMessage.set('La sesión, empresa o autorización de Productos cambió. Vuelve al listado.');
-        this.editor.cerrar(false);
-      } else if (!this.contextoBloqueado()) {
-        this.puedeExportar.set(this.editor.valido('Exportar'));
-      }
+      const autorizado = this.editor.valido('Editar');
+      const exportar = this.editor.valido('Exportar');
+      const revalidando = !this.editor.ref && !!this.contextoInicial &&
+        this.contextoInicial === this.tenant.contextoVerificado() && !this.permisosRuntime.cargado();
+      untracked(() => {
+        if (!autorizado) {
+          // El guard recarga los permisos al navegar entre IDs. Durante la
+          // consulta no se exponen datos ni se permiten operaciones, pero
+          // no se convierte la espera de la misma empresa en revocación definitiva.
+          if (revalidando && !this.contextoBloqueado()) {
+            if (!this.revalidandoPermisos) {
+              this.revalidandoPermisos = true;
+              this.limpiarIdentidad();
+              this.limpiarCatalogos();
+              this.errorMessage.set(null);
+              this.loading.set(true);
+            }
+            return;
+          }
+          this.revalidandoPermisos = false;
+          this.contextoBloqueado.set(true);
+          this.limpiarIdentidad();
+          this.limpiarCatalogos();
+          this.loading.set(false);
+          this.errorMessage.set('La sesión, empresa o autorización de Productos cambió. Vuelve al listado.');
+          this.editor.cerrar(false);
+        } else if (!this.contextoBloqueado()) {
+          this.puedeExportar.set(exportar);
+          if (this.revalidandoPermisos) {
+            this.revalidandoPermisos = false;
+            this.cargarCatalogos();
+            this.cargarAlmacenesIniciales();
+            this.cargar();
+          }
+        }
+      });
     });
   }
 
@@ -161,6 +185,20 @@ export class ProductoVariantesComponent implements OnInit {
     this.cancelar();
   }
 
+  private limpiarCatalogos(): void {
+    this.lecturaCatalogos?.unsubscribe();
+    this.lecturaAlmacenes?.unsubscribe();
+    this.catalogosListos.set(false);
+    this.catalogosFallidos.set(false);
+    this.marcas.set([]);
+    this.modelos.set([]);
+    this.colores.set([]);
+    this.tallas.set([]);
+    this.almacenesIniciales.set([]);
+    this.mensajeAlmacen.set('');
+    this.puedeExportar.set(false);
+  }
+
   ngOnInit(): void {
     if (!this.editor.valido('Editar')) {
       this.contextoBloqueado.set(true);
@@ -186,6 +224,12 @@ export class ProductoVariantesComponent implements OnInit {
     this.limpiarIdentidad();
     this.errorMessage.set(null);
     this.productoId = Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : 0;
+    if (this.revalidandoPermisos && this.editor.valido('Editar')) {
+      this.revalidandoPermisos = false;
+      this.puedeExportar.set(this.editor.valido('Exportar'));
+      this.cargarCatalogos();
+      this.cargarAlmacenesIniciales();
+    }
     this.cargar();
   }
 
@@ -383,7 +427,7 @@ export class ProductoVariantesComponent implements OnInit {
         }
         const almacenes = res.data.filter(a => a.activo && (a.tipo === 'Tienda' || a.tipo === 'Bodega'));
         this.almacenesIniciales.set(almacenes);
-        this.mensajeAlmacen.set(almacenes.length ? '' : 'No hay tiendas o bodegas activas. Registra una antes de agregar stock.');
+        this.mensajeAlmacen.set(almacenes.length ? '' : 'No hay ningún almacén activo de tipo Tienda o Bodega. Registra uno antes de agregar stock.');
       },
       error: () => this.mensajeAlmacen.set('No se pudieron cargar los almacenes. Vuelve a abrir el formulario.')
     });

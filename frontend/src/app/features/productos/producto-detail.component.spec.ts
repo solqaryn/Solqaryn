@@ -7,10 +7,7 @@ import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ProductoService } from '../../services/producto.service';
 import { Producto, ProductoImagen, ProductoVariante } from '../../core/models/producto.model';
-import { descargarBlobSeguro } from '../../shared/descarga-segura';
 import { ProductoDetailComponent } from './producto-detail.component';
-
-vi.mock('../../shared/descarga-segura', () => ({ descargarBlobSeguro: vi.fn(() => true) }));
 
 describe('QA-UI-01 lote 11: identidad y recuperación del detalle de Productos', () => {
   const registro = (id: number) => ({ id, nombre: 'Producto ' + id, variantes: [], imagenes: [] }) as unknown as Producto;
@@ -19,16 +16,27 @@ describe('QA-UI-01 lote 11: identidad y recuperación del detalle de Productos',
   const router = { navigate: vi.fn(async (_commands: unknown[], _extras: unknown) => true) };
   let permisoAjuste = signal(true);
   const foto: ProductoImagen = { id: 11, url: 'https://qa.invalid/11.png', orden: 0, esPrincipal: true };
-  const simple = () => ({ ...registro(1), cantidad: 5, usaVariantes: false, imagenes: [foto],
+  const simple = () => ({ ...registro(1), cantidad: 5, usaVariantes: true, totalVariantes: 1, imagenes: [foto],
     variantes: [{ id: 17, productoId: 1, esTecnica: true, activo: true, cantidad: 5 } as ProductoVariante] });
   const snack = { open: vi.fn() };
+  const crearUrl = vi.fn((_blob: Blob | MediaSource) => 'blob:qa-descarga');
+  const revocarUrl = vi.fn((_url: string) => undefined);
+  const nombresDescargados: string[] = [];
   let contexto = signal({ empresaId: 1 });
   let permisos = signal(true);
   let params = new BehaviorSubject(convertToParamMap({ id: '1' }));
 
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(descargarBlobSeguro).mockReturnValue(true);
+    nombresDescargados.length = 0;
+    crearUrl.mockReturnValue('blob:qa-descarga');
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL = crearUrl;
+      static override revokeObjectURL = revocarUrl;
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function(this: HTMLAnchorElement) {
+      nombresDescargados.push(this.download);
+    });
     router.navigate.mockResolvedValue(true);
     permisoAjuste = signal(true);
     contexto = signal({ empresaId: 1 });
@@ -39,6 +47,15 @@ describe('QA-UI-01 lote 11: identidad y recuperación del detalle de Productos',
       { provide: PermisosRuntimeService, useValue: { puede: (modulo: string) => modulo === 'Inventario' ? permisoAjuste() : permisos() } },
       { provide: Router, useValue: router }
     ] });
+  });
+
+  afterEach(() => {
+    if (vi.isFakeTimers()) {
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+    }
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   function preparar(): ProductoDetailComponent {
@@ -118,12 +135,15 @@ describe('QA-UI-01 lote 11: identidad y recuperación del detalle de Productos',
     const component = preparar();
     component.descargarImagen({ ...foto, id: 99 });
     expect(api.descargarImagen).not.toHaveBeenCalled();
+    vi.useFakeTimers();
     component.descargarImagen(foto);
     component.descargarTodas();
     expect(api.descargarImagen).toHaveBeenCalledWith(1, 11);
     expect(api.descargarTodasLasImagenes).toHaveBeenCalledWith(1);
-    expect(descargarBlobSeguro).toHaveBeenCalledWith(png, 'Producto 1-1.png', 'imagen-producto');
-    expect(descargarBlobSeguro).toHaveBeenCalledWith(zip, 'Producto 1-imagenes.zip', 'imagen-producto');
+    expect(crearUrl.mock.calls).toEqual([[png], [zip]]);
+    expect(nombresDescargados).toEqual(['Producto 1-1.png', 'Producto 1-imagenes.zip']);
+    vi.advanceTimersByTime(1000);
+    expect(revocarUrl).toHaveBeenCalledTimes(2);
     expect(component.descargando()).toBeNull();
   });
 
@@ -138,7 +158,8 @@ describe('QA-UI-01 lote 11: identidad y recuperación del detalle de Productos',
     params.next(convertToParamMap({ id: '2' }));
     permisos.set(false);
     pendiente.next(new Blob(['imagen'], { type: 'image/png' }));
-    expect(descargarBlobSeguro).not.toHaveBeenCalled();
+    expect(crearUrl).not.toHaveBeenCalled();
+    expect(nombresDescargados).toEqual([]);
     expect(component.descargando()).toBeNull();
   });
 
@@ -152,6 +173,17 @@ describe('QA-UI-01 lote 11: identidad y recuperación del detalle de Productos',
     });
     expect(api.ajustarStockProducto).not.toHaveBeenCalled();
     expect(component.ajustandoStock()).toBe(false);
+  });
+
+  it('no confunde una combinación comercial con un producto simple', async () => {
+    const componente = simple();
+    api.getById.mockReturnValueOnce(of({ success: true, data: {
+      ...componente, variantes: [...componente.variantes, { ...componente.variantes[0], id: 18, esTecnica: false }]
+    } }));
+    const component = preparar();
+    expect(component.puedeAjustarStock()).toBe(false);
+    await component.ajustarStockProducto();
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('no abre un ajuste sin permiso de Inventario ni con una variante ajena al producto', async () => {

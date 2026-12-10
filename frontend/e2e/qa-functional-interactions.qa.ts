@@ -5963,7 +5963,11 @@ test('QA-UI-01 lote 11: ajuste formal desde el detalle de un producto simple', a
     } }));
     const path = '/productos/' + creado.id;
     const producto = await data<Producto>(await api.get(path));
-    expect(producto.usaVariantes).toBe(false);
+    // El contrato de lectura cuenta la variante técnica; verificar la identidad
+    // física y la ausencia de combinaciones comerciales en vez de negar ese contador.
+    expect(producto.totalVariantes).toBe(1);
+    expect(producto.usaVariantes).toBe(true);
+    expect(producto.variantes).toHaveLength(1);
     const tecnicas = producto.variantes.filter(v => v.esTecnica && v.activo);
     expect(tecnicas).toHaveLength(1);
     const variante = tecnicas[0];

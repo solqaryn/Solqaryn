@@ -173,7 +173,9 @@ export class ProductoDetailComponent implements OnInit {
 
   puedeAjustarStock(): boolean {
     const producto = this.producto();
-    return !!producto && this.productoVigente(producto, 'Editar') && !producto.usaVariantes &&
+    // El DTO cuenta también la variante técnica; sólo una variante física técnica
+    // identifica al producto simple. No habilitar este acceso en combinaciones comerciales.
+    return !!producto && this.productoVigente(producto, 'Editar') && producto.variantes.length === 1 &&
       this.permisosRuntime.puede('Inventario', 'Crear') && !!this.varianteTecnica(producto);
   }
 

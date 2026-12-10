@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -32,11 +33,17 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
   let params = new BehaviorSubject(convertToParamMap({ id: '9' }));
 
   const contexto = { empresaId: 1, usuarioId: 1, rolId: 1 };
+  const contextoActual = signal(contexto);
+  const permisosListos = signal(true);
+  const editarPermitido = signal(true);
   const confirmar = vi.fn(async () => true);
 
   beforeEach(() => {
     confirmar.mockResolvedValue(true);
     vi.clearAllMocks();
+    contextoActual.set(contexto);
+    permisosListos.set(true);
+    editarPermitido.set(true);
     params = new BehaviorSubject(convertToParamMap({ id: '9' }));
     service.getById.mockImplementation(id => of({ success: true, data: producto(id) }));
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
@@ -50,10 +57,12 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
         } },
         { provide: ProductoService, useValue: service },
         { provide: AlmacenService, useValue: { getActivos: () => of({ success: true, data: [] }) } },
-        { provide: PermisosRuntimeService, useValue: { puede: () => true } },
+        { provide: PermisosRuntimeService, useValue: {
+          puede: () => permisosListos() && editarPermitido(), cargado: permisosListos
+        } },
         { provide: MatSnackBar, useValue: {} },
         { provide: AppAlertService, useValue: { confirmar } },
-        { provide: TenantContextService, useValue: { contextoVerificado: () => contexto } }
+        { provide: TenantContextService, useValue: { contextoVerificado: contextoActual } }
       ]
     });
   });
@@ -124,6 +133,45 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
     expect(component.errorMessage()).toContain('consistente');
     component.reintentar();
     expect(component.producto()?.id).toBe(10);
+  });
+
+  it('recupera la ruta en la misma empresa tras revalidar permisos sin exponer el registro durante la espera', async () => {
+    const component = crearComponente();
+    TestBed.tick();
+    component.editar(variante);
+    permisosListos.set(false);
+    TestBed.tick();
+    expect(component.producto()).toBeNull();
+    expect(component.variantes()).toEqual([]);
+    expect(component.puedeOperar()).toBe(false);
+    expect(component.contextoBloqueado()).toBe(false);
+    await component.guardar();
+    expect(service.actualizarVariante).not.toHaveBeenCalled();
+    permisosListos.set(true);
+    params.next(convertToParamMap({ id: '10' }));
+    TestBed.tick();
+    expect(component.producto()?.id).toBe(10);
+    expect(component.puedeOperar()).toBe(true);
+    expect(component.contextoBloqueado()).toBe(false);
+  });
+
+  it('mantiene el bloqueo al confirmar una revocación o cambiar de empresa', () => {
+    const component = crearComponente();
+    TestBed.tick();
+    permisosListos.set(false);
+    TestBed.tick();
+    editarPermitido.set(false);
+    permisosListos.set(true);
+    TestBed.tick();
+    expect(component.contextoBloqueado()).toBe(true);
+    expect(component.producto()).toBeNull();
+    editarPermitido.set(true);
+    contextoActual.set({ ...contexto, empresaId: 2 });
+    params.next(convertToParamMap({ id: '10' }));
+    TestBed.tick();
+    expect(component.puedeOperar()).toBe(false);
+    expect(component.producto()).toBeNull();
+    expect(service.getById).not.toHaveBeenCalledWith(10);
   });
 
   it('no aplica una galería tardía a otra variante seleccionada', () => {
