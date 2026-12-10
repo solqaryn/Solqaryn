@@ -12,6 +12,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.12" />
     <!-- Pin de seguridad CVE-2026-84008 y CVE-2026-70162; elimina transitive Pkcs 10.0.0. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+    <!-- Pin transitivo compartido: CVE-2026-128145 (GHSA-jhxf-6qff-p2jg), sin suprimir auditoria NuGet. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.12" />
     <PackageReference Include="MySql.EntityFrameworkCore" Version="10.0.9" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
