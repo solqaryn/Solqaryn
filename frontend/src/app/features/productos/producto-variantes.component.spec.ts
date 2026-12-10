@@ -28,7 +28,10 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
     crearVariante: vi.fn(() => NEVER),
     getById: vi.fn((id: number): Observable<{ success: boolean; data: Producto }> => of({ success: true, data: producto(id) })),
     getImagenesVariante: vi.fn(),
-    eliminarImagenVariante: vi.fn()
+    eliminarImagenVariante: vi.fn(),
+    eliminarVariante: vi.fn(() => NEVER),
+    descargarImagen: vi.fn(() => NEVER),
+    descargarImagenVariante: vi.fn((_p: number, _v: number, _i: number) => NEVER)
   };
   let params = new BehaviorSubject(convertToParamMap({ id: '9' }));
 
@@ -36,6 +39,9 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
   const contextoActual = signal(contexto);
   const permisosListos = signal(true);
   const editarPermitido = signal(true);
+  const crearPermitido = signal(true);
+  const eliminarPermitido = signal(true);
+  const exportarPermitido = signal(true);
   const confirmar = vi.fn(async () => true);
 
   beforeEach(() => {
@@ -44,6 +50,9 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
     contextoActual.set(contexto);
     permisosListos.set(true);
     editarPermitido.set(true);
+    crearPermitido.set(true);
+    eliminarPermitido.set(true);
+    exportarPermitido.set(true);
     params = new BehaviorSubject(convertToParamMap({ id: '9' }));
     service.getById.mockImplementation(id => of({ success: true, data: producto(id) }));
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
@@ -58,7 +67,10 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
         { provide: ProductoService, useValue: service },
         { provide: AlmacenService, useValue: { getActivos: () => of({ success: true, data: [] }) } },
         { provide: PermisosRuntimeService, useValue: {
-          puede: () => permisosListos() && editarPermitido(), cargado: permisosListos
+          puede: (modulo: string, accion: string) => permisosListos() && editarPermitido() &&
+            (modulo !== 'Productos' || ((accion !== 'Crear' || crearPermitido()) &&
+              (accion !== 'EliminarLogico' || eliminarPermitido()) && (accion !== 'Exportar' || exportarPermitido()))),
+          cargado: permisosListos
         } },
         { provide: MatSnackBar, useValue: {} },
         { provide: AppAlertService, useValue: { confirmar } },
@@ -213,4 +225,60 @@ describe('ProductoVariantesComponent: ciclo de stock inicial', () => {
     expect(component.producto()?.id).toBe(10);
     expect(component.saving()).toBe(false);
   });
+
+  it('no confirma ni solicita alta sin el permiso Crear y mantiene la edición autorizada', async () => {
+    const component = crearComponente();
+    crearPermitido.set(false);
+    component.form.patchValue({ tallaId: 6, cantidad: 0, costo: 10, precio: 20 });
+    expect(component.puedeGuardar()).toBe(false);
+    await component.guardar();
+    expect(confirmar).not.toHaveBeenCalled();
+    expect(service.crearVariante).not.toHaveBeenCalled();
+    component.editar(variante);
+    expect(component.puedeGuardar()).toBe(true);
+  });
+
+  it('no confirma ni solicita una baja sin EliminarLogico aunque permita editar', async () => {
+    const sinExistencia = { ...segunda, cantidad: 0 };
+    service.getById.mockReturnValueOnce(of({ success: true, data: {
+      ...producto(9), variantes: [variante, sinExistencia]
+    } }));
+    const component = crearComponente();
+    eliminarPermitido.set(false);
+    expect(component.puedeEliminarVariante(sinExistencia)).toBe(false);
+    await component.eliminar(sinExistencia);
+    expect(confirmar).not.toHaveBeenCalled();
+    expect(service.eliminarVariante).not.toHaveBeenCalled();
+    eliminarPermitido.set(true);
+    expect(component.puedeEliminarVariante(sinExistencia)).toBe(true);
+    confirmar.mockResolvedValueOnce(false);
+    await component.eliminar(sinExistencia);
+    expect(confirmar).toHaveBeenCalledOnce();
+    expect(service.eliminarVariante).not.toHaveBeenCalled();
+    expect(component.mutando()).toBe(false);
+  });
+
+  it('descarga la imagen propia y el respaldo por la identidad exacta de la variante', () => {
+    const foto = { id: 21, url: 'https://example.invalid/propia.png', orden: 0,
+      esPrincipal: true, productoVarianteId: 12 };
+    const respaldo = { id: 11, url: 'https://example.invalid/general.png', orden: 0, esPrincipal: true };
+    service.getImagenesVariante.mockReturnValueOnce(of({ success: true, data: [foto] }))
+      .mockReturnValueOnce(of({ success: true, data: [respaldo] }));
+    const component = crearComponente();
+    component.gestionarImagenes(variante);
+    component.descargarImagenVariante(foto);
+    expect(service.descargarImagenVariante).toHaveBeenCalledWith(9, 12, 21);
+    component.cerrarImagenesVariante();
+    component.gestionarImagenes(segunda);
+    component.descargarImagenVariante(foto);
+    expect(service.descargarImagenVariante).toHaveBeenCalledTimes(1);
+    exportarPermitido.set(false);
+    component.descargarImagenVariante(respaldo);
+    expect(service.descargarImagenVariante).toHaveBeenCalledTimes(1);
+    exportarPermitido.set(true);
+    component.descargarImagenVariante(respaldo);
+    expect(service.descargarImagenVariante).toHaveBeenCalledWith(9, 13, 11);
+    expect(service.descargarImagen).not.toHaveBeenCalled();
+  });
+
 });

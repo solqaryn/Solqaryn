@@ -121,6 +121,10 @@ export class ProductoService {
     return this.http.get(`${this.apiUrl}/${productoId}/imagenes/${imagenId}/descargar`, { responseType: 'blob' });
   }
 
+  descargarImagenVariante(productoId: number, varianteId: number, imagenId: number): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/${productoId}/variantes/${varianteId}/imagenes/${imagenId}/descargar`, { responseType: 'blob' });
+  }
+
   descargarTodasLasImagenes(productoId: number): Observable<Blob> {
     return this.http.get(`${this.apiUrl}/${productoId}/imagenes/descargar-todas`, { responseType: 'blob' });
   }

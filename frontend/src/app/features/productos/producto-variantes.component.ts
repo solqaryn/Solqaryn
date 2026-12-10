@@ -152,6 +152,16 @@ export class ProductoVariantesComponent implements OnInit {
       this.producto()?.id === this.productoId;
   }
 
+  puedeGuardar(): boolean {
+    return this.puedeOperar() && this.catalogosListos() &&
+      this.editor.valido(this.editandoId() === null ? 'Crear' : 'Editar');
+  }
+
+  puedeEliminarVariante(variante: ProductoVariante): boolean {
+    return this.varianteVigente(variante) && !variante.esTecnica && variante.cantidad === 0 &&
+      this.editor.valido('EliminarLogico');
+  }
+
   operando(): boolean {
     return this.saving() || this.mutando() || this.subiendoImagenes() || this.ajustandoId() !== null ||
       this.editor.pendiente();
@@ -168,7 +178,8 @@ export class ProductoVariantesComponent implements OnInit {
   private imagenesValidas(variante: ProductoVariante, datos: ProductoImagen[]): boolean {
     return Array.isArray(datos) && datos.every(i => i && Number.isSafeInteger(i.id) && i.id > 0 &&
       (i.productoVarianteId == null || i.productoVarianteId === variante.id)) &&
-      new Set(datos.map(i => i.id)).size === datos.length;
+      new Set(datos.map(i => i.id)).size === datos.length &&
+      (datos.every(i => i.productoVarianteId == null) || datos.every(i => i.productoVarianteId === variante.id));
   }
 
   private limpiarIdentidad(): void {
@@ -434,7 +445,7 @@ export class ProductoVariantesComponent implements OnInit {
   }
 
   async guardar(): Promise<void> {
-    if (this.operando() || !this.puedeOperar() || !this.catalogosListos()) return;
+    if (this.operando() || !this.puedeGuardar()) return;
     const id = this.productoId, revision = this.revision;
     const vigente = () => this.vigente(id, revision) && this.puedeOperar();
     if (this.form.invalid || this.form.disabled) {
@@ -498,9 +509,10 @@ export class ProductoVariantesComponent implements OnInit {
       this.errorMessage.set('La variante cambió. Vuelve a consultar sus datos antes de editar.');
       return;
     }
-    const aceptado = await this.editor.confirmar('Editar', { titulo: editando ? 'Guardar cambios de variante' : 'Crear variante', mensaje: '¿Confirma guardar esta combinación de producto?', confirmarTexto: 'Guardar' });
+    const accion = editando === null ? 'Crear' : 'Editar';
+    const aceptado = await this.editor.confirmar(accion, { titulo: editando ? 'Guardar cambios de variante' : 'Crear variante', mensaje: '¿Confirma guardar esta combinación de producto?', confirmarTexto: 'Guardar' });
     if (!vigente()) return;
-    if (!aceptado || editando !== this.editandoId() ||
+    if (!aceptado || !this.editor.valido(accion) || editando !== this.editandoId() ||
         (stockInicial && (!autorizadoStock() || !this.almacenesIniciales().some(a => a.id === almacenInicialId)))) {
       this.saving.set(false);
       return;
@@ -557,17 +569,17 @@ export class ProductoVariantesComponent implements OnInit {
   }
 
   async eliminar(variante: ProductoVariante): Promise<void> {
-    if (!this.varianteVigente(variante) || variante.esTecnica || variante.cantidad !== 0 || this.operando()) return;
+    if (!this.puedeEliminarVariante(variante) || this.operando()) return;
     const id = this.productoId, revision = this.revision;
     const vigente = () => this.vigente(id, revision) && this.varianteVigente(variante);
     this.mutando.set(true);
-    const confirmado = await this.editor.confirmar('Editar', {
+    const confirmado = await this.editor.confirmar('EliminarLogico', {
       titulo: 'Eliminar variante',
       mensaje: `¿Eliminar lógicamente la variante ${variante.etiqueta || variante.sku}? Solo es posible con stock cero.`,
       tipo: 'peligro', confirmarTexto: 'Eliminar variante'
     });
     if (!vigente()) return;
-    if (!confirmado) { this.mutando.set(false); return; }
+    if (!confirmado || !this.puedeEliminarVariante(variante)) { this.mutando.set(false); return; }
     this.productoService.eliminarVariante(id, variante.id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: res => {
         if (!vigente()) return;
@@ -707,7 +719,7 @@ export class ProductoVariantesComponent implements OnInit {
     const vigente = () => this.vigente(id, revision, 'Exportar') && this.galeriaVigente(variante) &&
       this.imagenesVariante().includes(imagen);
     this.descargandoImagenId.set(imagen.id);
-    this.descarga = this.productoService.descargarImagen(id, imagen.id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+    this.descarga = this.productoService.descargarImagenVariante(id, variante.id, imagen.id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: (blob) => {
         if (!this.vigente(id, revision) || !this.galeriaVigente(variante)) return;
         this.descargandoImagenId.set(null);

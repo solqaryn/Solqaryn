@@ -168,22 +168,64 @@ public class ProductosController : ControllerBase
         if (imagen is null)
             return NotFound(ApiResponse<object>.Fail("La imagen no existe o no pertenece a este producto."));
 
+        return await DescargarImagenAutorizadaAsync(producto, imagen, null);
+    }
+
+    [HttpGet("{id:int}/variantes/{varianteId:int}/imagenes/{imagenId:int}/descargar")]
+    [RequierePermiso(ModuloSistema.Productos, AccionPermiso.Exportar)]
+    public async Task<IActionResult> DescargarImagenVariante(int id, int varianteId, int imagenId)
+    {
+        var producto = await _productoService.GetByIdAsync(id);
+        var variante = producto?.Variantes.FirstOrDefault(v => v.Id == varianteId && v.ProductoId == id);
+        if (producto is null || producto.Id != id || variante is null)
+            return NotFound(ApiResponse<object>.Fail("La variante no existe o no pertenece a este producto."));
+
+        // El respaldo general solo corresponde a variantes sin galería propia.
+        var propias = variante.Imagenes.Count > 0;
+        var galeria = propias ? variante.Imagenes : producto.Imagenes;
+        var imagen = galeria.FirstOrDefault(i => i.Id == imagenId &&
+            i.ProductoVarianteId == (propias ? varianteId : (int?)null));
+        if (imagen is null)
+            return NotFound(ApiResponse<object>.Fail("La imagen no pertenece a la galería de esta variante."));
+
+        return await DescargarImagenAutorizadaAsync(producto, imagen, variante);
+    }
+
+    private async Task<IActionResult> DescargarImagenAutorizadaAsync(
+        ProductoDto producto, ProductoImagenDto imagen, ProductoVarianteDto? variante)
+    {
         var tenant = await ResolverTenantDescargaAsync();
         var descarga = await _imageStorageService.DownloadAsync(tenant, imagen.Url, HttpContext.RequestAborted);
         if (descarga is null)
             return NotFound(ApiResponse<object>.Fail("El archivo de la imagen ya no está disponible."));
 
         var (contenido, contentType) = descarga.Value;
+        if (contenido.CanSeek && contenido.Length == 0)
+        {
+            await contenido.DisposeAsync();
+            return StatusCode(502, ApiResponse<object>.Fail("La imagen descargada está vacía."));
+        }
         var extension = contentType.Contains("png") ? "png" : contentType.Contains("webp") ? "webp" : "jpg";
-        var nombreArchivo = $"{producto.Nombre}-{imagen.Orden + 1}.{extension}".Replace(" ", "_");
+        var nombreArchivo = (variante is null
+            ? $"{producto.Nombre}-{imagen.Orden + 1}.{extension}"
+            : $"{producto.Nombre}-{variante.Sku}-{imagen.Orden + 1}.{extension}").Replace(" ", "_");
 
-        await _auditoria.RegistrarAsync(
-            ModuloSistema.Productos,
-            AccionPermiso.Exportar,
-            $"Imagen descargada del producto: {producto.Nombre}.",
-            imagenId,
-            entidad: "ProductoImagen",
-            valoresNuevos: new { productoId = id, imagenId, nombreArchivo });
+        if (variante is null)
+        {
+            await _auditoria.RegistrarAsync(
+                ModuloSistema.Productos, AccionPermiso.Exportar,
+                $"Imagen descargada del producto: {producto.Nombre}.", imagen.Id,
+                entidad: "ProductoImagen",
+                valoresNuevos: new { productoId = producto.Id, imagenId = imagen.Id, nombreArchivo });
+        }
+        else
+        {
+            await _auditoria.RegistrarAsync(
+                ModuloSistema.Productos, AccionPermiso.Exportar,
+                $"Imagen descargada de la variante: {variante.Sku}.", imagen.Id,
+                entidad: "ProductoVarianteImagen",
+                valoresNuevos: new { productoId = producto.Id, varianteId = variante.Id, imagenId = imagen.Id, nombreArchivo });
+        }
         return File(contenido, contentType, nombreArchivo);
     }
 

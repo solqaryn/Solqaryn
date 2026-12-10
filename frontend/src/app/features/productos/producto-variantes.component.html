@@ -110,7 +110,7 @@
 
     <div class="form-actions">
       @if (editandoId()) { <button mat-button type="button" [disabled]="operando()" (click)="cancelar()">Cancelar</button> }
-      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || !puedeOperar() || !catalogosListos() || operando()">
+      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || !puedeGuardar() || operando()">
         @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
         Guardar variante
       </button>
@@ -175,7 +175,7 @@
             }
             <button mat-icon-button type="button" title="Editar metadatos" [disabled]="v.esTecnica || !puedeOperar() || !catalogosListos() || operando()" (click)="editar(v)"><mat-icon>edit</mat-icon></button>
             <button mat-icon-button type="button" [title]="v.activo ? 'Desactivar' : 'Activar'" [disabled]="v.esTecnica || !puedeOperar() || operando()" (click)="cambiarEstado(v)"><mat-icon>{{ v.activo ? 'toggle_on' : 'toggle_off' }}</mat-icon></button>
-            <button mat-icon-button type="button" title="Eliminar" [disabled]="v.esTecnica || v.cantidad !== 0 || !puedeOperar() || operando()" (click)="eliminar(v)"><mat-icon>delete</mat-icon></button>
+            <button mat-icon-button type="button" title="Eliminar" [disabled]="!puedeEliminarVariante(v) || operando()" (click)="eliminar(v)"><mat-icon>delete</mat-icon></button>
           </td>
         </ng-container>
         <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
