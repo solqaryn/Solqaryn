@@ -152,6 +152,8 @@ let forceSitemapFailure = false;
 let redirectedUpstreamPath = null;
 let sitemapProductPageOverride = null;
 let sitemapCategoryOverride = null;
+let sitemapProductSuccess = true;
+let sitemapCategorySuccess = true;
 let forceMissingCommercial = false;
 const { createHmac } = await import('node:crypto');
 const signedCatalogCalls = [];
@@ -206,9 +208,9 @@ globalThis.fetch = async (input, options = {}) => {
   } else if (url.includes('/tienda/categorias/tecnologia-11')) {
     payload = { success: true, data: { id: 11, slug: 'tecnologia-11', nombre: 'Tecnología SEO', descripcion: 'Categoría SEO.', totalProductos: 1 } };
   } else if (url.endsWith('/tienda/categorias')) {
-    payload = { success: true, data: sitemapCategoryOverride ?? [{ id: 11, slug: 'tecnologia-11', nombre: 'Tecnología SEO', descripcion: 'Categoría SEO.', totalProductos: 1 }] };
+    payload = { success: sitemapCategorySuccess, data: sitemapCategoryOverride ?? [{ id: 11, slug: 'tecnologia-11', nombre: 'Tecnología SEO', descripcion: 'Categoría SEO.', totalProductos: 1 }] };
   } else if (url.includes('/tienda/productos?page=') && sitemapProductPageOverride) {
-    payload = { success: true, data: sitemapProductPageOverride(Number(new URL(url).searchParams.get('page'))) };
+    payload = { success: sitemapProductSuccess, data: sitemapProductPageOverride(Number(new URL(url).searchParams.get('page'))) };
   } else if (url.includes('/tienda/productos?page=')) {
     payload = {
       success: true,
@@ -402,7 +404,28 @@ try {
     expect(empty.statusCode === 200 && !empty.body.includes('/tienda/producto/'),
       'Catálogo realmente vacío debe conservar sitemap válido sin productos.');
 
+    sitemapProductPageOverride = page => pageData(page, [
+      { id: 1, slug: 'sitemap-product-1' },
+      { ...pageProduct(2), activo: false },
+      pageProduct(3)
+    ], 3, 3);
+    const optionalActive = responseMock();
+    await sitemapHandler(prodReq, optionalActive);
+    expect(optionalActive.statusCode === 200 && optionalActive.body.includes('/tienda/producto/sitemap-product-1</loc>') &&
+      !optionalActive.body.includes('/tienda/producto/sitemap-product-2</loc>') &&
+      optionalActive.body.includes('/tienda/producto/sitemap-product-3</loc>'),
+      'Resumen DTO sin activo y booleanos legacy válidos conservan el filtro de publicación.');
+
     const invalidPages = [
+      () => pageData(true, [], 0, 2),
+      () => pageData('1', [], 0, 2),
+      () => pageData(1, [], null, 2),
+      () => pageData(1, [], '0', 2),
+      () => pageData(1, [], false, 2),
+      () => pageData(1, [], 0, '2'),
+      () => pageData(1, [pageProduct(1)], 1, true),
+      page => page === 1 ? fullFirst : pageData(2, [{ ...pageProduct(3), activo: 'false' }]),
+      page => page === 1 ? fullFirst : pageData(2, [{ ...pageProduct(3), activo: null }]),
       page => page === 1 ? pageData(1, [pageProduct(1)]) : fullLast,
       page => page === 1 ? fullFirst : pageData(2, []),
       page => page === 1 ? fullFirst : pageData(2, [], 2),
@@ -422,8 +445,27 @@ try {
         rejected.header('retry-after') === '300' && !rejected.body.includes('<loc>'),
         'Página corta, count/size cambiante o identidad repetida/inválida no puede publicar sitemap parcial.');
     }
+    sitemapProductPageOverride = page => pageData(page, [], 0, 2);
+    for (const invalidSuccess of ['false', 1]) {
+      sitemapProductSuccess = invalidSuccess;
+      const badProducts = responseMock();
+      await sitemapHandler(prodReq, badProducts);
+      expect(badProducts.statusCode === 503 && badProducts.header('cache-control') === 'no-store' &&
+        badProducts.header('retry-after') === '300' && !badProducts.body.includes('<loc>'),
+        'Success de productos no booleano debe fallar cerrado.');
+      sitemapProductSuccess = true;
+      sitemapCategorySuccess = invalidSuccess;
+      const badCategories = responseMock();
+      await sitemapHandler(prodReq, badCategories);
+      expect(badCategories.statusCode === 503 && badCategories.header('cache-control') === 'no-store' &&
+        badCategories.header('retry-after') === '300' && !badCategories.body.includes('<loc>'),
+        'Success de categorías no booleano debe fallar cerrado.');
+      sitemapCategorySuccess = true;
+    }
   } finally {
     sitemapProductPageOverride = null;
+    sitemapProductSuccess = true;
+    sitemapCategorySuccess = true;
   }
 
   // The backend PublicSlug contract binds the path to the numeric identity.

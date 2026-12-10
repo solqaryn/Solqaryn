@@ -35,7 +35,7 @@ function canonicalCatalogSlug(item) {
 
 async function loadCategories(req) {
   const payload = await fetchVerifiedStoreJson(req, 'tienda/categorias');
-  if (!payload?.success || !Array.isArray(payload.data)) {
+  if (payload?.success !== true || !Array.isArray(payload.data)) {
     throw new Error('Respuesta de categorías no válida para sitemap.');
   }
   const seenIds = new Set();
@@ -58,19 +58,19 @@ async function loadProducts(req) {
 
   while (page <= totalPages) {
     const payload = await fetchVerifiedStoreJson(req, 'tienda/productos', `?page=${page}&pageSize=96`);
-    const data = payload?.success ? payload.data : null;
+    const data = payload?.success === true ? payload.data : null;
     if (!data
       || !Array.isArray(data.items)
-      || Number(data.page) !== page
-      || !Number.isSafeInteger(Number(data.pageSize))
-      || Number(data.pageSize) <= 0
-      || !Number.isSafeInteger(Number(data.totalCount))
-      || Number(data.totalCount) < 0) {
+      || data.page !== page
+      || !Number.isSafeInteger(data.pageSize)
+      || data.pageSize <= 0
+      || !Number.isSafeInteger(data.totalCount)
+      || data.totalCount < 0) {
       throw new Error('Respuesta de productos no válida para sitemap.');
     }
 
-    const pageSize = Number(data.pageSize);
-    const totalCount = Number(data.totalCount);
+    const pageSize = data.pageSize;
+    const totalCount = data.totalCount;
     if (page === 1) {
       expectedPageSize = pageSize;
       expectedTotalCount = totalCount;
@@ -93,6 +93,10 @@ async function loadProducts(req) {
         throw new Error('Identidad de producto inválida o repetida en sitemap.');
       }
       seenProductIds.add(item.id);
+      // The current public summary omits activo; legacy responses may send a boolean.
+      if (Object.hasOwn(item, 'activo') && typeof item.activo !== 'boolean') {
+        throw new Error('Estado de producto inválido para sitemap.');
+      }
       if (item.activo !== false && canonicalCatalogSlug(item)) all.push(item);
     }
     page += 1;
