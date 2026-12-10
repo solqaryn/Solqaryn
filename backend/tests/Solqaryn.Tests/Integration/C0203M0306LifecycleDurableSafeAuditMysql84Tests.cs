@@ -140,6 +140,9 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                     first with { Token = new string('0', 32) })).Code);
             Assert.Equal(Audit.Status.Denied,
                 (await audit.ObserveAsync(812, 2, Audit.Kind.Leased, first)).Code);
+            Assert.False(await queue.TryAckAsync(first with { Attempt = 2 }));
+            Assert.False(await queue.TryFailAsync(first with { TargetState = Rules.State.Active }, 0));
+            Assert.False(await queue.TryAckAsync(first with { Token = null! }));
             Assert.True(await queue.TryFailAsync(first, retrySeconds: 0));
             Assert.Equal(Audit.Status.Replay,
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Retry, first)).Code);
@@ -213,7 +216,17 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                 (await audit.ObserveAsync(813, 2, Audit.Kind.Quarantined, heldFourth)).Code);
             Assert.False(await queue.TryAckAsync(heldFourth));
 
-            // A tampered queue copy is denied even after an earlier valid audit.
+            // The trigger rejects inconsistent queue changes. Simulate a privileged
+            // storage corruption only in this disposable schema, then restore the
+            // trigger: even coordinated receipt/queue tampering must not replay.
+            await Assert.ThrowsAsync<MySqlException>(() => Sql("""
+                UPDATE V44C0203LifecycleQueue
+                SET ReceiptKeyHash=REPEAT('F',64)
+                WHERE TenantId=811 AND ResultRevision=2
+                """));
+            Assert.Equal(Audit.Status.Replay,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Committed)).Code);
+            await Sql("DROP TRIGGER TR_C0203_QueueAudit");
             await Sql("""
                 UPDATE V44C0203LifecycleQueue
                 SET ReceiptKeyHash=REPEAT('F',64)
@@ -221,6 +234,17 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                 """);
             Assert.Equal(Audit.Status.Denied,
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Committed)).Code);
+            await Sql("""
+                UPDATE V44C0203LifecycleReceipt
+                SET KeyHash=REPEAT('F',64)
+                WHERE TenantId=811 AND ResultRevision=2
+                """);
+            await Sql(Audit.QueueAuditTriggerSql);
+            Assert.Equal(Audit.Status.Denied,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Committed)).Code);
+            Assert.Equal(Audit.Status.Denied,
+                (await audit.ObserveAsync(811, 2, Audit.Kind.Acknowledged, second)).Code);
+            Assert.False(await queue.CaptureCommittedAsync(811));
             // 3 committed receipts + 4 tenant-A queue transitions + 8 each B/C.
             Assert.Equal(23L, await Count("SELECT COUNT(*) FROM V44C0203LifecycleAudit"));
             // With the journal PRESENT, repeating capture is a no-op: no
@@ -232,6 +256,40 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                 WHERE TenantId=812 AND ResultRevision=2 AND AttemptCount=4
                     AND DeadLetterUtc IS NOT NULL AND AckUtc IS NULL
                 """));
+
+            // An earlier committed revision may be absent from the queue after
+            // partial materialization. The journal must still block overtaking.
+            await Sql("INSERT INTO V44C0203LifecycleState VALUES (816,1,1,UTC_TIMESTAMP(6))");
+            Assert.Equal(StateStore.Status.Applied, (await store.ApplyAsync(
+                Evidence(816), Command(816, Rules.State.Requested,
+                    Rules.Command.BeginProvisioning, "ordered-first"))).Code);
+            Assert.Equal(StateStore.Status.Applied, (await store.ApplyAsync(
+                Evidence(816), Command(816, Rules.State.Provisioning,
+                    Rules.Command.CompleteProvisioning, "ordered-second") with
+                    { ExpectedRevision = 2 })).Code);
+            Assert.True(await queue.CaptureCommittedAsync(816));
+            await Sql("DELETE FROM V44C0203LifecycleQueue WHERE TenantId=816 AND ResultRevision=2");
+            Assert.Null(await queue.TryLeaseAsync(816));
+            Assert.Equal(0L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleAudit
+                WHERE TenantId=816 AND ResultRevision=3 AND AuditKind<>1
+                """));
+            Assert.True(await queue.CaptureCommittedAsync(816));
+            var contenders = await Task.WhenAll(queue.TryLeaseAsync(816), queue.TryLeaseAsync(816));
+            var orderedFirst = Assert.Single(contenders.Where(x => x is not null));
+            Assert.NotNull(orderedFirst);
+            Assert.Equal(2L, orderedFirst.Revision);
+            Assert.True(await queue.TryFailAsync(orderedFirst, 0));
+            var retryFirst = await queue.TryLeaseAsync(816);
+            Assert.NotNull(retryFirst);
+            Assert.Equal(2L, retryFirst.Revision);
+            Assert.False(await queue.TryAckAsync(orderedFirst));
+            Assert.True(await queue.TryAckAsync(retryFirst));
+            var orderedSecond = await queue.TryLeaseAsync(816);
+            Assert.NotNull(orderedSecond);
+            Assert.Equal(3L, orderedSecond.Revision);
+            Assert.True(await queue.TryAckAsync(orderedSecond));
+            Assert.Null(await queue.TryLeaseAsync(816));
 
             var forbidden = new Audit(() => new OracleConnection(raw), logger);
             Assert.Equal(Audit.Status.Denied,

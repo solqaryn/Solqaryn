@@ -46,6 +46,7 @@ public sealed class C0203IsolatedLifecycleAuditTrail
             AttemptCount TINYINT UNSIGNED NOT NULL,
             ResultState INT NOT NULL,
             AuditCode VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            ReceiptKeyHash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
             LeaseTokenHash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
             ObservedUtc DATETIME(6) NOT NULL,
             PRIMARY KEY (TenantId, ResultRevision, AuditKind, AttemptCount),
@@ -72,18 +73,49 @@ public sealed class C0203IsolatedLifecycleAuditTrail
         FOR EACH ROW
         INSERT INTO V44C0203LifecycleAudit
             (TenantId,ResultRevision,AuditKind,AttemptCount,
-             ResultState,AuditCode,LeaseTokenHash,ObservedUtc)
+             ResultState,AuditCode,ReceiptKeyHash,LeaseTokenHash,ObservedUtc)
         VALUES (NEW.TenantId,NEW.ResultRevision,1,0,
-                NEW.ResultState,'COMMITTED',NULL,UTC_TIMESTAMP(6))
+                NEW.ResultState,'COMMITTED',NEW.KeyHash,NULL,UTC_TIMESTAMP(6))
         """;
 
     public const string QueueAuditTriggerSql = """
         CREATE TRIGGER TR_C0203_QueueAudit
         AFTER UPDATE ON V44C0203LifecycleQueue
         FOR EACH ROW
+        BEGIN
+        IF NOT EXISTS (
+            SELECT 1 FROM V44C0203LifecycleAudit a
+            INNER JOIN V44C0203LifecycleReceipt r
+                ON r.TenantId=a.TenantId AND r.ResultRevision=a.ResultRevision
+            WHERE a.TenantId=NEW.TenantId AND a.ResultRevision=NEW.ResultRevision
+              AND a.AuditKind=1 AND a.AttemptCount=0 AND a.AuditCode='COMMITTED'
+              AND a.ReceiptKeyHash=r.KeyHash AND a.ReceiptKeyHash=NEW.ReceiptKeyHash
+              AND a.ResultState=r.ResultState AND a.ResultState=NEW.ResultState
+        ) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_RECEIPT_MISMATCH';
+        END IF;
+        IF ((OLD.DeadLetterUtc IS NULL AND NEW.DeadLetterUtc IS NOT NULL)
+            OR (OLD.AckUtc IS NULL AND NEW.AckUtc IS NOT NULL)
+            OR (OLD.LeaseToken IS NOT NULL AND NEW.LeaseToken IS NULL)
+            OR (NEW.LeaseToken IS NOT NULL AND NEW.AttemptCount=OLD.AttemptCount+1))
+            AND EXISTS (
+                SELECT 1 FROM V44C0203LifecycleReceipt earlier
+                WHERE earlier.TenantId=NEW.TenantId
+                  AND earlier.ResultRevision<NEW.ResultRevision
+                  AND NOT EXISTS (
+                      SELECT 1 FROM V44C0203LifecycleAudit terminal
+                      WHERE terminal.TenantId=earlier.TenantId
+                        AND terminal.ResultRevision=earlier.ResultRevision
+                        AND terminal.ReceiptKeyHash=earlier.KeyHash
+                        AND terminal.ResultState=earlier.ResultState
+                        AND terminal.AuditKind IN (3,5)
+                  )
+            ) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_PREDECESSOR_UNRESOLVED';
+        END IF;
         INSERT INTO V44C0203LifecycleAudit
             (TenantId,ResultRevision,AuditKind,AttemptCount,
-             ResultState,AuditCode,LeaseTokenHash,ObservedUtc)
+             ResultState,AuditCode,ReceiptKeyHash,LeaseTokenHash,ObservedUtc)
         SELECT NEW.TenantId, NEW.ResultRevision,
             CASE
                 WHEN OLD.DeadLetterUtc IS NULL AND NEW.DeadLetterUtc IS NOT NULL THEN 5
@@ -98,12 +130,13 @@ public sealed class C0203IsolatedLifecycleAuditTrail
                 WHEN OLD.LeaseToken IS NOT NULL AND NEW.LeaseToken IS NULL THEN 'RETRY'
                 ELSE 'LEASED'
             END,
-            NEW.LastLeaseTokenHash, UTC_TIMESTAMP(6)
+            NEW.ReceiptKeyHash, NEW.LastLeaseTokenHash, UTC_TIMESTAMP(6)
         WHERE (OLD.DeadLetterUtc IS NULL AND NEW.DeadLetterUtc IS NOT NULL)
            OR (OLD.AckUtc IS NULL AND NEW.AckUtc IS NOT NULL)
            OR (OLD.LeaseToken IS NOT NULL AND NEW.LeaseToken IS NULL)
            OR (NEW.LeaseToken IS NOT NULL
-               AND NEW.AttemptCount=OLD.AttemptCount+1)
+               AND NEW.AttemptCount=OLD.AttemptCount+1);
+        END
         """;
 
     /// <summary>
@@ -132,6 +165,7 @@ public sealed class C0203IsolatedLifecycleAuditTrail
                 IsolationLevel.ReadCommitted, cancellationToken);
 
             int committedState;
+            string receiptHash;
             int auditAttempt;
             string auditCode;
             bool verified;
@@ -141,11 +175,15 @@ public sealed class C0203IsolatedLifecycleAuditTrail
                 SELECT r.ResultState, r.KeyHash, s.Revision, s.LifecycleState,
                        q.ResultState, q.ReceiptKeyHash, q.AttemptCount,
                        q.LeaseToken, q.LastLeaseTokenHash, q.LeaseUntilUtc,
-                       q.AckUtc, q.DeadLetterUtc, q.NextAttemptUtc, UTC_TIMESTAMP(6)
+                       q.AckUtc, q.DeadLetterUtc, q.NextAttemptUtc, UTC_TIMESTAMP(6),
+                       a.ReceiptKeyHash, a.ResultState, a.AuditCode
                 FROM V44C0203LifecycleReceipt AS r
                 INNER JOIN V44C0203LifecycleState AS s ON s.TenantId=r.TenantId
                 LEFT JOIN V44C0203LifecycleQueue AS q
                     ON q.TenantId=r.TenantId AND q.ResultRevision=r.ResultRevision
+                LEFT JOIN V44C0203LifecycleAudit AS a
+                    ON a.TenantId=r.TenantId AND a.ResultRevision=r.ResultRevision
+                    AND a.AuditKind=1 AND a.AttemptCount=0
                 WHERE r.TenantId=@tenant AND r.ResultRevision=@revision
                 FOR UPDATE
                 """, ("@tenant", tenantId), ("@revision", revision)))
@@ -155,7 +193,7 @@ public sealed class C0203IsolatedLifecycleAuditTrail
                     return SafeResult(Status.Denied, kind, 0);
 
                 committedState = rows.GetInt32(0);
-                var receiptHash = rows.GetString(1);
+                receiptHash = rows.GetString(1);
                 var stateRevision = rows.GetInt64(2);
                 var currentState = rows.GetInt32(3);
                 var queued = !rows.IsDBNull(4);
@@ -170,13 +208,18 @@ public sealed class C0203IsolatedLifecycleAuditTrail
                 var acked = queued && !rows.IsDBNull(10);
                 var quarantined = queued && !rows.IsDBNull(11);
                 var nowUtc = rows.GetDateTime(13);
+                if (rows.IsDBNull(14) || rows.IsDBNull(15) || rows.IsDBNull(16))
+                    return SafeResult(Status.Unavailable, kind, 0);
 
                 // Every outcome must originate from the immutable committed
                 // receipt. A tampered queue copy is denied, not logged as true.
                 var coherent = stateRevision >= revision &&
                     (stateRevision != revision || currentState == committedState) &&
                     committedState is >= 1 and <= 7 &&
-                    receiptHash.Length == 64 &&
+                    ValidHash(receiptHash) &&
+                    string.Equals(rows.GetString(14), receiptHash, StringComparison.Ordinal) &&
+                    rows.GetInt32(15) == committedState &&
+                    string.Equals(rows.GetString(16), "COMMITTED", StringComparison.Ordinal) &&
                     (!queued || (queueState == committedState &&
                         string.Equals(queueHash, receiptHash, StringComparison.Ordinal) &&
                         attempts is >= 0 and <= 4 &&
@@ -230,7 +273,7 @@ public sealed class C0203IsolatedLifecycleAuditTrail
             bool exists = false;
             bool matching = false;
             await using (var existing = Sql(db, tx, """
-                SELECT ResultState, AuditCode, LeaseTokenHash
+                SELECT ResultState, AuditCode, LeaseTokenHash, ReceiptKeyHash
                 FROM V44C0203LifecycleAudit
                 WHERE TenantId=@tenant AND ResultRevision=@revision
                   AND AuditKind=@kind AND AttemptCount=@attempt
@@ -244,6 +287,7 @@ public sealed class C0203IsolatedLifecycleAuditTrail
                     exists = true;
                     matching = row.GetInt32(0) == committedState &&
                         string.Equals(row.GetString(1), auditCode, StringComparison.Ordinal) &&
+                        string.Equals(row.GetString(3), receiptHash, StringComparison.Ordinal) &&
                         (kind == Kind.Committed ? row.IsDBNull(2) :
                             !row.IsDBNull(2) &&
                             string.Equals(row.GetString(2), expectedHash, StringComparison.Ordinal));

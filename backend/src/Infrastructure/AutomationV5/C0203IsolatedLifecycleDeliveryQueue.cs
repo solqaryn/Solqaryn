@@ -189,7 +189,8 @@ public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> facto
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (lease is null || lease.TenantId <= 0 || lease.Revision <= 0 ||
-            lease.Token.Length != 32 || !lease.Token.All(Uri.IsHexDigit))
+            lease.Attempt is < 1 or > MaxAttempts || !Enum.IsDefined(lease.TargetState) ||
+            lease.Token is not { Length: 32 } || !lease.Token.All(Uri.IsHexDigit))
             return false;
         try
         {
@@ -202,6 +203,8 @@ public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> facto
                 UPDATE V44C0203LifecycleQueue
                 SET AckUtc=UTC_TIMESTAMP(6), LeaseToken=NULL, LeaseUntilUtc=NULL
                 WHERE TenantId=@tenant AND ResultRevision=@revision AND LeaseToken=@token
+                  AND AttemptCount=@attempt AND ResultState=@state
+                  AND LastLeaseTokenHash=UPPER(SHA2(@token,256))
                   AND LeaseUntilUtc>UTC_TIMESTAMP(6)
                   AND AckUtc IS NULL AND DeadLetterUtc IS NULL
                 """ : """
@@ -211,12 +214,16 @@ public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> facto
                     NextAttemptUtc=DATE_ADD(UTC_TIMESTAMP(6), INTERVAL @seconds SECOND),
                     LeaseToken=NULL, LeaseUntilUtc=NULL
                 WHERE TenantId=@tenant AND ResultRevision=@revision AND LeaseToken=@token
+                  AND AttemptCount=@attempt AND ResultState=@state
+                  AND LastLeaseTokenHash=UPPER(SHA2(@token,256))
                   AND LeaseUntilUtc>UTC_TIMESTAMP(6)
                   AND AckUtc IS NULL AND DeadLetterUtc IS NULL
                 """;
             Add(cmd, "@tenant", lease.TenantId);
             Add(cmd, "@revision", lease.Revision);
             Add(cmd, "@token", lease.Token);
+            Add(cmd, "@attempt", lease.Attempt);
+            Add(cmd, "@state", (int)lease.TargetState);
             if (!acknowledge) Add(cmd, "@seconds", retrySeconds);
             return await cmd.ExecuteNonQueryAsync(cancellationToken) == 1;
         }
