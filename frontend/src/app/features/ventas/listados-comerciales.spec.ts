@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of, Subject, throwError } from 'rxjs';
+import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CotizacionesListComponent } from '../cotizaciones/cotizaciones.components';
 import { CotizacionService } from '../cotizaciones/cotizacion.service';
@@ -15,7 +15,7 @@ const variants = [
   { name: 'pedidos', component: PedidosVentaListComponent, token: PedidoVentaService, size: 10 },
   { name: 'devoluciones', component: DevolucionesClienteListComponent, token: DevolucionClienteService, size: 20 }
 ];
-const row = (id: number, estado=1) => ({ id, estado, clienteId: 2, ventaId: 3 });
+const row = (id: number, estado:number|string=1) => ({ id, estado, clienteId: 2, ventaId: 3, clienteNombreSnapshot:'Cliente QA', total:10, montoReferencia:10, createdAt:'2026-12-10T00:00:00Z', fechaCreacion:'2026-12-10T00:00:00Z' });
 const ok = (items: ReturnType<typeof row>[], size: number, page=1, totalCount=items.length) =>
   ({ success:true, data:{items, page, pageSize:size, totalCount, totalPages:Math.ceil(totalCount/size)}, message:'', errors:[] });
 function navigate(component:List,page:number) {
@@ -79,12 +79,54 @@ for(const v of variants) {
       permissions.puede.mockReturnValue(false);service.getPaged.mockClear();component.cargar();
       expect(service.getPaged).not.toHaveBeenCalled();expect(component.error()).toBeTruthy();expect(component.items()).toEqual([]);
     });
+    it('recupera una página desaparecida y conserva la nueva lectura',()=>{
+      const first=Array.from({length:v.size},(_,i)=>row(i+1));
+      service.getPaged.mockReturnValueOnce(of(ok(first,v.size,1,v.size+1)));component.cargar();
+      const recovered=new Subject<ReturnType<typeof ok>>();
+      service.getPaged.mockReturnValueOnce(of(ok([],v.size,2,v.size))).mockReturnValueOnce(recovered);
+      navigate(component,2);
+      expect(component.page).toBe(1);expect(component.loading()).toBe(true);expect(recovered.observed).toBe(true);
+      expect(service.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({page:1,pageSize:v.size}));
+      recovered.next(ok([row(77)],v.size));expect(component.items()).toEqual([row(77)]);
+      recovered.complete();expect(component.loading()).toBe(false);
+    });
+    it('rechaza una lectura que pierde autorización y una respuesta vacía',()=>{
+      const pending=new Subject<ReturnType<typeof ok>>();
+      service.getPaged.mockReturnValueOnce(pending);component.cargar();
+      permissions.puede.mockReturnValue(false);pending.next(ok([row(1)],v.size));pending.complete();
+      expect(component.error()).toBeTruthy();expect(component.items()).toEqual([]);
+      permissions.puede.mockReturnValue(true);
+      service.getPaged.mockReturnValueOnce(EMPTY);component.cargar();
+      expect(component.loading()).toBe(false);expect(component.error()).toBeTruthy();
+      component.cargar();expect(component.items()).toEqual([row(1)]);
+    });
+    it('conserva la representación textual del estado y acepta ambos contratos de borrador',()=>{
+      filter(component);
+      const textual=row(1,'Borrador');
+      service.getPaged.mockReturnValueOnce(of(ok([textual],v.size)));component.cargar();
+      expect(component.error()).toBeFalsy();expect(component.items()).toEqual([textual]);
+      if(component instanceof DevolucionesClienteListComponent){
+        expect(component.estadoNombre('Borrador')).toBe('Borrador');
+      }else{
+        expect(component.nombre('Borrador')).toBe('Borrador');
+        if(component instanceof CotizacionesListComponent) expect(component.nombre(1)).toBe('Borrador');
+        else expect(component.nombre(1)).toBe('Borrador');
+      }
+    });
+    it('rechaza importes y campos de presentación corruptos',()=>{
+      const invalid=v.component===DevolucionesClienteListComponent
+        ? [{...row(1),montoReferencia:-1},{...row(1),fechaCreacion:'inválida'}]
+        : [{...row(1),total:-1},{...row(1),clienteNombreSnapshot:null}];
+      for(const item of invalid){service.getPaged.mockReturnValueOnce(of(ok([item] as ReturnType<typeof row>[],v.size)));component.cargar();expect(component.error()).toBeTruthy();expect(component.items()).toEqual([]);}
+      component.cargar();expect(component.items()).toEqual([row(1)]);
+    });
     if(v.component===DevolucionesClienteListComponent)it('no transforma una venta inválida en consulta sin filtro',()=>{
       if(!(component instanceof DevolucionesClienteListComponent))throw Error('componente');
       service.getPaged.mockClear();
       for(const id of ['0','-1','1.5','2147483648','1e2']){
         component.actualizarVentaId(id);component.aplicar();expect(component.error()).toContain('identificador');
       }
+      component.actualizarVentaId('',true);component.aplicar();expect(component.error()).toContain('identificador');
       expect(service.getPaged).not.toHaveBeenCalled();
       component.actualizarVentaId('4');component.aplicar();expect(component.error()).toBeTruthy();
       component.limpiar();expect(component.error()).toBeFalsy();expect(component.items()).toEqual([row(1)]);

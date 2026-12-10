@@ -4,7 +4,7 @@ import { idComercial, paginaComercial, puedeCambiarPagina } from '../../shared/d
 import { DetalleDocumentalConsulta } from '../../shared/detalle-documental/detalle-documental-consulta';
 import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -24,12 +24,12 @@ import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metod
 const UI=[CommonModule,RouterLink,MatButtonModule,MatCardModule,MatFormFieldModule,MatIconModule,MatInputModule,MatSelectModule,MatSnackBarModule,MatProgressSpinnerModule];
 const estado=(e:EstadoPedidoVenta)=>EstadoPedidoVenta[e]??String(e);
 
-@Component({selector:'app-pedidos-venta-list',standalone:true,imports:UI,template:`<section class="page"><header><div><h1>Pedidos de venta</h1><p>Seguimiento de pedidos originados desde cotizaciones aceptadas.</p></div>@if(puede('Crear')){<a mat-flat-button color="primary" routerLink="/pedidos-venta/nuevo"><mat-icon>add</mat-icon>Nuevo pedido</a>}</header><mat-card><mat-card-content><mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [value]="filtroEstado" (selectionChange)="filtrar($event.value)"><mat-option [value]="null">Todos</mat-option>@for(e of estados;track e){<mat-option [value]="e">{{nombre(e)}}</mat-option>}</mat-select></mat-form-field>@if(loading()){<div class="center" role="status" aria-busy="true"><mat-spinner diameter="40"></mat-spinner><span>Cargando pedidos de venta…</span></div>}@else if(error()){<div class="center" role="alert">No fue posible cargar los pedidos. <button mat-button (click)="cargar()">Reintentar</button></div>}@else{<div class="table" role="region" aria-label="Tabla de pedidos de venta" tabindex="0"><table><thead><tr><th>ID</th><th>Cotización</th><th>Cliente</th><th>Estado</th><th>Total</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>@for(p of items();track p.id){<tr><td>PED-{{p.id}}</td><td>{{p.cotizacionId?('COT-'+p.cotizacionId):'—'}}</td><td>{{p.clienteNombreSnapshot}}</td><td>{{nombre(p.estado)}}</td><td>{{p.total|number:'1.2-2'}}</td><td><a mat-icon-button [routerLink]="['/pedidos-venta',p.id]" aria-label="Ver pedido"><mat-icon>visibility</mat-icon></a>@if(p.estado===EstadoPedidoVenta.Borrador&&puede('Editar')){<a mat-icon-button [routerLink]="['/pedidos-venta',p.id,'editar']" aria-label="Editar pedido"><mat-icon>edit</mat-icon></a>}</td></tr>}@empty{<tr><td colspan="6">Sin resultados.</td></tr>}</tbody></table></div><footer><span>{{total()}} registro(s)</span><div><button mat-button [disabled]="page<=1" (click)="pagina(page-1)">Anterior</button><span>Página {{page}}</span><button mat-button [disabled]="page*pageSize>=total()" (click)="pagina(page+1)">Siguiente</button></div></footer>}</mat-card-content></mat-card></section>`,changeDetection: ChangeDetectionStrategy.Eager,
+@Component({selector:'app-pedidos-venta-list',standalone:true,imports:UI,template:`<section class="page"><header><div><h1>Pedidos de venta</h1><p>Seguimiento de pedidos originados desde cotizaciones aceptadas.</p></div>@if(puede('Crear')&&puede('Ver')){<a mat-flat-button color="primary" routerLink="/pedidos-venta/nuevo"><mat-icon>add</mat-icon>Nuevo pedido</a>}</header><mat-card><mat-card-content><mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [value]="filtroEstado" (selectionChange)="filtrar($event.value)"><mat-option [value]="null">Todos</mat-option>@for(e of estados;track e){<mat-option [value]="e">{{nombre(e)}}</mat-option>}</mat-select></mat-form-field>@if(loading()){<div class="center" role="status" aria-busy="true"><mat-spinner diameter="40"></mat-spinner><span>Cargando pedidos de venta…</span></div>}@else if(error()){<div class="center" role="alert">No fue posible cargar los pedidos. <button mat-button (click)="cargar()">Reintentar</button></div>}@else{<div class="table" role="region" aria-label="Tabla de pedidos de venta" tabindex="0"><table><thead><tr><th>ID</th><th>Cotización</th><th>Cliente</th><th>Estado</th><th>Total</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>@for(p of items();track p.id){<tr><td>PED-{{p.id}}</td><td>{{p.cotizacionId?('COT-'+p.cotizacionId):'—'}}</td><td>{{p.clienteNombreSnapshot}}</td><td>{{nombre(p.estado)}}</td><td>{{p.total|number:'1.2-2'}}</td><td><a mat-icon-button [routerLink]="['/pedidos-venta',p.id]" aria-label="Ver pedido"><mat-icon>visibility</mat-icon></a>@if(nombre(p.estado)===nombre(EstadoPedidoVenta.Borrador)&&puede('Editar')&&puede('Ver')){<a mat-icon-button [routerLink]="['/pedidos-venta',p.id,'editar']" aria-label="Editar pedido"><mat-icon>edit</mat-icon></a>}</td></tr>}@empty{<tr><td colspan="6">Sin resultados.</td></tr>}</tbody></table></div><footer><span>{{total()}} registro(s)</span><div><button mat-button [disabled]="page<=1" (click)="pagina(page-1)">Anterior</button><span>Página {{page}}</span><button mat-button [disabled]="page*pageSize>=total()" (click)="pagina(page+1)">Siguiente</button></div></footer>}</mat-card-content></mat-card></section>`,changeDetection: ChangeDetectionStrategy.Eager,
 styles:[`:host{display:block;min-width:0;max-width:100%}.page{width:100%;max-width:1200px;min-width:0;margin:auto;padding:16px}header,footer{display:flex;justify-content:space-between;gap:16px;align-items:center}header{margin-bottom:16px}h1{margin:0}.center{text-align:center;padding:36px}.table{position:relative;overflow:auto;width:100%;min-width:0;max-width:100%;contain:inline-size}table{width:100%;border-collapse:collapse}th,td{padding:12px;text-align:left;border-bottom:1px solid var(--color-border)}footer{padding-top:12px;flex-wrap:wrap}footer div{display:flex;gap:8px;align-items:center;min-width:0;max-width:100%;flex-wrap:wrap}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}@media(max-width:700px){header,footer{align-items:flex-start;flex-direction:column}}`]})
 export class PedidosVentaListComponent implements OnInit{
   private readonly destroyRef = inject(DestroyRef);
   private listRequest?: Subscription;
-private svc=inject(PedidoVentaService);private permisos=inject(PermisosRuntimeService);readonly items=signal<PedidoVenta[]>([]);readonly total=signal(0);readonly loading=signal(false);readonly error=signal(false);readonly EstadoPedidoVenta=EstadoPedidoVenta;readonly estados=[1,2,3] as EstadoPedidoVenta[];page=1;pageSize=10;filtroEstado:EstadoPedidoVenta|null=null;ngOnInit(){this.cargar()}puede(a:string){return this.permisos.puede('Ventas',a)}nombre(e:EstadoPedidoVenta){return estado(e)}filtrar(e:EstadoPedidoVenta|null){this.filtroEstado=e??null;this.page=1;this.cargar()}pagina(p:number){if(this.loading()||this.error()||!puedeCambiarPagina(p,this.pageSize,this.total()))return;this.page=p;this.cargar()}
+private svc=inject(PedidoVentaService);private permisos=inject(PermisosRuntimeService);readonly items=signal<PedidoVenta[]>([]);readonly total=signal(0);readonly loading=signal(false);readonly error=signal(false);readonly EstadoPedidoVenta=EstadoPedidoVenta;readonly estados=[1,2,3] as EstadoPedidoVenta[];page=1;pageSize=10;filtroEstado:EstadoPedidoVenta|null=null;ngOnInit(){this.cargar()}puede(a:string){return this.permisos.puede('Ventas',a)}nombre(e:EstadoPedidoVenta|string):string{return typeof e==='string'?e:estado(e)}filtrar(e:EstadoPedidoVenta|null){this.filtroEstado=e??null;this.page=1;this.cargar()}pagina(p:number){if(this.loading()||this.error()||!puedeCambiarPagina(p,this.pageSize,this.total()))return;this.page=p;this.cargar()}
   cargar(): void {
     this.listRequest?.unsubscribe();
     this.loading.set(true);
@@ -41,25 +41,31 @@ private svc=inject(PedidoVentaService);private permisos=inject(PermisosRuntimeSe
       this.loading.set(false);
     };
     const filtro = {page:this.page,pageSize:this.pageSize,estado:this.filtroEstado,sortBy:'Id',sortDirection:'desc' as const};
-    if (!this.puede('Ver') || (filtro.estado !== null && !this.estados.includes(filtro.estado))) {
+    if (!this.puede('Ver') || !idComercial(filtro.page) || filtro.pageSize !== 10 || (filtro.estado !== null && !this.estados.includes(filtro.estado))) {
       fail();
       return;
     }
-    this.listRequest = this.svc.getPaged(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    const request = new Subscription();
+    this.listRequest = request;
+    request.add(this.svc.getPaged(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
+        if (!this.puede('Ver')) { fail(); return; }
         const page = paginaComercial(response,filtro.page,filtro.pageSize,row =>
-          idComercial(row.clienteId) && this.estados.some(e => row.estado === e || String(row.estado) === estado(e)) &&
+          idComercial(row.clienteId) && (row.cotizacionId == null || idComercial(row.cotizacionId)) &&
+          typeof row.clienteNombreSnapshot === 'string' && Number.isFinite(row.total) && row.total >= 0 && this.estados.some(e => row.estado === e || String(row.estado) === estado(e)) &&
           (filtro.estado === null || row.estado === filtro.estado || String(row.estado) === estado(filtro.estado)));
         if (!page) {
           fail();
           return;
         }
+        if (filtro.page > 1 && filtro.page > page.totalPages) { this.page = 1; this.cargar(); return; }
         this.items.set(page.items);
         this.total.set(page.totalCount);
         this.loading.set(false);
       },
-      error: fail
-    });
+      error: fail,
+      complete: () => { if (!request.closed && this.listRequest === request && this.loading()) fail(); }
+    }));
   }
 }
 

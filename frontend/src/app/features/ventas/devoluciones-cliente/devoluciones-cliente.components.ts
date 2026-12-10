@@ -2,9 +2,9 @@ import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
 import { idComercial, paginaComercial, puedeCambiarPagina } from '../../../shared/detalle-documental/pagina-comercial';
 import { DetalleDocumentalConsulta } from '../../../shared/detalle-documental/detalle-documental-consulta';
-import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -35,7 +35,7 @@ const UI = [CommonModule, MatButtonModule, MatCardModule, MatFormFieldModule, Ma
     </header>
     <mat-card><mat-card-content>
       <div class="filters">
-        <mat-form-field appearance="outline"><mat-label>Venta ID</mat-label><input matInput type="number" min="1" [value]="ventaIdTexto" (input)="actualizarVentaId($any($event.target).value)"></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Venta ID</mat-label><input matInput type="number" min="1" [value]="ventaIdTexto" (input)="actualizarVentaId($any($event.target).value, $any($event.target).validity.badInput)"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [value]="estado" (selectionChange)="estado=$event.value;aplicar()"><mat-option value="">Todos</mat-option><mat-option value="Borrador">Borrador</mat-option><mat-option value="Confirmada">Confirmada</mat-option><mat-option value="Anulada">Anulada</mat-option></mat-select></mat-form-field>
         <button mat-stroked-button type="button" (click)="aplicar()"><mat-icon>filter_alt</mat-icon>Aplicar</button><button mat-button type="button" (click)="limpiar()">Limpiar</button>
       </div>
@@ -48,16 +48,16 @@ const UI = [CommonModule, MatButtonModule, MatCardModule, MatFormFieldModule, Ma
     </mat-card-content></mat-card>
   </section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
-  styles: [`.page-shell{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:1rem;max-width:1180px;margin:0 auto}.page-header{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start}.eyebrow{margin:0;text-transform:uppercase;font-size:.75rem;letter-spacing:.08em;font-weight:700;opacity:.7}h1{margin:.2rem 0}.filters{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.state{min-height:100px;display:flex;gap:.75rem;align-items:center;justify-content:center}.error{color:var(--mat-sys-error,#b3261e)}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:.8rem;border-bottom:1px solid rgba(127,127,127,.2);text-align:left;white-space:nowrap}.status{padding:.2rem .55rem;border-radius:999px;background:rgba(127,127,127,.15)}.empty{text-align:center;padding:2rem}.pager,.pager div{display:flex;justify-content:space-between;gap:.5rem;align-items:center}.pager{padding-top:1rem;flex-wrap:wrap}.pager div{min-width:0;max-width:100%;flex-wrap:wrap}@media(max-width:680px){.page-header{flex-direction:column}.pager{align-items:flex-start;flex-direction:column}}`]
+  styles: [`.page-shell{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:1rem;max-width:1180px;margin:0 auto}.page-header{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start}.eyebrow{margin:0;text-transform:uppercase;font-size:.75rem;letter-spacing:.08em;font-weight:700;opacity:.7}h1{margin:.2rem 0}.filters{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.state{min-height:100px;display:flex;gap:.75rem;align-items:center;justify-content:center}.error{color:var(--mat-sys-error,#b3261e)}.table-wrap{overflow:auto;min-width:0;max-width:100%;contain:inline-size}table{width:100%;border-collapse:collapse}th,td{padding:.8rem;border-bottom:1px solid rgba(127,127,127,.2);text-align:left;white-space:nowrap}.status{padding:.2rem .55rem;border-radius:999px;background:rgba(127,127,127,.15)}.empty{text-align:center;padding:2rem}.pager,.pager div{display:flex;justify-content:space-between;gap:.5rem;align-items:center}.pager{padding-top:1rem;flex-wrap:wrap}.pager div{min-width:0;max-width:100%;flex-wrap:wrap}@media(max-width:680px){.page-header{flex-direction:column}.pager{align-items:flex-start;flex-direction:column}}`]
 })
 export class DevolucionesClienteListComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private listRequest?: Subscription;
 
   private readonly service=inject(DevolucionClienteService); private readonly permisos=inject(PermisosRuntimeService);
-  readonly items=signal<DevolucionCliente[]>([]); readonly loading=signal(false); readonly error=signal(''); readonly total=signal(0); readonly puedeCrear=signal(false);
+  readonly items=signal<DevolucionCliente[]>([]); readonly loading=signal(false); readonly error=signal(''); readonly total=signal(0); readonly puedeCrear=computed(()=>this.permisos.puede('Ventas','Ver')&&this.permisos.puede('Ventas','Crear'));
   page=1;pageSize=20;ventaId:number|null=null;ventaIdTexto='';estado:''|'Borrador'|'Confirmada'|'Anulada'='';
-  ngOnInit():void{this.puedeCrear.set(this.permisos.puede('Ventas','Crear'));this.cargar();}
+  ngOnInit():void{this.cargar();}
   cargar(): void {
     this.listRequest?.unsubscribe();
     this.loading.set(true);
@@ -69,7 +69,7 @@ export class DevolucionesClienteListComponent implements OnInit {
       this.loading.set(false);
     };
     const filtro = { page: this.page, pageSize: this.pageSize, ventaId: this.ventaId, estado: this.estado || null };
-    if (!this.permisos.puede('Ventas','Ver')) {
+    if (!this.permisos.puede('Ventas','Ver') || !idComercial(filtro.page) || filtro.pageSize !== 20) {
       fail();
       return;
     }
@@ -82,26 +82,32 @@ export class DevolucionesClienteListComponent implements OnInit {
       fail();
       return;
     }
-    this.listRequest = this.service.getPaged(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    const request = new Subscription();
+    this.listRequest = request;
+    request.add(this.service.getPaged(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
+        if (!this.permisos.puede('Ventas','Ver')) { fail(); return; }
         const page = paginaComercial(response,filtro.page,filtro.pageSize,row =>
-          idComercial(row.ventaId) && ['Borrador','Confirmada','Anulada'].includes(this.estadoNombre(row.estado)) &&
+          idComercial(row.ventaId) && (row.facturaId == null || idComercial(row.facturaId)) &&
+          Number.isFinite(row.montoReferencia) && row.montoReferencia >= 0 && typeof row.fechaCreacion === 'string' && Number.isFinite(Date.parse(row.fechaCreacion)) && ['Borrador','Confirmada','Anulada'].includes(this.estadoNombre(row.estado)) &&
           (filtro.ventaId === null || row.ventaId === filtro.ventaId) &&
           (filtro.estado === null || this.estadoNombre(row.estado) === filtro.estado));
         if (!page) {
           fail();
           return;
         }
+        if (filtro.page > 1 && filtro.page > page.totalPages) { this.page = 1; this.cargar(); return; }
         this.items.set(page.items);
         this.total.set(page.totalCount);
         this.loading.set(false);
       },
-      error: fail
-    });
+      error: fail,
+      complete: () => { if (!request.closed && this.listRequest === request && this.loading()) fail(); }
+    }));
   }
   aplicar():void{this.page=1;this.cargar();}
   irPagina(v:number):void{if(this.loading()||this.error()||!puedeCambiarPagina(v,this.pageSize,this.total()))return;this.page=v;this.cargar();}
-  actualizarVentaId(v:string):void{this.ventaIdTexto=v;this.ventaId=v===''?null:/^\d+$/.test(v)?Number(v):NaN;}
+  actualizarVentaId(v:string, entradaInvalida=false):void{this.ventaIdTexto=v;this.ventaId=entradaInvalida?NaN:v===''?null:/^\d+$/.test(v)?Number(v):NaN;}
   limpiar():void{this.actualizarVentaId('');this.estado='';this.aplicar();} estadoNombre(v:EstadoDevolucionCliente):string{return v===1?'Borrador':v===2?'Confirmada':v===3?'Anulada':String(v);}
 }
 

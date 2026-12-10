@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { resolve, join } from 'node:path';
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { bind } from './browser.mjs';
+import { pathToFileURL } from 'node:url';
 
 const frontend=resolve('frontend');
 const require=createRequire(resolve(frontend,'package.json'));
@@ -49,7 +50,7 @@ async function geometry(page,content){
 }
 
 
-const cases=[
+export const cases=[
  {slug:'cotizaciones',path:'/cotizaciones',host:'app-cotizaciones-list',size:10,prefix:'COT-',empty:'Sin resultados.',states:['Borrador','Enviada','Aceptada','Rechazada','Convertida']},
  {slug:'pedidos',path:'/pedidos-venta',host:'app-pedidos-venta-list',size:10,prefix:'PED-',empty:'Sin resultados.',states:['Borrador','Confirmado','Anulado']},
  {slug:'devoluciones',path:'/devoluciones-clientes',host:'app-devoluciones-cliente-list',size:20,prefix:'#',empty:'No hay devoluciones para los filtros seleccionados.',states:['Borrador','Confirmada','Anulada']}
@@ -64,7 +65,7 @@ function validPage(c,v,n,filter=null,sale=null){
   (filter===null||state(c,x.estado)===filter)&&(sale===null||x.ventaId===sale))&&new Set(v.items.map(x=>x.id)).size===v.items.length,'row identities or filters');
  return v;
 }
-async function listCase(page,cfg,c){
+export async function listCase(page,cfg,c){
  const host=page.locator(c.host),table=host.locator('table'),alert=host.getByRole('alert'),loading=host.locator('[role="status"][aria-busy="true"]');
  const retry=host.getByRole('button',{name:'Reintentar',exact:true}),next=host.getByRole('button',{name:'Siguiente',exact:true}),prev=host.getByRole('button',{name:'Anterior',exact:true});
  const footer=host.locator('footer'),empty=host.getByText(c.empty,{exact:true}),select=host.locator('mat-select').first();
@@ -239,4 +240,4 @@ async function main(){
   appendFileSync(process.env.GITHUB_OUTPUT,'authenticated=pass\n');
  }finally{if(ctx)await ctx.close();await browser.close();}
 }
-main().catch(()=>{console.error('QA_SALES_LISTS_LIVE=FAIL stage='+stage);process.exitCode=1;});
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(()=>{console.error('QA_SALES_LISTS_LIVE=FAIL stage='+stage);process.exitCode=1;});

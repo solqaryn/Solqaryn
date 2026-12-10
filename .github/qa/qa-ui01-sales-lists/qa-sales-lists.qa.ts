@@ -140,6 +140,18 @@ for(const c of cases)test('sales-list '+c.slug,async({page})=>{
    expect(second.items.some(x=>first.items.some(y=>x.id===y.id))).toBe(false);
    expect(second.totalCount).toBe(first.totalCount);
    pending=response(page,c.path,firstParams);await prev.click();await render(await browserData(await pending),1);paging='PASS';
+   const vanished=(u:URL)=>m(u)&&u.searchParams.get('page')==='2';
+   const disappear=async(r:Route)=>{
+    if(r.request().method()!=='GET')return r.fallback();
+    const actual=await r.fetch({maxRedirects:0,maxRetries:0});expect(actual.ok()).toBe(true);
+    const e=await actual.json() as Envelope<Listing>;expect(e.success).toBe(true);
+    await r.fulfill({response:actual,json:{...e,data:{...e.data,items:[],totalCount:c.size,totalPages:1}}});
+   };
+   await page.route(vanished,disappear);
+   try{
+    const restoredPage=response(page,c.path,firstParams);await next.click();await render(await browserData(await restoredPage),1);
+    console.log('QA_LOTE17_PAGE_RECOVERY_'+c.slug.toUpperCase()+'=PASS');
+   }finally{await page.unroute(vanished,disappear);}
   }
   if(c.slug==='devoluciones'){
    const input=host.locator('input[type="number"]'),apply=host.getByRole('button',{name:'Aplicar',exact:true});
