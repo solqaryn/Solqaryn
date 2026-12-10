@@ -803,6 +803,17 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             }
             var ownA = await SeedAsync(a.Id, userA.Id, "A");
             var ownB = await SeedAsync(b.Id, userB.Id, "B");
+            var lostB = await SeedAsync(b.Id, userB.Id, "C");
+
+            async Task<int> CountDeleteIntentAsync(int tenant, int actor, int document)
+            {
+                await using var read = new AppDbContext(options);
+                return await read.Set<RegistroAuditoria>().IgnoreQueryFilters().AsNoTracking()
+                    .CountAsync(x => x.EmpresaId == tenant && x.UsuarioId == actor &&
+                        x.Modulo == ModuloSistema.Compras && x.Accion == AccionPermiso.Editar &&
+                        x.Entidad == "CompraDocumento" && x.ReferenciaId == document &&
+                        x.Descripcion == "Solicitud de retiro de comprobante; retiro no confirmado.");
+            }
 
             var documentReads = 0;
             Func<Task>? duringDocumentRead = null;
@@ -856,7 +867,17 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 .Returns(Task.CompletedTask);
             storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
                     "ci-B", "raw", It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask);
+                .Returns(async () =>
+                {
+                    Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, ownB.Document));
+                });
+            storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    "ci-C", "raw", It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, lostB.Document));
+                    throw new TimeoutException("Synthetic provider response loss");
+                });
             var config = new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?> { ["MultiEmpresa:PrivateCommercialFilesPilotEnabled"] = "false" }).Build();
             using var host = await new HostBuilder().ConfigureWebHost(web => web.UseTestServer()
@@ -1018,7 +1039,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 uploadA.PublicId, uploadA.ResourceType, CancellationToken.None), Times.Once);
 
             async Task DeleteAsync((int Purchase, int Document) target, int tenant,
-                string jwt, HttpStatusCode expected)
+                string jwt, HttpStatusCode expected, bool guardDenial = true)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Delete,
                     $"/compras/{target.Purchase}/documentos/{target.Document}");
@@ -1031,9 +1052,12 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     using var json = System.Text.Json.JsonDocument.Parse(
                         await response.Content.ReadAsStringAsync());
                     Assert.False(json.RootElement.GetProperty("success").GetBoolean());
-                    Assert.Equal("TENANT_DATA_ISOLATION_REQUIRED",
-                        json.RootElement.GetProperty("code").GetString());
-                    Assert.True(response.Headers.CacheControl?.NoStore == true);
+                    if (guardDenial)
+                    {
+                        Assert.Equal("TENANT_DATA_ISOLATION_REQUIRED",
+                            json.RootElement.GetProperty("code").GetString());
+                        Assert.True(response.Headers.CacheControl?.NoStore == true);
+                    }
                 }
             }
 
@@ -1080,9 +1104,44 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             Assert.Null(stillA.FechaEliminacion);
             Assert.Equal(a.Id, stillA.EmpresaId);
 
+            Assert.Equal(0, await CountDeleteIntentAsync(a.Id, userA.Id, ownA.Document));
+            Assert.Equal(0, await CountDeleteIntentAsync(b.Id, userB.Id, ownB.Document));
+
+            // A real SQL audit write failure must precede every provider side effect.
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER C1402RejectDeleteAudit BEFORE INSERT ON RegistrosAuditoria " +
+                "FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'synthetic delete audit failure'");
+            try
+            {
+                await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.ServiceUnavailable, guardDenial: false);
+                storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
+                    "ci-B", "raw", It.IsAny<CancellationToken>()), Times.Never);
+                var stillB = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .SingleAsync(x => x.Id == ownB.Document);
+                Assert.False(stillB.Eliminado);
+                Assert.Null(stillB.FechaEliminacion);
+                Assert.Equal(0, await CountDeleteIntentAsync(b.Id, userB.Id, ownB.Document));
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS C1402RejectDeleteAudit");
+            }
+
+            // A lost provider response preserves the durable intent, not a false success/tombstone.
+            await DeleteAsync(lostB, b.Id, jwtB, HttpStatusCode.InternalServerError);
+            Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, lostB.Document));
+            var uncertainB = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(x => x.Id == lostB.Document);
+            Assert.False(uncertainB.Eliminado);
+            Assert.Null(uncertainB.FechaEliminacion);
+            storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(ctx =>
+                ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id), "ci-C", "raw",
+                It.IsAny<CancellationToken>()), Times.Once);
+
             // Tenant B retains its own valid grant and can delete only its own document.
             await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.OK);
             await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.NotFound);
+            Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, ownB.Document));
             storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(ctx =>
                 ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id), "ci-B", "raw",
                 It.IsAny<CancellationToken>()), Times.Once);

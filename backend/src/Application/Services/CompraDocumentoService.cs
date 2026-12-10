@@ -219,6 +219,32 @@ public class CompraDocumentoService : ICompraDocumentoService
             throw new ForbiddenAccessException("El contexto de almacenamiento cambió durante el borrado.");
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         cancellationToken.ThrowIfCancellationRequested();
+
+        // Persist the intent before crossing the irreversible provider boundary.
+        // A failed audit must not allow the remote deletion to proceed.
+        await _auditoria.RegistrarEstrictoAsync(
+            ModuloSistema.Compras,
+            AccionPermiso.Editar,
+            "Solicitud de retiro de comprobante; retiro no confirmado.",
+            documento.Id,
+            entidad: "CompraDocumento",
+            valoresNuevos: new { compraId, documentoId });
+
+        // The audit is an asynchronous boundary too. Re-read the document and
+        // revalidate live authority before acting on its persisted locator.
+        cancellationToken.ThrowIfCancellationRequested();
+        await ObtenerCompraAutorizadaAsync(compraId);
+        var vigente = await _documentoRepository.GetByIdAsync(compraId, documentoId);
+        if (vigente is null || vigente.Eliminado || vigente.Id != documento.Id ||
+            vigente.EmpresaId != tenant.EmpresaId || vigente.CompraId != compraId ||
+            vigente.PublicId != documento.PublicId || vigente.ResourceType != documento.ResourceType ||
+            vigente.Url != documento.Url)
+            return false;
+        if (await ResolverStorageTenantAsync() != tenant)
+            throw new ForbiddenAccessException("El contexto de almacenamiento cambió durante el borrado.");
+        await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
+        cancellationToken.ThrowIfCancellationRequested();
+        documento = vigente;
         await _storage.DeleteAsync(
             tenant,
             documento.PublicId,
