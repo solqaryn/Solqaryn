@@ -228,6 +228,7 @@ export class UbicacionAlmacenFormComponent implements OnInit {
     const almacenId = Number(this.form.controls.almacenId.value);
     this.consultaPadres?.unsubscribe();
     this.padresAlmacenId = null;
+    this.form.controls.ubicacionPadreId.disable({ emitEvent: false });
     this.loadingPadres.set(false);
     this.padresError.set(null);
     this.form.controls.ubicacionPadreId.setValue(null);
@@ -322,6 +323,7 @@ export class UbicacionAlmacenFormComponent implements OnInit {
         this.almacenes.set(almacenes.data.map(a => ({ id: a.id, codigo: a.codigo, nombre: a.nombre, activo: true })));
         this.tipos.set(tipos.data);
         this.form.enable();
+        this.form.controls.ubicacionPadreId.disable({ emitEvent: false });
         this.loading.set(false);
       },
       error: () => this.falloCarga(g, 'No se pudo cargar el registro y sus catálogos.')
@@ -386,6 +388,7 @@ export class UbicacionAlmacenFormComponent implements OnInit {
   private cargarPadres(almacenId: number, actual: UbicacionAlmacen | null = this.ubicacionActual): void {
     this.consultaPadres?.unsubscribe();
     this.padresAlmacenId = null;
+    this.form.controls.ubicacionPadreId.disable({ emitEvent: false });
     const g = this.generacion;
     this.loadingPadres.set(true);
     this.padresError.set(null);
@@ -393,6 +396,7 @@ export class UbicacionAlmacenFormComponent implements OnInit {
     const vigente = () => g === this.generacion && this.form.controls.almacenId.value === almacenId && !this.editor.destroyRef.destroyed;
     const fail = () => {
       if (!vigente()) return;
+      this.form.controls.ubicacionPadreId.disable({ emitEvent: false });
       this.padres.set([]);
       this.loadingPadres.set(false);
       this.padresError.set('No se pudieron cargar las ubicaciones padre.');
@@ -422,6 +426,7 @@ export class UbicacionAlmacenFormComponent implements OnInit {
         this.padresAlmacenId = almacenId;
         this.padres.set(opciones);
         this.loadingPadres.set(false);
+        this.form.controls.ubicacionPadreId.enable({ emitEvent: false });
       },
       error: fail
     });

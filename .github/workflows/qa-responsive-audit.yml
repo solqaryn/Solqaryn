@@ -41,6 +41,10 @@ on:
         description: Recuperar exclusivamente los 30 casos visuales fallidos
         type: boolean
         default: false
+      lote12_topologia_recovery:
+        description: Regresión de ubicaciones internas afectadas por el selector de padre
+        type: boolean
+        default: false
       lote11_form_retry:
         description: Recuperación exclusiva del recorrido de alta y edición de Productos
         type: boolean
@@ -169,6 +173,7 @@ jobs:
       QA_LOTE03_FORMULARIOS: ${{ inputs.lote03_formularios == true }}
       QA_LOTE04_FORMULARIOS: ${{ inputs.lote04_formularios == true }}
       QA_LOTE04_RETRY: ${{ inputs.lote04_retry == true }}
+      QA_LOTE12_TOPOLOGIA_RECOVERY: ${{ inputs.lote12_topologia_recovery == true }}
       QA_LOTE11_FORM_RETRY: ${{ inputs.lote11_form_retry == true }}
       QA_LOTE11_PRODUCTOS: ${{ inputs.lote11_productos == true }}
       QA_LOTE10_INVENTARIO: ${{ inputs.lote10_inventario == true }}
@@ -281,7 +286,12 @@ jobs:
               cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then
               curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5005/health/ready > /dev/null
               echo 'QA_LOCAL_FRONTEND_READY=PASS'
-              if [ "$QA_LOTE11_FORM_RETRY" = true ]; then
+              if [ "$QA_LOTE12_TOPOLOGIA_RECOVERY" = true ]; then
+                grep='QA-UI-01 (funcional: ubicaciones y catálogo de padres vinculado al almacén|lote 06 (catálogos y formulario recuperables|mutación y respuesta rechazada) /ubicaciones-almacen|lote 12: formularios directos de topología con persistencia y descarte)$'
+                PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote12-recovery.xml \
+                  npx playwright test e2e/qa-functional-interactions.qa.ts --config=playwright.qa-responsive.config.ts --workers=1 --retries=0 --reporter=list,junit --grep "$grep"
+                python3 -c 'import xml.etree.ElementTree as E; c=list(E.parse("test-results/qa-lote12-recovery.xml").iter("testcase")); assert len(c)==4 and all(x.find(k) is None for x in c for k in ("failure","error","skipped")); print("QA_LOTE12_RECOVERY_LOCAL=PASS cases=4")'
+              elif [ "$QA_LOTE11_FORM_RETRY" = true ]; then
                 test "$QA_LOTE11_PRODUCTOS" = false
                 test "$QA_LOTE10_INVENTARIO" = false
                 PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/qa-lote11-form-retry.xml \
@@ -525,8 +535,16 @@ jobs:
           path: frontend/test-results/qa-lote07-login.xml
           if-no-files-found: error
           retention-days: 14
+      - name: Publicar evidencia dirigida de topología
+        if: ${{ inputs.lote12_topologia_recovery && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-lote12-recovery-${{ strategy.job-index }}
+          path: frontend/test-results/qa-lote12-recovery.xml
+          if-no-files-found: error
+          retention-days: 14
       - name: Publicar únicamente matriz de rutas y resultados
-        if: ${{ always() && !inputs.catalog_retry && !inputs.lote02_retry && !inputs.lote02_granular && !inputs.lote02_granular_retry && !inputs.lote03_formularios && !inputs.lote04_formularios && !inputs.lote05_formularios && !inputs.lote06_formularios && !inputs.lote07_login_recovery && !inputs.lote07_comercial && !inputs.lote08_roles && !inputs.lote10_inventario && !inputs.lote11_productos && !inputs.lote11_form_retry }}
+        if: ${{ always() && !inputs.lote12_topologia_recovery && !inputs.catalog_retry && !inputs.lote02_retry && !inputs.lote02_granular && !inputs.lote02_granular_retry && !inputs.lote03_formularios && !inputs.lote04_formularios && !inputs.lote05_formularios && !inputs.lote06_formularios && !inputs.lote07_login_recovery && !inputs.lote07_comercial && !inputs.lote08_roles && !inputs.lote10_inventario && !inputs.lote11_productos && !inputs.lote11_form_retry }}
         uses: actions/upload-artifact@v4
         with:
           name: qa-route-audit-${{ strategy.job-index }}

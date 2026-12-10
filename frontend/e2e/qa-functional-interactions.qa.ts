@@ -6088,11 +6088,13 @@ test('QA-UI-01 lote 12: formularios directos de topología con persistencia y de
     expect(ubicacionTipos.length).toBeGreaterThan(0);
     await page.goto('/ubicaciones-almacen/nueva');
     await expect(uf.getByRole('button', { name: 'Guardar ubicación', exact: true })).toBeDisabled();
+    await expect(uf.locator('mat-select[formcontrolname="ubicacionPadreId"]')).toHaveAttribute('aria-disabled', 'true');
     const [padres] = await Promise.all([
       responseFor(page, '/ubicaciones-almacen/activas', { almacenId: String(creado.id) }),
       selectOption(page, uf.locator('mat-select[formcontrolname="almacenId"]'), actualizado.codigo + ' · ' + actualizado.nombre)
     ]);
     expect(await data<UbicacionAlmacen[]>(padres)).toEqual([]);
+    await expect(uf.locator('mat-select[formcontrolname="ubicacionPadreId"]')).toHaveAttribute('aria-disabled', 'false');
     await selectOption(page, uf.locator('mat-select[formcontrolname="tipo"]'), ubicacionTipos[0].nombre);
     await uf.locator('input[formcontrolname="codigo"]').fill(codigo);
     await uf.locator('input[formcontrolname="nombre"]').fill('Ubicación ' + codigo);

@@ -230,7 +230,8 @@ async function waitIdentity(ctx) {
 }
 
 const familiasInventario=[{"path":"/inventario/movimientos","api":"/inventario/movimientos/paged","host":"app-movimientos-list","module":"MovimientosInventario"},{"path":"/inventario/transferencias","api":"/transferencias-inventario","host":"app-transferencias-list","module":"MovimientosInventario"},{"path":"/inventario/conteos","api":"/conteos-inventario","host":"app-conteos-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/reservas","api":"/reservas-inventario","host":"app-reservas-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/ajustes","api":"/inventario/ajustes","host":"app-ajustes-list","module":"Inventario"},{"path":"/inventario/existencias","api":"/existencias-variante","host":"app-existencias-variante-list","module":"Inventario"}];
-const topologyMode=process.argv[2]==='topologia';
+const locationRecovery=process.argv[2]==='ubicaciones';
+const topologyMode=process.argv[2]==='topologia'||locationRecovery;
 const productMode=process.argv[2]==='productos';
 const formMode=process.argv[2]==='formularios';
 const residualMode=process.argv[2]==='residuales';
@@ -241,7 +242,8 @@ const topologyFamilies=[
   {api:'/almacenes',host:'app-almacen-form',module:'Almacenes',owner:'sucursalId',ownerCatalog:'/sucursales/activas',ownerActive:'activa',ownerCode:'sucursalCodigo',ownerName:'sucursalNombre',active:'activo',create:'/almacenes/nuevo',edit:'/almacenes/1/editar',createTitle:'Nuevo almacén',editTitle:'Editar almacén',save:'Guardar almacén'},
   {api:'/ubicaciones-almacen',host:'app-ubicacion-almacen-form',module:'UbicacionesAlmacen',owner:'almacenId',ownerCatalog:'/almacenes/activos',ownerActive:'activo',ownerCode:'almacenCodigo',ownerName:'almacenNombre',active:'activa',create:'/ubicaciones-almacen/nueva',edit:'/ubicaciones-almacen/1/editar',createTitle:'Nueva ubicación',editTitle:'Editar ubicación',save:'Guardar ubicación'}
 ];
-const families=topologyMode?topologyFamilies.flatMap(c=>[{...c,path:c.create},{...c,path:c.edit}]):formMode?[
+const selectedTopology=locationRecovery?topologyFamilies.filter(c=>c.module==='UbicacionesAlmacen'):topologyFamilies;
+const families=topologyMode?selectedTopology.flatMap(c=>[{...c,path:c.create},{...c,path:c.edit}]):formMode?[
   {path:'/productos/nuevo',api:'/productos',host:'app-producto-form',module:'Productos'},
   {path:'/productos/1/editar',api:'/productos',host:'app-producto-form',module:'Productos'}
 ]:residualMode?[
@@ -745,11 +747,15 @@ async function checkTopologyForms(page,c,grants){
   }
   stage=c.create+' direct form';
   const {owners,types}=await read(c.create);
+  stage=c.create+' heading and empty draft';
   await expect(host.getByRole('heading',{name:c.createTitle,exact:true})).toBeVisible();
   await expect(name).toHaveValue('');
   await expect(code).toHaveValue('');
   await expect(save).toBeDisabled();
-  if(locations)await expect(parent).toHaveAttribute('aria-disabled','true');
+  if(locations){
+    stage=c.create+' parent disabled before owner';
+    await expect(parent).toHaveAttribute('aria-disabled','true');
+  }
   await geometry(page,c.create,form);
   stage=c.create+' valid draft and parent dependency';
   let parentsValidated=false;
@@ -757,6 +763,7 @@ async function checkTopologyForms(page,c,grants){
     const chosen=owners[0],label=chosen.codigo+' · '+chosen.nombre;
     if(locations){
       const [response]=await Promise.all([waitGet(page,parentsPath,{almacenId:String(chosen.id)},null,90000),choose(owner,label)]);
+      stage=c.create+' parent catalog loaded';
       const parents=await envelope(response,parentsPath);
       check(validParents(parents,chosen.id),'new location parent scope');
       await expect(parent).not.toHaveAttribute('aria-disabled','true');
@@ -790,6 +797,7 @@ async function checkTopologyForms(page,c,grants){
   const item=listing.items[0],path=c.api+'/'+item.id+'/editar';
   stage=c.edit+' direct record and actual gallery';
   const loaded=await read(path,item),detail=loaded.detail;
+  stage=c.edit+' actual fields and owner';
   await expect(host.getByRole('heading',{name:c.editTitle,exact:true})).toBeVisible();
   await expect(name).toHaveValue(detail.nombre);
   await expect(code).toHaveValue(detail.codigo);
@@ -799,6 +807,7 @@ async function checkTopologyForms(page,c,grants){
     await expect(owner).toHaveAttribute('aria-disabled','true');
     await expect(parent).not.toHaveAttribute('aria-disabled','true');
   }
+  stage=c.edit+' actual gallery';
   const gallery=form.locator('app-registro-galeria');
   await expect(gallery.getByRole('heading',{name:'Fotografías del registro'})).toBeVisible();
   await expect(gallery.getByRole('alert')).toHaveCount(0);
@@ -1115,11 +1124,11 @@ async function run(){
       const grants=await login(page);
       const routes=detailMode?await checkProductDetail(page,grants):formMode?await checkProductForms(page,grants):[];
       if(residualMode)routes.push(await checkProductVariants(page,grants));
-      if(topologyMode)for(const c of topologyFamilies)routes.push(...await checkTopologyForms(page,c,grants));
+      if(topologyMode)for(const c of selectedTopology)routes.push(...await checkTopologyForms(page,c,grants));
       if(!topologyMode&&!formMode&&!detailMode)for(const c of families)routes.push(await (productMode?checkProduct(page,c,grants):checkList(page,c,grants)));
       stage='final identity and evidence';
       const end=await identity(ctx);
-      check(businessWrites===0&&routes.length===(topologyMode?4:(formMode||residualMode)?2:(productMode||detailMode)?1:6),'required routes and no writes');
+      check(businessWrites===0&&routes.length===(topologyMode?(locationRecovery?2:4):(formMode||residualMode)?2:(productMode||detailMode)?1:6),'required routes and no writes');
       const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,start,end,
         authenticated:true,anonymousGuard:true,tenantVerified:true,routes,businessWrites:0,skipped:0};
       writeFileSync(topologyMode?'qa-ui01-lote12-topologia-live.json':residualMode?'qa-ui01-lote11-residual-live.json':detailMode?'qa-ui01-lote11-detail-live.json':formMode?'qa-ui01-lote11-form-live.json':productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});

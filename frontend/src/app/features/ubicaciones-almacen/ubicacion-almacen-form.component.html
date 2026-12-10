@@ -44,7 +44,7 @@
 
         <mat-form-field appearance="outline">
           <mat-label>Ubicación padre</mat-label>
-          <mat-select formControlName="ubicacionPadreId" [disabled]="loadingPadres() || !!padresError() || !form.controls.almacenId.value">
+          <mat-select formControlName="ubicacionPadreId">
             <mat-option [value]="null">Sin padre · nivel raíz</mat-option>
             @for (p of padres(); track p.id) {
               <mat-option [value]="p.id">{{ p.codigo }} · {{ p.nombre }}{{ p.activa ? '' : ' (inactiva · solo conservación)' }}</mat-option>

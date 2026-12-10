@@ -96,6 +96,7 @@ jobs:
       lote03_formularios: ${{ steps.plan.outputs.lote03_formularios }}
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
       lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
+      lote12_topologia_recovery: ${{ steps.plan.outputs.lote12_topologia_recovery }}
       lote12_topologia_live: ${{ steps.plan.outputs.lote12_topologia_live }}
       lote11_detail_live: ${{ steps.plan.outputs.lote11_detail_live }}
       lote11_residual_live: ${{ steps.plan.outputs.lote11_residual_live }}
@@ -174,6 +175,7 @@ jobs:
       lote04_formularios: ${{ needs.plan.outputs.lote04_formularios == 'true' }}
       lote04_retry: ${{ needs.plan.outputs.lote04_retry == 'true' }}
       lote05_formularios: ${{ needs.plan.outputs.lote05_formularios == 'true' }}
+      lote12_topologia_recovery: ${{ needs.plan.outputs.lote12_topologia_recovery == 'true' }}
       lote11_form_retry: ${{ needs.plan.outputs.lote11_form_retry == 'true' }}
       lote11_productos: ${{ needs.plan.outputs.lote11_productos == 'true' }}
       lote10_inventario: ${{ needs.plan.outputs.lote10_inventario == 'true' }}
@@ -1003,7 +1005,7 @@ jobs:
 
   lote11-live:
     needs: [plan, ci, sweep, smoke]
-    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.result == 'success' && (((needs.plan.outputs.lote12_topologia_live == 'true' || needs.plan.outputs.lote11_form_live == 'true' || needs.plan.outputs.lote11_detail_live == 'true') && needs.ci.result == 'skipped' && needs.sweep.result == 'skipped' && needs.smoke.result == 'skipped') || (needs.plan.outputs.lote11_productos == 'true' && ((needs.plan.outputs.lote11_evidence_retry == 'true' && needs.ci.result == 'skipped' && needs.sweep.result == 'skipped' && needs.smoke.result == 'skipped') || (needs.plan.outputs.lote11_evidence_retry == 'false' && needs.ci.result == 'success' && needs.sweep.result == 'success' && needs.smoke.result == 'success')))) }}
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.result == 'success' && ((needs.plan.outputs.lote12_topologia_recovery == 'true' && needs.ci.result == 'skipped' && needs.sweep.result == 'success' && needs.smoke.result == 'skipped') || ((needs.plan.outputs.lote12_topologia_live == 'true' || needs.plan.outputs.lote11_form_live == 'true' || needs.plan.outputs.lote11_detail_live == 'true') && needs.ci.result == 'skipped' && needs.sweep.result == 'skipped' && needs.smoke.result == 'skipped') || (needs.plan.outputs.lote11_productos == 'true' && ((needs.plan.outputs.lote11_evidence_retry == 'true' && needs.ci.result == 'skipped' && needs.sweep.result == 'skipped' && needs.smoke.result == 'skipped') || (needs.plan.outputs.lote11_evidence_retry == 'false' && needs.ci.result == 'success' && needs.sweep.result == 'success' && needs.smoke.result == 'success')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
@@ -1049,6 +1051,12 @@ jobs:
           set -euo pipefail
           npm run test:unit -- --include=src/app/features/almacenes/topologia-form-contexto.spec.ts
           echo QA_LOTE12_UNIT=PASS
+          if [ "${{ needs.plan.outputs.lote12_topologia_recovery }}" = true ]; then
+            npm audit --audit-level=high
+            npm audit --omit=dev --audit-level=high
+            npm run lint
+            npm run build:prod
+          fi
       - name: Equivalencia autenticada de productos y topología sin escrituras
         id: browser
         timeout-minutes: 25
@@ -1058,7 +1066,9 @@ jobs:
           QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
         run: |
           set -euo pipefail
-          if [ "${{ needs.plan.outputs.lote12_topologia_live }}" = true ]; then
+          if [ "${{ needs.plan.outputs.lote12_topologia_recovery }}" = true ]; then
+            node .github/qa/qa-ui01-lote10-live.mjs ubicaciones
+          elif [ "${{ needs.plan.outputs.lote12_topologia_live }}" = true ]; then
             node .github/qa/qa-ui01-lote10-live.mjs topologia
           elif [ "${{ needs.plan.outputs.lote11_residual_live }}" = true ]; then
             node .github/qa/qa-ui01-lote10-live.mjs residuales
@@ -1142,6 +1152,7 @@ jobs:
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
       LOTE05_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote05_formularios }}
       LOTE05_LIVE_RESULT: ${{ needs.lote05-live.result }}
+      LOTE12_TOPOLOGIA_RECOVERY: ${{ needs.plan.outputs.lote12_topologia_recovery }}
       LOTE12_TOPOLOGIA_LIVE: ${{ needs.plan.outputs.lote12_topologia_live }}
       LOTE11_DETAIL_LIVE: ${{ needs.plan.outputs.lote11_detail_live }}
       LOTE11_RESIDUAL_LIVE: ${{ needs.plan.outputs.lote11_residual_live }}
@@ -1429,15 +1440,19 @@ jobs:
               test "$LOTE11_PRODUCTOS_REQUIRED" = false
               test "$CI_REQUIRED" = false
               test "$CI_RESULT" = skipped
-              test "$SWEEP_REQUIRED" = false
-              test "$SWEEP_RESULT" = skipped
+              require_if_selected "$LOTE12_TOPOLOGIA_RECOVERY" "$SWEEP_RESULT"
+              test "$SWEEP_REQUIRED" = "$LOTE12_TOPOLOGIA_RECOVERY"
               test "$SMOKE_REQUIRED" = false
               test "$SMOKE_RESULT" = skipped
               test "$PRIORITY_REQUIRED" = false
               test "$ONE_SHOT" = false
               test "$POST_V10" = false
               test "$LOTE11_PRODUCTOS_LIVE" = success
-              echo QA_LOTE12_TOPOLOGIA_CLOSURE=PASS routes=4 prior=48537210527
+              if [ "$LOTE12_TOPOLOGIA_RECOVERY" = true ]; then
+                echo QA_LOTE12_TOPOLOGIA_CLOSURE=PASS routes=2 prior=48544838891
+              else
+                echo QA_LOTE12_TOPOLOGIA_CLOSURE=PASS routes=4 prior=48537210527
+              fi
               ;;
             false) ;;
             *) exit 1 ;;

@@ -148,6 +148,31 @@ describe('Formularios de topología: identidad y autorización', () => {
     expect(c.puedeGuardar()).toBe(true);
   });
 
+  it('bloquea el padre hasta cargar su catálogo exacto y permite recuperar un fallo', () => {
+    params.next(convertToParamMap({}));
+    const c = crearUbicacion();
+    const padre = c.form.controls.ubicacionPadreId;
+    expect(padre.disabled).toBe(true);
+    const pendiente = new Subject<{ success: boolean; data: ReturnType<typeof ubicacion>[] }>();
+    ubicaciones.getActivas.mockReturnValueOnce(pendiente as unknown as ReturnType<typeof ubicaciones.getActivas>);
+    c.form.patchValue({ almacenId: 9, codigo: 'U1', nombre: 'Nueva', tipo: 'Pasillo' });
+    c.onAlmacenSeleccionado();
+    expect(padre.disabled).toBe(true);
+    expect(c.puedeGuardar()).toBe(false);
+    pendiente.error(new Error('Catálogo temporalmente no disponible'));
+    expect(padre.disabled).toBe(true);
+    expect(c.padresError()).not.toBeNull();
+    c.reintentarPadres();
+    expect(padre.enabled).toBe(true);
+    expect(c.padresError()).toBeNull();
+    expect(c.puedeGuardar()).toBe(true);
+    c.form.controls.almacenId.setValue(null);
+    c.onAlmacenSeleccionado();
+    expect(padre.disabled).toBe(true);
+    expect(padre.value).toBeNull();
+    expect(c.puedeGuardar()).toBe(false);
+  });
+
   it('rechaza identificadores fuera de Int32 antes de consultar en ambas rutas', () => {
     params.next(convertToParamMap({ id: '2147483648' }));
     const a = crearAlmacen();
