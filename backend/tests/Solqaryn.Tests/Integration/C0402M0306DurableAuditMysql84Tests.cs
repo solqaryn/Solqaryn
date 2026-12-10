@@ -311,15 +311,70 @@ public sealed class C0402M0306DurableAuditMysql84Tests
                 ALTER TABLE V23C0402ContractAuditIsolated
                 DROP PRIMARY KEY, ADD PRIMARY KEY (EventId)
                 """);
+            // The isolated append-only contract cannot accept triggers:
+            // a BEFORE trigger can alter an acknowledged event, and an AFTER
+            // trigger can perform a nontransactional write even if we roll back.
+            await ExecuteAsync(isolated, """
+                CREATE TRIGGER V23C0402RewriteAudit
+                BEFORE INSERT ON V23C0402ContractAuditIsolated
+                FOR EACH ROW SET NEW.OutcomeCode = 'SERVER_PREFLIGHT_UNAVAILABLE'
+                """);
+            await AssertUnsafeReplayStorageDenied();
+            await ExecuteAsync(isolated, "DROP TRIGGER V23C0402RewriteAudit");
+            await ExecuteAsync(isolated, """
+                CREATE TABLE V23C0402AuditSideEffect (Marker INT NOT NULL)
+                ENGINE=MyISAM
+                """);
+            await ExecuteAsync(isolated, """
+                CREATE TRIGGER V23C0402WriteSideEffect
+                AFTER INSERT ON V23C0402ContractAuditIsolated
+                FOR EACH ROW INSERT INTO V23C0402AuditSideEffect VALUES (1)
+                """);
+            await AssertUnsafeReplayStorageDenied();
+            await using (var verify = new MySqlConnection(isolated))
+            {
+                await verify.OpenAsync();
+                await using var count = verify.CreateCommand();
+                count.CommandText = "SELECT COUNT(*) FROM V23C0402AuditSideEffect";
+                Assert.Equal(0L, Convert.ToInt64(await count.ExecuteScalarAsync()));
+            }
+            await ExecuteAsync(isolated, "DROP TRIGGER V23C0402WriteSideEffect");
             Assert.True(await sink.AppendAsync(replay, CancellationToken.None));
             Assert.True(await sink.AppendAsync(replay, CancellationToken.None));
             Assert.False(await sink.AppendAsync(collision, CancellationToken.None));
+
+            // MySQL BOOLEAN is TINYINT(1), not a two-value enum. A corrupt
+            // candidate flag of 2 must not be acknowledged as a true replay.
+            var corrupt = new C0402ContractAuditEntry(
+                "C0402_CONTRACT_PREFLIGHT", accepted.Code, true);
+            await using (var inject = new MySqlConnection(isolated))
+            {
+                await inject.OpenAsync();
+                await using var insert = inject.CreateCommand();
+                insert.CommandText = """
+                    INSERT INTO V23C0402ContractAuditIsolated
+                    (EventId, EventCode, OutcomeCode, IsDomainCandidateOnly, OccurredUtc)
+                    VALUES (@id, @event, @outcome, 2, UTC_TIMESTAMP(6))
+                    """;
+                insert.Parameters.AddWithValue("@id", corrupt.EventId);
+                insert.Parameters.AddWithValue("@event", corrupt.EventCode);
+                insert.Parameters.AddWithValue("@outcome", corrupt.OutcomeCode);
+                Assert.Equal(1, await insert.ExecuteNonQueryAsync());
+            }
+            Assert.False(await sink.AppendAsync(corrupt, CancellationToken.None));
             await using (var verify = new MySqlConnection(isolated))
             {
                 await verify.OpenAsync();
                 await using var count = verify.CreateCommand();
                 count.CommandText = "SELECT COUNT(*) FROM V23C0402ContractAuditIsolated";
-                Assert.Equal(1L, Convert.ToInt64(await count.ExecuteScalarAsync()));
+                Assert.Equal(2L, Convert.ToInt64(await count.ExecuteScalarAsync()));
+                await using var flag = verify.CreateCommand();
+                flag.CommandText = """
+                    SELECT CAST(IsDomainCandidateOnly AS SIGNED)
+                    FROM V23C0402ContractAuditIsolated WHERE EventId = @id
+                    """;
+                flag.Parameters.AddWithValue("@id", corrupt.EventId);
+                Assert.Equal(2L, Convert.ToInt64(await flag.ExecuteScalarAsync()));
             }
         }
         finally

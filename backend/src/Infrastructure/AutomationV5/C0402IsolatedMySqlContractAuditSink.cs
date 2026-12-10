@@ -46,7 +46,9 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
             await using var tx = await db.BeginTransactionAsync(
                 IsolationLevel.ReadCommitted, token);
             // Pin table metadata before checking the storage contract; concurrent
-            // DDL must not replace the engine or replay key before the INSERT.
+            // DDL must not replace the engine, replay key or trigger contract before INSERT.
+            // Triggers are outside this isolated append-only storage contract: even a
+            // rollback cannot undo a trigger's write to a nontransactional table.
             await using (var pin = db.CreateCommand())
             {
                 pin.Transaction = tx;
@@ -63,6 +65,12 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
                     WHERE BINARY TABLE_SCHEMA = BINARY DATABASE()
                       AND BINARY TABLE_NAME = BINARY 'V23C0402ContractAuditIsolated'
                       AND TABLE_TYPE = 'BASE TABLE'
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM information_schema.TRIGGERS
+                          WHERE BINARY EVENT_OBJECT_SCHEMA = BINARY DATABASE()
+                            AND BINARY EVENT_OBJECT_TABLE = BINARY 'V23C0402ContractAuditIsolated'
+                      )
                       AND (
                           SELECT CASE
                               WHEN COUNT(*) = 1 AND COUNT(CASE
@@ -113,14 +121,20 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
             }
             catch (MySqlException ex) when (ex.Number == 1062)
             {
-                // The previous acknowledgement may have been lost after COMMIT.
-                // A retry of the same opaque event can succeed only if the
-                // existing durable record matches exactly. Never update it or
-                // treat a conflicting duplicate as a successful audit.
-                await using var existing = db.CreateCommand();
+                // A lost acknowledgement can be recovered only by an exact
+                // existing record. Never rewrite audit history.
+            }
+
+            // Check the actual values before acknowledging either a fresh
+            // INSERT or replay. A permissive schema/provider must not silently
+            // coerce an event into different durable evidence. SQL's explicit
+            // integer cast avoids treating any nonzero TINYINT as boolean true.
+            await using (var existing = db.CreateCommand())
+            {
                 existing.Transaction = tx;
                 existing.CommandText = """
-                    SELECT EventId, EventCode, OutcomeCode, IsDomainCandidateOnly
+                    SELECT EventId, EventCode, OutcomeCode,
+                           CAST(IsDomainCandidateOnly AS SIGNED)
                     FROM V23C0402ContractAuditIsolated
                     WHERE EventId = @existingId
                     """;
@@ -133,7 +147,8 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
                     string.Equals(reader.GetString(0), entry.EventId, StringComparison.Ordinal) &&
                     string.Equals(reader.GetString(1), entry.EventCode, StringComparison.Ordinal) &&
                     string.Equals(reader.GetString(2), entry.OutcomeCode, StringComparison.Ordinal) &&
-                    reader.GetBoolean(3) == entry.IsDomainCandidateOnly &&
+                    !reader.IsDBNull(3) &&
+                    reader.GetInt64(3) == (entry.IsDomainCandidateOnly ? 1L : 0L) &&
                     !await reader.ReadAsync(token);
                 token.ThrowIfCancellationRequested();
                 if (!matches)
