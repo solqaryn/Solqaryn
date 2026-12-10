@@ -224,6 +224,53 @@ public sealed class C0402M0306DurableAuditMysql84Tests
             Assert.Equal("CONTRACT_AUDIT_SINK_UNAVAILABLE", failClosed.Code);
             Assert.False(failClosed.IsDomainCandidateOnly);
             Assert.Equal(3, logger.Lines.Count);
+
+            // Same schema and table name are insufficient for a durable audit:
+            // a nontransactional table or an updatable view must not be written.
+            await ExecuteAsync(isolated, """
+                CREATE TABLE V23C0402ContractAuditIsolated (
+                    EventId CHAR(32) NOT NULL PRIMARY KEY,
+                    EventCode VARCHAR(64) NOT NULL,
+                    OutcomeCode VARCHAR(96) NOT NULL,
+                    IsDomainCandidateOnly BOOLEAN NOT NULL,
+                    OccurredUtc DATETIME(6) NOT NULL
+                ) ENGINE=MyISAM
+                """);
+            var nonTransactional = await preflight.PrepareAuditedAsync(intent);
+            Assert.Equal("CONTRACT_AUDIT_SINK_UNAVAILABLE", nonTransactional.Code);
+            Assert.False(nonTransactional.IsDomainCandidateOnly);
+            await using (var verify = new MySqlConnection(isolated))
+            {
+                await verify.OpenAsync();
+                await using var count = verify.CreateCommand();
+                count.CommandText = "SELECT COUNT(*) FROM V23C0402ContractAuditIsolated";
+                Assert.Equal(0L, Convert.ToInt64(await count.ExecuteScalarAsync()));
+            }
+            await ExecuteAsync(isolated, "DROP TABLE V23C0402ContractAuditIsolated");
+            await ExecuteAsync(isolated, """
+                CREATE TABLE V23C0402BackingAudit (
+                    EventId CHAR(32) NOT NULL PRIMARY KEY,
+                    EventCode VARCHAR(64) NOT NULL,
+                    OutcomeCode VARCHAR(96) NOT NULL,
+                    IsDomainCandidateOnly BOOLEAN NOT NULL,
+                    OccurredUtc DATETIME(6) NOT NULL
+                ) ENGINE=InnoDB
+                """);
+            await ExecuteAsync(isolated, """
+                CREATE VIEW V23C0402ContractAuditIsolated AS
+                SELECT EventId, EventCode, OutcomeCode, IsDomainCandidateOnly, OccurredUtc
+                FROM V23C0402BackingAudit
+                """);
+            var viewDenied = await preflight.PrepareAuditedAsync(intent);
+            Assert.Equal("CONTRACT_AUDIT_SINK_UNAVAILABLE", viewDenied.Code);
+            Assert.False(viewDenied.IsDomainCandidateOnly);
+            await using (var verify = new MySqlConnection(isolated))
+            {
+                await verify.OpenAsync();
+                await using var count = verify.CreateCommand();
+                count.CommandText = "SELECT COUNT(*) FROM V23C0402BackingAudit";
+                Assert.Equal(0L, Convert.ToInt64(await count.ExecuteScalarAsync()));
+            }
         }
         finally
         {

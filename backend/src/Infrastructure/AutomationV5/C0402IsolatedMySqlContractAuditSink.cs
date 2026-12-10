@@ -45,6 +45,32 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
             await db.OpenAsync(token);
             await using var tx = await db.BeginTransactionAsync(
                 IsolationLevel.ReadCommitted, token);
+            // Pin the table metadata for the transaction before checking its
+            // engine; concurrent DDL must not replace it before the INSERT.
+            await using (var pin = db.CreateCommand())
+            {
+                pin.Transaction = tx;
+                pin.CommandText = "SELECT EventId FROM V23C0402ContractAuditIsolated LIMIT 0";
+                await using var reader = await pin.ExecuteReaderAsync(token);
+            }
+            token.ThrowIfCancellationRequested();
+            await using (var storage = db.CreateCommand())
+            {
+                storage.Transaction = tx;
+                storage.CommandText = """
+                    SELECT ENGINE
+                    FROM information_schema.TABLES
+                    WHERE BINARY TABLE_SCHEMA = BINARY DATABASE()
+                      AND BINARY TABLE_NAME = BINARY 'V23C0402ContractAuditIsolated'
+                      AND TABLE_TYPE = 'BASE TABLE'
+                    """;
+                var engine = await storage.ExecuteScalarAsync(token);
+                token.ThrowIfCancellationRequested();
+                if (engine is not string name ||
+                    !string.Equals(name, "InnoDB", StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+
             await using var cmd = db.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText = """
