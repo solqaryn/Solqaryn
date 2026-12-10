@@ -922,6 +922,13 @@ if lote11_detail_live:
     subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote11-formularios.py"])
     subprocess.check_call(["node", "--check", ".github/qa/qa-ui01-lote10-live.mjs"])
     subprocess.check_call(["python3", ".github/qa/qa-ui01-lote11-formularios.py", "detail-plan"])
+# Lote 11: ambas rutas residuales, recuperando el expediente del último SHA aprobado.
+lote11_residual_live = before == "bf2885fd8b48db58fcd2be7c3879cb467407bc0e" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote11-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+if lote11_residual_live:
+    subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote11-formularios.py"])
+    subprocess.check_call(["node", "--check", ".github/qa/qa-ui01-lote10-live.mjs"])
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-lote11-formularios.py", "residual-plan"])
+    lote11_detail_live = True
 # Lote 11: equivalencia local acreditada y dos formularios directos LIVE.
 lote11_form_live = before == "c7a12c3727a80b9a1a00b3e5983c8a1351f1781a" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",".github/qa/qa-ui01-lote11-formularios.py"])
 lote11_form_live = lote11_form_live or (before == "e205d13c2a74025c34e8467b76d17363843d3e4c" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote11-formularios.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]))
@@ -1011,6 +1018,7 @@ if lote11_form_retry:
     print("QA_LOTE11_FORM_EQUIVALENCE=PASS prior=48239680205 cases=592 ci=YES smoke=YES")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote11_detail_live=" + ("true" if lote11_detail_live else "false") + "\n")
+    out.write("lote11_residual_live=" + ("true" if lote11_residual_live else "false") + "\n")
     out.write("lote11_form_live=" + ("true" if lote11_form_live else "false") + "\n")
     out.write("lote11_form_retry=" + ("true" if lote11_form_retry else "false") + "\n")
     out.write("lote11_certificacion=" + ("true" if lote11_certificacion else "false") + "\n")

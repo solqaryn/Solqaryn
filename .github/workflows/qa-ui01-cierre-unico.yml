@@ -97,6 +97,7 @@ jobs:
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
       lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
       lote11_detail_live: ${{ steps.plan.outputs.lote11_detail_live }}
+      lote11_residual_live: ${{ steps.plan.outputs.lote11_residual_live }}
       lote11_form_live: ${{ steps.plan.outputs.lote11_form_live }}
       lote11_form_retry: ${{ steps.plan.outputs.lote11_form_retry }}
       lote11_evidence_retry: ${{ steps.plan.outputs.lote11_evidence_retry }}
@@ -1048,7 +1049,9 @@ jobs:
           QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
         run: |
           set -euo pipefail
-          if [ "${{ needs.plan.outputs.lote11_detail_live }}" = true ]; then
+          if [ "${{ needs.plan.outputs.lote11_residual_live }}" = true ]; then
+            node .github/qa/qa-ui01-lote10-live.mjs residuales
+          elif [ "${{ needs.plan.outputs.lote11_detail_live }}" = true ]; then
             node .github/qa/qa-ui01-lote10-live.mjs detalle
           elif [ "${{ needs.plan.outputs.lote11_form_live }}" = true ]; then
             node .github/qa/qa-ui01-lote10-live.mjs formularios
@@ -1058,7 +1061,9 @@ jobs:
       - name: Validar evidencia segura de identidad y controles LIVE
         run: |
           set -euo pipefail
-          if [ "${{ needs.plan.outputs.lote11_detail_live }}" = true ]; then
+          if [ "${{ needs.plan.outputs.lote11_residual_live }}" = true ]; then
+            python3 .github/qa/qa-ui01-lote11-formularios.py residual-result qa-ui01-lote11-residual-live.json
+          elif [ "${{ needs.plan.outputs.lote11_detail_live }}" = true ]; then
             python3 .github/qa/qa-ui01-lote11-formularios.py detail-result qa-ui01-lote11-detail-live.json
           elif [ "${{ needs.plan.outputs.lote11_form_live }}" = true ]; then
             python3 .github/qa/qa-ui01-lote11-formularios.py result qa-ui01-lote11-form-live.json
@@ -1070,7 +1075,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: qa-ui01-lote11-live-${{ github.run_id }}
-          path: ${{ needs.plan.outputs.lote11_detail_live == 'true' && 'qa-ui01-lote11-detail-live.json' || needs.plan.outputs.lote11_form_live == 'true' && 'qa-ui01-lote11-form-live.json' || 'qa-ui01-lote11-live.json' }}
+          path: ${{ needs.plan.outputs.lote11_residual_live == 'true' && 'qa-ui01-lote11-residual-live.json' || needs.plan.outputs.lote11_detail_live == 'true' && 'qa-ui01-lote11-detail-live.json' || needs.plan.outputs.lote11_form_live == 'true' && 'qa-ui01-lote11-form-live.json' || 'qa-ui01-lote11-live.json' }}
           if-no-files-found: error
           retention-days: 14
 
@@ -1125,6 +1130,7 @@ jobs:
       LOTE05_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote05_formularios }}
       LOTE05_LIVE_RESULT: ${{ needs.lote05-live.result }}
       LOTE11_DETAIL_LIVE: ${{ needs.plan.outputs.lote11_detail_live }}
+      LOTE11_RESIDUAL_LIVE: ${{ needs.plan.outputs.lote11_residual_live }}
       LOTE11_FORM_LIVE: ${{ needs.plan.outputs.lote11_form_live }}
       LOTE11_FORM_RETRY: ${{ needs.plan.outputs.lote11_form_retry }}
       LOTE11_EVIDENCE_RETRY: ${{ needs.plan.outputs.lote11_evidence_retry }}
@@ -1418,7 +1424,11 @@ jobs:
               test "$ONE_SHOT" = false
               test "$POST_V10" = false
               test "$LOTE11_PRODUCTOS_LIVE" = success
-              echo QA_LOTE11_DETAIL_LIVE_CLOSURE=PASS prior=48305839755
+              case "$LOTE11_RESIDUAL_LIVE" in
+                true) echo QA_LOTE11_RESIDUAL_LIVE_CLOSURE=PASS routes=2 prior=48441056963 ;;
+                false) echo QA_LOTE11_DETAIL_LIVE_CLOSURE=PASS prior=48305839755 ;;
+                *) exit 1 ;;
+              esac
               ;;
             false) ;;
             *) exit 1 ;;

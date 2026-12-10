@@ -339,6 +339,145 @@ def detail_result(filename):
          route["stockCancelled"] == (route["canEdit"] and route["simpleProduct"]), "detail authorized actions")
     print("QA_LOTE11_DETAIL_RESULT=PASS widths=16 writes=0")
 
+
+RESIDUAL_SOURCE = "bf2885fd8b48db58fcd2be7c3879cb467407bc0e"
+RESIDUAL_RUN = 48441056963
+RESIDUAL_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote11-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+RESIDUAL_JOBS = {
+    148792545908: "plan",
+    148792702064: "smoke / QA disponibilidad, aislamiento y smoke",
+    148792702252: "sweep / Rutas y tema - 768,1024,1280,1440",
+    148792702335: "sweep / Rutas y tema - 412,414,430,480",
+    148792702346: "ci / Backend Release y pruebas",
+    148792702358: "sweep / Rutas y tema - 320,360,375,390",
+    148792702395: "sweep / Rutas y tema - 1920,2048,2400,2560",
+    148792702417: "ci / Higiene y scope",
+    148792702542: "ci / Frontend producción y routing",
+    148802286183: "verify-required-closure",
+}
+RESIDUAL_ARTIFACTS = {
+    16353121644: ("qa-route-audit-0", 14917, "081a451f172aa38f7ead48ff2dfea2556d937740a27caa02733ad0f295751f3c"),
+    16353282533: ("qa-route-audit-1", 14918, "68f053c0f9b714c3b86c61ffa338d0a4af55cdf263efda73fa7442ee607f8deb"),
+    16353845730: ("qa-route-audit-2", 14935, "a35320a99b84f6da6f1172b3d219ebd3a08a979b63a7cdf2d64af26a2d4cfb14"),
+    16351573616: ("qa-route-audit-3", 14958, "241483916adba5b4fea06f6555018d6aa154f1bcf3978b776a295a6863c676f8"),
+}
+
+def residual_scope():
+    head = os.environ["GITHUB_SHA"]
+    need(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPO and
+         os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME") == "push" and
+         os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "residual scope")
+    need(re.fullmatch(r"[a-f0-9]{40}", head) and git("rev-parse", "HEAD") == head and
+         git("rev-parse", "HEAD^") == RESIDUAL_SOURCE, "residual causal head")
+    return head
+
+def residual_plan():
+    head = residual_scope()
+    need(api("branches/qa")["commit"]["sha"] == head, "residual current head")
+    need(set(git("diff", "--name-only", RESIDUAL_SOURCE, head).splitlines()) == RESIDUAL_FILES, "residual exact changeset")
+    subprocess.check_call(["git", "diff", "--check", RESIDUAL_SOURCE, head])
+    for path in ("frontend", "backend", "scripts", "render.yaml", ".agents", "AGENTS.md"):
+        need(git("rev-parse", RESIDUAL_SOURCE + ":" + path) == git("rev-parse", head + ":" + path), "residual unchanged " + path)
+    run = api("actions/runs/" + str(RESIDUAL_RUN))
+    need(run["head_sha"] == RESIDUAL_SOURCE and run["head_branch"] == "qa" and
+         run["status"] == "completed" and run["conclusion"] == "success" and run["run_attempt"] == 1 and
+         run["path"] == ".github/workflows/qa-ui01-cierre-unico.yml", "residual causal run")
+    jobs = api("actions/runs/" + str(RESIDUAL_RUN) + "/jobs?per_page=100")
+    need(jobs["total_count"] == len(jobs["jobs"]) and
+         {j["id"]: j["name"] for j in jobs["jobs"] if j["conclusion"] == "success"} == RESIDUAL_JOBS and
+         all(j["status"] == "completed" and j["conclusion"] in ("success", "skipped") for j in jobs["jobs"]),
+         "residual ten causal jobs")
+    need("QA_REQUIRED_CLOSURE=PASS" in detail_log(148802286183), "residual required closure")
+    need("SOLQARYN PROJECT SCOPE GATE OK" in detail_log(148792702417), "residual scope proof")
+    front = detail_log(148792702542)
+    need("producto-detail.component.spec.ts (10 tests)" in front and "producto-variantes.component.spec.ts (13 tests)" in front and
+         "105 passed (" in front, "residual frontend regressions")
+    need("Passed:  2740, Skipped:     0, Total:  2740" in detail_log(148792702346), "residual backend regressions")
+    for jid, name in RESIDUAL_JOBS.items():
+        if name.startswith("sweep /"):
+            log = detail_log(jid)
+            need("152 passed (" in log and all(marker in log for marker in (
+                "QA_LOTE11_FORMULARIOS_PERSISTIDOS=PASS", "QA_LOTE11_DETALLE_IDENTIDAD=PASS",
+                "QA_LOTE11_VARIANTES_IDENTIDAD_PERSISTIDA=PASS", "QA_LOTE11_AJUSTE_FORMAL_DESDE_PRODUCTO=PASS")),
+                "residual four functional cases " + str(jid))
+    listing = api("actions/runs/" + str(RESIDUAL_RUN) + "/artifacts?per_page=100")
+    need(listing["total_count"] == len(listing["artifacts"]), "residual artifact list")
+    actual = {a["id"]: (a["name"], a["size_in_bytes"], a["digest"].removeprefix("sha256:"))
+              for a in listing["artifacts"] if a["id"] in RESIDUAL_ARTIFACTS and not a["expired"] and
+              a["workflow_run"]["id"] == RESIDUAL_RUN and a["workflow_run"]["head_sha"] == RESIDUAL_SOURCE and
+              a["workflow_run"]["head_branch"] == "qa"}
+    need(actual == RESIDUAL_ARTIFACTS, "residual pinned archives")
+    seen = set()
+    targets = {"/productos/1", "/productos/1/variantes"}
+    for aid, (name, size, digest) in RESIDUAL_ARTIFACTS.items():
+        blob = subprocess.check_output(["gh", "api", "--allow-escape-sequences",
+                                        "repos/" + REPO + "/actions/artifacts/" + str(aid) + "/zip"], timeout=90)
+        need(len(blob) == size and hashlib.sha256(blob).hexdigest() == digest, "residual archive " + name)
+        with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            reports = [p for p in z.namelist() if p.rsplit("/", 1)[-1] == "qa-route-audit.json"]
+            need(len(reports) == 4, "residual four widths")
+            for path in reports:
+                report = json.loads(z.read(path))
+                width = report["width"]
+                need(report["sha"] == RESIDUAL_SOURCE and width in DETAIL_WIDTHS and width not in seen, "residual audit identity")
+                seen.add(width)
+                selected = [r for r in report["resultados"] if r["ruta"] in targets]
+                need(len(selected) == 2 and {r["ruta"] for r in selected} == targets and
+                     all(r["estado"] == "PASS" and r["modo"] == "AUTH_FIXTURE" and bool(r["interfaz"]) for r in selected) and
+                     all(r["estado"] == "PASS" for r in report["resultados"]), "residual authenticated visual targets")
+        print("QA_LOTE11_RESIDUAL_AUDIT=PASS " + name, flush=True)
+    need(seen == DETAIL_WIDTHS, "residual sixteen widths")
+    def rows(sha):
+        return {x.split(" | ")[0]: x for x in git("show", sha + ":" + MATRIX).splitlines()
+                if re.fullmatch(r"\| `/[^`]*` \|.*\| (?:NO )?CERTIFICADA \|", x)}
+    old, new = rows(RESIDUAL_SOURCE), rows(head)
+    need(len(old) == len(new) == 150 and old == new and
+         sum(x.endswith("| CERTIFICADA |") for x in new.values()) == 36 and
+         all(new["| `" + path + "`"].endswith("| NO CERTIFICADA |") for path in targets),
+         "residual preserve exact matrix certification")
+    print("QA_LOTE11_RESIDUAL_LOCAL_EQUIVALENCE=PASS cases=608 widths=16 prior=48441056963", flush=True)
+
+def residual_result(filename):
+    head = residual_scope()
+    with open(filename, encoding="utf-8") as stream:
+        report = json.load(stream)
+    need(report["repository"] == REPO and report["branch"] == "qa" and report["head"] == head and
+         report["authenticated"] is True and report["anonymousGuard"] is True and report["tenantVerified"] is True and
+         report["businessWrites"] == 0 and report["skipped"] == 0, "residual safe live evidence")
+    for identity in (report["start"], report["end"]):
+        for key, path in (("front", "frontend"), ("back", "backend")):
+            sha = identity[key]
+            need(re.fullmatch(r"[a-f0-9]{40}", sha) and
+                 git("rev-parse", sha + ":" + path) == git("rev-parse", head + ":" + path), "residual served " + path)
+    routes = report["routes"]
+    need(len(routes) == 2 and {r["path"] for r in routes} == {"/productos/1", "/productos/1/variantes"}, "two residual routes")
+    detail = next(r for r in routes if r["path"] == "/productos/1")
+    variants = next(r for r in routes if r["path"] == "/productos/1/variantes")
+    for route in routes:
+        need(route["responsive"] == 16 and route["businessWrites"] == 0 and
+             all(route[k] is True for k in ("readValidated", "permissionControls", "invalidIdRejected", "recovered", "retainedInstance")) and
+             type(route["secondRecordAvailable"]) is bool, "residual route " + route["path"])
+    need(all(detail[k] is True for k in ("populated", "detailValidated", "galleryValidated", "returnedToList")) and
+         all(type(detail[k]) is bool for k in ("galleryPopulated", "canEdit", "canExport", "canAdjust", "simpleProduct",
+                                              "editCancelled", "variantsClosed", "stockCancelled")), "detail real states")
+    need(detail["editCancelled"] == detail["variantsClosed"] == detail["canEdit"] and
+         detail["stockCancelled"] == detail["canAdjust"] and
+         (not detail["canAdjust"] or (detail["canEdit"] and detail["simpleProduct"])) and
+         detail["downloadsVerified"] == (2 if detail["canExport"] and detail["galleryPopulated"] else 0), "detail actions")
+    need(variants["returnedToDetail"] is True and type(variants["variantCount"]) is int and variants["variantCount"] >= 0 and
+         variants["populated"] == (variants["variantCount"] > 0), "variants populated state")
+    need(all(type(variants[k]) is bool for k in ("canCreate", "canDelete", "canExport", "canAdjust", "commercialAvailable",
+        "removableAvailable", "activeAvailable", "editCancelled", "stateCancelled", "deleteCancelled", "adjustmentCancelled")), "variant permissions and real states")
+    need(variants["editCancelled"] == variants["stateCancelled"] == variants["commercialAvailable"] and
+         variants["deleteCancelled"] == (variants["canDelete"] and variants["removableAvailable"]) and
+         variants["adjustmentCancelled"] == (variants["canAdjust"] and variants["activeAvailable"]), "variant authorized actions")
+    need(variants["galleriesChecked"] == min(2, variants["variantCount"]) and
+         0 <= variants["ownGalleries"] <= variants["galleriesChecked"] and
+         0 <= variants["downloadableGalleries"] <= variants["galleriesChecked"] and
+         variants["downloadsVerified"] == variants["downloadableGalleries"] and
+         (variants["canExport"] or variants["downloadsVerified"] == 0), "variant real galleries")
+    print("QA_LOTE11_RESIDUAL_RESULT=PASS routes=2 widths=16 writes=0")
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["plan"]:
         plan()
@@ -346,6 +485,10 @@ if __name__ == "__main__":
         certify_forms()
     elif sys.argv[1:] == ["detail-plan"]:
         detail_plan()
+    elif sys.argv[1:] == ["residual-plan"]:
+        residual_plan()
+    elif len(sys.argv) == 3 and sys.argv[1] == "residual-result":
+        residual_result(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "detail-result":
         detail_result(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "result":
