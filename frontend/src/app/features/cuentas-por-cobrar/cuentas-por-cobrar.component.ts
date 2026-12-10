@@ -4,7 +4,7 @@ import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnDestroy, OnInit, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { finalize, type Subscription } from 'rxjs';
+import { finalize, take, throwIfEmpty, type Subscription } from 'rxjs';
 import { Factura } from '../../core/models/factura.model';
 import { idComercial } from '../../shared/detalle-documental/pagina-comercial';
 import { FacturaService } from '../../services/factura.service';
@@ -231,7 +231,7 @@ export class CuentasPorCobrarComponent implements OnInit, OnDestroy {
     }
 
     this.carga = this.facturaService.getCuentasPorCobrar()
-      .pipe(finalize(() => this.loading.set(false)))
+      .pipe(take(1), throwIfEmpty(() => new HttpErrorResponse({ status: 0 })), finalize(() => this.loading.set(false)))
       .subscribe({
         next: (response) => {
           if (!this.puedeVer()) {
@@ -277,7 +277,7 @@ export class CuentasPorCobrarComponent implements OnInit, OnDestroy {
     if (error.status === 403) return 'Tu perfil no tiene permiso para consultar cuentas por cobrar.';
     if (error.status === 401) return 'Tu sesión ya no permite consultar esta información. Vuelve a iniciar sesión.';
     const apiMessage = error.error?.message;
-    if (typeof apiMessage === 'string' && apiMessage.trim()) return apiMessage;
+    if (error.status >= 400 && error.status < 500 && typeof apiMessage === 'string' && apiMessage.trim()) return apiMessage;
     return 'No pudimos consultar las facturas pendientes. Verifica tu conexión e inténtalo nuevamente.';
   }
 }

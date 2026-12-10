@@ -192,6 +192,19 @@ test('cxp real paging detail recovery and operation identity',async({page,browse
   p=pending(2,10,{proveedorId:null});await next.click();await render(await p,2,10,actual.items.slice(10,20).map(a=>a.id));
   await expect(prev).toBeEnabled();
   p=pending(1,10,{proveedorId:null});await prev.click();await render(await p,1,10,actual.items.slice(0,10).map(a=>a.id));
+  const disappeared=(u:URL)=>listMatch(u)&&u.searchParams.get('page')==='2';
+  const vanished=async(r:Route)=>{
+   if(r.request().method()!=='GET')return r.fallback();
+   const res=await r.fetch({maxRedirects:0,maxRetries:0});const v=await res.json() as Envelope<AccountPage>;
+   expect(res.ok()).toBe(true);expect(v.success).toBe(true);
+   await r.fulfill({response:res,json:{...v,data:{...v.data,items:[],totalCount:10,totalPages:1}}});
+  };
+  await page.route(disappeared,vanished);
+  try{
+   const recovered=pending(1,10,{proveedorId:null});await next.click();await render(await recovered,1,10,actual.items.slice(0,10).map(a=>a.id));
+   await expect(prev).toBeDisabled();
+   console.log('QA_LOTE18_CXP_PAGE_RECOVERY=PASS');
+  }finally{await page.unroute(disappeared,vanished);}
   let getCount=0;const observe=(req:import('@playwright/test').Request)=>{if(req.method()==='GET'&&listMatch(new URL(req.url())))getCount++;};
   page.on('request',observe);
   try{

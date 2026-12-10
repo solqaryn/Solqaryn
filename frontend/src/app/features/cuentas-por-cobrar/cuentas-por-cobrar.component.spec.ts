@@ -7,6 +7,10 @@ import { Factura } from '../../core/models/factura.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { signal } from '@angular/core';
 import { CuentasPorCobrarComponent } from './cuentas-por-cobrar.component';
+import { FacturaService } from '../../services/factura.service';
+import { EMPTY, of, Subject } from 'rxjs';
+import type { ApiResponse } from '../../core/models/api-response.model';
+import { vi } from 'vitest';
 
 describe('CuentasPorCobrarComponent', () => {
   let http: HttpTestingController;
@@ -272,4 +276,41 @@ describe('CuentasPorCobrarComponent', () => {
     expect(fixture.componentInstance.cuentas()).toEqual([]);
     expect(fixture.componentInstance.errorMessage()).toBe('Contrato rechazado');
   });
+  it('distingue una finalización sin respuesta de una lista auténticamente vacía', () => {
+    const service=TestBed.inject(FacturaService);
+    const read=vi.spyOn(service,'getCuentasPorCobrar').mockReturnValueOnce(EMPTY);
+    const fixture=TestBed.createComponent(CuentasPorCobrarComponent);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.errorMessage()).toBeTruthy();
+    expect(fixture.componentInstance.loading()).toBe(false);
+    expect(fixture.nativeElement.querySelector('.summary, table')).toBeNull();
+    read.mockReturnValueOnce(of({success:true,data:[],message:'',errors:[]}));
+    fixture.componentInstance.cargar();fixture.detectChanges();
+    expect(fixture.componentInstance.errorMessage()).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('No hay saldos pendientes.');
+    read.mockRestore();
+  });
+
+  it('acepta una sola respuesta por consulta y descarta emisiones posteriores', () => {
+    const service=TestBed.inject(FacturaService);
+    const responses=new Subject<ApiResponse<Factura[]>>();
+    const read=vi.spyOn(service,'getCuentasPorCobrar').mockReturnValue(responses);
+    const fixture=TestBed.createComponent(CuentasPorCobrarComponent);fixture.detectChanges();
+    responses.next({success:true,data:[],message:'',errors:[]});
+    expect(responses.observed).toBe(false);
+    responses.next({success:false,data:[],message:'Respuesta tardía',errors:[]});
+    fixture.detectChanges();
+    expect(fixture.componentInstance.errorMessage()).toBeNull();
+    expect(fixture.componentInstance.loading()).toBe(false);
+    read.mockRestore();
+  });
+
+  it('no expone detalles técnicos del servidor ante un fallo 500', () => {
+    const fixture=TestBed.createComponent(CuentasPorCobrarComponent);fixture.detectChanges();
+    http.expectOne(`${environment.apiUrl}/cuentas-por-cobrar`).flush({message:'Detalle interno QA'}, {status:500,statusText:'Server Error'});
+    fixture.detectChanges();
+    expect(fixture.componentInstance.errorMessage()).toContain('No pudimos consultar');
+    expect(fixture.nativeElement.textContent).not.toContain('Detalle interno QA');
+  });
+
 });

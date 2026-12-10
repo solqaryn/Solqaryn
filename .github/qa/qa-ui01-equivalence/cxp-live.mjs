@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { resolve, join } from 'node:path';
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { bind } from './browser.mjs';
+import { pathToFileURL } from 'node:url';
 
 const frontend=resolve('frontend');
 const require=createRequire(resolve(frontend,'package.json'));
@@ -59,7 +60,7 @@ function validPage(v,n,size){
  check(v.items.every(x=>x&&[x.id,x.facturaProveedorId,x.proveedorId].every(i=>Number.isSafeInteger(i)&&i>0&&i<=2147483647)&&[1,2,3,4].includes(x.estado)&&[1,2].includes(x.condicionPago)&&/^[A-Z]{3}$/.test(x.moneda)&&Number.isFinite(x.saldo))&&new Set(v.items.map(x=>x.id)).size===v.items.length,'row identity');
  return v;
 }
-async function cxpCase(page,cfg){
+export async function cxpCase(page,cfg){
  const host=page.locator(formSelector),table=host.getByRole('region',{name:'Tabla de cuentas por pagar'}),rows=table.locator('tbody tr');
  const alert=host.getByRole('alert').filter({hasText:'No fue posible cargar las cuentas por pagar.'});
  const retry=host.getByRole('button',{name:'Reintentar',exact:true}),loading=host.locator('[role="status"][aria-busy="true"]');
@@ -273,4 +274,4 @@ async function main(){
   appendFileSync(process.env.GITHUB_OUTPUT,'authenticated=pass\n');
  }finally{if(ctx)await ctx.close();await browser.close();}
 }
-main().catch(error=>{const kind=error?.name==='TimeoutError'?'TIMEOUT':error?.name==='Error'?'ASSERTION_OR_ERROR':'OTHER';console.error('QA_CXP_LIVE=FAIL stage='+stage+' kind='+kind);process.exitCode=1;});
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(error=>{const kind=error?.name==='TimeoutError'?'TIMEOUT':error?.name==='Error'?'ASSERTION_OR_ERROR':'OTHER';console.error('QA_CXP_LIVE=FAIL stage='+stage+' kind='+kind);process.exitCode=1;});

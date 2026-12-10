@@ -1,8 +1,8 @@
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../../shared/paginador-institucional';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { Subscription } from 'rxjs';
+import { Subscription, take, throwIfEmpty } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -122,7 +122,9 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
         </mat-card-content>
       </mat-card>
     
-      @if (loading()) {
+      @if (!puedeVer()) {
+        <div class="empty" role="alert">Tu perfil no tiene permiso de consulta.</div>
+      } @else if (loading()) {
         <div class="loading" role="status" aria-live="polite" aria-busy="true">
           <mat-spinner diameter="38"></mat-spinner><span>Cargando cuentas por pagar…</span>
         </div>
@@ -160,17 +162,17 @@ import { AppAlertService } from '../../../shared/alerts/app-alert.service';
         </mat-card>
       }
     
-      @if (detalleLoading()) {
+      @if (puedeVer() && detalleLoading()) {
         <div class="loading" role="status" aria-live="polite" aria-busy="true">
           <mat-spinner diameter="32"></mat-spinner><span>Cargando detalle de cuenta por pagar…</span>
         </div>
-      } @else if (detalleError()) {
+      } @else if (puedeVer() && detalleError()) {
         <div class="empty" role="alert">
           {{ detalleError() }}
           <button mat-stroked-button type="button" (click)="reintentarDetalle()" [disabled]="operando()">Reintentar detalle</button>
         </div>
       }
-      @if (seleccionada(); as cuenta) {
+      @if (puedeVer() ? seleccionada() : null; as cuenta) {
         <mat-card class="panel detail">
           <mat-card-header>
             <mat-card-title>Cuenta #{{ cuenta.id }} · {{ estadoLabel(cuenta.estado) }}</mat-card-title>
@@ -262,11 +264,27 @@ export class CuentasPorPagarComponent implements OnInit {
   generacion: { facturaProveedorId: number | null; condicionPago: CondicionPagoProveedor; fechaVencimiento: string } = { facturaProveedorId: null, condicionPago: 2, fechaVencimiento: '' };
   aplicacion: { tipo: TipoAplicacionCuentaPorPagar; monto: number | null; referenciaExterna: string } = { tipo: 1, monto: null, referenciaExterna: '' };
 
+  constructor() {
+    effect(() => {
+      if (!this.puedeVer()) {
+        untracked(() => {
+          this.listRequest?.unsubscribe();
+          this.limpiarDetalle();
+          this.items.set([]);
+          this.total.set(0);
+          this.loading.set(false);
+          this.listError.set(true);
+          this.listErrorMessage.set('Tu perfil no tiene permiso de consulta.');
+        });
+      }
+    });
+  }
+
   ngOnInit(): void { this.cargar(); }
   puedeVer(): boolean { return this.permisos.puede('Finanzas','Ver'); }
-  puedeCrear(): boolean { return this.permisos.puede('Finanzas','Crear'); }
-  puedeEditar(): boolean { return this.permisos.puede('Finanzas','Editar'); }
-  puedeAnular(): boolean { return this.permisos.puede('Finanzas','Anular'); }
+  puedeCrear(): boolean { return this.puedeVer() && this.permisos.puede('Finanzas','Crear'); }
+  puedeEditar(): boolean { return this.puedeVer() && this.permisos.puede('Finanzas','Editar'); }
+  puedeAnular(): boolean { return this.puedeVer() && this.permisos.puede('Finanzas','Anular'); }
   operando(): boolean { return this.generating() || this.applying() || this.changing(); }
   aplicacionPendiente(id: number): boolean { return this.pendientes.has(id); }
 
@@ -320,7 +338,9 @@ export class CuentasPorPagarComponent implements OnInit {
         || (filtro.moneda !== null && !/^[A-Z]{3}$/.test(filtro.moneda))) {
       fail('Verifica los identificadores, el estado, la condición y el código de moneda.'); return;
     }
-    this.listRequest = this.service.buscar(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    const request = new Subscription();
+    this.listRequest = request;
+    request.add(this.service.buscar(filtro).pipe(take(1), throwIfEmpty(), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
         const page = paginaComercial(response,filtro.page,filtro.pageSize,row =>
           this.cuentaValida(row) && (filtro.estado == null || row.estado === filtro.estado)
@@ -329,13 +349,18 @@ export class CuentasPorPagarComponent implements OnInit {
           && (filtro.facturaProveedorId == null || row.facturaProveedorId === filtro.facturaProveedorId)
           && (filtro.moneda == null || row.moneda === filtro.moneda));
         if (!page || !this.puedeVer()) { fail(); return; }
+        if (filtro.page > 1 && filtro.page > page.totalPages) {
+          this.filtroAplicado = { ...this.filtroAplicado, page: 1 };
+          this.cargar(preferida);
+          return;
+        }
         this.items.set(page.items);
         this.total.set(page.totalCount);
         this.loading.set(false);
         if (preferida !== undefined) this.seleccionar(preferida);
       },
       error: () => fail()
-    });
+    }));
   }
 
   aplicarFiltros(): void {
@@ -367,7 +392,7 @@ export class CuentasPorPagarComponent implements OnInit {
       this.detalleError.set('No fue posible cargar el detalle de la cuenta por pagar.');
     };
     const anterior = this.items().find(row => row.id === id);
-    this.detailRequest = this.service.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.detailRequest = this.service.getById(id).pipe(take(1), throwIfEmpty(), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         const value = res?.data;
         if (res?.success !== true || !this.cuentaValida(value) || value.id !== id || !this.puedeVer()
@@ -419,7 +444,7 @@ export class CuentasPorPagarComponent implements OnInit {
         || date.toISOString().slice(0,10) !== fechaVencimiento)) { this.notificar('La cuenta a crédito requiere fecha de vencimiento válida.'); return; }
     this.limpiarDetalle();
     this.generating.set(true);
-    this.service.generar({ facturaProveedorId, condicionPago, fechaVencimientoUtc: date?.toISOString() ?? null }).pipe(takeUntilDestroyed(this.destroyRef),finalize(() => this.generating.set(false))).subscribe({
+    this.service.generar({ facturaProveedorId, condicionPago, fechaVencimientoUtc: date?.toISOString() ?? null }).pipe(take(1),throwIfEmpty(),takeUntilDestroyed(this.destroyRef),finalize(() => this.generating.set(false))).subscribe({
       next: res => {
         this.generating.set(false);
         const row = this.resultadoOperacion(res, x => x.facturaProveedorId === facturaProveedorId && x.condicionPago === condicionPago);
@@ -436,7 +461,7 @@ export class CuentasPorPagarComponent implements OnInit {
 
   registrarAplicacion(): void {
     const cuenta = this.seleccionada();
-    if (this.operando() || this.loading() || this.detalleLoading() || !cuenta || !this.puedeEditar() || !this.puedeVer()) return;
+    if (this.operando() || this.loading() || this.detalleLoading() || this.listaDesactualizada() || !cuenta || !this.puedeEditar() || !this.puedeVer()) return;
     const {tipo,monto,referenciaExterna} = this.aplicacion;
     const referencia = referenciaExterna.trim() || null;
     const anterior = this.pendientes.get(cuenta.id);
@@ -454,11 +479,11 @@ export class CuentasPorPagarComponent implements OnInit {
       this.applying.set(false);
       this.operacionIncierta(cuenta.id,'No se pudo confirmar la aplicación. Consulta el detalle antes de reintentar.');
     };
-    this.service.aplicar(cuenta.id,dto).pipe(takeUntilDestroyed(this.destroyRef),finalize(() => this.applying.set(false))).subscribe({
+    this.service.aplicar(cuenta.id,dto).pipe(take(1),throwIfEmpty(),takeUntilDestroyed(this.destroyRef),finalize(() => this.applying.set(false))).subscribe({
       next: res => {
         const row = this.resultadoOperacion(res,x => x.id === cuenta.id && x.facturaProveedorId === cuenta.facturaProveedorId
           && x.proveedorId === cuenta.proveedorId && x.moneda === cuenta.moneda);
-        if (!row || !row.aplicaciones.some(a => a.idempotencyKey === dto.idempotencyKey && a.tipo === dto.tipo
+        if (!row || !row.aplicaciones.some(a => a.idempotencyKey === dto.idempotencyKey && !a.revertida && a.tipo === dto.tipo
             && a.monto === dto.monto && (a.referenciaExterna ?? null) === dto.referenciaExterna)) { fail(); return; }
         this.pendientes.delete(cuenta.id);
         this.applying.set(false);
@@ -477,7 +502,7 @@ export class CuentasPorPagarComponent implements OnInit {
       const motivo = (await this.alertas.solicitarTexto({ titulo: 'Revertir aplicación', mensaje: 'Confirme el motivo de la reversión.', tipo: 'advertencia', entrada: { etiqueta: 'Motivo', requerida: true }, confirmarTexto: 'Revertir' }))?.trim();
       if (!motivo || motivo.length > 500 || this.destroyRef.destroyed || !this.puedeEditar() || !this.puedeVer()) { this.changing.set(false); return; }
       const fail = () => { this.changing.set(false); this.operacionIncierta(cuenta.id,'No se pudo confirmar la reversión. Consulta el detalle.'); };
-      this.service.revertirAplicacion(cuenta.id, { idempotencyKey, motivo, fechaReversionUtc: new Date().toISOString() }).pipe(takeUntilDestroyed(this.destroyRef),finalize(() => this.changing.set(false))).subscribe({
+      this.service.revertirAplicacion(cuenta.id, { idempotencyKey, motivo, fechaReversionUtc: new Date().toISOString() }).pipe(take(1),throwIfEmpty(),takeUntilDestroyed(this.destroyRef),finalize(() => this.changing.set(false))).subscribe({
         next: res => {
           const row = this.resultadoOperacion(res,x => x.id === cuenta.id && x.facturaProveedorId === cuenta.facturaProveedorId
             && x.proveedorId === cuenta.proveedorId && x.moneda === cuenta.moneda);
@@ -497,7 +522,7 @@ export class CuentasPorPagarComponent implements OnInit {
       const motivo = (await this.alertas.solicitarTexto({ titulo: 'Anular cuenta por pagar', mensaje: 'Esta operación requiere un motivo explícito.', tipo: 'peligro', entrada: { etiqueta: 'Motivo', requerida: true }, confirmarTexto: 'Anular' }))?.trim();
       if (!motivo || motivo.length > 500 || this.destroyRef.destroyed || !this.puedeAnular() || !this.puedeVer()) { this.changing.set(false); return; }
       const fail = () => { this.changing.set(false); this.operacionIncierta(cuenta.id,'No se pudo confirmar la anulación. Consulta el detalle.'); };
-      this.service.anular(cuenta.id, { motivo, fechaAnulacionUtc: new Date().toISOString() }).pipe(takeUntilDestroyed(this.destroyRef),finalize(() => this.changing.set(false))).subscribe({
+      this.service.anular(cuenta.id, { motivo, fechaAnulacionUtc: new Date().toISOString() }).pipe(take(1),throwIfEmpty(),takeUntilDestroyed(this.destroyRef),finalize(() => this.changing.set(false))).subscribe({
         next: res => {
           const row = this.resultadoOperacion(res,x => x.id === cuenta.id && x.facturaProveedorId === cuenta.facturaProveedorId
             && x.proveedorId === cuenta.proveedorId && x.moneda === cuenta.moneda && x.estado === 4);

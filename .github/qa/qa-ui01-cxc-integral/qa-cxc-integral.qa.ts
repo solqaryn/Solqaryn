@@ -139,6 +139,8 @@ test('cxc real projection recovery navigation and payment readback',async({page,
   try{
    const q=pending(page);await page.goto(path,{waitUntil:'domcontentloaded'});await expect(loading).toBeVisible();await expect(summary).toHaveCount(0);await expect(table).toHaveCount(0);
    release();expect((await q).status()).toBe(503);await expect(error).toBeVisible();await expect(table).toHaveCount(0);await expect(empty).toHaveCount(0);
+   await expect(error).toContainText('No pudimos consultar las facturas pendientes.');await expect(error).not.toContainText('QA transporte');
+   console.log('QA_LOTE18_CXC_ERROR_SAFE=PASS');
   }finally{release();await page.unroute(listMatch,reject);}
   for(const kind of ['duplicate','wrong_balance','cancelled'] as const){
    const corrupt=async(r:Route)=>{

@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { resolve, join } from 'node:path';
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { bind } from './browser.mjs';
+import { pathToFileURL } from 'node:url';
 
 const frontend=resolve('frontend');
 const require=createRequire(resolve(frontend,'package.json'));
@@ -55,7 +56,7 @@ function validRows(rows){
  check(new Set(rows.map(x=>x.id)).size===rows.length,'unique row identity');
  return rows;
 }
-async function cxcCase(page,cfg,grants){
+export async function cxcCase(page,cfg,grants){
  const host=page.locator(formSelector),table=host.getByRole('region',{name:'Tabla de cuentas por cobrar'}),rows=table.locator('tbody tr');
  const summary=host.locator('.summary'),error=host.getByRole('alert').filter({hasText:'No fue posible cargar las cuentas por cobrar.'});
  const retry=host.getByRole('button',{name:'Reintentar',exact:true}),refresh=host.getByRole('button',{name:'Actualizar',exact:true});
@@ -231,4 +232,4 @@ async function main(){
   appendFileSync(process.env.GITHUB_OUTPUT,'authenticated=pass\n');
  }finally{if(ctx)await ctx.close();await browser.close();}
 }
-main().catch(error=>{const kind=error?.name==='TimeoutError'?'TIMEOUT':error?.name==='Error'?'ASSERTION_OR_ERROR':'OTHER';console.error('QA_CXC_LIVE=FAIL stage='+stage+' kind='+kind);process.exitCode=1;});
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(error=>{const kind=error?.name==='TimeoutError'?'TIMEOUT':error?.name==='Error'?'ASSERTION_OR_ERROR':'OTHER';console.error('QA_CXC_LIVE=FAIL stage='+stage+' kind='+kind);process.exitCode=1;});

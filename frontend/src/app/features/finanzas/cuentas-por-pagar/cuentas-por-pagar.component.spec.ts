@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { of, Subject, throwError } from 'rxjs';
+import { signal } from '@angular/core';
+import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CuentasPorPagarComponent } from './cuentas-por-pagar.component';
 import { CuentasPorPagarService } from '../../../core/services/cuentas-por-pagar.service';
@@ -25,11 +26,13 @@ const applied=(dto:AplicarCuentaPorPagarDto):CuentaPorPagarDto=>row(1,{
 describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones',()=>{
   let c:CuentasPorPagarComponent;
   const service={buscar:vi.fn(),getById:vi.fn(),generar:vi.fn(),aplicar:vi.fn(),revertirAplicacion:vi.fn(),anular:vi.fn()};
+  const grant=signal(true);
   const permissions={puede:vi.fn()};
   const alerts={confirmar:vi.fn(),solicitarTexto:vi.fn()};
   beforeEach(()=>{
     vi.resetAllMocks();
-    permissions.puede.mockReturnValue(true);
+    grant.set(true);
+    permissions.puede.mockImplementation(()=>grant());
     alerts.confirmar.mockResolvedValue(true);
     alerts.solicitarTexto.mockResolvedValue('Motivo QA');
     service.buscar.mockReturnValue(of(pag([row(1),row(2)])));
@@ -217,4 +220,71 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     expect(c.seleccionada()?.estado).toBe(4);expect(c.listaDesactualizada()).toBe(false);
     await c.anular();expect(service.anular).toHaveBeenCalledTimes(2);
   });
+  it('recupera una página desaparecida sin cancelar la lectura nueva y conserva filtros',()=>{
+    c.filtro.proveedorId=3;
+    service.buscar.mockReturnValueOnce(of(pag(Array.from({length:20},(_,i)=>row(i+1)),1,20,21)));
+    c.aplicarFiltros();
+    const recovered=new Subject<ApiResponse<PagedResult<CuentaPorPagarDto>>>();
+    service.buscar.mockReturnValueOnce(of(pag([],2,20,20))).mockReturnValueOnce(recovered);
+    c.cambiarPagina({pageIndex:1,pageSize:20,length:21});
+    expect(c.filtroAplicado.page).toBe(1);expect(c.loading()).toBe(true);expect(recovered.observed).toBe(true);
+    expect(service.buscar).toHaveBeenLastCalledWith(expect.objectContaining({page:1,pageSize:20,proveedorId:3}));
+    recovered.next(pag([row(1)]));expect(c.items()).toEqual([row(1)]);expect(c.loading()).toBe(false);
+    recovered.complete();
+  });
+
+  it('trata finalizaciones vacías como error recuperable en listado y detalle',()=>{
+    service.buscar.mockReturnValueOnce(EMPTY);c.cargar();
+    expect(c.listError()).toBe(true);expect(c.loading()).toBe(false);expect(c.items()).toEqual([]);
+    c.cargar();expect(c.items()).toHaveLength(2);
+    service.getById.mockReturnValueOnce(EMPTY);c.seleccionar(1);
+    expect(c.detalleError()).toBeTruthy();expect(c.detalleLoading()).toBe(false);expect(c.seleccionada()).toBeNull();
+    c.reintentarDetalle();expect(c.seleccionada()?.id).toBe(1);
+  });
+
+  it('no acepta una aplicación revertida como confirmación de pago',()=>{
+    c.seleccionar(1);c.aplicacion={tipo:1,monto:10,referenciaExterna:'QA'};
+    const pending=new Subject<ApiResponse<CuentaPorPagarDto>>();service.aplicar.mockReturnValueOnce(pending);
+    c.registrarAplicacion();
+    const dto=service.aplicar.mock.calls[0][1] as AplicarCuentaPorPagarDto;
+    const reversed=row(1,{aplicaciones:applied(dto).aplicaciones.map(a=>({...a,revertida:true}))});
+    pending.next(ok(reversed));pending.complete();
+    expect(c.listaDesactualizada()).toBe(true);expect(c.seleccionada()).toBeNull();expect(c.aplicacionPendiente(1)).toBe(true);
+    service.getById.mockReturnValueOnce(of(ok(reversed)));c.reintentarDetalle();
+    expect(c.seleccionada()?.saldo).toBe(100);expect(c.aplicacionPendiente(1)).toBe(false);
+    expect(service.aplicar).toHaveBeenCalledTimes(1);
+  });
+
+  it('conserva la clave y exige reconciliación si una aplicación finaliza sin respuesta',()=>{
+    c.seleccionar(1);c.aplicacion={tipo:1,monto:10,referenciaExterna:'QA'};
+    service.aplicar.mockReturnValueOnce(EMPTY);c.registrarAplicacion();
+    expect(c.operando()).toBe(false);expect(c.listaDesactualizada()).toBe(true);expect(c.seleccionada()).toBeNull();
+    expect(c.aplicacionPendiente(1)).toBe(true);c.reintentarDetalle();expect(c.aplicacion.monto).toBe(10);
+    expect(service.aplicar).toHaveBeenCalledTimes(1);
+  });
+
+  it('no muestra un éxito ni reenvía generación, reversión o anulación sin respuesta',async()=>{
+    c.generacion={facturaProveedorId:11,condicionPago:2,fechaVencimiento:'2027-01-03'};
+    service.generar.mockReturnValueOnce(EMPTY);c.generar();
+    expect(c.operando()).toBe(false);expect(alerts.confirmar).toHaveBeenCalled();expect(service.generar).toHaveBeenCalledTimes(1);
+    const original=applied({tipo:1,monto:10,idempotencyKey:'key-empty',referenciaExterna:null,fechaAplicacionUtc:fecha});
+    service.getById.mockReturnValueOnce(of(ok(original)));c.seleccionar(1);
+    service.revertirAplicacion.mockReturnValueOnce(EMPTY);await c.revertir('key-empty');
+    expect(c.listaDesactualizada()).toBe(true);expect(c.operando()).toBe(false);
+    c.reintentarDetalle();
+    service.anular.mockReturnValueOnce(EMPTY);await c.anular();
+    expect(c.listaDesactualizada()).toBe(true);expect(c.operando()).toBe(false);
+    expect(service.revertirAplicacion).toHaveBeenCalledTimes(1);expect(service.anular).toHaveBeenCalledTimes(1);
+  });
+
+  it('retira los datos ya mostrados al revocar el permiso sin recargar la pantalla',()=>{
+    TestBed.tick();
+    c.seleccionar(1);expect(c.seleccionada()?.id).toBe(1);expect(c.items()).toHaveLength(2);
+    grant.set(false);TestBed.tick();
+    expect(c.items()).toEqual([]);expect(c.seleccionada()).toBeNull();expect(c.total()).toBe(0);
+    expect(c.puedeCrear()).toBe(false);expect(c.puedeEditar()).toBe(false);expect(c.puedeAnular()).toBe(false);
+    grant.set(true);TestBed.tick();expect(c.items()).toEqual([]);expect(c.seleccionada()).toBeNull();
+    c.cargar();expect(c.items()).toHaveLength(2);
+  });
+
 });
