@@ -1,9 +1,10 @@
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
 import { DetalleProveedorConsulta, idDetalleProveedor } from '../detalle-proveedor-consulta';
-import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
+import { idComercial, paginaComercial, puedeCambiarPagina } from '../../../shared/detalle-documental/pagina-comercial';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -55,38 +56,53 @@ export function esEstadoRegistrada(e: EstadoNotaCreditoProveedor): boolean {
   imports: UI,
   template: `<section class="page"><header><div><h1>Notas de crédito de proveedor</h1><p>Gestión de créditos documentales asociados a facturas de proveedor.</p></div>@if(puedeCrear()){<a mat-flat-button color="primary" routerLink="/notas-credito-proveedor/nueva"><mat-icon>add</mat-icon>Nueva nota</a>}</header><mat-card><mat-card-content><div class="filters"><mat-form-field appearance="outline"><mat-label>Buscar</mat-label><input matInput [value]="search" (input)="buscar($any($event.target).value)"></mat-form-field><mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [value]="estado" (selectionChange)="filtrar($event.value)"><mat-option value="">Todos</mat-option><mat-option value="Borrador">Borrador</mat-option><mat-option value="Registrada">Registrada</mat-option><mat-option value="Anulada">Anulada</mat-option></mat-select></mat-form-field></div>@if(loading()){<div class="center" role="status" aria-busy="true"><mat-spinner diameter="40"></mat-spinner><span>Cargando notas de crédito de proveedor…</span></div>}@else if(error()){<div class="center" role="alert">No fue posible cargar las notas. <button mat-button (click)="cargar()">Reintentar</button></div>}@else{<div class="table"><table><thead><tr><th>Número</th><th>Proveedor</th><th>Factura</th><th>Emisión</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>@for(n of notas();track n.id){<tr><td>{{n.numeroNotaCredito}}</td><td>{{n.proveedorNombreSnapshot}}</td><td>#{{n.facturaProveedorId}}</td><td>{{n.fechaEmisionUtc|date:'dd/MM/yyyy'}}</td><td>{{n.moneda}} {{n.totalCredito|number:'1.2-2'}}</td><td>{{nombreEstado(n.estado)}}</td><td><a mat-icon-button [routerLink]="['/notas-credito-proveedor',n.id]" aria-label="Ver nota de crédito"><mat-icon>visibility</mat-icon></a></td></tr>}@empty{<tr><td colspan="7">Sin resultados.</td></tr>}</tbody></table></div><footer><span>{{totalCount()}} registro(s)</span><div><button mat-button [disabled]="page<=1" (click)="pagina(page-1)">Anterior</button><span>Página {{page}}</span><button mat-button [disabled]="page*pageSize>=totalCount()" (click)="pagina(page+1)">Siguiente</button></div></footer>}</mat-card-content></mat-card></section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
-  styles: [`.page{max-width:1200px;margin:auto;padding:16px}header,footer{display:flex;justify-content:space-between;gap:16px;align-items:center}header{margin-bottom:16px}h1{margin:0}.filters{display:grid;grid-template-columns:1fr 220px;gap:12px}.center{text-align:center;padding:36px}.table{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:12px;text-align:left;border-bottom:1px solid var(--color-border)}footer{padding-top:12px}footer div{display:flex;gap:8px;align-items:center}@media(max-width:700px){header,footer{align-items:flex-start;flex-direction:column}.filters{grid-template-columns:1fr}}`]
+  styles: [`:host{display:block;min-width:0;max-width:100%}.page{max-width:1200px;min-width:0;margin:auto;padding:16px}header,footer{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}header{margin-bottom:16px}h1{margin:0}.filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px);gap:12px}.center{text-align:center;padding:36px}.table{overflow:auto;min-width:0;max-width:100%;contain:inline-size}table{width:100%;border-collapse:collapse}th,td{padding:12px;text-align:left;border-bottom:1px solid var(--color-border)}footer{padding-top:12px}footer div{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}@media(max-width:700px){header,footer{align-items:flex-start;flex-direction:column}.filters{grid-template-columns:1fr}}`]
 })
 export class NotasCreditoProveedorListComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private listRequest?: Subscription;
-
   private readonly service = inject(NotaCreditoProveedorService);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly q = new Subject<string>();
+  private busquedaPendiente = false;
   readonly notas = signal<NotaCreditoProveedor[]>([]);
   readonly loading = signal(false);
   readonly error = signal(false);
   readonly totalCount = signal(0);
-  readonly puedeCrear = signal(false);
+  readonly puedeCrear = computed(() => this.permisos.puede('Compras', 'Crear'));
   page = 1;
   pageSize = 10;
-  search = '';
   estado: EstadoNotaCreditoProveedorNombre | '' = '';
+  search = '';
 
-  ngOnInit() {
-    this.puedeCrear.set(this.permisos.puede('Compras', 'Crear'));
+  ngOnInit(): void {
     this.q.pipe(debounceTime(300), takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      this.page = 1;
-      this.cargar();
+      if (this.busquedaPendiente) this.cargar();
     });
     this.cargar();
   }
 
-  buscar(v: string) { this.search = v; this.q.next(v); }
-  filtrar(v: EstadoNotaCreditoProveedorNombre | '') { this.estado = v; this.page = 1; this.cargar(); }
-  pagina(v: number) { this.page = Math.max(1, v); this.cargar(); }
+  buscar(v: string): void {
+    this.search = v;
+    this.page = 1;
+    this.busquedaPendiente = true;
+    this.listRequest?.unsubscribe();
+    this.notas.set([]);
+    this.totalCount.set(0);
+    this.error.set(false);
+    this.loading.set(true);
+    this.q.next(v);
+  }
+
+  filtrar(v: EstadoNotaCreditoProveedorNombre | ''): void { this.estado = v; this.page = 1; this.cargar(); }
+  pagina(v: number): void {
+    if (this.loading() || this.error() || !puedeCambiarPagina(v, this.pageSize, this.totalCount())) return;
+    this.page = v;
+    this.cargar();
+  }
+
   cargar(): void {
+    this.busquedaPendiente = false;
     this.listRequest?.unsubscribe();
     this.loading.set(true);
     this.error.set(false);
@@ -96,27 +112,39 @@ export class NotasCreditoProveedorListComponent implements OnInit {
       this.error.set(true);
       this.loading.set(false);
     };
-    this.listRequest = this.service.getPaged({
-      page: this.page,
-      pageSize: this.pageSize,
-      search: this.search.trim() || null,
-      estado: this.estado || null,
-      sortBy: 'FechaEmisionUtc',
-      sortDirection: 'desc'
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    if (!this.permisos.puede('Compras', 'Ver') || !Number.isSafeInteger(this.page) ||
+        this.page < 1 || this.pageSize !== 10 ||
+        !['', 'Borrador', 'Registrada', 'Anulada'].includes(this.estado)) { fail(); return; }
+    const filtro = {
+      page: this.page, pageSize: this.pageSize, search: this.search.trim() || null,
+      estado: this.estado || null, sortBy: 'FechaEmisionUtc', sortDirection: 'desc' as const
+    };
+    // Register the owner before subscribing: synchronous recovery must not overwrite the next request.
+    const request = new Subscription();
+    this.listRequest = request;
+    request.add(this.service.getPaged(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
-        const page = response?.data;
-        if (response?.success !== true || !page || !Array.isArray(page.items) ||
-            !Number.isSafeInteger(page.totalCount) || page.totalCount < page.items.length) {
-          fail();
+        if (!this.permisos.puede('Compras', 'Ver')) { fail(); return; }
+        const page = paginaComercial(response, filtro.page, filtro.pageSize, row =>
+          typeof row.numeroNotaCredito === 'string' && row.numeroNotaCredito.trim().length > 0 &&
+          typeof row.proveedorNombreSnapshot === 'string' && typeof row.moneda === 'string' &&
+          Number.isFinite(row.totalCredito) && row.totalCredito >= 0 && idComercial(row.proveedorId) &&
+          idComercial(row.facturaProveedorId) &&
+          typeof row.fechaEmisionUtc === 'string' && Number.isFinite(Date.parse(row.fechaEmisionUtc)) &&
+          [1, 2, 3, 'Borrador', 'Registrada', 'Anulada'].includes(row.estado) &&
+          (!filtro.estado || this.nombreEstado(row.estado) === filtro.estado));
+        if (!page) { fail(); return; }
+        if (filtro.page > 1 && filtro.page > page.totalPages) {
+          this.page = 1;
+          this.cargar();
           return;
         }
         this.notas.set(page.items);
         this.totalCount.set(page.totalCount);
         this.loading.set(false);
       },
-      error: fail
-    });
+      error: () => fail()
+    }));
   }
 
   nombreEstado = estadoNombre;

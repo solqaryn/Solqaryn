@@ -1,9 +1,10 @@
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
 import { DetalleProveedorConsulta, idDetalleProveedor } from '../detalle-proveedor-consulta';
-import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
+import { idComercial, paginaComercial, puedeCambiarPagina } from '../../../shared/detalle-documental/pagina-comercial';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -40,10 +41,10 @@ const UI = [CommonModule, MatButtonModule, MatCardModule, MatFormFieldModule, Ma
       <mat-card><mat-card-content>
         <div class="filters">
           <mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [value]="estado" (selectionChange)="cambiarEstado($event.value)"><mat-option value="">Todos</mat-option><mat-option value="Borrador">Borrador</mat-option><mat-option value="Confirmada">Confirmada</mat-option><mat-option value="Anulada">Anulada</mat-option></mat-select></mat-form-field>
-          <mat-form-field appearance="outline"><mat-label>Proveedor ID</mat-label><input matInput type="number" min="1" [value]="proveedorId ?? ''" (input)="proveedorId = enteroOpcional($any($event.target).value)"></mat-form-field>
-          <mat-form-field appearance="outline"><mat-label>Orden ID</mat-label><input matInput type="number" min="1" [value]="ordenCompraId ?? ''" (input)="ordenCompraId = enteroOpcional($any($event.target).value)"></mat-form-field>
-          <mat-form-field appearance="outline"><mat-label>Recepción ID</mat-label><input matInput type="number" min="1" [value]="recepcionCompraId ?? ''" (input)="recepcionCompraId = enteroOpcional($any($event.target).value)"></mat-form-field>
-          <mat-form-field appearance="outline"><mat-label>Factura ID</mat-label><input matInput type="number" min="1" [value]="facturaProveedorId ?? ''" (input)="facturaProveedorId = enteroOpcional($any($event.target).value)"></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Proveedor ID</mat-label><input matInput type="number" min="1" [value]="proveedorId ?? ''" (input)="proveedorId = enteroOpcional($any($event.target).value, $any($event.target).validity.badInput)"></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Orden ID</mat-label><input matInput type="number" min="1" [value]="ordenCompraId ?? ''" (input)="ordenCompraId = enteroOpcional($any($event.target).value, $any($event.target).validity.badInput)"></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Recepción ID</mat-label><input matInput type="number" min="1" [value]="recepcionCompraId ?? ''" (input)="recepcionCompraId = enteroOpcional($any($event.target).value, $any($event.target).validity.badInput)"></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Factura ID</mat-label><input matInput type="number" min="1" [value]="facturaProveedorId ?? ''" (input)="facturaProveedorId = enteroOpcional($any($event.target).value, $any($event.target).validity.badInput)"></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Desde</mat-label><input matInput type="date" [value]="desdeUtc" (input)="desdeUtc = $any($event.target).value"></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Hasta</mat-label><input matInput type="date" [value]="hastaUtc" (input)="hastaUtc = $any($event.target).value"></mat-form-field>
           <button mat-stroked-button type="button" (click)="aplicarFiltros()"><mat-icon>filter_alt</mat-icon> Aplicar</button>
@@ -63,40 +64,109 @@ const UI = [CommonModule, MatButtonModule, MatCardModule, MatFormFieldModule, Ma
 export class DevolucionesProveedorListComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private listRequest?: Subscription;
+  private readonly service = inject(DevolucionProveedorService);
+  private readonly permisos = inject(PermisosRuntimeService);
+  readonly items = signal<DevolucionProveedor[]>([]);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  readonly totalCount = signal(0);
+  readonly puedeCrear = computed(() => this.permisos.puede('Compras', 'Crear'));
+  page = 1;
+  pageSize = 20;
+  estado: 'Borrador'|'Confirmada'|'Anulada' | '' = '';
+  proveedorId: number | null = null;
+  ordenCompraId: number | null = null;
+  recepcionCompraId: number | null = null;
+  facturaProveedorId: number | null = null;
+  desdeUtc = '';
+  hastaUtc = '';
 
-  private readonly service = inject(DevolucionProveedorService); private readonly permisos = inject(PermisosRuntimeService);
-  readonly items = signal<DevolucionProveedor[]>([]); readonly loading = signal(false); readonly error = signal(''); readonly totalCount = signal(0); readonly puedeCrear = signal(false);
-  page=1; pageSize=20; estado:''|'Borrador'|'Confirmada'|'Anulada'=''; proveedorId:number|null=null; ordenCompraId:number|null=null; recepcionCompraId:number|null=null; facturaProveedorId:number|null=null; desdeUtc=''; hastaUtc='';
-  ngOnInit():void{this.puedeCrear.set(this.permisos.puede('Compras','Crear'));this.cargar();}
+  ngOnInit(): void {
+    this.cargar();
+  }
+
+  aplicarFiltros(): void { this.page = 1; this.cargar(); }
+  cambiarEstado(v: 'Borrador'|'Confirmada'|'Anulada' | ''): void { this.estado = v; this.aplicarFiltros(); }
+  irPagina(v: number): void {
+    if (this.loading() || this.error() || !puedeCambiarPagina(v, this.pageSize, this.totalCount())) return;
+    this.page = v;
+    this.cargar();
+  }
+
+  enteroOpcional(v: string, entradaInvalida = false): number | null {
+    return entradaInvalida ? Number.NaN : v === '' ? null : Number(v);
+  }
+
+  private fechaValida(v: string): boolean {
+    if (!v) return true;
+    const fecha = new Date(v + 'T00:00:00.000Z');
+    return /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(fecha.getTime()) &&
+      fecha.toISOString().slice(0, 10) === v;
+  }
+
   cargar(): void {
     this.listRequest?.unsubscribe();
     this.loading.set(true);
     this.error.set('');
     this.items.set([]);
     this.totalCount.set(0);
-    const fail = () => {
-      this.error.set("No fue posible cargar las devoluciones a proveedor.");
+    const fail = (mensaje = 'No fue posible cargar las devoluciones a proveedor.') => {
+      this.error.set(mensaje);
       this.loading.set(false);
     };
-    this.listRequest = this.service.getPaged({page:this.page,pageSize:this.pageSize,estado:this.estado||null,proveedorId:this.proveedorId,ordenCompraId:this.ordenCompraId,recepcionCompraId:this.recepcionCompraId,facturaProveedorId:this.facturaProveedorId,desdeUtc:this.inicioDia(this.desdeUtc),hastaUtc:this.finDia(this.hastaUtc)}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    if (!this.permisos.puede('Compras', 'Ver') || !Number.isSafeInteger(this.page) ||
+        this.page < 1 || this.pageSize !== 20 ||
+        !['', 'Borrador', 'Confirmada', 'Anulada'].includes(this.estado)) { fail(); return; }
+    if ([this.proveedorId, this.ordenCompraId, this.recepcionCompraId, this.facturaProveedorId]
+        .some(id => id !== null && !idComercial(id))) {
+      fail('Los identificadores de filtro deben ser enteros positivos válidos.'); return;
+    }
+    if (!this.fechaValida(this.desdeUtc) || !this.fechaValida(this.hastaUtc) ||
+        (this.desdeUtc && this.hastaUtc && this.desdeUtc > this.hastaUtc)) {
+      fail('Seleccione un rango de fechas válido.'); return;
+    }
+    const filtro = {
+      page: this.page, pageSize: this.pageSize, estado: this.estado || null,
+      proveedorId: this.proveedorId, ordenCompraId: this.ordenCompraId,
+      recepcionCompraId: this.recepcionCompraId, facturaProveedorId: this.facturaProveedorId,
+      desdeUtc: this.desdeUtc ? this.desdeUtc + 'T00:00:00.000Z' : null,
+      hastaUtc: this.hastaUtc ? this.hastaUtc + 'T23:59:59.999Z' : null
+    };
+    // Register the owner before subscribing: synchronous recovery must not overwrite the next request.
+    const request = new Subscription();
+    this.listRequest = request;
+    request.add(this.service.getPaged(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
-        const page = response?.data;
-        if (response?.success !== true || !page || !Array.isArray(page.items) ||
-            !Number.isSafeInteger(page.totalCount) || page.totalCount < page.items.length) {
-          fail();
+        if (!this.permisos.puede('Compras', 'Ver')) { fail(); return; }
+        const page = paginaComercial(response, filtro.page, filtro.pageSize, row =>
+          typeof row.numeroDevolucion === 'string' && row.numeroDevolucion.trim().length > 0 &&
+          typeof row.proveedorNombreSnapshot === 'string' && typeof row.moneda === 'string' &&
+          Number.isFinite(row.totalCredito) && row.totalCredito >= 0 && idComercial(row.proveedorId) &&
+          idComercial(row.ordenCompraId) && idComercial(row.recepcionCompraId) && idComercial(row.facturaProveedorId) &&
+          [1, 2, 3, 'Borrador', 'Confirmada', 'Anulada'].includes(row.estado) &&
+          (!filtro.estado || this.estadoNombre(row.estado) === filtro.estado) &&
+          (filtro.proveedorId === null || row.proveedorId === filtro.proveedorId) &&
+          (filtro.ordenCompraId === null || row.ordenCompraId === filtro.ordenCompraId) &&
+          (filtro.recepcionCompraId === null || row.recepcionCompraId === filtro.recepcionCompraId) &&
+          (filtro.facturaProveedorId === null || row.facturaProveedorId === filtro.facturaProveedorId));
+        if (!page) { fail(); return; }
+        if (filtro.page > 1 && filtro.page > page.totalPages) {
+          this.page = 1;
+          this.cargar();
           return;
         }
         this.items.set(page.items);
         this.totalCount.set(page.totalCount);
         this.loading.set(false);
       },
-      error: fail
-    });
+      error: () => fail()
+    }));
   }
 
-  aplicarFiltros():void{this.page=1;this.cargar();} cambiarEstado(v:''|'Borrador'|'Confirmada'|'Anulada'):void{this.estado=v;this.aplicarFiltros();} irPagina(v:number):void{this.page=Math.max(1,v);this.cargar();}
-  enteroOpcional(v:string):number|null{const n=Number(v);return Number.isInteger(n)&&n>0?n:null;} estadoNombre(e:EstadoDevolucionProveedor):string{return e===1||e==='Borrador'?'Borrador':e===2||e==='Confirmada'?'Confirmada':e===3||e==='Anulada'?'Anulada':String(e);} esEstado(e:EstadoDevolucionProveedor,n:'Borrador'|'Confirmada'|'Anulada'):boolean{return this.estadoNombre(e)===n;}
-  private inicioDia(v:string):string|null{return v?`${v}T00:00:00.000Z`:null;} private finDia(v:string):string|null{return v?`${v}T23:59:59.999Z`:null;}
+  estadoNombre(e: EstadoDevolucionProveedor): string {
+    return e === 1 || e === 'Borrador' ? 'Borrador' : e === 2 || e === 'Confirmada' ? 'Confirmada' : e === 3 || e === 'Anulada' ? 'Anulada' : String(e);
+  }
+  esEstado(e: EstadoDevolucionProveedor, n: 'Borrador'|'Confirmada'|'Anulada'): boolean { return this.estadoNombre(e) === n; }
 }
 
 @Component({

@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { resolve, join } from 'node:path';
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { bind } from './browser.mjs';
 
 const frontend=resolve('frontend');
@@ -10,7 +11,7 @@ const {chromium}=require('playwright');
 const {expect:baseExpect}=require('@playwright/test');
 const expect=baseExpect.configure({timeout:30000});
 const origin='https://solqarynqa-nu.vercel.app';
-const cases=[
+export const cases=[
  {tag:'facturas',path:'/facturas-proveedor',list:'app-facturas-proveedor-list',detail:'app-factura-proveedor-detail',form:'app-factura-proveedor-form',field:'numeroFactura',prefix:'Factura ',empty:'Sin resultados.',create:'Nueva factura',bad:'Identificador de factura de proveedor inválido.',missing:'No se encontró la factura de proveedor o no está disponible.',kind:'invoice',pageSize:10},
  {tag:'devoluciones',path:'/devoluciones-proveedor',list:'app-devoluciones-proveedor-list',detail:'app-devolucion-proveedor-detail',form:'app-devolucion-proveedor-form',field:'numeroDevolucion',prefix:'',empty:'No hay devoluciones para los filtros seleccionados.',create:'Nueva devolución',bad:'Identificador de devolución a proveedor inválido.',missing:'No se encontró la devolución a proveedor o no está disponible.',kind:'return',pageSize:20},
  {tag:'notas',path:'/notas-credito-proveedor',list:'app-notas-credito-proveedor-list',detail:'app-nota-credito-proveedor-detail',form:'app-nota-credito-proveedor-form',field:'numeroNotaCredito',prefix:'Nota de crédito ',empty:'Sin resultados.',create:'Nueva nota',bad:'Identificador de nota de crédito de proveedor inválido.',missing:'No se encontró la nota de crédito de proveedor o no está disponible.',kind:'note',pageSize:10}
@@ -131,7 +132,7 @@ async function createForm(page,c,host){
  await cancel(page,c);
  return 'PASS';
 }
-async function listCase(page,cfg,c){
+export async function listCase(page,cfg,c,listOnly=false){
  stage=c.tag+'_list_recovery';
  const host=page.locator(c.list);
  const first=validateList(c,await recovery(page,cfg,c.path,host,host.locator('table')));
@@ -171,9 +172,9 @@ async function listCase(page,cfg,c){
  const restored=validateList(c,await data(await reset,cfg));await render(c,host,restored);
  stage=c.tag+'_create_form';
  const candidate=drafts.items[0]??restored.items[0]??null;
- const create=await createForm(page,c,host);
+ const create=listOnly?'NOT_SELECTED':await createForm(page,c,host);
  console.log('QA_SUPPLIER_LIVE_LIST_'+c.tag.toUpperCase()+'=PASS');
- return {candidate,pagination,create};
+ return {candidate,pagination,create,population:restored.items.length?'POPULATED':'EMPTY'};
 }
 async function detailCase(page,cfg,c,candidate){
  const host=page.locator(c.detail);
@@ -272,4 +273,4 @@ async function main(){
   appendFileSync(process.env.GITHUB_OUTPUT,'authenticated=pass\n');
  }finally{if(ctx)await ctx.close();await browser.close();}
 }
-main().catch(()=>{console.error('QA_SUPPLIER_LIVE=FAIL stage='+stage);process.exitCode=1;});
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(()=>{console.error('QA_SUPPLIER_LIVE=FAIL stage='+stage);process.exitCode=1;});

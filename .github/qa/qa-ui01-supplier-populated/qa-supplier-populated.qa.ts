@@ -350,6 +350,21 @@ for(const c of cases){
         const returned=await browserData<Paged>(await back,'back to page 1');
         expect(returned.items.map(d=>d.id)).toEqual(first.items.map(d=>d.id));
         await rendered(page,c,returned,1,pageSize);
+        // A coherent empty second page must recover page one, without accepting stale rows.
+        const vanished=(u:URL)=>local(u)&&u.pathname===c.base&&u.searchParams.get('page')==='2';
+        const vanishedHandler=async(route:Route)=>{
+          if(route.request().method()!=='GET'){await route.fallback();return;}
+          const actual=await route.fetch({maxRedirects:0,maxRetries:0});
+          const body=await actual.json();
+          expect(body.success).toBe(true);
+          await route.fulfill({response:actual,json:{...body,data:{...body.data,items:[],totalCount:pageSize,totalPages:1}}});
+        };
+        await page.route(vanished,vanishedHandler);
+        try{
+          const recovered=listRequest(page,c,{...filter,page:'1'});
+          await host.getByRole('button',{name:'Siguiente',exact:true}).click();
+          await rendered(page,c,await browserData<Paged>(await recovered,'recovered first page'),1,pageSize);
+        }finally{await page.unroute(vanished,vanishedHandler);}
         const forward=listRequest(page,c,{...filter,page:'2'});
         await host.getByRole('button',{name:'Siguiente',exact:true}).click();
         await rendered(page,c,await browserData<Paged>(await forward,'page 2 before filter reset'),2,pageSize);

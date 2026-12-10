@@ -1,10 +1,7 @@
 name: QA - Documentos poblados de proveedores
 
 on:
-  push:
-    branches: [qa]
-    paths:
-      - '.github/workflows/qa-ui01-supplier-populated.yml'
+  workflow_call:
 
 permissions:
   contents: read
@@ -30,8 +27,8 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          python3 -m py_compile .github/qa/qa-ui01-supplier-populated/verify.py
-          python3 .github/qa/qa-ui01-supplier-populated/verify.py
+          python3 -m py_compile .github/qa/qa-ui01-lote15-proveedores.py
+          python3 .github/qa/qa-ui01-lote15-proveedores.py plan
   supplier-populated:
     needs: plan
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
@@ -83,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$GITHUB_WORKFLOW" = 'QA - Documentos poblados de proveedores'
+          test "$GITHUB_WORKFLOW" = 'QA - Cierre coordinado integral'
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200

@@ -405,7 +405,7 @@ jobs:
         working-directory: frontend
         run: npm run test:unit -- --include=src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.spec.ts
       - name: Regresión de lectura y concurrencia de detalles documentales
-        run: npm run test:unit -- --include=src/app/features/compras/detalle-proveedor-consulta.spec.ts
+        run: npm run test:unit -- --include=src/app/features/compras/detalle-proveedor-consulta.spec.ts --include=src/app/features/compras/listados-proveedor.spec.ts
       - name: Regresión administrativa de contexto, paginación y exportación
         if: ${{ inputs.reuse_lote09_admin_backend == true }}
         run: npm run test:unit -- --include=src/app/features/auditoria/auditoria-list.component.spec.ts --include=src/app/features/reportes-administrativos/reportes-administrativos.component.spec.ts
