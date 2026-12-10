@@ -56,9 +56,15 @@ async function loadBrand(req) {
       throw new Error('PUBLIC_STORE_CONTEXT_REQUIRED');
     const payload = await fetchJson(
       `${apiBase(req)}/tienda/configuracion`, 3500, proof.headers);
-    const data = payload && payload.success ? payload.data : null;
-    const rawName = String(data?.nombreComercial || '').trim();
-    if (!rawName) throw new Error('STORE_PUBLIC_IDENTITY_MISSING');
+    const data = payload?.data;
+    // A successful signed transport is not proof of a well-formed public DTO.
+    // Never stringify malformed identity fields into cacheable SEO metadata.
+    if (payload?.success !== true || !data || typeof data !== 'object' || Array.isArray(data) ||
+        typeof data.nombreComercial !== 'string' || !data.nombreComercial.trim() ||
+        ['eslogan', 'logoUrl', 'moneda'].some(field => data[field] != null && typeof data[field] !== 'string')) {
+      throw new Error('STORE_PUBLIC_IDENTITY_INVALID');
+    }
+    const rawName = data.nombreComercial.trim();
     const name = rawName && !/administrativ[oa]/i.test(rawName) ? rawName : 'Tienda';
     return {
       verified: true,

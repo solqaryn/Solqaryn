@@ -155,6 +155,7 @@ let sitemapCategoryOverride = null;
 let sitemapProductSuccess = true;
 let sitemapCategorySuccess = true;
 let forceMissingCommercial = false;
+let brandOverride = null;
 let detailOverride = null;
 const { createHmac } = await import('node:crypto');
 const signedCatalogCalls = [];
@@ -191,9 +192,9 @@ globalThis.fetch = async (input, options = {}) => {
     expect(typeof options.headers?.['x-solqaryn-store-proof'] === 'string' &&
       /^[a-f0-9]{64}$/.test(options.headers['x-solqaryn-store-proof']),
       'El metadata SEO requiere firma HMAC v2 generada por el servidor.');
-    payload = forceMissingCommercial
+    payload = brandOverride ?? (forceMissingCommercial
       ? { success: true, data: { nombreComercial: '', nombreVisibleSistema: 'Sistema Interno', eslogan: 'Compra en línea', logoUrl: '/assets/storefront-logo.png', moneda: 'USD' } }
-      : { success: true, data: { nombreComercial: 'Storefront', nombreVisibleSistema: 'Sistema Interno', eslogan: 'Compra en línea', logoUrl: '/assets/storefront-logo.png', moneda: 'USD' } };
+      : { success: true, data: { nombreComercial: 'Storefront', nombreVisibleSistema: 'Sistema Interno', eslogan: 'Compra en línea', logoUrl: '/assets/storefront-logo.png', moneda: 'USD' } });
   } else if (detailOverride && /^\/tienda\/(productos|categorias)\/[^/]+$/.test(path)) {
     payload = detailOverride;
   } else if (url.includes('/tienda/productos/producto-seo-11')) {
@@ -247,6 +248,51 @@ try {
     'Sin identidad comercial verificada, el SEO debe fallar cerrado con 503 y noindex.');
   expect(!noCommercialRes.body.includes('Sistema Interno'), 'El nombre interno no debe filtrarse al HTML SEO.');
   forceMissingCommercial = false;
+
+  // Signed transport cannot turn a malformed upstream identity into verified metadata.
+  try {
+    const identity = { nombreComercial: 'Storefront', moneda: 'USD', eslogan: 'Compra', logoUrl: null };
+    const malformedIdentities = [
+      { success: 'false', data: identity },
+      { success: 1, data: identity },
+      { success: true, data: { ...identity, nombreComercial: 42 } },
+      { success: true, data: { ...identity, nombreComercial: true } },
+      { success: true, data: { ...identity, nombreComercial: { name: 'Internal' } } },
+      { success: true, data: { ...identity, nombreComercial: ['Storefront'] } },
+      { success: true, data: { ...identity, eslogan: { text: 'Internal' } } },
+      { success: true, data: { ...identity, logoUrl: ['https://example.com/x.png'] } },
+      { success: true, data: { ...identity, moneda: ['USD'] } }
+    ];
+    for (const fixture of malformedIdentities) {
+      brandOverride = fixture;
+      for (const query of [{ kind: 'home' }, prodReq.query]) {
+        const before = upstreamCalls;
+        const denied = responseMock();
+        await seoHandler({ ...prodReq, query }, denied);
+        expect(denied.statusCode === 503 && denied.header('cache-control') === 'no-store' &&
+          denied.header('x-robots-tag').startsWith('noindex') &&
+          !denied.body.includes('rel="canonical"') && !denied.body.includes('application/ld+json') &&
+          upstreamCalls === before + 1,
+          'Identidad mal tipada no debe publicar metadata ni iniciar lectura de catálogo.');
+      }
+    }
+    for (const fixture of [
+      { success: true, data: identity },
+      { success: true, data: { nombreComercial: 'Storefront' } },
+      { success: true, data: { ...identity, nombreComercial: ' Storefront ', logoUrl: 'https://cdn.example.com/logo.png' } }
+    ]) {
+      brandOverride = fixture;
+      for (const query of [{ kind: 'home' }, prodReq.query]) {
+        const valid = responseMock();
+        await seoHandler({ ...prodReq, query }, valid);
+        expect(valid.statusCode === 200 && valid.body.includes('rel="canonical"') &&
+          valid.body.includes('Storefront') && valid.header('x-robots-tag').startsWith('index,follow'),
+          'Identidad tipada válida, opcionales ausentes/nulos y espacios exteriores deben conservar compatibilidad.');
+      }
+    }
+  } finally {
+    brandOverride = null;
+  }
 
   const customHostRes = responseMock();
   await seoHandler({ headers: { host: 'staging.example.com' }, query: { kind: 'product', slug: 'producto-seo-11' } }, customHostRes);
