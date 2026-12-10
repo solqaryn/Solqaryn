@@ -499,6 +499,20 @@ try {
           'Alias numérico o nombre anterior debe resolver al canonical válido del mismo ID.');
       }
     }
+    // Backend PublicSlug.Create allows non-Latin BMP letters and decimal digits.
+    for (const kind of ['product', 'category']) {
+      for (const slug of ['手机-11', 'товар-11', 'منتج-11', '商品-11', 'δοκιμη-11']) {
+        detailOverride = { success: true, data: { ...detail, slug } };
+        for (const requested of [slug, '11']) {
+          const valid = responseMock();
+          await seoHandler({ ...prodReq, query: { kind, slug: requested } }, valid);
+          const segment = kind === 'product' ? 'producto' : 'categoria';
+          expect(valid.statusCode === 200 &&
+            valid.body.includes('/tienda/' + segment + '/' + encodeURIComponent(slug) + '"'),
+            'El detalle SEO y alias numérico deben conservar canonical Unicode del mismo ID.');
+        }
+      }
+    }
     // A valid identity and signature still do not authorize coercion of price or stock.
     for (const patch of [
       { precio: true }, { precio: '1299' }, { precio: -1 }, { precio: null }, { precio: undefined },
@@ -654,6 +668,7 @@ try {
   const pageProduct = id => ({ id, slug: 'sitemap-product-' + id, activo: true });
   const pageData = (page, items, totalCount = 3, pageSize = 2) =>
     ({ page, pageSize, totalCount, items });
+  const malformedSlugs = [null, undefined, '', 'a/b-1', 'a%2Fb-1', 'a?x-1', ['a-1'], '😀-1', 'a\u0000-1'];
   const fullFirst = pageData(1, [pageProduct(1), pageProduct(2)]);
   const fullLast = pageData(2, [pageProduct(3)]);
   try {
@@ -687,6 +702,21 @@ try {
     expect(maxInt32.statusCode === 200 && maxInt32.body.includes('/tienda/producto/sitemap-product-2147483647</loc>'),
       'El máximo Int32 y el tamaño de página solicitado son válidos.');
 
+    for (const slug of ['手机-1', 'товар-1', 'منتج-1', '商品-1', 'δοκιμη-1']) {
+      sitemapProductPageOverride = page => pageData(page, [{ id: 1, slug }], 1, 96);
+      const valid = responseMock();
+      await sitemapHandler(prodReq, valid);
+      expect(valid.statusCode === 200 && valid.body.includes('/tienda/producto/' + encodeURIComponent(slug) + '</loc>'),
+        'Sitemap conserva slug Unicode válido del producto.');
+    }
+    for (const slug of malformedSlugs) {
+      sitemapProductPageOverride = page => pageData(page, [{ id: 1, slug }], 1, 96);
+      const rejected = responseMock();
+      await sitemapHandler(prodReq, rejected);
+      expect(rejected.statusCode === 503 && rejected.header('cache-control') === 'no-store' &&
+        rejected.header('retry-after') === '300' && !rejected.body.includes('<loc>'),
+        'Slug publicado inválido no debe desaparecer silenciosamente de un sitemap cacheable.');
+    }
     // Optional sitemap lastmod must not convert malformed DTO values into
     // cacheable invented timestamps or infer the server's timezone.
     for (const value of [1,["2026-01-01"],"2026-02-30T01:00:00Z","2026-09-18T00:00:00","2025-02-29T00:00:00Z","2026-04-31T00:00:00Z","2026-01-01T24:00:00Z","2026-01-01T00:00:00+14:01","2026-01-01T00:00:00Z\n",null]) {
@@ -770,6 +800,7 @@ try {
   // Reject category aliases or duplicated identities rather than caching a partial XML.
   try {
     const invalidCategories = [
+      ...malformedSlugs.map(slug => [{ id: 1, slug }]),
       [{ id: 11, slug: 'category-12' }],
       [{ id: 11, slug: 'category-11' }, { id: 11, slug: 'renamed-11' }],
       [{ id: 11, slug: ' category-11 ' }],
@@ -784,6 +815,13 @@ try {
       expect(rejected.statusCode === 503 && rejected.header('cache-control') === 'no-store' &&
         rejected.header('retry-after') === '300' && !rejected.body.includes('<loc>'),
         'Identidad canónica de categoría inconsistente o repetida no puede publicar sitemap.');
+    }
+    for (const slug of ['手机-1', 'товар-1', 'منتج-1', '商品-1', 'δοκιμη-1']) {
+      sitemapCategoryOverride = [{ id: 1, slug }];
+      const valid = responseMock();
+      await sitemapHandler(prodReq, valid);
+      expect(valid.statusCode === 200 && valid.body.includes('/tienda/categoria/' + encodeURIComponent(slug) + '</loc>'),
+        'Sitemap conserva slug Unicode válido de la categoría.');
     }
     sitemapCategoryOverride = [{ id: 11, slug: 'category-11' }, { id: 12, slug: 'category-12' },
       { id: 2147483647, slug: 'category-2147483647' }];

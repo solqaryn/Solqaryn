@@ -118,10 +118,12 @@ function cleanText(value, fallback = '', max = 160) {
 }
 
 function safeSlug(value) {
-  const slug = String(value || '').trim();
+  // PublicSlug.Create uses BMP Unicode letters and decimal digits; reject coercion and surrogates.
+  const slug = typeof value === 'string' ? value.trim() : '';
   return slug.length > 0
     && slug.length <= 180
-    && /^[a-zA-Z0-9áéíóúüñÁÉÍÓÚÜÑ-]+$/.test(slug)
+    && !/[\uD800-\uDFFF]/.test(slug)
+    && /^[\p{L}\p{Nd}-]+$/u.test(slug)
     ? slug
     : '';
 }

@@ -46,11 +46,11 @@ function emptySitemap() {
 }
 
 // PublicSlug.Create binds each canonical URL to the DTO's positive numeric ID.
-// Preserve the existing routable-slug filter, but never publish a different ID
-// or a coerced/trimmed URL as if it were the canonical resource.
+// A malformed published catalog entry must not become a silently incomplete,
+// cacheable sitemap. Explicit legacy inactive products remain excluded.
 function canonicalCatalogSlug(item) {
   const slug = safeSlug(item.slug);
-  if (!slug) return '';
+  if (!slug) throw new Error('Invalid canonical catalog slug.');
   const suffix = `-${item.id}`;
   if (typeof item.slug !== 'string' || item.slug !== slug ||
       !slug.endsWith(suffix) || slug.length <= suffix.length) {
@@ -178,6 +178,11 @@ module.exports = async function handler(req, res) {
       ...[...urls.entries()].map(([loc, lastmod]) => xmlUrl(loc, lastmod)),
       '</urlset>'
     ].join('');
+
+    // Percent-encoded Unicode names can grow beyond the XML protocol byte cap.
+    if (Buffer.byteLength(body, 'utf8') > 50 * 1024 * 1024) {
+      throw new Error('Sitemap byte limit exceeded.');
+    }
 
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
