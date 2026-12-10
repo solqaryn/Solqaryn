@@ -33,3 +33,8 @@
   .search-field { max-width: 100%; }
   .transaction-card-layout { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; }
 }
+
+:host { display: block; min-width: 0; max-width: 100%; }
+.card, .app-table-shell { min-width: 0; max-width: 100%; }
+.app-table-shell { overflow: auto; contain: inline-size; }
+.sortable:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }

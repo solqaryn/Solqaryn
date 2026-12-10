@@ -1,25 +1,27 @@
 <div class="header-row">
   <h1 class="page-title">Ventas</h1>
   <a routerLink="/notas-credito-cliente" mat-stroked-button><mat-icon>credit_note</mat-icon> Notas de crédito</a>
-  @if (puedeCrear()) { <button type="button" (click)="abrir('Crear')" mat-flat-button color="primary"><mat-icon>add</mat-icon> Nueva venta</button> }
+  @if (puedeCrear()) { <button type="button" (click)="abrir('Crear')" [disabled]="ocupado() || loading()" mat-flat-button color="primary"><mat-icon>add</mat-icon> Nueva venta</button> }
 </div>
 
 <div class="card">
   <div class="product-toolbar app-table-filters" aria-label="Búsqueda y orden de ventas">
-    <mat-form-field appearance="outline" class="search-field"><mat-label>Buscar por número o cliente</mat-label><input matInput [ngModel]="search" (ngModelChange)="onSearchChange($event)" autocomplete="off"><mat-icon matSuffix>search</mat-icon></mat-form-field>
-    <button mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
+    <mat-form-field appearance="outline" class="search-field"><mat-label>Buscar por número o cliente</mat-label><input matInput [ngModel]="search" [disabled]="ocupado() || !puedeVer()" (ngModelChange)="onSearchChange($event)" autocomplete="off"><mat-icon matSuffix>search</mat-icon></mat-form-field>
+    <button mat-stroked-button type="button" (click)="limpiarFiltros()" [disabled]="ocupado() || !puedeVer()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
   </div>
 
-  @if (loading()) {
+  @if (!puedeVer()) {
+    <app-feedback-state type="error" title="Tu perfil no tiene permiso de consulta"></app-feedback-state>
+  } @else if (loading()) {
     <app-feedback-state type="loading" title="Cargando ventas"></app-feedback-state>
   } @else if (errorMessage()) {
     <app-feedback-state type="error" title="No fue posible cargar las ventas" [message]="errorMessage() || ''">
-      <button mat-stroked-button type="button" (click)="cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+      <button mat-stroked-button type="button" (click)="cargar()" [disabled]="ocupado()"><mat-icon>refresh</mat-icon> Reintentar</button>
     </app-feedback-state>
   } @else {
     <div class="app-table-shell" role="region" aria-label="Tabla de ventas" tabindex="0">
     <table class="app-data-table">
-      <thead><tr><th><span class="sr-only">Producto</span></th><th>Número</th><th class="sortable" (click)="ordenarPor('Fecha')">Fecha</th><th class="sortable" (click)="ordenarPor('ClienteNombre')">Cliente</th><th class="sortable app-col-number" (click)="ordenarPor('Total')">Total</th><th>Factura</th><th class="app-col-center">Estado</th><th>Vendida por</th><th class="actions-heading">Acciones</th></tr></thead>
+      <thead><tr><th><span class="sr-only">Producto</span></th><th>Número</th><th class="sortable" [attr.aria-sort]="sortBy === 'Fecha' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null" tabindex="0" (click)="ordenarPor('Fecha')" (keydown.enter)="ordenarPor('Fecha')" (keydown.space)="$event.preventDefault(); ordenarPor('Fecha')">Fecha</th><th class="sortable" [attr.aria-sort]="sortBy === 'ClienteNombre' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null" tabindex="0" (click)="ordenarPor('ClienteNombre')" (keydown.enter)="ordenarPor('ClienteNombre')" (keydown.space)="$event.preventDefault(); ordenarPor('ClienteNombre')">Cliente</th><th class="sortable app-col-number" [attr.aria-sort]="sortBy === 'Total' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null" tabindex="0" (click)="ordenarPor('Total')" (keydown.enter)="ordenarPor('Total')" (keydown.space)="$event.preventDefault(); ordenarPor('Total')">Total</th><th>Factura</th><th class="app-col-center">Estado</th><th>Vendida por</th><th class="actions-heading">Acciones</th></tr></thead>
       <tbody>
         @for (v of ventas(); track v.id) {
           <tr>
@@ -34,12 +36,12 @@
             <td class="app-col-center"><span class="badge" [class.borrador]="v.estado === 'Borrador'" [class.confirmada]="v.estado === 'Confirmada'" [class.anulada]="v.estado === 'Anulada'">{{ v.estado }}</span></td>
             <td>{{ v.confirmadoPorNombreUsuario || v.creadoPorNombreUsuario || '—' }}</td>
             <td class="actions">
-              <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + v.numeroVenta" (click)="abrir('Ver', v.id)"><mat-icon>visibility</mat-icon></button>
+              <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver ' + v.numeroVenta" [disabled]="ocupado()" (click)="abrir('Ver', v.id)"><mat-icon>visibility</mat-icon></button>
               @if (v.estado === 'Borrador' && puedeEditar()) {
-                <button type="button" class="action-edit" mat-icon-button title="Editar borrador" [attr.aria-label]="'Editar ' + v.numeroVenta" (click)="abrir('Editar', v.id)"><mat-icon>edit</mat-icon></button>
+                <button type="button" class="action-edit" mat-icon-button title="Editar borrador" [attr.aria-label]="'Editar ' + v.numeroVenta" [disabled]="ocupado()" (click)="abrir('Editar', v.id)"><mat-icon>edit</mat-icon></button>
               }
               @if (v.estado === 'Borrador' && puedeEliminar()) {
-                <button type="button" class="action-delete" mat-icon-button title="Eliminar borrador" [disabled]="eliminandoId() !== null" [attr.aria-label]="'Eliminar ' + v.numeroVenta" (click)="eliminarBorrador(v)"><mat-icon>delete_outline</mat-icon></button>
+                <button type="button" class="action-delete" mat-icon-button title="Eliminar borrador" [disabled]="ocupado()" [attr.aria-label]="'Eliminar ' + v.numeroVenta" (click)="eliminarBorrador(v)"><mat-icon>delete_outline</mat-icon></button>
               }
             </td>
           </tr>
@@ -50,6 +52,6 @@
 
     
 
-    <mat-paginator [length]="totalCount()" [pageSize]="pageSize" [pageIndex]="page - 1" [pageSizeOptions]="[10, 25, 50]" (page)="onPageChange($event)"></mat-paginator>
+    <mat-paginator [length]="totalCount()" [pageSize]="pageSize" [pageIndex]="page - 1" [disabled]="ocupado()" [pageSizeOptions]="[10, 25, 50]" (page)="onPageChange($event)"></mat-paginator>
   }
 </div>
