@@ -182,8 +182,8 @@ function staticPage(req, kind, brand) {
       heading: 'Categorías'
     }
   };
+  if (!Object.hasOwn(pages, kind)) return null;
   const page = pages[kind];
-  if (!page) return null;
   return {
     title: cleanText(page.title, '', 70),
     description: cleanText(page.description),
@@ -198,8 +198,17 @@ function staticPage(req, kind, brand) {
 }
 
 module.exports = async function handler(req, res) {
-  const kind = String(req.query.kind || '').toLowerCase();
-  const slug = Array.isArray(req.query.slug) ? req.query.slug[0] : req.query.slug;
+  // Only Vercel's six declared SEO routes may produce cacheable metadata.
+  // Never coerce repeated query parameters or resolve inherited Object keys.
+  const rawKind = req.query?.kind;
+  const kind = typeof rawKind === 'string' ? rawKind.toLowerCase() : '';
+  const slug = req.query?.slug;
+  const detail = kind === 'product' || kind === 'category';
+  if (!['home', 'products', 'offers', 'categories', 'product', 'category'].includes(kind) ||
+      (detail && (typeof slug !== 'string' || requestedCatalogId(safeSlug(slug)) === null))) {
+    sendNoIndex(res, 404, 'Contenido público no encontrado.');
+    return;
+  }
   const indexable = isIndexableHost(req);
 
   try {

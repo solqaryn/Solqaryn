@@ -241,6 +241,35 @@ try {
   expect(seoRes.body.includes('"priceCurrency":"USD"'), 'JSON-LD server-side debe respetar la moneda pública configurada.');
   expect(seoRes.header('x-robots-tag').startsWith('index,follow'), 'Producción debe permitir indexación del producto.');
 
+  // Direct endpoint access and repeated query parameters must not create
+  // inherited/phantom canonicals or fetch a different catalog identity.
+  for (const query of [
+    { kind: 'constructor' }, { kind: '__proto__' }, { kind: 'unknown' },
+    { kind: ['home'] }, { kind: ['home', 'product'] }, {},
+    { kind: 'product', slug: ['producto-seo-11'] },
+    { kind: 'category', slug: ['tecnologia-11', 'otra-12'] },
+    { kind: 'product', slug: 'invalid' }, { kind: 'category', slug: '2147483648' }
+  ]) {
+    const before = upstreamCalls;
+    const rejected = responseMock();
+    await seoHandler({ ...prodReq, query }, rejected);
+    expect(rejected.statusCode === 404 && rejected.header('cache-control') === 'no-store' &&
+      rejected.header('x-robots-tag').startsWith('noindex') &&
+      !rejected.body.includes('rel="canonical"') && !rejected.body.includes('application/ld+json') &&
+      upstreamCalls === before,
+      'Ruta SEO desconocida o selector ambiguo no debe consultar upstream ni emitir canonical.');
+  }
+  for (const [kind, route] of [
+    ['home', '/tienda'], ['products', '/tienda/productos'],
+    ['offers', '/tienda/ofertas'], ['categories', '/tienda/categorias']
+  ]) {
+    const valid = responseMock();
+    await seoHandler({ ...prodReq, query: { kind } }, valid);
+    expect(valid.statusCode === 200 && valid.body.includes('rel="canonical" href="https://solqaryn-prod.vercel.app' + route + '"') &&
+      valid.header('x-robots-tag').startsWith('index,follow'),
+      'Las cuatro rutas SEO estáticas declaradas conservan canonical e indexación.');
+  }
+
   forceMissingCommercial = true;
   const noCommercialRes = responseMock();
   await seoHandler(prodReq, noCommercialRes);
