@@ -1,5 +1,7 @@
 import { FormBuilder } from '@angular/forms';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { signal } from '@angular/core';
+import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -21,11 +23,15 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
   const item: CentroCosto = { id: 7, codigo: 'CC-07', nombre: 'Operaciones', tipo: TipoCentroCosto.Departamento, activo: true, eliminado: false, fechaCreacion: '', fechaActualizacion: '' };
   const permisosRuntime = { puede: vi.fn(() => true) };
 
+  const inicial: TenantContextoVerificado = { usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'Admin', esAdministrador: true };
+  const contexto = signal<TenantContextoVerificado | null>(inicial);
   beforeEach(() => {
     vi.clearAllMocks();
+    contexto.set(inicial);
     TestBed.configureTestingModule({
       providers: [
         FormBuilder,
+        { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
         { provide: CentroCostoService, useValue: service },
         { provide: MatSnackBar, useValue: snack },
         { provide: PermisosRuntimeService, useValue: permisosRuntime },
@@ -39,7 +45,7 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
   }
 
   it('settles loading into the empty state after an empty response', () => {
-    service.buscar.mockReturnValue(of({ success: true, message: '', errors: [], data: { items: [], total: 0, pagina: 1, tamanoPagina: 100 } }));
+    service.buscar.mockReturnValue(of({ success: true, message: '', errors: [], data: { items: [], total: 0, pagina: 1, tamanoPagina: 20 } }));
     const component = createComponent();
 
     component.ngOnInit();
@@ -122,5 +128,57 @@ describe('N4.11.E CentrosCostoComponent deterministic states', () => {
     expect(component.errorFormulario()).toBe('Indica la sucursal para crear o editar un centro de tipo Sucursal.');
     expect(service.create).not.toHaveBeenCalled();
     expect(service.update).not.toHaveBeenCalled();
+  });
+  it('bloquea cancelar y otras operaciones durante el guardado', async () => {
+    const component = createComponent();
+    component.puedeCrear.set(true);
+    component.puedeEliminar.set(true);
+    component.puedeDesactivar.set(true);
+    component.items.set([item]);
+    component.nuevo();
+    component.form.patchValue({ codigo: 'CC-08', nombre: 'Proyecto', tipo: TipoCentroCosto.Proyecto });
+    const pending = new Subject<{ success: boolean; data: CentroCosto | null; message: string; errors: string[] }>();
+    service.create.mockReturnValue(pending);
+    component.guardar();
+    expect(component.saving()).toBe(true);
+    component.cancelar();
+    component.cambiarEstado(item);
+    await component.eliminar(item);
+    expect(component.mostrandoFormulario()).toBe(true);
+    expect(service.cambiarEstado).not.toHaveBeenCalled();
+    expect(service.delete).not.toHaveBeenCalled();
+    pending.next({ success: true, data: item, message: '', errors: [] });
+    pending.complete();
+    expect(component.saving()).toBe(false);
+    expect(component.mostrandoFormulario()).toBe(true);
+    expect(component.errorFormulario()).toContain('verificar');
+  });
+  it('rechaza identificadores duplicados en el listado', () => {
+    const component = createComponent();
+    service.buscar.mockReturnValue(of({ success: true, message: '', errors: [], data: { items: [item, item], total: 2, pagina: 1, tamanoPagina: 20 } }));
+    component.cargar();
+    expect(component.items()).toEqual([]);
+    expect(component.errorCarga()).toBeTruthy();
+  });
+  it('recupera una página desaparecida y conserva el filtro', () => {
+    const component = createComponent();
+    component.termino.set('Operaciones');
+    component.filtroAplicado = 'Operaciones';
+    component.page = 2;
+    service.buscar.mockReturnValueOnce(of({ success: true, message: '', errors: [], data: { items: [], total: 1, pagina: 2, tamanoPagina: 20 } }))
+      .mockReturnValueOnce(of({ success: true, message: '', errors: [], data: { items: [item], total: 1, pagina: 1, tamanoPagina: 20 } }));
+    component.cargar();
+    expect(component.page).toBe(1);
+    expect(component.items()).toEqual([item]);
+    expect(service.buscar).toHaveBeenLastCalledWith({ termino: 'Operaciones', pagina: 1, tamanoPagina: 20 });
+  });
+  it('no elimina tras cambiar la empresa durante la confirmación', async () => {
+    const component = createComponent();
+    component.puedeEliminar.set(true);
+    component.items.set([item]);
+    alerts.confirmar.mockImplementationOnce(async () => { contexto.set({ ...inicial, empresaId: 2 }); return true; });
+    await component.eliminar(item);
+    expect(service.delete).not.toHaveBeenCalled();
+    expect(component.contextoVigente()).toBe(false);
   });
 });

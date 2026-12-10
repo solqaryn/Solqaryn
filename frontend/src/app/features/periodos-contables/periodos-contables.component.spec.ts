@@ -168,4 +168,15 @@ describe('QA — períodos contables: rechazos de la API', () => {
     expect(component.puedeCrear()).toBe(false);
     expect(component.puedeCerrar()).toBe(false);
   });
+  it('recupera una página desaparecida sin perder el filtro ni aceptar metadatos incoherentes', () => {
+    component.page.set(3);
+    component.filtros.controls.fechaDesde.setValue('2026-11-01');
+    service.getPaged.mockReturnValueOnce(of(respuesta({ items: [], page: 3, pageSize: 20, totalCount: 1, totalPages: 1 })))
+      .mockReturnValueOnce(of(respuesta({ items: [periodo], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 })));
+    component.cargar();
+    expect(service.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, fechaDesde: '2026-11-01' }));
+    expect(component.page()).toBe(1);
+    expect(component.periodos()).toEqual([periodo]);
+    expect(component.errorConsulta()).toBeNull();
+  });
 });

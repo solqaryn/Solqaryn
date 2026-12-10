@@ -1,4 +1,6 @@
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { signal } from '@angular/core';
+import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of } from 'rxjs';
@@ -18,11 +20,15 @@ describe('N4.11.G CentroCosto accessibility regression', () => {
   const snack = { open: vi.fn() };
   const permisosRuntime = { puede: vi.fn(() => true) };
 
+  const inicial: TenantContextoVerificado = { usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'Admin', esAdministrador: true };
+  const contexto = signal<TenantContextoVerificado | null>(inicial);
   beforeEach(() => {
     vi.clearAllMocks();
+    contexto.set(inicial);
     TestBed.configureTestingModule({
       imports: [CentrosCostoComponent, NoopAnimationsModule],
       providers: [
+        { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
         { provide: CentroCostoService, useValue: service },
         { provide: MatSnackBar, useValue: snack },
         { provide: PermisosRuntimeService, useValue: permisosRuntime }

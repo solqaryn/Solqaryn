@@ -246,20 +246,32 @@ export class PeriodosContablesComponent implements OnInit, OnDestroy {
       return;
     }
     const pagina = this.page();
-    this.consulta = this.service.getPaged({
-      page: pagina,
+    const consulta = (page: number) => this.service.getPaged({
+      page,
       pageSize: this.pageSize,
       fechaDesde: value.fechaDesde || undefined,
       fechaHasta: value.fechaHasta ? value.fechaHasta + 'T23:59:59.999999Z' : undefined,
       estado: value.estado ?? undefined
-    }).subscribe({
-      next: response => {
+    });
+    this.consulta = consulta(pagina).pipe(
+      switchMap(response => {
+        if (!this.contextoVigente()) return EMPTY;
+        if (response?.success === true && paginaCoherente(response.data, pagina, this.pageSize)) {
+          const ultima = Math.max(response.data.totalPages, 1);
+          if (pagina > ultima) return consulta(ultima).pipe(map(resultado => ({ response: resultado, solicitada: ultima })));
+        }
+        return of({ response, solicitada: pagina });
+      })
+    ).subscribe({
+      next: ({ response, solicitada }) => {
         if (!this.contextoVigente()) { this._periodos.set([]); this._loading.set(false); return; }
-        if (response?.success !== true || !paginaCoherente(response.data, pagina, this.pageSize) ||
+        if (response?.success !== true || !paginaCoherente(response.data, solicitada, this.pageSize) ||
+            solicitada > Math.max(response.data.totalPages, 1) ||
             !response.data.items.every(periodoValido)) {
           this.falloConsulta(response?.message);
           return;
         }
+        this.page.set(solicitada);
         this._periodos.set(response.data.items);
         this.totalPages.set(Math.max(response.data.totalPages, 1));
         this._loading.set(false);

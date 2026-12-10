@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, OnDestroy, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { FormArray, FormBuilder, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
 import { FormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -8,13 +8,17 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
+import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
+import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import { MatTableModule } from '@angular/material/table';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { Subject, Subscription, debounceTime, takeUntil, firstValueFrom } from 'rxjs';
+import { Subject, Subscription, debounceTime, takeUntil, EMPTY, of, map, switchMap } from 'rxjs';
 import { AsientoContableService } from '../../services/asiento-contable.service';
 import { CrearAsientoContableDto, AsientoContableDto } from '../../core/models/asiento-contable.model';
 import { CuentaContableService } from '../../services/cuenta-contable.service';
 import { CuentaContable } from '../../core/models/cuenta-contable.model';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { EventoContablePanelComponent } from './evento-contable-panel.component';
 import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
@@ -30,6 +34,7 @@ export function asientoBalanceValidator(control: AbstractControl): ValidationErr
     const debe = Number(detalle.get('debe')?.value || 0);
     const haber = Number(detalle.get('haber')?.value || 0);
     if (!Number.isFinite(debe) || !Number.isFinite(haber) || debe < 0 || haber < 0 || (debe > 0 && haber > 0)) return { montosInvalidos: true };
+    if (debe === 0 && haber === 0) return { montosInvalidos: true };
     if (debe > 0 || haber > 0) hasMovement = true;
     totalDebe += debe;
     totalHaber += haber;
@@ -42,12 +47,13 @@ export function asientoBalanceValidator(control: AbstractControl): ValidationErr
 }
 
 @Component({
+  viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   selector: 'app-asientos-contables',
   standalone: true,
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, MatFormFieldModule,
     MatInputModule, MatSelectModule, MatButtonModule, MatIconModule,
-    MatProgressSpinnerModule, MatTableModule, MatSnackBarModule,
+    MatProgressSpinnerModule, MatTableModule, MatPaginatorModule, MatSnackBarModule,
     EventoContablePanelComponent, FeedbackStateComponent
   ],
   templateUrl: './asientos-contables.component.html',
@@ -61,14 +67,23 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
   private readonly cuentaService = inject(CuentaContableService);
   private readonly snackBar = inject(MatSnackBar);
 
-  readonly asientos = signal<AsientoContableDto[]>([]);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  private destruido = false;
+  contextoVigente(): boolean { return !this.destruido && !!this.contextoInicial && this.tenant.contextoVerificado() === this.contextoInicial && this.permisosRuntime.puede('Finanzas', 'Ver'); }
+  private readonly registros = signal<AsientoContableDto[]>([]);
+  readonly asientos = computed(() => this.contextoVigente() ? this.registros() : []);
+  readonly pagina = signal(1);
+  readonly total = signal(0);
+  readonly tamano = signal(50);
   readonly loading = signal(true);
   readonly errorConsulta = signal<string | null>(null);
   readonly guardando = signal(false);
   readonly mostrarFormulario = signal(false);
   readonly asientoSeleccionado = signal<AsientoContableDto | null>(null);
-  readonly cuentasContables = signal<CuentaContable[]>([]);
-  readonly puedeCrearAsiento = signal(false);
+  private readonly cuentas = signal<CuentaContable[]>([]);
+  readonly cuentasContables = computed(() => this.contextoVigente() ? this.cuentas() : []);
+  readonly puedeCrearAsiento = computed(() => this.contextoVigente() && this.permisosRuntime.puede('Finanzas', 'Crear'));
 
   search = '';
   fechaDesde = '';
@@ -99,13 +114,13 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.puedeCrearAsiento.set(this.permisosRuntime.puede('Finanzas', 'Crear'));
     this.searchSubject.pipe(debounceTime(300), takeUntil(this.destroy$)).subscribe(() => this.cargarAsientos());
     this.cargarAsientos();
-    void this.cargarCuentas();
+    this.cargarCuentas();
   }
 
   ngOnDestroy(): void {
+    this.destruido = true;
     this.consultaAsientos?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();
@@ -113,63 +128,116 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
 
   cargarAsientos(): void {
     this.consultaAsientos?.unsubscribe();
+    this.registros.set([]);
+    this.total.set(0);
+    if (!this.contextoVigente()) { this.loading.set(false); return; }
     this.loading.set(true);
     this.errorConsulta.set(null);
-    this.asientos.set([]);
+    this.registros.set([]);
     const params: { desde?: string; hasta?: string; numero?: string; pagina?: number; tamano?: number } = {};
-    if (this.search) params.numero = this.search;
+    if (this.search.trim()) params.numero = this.search.trim();
     if (this.fechaDesde) params.desde = this.fechaDesde;
-    if (this.fechaHasta) params.hasta = this.fechaHasta;
+    if (this.fechaHasta) params.hasta = this.fechaHasta + 'T23:59:59.999999Z';
+    if (this.fechaDesde && this.fechaHasta && this.fechaDesde > this.fechaHasta) {
+      this.falloConsulta('La fecha inicial no puede ser posterior a la fecha final.');
+      return;
+    }
 
-    this.consultaAsientos = this.asientoService.getAll(params).subscribe({
-      next: (res) => {
-        if (res?.success !== true || !Array.isArray(res.data?.items) ||
-            !Number.isInteger(res.data.total) || res.data.total < 0) {
+    const pagina = this.pagina(), tamano = this.tamano();
+    const consultar = (numero: number) => this.asientoService.getAll({ ...params, pagina: numero, tamano });
+    const normalizar = (d: { items: AsientoContableDto[]; total: number; pagina: number; tamano: number } | null | undefined) =>
+      d ? { items: d.items, page: d.pagina, pageSize: d.tamano, totalCount: d.total, totalPages: Math.ceil(d.total / tamano) } : null;
+    this.consultaAsientos = consultar(pagina).pipe(
+      switchMap(response => {
+        if (!this.contextoVigente()) return EMPTY;
+        const datos = normalizar(response?.data);
+        if (response?.success === true && paginaCoherente(datos, pagina, tamano)) {
+          const ultima = Math.max(datos.totalPages, 1);
+          if (pagina > ultima) return consultar(ultima).pipe(map(res => ({ res, solicitada: ultima })));
+        }
+        return of({ res: response, solicitada: pagina });
+      })
+    ).subscribe({
+      next: ({ res, solicitada }) => {
+        if (!this.contextoVigente()) return;
+        const datos = normalizar(res?.data);
+        if (res?.success !== true || !paginaCoherente(datos, solicitada, tamano) ||
+            solicitada > Math.max(datos.totalPages, 1) ||
+            !datos.items.every(item => typeof item.concepto === 'string' && typeof item.fecha === 'string' && Number.isFinite(Date.parse(item.fecha)) &&
+              Number.isFinite(item.totalDebe) && item.totalDebe >= 0 && Number.isFinite(item.totalHaber) && item.totalHaber >= 0 && Array.isArray(item.detalles))) {
           this.falloConsulta(res?.message?.trim() || 'No se pudieron cargar los asientos.');
           return;
         }
-        this.asientos.set(res.data.items);
+        this.pagina.set(solicitada);
+        this.total.set(datos.totalCount);
+        this.registros.set(datos.items);
         this.loading.set(false);
       },
-      error: () => this.falloConsulta('No se pudieron cargar los asientos.')
+      error: () => { if (this.contextoVigente()) this.falloConsulta('No se pudieron cargar los asientos.'); }
     });
   }
 
+  cambiarPagina(event: PageEvent): void {
+    if (!this.contextoVigente() || this.loading() || this.errorConsulta() || this.guardando() ||
+        !Number.isSafeInteger(event.pageIndex) || event.pageIndex < 0 || ![10, 25, 50, 100].includes(event.pageSize)) return;
+    this.pagina.set(event.pageIndex + 1);
+    this.tamano.set(event.pageSize);
+    this.cargarAsientos();
+  }
+
   private falloConsulta(message: string): void {
-    this.asientos.set([]);
+    this.registros.set([]);
+    this.total.set(0);
     this.errorConsulta.set(message);
     this.loading.set(false);
   }
 
-  async cargarCuentas(): Promise<void> {
-    try {
-      const res = await firstValueFrom(this.cuentaService.getAll());
-      const flatten = (accounts: CuentaContable[]): CuentaContable[] => {
-        const result: CuentaContable[] = [];
-        for (const account of accounts) {
-          if (account.activa && account.aceptaMovimientos) result.push(account);
-          if (account.subcuentas?.length) result.push(...flatten(account.subcuentas));
+  cargarCuentas(): void {
+    if (!this.contextoVigente()) return;
+    this.cuentaService.getAll().pipe(takeUntil(this.destroy$)).subscribe({
+      next: res => {
+        if (!this.contextoVigente()) return;
+        const pendientes: unknown[] = res?.success === true && Array.isArray(res.data) ? [...res.data] : [];
+        if (res?.success !== true || !Array.isArray(res.data)) { this.falloCatalogo(); return; }
+        const vistos = new Set<number>(), cuentas: CuentaContable[] = [];
+        while (pendientes.length) {
+          const cuenta = pendientes.pop() as CuentaContable | null | undefined;
+          if (!cuenta || !Number.isSafeInteger(cuenta.id) || cuenta.id <= 0 || vistos.has(cuenta.id) ||
+              typeof cuenta.codigo !== 'string' || typeof cuenta.nombre !== 'string' ||
+              typeof cuenta.activa !== 'boolean' || typeof cuenta.aceptaMovimientos !== 'boolean' || !Array.isArray(cuenta.subcuentas)) {
+            this.falloCatalogo(); return;
+          }
+          vistos.add(cuenta.id);
+          if (cuenta.activa && cuenta.aceptaMovimientos) cuentas.push(cuenta);
+          pendientes.push(...cuenta.subcuentas);
         }
-        return result;
-      };
-      if (!res.success || !Array.isArray(res.data)) throw new Error('Catálogo rechazado');
-      this.cuentasContables.set(flatten(res.data));
-    } catch {
-      this.cuentasContables.set([]);
-      this.snackBar.open('Error al cargar cuentas contables', 'Cerrar', { duration: 3000 });
-    }
+        this.cuentas.set(cuentas.sort((a,b) => a.codigo.localeCompare(b.codigo)));
+      },
+      error: () => { if (this.contextoVigente()) this.falloCatalogo(); }
+    });
   }
 
-  onSearchChange(_value: string): void {
+  private falloCatalogo(): void {
+    this.cuentas.set([]);
+    this.snackBar.open('Error al cargar cuentas contables', 'Cerrar', { duration: 3000 });
+  }
+
+  private invalidarFiltro(): void {
+    this.consultaAsientos?.unsubscribe();
+    this.registros.set([]);
+    this.total.set(0);
+    this.pagina.set(1);
+    this.errorConsulta.set(null);
+    this.loading.set(true);
     this.searchSubject.next();
   }
 
-  onFiltroChange(): void {
-    this.searchSubject.next();
-  }
+  onSearchChange(_value: string): void { this.invalidarFiltro(); }
+
+  onFiltroChange(): void { this.invalidarFiltro(); }
 
   nuevoAsiento(): void {
-    if (!this.puedeCrearAsiento()) return;
+    if (!this.puedeCrearAsiento() || !this.permisosRuntime.puede('Finanzas', 'Crear') || this.guardando()) return;
     this.asientoForm.reset({ concepto: '' });
     this.detallesFormArray.clear();
     this.agregarDetalle();
@@ -179,7 +247,9 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
   }
 
   verDetalles(asiento: AsientoContableDto): void {
-    this.asientoSeleccionado.set(asiento);
+    const vigente = this.asientos().find(item => item.id === asiento.id);
+    if (!this.contextoVigente() || this.guardando() || !vigente) return;
+    this.asientoSeleccionado.set(vigente);
     this.mostrarFormulario.set(true);
   }
 
@@ -190,6 +260,7 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
   }
 
   agregarDetalle(): void {
+    if (this.guardando()) return;
     this.detallesFormArray.push(this.fb.group({
       cuentaContableId: [null, Validators.required],
       debe: [0, [Validators.required, Validators.min(0)]],
@@ -199,7 +270,7 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
   }
 
   removerDetalle(index: number): void {
-    if (this.detallesFormArray.length > 2) this.detallesFormArray.removeAt(index);
+    if (!this.guardando() && Number.isInteger(index) && index >= 0 && index < this.detallesFormArray.length && this.detallesFormArray.length > 2) this.detallesFormArray.removeAt(index);
   }
 
   guardarAsiento(): void {
@@ -207,7 +278,7 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
         this.guardando() || !this.mostrarFormulario() || this.asientoSeleccionado()) return;
     const val = this.asientoForm.getRawValue();
     const dto: CrearAsientoContableDto = {
-      concepto: val.concepto ?? '',
+      concepto: val.concepto?.trim() ?? '',
       detalles: (val.detalles ?? []).map((detalle: any) => ({
         cuentaContableId: Number(detalle.cuentaContableId),
         debe: Number(detalle.debe || 0),
@@ -215,27 +286,35 @@ export class AsientosContablesComponent implements OnInit, OnDestroy {
         referencia: detalle.referencia || undefined
       }))
     };
+    if (!dto.concepto || dto.detalles.some(detalle => !Number.isSafeInteger(detalle.cuentaContableId) || detalle.cuentaContableId <= 0)) {
+      this.snackBar.open('Verifica el concepto y las cuentas contables.', 'Cerrar', { duration: 5000 });
+      return;
+    }
     if (val.fecha) dto.fecha = val.fecha;
     if (val.numero) dto.numero = val.numero;
 
     this.asientoForm.disable();
     this.guardando.set(true);
-    this.asientoService.create(dto).subscribe({
+    this.asientoService.create(dto).pipe(takeUntil(this.destroy$)).subscribe({
       next: respuesta => {
         this.asientoForm.enable();
         this.guardando.set(false);
-        if (!respuesta.success || !respuesta.data) {
-          this.snackBar.open(respuesta.message || 'No se pudo crear el asiento.', 'Cerrar', { duration: 5000 });
+        if (!this.puedeCrearAsiento()) return;
+        if (respuesta?.success !== true || !respuesta.data || !Number.isSafeInteger(respuesta.data.id) || respuesta.data.id <= 0 ||
+            respuesta.data.concepto !== dto.concepto || Math.abs(respuesta.data.totalDebe - this.totalDebe) > 0.005 ||
+            Math.abs(respuesta.data.totalHaber - this.totalHaber) > 0.005 || !Number.isFinite(respuesta.data.totalDebe) || !Number.isFinite(respuesta.data.totalHaber)) {
+          this.snackBar.open(respuesta?.message || 'No se pudo verificar el asiento creado. Consulta antes de reintentar.', 'Cerrar', { duration: 5000 });
           return;
         }
         this.snackBar.open('Asiento contable creado.', 'Cerrar', { duration: 3000 });
         this.mostrarFormulario.set(false);
+        this.pagina.set(1);
         this.cargarAsientos();
       },
       error: (err) => {
         this.asientoForm.enable();
         this.guardando.set(false);
-        this.snackBar.open(err?.error?.detail || 'Error al crear asiento', 'Cerrar', { duration: 5000 });
+        if (this.puedeCrearAsiento()) this.snackBar.open(err?.error?.detail || 'Error al crear asiento. Consulta el listado antes de reintentar.', 'Cerrar', { duration: 5000 });
       }
     });
   }

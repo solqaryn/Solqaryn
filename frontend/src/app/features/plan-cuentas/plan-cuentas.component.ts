@@ -13,6 +13,7 @@ import { finalize, Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-state.component';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { CuentaContableService } from '../../core/services/cuenta-contable.service';
 import { CuentaContable, CuentaContableInput, TipoCuentaContable } from '../../core/models/cuenta-contable.model';
 
@@ -49,6 +50,9 @@ interface CuentaRow extends CuentaContable {
         }
       </header>
 
+      @if (!contextoVigente()) {
+        <app-feedback-state type="error" title="El contexto contable cambió" message="Vuelve a abrir la sección para consultar la empresa vigente."></app-feedback-state>
+      } @else {
       @if (errorMessage()) {
         <div class="alert error" role="alert">{{ errorMessage() }}</div>
       }
@@ -144,6 +148,7 @@ interface CuentaRow extends CuentaContable {
           </div>
         }
       </section>
+      }
     </section>
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -173,9 +178,15 @@ export class PlanCuentasComponent implements OnInit, OnDestroy {
   private consulta?: Subscription;
   private readonly service = inject(CuentaContableService);
   private readonly permisos = inject(PermisosRuntimeService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
+  contextoVigente(): boolean {
+    return !this.destroyRef.destroyed && !!this.contextoInicial && this.tenant.contextoVerificado() === this.contextoInicial && this.permisos.puede('Finanzas', 'Ver');
+  }
   private readonly fb = inject(FormBuilder).nonNullable;
 
-  readonly accounts = signal<CuentaContable[]>([]);
+  private readonly cuentas = signal<CuentaContable[]>([]);
+  readonly accounts = computed(() => this.contextoVigente() ? this.cuentas() : []);
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly mostrarFormulario = signal(false);
@@ -183,8 +194,8 @@ export class PlanCuentasComponent implements OnInit, OnDestroy {
   readonly errorMessage = signal<string | null>(null);
   readonly errorConsulta = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
-  readonly puedeCrear = computed(() => this.permisos.puede('Finanzas', 'Crear'));
-  readonly puedeEditar = computed(() => this.permisos.puede('Finanzas', 'Editar'));
+  readonly puedeCrear = computed(() => this.contextoVigente() && this.permisos.puede('Finanzas', 'Crear'));
+  readonly puedeEditar = computed(() => this.contextoVigente() && this.permisos.puede('Finanzas', 'Editar'));
   readonly rows = computed(() => this.flatten(this.accounts()));
   readonly parentOptions = computed(() => {
     const excluded = new Set<number>();
@@ -216,42 +227,46 @@ export class PlanCuentasComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void { this.consulta?.unsubscribe(); }
 
   cargar(): void {
-    if (this.destroyRef.destroyed || !this.permisos.puede('Finanzas', 'Ver')) return;
     this.consulta?.unsubscribe();
+    if (!this.contextoVigente()) { this.cuentas.set([]); this.loading.set(false); return; }
     this.loading.set(true);
     this.errorConsulta.set(null);
-    this.accounts.set([]);
+    this.cuentas.set([]);
     this.consulta = this.service.getAll().subscribe({
       next: response => {
+        if (!this.contextoVigente()) return;
         if (response?.success !== true || !this.arbolValido(response.data)) {
           this.falloConsulta();
           return;
         }
-        this.accounts.set(response.data);
+        this.cuentas.set(response.data);
         this.loading.set(false);
       },
-      error: () => this.falloConsulta()
+      error: () => { if (this.contextoVigente()) this.falloConsulta(); }
     });
   }
 
   private arbolValido(value: unknown): value is CuentaContable[] {
     if (!Array.isArray(value)) return false;
-    const pendientes: unknown[] = [...value];
+    const pendientes: { value: unknown; padre: CuentaContable | null }[] = value.map(value => ({ value, padre: null }));
     const ids = new Set<number>();
     while (pendientes.length) {
-      const node = pendientes.pop() as CuentaContable | null | undefined;
+      const entrada = pendientes.pop()!;
+      const node = entrada.value as CuentaContable | null | undefined;
       if (!node || !Number.isSafeInteger(node.id) || node.id <= 0 || ids.has(node.id) ||
-          typeof node.codigo !== 'string' || typeof node.nombre !== 'string' ||
+          typeof node.codigo !== 'string' || !node.codigo.trim() || typeof node.nombre !== 'string' || !node.nombre.trim() ||
+          !this.tipos.some(tipo => tipo.value === node.tipo) || node.cuentaPadreId !== (entrada.padre?.id ?? null) ||
+          (entrada.padre !== null && entrada.padre.tipo !== node.tipo) ||
           typeof node.activa !== 'boolean' || typeof node.aceptaMovimientos !== 'boolean' ||
           !Array.isArray(node.subcuentas)) return false;
       ids.add(node.id);
-      for (const child of node.subcuentas) pendientes.push(child);
+      for (const child of node.subcuentas) pendientes.push({ value: child, padre: node });
     }
     return true;
   }
 
   private falloConsulta(): void {
-    this.accounts.set([]);
+    this.cuentas.set([]);
     this.errorConsulta.set('No se pudo consultar el árbol de cuentas contables.');
     this.loading.set(false);
   }
@@ -278,7 +293,13 @@ export class PlanCuentasComponent implements OnInit, OnDestroy {
     const id = this.editingId();
     if (!this.mostrarFormulario() || this.loading() || this.errorConsulta() || this.saving()) return;
     if (this.form.invalid || (id === null && !this.puedeCrear()) || (id !== null && !this.puedeEditar())) { this.form.markAllAsTouched(); return; }
-    const input = this.form.getRawValue() as CuentaContableInput;
+    const raw = this.form.getRawValue();
+    const input: CuentaContableInput = { ...raw, codigo: raw.codigo.trim(), nombre: raw.nombre.trim(), descripcion: raw.descripcion.trim() || null };
+    if (!input.codigo || !input.nombre || !this.tipos.some(tipo => tipo.value === input.tipo) ||
+        (input.cuentaPadreId !== null && !this.parentOptions().some(parent => parent.id === input.cuentaPadreId && parent.tipo === input.tipo))) {
+      this.errorMessage.set('Verifica el código, el nombre, el tipo y la cuenta padre.');
+      return;
+    }
     this.saving.set(true); this.errorMessage.set(null); this.successMessage.set(null);
     this.form.disable({ emitEvent: false });
     const request = id === null ? this.service.create(input) : this.service.update(id, input);
@@ -290,9 +311,11 @@ export class PlanCuentasComponent implements OnInit, OnDestroy {
       })
     ).subscribe({
       next: response => {
+        if (!this.contextoVigente() || (id === null ? !this.puedeCrear() : !this.puedeEditar())) return;
         const saved = response?.data;
         if (response?.success !== true || !saved || !Number.isSafeInteger(saved.id) ||
-            saved.id <= 0 || (id !== null && saved.id !== id)) {
+            saved.id <= 0 || (id !== null && saved.id !== id) || saved.codigo !== input.codigo ||
+            saved.nombre !== input.nombre || saved.tipo !== input.tipo || saved.cuentaPadreId !== input.cuentaPadreId || saved.activa !== input.activa || saved.aceptaMovimientos !== input.aceptaMovimientos) {
           this.errorMessage.set('No se confirmó el guardado de la cuenta. Revisa el plan antes de reintentar.');
           return;
         }
@@ -301,7 +324,7 @@ export class PlanCuentasComponent implements OnInit, OnDestroy {
         this.editingId.set(null);
         this.cargar();
       },
-      error: (error) => this.errorMessage.set(error?.error?.detail ?? error?.error?.message ?? 'La operación fue rechazada. Verifica los datos y la jerarquía.')
+      error: (error) => { if (this.contextoVigente()) this.errorMessage.set(error?.error?.detail ?? error?.error?.message ?? 'La operación fue rechazada. Verifica los datos y la jerarquía.'); }
     });
   }
 

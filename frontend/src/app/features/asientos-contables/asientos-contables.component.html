@@ -2,6 +2,9 @@
   <h1>Asientos contables</h1>
   <p class="page-subtitle">Consulta y registra operaciones contables.</p>
 
+  @if (!contextoVigente()) {
+    <app-feedback-state type="error" title="El contexto contable cambió" message="Vuelve a abrir la sección para consultar la empresa vigente."></app-feedback-state>
+  } @else {
   @if (!mostrarFormulario()) {
     <div class="card app-table-filters">
       <mat-form-field appearance="outline">
@@ -76,6 +79,9 @@
       <tr mat-row *matRowDef="let row; columns: ['numero', 'fecha', 'concepto', 'totalDebe', 'totalHaber', 'acciones'];"></tr>
     </table>
     </div>
+    @if (total() > 0) {
+      <mat-paginator [length]="total()" [pageIndex]="pagina() - 1" [pageSize]="tamano()" [pageSizeOptions]="[10,25,50,100]" (page)="cambiarPagina($event)" aria-label="Paginación de asientos contables"></mat-paginator>
+    }
     @if (asientos().length === 0) {
       <div class="app-list-empty" role="status">
         No hay asientos contables que coincidan con los filtros.
@@ -92,7 +98,7 @@
           <mat-label>Fecha (Opcional)</mat-label>
           <input matInput type="date" formControlName="fecha">
         </mat-form-field>
-        <mat-form-field appearance="outline" style="flex: 1; min-width: 300px;">
+        <mat-form-field appearance="outline" style="flex: 1; min-width: min(100%, 300px);">
           <mat-label>Concepto</mat-label>
           <input matInput formControlName="concepto">
           @if (asientoForm.get('concepto')?.hasError('required')) {
@@ -107,7 +113,7 @@
       <h4>Detalles</h4>
       <div formArrayName="detalles">
         @for (detalle of detallesFormArray.controls; track detalle; let i = $index) {
-          <div [formGroupName]="i" style="display: flex; gap: 1rem; align-items: baseline;">
+          <div [formGroupName]="i" style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: baseline;">
             <mat-form-field appearance="outline" style="flex: 2;">
               <mat-label>Cuenta</mat-label>
               <mat-select formControlName="cuentaContableId">
@@ -130,14 +136,14 @@
               <mat-label>Referencia</mat-label>
               <input matInput formControlName="referencia">
             </mat-form-field>
-            <button type="button" mat-icon-button color="warn" (click)="removerDetalle(i)" [disabled]="detallesFormArray.length <= 2">
+            <button type="button" mat-icon-button color="warn" (click)="removerDetalle(i)" [disabled]="guardando() || detallesFormArray.length <= 2">
               <mat-icon>delete</mat-icon>
             </button>
           </div>
         }
       </div>
       <div style="margin-bottom: 1rem;">
-        <button type="button" mat-stroked-button (click)="agregarDetalle()">
+        <button type="button" mat-stroked-button (click)="agregarDetalle()" [disabled]="guardando()">
           <mat-icon>add</mat-icon> Agregar Detalle
         </button>
       </div>
@@ -206,5 +212,6 @@
     <div style="margin-top: 2rem;">
       <button mat-button (click)="cancelar()">Volver</button>
     </div>
+  }
   }
 </div>

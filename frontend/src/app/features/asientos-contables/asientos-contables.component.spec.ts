@@ -1,3 +1,5 @@
+import { signal } from '@angular/core';
+import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -10,7 +12,7 @@ import { CuentaContableService } from '../../services/cuenta-contable.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 
 class AsientoServiceStub {
-  getAll() { return of({ success: true, message: '', errors: [], data: { items: [], total: 0 } }); }
+  getAll() { return of({ success: true, message: '', errors: [], data: { items: [], total: 0, pagina: 1, tamano: 50 } }); }
   create() { return of({ success: true, message: '', errors: [], data: {} }); }
 }
 
@@ -25,12 +27,16 @@ class PermisosRuntimeStub {
 describe('AsientosContablesComponent', () => {
   let component: AsientosContablesComponent;
   let fixture: ComponentFixture<AsientosContablesComponent>;
+  const inicial: TenantContextoVerificado = { usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'Admin', esAdministrador: true };
+  const contexto = signal<TenantContextoVerificado | null>(inicial);
 
   beforeEach(async () => {
+    contexto.set(inicial);
     await TestBed.configureTestingModule({
       imports: [AsientosContablesComponent, NoopAnimationsModule],
       providers: [
         provideHttpClient(withXhr()),
+        { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
         { provide: AsientoContableService, useClass: AsientoServiceStub },
         { provide: CuentaContableService, useClass: CuentaServiceStub },
         { provide: PermisosRuntimeService, useClass: PermisosRuntimeStub }
@@ -47,7 +53,7 @@ describe('AsientosContablesComponent', () => {
   });
 
   it('conserva solo el resultado de la última consulta contable y cancela al salir', () => {
-    type Respuesta = ApiResponse<{ items: AsientoContableDto[]; total: number }>;
+    type Respuesta = ApiResponse<{ items: AsientoContableDto[]; total: number; pagina: number; tamano: number }>;
     const anterior = new Subject<Respuesta>();
     const actual = new Subject<Respuesta>();
     const getAll = vi.spyOn(TestBed.inject(AsientoContableService), 'getAll');
@@ -57,17 +63,17 @@ describe('AsientosContablesComponent', () => {
     component.search = 'VIGENTE';
     component.cargarAsientos();
     expect(anterior.observed).toBe(false);
-    expect(getAll).toHaveBeenLastCalledWith({ numero: 'VIGENTE' });
+    expect(getAll).toHaveBeenLastCalledWith({ numero: 'VIGENTE', pagina: 1, tamano: 50 });
     const asiento = (id: number): AsientoContableDto => ({ id, fecha: '2026-11-30', concepto: 'QA', totalDebe: 0, totalHaber: 0, detalles: [] });
-    actual.next({ success: true, message: '', errors: [], data: { items: [asiento(2)], total: 1 } });
-    anterior.next({ success: true, message: '', errors: [], data: { items: [asiento(1)], total: 1 } });
+    actual.next({ success: true, message: '', errors: [], data: { items: [asiento(2)], total: 1, pagina: 1, tamano: 50 } });
+    anterior.next({ success: true, message: '', errors: [], data: { items: [asiento(1)], total: 1, pagina: 1, tamano: 50 } });
     expect(component.asientos().map(item => item.id)).toEqual([2]);
     fixture.destroy();
     expect(actual.observed).toBe(false);
   });
 
   it('distingue fallo de consulta de resultado vacío y reintenta sin cambiar el filtro', () => {
-    type Respuesta = ApiResponse<{ items: AsientoContableDto[]; total: number }>;
+    type Respuesta = ApiResponse<{ items: AsientoContableDto[]; total: number; pagina: number; tamano: number }>;
     const rechazo = new Subject<Respuesta>();
     const transporte = new Subject<Respuesta>();
     const recuperada = new Subject<Respuesta>();
@@ -89,14 +95,14 @@ describe('AsientosContablesComponent', () => {
     fixture.detectChanges();
     expect(component.errorConsulta()).toBe('No se pudieron cargar los asientos.');
     (fixture.nativeElement.querySelector('app-feedback-state [role="alert"] button') as HTMLButtonElement).click();
-    recuperada.next({ success: true, message: '', errors: [], data: { items: [], total: 0 } });
+    recuperada.next({ success: true, message: '', errors: [], data: { items: [], total: 0, pagina: 1, tamano: 50 } });
     recuperada.complete();
     fixture.detectChanges();
     expect(component.errorConsulta()).toBeNull();
     expect(fixture.nativeElement.querySelector('app-feedback-state [role="alert"]')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('No hay asientos contables que coincidan');
     expect(getAll).toHaveBeenCalledTimes(3);
-    expect(getAll).toHaveBeenLastCalledWith({ numero: 'VIGENTE' });
+    expect(getAll).toHaveBeenLastCalledWith({ numero: 'VIGENTE', pagina: 1, tamano: 50 });
   });
 
   it('starts a new balanced-entry form with two details', () => {
@@ -136,5 +142,42 @@ describe('AsientosContablesComponent', () => {
     component.detallesFormArray.at(1).patchValue({ cuentaContableId: 2, debe: 0, haber: 100 });
     component.asientoForm.updateValueAndValidity();
     expect(component.asientoForm.hasError('descuadrado')).toBe(false);
+  });
+  it('rechaza duplicados y un intervalo invertido sin consultar la API', () => {
+    const getAll = vi.spyOn(TestBed.inject(AsientoContableService), 'getAll');
+    const asiento: AsientoContableDto = { id: 1, fecha: '2026-11-30', concepto: 'QA', totalDebe: 100, totalHaber: 100, detalles: [] };
+    getAll.mockReturnValueOnce(of({ success: true, message: '', errors: [], data: { items: [asiento, asiento], total: 2, pagina: 1, tamano: 50 } }));
+    component.cargarAsientos();
+    expect(component.asientos()).toEqual([]);
+    expect(component.errorConsulta()).toBeTruthy();
+    getAll.mockClear();
+    component.fechaDesde = '2026-12-02';
+    component.fechaHasta = '2026-12-01';
+    component.cargarAsientos();
+    expect(getAll).not.toHaveBeenCalled();
+    expect(component.errorConsulta()).toContain('fecha inicial');
+  });
+  it('no altera las líneas mientras se está guardando', () => {
+    component.nuevoAsiento();
+    component.agregarDetalle();
+    component.guardando.set(true);
+    component.agregarDetalle();
+    component.removerDetalle(0);
+    component.nuevoAsiento();
+    expect(component.detallesFormArray.length).toBe(3);
+  });
+  it('recupera la última página y descarta la respuesta de otra empresa', () => {
+    const getAll = vi.spyOn(TestBed.inject(AsientoContableService), 'getAll');
+    const asiento: AsientoContableDto = { id: 2, fecha: '2026-11-30', concepto: 'QA', totalDebe: 100, totalHaber: 100, detalles: [] };
+    getAll.mockReturnValueOnce(of({ success: true, message: '', errors: [], data: { items: [], total: 1, pagina: 2, tamano: 50 } }))
+      .mockReturnValueOnce(of({ success: true, message: '', errors: [], data: { items: [asiento], total: 1, pagina: 1, tamano: 50 } }));
+    component.cambiarPagina({ pageIndex: 1, pageSize: 50, length: 51 });
+    expect(component.pagina()).toBe(1);
+    expect(component.asientos()).toEqual([asiento]);
+    contexto.set({ ...inicial, empresaId: 2 });
+    fixture.detectChanges();
+    expect(component.asientos()).toEqual([]);
+    expect(component.puedeCrearAsiento()).toBe(false);
+    expect(fixture.nativeElement.querySelector('[aria-label="Tabla de asientos contables"]')).toBeNull();
   });
 });

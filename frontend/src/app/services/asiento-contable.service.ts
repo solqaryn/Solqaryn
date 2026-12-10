@@ -8,6 +8,8 @@ import { AsientoContableDto, CrearAsientoContableDto } from '../core/models/asie
 interface AsientosPage {
   items: AsientoContableDto[];
   total: number;
+  pagina: number;
+  tamano: number;
 }
 
 @Injectable({ providedIn: 'root' })
