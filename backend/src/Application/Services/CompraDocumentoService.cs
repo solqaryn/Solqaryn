@@ -251,11 +251,16 @@ public class CompraDocumentoService : ICompraDocumentoService
                 documento.ContentType, documento.SizeBytes),
             cancellationToken);
 
+        // A remote ACK is not permission to overwrite a newer local object.
+        // Complete the same identity under the repository's short SQL lock,
+        // even if the request disconnects after the irreversible provider call.
+        var fechaRetiro = DateTime.UtcNow;
+        if (!await _documentoRepository.ConfirmarRetiroAsync(tenant, documento, fechaRetiro))
+            throw new ConflictException("El comprobante cambió durante el retiro; requiere reconciliación.");
+
         documento.Eliminado = true;
-        documento.FechaEliminacion = DateTime.UtcNow;
-        documento.EliminadoPorUsuarioId = _currentUser.UsuarioId;
-        _documentoRepository.Update(documento);
-        await _documentoRepository.SaveChangesAsync();
+        documento.FechaEliminacion = fechaRetiro;
+        documento.EliminadoPorUsuarioId = tenant.UsuarioId;
 
         await _auditoria.RegistrarAsync(
             ModuloSistema.Compras,

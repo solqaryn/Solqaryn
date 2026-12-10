@@ -30,6 +30,52 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
     public async Task AddAsync(CompraDocumento documento) =>
         await _context.CompraDocumentos.AddAsync(documento);
 
+    public async Task<bool> ConfirmarRetiroAsync(
+        StorageTenantContext tenant, CompraDocumento snapshot, DateTime fechaUtc)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.Id <= 0 || snapshot.CompraId <= 0 || snapshot.Eliminado ||
+            snapshot.EmpresaId != tenant.EmpresaId ||
+            _context.AuthorizedCommercialEmpresaId != tenant.EmpresaId)
+            return false;
+
+        // Never merge unrelated or stale tracked changes into this confirmation.
+        if (_context.Database.CurrentTransaction is not null ||
+            _context.ChangeTracker.HasChanges() ||
+            _context.ChangeTracker.Entries<CompraDocumento>().Any(e => e.Entity.Id == snapshot.Id))
+            throw new InvalidOperationException("La confirmacion de retiro requiere una unidad de escritura limpia.");
+
+        // No lock is held during external I/O. Compare the current persisted identity
+        // under a short row lock, then update only the tombstone fields through
+        // SaveChangesAsync so all existing commercial ownership guards still run.
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.ReadCommitted);
+        var vigente = await _context.CompraDocumentos
+            .FromSqlInterpolated($"SELECT d.* FROM CompraDocumentos d WHERE d.Id = {snapshot.Id} AND d.CompraId = {snapshot.CompraId} AND d.EmpresaId = {tenant.EmpresaId} AND d.Eliminado = 0 FOR UPDATE")
+            .AsTracking().FirstOrDefaultAsync();
+
+        if (vigente is null || vigente.Eliminado ||
+            vigente.EmpresaId != tenant.EmpresaId || vigente.CompraId != snapshot.CompraId ||
+            vigente.PublicId != snapshot.PublicId || vigente.Url != snapshot.Url ||
+            vigente.ResourceType != snapshot.ResourceType || vigente.ContentType != snapshot.ContentType ||
+            vigente.SizeBytes != snapshot.SizeBytes || vigente.NombreOriginal != snapshot.NombreOriginal ||
+            vigente.FechaCreacion != snapshot.FechaCreacion ||
+            vigente.CreadoPorUsuarioId != snapshot.CreadoPorUsuarioId ||
+            vigente.CreadoPorNombreUsuario != snapshot.CreadoPorNombreUsuario ||
+            vigente.FechaEliminacion != snapshot.FechaEliminacion ||
+            vigente.EliminadoPorUsuarioId != snapshot.EliminadoPorUsuarioId)
+            return false;
+
+        vigente.Eliminado = true;
+        vigente.FechaEliminacion = fechaUtc;
+        vigente.EliminadoPorUsuarioId = tenant.UsuarioId;
+        if (await _context.SaveChangesAsync() <= 0)
+            throw new InvalidOperationException("La confirmacion de retiro no se persistio.");
+        await transaction.CommitAsync();
+        return true;
+    }
+
     public void Update(CompraDocumento documento) =>
         _context.CompraDocumentos.Update(documento);
 

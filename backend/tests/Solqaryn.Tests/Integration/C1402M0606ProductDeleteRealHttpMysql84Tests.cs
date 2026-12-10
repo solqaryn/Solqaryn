@@ -804,6 +804,8 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             var ownA = await SeedAsync(a.Id, userA.Id, "A");
             var ownB = await SeedAsync(b.Id, userB.Id, "B");
             var lostB = await SeedAsync(b.Id, userB.Id, "C");
+            var changedB = await SeedAsync(b.Id, userB.Id, "D");
+            var failedB = await SeedAsync(b.Id, userB.Id, "E");
 
             async Task<int> CountDeleteIntentAsync(int tenant, int actor, int document)
             {
@@ -878,6 +880,20 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, lostB.Document));
                     throw new TimeoutException("Synthetic provider response loss");
                 });
+            storage.Setup(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-D" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-D" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, changedB.Document));
+                    // A second SQL session changes the locator during the provider call.
+                    // Isolated test schema only; the first request still has the old snapshot.
+                    await using var mutate = new AppDbContext(options);
+                    Assert.Equal(1, await mutate.Database.ExecuteSqlInterpolatedAsync(
+                        $"UPDATE CompraDocumentos SET PublicId = {"ci-D-replacement"}, Url = {"https://example.invalid/c1402-purchase-D-replacement"} WHERE Id = {changedB.Document} AND EmpresaId = {b.Id} AND CompraId = {changedB.Purchase}"));
+                });
+            storage.Setup(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-E" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-E" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()))
+                .Returns(async () => Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, failedB.Document)));
             var config = new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?> { ["MultiEmpresa:PrivateCommercialFilesPilotEnabled"] = "false" }).Build();
             using var host = await new HostBuilder().ConfigureWebHost(web => web.UseTestServer()
@@ -1137,6 +1153,46 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             storage.Verify(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(ctx =>
                 ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id), It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-C" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-C" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()), Times.Once);
 
+            // An ACK for the old object must not tombstone or overwrite a replacement.
+            await DeleteAsync(changedB, b.Id, jwtB, HttpStatusCode.Conflict);
+            var replacement = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(x => x.Id == changedB.Document);
+            Assert.False(replacement.Eliminado);
+            Assert.Null(replacement.FechaEliminacion);
+            Assert.Null(replacement.EliminadoPorUsuarioId);
+            Assert.Equal(b.Id, replacement.EmpresaId);
+            Assert.Equal("ci-D-replacement", replacement.PublicId);
+            Assert.Equal("https://example.invalid/c1402-purchase-D-replacement", replacement.Url);
+            Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, changedB.Document));
+            storage.Verify(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(ctx =>
+                ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id),
+                It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-D"), It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.DeleteConfirmedAsync(It.IsAny<StorageTenantContext>(),
+                It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-D-replacement"), It.IsAny<CancellationToken>()), Times.Never);
+
+            // If SQL fails after the ACK, never claim that the local retirement committed.
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER C1402RejectDocumentRetirement BEFORE UPDATE ON CompraDocumentos " +
+                "FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'synthetic retirement failure'");
+            try
+            {
+                await DeleteAsync(failedB, b.Id, jwtB, HttpStatusCode.ServiceUnavailable, guardDenial: false);
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS C1402RejectDocumentRetirement");
+            }
+            var failedRetirement = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(x => x.Id == failedB.Document);
+            Assert.False(failedRetirement.Eliminado);
+            Assert.Null(failedRetirement.FechaEliminacion);
+            Assert.Null(failedRetirement.EliminadoPorUsuarioId);
+            Assert.Equal("ci-E", failedRetirement.PublicId);
+            Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, failedB.Document));
+            storage.Verify(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(ctx =>
+                ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id),
+                It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-E"), It.IsAny<CancellationToken>()), Times.Once);
+
             // Tenant B retains its own valid grant and can delete only its own document.
             await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.OK);
             await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.NotFound);
@@ -1170,6 +1226,8 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
         }
         public Task<int> CountByCompraIdAsync(int compraId) => inner.CountByCompraIdAsync(compraId);
         public Task AddAsync(CompraDocumento documento) => inner.AddAsync(documento);
+        public Task<bool> ConfirmarRetiroAsync(StorageTenantContext tenant, CompraDocumento snapshot, DateTime fechaUtc) =>
+            inner.ConfirmarRetiroAsync(tenant, snapshot, fechaUtc);
         public void Update(CompraDocumento documento) => inner.Update(documento);
         public Task<bool> SaveChangesAsync() => inner.SaveChangesAsync();
     }
