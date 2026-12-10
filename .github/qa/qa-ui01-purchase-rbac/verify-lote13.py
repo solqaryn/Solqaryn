@@ -11,6 +11,11 @@ import xml.etree.ElementTree as ET
 
 REPO = "solqaryn/Solqaryn"
 BASE = "46810e83b7a528b232959d832605abc7cd0a6cc7"
+PREVIOUS = "ccd2279ad6f34f645f1401100b0754b5306b3e84"
+GEOMETRY_FILES = ["frontend/src/app/features/ordenes-compra/ordenes-compra-shell.component.ts",".github/qa/qa-ui01-purchase-rbac/qa-purchase-rbac.qa.ts",".github/qa/qa-ui01-purchase-rbac/verify-lote13.py",".github/workflows/qa-ui01-purchase-rbac.yml",".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote13-compras.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"]
+FAILED_RUN = 48628361300
+FAILED_ARTIFACT = 16446547955
+FAILED_DIGEST = "0faac31959657ed575d3401ad962e8387ea0b692476fd387164cbeab98504ad2"
 RUN = 48626603582
 PLAN_JOB = 149438934970
 LIVE_JOB = 149439282387
@@ -45,13 +50,44 @@ def scope():
 
 def plan():
     head=scope()
-    need(git("rev-parse","HEAD^")==BASE and api("branches/qa")["commit"]["sha"]==head,"exact causal head")
-    need(set(git("diff","--name-only",BASE,head).splitlines())==set(FILES),"exact closing changeset")
-    subprocess.check_call(["git","diff","--check",BASE,head])
+    need(git("rev-parse","HEAD^")==PREVIOUS and api("branches/qa")["commit"]["sha"]==head,"exact causal head")
+    need(git("rev-parse",PREVIOUS+"^")==BASE and set(git("diff","--name-only",BASE,PREVIOUS).splitlines())==set(FILES),"original closing changeset")
+    need(set(git("diff","--name-only",PREVIOUS,head).splitlines())==set(GEOMETRY_FILES),"exact geometry recovery changeset")
+    subprocess.check_call(["git","diff","--check",PREVIOUS,head])
+    failed=api("actions/runs/"+str(FAILED_RUN))
+    need(failed["head_sha"]==PREVIOUS and failed["head_branch"]=="qa" and failed["status"]=="completed" and
+         failed["conclusion"]=="failure" and failed["run_attempt"]==1 and
+         failed["path"]==".github/workflows/qa-ui01-purchase-rbac.yml","prior geometry failure")
+    fj=api("actions/runs/"+str(FAILED_RUN)+"/jobs?per_page=100")
+    need(fj["total_count"]==len(fj["jobs"]) and {j["id"]:j["conclusion"] for j in fj["jobs"]}==
+         {149445194265:"success",149445396589:"failure",149448244274:"failure"},"prior exact jobs")
+    failed_log=log(149445396589)
+    need("9 passed (" in failed_log and "1 failed" in failed_log and
+         "QA_PURCHASE_RBAC_CONFIRMAR_SOLICITUDES=PASS" in failed_log and
+         "QA_PURCHASE_RBAC_CONFIRMAR_ORDENES=PASS" not in failed_log and
+         "document.documentElement.scrollWidth<=innerWidth+1" in failed_log,"prior isolated geometry defect")
+    listing=api("actions/runs/"+str(FAILED_RUN)+"/artifacts?per_page=100")
+    archives=[a for a in listing["artifacts"] if a["id"]==FAILED_ARTIFACT]
+    need(len(archives)==1,"prior case report")
+    a=archives[0]
+    need(not a["expired"] and a["digest"]=="sha256:"+FAILED_DIGEST and a["size_in_bytes"]==1301 and
+         a["workflow_run"]["id"]==FAILED_RUN and a["workflow_run"]["head_sha"]==PREVIOUS and
+         a["workflow_run"]["head_branch"]=="qa","prior case identity")
+    raw=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/"+REPO+"/actions/artifacts/"+str(FAILED_ARTIFACT)+"/zip"],timeout=90)
+    need(len(raw)==1301 and hashlib.sha256(raw).hexdigest()==FAILED_DIGEST,"prior case integrity")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        files=z.namelist()
+        need(len(files)==1 and files[0].rsplit("/",1)[-1]=="qa-lote13-purchase-results.xml","prior exact JUnit")
+        cases=list(ET.fromstring(z.read(files[0])).iter("testcase"))
+    expected={"purchase-rbac "+p for p in PROFILES}|{"purchase-lifecycle "+p+" tabla poblada y decisiones reales" for p in ("ordenes","solicitudes")}
+    need(len(cases)==10 and {c.attrib["name"] for c in cases}==expected and
+         all(c.find("skipped") is None and c.find("error") is None for c in cases) and
+         {c.attrib["name"] for c in cases if c.find("failure") is not None}=={"purchase-rbac Confirmar"},"nine prior passes and exact failing profile")
+    print("QA_LOTE13_GEOMETRY_PRIOR=PASS passed=9 failed=1",flush=True)
     for layer in ("frontend","backend","scripts",".agents","AGENTS.md","render.yaml",
                   ".github/qa/qa-ui01-purchase-lifecycle",".github/qa/qa-ui01-purchase-rbac/qa-purchase-rbac.qa.ts",
                   ".github/qa/qa-ui01-purchase-rbac/qa-purchase-rbac-setup.ts"):
-        need(git("rev-parse",BASE+":"+layer)==git("rev-parse",head+":"+layer),"unchanged "+layer)
+        need(git("rev-parse",BASE+":"+layer)==git("rev-parse",PREVIOUS+":"+layer),"prior unchanged "+layer)
     run=api("actions/runs/"+str(RUN))
     need(run["head_sha"]==BASE and run["head_branch"]=="qa" and run["event"]=="push" and
          run["status"]=="completed" and run["conclusion"]=="success" and run["run_attempt"]==1 and
@@ -93,7 +129,7 @@ def plan():
     for identity in (report["start"],report["end"]):
         for key,layer in (("front","frontend"),("back","backend")):
             sha=identity[key]
-            need(re.fullmatch(r"[0-9a-f]{40}",sha) and git("rev-parse",sha+":"+layer)==git("rev-parse",head+":"+layer),
+            need(re.fullmatch(r"[0-9a-f]{40}",sha) and git("rev-parse",sha+":"+layer)==git("rev-parse",BASE+":"+layer),
                  "deployed layer "+layer)
     routes=report["routes"]
     need(len(routes)==2 and {r["path"] for r in routes}==ROUTES,"exact two LIVE routes")
@@ -108,7 +144,7 @@ def plan():
     need(len(rows)==150 and sum(r.endswith("| CERTIFICADA |") for r in rows)==42,"42 prior certifications")
     need(all(any(r.startswith("| "+chr(96)+route+chr(96)+" |") and r.endswith("| NO CERTIFICADA |") for r in rows) for route in ROUTES),
          "only close after populated tests")
-    print("QA_LOTE13_LIVE_EQUIVALENCE=PASS routes=2 widths=16 writes=0")
+    print("QA_LOTE13_PREVIOUS_LIVE=PASS routes=2 widths=16 writes=0; fresh LIVE required after CSS change")
 
 def junit(filename):
     scope()

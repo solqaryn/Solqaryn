@@ -224,7 +224,24 @@ for(const profile of [...ACTIONS,'Lector','SinAcceso'] as Profile[]){
        await visiblePermission(detail.getByRole('button',{name:order?'Enviar a aprobación':'Enviar',exact:true}),profile==='Confirmar'&&isDraft);
        await visiblePermission(detail.getByRole('button',{name:'Aprobar',exact:true}),profile==='Aprobar'&&!isDraft);
        await visiblePermission(detail.getByRole('button',{name:order?'Cancelar':'Rechazar',exact:true}),order?profile==='Anular':profile==='Rechazar'&&!isDraft);
-       for(const width of [320,1280]){await atWidth(page,width);await expect(detail.getByRole('heading',{name:numberOf(doc),exact:true})).toBeVisible();await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+       for(const width of (order?widths:[320,1280])){
+        await atWidth(page,width);
+        await expect(detail.getByRole('heading',{name:numberOf(doc),exact:true})).toBeVisible();
+        await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),
+          {message:'document geometry '+path+' '+profile+' '+(isDraft?'draft':'pending')+' '+width}).toBe(true);
+        if(order){
+          await expect.poll(()=>detail.evaluate(panel=>{
+            const group=panel.querySelector('.lifecycle-actions');
+            if(!group)return ['missing lifecycle group'];
+            const bounds=group.getBoundingClientRect();
+            return Array.from(group.querySelectorAll('button')).flatMap(button=>{
+              const r=button.getBoundingClientRect();
+              return r.width<43.9||r.height<43.9||r.left<bounds.left-1||r.right>bounds.right+1||
+                button.scrollWidth>button.clientWidth+1?['action outside available width']: [];
+            });
+          }),{message:'action geometry '+path+' '+profile+' '+(isDraft?'draft':'pending')+' '+width}).toEqual([]);
+        }
+       }
       }
      }
      expect(writes).toEqual([]);

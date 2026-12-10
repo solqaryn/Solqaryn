@@ -43,13 +43,13 @@ def log(jid):
     s=subprocess.check_output(["gh","api","--allow-escape-sequences","repos/"+REPO+"/actions/jobs/"+str(jid)+"/logs"],text=True,encoding="utf-8",timeout=90)
     return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]","",s)
 
-def scope():
+def scope(geometry_result=False):
     head=os.environ["GITHUB_SHA"]
     need(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")==REPO and
          os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push" and
          os.environ.get("GITHUB_RUN_ATTEMPT")=="1","strict QA scope")
     need(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and
-         git("rev-parse","HEAD^") in (SOURCE,FAILED),"causal head")
+         git("rev-parse","HEAD^") in ((SOURCE,FAILED,"ccd2279ad6f34f645f1401100b0754b5306b3e84") if geometry_result else (SOURCE,FAILED)),"causal head")
     return head
 
 def run_jobs(rid,sha,conclusion):
@@ -136,7 +136,7 @@ def plan():
     print("QA_LOTE13_LOCAL_EQUIVALENCE=PASS ci=48601776370 sweep=48597716356 cases=612 widths=16")
 
 def result(filename):
-    head=scope()
+    head=scope(geometry_result=True)
     with open(filename,encoding="utf-8") as f:
         report=json.load(f)
     need(report["repository"]==REPO and report["branch"]=="qa" and report["head"]==head and

@@ -222,9 +222,10 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
-    :host { display: block; }
+    :host { display: block; min-inline-size: 0; max-inline-size: 100%; }
     .page-shell { display: grid; grid-template-columns:minmax(0,1fr); min-width:0; gap: 1.25rem; }
     .page-header, .detail-heading { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+    .page-header > div, .detail-heading > div, .line-card > div { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
     .page-header h1, .detail-heading h2 { margin: .1rem 0 .35rem; }
     .page-header p { margin: 0; max-width: 70ch; color: var(--color-text-muted); }
     .eyebrow { margin: 0; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--primary-color, #3157d5); }
@@ -244,22 +245,33 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
     .status[data-status='Aprobada'], .status[data-status='3'] { background: #e6f4ea; color: #176b36; }
     .status[data-status='Cancelada'], .status[data-status='4'] { background: #fde8e7; color: #9b1c16; }
     .status[data-status='PendienteAprobacion'], .status[data-status='2'] { background: #fff4d6; color: #805900; }
-    .detail-panel { border: 1px solid var(--border-color, #dfe3ea); border-radius: 1rem; padding: 1rem; background: var(--color-surface); }
+    .detail-panel { border: 1px solid var(--border-color, #dfe3ea); border-radius: 1rem; padding: 1rem; background: var(--color-surface); box-sizing: border-box; min-inline-size: 0; max-inline-size: 100%; }
     .summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin: 1rem 0; }
-    .summary-grid div { padding: .75rem; border-radius: .75rem; background: var(--surface-variant, #f6f7f9); }
+    .summary-grid div { min-inline-size: 0; padding: .75rem; border-radius: .75rem; background: var(--surface-variant, #f6f7f9); overflow-wrap: anywhere; }
     dt { font-size: .75rem; color: var(--color-text-muted); }
     dd { margin: .25rem 0 0; font-weight: 600; }
-    .action-feedback { display: flex; align-items: center; gap: .5rem; margin-top: .85rem; padding: .7rem .8rem; border-radius: .75rem; }
+    .action-feedback { display: flex; align-items: center; gap: .5rem; margin-top: .85rem; padding: .7rem .8rem; border-radius: .75rem; min-inline-size: 0; }
+    .action-feedback > span { min-inline-size: 0; overflow-wrap: anywhere; }
+    .action-feedback > mat-icon { flex: 0 0 auto; }
     .action-feedback.error { color: #9b1c16; background: #fde8e7; }
     .action-feedback.success { color: #176b36; background: #e6f4ea; }
-    .lifecycle-actions { padding: .85rem 0 1rem; border-top: 1px solid var(--color-border); }
+    .lifecycle-actions { padding: .85rem 0 1rem; border-top: 1px solid var(--color-border); min-inline-size: 0; max-inline-size: 100%; }
+    .lifecycle-actions > button { box-sizing: border-box; min-inline-size: min(100%, var(--target-min, 44px)); max-inline-size: 100%; min-block-size: var(--target-min, 44px); height: auto; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; padding-block: .5rem; }
+    .lifecycle-actions > button mat-icon { flex: 0 0 auto; }
     .action-progress { display: inline-flex; gap: .45rem; align-items: center; color: var(--color-text-muted); }
-    .detail-lines { display: grid; gap: .5rem; }
+    .detail-lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
     .line-card { display: flex; justify-content: space-between; gap: 1rem; padding: .75rem 0; border-top: 1px solid var(--color-border); }
     .line-card span { display: block; margin-top: .25rem; color: var(--color-text-muted); }
     .line-totals { text-align: right; }
     @media (max-width: 900px) {  .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 600px) { .page-header, .detail-heading, .line-card { flex-direction: column; } .summary-grid { grid-template-columns: 1fr; } .row-actions { flex-wrap: wrap; } .line-totals { text-align: left; } }
+    @media (max-width: 600px) {
+      .page-header, .detail-heading, .line-card { flex-direction: column; }
+      .summary-grid { grid-template-columns: minmax(0, 1fr); }
+      .row-actions { flex-wrap: wrap; }
+      .lifecycle-actions { flex-direction: column; align-items: stretch; }
+      .lifecycle-actions > button { inline-size: 100%; }
+      .line-totals { text-align: left; }
+    }
   `]
 })
 export class OrdenesCompraShellComponent implements OnInit, OnDestroy {

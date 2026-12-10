@@ -929,7 +929,11 @@ if ".github/qa/qa-ui01-lote12-topologia.py" in changed and not lote12_topologia_
 # Lote 13: equivalencia causal de CI y barrido; solo comprobacion LIVE de compras.
 lote13_compras_live = before == "d9be8980b546c78ca09d2736a7aa8f2b35a22f8a" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md",".github/qa/qa-ui01-lote13-compras.py"])
 lote13_compras_live = lote13_compras_live or (before == "689cf6eb0aee338f595ad4ef31cdd28da46d05ee" and set(changed) == set(["frontend/api/backend-proxy.js","frontend/vercel.json","frontend/scripts/validate-environment-routing.mjs",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote13-compras.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"]))
-if ".github/qa/qa-ui01-lote13-compras.py" in changed and not lote13_compras_live:
+lote13_compras_geometry = before == "ccd2279ad6f34f645f1401100b0754b5306b3e84" and set(changed) == set(["frontend/src/app/features/ordenes-compra/ordenes-compra-shell.component.ts",".github/qa/qa-ui01-purchase-rbac/qa-purchase-rbac.qa.ts",".github/qa/qa-ui01-purchase-rbac/verify-lote13.py",".github/workflows/qa-ui01-purchase-rbac.yml",".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote13-compras.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"])
+if lote13_compras_geometry:
+    subprocess.check_call(["git", "diff", "--check", before, head])
+    subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-purchase-rbac/verify-lote13.py", ".github/qa/qa-ui01-lote13-compras.py"])
+if ".github/qa/qa-ui01-lote13-compras.py" in changed and not (lote13_compras_live or lote13_compras_geometry):
     raise SystemExit("Changeset inesperado de compras QA")
 if lote13_compras_live:
     subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote13-compras.py"])
@@ -1038,6 +1042,7 @@ if lote11_form_retry:
                      "unexpected prior browser result " + str(job_id))
     print("QA_LOTE11_FORM_EQUIVALENCE=PASS prior=48239680205 cases=592 ci=YES smoke=YES")
 with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+    out.write("lote13_compras_geometry=" + ("true" if lote13_compras_geometry else "false") + "\n")
     out.write("lote13_compras_live=" + ("true" if lote13_compras_live else "false") + "\n")
     out.write("lote12_topologia_recovery=" + ("true" if lote12_topologia_recovery else "false") + "\n")
     out.write("lote12_topologia_live=" + ("true" if lote12_topologia_live else "false") + "\n")
@@ -1069,7 +1074,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if lote13_compras_live else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if (lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

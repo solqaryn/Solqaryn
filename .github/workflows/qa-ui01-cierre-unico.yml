@@ -98,6 +98,7 @@ jobs:
       lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
       lote12_topologia_recovery: ${{ steps.plan.outputs.lote12_topologia_recovery }}
       lote13_compras_live: ${{ steps.plan.outputs.lote13_compras_live }}
+      lote13_compras_geometry: ${{ steps.plan.outputs.lote13_compras_geometry }}
       lote12_topologia_live: ${{ steps.plan.outputs.lote12_topologia_live }}
       lote11_detail_live: ${{ steps.plan.outputs.lote11_detail_live }}
       lote11_residual_live: ${{ steps.plan.outputs.lote11_residual_live }}
@@ -1103,9 +1104,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  lote13-live:
+  lote13-compras-local:
     needs: plan
-    if: ${{ github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.outputs.lote13_compras_live == 'true' }}
+    if: needs.plan.outputs.lote13_compras_geometry == 'true'
+    uses: ./.github/workflows/qa-ui01-purchase-rbac.yml
+
+  lote13-live:
+    needs: [plan,lote13-compras-local]
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.result == 'success' && ((needs.plan.outputs.lote13_compras_live == 'true' && needs.lote13-compras-local.result == 'skipped') || (needs.plan.outputs.lote13_compras_geometry == 'true' && needs.lote13-compras-local.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
@@ -1162,7 +1168,7 @@ jobs:
           retention-days: 14
 
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-live]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1211,7 +1217,9 @@ jobs:
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
       LOTE05_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote05_formularios }}
       LOTE05_LIVE_RESULT: ${{ needs.lote05-live.result }}
-      LOTE13_COMPRAS_REQUIRED: ${{ needs.plan.outputs.lote13_compras_live }}
+      LOTE13_COMPRAS_REQUIRED: ${{ needs.plan.outputs.lote13_compras_live == 'true' || needs.plan.outputs.lote13_compras_geometry == 'true' }}
+      LOTE13_GEOMETRY_REQUIRED: ${{ needs.plan.outputs.lote13_compras_geometry }}
+      LOTE13_GEOMETRY_RESULT: ${{ needs.lote13-compras-local.result }}
       LOTE13_COMPRAS_RESULT: ${{ needs.lote13-live.result }}
       LOTE12_TOPOLOGIA_RECOVERY: ${{ needs.plan.outputs.lote12_topologia_recovery }}
       LOTE12_TOPOLOGIA_LIVE: ${{ needs.plan.outputs.lote12_topologia_live }}
@@ -1266,6 +1274,7 @@ jobs:
               *) return 1 ;;
             esac
           }
+          require_if_selected "$LOTE13_GEOMETRY_REQUIRED" "$LOTE13_GEOMETRY_RESULT"
           require_if_selected "$LOTE13_COMPRAS_REQUIRED" "$LOTE13_COMPRAS_RESULT"
           if [ "$LOTE13_COMPRAS_REQUIRED" = true ]; then
             test "$CI_REQUIRED" = false
@@ -1275,7 +1284,11 @@ jobs:
             test "$CI_RESULT" = skipped
             test "$SWEEP_RESULT" = skipped
             test "$SMOKE_RESULT" = skipped
-            echo QA_LOTE13_COMPRAS_CLOSURE=PASS routes=2 ci=48601776370 sweep=48597716356
+            if [ "$LOTE13_GEOMETRY_REQUIRED" = true ]; then
+              echo QA_LOTE13_GEOMETRY_CLOSURE=PASS routes=2 lifecycle=2 profiles=8 fresh_live=1
+            else
+              echo QA_LOTE13_COMPRAS_CLOSURE=PASS routes=2 ci=48601776370 sweep=48597716356
+            fi
           fi
           require_if_selected "$PRODUCT_RETRY_REQUIRED" "$PRODUCT_RETRY_RESULT"
           require_if_selected "$CONSUMERS_REQUIRED" "$CONSUMERS_RESULT"
