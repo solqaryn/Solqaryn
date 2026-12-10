@@ -98,7 +98,8 @@ jobs:
 
   frontend:
     name: Fase 6 - regresion publica acumulada
-    runs-on: ubuntu-latest
+    # Stable LTS for Chromium system dependencies; keep all regression steps.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
       run:
