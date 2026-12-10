@@ -64,7 +64,7 @@ public sealed class C0203IsolatedLifecycleAuditTrail
         ) ENGINE=InnoDB
         """;
 
-    // Install both triggers explicitly for the AUDITED isolated profile.
+    // Install all three triggers explicitly for the AUDITED isolated profile.
     // Journal inserts occur in the SAME InnoDB transaction as their source
     // operations, never as a best-effort after-the-fact observer.
     public const string ReceiptAuditTriggerSql = """
@@ -76,6 +76,34 @@ public sealed class C0203IsolatedLifecycleAuditTrail
              ResultState,AuditCode,ReceiptKeyHash,LeaseTokenHash,ObservedUtc)
         VALUES (NEW.TenantId,NEW.ResultRevision,1,0,
                 NEW.ResultState,'COMMITTED',NEW.KeyHash,NULL,UTC_TIMESTAMP(6))
+        """;
+
+    // The INSERT branch of INSERT ... ON DUPLICATE KEY UPDATE must also
+    // authenticate the committed journal anchor. The UPDATE trigger alone
+    // cannot prevent first materialization during a journal outage.
+    public const string QueueCaptureAuditTriggerSql = """
+        CREATE TRIGGER TR_C0203_QueueCaptureAudit
+        BEFORE INSERT ON V44C0203LifecycleQueue
+        FOR EACH ROW
+        BEGIN
+        IF NEW.AttemptCount<>0 OR NEW.LeaseToken IS NOT NULL
+            OR NEW.LastLeaseTokenHash IS NOT NULL OR NEW.LeaseUntilUtc IS NOT NULL
+            OR NEW.AckUtc IS NOT NULL OR NEW.DeadLetterUtc IS NOT NULL THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_CAPTURE_INVALID_STATE';
+        END IF;
+        IF NOT EXISTS (
+            SELECT 1 FROM V44C0203LifecycleAudit a
+            INNER JOIN V44C0203LifecycleReceipt r
+                ON r.TenantId=a.TenantId AND r.ResultRevision=a.ResultRevision
+            WHERE a.TenantId=NEW.TenantId AND a.ResultRevision=NEW.ResultRevision
+              AND a.AuditKind=1 AND a.AttemptCount=0 AND a.AuditCode='COMMITTED'
+              AND a.ReceiptKeyHash=r.KeyHash AND a.ReceiptKeyHash=NEW.ReceiptKeyHash
+              AND a.ResultState=r.ResultState AND a.ResultState=NEW.ResultState
+              AND a.LeaseTokenHash IS NULL
+        ) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_RECEIPT_MISMATCH';
+        END IF;
+        END
         """;
 
     public const string QueueAuditTriggerSql = """

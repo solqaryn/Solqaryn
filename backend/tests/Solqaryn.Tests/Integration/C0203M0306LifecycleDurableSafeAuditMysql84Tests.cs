@@ -91,6 +91,7 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
             await Sql(Audit.AuditSchemaSql);
             // Install audited profile before any state write.
             await Sql(Audit.ReceiptAuditTriggerSql);
+            await Sql(Audit.QueueCaptureAuditTriggerSql);
             await Sql(Audit.QueueAuditTriggerSql);
             await Sql("""
                 INSERT INTO V44C0203LifecycleState VALUES
@@ -291,6 +292,89 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
             Assert.True(await queue.TryAckAsync(orderedSecond));
             Assert.Null(await queue.TryLeaseAsync(816));
 
+            // First capture must be atomic too: a missing anchor on either
+            // receipt rejects the entire INSERT SELECT, including a valid first
+            // revision. Other tenants remain independent.
+            await Sql("""
+                INSERT INTO V44C0203LifecycleState VALUES
+                    (817,1,1,UTC_TIMESTAMP(6)),(818,1,1,UTC_TIMESTAMP(6)),
+                    (819,1,1,UTC_TIMESTAMP(6))
+                """);
+            Assert.Equal(StateStore.Status.Applied, (await store.ApplyAsync(
+                Evidence(817), Command(817, Rules.State.Requested,
+                    Rules.Command.BeginProvisioning, "capture-first"))).Code);
+            Assert.Equal(StateStore.Status.Applied, (await store.ApplyAsync(
+                Evidence(817), Command(817, Rules.State.Provisioning,
+                    Rules.Command.CompleteProvisioning, "capture-second") with
+                    { ExpectedRevision = 2 })).Code);
+            Assert.Equal(StateStore.Status.Applied, (await store.ApplyAsync(
+                Evidence(818), Command(818, Rules.State.Requested,
+                    Rules.Command.BeginProvisioning, "capture-other"))).Code);
+            Assert.Equal(StateStore.Status.Applied, (await store.ApplyAsync(
+                Evidence(819), Command(819, Rules.State.Requested,
+                    Rules.Command.BeginProvisioning, "capture-outage"))).Code);
+            await Sql("""
+                DELETE FROM V44C0203LifecycleAudit
+                WHERE TenantId=817 AND ResultRevision=3 AND AuditKind=1
+                """);
+            Assert.False(await queue.CaptureCommittedAsync(817));
+            Assert.Equal(0L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleQueue WHERE TenantId=817
+                """));
+            Assert.Null(await queue.TryLeaseAsync(817));
+            // A direct INSERT cannot manufacture a terminal receipt or copy
+            // another tenant's hash, even when a legitimate receipt exists.
+            await Assert.ThrowsAsync<MySqlException>(() => Sql("""
+                INSERT INTO V44C0203LifecycleQueue
+                    (TenantId,ResultRevision,ResultState,ReceiptKeyHash,AckUtc)
+                SELECT TenantId,ResultRevision,ResultState,KeyHash,UTC_TIMESTAMP(6)
+                FROM V44C0203LifecycleReceipt WHERE TenantId=818
+                """));
+            await Assert.ThrowsAsync<MySqlException>(() => Sql("""
+                INSERT INTO V44C0203LifecycleQueue
+                    (TenantId,ResultRevision,ResultState,ReceiptKeyHash)
+                SELECT r.TenantId,r.ResultRevision,r.ResultState,other.KeyHash
+                FROM V44C0203LifecycleReceipt r
+                JOIN V44C0203LifecycleReceipt other
+                    ON other.TenantId=817 AND other.ResultRevision=2
+                WHERE r.TenantId=818
+                """));
+            Assert.True(await queue.CaptureCommittedAsync(818));
+            Assert.Equal(1L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleQueue
+                WHERE TenantId=818 AND AttemptCount=0 AND AckUtc IS NULL
+                """));
+            // Restore the deliberately removed fixture anchor, not from the
+            // production observer. A mismatching anchor must still reject.
+            await Sql("""
+                INSERT INTO V44C0203LifecycleAudit
+                    (TenantId,ResultRevision,AuditKind,AttemptCount,ResultState,
+                     AuditCode,ReceiptKeyHash,LeaseTokenHash,ObservedUtc)
+                SELECT TenantId,ResultRevision,1,0,ResultState,'COMMITTED',
+                    REPEAT('F',64),NULL,UTC_TIMESTAMP(6)
+                FROM V44C0203LifecycleReceipt WHERE TenantId=817 AND ResultRevision=3
+                """);
+            Assert.False(await queue.CaptureCommittedAsync(817));
+            Assert.Equal(0L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleQueue WHERE TenantId=817
+                """));
+            await Sql("""
+                UPDATE V44C0203LifecycleAudit a
+                JOIN V44C0203LifecycleReceipt r
+                    ON r.TenantId=a.TenantId AND r.ResultRevision=a.ResultRevision
+                SET a.ReceiptKeyHash=r.KeyHash
+                WHERE a.TenantId=817 AND a.ResultRevision=3 AND a.AuditKind=1
+                """);
+            Assert.True(await queue.CaptureCommittedAsync(817));
+            Assert.True(await queue.CaptureCommittedAsync(817));
+            Assert.Equal(2L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleQueue
+                WHERE TenantId=817 AND AttemptCount=0
+                """));
+            Assert.Equal(2L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleAudit WHERE TenantId=817
+                """));
+
             var forbidden = new Audit(() => new OracleConnection(raw), logger);
             Assert.Equal(Audit.Status.Denied,
                 (await forbidden.ObserveAsync(812, 2, Audit.Kind.Committed)).Code);
@@ -312,6 +396,12 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
             var unacked = await queue.TryLeaseAsync(814);
             Assert.NotNull(unacked);
             await Sql("DROP TABLE V44C0203LifecycleAudit");
+            // Unlike the old UPDATE-only profile, an entirely new queue row
+            // cannot be inserted after the journal disappears.
+            Assert.False(await queue.CaptureCommittedAsync(819));
+            Assert.Equal(0L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleQueue WHERE TenantId=819
+                """));
             Assert.False(await queue.TryAckAsync(unacked));
             Assert.False(await queue.TryFailAsync(unacked, retrySeconds: 0));
             Assert.Equal(1L, await Count("""
