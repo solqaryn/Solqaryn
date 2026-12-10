@@ -456,7 +456,28 @@ for(const c of cases){
         await heading(detail,c,b);
         await expect(detail.getByRole('button',{name:c.confirmLabel,exact:true})).toBeEnabled();
         expect(await read(admin,oldPath)).toEqual(beforeB);
-        expect(writes).toEqual(['POST '+endpoint,'POST '+badPath]);
+        // A successful envelope that returns the previous state is not a confirmed transition.
+        const wrongState=async(route:Route)=>{
+          if(route.request().method()!=='POST'){await route.fallback();return;}
+          await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':frontendOrigin,'access-control-allow-credentials':'true'},body:JSON.stringify({success:true,data:beforeB,message:'',errors:[]})});
+        };
+        await page.route(matchBad,wrongState);
+        try{
+          const rejected=response(page,badPath,'POST');
+          await clickConfirm(page,c,detail);
+          expect((await rejected).status()).toBe(200);
+          await expect(detail.getByRole('alert')).toContainText('No fue posible verificar el resultado de la operación.');
+          await expect(detail.locator('mat-card')).toHaveCount(0);
+          await expect(detail.getByRole('button',{name:c.confirmLabel,exact:true})).toHaveCount(0);
+          expect(await read(admin,oldPath)).toEqual(beforeB);
+        }finally{await page.unroute(matchBad,wrongState);}
+        const retryState=response(page,oldPath);
+        await detail.getByRole('button',{name:'Reintentar',exact:true}).click();
+        expect((await browserData<Document>(await retryState,'state reconciliation')).id).toBe(b.id);
+        await heading(detail,c,b);
+        await expect(detail.getByRole('button',{name:c.confirmLabel,exact:true})).toBeEnabled();
+        expect(writes).toEqual(['POST '+endpoint,'POST '+badPath,'POST '+badPath]);
+        console.log('QA_LOTE16_ESTADO_INCOHERENTE_'+c.slug.toUpperCase()+'=PASS');
         expect((await byProvider(admin)).totalCount).toBe(pageSize+2);
         expect((await byProvider(foreign)).items).toEqual([]);
         expect([403,404]).toContain((await foreign.get(aPath,{maxRedirects:0})).status());

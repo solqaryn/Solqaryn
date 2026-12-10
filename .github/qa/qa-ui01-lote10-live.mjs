@@ -234,7 +234,8 @@ const familiasInventario=[{"path":"/inventario/movimientos","api":"/inventario/m
 const locationRecovery=process.argv[2]==='ubicaciones';
 const topologyMode=process.argv[2]==='topologia'||locationRecovery;
 const receiptMode=process.argv[2]==='recepciones';
-const supplierMode=process.argv[2]==='proveedores-documentos';
+const supplierDetailMode=process.argv[2]==='proveedores-detalles';
+const supplierMode=process.argv[2]==='proveedores-documentos'||supplierDetailMode;
 const purchaseMode=process.argv[2]==='compras';
 const productMode=process.argv[2]==='productos';
 const formMode=process.argv[2]==='formularios';
@@ -258,9 +259,9 @@ const families=topologyMode?selectedTopology.flatMap(c=>[{...c,path:c.create},{.
     {path:'/solicitudes-compra',api:'/solicitudes-compra',host:'app-solicitudes-compra-shell',module:'Compras',request:true},
     {path:'/ordenes-compra',api:'/ordenes-compra',host:'app-ordenes-compra-shell',module:'Compras',request:false}
   ]:supplierMode?[
-    {path:'/facturas-proveedor',api:'/facturas-proveedor',host:'app-facturas-proveedor-list',module:'Compras'},
-    {path:'/devoluciones-proveedor',api:'/devoluciones-proveedor',host:'app-devoluciones-proveedor-list',module:'Compras'},
-    {path:'/notas-credito-proveedor',api:'/notas-credito-proveedor',host:'app-notas-credito-proveedor-list',module:'Compras'}
+    {path:supplierDetailMode?'/facturas-proveedor/1':'/facturas-proveedor',api:'/facturas-proveedor',host:supplierDetailMode?'app-factura-proveedor-detail':'app-facturas-proveedor-list',module:'Compras'},
+    {path:supplierDetailMode?'/devoluciones-proveedor/1':'/devoluciones-proveedor',api:'/devoluciones-proveedor',host:supplierDetailMode?'app-devolucion-proveedor-detail':'app-devoluciones-proveedor-list',module:'Compras'},
+    {path:supplierDetailMode?'/notas-credito-proveedor/1':'/notas-credito-proveedor',api:'/notas-credito-proveedor',host:supplierDetailMode?'app-nota-credito-proveedor-detail':'app-notas-credito-proveedor-list',module:'Compras'}
   ]:receiptMode?[
     {path:'/recepciones-compra',api:'/recepciones-compra',host:'app-recepciones-compra-shell',module:'Compras'},
     {path:'/evaluaciones-proveedor',api:'/evaluaciones-proveedor',host:'app-evaluaciones-proveedor',module:'Compras'}
@@ -1310,11 +1311,16 @@ async function run(){
         check(can(grants,{module:'Compras'},'Ver'),'authorized document read');
         const {bind}=await import('./qa-ui01-equivalence/browser.mjs');
         const cfg=bind('live',Number(process.env.QA_LIVE_TENANT));
-        const {cases,listCase}=await import('./qa-ui01-equivalence/supplier-live.mjs');
+        const {cases,listCase,supplierDetailCase}=await import('./qa-ui01-equivalence/supplier-live.mjs');
         for(const c of cases){
           stage='supplier document list '+c.tag;
-          const result=await listCase(page,cfg,c,true);
-          routes.push({path:c.path,responsive:16,businessWrites:0,listRecovery:'PASS',filters:'PASS',population:result.population,paging:result.pagination});
+          if(supplierDetailMode){
+            const result=await supplierDetailCase(page,cfg,c);
+            routes.push({path:c.path+'/1',responsive:16,businessWrites:0,invalidId:'PASS',missingAndRetry:'PASS',populated:result.populated});
+          }else{
+            const result=await listCase(page,cfg,c,true);
+            routes.push({path:c.path,responsive:16,businessWrites:0,listRecovery:'PASS',filters:'PASS',population:result.population,paging:result.pagination});
+          }
         }
       }else if(receiptMode){
         check(can(grants,{module:'Compras'},'Ver'),'authorized receipt/evaluation read');
@@ -1335,8 +1341,8 @@ async function run(){
       check(businessWrites===0&&routes.length===(supplierMode?3:topologyMode?(locationRecovery?2:4):(formMode||residualMode||purchaseMode||receiptMode)?2:(productMode||detailMode)?1:6),'required routes and no writes');
       const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,start,end,
         authenticated:true,anonymousGuard:true,tenantVerified:true,routes,businessWrites:0,skipped:0};
-      writeFileSync(supplierMode?'qa-ui01-lote15-listas-live.json':receiptMode?'qa-ui01-lote14-listas-live.json':purchaseMode?'qa-ui01-lote13-compras-live.json':topologyMode?'qa-ui01-lote12-topologia-live.json':residualMode?'qa-ui01-lote11-residual-live.json':detailMode?'qa-ui01-lote11-detail-live.json':formMode?'qa-ui01-lote11-form-live.json':productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
-      console.log((supplierMode?'QA_LOTE15_LIVE':receiptMode?'QA_LOTE14_LIVE':purchaseMode?'QA_LOTE13_LIVE':productMode?'QA_LOTE11_LIVE':'QA_LOTE10_LIVE')+'=PASS routes='+routes.length+' widths=16 writes=0 populated='+routes.filter(r=>r.populated||r.population==='POPULATED').length);
+      writeFileSync(supplierDetailMode?'qa-ui01-lote16-detalles-live.json':supplierMode?'qa-ui01-lote15-listas-live.json':receiptMode?'qa-ui01-lote14-listas-live.json':purchaseMode?'qa-ui01-lote13-compras-live.json':topologyMode?'qa-ui01-lote12-topologia-live.json':residualMode?'qa-ui01-lote11-residual-live.json':detailMode?'qa-ui01-lote11-detail-live.json':formMode?'qa-ui01-lote11-form-live.json':productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
+      console.log((supplierDetailMode?'QA_LOTE16_LIVE':supplierMode?'QA_LOTE15_LIVE':receiptMode?'QA_LOTE14_LIVE':purchaseMode?'QA_LOTE13_LIVE':productMode?'QA_LOTE11_LIVE':'QA_LOTE10_LIVE')+'=PASS routes='+routes.length+' widths=16 writes=0 populated='+routes.filter(r=>supplierDetailMode?r.populated==='PASS':r.populated||r.population==='POPULATED').length);
     }finally{await ctx.close();}
   }finally{await browser.close();}
 }

@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
-import { DetalleProveedorConsulta, idDetalleProveedor } from '../detalle-proveedor-consulta';
+import { DetalleProveedorConsulta, idDetalleProveedor, importeProveedor, fechaProveedor, lineasProveedor, aplicarTransicionProveedor, finalizarSinRespuestaProveedor } from '../detalle-proveedor-consulta';
 import { Component, DestroyRef, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
@@ -14,7 +14,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize, forkJoin } from 'rxjs';
+import { finalize, forkJoin, take, throwError } from 'rxjs';
 import { PermisosRuntimeService } from '../../../core/auth/permisos-runtime.service';
 import {
   DevolucionProveedor,
@@ -198,16 +198,16 @@ export class DevolucionProveedorFormComponent implements OnInit{
 @Component({
   selector:'app-devolucion-proveedor-detail',standalone:true,imports:[...UI,RouterLink,ReactiveFormsModule,FeedbackStateComponent],
   template:`<section class="page-shell" aria-label="Detalle de devolución a proveedor">@if(loading()){<app-feedback-state type="loading" title="Cargando devolución a proveedor"></app-feedback-state>}@else if(error()){<app-feedback-state type="error" [title]="error()">@if(reintentable()){<button mat-button type="button" (click)="cargar()">Reintentar</button>}<a mat-stroked-button routerLink="/devoluciones-proveedor">Volver</a></app-feedback-state>}@else if(item();as d){
-  <header class="page-header"><div><p class="eyebrow">Compras empresariales</p><h1 id="devolucion-detail-title">{{d.numeroDevolucion}}</h1><p>{{d.proveedorNombreSnapshot}} · {{estadoNombre(d.estado)}}</p></div><div class="header-actions">@if(esEstado(d.estado,'Borrador')&&puedeEditar()){<a mat-stroked-button [routerLink]="['/devoluciones-proveedor',d.id,'editar']"><mat-icon>edit</mat-icon> Editar</a>}<a mat-button routerLink="/devoluciones-proveedor"><mat-icon>arrow_back</mat-icon> Volver</a></div></header>
+  <header class="page-header"><div><p class="eyebrow">Compras empresariales</p><h1 id="devolucion-detail-title">{{d.numeroDevolucion}}</h1><p>{{d.proveedorNombreSnapshot}} · {{estadoNombre(d.estado)}}</p></div><div class="header-actions">@if(esEstado(d.estado,'Borrador')&&puedeEditar()&&!actionBusy()){<a mat-stroked-button [routerLink]="['/devoluciones-proveedor',d.id,'editar']"><mat-icon>edit</mat-icon> Editar</a>}<a mat-button routerLink="/devoluciones-proveedor"><mat-icon>arrow_back</mat-icon> Volver</a></div></header>
   <div class="summary-grid"><mat-card><mat-card-content><small>Orden</small><strong>#{{d.ordenCompraId}}</strong></mat-card-content></mat-card><mat-card><mat-card-content><small>Recepción</small><strong>#{{d.recepcionCompraId}}</strong></mat-card-content></mat-card><mat-card><mat-card-content><small>Factura</small><strong>#{{d.facturaProveedorId}}</strong></mat-card-content></mat-card><mat-card><mat-card-content><small>Crédito total</small><strong>{{d.moneda}} {{d.totalCredito|number:'1.2-2'}}</strong></mat-card-content></mat-card></div>
   <mat-card><mat-card-content><h2>Documento</h2><dl><dt>Motivo</dt><dd>{{d.motivo}}</dd><dt>Observaciones</dt><dd>{{d.observaciones||'—'}}</dd><dt>Subtotal crédito</dt><dd>{{d.moneda}} {{d.subtotalCredito|number:'1.2-2'}}</dd><dt>Impuesto crédito</dt><dd>{{d.moneda}} {{d.impuestoCredito|number:'1.2-2'}}</dd></dl></mat-card-content></mat-card>
   <mat-card><mat-card-content><h2>Detalle</h2><div class="table-wrap"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Costo unitario</th><th>Impuesto unitario</th><th>Total crédito</th></tr></thead><tbody>@for(linea of d.detalles;track linea.id){<tr><td><strong>{{linea.productoSkuSnapshot||('#'+linea.productoId)}}</strong><br><span>{{linea.productoNombreSnapshot}}</span></td><td>{{linea.cantidad}}</td><td>{{d.moneda}} {{linea.costoUnitarioSnapshot|number:'1.2-4'}}</td><td>{{d.moneda}} {{linea.impuestoUnitarioSnapshot|number:'1.2-4'}}</td><td>{{d.moneda}} {{linea.totalCredito|number:'1.2-2'}}</td></tr>}</tbody></table></div></mat-card-content></mat-card>
   @if(esEstado(d.estado,'Borrador')&&puedeConfirmar()){<mat-card class="action-card"><mat-card-content><div><strong>Confirmar devolución</strong><p>La confirmación es una transición de negocio controlada por el servidor y no se puede editar después.</p></div><button mat-flat-button type="button" [disabled]="actionBusy()" (click)="confirmar()" data-testid="confirmar-devolucion"><mat-icon>check_circle</mat-icon> Confirmar</button></mat-card-content></mat-card>}
-  @if(esEstado(d.estado,'Confirmada')&&puedeAnular()){<mat-card class="action-card"><mat-card-content><div><strong>Anular devolución</strong><p>Indica el motivo de anulación. El servidor valida la transición.</p></div><mat-form-field appearance="outline"><mat-label>Motivo de anulación</mat-label><input matInput maxlength="500" [value]="motivoAnulacion" (input)="motivoAnulacion=$any($event.target).value"></mat-form-field><button mat-stroked-button type="button" [disabled]="actionBusy()||!motivoAnulacion.trim()" (click)="anular()" data-testid="anular-devolucion"><mat-icon>cancel</mat-icon> Anular</button></mat-card-content></mat-card>}
+  @if(esEstado(d.estado,'Confirmada')&&puedeAnular()){<mat-card class="action-card"><mat-card-content><div><strong>Anular devolución</strong><p>Indica el motivo de anulación. El servidor valida la transición.</p></div><mat-form-field appearance="outline"><mat-label>Motivo de anulación</mat-label><input matInput maxlength="500" [value]="motivoAnulacion" (input)="motivoAnulacion=$any($event.target).value"></mat-form-field><button mat-stroked-button type="button" [disabled]="actionBusy()||!motivoAnulacion.trim()||motivoAnulacion.trim().length>500" (click)="anular()" data-testid="anular-devolucion"><mat-icon>cancel</mat-icon> Anular</button></mat-card-content></mat-card>}
   @if(d.fechaConfirmacionUtc){<p class="audit-note">Confirmada {{d.fechaConfirmacionUtc|date:'dd/MM/yyyy HH:mm'}} por {{d.confirmadaPorNombreSnapshot||('usuario #'+d.confirmadaPorUsuarioId)}}.</p>}@if(d.fechaAnulacionUtc){<p class="audit-note">Anulada {{d.fechaAnulacionUtc|date:'dd/MM/yyyy HH:mm'}} · {{d.motivoAnulacion}}</p>}
   }</section>`,
   changeDetection: ChangeDetectionStrategy.Eager,
-  styles:[`.page-shell{display:grid;gap:1rem;max-width:1180px;margin:0 auto}.page-header,.header-actions,.action-card mat-card-content{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}.eyebrow{margin:0 0 .25rem;text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;font-weight:700;opacity:.7}h1{margin:.1rem 0}.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}.summary-grid mat-card-content{display:grid;gap:.3rem}.summary-grid small,.audit-note{opacity:.72}.summary-grid strong{font-size:1.1rem}dl{display:grid;grid-template-columns:170px 1fr;gap:.65rem 1rem}dt{font-weight:700}dd{margin:0}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:.75rem;text-align:left;border-bottom:1px solid rgba(127,127,127,.2)}td span{opacity:.72}.action-card mat-form-field{min-width:260px}.state-panel{min-height:120px;display:flex;align-items:center;justify-content:center;gap:.75rem}.error{color:var(--mat-sys-error,#b3261e)}@media(max-width:800px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.page-header,.action-card mat-card-content{flex-direction:column}dl{grid-template-columns:1fr}.action-card mat-form-field{width:100%}}@media(max-width:520px){.summary-grid{grid-template-columns:1fr}}`]
+  styles:[`.page-shell{display:grid;gap:1rem;max-width:1180px;margin:0 auto}.page-header,.header-actions,.action-card mat-card-content{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}.eyebrow{margin:0 0 .25rem;text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;font-weight:700;opacity:.7}h1{margin:.1rem 0}.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}.summary-grid mat-card-content{display:grid;gap:.3rem}.summary-grid small,.audit-note{opacity:.72}.summary-grid strong{font-size:1.1rem}dl{display:grid;grid-template-columns:170px 1fr;gap:.65rem 1rem}dt{font-weight:700}dd{margin:0}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:.75rem;text-align:left;border-bottom:1px solid rgba(127,127,127,.2)}td span{opacity:.72}.action-card mat-form-field{min-width:0;max-width:100%}.header-actions{flex-wrap:wrap;min-width:0}h1,dd{overflow-wrap:anywhere}.state-panel{min-height:120px;display:flex;align-items:center;justify-content:center;gap:.75rem}.error{color:var(--mat-sys-error,#b3261e)}@media(max-width:800px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.page-header,.action-card mat-card-content{flex-direction:column}dl{grid-template-columns:1fr}.action-card mat-form-field{width:100%}}@media(max-width:520px){.summary-grid{grid-template-columns:1fr}}`]
 })
 export class DevolucionProveedorDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -215,10 +215,17 @@ export class DevolucionProveedorDetailComponent implements OnInit {
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly consulta = new DetalleProveedorConsulta<DevolucionProveedor>(
-    this.destroyRef, id => this.service.getById(id),
-    d => typeof d.numeroDevolucion === 'string' && typeof d.proveedorNombreSnapshot === 'string' &&
-      typeof d.moneda === 'string' && Number.isFinite(d.totalCredito) &&
-      [1, 2, 3, 'Borrador', 'Confirmada', 'Anulada'].includes(d.estado) && Array.isArray(d.detalles) && d.detalles.every(linea => !!linea && Number.isSafeInteger(linea.id)),
+    this.destroyRef, id => this.permisos.puede('Compras', 'Ver') ? this.service.getById(id) : throwError(() => ({ status: 403 })),
+    d => this.permisos.puede('Compras', 'Ver') &&
+      typeof d.numeroDevolucion === 'string' && d.numeroDevolucion.trim().length > 0 &&
+      typeof d.proveedorNombreSnapshot === 'string' && typeof d.moneda === 'string' && importeProveedor(d.totalCredito) &&
+      [1, 2, 3, 'Borrador', 'Confirmada', 'Anulada'].includes(d.estado) &&
+      idComercial(d.proveedorId) && idComercial(d.ordenCompraId) && idComercial(d.recepcionCompraId) && idComercial(d.facturaProveedorId) &&
+      typeof d.motivo === 'string' && importeProveedor(d.subtotalCredito) && importeProveedor(d.impuestoCredito) &&
+      lineasProveedor(d.detalles, l => idComercial(l.productoId) && idComercial(l.recepcionCompraDetalleId) &&
+        typeof l.productoNombreSnapshot === 'string' && Number.isFinite(l.cantidad) && l.cantidad > 0 &&
+        importeProveedor(l.costoUnitarioSnapshot) && importeProveedor(l.impuestoUnitarioSnapshot) && importeProveedor(l.totalCredito)) &&
+      (!d.fechaConfirmacionUtc || fechaProveedor(d.fechaConfirmacionUtc)) && (!d.fechaAnulacionUtc || fechaProveedor(d.fechaAnulacionUtc)),
     { invalido: 'Identificador de devolución a proveedor inválido.',
       noDisponible: 'No se encontró la devolución a proveedor o no está disponible.',
       error: 'No fue posible cargar la devolución a proveedor.' }
@@ -228,15 +235,12 @@ export class DevolucionProveedorDetailComponent implements OnInit {
   readonly error = this.consulta.error;
   readonly reintentable = this.consulta.reintentable;
   readonly actionBusy = this.consulta.ocupado;
-  readonly puedeEditar = signal(false);
-  readonly puedeConfirmar = signal(false);
-  readonly puedeAnular = signal(false);
+  readonly puedeEditar = computed(() => this.permisos.puede('Compras', 'Ver') && this.permisos.puede('Compras', 'Editar'));
+  readonly puedeConfirmar = computed(() => this.permisos.puede('Compras', 'Ver') && this.permisos.puede('Compras', 'Confirmar'));
+  readonly puedeAnular = computed(() => this.permisos.puede('Compras', 'Ver') && this.permisos.puede('Compras', 'Anular'));
   motivoAnulacion = '';
 
   ngOnInit(): void {
-    this.puedeEditar.set(this.permisos.puede('Compras', 'Editar'));
-    this.puedeConfirmar.set(this.permisos.puede('Compras', 'Confirmar'));
-    this.puedeAnular.set(this.permisos.puede('Compras', 'Anular'));
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       this.motivoAnulacion = '';
       this.consulta.cargar(params.get('id'));
@@ -246,23 +250,25 @@ export class DevolucionProveedorDetailComponent implements OnInit {
 
   confirmar(): void {
     const d = this.item();
-    if (!d || !this.esEstado(d.estado,'Borrador') || !this.permisos.puede('Compras','Confirmar')) return;
+    if (!d || !this.esEstado(d.estado,'Borrador') || !this.permisos.puede('Compras','Ver') || !this.permisos.puede('Compras','Confirmar')) return;
     const version = this.consulta.iniciarAccion();
     if (version === null) return;
-    this.service.confirmar(d.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: r => { this.consulta.aplicarAccion(version, r); this.consulta.terminarAccion(version); },
-      error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); }
+    this.service.confirmar(d.id).pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: r => { aplicarTransicionProveedor(this.consulta, version, r, 'Confirmada', this.permisos.puede('Compras', 'Ver')); this.consulta.terminarAccion(version); },
+      error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); },
+      complete: () => finalizarSinRespuestaProveedor(this.consulta, version)
     });
   }
 
   anular(): void {
     const d = this.item(), motivo = this.motivoAnulacion.trim();
-    if (!d || !motivo || !this.esEstado(d.estado,'Confirmada') || !this.permisos.puede('Compras','Anular')) return;
+    if (!d || !motivo || motivo.length > 500 || !this.esEstado(d.estado,'Confirmada') || !this.permisos.puede('Compras','Ver') || !this.permisos.puede('Compras','Anular')) return;
     const version = this.consulta.iniciarAccion();
     if (version === null) return;
-    this.service.anular(d.id,motivo).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: r => { if (this.consulta.aplicarAccion(version, r)) this.motivoAnulacion = ''; this.consulta.terminarAccion(version); },
-      error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); }
+    this.service.anular(d.id,motivo).pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: r => { if (aplicarTransicionProveedor(this.consulta, version, r, 'Anulada', this.permisos.puede('Compras', 'Ver'))) this.motivoAnulacion = ''; this.consulta.terminarAccion(version); },
+      error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); },
+      complete: () => finalizarSinRespuestaProveedor(this.consulta, version)
     });
   }
 

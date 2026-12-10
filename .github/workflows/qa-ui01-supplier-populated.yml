@@ -2,6 +2,10 @@ name: QA - Documentos poblados de proveedores
 
 on:
   workflow_call:
+    inputs:
+      lote16_detalles:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,11 +28,17 @@ jobs:
       - name: Scope Lock y preservacion causal de equivalencia LIVE
         env:
           GH_TOKEN: ${{ github.token }}
+          LOTE16_DETALLES: ${{ inputs.lote16_detalles }}
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
-          python3 -m py_compile .github/qa/qa-ui01-lote15-proveedores.py
-          python3 .github/qa/qa-ui01-lote15-proveedores.py plan
+          if [ "$LOTE16_DETALLES" = true ]; then
+            python3 -m py_compile .github/qa/qa-ui01-lote16-proveedores-detalles.py
+            python3 .github/qa/qa-ui01-lote16-proveedores-detalles.py plan
+          else
+            python3 -m py_compile .github/qa/qa-ui01-lote15-proveedores.py
+            python3 .github/qa/qa-ui01-lote15-proveedores.py plan
+          fi
   supplier-populated:
     needs: plan
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'

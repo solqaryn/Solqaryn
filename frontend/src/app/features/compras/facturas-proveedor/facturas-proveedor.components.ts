@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { FeedbackStateComponent } from '../../../shared/feedback-state/feedback-state.component';
-import { DetalleProveedorConsulta, idDetalleProveedor } from '../detalle-proveedor-consulta';
+import { DetalleProveedorConsulta, idDetalleProveedor, importeProveedor, fechaProveedor, lineasProveedor, aplicarTransicionProveedor, finalizarSinRespuestaProveedor } from '../detalle-proveedor-consulta';
 import { Component, DestroyRef, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
@@ -15,7 +15,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { debounceTime, Subject } from 'rxjs';
+import { debounceTime, Subject, take, throwError } from 'rxjs';
 import { PermisosRuntimeService } from '../../../core/auth/permisos-runtime.service';
 import { EstadoFacturaProveedor, EstadoFacturaProveedorNombre, FacturaProveedor, FacturaProveedorFormValue } from '../../../core/models/factura-proveedor.model';
 import { OrdenCompra, OrdenCompraDetalle } from '../../../core/models/orden-compra.model';
@@ -158,9 +158,9 @@ export class FacturaProveedorFormComponent implements OnInit {
 
 @Component({
  selector:'app-factura-proveedor-detail',standalone:true,imports:[...UI,FeedbackStateComponent],
- template:`<section class="page">@if(cargando()){<app-feedback-state type="loading" title="Cargando factura de proveedor"></app-feedback-state>}@else if(errorCarga()){<app-feedback-state type="error" [title]="errorCarga()">@if(reintentable()){<button mat-button type="button" (click)="cargar()">Reintentar</button>}<a mat-stroked-button routerLink="/facturas-proveedor">Volver</a></app-feedback-state>}@else if(factura();as f){<header><div><a mat-icon-button routerLink="/facturas-proveedor" aria-label="Volver a facturas de proveedor"><mat-icon>arrow_back</mat-icon></a><h1>Factura {{f.numeroFactura}}</h1></div><div>@if(f.esEditable&&permisos.puede('Compras','Editar')){<a mat-stroked-button [routerLink]="['/facturas-proveedor',f.id,'editar']">Editar</a>} @if(esBorrador(f.estado)&&permisos.puede('Compras','Confirmar')){<button mat-flat-button color="primary" [disabled]="procesando()" (click)="registrar()">Registrar</button>} @if(esRegistrada(f.estado)&&permisos.puede('Compras','Anular')){<button mat-stroked-button color="warn" [disabled]="procesando()" (click)="anular()">Anular</button>}</div></header><mat-card><mat-card-content><p><strong>Proveedor:</strong> {{f.proveedorNombreSnapshot}}</p><p><strong>Estado:</strong> {{estadoNombre(f.estado)}}</p><p><strong>Emisión:</strong> {{f.fechaEmisionUtc|date:'dd/MM/yyyy'}} · <strong>Total:</strong> {{f.moneda}} {{f.total|number:'1.2-2'}}</p>@if(f.observaciones){<p>{{f.observaciones}}</p>}@if(esAnulada(f.estado)){<p><strong>Motivo de anulación:</strong> {{f.motivoAnulacion||'—'}}</p>}</mat-card-content></mat-card><mat-card><mat-card-content><div class="table"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Total</th></tr></thead><tbody>@for(d of f.detalles;track d.id){<tr><td>{{d.productoNombreSnapshot}}</td><td>{{d.cantidadFacturada}}</td><td>{{d.precioUnitario|number:'1.2-2'}}</td><td>{{d.total|number:'1.2-2'}}</td></tr>}</tbody></table></div></mat-card-content></mat-card>}</section>`,
+ template:`<section class="page">@if(cargando()){<app-feedback-state type="loading" title="Cargando factura de proveedor"></app-feedback-state>}@else if(errorCarga()){<app-feedback-state type="error" [title]="errorCarga()">@if(reintentable()){<button mat-button type="button" (click)="cargar()">Reintentar</button>}<a mat-stroked-button routerLink="/facturas-proveedor">Volver</a></app-feedback-state>}@else if(factura();as f){<header><div><a mat-icon-button routerLink="/facturas-proveedor" aria-label="Volver a facturas de proveedor"><mat-icon>arrow_back</mat-icon></a><h1>Factura {{f.numeroFactura}}</h1></div><div>@if(f.esEditable&&!procesando()&&permisos.puede('Compras','Ver')&&permisos.puede('Compras','Editar')){<a mat-stroked-button [routerLink]="['/facturas-proveedor',f.id,'editar']">Editar</a>} @if(esBorrador(f.estado)&&permisos.puede('Compras','Ver')&&permisos.puede('Compras','Confirmar')){<button mat-flat-button color="primary" [disabled]="procesando()" (click)="registrar()">Registrar</button>} @if(esRegistrada(f.estado)&&permisos.puede('Compras','Ver')&&permisos.puede('Compras','Anular')){<button mat-stroked-button color="warn" [disabled]="procesando()" (click)="anular()">Anular</button>}</div></header><mat-card><mat-card-content><p><strong>Proveedor:</strong> {{f.proveedorNombreSnapshot}}</p><p><strong>Estado:</strong> {{estadoNombre(f.estado)}}</p><p><strong>Emisión:</strong> {{f.fechaEmisionUtc|date:'dd/MM/yyyy'}} · <strong>Total:</strong> {{f.moneda}} {{f.total|number:'1.2-2'}}</p>@if(f.observaciones){<p>{{f.observaciones}}</p>}@if(esAnulada(f.estado)){<p><strong>Motivo de anulación:</strong> {{f.motivoAnulacion||'—'}}</p>}</mat-card-content></mat-card><mat-card><mat-card-content><div class="table"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Total</th></tr></thead><tbody>@for(d of f.detalles;track d.id){<tr><td>{{d.productoNombreSnapshot}}</td><td>{{d.cantidadFacturada}}</td><td>{{d.precioUnitario|number:'1.2-2'}}</td><td>{{d.total|number:'1.2-2'}}</td></tr>}</tbody></table></div></mat-card-content></mat-card>}</section>`,
  changeDetection: ChangeDetectionStrategy.Eager,
- styles:[`.page{max-width:1200px;margin:auto;padding:16px}header{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:16px}header>div{display:flex;gap:8px;align-items:center}h1{margin:0}mat-card{margin-bottom:16px}.table{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:12px;text-align:left;border-bottom:1px solid var(--color-border)}.center{text-align:center;padding:36px}@media(max-width:700px){header{align-items:flex-start;flex-direction:column}}`]
+ styles:[`.page{max-width:1200px;margin:auto;padding:16px}header{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:16px}header>div{display:flex;gap:8px;align-items:center;min-width:0;flex-wrap:wrap}h1{margin:0;overflow-wrap:anywhere;min-width:0}mat-card{margin-bottom:16px}.table{overflow:auto;max-width:100%;min-width:0;contain:inline-size}table{width:100%;border-collapse:collapse}th,td{padding:12px;text-align:left;border-bottom:1px solid var(--color-border)}.center{text-align:center;padding:36px}@media(max-width:700px){header{align-items:flex-start;flex-direction:column}}`]
 })
 export class FacturaProveedorDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -169,11 +169,16 @@ export class FacturaProveedorDetailComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   readonly permisos = inject(PermisosRuntimeService);
   private readonly consulta = new DetalleProveedorConsulta<FacturaProveedor>(
-    this.destroyRef, id => this.service.getById(id),
-    d => typeof d.numeroFactura === 'string' && typeof d.proveedorNombreSnapshot === 'string' &&
-      typeof d.moneda === 'string' && Number.isFinite(d.total) &&
-      [1, 2, 3, 'Borrador', 'Registrada', 'Anulada'].includes(d.estado) && Array.isArray(d.detalles) && d.detalles.every(linea => !!linea && Number.isSafeInteger(linea.id)) &&
-      typeof d.fechaEmisionUtc === 'string' && typeof d.esEditable === 'boolean',
+    this.destroyRef, id => this.permisos.puede('Compras', 'Ver') ? this.service.getById(id) : throwError(() => ({ status: 403 })),
+    d => this.permisos.puede('Compras', 'Ver') &&
+      typeof d.numeroFactura === 'string' && d.numeroFactura.trim().length > 0 &&
+      typeof d.proveedorNombreSnapshot === 'string' && typeof d.moneda === 'string' && importeProveedor(d.total) &&
+      [1, 2, 3, 'Borrador', 'Registrada', 'Anulada'].includes(d.estado) &&
+      idComercial(d.proveedorId) && idComercial(d.ordenCompraId) &&
+      fechaProveedor(d.fechaEmisionUtc) && typeof d.esEditable === 'boolean' &&
+      lineasProveedor(d.detalles, l => idComercial(l.productoId) && idComercial(l.ordenCompraDetalleId) &&
+        typeof l.productoNombreSnapshot === 'string' && Number.isFinite(l.cantidadFacturada) && l.cantidadFacturada > 0 &&
+        importeProveedor(l.precioUnitario) && importeProveedor(l.total)),
     { invalido: 'Identificador de factura de proveedor inválido.',
       noDisponible: 'No se encontró la factura de proveedor o no está disponible.',
       error: 'No fue posible cargar la factura de proveedor.' }
@@ -192,17 +197,18 @@ export class FacturaProveedorDetailComponent implements OnInit {
 
   async registrar(): Promise<void> {
     const f = this.factura();
-    if (!f || !this.esBorrador(f.estado) || !this.permisos.puede('Compras', 'Confirmar')) return;
+    if (!f || !this.esBorrador(f.estado) || !this.permisos.puede('Compras', 'Ver') || !this.permisos.puede('Compras', 'Confirmar')) return;
     const version = this.consulta.iniciarAccion();
     if (version === null) return;
     let enviada = false;
     try {
       const confirmado = await this.alerts.confirmar({titulo:'Registrar factura de proveedor',mensaje:'La factura pasará a estado Registrada.',detalle:'Verifica que los importes y el documento del proveedor sean correctos antes de continuar.',tipo:'advertencia',confirmarTexto:'Registrar',cancelarTexto:'Cancelar'});
-      if (!confirmado || !this.consulta.vigente(version) || !this.permisos.puede('Compras', 'Confirmar')) return;
+      if (!confirmado || !this.consulta.vigente(version) || !this.permisos.puede('Compras', 'Ver') || !this.permisos.puede('Compras', 'Confirmar')) return;
       enviada = true;
-      this.service.registrar(f.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: r => { this.consulta.aplicarAccion(version, r); this.consulta.terminarAccion(version); },
-        error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); }
+      this.service.registrar(f.id).pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: r => { aplicarTransicionProveedor(this.consulta, version, r, 'Registrada', this.permisos.puede('Compras', 'Ver')); this.consulta.terminarAccion(version); },
+        error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); },
+        complete: () => finalizarSinRespuestaProveedor(this.consulta, version)
       });
     } finally {
       if (!enviada) this.consulta.terminarAccion(version);
@@ -211,17 +217,18 @@ export class FacturaProveedorDetailComponent implements OnInit {
 
   async anular(): Promise<void> {
     const f = this.factura();
-    if (!f || !this.esRegistrada(f.estado) || !this.permisos.puede('Compras', 'Anular')) return;
+    if (!f || !this.esRegistrada(f.estado) || !this.permisos.puede('Compras', 'Ver') || !this.permisos.puede('Compras', 'Anular')) return;
     const version = this.consulta.iniciarAccion();
     if (version === null) return;
     let enviada = false;
     try {
       const motivo = await this.alerts.solicitarTexto({titulo:'Anular factura de proveedor',mensaje:'Indica el motivo de anulación.',entrada:{etiqueta:'Motivo',requerida:true},tipo:'peligro',confirmarTexto:'Anular factura',cancelarTexto:'Cancelar'});
-      if (!motivo || !this.consulta.vigente(version) || !this.permisos.puede('Compras', 'Anular')) return;
+      if (!motivo?.trim() || motivo.trim().length > 500 || !this.consulta.vigente(version) || !this.permisos.puede('Compras', 'Ver') || !this.permisos.puede('Compras', 'Anular')) return;
       enviada = true;
-      this.service.anular(f.id, motivo).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: r => { this.consulta.aplicarAccion(version, r); this.consulta.terminarAccion(version); },
-        error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); }
+      this.service.anular(f.id, motivo.trim()).pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: r => { aplicarTransicionProveedor(this.consulta, version, r, 'Anulada', this.permisos.puede('Compras', 'Ver')); this.consulta.terminarAccion(version); },
+        error: () => { this.consulta.resultadoIncierto(version); this.consulta.terminarAccion(version); },
+        complete: () => finalizarSinRespuestaProveedor(this.consulta, version)
       });
     } finally {
       if (!enviada) this.consulta.terminarAccion(version);

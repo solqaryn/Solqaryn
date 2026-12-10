@@ -1,7 +1,7 @@
 import type { DestroyRef } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 import type { ApiResponse } from '../../core/models/api-response.model';
-import { DetalleProveedorConsulta, idDetalleProveedor } from './detalle-proveedor-consulta';
+import { DetalleProveedorConsulta, idDetalleProveedor, aplicarTransicionProveedor, finalizarSinRespuestaProveedor, importeProveedor, fechaProveedor, lineasProveedor } from './detalle-proveedor-consulta';
 
 interface Registro { id: number; numero: string; }
 const exito = (data: Registro): ApiResponse<Registro> => ({ success: true, data, message: '', errors: [] });
@@ -96,5 +96,68 @@ describe('Consulta de detalle documental de proveedor', () => {
     expect(consulta.registro()).toBeNull();
     expect(consulta.error()).toContain('No fue posible verificar el resultado');
     expect(consulta.iniciarAccion()).toBeNull();
+  });
+});
+
+describe('Transiciones documentales de proveedor', () => {
+  interface Documento { id: number; estado: number | string; }
+  function documento() {
+    const destroyRef = { onDestroy: () => () => {} } as unknown as DestroyRef;
+    const respuestas = new Subject<ApiResponse<Documento>>();
+    const consulta = new DetalleProveedorConsulta(destroyRef, () => respuestas, d => typeof d.estado === 'number' || typeof d.estado === 'string',
+      { invalido: 'Inválido', noDisponible: 'No disponible', error: 'Error' });
+    const cargar = () => { consulta.cargar('1'); respuestas.next({ success: true, data: { id: 1, estado: 'Borrador' }, message: '', errors: [] }); };
+    const respuesta = (estado: number | string): ApiResponse<Documento> => ({ success: true, data: { id: 1, estado }, message: '', errors: [] });
+    cargar();
+    return { consulta, cargar, respuesta };
+  }
+
+  it('no declara éxito con estado anterior ni con transición distinta', () => {
+    for (const estado of [1, 'Borrador', 3, 'Anulada']) {
+      const { consulta, respuesta } = documento();
+      const v = consulta.iniciarAccion()!;
+      expect(aplicarTransicionProveedor(consulta, v, respuesta(estado), 'Registrada', true)).toBe(false);
+      consulta.terminarAccion(v);
+      expect(consulta.registro()).toBeNull();
+      expect(consulta.error()).toContain('No fue posible verificar el resultado');
+      expect(consulta.iniciarAccion()).toBeNull();
+    }
+  });
+
+  it('acepta el estado esperado y su código equivalente en registro, confirmación y anulación', () => {
+    for (const [esperado, estado] of [['Registrada', 2], ['Confirmada', 'Confirmada'], ['Anulada', 3]] as const) {
+      const { consulta, respuesta } = documento();
+      const v = consulta.iniciarAccion()!;
+      expect(aplicarTransicionProveedor(consulta, v, respuesta(estado), esperado, true)).toBe(true);
+      consulta.terminarAccion(v);
+      finalizarSinRespuestaProveedor(consulta, v);
+      expect(consulta.registro()?.estado).toBe(estado);
+      expect(consulta.error()).toBe('');
+    }
+  });
+
+  it('descarta permiso revocado y una acción que termina sin respuesta', () => {
+    const { consulta, cargar, respuesta } = documento();
+    let v = consulta.iniciarAccion()!;
+    expect(aplicarTransicionProveedor(consulta, v, respuesta(2), 'Registrada', false)).toBe(false);
+    consulta.terminarAccion(v);
+    expect(consulta.registro()).toBeNull();
+    cargar();
+    v = consulta.iniciarAccion()!;
+    finalizarSinRespuestaProveedor(consulta, v);
+    expect(consulta.ocupado()).toBe(false);
+    expect(consulta.registro()).toBeNull();
+    expect(consulta.error()).toContain('No fue posible verificar el resultado');
+  });
+
+  it('rechaza importes, fechas y líneas inválidas o duplicadas', () => {
+    for (const n of [-1, Number.NaN, Infinity, '12', null]) expect(importeProveedor(n)).toBe(false);
+    expect(importeProveedor(0)).toBe(true);
+    expect(fechaProveedor('2026-12-10T00:00:00Z')).toBe(true);
+    expect(fechaProveedor('sin fecha')).toBe(false);
+    expect(lineasProveedor([{id:1},{id:1}], () => true)).toBe(false);
+    expect(lineasProveedor([{id:0}], () => true)).toBe(false);
+    expect(lineasProveedor([{id:1}], () => false)).toBe(false);
+    expect(lineasProveedor([{id:1},{id:2}], () => true)).toBe(true);
   });
 });

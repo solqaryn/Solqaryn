@@ -176,7 +176,7 @@ export async function listCase(page,cfg,c,listOnly=false){
  console.log('QA_SUPPLIER_LIVE_LIST_'+c.tag.toUpperCase()+'=PASS');
  return {candidate,pagination,create,population:restored.items.length?'POPULATED':'EMPTY'};
 }
-async function detailCase(page,cfg,c,candidate){
+async function detailCase(page,cfg,c,candidate,detailOnly=false){
  const host=page.locator(c.detail);
  let populated='NOT_RUN_NO_RECORDS',edit='NOT_RUN_NO_EDITABLE_RECORD';
  if(candidate){
@@ -189,7 +189,7 @@ async function detailCase(page,cfg,c,candidate){
   populated='PASS';
   stage=c.tag+'_edit_form';
   const editLink=host.getByRole('link',{name:'Editar',exact:true});
-  if(await editLink.count()>0){
+  if(!detailOnly&&await editLink.count()>0){
    const pending=read(page,path);
    await editLink.click();await page.waitForURL(u=>u.origin===origin&&u.pathname===path+'/editar');
    const loaded=await data(await pending,cfg);check(loaded.id===item.id,'edit document identity');
@@ -225,6 +225,13 @@ async function detailCase(page,cfg,c,candidate){
  await geometry(page,host.getByRole('alert'));
  console.log('QA_SUPPLIER_LIVE_DETAIL_'+c.tag.toUpperCase()+'=PASS populated='+populated+' edit='+edit);
  return {populated,edit};
+}
+export async function supplierDetailCase(page,cfg,c){
+ const pending=read(page,c.path,{page:'1'});
+ await go(page,c.path);
+ const listed=validateList(c,await data(await pending,cfg));
+ await render(c,page.locator(c.list),listed);
+ return detailCase(page,cfg,c,listed.items[0]??null,true);
 }
 async function main(){
  const user=process.env.QA_LIVE_USERNAME,password=process.env.QA_LIVE_PASSWORD,raw=process.env.QA_LIVE_TENANT;

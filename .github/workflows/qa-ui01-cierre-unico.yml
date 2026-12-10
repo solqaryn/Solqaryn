@@ -122,6 +122,7 @@ jobs:
       supplier_forms: ${{ steps.plan.outputs.supplier_forms }}
       lote14_listas: ${{ steps.plan.outputs.lote14_listas }}
       lote15_listas: ${{ steps.plan.outputs.lote15_listas }}
+      lote16_detalles: ${{ steps.plan.outputs.lote16_detalles }}
       receipt_integral: ${{ steps.plan.outputs.receipt_integral }}
       receipt_list: ${{ steps.plan.outputs.receipt_list }}
       receipt_form: ${{ steps.plan.outputs.receipt_form }}
@@ -1291,8 +1292,73 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  lote16-local:
+    needs: plan
+    if: needs.plan.outputs.lote16_detalles == 'true'
+    uses: ./.github/workflows/qa-ui01-supplier-populated.yml
+    with:
+      lote16_detalles: true
+
+  lote16-live:
+    needs: [plan,ci,smoke,lote16-local]
+    if: ${{ github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.outputs.lote16_detalles == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar credenciales QA preexistentes sin imprimirlas
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'solqaryn/Solqaryn'
+          test "$GITHUB_REF" = 'refs/heads/qa'
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test -n "$QA_LIVE_USERNAME"
+          test -n "$QA_LIVE_PASSWORD"
+          [[ "$QA_LIVE_TENANT" =~ ^[1-9][0-9]{0,14}$ ]]
+          echo QA_LOTE16_LIVE_CREDENTIALS=EXISTING_QA_ACCOUNT
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador sin compilar ni modificar la aplicación
+        working-directory: frontend
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Browser smoke");}finally{await b.close();}'
+      - name: Equivalencia autenticada de tres detalles documentales sin escrituras
+        timeout-minutes: 25
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-ui01-lote10-live.mjs proveedores-detalles
+      - name: Validar evidencia segura del lote 16
+        run: python3 .github/qa/qa-ui01-lote16-proveedores-detalles.py result qa-ui01-lote16-detalles-live.json
+      - name: Conservar informe mínimo sin datos ni credenciales
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ui01-lote16-live-${{ github.run_id }}
+          path: qa-ui01-lote16-detalles-live.json
+          if-no-files-found: error
+          retention-days: 14
+
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live,lote14-live,lote15-local,lote15-live]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live,lote14-live,lote15-local,lote15-live,lote16-local,lote16-live]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1374,6 +1440,9 @@ jobs:
       LOTE15_LISTAS_REQUIRED: ${{ needs.plan.outputs.lote15_listas }}
       LOTE15_LOCAL_RESULT: ${{ needs.lote15-local.result }}
       LOTE15_LIVE_RESULT: ${{ needs.lote15-live.result }}
+      LOTE16_DETALLES_REQUIRED: ${{ needs.plan.outputs.lote16_detalles }}
+      LOTE16_LOCAL_RESULT: ${{ needs.lote16-local.result }}
+      LOTE16_LIVE_RESULT: ${{ needs.lote16-live.result }}
       RECEIPT_REQUIRED: ${{ needs.plan.outputs.receipt_integral }}
       RECEIPT_LIST: ${{ needs.plan.outputs.receipt_list }}
       RECEIPT_FORM: ${{ needs.plan.outputs.receipt_form }}
@@ -1453,6 +1522,12 @@ jobs:
           require_if_selected "$LOTE14_LISTAS_REQUIRED" "$LOTE14_LISTAS_RESULT"
           require_if_selected "$LOTE15_LISTAS_REQUIRED" "$LOTE15_LOCAL_RESULT"
           require_if_selected "$LOTE15_LISTAS_REQUIRED" "$LOTE15_LIVE_RESULT"
+          require_if_selected "$LOTE16_DETALLES_REQUIRED" "$LOTE16_LOCAL_RESULT"
+          require_if_selected "$LOTE16_DETALLES_REQUIRED" "$LOTE16_LIVE_RESULT"
+          if [ "$LOTE16_DETALLES_REQUIRED" = true ]; then
+            test "$CI_REQUIRED:$SMOKE_REQUIRED" = true:true
+            echo QA_LOTE16_DETALLES_INTEGRAL=PASS routes=3
+          fi
           if [ "$LOTE15_LISTAS_REQUIRED" = true ]; then
             test "$CI_REQUIRED:$SMOKE_REQUIRED" = true:true
             echo QA_LOTE15_LISTAS_INTEGRAL=PASS routes=3

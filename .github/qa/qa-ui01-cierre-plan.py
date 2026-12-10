@@ -608,6 +608,11 @@ if ".github/qa/qa-ui01-lote15-proveedores.py" in changed and not lote15_listas:
     raise SystemExit("Unexpected lote 15 list changeset")
 if lote15_listas:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-lote15-proveedores.py", "plan"])
+lote16_detalles = before == "7f7b3b47ade26fe2858e5eb495a33c94e216fbe8" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-equivalence/supplier-live.mjs",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote16-proveedores-detalles.py",".github/qa/qa-ui01-supplier-populated/qa-supplier-populated.qa.ts",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-ui01-supplier-populated.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","frontend/src/app/features/compras/detalle-proveedor-consulta.spec.ts","frontend/src/app/features/compras/detalle-proveedor-consulta.ts","frontend/src/app/features/compras/devoluciones-proveedor/devoluciones-proveedor.components.ts","frontend/src/app/features/compras/facturas-proveedor/facturas-proveedor.components.ts","frontend/src/app/features/compras/notas-credito-proveedor/notas-credito-proveedor.components.ts"])
+if ".github/qa/qa-ui01-lote16-proveedores-detalles.py" in changed and not lote16_detalles:
+    raise SystemExit("Unexpected lote 16 detail changeset")
+if lote16_detalles:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-lote16-proveedores-detalles.py", "plan"])
 if supplier_forms:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-supplier-forms/verify.py"])
 # Exact receipt correction batch: CI, smoke and new local profile cases only.
@@ -974,7 +979,7 @@ if lote11_form_live:
     subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote11-formularios.py"])
     subprocess.check_call(["node", "--check", ".github/qa/qa-ui01-lote10-live.mjs"])
     subprocess.check_call(["python3", ".github/qa/qa-ui01-lote11-formularios.py", "plan"])
-if (".github/qa/qa-ui01-lote10-inventario.py" in changed or ".github/qa/qa-ui01-lote10-live.mjs" in changed) and not (lote10_inventario or lote11_productos or lote11_certificacion or lote11_form_live or lote11_detail_live or lote12_topologia_live or lote13_compras_live or lote13_compras_geometry or lote14_listas or lote15_listas):
+if (".github/qa/qa-ui01-lote10-inventario.py" in changed or ".github/qa/qa-ui01-lote10-live.mjs" in changed) and not (lote10_inventario or lote11_productos or lote11_certificacion or lote11_form_live or lote11_detail_live or lote12_topologia_live or lote13_compras_live or lote13_compras_geometry or lote14_listas or lote15_listas or lote16_detalles):
     raise SystemExit("Changeset inesperado del lote 10 de inventario")
 if lote10_inventario or lote11_productos:
     subprocess.check_call(["python3","-m","py_compile",".github/qa/qa-ui01-lote10-inventario.py"])
@@ -1087,7 +1092,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if (lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if (lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")
@@ -1103,6 +1108,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("supplier_forms=" + ("true" if supplier_forms else "false") + "\n")
     out.write("lote14_listas=" + ("true" if lote14_listas else "false") + "\n")
     out.write("lote15_listas=" + ("true" if lote15_listas else "false") + "\n")
+    out.write("lote16_detalles=" + ("true" if lote16_detalles else "false") + "\n")
     out.write("receipt_integral=" + ("true" if receipt_integral else "false") + "\n")
     out.write("receipt_list=" + ("true" if receipt_list else "false") + "\n")
     out.write("receipt_form=" + ("true" if receipt_form else "false") + "\n")
