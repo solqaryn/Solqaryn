@@ -61,6 +61,10 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
             await create.ExecuteNonQueryAsync();
         }
         baseInfo.Database = schema;
+        // Only this disposable MySqlConnector fixture installs same-name tamper
+        // triggers using @sq_audit_probe. Treat it as a MySQL user variable,
+        // not an unbound command parameter. The Oracle adapter is unchanged.
+        baseInfo.AllowUserVariables = true;
         var nativeInfo = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(raw)
         {
             Database = schema,
