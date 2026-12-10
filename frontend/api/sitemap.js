@@ -7,6 +7,8 @@ const {
 } = require('../server/seo-utils');
 
 const MAX_SITEMAP_URLS = 50000;
+const MAX_CATALOG_ID = 2147483647;
+const SITEMAP_PAGE_SIZE = 96;
 
 function xmlUrl(loc, lastmod) {
   const mod = lastmod && Number.isFinite(Date.parse(lastmod))
@@ -40,7 +42,7 @@ async function loadCategories(req) {
   }
   const seenIds = new Set();
   return payload.data.filter(item => {
-    if (!Number.isSafeInteger(item?.id) || item.id <= 0 || seenIds.has(item.id)) {
+    if (!Number.isSafeInteger(item?.id) || item.id <= 0 || item.id > MAX_CATALOG_ID || seenIds.has(item.id)) {
       throw new Error('Invalid or repeated category identity.');
     }
     seenIds.add(item.id);
@@ -57,13 +59,14 @@ async function loadProducts(req) {
   const seenProductIds = new Set();
 
   while (page <= totalPages) {
-    const payload = await fetchVerifiedStoreJson(req, 'tienda/productos', `?page=${page}&pageSize=96`);
+    const payload = await fetchVerifiedStoreJson(req, 'tienda/productos', `?page=${page}&pageSize=${SITEMAP_PAGE_SIZE}`);
     const data = payload?.success === true ? payload.data : null;
     if (!data
       || !Array.isArray(data.items)
       || data.page !== page
       || !Number.isSafeInteger(data.pageSize)
       || data.pageSize <= 0
+      || data.pageSize > SITEMAP_PAGE_SIZE
       || !Number.isSafeInteger(data.totalCount)
       || data.totalCount < 0) {
       throw new Error('Respuesta de productos no válida para sitemap.');
@@ -89,7 +92,7 @@ async function loadProducts(req) {
       throw new Error('Página incompleta de productos para sitemap.');
     }
     for (const item of data.items) {
-      if (!Number.isSafeInteger(item?.id) || item.id <= 0 || seenProductIds.has(item.id)) {
+      if (!Number.isSafeInteger(item?.id) || item.id <= 0 || item.id > MAX_CATALOG_ID || seenProductIds.has(item.id)) {
         throw new Error('Identidad de producto inválida o repetida en sitemap.');
       }
       seenProductIds.add(item.id);

@@ -610,6 +610,12 @@ try {
       optionalActive.body.includes('/tienda/producto/sitemap-product-3</loc>'),
       'Resumen DTO sin activo y booleanos legacy válidos conservan el filtro de publicación.');
 
+    sitemapProductPageOverride = page => pageData(page, [pageProduct(2147483647)], 1, 96);
+    const maxInt32 = responseMock();
+    await sitemapHandler(prodReq, maxInt32);
+    expect(maxInt32.statusCode === 200 && maxInt32.body.includes('/tienda/producto/sitemap-product-2147483647</loc>'),
+      'El máximo Int32 y el tamaño de página solicitado son válidos.');
+
     const invalidPages = [
       () => pageData(true, [], 0, 2),
       () => pageData('1', [], 0, 2),
@@ -618,6 +624,10 @@ try {
       () => pageData(1, [], false, 2),
       () => pageData(1, [], 0, '2'),
       () => pageData(1, [pageProduct(1)], 1, true),
+      () => pageData(1, [pageProduct(1)], 1, 97),
+      () => pageData(1, [], 0, 2147483648),
+      () => pageData(1, [pageProduct(2147483648)], 1, 96),
+      page => page === 1 ? fullFirst : pageData(2, [pageProduct(2147483648)]),
       page => page === 1 ? fullFirst : pageData(2, [{ ...pageProduct(3), activo: 'false' }]),
       page => page === 1 ? fullFirst : pageData(2, [{ ...pageProduct(3), activo: null }]),
       page => page === 1 ? pageData(1, [pageProduct(1)]) : fullLast,
@@ -670,6 +680,7 @@ try {
       [{ id: 11, slug: 'category-11' }, { id: 11, slug: 'renamed-11' }],
       [{ id: 11, slug: ' category-11 ' }],
       [{ id: 0, slug: 'category-0' }],
+      [{ id: 2147483648, slug: 'category-2147483648' }],
       [{ id: 11, slug: 11 }]
     ];
     for (const fixture of invalidCategories) {
@@ -680,10 +691,11 @@ try {
         rejected.header('retry-after') === '300' && !rejected.body.includes('<loc>'),
         'Identidad canónica de categoría inconsistente o repetida no puede publicar sitemap.');
     }
-    sitemapCategoryOverride = [{ id: 11, slug: 'category-11' }, { id: 12, slug: 'category-12' }];
+    sitemapCategoryOverride = [{ id: 11, slug: 'category-11' }, { id: 12, slug: 'category-12' },
+      { id: 2147483647, slug: 'category-2147483647' }];
     const valid = responseMock();
     await sitemapHandler(prodReq, valid);
-    expect(valid.statusCode === 200 && [11, 12].every(id =>
+    expect(valid.statusCode === 200 && [11, 12, 2147483647].every(id =>
       valid.body.includes('/tienda/categoria/category-' + id + '</loc>')),
       'Categorías con identidades canónicas distintas conservan sus URLs.');
   } finally {
