@@ -342,6 +342,9 @@ def detail_result(filename):
 
 RESIDUAL_SOURCE = "bf2885fd8b48db58fcd2be7c3879cb467407bc0e"
 RESIDUAL_RUN = 48441056963
+RESIDUAL_FAILED = "4e10dbda1153a80a207f0080e0f09be009e8abe7"
+RESIDUAL_FAILED_RUN = 48450938982
+RESIDUAL_RECOVERY_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote11-formularios.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
 RESIDUAL_FILES = set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote11-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
 RESIDUAL_JOBS = {
     148792545908: "plan",
@@ -368,12 +371,26 @@ def residual_scope():
          os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME") == "push" and
          os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "residual scope")
     need(re.fullmatch(r"[a-f0-9]{40}", head) and git("rev-parse", "HEAD") == head and
-         git("rev-parse", "HEAD^") == RESIDUAL_SOURCE, "residual causal head")
+         git("rev-parse", "HEAD^") in (RESIDUAL_SOURCE, RESIDUAL_FAILED), "residual causal head")
     return head
 
 def residual_plan():
     head = residual_scope()
     need(api("branches/qa")["commit"]["sha"] == head, "residual current head")
+    if git("rev-parse", "HEAD^") == RESIDUAL_FAILED:
+        need(git("rev-parse", RESIDUAL_FAILED + "^") == RESIDUAL_SOURCE, "residual failed ancestry")
+        need(set(git("diff", "--name-only", RESIDUAL_FAILED, head).splitlines()) == RESIDUAL_RECOVERY_FILES, "residual recovery exact changeset")
+        failed = api("actions/runs/" + str(RESIDUAL_FAILED_RUN))
+        need(failed["head_sha"] == RESIDUAL_FAILED and failed["head_branch"] == "qa" and
+             failed["status"] == "completed" and failed["conclusion"] == "failure" and
+             failed["run_attempt"] == 1 and failed["path"] == ".github/workflows/qa-ui01-cierre-unico.yml", "residual failed run")
+        prior = api("actions/runs/" + str(RESIDUAL_FAILED_RUN) + "/jobs?per_page=100")
+        need(prior["total_count"] == len(prior["jobs"]) and
+             {j["id"]: j["conclusion"] for j in prior["jobs"] if j["conclusion"] != "skipped"} ==
+             {148826680039: "success", 148826861389: "failure", 148829510476: "failure"}, "residual exact prior failure")
+        need("QA_LOTE11_RESIDUAL_LOCAL_EQUIVALENCE=PASS cases=608 widths=16 prior=48441056963" in detail_log(148826680039) and
+             "stage=initial deployed identity QA_LOTE10_LIVE_NO_GO:deployed source equivalence not established" in detail_log(148826861389), "residual failure limited to deployed identity")
+        print("QA_LOTE11_RESIDUAL_DEPLOY_RECOVERY=PASS prior=48450938982", flush=True)
     need(set(git("diff", "--name-only", RESIDUAL_SOURCE, head).splitlines()) == RESIDUAL_FILES, "residual exact changeset")
     subprocess.check_call(["git", "diff", "--check", RESIDUAL_SOURCE, head])
     for path in ("frontend", "backend", "scripts", "render.yaml", ".agents", "AGENTS.md"):

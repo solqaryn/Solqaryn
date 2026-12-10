@@ -924,6 +924,8 @@ if lote11_detail_live:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-lote11-formularios.py", "detail-plan"])
 # Lote 11: ambas rutas residuales, recuperando el expediente del último SHA aprobado.
 lote11_residual_live = before == "bf2885fd8b48db58fcd2be7c3879cb467407bc0e" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote11-formularios.py",".github/workflows/qa-ui01-cierre-unico.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+# Recuperación exclusiva tras confirmar los dos despliegues de QA.
+lote11_residual_live = lote11_residual_live or (before == "4e10dbda1153a80a207f0080e0f09be009e8abe7" and set(changed) == set([".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote11-formularios.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]))
 if lote11_residual_live:
     subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote11-formularios.py"])
     subprocess.check_call(["node", "--check", ".github/qa/qa-ui01-lote10-live.mjs"])

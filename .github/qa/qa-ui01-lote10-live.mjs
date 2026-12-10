@@ -213,17 +213,20 @@ async function login(page) {
 
 
 async function waitIdentity(ctx) {
+  let reason='transport or invalid response';
   for(let i=0;i<20;i++){
     try {
       const result=await identity(ctx);
       console.log('QA_LOTE10_LIVE_IDENTITY=PASS');
       return result;
-    } catch {
+    } catch(e) {
+      if(typeof e?.message==='string'&&/^QA_LOTE10_LIVE_NO_GO:[a-zA-Z0-9 _/-]+$/.test(e.message))
+        reason=e.message.slice('QA_LOTE10_LIVE_NO_GO:'.length);
       if(i===19)break;
       await new Promise(resolve=>setTimeout(resolve,15000));
     }
   }
-  throw Error('QA_LOTE10_LIVE_NO_GO:deployed source equivalence not established');
+  throw Error('QA_LOTE10_LIVE_NO_GO:deployed source equivalence not established; '+reason);
 }
 
 const familiasInventario=[{"path":"/inventario/movimientos","api":"/inventario/movimientos/paged","host":"app-movimientos-list","module":"MovimientosInventario"},{"path":"/inventario/transferencias","api":"/transferencias-inventario","host":"app-transferencias-list","module":"MovimientosInventario"},{"path":"/inventario/conteos","api":"/conteos-inventario","host":"app-conteos-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/reservas","api":"/reservas-inventario","host":"app-reservas-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/ajustes","api":"/inventario/ajustes","host":"app-ajustes-list","module":"Inventario"},{"path":"/inventario/existencias","api":"/existencias-variante","host":"app-existencias-variante-list","module":"Inventario"}];
@@ -421,7 +424,7 @@ async function checkProductDetail(page,grants){
   await expect(editButton).toHaveCount(canEdit?1:0);
   await expect(variantsButton).toHaveCount(canEdit?1:0);
   const simple=residualMode?detail.variantes.length===1&&detail.variantes[0].esTecnica===true&&
-    detail.variantes[0].activo===true&&detail.variantes[0].productoId===detail.id:!detail.usaVariantes;
+    detail.variantes[0].activo===true&&!detail.variantes[0].eliminado&&detail.variantes[0].productoId===detail.id:!detail.usaVariantes;
   const canAdjust=residualMode?canEdit&&can(grants,{module:'Inventario'},'Crear')&&simple:canEdit&&simple;
   await expect(stockButton).toHaveCount(canAdjust?1:0);
   let editCancelled=false, variantsClosed=false, stockCancelled=false, downloadsVerified=0;
@@ -549,7 +552,7 @@ async function checkProductVariants(page,grants){
   stage='variants direct route';
   const data=await read(first);
   await geometry(page,'/productos/1/variantes',data.variantes.length?table:form);
-  const row=v=>table.getByRole('row').filter({has:page.locator('td.mat-column-sku').filter({has:page.getByText(v.sku,{exact:true})})});
+  const row=v=>table.getByRole('row').filter({has:page.getByRole('cell',{name:v.sku,exact:true}).and(page.locator('td.mat-column-sku'))});
   const canCreate=can(grants,c,'Crear'), canDelete=can(grants,c,'EliminarLogico'), canExport=can(grants,c,'Exportar');
   const canAdjust=can(grants,{module:'Inventario'},'Crear');
   for(const v of data.variantes){
@@ -557,7 +560,7 @@ async function checkProductVariants(page,grants){
     await expect(r).toHaveCount(1);
     if(v.esTecnica)await expect(r.getByTitle('Editar metadatos',{exact:true})).toBeDisabled();
     if(v.esTecnica||v.cantidad!==0||!canDelete)await expect(r.getByTitle('Eliminar',{exact:true})).toBeDisabled();
-    await expect(r.getByTitle('Nuevo ajuste físico',{exact:true})).toHaveCount(canAdjust&&v.activo?1:0);
+    await expect(r.getByTitle('Nuevo ajuste físico',{exact:true})).toHaveCount(canAdjust&&v.activo&&!v.eliminado?1:0);
   }
   const save=form.getByRole('button',{name:'Guardar variante',exact:true});
   await expect(save).toBeDisabled();
@@ -571,7 +574,7 @@ async function checkProductVariants(page,grants){
     await expect(form.locator('input[formcontrolname="cantidad"]')).toHaveValue(String(commercial.cantidad));
     await expect(form.locator('input[formcontrolname="sku"]')).toHaveValue(commercial.sku);
     const price=form.locator('input[formcontrolname="precio"]');
-    await price.fill(String(Number(commercial.precio)+1));
+    await price.fill((Number(commercial.precio)+1).toFixed(2));
     await expect(save).toBeEnabled();
     await save.click();
     const dialog=page.locator('app-alert-dialog');
@@ -626,7 +629,7 @@ async function checkProductVariants(page,grants){
     await expect(gallery).toHaveCount(0);
     galleriesChecked++;
   }
-  const active=data.variantes.find(v=>v.activo);
+  const active=data.variantes.find(v=>v.activo&&!v.eliminado);
   if(active&&canAdjust){
     stage='variant adjustment exact identity';
     await cancelPhysicalAdjustment(page,row(active).getByTitle('Nuevo ajuste físico',{exact:true}),data,active);
