@@ -1,10 +1,11 @@
 import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy, computed, viewChild } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy, computed, viewChild, effect, untracked } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -54,6 +55,11 @@ export class UbicacionAlmacenFormComponent implements OnInit {
   readonly editor = crearEditorInstitucional('UbicacionesAlmacen');
   private readonly galeriaTenant = inject(TenantContextService);
   private readonly contextoInicial = this.galeriaTenant.contextoVerificado();
+  private readonly permisosRuntime = inject(PermisosRuntimeService);
+  private readonly registroAbierto = signal(false);
+  private parametroActual: string | number | null = null;
+  private revalidandoPermisos = false;
+  private contextoBloqueado = false;
   readonly galeriaEmpresa = computed(() => this.contextoInicial === this.galeriaTenant.contextoVerificado() ? this.contextoInicial?.empresaId ?? null : null);
   readonly galeriaId = signal<number | null>(null);
   readonly galeria = viewChild(RegistroGaleriaComponent);
@@ -72,6 +78,7 @@ export class UbicacionAlmacenFormComponent implements OnInit {
   private consulta?: Subscription;
   readonly padresError = signal<string | null>(null);
   private consultaPadres?: Subscription;
+  private padresAlmacenId: number | null = null;
   readonly almacenes = signal<AlmacenOpcion[]>([]);
   readonly padres = signal<PadreOpcion[]>([]);
   readonly tipos = signal<TipoUbicacionAlmacenOpcion[]>([]);
@@ -92,10 +99,33 @@ export class UbicacionAlmacenFormComponent implements OnInit {
     private almacenService: AlmacenService,
     private route: ActivatedRoute,
     private router: Router
-  ) {}
+  ) {
+    effect(() => {
+      const abierto = this.registroAbierto();
+      const mismoContexto = !!this.contextoInicial && this.contextoInicial === this.galeriaTenant.contextoVerificado();
+      const revalidando = !this.editor.ref && mismoContexto && !this.permisosRuntime.cargado();
+      const autorizado = this.contextoValido();
+      if (!abierto || this.contextoBloqueado) return;
+      untracked(() => {
+        if (!autorizado) {
+          if (revalidando) {
+            if (!this.revalidandoPermisos) {
+              this.revalidandoPermisos = true;
+              this.limpiarRegistro();
+              this.loading.set(true);
+            }
+          } else {
+            this.bloquearContexto();
+          }
+        } else if (this.revalidandoPermisos) {
+          this.abrirRegistro(this.parametroActual);
+        }
+      });
+    });
+  }
 
   private contextoValido(accion = this.isEdit() ? 'Editar' : 'Crear'): boolean {
-    return !!this.contextoInicial && this.contextoInicial === this.galeriaTenant.contextoVerificado() &&
+    return !this.contextoBloqueado && !!this.contextoInicial && this.contextoInicial === this.galeriaTenant.contextoVerificado() &&
       this.editor.valido(accion) && (!this.isEdit() || this.editor.valido('Ver'));
   }
 
@@ -103,9 +133,10 @@ export class UbicacionAlmacenFormComponent implements OnInit {
     const raw = this.form.getRawValue();
     const propietario = this.almacenes().find(r => r.id === raw.almacenId);
     return this.contextoValido() && !this.form.invalid && !this.form.disabled && !this.loading() &&
-      !this.saving() && !this.cargaFallida() && !this.galeriaPendiente() &&
+      !this.saving() && !this.editor.pendiente() && !this.cargaFallida() && !this.galeriaPendiente() &&
       !!propietario && (propietario.activo || (this.isEdit() && propietario.id === this.ubicacionActual?.almacenId)) &&
       this.tipos().some(t => t.codigo === raw.tipo) && !this.loadingPadres() && !this.padresError() &&
+      this.padresAlmacenId === raw.almacenId &&
       (!this.isEdit() || raw.almacenId === this.ubicacionActual?.almacenId) &&
       (raw.ubicacionPadreId == null || this.padres().some(p => p.id === raw.ubicacionPadreId &&
         (p.activa || p.id === this.ubicacionActual?.ubicacionPadreId)));
@@ -116,17 +147,17 @@ export class UbicacionAlmacenFormComponent implements OnInit {
     else this.route.paramMap.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe(p => this.abrirRegistro(p.get('id')));
   }
 
-  private abrirRegistro(param: string | number | null): void {
+  private limpiarRegistro(): void {
     ++this.generacion;
     this.consulta?.unsubscribe();
     this.consultaPadres?.unsubscribe();
+    this.padresAlmacenId = null;
     this.padres.set([]);
     this.padresError.set(null);
     this.loadingPadres.set(false);
     this.ubicacionActual = null;
     this.galeriaId.set(null);
     this.ubicacionId = null;
-    this.isEdit.set(param !== null);
     this.saving.set(false);
     this.loading.set(false);
     this.cargaFallida.set(false);
@@ -135,14 +166,39 @@ export class UbicacionAlmacenFormComponent implements OnInit {
     this.form.disable();
     this.almacenes.set([]);
     this.tipos.set([]);
-    if (!this.contextoValido()) {
-      this.errorMessage.set('No tienes autorización para abrir este registro en la empresa activa.');
-      if (this.editor.ref) this.editor.cerrar(false);
+  }
+
+  private bloquearContexto(): void {
+    this.contextoBloqueado = true;
+    this.revalidandoPermisos = false;
+    this.limpiarRegistro();
+    this.errorMessage.set('No tienes autorización para abrir este registro en la empresa activa.');
+    this.editor.cerrar(false);
+  }
+
+  private abrirRegistro(param: string | number | null): void {
+    this.parametroActual = param;
+    this.isEdit.set(param !== null);
+    this.registroAbierto.set(true);
+    this.limpiarRegistro();
+    if (this.contextoBloqueado) {
+      this.bloquearContexto();
       return;
     }
+    if (!this.contextoValido()) {
+      if (!this.editor.ref && !!this.contextoInicial &&
+          this.contextoInicial === this.galeriaTenant.contextoVerificado() && !this.permisosRuntime.cargado()) {
+        this.revalidandoPermisos = true;
+        this.loading.set(true);
+      } else {
+        this.bloquearContexto();
+      }
+      return;
+    }
+    this.revalidandoPermisos = false;
     if (param === null) { this.cargarNuevo(); return; }
     const identificador = Number(param);
-    if (!Number.isSafeInteger(identificador) || identificador <= 0 || !/^[1-9]\d*$/.test(String(param))) {
+    if (!Number.isSafeInteger(identificador) || identificador <= 0 || identificador > 2147483647 || !/^[1-9]\d*$/.test(String(param))) {
       this.errorMessage.set('El identificador del registro no es válido.');
       return;
     }
@@ -171,6 +227,7 @@ export class UbicacionAlmacenFormComponent implements OnInit {
     if (this.isEdit() || this.loading() || this.saving() || !this.contextoValido()) return;
     const almacenId = Number(this.form.controls.almacenId.value);
     this.consultaPadres?.unsubscribe();
+    this.padresAlmacenId = null;
     this.loadingPadres.set(false);
     this.padresError.set(null);
     this.form.controls.ubicacionPadreId.setValue(null);
@@ -217,7 +274,7 @@ export class UbicacionAlmacenFormComponent implements OnInit {
         const dato = res?.data;
         if (res?.success !== true || !dato || !Number.isSafeInteger(dato.id) || dato.id <= 0 ||
             (accion === 'Editar' && dato.id !== id) || dato.almacenId !== value.almacenId ||
-            dato.nombre !== value.nombre || typeof dato.activa !== 'boolean' || (dato.ubicacionPadreId ?? null) !== (value.ubicacionPadreId ?? null)) {
+            dato.nombre !== value.nombre || dato.tipo !== value.tipo || typeof dato.activa !== 'boolean' || (dato.ubicacionPadreId ?? null) !== (value.ubicacionPadreId ?? null)) {
           this.errorMessage.set('No se confirmó el guardado del registro. Verifica los datos antes de reintentar.');
           return;
         }
@@ -322,11 +379,13 @@ export class UbicacionAlmacenFormComponent implements OnInit {
 
   reintentarPadres(): void {
     const id = this.form.controls.almacenId.value;
-    if (id && !this.loadingPadres() && this.contextoValido() && !this.saving()) this.cargarPadres(id);
+    if (id && this.almacenes().some(a => a.id === id && (a.activo || a.id === this.ubicacionActual?.almacenId)) &&
+        !this.loadingPadres() && this.contextoValido() && !this.saving()) this.cargarPadres(id);
   }
 
   private cargarPadres(almacenId: number, actual: UbicacionAlmacen | null = this.ubicacionActual): void {
     this.consultaPadres?.unsubscribe();
+    this.padresAlmacenId = null;
     const g = this.generacion;
     this.loadingPadres.set(true);
     this.padresError.set(null);
@@ -360,6 +419,7 @@ export class UbicacionAlmacenFormComponent implements OnInit {
           });
         }
 
+        this.padresAlmacenId = almacenId;
         this.padres.set(opciones);
         this.loadingPadres.set(false);
       },

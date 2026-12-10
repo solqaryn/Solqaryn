@@ -6030,3 +6030,102 @@ test('QA-UI-01 lote 11: ajuste formal desde el detalle de un producto simple', a
     console.log('QA_LOTE11_AJUSTE_FORMAL_DESDE_PRODUCTO=PASS');
   } finally { await api.dispose(); }
 });
+
+test('QA-UI-01 lote 12: formularios directos de topología con persistencia y descarte', async ({ page }) => {
+  test.setTimeout(180_000);
+  const api = await apiAutenticada();
+  try {
+    const id = fixtureId('/almacenes/1/editar', /^\/almacenes\/(\d+)\/editar$/);
+    const original = await data<Almacen>(await api.get('/almacenes/' + id));
+    const tipos = await data<TipoAlmacenOpcion[]>(await api.get('/almacenes/tipos'));
+    const tipo = tipos.find(t => t.codigo === original.tipo);
+    if (!tipo) throw Error('Tipo de almacén ausente');
+    const codigo = 'QA12-' + (process.env.GITHUB_RUN_ID || 'local') + '-' + Date.now().toString(36).toUpperCase();
+    const almacenWrites = trackWrites(page, '/almacenes');
+    const ubicacionWrites = trackWrites(page, '/ubicaciones-almacen');
+    const af = page.locator('#almacen-form-institucional');
+    const uf = page.locator('#ubicacion-almacen-form-institucional');
+    const dialog = page.locator('.solqaryn-modal--s');
+    const confirm = async (form: Locator, label: string, title: string, path: string, method: string, list: string) => {
+      const button = form.getByRole('button', { name: label, exact: true });
+      await expect(button).toBeEnabled();
+      await button.click();
+      await expect(dialog.getByRole('heading', { name: title, exact: true })).toBeVisible();
+      await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(button).toBeEnabled();
+      await button.click();
+      await expect(dialog.getByRole('heading', { name: title, exact: true })).toBeVisible();
+      const [response] = await Promise.all([
+        responseFor(page, path, {}, method),
+        page.waitForURL(url => url.pathname === list),
+        dialog.getByRole('button', { name: 'Guardar', exact: true }).click()
+      ]);
+      return response;
+    };
+
+    await page.goto('/almacenes/nuevo');
+    await expect(af.getByRole('button', { name: 'Guardar almacén', exact: true })).toBeDisabled();
+    await selectOption(page, af.locator('mat-select[formcontrolname="sucursalId"]'), original.sucursalCodigo + ' · ' + original.sucursalNombre);
+    await selectOption(page, af.locator('mat-select[formcontrolname="tipo"]'), tipo.nombre);
+    await af.locator('input[formcontrolname="codigo"]').fill(codigo);
+    await af.locator('input[formcontrolname="nombre"]').fill('Almacén ' + codigo);
+    const creado = await data<Almacen>(await confirm(af, 'Guardar almacén', 'Confirmar creación', '/almacenes', 'POST', '/almacenes'));
+    expect(almacenWrites).toEqual(['POST']);
+    expect(await data<Almacen>(await api.get('/almacenes/' + creado.id))).toMatchObject({
+      id: creado.id, codigo, nombre: 'Almacén ' + codigo, sucursalId: original.sucursalId, tipo: original.tipo
+    });
+
+    await page.goto('/almacenes/' + creado.id + '/editar');
+    await expect(af.locator('input[formcontrolname="codigo"]')).toHaveValue(codigo);
+    await af.locator('input[formcontrolname="nombre"]').fill('Almacén editado ' + codigo);
+    await data<Almacen>(await confirm(af, 'Guardar almacén', 'Confirmar actualización', '/almacenes/' + creado.id, 'PUT', '/almacenes'));
+    expect(almacenWrites).toEqual(['POST', 'PUT']);
+    const actualizado = await data<Almacen>(await api.get('/almacenes/' + creado.id));
+    expect(actualizado).toMatchObject({ id: creado.id, codigo, nombre: 'Almacén editado ' + codigo, sucursalId: original.sucursalId, tipo: original.tipo });
+
+    const ubicacionTipos = await data<Array<{ codigo: string; nombre: string }>>(await api.get('/ubicaciones-almacen/tipos'));
+    expect(ubicacionTipos.length).toBeGreaterThan(0);
+    await page.goto('/ubicaciones-almacen/nueva');
+    await expect(uf.getByRole('button', { name: 'Guardar ubicación', exact: true })).toBeDisabled();
+    const [padres] = await Promise.all([
+      responseFor(page, '/ubicaciones-almacen/activas', { almacenId: String(creado.id) }),
+      selectOption(page, uf.locator('mat-select[formcontrolname="almacenId"]'), actualizado.codigo + ' · ' + actualizado.nombre)
+    ]);
+    expect(await data<UbicacionAlmacen[]>(padres)).toEqual([]);
+    await selectOption(page, uf.locator('mat-select[formcontrolname="tipo"]'), ubicacionTipos[0].nombre);
+    await uf.locator('input[formcontrolname="codigo"]').fill(codigo);
+    await uf.locator('input[formcontrolname="nombre"]').fill('Ubicación ' + codigo);
+    const u = await data<UbicacionAlmacen>(await confirm(uf, 'Guardar ubicación', 'Confirmar creación', '/ubicaciones-almacen', 'POST', '/ubicaciones-almacen'));
+    expect(ubicacionWrites).toEqual(['POST']);
+    expect(await data<UbicacionAlmacen>(await api.get('/ubicaciones-almacen/' + u.id))).toMatchObject({
+      id: u.id, almacenId: creado.id, codigo, nombre: 'Ubicación ' + codigo, tipo: ubicacionTipos[0].codigo
+    });
+
+    await page.goto('/ubicaciones-almacen/' + u.id + '/editar');
+    await expect(uf.locator('mat-select[formcontrolname="almacenId"]')).toHaveAttribute('aria-disabled', 'true');
+    await expect(uf.locator('input[formcontrolname="codigo"]')).toHaveValue(codigo);
+    await uf.locator('input[formcontrolname="nombre"]').fill('Ubicación editada ' + codigo);
+    await data<UbicacionAlmacen>(await confirm(uf, 'Guardar ubicación', 'Confirmar actualización', '/ubicaciones-almacen/' + u.id, 'PUT', '/ubicaciones-almacen'));
+    expect(ubicacionWrites).toEqual(['POST', 'PUT']);
+    const final = await data<UbicacionAlmacen>(await api.get('/ubicaciones-almacen/' + u.id));
+    expect(final).toMatchObject({ id: u.id, almacenId: creado.id, codigo, nombre: 'Ubicación editada ' + codigo, tipo: ubicacionTipos[0].codigo });
+    expect(final.ubicacionPadreId ?? null).toBeNull();
+    for (const route of ['/almacenes', '/ubicaciones-almacen']) {
+      let invalidReads = 0;
+      const observe = (request: import('@playwright/test').Request) => {
+        const url = new URL(request.url());
+        if (localApi(url) && url.pathname === route + '/2147483648' && request.method() === 'GET') invalidReads++;
+      };
+      page.on('request', observe);
+      try {
+        await page.goto(route + '/2147483648/editar');
+        await expect(page.getByRole('alert').filter({ hasText: 'El identificador del registro no es válido.' })).toBeVisible();
+        expect(invalidReads).toBe(0);
+      } finally { page.off('request', observe); }
+    }
+    expect(almacenWrites).toEqual(['POST', 'PUT']);
+    expect(ubicacionWrites).toEqual(['POST', 'PUT']);
+    console.log('QA_LOTE12_TOPOLOGIA_PERSISTIDA=PASS');
+  } finally { await api.dispose(); }
+});
