@@ -138,6 +138,8 @@ Desde Fase 8, la API usa FluentValidation 12.1.1 con registro DI oficial y un fi
 
 La familia IdentityModel queda alineada en 8.23.0 mientras JwtBearer permanece 10.0.12. Swashbuckle.AspNetCore 10.2.3 conserva Swagger/OpenAPI y Bearer. La sanitización de uploads usa SkiaSharp 4.152.1 + native assets Linux; SixLabors.ImageSharp 3.1.12 quedó retirado después de que los scanners NuGet comenzaron a reportar advisories high/moderate sobre esa versión.
 
+En QA, por el aviso GHSA-jhxf-6qff-p2jg publicado el 2026-12-10, se fija explícitamente `Microsoft.Bcl.Cryptography` 10.0.16 en Infrastructure y se actualizan ambas imágenes de runtime ASP.NET Core a 10.0.16. El SDK 10.0.401 sigue fijado para compilación reproducible; no se cambia EF Core, IdentityModel, el provider Oracle, el esquema ni la arquitectura de capas. La actualización del runtime desplegado requiere aprobación causal y despliegue QA autorizado.
+
 ## 4. Patrones vigentes
 
 - Dependency Injection.
