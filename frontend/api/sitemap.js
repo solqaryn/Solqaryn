@@ -19,12 +19,33 @@ function emptySitemap() {
   return '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>';
 }
 
+// PublicSlug.Create binds each canonical URL to the DTO's positive numeric ID.
+// Preserve the existing routable-slug filter, but never publish a different ID
+// or a coerced/trimmed URL as if it were the canonical resource.
+function canonicalCatalogSlug(item) {
+  const slug = safeSlug(item.slug);
+  if (!slug) return '';
+  const suffix = `-${item.id}`;
+  if (typeof item.slug !== 'string' || item.slug !== slug ||
+      !slug.endsWith(suffix) || slug.length <= suffix.length) {
+    throw new Error('Inconsistent canonical catalog identity.');
+  }
+  return slug;
+}
+
 async function loadCategories(req) {
   const payload = await fetchVerifiedStoreJson(req, 'tienda/categorias');
   if (!payload?.success || !Array.isArray(payload.data)) {
     throw new Error('Respuesta de categorías no válida para sitemap.');
   }
-  return payload.data.filter(item => safeSlug(item?.slug));
+  const seenIds = new Set();
+  return payload.data.filter(item => {
+    if (!Number.isSafeInteger(item?.id) || item.id <= 0 || seenIds.has(item.id)) {
+      throw new Error('Invalid or repeated category identity.');
+    }
+    seenIds.add(item.id);
+    return canonicalCatalogSlug(item);
+  });
 }
 
 async function loadProducts(req) {
@@ -72,7 +93,7 @@ async function loadProducts(req) {
         throw new Error('Identidad de producto inválida o repetida en sitemap.');
       }
       seenProductIds.add(item.id);
-      if (item.activo !== false && safeSlug(item.slug)) all.push(item);
+      if (item.activo !== false && canonicalCatalogSlug(item)) all.push(item);
     }
     page += 1;
   }

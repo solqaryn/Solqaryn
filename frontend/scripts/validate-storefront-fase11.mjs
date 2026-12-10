@@ -151,6 +151,7 @@ const originalFetch = globalThis.fetch;
 let forceSitemapFailure = false;
 let redirectedUpstreamPath = null;
 let sitemapProductPageOverride = null;
+let sitemapCategoryOverride = null;
 let forceMissingCommercial = false;
 const { createHmac } = await import('node:crypto');
 const signedCatalogCalls = [];
@@ -205,7 +206,7 @@ globalThis.fetch = async (input, options = {}) => {
   } else if (url.includes('/tienda/categorias/tecnologia-11')) {
     payload = { success: true, data: { id: 11, slug: 'tecnologia-11', nombre: 'Tecnología SEO', descripcion: 'Categoría SEO.', totalProductos: 1 } };
   } else if (url.endsWith('/tienda/categorias')) {
-    payload = { success: true, data: [{ id: 11, slug: 'tecnologia-11', nombre: 'Tecnología SEO', descripcion: 'Categoría SEO.', totalProductos: 1 }] };
+    payload = { success: true, data: sitemapCategoryOverride ?? [{ id: 11, slug: 'tecnologia-11', nombre: 'Tecnología SEO', descripcion: 'Categoría SEO.', totalProductos: 1 }] };
   } else if (url.includes('/tienda/productos?page=') && sitemapProductPageOverride) {
     payload = { success: true, data: sitemapProductPageOverride(Number(new URL(url).searchParams.get('page'))) };
   } else if (url.includes('/tienda/productos?page=')) {
@@ -407,7 +408,11 @@ try {
       page => page === 1 ? fullFirst : pageData(2, [], 2),
       page => page === 1 ? fullFirst : pageData(2, [pageProduct(3)], 3, 1),
       page => page === 1 ? fullFirst : pageData(2, [pageProduct(2)]),
-      page => page === 1 ? fullFirst : pageData(2, [pageProduct(0)])
+      page => page === 1 ? fullFirst : pageData(2, [pageProduct(0)]),
+      page => page === 1 ? fullFirst : pageData(2, [{ ...pageProduct(3), slug: 'sitemap-product-2' }]),
+      page => page === 1 ? fullFirst : pageData(2, [{ ...pageProduct(3), slug: 'sitemap-product-91' }]),
+      page => page === 1 ? fullFirst : pageData(2, [{ ...pageProduct(3), slug: ' sitemap-product-3 ' }]),
+      page => page === 1 ? fullFirst : pageData(2, [{ ...pageProduct(3), slug: 3 }])
     ];
     for (const fixture of invalidPages) {
       sitemapProductPageOverride = fixture;
@@ -419,6 +424,34 @@ try {
     }
   } finally {
     sitemapProductPageOverride = null;
+  }
+
+  // The backend PublicSlug contract binds the path to the numeric identity.
+  // Reject category aliases or duplicated identities rather than caching a partial XML.
+  try {
+    const invalidCategories = [
+      [{ id: 11, slug: 'category-12' }],
+      [{ id: 11, slug: 'category-11' }, { id: 11, slug: 'renamed-11' }],
+      [{ id: 11, slug: ' category-11 ' }],
+      [{ id: 0, slug: 'category-0' }],
+      [{ id: 11, slug: 11 }]
+    ];
+    for (const fixture of invalidCategories) {
+      sitemapCategoryOverride = fixture;
+      const rejected = responseMock();
+      await sitemapHandler(prodReq, rejected);
+      expect(rejected.statusCode === 503 && rejected.header('cache-control') === 'no-store' &&
+        rejected.header('retry-after') === '300' && !rejected.body.includes('<loc>'),
+        'Identidad canónica de categoría inconsistente o repetida no puede publicar sitemap.');
+    }
+    sitemapCategoryOverride = [{ id: 11, slug: 'category-11' }, { id: 12, slug: 'category-12' }];
+    const valid = responseMock();
+    await sitemapHandler(prodReq, valid);
+    expect(valid.statusCode === 200 && [11, 12].every(id =>
+      valid.body.includes('/tienda/categoria/category-' + id + '</loc>')),
+      'Categorías con identidades canónicas distintas conservan sus URLs.');
+  } finally {
+    sitemapCategoryOverride = null;
   }
 
   forceSitemapFailure = true;
