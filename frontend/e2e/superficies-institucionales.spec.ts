@@ -15,7 +15,14 @@ async function contexto(page: Page): Promise<void> {
   });
   await page.route(API+'/permisos/mis-permisos/empresa/*', r => r.fulfill({json:ok({esAdministrador:true,permisos:[]})}));
   await page.route(url => url.origin === API && ['/categorias','/marcas','/modelos','/colores','/tallas','/almacenes/activos','/proveedores/activos','/cuentas-por-cobrar'].includes(url.pathname), r=>r.fulfill({json:ok([])}));
-  await page.route(url => url.origin === API && ['/transferencias-inventario','/reservas-inventario','/conteos-inventario','/ordenes-compra','/recepciones-compra','/api/periodos-contables'].includes(url.pathname), r=>r.fulfill({json:ok(vacio)}));
+  await page.route(url => url.origin === API && ['/transferencias-inventario','/reservas-inventario','/conteos-inventario','/recepciones-compra','/api/periodos-contables'].includes(url.pathname), r=>r.fulfill({json:ok(vacio)}));
+  await page.route(url => url.origin === API && url.pathname === '/ordenes-compra', r => {
+    const url = new URL(r.request().url());
+    expect(r.request().method()).toBe('GET');
+    expect(url.searchParams.get('page')).toBe('1');
+    expect(url.searchParams.get('pageSize')).toBe('10');
+    return r.fulfill({json:ok({...vacio, pageSize: 10})});
+  });
   await page.route(url => url.origin === API && url.pathname === '/productos', r => {
     const url = new URL(r.request().url());
     expect(url.searchParams.get('page')).toBe('1');
