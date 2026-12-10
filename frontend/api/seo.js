@@ -96,9 +96,21 @@ async function productPage(req, slug, brand) {
     || ''
   );
   const image = absoluteUrl(primary, origin);
-  const rawOffer = product.ofertaActiva === true && Number(product.precioOferta) > 0 ? Number(product.precioOferta) : null;
-  const price = rawOffer || Number(product.precio) || 0;
-  const available = product.estaAgotado !== true && Number(product.cantidadDisponible) > 0;
+  // The public DTO declares numeric prices, boolean flags and an Int32 stock count.
+  // Signed transport does not authorize coercing malformed commercial metadata.
+  const validPrice = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  if (!validPrice(product.precio) ||
+      typeof product.ofertaActiva !== 'boolean' ||
+      (product.precioOferta != null && !validPrice(product.precioOferta)) ||
+      (product.ofertaActiva && !(product.precioOferta > 0)) ||
+      !Number.isInteger(product.cantidadDisponible) || product.cantidadDisponible < 0 ||
+      product.cantidadDisponible > 2147483647 ||
+      typeof product.estaAgotado !== 'boolean' ||
+      product.estaAgotado !== (product.cantidadDisponible === 0)) {
+    throw new Error('Invalid public product offer or availability');
+  }
+  const price = product.ofertaActiva ? product.precioOferta : product.precio;
+  const available = !product.estaAgotado;
 
   return {
     title: cleanText(`${product.nombre} | ${brand.name}`, '', 70),
