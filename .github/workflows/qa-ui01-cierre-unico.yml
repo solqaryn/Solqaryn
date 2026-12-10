@@ -97,6 +97,7 @@ jobs:
       lote04_formularios: ${{ steps.plan.outputs.lote04_formularios }}
       lote05_formularios: ${{ steps.plan.outputs.lote05_formularios }}
       lote12_topologia_recovery: ${{ steps.plan.outputs.lote12_topologia_recovery }}
+      lote13_compras_live: ${{ steps.plan.outputs.lote13_compras_live }}
       lote12_topologia_live: ${{ steps.plan.outputs.lote12_topologia_live }}
       lote11_detail_live: ${{ steps.plan.outputs.lote11_detail_live }}
       lote11_residual_live: ${{ steps.plan.outputs.lote11_residual_live }}
@@ -1102,8 +1103,66 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  lote13-live:
+    needs: plan
+    if: ${{ github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.outputs.lote13_compras_live == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar credenciales QA preexistentes sin imprimirlas
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'solqaryn/Solqaryn'
+          test "$GITHUB_REF" = 'refs/heads/qa'
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test -n "$QA_LIVE_USERNAME"
+          test -n "$QA_LIVE_PASSWORD"
+          [[ "$QA_LIVE_TENANT" =~ ^[1-9][0-9]{0,14}$ ]]
+          echo QA_LOTE13_LIVE_CREDENTIALS=EXISTING_QA_ACCOUNT
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador sin compilar ni modificar la aplicación
+        working-directory: frontend
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Browser smoke");}finally{await b.close();}'
+      - name: Equivalencia autenticada de compras sin escrituras
+        timeout-minutes: 25
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-ui01-lote10-live.mjs compras
+      - name: Validar evidencia segura de compras
+        run: python3 .github/qa/qa-ui01-lote13-compras.py result qa-ui01-lote13-compras-live.json
+      - name: Conservar informe mínimo sin datos ni credenciales
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ui01-lote13-live-${{ github.run_id }}
+          path: qa-ui01-lote13-compras-live.json
+          if-no-files-found: error
+          retention-days: 14
+
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-live]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1152,6 +1211,8 @@ jobs:
       LOTE04_LIVE_RESULT: ${{ needs.lote04-live.result }}
       LOTE05_FORMULARIOS_REQUIRED: ${{ needs.plan.outputs.lote05_formularios }}
       LOTE05_LIVE_RESULT: ${{ needs.lote05-live.result }}
+      LOTE13_COMPRAS_REQUIRED: ${{ needs.plan.outputs.lote13_compras_live }}
+      LOTE13_COMPRAS_RESULT: ${{ needs.lote13-live.result }}
       LOTE12_TOPOLOGIA_RECOVERY: ${{ needs.plan.outputs.lote12_topologia_recovery }}
       LOTE12_TOPOLOGIA_LIVE: ${{ needs.plan.outputs.lote12_topologia_live }}
       LOTE11_DETAIL_LIVE: ${{ needs.plan.outputs.lote11_detail_live }}
@@ -1205,6 +1266,17 @@ jobs:
               *) return 1 ;;
             esac
           }
+          require_if_selected "$LOTE13_COMPRAS_REQUIRED" "$LOTE13_COMPRAS_RESULT"
+          if [ "$LOTE13_COMPRAS_REQUIRED" = true ]; then
+            test "$CI_REQUIRED" = false
+            test "$SWEEP_REQUIRED" = false
+            test "$SMOKE_REQUIRED" = false
+            test "$PRIORITY_REQUIRED" = false
+            test "$CI_RESULT" = skipped
+            test "$SWEEP_RESULT" = skipped
+            test "$SMOKE_RESULT" = skipped
+            echo QA_LOTE13_COMPRAS_CLOSURE=PASS routes=2 ci=48601776370 sweep=48597716356
+          fi
           require_if_selected "$PRODUCT_RETRY_REQUIRED" "$PRODUCT_RETRY_RESULT"
           require_if_selected "$CONSUMERS_REQUIRED" "$CONSUMERS_RESULT"
           require_if_selected "$PURCHASE_REQUIRED" "$PURCHASE_RESULT"

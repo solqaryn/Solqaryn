@@ -232,11 +232,12 @@ async function waitIdentity(ctx) {
 const familiasInventario=[{"path":"/inventario/movimientos","api":"/inventario/movimientos/paged","host":"app-movimientos-list","module":"MovimientosInventario"},{"path":"/inventario/transferencias","api":"/transferencias-inventario","host":"app-transferencias-list","module":"MovimientosInventario"},{"path":"/inventario/conteos","api":"/conteos-inventario","host":"app-conteos-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/reservas","api":"/reservas-inventario","host":"app-reservas-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/ajustes","api":"/inventario/ajustes","host":"app-ajustes-list","module":"Inventario"},{"path":"/inventario/existencias","api":"/existencias-variante","host":"app-existencias-variante-list","module":"Inventario"}];
 const locationRecovery=process.argv[2]==='ubicaciones';
 const topologyMode=process.argv[2]==='topologia'||locationRecovery;
+const purchaseMode=process.argv[2]==='compras';
 const productMode=process.argv[2]==='productos';
 const formMode=process.argv[2]==='formularios';
 const residualMode=process.argv[2]==='residuales';
 const detailMode=process.argv[2]==='detalle'||residualMode;
-check(process.argv.length===2 || (process.argv.length===3 && (productMode||formMode||detailMode||topologyMode)),'unsupported mode');
+check(process.argv.length===2 || (process.argv.length===3 && (productMode||formMode||detailMode||topologyMode||purchaseMode)),'unsupported mode');
 const catalogPaths=['/categorias/activas','/colores/activos','/tallas/activos','/marcas/activas','/modelos'];
 const topologyFamilies=[
   {api:'/almacenes',host:'app-almacen-form',module:'Almacenes',owner:'sucursalId',ownerCatalog:'/sucursales/activas',ownerActive:'activa',ownerCode:'sucursalCodigo',ownerName:'sucursalNombre',active:'activo',create:'/almacenes/nuevo',edit:'/almacenes/1/editar',createTitle:'Nuevo almacén',editTitle:'Editar almacén',save:'Guardar almacén'},
@@ -250,7 +251,10 @@ const families=topologyMode?selectedTopology.flatMap(c=>[{...c,path:c.create},{.
   {path:'/productos/1',api:'/productos',host:'app-producto-detail',module:'Productos'},
   {path:'/productos/1/variantes',api:'/productos',host:'app-producto-variantes',module:'Productos'}
 ]:detailMode?[{path:'/productos/1',api:'/productos',host:'app-producto-detail',module:'Productos'}]:
-  productMode?[{path:'/productos',api:'/productos',host:'app-productos-list',module:'Productos'}]:familiasInventario;
+  productMode?[{path:'/productos',api:'/productos',host:'app-productos-list',module:'Productos'}]:purchaseMode?[
+    {path:'/solicitudes-compra',api:'/solicitudes-compra',host:'app-solicitudes-compra-shell',module:'Compras',request:true},
+    {path:'/ordenes-compra',api:'/ordenes-compra',host:'app-ordenes-compra-shell',module:'Compras',request:false}
+  ]:familiasInventario;
 const protectedPaths=topologyMode?['/almacenes','/ubicaciones-almacen','/sucursales/activas']:formMode?['/productos',...catalogPaths]:families.map(c=>c.api);
 async function geometry(page,label,control){
   await page.evaluate(async()=>{await document.fonts.ready;});
@@ -1093,6 +1097,155 @@ async function checkList(page,c,grants){
   console.log('QA_LOTE10_LIVE_ROUTE=PASS route='+c.path+' populated='+Boolean(data.items.length)+' widths=16 writes=0');
   return {path:c.path,responsive:16,businessWrites:0,readValidated:true,populated:data.items.length>0,detailValidated,formAccess};
 }
+
+async function checkPurchase(page,c,grants){
+  check(can(grants,c,'Ver'),'authorized purchase read '+c.path);
+  const request=c.request;
+  const number=request?'numeroSolicitud':'numeroOrden';
+  const host=page.locator(c.host);
+  const surface=host.locator('.app-list-surface');
+  const table=host.getByRole('region',{name:request?'Tabla de solicitudes de compra':'Tabla de órdenes de compra',exact:true});
+  const empty=surface.getByText(request?'No se encontraron solicitudes':'No se encontraron órdenes',{exact:true});
+  const paginator=surface.locator('mat-paginator');
+  const input=surface.getByRole('textbox',{name:request?'Número de solicitud':'Número',exact:true});
+  const filter=surface.getByRole('button',{name:request?'Aplicar filtros':'Filtrar',exact:true});
+  const clear=surface.getByRole('button',{name:'Limpiar',exact:true});
+  const create=host.getByRole('button',{name:request?'Nueva solicitud':'Nueva orden',exact:true});
+  const states=request?['Borrador','Solicitada','Aprobada','Rechazada']:['Borrador','PendienteAprobacion','Aprobada','Cancelada'];
+  const state=r=>!request&&typeof r.estado==='number'?states[r.estado-1]:r.estado;
+  const checkedPage=async response=>{
+    const d=await envelope(response,c.api);
+    const u=new URL(response.url());
+    check(d&&Array.isArray(d.items)&&d.page===Number(u.searchParams.get('page'))&&d.pageSize===Number(u.searchParams.get('pageSize'))&&
+      Number.isSafeInteger(d.page)&&d.page>=1&&Number.isSafeInteger(d.pageSize)&&d.pageSize>0&&
+      Number.isSafeInteger(d.totalCount)&&d.totalCount>=0&&d.totalPages===Math.ceil(d.totalCount/d.pageSize)&&
+      d.items.length===Math.max(0,Math.min(d.pageSize,d.totalCount-(d.page-1)*d.pageSize))&&
+      d.items.every(r=>r&&Number.isSafeInteger(r.id)&&r.id>0&&typeof r[number]==='string'&&states.includes(state(r))&&Array.isArray(r.detalles))&&
+      new Set(d.items.map(r=>r.id)).size===d.items.length,'purchase page contract '+c.path);
+    return d;
+  };
+  const rendered=async d=>{
+    if(d.items.length){
+      await expect(table).toBeVisible();
+      await expect(table.locator('tbody tr td:first-child strong')).toHaveText(d.items.map(r=>r[number]));
+      await expect(paginator).toBeVisible();
+      await expect(empty).toHaveCount(0);
+      for(let i=0;i<d.items.length;i++){
+        const row=table.locator('tbody tr').nth(i);
+        const edit=request?row.getByRole('button',{name:'Editar '+d.items[i][number],exact:true}):row.getByRole('button',{name:'Editar',exact:true});
+        await expect(edit).toHaveCount(state(d.items[i])==='Borrador'&&can(grants,c,'Editar')?1:0);
+      }
+    }else{
+      await expect(empty).toBeVisible();
+      await expect(table).toHaveCount(0);
+      await expect(paginator).toHaveCount(0);
+    }
+  };
+  stage=c.path+' initial list';
+  const [initial]=await Promise.all([waitGet(page,c.api,{page:'1',pageSize:'10'}),page.goto(FRONT+c.path,{waitUntil:'domcontentloaded'})]);
+  const baseline=await checkedPage(initial);
+  await rendered(baseline);
+  await expect(create).toHaveCount(can(grants,c,'Crear')?1:0);
+  await geometry(page,c.path,surface);
+  stage=c.path+' real filtered empty';
+  const absent='QA-NO-EXISTE-'+process.env.GITHUB_SHA.slice(0,12);
+  await input.fill(absent);
+  const [filtered]=await Promise.all([waitGet(page,c.api,{numero:absent,page:'1'}),filter.click()]);
+  const filteredData=await checkedPage(filtered);
+  check(filteredData.totalCount===0,'real filtered empty '+c.path);
+  await rendered(filteredData);
+  stage=c.path+' controlled incoherent page';
+  const probe=u=>apiMatch(u,c.api)&&u.searchParams.get('numero')===absent;
+  await page.route(probe,async route=>{
+    if(route.request().method()!=='GET')return route.fallback();
+    await route.fulfill({status:200,contentType:'application/json',json:{success:true,message:'',errors:[],data:{items:[],page:1,pageSize:20,totalCount:0,totalPages:0}}});
+  });
+  try{
+    const [bad]=await Promise.all([waitGet(page,c.api,{numero:absent,page:'1'}),filter.click()]);
+    check(bad.status()===200,'controlled response');
+    const alert=surface.getByRole('alert').filter({hasText:request?'No fue posible cargar las solicitudes de compra':'No fue posible cargar las órdenes de compra'});
+    await expect(alert).toBeVisible();
+    await expect(table).toHaveCount(0);
+    await expect(empty).toHaveCount(0);
+    stage=c.path+' recover real filtered query';
+    await page.unroute(probe);
+    const [recovered]=await Promise.all([waitGet(page,c.api,{numero:absent,page:'1'}),alert.getByRole('button',{name:'Reintentar',exact:true}).click()]);
+    const data=await checkedPage(recovered);
+    check(data.totalCount===0,'recovered empty page');
+    await rendered(data);
+    await expect(input).toHaveValue(absent);
+    await expect(alert).toHaveCount(0);
+  }finally{await page.unroute(probe);}
+  stage=c.path+' clear filters';
+  const [restored]=await Promise.all([waitGet(page,c.api,{page:'1',pageSize:'10'}),clear.click()]);
+  check(!new URL(restored.url()).searchParams.has('numero'),'cleared query');
+  let current=await checkedPage(restored);
+  await rendered(current);
+  const populated=current.items.length>0;
+  let detailValidated=false,paginationValidated=false,confirmationCancelled=false;
+  if(populated){
+    stage=c.path+' page size';
+    const size=paginator.getByRole('combobox');
+    await size.click();
+    const [larger]=await Promise.all([waitGet(page,c.api,{page:'1',pageSize:'25'}),page.getByRole('option',{name:'25',exact:true}).click()]);
+    await rendered(await checkedPage(larger));
+    await size.click();
+    const [original]=await Promise.all([waitGet(page,c.api,{page:'1',pageSize:'10'}),page.getByRole('option',{name:'10',exact:true}).click()]);
+    current=await checkedPage(original);
+    check(current.items.length>0,'populated page restored');
+    await rendered(current);
+    paginationValidated=true;
+    stage=c.path+' detail';
+    const idx=current.items.findIndex(r=>request?state(r)==='Solicitada':state(r)==='Borrador'||state(r)==='PendienteAprobacion');
+    const index=idx>=0?idx:0;
+    const row=current.items[index];
+    const detailPath=c.api+'/'+row.id;
+    const open=table.locator('tbody tr').nth(index).getByRole('button',{name:request?'Ver detalle de '+row[number]:'Ver',exact:true});
+    const [response]=await Promise.all([waitGet(page,detailPath),open.click()]);
+    const document=await envelope(response,detailPath);
+    check(document.id===row.id&&document[number]===row[number]&&states.includes(state(document))&&Array.isArray(document.detalles),'purchase detail identity');
+    const panel=host.locator(request?'.detail-card':'article.detail-panel');
+    await expect(panel.getByRole('heading',{name:document[number],exact:true})).toBeVisible();
+    await expect(panel.locator(request?'table.detail-table tbody tr':'.detail-lines .line-card')).toHaveCount(document.detalles.length);
+    const controls=panel.locator('.lifecycle-actions');
+    const st=state(document);
+    const actions=request?
+      [['Editar borrador','Editar',st==='Borrador',false],['Enviar','Confirmar',st==='Borrador',false],
+       ['Aprobar','Aprobar',st==='Solicitada',true],['Rechazar','Rechazar',st==='Solicitada',true]]:
+      [['Enviar a aprobación','Confirmar',st==='Borrador',true],['Aprobar','Aprobar',st==='PendienteAprobacion',true],
+       ['Cancelar','Anular',st==='Borrador'||st==='PendienteAprobacion',true]];
+    for(const [label,permission,eligible,modal] of actions){
+      const button=controls.getByRole('button',{name:label,exact:true});
+      const allowed=eligible&&can(grants,c,permission);
+      await expect(button).toHaveCount(allowed?1:0);
+      if(allowed&&modal&&!confirmationCancelled){
+        stage=c.path+' discard confirmation';
+        await button.click();
+        const dialog=page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(button).toBeEnabled();
+        await expect(panel.getByRole('heading',{name:document[number],exact:true})).toBeVisible();
+        confirmationCancelled=true;
+      }
+    }
+    await geometry(page,c.path+' detail',panel);
+    stage=c.path+' close detail';
+    if(request){
+      await host.getByRole('button',{name:'Volver a solicitudes',exact:true}).click();
+      await expect(surface).toBeVisible();
+    }else{
+      await panel.getByRole('button',{name:'Cerrar detalle',exact:true}).click();
+    }
+    await expect(panel).toHaveCount(0);
+    detailValidated=true;
+  }
+  console.log('QA_LOTE13_LIVE_ROUTE=PASS route='+c.path+' widths=16 populated='+populated+' detail='+detailValidated+' writes=0');
+  return {path:c.path,responsive:16,businessWrites:0,readValidated:true,permissionControls:true,emptyValidated:true,
+    recovered:true,inconsistentRejected:true,populated,detailValidated,paginationValidated,confirmationCancelled};
+}
+
 async function run(){
   scope();
   const browser=await chromium.launch({headless:true});
@@ -1125,14 +1278,14 @@ async function run(){
       const routes=detailMode?await checkProductDetail(page,grants):formMode?await checkProductForms(page,grants):[];
       if(residualMode)routes.push(await checkProductVariants(page,grants));
       if(topologyMode)for(const c of selectedTopology)routes.push(...await checkTopologyForms(page,c,grants));
-      if(!topologyMode&&!formMode&&!detailMode)for(const c of families)routes.push(await (productMode?checkProduct(page,c,grants):checkList(page,c,grants)));
+      if(!topologyMode&&!formMode&&!detailMode)for(const c of families)routes.push(await (purchaseMode?checkPurchase(page,c,grants):productMode?checkProduct(page,c,grants):checkList(page,c,grants)));
       stage='final identity and evidence';
       const end=await identity(ctx);
-      check(businessWrites===0&&routes.length===(topologyMode?(locationRecovery?2:4):(formMode||residualMode)?2:(productMode||detailMode)?1:6),'required routes and no writes');
+      check(businessWrites===0&&routes.length===(topologyMode?(locationRecovery?2:4):(formMode||residualMode||purchaseMode)?2:(productMode||detailMode)?1:6),'required routes and no writes');
       const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,start,end,
         authenticated:true,anonymousGuard:true,tenantVerified:true,routes,businessWrites:0,skipped:0};
-      writeFileSync(topologyMode?'qa-ui01-lote12-topologia-live.json':residualMode?'qa-ui01-lote11-residual-live.json':detailMode?'qa-ui01-lote11-detail-live.json':formMode?'qa-ui01-lote11-form-live.json':productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
-      console.log((productMode?'QA_LOTE11_LIVE':'QA_LOTE10_LIVE')+'=PASS routes='+routes.length+' widths=16 writes=0 populated='+routes.filter(r=>r.populated).length);
+      writeFileSync(purchaseMode?'qa-ui01-lote13-compras-live.json':topologyMode?'qa-ui01-lote12-topologia-live.json':residualMode?'qa-ui01-lote11-residual-live.json':detailMode?'qa-ui01-lote11-detail-live.json':formMode?'qa-ui01-lote11-form-live.json':productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
+      console.log((purchaseMode?'QA_LOTE13_LIVE':productMode?'QA_LOTE11_LIVE':'QA_LOTE10_LIVE')+'=PASS routes='+routes.length+' widths=16 writes=0 populated='+routes.filter(r=>r.populated).length);
     }finally{await ctx.close();}
   }finally{await browser.close();}
 }
