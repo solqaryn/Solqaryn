@@ -203,15 +203,27 @@ public class CompraDocumentoService : ICompraDocumentoService
     public async Task<bool> DeleteAsync(int compraId, int documentoId)
     {
         var tenant = await ResolverStorageTenantAsync();
+        var cancellationToken = RequestAborted;
+        var permisos = _permisoService ?? throw new ForbiddenAccessException("No se puede verificar el permiso de edición de compras.");
+        await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
         var documento = await _documentoRepository.GetByIdAsync(compraId, documentoId);
-        if (documento is null) return false;
+        if (documento is null || documento.EmpresaId != tenant.EmpresaId ||
+            documento.CompraId != compraId || documento.Eliminado)
+            return false;
 
+        // The controller's grant can be revoked during the repository reads.
+        // Recheck tenant membership and the live grant before the irreversible call.
+        cancellationToken.ThrowIfCancellationRequested();
+        if (await ResolverStorageTenantAsync() != tenant)
+            throw new ForbiddenAccessException("El contexto de almacenamiento cambió durante el borrado.");
+        await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
+        cancellationToken.ThrowIfCancellationRequested();
         await _storage.DeleteAsync(
             tenant,
             documento.PublicId,
             documento.ResourceType,
-            RequestAborted);
+            cancellationToken);
 
         documento.Eliminado = true;
         documento.FechaEliminacion = DateTime.UtcNow;

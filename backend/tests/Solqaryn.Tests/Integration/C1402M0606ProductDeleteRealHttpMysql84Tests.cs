@@ -804,6 +804,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             var ownA = await SeedAsync(a.Id, userA.Id, "A");
             var ownB = await SeedAsync(b.Id, userB.Id, "B");
 
+            Func<Task>? duringDocumentRead = null;
             Func<Task>? duringStorage = null;
             MemoryStream? lastStream = null;
             var calls = 0;
@@ -849,6 +850,12 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
                     uploadA.PublicId, uploadA.ResourceType, CancellationToken.None))
                 .Returns(Task.CompletedTask);
+            storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
+                    "ci-A", "raw", It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    "ci-B", "raw", It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
             var config = new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?> { ["MultiEmpresa:PrivateCommercialFilesPilotEnabled"] = "false" }).Build();
             using var host = await new HostBuilder().ConfigureWebHost(web => web.UseTestServer()
@@ -867,7 +874,14 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     services.AddScoped<IPermisoRepository, PermisoRepository>();
                     services.AddScoped<IPermisoService, PermisoService>();
                     services.AddScoped<ICompraRepository, CompraRepository>();
-                    services.AddScoped<ICompraDocumentoRepository, CompraDocumentoRepository>();
+                    services.AddScoped<ICompraDocumentoRepository>(sp =>
+                        new PurchaseDocumentReadBoundary(new CompraDocumentoRepository(sp.GetRequiredService<AppDbContext>()),
+                            async () =>
+                            {
+                                var callback = duringDocumentRead;
+                                duringDocumentRead = null;
+                                if (callback is not null) await callback();
+                            }));
                     services.AddScoped<ICompraDocumentoService, CompraDocumentoService>();
                     services.AddScoped<IUnitOfWork, UnitOfWork>();
                     services.AddScoped<IAuditoriaRepository, AuditoriaRepository>();
@@ -1000,12 +1014,80 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Once);
             storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
                 uploadA.PublicId, uploadA.ResourceType, CancellationToken.None), Times.Once);
+
+            async Task DeleteAsync((int Purchase, int Document) target, int tenant,
+                string jwt, HttpStatusCode expected)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Delete,
+                    $"/compras/{target.Purchase}/documentos/{target.Document}");
+                request.Headers.TryAddWithoutValidation("X-Empresa-Id", tenant.ToString());
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
+                using var response = await client.SendAsync(request);
+                Assert.Equal(expected, response.StatusCode);
+            }
+
+            // Restore A's grant only in this isolated fixture. The next request
+            // passes MVC authorization, then loses the grant at the actual SQL read boundary.
+            await DeleteAsync(ownA, a.Id, jwtA, HttpStatusCode.Forbidden);
+            await using (var restore = new AppDbContext(options))
+            {
+                restore.RolPermisos.Add(new RolPermiso { RolId = roleA.Id, PermisoId = editPermission.Id });
+                await restore.SaveChangesAsync();
+            }
+            await DeleteAsync((ownA.Purchase, ownB.Document), a.Id, jwtA, HttpStatusCode.NotFound);
+            duringDocumentRead = async () =>
+            {
+                await using var mutate = new AppDbContext(options);
+                var grant = await mutate.RolPermisos.SingleAsync(x =>
+                    x.RolId == roleA.Id && x.PermisoId == editPermission.Id);
+                mutate.RolPermisos.Remove(grant);
+                await mutate.SaveChangesAsync();
+            };
+            await DeleteAsync(ownA, a.Id, jwtA, HttpStatusCode.Forbidden);
+            Assert.Null(duringDocumentRead);
+            storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
+                "ci-A", "raw", It.IsAny<CancellationToken>()), Times.Never);
+            var stillA = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(x => x.Id == ownA.Document);
+            Assert.False(stillA.Eliminado);
+            Assert.Null(stillA.FechaEliminacion);
+            Assert.Equal(a.Id, stillA.EmpresaId);
+
+            // Tenant B retains its own valid grant and can delete only its own document.
+            await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.OK);
+            await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.NotFound);
+            storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(ctx =>
+                ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id), "ci-B", "raw",
+                It.IsAny<CancellationToken>()), Times.Once);
+            var removedB = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(x => x.Id == ownB.Document);
+            Assert.True(removedB.Eliminado);
+            Assert.NotNull(removedB.FechaEliminacion);
+            Assert.Equal(userB.Id, removedB.EliminadoPorUsuarioId);
+            Assert.Equal(b.Id, removedB.EmpresaId);
         }
         finally
         {
             await using var cleanup = new AppDbContext(options);
             await cleanup.Database.EnsureDeletedAsync();
         }
+    }
+
+    // Real scoped repository with a deterministic post-read boundary for the race.
+    private sealed class PurchaseDocumentReadBoundary(
+        ICompraDocumentoRepository inner, Func<Task> afterRead) : ICompraDocumentoRepository
+    {
+        public Task<List<CompraDocumento>> GetByCompraIdAsync(int compraId) => inner.GetByCompraIdAsync(compraId);
+        public async Task<CompraDocumento?> GetByIdAsync(int compraId, int documentoId)
+        {
+            var document = await inner.GetByIdAsync(compraId, documentoId);
+            await afterRead();
+            return document;
+        }
+        public Task<int> CountByCompraIdAsync(int compraId) => inner.CountByCompraIdAsync(compraId);
+        public Task AddAsync(CompraDocumento documento) => inner.AddAsync(documento);
+        public void Update(CompraDocumento documento) => inner.Update(documento);
+        public Task<bool> SaveChangesAsync() => inner.SaveChangesAsync();
     }
 
     private static Usuario NewUser(string suffix, int roleId) => new()
