@@ -63,8 +63,37 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
             Add("@outcome", entry.OutcomeCode);
             Add("@candidate", entry.IsDomainCandidateOnly);
             Add("@utc", DateTime.UtcNow);
-            if (await cmd.ExecuteNonQueryAsync(token) != 1)
-                return false;
+            try
+            {
+                if (await cmd.ExecuteNonQueryAsync(token) != 1)
+                    return false;
+            }
+            catch (MySqlException ex) when (ex.Number == 1062)
+            {
+                // The previous acknowledgement may have been lost after COMMIT.
+                // A retry of the same opaque event can succeed only if the
+                // existing durable record matches exactly. Never update it or
+                // treat a conflicting duplicate as a successful audit.
+                await using var existing = db.CreateCommand();
+                existing.Transaction = tx;
+                existing.CommandText = """
+                    SELECT EventId, EventCode, OutcomeCode, IsDomainCandidateOnly
+                    FROM V23C0402ContractAuditIsolated
+                    WHERE EventId = @existingId
+                    """;
+                var parameter = existing.CreateParameter();
+                parameter.ParameterName = "@existingId";
+                parameter.Value = entry.EventId;
+                existing.Parameters.Add(parameter);
+                await using var reader = await existing.ExecuteReaderAsync(token);
+                if (!await reader.ReadAsync(token) ||
+                    !string.Equals(reader.GetString(0), entry.EventId, StringComparison.Ordinal) ||
+                    !string.Equals(reader.GetString(1), entry.EventCode, StringComparison.Ordinal) ||
+                    !string.Equals(reader.GetString(2), entry.OutcomeCode, StringComparison.Ordinal) ||
+                    reader.GetBoolean(3) != entry.IsDomainCandidateOnly ||
+                    await reader.ReadAsync(token))
+                    return false;
+            }
             await tx.CommitAsync(token);
             return true;
         }

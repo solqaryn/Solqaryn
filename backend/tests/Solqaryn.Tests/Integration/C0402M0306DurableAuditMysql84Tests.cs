@@ -139,6 +139,54 @@ public sealed class C0402M0306DurableAuditMysql84Tests
                 await sink.AppendAsync(new C0402ContractAuditEntry(
                     "C0402_CONTRACT_PREFLIGHT", accepted.Code, true),
                     new CancellationToken(true)));
+            // A lost acknowledgement must be recoverable by replaying the
+            // very same server-generated event, not by rewriting audit history.
+            var replay = new C0402ContractAuditEntry(
+                "C0402_CONTRACT_PREFLIGHT", denied.Code, false);
+            Assert.True(await sink.AppendAsync(replay, CancellationToken.None));
+            Assert.True(await sink.AppendAsync(replay, CancellationToken.None));
+            var collision = replay with { OutcomeCode = "LIVE_SERVER_JWT_RBAC_MEMBERSHIP_REQUIRED" };
+            Assert.Equal(replay.EventId, collision.EventId);
+            Assert.NotEqual(replay.OutcomeCode, collision.OutcomeCode);
+            Assert.False(await sink.AppendAsync(collision, CancellationToken.None));
+            var forgedCandidate = replay with
+            {
+                OutcomeCode = accepted.Code,
+                IsDomainCandidateOnly = true
+            };
+            Assert.Equal(replay.EventId, forgedCandidate.EventId);
+            Assert.False(await sink.AppendAsync(forgedCandidate, CancellationToken.None));
+
+            // Independent connections race on the same primary key; both
+            // exact acknowledgements are valid, but only one record may exist.
+            var concurrent = new C0402ContractAuditEntry(
+                "C0402_CONTRACT_PREFLIGHT", denied.Code, false);
+            var otherSink = new C0402IsolatedMySqlContractAuditSink(
+                () => new MySqlConnection(isolated));
+            var outcomes = await Task.WhenAll(
+                sink.AppendAsync(concurrent, CancellationToken.None).AsTask(),
+                otherSink.AppendAsync(concurrent, CancellationToken.None).AsTask());
+            Assert.All(outcomes, value => Assert.True(value));
+            await using (var verifyReplay = new MySqlConnection(isolated))
+            {
+                await verifyReplay.OpenAsync();
+                await using var count = verifyReplay.CreateCommand();
+                count.CommandText = "SELECT COUNT(*) FROM V23C0402ContractAuditIsolated";
+                Assert.Equal(4L, Convert.ToInt64(await count.ExecuteScalarAsync()));
+                await using var original = verifyReplay.CreateCommand();
+                original.CommandText = """
+                    SELECT EventCode, OutcomeCode, IsDomainCandidateOnly
+                    FROM V23C0402ContractAuditIsolated
+                    WHERE EventId = @id
+                    """;
+                original.Parameters.AddWithValue("@id", replay.EventId);
+                await using var row = await original.ExecuteReaderAsync();
+                Assert.True(await row.ReadAsync());
+                Assert.Equal(replay.EventCode, row.GetString(0));
+                Assert.Equal(replay.OutcomeCode, row.GetString(1));
+                Assert.False(row.GetBoolean(2));
+                Assert.False(await row.ReadAsync());
+            }
             await ExecuteAsync(isolated, "DROP TABLE V23C0402ContractAuditIsolated");
             var failClosed = await preflight.PrepareAuditedAsync(intent);
             Assert.Equal("CONTRACT_AUDIT_SINK_UNAVAILABLE", failClosed.Code);
