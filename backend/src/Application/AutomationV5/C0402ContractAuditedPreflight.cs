@@ -54,12 +54,14 @@ public sealed class C0402ContractAuditedPreflight
         {
             preview = await _preflight.PrepareAsync(intent, cancellationToken);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // Provider-local timeouts can throw OperationCanceledException even
+            // when the caller is still connected. Treat those as sanitized failures.
             // Never serialize a provider exception or client data into a log.
             preview = new Service.Preview("SERVER_PREFLIGHT_UNAVAILABLE", false);
         }
@@ -84,12 +86,13 @@ public sealed class C0402ContractAuditedPreflight
             cancellationToken.ThrowIfCancellationRequested();
             return preview;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return Deny("CONTRACT_AUDIT_OR_LOG_UNAVAILABLE");
         }
     }

@@ -127,6 +127,41 @@ public sealed class C0402M0306StructuredAuditTests
     }
 
     [Fact]
+    public async Task ProviderLocalTimeoutWithLiveCallerIsAuditedAsSafeDenial()
+    {
+        var sink = new TestSink();
+        var logger = new TestLogger();
+        var result = await new C0402ContractAuditedPreflight(
+            new Service(new ActorSource(false, false, timeout: true), new ContractSource()),
+            sink, logger).PrepareAuditedAsync(Intent(), CancellationToken.None);
+        Assert.Equal("SERVER_PREFLIGHT_UNAVAILABLE", result.Code);
+        Assert.False(result.IsDomainCandidateOnly);
+        Assert.False(result.AuthorizesContractMutation);
+        Assert.Equal(1, sink.Attempts);
+        Assert.Equal(result.Code, sink.Last?.OutcomeCode);
+        Assert.False(Assert.IsType<C0402ContractAuditEntry>(sink.Last).IsDomainCandidateOnly);
+        Assert.Single(logger.Lines);
+        Assert.DoesNotContain("private-", logger.Lines[0]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AuditOrLoggerLocalTimeoutWithLiveCallerFailsClosed(bool loggerTimesOut)
+    {
+        var sink = new TestSink { Timeout = !loggerTimesOut };
+        var logger = new TestLogger { Timeout = loggerTimesOut };
+        var result = await MakeAuditor(sink, logger).PrepareAuditedAsync(
+            Intent(), CancellationToken.None);
+        Assert.Equal("CONTRACT_AUDIT_OR_LOG_UNAVAILABLE", result.Code);
+        Assert.False(result.IsDomainCandidateOnly);
+        Assert.False(result.AuthorizesContractMutation);
+        Assert.Equal(loggerTimesOut ? 0 : 1, sink.Attempts);
+        Assert.Equal(loggerTimesOut ? 0 : 1, logger.Lines.Count);
+        Assert.DoesNotContain("private-", string.Join(";", logger.Lines));
+    }
+
+    [Fact]
     public async Task CancellationAfterAuditAwaitOnlyLogsPrecommitAttempt()
     {
         using var cts = new CancellationTokenSource();
@@ -140,13 +175,15 @@ public sealed class C0402M0306StructuredAuditTests
         Assert.DoesNotContain("private-", logger.Lines[0]);
     }
 
-    private sealed class ActorSource(bool revoked, bool sourceThrows) :
+    private sealed class ActorSource(bool revoked, bool sourceThrows, bool timeout = false) :
         IC0402VerifiedContractActorSource
     {
         public ValueTask<Service.VerifiedServerActor?> ReadCurrentAsync(
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (timeout)
+                throw new TaskCanceledException("private-provider-timeout");
             if (sourceThrows)
                 throw new InvalidOperationException("private-provider-secret");
             return ValueTask.FromResult<Service.VerifiedServerActor?>(
@@ -177,6 +214,7 @@ public sealed class C0402M0306StructuredAuditTests
         public C0402ContractAuditEntry? Last { get; private set; }
         public bool Accept { get; init; } = true;
         public bool Throw { get; init; }
+        public bool Timeout { get; init; }
         public CancellationTokenSource? CancelAfterAppend { get; init; }
 
         public ValueTask<bool> AppendAsync(
@@ -185,6 +223,7 @@ public sealed class C0402M0306StructuredAuditTests
             cancellationToken.ThrowIfCancellationRequested();
             Attempts++;
             Last = entry;
+            if (Timeout) throw new TaskCanceledException("private-sink-timeout");
             if (Throw) throw new InvalidOperationException("private-sink-secret");
             CancelAfterAppend?.Cancel();
             return ValueTask.FromResult(Accept);
@@ -196,12 +235,14 @@ public sealed class C0402M0306StructuredAuditTests
         public List<string> Lines { get; } = [];
         public bool Enabled { get; init; } = true;
         public bool Throw { get; init; }
+        public bool Timeout { get; init; }
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => Enabled;
         public void Log<TState>(
             LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
+            if (Timeout) throw new TaskCanceledException("private-logger-timeout");
             if (Throw) throw new InvalidOperationException("private-logger-secret");
             Lines.Add(formatter(state, exception));
         }

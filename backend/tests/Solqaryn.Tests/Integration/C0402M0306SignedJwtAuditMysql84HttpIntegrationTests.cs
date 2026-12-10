@@ -221,6 +221,7 @@ public sealed class C0402M0306SignedJwtAuditMysql84HttpIntegrationTests
                 """);
 
             var revokeDuringContractAwait = false;
+            var timeoutDuringContractAwait = false;
             var config = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
@@ -244,6 +245,12 @@ public sealed class C0402M0306SignedJwtAuditMysql84HttpIntegrationTests
                                 new TestOnlyOwnedContract(a.Id),
                                 async ct =>
                                 {
+                                    if (timeoutDuringContractAwait)
+                                    {
+                                        timeoutDuringContractAwait = false;
+                                        Assert.False(ct.IsCancellationRequested);
+                                        throw new TaskCanceledException("private-contract-provider-timeout");
+                                    }
                                     if (!revokeDuringContractAwait) return;
                                     revokeDuringContractAwait = false;
                                     await using var updater = new AppDbContext(options);
@@ -328,6 +335,24 @@ public sealed class C0402M0306SignedJwtAuditMysql84HttpIntegrationTests
                 $"/c0402-m0306-test/{b.Id}"))
                 Assert.Equal(HttpStatusCode.Forbidden, foreign.StatusCode);
 
+            // A provider-local timeout is not a cancelled HTTP request. The
+            // live signed-JWT caller receives a sanitized denial, and a physical
+            // audit row must exist with no positive candidate or private error.
+            timeoutDuringContractAwait = true;
+            using (var providerTimeout = await client.GetAsync(
+                $"/c0402-m0306-test/{a.Id}"))
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, providerTimeout.StatusCode);
+                var body = await providerTimeout.Content.ReadAsStringAsync();
+                using var payload = JsonDocument.Parse(body);
+                Assert.Equal("SERVER_PREFLIGHT_UNAVAILABLE",
+                    payload.RootElement.GetProperty("code").GetString());
+                Assert.False(payload.RootElement.GetProperty("isDomainCandidateOnly").GetBoolean());
+                Assert.False(payload.RootElement.GetProperty("permitsContractMutation").GetBoolean());
+                Assert.False(payload.RootElement.GetProperty("permitsPaymentOrRefund").GetBoolean());
+                Assert.DoesNotContain("private-contract-provider-timeout", body);
+            }
+
             // Real signed JWT + EF/Oracle MySQL 8.4 revocation happens while
             // the trusted contract source yields. This must be denied despite
             // the earlier successful actor lookup, without a positive audit row.
@@ -343,8 +368,8 @@ public sealed class C0402M0306SignedJwtAuditMysql84HttpIntegrationTests
             using (var revoked = await client.GetAsync(
                 $"/c0402-m0306-test/{a.Id}"))
                 Assert.Equal(HttpStatusCode.Forbidden, revoked.StatusCode);
-            // Four authenticated calls reached the audit boundary: candidate A,
-            // foreign B, mid-await RBAC revocation A and subsequent revoked A.
+            // Five authenticated calls reached the audit boundary: candidate A,
+            // foreign B, provider timeout, mid-await RBAC revocation A and revoked A.
             await using (var auditConnection = new MySqlConnection(isolated))
             {
                 await auditConnection.OpenAsync();
@@ -356,7 +381,7 @@ public sealed class C0402M0306SignedJwtAuditMysql84HttpIntegrationTests
                     """;
                 await using var auditRows = await auditQuery.ExecuteReaderAsync();
                 Assert.True(await auditRows.ReadAsync());
-                Assert.Equal(4L, Convert.ToInt64(auditRows.GetValue(0)));
+                Assert.Equal(5L, Convert.ToInt64(auditRows.GetValue(0)));
                 Assert.Equal(1L, Convert.ToInt64(auditRows.GetValue(1)));
                 // A foreign tenant can be rejected earlier by the verified JWT/RBAC
                 // actor source, before application-level client-hint comparison.
@@ -364,7 +389,8 @@ public sealed class C0402M0306SignedJwtAuditMysql84HttpIntegrationTests
                 // audit record must never become a candidate or leak a cause.
                 var outcomes = auditRows.GetString(2)
                     .Split(',', StringSplitOptions.RemoveEmptyEntries);
-                Assert.Equal(4, outcomes.Length);
+                Assert.Equal(5, outcomes.Length);
+                Assert.Equal(1, outcomes.Count(code => code == "SERVER_PREFLIGHT_UNAVAILABLE"));
                 Assert.Equal(
                     "REAL_AUTHORIZED_ATOMIC_TRANSACTION_AND_POLICY_STILL_REQUIRED",
                     outcomes[0]);
