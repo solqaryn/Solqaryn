@@ -804,6 +804,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             var ownA = await SeedAsync(a.Id, userA.Id, "A");
             var ownB = await SeedAsync(b.Id, userB.Id, "B");
 
+            var documentReads = 0;
             Func<Task>? duringDocumentRead = null;
             Func<Task>? duringStorage = null;
             MemoryStream? lastStream = null;
@@ -878,6 +879,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                         new PurchaseDocumentReadBoundary(new CompraDocumentoRepository(sp.GetRequiredService<AppDbContext>()),
                             async () =>
                             {
+                                documentReads++;
                                 var callback = duringDocumentRead;
                                 duringDocumentRead = null;
                                 if (callback is not null) await callback();
@@ -1024,17 +1026,41 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
                 using var response = await client.SendAsync(request);
                 Assert.Equal(expected, response.StatusCode);
+                if (expected == HttpStatusCode.ServiceUnavailable)
+                {
+                    using var json = System.Text.Json.JsonDocument.Parse(
+                        await response.Content.ReadAsStringAsync());
+                    Assert.False(json.RootElement.GetProperty("success").GetBoolean());
+                    Assert.Equal("TENANT_DATA_ISOLATION_REQUIRED",
+                        json.RootElement.GetProperty("code").GetString());
+                    Assert.True(response.Headers.CacheControl?.NoStore == true);
+                }
             }
+
+            // The outer tenant guard rejects before MVC or document I/O.
+            // A has already lost Editar during the previous upload test.
+            var readsBeforeGuardDenials = documentReads;
+            config["MultiEmpresa:PrivateCommercialFilesPilotEnabled"] = "false";
+            await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.ServiceUnavailable);
+            config["MultiEmpresa:PrivateCommercialFilesPilotEnabled"] = "true";
+            await DeleteAsync(ownA, a.Id, jwtB, HttpStatusCode.ServiceUnavailable);
+            await DeleteAsync(ownA, a.Id, jwtA, HttpStatusCode.ServiceUnavailable);
+            Assert.Equal(readsBeforeGuardDenials, documentReads);
+            storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
+                "ci-A", "raw", It.IsAny<CancellationToken>()), Times.Never);
+            storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
+                "ci-B", "raw", It.IsAny<CancellationToken>()), Times.Never);
 
             // Restore A's grant only in this isolated fixture. The next request
             // passes MVC authorization, then loses the grant at the actual SQL read boundary.
-            await DeleteAsync(ownA, a.Id, jwtA, HttpStatusCode.Forbidden);
             await using (var restore = new AppDbContext(options))
             {
                 restore.RolPermisos.Add(new RolPermiso { RolId = roleA.Id, PermisoId = editPermission.Id });
                 await restore.SaveChangesAsync();
             }
             await DeleteAsync((ownA.Purchase, ownB.Document), a.Id, jwtA, HttpStatusCode.NotFound);
+            Assert.Equal(readsBeforeGuardDenials + 1, documentReads);
+            var readsBeforeRevocation = documentReads;
             duringDocumentRead = async () =>
             {
                 await using var mutate = new AppDbContext(options);
@@ -1044,6 +1070,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 await mutate.SaveChangesAsync();
             };
             await DeleteAsync(ownA, a.Id, jwtA, HttpStatusCode.Forbidden);
+            Assert.Equal(readsBeforeRevocation + 1, documentReads);
             Assert.Null(duringDocumentRead);
             storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
                 "ci-A", "raw", It.IsAny<CancellationToken>()), Times.Never);
