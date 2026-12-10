@@ -616,6 +616,29 @@ try {
     expect(maxInt32.statusCode === 200 && maxInt32.body.includes('/tienda/producto/sitemap-product-2147483647</loc>'),
       'El máximo Int32 y el tamaño de página solicitado son válidos.');
 
+    // Optional sitemap lastmod must not convert malformed DTO values into
+    // cacheable invented timestamps or infer the server's timezone.
+    for (const value of [1,["2026-01-01"],"2026-02-30T01:00:00Z","2026-09-18T00:00:00","2025-02-29T00:00:00Z","2026-04-31T00:00:00Z","2026-01-01T24:00:00Z","2026-01-01T00:00:00+14:01","2026-01-01T00:00:00Z\n",null]) {
+      sitemapProductPageOverride = page => pageData(page, [
+        { ...pageProduct(1), fechaCreacion: value }
+      ], 1, 96);
+      const safe = responseMock();
+      await sitemapHandler(prodReq, safe);
+      expect(safe.statusCode === 200 && safe.body.includes('/tienda/producto/sitemap-product-1</loc>') &&
+        !safe.body.includes('<lastmod>'),
+        'Fecha de creación inválida o sin zona explícita no debe inventar lastmod; conserva loc válido.');
+    }
+    for (const [value, expected] of [["2026-09-18T00:00:00Z","2026-09-18T00:00:00.000Z"],["2024-02-29T01:02:03.1234567-06:00","2024-02-29T07:02:03.123Z"],["2026-12-31T23:59:59Z","2026-12-31T23:59:59.000Z"],["2026-08-31T00:00:00+00:00","2026-08-31T00:00:00.000Z"]]) {
+      sitemapProductPageOverride = page => pageData(page, [
+        { ...pageProduct(1), fechaCreacion: value }
+      ], 1, 96);
+      const safe = responseMock();
+      await sitemapHandler(prodReq, safe);
+      expect(safe.statusCode === 200 && safe.body.includes('/tienda/producto/sitemap-product-1</loc>') &&
+        safe.body.includes('<lastmod>' + expected + '</lastmod>'),
+        'Timestamp ISO DateTime válido debe conservar lastmod UTC.');
+    }
+
     const invalidPages = [
       () => pageData(true, [], 0, 2),
       () => pageData('1', [], 0, 2),
