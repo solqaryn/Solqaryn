@@ -55,12 +55,35 @@ function renderPage({ title, description, canonical, brand, image, imageAlt, typ
 </html>`;
 }
 
+// Mirror the public backend's positive Int32 ID resolution, including legacy aliases.
+function requestedCatalogId(slug) {
+  if (!slug) return null;
+  const suffix = slug.slice(slug.lastIndexOf('-') + 1);
+  if (!/^\d+$/.test(suffix)) return null;
+  const id = Number(suffix);
+  return Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : null;
+}
+
+function requireCatalogDetail(payload, id) {
+  const detail = payload?.data;
+  const slug = detail?.slug;
+  if (payload?.success !== true || !detail || typeof detail !== 'object' || Array.isArray(detail) ||
+      detail.id !== id || typeof slug !== 'string' || safeSlug(slug) !== slug ||
+      !slug.endsWith('-' + id) || slug.length <= String(id).length + 1 ||
+      typeof detail.nombre !== 'string' || !detail.nombre.trim()) {
+    throw new Error('Invalid public catalog detail');
+  }
+  return detail;
+}
+
 async function productPage(req, slug, brand) {
   const safe = safeSlug(slug);
-  if (!safe) return null;
+  const id = requestedCatalogId(safe);
+  if (id === null) return null;
   const payload = await fetchVerifiedStoreJson(req, `tienda/productos/${encodeURIComponent(safe)}`);
-  const product = payload && payload.success ? payload.data : null;
-  if (!product || product.activo === false || !product.slug) return null;
+  const product = requireCatalogDetail(payload, id);
+  if (typeof product.activo !== 'boolean') throw new Error('Invalid public product state');
+  if (!product.activo) return null;
 
   const origin = publicOrigin(req);
   const canonical = `${origin}/tienda/producto/${encodeURIComponent(product.slug)}`;
@@ -110,10 +133,10 @@ async function productPage(req, slug, brand) {
 
 async function categoryPage(req, slug, brand) {
   const safe = safeSlug(slug);
-  if (!safe) return null;
+  const id = requestedCatalogId(safe);
+  if (id === null) return null;
   const payload = await fetchVerifiedStoreJson(req, `tienda/categorias/${encodeURIComponent(safe)}`);
-  const category = payload && payload.success ? payload.data : null;
-  if (!category || !category.slug || !category.nombre) return null;
+  const category = requireCatalogDetail(payload, id);
 
   const canonical = `${publicOrigin(req)}/tienda/categoria/${encodeURIComponent(category.slug)}`;
   const description = cleanText(

@@ -155,6 +155,7 @@ let sitemapCategoryOverride = null;
 let sitemapProductSuccess = true;
 let sitemapCategorySuccess = true;
 let forceMissingCommercial = false;
+let detailOverride = null;
 const { createHmac } = await import('node:crypto');
 const signedCatalogCalls = [];
 let upstreamCalls = 0;
@@ -193,6 +194,8 @@ globalThis.fetch = async (input, options = {}) => {
     payload = forceMissingCommercial
       ? { success: true, data: { nombreComercial: '', nombreVisibleSistema: 'Sistema Interno', eslogan: 'Compra en línea', logoUrl: '/assets/storefront-logo.png', moneda: 'USD' } }
       : { success: true, data: { nombreComercial: 'Storefront', nombreVisibleSistema: 'Sistema Interno', eslogan: 'Compra en línea', logoUrl: '/assets/storefront-logo.png', moneda: 'USD' } };
+  } else if (detailOverride && /^\/tienda\/(productos|categorias)\/[^/]+$/.test(path)) {
+    payload = detailOverride;
   } else if (url.includes('/tienda/productos/producto-seo-11')) {
     payload = {
       success: true,
@@ -337,6 +340,50 @@ try {
   expect(categorySeo.statusCode === 200 &&
     signedCatalogCalls.some(call => call.path === '/tienda/categorias/tecnologia-11'),
     'Detalle SEO de categoría también debe llevar prueba propia.');
+
+  // Verified transport does not replace validation of the DTO identity.
+  try {
+    const detail = { id: 11, slug: 'catalogo-11', nombre: 'Detalle verificable', activo: true };
+    for (const kind of ['product', 'category']) {
+      for (const fixture of [
+        { success: true, data: { ...detail, id: 12, slug: 'otro-12' } },
+        { success: true, data: { ...detail, slug: 'otro-12' } },
+        { success: 'true', data: detail },
+        { success: true, data: { ...detail, id: '11' } },
+        { success: true, data: { ...detail, slug: ' catalogo-11 ' } },
+        { success: true, data: { ...detail, slug: '-11' } }
+      ]) {
+        detailOverride = fixture;
+        const denied = responseMock();
+        await seoHandler({ ...prodReq, query: { kind, slug: 'anterior-11' } }, denied);
+        expect(denied.statusCode === 503 && denied.header('cache-control') === 'no-store' &&
+          denied.header('x-robots-tag').startsWith('noindex') && !denied.body.includes('rel="canonical"') &&
+          !denied.body.includes('application/ld+json'),
+          'Detalle SEO con identidad o contrato inválido no puede publicarse ni cachearse.');
+      }
+      detailOverride = { success: true, data: detail };
+      for (const slug of ['anterior-11', '11']) {
+        const valid = responseMock();
+        await seoHandler({ ...prodReq, query: { kind, slug } }, valid);
+        const segment = kind === 'product' ? 'producto' : 'categoria';
+        expect(valid.statusCode === 200 && valid.body.includes('/tienda/' + segment + '/catalogo-11"'),
+          'Alias numérico o nombre anterior debe resolver al canonical válido del mismo ID.');
+      }
+    }
+    detailOverride = { success: true, data: { ...detail, activo: 'false' } };
+    const invalidState = responseMock();
+    await seoHandler({ ...prodReq, query: { kind: 'product', slug: '11' } }, invalidState);
+    expect(invalidState.statusCode === 503 && invalidState.header('cache-control') === 'no-store' &&
+      invalidState.header('x-robots-tag').startsWith('noindex') && !invalidState.body.includes('rel="canonical"'),
+      'Estado de producto mal tipado no puede publicar metadata.');
+    detailOverride = { success: true, data: { ...detail, activo: false } };
+    const inactive = responseMock();
+    await seoHandler({ ...prodReq, query: { kind: 'product', slug: '11' } }, inactive);
+    expect(inactive.statusCode === 404 && inactive.header('cache-control') === 'no-store',
+      'Producto inactivo válido debe permanecer no publicado.');
+  } finally {
+    detailOverride = null;
+  }
 
   // No usar fallback global para SEO cuando no hay prueba de catálogo.
   const savedProofFlag = process.env.SOLQARYN_PUBLIC_STORE_PROOF_ENABLED;
