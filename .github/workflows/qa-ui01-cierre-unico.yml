@@ -120,6 +120,7 @@ jobs:
       lote04_empty_recovery: ${{ steps.plan.outputs.lote04_empty_recovery }}
       lote04_category_final: ${{ steps.plan.outputs.lote04_category_final }}
       supplier_forms: ${{ steps.plan.outputs.supplier_forms }}
+      lote14_listas: ${{ steps.plan.outputs.lote14_listas }}
       receipt_integral: ${{ steps.plan.outputs.receipt_integral }}
       receipt_list: ${{ steps.plan.outputs.receipt_list }}
       receipt_form: ${{ steps.plan.outputs.receipt_form }}
@@ -460,6 +461,7 @@ jobs:
       list_only: ${{ needs.plan.outputs.receipt_list == 'true' }}
       form_only: ${{ needs.plan.outputs.receipt_form == 'true' }}
       evaluation_only: ${{ needs.plan.outputs.receipt_evaluation == 'true' }}
+      lote14_listas: ${{ needs.plan.outputs.lote14_listas == 'true' }}
   sales-lists:
     needs: plan
     if: needs.plan.outputs.sales_lists == 'true'
@@ -1167,8 +1169,66 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  lote14-live:
+    needs: [plan,ci,smoke,receipt-integral]
+    if: ${{ github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && needs.plan.outputs.lote14_listas == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar credenciales QA preexistentes sin imprimirlas
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'solqaryn/Solqaryn'
+          test "$GITHUB_REF" = 'refs/heads/qa'
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test -n "$QA_LIVE_USERNAME"
+          test -n "$QA_LIVE_PASSWORD"
+          [[ "$QA_LIVE_TENANT" =~ ^[1-9][0-9]{0,14}$ ]]
+          echo QA_LOTE14_LIVE_CREDENTIALS=EXISTING_QA_ACCOUNT
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador sin compilar ni modificar la aplicación
+        working-directory: frontend
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Browser smoke");}finally{await b.close();}'
+      - name: Equivalencia autenticada de recepciones y evaluaciones sin escrituras
+        timeout-minutes: 25
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-ui01-lote10-live.mjs recepciones
+      - name: Validar evidencia segura del lote 14
+        run: python3 .github/qa/qa-ui01-lote14-listas.py result qa-ui01-lote14-listas-live.json
+      - name: Conservar informe mínimo sin datos ni credenciales
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ui01-lote14-live-${{ github.run_id }}
+          path: qa-ui01-lote14-listas-live.json
+          if-no-files-found: error
+          retention-days: 14
+
   verify-required-closure:
-    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live]
+    needs: [plan,ci,sweep,priority,smoke,v10,deploy-identity,smoke-after,live-auth,product-form-retry,product-consumers,purchase-variants,purchase-editor,administration,catalog-live,supplier-forms,receipt-integral,sales-lists,cxp-integral,cxc-integral,lote02-segmentacion,lote03-live,lote04-live,lote05-live,lote06-live,lote07-live,lote08-live,lote09-live,lote10-live,lote11-live,lote13-compras-local,lote13-live,lote14-live]
     if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1245,6 +1305,8 @@ jobs:
       LOTE02_SEGMENTACION_RESULT: ${{ needs.lote02-segmentacion.result }}
       SUPPLIER_FORMS_REQUIRED: ${{ needs.plan.outputs.supplier_forms }}
       SUPPLIER_FORMS_RESULT: ${{ needs.supplier-forms.result }}
+      LOTE14_LISTAS_REQUIRED: ${{ needs.plan.outputs.lote14_listas }}
+      LOTE14_LISTAS_RESULT: ${{ needs.lote14-live.result }}
       RECEIPT_REQUIRED: ${{ needs.plan.outputs.receipt_integral }}
       RECEIPT_LIST: ${{ needs.plan.outputs.receipt_list }}
       RECEIPT_FORM: ${{ needs.plan.outputs.receipt_form }}
@@ -1321,6 +1383,12 @@ jobs:
             *) exit 1 ;;
           esac
           require_if_selected "$RECEIPT_REQUIRED" "$RECEIPT_RESULT"
+          require_if_selected "$LOTE14_LISTAS_REQUIRED" "$LOTE14_LISTAS_RESULT"
+          if [ "$LOTE14_LISTAS_REQUIRED" = true ]; then
+            test "$RECEIPT_REQUIRED" = true
+            test "$RECEIPT_LIST:$RECEIPT_FORM:$RECEIPT_EVALUATION" = false:false:false
+            echo QA_LOTE14_LISTAS_INTEGRAL=PASS routes=2
+          fi
           if [ "$RECEIPT_REQUIRED" = true ]; then
             test "$CI_REQUIRED" = true
             test "$SMOKE_REQUIRED" = true

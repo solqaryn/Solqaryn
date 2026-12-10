@@ -663,7 +663,15 @@ if before in (receipt_evaluation_base, receipt_evaluation_retry_base) and not re
     raise SystemExit("Unexpected evaluation changeset")
 if receipt_evaluation:
     subprocess.check_call(["python3", ".github/qa/qa-ui01-receipt-integral/verify-evaluation.py"])
-receipt_integral = receipt_integral or receipt_recovery or receipt_list or receipt_form or receipt_evaluation
+lote14_listas = before == "4313c37a034a8432a7423b280b8f7811d1f7f8b2" and set(changed) == set(["frontend/src/app/features/recepciones-compra/recepciones-compra-shell.component.ts","frontend/src/app/features/recepciones-compra/recepciones-compra-shell.component.spec.ts","frontend/src/app/features/compras/evaluaciones-proveedor/evaluaciones-proveedor.component.ts","frontend/src/app/features/compras/evaluaciones-proveedor/evaluaciones-proveedor.component.spec.ts",".github/qa/qa-ui01-receipt-integral/qa-receipt-integral.qa.ts",".github/qa/qa-ui01-receipt-integral/select-receipt-case.sh",".github/workflows/qa-ui01-receipt-integral.yml",".github/workflows/qa-ci.yml",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/qa/qa-ui01-equivalence/receipt-live.mjs",".github/qa/qa-ui01-equivalence/evaluation-live.mjs",".github/qa/qa-ui01-lote10-live.mjs","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md",".github/qa/qa-ui01-lote14-listas.py"])
+if ".github/qa/qa-ui01-lote14-listas.py" in changed and not lote14_listas:
+    raise SystemExit("Unexpected lote 14 list changeset")
+if lote14_listas:
+    subprocess.check_call(["python3", ".github/qa/qa-ui01-lote14-listas.py", "plan"])
+    for source in (".github/qa/qa-ui01-lote10-live.mjs", ".github/qa/qa-ui01-equivalence/receipt-live.mjs", ".github/qa/qa-ui01-equivalence/evaluation-live.mjs"):
+        subprocess.check_call(["node", "--check", source])
+    subprocess.check_call(["bash", "-n", ".github/qa/qa-ui01-receipt-integral/select-receipt-case.sh"])
+receipt_integral = receipt_integral or receipt_recovery or receipt_list or receipt_form or receipt_evaluation or lote14_listas
 # Exact sales-list batch: the local LIVE evaluation certificate is preserved.
 sales_lists_base = "57ab4fd1b071c24ef80bbdba9f1fb2d45064cd78"
 sales_lists_files = set(["frontend/src/app/features/cotizaciones/cotizaciones.components.ts","frontend/src/app/features/pedidos-venta/pedidos-venta.components.ts","frontend/src/app/features/ventas/devoluciones-cliente/devoluciones-cliente.components.ts","frontend/src/app/shared/detalle-documental/pagina-comercial.ts","frontend/src/app/features/ventas/listados-comerciales.spec.ts",".github/qa/qa-ui01-sales-lists/qa-sales-lists.qa.ts",".github/qa/qa-ui01-sales-lists/playwright.qa-sales-lists.config.ts",".github/qa/qa-ui01-sales-lists/verify.py",".github/workflows/qa-ui01-sales-lists.yml",".github/qa/qa-ui01-cierre-plan.py",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-ci.yml","docs/evidencias/QA_UI_01_EVALUACIONES_PROVEEDOR_2026-12-03.md","docs/evidencias/QA_UI_01_LISTADOS_VENTAS_2026-12-03.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_CIERRE_PRIORIDAD_54_2026-12-01.md","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_CERTIFICACION_2026-11-30.md"])
@@ -961,7 +969,7 @@ if lote11_form_live:
     subprocess.check_call(["python3", "-m", "py_compile", ".github/qa/qa-ui01-lote11-formularios.py"])
     subprocess.check_call(["node", "--check", ".github/qa/qa-ui01-lote10-live.mjs"])
     subprocess.check_call(["python3", ".github/qa/qa-ui01-lote11-formularios.py", "plan"])
-if (".github/qa/qa-ui01-lote10-inventario.py" in changed or ".github/qa/qa-ui01-lote10-live.mjs" in changed) and not (lote10_inventario or lote11_productos or lote11_certificacion or lote11_form_live or lote11_detail_live or lote12_topologia_live or lote13_compras_live):
+if (".github/qa/qa-ui01-lote10-inventario.py" in changed or ".github/qa/qa-ui01-lote10-live.mjs" in changed) and not (lote10_inventario or lote11_productos or lote11_certificacion or lote11_form_live or lote11_detail_live or lote12_topologia_live or lote13_compras_live or lote13_compras_geometry or lote14_listas):
     raise SystemExit("Changeset inesperado del lote 10 de inventario")
 if lote10_inventario or lote11_productos:
     subprocess.check_call(["python3","-m","py_compile",".github/qa/qa-ui01-lote10-inventario.py"])
@@ -1088,6 +1096,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("administration_retry=" + ("true" if administration_retry else "false") + "\n")
     out.write("catalog_retry=" + ("true" if catalog_retry else "false") + "\n")
     out.write("supplier_forms=" + ("true" if supplier_forms else "false") + "\n")
+    out.write("lote14_listas=" + ("true" if lote14_listas else "false") + "\n")
     out.write("receipt_integral=" + ("true" if receipt_integral else "false") + "\n")
     out.write("receipt_list=" + ("true" if receipt_list else "false") + "\n")
     out.write("receipt_form=" + ("true" if receipt_form else "false") + "\n")

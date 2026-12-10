@@ -15,6 +15,10 @@ on:
         type: boolean
         required: false
         default: false
+      lote14_listas:
+        type: boolean
+        required: false
+        default: false
       evaluation_only:
         type: boolean
         required: false
@@ -31,7 +35,7 @@ concurrency:
 jobs:
   receipt-integral:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
-    name: ${{ inputs.evaluation_only && 'Evaluaciones de proveedor - lista, detalle, generacion y permisos' || inputs.orders_retry_only && 'Recuperacion exclusiva del catalogo completo de ordenes' || inputs.form_only && 'Recuperacion de dependencias del formulario y alta idempotente' || inputs.list_only && 'Listado poblado de recepciones, paginacion y recuperacion' || 'Ocho perfiles reales, idempotencia y concurrencia de recepciones' }}
+    name: ${{ inputs.lote14_listas && 'Lote 14 recepciones y evaluaciones pobladas' || inputs.evaluation_only && 'Evaluaciones de proveedor - lista, detalle, generacion y permisos' || inputs.orders_retry_only && 'Recuperacion exclusiva del catalogo completo de ordenes' || inputs.form_only && 'Recuperacion de dependencias del formulario y alta idempotente' || inputs.list_only && 'Listado poblado de recepciones, paginacion y recuperacion' || 'Ocho perfiles reales, idempotencia y concurrencia de recepciones' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     services:
@@ -51,6 +55,7 @@ jobs:
       RECEIPT_LIST_ONLY: ${{ inputs.list_only }}
       RECEIPT_FORM_ONLY: ${{ inputs.form_only }}
       RECEIPT_ORDERS_RETRY_ONLY: ${{ inputs.orders_retry_only }}
+      LOTE14_LISTAS: ${{ inputs.lote14_listas }}
       RECEIPT_EVALUATION_ONLY: ${{ inputs.evaluation_only }}
       ASPNETCORE_ENVIRONMENT: Development
       PORT: '5005'
@@ -192,7 +197,7 @@ jobs:
           timeout --kill-after=15s 7m npm run build -- --configuration development --source-map=false
           test -s dist/solqaryn-frontend/browser/index.html
           echo QA_RESIDUAL_FRONTEND=PASS
-      - name: ${{ inputs.evaluation_only && 'Ejecutar exclusivamente evaluaciones de proveedor' || inputs.orders_retry_only && 'Ejecutar exclusivamente el catalogo completo de ordenes' || inputs.form_only && 'Ejecutar dependencias del formulario y regresion de Crear' || inputs.list_only && 'Ejecutar listado poblado sin repetir ocho perfiles' || 'Ejecutar ocho escenarios exclusivos de recepciones' }}
+      - name: ${{ inputs.lote14_listas && 'Ejecutar ambos recorridos poblados del lote 14' || inputs.evaluation_only && 'Ejecutar exclusivamente evaluaciones de proveedor' || inputs.orders_retry_only && 'Ejecutar exclusivamente el catalogo completo de ordenes' || inputs.form_only && 'Ejecutar dependencias del formulario y regresion de Crear' || inputs.list_only && 'Ejecutar listado poblado sin repetir ocho perfiles' || 'Ejecutar ocho escenarios exclusivos de recepciones' }}
         id: scenarios
         timeout-minutes: 30
         working-directory: frontend
@@ -219,7 +224,9 @@ jobs:
               selected="$(bash ../.github/qa/qa-ui01-receipt-integral/select-receipt-case.sh)"
               ./node_modules/.bin/playwright test --config=playwright.qa-receipt-integral.config.ts --grep "$selected" --list
               ./node_modules/.bin/playwright test --config=playwright.qa-receipt-integral.config.ts --grep "$selected" --workers=1 --retries=0
-              if [ "$RECEIPT_EVALUATION_ONLY" = true ]; then
+              if [ "$LOTE14_LISTAS" = true ]; then
+                python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-receipt-integral-results.xml").iter("testcase")); markers={"receipt-list poblado paginacion filtros y recuperacion":"QA_RECEIPT_LIST=PASS documents=22 pages=3 widths=16 late_read=PASS recovery=PASS","evaluation populated list detail and generation":"QA_EVALUATION_POPULATED=PASS seeded=21 generated=1 paging=PASS recovery=PASS stale_detail=REJECTED rbac=PASS isolation=PASS widths=16"}; assert len(cases)==2 and {c.get("name") for c in cases}==set(markers) and all(c.find(k) is None for c in cases for k in ("failure","error","skipped")); assert all(markers[c.get("name")] in (c.findtext("system-out") or "").splitlines() for c in cases); print("QA_LOTE14_LISTAS_LOCAL=PASS routes=2 widths=16")'
+              elif [ "$RECEIPT_EVALUATION_ONLY" = true ]; then
                 python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-receipt-integral-results.xml").iter("testcase")); assert len(cases)==1 and cases[0].get("name")=="evaluation populated list detail and generation" and all(cases[0].find(k) is None for k in ("failure","error","skipped")); assert "QA_EVALUATION_POPULATED=PASS seeded=21 generated=1 paging=PASS recovery=PASS stale_detail=REJECTED rbac=PASS isolation=PASS widths=16" in (cases[0].findtext("system-out") or "").splitlines(); print("QA_EVALUATION_JUNIT=PASS cases=1")'
               elif [ "$RECEIPT_ORDERS_RETRY_ONLY" = true ]; then
                 python3 -c 'import xml.etree.ElementTree as E; cases=list(E.parse("test-results/qa-receipt-integral-results.xml").iter("testcase")); assert len(cases)==1 and cases[0].get("name")=="receipt-form catalogo completo de ordenes aprobadas" and all(cases[0].find(k) is None for k in ("failure","error","skipped")); assert "QA_RECEIPT_FORM_ALL_ORDERS=PASS seeded=102 later_page=PASS retry=PASS duplicate=REJECTED preselection=PASS widths=16 writes=0" in (cases[0].findtext("system-out") or "").splitlines(); print("QA_RECEIPT_ORDERS_RETRY_JUNIT=PASS cases=1")'
@@ -240,7 +247,7 @@ jobs:
         if: ${{ always() && !cancelled() && steps.scenarios.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
-          name: qa-ui01-receipt-${{ inputs.evaluation_only && 'evaluation' || inputs.orders_retry_only && 'orders-retry' || inputs.form_only && 'form' || inputs.list_only && 'list' || 'integral' }}-${{ github.run_id }}
+          name: qa-ui01-receipt-${{ inputs.lote14_listas && 'lote14' || inputs.evaluation_only && 'evaluation' || inputs.orders_retry_only && 'orders-retry' || inputs.form_only && 'form' || inputs.list_only && 'list' || 'integral' }}-${{ github.run_id }}
           path: frontend/test-results/qa-receipt-integral-results.xml
           if-no-files-found: error
           retention-days: 14
@@ -254,12 +261,21 @@ jobs:
       LIST_ONLY: ${{ inputs.list_only }}
       FORM_ONLY: ${{ inputs.form_only }}
       ORDERS_RETRY_ONLY: ${{ inputs.orders_retry_only }}
+      LOTE14_LISTAS: ${{ inputs.lote14_listas }}
       EVALUATION_ONLY: ${{ inputs.evaluation_only }}
     steps:
-      - name: ${{ inputs.evaluation_only && 'Cierre obligatorio de evaluaciones de proveedor' || inputs.orders_retry_only && 'Cierre obligatorio del catalogo completo de ordenes' || inputs.form_only && 'Cierre obligatorio de dependencias y alta' || inputs.list_only && 'Cierre obligatorio del listado poblado' || 'Cierre obligatorio de ocho perfiles de recepción' }}
+      - name: ${{ inputs.lote14_listas && 'Cierre obligatorio de ambos listados del lote 14' || inputs.evaluation_only && 'Cierre obligatorio de evaluaciones de proveedor' || inputs.orders_retry_only && 'Cierre obligatorio del catalogo completo de ordenes' || inputs.form_only && 'Cierre obligatorio de dependencias y alta' || inputs.list_only && 'Cierre obligatorio del listado poblado' || 'Cierre obligatorio de ocho perfiles de recepción' }}
         run: |
           set -euo pipefail
           test "$RECEIPTS" = success
+          case "$LOTE14_LISTAS" in
+            true)
+              test "$LIST_ONLY:$FORM_ONLY:$ORDERS_RETRY_ONLY:$EVALUATION_ONLY" = false:false:false:false
+              echo QA_LOTE14_LISTAS_CLOSURE=PASS routes=2
+              exit 0 ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
           case "$LIST_ONLY:$FORM_ONLY:$ORDERS_RETRY_ONLY:$EVALUATION_ONLY" in
             true:false:false:false) echo QA_RECEIPT_LIST_CLOSURE=PASS cases=1 ;;
             false:true:false:false) echo QA_RECEIPT_FORM_CLOSURE=PASS cases=3 ;;

@@ -1073,6 +1073,10 @@ test('evaluation populated list detail and generation',async({page})=>{
         await submit.click();generated=await held.ready<Evaluation>();
         expect(generated).toMatchObject({recepcionCompraId:target.receipt.id,ordenCompraId:target.receipt.ordenCompraId,proveedorId:provider.id,cantidadOrdenada:4,cantidadAceptada:4});
         await expect(generate.getByRole('button',{name:'Generando...',exact:true})).toBeDisabled();
+        await expect(input).not.toBeEditable();
+        await expect(host.locator('.filters').getByRole('button',{name:'Aplicar',exact:true})).toBeDisabled();
+        await expect(host.locator('.filters').getByRole('button',{name:'Limpiar',exact:true})).toBeDisabled();
+        await expect(host.getByRole('button',{name:'Ver evaluación '+b.id,exact:true})).toBeDisabled();
         const reread=response(page,detailPath(generated));await held.finish();
         const persisted=await browserData<Evaluation>(await reread,'persisted generated evaluation');
         expect(persisted).toMatchObject({id:generated.id,recepcionCompraId:target.receipt.id,cantidadAceptada:4});

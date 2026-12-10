@@ -118,4 +118,52 @@ describe('EvaluacionesProveedorComponent estados, integridad y permisos', () => 
     expect(service.getById).not.toHaveBeenCalled();
     expect(service.generarPorRecepcion).not.toHaveBeenCalled();
   });
+  it('conserva filtros y detalle durante la generación y recupera la navegación al concluir', () => {
+    component.filtros.controls.proveedorId.setValue(a.proveedorId);
+    component.aplicarFiltros();
+    component.verDetalle(a.id);
+    component.generarForm.controls.recepcionCompraId.setValue(a.recepcionCompraId);
+    const pending = new Subject<ApiResponse<EvaluacionProveedor>>();
+    service.generarPorRecepcion.mockReturnValueOnce(pending);
+    component.generar();
+    service.getPaged.mockClear();
+    service.getById.mockClear();
+    component.aplicarFiltros();
+    component.limpiarFiltros();
+    component.cargar();
+    component.cambiarPagina(1);
+    component.verDetalle(b.id);
+    component.generar();
+    expect(service.getPaged).not.toHaveBeenCalled();
+    expect(service.getById).not.toHaveBeenCalled();
+    expect(service.generarPorRecepcion).toHaveBeenCalledTimes(1);
+    expect(component.seleccionada()).toEqual(a);
+    expect(component.filtros.controls.proveedorId.value).toBe(a.proveedorId);
+    pending.next(ok(a));
+    pending.complete();
+    expect(component.generando()).toBe(false);
+    expect(component.generarForm.controls.recepcionCompraId.value).toBeNull();
+    expect(service.getPaged).toHaveBeenCalledTimes(1);
+    expect(service.getById).toHaveBeenCalledWith(a.id);
+    expect(component.seleccionada()).toEqual(a);
+  });
+
+  it('recupera la primera página al desaparecer la última y mantiene la nueva lectura', () => {
+    const initial = Array.from({ length: 20 }, (_, i) => ({ ...a, id: i + 1 }));
+    service.getPaged.mockReturnValueOnce(of(ok({ ...pagina(initial), totalCount: 21, totalPages: 2 })));
+    component.cargar();
+    const pending = new Subject<ApiResponse<ReturnType<typeof pagina>>>();
+    service.getPaged.mockReturnValueOnce(of(ok({ ...pagina([]), page: 2 }))).mockReturnValueOnce(pending);
+    component.cambiarPagina(2);
+    expect(component.page).toBe(1);
+    expect(component.loading()).toBe(true);
+    expect(pending.observed).toBe(true);
+    pending.next(ok(pagina([a])));
+    pending.complete();
+    expect(component.error()).toBe('');
+    expect(component.evaluaciones()).toEqual([a]);
+    expect(component.totalCount()).toBe(1);
+    expect(component.loading()).toBe(false);
+  });
+
 });

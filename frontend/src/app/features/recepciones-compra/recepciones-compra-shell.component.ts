@@ -1,3 +1,4 @@
+import { idComercial, paginaComercial } from '../../shared/detalle-documental/pagina-comercial';
 import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, OnDestroy, signal, ChangeDetectionStrategy } from '@angular/core';
@@ -12,7 +13,7 @@ import { FeedbackStateComponent } from '../../shared/feedback-state/feedback-sta
 import { MatSelectModule } from '@angular/material/select';
 import { Subscription } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
-import { EstadoRecepcionCompra, EstadoRecepcionCompraNombre, RecepcionCompra } from '../../core/models/recepcion-compra.model';
+import { EstadoRecepcionCompra, EstadoRecepcionCompraNombre, RecepcionCompra, RecepcionCompraFiltro } from '../../core/models/recepcion-compra.model';
 import { RecepcionCompraService } from '../../services/recepcion-compra.service';
 
 @Component({
@@ -141,48 +142,75 @@ export class RecepcionesCompraShellComponent implements OnInit, OnDestroy {
     this.recepciones.set([]);
     this.totalCount.set(0);
     this.error.set('');
-    if (this.ordenCompraId !== null && (!Number.isSafeInteger(this.ordenCompraId) || this.ordenCompraId < 1 || this.ordenCompraId > 2147483647)) {
+    this.loading.set(false);
+    if (!this.permisosRuntime.puede('Compras', 'Ver')) {
+      this.puedeVer.set(false);
+      this.puedeCrear.set(this.permisosRuntime.puede('Compras', 'Crear'));
+      return;
+    }
+    if (this.ordenCompraId !== null && !idComercial(this.ordenCompraId)) {
       this.error.set('El ID de orden debe ser un entero positivo válido.');
-      this.loading.set(false);
+      return;
+    }
+    if (!this.fechaValida(this.desde) || !this.fechaValida(this.hasta)) {
+      this.error.set('Ingrese fechas válidas para consultar las recepciones.');
       return;
     }
     if (this.desde && this.hasta && this.desde > this.hasta) {
       this.error.set('La fecha inicial no puede ser posterior a la fecha final.');
-      this.loading.set(false);
       return;
     }
-    this.loading.set(true);
-    this.consulta = this.service.getPaged({
+    if (this.estado && !this.estados.includes(this.estado as EstadoRecepcionCompraNombre)) {
+      this.error.set('Seleccione un estado de recepción válido.');
+      return;
+    }
+    const filtro: RecepcionCompraFiltro = {
       page: this.page,
       pageSize: this.pageSize,
       ordenCompraId: this.ordenCompraId,
       estado: (this.estado || null) as EstadoRecepcionCompraNombre | null,
       desdeUtc: this.desde ? new Date(`${this.desde}T00:00:00`).toISOString() : null,
       hastaUtc: this.finDiaUtc(this.hasta)
-    }).subscribe({
+    };
+    // Registrar la suscripción antes de suscribir: una recuperación síncrona
+    // no debe sobrescribir la nueva consulta ni dejarla sin cancelar.
+    const consulta = new Subscription();
+    this.consulta = consulta;
+    this.loading.set(true);
+    consulta.add(this.service.getPaged(filtro).subscribe({
       next: response => {
-        if (!(response?.success === true && Array.isArray(response.data?.items) &&
-          Number.isSafeInteger(response.data.totalCount) && response.data.totalCount >= 0 &&
-          response.data.page === this.page && response.data.pageSize === this.pageSize &&
-          Number.isInteger(response.data.totalPages) &&
-          response.data.totalPages === Math.ceil(response.data.totalCount / this.pageSize) &&
-          response.data.items.length === Math.max(0, Math.min(this.pageSize, response.data.totalCount - (this.page - 1) * this.pageSize)) &&
-          new Set(response.data.items.map(item => item?.id)).size === response.data.items.length &&
-            response.data.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 &&
-              Number.isSafeInteger(item.ordenCompraId) && item.ordenCompraId > 0 &&
-              typeof item.numeroRecepcion === 'string' && Array.isArray(item.detalles) &&
-              [1, 2, 3, 'Borrador', 'Recibida', 'Anulada'].includes(item.estado) &&
-              [item.cantidadRecibidaTotal, item.cantidadAceptadaTotal, item.cantidadDanadaTotal,
-                item.cantidadFaltanteTotal, item.cantidadSobranteTotal].every(Number.isFinite)))) {
+        if (consulta.closed || this.destruido) return;
+        const datos = paginaComercial(response, filtro.page, filtro.pageSize, item =>
+          idComercial(item.ordenCompraId) &&
+          typeof item.numeroRecepcion === 'string' && item.numeroRecepcion.trim().length > 0 &&
+          Array.isArray(item.detalles) &&
+          [1, 2, 3, 'Borrador', 'Recibida', 'Anulada'].includes(item.estado) &&
+          [item.cantidadRecibidaTotal, item.cantidadAceptadaTotal, item.cantidadDanadaTotal,
+            item.cantidadFaltanteTotal, item.cantidadSobranteTotal].every(n => Number.isFinite(n) && n >= 0) &&
+          (filtro.ordenCompraId == null || item.ordenCompraId === filtro.ordenCompraId) &&
+          (!filtro.estado || this.etiquetaEstado(item.estado) === filtro.estado));
+        if (!datos) {
           this.falloConsulta();
           return;
         }
-        this.recepciones.set(response.data.items);
-        this.totalCount.set(response.data.totalCount);
+        if (filtro.page > 1 && filtro.page > datos.totalPages) {
+          this.page = 1;
+          this.cargar();
+          return;
+        }
+        this.recepciones.set(datos.items);
+        this.totalCount.set(datos.totalCount);
         this.loading.set(false);
       },
-      error: () => this.falloConsulta()
-    });
+      error: () => { if (!consulta.closed && !this.destruido) this.falloConsulta(); }
+    }));
+  }
+
+  private fechaValida(value: string): boolean {
+    if (!value) return true;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const fecha = new Date(value + 'T00:00:00.000Z');
+    return Number.isFinite(fecha.getTime()) && fecha.toISOString().slice(0, 10) === value;
   }
 
   private falloConsulta(): void {
@@ -194,9 +222,15 @@ export class RecepcionesCompraShellComponent implements OnInit, OnDestroy {
 
   aplicarFiltros(): void { if (!this.puedeVer()) return; this.page = 1; this.cargar(); }
   limpiarFiltros(): void { if (!this.puedeVer()) return; this.ordenCompraId = null; this.estado = ''; this.desde = ''; this.hasta = ''; this.page = 1; this.cargar(); }
-  cambiarPagina(event: PageEvent): void { if (!this.puedeVer() || this.loading() || this.error()) return; this.page = event.pageIndex + 1; this.pageSize = event.pageSize; this.cargar(); }
-  nuevaRecepcion(): void { if (this.puedeCrear()) void this.router.navigate(['/recepciones-compra/nueva']); }
-  verDetalle(id: number): void { if (this.puedeVer()) void this.router.navigate(['/recepciones-compra', id]); }
+  cambiarPagina(event: PageEvent): void {
+    if (!this.puedeVer() || this.loading() || this.error() || !Number.isSafeInteger(event.pageIndex) ||
+        event.pageIndex < 0 || event.pageIndex >= 2147483647 || ![10, 20, 50, 100].includes(event.pageSize)) return;
+    this.page = event.pageIndex + 1;
+    this.pageSize = event.pageSize;
+    this.cargar();
+  }
+  nuevaRecepcion(): void { if (!this.destruido && this.puedeCrear() && this.permisosRuntime.puede('Compras', 'Crear')) void this.router.navigate(['/recepciones-compra/nueva']); }
+  verDetalle(id: number): void { if (!this.destruido && idComercial(id) && this.puedeVer() && this.permisosRuntime.puede('Compras', 'Ver')) void this.router.navigate(['/recepciones-compra', id]); }
 
   etiquetaEstado(estado: EstadoRecepcionCompra): string {
     return ({ '1': 'Borrador', '2': 'Recibida', '3': 'Anulada', Borrador: 'Borrador', Recibida: 'Recibida', Anulada: 'Anulada' } as Record<string,string>)[String(estado)] ?? String(estado);

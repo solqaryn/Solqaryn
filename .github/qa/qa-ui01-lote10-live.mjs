@@ -124,7 +124,7 @@ async function login(page) {
   page.on('request',collect);
   try {
     let response;
-    const attempts=purchaseMode?1:2; // Never resend an ambiguous authentication POST in this recovery.
+    const attempts=(purchaseMode||receiptMode)?1:2; // Never resend an ambiguous authentication POST in this recovery.
     for(let attempt=1;attempt<=attempts;attempt++) {
       stage='login form ready';
       await expect(form).toBeVisible({timeout:45000});
@@ -233,12 +233,13 @@ async function waitIdentity(ctx) {
 const familiasInventario=[{"path":"/inventario/movimientos","api":"/inventario/movimientos/paged","host":"app-movimientos-list","module":"MovimientosInventario"},{"path":"/inventario/transferencias","api":"/transferencias-inventario","host":"app-transferencias-list","module":"MovimientosInventario"},{"path":"/inventario/conteos","api":"/conteos-inventario","host":"app-conteos-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/reservas","api":"/reservas-inventario","host":"app-reservas-inventario-list","module":"MovimientosInventario"},{"path":"/inventario/ajustes","api":"/inventario/ajustes","host":"app-ajustes-list","module":"Inventario"},{"path":"/inventario/existencias","api":"/existencias-variante","host":"app-existencias-variante-list","module":"Inventario"}];
 const locationRecovery=process.argv[2]==='ubicaciones';
 const topologyMode=process.argv[2]==='topologia'||locationRecovery;
+const receiptMode=process.argv[2]==='recepciones';
 const purchaseMode=process.argv[2]==='compras';
 const productMode=process.argv[2]==='productos';
 const formMode=process.argv[2]==='formularios';
 const residualMode=process.argv[2]==='residuales';
 const detailMode=process.argv[2]==='detalle'||residualMode;
-check(process.argv.length===2 || (process.argv.length===3 && (productMode||formMode||detailMode||topologyMode||purchaseMode)),'unsupported mode');
+check(process.argv.length===2 || (process.argv.length===3 && (productMode||formMode||detailMode||topologyMode||purchaseMode||receiptMode)),'unsupported mode');
 const catalogPaths=['/categorias/activas','/colores/activos','/tallas/activos','/marcas/activas','/modelos'];
 const topologyFamilies=[
   {api:'/almacenes',host:'app-almacen-form',module:'Almacenes',owner:'sucursalId',ownerCatalog:'/sucursales/activas',ownerActive:'activa',ownerCode:'sucursalCodigo',ownerName:'sucursalNombre',active:'activo',create:'/almacenes/nuevo',edit:'/almacenes/1/editar',createTitle:'Nuevo almacén',editTitle:'Editar almacén',save:'Guardar almacén'},
@@ -255,6 +256,9 @@ const families=topologyMode?selectedTopology.flatMap(c=>[{...c,path:c.create},{.
   productMode?[{path:'/productos',api:'/productos',host:'app-productos-list',module:'Productos'}]:purchaseMode?[
     {path:'/solicitudes-compra',api:'/solicitudes-compra',host:'app-solicitudes-compra-shell',module:'Compras',request:true},
     {path:'/ordenes-compra',api:'/ordenes-compra',host:'app-ordenes-compra-shell',module:'Compras',request:false}
+  ]:receiptMode?[
+    {path:'/recepciones-compra',api:'/recepciones-compra',host:'app-recepciones-compra-shell',module:'Compras'},
+    {path:'/evaluaciones-proveedor',api:'/evaluaciones-proveedor',host:'app-evaluaciones-proveedor',module:'Compras'}
   ]:familiasInventario;
 const protectedPaths=topologyMode?['/almacenes','/ubicaciones-almacen','/sucursales/activas']:formMode?['/productos',...catalogPaths]:families.map(c=>c.api);
 async function geometry(page,label,control){
@@ -1273,7 +1277,7 @@ async function run(){
       await guard(ctx);
       stage='initial deployed identity';
       const start=await waitIdentity(ctx);
-      if(purchaseMode)await preparePurchaseDatabase(ctx);
+      if(purchaseMode||receiptMode)await preparePurchaseDatabase(ctx);
       const anon=await browser.newContext({acceptDownloads:false,serviceWorkers:'block'});
       try{
         await guard(anon);
@@ -1297,14 +1301,27 @@ async function run(){
       const routes=detailMode?await checkProductDetail(page,grants):formMode?await checkProductForms(page,grants):[];
       if(residualMode)routes.push(await checkProductVariants(page,grants));
       if(topologyMode)for(const c of selectedTopology)routes.push(...await checkTopologyForms(page,c,grants));
-      if(!topologyMode&&!formMode&&!detailMode)for(const c of families)routes.push(await (purchaseMode?checkPurchase(page,c,grants):productMode?checkProduct(page,c,grants):checkList(page,c,grants)));
+      if(receiptMode){
+        check(can(grants,{module:'Compras'},'Ver'),'authorized receipt/evaluation read');
+        const {bind}=await import('./qa-ui01-equivalence/browser.mjs');
+        const cfg=bind('live',Number(process.env.QA_LIVE_TENANT));
+        const {listCase}=await import('./qa-ui01-equivalence/receipt-live.mjs');
+        const {evaluationCase}=await import('./qa-ui01-equivalence/evaluation-live.mjs');
+        stage='receipt list authenticated';
+        const receipt=await listCase(page,cfg);
+        routes.push({path:'/recepciones-compra',responsive:16,businessWrites:0,listRecovery:'PASS',invalidFilters:'PASS',clearFilters:'PASS',
+          population:receipt.candidates.length?'POPULATED':'EMPTY',paging:receipt.pagination,pageSize:receipt.pageSize});
+        stage='supplier evaluation authenticated';
+        const evaluation=await evaluationCase(page,cfg);
+        routes.push({path:'/evaluaciones-proveedor',responsive:16,businessWrites:0,...evaluation});
+      }else if(!topologyMode&&!formMode&&!detailMode)for(const c of families)routes.push(await (purchaseMode?checkPurchase(page,c,grants):productMode?checkProduct(page,c,grants):checkList(page,c,grants)));
       stage='final identity and evidence';
       const end=await identity(ctx);
-      check(businessWrites===0&&routes.length===(topologyMode?(locationRecovery?2:4):(formMode||residualMode||purchaseMode)?2:(productMode||detailMode)?1:6),'required routes and no writes');
+      check(businessWrites===0&&routes.length===(topologyMode?(locationRecovery?2:4):(formMode||residualMode||purchaseMode||receiptMode)?2:(productMode||detailMode)?1:6),'required routes and no writes');
       const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,start,end,
         authenticated:true,anonymousGuard:true,tenantVerified:true,routes,businessWrites:0,skipped:0};
-      writeFileSync(purchaseMode?'qa-ui01-lote13-compras-live.json':topologyMode?'qa-ui01-lote12-topologia-live.json':residualMode?'qa-ui01-lote11-residual-live.json':detailMode?'qa-ui01-lote11-detail-live.json':formMode?'qa-ui01-lote11-form-live.json':productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
-      console.log((purchaseMode?'QA_LOTE13_LIVE':productMode?'QA_LOTE11_LIVE':'QA_LOTE10_LIVE')+'=PASS routes='+routes.length+' widths=16 writes=0 populated='+routes.filter(r=>r.populated).length);
+      writeFileSync(receiptMode?'qa-ui01-lote14-listas-live.json':purchaseMode?'qa-ui01-lote13-compras-live.json':topologyMode?'qa-ui01-lote12-topologia-live.json':residualMode?'qa-ui01-lote11-residual-live.json':detailMode?'qa-ui01-lote11-detail-live.json':formMode?'qa-ui01-lote11-form-live.json':productMode?'qa-ui01-lote11-live.json':'qa-ui01-lote10-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
+      console.log((receiptMode?'QA_LOTE14_LIVE':purchaseMode?'QA_LOTE13_LIVE':productMode?'QA_LOTE11_LIVE':'QA_LOTE10_LIVE')+'=PASS routes='+routes.length+' widths=16 writes=0 populated='+routes.filter(r=>r.populated||r.population==='POPULATED').length);
     }finally{await ctx.close();}
   }finally{await browser.close();}
 }

@@ -50,7 +50,8 @@ describe('RecepcionesCompraShellComponent RBAC y estados de consulta', () => {
     component.ngOnInit();
     service.getPaged.mockClear();
 
-    component.cambiarPagina({ pageIndex: 2, pageSize: 50, length: 180, previousPageIndex: 1 });
+    service.getPaged.mockReturnValueOnce(of({ ...respuesta([recepcion]), data: { items: [recepcion], page: 3, pageSize: 50, totalCount: 101, totalPages: 3 } }));
+    component.cambiarPagina({ pageIndex: 2, pageSize: 50, length: 101, previousPageIndex: 1 });
 
     expect(component.page).toBe(3);
     expect(component.pageSize).toBe(50);
@@ -155,4 +156,59 @@ describe('RecepcionesCompraShellComponent RBAC y estados de consulta', () => {
     expect(component.error()).not.toContain('SQLSTATE');
     expect(component.error()).not.toContain('stack interno');
   });
+  it('rechaza filas fuera de la orden o estado solicitados y conserva la consulta al reintentar', () => {
+    const { component, service } = crear(['Compras:Ver']);
+    component.ngOnInit();
+    component.ordenCompraId = 8;
+    component.estado = 'Recibida';
+    for (const item of [{ ...recepcion, ordenCompraId: 9 }, { ...recepcion, estado: 'Borrador' as const }, { ...recepcion, cantidadAceptadaTotal: -1 }]) {
+      service.getPaged.mockReturnValueOnce(of(respuesta([item])));
+      component.aplicarFiltros();
+      expect(component.error()).toBeTruthy();
+      expect(component.recepciones()).toEqual([]);
+    }
+    service.getPaged.mockReturnValueOnce(of(respuesta([recepcion])));
+    component.cargar();
+    expect(component.error()).toBe('');
+    expect(component.recepciones()).toEqual([recepcion]);
+  });
+
+  it('recupera una página desaparecida sin perder la suscripción nueva', () => {
+    const { component, service } = crear(['Compras:Ver']);
+    component.ngOnInit();
+    const pendiente = new Subject<ApiResponse<PagedResult<RecepcionCompra>>>();
+    service.getPaged.mockReturnValueOnce(of({ ...respuesta([]), data: { ...respuesta([]).data, page: 2 } }))
+      .mockReturnValueOnce(pendiente);
+    component.cambiarPagina({ pageIndex: 1, pageSize: 20, length: 21 });
+    expect(component.page).toBe(1);
+    expect(component.loading()).toBe(true);
+    expect(service.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 20 }));
+    expect(pendiente.observed).toBe(true);
+    pendiente.next(respuesta([recepcion]));
+    expect(component.recepciones()).toEqual([recepcion]);
+    component.ngOnDestroy();
+    expect(pendiente.observed).toBe(false);
+  });
+
+  it('no envía fechas imposibles, tamaños, estados o destinos inválidos', () => {
+    const { component, service, router } = crear(['Compras:Ver', 'Compras:Crear']);
+    component.ngOnInit();
+    service.getPaged.mockClear();
+    for (const event of [{ pageIndex: -1, pageSize: 20, length: 21 }, { pageIndex: 0.5, pageSize: 20, length: 21 }, { pageIndex: 0, pageSize: 0, length: 21 }]) component.cambiarPagina(event);
+    component.desde = '2026-02-30';
+    component.aplicarFiltros();
+    expect(component.error()).toContain('fechas válidas');
+    component.desde = '';
+    component.estado = 'Otro';
+    component.aplicarFiltros();
+    expect(component.error()).toContain('estado');
+    expect(service.getPaged).not.toHaveBeenCalled();
+    for (const id of [0, -1, 1.5, 2147483648]) component.verDetalle(id);
+    expect(router.navigate).not.toHaveBeenCalled();
+    component.limpiarFiltros();
+    expect(component.error()).toBe('');
+    component.verDetalle(41);
+    expect(router.navigate).toHaveBeenCalledWith(['/recepciones-compra', 41]);
+  });
+
 });

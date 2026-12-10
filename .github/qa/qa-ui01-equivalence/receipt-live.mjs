@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { resolve, join } from 'node:path';
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { bind } from './browser.mjs';
@@ -118,7 +119,7 @@ async function select(page,control,label){
  await expect(control).toBeVisible();await control.click();
  await page.getByRole('option',{name:label,exact:true}).click();await expect(control).toHaveAttribute('aria-expanded','false');
 }
-async function listCase(page,cfg){
+export async function listCase(page,cfg){
  stage='list_recovery';
  const host=page.locator(listSelector),table=host.locator('table'),pager=host.locator('mat-paginator'),filter=host.locator('button[type="submit"]');
  const first=validPage(await recovery(page,cfg,path,host,table),1,20);
@@ -306,4 +307,4 @@ async function main(){
   appendFileSync(process.env.GITHUB_OUTPUT,'authenticated=pass\n');
  }finally{if(ctx)await ctx.close();await browser.close();}
 }
-main().catch(()=>{console.error('QA_RECEIPT_LIVE=FAIL stage='+stage);process.exitCode=1;});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(()=>{console.error('QA_RECEIPT_LIVE=FAIL stage='+stage);process.exitCode=1;});

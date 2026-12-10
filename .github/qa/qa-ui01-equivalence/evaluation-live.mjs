@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { resolve, join } from 'node:path';
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { bind } from './browser.mjs';
@@ -58,7 +59,7 @@ function validPage(v,n){
  check(v.items.every(x=>x&&[x.id,x.proveedorId,x.ordenCompraId,x.recepcionCompraId].every(i=>Number.isSafeInteger(i)&&i>0&&i<=2147483647))&&new Set(v.items.map(x=>x.id)).size===v.items.length,'row identities');
  return v;
 }
-async function evaluationCase(page,cfg){
+export async function evaluationCase(page,cfg){
  const host=page.locator(formSelector),table=host.getByRole('region',{name:'Resultados de evaluación de proveedores'}),rows=table.locator('tbody tr');
  const listAlert=host.locator('mat-card-content > .center[role="alert"]'),detailAlert=host.locator('section > .center[role="alert"]');
  const retry=host.getByRole('button',{name:'Reintentar',exact:true}),apply=host.getByRole('button',{name:'Aplicar',exact:true}),clear=host.getByRole('button',{name:'Limpiar',exact:true});
@@ -202,4 +203,4 @@ async function main(){
   appendFileSync(process.env.GITHUB_OUTPUT,'authenticated=pass\n');
  }finally{if(ctx)await ctx.close();await browser.close();}
 }
-main().catch(()=>{console.error('QA_EVALUATION_LIVE=FAIL stage='+stage);process.exitCode=1;});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(()=>{console.error('QA_EVALUATION_LIVE=FAIL stage='+stage);process.exitCode=1;});

@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -42,27 +42,27 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
           <form class="filters" [formGroup]="filtros" (ngSubmit)="aplicarFiltros()">
             <mat-form-field appearance="outline">
               <mat-label>Proveedor ID</mat-label>
-              <input matInput type="number" min="1" formControlName="proveedorId" />
+              <input matInput type="number" min="1" formControlName="proveedorId" [readonly]="generando()" />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Orden de compra ID</mat-label>
-              <input matInput type="number" min="1" formControlName="ordenCompraId" />
+              <input matInput type="number" min="1" formControlName="ordenCompraId" [readonly]="generando()" />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Recepción ID</mat-label>
-              <input matInput type="number" min="1" formControlName="recepcionCompraId" />
+              <input matInput type="number" min="1" formControlName="recepcionCompraId" [readonly]="generando()" />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Desde</mat-label>
-              <input matInput type="date" formControlName="desde" />
+              <input matInput type="date" formControlName="desde" [readonly]="generando()" />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Hasta</mat-label>
-              <input matInput type="date" formControlName="hasta" />
+              <input matInput type="date" formControlName="hasta" [readonly]="generando()" />
             </mat-form-field>
             <div class="filter-actions">
-              <button mat-flat-button color="primary" type="submit">Aplicar</button>
-              <button mat-button type="button" (click)="limpiarFiltros()">Limpiar</button>
+              <button mat-flat-button color="primary" type="submit" [disabled]="generando()">Aplicar</button>
+              <button mat-button type="button" (click)="limpiarFiltros()" [disabled]="generando()">Limpiar</button>
             </div>
           </form>
         </mat-card-content>
@@ -78,9 +78,9 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
               </div>
               <mat-form-field appearance="outline">
                 <mat-label>Recepción ID</mat-label>
-                <input matInput type="number" min="1" formControlName="recepcionCompraId" aria-label="Recepción de compra para generar evaluación" />
+                <input matInput type="number" min="1" formControlName="recepcionCompraId" [readonly]="generando()" aria-label="Recepción de compra para generar evaluación" />
               </mat-form-field>
-              <button mat-flat-button color="primary" type="submit" [disabled]="generando()">
+              <button mat-flat-button color="primary" type="submit" [disabled]="generando() || loading() || detalleLoading()">
                 @if (generando()) { Generando... } @else { Generar }
               </button>
             </form>
@@ -93,7 +93,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
           @if (loading()) {
             <div class="center" role="status" aria-live="polite" aria-busy="true"><mat-spinner diameter="42"></mat-spinner><span>Cargando evaluaciones...</span></div>
           } @else if (error()) {
-            <div class="center error" role="alert"><span>{{ error() }}</span> <button mat-button type="button" (click)="cargar()">Reintentar</button></div>
+            <div class="center error" role="alert"><span>{{ error() }}</span> <button mat-button type="button" (click)="cargar()" [disabled]="generando()">Reintentar</button></div>
           } @else {
             <div class="table" role="region" tabindex="0" aria-label="Resultados de evaluación de proveedores">
               <table>
@@ -114,7 +114,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
                       <td>{{ e.cantidadAceptada | number:'1.0-4' }} / {{ e.cantidadOrdenada | number:'1.0-4' }}</td>
                       <td>{{ e.cantidadDanada | number:'1.0-4' }}</td>
                       <td>{{ e.cantidadSobrante | number:'1.0-4' }}</td>
-                      <td><button mat-icon-button type="button" (click)="verDetalle(e.id)" [attr.aria-label]="'Ver evaluación ' + e.id"><mat-icon>visibility</mat-icon></button></td>
+                      <td><button mat-icon-button type="button" (click)="verDetalle(e.id)" [disabled]="generando()" [attr.aria-label]="'Ver evaluación ' + e.id"><mat-icon>visibility</mat-icon></button></td>
                     </tr>
                   } @empty {
                     <tr><td colspan="10" class="empty">No hay evaluaciones para los filtros seleccionados.</td></tr>
@@ -125,9 +125,9 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
             <footer>
               <span>{{ totalCount() }} registro(s)</span>
               <div class="pager">
-                <button mat-button type="button" [disabled]="page <= 1" (click)="cambiarPagina(page - 1)">Anterior</button>
+                <button mat-button type="button" [disabled]="generando() || page <= 1" (click)="cambiarPagina(page - 1)">Anterior</button>
                 <span>Página {{ page }} de {{ totalPages() || 1 }}</span>
-                <button mat-button type="button" [disabled]="page >= totalPages()" (click)="cambiarPagina(page + 1)">Siguiente</button>
+                <button mat-button type="button" [disabled]="generando() || page >= totalPages()" (click)="cambiarPagina(page + 1)">Siguiente</button>
               </div>
             </footer>
           }
@@ -137,7 +137,7 @@ import { EvaluacionProveedorService } from '../../../services/evaluacion-proveed
       @if (detalleLoading()) {
         <div class="center" role="status" aria-busy="true"><mat-spinner diameter="36"></mat-spinner><span>Cargando detalle de la evaluación...</span></div>
       } @else if (detalleError()) {
-        <div class="center error" role="alert"><span>{{ detalleError() }}</span><button mat-button type="button" (click)="reintentarDetalle()">Reintentar detalle</button></div>
+        <div class="center error" role="alert"><span>{{ detalleError() }}</span><button mat-button type="button" (click)="reintentarDetalle()" [disabled]="generando()">Reintentar detalle</button></div>
       } @else if (seleccionada(); as d) {
         <mat-card class="detail" aria-labelledby="detalle-title">
           <mat-card-header><mat-card-title id="detalle-title">Evaluación #{{ d.id }}</mat-card-title></mat-card-header>
@@ -209,18 +209,20 @@ export class EvaluacionesProveedorComponent implements OnInit {
   }
 
   aplicarFiltros(): void {
+    if (this.generando()) return;
     this.page = 1;
     this.cargar();
   }
 
   limpiarFiltros(): void {
+    if (this.generando()) return;
     this.filtros.reset({ proveedorId: null, ordenCompraId: null, recepcionCompraId: null, desde: '', hasta: '' });
     this.page = 1;
     this.cargar();
   }
 
   cambiarPagina(page: number): void {
-    if (this.loading() || this.error() || !Number.isSafeInteger(page) || page < 1 || page > this.totalPages()) return;
+    if (this.generando() || this.loading() || this.error() || !Number.isSafeInteger(page) || page < 1 || page > this.totalPages()) return;
     this.page = page;
     this.cargar();
   }
@@ -234,6 +236,7 @@ export class EvaluacionesProveedorComponent implements OnInit {
   }
 
   cargar(): void {
+    if (this.generando()) return;
     this.listRequest?.unsubscribe();
     this.limpiarDetalle();
     this.error.set('');
@@ -266,13 +269,17 @@ export class EvaluacionesProveedorComponent implements OnInit {
       hastaUtc: raw.hasta ? new Date(raw.hasta + 'T23:59:59.999Z').toISOString() : null
     };
 
+    const request = new Subscription();
+    this.listRequest = request;
     this.loading.set(true);
     const fail = () => {
+      if (request.closed) return;
       this.error.set('No fue posible cargar las evaluaciones.');
       this.loading.set(false);
     };
-    this.listRequest = this.service.getPaged(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    request.add(this.service.getPaged(filtro).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
+        if (request.closed) return;
         const page = response?.data;
         if (response?.success !== true || !page || !Array.isArray(page.items) ||
             page.page !== filtro.page || page.pageSize !== filtro.pageSize ||
@@ -287,16 +294,22 @@ export class EvaluacionesProveedorComponent implements OnInit {
           fail();
           return;
         }
+        if (filtro.page > 1 && filtro.page > page.totalPages) {
+          this.page = 1;
+          this.cargar();
+          return;
+        }
         this.evaluaciones.set(page.items);
         this.totalCount.set(page.totalCount);
         this.totalPages.set(page.totalPages);
         this.loading.set(false);
       },
       error: fail
-    });
+    }));
   }
 
   verDetalle(id: number): void {
+    if (this.generando()) return;
     this.limpiarDetalle();
     if (!this.idValido(id) || !this.permisos.puede('Compras', 'Ver')) return;
     this.detailId = id;
@@ -319,11 +332,11 @@ export class EvaluacionesProveedorComponent implements OnInit {
   }
 
   reintentarDetalle(): void {
-    if (this.detailId !== null && this.detalleError() && !this.detalleLoading()) this.verDetalle(this.detailId);
+    if (!this.generando() && this.detailId !== null && this.detalleError() && !this.detalleLoading()) this.verDetalle(this.detailId);
   }
 
   generar(): void {
-    if (this.generando()) return;
+    if (this.generando() || this.loading() || this.detalleLoading()) return;
     if (!this.puedeCrear() || !this.permisos.puede('Compras', 'Crear')) {
       this.snack.open('No tiene permiso Compras/Crear.', 'Cerrar', { duration: 4000 });
       return;
