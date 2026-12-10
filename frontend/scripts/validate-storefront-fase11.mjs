@@ -477,6 +477,46 @@ try {
           valid.body.includes('https://schema.org/' + stock)),
         'Precios, oferta y disponibilidad válidos deben mantener JSON-LD sin inventar precios.');
     }
+    // Optional public string fields and selected gallery data must not be coerced
+    // into cacheable descriptions, arbitrary JSON-LD nodes or image URLs.
+    for (const [kind, patch] of [
+      ['product', { descripcion: { private: 'fixture' } }],
+      ['category', { descripcion: [] }],
+      ['product', { sku: { '@type': 'Person' } }],
+      ['product', { marcaNombre: [] }],
+      ['product', { categoriaNombre: 4 }],
+      ['product', { imagenPrincipalUrl: { url: '/invalid' } }],
+      ['product', { imagenes: 'invalid' }],
+      ['product', { imagenes: null }],
+      ['product', { imagenes: [null] }],
+      ['product', { imagenes: [{ url: '/a.jpg', esPrincipal: 'false' }] }],
+      ['product', { imagenes: [{ url: {}, esPrincipal: true }] }],
+      ['product', { imagenes: [{ url: ' ', esPrincipal: true }] }]
+    ]) {
+      detailOverride = { success: true, data: { ...detail, ...patch } };
+      const rejected = responseMock();
+      await seoHandler({ ...prodReq, query: { kind, slug: '11' } }, rejected);
+      expect(rejected.statusCode === 503 && rejected.header('cache-control') === 'no-store' &&
+        rejected.header('x-robots-tag').startsWith('noindex') &&
+        !rejected.body.includes('rel="canonical"') && !rejected.body.includes('application/ld+json'),
+        'Metadata textual o galería inválida no debe publicar contenido cacheable.');
+    }
+    for (const [kind, patch] of [
+      ['product', {}],
+      ['product', { descripcion: null, sku: null, marcaNombre: null, categoriaNombre: null,
+        imagenPrincipalUrl: null, imagenes: [] }],
+      ['product', { descripcion: 'Texto', sku: 'SKU', marcaNombre: 'Marca',
+        categoriaNombre: 'Categoría', imagenes: [{ url: '/a.jpg', orden: 1, esPrincipal: true }] }],
+      ['category', { descripcion: null }]
+    ]) {
+      detailOverride = { success: true, data: { ...detail, ...patch } };
+      const valid = responseMock();
+      await seoHandler({ ...prodReq, query: { kind, slug: '11' } }, valid);
+      expect(valid.statusCode === 200 && valid.body.includes('rel="canonical"') &&
+        (patch.sku !== 'SKU' || (valid.body.includes('"sku":"SKU"') &&
+          valid.body.includes('https://solqaryn-prod.vercel.app/a.jpg'))),
+        'Metadatos opcionales válidos o nulos y fallback de galería deben conservar compatibilidad.');
+    }
     detailOverride = { success: true, data: { ...detail, activo: 'false' } };
     const invalidState = responseMock();
     await seoHandler({ ...prodReq, query: { kind: 'product', slug: '11' } }, invalidState);

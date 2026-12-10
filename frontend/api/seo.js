@@ -76,12 +76,29 @@ function requireCatalogDetail(payload, id) {
   return detail;
 }
 
+function validatePublicDetailMetadata(detail, kind) {
+  const fields = kind === 'product'
+    ? ['descripcion', 'sku', 'marcaNombre', 'categoriaNombre', 'imagenPrincipalUrl']
+    : ['descripcion'];
+  if (fields.some(field => detail[field] != null && typeof detail[field] !== 'string')) {
+    throw new Error('Invalid public catalog metadata');
+  }
+  if (kind === 'product' && detail.imagenes !== undefined &&
+      (!Array.isArray(detail.imagenes) || detail.imagenes.some(image =>
+        !image || typeof image !== 'object' || Array.isArray(image) ||
+        typeof image.url !== 'string' || !image.url.trim() ||
+        typeof image.esPrincipal !== 'boolean'))) {
+    throw new Error('Invalid public product gallery');
+  }
+}
+
 async function productPage(req, slug, brand) {
   const safe = safeSlug(slug);
   const id = requestedCatalogId(safe);
   if (id === null) return null;
   const payload = await fetchVerifiedStoreJson(req, `tienda/productos/${encodeURIComponent(safe)}`);
   const product = requireCatalogDetail(payload, id);
+  validatePublicDetailMetadata(product, 'product');
   if (typeof product.activo !== 'boolean') throw new Error('Invalid public product state');
   if (!product.activo) return null;
 
@@ -149,6 +166,7 @@ async function categoryPage(req, slug, brand) {
   if (id === null) return null;
   const payload = await fetchVerifiedStoreJson(req, `tienda/categorias/${encodeURIComponent(safe)}`);
   const category = requireCatalogDetail(payload, id);
+  validatePublicDetailMetadata(category, 'category');
 
   const canonical = `${publicOrigin(req)}/tienda/categoria/${encodeURIComponent(category.slug)}`;
   const description = cleanText(
