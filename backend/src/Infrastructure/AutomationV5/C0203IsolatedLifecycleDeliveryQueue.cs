@@ -11,7 +11,7 @@ namespace Solqaryn.Infrastructure.AutomationV5;
 /// scheduler, provider client, live tenant writes or platform authorization.
 /// A lease is never a permission to execute commercial side effects.
 /// </summary>
-public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> factory)
+public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> factory, bool requireAuditedProfile = false)
 {
     private readonly Func<DbConnection> _factory = factory ?? throw new ArgumentNullException(nameof(factory));
     private const int MaxAttempts = 4;
@@ -65,6 +65,8 @@ public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> facto
             await db.OpenAsync(cancellationToken);
             if (!IsMysql84(db)) return false;
             await using var tx = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            if (requireAuditedProfile && !await C0203IsolatedLifecycleAuditTrail.VerifyProfileAsync(db, tx, cancellationToken))
+                return false;
             await using var cmd = Sql(db, tx, """
                 INSERT INTO V44C0203LifecycleQueue
                     (TenantId, ResultRevision, ResultState, ReceiptKeyHash)
@@ -97,6 +99,8 @@ public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> facto
             await db.OpenAsync(cancellationToken);
             if (!IsMysql84(db)) return null;
             await using var tx = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            if (requireAuditedProfile && !await C0203IsolatedLifecycleAuditTrail.VerifyProfileAsync(db, tx, cancellationToken))
+                return null;
 
             // EXPIRED_FOURTH_LEASE: a crashed worker cannot call TryFailAsync.
             // Quarantine its exhausted final lease durably before selecting work,
@@ -198,7 +202,11 @@ public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> facto
             if (!IsIsolated(db)) return false;
             await db.OpenAsync(cancellationToken);
             if (!IsMysql84(db)) return false;
+            await using var tx = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            if (requireAuditedProfile && !await C0203IsolatedLifecycleAuditTrail.VerifyProfileAsync(db, tx, cancellationToken))
+                return false;
             await using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
             cmd.CommandText = acknowledge ? """
                 UPDATE V44C0203LifecycleQueue
                 SET AckUtc=UTC_TIMESTAMP(6), LeaseToken=NULL, LeaseUntilUtc=NULL
@@ -225,7 +233,9 @@ public sealed class C0203IsolatedLifecycleDeliveryQueue(Func<DbConnection> facto
             Add(cmd, "@attempt", lease.Attempt);
             Add(cmd, "@state", (int)lease.TargetState);
             if (!acknowledge) Add(cmd, "@seconds", retrySeconds);
-            return await cmd.ExecuteNonQueryAsync(cancellationToken) == 1;
+            if (await cmd.ExecuteNonQueryAsync(cancellationToken) != 1) return false;
+            await tx.CommitAsync(cancellationToken);
+            return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }

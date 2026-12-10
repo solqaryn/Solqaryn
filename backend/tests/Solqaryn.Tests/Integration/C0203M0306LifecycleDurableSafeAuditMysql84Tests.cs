@@ -100,7 +100,7 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                   (813,1,1,UTC_TIMESTAMP(6))
                 """);
 
-            var store = new StateStore(() => new OracleConnection(scopedOracle));
+            var store = new StateStore(() => new OracleConnection(scopedOracle), requireAuditedProfile: true);
             Assert.Equal(StateStore.Status.Applied, (await store.ApplyAsync(
                 Evidence(811), Command(811, Rules.State.Active,
                     Rules.Command.Suspend, "first-a"))).Code);
@@ -111,12 +111,47 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                 Evidence(813), Command(813, Rules.State.Requested,
                     Rules.Command.BeginProvisioning, "first-c"))).Code);
 
-            var queue = new Queue(() => new OracleConnection(scopedOracle));
+            var queue = new Queue(() => new OracleConnection(scopedOracle), requireAuditedProfile: true);
             Assert.True(await queue.CaptureCommittedAsync(811));
             Assert.True(await queue.CaptureCommittedAsync(812));
             Assert.True(await queue.CaptureCommittedAsync(813));
             var logger = new ProbeLogger();
             var audit = new Audit(() => new OracleConnection(scopedOracle), logger);
+
+            // Neither missing nor same-name replacement triggers may allow
+            // source/queue mutation or replay in the explicit audited profile.
+            await Sql("INSERT INTO V44C0203LifecycleState VALUES (820,1,1,UTC_TIMESTAMP(6))");
+            var probeCommand = Command(820, Rules.State.Requested,
+                Rules.Command.BeginProvisioning, "profile-guard");
+            foreach (var (name, timing, table, definition) in new[]
+            {
+                ("TR_C0203_ReceiptAudit", "AFTER INSERT", "V44C0203LifecycleReceipt", Audit.ReceiptAuditTriggerSql),
+                ("TR_C0203_QueueCaptureAudit", "BEFORE INSERT", "V44C0203LifecycleQueue", Audit.QueueCaptureAuditTriggerSql),
+                ("TR_C0203_QueueAudit", "AFTER UPDATE", "V44C0203LifecycleQueue", Audit.QueueAuditTriggerSql)
+            })
+            {
+                await Sql("DROP TRIGGER " + name);
+                Assert.Equal(StateStore.Status.Unavailable, (await store.ApplyAsync(
+                    Evidence(820), probeCommand)).Code);
+                Assert.False(await queue.CaptureCommittedAsync(811));
+                Assert.Null(await queue.TryLeaseAsync(811));
+                Assert.Equal(Audit.Status.Unavailable,
+                    (await audit.ObserveAsync(811, 2, Audit.Kind.Committed)).Code);
+                await Sql("CREATE TRIGGER " + name + " " + timing + " ON " + table +
+                    " FOR EACH ROW SET @sq_audit_probe=1");
+                Assert.Equal(StateStore.Status.Unavailable, (await store.ApplyAsync(
+                    Evidence(820), probeCommand)).Code);
+                Assert.False(await queue.CaptureCommittedAsync(811));
+                Assert.Null(await queue.TryLeaseAsync(811));
+                Assert.Equal(Audit.Status.Unavailable,
+                    (await audit.ObserveAsync(811, 2, Audit.Kind.Committed)).Code);
+                await Sql("DROP TRIGGER " + name);
+                await Sql(definition);
+                Assert.Equal(1L, await Count("SELECT Revision FROM V44C0203LifecycleState WHERE TenantId=820"));
+                Assert.Equal(0L, await Count("SELECT COUNT(*) FROM V44C0203LifecycleReceipt WHERE TenantId=820"));
+                Assert.Equal(Audit.Status.Replay,
+                    (await audit.ObserveAsync(811, 2, Audit.Kind.Committed)).Code);
+            }
 
             var recorded = await audit.ObserveAsync(811, 2, Audit.Kind.Committed);
             Assert.Equal(Audit.Status.Replay, recorded.Code);
@@ -151,12 +186,39 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Retry,
                     first with { Token = new string('0', 32) })).Code);
             Assert.False(await queue.TryAckAsync(first));
+            // Reproduce the released-token hole in the actual MySQL trigger:
+            // the old trigger accepted this ACK and journaled it as durable.
+            await Assert.ThrowsAsync<MySqlException>(() => Sql("""
+                UPDATE V44C0203LifecycleQueue
+                SET AckUtc=UTC_TIMESTAMP(6)
+                WHERE TenantId=811 AND ResultRevision=2
+                """));
+            Assert.Equal(0L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleAudit
+                WHERE TenantId=811 AND ResultRevision=2 AND AuditKind=3
+                """));
+            Assert.Equal(1L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleQueue
+                WHERE TenantId=811 AND ResultRevision=2 AND AttemptCount=1
+                  AND AckUtc IS NULL AND LeaseToken IS NULL
+                """));
 
             var second = await queue.TryLeaseAsync(811);
             Assert.NotNull(second);
             Assert.Equal(2, second.Attempt);
             Assert.Equal(Audit.Status.Replay,
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Leased, second)).Code);
+            await Sql("DROP TRIGGER TR_C0203_QueueAudit");
+            await Sql("CREATE TRIGGER TR_C0203_QueueAudit AFTER UPDATE ON V44C0203LifecycleQueue FOR EACH ROW SET @sq_audit_probe=1");
+            Assert.False(await queue.TryAckAsync(second));
+            Assert.False(await queue.TryFailAsync(second, 0));
+            Assert.Equal(1L, await Count("""
+                SELECT COUNT(*) FROM V44C0203LifecycleQueue
+                WHERE TenantId=811 AND ResultRevision=2 AND AttemptCount=2
+                  AND AckUtc IS NULL AND LeaseToken IS NOT NULL
+                """));
+            await Sql("DROP TRIGGER TR_C0203_QueueAudit");
+            await Sql(Audit.QueueAuditTriggerSql);
             Assert.True(await queue.TryAckAsync(second));
             Assert.Equal(Audit.Status.Replay,
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Acknowledged, second)).Code);
@@ -207,11 +269,21 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
             Assert.Equal(Audit.Status.Denied,
                 (await audit.ObserveAsync(813, 2, Audit.Kind.Quarantined,
                     heldFourth with { Token = new string('0', 32) })).Code);
+            // Privileged fixture clock adjustment; no adapter action is
+            // performed until the verified trigger has been restored.
+            await Sql("DROP TRIGGER TR_C0203_QueueAudit");
             await Sql("""
                 UPDATE V44C0203LifecycleQueue
                 SET LeaseUntilUtc=DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 SECOND)
                 WHERE TenantId=813 AND ResultRevision=2 AND AttemptCount=4
                 """);
+            await Sql(Audit.QueueAuditTriggerSql);
+            await Assert.ThrowsAsync<MySqlException>(() => Sql("""
+                UPDATE V44C0203LifecycleQueue
+                SET AckUtc=UTC_TIMESTAMP(6),LeaseToken=NULL,LeaseUntilUtc=NULL
+                WHERE TenantId=813 AND ResultRevision=2
+                """));
+            Assert.False(await queue.TryAckAsync(heldFourth));
             Assert.Null(await queue.TryLeaseAsync(813));
             Assert.Equal(Audit.Status.Replay,
                 (await audit.ObserveAsync(813, 2, Audit.Kind.Quarantined, heldFourth)).Code);
@@ -233,7 +305,7 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                 SET ReceiptKeyHash=REPEAT('F',64)
                 WHERE TenantId=811 AND ResultRevision=2
                 """);
-            Assert.Equal(Audit.Status.Denied,
+            Assert.Equal(Audit.Status.Unavailable,
                 (await audit.ObserveAsync(811, 2, Audit.Kind.Committed)).Code);
             await Sql("""
                 UPDATE V44C0203LifecycleReceipt
@@ -317,6 +389,10 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                 DELETE FROM V44C0203LifecycleAudit
                 WHERE TenantId=817 AND ResultRevision=3 AND AuditKind=1
                 """);
+            Assert.Equal(StateStore.Status.Unavailable, (await store.ApplyAsync(
+                Evidence(817), Command(817, Rules.State.Provisioning,
+                    Rules.Command.CompleteProvisioning, "capture-second") with
+                    { ExpectedRevision = 2 })).Code);
             Assert.False(await queue.CaptureCommittedAsync(817));
             Assert.Equal(0L, await Count("""
                 SELECT COUNT(*) FROM V44C0203LifecycleQueue WHERE TenantId=817
@@ -354,6 +430,10 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                     REPEAT('F',64),NULL,UTC_TIMESTAMP(6)
                 FROM V44C0203LifecycleReceipt WHERE TenantId=817 AND ResultRevision=3
                 """);
+            Assert.Equal(StateStore.Status.Unavailable, (await store.ApplyAsync(
+                Evidence(817), Command(817, Rules.State.Provisioning,
+                    Rules.Command.CompleteProvisioning, "capture-second") with
+                    { ExpectedRevision = 2 })).Code);
             Assert.False(await queue.CaptureCommittedAsync(817));
             Assert.Equal(0L, await Count("""
                 SELECT COUNT(*) FROM V44C0203LifecycleQueue WHERE TenantId=817
@@ -365,6 +445,10 @@ public sealed class C0203M0306LifecycleDurableSafeAuditMysql84Tests
                 SET a.ReceiptKeyHash=r.KeyHash
                 WHERE a.TenantId=817 AND a.ResultRevision=3 AND a.AuditKind=1
                 """);
+            Assert.Equal(StateStore.Status.Replay, (await store.ApplyAsync(
+                Evidence(817), Command(817, Rules.State.Provisioning,
+                    Rules.Command.CompleteProvisioning, "capture-second") with
+                    { ExpectedRevision = 2 })).Code);
             Assert.True(await queue.CaptureCommittedAsync(817));
             Assert.True(await queue.CaptureCommittedAsync(817));
             Assert.Equal(2L, await Count("""

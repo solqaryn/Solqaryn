@@ -122,6 +122,91 @@ public sealed class C0203IsolatedLifecycleAuditTrail
         ) THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_RECEIPT_MISMATCH';
         END IF;
+        IF NOT (OLD.TenantId<=>NEW.TenantId)
+            OR NOT (OLD.ResultRevision<=>NEW.ResultRevision)
+            OR NOT (OLD.ResultState<=>NEW.ResultState)
+            OR NOT (OLD.ReceiptKeyHash<=>NEW.ReceiptKeyHash)
+            OR NOT (OLD.CreatedUtc<=>NEW.CreatedUtc) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_IMMUTABLE_QUEUE';
+        END IF;
+        IF NOT (OLD.AttemptCount<=>NEW.AttemptCount
+            AND OLD.LeaseToken<=>NEW.LeaseToken
+            AND OLD.LastLeaseTokenHash<=>NEW.LastLeaseTokenHash
+            AND OLD.LeaseUntilUtc<=>NEW.LeaseUntilUtc
+            AND OLD.NextAttemptUtc<=>NEW.NextAttemptUtc
+            AND OLD.AckUtc<=>NEW.AckUtc
+            AND OLD.DeadLetterUtc<=>NEW.DeadLetterUtc) THEN
+            IF OLD.AckUtc IS NOT NULL OR OLD.DeadLetterUtc IS NOT NULL THEN
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_TERMINAL_QUEUE';
+            END IF;
+            IF OLD.AttemptCount>0 AND (
+                NOT EXISTS (
+                    SELECT 1 FROM V44C0203LifecycleAudit leaseAudit
+                    WHERE leaseAudit.TenantId=OLD.TenantId
+                      AND leaseAudit.ResultRevision=OLD.ResultRevision
+                      AND leaseAudit.AuditKind=2 AND leaseAudit.AuditCode='LEASED'
+                      AND leaseAudit.AttemptCount=OLD.AttemptCount
+                      AND leaseAudit.ReceiptKeyHash=OLD.ReceiptKeyHash
+                      AND leaseAudit.ResultState=OLD.ResultState
+                      AND leaseAudit.LeaseTokenHash=OLD.LastLeaseTokenHash
+                ) OR (OLD.LeaseToken IS NOT NULL AND (
+                    OLD.LeaseUntilUtc IS NULL
+                    OR NOT (OLD.LastLeaseTokenHash<=>UPPER(SHA2(OLD.LeaseToken,256)))
+                ))
+            ) THEN
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_PREVIOUS_LEASE_MISMATCH';
+            END IF;
+            IF NEW.AttemptCount=OLD.AttemptCount+1 THEN
+                IF OLD.AttemptCount>=4 OR OLD.NextAttemptUtc>UTC_TIMESTAMP(6)
+                    OR (OLD.LeaseToken IS NOT NULL AND OLD.LeaseUntilUtc>UTC_TIMESTAMP(6))
+                    OR (OLD.LeaseToken IS NULL AND OLD.LeaseUntilUtc IS NOT NULL)
+                    OR (OLD.AttemptCount>0 AND OLD.LeaseToken IS NULL AND NOT EXISTS (
+                        SELECT 1 FROM V44C0203LifecycleAudit retryAudit
+                        WHERE retryAudit.TenantId=OLD.TenantId
+                          AND retryAudit.ResultRevision=OLD.ResultRevision
+                          AND retryAudit.AuditKind=4 AND retryAudit.AuditCode='RETRY'
+                          AND retryAudit.AttemptCount=OLD.AttemptCount
+                          AND retryAudit.ReceiptKeyHash=OLD.ReceiptKeyHash
+                          AND retryAudit.ResultState=OLD.ResultState
+                          AND retryAudit.LeaseTokenHash=OLD.LastLeaseTokenHash
+                    ))
+                    OR NEW.LeaseToken IS NULL OR NEW.LeaseToken NOT REGEXP '^[0-9A-Fa-f]{32}$'
+                    OR NOT (NEW.LastLeaseTokenHash<=>UPPER(SHA2(NEW.LeaseToken,256)))
+                    OR NEW.LeaseUntilUtc IS NULL OR NEW.LeaseUntilUtc<=UTC_TIMESTAMP(6)
+                    OR NEW.LeaseUntilUtc>DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 SECOND)
+                    OR NOT (OLD.NextAttemptUtc<=>NEW.NextAttemptUtc)
+                    OR NEW.AckUtc IS NOT NULL OR NEW.DeadLetterUtc IS NOT NULL THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_INVALID_LEASE';
+                END IF;
+            ELSEIF NEW.AttemptCount=OLD.AttemptCount
+                AND OLD.AttemptCount BETWEEN 1 AND 4
+                AND OLD.LeaseToken IS NOT NULL AND OLD.LeaseUntilUtc IS NOT NULL
+                AND NEW.LeaseToken IS NULL AND NEW.LeaseUntilUtc IS NULL
+                AND OLD.LastLeaseTokenHash<=>NEW.LastLeaseTokenHash THEN
+                IF NEW.AckUtc IS NOT NULL THEN
+                    IF OLD.LeaseUntilUtc<=UTC_TIMESTAMP(6) OR NEW.DeadLetterUtc IS NOT NULL
+                        OR NOT (NEW.AckUtc<=>UTC_TIMESTAMP(6))
+                        OR NOT (OLD.NextAttemptUtc<=>NEW.NextAttemptUtc) THEN
+                        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_INVALID_ACK';
+                    END IF;
+                ELSEIF NEW.DeadLetterUtc IS NOT NULL THEN
+                    IF OLD.AttemptCount<>4 OR NOT (NEW.DeadLetterUtc<=>UTC_TIMESTAMP(6))
+                        OR (OLD.LeaseUntilUtc<=UTC_TIMESTAMP(6)
+                            AND NOT (OLD.NextAttemptUtc<=>NEW.NextAttemptUtc))
+                        OR (OLD.LeaseUntilUtc>UTC_TIMESTAMP(6)
+                            AND (NEW.NextAttemptUtc<UTC_TIMESTAMP(6)
+                                OR NEW.NextAttemptUtc>DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 300 SECOND))) THEN
+                        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_INVALID_QUARANTINE';
+                    END IF;
+                ELSEIF OLD.AttemptCount>=4 OR OLD.LeaseUntilUtc<=UTC_TIMESTAMP(6)
+                    OR NEW.NextAttemptUtc<UTC_TIMESTAMP(6)
+                    OR NEW.NextAttemptUtc>DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 300 SECOND) THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_INVALID_RETRY';
+                END IF;
+            ELSE
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_INVALID_TRANSITION';
+            END IF;
+        END IF;
         IF ((OLD.DeadLetterUtc IS NULL AND NEW.DeadLetterUtc IS NOT NULL)
             OR (OLD.AckUtc IS NULL AND NEW.AckUtc IS NOT NULL)
             OR (OLD.LeaseToken IS NOT NULL AND NEW.LeaseToken IS NULL)
@@ -136,7 +221,8 @@ public sealed class C0203IsolatedLifecycleAuditTrail
                         AND terminal.ResultRevision=earlier.ResultRevision
                         AND terminal.ReceiptKeyHash=earlier.KeyHash
                         AND terminal.ResultState=earlier.ResultState
-                        AND terminal.AuditKind IN (3,5)
+                        AND ((terminal.AuditKind=3 AND terminal.AuditCode='ACKNOWLEDGED')
+                          OR (terminal.AuditKind=5 AND terminal.AuditCode='QUARANTINED'))
                   )
             ) THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='LIFECYCLE_PREDECESSOR_UNRESOLVED';
@@ -167,10 +253,83 @@ public sealed class C0203IsolatedLifecycleAuditTrail
         END
         """;
 
+    // Explicit audited profile: retain metadata locks on the three tables
+    // until the caller commits. Trigger DDL cannot interleave after this check.
+    // No automatic upgrade of the earlier intentionally unaudited fixtures.
+    internal static async Task<bool> VerifyProfileAsync(DbConnection db,
+        DbTransaction tx, CancellationToken token)
+    {
+        await using (var pin = Sql(db, tx, """
+            SELECT 1 FROM V44C0203LifecycleReceipt
+            CROSS JOIN V44C0203LifecycleQueue
+            CROSS JOIN V44C0203LifecycleAudit LIMIT 0
+            """))
+        await using (var rows = await pin.ExecuteReaderAsync(token))
+        {
+            // Open and close the reader; LIMIT 0 acquires table metadata,
+            // not business rows or tenant data.
+        }
+
+        var expected = new Dictionary<string, (string Timing, string Event, string Table, string Body)>(
+            StringComparer.Ordinal)
+        {
+            ["TR_C0203_ReceiptAudit"] = ("AFTER", "INSERT", "V44C0203LifecycleReceipt",
+                TriggerBody(ReceiptAuditTriggerSql)),
+            ["TR_C0203_QueueCaptureAudit"] = ("BEFORE", "INSERT", "V44C0203LifecycleQueue",
+                TriggerBody(QueueCaptureAuditTriggerSql)),
+            ["TR_C0203_QueueAudit"] = ("AFTER", "UPDATE", "V44C0203LifecycleQueue",
+                TriggerBody(QueueAuditTriggerSql))
+        };
+        await using var command = Sql(db, tx, """
+            SELECT TRIGGER_NAME, ACTION_TIMING, EVENT_MANIPULATION,
+                   EVENT_OBJECT_TABLE, ACTION_STATEMENT
+            FROM information_schema.TRIGGERS
+            WHERE TRIGGER_SCHEMA=DATABASE()
+              AND EVENT_OBJECT_TABLE IN ('V44C0203LifecycleReceipt','V44C0203LifecycleQueue')
+            """);
+        await using var triggers = await command.ExecuteReaderAsync(token);
+        while (await triggers.ReadAsync(token))
+        {
+            var name = triggers.GetString(0);
+            if (!expected.Remove(name, out var contract) ||
+                !string.Equals(contract.Timing, triggers.GetString(1), StringComparison.Ordinal) ||
+                !string.Equals(contract.Event, triggers.GetString(2), StringComparison.Ordinal) ||
+                !string.Equals(contract.Table, triggers.GetString(3), StringComparison.Ordinal) ||
+                !string.Equals(contract.Body, NormalizeBody(triggers.GetString(4)), StringComparison.Ordinal))
+                return false;
+        }
+        return expected.Count == 0;
+    }
+
+    private static string TriggerBody(string definition)
+    {
+        const string marker = "FOR EACH ROW";
+        var index = definition.IndexOf(marker, StringComparison.Ordinal);
+        if (index < 0) throw new InvalidOperationException("LIFECYCLE_PROFILE_INVALID");
+        return NormalizeBody(definition[(index + marker.Length)..]);
+    }
+
+    private static string NormalizeBody(string body) =>
+        System.Text.RegularExpressions.Regex.Replace(body.Trim().TrimEnd(';'), @"\s+", " ");
+
+    internal static async Task<bool> HasCommittedAnchorAsync(DbConnection db, DbTransaction tx,
+        int tenant, long revision, int state, string keyHash, CancellationToken token)
+    {
+        await using var command = Sql(db, tx, """
+            SELECT 1 FROM V44C0203LifecycleAudit
+            WHERE TenantId=@tenant AND ResultRevision=@revision
+              AND AuditKind=1 AND AttemptCount=0 AND AuditCode='COMMITTED'
+              AND ResultState=@state AND ReceiptKeyHash=@hash AND LeaseTokenHash IS NULL
+            FOR UPDATE
+            """, ("@tenant", tenant), ("@revision", revision), ("@state", state), ("@hash", keyHash));
+        return Convert.ToInt64(await command.ExecuteScalarAsync(token),
+            System.Globalization.CultureInfo.InvariantCulture) == 1;
+    }
+
     /// <summary>
     /// Records only a database-observed fact, never an assertion supplied by
     /// the client. A stored event is a history marker, not a delivery grant.
-    /// All source/queue checks and the insert share a locked InnoDB transaction.
+    /// All source/queue checks share a locked InnoDB transaction; only triggers write.
     /// </summary>
     public async Task<Result> ObserveAsync(int tenantId, long revision, Kind kind,
         Queue.Lease? lease = null, CancellationToken cancellationToken = default)
@@ -191,6 +350,8 @@ public sealed class C0203IsolatedLifecycleAuditTrail
                 return SafeResult(Status.Denied, kind, 0);
             await using var tx = await db.BeginTransactionAsync(
                 IsolationLevel.ReadCommitted, cancellationToken);
+            if (!await VerifyProfileAsync(db, tx, cancellationToken))
+                return SafeResult(Status.Unavailable, kind, 0);
 
             int committedState;
             string receiptHash;

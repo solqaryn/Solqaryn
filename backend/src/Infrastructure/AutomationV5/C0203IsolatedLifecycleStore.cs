@@ -14,7 +14,7 @@ namespace Solqaryn.Infrastructure.AutomationV5;
 /// A trusted evidence snapshot is a precondition for this isolated adapter, NOT
 /// proof of a live JWT or authorization to activate a commercial lifecycle.
 /// </summary>
-public sealed class C0203IsolatedLifecycleStore(Func<DbConnection> factory)
+public sealed class C0203IsolatedLifecycleStore(Func<DbConnection> factory, bool requireAuditedProfile = false)
 {
     private readonly Func<DbConnection> _factory = factory ?? throw new ArgumentNullException(nameof(factory));
 
@@ -80,6 +80,8 @@ public sealed class C0203IsolatedLifecycleStore(Func<DbConnection> factory)
             if (!db.ServerVersion.StartsWith("8.4.", StringComparison.Ordinal))
                 return new(Status.Denied);
             await using var tx = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
+            if (requireAuditedProfile && !await C0203IsolatedLifecycleAuditTrail.VerifyProfileAsync(db, tx, token))
+                return new(Status.Unavailable);
 
             // Lock the tenant row before lookup/transition; concurrent identical
             // requests wait, then read the committed immutable receipt.
@@ -97,6 +99,7 @@ public sealed class C0203IsolatedLifecycleStore(Func<DbConnection> factory)
             }
             if (!Enum.IsDefined(current) || revision <= 0) return new(Status.Unavailable);
 
+            Result? replay = null;
             await using (var cmd = Sql(db, tx, """
                 SELECT TenantId, PayloadHash, OperationId, SourceState, SourceRevision,
                        ResultState, ResultRevision FROM V44C0203LifecycleReceipt
@@ -115,10 +118,20 @@ public sealed class C0203IsolatedLifecycleStore(Func<DbConnection> factory)
                     var committedState = (Rules.State)rows.GetInt32(5);
                     var committedRevision = rows.GetInt64(6);
                     token.ThrowIfCancellationRequested();
-                    return Enum.IsDefined(committedState) && committedRevision == intent.ExpectedRevision + 1
+                    replay = Enum.IsDefined(committedState) && committedRevision == intent.ExpectedRevision + 1
                         && revision >= committedRevision && (revision != committedRevision || current == committedState)
-                        ? new(Status.Replay, committedState, committedRevision) : new(Status.Unavailable);
+                        ? new Result(Status.Replay, committedState, committedRevision) : new Result(Status.Unavailable);
                 }
+            }
+
+            if (replay is { } previous)
+            {
+                if (requireAuditedProfile && previous.Code == Status.Replay &&
+                    (previous.Revision is not long replayRevision || previous.State is not Rules.State replayState ||
+                    !await C0203IsolatedLifecycleAuditTrail.HasCommittedAnchorAsync(db, tx,
+                        tenant, replayRevision, (int)replayState, keyHash, token)))
+                    return new(Status.Unavailable);
+                return previous;
             }
 
             var snapshot = trusted with { PersistedState = current, PersistedRevision = revision };
