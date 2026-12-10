@@ -161,11 +161,13 @@ public sealed class C0402M0306StructuredAuditTests
         Assert.DoesNotContain("private-", string.Join(";", logger.Lines));
     }
 
-    [Fact]
-    public async Task CancellationAfterAuditAwaitOnlyLogsPrecommitAttempt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellationAfterAuditAwaitOnlyLogsPrecommitAttempt(bool accepted)
     {
         using var cts = new CancellationTokenSource();
-        var sink = new TestSink { CancelAfterAppend = cts };
+        var sink = new TestSink { Accept = accepted, CancelAfterAppend = cts };
         var logger = new TestLogger();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             await MakeAuditor(sink, logger).PrepareAuditedAsync(Intent(), cts.Token));
@@ -173,6 +175,21 @@ public sealed class C0402M0306StructuredAuditTests
         Assert.Single(logger.Lines);
         Assert.Contains("audit attempt", logger.Lines[0]);
         Assert.DoesNotContain("private-", logger.Lines[0]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellationDuringLogAvailabilityProbePrecedesResult(bool enabled)
+    {
+        using var cts = new CancellationTokenSource();
+        var sink = new TestSink();
+        var logger = new TestLogger { Enabled = enabled, CancelOnProbe = cts };
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await MakeAuditor(sink, logger).PrepareAuditedAsync(Intent(), cts.Token));
+        Assert.Equal(cts.Token, error.CancellationToken);
+        Assert.Equal(0, sink.Attempts);
+        Assert.Empty(logger.Lines);
     }
 
     private sealed class ActorSource(bool revoked, bool sourceThrows, bool timeout = false) :
@@ -237,7 +254,12 @@ public sealed class C0402M0306StructuredAuditTests
         public bool Throw { get; init; }
         public bool Timeout { get; init; }
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => Enabled;
+        public CancellationTokenSource? CancelOnProbe { get; init; }
+        public bool IsEnabled(LogLevel logLevel)
+        {
+            CancelOnProbe?.Cancel();
+            return Enabled;
+        }
         public void Log<TState>(
             LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)

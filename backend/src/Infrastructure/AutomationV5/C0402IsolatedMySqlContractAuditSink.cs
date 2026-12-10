@@ -37,6 +37,7 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
         try
         {
             await using var db = _factory();
+            token.ThrowIfCancellationRequested();
             if (db is not MySqlConnection mysql ||
                 mysql.State != ConnectionState.Closed ||
                 !IsIsolated(mysql.ConnectionString))
@@ -65,7 +66,9 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
             Add("@utc", DateTime.UtcNow);
             try
             {
-                if (await cmd.ExecuteNonQueryAsync(token) != 1)
+                var inserted = await cmd.ExecuteNonQueryAsync(token);
+                token.ThrowIfCancellationRequested();
+                if (inserted != 1)
                     return false;
             }
             catch (MySqlException ex) when (ex.Number == 1062)
@@ -86,15 +89,20 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
                 parameter.Value = entry.EventId;
                 existing.Parameters.Add(parameter);
                 await using var reader = await existing.ExecuteReaderAsync(token);
-                if (!await reader.ReadAsync(token) ||
-                    !string.Equals(reader.GetString(0), entry.EventId, StringComparison.Ordinal) ||
-                    !string.Equals(reader.GetString(1), entry.EventCode, StringComparison.Ordinal) ||
-                    !string.Equals(reader.GetString(2), entry.OutcomeCode, StringComparison.Ordinal) ||
-                    reader.GetBoolean(3) != entry.IsDomainCandidateOnly ||
-                    await reader.ReadAsync(token))
+                var matches = await reader.ReadAsync(token) &&
+                    string.Equals(reader.GetString(0), entry.EventId, StringComparison.Ordinal) &&
+                    string.Equals(reader.GetString(1), entry.EventCode, StringComparison.Ordinal) &&
+                    string.Equals(reader.GetString(2), entry.OutcomeCode, StringComparison.Ordinal) &&
+                    reader.GetBoolean(3) == entry.IsDomainCandidateOnly &&
+                    !await reader.ReadAsync(token);
+                token.ThrowIfCancellationRequested();
+                if (!matches)
                     return false;
             }
             await tx.CommitAsync(token);
+            // A committed audit may remain if the caller cancels here; never
+            // convert that cancellation into an acknowledged preflight.
+            token.ThrowIfCancellationRequested();
             return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -103,6 +111,9 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // A provider may surface a non-cancellation error when the caller
+            // token has already been cancelled. Preserve caller cancellation.
+            token.ThrowIfCancellationRequested();
             // Never reveal SQL, connection strings, tenant, actor or raw payload.
             return false;
         }

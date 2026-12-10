@@ -139,6 +139,38 @@ public sealed class C0402M0306DurableAuditMysql84Tests
                 await sink.AppendAsync(new C0402ContractAuditEntry(
                     "C0402_CONTRACT_PREFLIGHT", accepted.Code, true),
                     new CancellationToken(true)));
+            // Exercise the real MySQL sink at its connection boundary, not a
+            // synthetic success. Cancellation must win even if the factory
+            // reports a generic provider error or returns an unopened connection.
+            using (var cancelledFactory = new CancellationTokenSource())
+            {
+                var interrupted = new C0402IsolatedMySqlContractAuditSink(() =>
+                {
+                    cancelledFactory.Cancel();
+                    throw new InvalidOperationException("private-factory-failure");
+                });
+                var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                    await interrupted.AppendAsync(new C0402ContractAuditEntry(
+                        "C0402_CONTRACT_PREFLIGHT", accepted.Code, true),
+                        cancelledFactory.Token));
+                Assert.Equal(cancelledFactory.Token, error.CancellationToken);
+            }
+            using (var cancelledConnection = new CancellationTokenSource())
+            {
+                var interrupted = new C0402IsolatedMySqlContractAuditSink(() =>
+                {
+                    cancelledConnection.Cancel();
+                    return new MySqlConnection(isolated);
+                });
+                var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                    await interrupted.AppendAsync(new C0402ContractAuditEntry(
+                        "C0402_CONTRACT_PREFLIGHT", accepted.Code, true),
+                        cancelledConnection.Token));
+                Assert.Equal(cancelledConnection.Token, error.CancellationToken);
+            }
+            // The existing physical row count below also proves that neither
+            // cancelled factory path inserted an extra audit row.
+
             // A lost acknowledgement must be recoverable by replaying the
             // very same server-generated event, not by rewriting audit history.
             var replay = new C0402ContractAuditEntry(
