@@ -1,5 +1,9 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-10 Honduras — Lote 20: integración contable previa a despliegue
+
+El candidato integrado cd8b316c721b11fcc8a500e09cfee31843b3f1a5 incorpora los blobs contables previamente aprobados (titularidad, integridad y concurrencia), preserva el código de los lotes 21/22/23 y añade guard de esquema en arranque QA. Ejecución independiente de compilación, regresión backend completa, MySQL causal y comprobación de SQL/modelo; no aplica DDL a la fuente. Ensayo restaurado 48695394270 PASS y concurrencia 48695965375 PASS; permanecen pendientes aplicación coordinada autorizada, verificación fresca de históricos y certificación LIVE. El nuevo código no está aún en el árbol desplegable. Sin certificaciones adicionales ni modificación de datos; rollback del arnés por revert. MAPA_ARQUITECTURA: SIN_CAMBIO para el árbol servido.
+
 ## 2026-12-10 Honduras — Lotes 20 y 21: recuperación de resultados causales
 
 Run 48695394270 job 149681084845 SUCCESS: V11 aplicada en copia restaurada, 142 tablas, 120 migraciones, conservación histórica e IAM. Cinco tablas contables sin registros históricos; QA_V11_HISTORICAL_OWNERS_UNRESOLVED=0; QA_LOTE21_LEGACY_DOCUMENTS=0 en esa copia; no se afirma estado futuro de fuente. Run 48695965375 job 149683076797 SUCCESS 12/12 concurrencia contable MySQL; proveedor job 149683077103 falló al compilar CS4007 antes de consultar credenciales. Se corrige la comparación SHA-256 del candidato externo 842a076c5c3bed2c28df22ce3e5ad6be60ea0e12, manteniendo comprobaciones y autorización protegida QA. Se relanza sólo el proveedor, conservando la aprobación contable. Sin cambio de esquema servido, datos, secretos ni infraestructura. Pendientes integración y aplicación coordinada de V11, certificación LIVE y proveedor externo. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.

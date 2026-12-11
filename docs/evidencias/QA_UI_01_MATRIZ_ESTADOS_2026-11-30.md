@@ -1,5 +1,9 @@
 # QA-UI-01 — Matriz de cobertura dirigida de estados internos
 
+## 2026-12-10 Honduras — Lote 20: integración contable previa a despliegue
+
+El candidato integrado cd8b316c721b11fcc8a500e09cfee31843b3f1a5 incorpora los blobs contables previamente aprobados (titularidad, integridad y concurrencia), preserva el código de los lotes 21/22/23 y añade guard de esquema en arranque QA. Ejecución independiente de compilación, regresión backend completa, MySQL causal y comprobación de SQL/modelo; no aplica DDL a la fuente. Ensayo restaurado 48695394270 PASS y concurrencia 48695965375 PASS; permanecen pendientes aplicación coordinada autorizada, verificación fresca de históricos y certificación LIVE. El nuevo código no está aún en el árbol desplegable. Sin certificaciones adicionales ni modificación de datos; rollback del arnés por revert. MAPA_ARQUITECTURA: SIN_CAMBIO para el árbol servido.
+
 ## 2026-12-10 Honduras — Lote 21: cierre funcional y reconciliación
 
 Run [48680460629](https://github.com/solqaryn/Solqaryn/actions/runs/48680460629), SHA `eb8490782baaf77f38f83dcfde57a31f28059e0c`, intento 1 SUCCESS. Consulta completa de los 60 jobs: 149632785511 cierre local PASS cases=2; 149635278989 LIVE autenticado PASS routes=2 widths=16 writes=0 populated=1; 149636245765 cierre obligatorio QA_LOTE21_DETALLES_INTEGRAL=PASS routes=2 y QA_REQUIRED_CLOSURE=PASS. Artefactos local 16471099163 y LIVE 16473265857 disponibles; se verificaron los logs de los jobs, no se afirma descarga del ZIP. Se acredita `/ventas/1` sin dependencia de adjuntos; `/compras/1` mantiene exclusivamente la brecha de almacenamiento externo de comprobantes expresada en el lote 21. No se atribuyen escrituras LIVE ni certificación de adjuntos. Dictamen: 60/150 rutas CERTIFICADAS (40 %); 90 NO CERTIFICADAS; 50/54 prioritarias, sin cambio de cohorte.

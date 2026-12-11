@@ -1,0 +1,83 @@
+name: QA - Integracion contable V11 previa a despliegue
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-accounting-v11-integration.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-accounting-v11-integration
+  cancel-in-progress: false
+
+jobs:
+  integrated:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 'cd8b316c721b11fcc8a500e09cfee31843b3f1a5'
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar identidad exacta e integracion sin cambios ajenos
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'cd8b316c721b11fcc8a500e09cfee31843b3f1a5'
+          test "$(git rev-parse HEAD^)" = '866384d9ee4c41b27445f577b4ee9be85743cd9c'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar solucion completa y ejecutar regresion backend
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter 'Category!=Integration&Category!=ExternalQA' --logger "trx;LogFileName=qa-v11-integrated-backend.trx"
+      - name: Ejecutar regresiones relacionales de titularidad y concurrencia
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaAccountingOwnershipV11Tests|FullyQualifiedName~QaPeriodoContableConcurrencyV11Tests|FullyQualifiedName~QaCentroCostoOwnershipTests|FullyQualifiedName~AsientoContableWriterTests|FullyQualifiedName~Priority3FileSecurityTests|FullyQualifiedName~FinanzasServiceTests|FullyQualifiedName~PerfilServiceTests' --logger "trx;LogFileName=qa-v11-integrated-causal.trx"
+      - name: Verificar modelo Oracle y SQL exacto del candidato integrado
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_accounting_design_only;User=root;Password=root;'
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          dotnet ef migrations script 20261201124500_QaCentroCostoOwnershipV10 20261210190000_QaAccountingOwnershipV11 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --output "$RUNNER_TEMP/qa-v11-integrated.sql"
+          test -s "$RUNNER_TEMP/qa-v11-integrated.sql"
+          sha256sum "$RUNNER_TEMP/qa-v11-integrated.sql" | cut -d' ' -f1
+          echo QA_V11_INTEGRATION_PREDEPLOY=PASS
+          echo QA_V11_SOURCE_DDL=NOT_RUN
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-v11-integrated-evidence
+          path: |
+            backend/**/TestResults/qa-v11-integrated-*.trx
+            ${{ runner.temp }}/qa-v11-integrated.sql
+          if-no-files-found: warn
+          retention-days: 14
