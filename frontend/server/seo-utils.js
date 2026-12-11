@@ -63,8 +63,9 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSigna
       if (response.body) void response.body.cancel().catch(() => {});
       throw error;
     }
-    const mediaType = (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
-    if (response.headers.has('content-range') || mediaType !== 'application/json') {
+    const contentType = (response.headers.get('content-type') || '').trim();
+    const isUtf8Json = /^application\/json(?:[\t ]*;[\t ]*charset[\t ]*=[\t ]*(?:utf-8|"utf-8"))?[\t ]*$/i.test(contentType);
+    if (response.headers.has('content-range') || !isUtf8Json) {
       if (response.body) void response.body.cancel().catch(() => {});
       throw new Error('Incomplete or non-JSON SEO response');
     }

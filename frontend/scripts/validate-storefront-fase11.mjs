@@ -275,7 +275,11 @@ try {
       { status: 202, headers: { 'content-type': 'application/json' } },
       { status: 200, headers: { 'content-type': 'text/html' } },
       { status: 200, headers: { 'content-type': 'text/plain' } },
-      { status: 200, headers: { 'content-type': 'application/json, text/html' } }
+      { status: 200, headers: { 'content-type': 'application/json, text/html' } },
+      { status: 200, headers: { 'content-type': 'application/json; charset=utf-8, text/plain' } },
+      { status: 200, headers: { 'content-type': 'application/json; charset=utf-8, application/json' } },
+      { status: 200, headers: { 'content-type': 'application/json; charset=iso-8859-1' } },
+      { status: 200, headers: { 'content-type': 'application/json; charset=utf-8; charset=iso-8859-1' } }
     ];
     const boundaries = [
       ['/tienda/configuracion', seoHandler, prodReq, false],
@@ -297,11 +301,13 @@ try {
             !denied.body.includes('rel="canonical"') && !denied.body.includes('application/ld+json')),
           'Transporte parcial, no integral o no JSON debe fallar cerrado en ' + path + '.');
       }
-      transportOverride = { path, status: 200, headers: { 'content-type': 'Application/JSON; charset=utf-8' } };
-      const positive = responseMock();
-      await handler(request, positive);
-      expect(positive.statusCode === 200 && (sitemap ? positive.body.includes('<loc>') :
-        positive.body.includes('rel="canonical"')), 'JSON 200 con charset conserva metadata en ' + path + '.');
+      for (const contentType of ['application/json', 'Application/JSON; charset=UTF-8', 'application/json; charset="utf-8"']) {
+        transportOverride = { path, status: 200, headers: { 'content-type': contentType } };
+        const positive = responseMock();
+        await handler(request, positive);
+        expect(positive.statusCode === 200 && (sitemap ? positive.body.includes('<loc>') :
+          positive.body.includes('rel="canonical"')), 'JSON 200 UTF-8 conserva metadata en ' + path + '.');
+      }
     }
   } finally {
     transportOverride = null;
@@ -1205,7 +1211,11 @@ try {
       { headers: { 'content-range': 'bytes 0-1/100' } },
       { headers: { 'content-type': 'text/html' } },
       { headers: { 'content-type': '' } },
-      { headers: { 'content-type': 'application/json, text/html' } }
+      { headers: { 'content-type': 'application/json, text/html' } },
+      { headers: { 'content-type': 'application/json; charset=utf-8, text/plain' } },
+      { headers: { 'content-type': 'application/json; charset=utf-8, application/json' } },
+      { headers: { 'content-type': 'application/json; charset=iso-8859-1' } },
+      { headers: { 'content-type': 'application/json; charset=utf-8; charset=iso-8859-1' } }
     ]) {
       const incomplete = streaming(Array(4).fill(encoder.encode('{}')), fixture);
       globalThis.fetch = async () => incomplete.response;
