@@ -754,3 +754,10 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 - TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a RUN_ID=f0742a43-1c3c-8330-a53e-b79fca4c62ab; base db56ae44ef83c6827e0ea890ab4aa5de628ba4d3; V17 2000002089/R5.
 - Evita que una cancelación o excepción previa a INSERT deje una entidad Added en el contexto tras compensar el archivo. El descarte por identidad de referencia es previo al borrado remoto; ante descarte incierto conserva el objeto. Rechazo de tenant pre-INSERT desvincula la entidad y emite admisión tipada. No cambia compensación de ACK ambiguo.
 - Regresión xUnit de cancelación tras staging, fallo de descarte, orden descarte/compensación; fixture Oracle MySQL 8.4 verifica detach, ausencia de INSERT posterior, rechazo A/B y conservación de fila A. No migraciones, grants ni proveedor live. CI exacta pendiente; no PASS/A5/LISTO. E2089 reconciliación durable, retención/restauración y matriz integral pendientes. Rollback: revert ordinario en dev.
+
+
+## 2026-12-11 — C14-02.M06.06 — contenido confirmado de comprobantes (DEV01 R1)
+
+- TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a RUN_ID=f0742a43-1c3c-8330-a53e-b79fca4c62ab; base fabe77781b0981c09a93b7b1af2f5206f29fc606; V17 2000002089/R5.
+- La ruta real Cloudinary de comprobantes verifica formato persistido, tipo de recurso y límite antes de I/O, representación completa acotada, tipo HTTP compatible y firma PDF/JPEG/PNG/WebP; PDF raw exige tamaño persistido, imagen admite recodificación dentro del límite. Rechazo libera buffer, cancelación se conserva, respuesta usa MIME verificado. No confunde firma con análisis antimalware ni cambia identidad, grants o proveedor.
+- 15 casos parametrizados y cancelación preventiva con HttpMessageHandler simulado, incluidos HTML bajo MIME PDF, tipo cruzado, tamaño raw discordante y formato de imagen incorrecto. Revisión estática; .NET/CI exacta pendiente, no PASS ni A5/LISTO. E2089 reconciliación durable/retención/restauración/matriz integral siguen pendientes. Rollback: revert ordinario dev.

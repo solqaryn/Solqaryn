@@ -439,6 +439,79 @@ public sealed class Priority3FileSecurityTests
     }
 
     [Theory]
+    [InlineData("application/pdf", "raw", "application/pdf", "255044462D312E37", 8, true)]
+    [InlineData("application/pdf", "raw", "application/octet-stream", "255044462D312E37", 8, true)]
+    [InlineData("application/pdf", "raw", "text/html", "255044462D312E37", 8, false)]
+    [InlineData("application/pdf", "raw", "application/pdf", "3C68746D6C3E2121", 8, false)]
+    [InlineData("application/pdf", "raw", "application/pdf", "255044462D312E37", 9, false)]
+    [InlineData("application/pdf", "raw", "application/pdf", "255044462D312E37", 7, false)]
+    [InlineData("image/jpeg", "image", "image/jpeg", "FFD8FF0001", 30, true)]
+    [InlineData("image/png", "image", "image/png", "89504E470D0A1A0A00", 30, true)]
+    [InlineData("image/webp", "image", "application/octet-stream", "524946460000000057454250", 30, true)]
+    [InlineData("image/jpeg", "image", "image/png", "FFD8FF0001", 30, false)]
+    [InlineData("image/webp", "image", "image/webp", "524946460000000058585858", 30, false)]
+    [InlineData("image/png", "image", "image/png", "89504E47", 30, false)]
+    [InlineData("image/svg+xml", "image", "image/svg+xml", "3C7376673E", 5, false)]
+    [InlineData("application/pdf", "image", "application/pdf", "255044462D312E37", 8, false)]
+    [InlineData("application/pdf", "raw", "application/pdf", "255044462D312E37", 0, false)]
+    public async Task CompraDocumentoStorage_ValidatesPersistedReceiptAgainstProviderBody(
+        string storedType, string resourceType, string returnedType, string hex, long storedSize, bool accepted)
+    {
+        var bytes = Convert.FromHexString(hex);
+        using var content = new ByteArrayContent(bytes);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(returnedType);
+        using var handler = new ReceiptResponseHandler(content);
+        using var client = new HttpClient(handler);
+        var asset = new DocumentoAlmacenado("https://example.invalid/receipt",
+            "receipt", resourceType, storedType, storedSize);
+
+        var result = await CompraDocumentoDownloadPolicy.DownloadAsync(
+            client, asset, 10 * 1024 * 1024, CancellationToken.None);
+        if (accepted)
+        {
+            Assert.NotNull(result);
+            await using var body = result.Value.Contenido;
+            Assert.Equal(storedType, result.Value.ContentType);
+            Assert.Equal(0L, body.Position);
+            using var actual = new MemoryStream();
+            await body.CopyToAsync(actual);
+            Assert.Equal(bytes, actual.ToArray());
+        }
+        else
+            Assert.Null(result);
+
+        var invalidMetadata = storedType == "image/svg+xml" ||
+            resourceType == "image" && storedType == "application/pdf" || storedSize <= 0;
+        Assert.Equal(invalidMetadata ? 0 : 1, handler.Requests);
+    }
+
+    [Fact]
+    public async Task CompraDocumentoStorage_CancelledReceiptNeverRequestsProvider()
+    {
+        using var content = new ByteArrayContent("%PDF-1.7"u8.ToArray());
+        using var handler = new ReceiptResponseHandler(content);
+        using var client = new HttpClient(handler);
+        var asset = new DocumentoAlmacenado("https://example.invalid/receipt",
+            "receipt", "raw", "application/pdf", 8);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CompraDocumentoDownloadPolicy.DownloadAsync(client, asset, 10 * 1024 * 1024,
+                new CancellationToken(true)));
+        Assert.Equal(0, handler.Requests);
+    }
+
+    private sealed class ReceiptResponseHandler(HttpContent content) : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Requests++;
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = content });
+        }
+    }
+
+    [Theory]
     [InlineData("http://127.0.0.1/internal", false)]
     [InlineData("https://169.254.169.254/latest/meta-data/", false)]
     [InlineData("https://res.cloudinary.com.evil.example/demo/image/upload/file.pdf", false)]

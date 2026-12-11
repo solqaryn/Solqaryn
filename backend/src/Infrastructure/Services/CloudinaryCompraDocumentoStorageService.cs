@@ -269,22 +269,22 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         }
         cancellationToken.ThrowIfCancellationRequested();
         RegistrarPermitido(tenant, "download", "PERSISTED_LOCATOR_VERIFIED");
-        return DownloadInternalAsync(asset.Url, cancellationToken);
+        return DownloadInternalAsync(asset, cancellationToken);
     }
 
     private async Task<(Stream Contenido, string ContentType)?> DownloadInternalAsync(
-        string url,
+        DocumentoAlmacenado asset,
         CancellationToken cancellationToken)
     {
-        if (!EsUrlCloudinaryPermitida(url))
+        if (!EsUrlCloudinaryPermitida(asset.Url))
             return null;
 
         using var handler = new HttpClientHandler { AllowAutoRedirect = false };
         using var httpClient = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
         try
         {
-            return await BoundedHttpDownloadBuffer.DownloadAsync(
-                httpClient, url, MaxDownloadBytes, cancellationToken);
+            return await CompraDocumentoDownloadPolicy.DownloadAsync(
+                httpClient, asset, MaxDownloadBytes, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -398,6 +398,78 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
 }
 
  
+/// <summary>Verifies a bounded response against the persisted receipt format.
+/// Caller must already have authorized the exact provider locator and disabled redirects. </summary>
+public static class CompraDocumentoDownloadPolicy
+{
+    public static async Task<(Stream Contenido, string ContentType)?> DownloadAsync(
+        HttpClient client, DocumentoAlmacenado asset, long limit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(asset);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Raw PDFs are delivered unmodified; images can be re-encoded by the
+        // provider, so validate the format and bound the output, not the old
+        // upload byte count. Reject inconsistent persisted metadata before I/O.
+        var expected = asset.ContentType?.ToLowerInvariant();
+        if (asset.SizeBytes <= 0 || asset.SizeBytes > limit ||
+            (expected, asset.ResourceType) is not (("application/pdf", "raw") or
+                ("image/jpeg", "image") or ("image/png", "image") or ("image/webp", "image")))
+            return null;
+
+        var bodyLimit = expected == "application/pdf" ? asset.SizeBytes : limit;
+        var downloaded = await BoundedHttpDownloadBuffer.DownloadAsync(
+            client, asset.Url, bodyLimit, cancellationToken);
+        if (downloaded is null) return null;
+
+        var (stream, mediaType) = downloaded.Value;
+        var transferred = false;
+        try
+        {
+            // A valid locator and HTTP 200 are not proof that the response
+            // is a receipt. Never relay an unexpected active media type.
+            if (!string.Equals(mediaType, expected, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(mediaType, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            if (expected == "application/pdf" && stream.Length != asset.SizeBytes)
+                return null;
+
+            var header = new byte[12];
+            var total = 0;
+            while (total < header.Length)
+            {
+                var read = await stream.ReadAsync(header.AsMemory(total), cancellationToken);
+                if (read == 0) break;
+                total += read;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!HasExpectedSignature(expected, header, total)) return null;
+            stream.Position = 0;
+            transferred = true;
+            // Use the validated persisted type, never provider-controlled text.
+            return (stream, expected);
+        }
+        finally
+        {
+            if (!transferred) await stream.DisposeAsync();
+        }
+    }
+
+    private static bool HasExpectedSignature(string expected, byte[] header, int count) => expected switch
+    {
+        "application/pdf" => count >= 5 && header.AsSpan(0, 5).SequenceEqual("%PDF-"u8),
+        "image/jpeg" => count >= 3 && header[0] == 0xff && header[1] == 0xd8 && header[2] == 0xff,
+        "image/png" => count >= 8 && header.AsSpan(0, 8).SequenceEqual(
+            new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a }),
+        "image/webp" => count >= 12 && header.AsSpan(0, 4).SequenceEqual("RIFF"u8) &&
+            header.AsSpan(8, 4).SequenceEqual("WEBP"u8),
+        _ => false
+    };
+}
+
 /// <summary>Fail-closed contract for the provider's purchase-document deletion response.</summary>
 public static class CompraDocumentoDeletionPolicy
 {
