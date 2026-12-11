@@ -34,15 +34,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 'cd8b316c721b11fcc8a500e09cfee31843b3f1a5'
-          fetch-depth: 2
+          ref: '6f968c341e710a680632f35f01baabbaebc13dc2'
+          fetch-depth: 3
           persist-credentials: false
       - name: Verificar identidad exacta e integracion sin cambios ajenos
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'cd8b316c721b11fcc8a500e09cfee31843b3f1a5'
-          test "$(git rev-parse HEAD^)" = '866384d9ee4c41b27445f577b4ee9be85743cd9c'
-          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD)" = '6f968c341e710a680632f35f01baabbaebc13dc2'
+          test "$(git rev-parse HEAD^)" = 'cd8b316c721b11fcc8a500e09cfee31843b3f1a5'
+          test "$(git rev-parse HEAD~2)" = '866384d9ee4c41b27445f577b4ee9be85743cd9c'
+          git diff --check HEAD~2 HEAD
           node scripts/verify-project-scope.mjs
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:

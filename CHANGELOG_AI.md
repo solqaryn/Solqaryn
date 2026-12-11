@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-10 Honduras — Lote 20: recuperación de regresión integral V11
+
+Run 48696832645 job 149686067887: Scope Lock y compilación Release PASS; 2781/2782. Único fallo de ConfiguracionContableConfigurationTests por asumir índice global de Evento y llamar Single en índices compuestos. Candidato corregido 6f968c341e710a680632f35f01baabbaebc13dc2: exige índice único EmpresaUnicidad/Evento, nombre físico, ausencia de unicidad global, FK de Empresa y DeleteRestrict. Se mantienen código funcional, esquema, snapshot, migración y demás pruebas. Se repite la suite integral y continúan controles relacionales y SQL que el fallo dejó sin ejecutar. Lote 21 conserva 38/38 y compilación del proveedor, pero QA_LOTE21_REAL_PROVIDER=NOT_RUN_MISSING_QA_BINDING. No se cambia la matriz de rutas certificadas, no se modifica DDL, datos, infraestructura ni secretos. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-10 Honduras — Lote 20: integración contable previa a despliegue
 
 El candidato integrado cd8b316c721b11fcc8a500e09cfee31843b3f1a5 incorpora los blobs contables previamente aprobados (titularidad, integridad y concurrencia), preserva el código de los lotes 21/22/23 y añade guard de esquema en arranque QA. Ejecución independiente de compilación, regresión backend completa, MySQL causal y comprobación de SQL/modelo; no aplica DDL a la fuente. Ensayo restaurado 48695394270 PASS y concurrencia 48695965375 PASS; permanecen pendientes aplicación coordinada autorizada, verificación fresca de históricos y certificación LIVE. El nuevo código no está aún en el árbol desplegable. Sin certificaciones adicionales ni modificación de datos; rollback del arnés por revert. MAPA_ARQUITECTURA: SIN_CAMBIO para el árbol servido.
