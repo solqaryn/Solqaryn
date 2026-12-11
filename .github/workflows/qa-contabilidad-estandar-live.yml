@@ -33,6 +33,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           python3 -m py_compile .github/qa/qa-lote20-live/verify.py
+          python3 .github/qa/qa-lote20-live/verify.py self-test
           node --check .github/qa/qa-lote20-live/live.mjs
           python3 .github/qa/qa-lote20-live/verify.py plan
       - name: Acceso QA existente sin exponer credenciales
@@ -74,7 +75,7 @@ jobs:
         run: python3 .github/qa/qa-lote20-live/verify.py snapshot
       - name: Contabilidad autenticada, recuperacion y 64 comprobaciones
         id: live_read
-        timeout-minutes: 15
+        timeout-minutes: 25
         env:
           QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
           QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
@@ -82,8 +83,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          node .github/qa/qa-lote20-live/live.mjs
-          python3 .github/qa/qa-lote20-live/verify.py finish
+          python3 .github/qa/qa-lote20-live/verify.py readback
       - name: Conservar evidencia contable sin datos personales
         if: ${{ !cancelled() && steps.live_read.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

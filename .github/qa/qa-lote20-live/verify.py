@@ -16,6 +16,12 @@ import urllib.request
 BASE = "72d60b61ab05d98c56fbbafb7df8ca151a3a1a0c"
 CANDIDATE = "4e2df05b46c8d3faa832e14b9519ed28c38cbfc5"
 RELEASE = "6d97ddfc650dd773b6da88d3661a0ed91913edd5"
+RECOVERY = "beff6b68b0eee7025b165e2e713716bdbe2d6954"
+RETRY_FILES = [
+    ".github/qa/qa-lote20-live/verify.py",
+    ".github/workflows/qa-contabilidad-estandar-live.yml",
+    "CHANGELOG_AI.md"
+]
 RECOVERY_FILES = [
     ".github/qa/qa-commercial-schema-v4.py",
     ".github/workflows/qa-fn-05-residual-v4-ef-rehearsal.yml",
@@ -68,12 +74,14 @@ def scope():
             and os.environ.get("GITHUB_WORKFLOW") == WORKFLOW, "exact QA caller")
     head = os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}", head) and git("rev-parse", "HEAD") == head
-            and git("rev-parse", "HEAD^") == RELEASE, "exact accounting recovery head")
-    require(git("rev-parse", RELEASE+"^")==BASE, "Original release ancestry")
+            and git("rev-parse", "HEAD^") == RECOVERY, "exact accounting retry head")
+    require(git("rev-parse", RECOVERY+"^")==RELEASE and git("rev-parse", RELEASE+"^")==BASE, "Original release ancestry")
     require(set(git("diff", "--name-only", BASE, RELEASE).splitlines()) == set(FILES), "original approved release diff")
-    require(set(git("diff", "--name-only", RELEASE, head).splitlines()) == set(RECOVERY_FILES), "exact recovery-only diff")
+    require(set(git("diff", "--name-only", RELEASE, RECOVERY).splitlines()) == set(RECOVERY_FILES), "exact first recovery diff")
+    require(set(git("diff", "--name-only", RECOVERY, head).splitlines()) == set(RETRY_FILES), "exact rollout retry diff")
     subprocess.check_call(["git","diff","--check",RELEASE,head])
     equivalent(RELEASE,head,("backend","frontend",*GUARDS))
+    equivalent(RECOVERY,head,("backend","frontend",".github/qa/qa-commercial-schema-v4.py",".github/workflows/qa-fn-05-residual-v4-ef-rehearsal.yml",".github/workflows/qa-schema-recovery.yml",*GUARDS))
     for path, sha in TREES.items():
         require(git("rev-parse", f"{head}:{path}") == sha, "Approved candidate tree mismatch: "+path)
     require(api("branches/qa")["commit"]["sha"] == head, "current QA head")
@@ -109,12 +117,29 @@ def plan():
     require(backup["digest"] == "sha256:3204524e4b1f281bcdee23b3f90801f10f196bb86ca015e6a1c2c3d884770fb6"
             and not backup["expired"] and backup["workflow_run"]["id"] == 48869130872
             and backup["workflow_run"]["head_sha"] == BASE, "Verified V11 recovery archive")
+    for run_id, job_id, step in (
+        (48874812131, 150300575535, "Auditar esquema QA sin mutaciones ni migrations update"),
+        (48874812138, 150300575619, "Verify exact V4 or already applied contract only on disposable loopback copy"),
+    ):
+        restored_jobs=prior(run_id, RECOVERY, (job_id,))
+        require(any(s["name"]==step and s["conclusion"]=="success" for s in restored_jobs[job_id]["steps"]), "V11 read-only schema evidence")
+    failed=api("actions/runs/48874812116")
+    require(failed["head_sha"]==RECOVERY and failed["head_branch"]=="qa" and failed["event"]=="push"
+            and failed["run_attempt"]==1 and failed["status"]=="completed" and failed["conclusion"]=="failure", "Exact rollout predecessor")
+    failed_jobs={j["id"]:j for j in api("actions/runs/48874812116/jobs?per_page=100")["jobs"]}
+    failed_steps={s["name"]:s["conclusion"] for s in failed_jobs[150300575209]["steps"]}
+    require(failed_steps.get("Acreditar capas servidas y readiness QA")=="success"
+            and failed_steps.get("Contabilidad autenticada, recuperacion y 64 comprobaciones")=="failure", "Exact prior LIVE scope")
+    print("QA_V11_SCHEMA_AND_RESTORE_CAUSAL=PASS",flush=True)
     print("QA_LOTE20_V11_RELEASE_EQUIVALENCE=PASS", flush=True)
     print("QA_LOTE20_CAUSAL_CI_AND_SCHEMA=PASS", flush=True)
 
 def approved_pair(head):
     pair = tuple(identity(head))
-    require(len(pair) == 2 and pair[0] in (RELEASE,head), "Exact or equivalent V11 backend SHA")
+    require(len(pair)==2 and pair[0] in (RELEASE,RECOVERY,head), "Exact or equivalent V11 backend SHA")
+    # A passing old Vercel deployment is not enough: do not begin browser
+    # validation until the current commit is actually served by the QA alias.
+    require(pair[1]==head, "Exact current QA frontend not yet served")
     equivalent(pair[0],head,("backend",*GUARDS))
     equivalent(pair[1],head,("frontend",*GUARDS))
     statuses=api(f"commits/{pair[1]}/status").get("statuses",[])
@@ -126,32 +151,44 @@ def approved_pair(head):
         require(response.status==200 and body.get("success") is True and isinstance((body.get("data") or {}).get("identidad",{}).get("nombreComercial"),str) and bool(body["data"]["identidad"]["nombreComercial"].strip()), "QA storefront readiness")
     return pair
 
-def snapshot():
-    head=scope()
-    previous=None
-    for attempt in range(60):
+def stable_pair(head, samples=60):
+    previous, count = None, 0
+    for attempt in range(samples):
         try:
             pair=approved_pair(head)
-            if pair==previous:
-                break
+            require(pair[1]==head, "Exact current QA frontend not yet served")
+            count=count+1 if pair==previous else 1
             previous=pair
+            if count>=3:
+                return pair
         except Exception as exc:
-            previous=None
+            previous,count=None,0
             code=getattr(exc,"code",None)
             print("QA_V11_LIVE_IDENTITY_RETRY attempt="+str(attempt+1)+" kind="+type(exc).__name__+" http="+(str(code) if isinstance(code,int) else "none"),flush=True)
-        if attempt<59:
+        if attempt<samples-1:
             time.sleep(10)
-    else:
-        raise RuntimeError("Stable reopened V11 runtime not observed")
+    raise RuntimeError("Exact stable reopened V11 runtime not observed")
+
+def snapshot():
+    head=scope()
+    pair=stable_pair(head)
     Path(os.environ["RUNNER_TEMP"],"qa-lote20-pair.json").write_text(
         json.dumps({"head":head,"pair":list(pair)}),encoding="utf8")
-    print("QA_LOTE20_LIVE_IDENTITY=PASS",flush=True)
+    print(f"QA_LOTE20_LIVE_IDENTITY=PASS backend={pair[0]} frontend={pair[1]}",flush=True)
+
+class RuntimeIdentityChanged(RuntimeError):
+    pass
 
 def finish():
     head=scope()
     saved=json.loads(Path(os.environ["RUNNER_TEMP"],"qa-lote20-pair.json").read_text(encoding="utf8"))
-    require(saved["head"]==head and tuple(saved["pair"])==approved_pair(head),
-            "Deployed identity changed during validation")
+    require(saved["head"]==head and len(saved["pair"])==2 and saved["pair"][1]==head, "Saved evidence identity")
+    current=approved_pair(head)
+    if tuple(saved["pair"])!=current:
+        # Both pairs are individually allowlisted and tree-equivalent. Never
+        # attribute a browser run across two deployments: retry the readback.
+        print(f"QA_V11_RUNTIME_TRANSITION prior={saved['pair'][0]}/{saved['pair'][1]} current={current[0]}/{current[1]}",flush=True)
+        raise RuntimeIdentityChanged("Deployed identity changed during validation")
     evidence=json.loads(Path(os.environ["RUNNER_TEMP"],"qa-lote20-live.json").read_text(encoding="utf8"))
     require(evidence["sha"]==head and evidence["environment"]=="QA"
             and evidence["anonymousRoutes"]==4 and evidence["businessWrites"]==0
@@ -163,7 +200,60 @@ def finish():
     print("QA_LOTE20_V11_PHYSICAL_COMPANY_KEYS=VERIFIED",flush=True)
     print("QA_LOTE20_LIVE_BUSINESS_WRITES=0",flush=True)
 
+def readback():
+    # No business writes in the browser. Retry once only for a confirmed
+    # equivalent rollout transition, never for a failing functional assertion.
+    for attempt in range(2):
+        subprocess.check_call(["node",".github/qa/qa-lote20-live/live.mjs"])
+        try:
+            finish()
+            return
+        except RuntimeIdentityChanged:
+            if attempt==1:
+                raise
+            Path(os.environ["RUNNER_TEMP"],"qa-lote20-live.json").unlink(missing_ok=True)
+            snapshot()
+    raise RuntimeError("Accounting readback not certified")
+
+def self_test():
+    from unittest.mock import patch
+    head="a"*40
+    old="b"*40
+    new_backend="c"*40
+    with patch(__name__+".time.sleep"):
+        with patch(__name__+".approved_pair",side_effect=[
+            (RELEASE,old),(RELEASE,head),(RELEASE,head),
+            (new_backend,head),(new_backend,head),(new_backend,head)
+        ]) as probe:
+            require(stable_pair(head,6)==(new_backend,head) and probe.call_count==6, "Three exact stable samples required")
+        with patch(__name__+".approved_pair",return_value=(RELEASE,old)) as probe:
+            try:
+                stable_pair(head,4)
+            except RuntimeError as exc:
+                require(str(exc)=="Exact stable reopened V11 runtime not observed" and probe.call_count==4, "Old Vercel must be rejected")
+            else:
+                raise RuntimeError("Old frontend accepted")
+        with patch(__name__+".approved_pair",side_effect=[
+            (RELEASE,head),(RELEASE,head),OSError("synthetic"),(RELEASE,head),(RELEASE,head),(RELEASE,head)
+        ]) as probe:
+            require(stable_pair(head,6)==(RELEASE,head) and probe.call_count==6, "Transport failure must reset stability")
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as folder, patch.dict(os.environ,{"RUNNER_TEMP":folder}):
+        evidence=Path(folder,"qa-lote20-live.json")
+        evidence.write_text("synthetic")
+        with patch(__name__+".subprocess.check_call") as browser, patch(__name__+".finish",side_effect=[RuntimeIdentityChanged("synthetic"),None]) as final, patch(__name__+".snapshot") as snap:
+            readback()
+            require(browser.call_count==2 and final.call_count==2 and snap.call_count==1 and not evidence.exists(), "Bounded equivalent rollout retry")
+        with patch(__name__+".subprocess.check_call",side_effect=subprocess.CalledProcessError(1,["node"])) as browser, patch(__name__+".finish") as final, patch(__name__+".snapshot") as snap:
+            try:
+                readback()
+            except subprocess.CalledProcessError:
+                require(browser.call_count==1 and final.call_count==0 and snap.call_count==0, "Functional failure must not retry")
+            else:
+                raise RuntimeError("Functional failure swallowed")
+    print("QA_LOTE20_ROLLOUT_SELF_TEST=PASS cases=5",flush=True)
+
 if __name__=="__main__":
-    modes={"plan":plan,"snapshot":snapshot,"finish":finish}
+    modes={"plan":plan,"snapshot":snapshot,"finish":finish,"readback":readback,"self-test":self_test}
     require(len(sys.argv)==2 and sys.argv[1] in modes,"exact mode")
     modes[sys.argv[1]]()
