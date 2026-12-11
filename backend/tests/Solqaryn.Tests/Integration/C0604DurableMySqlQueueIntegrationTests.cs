@@ -436,6 +436,65 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
                 "worker_bridge", bridgeLeaseA.Attempt, now, true, 2));
             Assert.True(await bridgeStore.SettleAsync(63, "actor_bridge_B", bridgeLeaseB.Id,
                 "worker_bridge", bridgeLeaseB.Attempt, now, true, 2));
+
+            // R1: the exact durable queue must refuse schema drift before DML.
+            // This DDL is limited to the already isolated MySQL CI fixture.
+            async Task ChangeFixtureAsync(string sql)
+            {
+                await using var change = admin.CreateCommand();
+                change.CommandText = sql;
+                await change.ExecuteNonQueryAsync();
+            }
+
+            async Task<long> GuardRowsAsync()
+            {
+                await using var count = admin.CreateCommand();
+                count.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=64";
+                return Convert.ToInt64(await count.ExecuteScalarAsync());
+            }
+
+            async Task AssertGuardRejectsReservationAsync()
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    queue.ReserveAsync(64, "actor_guard", "resource_guard", sync, "guard_0001", 1));
+                Assert.Equal(0L, await GuardRowsAsync());
+            }
+
+            await ChangeFixtureAsync($"ALTER TABLE {quotaTable} ENGINE=MyISAM");
+            await AssertGuardRejectsReservationAsync();
+            await ChangeFixtureAsync($"ALTER TABLE {quotaTable} ENGINE=InnoDB");
+
+            await ChangeFixtureAsync($"ALTER TABLE {quotaTable} DROP PRIMARY KEY");
+            await AssertGuardRejectsReservationAsync();
+            await ChangeFixtureAsync($"ALTER TABLE {quotaTable} ADD PRIMARY KEY (tenant_id,operation)");
+
+            await ChangeFixtureAsync($"ALTER TABLE {table} DROP INDEX uq_customer_operation_idempotency");
+            await AssertGuardRejectsReservationAsync();
+            await ChangeFixtureAsync($"ALTER TABLE {table} ADD UNIQUE KEY uq_customer_operation_idempotency (tenant_id,customer_id,operation,idempotency_key_digest)");
+
+            await ChangeFixtureAsync($"CREATE TRIGGER v22_c0604_guard_rewrite BEFORE INSERT ON {table} FOR EACH ROW SET NEW.resource_version=NEW.resource_version+1");
+            await AssertGuardRejectsReservationAsync();
+            await ChangeFixtureAsync("DROP TRIGGER v22_c0604_guard_rewrite");
+
+            // The lease and settlement paths must apply the same guard, not only Reserve.
+            Assert.Equal(Queue.Reservation.Stored,
+                await queue.ReserveAsync(64, "actor_guard", "resource_guard", sync, "guard_0001", 1));
+            var guardLease = await queue.TryLeaseAsync(64, "actor_guard", "worker_guard", now, 1, 2);
+            Assert.NotNull(guardLease);
+            await ChangeFixtureAsync($"ALTER TABLE {table} ENGINE=MyISAM");
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                queue.ReserveAsync(65, "actor_guard", "resource_guard", sync, "guard_0002", 1));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                queue.TryLeaseAsync(64, "actor_guard", "worker_guard", now.AddMinutes(2), 1, 2));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                queue.SettleAsync(64, "actor_guard", guardLease!.Id, "worker_guard", guardLease.Attempt, now, true, 2));
+            await ChangeFixtureAsync($"ALTER TABLE {table} ENGINE=InnoDB");
+            Assert.Equal(1L, await GuardRowsAsync());
+            Assert.True(await queue.SettleAsync(64, "actor_guard", guardLease!.Id,
+                "worker_guard", guardLease.Attempt, now, true, 2));
+            Assert.Equal(Queue.Reservation.Duplicate,
+                await queue.ReserveAsync(64, "actor_guard", "resource_guard", sync, "guard_0001", 1));
+
         }
         finally
         {

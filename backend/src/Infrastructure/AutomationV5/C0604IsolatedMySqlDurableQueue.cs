@@ -53,6 +53,7 @@ public sealed class C0604IsolatedMySqlDurableQueue
         await using var connection = _factory();
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await RequireTransactionalStorageAsync(connection, transaction, includeQuota: true, cancellationToken);
         // D08: serialize reservations across all customers of this tenant/operation.
         // The InnoDB unique scope row is locked by the upsert until commit/rollback.
         // A different tenant or operation has an independent scope.
@@ -73,6 +74,7 @@ public sealed class C0604IsolatedMySqlDurableQueue
             $"SELECT idempotency_key, resource_id, operation, resource_version, customer_id FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND operation=@operation AND idempotency_key_digest=@digest FOR UPDATE",
             ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@operation", operation!), ("@digest", keyDigest));
 
+        if (inserted is not (0 or 1)) throw new InvalidOperationException("Ambiguous queue insertion.");
         Reservation result;
         await using (var reader = await read.ExecuteReaderAsync(cancellationToken))
         {
@@ -85,6 +87,11 @@ public sealed class C0604IsolatedMySqlDurableQueue
                             string.Equals(reader.GetString(1), resourceId, StringComparison.Ordinal) &&
                             string.Equals(reader.GetString(2), operation, StringComparison.Ordinal) &&
                             reader.GetInt64(3) == resourceVersion;
+            // An inserted but altered row must not survive a rejected reservation.
+            if (inserted == 1 && !identical)
+                throw new InvalidOperationException("Durable queue inserted a different payload.");
+            if (await reader.ReadAsync(cancellationToken))
+                throw new InvalidOperationException("Ambiguous durable queue readback.");
             result = !identical ? Reservation.Conflict :
                 inserted == 1 ? Reservation.Stored : Reservation.Duplicate;
         }
@@ -126,6 +133,7 @@ public sealed class C0604IsolatedMySqlDurableQueue
         await using var connection = _factory();
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await RequireTransactionalStorageAsync(connection, transaction, includeQuota: false, cancellationToken);
         // A reduced retry limit can exhaust already-PENDING work as well as
         // expired leases. Neither may remain stranded outside the lease selector.
         // Preserve unexpired leases and every other tenant/customer's work.
@@ -182,7 +190,10 @@ public sealed class C0604IsolatedMySqlDurableQueue
         // a valid ACK must settle DONE, and a valid NACK at the new limit DEAD.
         await using var connection = _factory();
         await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await RequireTransactionalStorageAsync(connection, transaction, includeQuota: false, cancellationToken);
         await using var update = connection.CreateCommand();
+        update.Transaction = transaction;
         update.CommandText = $"UPDATE {Table} SET state=CASE WHEN @ack=1 THEN 'DONE' WHEN attempts>=@max THEN 'DEAD' ELSE 'PENDING' END, leased_by=NULL, lease_until_utc=NULL, next_attempt_utc=CASE WHEN @ack=1 OR attempts>=@max THEN NULL ELSE @retryAt END WHERE tenant_id=@tenant AND customer_id=@customer AND CAST(customer_id AS BINARY)=CAST(@customer AS BINARY) AND id=@id AND state='LEASED' AND CAST(leased_by AS BINARY)=CAST(@worker AS BINARY) AND attempts=@attempt AND lease_until_utc>@now";
         Add(update, "@ack", providerAcknowledged ? 1 : 0);
         Add(update, "@retryAt", RetryAt(nowUtc, expectedAttempt));
@@ -193,13 +204,81 @@ public sealed class C0604IsolatedMySqlDurableQueue
         Add(update, "@worker", workerId!);
         Add(update, "@attempt", expectedAttempt);
         Add(update, "@now", nowUtc);
-        return await update.ExecuteNonQueryAsync(cancellationToken) == 1;
+        var affected = await update.ExecuteNonQueryAsync(cancellationToken);
+        if (affected > 1) throw new InvalidOperationException("Ambiguous queue settlement.");
+        cancellationToken.ThrowIfCancellationRequested();
+        await transaction.CommitAsync(cancellationToken);
+        return affected == 1;
     }
 
     // D07: bounded exponential retry, persisted by the lease/settlement transaction.
     // Isolated technical default: 1, 2, 4, ... up to 256 seconds; no provider policy enabled.
     private static DateTime RetryAt(DateTime utc, int attempt) =>
         utc.AddSeconds(1 << Math.Clamp(attempt - 1, 0, 8));
+
+    // These operations depend on transactional rollback, exact unique fences and
+    // the absence of triggers that can rewrite a reservation or perform external
+    // side effects. The isolated fixture must satisfy that contract before DML.
+    // A transaction-scoped read pins metadata until commit/rollback, preventing
+    // a concurrent DDL change between validation and the protected operation.
+    private static async Task RequireTransactionalStorageAsync(
+        DbConnection connection, DbTransaction transaction, bool includeQuota,
+        CancellationToken cancellationToken)
+    {
+        var tables = includeQuota ? new[] { QuotaTable, Table } : new[] { Table };
+        foreach (var table in tables)
+        {
+            var column = table == QuotaTable ? "tenant_id" : "id";
+            await using (var pin = Command(connection, transaction,
+                $"SELECT {column} FROM {table} LIMIT 0"))
+            await using (var reader = await pin.ExecuteReaderAsync(cancellationToken))
+            {
+                if (await reader.ReadAsync(cancellationToken))
+                    throw new InvalidOperationException("Unexpected queue metadata pin result.");
+            }
+
+            await using (var contract = Command(connection, transaction,
+                "SELECT COUNT(*) FROM information_schema.TABLES " +
+                "WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY @table " +
+                "AND TABLE_TYPE='BASE TABLE' AND ENGINE='InnoDB' " +
+                "AND NOT EXISTS (SELECT 1 FROM information_schema.TRIGGERS " +
+                "WHERE TRIGGER_SCHEMA=DATABASE() AND BINARY EVENT_OBJECT_TABLE=BINARY @table)",
+                ("@table", table)))
+            {
+                if (Convert.ToInt64(await contract.ExecuteScalarAsync(cancellationToken)) != 1)
+                    throw new InvalidOperationException("Queue requires trigger-free InnoDB base tables.");
+            }
+
+            if (table == QuotaTable)
+            {
+                await RequireUniqueFenceAsync(connection, transaction, table,
+                    "tenant_id,operation", true, cancellationToken);
+            }
+            else
+            {
+                await RequireUniqueFenceAsync(connection, transaction, table,
+                    "id", true, cancellationToken);
+                await RequireUniqueFenceAsync(connection, transaction, table,
+                    "tenant_id,customer_id,operation,idempotency_key_digest", false, cancellationToken);
+            }
+        }
+    }
+
+    private static async Task RequireUniqueFenceAsync(DbConnection connection,
+        DbTransaction transaction, string table, string columns, bool primary,
+        CancellationToken cancellationToken)
+    {
+        await using var query = Command(connection, transaction,
+            "SELECT COUNT(*) FROM (SELECT INDEX_NAME FROM information_schema.STATISTICS " +
+            "WHERE TABLE_SCHEMA=DATABASE() AND BINARY TABLE_NAME=BINARY @table " +
+            "AND (@primary=0 OR INDEX_NAME='PRIMARY') GROUP BY INDEX_NAME " +
+            "HAVING SUM(CASE WHEN NON_UNIQUE=0 AND SUB_PART IS NULL AND COLUMN_NAME IS NOT NULL " +
+            "THEN 0 ELSE 1 END)=0 " +
+            "AND BINARY GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ',')=BINARY @columns) AS fences",
+            ("@table", table), ("@primary", primary ? 1 : 0), ("@columns", columns));
+        if (Convert.ToInt64(await query.ExecuteScalarAsync(cancellationToken)) < 1)
+            throw new InvalidOperationException("Queue requires an exact unique storage fence.");
+    }
 
     private static DbCommand Command(DbConnection connection, DbTransaction transaction,
         string sql, params (string Name, object Value)[] values)
