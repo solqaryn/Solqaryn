@@ -11,11 +11,17 @@ public sealed class CuentaContableService : ICuentaContableService
 {
     private readonly ICuentaContableRepository _repository;
     private readonly IAuditoriaService _auditoria;
+    private readonly IContabilidadTransaccional? _transaccional;
 
     public CuentaContableService(ICuentaContableRepository repository, IAuditoriaService auditoria)
+        : this(repository, auditoria, null) { }
+
+    public CuentaContableService(ICuentaContableRepository repository, IAuditoriaService auditoria,
+        IContabilidadTransaccional? transaccional)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _auditoria = auditoria ?? throw new ArgumentNullException(nameof(auditoria));
+        _transaccional = transaccional;
     }
 
     public async Task<CuentaContableDto?> GetByIdAsync(int id)
@@ -30,7 +36,11 @@ public sealed class CuentaContableService : ICuentaContableService
     public async Task<IReadOnlyList<CuentaContableDto>> GetRaicesAsync() =>
         BuildTree(await _repository.GetAllAsync());
 
-    public async Task<CuentaContableDto> CreateAsync(CreateCuentaContableDto dto)
+    public Task<CuentaContableDto> CreateAsync(CreateCuentaContableDto dto) =>
+        _transaccional is null ? CrearCoreAsync(dto) :
+            _transaccional.EjecutarAsync(ModuloSistema.Finanzas, AccionPermiso.Crear, () => CrearCoreAsync(dto));
+
+    private async Task<CuentaContableDto> CrearCoreAsync(CreateCuentaContableDto dto)
     {
         ArgumentNullException.ThrowIfNull(dto);
         var codigo = NormalizeRequired(dto.Codigo, 50, "El código de la cuenta es obligatorio.");
@@ -47,13 +57,22 @@ public sealed class CuentaContableService : ICuentaContableService
         };
         await _repository.AddAsync(cuenta);
         await _repository.SaveChangesAsync();
-        await _auditoria.RegistrarAsync(ModuloSistema.Finanzas, AccionPermiso.Crear,
-            $"Creó la cuenta contable '{cuenta.Nombre}'.", cuenta.Id, entidad: "CuentaContable",
-            valoresNuevos: new { cuenta.Codigo, cuenta.Nombre, cuenta.Tipo, cuenta.CuentaPadreId, cuenta.Activa, cuenta.AceptaMovimientos });
+        var valores = new { cuenta.Codigo, cuenta.Nombre, cuenta.Tipo, cuenta.CuentaPadreId, cuenta.Activa, cuenta.AceptaMovimientos };
+        if (_transaccional is null)
+            await _auditoria.RegistrarAsync(ModuloSistema.Finanzas, AccionPermiso.Crear,
+                $"Creó la cuenta contable '{cuenta.Nombre}'.", cuenta.Id, entidad: "CuentaContable", valoresNuevos: valores);
+        else
+            await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Finanzas, AccionPermiso.Crear,
+                $"Creó la cuenta contable '{cuenta.Nombre}'.", cuenta.Id, entidad: "CuentaContable",
+                valoresNuevos: valores, motivo: ContabilidadEvidencia.MotivoTitularidad);
         return MapNode(cuenta);
     }
 
-    public async Task<CuentaContableDto> UpdateAsync(int id, UpdateCuentaContableDto dto)
+    public Task<CuentaContableDto> UpdateAsync(int id, UpdateCuentaContableDto dto) =>
+        _transaccional is null ? ActualizarCoreAsync(id, dto) :
+            _transaccional.EjecutarAsync(ModuloSistema.Finanzas, AccionPermiso.Editar, () => ActualizarCoreAsync(id, dto));
+
+    private async Task<CuentaContableDto> ActualizarCoreAsync(int id, UpdateCuentaContableDto dto)
     {
         ArgumentNullException.ThrowIfNull(dto);
         var cuenta = await _repository.GetByIdAsync(id)
@@ -86,9 +105,13 @@ public sealed class CuentaContableService : ICuentaContableService
         cuenta.Activa = proposed.Activa;
         _repository.Update(cuenta);
         await _repository.SaveChangesAsync();
-        await _auditoria.RegistrarAsync(ModuloSistema.Finanzas, AccionPermiso.Editar,
-            $"Editó la cuenta contable '{cuenta.Nombre}'.", cuenta.Id, entidad: "CuentaContable",
-            valoresNuevos: new { cuenta.Codigo, cuenta.Nombre, cuenta.Tipo, cuenta.CuentaPadreId, cuenta.Activa, cuenta.AceptaMovimientos });
+        var valores = new { cuenta.Codigo, cuenta.Nombre, cuenta.Tipo, cuenta.CuentaPadreId, cuenta.Activa, cuenta.AceptaMovimientos };
+        if (_transaccional is null)
+            await _auditoria.RegistrarAsync(ModuloSistema.Finanzas, AccionPermiso.Editar,
+                $"Editó la cuenta contable '{cuenta.Nombre}'.", cuenta.Id, entidad: "CuentaContable", valoresNuevos: valores);
+        else
+            await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Finanzas, AccionPermiso.Editar,
+                $"Editó la cuenta contable '{cuenta.Nombre}'.", cuenta.Id, entidad: "CuentaContable", valoresNuevos: valores);
         return result;
     }
 

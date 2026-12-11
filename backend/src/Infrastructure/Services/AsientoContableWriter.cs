@@ -13,16 +13,31 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
 {
     private readonly AppDbContext _db;
     private readonly IAuditoriaService _auditoria;
+    private readonly IContabilidadTransaccional? _transaccional;
 
     public AsientoContableWriter(AppDbContext db, IAuditoriaService auditoria)
+        : this(db, auditoria, null) { }
+
+    public AsientoContableWriter(AppDbContext db, IAuditoriaService auditoria,
+        IContabilidadTransaccional? transaccional)
     {
         _db = db;
         _auditoria = auditoria;
+        _transaccional = transaccional;
     }
 
-    public async Task<AsientoContableWriteResult> CreateAsync(
-        CrearAsientoContableDto dto,
-        CancellationToken cancellationToken = default)
+    public Task<AsientoContableWriteResult> CreateAsync(
+        CrearAsientoContableDto dto, CancellationToken cancellationToken = default)
+    {
+        if (!_db.CommercialRequestRequiresTenant) return CrearCoreAsync(dto, cancellationToken);
+        if (_transaccional is null)
+            throw new ForbiddenAccessException("La creación contable requiere la operación empresarial transaccional.");
+        return _transaccional.EjecutarAsync(ModuloSistema.Finanzas, AccionPermiso.Crear,
+            () => CrearCoreAsync(dto, cancellationToken));
+    }
+
+    private async Task<AsientoContableWriteResult> CrearCoreAsync(
+        CrearAsientoContableDto dto, CancellationToken cancellationToken)
     {
         var entity = AsientoContableApplicationService.CrearAggregate(dto);
 
@@ -36,6 +51,8 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
 
             if (replay is not null)
             {
+                if (!AsientoContableApplicationService.EsReintentoIdentico(replay, entity, dto.Fecha.HasValue))
+                    throw new ConflictException("El número del asiento ya corresponde a datos diferentes.");
                 return new AsientoContableWriteResult(
                     AsientoContableApplicationService.Mapear(replay),
                     Created: false,
@@ -43,6 +60,8 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
             }
         }
 
+        if (_db.CommercialRequestRequiresTenant && entity.DocumentoOrigenId is int origen)
+            await ValidarOrigenAsync(entity.TipoDocumentoOrigen!, origen, cancellationToken);
         var cuentaIds = entity.Detalles.Select(d => d.CuentaContableId).Distinct().ToList();
         var cuentas = await _db.Set<CuentaContable>()
             .Where(c => cuentaIds.Contains(c.Id))
@@ -58,7 +77,8 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
                 throw new BusinessRuleException($"La cuenta contable {cuenta.Codigo} no acepta movimientos directos.");
         }
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = _db.Database.CurrentTransaction is null
+            ? await _db.Database.BeginTransactionAsync(cancellationToken) : null;
         _db.AsientosContables.Add(entity);
         await _db.SaveChangesAsync(cancellationToken);
         await _auditoria.RegistrarEstrictoAsync(
@@ -77,12 +97,29 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
                 TotalDebe = entity.Detalles.Sum(d => d.Debe),
                 TotalHaber = entity.Detalles.Sum(d => d.Haber),
                 Detalles = entity.Detalles.Count
-            });
-        await transaction.CommitAsync(cancellationToken);
+            }, motivo: _db.CommercialRequestRequiresTenant ? ContabilidadEvidencia.MotivoTitularidad : null);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
 
         return new AsientoContableWriteResult(
             AsientoContableApplicationService.Mapear(entity),
             Created: true,
             entity.Id);
+    }
+
+    private async Task ValidarOrigenAsync(string tipo, int id, CancellationToken ct)
+    {
+        var existe = tipo switch
+        {
+            "Venta" or "CostoVenta" => await _db.Ventas.AnyAsync(v => v.Id == id, ct),
+            "Compra" => await _db.Compras.AnyAsync(c => c.Id == id, ct),
+            "MovimientoInventario" => await _db.MovimientosInventario.AnyAsync(m => m.Id == id, ct),
+            "AjusteInventario" => await _db.AjustesInventario.AnyAsync(a => a.Id == id, ct),
+            "DevolucionCliente" => await _db.Set<DevolucionCliente>().AnyAsync(d => d.Id == id &&
+                _db.Ventas.Any(v => v.Id == d.VentaId), ct),
+            "DevolucionProveedor" => await _db.Set<DevolucionProveedor>().AnyAsync(d => d.Id == id &&
+                _db.Set<OrdenCompra>().Any(o => o.Id == d.OrdenCompraId), ct),
+            _ => throw new BusinessRuleException("El tipo de documento de origen no tiene una autoridad empresarial acreditada.")
+        };
+        if (!existe) throw new ResourceNotFoundException("El documento de origen no está disponible.");
     }
 }

@@ -11,11 +11,17 @@ public sealed class PeriodoContableService : IPeriodoContableService
 {
     private readonly IPeriodoContableRepository _repository;
     private readonly IAuditoriaService _auditoria;
+    private readonly IContabilidadTransaccional? _transaccional;
 
     public PeriodoContableService(IPeriodoContableRepository repository, IAuditoriaService auditoria)
+        : this(repository, auditoria, null) { }
+
+    public PeriodoContableService(IPeriodoContableRepository repository, IAuditoriaService auditoria,
+        IContabilidadTransaccional? transaccional)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _auditoria = auditoria ?? throw new ArgumentNullException(nameof(auditoria));
+        _transaccional = transaccional;
     }
 
     public async Task<PagedResult<PeriodoContableDto>> GetPagedAsync(PeriodoContableQueryDto filter)
@@ -36,7 +42,11 @@ public sealed class PeriodoContableService : IPeriodoContableService
         return periodo is null ? null : Map(periodo);
     }
 
-    public async Task<PeriodoContableDto> CreateAsync(CrearPeriodoContableDto dto)
+    public Task<PeriodoContableDto> CreateAsync(CrearPeriodoContableDto dto) =>
+        _transaccional is null ? CrearCoreAsync(dto) :
+            _transaccional.EjecutarAsync(ModuloSistema.Configuracion, AccionPermiso.Crear, () => CrearCoreAsync(dto));
+
+    private async Task<PeriodoContableDto> CrearCoreAsync(CrearPeriodoContableDto dto)
     {
         ArgumentNullException.ThrowIfNull(dto);
         var inicio = NormalizeUtc(dto.FechaInicio, nameof(dto.FechaInicio));
@@ -48,13 +58,28 @@ public sealed class PeriodoContableService : IPeriodoContableService
         var periodo = new PeriodoContable(inicio, fin);
         await _repository.AddAsync(periodo);
         await _repository.SaveChangesAsync();
-        await _auditoria.RegistrarAsync(ModuloSistema.Configuracion, AccionPermiso.Crear,
-            "Crear período contable", periodo.Id, "PeriodoContable",
-            valoresNuevos: new { periodo.FechaInicio, periodo.FechaFin, periodo.Estado });
+        var valores = new { periodo.FechaInicio, periodo.FechaFin, periodo.Estado };
+        if (_transaccional is null)
+            await _auditoria.RegistrarAsync(ModuloSistema.Configuracion, AccionPermiso.Crear,
+                "Crear período contable", periodo.Id, "PeriodoContable", valoresNuevos: valores);
+        else
+            await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Configuracion, AccionPermiso.Crear,
+                "Crear período contable", periodo.Id, "PeriodoContable",
+                valoresNuevos: valores, motivo: ContabilidadEvidencia.MotivoTitularidad);
         return Map(periodo);
     }
 
     public async Task CerrarAsync(int id)
+    {
+        if (_transaccional is null) { await CerrarCoreAsync(id); return; }
+        await _transaccional.EjecutarAsync(ModuloSistema.Configuracion, AccionPermiso.Cerrar, async () =>
+        {
+            await CerrarCoreAsync(id);
+            return true;
+        });
+    }
+
+    private async Task CerrarCoreAsync(int id)
     {
         var periodo = await _repository.GetByIdAsync(id, tracking: true)
             ?? throw new ResourceNotFoundException($"No se encontró el período contable con ID {id}.");
@@ -71,10 +96,13 @@ public sealed class PeriodoContableService : IPeriodoContableService
 
         _repository.Update(periodo);
         await _repository.SaveChangesAsync();
-        await _auditoria.RegistrarAsync(ModuloSistema.Configuracion, AccionPermiso.Cerrar,
-            "Cerrar período contable", periodo.Id, "PeriodoContable",
-            valoresAnteriores: anterior,
-            valoresNuevos: new { periodo.Estado, periodo.CerradoEnUtc });
+        var valores = new { periodo.Estado, periodo.CerradoEnUtc };
+        if (_transaccional is null)
+            await _auditoria.RegistrarAsync(ModuloSistema.Configuracion, AccionPermiso.Cerrar,
+                "Cerrar período contable", periodo.Id, "PeriodoContable", valoresAnteriores: anterior, valoresNuevos: valores);
+        else
+            await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Configuracion, AccionPermiso.Cerrar,
+                "Cerrar período contable", periodo.Id, "PeriodoContable", valoresAnteriores: anterior, valoresNuevos: valores);
     }
 
     public async Task ValidarOperacionAsync(DateTime fechaOperacion, bool autorizadoCambioRetroactivo = false)

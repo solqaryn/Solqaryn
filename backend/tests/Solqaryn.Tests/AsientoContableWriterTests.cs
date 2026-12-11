@@ -34,7 +34,7 @@ public sealed class AsientoContableWriterTests
 
         var result = await writer.CreateAsync(new CrearAsientoContableDto
         {
-            Concepto = "Reintento",
+            Concepto = "Asiento existente",
             Numero = "ASI-001",
             Detalles =
             [
@@ -46,6 +46,18 @@ public sealed class AsientoContableWriterTests
         Assert.False(result.Created);
         Assert.Equal(existing.Id, result.Id);
         Assert.Equal("ASI-001", result.Asiento.Numero);
+        Assert.Equal(1, await db.AsientosContables.CountAsync());
+        auditoria.VerifyNoOtherCalls();
+        await Assert.ThrowsAsync<ConflictException>(() => writer.CreateAsync(new CrearAsientoContableDto
+        {
+            Concepto = "Otro asiento",
+            Numero = "ASI-001",
+            Detalles =
+            [
+                new() { CuentaContableId = 1, Debe = 100m, Haber = 0m },
+                new() { CuentaContableId = 2, Debe = 0m, Haber = 100m }
+            ]
+        }));
         Assert.Equal(1, await db.AsientosContables.CountAsync());
         auditoria.VerifyNoOtherCalls();
     }

@@ -70,7 +70,11 @@ public sealed class PeriodoContableRepository : IPeriodoContableRepository
     public Task AddAsync(PeriodoContable periodo, CancellationToken cancellationToken = default) =>
         _context.PeriodosContables.AddAsync(periodo, cancellationToken).AsTask();
 
-    public void Update(PeriodoContable periodo) => _context.PeriodosContables.Update(periodo);
+    public void Update(PeriodoContable periodo)
+    {
+        if (_context.Entry(periodo).State == EntityState.Detached)
+            _context.Entry(periodo).State = EntityState.Modified;
+    }
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
         await _context.SaveChangesAsync(cancellationToken);

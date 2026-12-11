@@ -18,8 +18,11 @@ public sealed class ContabilizacionController : ControllerBase
     private readonly IContabilizacionService _service;
 
     public ContabilizacionController(AppDbContext db, IAuditoriaService auditoria)
+        : this(db, auditoria, null) { }
+
+    public ContabilizacionController(AppDbContext db, IAuditoriaService auditoria, IContabilidadTransaccional? transaccional)
     {
-        var writer = new AsientoContableWriter(db, auditoria);
+        var writer = new AsientoContableWriter(db, auditoria, transaccional);
         _service = new ContabilizacionService(db, writer);
     }
 

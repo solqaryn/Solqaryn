@@ -14,6 +14,8 @@ public class AppDbContext : DbContext
     private readonly IPublicStoreCache? _publicStoreCache;
     private readonly IHttpContextAccessor? _http;
     private int? _publicInvoiceEmpresaId;
+    internal int? ContabilidadEmpresaEscritura { get; set; }
+    internal HashSet<object> ContabilidadAltasPendientes { get; } = new(ReferenceEqualityComparer.Instance);
 
     // Only internal verified authority, never the raw X-Empresa-Id header.
     public const string PublicStoreTenantItemKey = "SOLQARYN_QA_PUBLIC_STORE_EMPRESA_ID";
@@ -191,7 +193,7 @@ public class AppDbContext : DbContext
     {
         ExigirEscriturasGaleriaPorRepositorio();
         if (CommercialRequestRequiresTenant && ChangeTracker.Entries().Any(e =>
-            (e.Entity is CentroCosto or CreditoCliente or CategoriaGaleria or Almacen or UbicacionAlmacen || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
+            (e.Entity is CentroCosto or CreditoCliente or CategoriaGaleria or Almacen or UbicacionAlmacen || ContabilidadAlcanceEstandar.Afecta(e.Entity) || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Las escrituras comerciales HTTP requieren SaveChangesAsync.");
         return base.SaveChanges(acceptAllChangesOnSuccess);
@@ -203,6 +205,7 @@ public class AppDbContext : DbContext
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         ExigirEscriturasGaleriaPorRepositorio();
+        await ContabilidadAlcanceEstandar.ValidateWritesAsync(this, cancellationToken);
         await ValidateCentroCostoWritesAsync(cancellationToken);
         await ValidateCreditoClienteWritesAsync(cancellationToken);
         await QaCommercialOwnershipModel.ValidateWritesAsync(this, cancellationToken);
@@ -597,6 +600,7 @@ public class AppDbContext : DbContext
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         QaCommercialOwnershipModel.Configure(modelBuilder, this);
+        ContabilidadAlcanceEstandar.Configure(modelBuilder, this);
         ConfigurePrivatePurchaseDocumentScope(modelBuilder);
         modelBuilder.Entity<CreditoCliente>().HasQueryFilter("PrivateCreditTenant", c =>
             !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue &&

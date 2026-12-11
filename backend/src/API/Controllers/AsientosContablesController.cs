@@ -21,9 +21,12 @@ public sealed class AsientosContablesController : ControllerBase
     private readonly IAsientoContableWriter _writer;
 
     public AsientosContablesController(AppDbContext db, IAuditoriaService auditoria)
+        : this(db, auditoria, null) { }
+
+    public AsientosContablesController(AppDbContext db, IAuditoriaService auditoria, IContabilidadTransaccional? transaccional)
     {
         _db = db;
-        _writer = new AsientoContableWriter(db, auditoria);
+        _writer = new AsientoContableWriter(db, auditoria, transaccional);
     }
 
     [HttpGet]

@@ -50,7 +50,8 @@ public class CuentaContableRepository : ICuentaContableRepository
 
     public void Update(CuentaContable cuentaContable)
     {
-        _context.Set<CuentaContable>().Update(cuentaContable);
+        if (_context.Entry(cuentaContable).State == EntityState.Detached)
+            _context.Entry(cuentaContable).State = EntityState.Modified;
     }
 
     public async Task<int> SaveChangesAsync()

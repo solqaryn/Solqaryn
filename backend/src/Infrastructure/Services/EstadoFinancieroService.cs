@@ -64,6 +64,8 @@ public sealed class EstadoFinancieroService : IEstadoFinancieroService
             .OrderBy(x => x.Fecha)
             .ThenBy(x => x.AsientoContableId)
             .ToListAsync(cancellationToken);
+        if (_context.CommercialRequestRequiresTenant && movimientos.Any(m => !cuentasPorId.ContainsKey(m.CuentaContableId)))
+            throw new ConflictException("El informe contiene referencias contables sin titularidad confirmada.");
 
         return tipo switch
         {

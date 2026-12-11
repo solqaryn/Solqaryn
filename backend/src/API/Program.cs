@@ -187,6 +187,7 @@ builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IImageStorageService, CloudinaryImageStorageService>();
 builder.Services.AddScoped<ICompraDocumentoStorageService, CloudinaryCompraDocumentoStorageService>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+builder.Services.AddScoped<IContabilidadTransaccional, ContabilidadTransaccional>();
 builder.Services.AddScoped<ICompraRepository, CompraRepository>();
 builder.Services.AddScoped<ICompraDocumentoRepository, CompraDocumentoRepository>();
 builder.Services.AddScoped<ICompraDocumentoService, CompraDocumentoService>();
