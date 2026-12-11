@@ -143,6 +143,7 @@ public sealed class OutboxRetryProcessor
         // Fail closed antes del primer efecto si un adaptador retorna claims repetidos.
         var eventosReclamados = new HashSet<Guid>();
         var clavesReclamadas = new HashSet<string>(StringComparer.Ordinal);
+        var claims = new List<ClaimIdentity>(mensajes.Count);
         foreach (var mensaje in mensajes)
         {
             if (mensaje.Estado != EstadoMensajeOutbox.Procesando ||
@@ -157,6 +158,8 @@ public sealed class OutboxRetryProcessor
                 throw new InvalidOperationException(
                     "El lote outbox contiene identidades duplicadas o invalidas.");
             }
+            claims.Add(new ClaimIdentity(mensaje, mensaje.Id, mensaje.Intentos,
+                mensaje.ProcesandoDesdeUtc, mensaje.CorrelationId));
         }
 
         var entregados = 0;
@@ -164,21 +167,22 @@ public sealed class OutboxRetryProcessor
         var deadLetter = 0;
         var supersedidos = 0;
 
-        foreach (var mensaje in mensajes)
+        foreach (var claim in claims)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            claim.RequireCurrent(empresaId);
 
             // La recuperación stale conserva los intentos y el claim siguiente
             // incrementa el contador. Si el presupuesto ya se agotó (p.ej. ACK
             // incierto del último intento), no ejecutar un efecto adicional.
             // DeadLetter conserva la intención para reconciliación: no es ACK
             // ni prueba de fallo del proveedor. Solo el intento vigente cambia.
-            if (mensaje.Intentos > _options.MaxAttempts)
+            if (claim.Intentos > _options.MaxAttempts)
             {
                 var agotadoConfirmado = await _repository.RegistrarFalloAsync(
                     empresaId,
-                    mensaje.Id,
-                    mensaje.Intentos,
+                    claim.Id,
+                    claim.Intentos,
                     PresupuestoAgotado,
                     ahoraUtc,
                     ahoraUtc,
@@ -190,7 +194,7 @@ public sealed class OutboxRetryProcessor
                     await AuditarSeguroAsync(
                         "OUTBOX_RETRY_DEAD_LETTER",
                         empresaId,
-                        mensaje,
+                        claim,
                         PresupuestoAgotado,
                         cancellationToken);
                 }
@@ -200,7 +204,7 @@ public sealed class OutboxRetryProcessor
                     await AuditarSeguroAsync(
                         "OUTBOX_RETRY_SUPERSEDED",
                         empresaId,
-                        mensaje,
+                        claim,
                         "CLAIM_SUPERSEDED",
                         cancellationToken);
                 }
@@ -209,8 +213,7 @@ public sealed class OutboxRetryProcessor
 
             try
             {
-                await dispatcher.DispatchAsync(mensaje, cancellationToken);
-
+                await dispatcher.DispatchAsync(claim.Message, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -221,17 +224,19 @@ public sealed class OutboxRetryProcessor
                 // A transport may observe cancellation but return an ordinary
                 // failure. Leave the durable claim for stale recovery, not NACK.
                 cancellationToken.ThrowIfCancellationRequested();
+                claim.RequireCurrent(empresaId);
                 // No persistimos Exception.Message, payload ni datos del proveedor.
                 // La auditoria SEC_AUDIT usa exclusivamente campos allow-listed.
                 var decision = _policy.EvaluarDespuesDeFallo(
-                    mensaje.Intentos,
+                    claim.Intentos,
                     ahoraUtc,
                     _jitterSample());
                 cancellationToken.ThrowIfCancellationRequested();
+                claim.RequireCurrent(empresaId);
                 var falloConfirmado = await _repository.RegistrarFalloAsync(
                     empresaId,
-                    mensaje.Id,
-                    mensaje.Intentos,
+                    claim.Id,
+                    claim.Intentos,
                     "DELIVERY_FAILED",
                     ahoraUtc,
                     decision.DisponibleDesdeUtc ?? ahoraUtc,
@@ -244,7 +249,7 @@ public sealed class OutboxRetryProcessor
                     await AuditarSeguroAsync(
                         "OUTBOX_RETRY_SUPERSEDED",
                         empresaId,
-                        mensaje,
+                        claim,
                         "CLAIM_SUPERSEDED",
                         cancellationToken);
                     continue;
@@ -256,7 +261,7 @@ public sealed class OutboxRetryProcessor
                     await AuditarSeguroAsync(
                         "OUTBOX_RETRY_DEAD_LETTER",
                         empresaId,
-                        mensaje,
+                        claim,
                         "DEAD_LETTER",
                         cancellationToken);
                 }
@@ -266,7 +271,7 @@ public sealed class OutboxRetryProcessor
                     await AuditarSeguroAsync(
                         "OUTBOX_RETRY_RESCHEDULED",
                         empresaId,
-                        mensaje,
+                        claim,
                         "DELIVERY_FAILED",
                         cancellationToken);
                 }
@@ -278,10 +283,11 @@ public sealed class OutboxRetryProcessor
             // If a provider completed after cancellation, its result may be
             // ambiguous. Do not initiate a new ACK with a cancelled caller.
             cancellationToken.ThrowIfCancellationRequested();
+            claim.RequireCurrent(empresaId);
             var confirmado = await _repository.MarcarEntregadoAsync(
                 empresaId,
-                mensaje.Id,
-                mensaje.Intentos,
+                claim.Id,
+                claim.Intentos,
                 ahoraUtc,
                 cancellationToken);
             if (confirmado)
@@ -290,7 +296,7 @@ public sealed class OutboxRetryProcessor
                 await AuditarSeguroAsync(
                     "OUTBOX_RETRY_DELIVERED",
                     empresaId,
-                    mensaje,
+                    claim,
                     "DELIVERED",
                     cancellationToken);
             }
@@ -300,7 +306,7 @@ public sealed class OutboxRetryProcessor
                 await AuditarSeguroAsync(
                     "OUTBOX_RETRY_SUPERSEDED",
                     empresaId,
-                    mensaje,
+                    claim,
                     "CLAIM_SUPERSEDED",
                     cancellationToken);
             }
@@ -308,17 +314,31 @@ public sealed class OutboxRetryProcessor
 
         return new OutboxRetryBatchResult(
             staleRecuperados,
-            mensajes.Count,
+            claims.Count,
             entregados,
             reprogramados,
             deadLetter,
             supersedidos);
     }
 
+    // The dispatcher receives a mutable entity. Never settle a different row or
+    // attempt if the adapter changes it, even within the authorized tenant.
+    private sealed record ClaimIdentity(MensajeOutbox Message, int Id, int Intentos,
+        DateTime? ProcesandoDesdeUtc, string? CorrelationId)
+    {
+        public void RequireCurrent(int empresaId)
+        {
+            if (Message.EmpresaId != empresaId || Message.Id != Id ||
+                Message.Intentos != Intentos || Message.ProcesandoDesdeUtc != ProcesandoDesdeUtc ||
+                Message.Estado != EstadoMensajeOutbox.Procesando)
+                throw new InvalidOperationException("La identidad de la reclamación outbox cambió durante el despacho.");
+        }
+    }
+
     private async Task AuditarSeguroAsync(
         string accion,
         int empresaId,
-        MensajeOutbox mensaje,
+        ClaimIdentity claim,
         string resultado,
         CancellationToken cancellationToken)
     {
@@ -332,11 +352,11 @@ public sealed class OutboxRetryProcessor
             // Se conservan los aliases historicos y se agregan los nombres
             // canonicos exigidos por la evidencia N7.3 para reconstruccion.
             EmpresaId = empresaId,
-            MensajeId = mensaje.Id,
+            MensajeId = claim.Id,
             TenantId = empresaId,
-            OutboxId = mensaje.Id,
-            CorrelationId = mensaje.CorrelationId,
-            Intento = mensaje.Intentos,
+            OutboxId = claim.Id,
+            CorrelationId = claim.CorrelationId,
+            Intento = claim.Intentos,
             Resultado = resultado,
             Error = resultado == PresupuestoAgotado
                 ? PresupuestoAgotado
@@ -352,7 +372,7 @@ public sealed class OutboxRetryProcessor
                 ModuloSistema.Auditoria,
                 AccionPermiso.Actualizar,
                 accion,
-                mensaje.Id,
+                claim.Id,
                 AuditEntidad,
                 valoresNuevos: detalle,
                 resultado: resultado);

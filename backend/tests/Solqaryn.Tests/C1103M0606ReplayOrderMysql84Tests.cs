@@ -322,4 +322,89 @@ public sealed class C1103M0606ReplayOrderMysql84Tests
             await cleanup.Database.EnsureDeletedAsync();
         }
     }
+
+    [Fact]
+    public async Task MutatedClaimIdentityCannotSettleAnotherTenantScopedRow()
+    {
+        var raw = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+            ?? throw new InvalidOperationException("EPHEMERAL_MYSQL84_REQUIRED");
+        var bootstrap = new MySqlConnectionStringBuilder(raw);
+        if (bootstrap.Server is not ("127.0.0.1" or "localhost") ||
+            bootstrap.Port != 3306 || bootstrap.UserID != "root")
+            throw new InvalidOperationException("EPHEMERAL_LOOPBACK_ONLY");
+        bootstrap.Database = "c1103_m0606_" + Guid.NewGuid().ToString("N");
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(bootstrap.ConnectionString,
+                opt => opt.MigrationsAssembly("Solqaryn.Infrastructure.Migrations"))
+            .Options;
+        try
+        {
+            await using var db = new AppDbContext(options);
+            await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
+            var tenantA = new Empresa("C11 mutable A");
+            var tenantB = new Empresa("C11 mutable B");
+            db.Set<Empresa>().AddRange(tenantA, tenantB);
+            await db.SaveChangesAsync();
+            var now = DateTime.UtcNow;
+            var own = MensajeOutbox.Crear(tenantA.Id, "outbox.event", "{}", "mutable-own",
+                creadoEnUtc: now.AddMinutes(-3));
+            var other = MensajeOutbox.Crear(tenantA.Id, "outbox.event", "{}", "mutable-other",
+                creadoEnUtc: now.AddMinutes(-2));
+            var foreign = MensajeOutbox.Crear(tenantB.Id, "outbox.event", "{}", "mutable-own",
+                creadoEnUtc: now.AddMinutes(-1));
+            db.MensajesOutbox.AddRange(own, other, foreign);
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            var repository = new MensajeOutboxRepository(db);
+            var processor = new OutboxRetryProcessor(repository,
+                new OutboxRetryProcessorOptions(BatchSize: 2, MaxAttempts: 4,
+                    StaleClaimAfter: TimeSpan.FromMinutes(1)), () => 0.5);
+            var calls = 0;
+            for (var round = 0; round < 2; round++)
+            {
+                var fail = round == 1;
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    processor.ProcesarLoteAsync(tenantA.Id, now.AddMinutes(round * 2),
+                        new EffectDispatcher((message, _) =>
+                        {
+                            Assert.Equal(own.EventoId, message.EventoId);
+                            calls++;
+                            message.Id = other.Id;
+                            return fail ? Task.FromException(new TimeoutException("UNCERTAIN_ACCEPTANCE")) : Task.CompletedTask;
+                        })));
+                db.ChangeTracker.Clear();
+                var rows = await db.MensajesOutbox.AsNoTracking()
+                    .Where(x => x.EmpresaId == tenantA.Id).ToListAsync();
+                Assert.Equal(2, rows.Count);
+                Assert.All(rows, row =>
+                {
+                    Assert.Equal(EstadoMensajeOutbox.Procesando, row.Estado);
+                    Assert.Equal(round + 1, row.Intentos);
+                    Assert.Null(row.EntregadoEnUtc);
+                    Assert.Null(row.UltimoError);
+                });
+            }
+            Assert.Equal(2, calls);
+            var replayKeys = new List<string>();
+            var replay = await processor.ProcesarLoteAsync(tenantA.Id, now.AddMinutes(4),
+                new EffectDispatcher((message, _) =>
+                {
+                    replayKeys.Add(message.ClaveIdempotencia);
+                    return Task.CompletedTask;
+                }));
+            Assert.Equal(new OutboxRetryBatchResult(2, 2, 2, 0, 0, 0), replay);
+            Assert.Equal(new[] { "mutable-own", "mutable-other" }, replayKeys);
+            Assert.False(await repository.MarcarEntregadoAsync(tenantA.Id, own.Id, 2, now.AddMinutes(5)));
+            Assert.False(await repository.MarcarEntregadoAsync(tenantB.Id, own.Id, 3, now.AddMinutes(5)));
+            db.ChangeTracker.Clear();
+            var untouched = await db.MensajesOutbox.AsNoTracking().SingleAsync(x => x.Id == foreign.Id);
+            Assert.Equal(EstadoMensajeOutbox.Pendiente, untouched.Estado);
+            Assert.Equal(0, untouched.Intentos);
+        }
+        finally
+        {
+            await using var cleanup = new AppDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
 }

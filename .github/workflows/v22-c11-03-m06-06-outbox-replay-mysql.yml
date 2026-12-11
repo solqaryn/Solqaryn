@@ -62,7 +62,7 @@ jobs:
           if counters is None: raise SystemExit('C1103_M0606_NO_COUNTERS')
           counts={k:int(counters.get(k,-1)) for k in ('total','passed','failed','notExecuted')}
           print('C1103_M0606_REAL_ORACLE_EF_MYSQL84',counts)
-          if counts!={'total':3,'passed':3,'failed':0,'notExecuted':0}:
+          if counts!={'total':4,'passed':4,'failed':0,'notExecuted':0}:
               raise SystemExit('C1103_M0606_NOT_VERIFIED')
           PY
       - name: Verify fail-closed batch and uncertain SQL ACK adversarial xUnit

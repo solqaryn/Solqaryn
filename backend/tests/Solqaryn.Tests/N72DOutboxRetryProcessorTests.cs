@@ -306,6 +306,40 @@ public sealed class N72DOutboxRetryProcessorTests
         Assert.Equal(0, dispatcher.Calls);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Despachador_Que_Cambia_Id_No_Confirma_Ni_Reprograma(bool falla)
+    {
+        var own = CrearClaimed();
+        own.Id = 17;
+        var other = MensajeOutbox.Crear(7, "inventario.cambiado", "{}", "idem-other",
+            creadoEnUtc: AhoraUtc.AddMinutes(-1));
+        other.Id = 18;
+        other.MarcarProcesando(AhoraUtc);
+        var repo = new FakeRepository(own, other);
+        var dispatcher = new MutatingDispatcher(other.Id, falla);
+        var processor = new OutboxRetryProcessor(repo, new OutboxRetryProcessorOptions());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            processor.ProcesarLoteAsync(7, AhoraUtc, dispatcher));
+
+        Assert.Equal(1, dispatcher.Calls);
+        Assert.Equal(new[] { "recover", "claim" }, repo.Calls);
+        Assert.Null(repo.LastSafeError);
+    }
+
+    private sealed class MutatingDispatcher(int targetId, bool fail) : IOutboxEffectDispatcher
+    {
+        public int Calls { get; private set; }
+        public Task DispatchAsync(MensajeOutbox mensaje, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            mensaje.Id = targetId;
+            return fail ? Task.FromException(new TimeoutException("UNCERTAIN_ACCEPTANCE")) : Task.CompletedTask;
+        }
+    }
+
     private sealed class CancellingDispatcher(CancellationTokenSource cancellation, bool throwAfterCancel)
         : IOutboxEffectDispatcher
     {
