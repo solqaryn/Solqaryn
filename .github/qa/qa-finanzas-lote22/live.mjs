@@ -26,9 +26,9 @@ async function data(r,cfg){
 }
 async function go(page,route){await page.goto(origin+route,{waitUntil:'domcontentloaded'});check(new URL(page.url()).origin===origin,'QA origin');}
 async function main(){
-  check(process.env.GITHUB_WORKFLOW==='QA - Lote 22 cierre funcional Finanzas'&&process.env.GITHUB_EVENT_NAME==='push','exact QA caller');
+  check(process.env.GITHUB_WORKFLOW==='QA - Cierre LIVE focalizado lotes 21 y 22'&&process.env.GITHUB_EVENT_NAME==='push','exact QA caller');
   const user=process.env.QA_LIVE_USERNAME,password=process.env.QA_LIVE_PASSWORD,raw=process.env.QA_LIVE_TENANT;
-  check(user&&password&&/^[1-9][0-9]{0,14}$/.test(raw??''),'configured QA account');
+  check(user&&password&&/^[1-9][0-9]{0,14}$/.test(raw??'')&&Number.isSafeInteger(Number(raw)),'configured QA account');
   const cfg=bind('live',Number(raw));
   const browser=await chromium.launch({headless:true});let ctx;
   try{
@@ -45,14 +45,40 @@ async function main(){
     page.on('request',observer);await go(page,path);await page.waitForURL(u=>u.origin===origin&&u.pathname==='/login');
     page.off('request',observer);check(anonymousReads===0,'no anonymous financial read');
     stage='login';
-    await go(page,'/login');await page.locator('input[autocomplete="username"]').fill(user);
-    await page.locator('input[autocomplete="current-password"]').fill(password);
-    await page.locator('button[type="submit"]').click();await page.locator('#empresa-id').fill(raw);
+    await go(page,'/login');
+    const form=page.locator('app-login form[aria-labelledby="login-title"]');
+    const username=form.locator('input[autocomplete="username"]');
+    const passwordInput=form.locator('input[autocomplete="current-password"]');
+    const submit=form.locator('button[type="submit"]');
+    await expect(form).toBeVisible();
+    await username.fill(user);await passwordInput.fill(password);await expect(submit).toBeEnabled();
+    const authReply=page.waitForResponse(r=>r.request().method()==='POST'&&match('/auth/login')(new URL(r.url())),{timeout:90000});
+    await submit.click();
+    const auth=await authReply;
+    check(auth.status()===200&&auth.headers()['x-solqaryn-environment']==='QA','QA login response');
+    const authBody=await auth.json();
+    check(authBody?.success===true&&typeof authBody.data?.token==='string'&&authBody.data.token.length>0&&
+      authBody.data.nombreUsuario?.toLocaleLowerCase()===user.trim().toLocaleLowerCase(),'designated account');
+    stage='membership';
+    const tenantInput=page.locator('#empresa-id');
+    const tenantButton=page.getByRole('button',{name:'Entrar a la empresa',exact:true});
+    await expect(tenantInput).toBeVisible({timeout:45000});
+    await tenantInput.fill(raw);await expect(tenantButton).toBeEnabled();
+    const membershipReply=read(page,'/tenant-context/'+cfg.tenant);
     const grantsReply=read(page,'/permisos/mis-permisos/empresa/'+cfg.tenant);
-    await page.getByRole('button',{name:'Entrar a la empresa'}).click();
+    await tenantButton.click();
+    const membership=await membershipReply;
+    check(membership.status()===200&&membership.headers()['x-solqaryn-environment']==='QA'&&
+      (await membership.request().allHeaders()).authorization?.startsWith('Bearer '),'verified membership response');
+    const member=await membership.json();
+    check(member?.success===true&&String(member.data?.empresaId)===raw,'verified tenant identity');
     const grants=await data(await grantsReply,cfg);
     check(typeof grants.esAdministrador==='boolean'&&Array.isArray(grants.permisos)&&(grants.esAdministrador||grants.permisos.includes('Finanzas:Ver')),'financial read grant');
     await page.waitForURL(u=>u.origin===origin&&u.pathname!=='/login');
+    await expect(page.locator('nav[aria-label="Navegación principal"]')).toBeAttached();
+    await expect.poll(()=>page.evaluate(({tenant,user})=>
+      localStorage.getItem('solqaryn_empresa_solicitada_id')===tenant&&
+      localStorage.getItem('solqaryn_user')?.toLocaleLowerCase()===user.trim().toLocaleLowerCase(),{tenant:raw,user})).toBe(true);
     const host=page.locator('app-finanzas'),table=host.getByRole('region',{name:'Movimientos financieros'}),rows=table.locator('tbody tr');
     const alert=host.getByRole('alert'),retry=host.getByRole('button',{name:'Consultar nuevamente'});
     const summary=host.locator('.stats-grid');
