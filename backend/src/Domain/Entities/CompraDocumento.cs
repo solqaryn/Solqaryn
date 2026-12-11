@@ -5,6 +5,8 @@ namespace Solqaryn.Domain.Entities;
 /// de la factura de venta generada por Solqaryn.
 public class CompraDocumento
 {
+    public const int MaxActivosPorCompra = 10;
+
     // Propiedad tenant para nuevas escrituras; NULL legacy en cuarentena.
     public int? EmpresaId { get; set; }
 

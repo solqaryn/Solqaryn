@@ -9,7 +9,7 @@ namespace Solqaryn.Application.Services;
 
 public class CompraDocumentoService : ICompraDocumentoService
 {
-    private const int MaxDocumentosPorCompra = 10;
+    private const int MaxDocumentosPorCompra = CompraDocumento.MaxActivosPorCompra;
     private const long MaxBytes = 10 * 1024 * 1024;
 
     private static readonly HashSet<string> ContentTypesPermitidos = new(StringComparer.OrdinalIgnoreCase)
@@ -78,6 +78,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         var almacenado = await _storage.UploadAsync(tenant, archivo, cancellationToken);
         var documento = new CompraDocumento
         {
+            EmpresaId = tenant.EmpresaId,
             CompraId = compraId,
             NombreOriginal = Path.GetFileName(archivo.FileName),
             ContentType = almacenado.ContentType,
@@ -120,8 +121,19 @@ public class CompraDocumentoService : ICompraDocumentoService
         // perdido después del commit). No eliminar un objeto que ya podría tener
         // referencia durable. La reconciliación posterior debe comprobar SQL y
         // proveedor; no devolver éxito si no se confirmó la escritura.
-        if (!await _documentoRepository.SaveChangesAsync())
-            throw new BusinessRuleException("No se confirmó la persistencia del comprobante.");
+        try
+        {
+            if (!await _documentoRepository.SaveChangesAsync())
+                throw new BusinessRuleException("No se confirmó la persistencia del comprobante.");
+        }
+        catch (CompraDocumentoCapacidadException)
+        {
+            // This typed rejection is reserved for a locked capacity check before
+            // any INSERT. Only then is compensation of the new object safe.
+            await _storage.DeleteAsync(tenant, almacenado.PublicId,
+                almacenado.ResourceType, CancellationToken.None);
+            throw;
+        }
 
         await _auditoria.RegistrarAsync(
             ModuloSistema.Compras,

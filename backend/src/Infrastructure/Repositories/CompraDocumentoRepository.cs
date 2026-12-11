@@ -1,4 +1,5 @@
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Application.Exceptions;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -84,6 +85,51 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
     public void Update(CompraDocumento documento) =>
         _context.CompraDocumentos.Update(documento);
 
-    public async Task<bool> SaveChangesAsync() =>
-        await _context.SaveChangesAsync() > 0;
+    public async Task<bool> SaveChangesAsync()
+    {
+        var added = _context.ChangeTracker.Entries<CompraDocumento>()
+            .Where(e => e.State == EntityState.Added).ToList();
+        if (added.Count == 0)
+            return await _context.SaveChangesAsync() > 0;
+
+        // An upload is a single document write; do not commit another pending
+        // change or admit a batch that could cross the per-purchase capacity.
+        if (added.Count != 1 || _context.Database.CurrentTransaction is not null ||
+            _context.ChangeTracker.Entries().Any(e =>
+                (e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted) &&
+                !ReferenceEquals(e.Entity, added[0].Entity)))
+            throw new InvalidOperationException("La carga requiere una unidad de escritura exclusiva.");
+
+        var document = added[0].Entity;
+        var tenant = _context.AuthorizedCommercialEmpresaId;
+        if (tenant is not > 0 || document.EmpresaId != tenant ||
+            document.CompraId <= 0 || document.Eliminado)
+            throw new ForbiddenAccessException("No se confirmó el contexto de carga del comprobante.");
+
+        // Serialize admission on the existing tenant-owned purchase, not a
+        // process-local lock. Provider I/O has already finished outside this
+        // transaction. Recheck capacity against committed rows under the lock.
+        await using var tx = await _context.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.ReadCommitted);
+        var purchase = await _context.Compras
+            .FromSqlInterpolated($"SELECT c.* FROM Compras c WHERE c.Id = {document.CompraId} AND c.EmpresaId = {tenant.Value} AND c.Eliminado = 0 FOR UPDATE")
+            .AsNoTracking().FirstOrDefaultAsync();
+        if (purchase is null)
+            throw new ForbiddenAccessException("No se confirmó la compra autorizada para la carga.");
+
+        var count = await _context.CompraDocumentos.CountAsync(d =>
+            d.EmpresaId == tenant.Value && d.CompraId == document.CompraId && !d.Eliminado);
+        if (count >= CompraDocumento.MaxActivosPorCompra)
+        {
+            // No INSERT was attempted; detach the staged document so a later
+            // SaveChanges cannot accidentally persist the rejected metadata.
+            added[0].State = EntityState.Detached;
+            throw new CompraDocumentoCapacidadException();
+        }
+
+        if (await _context.SaveChangesAsync() <= 0)
+            return false; // Transaction disposal rolls back; callers still treat false as uncertain.
+        await tx.CommitAsync();
+        return true;
+    }
 }

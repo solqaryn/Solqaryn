@@ -67,6 +67,7 @@ public sealed class Priority3FileSecurityTests
     [Theory]
     [InlineData("before-save")]
     [InlineData("lost-ack")]
+    [InlineData("capacity-rejected")]
     [InlineData("not-confirmed")]
     [InlineData("confirmed")]
     public async Task CompraDocumento_Upload_CompensatesOnlyBeforePersistenceBegins(string phase)
@@ -110,6 +111,12 @@ public sealed class Priority3FileSecurityTests
                 .Callback<CompraDocumento>(document => document.Id = 99).Returns(Task.CompletedTask);
             if (phase == "lost-ack")
                 documentoRepository.Setup(x => x.SaveChangesAsync()).ThrowsAsync(new InvalidOperationException("lost ACK"));
+            else if (phase == "capacity-rejected")
+            {
+                documentoRepository.Setup(x => x.SaveChangesAsync()).ThrowsAsync(new CompraDocumentoCapacidadException());
+                storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3),
+                    asset.PublicId, asset.ResourceType, CancellationToken.None)).Returns(Task.CompletedTask);
+            }
             else
                 documentoRepository.Setup(x => x.SaveChangesAsync()).ReturnsAsync(phase == "confirmed");
         }
@@ -122,13 +129,15 @@ public sealed class Priority3FileSecurityTests
             Assert.Equal(99, (await service.UploadAsync(7, archivo)).Id);
         else if (phase == "not-confirmed")
             await Assert.ThrowsAsync<BusinessRuleException>(() => service.UploadAsync(7, archivo));
+        else if (phase == "capacity-rejected")
+            await Assert.ThrowsAsync<CompraDocumentoCapacidadException>(() => service.UploadAsync(7, archivo));
         else
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.UploadAsync(7, archivo));
 
         documentoRepository.Verify(x => x.SaveChangesAsync(),
             phase == "before-save" ? Times.Never() : Times.Once());
         storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(), asset.PublicId, asset.ResourceType,
-            It.IsAny<CancellationToken>()), phase == "before-save" ? Times.Once() : Times.Never());
+            It.IsAny<CancellationToken>()), phase is "before-save" or "capacity-rejected" ? Times.Once() : Times.Never());
     }
 
     [Theory]

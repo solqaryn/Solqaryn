@@ -1064,7 +1064,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             Assert.Equal(5, calls);
             Assert.Equal(2, await CountExportAuditAsync(b.Id, userB.Id, ownB.Document));
 
-            async Task UploadAsync(int purchase, int tenant, string jwt, HttpStatusCode expected)
+            async Task<HttpStatusCode> UploadStatusAsync(int purchase, int tenant, string jwt)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, $"/compras/{purchase}/documentos");
                 request.Headers.TryAddWithoutValidation("X-Empresa-Id", tenant.ToString());
@@ -1075,8 +1075,10 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 form.Add(file, "archivo", "receipt.pdf");
                 request.Content = form;
                 using var response = await client.SendAsync(request);
-                Assert.Equal(expected, response.StatusCode);
+                return response.StatusCode;
             }
+            async Task UploadAsync(int purchase, int tenant, string jwt, HttpStatusCode expected)
+                => Assert.Equal(expected, await UploadStatusAsync(purchase, tenant, jwt));
 
             await UploadAsync(ownA.Purchase, a.Id, jwtA, HttpStatusCode.Forbidden);
             await UploadAsync(ownB.Purchase, b.Id, jwtB, HttpStatusCode.OK);
@@ -1294,6 +1296,56 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             Assert.Equal(userB.Id, removedB.EliminadoPorUsuarioId);
             Assert.Equal(b.Id, removedB.EmpresaId);
             await AssertDeleteEvidenceAsync(ownB.Document, "INTENCION", "ACK_PROVEEDOR", "RETIRO_LOCAL_CONFIRMADO");
+
+            // Two independent HTTP requests cross the initial capacity check
+            // while only one slot remains. Both provider uploads complete; only
+            // one SQL row may be admitted and only the rejected object compensated.
+            var crowded = await SeedAsync(b.Id, userB.Id, "CAPACITY");
+            var seedHttp = new DefaultHttpContext();
+            seedHttp.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = b.Id;
+            await using (var seed = new AppDbContext(options,
+                tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = seedHttp }))
+            {
+                for (var i = 1; i < CompraDocumento.MaxActivosPorCompra - 1; i++)
+                    seed.Set<CompraDocumento>().Add(new CompraDocumento
+                    {
+                        EmpresaId = b.Id, CompraId = crowded.Purchase, CreadoPorUsuarioId = userB.Id,
+                        NombreOriginal = $"seed-{i}.pdf", ContentType = "application/pdf",
+                        SizeBytes = 9, ResourceType = "raw", PublicId = $"ci-capacity-seed-{i}",
+                        Url = $"https://example.invalid/ci-capacity-seed-{i}"
+                    });
+                await seed.SaveChangesAsync();
+            }
+            var bothUploaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var arrivals = 0;
+            var compensated = new System.Collections.Concurrent.ConcurrentBag<string>();
+            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+                .Returns(async (StorageTenantContext _, IFormFile __, CancellationToken ct) =>
+                {
+                    var n = Interlocked.Increment(ref arrivals);
+                    if (n == 2) bothUploaded.TrySetResult();
+                    await bothUploaded.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+                    return new DocumentoAlmacenado($"https://example.invalid/ci-capacity-race-{n}",
+                        $"ci-capacity-race-{n}", "raw", "application/pdf", 9);
+                });
+            storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.Is<string>(id => id.StartsWith("ci-capacity-race-")), "raw", CancellationToken.None))
+                .Callback<StorageTenantContext, string, string, CancellationToken>((_, id, _, _) => compensated.Add(id))
+                .Returns(Task.CompletedTask);
+            var results = await Task.WhenAll(
+                UploadStatusAsync(crowded.Purchase, b.Id, jwtB),
+                UploadStatusAsync(crowded.Purchase, b.Id, jwtB));
+            Assert.Single(results.Where(status => status == HttpStatusCode.OK));
+            Assert.Single(results.Where(status => status == HttpStatusCode.BadRequest));
+            Assert.Equal(2, arrivals);
+            var active = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                .Where(x => x.EmpresaId == b.Id && x.CompraId == crowded.Purchase && !x.Eliminado).ToListAsync();
+            Assert.Equal(CompraDocumento.MaxActivosPorCompra, active.Count);
+            var retained = Assert.Single(active.Where(x => x.PublicId.StartsWith("ci-capacity-race-")));
+            var rejected = Assert.Single(compensated);
+            Assert.NotEqual(retained.PublicId, rejected);
+            Assert.DoesNotContain(active, x => x.PublicId == rejected);
         }
         finally
         {
