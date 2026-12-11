@@ -121,7 +121,7 @@ async function productPage(req, slug, brand) {
   if (!validPrice(product.precio) ||
       typeof product.ofertaActiva !== 'boolean' ||
       (product.precioOferta != null && !validPrice(product.precioOferta)) ||
-      (product.ofertaActiva && !(product.precioOferta > 0)) ||
+      (product.ofertaActiva && !(product.precioOferta > 0 && product.precioOferta < product.precio)) ||
       !Number.isInteger(product.cantidadDisponible) || product.cantidadDisponible < 0 ||
       product.cantidadDisponible > 2147483647 ||
       typeof product.estaAgotado !== 'boolean' ||

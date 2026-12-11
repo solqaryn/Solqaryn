@@ -588,6 +588,9 @@ try {
       { precio: true }, { precio: '1299' }, { precio: -1 }, { precio: null }, { precio: undefined },
       { precioOferta: [999], ofertaActiva: true }, { precioOferta: '999', ofertaActiva: true },
       { precioOferta: null, ofertaActiva: true }, { precioOferta: -1 }, { ofertaActiva: 'true' },
+      { precioOferta: 1299, ofertaActiva: true }, { precioOferta: 1300, ofertaActiva: true },
+      { precio: 0, precioOferta: 1, ofertaActiva: true },
+      { precio: 0.01, precioOferta: 0.02, ofertaActiva: true },
       { cantidadDisponible: '3' }, { cantidadDisponible: 1.5 }, { cantidadDisponible: -1 },
       { cantidadDisponible: 2147483648 }, { estaAgotado: 'false' }, { estaAgotado: true }
     ]) {
@@ -602,6 +605,8 @@ try {
     for (const [patch, price, stock] of [
       [{}, '1299.00', 'InStock'],
       [{ ofertaActiva: true, precioOferta: 999 }, '999.00', 'InStock'],
+      [{ precio: 0.02, precioOferta: 0.01, ofertaActiva: true }, '0.01', 'InStock'],
+      [{ ofertaActiva: true, precioOferta: 999, cantidadDisponible: 0, estaAgotado: true }, '999.00', 'OutOfStock'],
       [{ cantidadDisponible: 0, estaAgotado: true }, '1299.00', 'OutOfStock'],
       [{ precio: 0 }, null, null]
     ]) {
