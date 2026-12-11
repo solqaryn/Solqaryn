@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-11 Honduras — Lote 22: recuperación focalizada del ensayo de migración
+
+Run 48714996852, SHA cc733b9: job 149747228201 SUCCESS, árbol candidato d1d0fc5f verificado, 2799 pruebas backend y 2 MySQL sin fallos/omisiones, 16 unitarias Angular, producción, alta y revisión concurrentes HTTP, conflicto 409, clave obligatoria, RBAC, aislamiento A/B y 16 anchos PASS. Artefacto 16487896367, sha256:2609906374eb261d1c8a4eb5213896738441e58dbec711bdd34ed6f1793b8a82, logs y metadatos confirmados. Job 149747228534 falló en dpkg al actualizar mysql-server, antes del respaldo; no accedió a la fuente QA. Se recupera exclusivamente ese ensayo con cliente Oracle 8.4.11 del contenedor efímero exacto, TLS obligatorio, fixture real de dump/restauración y reutilización causal del árbol aprobado. No se altera código candidato, esquema, IAM ni datos. Lote 21 conserva 61/150 de la matriz general; Finanzas continúa NO CERTIFICADA hasta ensayo, aplicación coordinada y LIVE. Rollback del arnés por revert; MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-10 Honduras — Lote 21 CERRADO y Lote 22 preflight
 
 Dictamen vigente: 61/150 rutas CERTIFICADAS (40,67 %); 89 NO CERTIFICADAS; 50/54 prioritarias. Lote 21 cerrado 2/2. /finanzas permanece NO CERTIFICADA hasta idempotencia y cierre integral.
