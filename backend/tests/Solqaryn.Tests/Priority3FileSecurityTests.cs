@@ -212,6 +212,8 @@ public sealed class Priority3FileSecurityTests
     [InlineData("intent-audit-failed")]
     [InlineData("provider-ack-failed")]
     [InlineData("provider-ack-lost")]
+    [InlineData("cancel-after-provider")]
+    [InlineData("context-changed-after-provider")]
     public async Task CompraDocumento_Upload_CompensatesOnlyBeforePersistenceBegins(string phase)
     {
         var stageCompensation = phase.StartsWith("stage-compensation-", StringComparison.Ordinal);
@@ -266,6 +268,10 @@ public sealed class Priority3FileSecurityTests
                 Assert.Single(auditRows);
                 if (phase == "provider-ack-lost")
                     return Task.FromException<DocumentoAlmacenado>(new InvalidOperationException("lost provider ACK"));
+                if (phase == "cancel-after-provider")
+                    requestCancellation.Cancel();
+                if (phase == "context-changed-after-provider")
+                    http.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 4;
                 return Task.FromResult(asset);
             });
 
@@ -288,10 +294,11 @@ public sealed class Priority3FileSecurityTests
                     ? Task.FromException(new InvalidOperationException("provider cleanup ACK lost"))
                     : Task.CompletedTask);
         }
-        else if (phase == "provider-ack-failed")
+        else if (phase == "cancel-after-provider")
         {
             storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3),
-                asset.PublicId, asset.ResourceType, CancellationToken.None)).Returns(Task.CompletedTask);
+                asset.PublicId, asset.ResourceType, CancellationToken.None))
+                .Callback(() => Assert.Equal(3, auditSaves)).Returns(Task.CompletedTask);
         }
         else
         {
@@ -351,9 +358,9 @@ public sealed class Priority3FileSecurityTests
 
         if (phase == "confirmed")
             Assert.Equal(99, (await service.UploadAsync(7, archivo)).Id);
-        else if (phase == "cancel-after-stage")
+        else if (phase is "cancel-after-stage" or "cancel-after-provider")
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.UploadAsync(7, archivo));
-        else if (phase == "stage-compensation-context-changed")
+        else if (phase is "stage-compensation-context-changed" or "context-changed-after-provider")
             await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UploadAsync(7, archivo));
         else if (phase == "not-confirmed")
             await Assert.ThrowsAsync<BusinessRuleException>(() => service.UploadAsync(7, archivo));
@@ -365,16 +372,16 @@ public sealed class Priority3FileSecurityTests
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.UploadAsync(7, archivo));
 
         documentoRepository.Verify(x => x.ConfirmarCargaAsync(It.IsAny<Func<Task>>()),
-            stageCompensation || phase is "before-save" or "cancel-after-stage" or "discard-failed" or "intent-audit-failed" or "provider-ack-failed" or "provider-ack-lost" ? Times.Never() : Times.Once());
-        if (phase is "intent-audit-failed" or "provider-ack-failed" or "provider-ack-lost")
+            stageCompensation || phase is "before-save" or "cancel-after-stage" or "discard-failed" or "intent-audit-failed" or "provider-ack-failed" or "provider-ack-lost" or "cancel-after-provider" or "context-changed-after-provider" ? Times.Never() : Times.Once());
+        if (phase is "intent-audit-failed" or "provider-ack-failed" or "provider-ack-lost" or "cancel-after-provider" or "context-changed-after-provider")
             documentoRepository.Verify(x => x.AddAsync(It.IsAny<CompraDocumento>()), Times.Never());
         storage.Verify(x => x.UploadReservedAsync(It.IsAny<StorageTenantContext>(), archivo, It.IsAny<CompraDocumentoReservaCarga>(), requestCancellation.Token),
             phase == "intent-audit-failed" ? Times.Never() : Times.Once());
         documentoRepository.Verify(x => x.DescartarCargaPendiente(It.IsAny<CompraDocumento>()),
             stageCompensation || phase is "before-save" or "cancel-after-stage" or "discard-failed" ? Times.Once() : Times.Never());
         documentoRepository.Verify(x => x.SaveChangesAsync(), Times.Never());
-        var expectedAudits = phase is "intent-audit-failed" or "provider-ack-lost" ? 1
-            : phase is "capacity-rejected" or "admission-rejected" or "compensation-ack-failed" or "before-save" or "cancel-after-stage" or "stage-compensation-ack-failed" ? 4
+        var expectedAudits = phase is "intent-audit-failed" or "provider-ack-lost" or "context-changed-after-provider" ? 1
+            : phase is "capacity-rejected" or "admission-rejected" or "compensation-ack-failed" or "before-save" or "cancel-after-stage" or "stage-compensation-ack-failed" or "cancel-after-provider" ? 4
             : stageCompensation || phase is "confirmed" or "audit-failed" or "compensation-intent-failed" or "compensation-provider-failed" ? 3 : 2;
         auditRepo.Verify(x => x.SaveChangesAsync(), Times.Exactly(expectedAudits));
         Assert.Equal(expectedAudits, auditRows.Count);
@@ -420,7 +427,7 @@ public sealed class Priority3FileSecurityTests
             }
         }
         storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(), asset.PublicId, asset.ResourceType,
-            It.IsAny<CancellationToken>()), phase is "before-save" or "cancel-after-stage" or "capacity-rejected" or "admission-rejected" or "provider-ack-failed" or "compensation-provider-failed" or "compensation-ack-failed" or "stage-compensation-provider-failed" or "stage-compensation-ack-failed" ? Times.Once() : Times.Never());
+            It.IsAny<CancellationToken>()), phase is "before-save" or "cancel-after-stage" or "capacity-rejected" or "admission-rejected" or "cancel-after-provider" or "compensation-provider-failed" or "compensation-ack-failed" or "stage-compensation-provider-failed" or "stage-compensation-ack-failed" ? Times.Once() : Times.Never());
     }
 
     [Theory]

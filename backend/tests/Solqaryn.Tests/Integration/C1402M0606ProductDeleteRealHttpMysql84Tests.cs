@@ -952,9 +952,25 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
                     It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(uploadB);
+            string? revokedUploadOperation = null;
             storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
                     uploadA.PublicId, uploadA.ResourceType, CancellationToken.None))
-                .Returns(Task.CompletedTask);
+                .Returns(async () =>
+                {
+                    await using var read = new AppDbContext(options);
+                    var facts = await read.RegistrosAuditoria.IgnoreQueryFilters().AsNoTracking()
+                        .Where(x => x.EmpresaId == a.Id && x.UsuarioId == userA.Id &&
+                            x.Entidad == "CompraDocumentoCarga" && x.ReferenciaId == ownA.Purchase)
+                        .OrderBy(x => x.Id).ToListAsync();
+                    Assert.Equal(3, facts.Count);
+                    using var intent = System.Text.Json.JsonDocument.Parse(facts[2].ValoresNuevos!);
+                    revokedUploadOperation = intent.RootElement.GetProperty("operacionId").GetString();
+                    Assert.Equal("INTENCION_COMPENSACION_CARGA", intent.RootElement.GetProperty("estado").GetString());
+                    Assert.Equal(CompraDocumentoEvidenciaSql.CompensacionIntencionRegistrada,
+                        await ReadEvidenceAsync(a.Id, userA.Id, ownA.Purchase, revokedUploadOperation!));
+                    Assert.False(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                        .AnyAsync(x => x.PublicId == uploadA.PublicId));
+                });
             storage.Setup(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
                     It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-A" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-A" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()))
                 .Returns(Task.CompletedTask);
@@ -1207,6 +1223,11 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()), Times.Once);
             storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
                 uploadA.PublicId, uploadA.ResourceType, CancellationToken.None), Times.Once);
+            Assert.NotNull(revokedUploadOperation);
+            Assert.Equal(CompraDocumentoEvidenciaSql.CompensacionProveedorConfirmada,
+                await ReadEvidenceAsync(a.Id, userA.Id, ownA.Purchase, revokedUploadOperation!));
+            Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                await ReadEvidenceAsync(b.Id, userB.Id, ownB.Purchase, revokedUploadOperation!));
 
             // Confirm successful upload audit in the committed database, not the tracker.
             await using (var read = new AppDbContext(options))
@@ -1394,6 +1415,46 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             }
             storage.Verify(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
                 It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()), Times.Once);
+
+            // The upload response was confirmed but its historical ACK cannot
+            // commit. Keep the prior reservation, no INSERT and no remote deletion.
+            var ackFailedPurchase = await SeedAsync(b.Id, userB.Id, "UPLOAD-ACK-FAILED");
+            var ackFailedAsset = new DocumentoAlmacenado("https://example.invalid/c1402-upload-ack-failed-new",
+                "ci-upload-ack-failed-new", "raw", "application/pdf", 9);
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t =>
+                    t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(ackFailedAsset);
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER C1402RejectUploadAck BEFORE INSERT ON RegistrosAuditoria " +
+                "FOR EACH ROW BEGIN IF NEW.Entidad = 'CompraDocumentoCarga' AND NEW.Descripcion LIKE 'Proveedor confirmó la carga del objeto%' THEN " +
+                "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'synthetic upload ACK failure'; END IF; END");
+            try
+            {
+                await UploadAsync(ackFailedPurchase.Purchase, b.Id, jwtB, HttpStatusCode.ServiceUnavailable);
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS C1402RejectUploadAck");
+            }
+            await using (var ackRead = new AppDbContext(options))
+            {
+                Assert.False(await ackRead.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.PublicId == ackFailedAsset.PublicId));
+                var fact = Assert.Single(await ackRead.RegistrosAuditoria.IgnoreQueryFilters().AsNoTracking()
+                    .Where(x => x.EmpresaId == b.Id && x.UsuarioId == userB.Id &&
+                        x.Entidad == "CompraDocumentoCarga" && x.ReferenciaId == ackFailedPurchase.Purchase)
+                    .ToListAsync());
+                using var payload = System.Text.Json.JsonDocument.Parse(fact.ValoresNuevos!);
+                Assert.Equal("INTENCION_CARGA", payload.RootElement.GetProperty("estado").GetString());
+                var operation = payload.RootElement.GetProperty("operacionId").GetString()!;
+                Assert.Equal(CompraDocumentoEvidenciaSql.IntencionRegistrada,
+                    await ReadEvidenceAsync(b.Id, userB.Id, ackFailedPurchase.Purchase, operation));
+                Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                    await ReadEvidenceAsync(a.Id, userA.Id, ownA.Purchase, operation));
+            }
+            storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
+                ackFailedAsset.PublicId, ackFailedAsset.ResourceType, It.IsAny<CancellationToken>()), Times.Never);
 
             // Reproduce the original false success with a real isolated MySQL
             // audit failure. The new metadata INSERT must roll back with its audit.

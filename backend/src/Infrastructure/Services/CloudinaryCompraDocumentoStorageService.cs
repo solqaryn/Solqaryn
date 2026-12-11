@@ -60,14 +60,19 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         return await UploadAsync(tenant, archivo, RequestAborted);
     }
 
-    public Task<DocumentoAlmacenado> UploadAsync(
+    public async Task<DocumentoAlmacenado> UploadAsync(
         StorageTenantContext tenant, IFormFile archivo,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(archivo);
         cancellationToken.ThrowIfCancellationRequested();
         var reserva = PrepararCarga(tenant, Guid.NewGuid().ToString("N"), archivo.ContentType);
-        return UploadReservedAsync(tenant, archivo, reserva, cancellationToken);
+        var uploaded = await UploadReservedAsync(tenant, archivo, reserva, cancellationToken);
+        // Preserve cancellation cleanup for the legacy, non-durable overload.
+        return await CompraDocumentoUploadCompletion.CompleteAsync(
+            uploaded,
+            asset => DeleteAsync(tenant, asset.PublicId, asset.ResourceType, CancellationToken.None),
+            cancellationToken);
     }
 
     public CompraDocumentoReservaCarga PrepararCarga(
@@ -146,10 +151,9 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
             RegistrarDenegado(tenant, "upload", "PROVIDER_LOCATOR_MISMATCH");
             throw;
         }
-        return await CompraDocumentoUploadCompletion.CompleteAsync(
-            uploaded,
-            asset => DeleteAsync(tenant, asset.PublicId, asset.ResourceType, CancellationToken.None),
-            cancellationToken);
+        // Hand the confirmed locator to the durable upload owner; even cancellation
+        // after provider I/O must pass through its ACK and compensation audit.
+        return uploaded;
     }
 
     private async Task<DocumentoAlmacenado> UploadInternalAsync(

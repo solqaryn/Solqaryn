@@ -74,6 +74,9 @@ public interface ICompraDocumentoStorageService
         string? huellaObjeto, CancellationToken cancellationToken = default) =>
         Task.FromResult(CompraDocumentoObservacionProveedor.NoConcluyente);
 
+    // A confirmed reserved response must be handed to its audited caller even
+    // if request cancellation occurred during provider I/O. The caller owns
+    // durable ACK/compensation; the adapter must not silently delete that object.
     Task<DocumentoAlmacenado> UploadReservedAsync(
         StorageTenantContext tenant, IFormFile archivo, CompraDocumentoReservaCarga reserva,
         CancellationToken cancellationToken = default) =>

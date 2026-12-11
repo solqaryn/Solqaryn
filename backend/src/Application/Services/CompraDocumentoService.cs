@@ -172,18 +172,11 @@ public class CompraDocumentoService : ICompraDocumentoService
         var stagingIniciado = false;
         try
         {
-            // La carga remota puede terminar después de una revocación.
-            // No persistir metadatos usando una autorización anterior al I/O.
-            cancellationToken.ThrowIfCancellationRequested();
-            if (await ResolverStorageTenantAsync() != tenant)
-                throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
-            await ObtenerCompraAutorizadaAsync(compraId);
-            // La membresía activa no implica que el grant Editar siga vigente.
-            await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            // Record the provider ACK before staging any receipt metadata.
-            // A failed audit cannot accidentally persist a staged receipt.
+            // The reserved upload returned a confirmed locator. Record that historical
+            // fact under the original verified actor/tenant even if the request was
+            // cancelled or the grant revoked during I/O. This is not authorization
+            // to stage metadata. An uncertain audit must not trigger remote deletion.
+            ExigirContextoCompensacion();
             await _auditoria.RegistrarEstrictoAsync(
                 ModuloSistema.Compras, AccionPermiso.Editar,
                 "Proveedor confirmó la carga del objeto; persistencia local no confirmada.",
@@ -210,17 +203,11 @@ public class CompraDocumentoService : ICompraDocumentoService
             // conservar el objeto remoto: la reconciliación debe ser segura.
             if (stagingIniciado)
                 _documentoRepository.DescartarCargaPendiente(documento);
-            // Once the upload ACK is durable, staging failures follow the
-            // same audited compensation path as definitive admission failures.
-            // An earlier failed/uncertain ACK retains its existing behavior.
+            // The original durable reservation remains available for read-only
+            // reconciliation when the ACK was not confirmed. Never delete from an
+            // uncertain audit or changed actor/tenant context.
             if (ackRegistrado)
                 await CompensarCargaConfirmadaAsync();
-            else
-                await _storage.DeleteAsync(
-                    tenant,
-                    almacenado.PublicId,
-                    almacenado.ResourceType,
-                    CancellationToken.None);
             throw;
         }
 
