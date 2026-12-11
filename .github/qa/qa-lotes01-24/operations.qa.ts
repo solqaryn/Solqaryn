@@ -28,8 +28,20 @@ async function login(page:Page,user:string){
   await page.locator('input[formcontrolname="password"]').fill(original);await page.locator('button[type="submit"]').click();
   await page.waitForURL(u=>u.pathname==='/dashboard',{timeout:30000});
 }
+function matchesLocalResponse(url:string,actualMethod:string,path:string,method:string):boolean{
+  const u=new URL(url);
+  return actualMethod===method&&u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname)&&
+    u.port==='5005'&&!u.username&&!u.password&&!u.search&&u.pathname===path;
+}
+for(const host of ['127.0.0.1','localhost']){
+  if(!matchesLocalResponse('http://'+host+':5005/perfil','PUT','/perfil','PUT')) throw Error('QA local response contract');
+}
+for(const url of ['https://localhost:5005/perfil','http://localhost:5006/perfil','http://localhost:5005/perfil/foto','http://example.invalid:5005/perfil','http://localhost:5005/perfil?extra=1']){
+  if(matchesLocalResponse(url,'PUT','/perfil','PUT')) throw Error('Unexpected QA response identity');
+}
+if(matchesLocalResponse('http://localhost:5005/perfil','GET','/perfil','PUT')) throw Error('Unexpected QA response method');
 function reply(page:Page,path:string,method:string){
-  return page.waitForResponse(r=>r.request().method()===method&&new URL(r.url()).origin===api&&new URL(r.url()).pathname===path,{timeout:45000});
+  return page.waitForResponse(r=>matchesLocalResponse(r.url(),r.request().method(),path,method),{timeout:45000});
 }
 test('perfil escrituras reales y acceso independiente',async({page})=>{
   test.setTimeout(240000);
@@ -38,21 +50,21 @@ test('perfil escrituras reales y acceso independiente',async({page})=>{
     const before=await profile(own),other=await profile(admin);
     expect(before.id).not.toBe(other.id);
     const alias='qa_perfil_'+randomUUID().replace(/-/g,'').slice(0,18),name='QA perfil descartable '+randomUUID().slice(0,8);
-    expect((await own.put('/perfil',{data:{nombreUsuario:other.nombreUsuario,nombreCompleto:name}})).ok()).toBe(false);
+    expect((await own.put('/perfil',{data:{nombreUsuario:other.nombreUsuario,nombreCompleto:name},maxRedirects:0})).status()).toBe(400);
     expect(await profile(own)).toEqual(before);
     await login(page,QA_CLOSURE_READER);await page.goto('/perfil');
     const root=page.locator('app-perfil');await expect(root.locator('.perfil-layout')).toBeVisible();
     await root.locator('input[formcontrolname="nombreUsuario"]').fill(alias);
     await root.locator('input[formcontrolname="nombreCompleto"]').fill(name);
-    const saved=reply(page,'/perfil','PUT');await root.getByRole('button',{name:'Guardar cambios'}).click();
-    expect((await saved).ok()).toBe(true);
+    const [saved]=await Promise.all([reply(page,'/perfil','PUT'),root.getByRole('button',{name:'Guardar cambios'}).click()]);
+    expect(saved.ok(),'Perfil HTTP '+saved.status()).toBe(true);
     await expect(root.getByText('Perfil actualizado y verificado correctamente.',{exact:true})).toBeVisible();
     const renamed=await actor(alias);
     try{
       const p=await profile(renamed);expect(p.id).toBe(before.id);expect(p.nombreUsuario).toBe(alias);expect(p.nombreCompleto).toBe(name);expect(p.rol).toBe(before.rol);
       expect(await profile(admin)).toEqual(other);
       const invalid=await renamed.put('/perfil/foto',{multipart:{Foto:{name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('invalid')}}});
-      expect(invalid.ok()).toBe(false);expect((await profile(renamed)).fotoPerfilUrl??null).toBe(before.fotoPerfilUrl??null);
+      expect(invalid.status()).toBe(400);expect((await profile(renamed)).fotoPerfilUrl??null).toBe(before.fotoPerfilUrl??null);
       if(process.env.QA_PROFILE_PROVIDER==='available'){
         expect(before.fotoPerfilUrl??null).toBeNull();
         try{
@@ -69,12 +81,12 @@ test('perfil escrituras reales y acceso independiente',async({page})=>{
       const next='Aa1!'+randomUUID();
       const currentInput=root.locator('input[formcontrolname="passwordActual"]');
       await currentInput.fill(original);await root.locator('input[formcontrolname="passwordNueva"]').fill(next);await root.locator('input[formcontrolname="passwordConfirmacion"]').fill(next);
-      const changed=reply(page,'/perfil/password','PUT');await root.getByRole('button',{name:'Cambiar contraseña',exact:true}).click();
-      expect((await changed).ok()).toBe(true);await expect(root.getByText('Contraseña actualizada correctamente.',{exact:true})).toBeVisible();
+      const [changed]=await Promise.all([reply(page,'/perfil/password','PUT'),root.locator('.password-card button[type="submit"]').click()]);
+      expect(changed.ok(),'Password HTTP '+changed.status()).toBe(true);await expect(root.getByText('Contraseña actualizada correctamente.',{exact:true})).toBeVisible();
       const reopened=await actor(alias,next);
       try{expect((await profile(reopened)).id).toBe(before.id);}finally{await reopened.dispose();}
       const old=await apiRequest.newContext({baseURL:api});
-      try{expect((await old.post('/auth/login',{data:{nombreUsuario:alias,password:original}})).ok()).toBe(false);}finally{await old.dispose();}
+      try{expect((await old.post('/auth/login',{data:{nombreUsuario:alias,password:original},maxRedirects:0})).status()).toBe(401);}finally{await old.dispose();}
       console.log('QA_LOTE23_PROFILE_PASSWORD_PERSISTENCE=PASS identity=PASS independent_login=PASS invalid_photo=PASS');
     }finally{await renamed.dispose();}
   }finally{await own.dispose();await admin.dispose();}
@@ -85,23 +97,24 @@ test('dashboard preferencias persistidas y aislamiento',async({page})=>{
   try{
     const initial=await config(admin),foreign=await config(reader);
     const anon=await apiRequest.newContext({baseURL:api});try{expect((await anon.put('/dashboard/kpis/configuracion',{data:initial})).status()).toBe(401);}finally{await anon.dispose();}
-    expect((await admin.put('/dashboard/kpis/configuracion',{data:[initial[0],initial[0]]})).ok()).toBe(false);
+    expect((await admin.put('/dashboard/kpis/configuracion',{data:[initial[0],initial[0]],maxRedirects:0})).status()).toBe(400);
     expect(await config(admin)).toEqual(initial);
     await login(page,'e2e_admin');await page.goto('/dashboard');
     const settings=page.locator('.dashboard-settings');await expect(settings).toBeVisible();await settings.locator('summary').click();
     const items=settings.locator('.setting-item');await expect(items).toHaveCount(11);
     const first=items.first().locator('input[type="checkbox"]');await expect(first).toBeEnabled();
-    const save=reply(page,'/dashboard/kpis/configuracion','PUT');await first.click();expect((await save).ok()).toBe(true);
+    const [save]=await Promise.all([reply(page,'/dashboard/kpis/configuracion','PUT'),first.click()]);expect(save.ok(),'KPI HTTP '+save.status()).toBe(true);
     await expect(settings.getByText('Configuración guardada y verificada.',{exact:true})).toBeVisible();
     let persisted=await config(admin);
     expect(persisted.find(x=>x.metricKey===initial[0].metricKey)?.habilitado).toBe(!initial[0].habilitado);
     expect(await config(reader)).toEqual(foreign);
-    const reorder=reply(page,'/dashboard/kpis/configuracion','PUT');await items.first().getByRole('button',{name:'Bajar indicador'}).click();expect((await reorder).ok()).toBe(true);
+    const [reorder]=await Promise.all([reply(page,'/dashboard/kpis/configuracion','PUT'),items.first().getByRole('button',{name:'Bajar indicador'}).click()]);expect(reorder.ok(),'KPI order HTTP '+reorder.status()).toBe(true);
     await expect(settings.getByText('Configuración guardada y verificada.',{exact:true})).toBeVisible();
     persisted=await config(admin);expect(persisted[0].metricKey).toBe(initial[1].metricKey);
     expect(await config(reader)).toEqual(foreign);
     await page.reload();await expect(settings).toBeVisible();await settings.locator('summary').click();await expect(items).toHaveCount(11);
     expect(await config(admin)).toEqual(persisted);
+    await expect(items.nth(1).locator('input[type="checkbox"]')).toBeChecked({checked:!initial[0].habilitado});
     console.log('QA_LOTE24_DASHBOARD_PREFERENCES=PASS visibility=PASS order=PASS reload=PASS ownership=PASS invalid=PASS anonymous=PASS');
   }finally{await admin.dispose();await reader.dispose();}
 });

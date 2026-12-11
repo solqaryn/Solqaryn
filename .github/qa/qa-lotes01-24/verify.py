@@ -11,11 +11,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from qa_catalog_recovery import GUARDS, api, equivalent, identity
 from qa_ui01_live_identity import REPOSITORY, git, require
 
-BASE = "81173f3d0ac236864482f793567a0a841d8b556d"
+BASE = "2630d0cc722c144c55494f8f416884ca50e9ec92"
+SOURCE = "81173f3d0ac236864482f793567a0a841d8b556d"
 SERVED = "a28c463ba0453819509c54cffe8fd1aa029b553a"
 READ = "185869931c9457e3eada6bf24ef0e887cfdc23d8"
 PROFILE = "c6de2483a21a6035eb0b825fedade2880ade1efd"
-FILES = [".github/workflows/qa-lotes01-24-reconciliacion.yml",".github/qa/qa-lotes01-24/operations.qa.ts",".github/qa/qa-lotes01-24/live.mjs",".github/qa/qa-lotes01-24/verify.py","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","CHANGELOG_AI.md"]
+FILES = [".github/workflows/qa-lotes01-24-reconciliacion.yml",".github/qa/qa-lotes01-24/operations.qa.ts",".github/qa/qa-lotes01-24/verify.py","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","CHANGELOG_AI.md"]
 WIDTHS = [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]
 def scope():
     require(os.environ.get("CI") == "true"
@@ -44,10 +45,40 @@ def prior(run_id, sha, attempt):
             and r["run_attempt"] == attempt,"exact causal run")
     return r
 
+def previous_evidence(head):
+    # Only the failed scenario harness changes; historical PASS results must not
+    # be attributed to the failed parent run as a whole.
+    r=api("actions/runs/48833840504")
+    require(r["head_sha"]==BASE and r["head_branch"]=="qa"
+            and r["status"]=="completed" and r["conclusion"]=="failure"
+            and r["run_attempt"]==1 and r["event"]=="push","exact preceding run")
+    result=api("actions/runs/48833840504/jobs?per_page=100")
+    jobs={j["id"]:j for j in result["jobs"]}
+    require(result["total_count"]==len(jobs)==4
+            and {k:j["conclusion"] for k,j in jobs.items()}=={
+                150155125107:"failure",150155125671:"success",
+                150155125815:"success",150158664592:"failure"},"exact preceding jobs")
+    for job_id,step_name,outcome in (
+        (150155125107,"Scope y credenciales desechables","success"),
+        (150155125107,"Operaciones reales de Perfil y Dashboard","failure"),
+        (150155125671,"Perfil y dashboard autenticados, recuperacion y 32 comprobaciones","success"),
+        (150155125671,"Cierre obligatorio de ambos recorridos","success"),
+        (150155125815,"Scope Lock y lectura exclusiva del esquema contable","success")):
+        require(any(s["name"]==step_name and s["conclusion"]==outcome
+                    for s in jobs[job_id]["steps"]),"exact preceding step")
+    artifacts=api("actions/runs/48833840504/artifacts?per_page=100")
+    require(any(a["id"]==16551330284 and a["name"]=="qa-lotes23-24-live"
+                and a.get("digest")=="sha256:d598c64ea922d8db2dd2c12409294dedd7e7336778709285cede8eba2654bc36"
+                and not a["expired"] for a in artifacts["artifacts"]),"prior LIVE artifact")
+    equivalent(BASE,head,("backend","frontend",*GUARDS,".github/qa/qa-lotes01-24/live.mjs"))
+    print("QA_LOTES01_24_PREVIOUS_LIVE_AND_ACCOUNTING_EVIDENCE=PASS",flush=True)
+    print("QA_LOTE20_PREVIOUS_READ_ONLY_V10_NOT_INTEGRAL",flush=True)
+
 def plan():
     head=scope()
     prior(48811904968, READ, 1)
-    prior(48831122952, BASE, 1)
+    prior(48831122952, SOURCE, 1)
+    previous_evidence(head)
     prior(48816747974, SERVED, 1)
     prior(48700950383, "df6330fd83b54c7b50050de47bd5b7bc3718e6c9", 1)
     prior(48697580956, "d029a2a4d4857c5a5f4257ecfefcf5b8224d8656", 1)
@@ -62,7 +93,7 @@ def plan():
 
 def approved_pair(head):
     pair=identity(head)
-    require(len(pair)==2 and all(x in (SERVED,BASE,head) for x in pair),"allowed served SHA")
+    require(len(pair)==2 and all(x in (SERVED,SOURCE,BASE,head) for x in pair),"allowed served SHA")
     equivalent(pair[0],head,("backend",*GUARDS))
     equivalent(pair[1],head,("frontend",*GUARDS))
     statuses=api(f"commits/{pair[1]}/status").get("statuses",[])
@@ -89,7 +120,7 @@ def snapshot():
 def finish():
     head=scope()
     saved=json.loads(Path(os.environ["RUNNER_TEMP"],"qa-lotes23-24-pair.json").read_text(encoding="utf8"))
-    require(saved["head"]==head and len(saved["pair"])==2 and all(x in (SERVED,BASE,head) for x in saved["pair"]),"starting identity")
+    require(saved["head"]==head and len(saved["pair"])==2 and all(x in (SERVED,SOURCE,BASE,head) for x in saved["pair"]),"starting identity")
     approved_pair(head)
     r=json.loads(Path(os.environ["RUNNER_TEMP"],"qa-lotes23-24-live.json").read_text(encoding="utf8"))
     require(r=={"sha":head,"environment":"QA","anonymousRoutes":2,"businessWrites":0,
