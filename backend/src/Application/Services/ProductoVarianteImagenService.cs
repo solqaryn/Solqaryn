@@ -1,6 +1,7 @@
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Application.Validators;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Microsoft.AspNetCore.Http;
@@ -69,6 +70,9 @@ public sealed class ProductoVarianteImagenService : IProductoVarianteImagenServi
             throw new BusinessRuleException($"Cada variante puede tener hasta {MaximoImagenesPorVariante} imágenes.");
 
         var tenant = await ResolverStorageTenantAsync();
+        ExigirPropiedadGaleria(tenant, producto, variante, productoId, varianteId, actuales);
+        if (archivos.Any(archivo => !ImagenValidationHelper.EsImagenValida(archivo)))
+            throw new BusinessRuleException("Una de las imágenes no cumple los requisitos de carga.");
         var staged = await ProductImageBatchUpload.StageAsync(_storage, tenant, archivos, RequestAborted);
         var subidas = new List<ProductoImagen>();
         var orden = actuales.Count == 0 ? 0 : actuales.Max(x => x.Orden) + 1;
@@ -76,6 +80,7 @@ public sealed class ProductoVarianteImagenService : IProductoVarianteImagenServi
         {
             var imagen = new ProductoImagen
             {
+                EmpresaId = tenant.EmpresaId,
                 ProductoId = productoId,
                 ProductoVarianteId = varianteId,
                 Url = url,
@@ -116,10 +121,15 @@ public sealed class ProductoVarianteImagenService : IProductoVarianteImagenServi
         if (seleccionada is null) return false;
 
         var tenant = await ResolverStorageTenantAsync();
+        ExigirPropiedadGaleria(tenant, producto, variante, productoId, varianteId, imagenes);
         ExigirImagenDelTenant(tenant, seleccionada);
 
+        if (imagenes.All(imagen => imagen.EsPrincipal == (imagen.Id == imagenId)))
+            return true;
+
         foreach (var imagen in imagenes) imagen.EsPrincipal = imagen.Id == imagenId;
-        await _productoRepository.SaveChangesAsync();
+        if (!await _productoRepository.SaveChangesAsync())
+            throw new BusinessRuleException("No se confirmó el cambio de imagen principal.");
 
         await _auditoria.RegistrarAsync(
             ModuloSistema.Productos,
@@ -143,7 +153,10 @@ public sealed class ProductoVarianteImagenService : IProductoVarianteImagenServi
 
         // Autorizar el tenant y el locator antes de cualquier mutación de metadata.
         var tenant = await ResolverStorageTenantAsync();
+        ExigirPropiedadGaleria(tenant, producto, variante, productoId, varianteId, imagenes);
         ExigirImagenDelTenant(tenant, imagen);
+        RequestAborted.ThrowIfCancellationRequested();
+        _storage.ValidateDeletion(tenant, imagen.Url, imagen.PublicId);
         await _storage.DeleteAsync(tenant, imagen.PublicId, RequestAborted);
 
         var eraPrincipal = imagen.EsPrincipal;
@@ -153,7 +166,8 @@ public sealed class ProductoVarianteImagenService : IProductoVarianteImagenServi
             var siguiente = imagenes.FirstOrDefault(x => x.Id != imagenId);
             if (siguiente is not null) siguiente.EsPrincipal = true;
         }
-        await _productoRepository.SaveChangesAsync();
+        if (!await _productoRepository.SaveChangesAsync())
+            throw new BusinessRuleException("No se confirmó el retiro de la imagen de la variante.");
 
         await _auditoria.RegistrarAsync(
             ModuloSistema.Productos,
@@ -173,6 +187,21 @@ public sealed class ProductoVarianteImagenService : IProductoVarianteImagenServi
             _httpContextAccessor,
             _usuarioScopeService,
             RequestAborted);
+
+    private static void ExigirPropiedadGaleria(
+        StorageTenantContext tenant, Producto producto, ProductoVariante variante,
+        int productoId, int varianteId, IEnumerable<ProductoImagen> imagenes)
+    {
+        if (producto.Id != productoId || producto.EmpresaId != tenant.EmpresaId ||
+            variante.Id != varianteId || variante.ProductoId != productoId ||
+            variante.EmpresaId != tenant.EmpresaId ||
+            imagenes.Any(imagen => imagen.EmpresaId != tenant.EmpresaId ||
+                imagen.ProductoId != productoId || imagen.ProductoVarianteId != varianteId))
+        {
+            throw new ForbiddenAccessException(
+                "La galería no pertenece al contexto tenant verificado.");
+        }
+    }
 
     private static void ExigirImagenDelTenant(StorageTenantContext tenant, ProductoImagen imagen)
     {

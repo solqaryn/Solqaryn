@@ -153,6 +153,114 @@ public class ProductImageBatchUploadTests
         storage.Verify(x => x.UploadAsync(It.IsAny<StorageTenantContext>(), It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    private static IFormFile ValidVariantFile()
+    {
+        var file = new Mock<IFormFile>();
+        file.SetupGet(x => x.Length).Returns(100);
+        file.SetupGet(x => x.ContentType).Returns("image/jpeg");
+        file.SetupGet(x => x.FileName).Returns("variant.jpg");
+        return file.Object;
+    }
+
+    private static (Producto Product, ProductoVariante Variant, Mock<IProductoRepository> Products,
+        Mock<IImageStorageService> Storage, ProductoVarianteImagenService Service) VariantGallery()
+    {
+        var product = new Producto { Id = 11, Nombre = "P", EmpresaId = 31 };
+        var variant = new ProductoVariante { Id = 21, ProductoId = 11, EmpresaId = 31 };
+        var products = new Mock<IProductoRepository>();
+        products.Setup(x => x.GetByIdAsync(11)).ReturnsAsync(product);
+        var variants = new Mock<IProductoVarianteRepository>();
+        variants.Setup(x => x.GetByIdAsync(21)).ReturnsAsync(variant);
+        var scopes = new Mock<IUsuarioScopeService>();
+        scopes.Setup(x => x.ObtenerActualAsync(31, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UsuarioTenantScopeActual(7, 31, 4, "Operador", false));
+        var http = new DefaultHttpContext();
+        http.Request.Headers["X-Empresa-Id"] = "31";
+        http.Items[VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 31;
+        var storage = new Mock<IImageStorageService>(MockBehavior.Strict);
+        var service = new ProductoVarianteImagenService(products.Object, variants.Object, storage.Object,
+            Mock.Of<ICurrentUserService>(), Mock.Of<IAuditoriaService>(),
+            new HttpContextAccessor { HttpContext = http }, scopes.Object);
+        return (product, variant, products, storage, service);
+    }
+
+    private static ProductoImagen GalleryImage(int id, int? empresaId, bool principal = false) =>
+        new() { Id = id, EmpresaId = empresaId, ProductoId = 11, ProductoVarianteId = 21,
+            Url = "url" + id, PublicId = "solqaryn/productos/empresas/31/img" + id, EsPrincipal = principal };
+
+    [Theory]
+    [InlineData("add", false)]
+    [InlineData("principal", false)]
+    [InlineData("delete", false)]
+    [InlineData("add", true)]
+    [InlineData("principal", true)]
+    [InlineData("delete", true)]
+    public async Task VariantGallery_RejectsForeignVariantOrMixedRowsBeforeEffects(string operation, bool foreignVariant)
+    {
+        var (product, variant, products, storage, service) = VariantGallery();
+        product.Imagenes.Add(GalleryImage(4, 31, true));
+        product.Imagenes.Add(GalleryImage(5, foreignVariant ? 31 : 32));
+        if (foreignVariant) variant.EmpresaId = 32;
+
+        Func<Task> action = operation switch
+        {
+            "add" => () => service.AddAsync(11, 21, new[] { ValidVariantFile() }),
+            "principal" => () => service.SetPrincipalAsync(11, 21, 5),
+            _ => () => service.DeleteAsync(11, 21, 4)
+        };
+        await Assert.ThrowsAsync<ForbiddenAccessException>(action);
+        Assert.Equal(2, product.Imagenes.Count);
+        Assert.True(product.Imagenes.Single(x => x.Id == 4).EsPrincipal);
+        products.Verify(x => x.SaveChangesAsync(), Times.Never);
+        storage.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task VariantUpload_InvalidSecondFileRejectsBeforeAnyUpload()
+    {
+        var (product, _, products, storage, service) = VariantGallery();
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.AddAsync(11, 21, new[] { ValidVariantFile(), Mock.Of<IFormFile>() }));
+        Assert.Empty(product.Imagenes);
+        products.Verify(x => x.SaveChangesAsync(), Times.Never);
+        storage.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task VariantPrincipal_AlreadySelectedIsIdempotent()
+    {
+        var (product, _, products, storage, service) = VariantGallery();
+        product.Imagenes.Add(GalleryImage(4, 31, true));
+        Assert.True(await service.SetPrincipalAsync(11, 21, 4));
+        products.Verify(x => x.SaveChangesAsync(), Times.Never);
+        storage.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task VariantDeletion_RejectsUnconfirmedLocatorBeforeMutation()
+    {
+        var (product, _, products, storage, service) = VariantGallery();
+        var image = GalleryImage(4, 31, true);
+        product.Imagenes.Add(image);
+        storage.Setup(x => x.ValidateDeletion(It.Is<StorageTenantContext>(t => t.EmpresaId == 31),
+            image.Url, image.PublicId)).Throws(new BusinessRuleException("invalid pair"));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.DeleteAsync(11, 21, 4));
+        Assert.Same(image, Assert.Single(product.Imagenes));
+        products.Verify(x => x.SaveChangesAsync(), Times.Never);
+        storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task VariantPrincipal_SaveFalseDoesNotReportSuccess()
+    {
+        var (product, _, products, storage, service) = VariantGallery();
+        product.Imagenes.Add(GalleryImage(4, 31, true));
+        product.Imagenes.Add(GalleryImage(5, 31));
+        products.Setup(x => x.SaveChangesAsync()).ReturnsAsync(false);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.SetPrincipalAsync(11, 21, 5));
+        storage.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task VariantSaveAckLost_DoesNotDeletePotentiallyPersistedImage()
     {
@@ -170,7 +278,7 @@ public class ProductImageBatchUploadTests
         http.Request.Headers["X-Empresa-Id"] = "31";
         http.Items[VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 31;
         var storage = new Mock<IImageStorageService>(MockBehavior.Strict);
-        var file = Mock.Of<IFormFile>();
+        var file = ValidVariantFile();
         storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 31), file, CancellationToken.None))
             .ReturnsAsync(("url", "id"));
         var service = new ProductoVarianteImagenService(products.Object, variants.Object, storage.Object,
