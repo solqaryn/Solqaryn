@@ -14,11 +14,22 @@ module.exports = async function handler(req, res) {
         'Disallow: /',
         'Allow: /$',
         'Allow: /tienda$',
-        'Allow: /tienda/',
+        // Match the declared public catalog routes; never allow arbitrary /tienda descendants.
+        // Detail prefixes preserve canonical slugs and supported numeric aliases.
+        'Allow: /tienda/$',
+        'Allow: /tienda/productos$',
+        'Allow: /tienda/ofertas$',
+        'Allow: /tienda/categorias$',
+        'Allow: /tienda/producto/',
+        'Allow: /tienda/categoria/',
+        'Disallow: /tienda/producto/*/',
+        'Disallow: /tienda/categoria/*/',
+        'Disallow: /tienda/producto/*?',
+        'Disallow: /tienda/categoria/*?',
         'Disallow: /tienda/carrito',
         'Disallow: /tienda/checkout',
         'Disallow: /tienda/cuenta',
-        'Disallow: /tienda/pedido/',
+        'Disallow: /tienda/pedido',
         `Sitemap: ${origin}/sitemap.xml`,
         ''
       ].join('\n')

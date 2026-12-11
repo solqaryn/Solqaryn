@@ -438,9 +438,15 @@ try {
 
   const robotsProd = responseMock();
   await robotsHandler({ method: 'GET', headers: { host: 'solqaryn-prod.vercel.app' }, query: {} }, robotsProd);
-  expect(robotsProd.body.includes('Allow: /tienda/'), 'robots de producción debe permitir tienda pública.');
-  expect(robotsProd.body.includes('Disallow: /tienda/checkout'), 'robots de producción debe bloquear checkout.');
-  expect(robotsProd.body.includes('Disallow: /tienda/pedido/'), 'robots de producción debe bloquear referencias de pedido.');
+  // Evaluate the emitted rules with longest literal-path precedence, not merely substrings.
+  function robotsAllows(body,path){const rules=body.split("\n").map(l=>/^(Allow|Disallow): (.+)$/.exec(l)).filter(Boolean).map(m=>{let pattern=m[2];const end=pattern.endsWith("$");if(end)pattern=pattern.slice(0,-1);return {allow:m[1]==="Allow",specificity:pattern.replaceAll("*","").length,rx:new RegExp("^"+pattern.split("*").map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join(".*")+(end?"$":""))}}).filter(r=>r.rx.test(path)).sort((a,b)=>b.specificity-a.specificity||Number(b.allow)-Number(a.allow));return rules[0]?.allow??true}
+  const publicRobotPaths = ["/","/tienda","/tienda/","/tienda/productos","/tienda/ofertas","/tienda/categorias","/tienda/producto/teclado-11","/tienda/categoria/perifericos-4","/tienda/producto/caf%C3%A9-1","/tienda/producto/11","/tienda/categoria/4"];
+  const blockedRobotPaths = ["/tienda/pedido","/tienda/pedido/7","/tienda/carrito","/tienda/checkout","/tienda/cuenta","/tienda/desconocida","/tienda/productos/privado","/tienda/producto/teclado-11/privado","/tienda/producto/teclado-11?token=fixture","/tienda/categoria/perifericos-4/privado","/tienda/categoria/perifericos-4?token=fixture","/dashboard","/tienda/producto/unknown/private-11","/tienda/producto/unknown?test=private-11","/tienda/productos?token=fixture"];
+  for (const path of publicRobotPaths) expect(robotsAllows(robotsProd.body, path), 'Ruta pública bloqueada: ' + path);
+  for (const path of blockedRobotPaths) expect(!robotsAllows(robotsProd.body, path), 'Ruta fuera de allowlist: ' + path);
+  expect(!robotsProd.body.split('\n').includes('Allow: /tienda/'), 'No permitir prefijo arbitrario de tienda.');
+  expect(robotsProd.body.includes('Disallow: /tienda/checkout'), 'robots debe bloquear checkout.');
+  expect(robotsProd.body.includes('Disallow: /tienda/pedido'), 'robots debe bloquear referencias de pedido.');
 
   const robotsPreview = responseMock();
   await robotsHandler({ method: 'GET', headers: { host: 'solqaryn-dev-preview.vercel.app' }, query: {} }, robotsPreview);
@@ -501,7 +507,7 @@ try {
     host: 'SOLQARYN-PROD.VERCEL.APP',
     'x-forwarded-host': 'staging.example.com'
   } }, ignoredForwarded);
-  expect(ignoredForwarded.body.includes('Allow: /tienda/'),
+  expect(robotsAllows(ignoredForwarded.body, '/tienda/productos'),
     'El Host directo canónico válido no debe depender de forwarded-host.');
 
   const sitemapRes = responseMock();
