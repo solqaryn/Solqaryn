@@ -1,0 +1,310 @@
+name: QA - Lote 22 aplicacion coordinada unica
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-finanzas-lote22-idempotencia-apply-once.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'd8448573057ef3ab335931c50f7030941c5356ed'
+    name: Respaldo fresco restaurado y aplicacion financiera unica
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: QA
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -psolqaryn-ci-qa-disposable-only --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y arbol exacto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 .github/qa/qa-finanzas-idempotencia-apply-plan.py
+          python3 .github/qa/qa-checkout-v6-verify.py self-test-dump
+          python3 -m py_compile .github/qa/qa-finanzas-idempotencia-rehearsal.py .github/qa/qa-finanzas-idempotencia-source.py
+      - name: Cliente Oracle 8.4.11 del servicio efimero
+        env:
+          QA_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          [[ "$QA_MYSQL_CONTAINER" =~ ^[a-f0-9]{64}$ ]]
+          test "$(docker inspect --format '{{.Config.Image}}' "$QA_MYSQL_CONTAINER")" = mysql:8.4.11
+          test "$(docker inspect --format '{{.State.Health.Status}}' "$QA_MYSQL_CONTAINER")" = healthy
+          bin="$RUNNER_TEMP/qa-oracle-client"
+          mkdir -m 700 "$bin"
+          for command in mysql mysqldump; do
+            printf '#!/bin/bash\nset -euo pipefail\nexec docker exec -i -e MYSQL_PWD "%s" "%s" --ssl-mode=REQUIRED "$@"\n' "$QA_MYSQL_CONTAINER" "$command" > "$bin/$command"
+            chmod 700 "$bin/$command"
+          done
+          export PATH="$bin:$PATH"
+          printf '%s\n' "$bin" >> "$GITHUB_PATH"
+          mysql --version | grep -F '8.4.11'
+          mysqldump --version | grep -F '8.4.11'
+          export MYSQL_PWD=solqaryn-ci-qa-disposable-only
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root -Nse 'SELECT 1')" = 1
+          echo QA_LOTE22_MYSQL_CLIENT=PASS
+      - name: Probar manifiesto con mysqldump real y restauracion local
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          unset DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD BACKUP_PASSPHRASE
+          export MYSQL_PWD=solqaryn-ci-qa-disposable-only
+          fixture="$RUNNER_TEMP/qa-checkout-dump-client-fixture.sql"
+          qlocal(){ mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root "$@"; }
+          cleanup(){
+            rm -f "$fixture"
+            qlocal -e 'DROP DATABASE IF EXISTS solqaryn_qa_dump_fixture_restore; DROP DATABASE IF EXISTS solqaryn_qa_dump_fixture;' >/dev/null
+          }
+          trap cleanup EXIT
+          qlocal <<'SQL'
+          CREATE DATABASE solqaryn_qa_dump_fixture CHARACTER SET utf8mb4;
+          CREATE DATABASE solqaryn_qa_dump_fixture_restore CHARACTER SET utf8mb4;
+          USE solqaryn_qa_dump_fixture;
+          CREATE TABLE FilasPrueba (
+            Id INT PRIMARY KEY, Texto TEXT, Binario VARBINARY(32),
+            Calculado INT GENERATED ALWAYS AS (Id+1) STORED
+          ) ENGINE=InnoDB;
+          CREATE TABLE VaciaPrueba (Id INT PRIMARY KEY) ENGINE=InnoDB;
+          INSERT INTO FilasPrueba(Id,Texto,Binario) VALUES
+            (1,CONCAT('comillas ',CHAR(39),', paréntesis ();'),UNHEX('000D0A27')),
+            (2,CONCAT('primera línea',CHAR(10),'INSERT INTO tabla falsa;'),UNHEX('FF005C')),
+            (3,'',NULL);
+          SQL
+          mysqldump --protocol=TCP -h 127.0.0.1 -P 3306 -u root \
+            --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --skip-extended-insert --hex-blob \
+            --routines --triggers solqaryn_qa_dump_fixture > "$fixture"
+          env -u MYSQL_PWD python3 .github/qa/qa-checkout-v6-verify.py verify-client-dump
+          qlocal solqaryn_qa_dump_fixture_restore < "$fixture"
+          test "$(qlocal -Nse 'SELECT COUNT(*) FROM FilasPrueba' solqaryn_qa_dump_fixture_restore)" = 3
+          test "$(qlocal -Nse 'SELECT COUNT(*) FROM VaciaPrueba' solqaryn_qa_dump_fixture_restore)" = 0
+          query="SELECT Id,HEX(Texto),IFNULL(HEX(Binario),'NULL'),Calculado FROM FilasPrueba ORDER BY Id"
+          test "$(qlocal -Nse "$query" solqaryn_qa_dump_fixture)" = "$(qlocal -Nse "$query" solqaryn_qa_dump_fixture_restore)"
+          echo QA_DUMP_REAL_CLIENT_RESTORE=PASS
+
+      - name: Mantenimiento exacto antes del respaldo fresco
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          maintenance(){
+            code="$(curl --connect-timeout 10 --max-time 20 -sS -o "$RUNNER_TEMP/qa-finanzas-maintenance.json" -w '%{http_code}' https://solqaryn.onrender.com/metodos-pago/activos || true)"
+            test "$code" = 503 &&
+              jq -e '.status==503 and .title=="Servicio temporalmente en mantenimiento"' "$RUNNER_TEMP/qa-finanzas-maintenance.json" >/dev/null 2>&1 &&
+              curl --fail --silent --show-error --max-time 20 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/qa-finanzas-health.headers" -o /dev/null https://solqaryn.onrender.com/health &&
+              tr -d '\r' < "$RUNNER_TEMP/qa-finanzas-health.headers" | grep -Eqi "^x-solqaryn-backend-commit:[[:space:]]*$GITHUB_SHA$"
+          }
+          echo QA_LOTE22_CHECKPOINT=MAINTENANCE_REQUIRED
+          for attempt in $(seq 1 60); do
+            test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+            if maintenance; then echo QA_LOTE22_MAINTENANCE=PASS; exit 0; fi
+            sleep 20
+          done
+          echo 'QA_LOTE22_BLOCKED: exact maintenance not established' >&2
+          exit 1
+      - name: Snapshot QA exclusivamente lectura y cifrado
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          BACKUP_PASSPHRASE: ${{ secrets.SOLQARYN_QA_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$DB_HOST" = solqaryn-mysql-solqaryn.h.aivencloud.com
+          test "$DB_PORT" = 14402
+          test "$DB_NAME" = solqaryn_qa
+          test "$DB_USER" = solqaryn_qa_user
+          test -n "$DB_PASSWORD"
+          test "${#BACKUP_PASSPHRASE}" -ge 32
+          folder="$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          mkdir -p "$folder"
+          trap 'rm -f "$folder/qa.sql"' EXIT
+          export MYSQL_PWD="$DB_PASSWORD"
+          qsource(){ mysql --protocol=TCP --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --raw --skip-column-names "$DB_NAME" -e "$1"; }
+          case "$(qsource 'SELECT VERSION()')" in 8.4.11|8.4.11-*) ;; *) exit 1;; esac
+          test "$(qsource 'SELECT DATABASE()')" = "$DB_NAME"
+          test "$(qsource "SELECT SUBSTRING_INDEX(CURRENT_USER(),'@',1)")" = "$DB_USER"
+          topology="SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261201124500_QaCentroCostoOwnershipV10'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261211010000_QaFinanzasIdempotencia'),(SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('MovimientosFinancieros','RevisionesFinancieras') AND COLUMN_NAME IN ('ClaveIdempotenciaHash','HuellaSolicitud')))"
+          test "$(qsource "$topology")" = '142:119:1:0:0'
+          qsource 'SHOW GRANTS FOR CURRENT_USER()' | LC_ALL=C sort | sha256sum | cut -d' ' -f1 > "$folder/qa-source-grants.sha256"
+          qsource 'SELECT SHA2(CURRENT_USER(),256)' > "$folder/qa-source-definer.sha256"
+          grep -Eq '^[0-9a-f]{64}$' "$folder/qa-source-definer.sha256"
+          mysqldump --protocol=TCP --ssl-mode=REQUIRED -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --skip-extended-insert --hex-blob --routines --triggers "$DB_NAME" > "$folder/qa.sql"
+          test "$(qsource "$topology")" = '142:119:1:0:0'
+          test "$(qsource 'SHOW GRANTS FOR CURRENT_USER()' | LC_ALL=C sort | sha256sum | cut -d' ' -f1)" = "$(cat "$folder/qa-source-grants.sha256")"
+          env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD QA_SNAPSHOT_TABLE_COUNT=142 python3 .github/qa/qa-checkout-v6-verify.py dump-manifest "$folder/qa.sql" "$folder/qa-rowcounts.json"
+          sha256sum "$folder/qa.sql" | cut -d' ' -f1 > "$folder/qa-plaintext.sha256"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSPHRASE -in "$folder/qa.sql" -out "$folder/qa.sql.enc"
+          (cd "$folder"; sha256sum qa.sql.enc qa-plaintext.sha256 qa-rowcounts.json qa-source-grants.sha256 qa-source-definer.sha256 > qa-encrypted.sha256)
+          echo QA_LOTE22_ENCRYPTED_BACKUP=PASS
+          echo QA_SOURCE_IAM_UNCHANGED=PASS
+          echo QA_ORIGINAL_DB_WRITES=0
+      - name: Restaurar respaldo y verificar manifiesto
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.SOLQARYN_QA_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          (cd "$folder"; sha256sum -c qa-encrypted.sha256)
+          test "$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$folder/qa.sql.enc" | sha256sum | cut -d' ' -f1)" = "$(cat "$folder/qa-plaintext.sha256")"
+          export MYSQL_PWD=solqaryn-ci-qa-disposable-only
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root -e 'CREATE DATABASE solqaryn_qa_restore_ephemeral CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$folder/qa.sql.enc" | mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root solqaryn_qa_restore_ephemeral
+          env -u BACKUP_PASSPHRASE -u MYSQL_PWD LOCAL_MYSQL_PASSWORD=solqaryn-ci-qa-disposable-only QA_SNAPSHOT_TABLE_COUNT=142 python3 .github/qa/qa-checkout-v6-verify.py verify-restore
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Ensayo EF exacto y preservacion historica
+        env:
+          LOCAL_MYSQL_PASSWORD: solqaryn-ci-qa-disposable-only
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_restore_ephemeral;User=root;Password=solqaryn-ci-qa-disposable-only;SslMode=Required;'
+        run: |
+          set -euo pipefail
+          python3 .github/qa/qa-finanzas-idempotencia-rehearsal.py capture
+          pushd qa-candidate/backend
+          dotnet tool restore
+          dotnet restore src/API/Solqaryn.API.csproj
+          dotnet restore src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj
+          dotnet build src/API/Solqaryn.API.csproj --configuration Release --no-restore
+          dotnet build src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --configuration Release --no-restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          dotnet ef migrations script 20261201124500_QaCentroCostoOwnershipV10 20261211010000_QaFinanzasIdempotencia --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --output "$RUNNER_TEMP/qa-finanzas-idempotencia-exact.sql"
+          sha256sum "$RUNNER_TEMP/qa-finanzas-idempotencia-exact.sql" > "$RUNNER_TEMP/qa-finanzas-idempotencia-exact.sha256"
+          test "$(cut -d' ' -f1 "$RUNNER_TEMP/qa-finanzas-idempotencia-exact.sha256")" = "$(cat "$RUNNER_TEMP/qa-finanzas-approved-sql.sha256")"
+          echo QA_LOTE22_SQL_APPROVED_MATCH=PASS
+          dotnet ef database update 20261211010000_QaFinanzasIdempotencia --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --connection "$ConnectionStrings__DefaultConnection"
+          popd
+          python3 .github/qa/qa-finanzas-idempotencia-rehearsal.py verify
+      - name: Preservar respaldo cifrado y migracion verificada
+        id: recovery
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote22-idempotencia-pre-migration-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa.sql.enc
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-plaintext.sha256
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-encrypted.sha256
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-rowcounts.json
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-source-grants.sha256
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-source-definer.sha256
+            ${{ runner.temp }}/qa-finanzas-idempotencia-exact.sql
+            ${{ runner.temp }}/qa-finanzas-idempotencia-exact.sha256
+          retention-days: 14
+          if-no-files-found: error
+      - name: Descargar y verificar respaldo publicado antes del DDL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_ID: ${{ steps.recovery.outputs.artifact-id }}
+          RECOVERY_DIGEST: ${{ steps.recovery.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$RECOVERY_ID" =~ ^[0-9]+$ ]]
+          digest="${RECOVERY_DIGEST#sha256:}"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          zip="$RUNNER_TEMP/qa-finanzas-published.zip"
+          verified=0
+          for attempt in $(seq 1 6); do
+            if gh api "repos/solqaryn/Solqaryn/actions/artifacts/$RECOVERY_ID" | jq -e --arg id "$RECOVERY_ID" --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg digest "sha256:$digest" '(.id|tostring)==$id and .expired==false and .size_in_bytes>0 and .digest==$digest and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha and .workflow_run.head_branch=="qa"' >/dev/null &&
+              gh api "repos/solqaryn/Solqaryn/actions/artifacts/$RECOVERY_ID/zip" > "$zip" &&
+              printf '%s  %s\n' "$digest" "$zip" | sha256sum -c -; then verified=1; break; fi
+            sleep 5
+          done
+          test "$verified" = 1
+          python3 - <<'PY'
+          import hashlib, os, pathlib, zipfile
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          names={"solqaryn-qa-oracle-backup/"+n for n in ("qa.sql.enc","qa-plaintext.sha256","qa-encrypted.sha256","qa-rowcounts.json","qa-source-grants.sha256","qa-source-definer.sha256")}
+          names.update(("qa-finanzas-idempotencia-exact.sql","qa-finanzas-idempotencia-exact.sha256"))
+          with zipfile.ZipFile(root/"qa-finanzas-published.zip") as z:
+              actual=[i.filename for i in z.infolist() if not i.is_dir()]
+              if len(actual)!=len(names) or set(actual)!=names:
+                  raise RuntimeError("Unexpected backup archive")
+              for n in names:
+                  with z.open(n) as member, (root/n).open("rb") as original:
+                      if hashlib.file_digest(member,"sha256").digest()!=hashlib.file_digest(original,"sha256").digest():
+                          raise RuntimeError("Backup archive member mismatch")
+          print("QA_LOTE22_RECOVERY_DOWNLOAD_VERIFIED=PASS")
+          PY
+
+      - name: Aplicacion DDL unica autorizada tras respaldo y mantenimiento
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          RECOVERY_ID: ${{ steps.recovery.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD^)" = 'd8448573057ef3ab335931c50f7030941c5356ed'
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          test "$DB_HOST:$DB_PORT:$DB_NAME:$DB_USER" = solqaryn-mysql-solqaryn.h.aivencloud.com:14402:solqaryn_qa:solqaryn_qa_user
+          gh api "repos/solqaryn/Solqaryn/actions/artifacts/$RECOVERY_ID" | jq -e --arg run "$GITHUB_RUN_ID" '.expired==false and .size_in_bytes>0 and (.workflow_run.id|tostring)==$run' >/dev/null
+          (cd "$RUNNER_TEMP/solqaryn-qa-oracle-backup"; sha256sum -c qa-encrypted.sha256)
+          test "$(sha256sum "$RUNNER_TEMP/qa-finanzas-idempotencia-exact.sql" | cut -d' ' -f1)" = "$(cat "$RUNNER_TEMP/qa-finanzas-approved-sql.sha256")"
+          maintenance(){
+            code="$(curl --connect-timeout 10 --max-time 20 -sS -o "$RUNNER_TEMP/qa-finanzas-maintenance.json" -w '%{http_code}' https://solqaryn.onrender.com/metodos-pago/activos || true)"
+            test "$code" = 503 &&
+              jq -e '.status==503 and .title=="Servicio temporalmente en mantenimiento"' "$RUNNER_TEMP/qa-finanzas-maintenance.json" >/dev/null 2>&1 &&
+              curl --fail --silent --show-error --max-time 20 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/qa-finanzas-health.headers" -o /dev/null https://solqaryn.onrender.com/health &&
+              tr -d '\r' < "$RUNNER_TEMP/qa-finanzas-health.headers" | grep -Eqi "^x-solqaryn-backend-commit:[[:space:]]*$GITHUB_SHA$"
+          }
+          maintenance
+          python3 .github/qa/qa-finanzas-idempotencia-source.py capture
+          maintenance
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          export MYSQL_PWD="$DB_PASSWORD"
+          test "$(mysql --protocol=TCP --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -Nse 'SELECT COUNT(*) FROM INFORMATION_SCHEMA.PROCESSLIST WHERE DB=DATABASE() AND ID<>CONNECTION_ID()' "$DB_NAME")" = 0
+          unset MYSQL_PWD
+          export ConnectionStrings__DefaultConnection="$(python3 -c 'import os; p=os.environ["DB_PASSWORD"]; assert "\n" not in p and "\r" not in p; print("Server=solqaryn-mysql-solqaryn.h.aivencloud.com;Port=14402;Database=solqaryn_qa;User=solqaryn_qa_user;Password=\""+p.replace("\"","\"\"")+"\";SslMode=Required;")')"
+          printf '::add-mask::%s\n' "$ConnectionStrings__DefaultConnection"
+          echo QA_LOTE22_SOURCE_DDL_STARTED
+          pushd qa-candidate/backend
+          if ! dotnet ef database update 20261211010000_QaFinanzasIdempotencia --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build > "$RUNNER_TEMP/qa-finanzas-apply-private.log" 2>&1; then
+            echo QA_LOTE22_SOURCE_DDL_FAILED_KEEP_MAINTENANCE_AND_BACKUP >&2
+            exit 1
+          fi
+          popd
+          unset ConnectionStrings__DefaultConnection
+          python3 .github/qa/qa-finanzas-idempotencia-source.py verify
+          maintenance
+          echo QA_LOTE22_LIVE_MIGRATION=PASS
+          echo QA_LOTE22_CHECKPOINT=PROMOTE_EXACT_TESTED_RUNTIME_BEFORE_REOPEN
+
+      - name: Limpiar material temporal
+        if: ${{ always() }}
+        run: rm -rf "$RUNNER_TEMP/solqaryn-qa-oracle-backup" "$RUNNER_TEMP/qa-finanzas-idempotencia-fingerprints.json" "$RUNNER_TEMP/qa-finanzas-idempotencia-exact.sql" "$RUNNER_TEMP/qa-finanzas-idempotencia-exact.sha256" "$RUNNER_TEMP/qa-finanzas-idempotencia-source-fingerprints.json" "$RUNNER_TEMP/qa-finanzas-published.zip" "$RUNNER_TEMP/qa-finanzas-preflight-verified.zip" "$RUNNER_TEMP/qa-finanzas-approved-sql.sha256" "$RUNNER_TEMP/qa-finanzas-apply-private.log" "$RUNNER_TEMP/qa-finanzas-maintenance.json" "$RUNNER_TEMP/qa-finanzas-health.headers"
