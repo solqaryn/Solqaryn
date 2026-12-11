@@ -40,8 +40,13 @@ public sealed class C0601IsolatedLandingMySqlSnapshotAdapter(Func<DbConnection> 
         try
         {
             await using var connection = _factory();
-            if (connection is null) return null;
-            await connection.OpenAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            const string prefix = "c0601_m0304_";
+            if (!C0601IsolatedLandingConnectionFence.AllowsClosedConnection(connection, prefix))
+                return null;
+            await connection!.OpenAsync(cancellationToken);
+            if (!C0601IsolatedLandingConnectionFence.IsEphemeralSchema(connection.Database, prefix))
+                return null;
             await using var transaction = await connection.BeginTransactionAsync(
                 IsolationLevel.RepeatableRead, cancellationToken);
             await using var command = connection.CreateCommand();
@@ -76,6 +81,7 @@ public sealed class C0601IsolatedLandingMySqlSnapshotAdapter(Func<DbConnection> 
             cancellationToken.ThrowIfCancellationRequested();
             await reader.DisposeAsync();
             await transaction.RollbackAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
 
             return new DraftSnapshot(rowTenant, rowSlug, revision, state, edited);
         }
@@ -85,6 +91,7 @@ public sealed class C0601IsolatedLandingMySqlSnapshotAdapter(Func<DbConnection> 
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             // No SQL, tenant, host, or draft detail may leak into the caller.
             return null;
         }

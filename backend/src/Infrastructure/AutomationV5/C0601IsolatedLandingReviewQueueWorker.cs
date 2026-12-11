@@ -43,11 +43,12 @@ public sealed class C0601IsolatedLandingReviewQueueWorker(Func<DbConnection> con
         try
         {
             await using var connection = _connectionFactory();
-            if (connection is null)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!C0601IsolatedLandingConnectionFence.AllowsClosedConnection(connection, IsolatedSchemaPrefix))
                 return false;
 
-            await connection.OpenAsync(cancellationToken);
-            if (!IsEphemeralSchema(connection.Database))
+            await connection!.OpenAsync(cancellationToken);
+            if (!C0601IsolatedLandingConnectionFence.IsEphemeralSchema(connection.Database, IsolatedSchemaPrefix))
                 return false;
 
             await using var transaction = await connection.BeginTransactionAsync(
@@ -69,6 +70,7 @@ public sealed class C0601IsolatedLandingReviewQueueWorker(Func<DbConnection> con
 
             cancellationToken.ThrowIfCancellationRequested();
             await transaction.CommitAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -77,6 +79,7 @@ public sealed class C0601IsolatedLandingReviewQueueWorker(Func<DbConnection> con
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             // Do not propagate SQL, tenant or draft metadata into caller output.
             // A retry is safe: the composite queue primary key is idempotent.
             return false;
@@ -89,18 +92,6 @@ public sealed class C0601IsolatedLandingReviewQueueWorker(Func<DbConnection> con
         parameter.ParameterName = name;
         parameter.Value = value;
         command.Parameters.Add(parameter);
-    }
-
-    private static bool IsEphemeralSchema(string? database)
-    {
-        if (database is null ||
-            !database.StartsWith(IsolatedSchemaPrefix, StringComparison.Ordinal) ||
-            database.Length != IsolatedSchemaPrefix.Length + 32)
-            return false;
-        foreach (var ch in database.AsSpan(IsolatedSchemaPrefix.Length))
-            if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')))
-                return false;
-        return true;
     }
 
     private static bool IsCanonicalSlug(string? value)

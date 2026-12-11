@@ -52,14 +52,15 @@ public sealed class C0601IsolatedLandingReviewAuditWorker(
         try
         {
             await using var connection = _connectionFactory();
-            if (connection is null)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!C0601IsolatedLandingConnectionFence.AllowsClosedConnection(connection, IsolatedPrefix))
             {
                 SafeLog("DENIED");
                 return false;
             }
 
-            await connection.OpenAsync(cancellationToken);
-            if (!IsIsolatedSchema(connection.Database))
+            await connection!.OpenAsync(cancellationToken);
+            if (!C0601IsolatedLandingConnectionFence.IsEphemeralSchema(connection.Database, IsolatedPrefix))
             {
                 SafeLog("DENIED");
                 return false;
@@ -93,6 +94,7 @@ public sealed class C0601IsolatedLandingReviewAuditWorker(
 
             cancellationToken.ThrowIfCancellationRequested();
             await transaction.CommitAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             SafeLog("STAGED");
             return true;
         }
@@ -103,6 +105,7 @@ public sealed class C0601IsolatedLandingReviewAuditWorker(
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             // A failed audit insert rolls back on transaction disposal.
             // Do not emit exception details, SQL, tenant or draft metadata.
             SafeLog("DENIED");
@@ -136,18 +139,6 @@ public sealed class C0601IsolatedLandingReviewAuditWorker(
         parameter.ParameterName = name;
         parameter.Value = value;
         command.Parameters.Add(parameter);
-    }
-
-    private static bool IsIsolatedSchema(string? database)
-    {
-        if (database is null ||
-            !database.StartsWith(IsolatedPrefix, StringComparison.Ordinal) ||
-            database.Length != IsolatedPrefix.Length + 32)
-            return false;
-        foreach (var ch in database.AsSpan(IsolatedPrefix.Length))
-            if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')))
-                return false;
-        return true;
     }
 
     private static bool IsCanonicalSlug(string? value)

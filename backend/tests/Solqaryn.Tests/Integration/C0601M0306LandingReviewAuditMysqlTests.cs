@@ -87,8 +87,13 @@ public sealed class C0601M0306LandingReviewAuditMysqlTests
                 await worker.StageAuditedAsync(101, "inicio", 3, new CancellationToken(true)));
             Assert.Equal(1L, await CountAsync(isolated, "V22C0601LandingReviewAuditIsolated"));
 
-            var bootstrapWorker = NewWorker(raw);
+            await using var bootstrap = new MySqlConnection(raw);
+            var opened = false;
+            bootstrap.StateChange += (_, e) => opened |= e.CurrentState == System.Data.ConnectionState.Open;
+            var bootstrapWorker = new C0601IsolatedLandingReviewAuditWorker(() => bootstrap,
+                NullLogger<C0601IsolatedLandingReviewAuditWorker>.Instance);
             Assert.False(await bootstrapWorker.StageAuditedAsync(101, "inicio", 3, CancellationToken.None));
+            Assert.False(opened);
             Assert.Equal(1L, await CountAsync(isolated, "V22C0601LandingReviewQueue"));
         }
         finally

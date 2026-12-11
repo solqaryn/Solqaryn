@@ -52,6 +52,16 @@ public sealed class C0601M0304IsolatedLandingMysqlTests
             var adapter = new C0601IsolatedLandingMySqlSnapshotAdapter(
                 () => new MySqlConnection(isolated));
 
+            // Bootstrap must be denied before Open, even with a physical loopback server.
+            await using (var bootstrap = new MySqlConnection(raw))
+            {
+                var opened = false;
+                bootstrap.StateChange += (_, e) => opened |= e.CurrentState == System.Data.ConnectionState.Open;
+                var forbidden = new C0601IsolatedLandingMySqlSnapshotAdapter(() => bootstrap);
+                Assert.Null(await forbidden.ReadDraftAsync(101, "inicio", CancellationToken.None));
+                Assert.False(opened);
+            }
+
             var a = await adapter.ReadDraftAsync(101, "inicio", CancellationToken.None);
             Assert.NotNull(a);
             Assert.Equal(101, a.TenantId);

@@ -57,6 +57,16 @@ public sealed class C0601M0305LandingReviewQueueMysqlTests
                     (101, 'privado', 5, 0, '2026-11-03 10:00:00'),
                     (101, 'ofertas', 4, 1, '2026-11-04 10:00:00')
                 """);
+            // A sibling schema really contains an otherwise compatible tenant row.
+            // The snapshot adapter must still deny the cross-fixture read before Open.
+            await using (var sibling = new MySqlConnection(isolated))
+            {
+                var opened = false;
+                sibling.StateChange += (_, e) => opened |= e.CurrentState == System.Data.ConnectionState.Open;
+                var wrongSnapshot = new C0601IsolatedLandingMySqlSnapshotAdapter(() => sibling);
+                Assert.Null(await wrongSnapshot.ReadDraftAsync(101, "inicio", CancellationToken.None));
+                Assert.False(opened);
+            }
             var worker = new C0601IsolatedLandingReviewQueueWorker(
                 () => new MySqlConnection(isolated));
             Assert.True(await worker.StageReviewAsync(101, "inicio", 3, CancellationToken.None));
@@ -101,9 +111,12 @@ public sealed class C0601M0305LandingReviewQueueMysqlTests
     {
         var raw = Environment.GetEnvironmentVariable("C0601_M0305_MYSQL_TEST")
             ?? throw new InvalidOperationException("EPHEMERAL_MYSQL84_REQUIRED");
-        var worker = new C0601IsolatedLandingReviewQueueWorker(
-            () => new MySqlConnection(raw));
+        await using var bootstrap = new MySqlConnection(raw);
+        var opened = false;
+        bootstrap.StateChange += (_, e) => opened |= e.CurrentState == System.Data.ConnectionState.Open;
+        var worker = new C0601IsolatedLandingReviewQueueWorker(() => bootstrap);
         Assert.False(await worker.StageReviewAsync(101, "inicio", 3, CancellationToken.None));
+        Assert.False(opened);
     }
 
     private static async Task ExecuteAsync(string connectionString, string sql)
