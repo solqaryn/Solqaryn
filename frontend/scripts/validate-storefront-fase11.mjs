@@ -247,7 +247,7 @@ globalThis.fetch = async (input, options = {}) => {
     return new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } });
   }
   if (transportOverride?.path === path) {
-    return new Response(JSON.stringify(payload), { status: transportOverride.status, headers: transportOverride.headers });
+    return new Response(transportOverride.raw ?? JSON.stringify(payload), { status: transportOverride.status, headers: transportOverride.headers });
   }
   return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } });
 };
@@ -623,6 +623,48 @@ try {
           valid.body.includes('"price":"' + price + '"') &&
           valid.body.includes('https://schema.org/' + stock)),
         'Precios, oferta y disponibilidad válidos deben mantener JSON-LD sin inventar precios.');
+    }
+    // Send original numeric JSON tokens; JSON.stringify(Number(...)) would hide
+    // the precision defect before the real handler could exercise it.
+    try {
+      for (const [normal, offer, active, expected] of [
+        ['100000000000000.01', 'null', false, '100000000000000.01'],
+        ['100000000000000.02', '100000000000000.01', true, '100000000000000.01'],
+        ['9999999999999999.99', 'null', false, '9999999999999999.99'],
+        ['999.0100', 'null', false, '999.01'],
+        ['0', 'null', false, null],
+        ['1299', '999', true, '999.00'],
+        ['0.02', '0.01', true, '0.01'],
+        ['0.1', 'null', false, '0.10'],
+        ['100000000000000.01', '100000000000000.02', true, false],
+        ['100000000000000.01', '100000000000000.01', true, false],
+        ['1.00000000000000001', 'null', false, false],
+        ['10000000000000000', 'null', false, false],
+        ['1e21', 'null', false, false],
+        ['-1', 'null', false, false],
+        ['"1299"', 'null', false, false],
+        ['true', 'null', false, false],
+        ['null', 'null', false, false],
+        ['0', '1', true, false],
+        ['1', 'null', true, false],
+        ['1', '0.001', true, false],
+        ['1', '"0.5"', true, false]
+      ]) {
+        detailOverride = { success: true, data: { ...detail, precio: 'PRICE_BASE', precioOferta: 'PRICE_OFFER', ofertaActiva: active } };
+        const raw = JSON.stringify(detailOverride).replace('"PRICE_BASE"', normal).replace('"PRICE_OFFER"', offer);
+        transportOverride = { path: '/tienda/productos/11', status: 200, headers: { 'content-type': 'application/json' }, raw };
+        const response = responseMock();
+        await seoHandler({ ...prodReq, query: { kind: 'product', slug: '11' } }, response);
+        expect(expected === false
+          ? response.statusCode === 503 && response.header('cache-control') === 'no-store' &&
+            response.header('x-robots-tag').startsWith('noindex') && !response.body.includes('application/ld+json')
+          : response.statusCode === 200 && (expected === null
+            ? !response.body.includes('"offers"')
+            : response.body.includes('"price":"' + expected + '"')),
+          'SEO debe preservar centavos originales y rechazar precios incompatibles: ' + normal + '/' + offer);
+      }
+    } finally {
+      transportOverride = null;
     }
     // Optional media cannot leak credentials or non-HTTP(S) schemes through public SEO.
     for (const url of invalidPublicImageUrls) {

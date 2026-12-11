@@ -94,11 +94,41 @@ function validatePublicDetailMetadata(detail, kind) {
   }
 }
 
+// Capture only numeric tokens, scoped to their exact parsed holder. Never
+// accept a price string or an object supplied by the upstream as a token.
+function collectPriceSource(sources) {
+  return function (key, value, context) {
+    if ((key === 'precio' || key === 'precioOferta') && typeof value === 'number') {
+      if (!sources.has(this)) sources.set(this, new Map());
+      sources.get(this).set(key, context?.source);
+    }
+    return value;
+  };
+}
+
+function priceCents(product, key, sources) {
+  if (typeof product[key] !== 'number' || !Number.isFinite(product[key])) return null;
+  const raw = sources.get(product)?.get(key);
+  // Producto and ProductoVariante persist decimal(18,2). Allow exact trailing
+  // zeroes from decimal serialization; never infer cents from a rounded Number.
+  if (typeof raw !== 'string' || raw.length > 31) return null;
+  const match = /^(0|[1-9]\d{0,15})(?:\.(\d{1,2})0*)?$/.exec(raw);
+  if (!match) return null;
+  return BigInt(match[1] + (match[2] || '').padEnd(2, '0'));
+}
+
+function formatPrice(cents) {
+  const digits = cents.toString().padStart(3, '0');
+  return digits.slice(0, -2) + '.' + digits.slice(-2);
+}
+
 async function productPage(req, slug, brand) {
   const safe = safeSlug(slug);
   const id = requestedCatalogId(safe);
   if (id === null) return null;
-  const payload = await fetchVerifiedStoreJson(req, `tienda/productos/${encodeURIComponent(safe)}`);
+  const priceSources = new WeakMap();
+  const payload = await fetchVerifiedStoreJson(req, `tienda/productos/${encodeURIComponent(safe)}`, '', undefined,
+    collectPriceSource(priceSources));
   const product = requireCatalogDetail(payload, id);
   validatePublicDetailMetadata(product, 'product');
   if (typeof product.activo !== 'boolean') throw new Error('Invalid public product state');
@@ -117,23 +147,21 @@ async function productPage(req, slug, brand) {
   const image = absoluteUrl(primary, origin);
   // The public DTO declares numeric prices, boolean flags and an Int32 stock count.
   // Signed transport does not authorize coercing malformed commercial metadata.
-  // JSON-LD uses two decimal places: do not publish rounded or exponent prices.
-  const validPrice = value => {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return false;
-    const rendered = value.toFixed(2);
-    return /^\d+\.\d{2}$/.test(rendered) && Number(rendered) === value;
-  };
-  if (!validPrice(product.precio) ||
+  // Compare the original decimal cents rather than binary64 values that
+  // can collapse distinct valid backend prices to the same number.
+  const normal = priceCents(product, 'precio', priceSources);
+  const offer = product.precioOferta == null ? null : priceCents(product, 'precioOferta', priceSources);
+  if (normal === null ||
       typeof product.ofertaActiva !== 'boolean' ||
-      (product.precioOferta != null && !validPrice(product.precioOferta)) ||
-      (product.ofertaActiva && !(product.precioOferta > 0 && product.precioOferta < product.precio)) ||
+      (product.precioOferta != null && offer === null) ||
+      (product.ofertaActiva && !(offer !== null && offer > 0n && offer < normal)) ||
       !Number.isInteger(product.cantidadDisponible) || product.cantidadDisponible < 0 ||
       product.cantidadDisponible > 2147483647 ||
       typeof product.estaAgotado !== 'boolean' ||
       product.estaAgotado !== (product.cantidadDisponible === 0)) {
     throw new Error('Invalid public product offer or availability');
   }
-  const price = product.ofertaActiva ? product.precioOferta : product.precio;
+  const price = product.ofertaActiva ? offer : normal;
   const available = !product.estaAgotado;
 
   return {
@@ -156,10 +184,10 @@ async function productPage(req, slug, brand) {
       category: product.categoriaNombre || undefined,
       image: image || undefined,
       url: canonical,
-      offers: price > 0 ? {
+      offers: price > 0n ? {
         '@type': 'Offer',
         priceCurrency: brand.currency || 'HNL',
-        price: price.toFixed(2),
+        price: formatPrice(price),
         availability: available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
         url: canonical
       } : undefined

@@ -18,7 +18,7 @@ function apiBase(_req) { return currentBinding().apiUpstream; }
 // The existing sitemap protocol ceiling is 50 MiB; do not accept an unbounded JSON input.
 const MAX_SEO_JSON_BYTES = 50 * 1024 * 1024;
 
-async function readSeoJson(response, checkDeadline) {
+async function readSeoJson(response, checkDeadline, reviver) {
   if (!response.body) throw new Error('Missing SEO JSON response body');
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -35,7 +35,7 @@ async function readSeoJson(response, checkDeadline) {
     }
     parts.push(decoder.decode());
     checkDeadline();
-    return JSON.parse(parts.join(''));
+    return JSON.parse(parts.join(''), reviver);
   } catch (error) {
     // Do not await cancellation: an upstream may never acknowledge it.
     void reader.cancel().catch(() => {});
@@ -45,7 +45,7 @@ async function readSeoJson(response, checkDeadline) {
   }
 }
 
-async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSignal) {
+async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSignal, reviver) {
   const controller = new AbortController();
   const signal = parentSignal ? AbortSignal.any([parentSignal, controller.signal]) : controller.signal;
   // A timer cannot interrupt synchronous decoding/JSON.parse or a long microtask chain.
@@ -87,7 +87,7 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSigna
       if (response.body) void response.body.cancel().catch(() => {});
       throw new Error('Incomplete or non-JSON SEO response');
     }
-    const data = await readSeoJson(response, checkDeadline);
+    const data = await readSeoJson(response, checkDeadline, reviver);
     checkDeadline();
     return data;
   } finally {
@@ -98,14 +98,14 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSigna
 
 // Catalog SEO must use the same verified public-store boundary as its brand.
  // Each upstream GET obtains a fresh proof for its canonical path (not its query).
-async function fetchVerifiedStoreJson(req, canonicalPath, query = '', signal) {
+async function fetchVerifiedStoreJson(req, canonicalPath, query = '', signal, reviver) {
   signal?.throwIfAborted();
   const binding = currentBinding();
   const proof = buildPublicStoreProxyContext(
     { headers: req.headers, method: 'GET' }, canonicalPath, process.env, binding);
   if (proof.error || !proof.headers?.['x-solqaryn-store-proof'])
     throw new Error('PUBLIC_STORE_CONTEXT_REQUIRED');
-  return fetchJson(`${binding.apiUpstream}${proof.path}${query}`, 6000, proof.headers, signal);
+  return fetchJson(`${binding.apiUpstream}${proof.path}${query}`, 6000, proof.headers, signal, reviver);
 }
 
 async function loadBrand(req, signal) {
