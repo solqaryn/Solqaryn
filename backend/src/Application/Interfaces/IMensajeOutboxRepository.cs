@@ -36,6 +36,8 @@ public interface IMensajeOutboxRepository
     /// Reclama de forma atómica hasta <paramref name="maximoMensajes"/> mensajes
     /// vencidos del tenant. Dos workers concurrentes no pueden obtener el mismo
     /// mensaje: la implementación debe usar compare-and-set/lock equivalente.
+    /// Cada fila reclamada es durable: Id positivo y distinto dentro del lote,
+    /// EventoId no vacío y único, clave idempotente no vacía y única por tenant.
     /// </summary>
     Task<IReadOnlyList<MensajeOutbox>> ClaimDisponiblesAsync(
         int empresaId,

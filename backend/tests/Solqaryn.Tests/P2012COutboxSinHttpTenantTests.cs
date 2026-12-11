@@ -26,6 +26,8 @@ public sealed class P2012COutboxSinHttpTenantTests
             claveCompartida, creadoEnUtc: AhoraUtc.AddMinutes(-1));
         var b = MensajeOutbox.Crear(empresaB, "venta.notificada", "{\"origen\":\"B\"}",
             claveCompartida, creadoEnUtc: AhoraUtc.AddMinutes(-1));
+        a.Id = 101;
+        b.Id = 102;
         a.MarcarProcesando(AhoraUtc);
         b.MarcarProcesando(AhoraUtc);
 

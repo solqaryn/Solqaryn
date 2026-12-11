@@ -66,6 +66,7 @@ public sealed class N72FOutboxSecurityAuditTests
             payload,
             idempotencyKey,
             creadoEnUtc: AhoraUtc.AddMinutes(-1));
+        mensaje.Id = 101;
         mensaje.MarcarProcesando(AhoraUtc);
         return mensaje;
     }

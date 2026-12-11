@@ -23,6 +23,7 @@ public sealed class N73FOutboxAuditTrailTests
             "n73f-idempotency-must-not-leak",
             correlationId: "corr-n73f-001",
             creadoEnUtc: AhoraUtc.AddMinutes(-1));
+        mensaje.Id = 101;
         mensaje.MarcarProcesando(AhoraUtc);
 
         var repository = new ConfirmingDeadLetterRepository(mensaje);

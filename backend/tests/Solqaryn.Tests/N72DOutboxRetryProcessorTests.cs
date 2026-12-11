@@ -74,6 +74,7 @@ public sealed class N72DOutboxRetryProcessorTests
         var primero = CrearClaimed();
         var segundo = MensajeOutbox.Crear(7, "inventario.cambiado", "{}", "idem-2",
             creadoEnUtc: AhoraUtc.AddMinutes(-2));
+        segundo.Id = 102;
         segundo.MarcarProcesando(AhoraUtc);
         var repo = new FakeRepository(primero, segundo) { AckError = true };
         var dispatcher = new CountingDispatcher();
@@ -110,6 +111,7 @@ public sealed class N72DOutboxRetryProcessorTests
             "{\"empresa\":\"B\"}",
             "idem-tenant-b",
             creadoEnUtc: AhoraUtc.AddMinutes(-1));
+        mensajeB.Id = 102;
         mensajeB.MarcarProcesando(AhoraUtc);
 
         // A primero y B después: validar el lote completo evita incluso
@@ -120,6 +122,7 @@ public sealed class N72DOutboxRetryProcessorTests
             "{\"empresa\":\"C\"}",
             "idem-tenant-c",
             creadoEnUtc: AhoraUtc.AddMinutes(-1));
+        mensajeC.Id = 103;
         mensajeC.MarcarProcesando(AhoraUtc);
 
         // Con tres tenants, ninguno del lote contaminado puede despacharse.
@@ -157,6 +160,7 @@ public sealed class N72DOutboxRetryProcessorTests
         var primero = CrearClaimed();
         var segundo = MensajeOutbox.Crear(7, "inventario.cambiado", "{}", "idem-1",
             creadoEnUtc: AhoraUtc.AddMinutes(-2));
+        segundo.Id = 102;
         segundo.MarcarProcesando(AhoraUtc);
         Assert.NotEqual(primero.EventoId, segundo.EventoId);
 
@@ -175,6 +179,7 @@ public sealed class N72DOutboxRetryProcessorTests
         var primero = CrearClaimed();
         var segundo = MensajeOutbox.Crear(7, "inventario.cambiado", "{}", "idem-2",
             creadoEnUtc: AhoraUtc.AddMinutes(-2));
+        segundo.Id = 102;
         segundo.MarcarProcesando(AhoraUtc);
 
         var repo = new FakeRepository(primero, segundo);
@@ -192,6 +197,7 @@ public sealed class N72DOutboxRetryProcessorTests
         var primero = CrearClaimed();
         var segundo = MensajeOutbox.Crear(7, "inventario.cambiado", "{}", "idem-2",
             creadoEnUtc: AhoraUtc.AddMinutes(-2));
+        segundo.Id = 102;
         segundo.MarcarProcesando(AhoraUtc);
         var repo = new FakeRepository(primero, segundo);
         var dispatcher = new CountingDispatcher();
@@ -211,6 +217,7 @@ public sealed class N72DOutboxRetryProcessorTests
         var primero = CrearClaimed();
         var pendiente = MensajeOutbox.Crear(7, "inventario.cambiado", "{}", "idem-2",
             creadoEnUtc: AhoraUtc.AddMinutes(-2));
+        pendiente.Id = 102;
         var repo = new FakeRepository(primero, pendiente);
         var dispatcher = new CountingDispatcher();
         var processor = new OutboxRetryProcessor(repo, new OutboxRetryProcessorOptions());
@@ -363,6 +370,7 @@ public sealed class N72DOutboxRetryProcessorTests
             "{\"safe\":true}",
             "idem-1",
             creadoEnUtc: AhoraUtc.AddMinutes(-1));
+        mensaje.Id = 101;
         mensaje.MarcarProcesando(AhoraUtc);
         return mensaje;
     }

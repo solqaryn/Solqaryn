@@ -42,7 +42,7 @@ public sealed class C0904M0305OutboxTenantWorkerTests
     [Fact]
     public async Task LoteTenantB_ImpideTodosLosEnviosInclusoDeA()
     {
-        var r = new Repositorio(Crear(7),Crear(8)); var g = new Gate(); var d = new Despachador();
+        var r = new Repositorio(Crear(7),Crear(8, id: 102)); var g = new Gate(); var d = new Despachador();
         await Assert.ThrowsAsync<InvalidOperationException>(() => CrearWorker(r,g,d).ProcesarAsync(7,AhoraUtc));
         Assert.Equal(0,d.Envios); Assert.Equal(0,r.Confirmaciones); Assert.Equal(0,g.Mensajes);
     }
@@ -65,7 +65,7 @@ public sealed class C0904M0305OutboxTenantWorkerTests
     {
         // Dos eventos distintos del mismo tenant con clave repetida:
         // el lote completo se rechaza antes del primer efecto externo.
-        var r = new Repositorio(Crear(7, "clave-repetida"), Crear(7, "clave-repetida"));
+        var r = new Repositorio(Crear(7, "clave-repetida"), Crear(7, "clave-repetida", 102));
         var g = new Gate(); var d = new Despachador();
 
         await Assert.ThrowsAsync<InvalidOperationException>(
@@ -83,7 +83,7 @@ public sealed class C0904M0305OutboxTenantWorkerTests
     {
         // Autorizar solo el primer mensaje simula consentimiento revocado
         // despues de la primera entrega, antes de ejecutar el segundo efecto.
-        var r = new Repositorio(Crear(7, "clave-primera"), Crear(7, "clave-segunda"));
+        var r = new Repositorio(Crear(7, "clave-primera"), Crear(7, "clave-segunda", 102));
         var g = new Gate { PermitirHasta = 1 }; var d = new Despachador();
 
         var resultado = await CrearWorker(r, g, d).ProcesarAsync(7, AhoraUtc);
@@ -205,10 +205,11 @@ public sealed class C0904M0305OutboxTenantWorkerTests
     private static OutboxTenantDeliveryWorker CrearWorker(Repositorio r,Gate g,Despachador d) =>
         new(new OutboxRetryProcessor(r,new OutboxRetryProcessorOptions(JitterRatio:0),()=>0.5),g,d);
 
-    private static MensajeOutbox Crear(int empresaId, string? clave = null)
+    private static MensajeOutbox Crear(int empresaId, string? clave = null, int id = 101)
     {
         var m=MensajeOutbox.Crear(empresaId,"correo.notificacion","{\"test\":true}",
             (clave ?? $"idempotency-{empresaId}"),creadoEnUtc:AhoraUtc.AddMinutes(-1));
+        m.Id = id;
         m.MarcarProcesando(AhoraUtc);
         return m;
     }

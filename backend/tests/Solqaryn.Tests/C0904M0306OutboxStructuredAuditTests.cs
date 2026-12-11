@@ -111,6 +111,7 @@ public sealed class C0904M0306OutboxStructuredAuditTests
         var mensaje = MensajeOutbox.Crear(empresaId, "correo.notificacion",
             "{\"secreto\":\"" + Secreto + "\"}", "clave-" + Secreto,
             correlationId: "corr-" + Secreto, creadoEnUtc: AhoraUtc.AddMinutes(-1));
+        mensaje.Id = empresaId;
         mensaje.MarcarProcesando(AhoraUtc);
         return mensaje;
     }

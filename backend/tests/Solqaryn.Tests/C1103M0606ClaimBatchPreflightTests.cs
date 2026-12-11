@@ -24,7 +24,9 @@ public sealed class C1103M0606ClaimBatchPreflightTests
             "c1103-preflight-A", creadoEnUtc: now.AddMinutes(-2));
         var foreign = MensajeOutbox.Crear(18, "outbox.event", "{\"tenant\":\"B\"}",
             "c1103-preflight-B", creadoEnUtc: now.AddMinutes(-2));
+        own.Id = 101;
         own.MarcarProcesando(now);
+        foreign.Id = 102;
         foreign.MarcarProcesando(now);
 
         var repository = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
@@ -56,7 +58,9 @@ public sealed class C1103M0606ClaimBatchPreflightTests
             "c1103-batch-1", creadoEnUtc: now.AddMinutes(-2));
         var second = MensajeOutbox.Crear(17, "outbox.event", "{}",
             "c1103-batch-2", creadoEnUtc: now.AddMinutes(-2));
+        first.Id = 101;
         first.MarcarProcesando(now);
+        second.Id = 102;
         second.MarcarProcesando(now);
 
         var repository = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
@@ -78,6 +82,7 @@ public sealed class C1103M0606ClaimBatchPreflightTests
         var now = new DateTime(2026, 11, 22, 0, 0, 0, DateTimeKind.Utc);
         var own = MensajeOutbox.Crear(17, "outbox.event", "{}",
             "c1103-ack-unknown", creadoEnUtc: now.AddMinutes(-2));
+        own.Id = 101;
         own.MarcarProcesando(now);
 
         var repository = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
@@ -110,6 +115,7 @@ public sealed class C1103M0606ClaimBatchPreflightTests
         var now = new DateTime(2026, 11, 22, 0, 0, 0, DateTimeKind.Utc);
         var own = MensajeOutbox.Crear(17, "outbox.event", "{}",
             "c1103-transport-timeout", creadoEnUtc: now.AddMinutes(-2));
+        own.Id = 101;
         own.MarcarProcesando(now);
 
         var repository = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
@@ -142,6 +148,7 @@ public sealed class C1103M0606ClaimBatchPreflightTests
         var now = new DateTime(2026, 11, 22, 0, 0, 0, DateTimeKind.Utc);
         var delivered = MensajeOutbox.Crear(17, "outbox.event", "{}",
             "c1103-preflight-delivered", creadoEnUtc: now.AddMinutes(-2));
+        delivered.Id = 101;
         delivered.MarcarProcesando(now);
         delivered.MarcarEntregado(now);
 
@@ -170,7 +177,9 @@ public sealed class C1103M0606ClaimBatchPreflightTests
             "c1103-repeated-key", creadoEnUtc: now.AddMinutes(-2));
         var second = MensajeOutbox.Crear(17, "outbox.second", "{}",
             "c1103-repeated-key", creadoEnUtc: now.AddMinutes(-2));
+        first.Id = 101;
         first.MarcarProcesando(now);
+        second.Id = 102;
         second.MarcarProcesando(now);
 
         var repository = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
@@ -197,6 +206,7 @@ public sealed class C1103M0606ClaimBatchPreflightTests
         var now = new DateTime(2026, 11, 23, 0, 0, 0, DateTimeKind.Utc);
         var ordinary = MensajeOutbox.Crear(17, "outbox.allowed", "{}",
             "c1103-retry-limit-valid", creadoEnUtc: now.AddMinutes(-5));
+        ordinary.Id = 101;
         ordinary.MarcarProcesando(now);
 
         // The run's retry policy was reduced from 3 to 1. A repository
@@ -204,6 +214,7 @@ public sealed class C1103M0606ClaimBatchPreflightTests
         // trigger another external side effect even if an earlier row is valid.
         var overLimit = MensajeOutbox.Crear(17, "outbox.overlimit", "{}",
             "c1103-retry-limit-exhausted", creadoEnUtc: now.AddMinutes(-5));
+        overLimit.Id = 102;
         overLimit.MarcarProcesando(now.AddMinutes(-4));
         overLimit.RegistrarFallo("TRANSIENT", now.AddMinutes(-4),
             now.AddMinutes(-3), 3);
@@ -230,6 +241,112 @@ public sealed class C1103M0606ClaimBatchPreflightTests
             It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+
+    // The repository contract returns durable rows, not transient entities.
+    // Two different events/keys cannot settle the same physical row.
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    [InlineData(true, 3)]
+    [InlineData(true, 4)]
+    [InlineData(true, 5)]
+    [InlineData(true, 6)]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    [InlineData(false, 3)]
+    [InlineData(false, 4)]
+    [InlineData(false, 5)]
+    [InlineData(false, 6)]
+    public async Task InvalidDurableIdentityRejectsEntireBatchBeforeAnyEffect(
+        bool applicationProcessor, int scenario)
+    {
+        var now = new DateTime(2026, 12, 11, 0, 0, 0, DateTimeKind.Utc);
+        var first = MensajeOutbox.Crear(17, "outbox.first", "{}", "identity-first",
+            creadoEnUtc: now.AddMinutes(-2));
+        var second = MensajeOutbox.Crear(17, "outbox.second", "{}", "identity-second",
+            creadoEnUtc: now.AddMinutes(-1));
+        first.Id = 101;
+        second.Id = scenario switch { 0 => 0, 1 => -1, 2 => 101, _ => 102 };
+        first.MarcarProcesando(now);
+        second.MarcarProcesando(now);
+        // Model malformed repository materialization without weakening the domain factory.
+        if (scenario is 4 or 5)
+            typeof(MensajeOutbox).GetProperty(nameof(MensajeOutbox.EventoId))!
+                .SetValue(second, scenario == 4 ? Guid.Empty : first.EventoId);
+        if (scenario == 6)
+            typeof(MensajeOutbox).GetProperty(nameof(MensajeOutbox.ClaveIdempotencia))!
+                .SetValue(second, " ");
+
+        var repo = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
+        var effect = new Mock<IOutboxEffectDispatcher>(MockBehavior.Strict);
+        var transport = new Mock<IC1103OutboxIsolatedTransport>(MockBehavior.Strict);
+        if (applicationProcessor)
+            repo.Setup(x => x.RecuperarProcesandoStaleAsync(17, It.IsAny<DateTime>(),
+                now, 2, It.IsAny<CancellationToken>())).ReturnsAsync(0);
+        repo.Setup(x => x.ClaimDisponiblesAsync(17, now, 2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { first, second });
+
+        async Task Run()
+        {
+            if (applicationProcessor)
+            {
+                var result = await new OutboxRetryProcessor(repo.Object,
+                    new OutboxRetryProcessorOptions(BatchSize: 2))
+                    .ProcesarLoteAsync(17, now, effect.Object);
+                Assert.Equal(2, result.Entregados);
+            }
+            else
+            {
+                var result = await new C1103OutboxIsolatedRelayWorker(repo.Object, transport.Object)
+                    .RunTenantAsync(17, now, 2, 3, TimeSpan.FromMinutes(1));
+                Assert.Equal(2, result.Delivered);
+            }
+        }
+
+        if (scenario == 3)
+        {
+            foreach (var m in new[] { first, second })
+            {
+                if (applicationProcessor)
+                    effect.Setup(x => x.DispatchAsync(m, It.IsAny<CancellationToken>()))
+                        .Returns(Task.CompletedTask);
+                else
+                    transport.Setup(x => x.SendAsync(17, m.EventoId, m.TipoEvento,
+                        m.PayloadJson, m.ClaveIdempotencia, It.IsAny<CancellationToken>()))
+                        .Returns(Task.CompletedTask);
+                repo.Setup(x => x.MarcarEntregadoAsync(17, m.Id, 1, now,
+                    It.IsAny<CancellationToken>())).ReturnsAsync(true);
+            }
+            await Run();
+            foreach (var m in new[] { first, second })
+            {
+                if (applicationProcessor)
+                    effect.Verify(x => x.DispatchAsync(m, It.IsAny<CancellationToken>()), Times.Once);
+                else
+                    transport.Verify(x => x.SendAsync(17, m.EventoId, m.TipoEvento,
+                        m.PayloadJson, m.ClaveIdempotencia, It.IsAny<CancellationToken>()), Times.Once);
+                repo.Verify(x => x.MarcarEntregadoAsync(17, m.Id, 1, now,
+                    It.IsAny<CancellationToken>()), Times.Once);
+            }
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(Run);
+            Assert.Equal(applicationProcessor
+                ? "El lote outbox contiene identidades duplicadas o invalidas."
+                : "OUTBOX_DUPLICATE_CLAIM", error.Message);
+        }
+        if (applicationProcessor)
+            repo.Verify(x => x.RecuperarProcesandoStaleAsync(17, It.IsAny<DateTime>(),
+                now, 2, It.IsAny<CancellationToken>()), Times.Once);
+        repo.Verify(x => x.ClaimDisponiblesAsync(17, now, 2,
+            It.IsAny<CancellationToken>()), Times.Once);
+        repo.VerifyNoOtherCalls();
+        effect.VerifyNoOtherCalls();
+        transport.VerifyNoOtherCalls();
+    }
 
     [Theory]
     [InlineData(true)]

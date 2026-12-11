@@ -54,6 +54,8 @@ public sealed class C1103OutboxIsolatedRelayWorker(
         // A broken repository adapter must not replay an already ACKed row,
         // nor deliver the same tenant/idempotency key twice in one batch.
         // Preflight every row before any external side effect.
+        var seenIds = new HashSet<int>();
+        var seenEvents = new HashSet<Guid>();
         var seenKeys = new HashSet<string>(StringComparer.Ordinal);
         var snapshots = new List<ClaimSnapshot>(claimed.Count);
         foreach (var candidate in claimed)
@@ -64,7 +66,10 @@ public sealed class C1103OutboxIsolatedRelayWorker(
                 || candidate.Estado != EstadoMensajeOutbox.Procesando
                 || candidate.ProcesandoDesdeUtc is null)
                 throw new InvalidOperationException("OUTBOX_CROSS_TENANT_OR_INVALID_CLAIM");
-            if (!seenKeys.Add(candidate.ClaveIdempotencia))
+            if (candidate.Id <= 0 || !seenIds.Add(candidate.Id) ||
+                candidate.EventoId == Guid.Empty || !seenEvents.Add(candidate.EventoId) ||
+                string.IsNullOrWhiteSpace(candidate.ClaveIdempotencia) ||
+                !seenKeys.Add(candidate.ClaveIdempotencia))
                 throw new InvalidOperationException("OUTBOX_DUPLICATE_CLAIM");
             snapshots.Add(new ClaimSnapshot(candidate, candidate.Id, candidate.Intentos,
                 candidate.ProcesandoDesdeUtc));

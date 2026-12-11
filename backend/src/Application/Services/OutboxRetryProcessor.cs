@@ -141,6 +141,7 @@ public sealed class OutboxRetryProcessor
                 "El lote outbox contiene mensajes fuera de la empresa autorizada.");
 
         // Fail closed antes del primer efecto si un adaptador retorna claims repetidos.
+        var filasReclamadas = new HashSet<int>();
         var eventosReclamados = new HashSet<Guid>();
         var clavesReclamadas = new HashSet<string>(StringComparer.Ordinal);
         var claims = new List<ClaimIdentity>(mensajes.Count);
@@ -150,7 +151,8 @@ public sealed class OutboxRetryProcessor
                 mensaje.Intentos <= 0 || mensaje.ProcesandoDesdeUtc is null)
                 throw new InvalidOperationException("El lote outbox contiene una reclamación inválida.");
 
-            if (mensaje.EventoId == Guid.Empty ||
+            if (mensaje.Id <= 0 || !filasReclamadas.Add(mensaje.Id) ||
+                mensaje.EventoId == Guid.Empty ||
                 string.IsNullOrWhiteSpace(mensaje.ClaveIdempotencia) ||
                 !eventosReclamados.Add(mensaje.EventoId) ||
                 !clavesReclamadas.Add(mensaje.ClaveIdempotencia))

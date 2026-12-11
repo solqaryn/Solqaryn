@@ -31,6 +31,8 @@ public sealed class P2012DOutboxLoteCruzadoTests
             empresaB, "venta.notificada", "{\"empresa\":\"B\"}",
             "p2012d-clave-compartida", creadoEnUtc: AhoraUtc.AddMinutes(-1));
 
+        mensajeA.Id = 101;
+        mensajeB.Id = 102;
         mensajeA.MarcarProcesando(AhoraUtc);
         mensajeB.MarcarProcesando(AhoraUtc);
 

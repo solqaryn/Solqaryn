@@ -68,6 +68,7 @@ public sealed class N73DOutboxDeadLetterApplicationTests
             "{\"safe\":true}",
             "n73d-idem-1",
             creadoEnUtc: AhoraUtc.AddMinutes(-1));
+        mensaje.Id = 101;
         mensaje.MarcarProcesando(AhoraUtc);
         return mensaje;
     }

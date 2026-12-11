@@ -26,6 +26,8 @@ public sealed class P2012EOutboxFalloTenantSinHttpTests
             "{\"origen\":\"A\"}", mismaClave, creadoEnUtc: AhoraUtc.AddMinutes(-1));
         var b = MensajeOutbox.Crear(empresaB, "pedido.confirmado",
             "{\"origen\":\"B\"}", mismaClave, creadoEnUtc: AhoraUtc.AddMinutes(-1));
+        a.Id = 101;
+        b.Id = 102;
         a.MarcarProcesando(AhoraUtc);
         b.MarcarProcesando(AhoraUtc);
 
