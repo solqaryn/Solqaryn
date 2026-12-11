@@ -145,7 +145,7 @@ else:
         verify_index(t,f"IX_QAC11_{i:02}",["EmpresaId",col],False)
         verify_fk(t,f"FK_QAC11_{i:02}",["EmpresaId",col],parent,["EmpresaId","Id"],delete)
     print(f"QA_V11_HISTORICAL_OWNERS_UNRESOLVED={legacy_total}",flush=True)
-    legacy_docs=scalar("SELECT COUNT(*) FROM CompraDocumentos WHERE Eliminado=0 AND Url NOT LIKE 'private:v1:%'","legacy document inventory")
+    legacy_docs=scalar("SELECT COUNT(*) FROM CompraDocumentos WHERE Eliminado=0 AND Url NOT LIKE 'private:v1:%'","historical document count")
     require(legacy_docs.isdecimal(),"Invalid document count")
     print("QA_LOTE21_LEGACY_DOCUMENTS="+legacy_docs,flush=True)
     print("QA_V11_EXACT_REHEARSAL=PASS tables=142 history=120 historical_data=preserved historical_owners=unassigned",flush=True)

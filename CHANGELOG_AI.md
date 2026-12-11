@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-10 Honduras — Lotes 20 y 21: recuperación causal
+
+Run 48693598064: candidato privado de comprobantes af2f4a5eccfcdd0aa899aa6b440b7553f6968606 job 149674982177 SUCCESS, 34/34 pruebas, QA_LOTE21_PRIVATE_PROTOCOL_LOCAL=PASS y REAL_PROVIDER=NOT_RUN. Ensayo contable job 149674981879 falló antes de respaldo por identificador retirado en una etiqueta diagnóstica del verificador nuevo. Se reemplaza sólo esa etiqueta, sin modificar el gate ni la consulta. Se conserva la evidencia causal de comprobantes, se actualiza el antecedente exacto del ensayo y se añade job aislado del candidato de integridad contable 333e0d72f0b34ba2de10be438c33ef7f013d2134. No se aplican migraciones a la fuente ni se activa entrega privada nueva; no se declara cierre de rutas. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-10 Honduras — QA-UI-01 lotes 20 y 21: ensayo causal y recuperación
 
 Run 48690779100 SUCCESS (diez trabajos ejecutados, backend/frontend, cuatro grupos responsive, smoke, higiene y cierre); Oracle 48690778758 SUCCESS. Se conserva evidencia de la corrección de comprobantes de 5f0eb0f0, no se acredita Cloudinary LIVE. Se añade workflow aislado de dos jobs: respaldo QA V10 cifrado de solo lectura, restauración MySQL 8.4.11 descartable, migración exacta del candidato V11 2b3a7e09f806cad50de1239c12455a4aff3611ad, comparación de datos y esquema pre/post incluidas tablas IAM y claves contables, inventario agregado de propietarios históricos y documentos públicos; en paralelo compilación y regresiones del candidato de entrega privada af2f4a5eccfcdd0aa899aa6b440b7553f6968606 sin credenciales reales. No se aplica DDL a QA servido, no se despliega el candidato ni se reasignan propietarios. Pendiente resultado de ensayo, reconciliación de históricos y prueba con proveedor QA. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback del arnés por revert.
