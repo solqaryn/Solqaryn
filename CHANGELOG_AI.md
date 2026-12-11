@@ -1,5 +1,13 @@
 # CHANGELOG_AI
 
+## 2026-12-10 Honduras — Lote 21 CERRADO y Lote 22 preflight
+
+Dictamen vigente: 61/150 rutas CERTIFICADAS (40,67 %); 89 NO CERTIFICADAS; 50/54 prioritarias. Lote 21 cerrado 2/2. /finanzas permanece NO CERTIFICADA hasta idempotencia y cierre integral.
+
+Run [48714209474](https://github.com/solqaryn/Solqaryn/actions/runs/48714209474), job 149744618067, SHA ef4f3a25175728175e33d45e9ec2bbd4e4665fa5, intento 1 SUCCESS. QA_LOTE21_ATTACHMENT_CAUSAL=PASS; identidad backend afecfa8a, frontend 0a9f85f; QA_LOTE21_COMMERCIAL_ATTACHMENT=PASS draft=PASS upload=PASS reload=PASS sha256=PASS anonymous=DENIED retirement=PASS cleanup=PASS confirmations=0; QA_LOTE21_ATTACHMENT_LIVE_CLOSURE=PASS. Catálogos sintéticos exclusivamente ante ausencia de proveedor/producto, stock cero y retiro lógico. Artefacto 16486872178, digest sha256:5a5c902f086cd8271002d914b0ef92f21418e896b8a003b862a6e15fe3a4619c; logs y metadatos verificados, no se afirma descarga ZIP. QA_LOTE22_CORRECTED_LIVE_READ=PASS population=POPULATED; 16 anchos, cero escrituras del recorrido de lectura.
+
+Lote 22: candidato 1daee4fbd288b94574034bc8458af392e21ca28b, árbol d1d0fc5fca6164d3fa5368db4b7774540f033814, 25 archivos: claves y huellas persistentes por empresa/usuario/tipo, índices únicos, reconciliación, conflictos 409 y pruebas concurrentes. Preflight ejecuta el árbol exacto en worktree efímero y ensayo sobre restauración cifrada de QA. No se promueve runtime ni se aplica DDL a la fuente. MAPA_ARQUITECTURA: SIN_CAMBIO en árbol servido; rollback por revert del arnés.
+
 ## 2026-12-10 Honduras — Lotes 21 y 22: recuperación de catálogos y lectura del código corregido
 
 Run 48713702067, job 149742979187: alcance y equivalencia LIVE aprobados; backend afecfa8a y frontend 0a9f85f. El recorrido se detuvo en preflight de catálogos antes del alta comercial. Se discrimina cada catálogo, se añade diagnóstico sin datos sensibles y aprovisionamiento sintético exclusivamente si falta proveedor o variante activa, con marca exacta, stock cero, permisos, retiro lógico y auditoría conservada. No se confirma compra ni se modifica catálogo preexistente. En paralelo se incorpora lectura autenticada LIVE de Finanzas del código corregido. No se cambia runtime ni esquema ni se incrementa la matriz sin evidencia.
