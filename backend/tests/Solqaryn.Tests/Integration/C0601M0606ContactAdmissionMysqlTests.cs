@@ -1,0 +1,147 @@
+using System.Security.Cryptography;
+using MySql.Data.MySqlClient;
+using Solqaryn.Application.AutomationV5;
+using Solqaryn.Infrastructure.AutomationV5;
+using Xunit;
+
+namespace Solqaryn.Tests.Integration;
+
+[Trait("Category", "Integration")]
+public sealed class C0601M0606ContactAdmissionMysqlTests
+{
+    [Fact]
+    public async Task VerifiedContactReservesExactlyOnceAcrossPhysicalWorkersAndEnforcesBothQuotas()
+    {
+        // Existing isolated CI MySQL service; a new unique schema, not the review queue.
+        var raw = Environment.GetEnvironmentVariable("C0601_M0305_MYSQL_TEST")
+            ?? throw new InvalidOperationException("EPHEMERAL_MYSQL84_REQUIRED");
+        var root = new MySqlConnectionStringBuilder(raw);
+        if (root.Server is not ("127.0.0.1" or "localhost") || root.Port != 3306 || root.UserID != "root")
+            throw new InvalidOperationException("EPHEMERAL_LOOPBACK_ONLY");
+        var schema = "c0601_contact_" + Guid.NewGuid().ToString("N");
+        await using var admin = new MySqlConnection(raw);
+        await admin.OpenAsync();
+        await using (var version = admin.CreateCommand())
+        {
+            version.CommandText = "SELECT VERSION()";
+            Assert.StartsWith("8.4.", Convert.ToString(await version.ExecuteScalarAsync())!);
+        }
+        await using (var create = admin.CreateCommand())
+        {
+            create.CommandText = "CREATE DATABASE " + schema;
+            await create.ExecuteNonQueryAsync();
+        }
+        var isolated = new MySqlConnectionStringBuilder(raw) { Database = schema, Pooling = false }.ConnectionString;
+        try
+        {
+            await Sql(isolated, "CREATE TABLE ContactAdmissionGuard (GuardId INT NOT NULL PRIMARY KEY) ENGINE=InnoDB");
+            await Sql(isolated, "INSERT INTO ContactAdmissionGuard (GuardId) VALUES (1)");
+            await Sql(isolated, """
+                CREATE TABLE ContactAdmissionNonce (
+                    NonceDigest CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+                    PartitionDigest CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    CreatedUtc DATETIME(6) NOT NULL, ExpiresUtc DATETIME(6) NOT NULL,
+                    KEY IX_ContactAdmission_Window (CreatedUtc),
+                    KEY IX_ContactAdmission_Partition (PartitionDigest, CreatedUtc)
+                ) ENGINE=InnoDB
+                """);
+
+            var clock = new Clock { Now = new DateTimeOffset(2026, 12, 11, 18, 0, 0, TimeSpan.Zero) };
+            var digest = new string('a', 64);
+            // Synthetic values only, not a legal or commercial approval.
+            var source = new PolicySource(new C0601ContactPolicySnapshot("legal-fixture", digest,
+                clock.Now.AddHours(-1), clock.Now.AddHours(1), true, true, true, true, true, false)
+            {
+                InputLimits = new(true, true, 40, 100, 100, 8, 64),
+                AdmissionPolicy = new(true, true, 2, 3, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(20))
+            });
+            var preflight = new C0601ContactConsentPreflight(source, clock);
+            var intent = new C0601ContactConsentPreflight.ConsentIntent(true, "legal-fixture", digest);
+            var contextA = new ContextSource(new string('b', 64));
+            var contextB = new ContextSource(new string('c', 64));
+            var key = RandomNumberGenerator.GetBytes(32);
+            C0601ContactAdmissionGate Gate(ContextSource context) =>
+                new(new C0601IsolatedContactAdmissionStore(() => new MySqlConnection(isolated)), context, key);
+            var worker1 = Gate(contextA);
+            var worker2 = Gate(contextA);
+            var workerB = Gate(contextB);
+            C0601ContactConsentPreflight.ContactPayload Payload(string nonce) =>
+                new("Fixture", "example@example.invalid", "synthetic contact", nonce);
+            Task<C0601ContactConsentPreflight.Decision> Attempt(string nonce, C0601ContactAdmissionGate worker) =>
+                preflight.ReserveContactAsync(intent, Payload(nonce), worker).AsTask();
+
+            var replay = await Task.WhenAll(Enumerable.Range(0, 6).Select(i =>
+                Attempt("nonce0001", i % 2 == 0 ? worker1 : worker2)));
+            Assert.Single(replay.Where(x => x.Code == "CONTACT_ADMISSION_RESERVED_ONLY"));
+            Assert.Equal(5, replay.Count(x => x.Code == "CONTACT_NONCE_ALREADY_USED"));
+            Assert.All(replay, x => { Assert.False(x.AuthorizesLeadCapture); Assert.False(x.AuthorizesPersistence); Assert.False(x.AuthorizesProviderDispatch); });
+            Assert.Equal(1L, await Rows(isolated));
+            var partitionRace = await Task.WhenAll(Attempt("nonce0002", worker1), Attempt("nonce0003", worker2));
+            Assert.Single(partitionRace.Where(x => x.IsCandidateForFurtherAdmission));
+            Assert.Single(partitionRace.Where(x => x.Code == "CONTACT_RATE_LIMITED"));
+            Assert.Equal("CONTACT_NONCE_ALREADY_USED", (await Attempt("nonce0001", workerB)).Code);
+            Assert.True((await Attempt("nonce0004", workerB)).IsCandidateForFurtherAdmission);
+            Assert.Equal("CONTACT_RATE_LIMITED", (await Attempt("nonce0005", workerB)).Code);
+            Assert.Equal(3L, await Rows(isolated));
+
+            // Exact window boundary, old nonce remains denied pending authorized purge.
+            clock.Now = clock.Now.AddMinutes(5);
+            Assert.True((await Attempt("nonce0006", worker2)).IsCandidateForFurtherAdmission);
+            Assert.Equal("CONTACT_NONCE_ALREADY_USED", (await Attempt("nonce0001", worker1)).Code);
+            var original = source.Value;
+            source.Value = original with { AdmissionPolicy = null };
+            Assert.Equal("CONTACT_ADMISSION_POLICY_UNAVAILABLE", (await Attempt("nonce0007", worker1)).Code);
+            source.Value = original with { Revoked = true };
+            Assert.Equal("CONTACT_POLICY_UNAVAILABLE", (await Attempt("nonce0007", worker1)).Code);
+            source.Value = original;
+            Assert.False((await Attempt("short", worker1)).IsCandidateForFurtherAdmission);
+            Assert.Equal("CONTACT_ADMISSION_UNAVAILABLE", (await Attempt("nonce0007", Gate(new ContextSource(null)))).Code);
+            clock.Now = clock.Now.AddMinutes(-1);
+            Assert.Equal("CONTACT_ADMISSION_UNAVAILABLE", (await Attempt("nonce0007", worker1)).Code);
+            clock.Now = clock.Now.AddMinutes(1);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                await preflight.ReserveContactAsync(intent, Payload("nonce0007"), worker1, new CancellationToken(true)));
+            await Sql(isolated, "DELETE FROM ContactAdmissionGuard WHERE GuardId=1");
+            Assert.Equal("CONTACT_ADMISSION_UNAVAILABLE", (await Attempt("nonce0007", worker1)).Code);
+            Assert.Equal(4L, await Rows(isolated));
+        }
+        finally
+        {
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = "DROP DATABASE " + schema;
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+    private sealed class PolicySource(C0601ContactPolicySnapshot value) : IC0601InstitutionalContactPolicySource
+    {
+        public C0601ContactPolicySnapshot Value { get; set; } = value;
+        public ValueTask<C0601ContactPolicySnapshot?> ReadCurrentAsync(CancellationToken token) =>
+            ValueTask.FromResult<C0601ContactPolicySnapshot?>(Value);
+    }
+    private sealed class ContextSource(string? value) : IC0601ContactAbuseContextSource
+    {
+        public ValueTask<string?> ReadVerifiedPartitionAsync(CancellationToken token) => ValueTask.FromResult(value);
+    }
+    private static async Task Sql(string connection, string statement)
+    {
+        await using var db = new MySqlConnection(connection);
+        await db.OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = statement;
+        await cmd.ExecuteNonQueryAsync();
+    }
+    private static async Task<long> Rows(string connection)
+    {
+        await using var db = new MySqlConnection(connection);
+        await db.OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM ContactAdmissionNonce";
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+    }
+}

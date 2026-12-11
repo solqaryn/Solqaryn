@@ -17,6 +17,7 @@ public sealed record C0601ContactPolicySnapshot(
     // Same verified snapshot and revision as the consent decision.
     // Missing limits never enable the contact submission path.
     public C0601ContactInputLimits? InputLimits { get; init; }
+    public C0601ContactAdmissionPolicy? AdmissionPolicy { get; init; }
 }
 
 /// <summary>
@@ -77,9 +78,17 @@ public sealed class C0601ContactConsentPreflight(
         ConsentIntent? intent, ContactPayload? payload, CancellationToken cancellationToken = default)
         => EvaluateAsync(intent, payload, true, cancellationToken);
 
+    // Only a server-owned gate can reserve an opaque admission attempt.
+    // Even a successful reservation grants no contact capture or dispatch.
+    public ValueTask<Decision> ReserveContactAsync(
+        ConsentIntent? intent, ContactPayload? payload, C0601ContactAdmissionGate gate,
+        CancellationToken cancellationToken = default)
+        => gate is null ? ValueTask.FromResult(Deny("CONTACT_ADMISSION_UNAVAILABLE")) :
+            EvaluateAsync(intent, payload, true, cancellationToken, gate);
+
     private async ValueTask<Decision> EvaluateAsync(
         ConsentIntent? intent, ContactPayload? payload, bool validatePayload,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, C0601ContactAdmissionGate? gate = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -139,6 +148,9 @@ public sealed class C0601ContactConsentPreflight(
             cancellationToken.ThrowIfCancellationRequested();
             if (!valid)
                 return Deny("CONTACT_PAYLOAD_INVALID");
+
+            if (gate is not null)
+                return await gate.ReserveAsync(policy, payload!.Nonce!, _clock, cancellationToken);
 
             // Nonce shape is not replay protection. The caller must still
             // enforce durable idempotency, rate limits and consent at admission.
