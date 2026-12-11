@@ -102,11 +102,11 @@ public class CompraDocumentoService : ICompraDocumentoService
             cancellationToken.ThrowIfCancellationRequested();
 
             await _documentoRepository.AddAsync(documento);
-            await _documentoRepository.SaveChangesAsync();
+            cancellationToken.ThrowIfCancellationRequested();
         }
         catch
         {
-            // Compensar sólo el objeto recién creado en el tenant verificado.
+            // Ningún SaveChanges ha comenzado: se puede compensar el objeto nuevo.
             // La cancelación de la petición no debe impedir esta compensación.
             await _storage.DeleteAsync(
                 tenant,
@@ -115,6 +115,13 @@ public class CompraDocumentoService : ICompraDocumentoService
                 CancellationToken.None);
             throw;
         }
+
+        // Desde el comienzo de SaveChanges su resultado puede ser ambiguo (ACK
+        // perdido después del commit). No eliminar un objeto que ya podría tener
+        // referencia durable. La reconciliación posterior debe comprobar SQL y
+        // proveedor; no devolver éxito si no se confirmó la escritura.
+        if (!await _documentoRepository.SaveChangesAsync())
+            throw new BusinessRuleException("No se confirmó la persistencia del comprobante.");
 
         await _auditoria.RegistrarAsync(
             ModuloSistema.Compras,

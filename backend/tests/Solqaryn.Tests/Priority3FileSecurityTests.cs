@@ -65,6 +65,73 @@ public sealed class Priority3FileSecurityTests
     }
 
     [Theory]
+    [InlineData("before-save")]
+    [InlineData("lost-ack")]
+    [InlineData("not-confirmed")]
+    [InlineData("confirmed")]
+    public async Task CompraDocumento_Upload_CompensatesOnlyBeforePersistenceBegins(string phase)
+    {
+        var compraRepository = new Mock<ICompraRepository>();
+        compraRepository.Setup(x => x.GetByIdAsync(7))
+            .ReturnsAsync(new Compra { Id = 7, EmpresaId = 3, NumeroCompra = "COM-000007" });
+        var documentoRepository = new Mock<ICompraDocumentoRepository>();
+        var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
+        var http = new DefaultHttpContext();
+        http.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "3";
+        var usuarioScope = new Mock<IUsuarioScopeService>();
+        usuarioScope.Setup(x => x.ObtenerActualAsync(3, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UsuarioTenantScopeActual(5, 3, 1, "Admin", true));
+        var permisos = new Mock<IPermisoService>(MockBehavior.Strict);
+        permisos.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
+            .Returns(Task.CompletedTask);
+
+        var bytes = "%PDF-1.7 fixture"u8.ToArray();
+        await using var stream = new MemoryStream(bytes);
+        IFormFile archivo = new FormFile(stream, 0, bytes.Length, "archivo", "comprobante.pdf")
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = "application/pdf"
+        };
+        var asset = new DocumentoAlmacenado("https://example.invalid/receipt.pdf",
+            "solqaryn/compras/empresas/3/receipt.pdf", "raw", "application/pdf", bytes.Length);
+        storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3), archivo, CancellationToken.None))
+            .ReturnsAsync(asset);
+
+        if (phase == "before-save")
+        {
+            documentoRepository.Setup(x => x.AddAsync(It.IsAny<CompraDocumento>()))
+                .ThrowsAsync(new InvalidOperationException("tracking failed"));
+            storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3),
+                asset.PublicId, asset.ResourceType, CancellationToken.None)).Returns(Task.CompletedTask);
+        }
+        else
+        {
+            documentoRepository.Setup(x => x.AddAsync(It.IsAny<CompraDocumento>()))
+                .Callback<CompraDocumento>(document => document.Id = 99).Returns(Task.CompletedTask);
+            if (phase == "lost-ack")
+                documentoRepository.Setup(x => x.SaveChangesAsync()).ThrowsAsync(new InvalidOperationException("lost ACK"));
+            else
+                documentoRepository.Setup(x => x.SaveChangesAsync()).ReturnsAsync(phase == "confirmed");
+        }
+
+        var service = new CompraDocumentoService(compraRepository.Object, documentoRepository.Object,
+            storage.Object, Mock.Of<ICurrentUserService>(), Mock.Of<IAuditoriaService>(),
+            new HttpContextAccessor { HttpContext = http }, usuarioScope.Object, permisos.Object);
+
+        if (phase == "confirmed")
+            Assert.Equal(99, (await service.UploadAsync(7, archivo)).Id);
+        else if (phase == "not-confirmed")
+            await Assert.ThrowsAsync<BusinessRuleException>(() => service.UploadAsync(7, archivo));
+        else
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.UploadAsync(7, archivo));
+
+        documentoRepository.Verify(x => x.SaveChangesAsync(),
+            phase == "before-save" ? Times.Never() : Times.Once());
+        storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(), asset.PublicId, asset.ResourceType,
+            It.IsAny<CancellationToken>()), phase == "before-save" ? Times.Once() : Times.Never());
+    }
+
+    [Theory]
     [InlineData("http://127.0.0.1/internal", false)]
     [InlineData("https://169.254.169.254/latest/meta-data/", false)]
     [InlineData("https://res.cloudinary.com.evil.example/demo/image/upload/file.pdf", false)]
