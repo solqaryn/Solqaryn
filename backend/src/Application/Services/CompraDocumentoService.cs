@@ -193,12 +193,18 @@ public class CompraDocumentoService : ICompraDocumentoService
         await VerificarExportacionAsync();
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
         var documento = await _documentoRepository.GetByIdAsync(compraId, documentoId);
-        if (documento is null) return null;
+        if (documento is null || documento.Id != documentoId ||
+            documento.EmpresaId != tenant.EmpresaId || documento.CompraId != compraId || documento.Eliminado)
+            return null;
 
         var asset = new DocumentoAlmacenado(documento.Url, documento.PublicId,
             documento.ResourceType, documento.ContentType, documento.SizeBytes);
         // The locator lookup is asynchronous; do not initiate provider I/O
         // using only the grant observed before the repository reads.
+        RequestAborted.ThrowIfCancellationRequested();
+        if (await ResolverStorageTenantAsync() != tenant)
+            throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
+        await ObtenerCompraAutorizadaAsync(compraId);
         await VerificarExportacionAsync();
         var descarga = await _storage.DownloadConfirmedAsync(tenant, asset, RequestAborted);
         if (descarga is null) return null;
@@ -206,8 +212,8 @@ public class CompraDocumentoService : ICompraDocumentoService
         async Task<bool> DocumentoVigenteAsync()
         {
             var vigente = await _documentoRepository.GetByIdAsync(compraId, documentoId);
-            return vigente is not null && vigente.EmpresaId == documento.EmpresaId
-                && vigente.CompraId == documento.CompraId && !vigente.Eliminado
+            return vigente is not null && vigente.Id == documentoId && vigente.EmpresaId == tenant.EmpresaId
+                && vigente.CompraId == compraId && !vigente.Eliminado
                 && vigente.Url == documento.Url && vigente.PublicId == documento.PublicId
                 && vigente.ResourceType == documento.ResourceType
                 && vigente.NombreOriginal == documento.NombreOriginal
@@ -266,7 +272,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
         var documento = await _documentoRepository.GetByIdAsync(compraId, documentoId);
-        if (documento is null || documento.EmpresaId != tenant.EmpresaId ||
+        if (documento is null || documento.Id != documentoId || documento.EmpresaId != tenant.EmpresaId ||
             documento.CompraId != compraId || documento.Eliminado)
             return false;
 
