@@ -1,5 +1,11 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-11 Honduras — Lote 22 lectura autenticada aprobada
+
+Run [48800120720](https://github.com/solqaryn/Solqaryn/actions/runs/48800120720), job 150035586622, SHA ac0f747bff987ffb20b79f90acf760f5341f0f55, intento 1 SUCCESS. Scope Lock, equivalencia causal, identidad desplegada, lectura autenticada poblada, permisos, recuperacion de consultas y 16 anchos PASS; cero escrituras comerciales. Artefacto 16530196070, digest sha256:e19509422e450d2cd5a91ed516a4a31c592ba3745464af9c1d0216cbc18fb650; metadatos y logs verificados, no se afirma descarga ZIP. QA_LOTE22_DURABLE_IDEMPOTENCY=NOT_CERTIFIED. Se conserva la certificacion de lectura y la evidencia funcional local, sin atribuir idempotencia persistente al runtime. No se ejecuta migracion ni se modifica IAM.
+
+Dictamen: 61/150 rutas CERTIFICADAS (40,67 %), 89 NO CERTIFICADAS, 50/54 prioritarias. /finanzas conserva estado NO CERTIFICADA integral por la brecha de idempotencia persistente; no se repite el recorrido aprobado sin delta relevante. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-11 Honduras — Lote 22: huellas de esquema byte a byte
 
 Run 48775734042: cliente Oracle 8.4.11, fixture real, respaldo AES-256, IAM sin cambio y restauración con conteos exactos de 142 tablas PASS; fallo antes de EF en lectura de metadatos binarios/legados, UnicodeDecodeError de byte 0xf3. Se corrige el verificador exclusivamente: charset explícito utf8mb4, salida binaria explícita, hash SHA-256 del flujo íntegro de bytes de metadatos y decodificación estricta sólo para contratos textuales. Se añade prueba binaria real en MySQL y se conserva comparación exacta de históricos, índices, checks y esquema. El respaldo anterior no quedó publicado; se exige nuevo respaldo y restauración. Se reutiliza el mismo candidato funcional aprobado, sin mutaciones de fuente QA. El candidato de aplicación 9b9cdcc4 permanece fuera de qa y se sustituirá por uno causal al ensayo finalmente aprobado; no se activa mantenimiento. Lote 21 cerrado; Finanzas continúa parcial. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.

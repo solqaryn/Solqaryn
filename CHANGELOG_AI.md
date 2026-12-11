@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-11 Honduras — Lote 22 registro de evidencia LIVE aprobada
+
+Run [48800120720](https://github.com/solqaryn/Solqaryn/actions/runs/48800120720), job 150035586622, SHA ac0f747bff987ffb20b79f90acf760f5341f0f55, intento 1 SUCCESS. Scope Lock, equivalencia causal, identidad desplegada, lectura autenticada poblada, permisos, recuperacion de consultas y 16 anchos PASS; cero escrituras comerciales. Artefacto 16530196070, digest sha256:e19509422e450d2cd5a91ed516a4a31c592ba3745464af9c1d0216cbc18fb650; metadatos y logs verificados, no se afirma descarga ZIP. QA_LOTE22_DURABLE_IDEMPOTENCY=NOT_CERTIFIED. Se conserva la certificacion de lectura y la evidencia funcional local, sin atribuir idempotencia persistente al runtime. No se ejecuta migracion ni se modifica IAM. Se actualizan matriz y continuidad sin incrementar las 61/150 rutas certificadas. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback documental por revert.
+
 ## 2026-12-11 Honduras — Lote 22 validacion LIVE del runtime recuperado
 
 Finanzas readback 48789904596 SUCCESS y cierre coordinado 48789906371 intento 2 SUCCESS: disponibilidad, tienda, aislamiento y binding QA aprobados tras desactivar mantenimiento; Render y Vercel sirven 7898aa32. Se reutiliza la evidencia funcional local 48710919320 y la lectura previa 48714209474 con equivalencia explicita del delta de tres archivos frontend y nueva regresion aprobada. Se ejecuta solamente el recorrido autenticado de Finanzas con 16 anchos, recuperacion de lectura, identidad de capas y permisos existentes, sin escrituras comerciales. No se acredita idempotencia persistente ni se afirma cierre integral por lectura. Sin cambios de runtime, esquema, datos o IAM. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback del arnes por revert.
