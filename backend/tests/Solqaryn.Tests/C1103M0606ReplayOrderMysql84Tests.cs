@@ -1,4 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using MySql.Data.MySqlClient;
 using MySql.EntityFrameworkCore.Extensions;
 using Solqaryn.Application.Services;
@@ -34,6 +37,83 @@ public sealed class C1103M0606ReplayOrderMysql84Tests
             => deliver(mensaje, cancellationToken);
     }
 
+    // Test-only durable receiver. It deliberately has no DI registration, live
+    // destination, business handler or grant. Every call uses a new physical
+    // MySQL connection in the disposable schema; the acceptance row is the
+    // fixture's only effect. A duplicate must match the entire original intent.
+    private static async Task<MySqlConnection> OpenReceiverFixtureAsync(
+        string connectionString, CancellationToken ct)
+    {
+        var builder = new MySqlConnectionStringBuilder(connectionString) { Pooling = false };
+        const string prefix = "c1103_m0606_";
+        if (builder.Server is not ("127.0.0.1" or "localhost") || builder.Port != 3306 ||
+            builder.UserID != "root" || !builder.Database.StartsWith(prefix, StringComparison.Ordinal) ||
+            !Guid.TryParseExact(builder.Database[prefix.Length..], "N", out _))
+            throw new InvalidOperationException("EPHEMERAL_RECEIVER_REQUIRED");
+        var connection = new MySqlConnection(builder.ConnectionString);
+        try
+        {
+            await connection.OpenAsync(ct);
+            await using var verify = connection.CreateCommand();
+            verify.CommandText = "SELECT DATABASE()";
+            if (!string.Equals(Convert.ToString(await verify.ExecuteScalarAsync(ct)),
+                    builder.Database, StringComparison.Ordinal))
+                throw new InvalidOperationException("RECEIVER_SCHEMA_MISMATCH");
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static async Task<bool> AcceptFixtureAsync(string connectionString, int tenant,
+        Guid eventId, string kind, string payload, string key, CancellationToken ct = default)
+    {
+        var keyBytes = Encoding.UTF8.GetBytes(key);
+        var eventBytes = Encoding.ASCII.GetBytes(eventId.ToString("D"));
+        var digest = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { kind, payload }));
+        if (tenant <= 0 || eventId == Guid.Empty || keyBytes.Length is < 1 or > 800)
+            throw new InvalidOperationException("RECEIVER_INVALID_INTENT");
+        await using var connection = await OpenReceiverFixtureAsync(connectionString, ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (MySqlTransaction)tx;
+        command.CommandText = "INSERT INTO c1103_test_inbox (tenant_id, idem_key, event_id, intent_hash) VALUES (@tenant,@key,@event,@digest)";
+        command.Parameters.AddWithValue("@tenant", tenant);
+        command.Parameters.AddWithValue("@key", keyBytes);
+        command.Parameters.AddWithValue("@event", eventBytes);
+        command.Parameters.AddWithValue("@digest", digest);
+        bool inserted;
+        try
+        {
+            inserted = await command.ExecuteNonQueryAsync(ct) == 1;
+            if (!inserted) throw new InvalidOperationException("RECEIVER_INSERT_NOT_CONFIRMED");
+        }
+        catch (MySqlException error) when (error.Number == 1062)
+        {
+            // The PK prevents double acceptance; the alternate event key also
+            // rejects the same event with a different idempotency key. A current
+            // locking read disambiguates exact replay from conflicting intent.
+            command.CommandText = "SELECT 1 FROM c1103_test_inbox WHERE tenant_id=@tenant AND idem_key=@key AND event_id=@event AND intent_hash=@digest FOR UPDATE";
+            if (await command.ExecuteScalarAsync(ct) is null)
+                throw new InvalidOperationException("RECEIVER_INTENT_CONFLICT");
+            inserted = false;
+        }
+        await tx.CommitAsync(ct);
+        return inserted;
+    }
+
+    private static async Task<int> CountFixtureAcceptancesAsync(string connectionString, int tenant)
+    {
+        await using var connection = await OpenReceiverFixtureAsync(connectionString, CancellationToken.None);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM c1103_test_inbox WHERE tenant_id=@tenant";
+        command.Parameters.AddWithValue("@tenant", tenant);
+        return Convert.ToInt32(await command.ExecuteScalarAsync());
+    }
+
     [Fact]
     public async Task AmbiguousAcceptanceReplaysSameKeyInOrderWithoutCrossTenantAck()
     {
@@ -54,6 +134,8 @@ public sealed class C1103M0606ReplayOrderMysql84Tests
             await using var db = new AppDbContext(options);
             await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
 
+            // Disposable test schema only: no production model or migration.
+            await db.Database.ExecuteSqlRawAsync("CREATE TABLE c1103_test_inbox (tenant_id INT NOT NULL, idem_key VARBINARY(800) NOT NULL, event_id VARBINARY(36) NOT NULL, intent_hash BINARY(32) NOT NULL, PRIMARY KEY(tenant_id, idem_key), UNIQUE KEY uq_fixture_event(tenant_id, event_id)) ENGINE=InnoDB");
             var tenantA = new Empresa("C11 M0606 A");
             var tenantB = new Empresa("C11 M0606 B");
             db.Set<Empresa>().AddRange(tenantA, tenantB);
@@ -67,7 +149,7 @@ public sealed class C1103M0606ReplayOrderMysql84Tests
                 "{\"tenant\":\"A\"}", "c11-m0606-ordinary",
                 creadoEnUtc: now.AddMinutes(-3));
             var foreign = MensajeOutbox.Crear(tenantB.Id, "outbox.event",
-                "{\"tenant\":\"B\"}", "c11-m0606-foreign",
+                "{\"tenant\":\"B\"}", "c11-m0606-uncertain",
                 creadoEnUtc: now.AddMinutes(-2));
             db.MensajesOutbox.AddRange(uncertain, ordinary, foreign);
             await db.SaveChangesAsync();
@@ -77,23 +159,24 @@ public sealed class C1103M0606ReplayOrderMysql84Tests
             // At-least-once delivery is unavoidable: only a real consumer's
             // tenant/key deduplication can prevent duplicate external effects.
             var attempts = new List<string>();
-            var accepted = new HashSet<string>(StringComparer.Ordinal);
-            var relay = new C1103OutboxIsolatedRelayWorker(
-                new MensajeOutboxRepository(db),
-                new Recipient((tenant, eventId, kind, payload, key, ct) =>
-                {
+            var newAcceptances = new List<bool>();
+            async Task ReceiveA(int tenant, Guid eventId, string kind, string payload,
+                string key, CancellationToken ct)
+            {
                     ct.ThrowIfCancellationRequested();
                     Assert.Equal(tenantA.Id, tenant);
                     Assert.NotEqual(foreign.EventoId, eventId);
                     Assert.Equal("outbox.event", kind);
                     Assert.Contains("\"A\"", payload);
                     attempts.Add(key);
-                    accepted.Add(tenant + ":" + key);
+                    newAcceptances.Add(await AcceptFixtureAsync(bootstrap.ConnectionString,
+                        tenant, eventId, kind, payload, key, ct));
                     if (key == "c11-m0606-uncertain" &&
                         attempts.Count(x => x == key) == 1)
                         throw new TimeoutException("REMOTE_RESULT_UNKNOWN_SECRET");
-                    return Task.CompletedTask;
-                }));
+            }
+            var relay = new C1103OutboxIsolatedRelayWorker(
+                new MensajeOutboxRepository(db), new Recipient(ReceiveA));
 
             var first = await relay.RunTenantAsync(
                 tenantA.Id, now, 1, 2, TimeSpan.FromMinutes(1));
@@ -112,14 +195,21 @@ public sealed class C1103M0606ReplayOrderMysql84Tests
                 tenantA.Id, now, 1, 2, TimeSpan.FromMinutes(1));
             Assert.Equal(new C1103OutboxIsolatedRelayWorker.BatchResult(
                 1, 1, 0, 0, 0), second);
-            var third = await relay.RunTenantAsync(
+            // A fresh relay/repository and physical receiver connection must
+            // recover the durable acceptance, not an in-memory HashSet.
+            await using var restartDb = new AppDbContext(options);
+            var restarted = new C1103OutboxIsolatedRelayWorker(
+                new MensajeOutboxRepository(restartDb), new Recipient(ReceiveA));
+            var third = await restarted.RunTenantAsync(
                 tenantA.Id, now.AddSeconds(61), 1, 2, TimeSpan.FromMinutes(1));
             Assert.Equal(new C1103OutboxIsolatedRelayWorker.BatchResult(
                 1, 1, 0, 0, 0), third);
 
             Assert.Equal(new[] { "c11-m0606-uncertain",
                 "c11-m0606-ordinary", "c11-m0606-uncertain" }, attempts);
-            Assert.Equal(2, accepted.Count); // test recipient deduplicated replay
+            Assert.Equal(new[] { true, true, false }, newAcceptances);
+            Assert.Equal(2, await CountFixtureAcceptancesAsync(bootstrap.ConnectionString, tenantA.Id));
+            Assert.Equal(0, await CountFixtureAcceptancesAsync(bootstrap.ConnectionString, tenantB.Id));
             db.ChangeTracker.Clear();
             Assert.Equal(EstadoMensajeOutbox.Entregado,
                 (await db.MensajesOutbox.AsNoTracking()
@@ -136,6 +226,42 @@ public sealed class C1103M0606ReplayOrderMysql84Tests
                 tenantA.Id, uncertain.Id, 1, now.AddSeconds(62)));
             Assert.False(await repository.MarcarEntregadoAsync(
                 tenantB.Id, uncertain.Id, 2, now.AddSeconds(62)));
+
+            // Two independent receivers racing the same new event must have
+            // one durable winner; exact replay is safe, conflicting replay is not.
+            var concurrentEvent = Guid.NewGuid();
+            const string concurrentKey = "c11-m0606-concurrent";
+            var race = await Task.WhenAll(
+                AcceptFixtureAsync(bootstrap.ConnectionString, tenantA.Id, concurrentEvent,
+                    "outbox.event", "{}", concurrentKey),
+                AcceptFixtureAsync(bootstrap.ConnectionString, tenantA.Id, concurrentEvent,
+                    "outbox.event", "{}", concurrentKey));
+            Assert.Single(race.Where(x => x));
+            Assert.Single(race.Where(x => !x));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptFixtureAsync(
+                bootstrap.ConnectionString, tenantA.Id, concurrentEvent,
+                "outbox.event", "{\"conflict\":true}", concurrentKey));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptFixtureAsync(
+                bootstrap.ConnectionString, tenantA.Id, Guid.NewGuid(),
+                "outbox.event", "{}", concurrentKey));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptFixtureAsync(
+                bootstrap.ConnectionString, tenantA.Id, concurrentEvent,
+                "outbox.event", "{}", concurrentKey + "-other"));
+            Assert.Equal(3, await CountFixtureAcceptancesAsync(bootstrap.ConnectionString, tenantA.Id));
+
+            // B can use the same key independently only via its own scoped run.
+            var relayB = new C1103OutboxIsolatedRelayWorker(new MensajeOutboxRepository(db),
+                new Recipient(async (tenant, eventId, kind, payload, key, ct) =>
+                {
+                    Assert.Equal(tenantB.Id, tenant);
+                    Assert.Equal(foreign.EventoId, eventId);
+                    Assert.True(await AcceptFixtureAsync(bootstrap.ConnectionString,
+                        tenant, eventId, kind, payload, key, ct));
+                }));
+            Assert.Equal(new C1103OutboxIsolatedRelayWorker.BatchResult(1, 1, 0, 0, 0),
+                await relayB.RunTenantAsync(tenantB.Id, now.AddSeconds(63), 1, 2, TimeSpan.FromMinutes(1)));
+            Assert.Equal(3, await CountFixtureAcceptancesAsync(bootstrap.ConnectionString, tenantA.Id));
+            Assert.Equal(1, await CountFixtureAcceptancesAsync(bootstrap.ConnectionString, tenantB.Id));
         }
         finally
         {
