@@ -7,7 +7,9 @@ const {
   escapeHtml,
   cleanText,
   safeSlug,
-  sendNoIndex
+  sendNoIndex,
+  allowSeoRead,
+  sendSeoBody
 } = require('../server/seo-utils');
 
 function meta(name, content, property = false) {
@@ -228,6 +230,7 @@ function staticPage(req, kind, brand) {
 }
 
 module.exports = async function handler(req, res) {
+  if (!allowSeoRead(req, res)) return;
   // Only Vercel's six declared SEO routes may produce cacheable metadata.
   // Never coerce repeated query parameters or resolve inherited Object keys.
   const rawKind = req.query?.kind;
@@ -236,7 +239,7 @@ module.exports = async function handler(req, res) {
   const detail = kind === 'product' || kind === 'category';
   if (!['home', 'products', 'offers', 'categories', 'product', 'category'].includes(kind) ||
       (detail && (typeof slug !== 'string' || requestedCatalogId(safeSlug(slug)) === null))) {
-    sendNoIndex(res, 404, 'Contenido público no encontrado.');
+    sendNoIndex(res, 404, 'Contenido público no encontrado.', req.method === 'HEAD');
     return;
   }
   const indexable = isIndexableHost(req);
@@ -245,7 +248,7 @@ module.exports = async function handler(req, res) {
     const brand = await loadBrand(req);
     // No publicar metadatos/SEO de una empresa cuando el contexto no se verificó.
     if (!brand.verified) {
-      sendNoIndex(res, 503, 'Identidad pública temporalmente no disponible.');
+      sendNoIndex(res, 503, 'Identidad pública temporalmente no disponible.', req.method === 'HEAD');
       return;
     }
     let page;
@@ -254,7 +257,7 @@ module.exports = async function handler(req, res) {
     else page = staticPage(req, kind, brand);
 
     if (!page) {
-      sendNoIndex(res, 404, 'Contenido público no encontrado.');
+      sendNoIndex(res, 404, 'Contenido público no encontrado.', req.method === 'HEAD');
       return;
     }
 
@@ -262,9 +265,9 @@ module.exports = async function handler(req, res) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', indexable ? 'public, s-maxage=300, stale-while-revalidate=3600' : 'no-store');
     res.setHeader('X-Robots-Tag', indexable ? 'index,follow,max-image-preview:large' : 'noindex,nofollow,noarchive');
-    res.end(renderPage({ ...page, indexable }));
+    sendSeoBody(req, res, renderPage({ ...page, indexable }));
   } catch (error) {
     const status = Number(error && error.status) === 404 ? 404 : 503;
-    sendNoIndex(res, status, status === 404 ? 'Contenido público no encontrado.' : 'Metadatos temporalmente no disponibles.');
+    sendNoIndex(res, status, status === 404 ? 'Contenido público no encontrado.' : 'Metadatos temporalmente no disponibles.', req.method === 'HEAD');
   }
 };

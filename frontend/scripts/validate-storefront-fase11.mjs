@@ -424,24 +424,24 @@ try {
   }
 
   const customHostRes = responseMock();
-  await seoHandler({ headers: { host: 'staging.example.com' }, query: { kind: 'product', slug: 'producto-seo-11' } }, customHostRes);
+  await seoHandler({ method: 'GET', headers: { host: 'staging.example.com' }, query: { kind: 'product', slug: 'producto-seo-11' } }, customHostRes);
   expect(customHostRes.header('x-robots-tag').startsWith('noindex'), 'Un dominio custom no autorizado debe permanecer noindex.');
   expect(customHostRes.statusCode === 503 &&
     !customHostRes.body.includes('rel="canonical"'),
     'Un host no autorizado nunca debe publicar canonical ni contenido empresarial.');
 
   const robotsProd = responseMock();
-  await robotsHandler({ headers: { host: 'solqaryn-prod.vercel.app' }, query: {} }, robotsProd);
+  await robotsHandler({ method: 'GET', headers: { host: 'solqaryn-prod.vercel.app' }, query: {} }, robotsProd);
   expect(robotsProd.body.includes('Allow: /tienda/'), 'robots de producción debe permitir tienda pública.');
   expect(robotsProd.body.includes('Disallow: /tienda/checkout'), 'robots de producción debe bloquear checkout.');
   expect(robotsProd.body.includes('Disallow: /tienda/pedido/'), 'robots de producción debe bloquear referencias de pedido.');
 
   const robotsPreview = responseMock();
-  await robotsHandler({ headers: { host: 'solqaryn-dev-preview.vercel.app' }, query: {} }, robotsPreview);
+  await robotsHandler({ method: 'GET', headers: { host: 'solqaryn-dev-preview.vercel.app' }, query: {} }, robotsPreview);
   expect(robotsPreview.body.trim() === 'User-agent: *\nDisallow: /', 'Preview/dev debe bloquear toda indexación.');
 
   const robotsCustom = responseMock();
-  await robotsHandler({ headers: { host: 'staging.example.com' }, query: {} }, robotsCustom);
+  await robotsHandler({ method: 'GET', headers: { host: 'staging.example.com' }, query: {} }, robotsCustom);
   expect(robotsCustom.body.trim() === 'User-agent: *\nDisallow: /', 'Hosts custom no autorizados también deben bloquear toda indexación.');
 
   // The public proxy's strict direct Host boundary must also govern SEO.
@@ -491,7 +491,7 @@ try {
     globalThis.fetch = savedFetch;
   }
   const ignoredForwarded = responseMock();
-  await robotsHandler({ headers: {
+  await robotsHandler({ method: 'GET', headers: {
     host: 'SOLQARYN-PROD.VERCEL.APP',
     'x-forwarded-host': 'staging.example.com'
   } }, ignoredForwarded);
@@ -499,7 +499,7 @@ try {
     'El Host directo canónico válido no debe depender de forwarded-host.');
 
   const sitemapRes = responseMock();
-  await sitemapHandler({ headers: { host: 'solqaryn-prod.vercel.app' }, query: {} }, sitemapRes);
+  await sitemapHandler({ method: 'GET', headers: { host: 'solqaryn-prod.vercel.app' }, query: {} }, sitemapRes);
   expect(sitemapRes.body.includes('/tienda/producto/producto-seo-11'), 'Sitemap debe descubrir productos por slug.');
   expect(sitemapRes.body.includes('/tienda/categoria/tecnologia-11'), 'Sitemap debe descubrir categorías por slug.');
   expect(!sitemapRes.body.includes('/dashboard') && !sitemapRes.body.includes('/checkout'), 'Sitemap no debe incluir rutas privadas/transaccionales.');
@@ -1046,11 +1046,48 @@ try {
 
   forceSitemapFailure = true;
   const sitemapFailure = responseMock();
-  await sitemapHandler({ headers: { host: 'solqaryn-prod.vercel.app' }, query: {} }, sitemapFailure);
+  await sitemapHandler({ method: 'GET', headers: { host: 'solqaryn-prod.vercel.app' }, query: {} }, sitemapFailure);
   expect(sitemapFailure.statusCode === 503, 'Un catálogo incompleto debe producir sitemap 503, no un 200 parcial cacheable.');
   expect(sitemapFailure.header('cache-control') === 'no-store', 'El sitemap fallido no debe cachearse.');
   expect(sitemapFailure.header('retry-after') === '300', 'El sitemap fallido debe indicar reintento.');
   forceSitemapFailure = false;
+  // All three public representations reject unsupported methods before any
+  // upstream lookup; HEAD must preserve GET headers/status but omit its body.
+  for (const handler of [seoHandler, sitemapHandler, robotsHandler]) {
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'TRACE', undefined]) {
+      const before = upstreamCalls;
+      const denied = responseMock();
+      await handler({ ...prodReq, method }, denied);
+      expect(denied.statusCode === 405 && denied.header('allow') === 'GET, HEAD' &&
+        denied.header('cache-control') === 'no-store' &&
+        denied.header('x-robots-tag').startsWith('noindex') && upstreamCalls === before,
+        'SEO debe rechazar metodos no permitidos antes de consultar upstream.');
+    }
+    for (const req of [prodReq, { ...prodReq, headers: { host: 'staging.example.com' } }]) {
+      const get = responseMock();
+      const head = responseMock();
+      await handler(req, get);
+      await handler({ ...req, method: 'HEAD' }, head);
+      expect(head.statusCode === get.statusCode && head.body === '' && get.body.length > 0 &&
+        ['content-type', 'cache-control', 'x-robots-tag'].every(key => head.header(key) === get.header(key)),
+        'HEAD debe conservar estado y cabeceras GET sin cuerpo.');
+    }
+  }
+  const invalidHead = responseMock();
+  await seoHandler({ ...prodReq, method: 'HEAD', query: { kind: 'invalid' } }, invalidHead);
+  expect(invalidHead.statusCode === 404 && invalidHead.body === '' &&
+    invalidHead.header('cache-control') === 'no-store', 'HEAD SEO 404 debe omitir cuerpo.');
+  forceMissingCommercial = true;
+  try {
+    for (const handler of [seoHandler, sitemapHandler]) {
+      const unavailable = responseMock();
+      await handler({ ...prodReq, method: 'HEAD' }, unavailable);
+      expect(unavailable.statusCode === 503 && unavailable.body === '' &&
+        unavailable.header('cache-control') === 'no-store', 'HEAD SEO 503 debe omitir cuerpo y cache.');
+    }
+  } finally {
+    forceMissingCommercial = false;
+  }
 } finally {
   globalThis.fetch = originalFetch;
   for (const [key, value] of Object.entries(previousBindingEnv)) {

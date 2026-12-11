@@ -92,7 +92,7 @@ async function fetchVerifiedStoreJson(req, canonicalPath, query = '', signal) {
 async function loadBrand(req) {
   try {
     const proof = buildPublicStoreProxyContext(
-      req, 'tienda/configuracion', process.env, currentBinding());
+      { headers: req.headers, method: 'GET' }, 'tienda/configuracion', process.env, currentBinding());
     // No consultar la configuración global desde SEO; sin HMAC verificado,
     // fallar con identidad neutra y sin capacidad de indexación.
     if (proof.error || !proof.headers?.['x-solqaryn-store-proof'])
@@ -171,12 +171,29 @@ function safeSlug(value) {
     : '';
 }
 
-function sendNoIndex(res, status, message) {
+// Public SEO endpoints expose read representations only. HEAD uses the
+// same verified GET upstream data but never sends a response body.
+function allowSeoRead(req, res) {
+  if (req.method === 'GET' || req.method === 'HEAD') return true;
+  res.statusCode = 405;
+  res.setHeader('Allow', 'GET, HEAD');
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex,nofollow,noarchive');
+  res.end('Metodo no permitido.');
+  return false;
+}
+
+function sendSeoBody(req, res, body) {
+  res.end(req.method === 'HEAD' ? undefined : body);
+}
+
+function sendNoIndex(res, status, message, headOnly = false) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('X-Robots-Tag', 'noindex,nofollow,noarchive');
   res.setHeader('Cache-Control', 'no-store');
-  res.end(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Tienda</title></head><body><p>${escapeHtml(message)}</p></body></html>`);
+  res.end(headOnly ? undefined : `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Tienda</title></head><body><p>${escapeHtml(message)}</p></body></html>`);
 }
 
 module.exports = {
@@ -191,5 +208,7 @@ module.exports = {
   escapeXml,
   cleanText,
   safeSlug,
-  sendNoIndex
+  sendNoIndex,
+  allowSeoRead,
+  sendSeoBody
 };

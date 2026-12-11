@@ -4,7 +4,9 @@ const {
   fetchVerifiedStoreJson,
   loadBrand,
   escapeXml,
-  safeSlug
+  safeSlug,
+  allowSeoRead,
+  sendSeoBody
 } = require('../server/seo-utils');
 
 const MAX_SITEMAP_URLS = 50000;
@@ -155,12 +157,13 @@ async function loadProducts(req, signal, categoriesPromise) {
 }
 
 module.exports = async function handler(req, res) {
+  if (!allowSeoRead(req, res)) return;
   if (!isIndexableHost(req)) {
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Robots-Tag', 'noindex');
-    res.end(emptySitemap());
+    sendSeoBody(req, res, emptySitemap());
     return;
   }
 
@@ -221,13 +224,13 @@ module.exports = async function handler(req, res) {
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
     res.setHeader('X-Robots-Tag', 'noindex');
-    res.end(body);
+    sendSeoBody(req, res, body);
   } catch {
     res.statusCode = 503;
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Retry-After', '300');
     res.setHeader('X-Robots-Tag', 'noindex');
-    res.end(emptySitemap());
+    sendSeoBody(req, res, emptySitemap());
   }
 };

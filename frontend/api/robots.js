@@ -1,6 +1,7 @@
-const { publicOrigin, isIndexableHost } = require('../server/seo-utils');
+const { publicOrigin, isIndexableHost, allowSeoRead, sendSeoBody } = require('../server/seo-utils');
 
 module.exports = async function handler(req, res) {
+  if (!allowSeoRead(req, res)) return;
   const indexable = isIndexableHost(req);
   let origin = '';
   if (indexable) {
@@ -27,5 +28,5 @@ module.exports = async function handler(req, res) {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Cache-Control', indexable ? 'public, s-maxage=3600, stale-while-revalidate=86400' : 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex');
-  res.end(body);
+  sendSeoBody(req, res, body);
 };
