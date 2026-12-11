@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-11 Honduras — Lote 24 recuperacion del dashboard
+
+Se selecciona /dashboard de las rutas pendientes tras Perfil. Se corrige la ausencia de estado de error del resumen y de recordatorios, la exposicion de datos de una empresa o autoridad anterior, respuestas tardias, validacion de listas e indicadores y confirmacion de preferencias mediante acuse y lectura independiente. Se conservan los permisos efectivos del backend y la naturaleza personal de la configuracion de indicadores. Estados accesibles y enlaces reactivos. Nueve regresiones frontend nuevas, sin cambio de API, esquema, usuarios, roles, configuracion de las seis automatizaciones ni R1. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert. Validacion causal y LIVE pendientes.
+
 ## 2026-12-11 Honduras — Lote 23 recuperacion del perfil personal
 
 Se corrige la primera carga contra la identidad del JWT como control de coherencia UI (la autoridad sigue en backend), descarte de respuestas de sesiones anteriores, estados vacios, recuperacion mediante GET independiente de datos y foto, bloqueo de reenvios inciertos, limpieza de seleccion y contrasena y validacion visible. El servicio persiste solo campos modificados de la entidad rastreada sin Update global, evitando sobrescribir rol, bloqueo o hash concurrente ajeno a la operacion. Se conserva el limite de imagen de 5 MiB en aplicacion y sanitizador, con margen HTTP acotado para multipart; el transporte del proxy desplegado requiere comprobacion separada. Nueve casos frontend y regresion de seguridad/persistencia/imagen backend. No se cambia esquema, autenticacion, autorizacion, usuarios ni roles reales; se conserva el lote 22. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert. Certificacion LIVE del lote 23 pendiente.

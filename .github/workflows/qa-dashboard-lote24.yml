@@ -1,0 +1,40 @@
+name: QA - Lote 24 Dashboard
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-dashboard-lote24.yml'
+      - 'frontend/src/app/features/dashboard/**'
+permissions:
+  contents: read
+concurrency:
+  group: qa-dashboard-lote24
+  cancel-in-progress: false
+jobs:
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Identidad y alcance
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Regresion Dashboard, Perfil y Finanzas
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run test:unit -- --include=src/app/features/dashboard/dashboard.component.spec.ts
+          npm run test:unit -- --include=src/app/features/perfil/perfil.component.spec.ts
+          npm run test:unit -- --include=src/app/features/finanzas/finanzas.component.spec.ts
+          npm run build:prod

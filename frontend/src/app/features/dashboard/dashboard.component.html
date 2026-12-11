@@ -13,7 +13,16 @@
       }
     </header>
 
-    @if (!loadingKpis() && !errorKpis() && kpisResueltos().length > 0) {
+    @if (loadingKpis()) {
+      <div class="loading compact" role="status"><mat-spinner diameter="24"></mat-spinner> Consultando indicadores…</div>
+    } @else if (errorKpis()) {
+      <div class="card dashboard-feedback" role="alert">
+        <p>No se pudieron confirmar los indicadores. Consulta nuevamente antes de cambiar su configuración.</p>
+        <button type="button" class="retry-button" (click)="cargarKpis()">Consultar indicadores</button>
+      </div>
+    } @else if (kpisResueltos().length === 0) {
+      <p class="empty" role="status">No hay indicadores habilitados.</p>
+    } @else {
       <div class="metric-grid" aria-label="Indicadores principales de la empresa">
         @for (kpi of kpisResueltos().slice(0, 6); track kpi.metricKey) {
           <article class="metric-card">
@@ -33,17 +42,23 @@
           <div><h2>Actividad comercial</h2><p>Ventas y compras recientes de la empresa.</p></div>
           @if (puedeVerVentas()) { <a routerLink="/ventas">Ver detalle</a> }
         </div>
-        <div class="chart-legend" aria-hidden="true"><span><i class="venta"></i> Ventas</span><span><i class="compra"></i> Compras</span></div>
-        <div class="combo-chart" role="img" aria-label="Gráfico de ventas y compras recientes">
+        <div class="chart-legend" aria-hidden="true"><span><i class="venta"></i> Ventas</span>@if (esAdministrador()) { <span><i class="compra"></i> Compras</span> }</div>
+        @if (ventasRecientes(r).length === 0 && comprasRecientes(r).length === 0) {
+          <p class="empty" role="status">No hay actividad comercial reciente.</p>
+        } @else {
+        <div class="combo-chart" role="img" aria-label="Gráfico de actividad comercial reciente">
           @for (v of ventasRecientes(r); track v.numeroVenta) { <div class="chart-column" [title]="'Venta ' + v.numeroVenta + ': L. ' + v.total"><div class="bars" aria-hidden="true"><span class="bar venta" [style.height.%]="barraPorcentaje(v.total, r)"></span></div><small>{{ v.fecha | date:'dd/MM' }}</small></div> }
           @for (c of comprasRecientes(r); track c.numeroCompra) { <div class="chart-column" [title]="'Compra ' + c.numeroCompra + ': L. ' + c.total"><div class="bars" aria-hidden="true"><span class="bar compra" [style.height.%]="barraPorcentaje(c.total, r)"></span></div><small>{{ c.fecha | date:'dd/MM' }}</small></div> }
         </div>
+        }
       </article>
 
       <article class="card company-summary">
         <div class="panel-heading"><div><h2>Estado de la empresa</h2><p>Lectura rápida de la operación.</p></div></div>
         <div class="summary-row"><span>Ventas del mes</span><strong>{{ r.ventasDelMes | number }}</strong></div>
-        <div class="summary-row"><span>Compras del mes</span><strong>{{ r.comprasDelMes | number }}</strong></div>
+        @if (esAdministrador()) {
+          <div class="summary-row"><span>Compras del mes</span><strong>{{ r.comprasDelMes | number }}</strong></div>
+        }
         <div class="summary-row"><span>Productos registrados</span><strong>{{ r.totalProductos | number }}</strong></div>
         <div class="summary-row"><span>Unidades en inventario</span><strong>{{ r.totalUnidades | number }}</strong></div>
         <div class="summary-row warning"><span>Stock bajo</span><strong>{{ r.productosStockBajo.length }}</strong></div>
@@ -76,6 +91,11 @@
       </div>
       @if (loadingAutomatizacion()) {
         <mat-spinner diameter="24"></mat-spinner>
+      } @else if (errorSugerencias()) {
+        <div class="dashboard-feedback" role="alert">
+          <p>No se pudieron consultar los recordatorios.</p>
+          <button type="button" class="retry-button" (click)="cargarSugerencias()">Consultar recordatorios</button>
+        </div>
       } @else if (automatizacion(); as a) {
         @if (a.sugerencias.length === 0) {
           <span class="automation-status"><mat-icon>task_alt</mat-icon> Sin pendientes</span>
@@ -89,12 +109,13 @@
       <details class="card dashboard-settings">
         <summary><span><mat-icon>tune</mat-icon> Configurar indicadores del dashboard</span><mat-icon>expand_more</mat-icon></summary>
         <div class="settings-body">
-          <p>Selecciona los indicadores visibles y su orden. Esta configuración pertenece al dashboard de la empresa.</p>
+          <p>Selecciona los indicadores visibles y su orden. Esta configuración personal se aplica a tu cuenta.</p>
           @if (loadingKpis()) {
             <div class="loading compact"><mat-spinner diameter="28"></mat-spinner></div>
           } @else if (errorKpis()) {
-            <p class="empty" role="alert">No fue posible cargar la configuración. <button type="button" (click)="cargarKpis()">Reintentar</button></p>
+            <p class="empty">Consulta nuevamente los indicadores para recuperar la configuración.</p>
           } @else {
+            @if (exitoKpis()) { <p role="status">Configuración guardada y verificada.</p> }
             <div class="settings-grid">
               @for (item of kpiConfiguracion(); track item.metricKey; let first = $first; let last = $last) {
                 <div class="setting-item">
@@ -110,5 +131,11 @@
         </div>
       </details>
     }
+  </section>
+} @else {
+  <section class="card dashboard-feedback" role="alert">
+    <h1>Dashboard de empresa</h1>
+    <p>{{ errorResumen() ? 'No se pudo confirmar el resumen de la empresa.' : 'No hay un contexto empresarial vigente.' }}</p>
+    <button type="button" class="retry-button" (click)="cargarTodo()">Consultar nuevamente</button>
   </section>
 }
