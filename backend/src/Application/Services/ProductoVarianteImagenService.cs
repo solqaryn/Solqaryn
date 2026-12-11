@@ -69,37 +69,30 @@ public sealed class ProductoVarianteImagenService : IProductoVarianteImagenServi
             throw new BusinessRuleException($"Cada variante puede tener hasta {MaximoImagenesPorVariante} imágenes.");
 
         var tenant = await ResolverStorageTenantAsync();
+        var staged = await ProductImageBatchUpload.StageAsync(_storage, tenant, archivos, RequestAborted);
         var subidas = new List<ProductoImagen>();
-        try
+        var orden = actuales.Count == 0 ? 0 : actuales.Max(x => x.Orden) + 1;
+        foreach (var (url, publicId) in staged)
         {
-            var orden = actuales.Count == 0 ? 0 : actuales.Max(x => x.Orden) + 1;
-            foreach (var archivo in archivos)
+            var imagen = new ProductoImagen
             {
-                var (url, publicId) = await _storage.UploadAsync(tenant, archivo, RequestAborted);
-                var imagen = new ProductoImagen
-                {
-                    ProductoId = productoId,
-                    ProductoVarianteId = varianteId,
-                    Url = url,
-                    PublicId = publicId,
-                    Orden = orden++,
-                    EsPrincipal = actuales.Count == 0 && subidas.Count == 0,
-                    CreadoPorUsuarioId = _currentUser.UsuarioId,
-                    CreadoPorNombreUsuario = _currentUser.NombreUsuario
-                };
-                producto.Imagenes.Add(imagen);
-                subidas.Add(imagen);
-            }
-            await _productoRepository.SaveChangesAsync();
+                ProductoId = productoId,
+                ProductoVarianteId = varianteId,
+                Url = url,
+                PublicId = publicId,
+                Orden = orden++,
+                EsPrincipal = actuales.Count == 0 && subidas.Count == 0,
+                CreadoPorUsuarioId = _currentUser.UsuarioId,
+                CreadoPorNombreUsuario = _currentUser.NombreUsuario
+            };
+            producto.Imagenes.Add(imagen);
+            subidas.Add(imagen);
         }
-        catch
-        {
-            foreach (var imagen in subidas)
-            {
-                try { await _storage.DeleteAsync(tenant, imagen.PublicId, RequestAborted); } catch { }
-            }
-            throw;
-        }
+
+        // Once persistence starts its outcome can be ambiguous (e.g. lost ACK).
+        // Blind remote deletion here could destroy a successfully persisted image.
+        if (!await _productoRepository.SaveChangesAsync())
+            throw new BusinessRuleException("No se confirmó la persistencia de las imágenes de la variante.");
 
         await _auditoria.RegistrarAsync(
             ModuloSistema.Productos,

@@ -109,16 +109,15 @@ public class ProductoService : IProductoService
             CreadoPorNombreUsuario = _currentUser.NombreUsuario
         };
 
-        StorageTenantContext? storageTenant = null;
-        if (imagenes.Count > 0)
-            storageTenant = await ResolverStorageTenantAsync();
-
-        for (var i = 0; i < imagenes.Count; i++)
-        {
-            var (url, publicId) = await _imageStorage.UploadAsync(
-                storageTenant!,
-                imagenes[i],
+        var uploaded = imagenes.Count == 0
+            ? Array.Empty<(string Url, string PublicId)>()
+            : await ProductImageBatchUpload.StageAsync(
+                _imageStorage, await ResolverStorageTenantAsync(), imagenes,
                 _httpContextAccessor?.HttpContext?.RequestAborted ?? default);
+
+        for (var i = 0; i < uploaded.Count; i++)
+        {
+            var (url, publicId) = uploaded[i];
             producto.Imagenes.Add(new ProductoImagen
             {
                 ProductoVarianteId = null,
@@ -197,10 +196,36 @@ public class ProductoService : IProductoService
              !imagenesGenerales.Any(i => i.Id == dto.ImagenPrincipalId.Value && !aEliminar.Contains(i))))
             throw new BusinessRuleException("La imagen indicada como principal no pertenece a la galería general de este producto.");
 
+        var nombreNormalizado = dto.Nombre.Trim();
+        var descripcionNormalizada = string.IsNullOrWhiteSpace(dto.Descripcion) ? null : dto.Descripcion.Trim();
+
+        var requestAborted = _httpContextAccessor?.HttpContext?.RequestAborted ?? default;
+        if (aEliminar.Count > 0 || nuevas.Count > 0)
+            storageTenant = await ResolverStorageTenantAsync();
+
+        // Do not retire existing remote files until every replacement upload is confirmed.
+        var uploaded = nuevas.Count == 0
+            ? Array.Empty<(string Url, string PublicId)>()
+            : await ProductImageBatchUpload.StageAsync(_imageStorage, storageTenant!, nuevas, requestAborted);
+
+        try
+        {
+            foreach (var imagen in aEliminar)
+                await _imageStorage.DeleteAsync(storageTenant!, imagen.PublicId, requestAborted);
+        }
+        catch
+        {
+            // No repository save has started. Compensate only this request's
+            // confirmed new uploads, never the previously persisted locators.
+            if (uploaded.Count > 0)
+                await ProductImageBatchUpload.CompensateAsync(_imageStorage, storageTenant!, uploaded);
+            throw;
+        }
+
         if (dto.TipoInventario.HasValue)
             producto.TipoInventario = dto.TipoInventario.Value;
-        producto.Nombre = dto.Nombre.Trim();
-        producto.Descripcion = string.IsNullOrWhiteSpace(dto.Descripcion) ? null : dto.Descripcion.Trim();
+        producto.Nombre = nombreNormalizado;
+        producto.Descripcion = descripcionNormalizada;
         producto.CategoriaId = dto.CategoriaId;
         if (dto.EsDestacado.HasValue)
             producto.EsDestacado = dto.EsDestacado.Value;
@@ -208,19 +233,10 @@ public class ProductoService : IProductoService
         producto.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
         producto.FechaActualizacion = DateTime.UtcNow;
 
-        if (aEliminar.Count > 0)
+        foreach (var imagen in aEliminar)
         {
-            storageTenant = await ResolverStorageTenantAsync();
-
-            foreach (var imagen in aEliminar)
-            {
-                await _imageStorage.DeleteAsync(
-                    storageTenant!,
-                    imagen.PublicId,
-                    _httpContextAccessor?.HttpContext?.RequestAborted ?? default);
-                producto.Imagenes.Remove(imagen);
-                imagenesGenerales.Remove(imagen);
-            }
+            producto.Imagenes.Remove(imagen);
+            imagenesGenerales.Remove(imagen);
         }
 
         var siguienteOrden = imagenesGenerales.Count == 0
@@ -228,15 +244,8 @@ public class ProductoService : IProductoService
             : imagenesGenerales.Max(i => i.Orden) + 1;
         var yaTienePrincipal = imagenesGenerales.Any(i => i.EsPrincipal);
 
-        if (nuevas.Count > 0 && storageTenant is null)
-            storageTenant = await ResolverStorageTenantAsync();
-
-        foreach (var archivo in nuevas)
+        foreach (var (url, publicId) in uploaded)
         {
-            var (url, publicId) = await _imageStorage.UploadAsync(
-                storageTenant!,
-                archivo,
-                _httpContextAccessor?.HttpContext?.RequestAborted ?? default);
             var imagen = new ProductoImagen
             {
                 ProductoVarianteId = null,
