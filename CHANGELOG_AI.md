@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-11 Honduras — Lote 22 validacion LIVE del runtime recuperado
+
+Finanzas readback 48789904596 SUCCESS y cierre coordinado 48789906371 intento 2 SUCCESS: disponibilidad, tienda, aislamiento y binding QA aprobados tras desactivar mantenimiento; Render y Vercel sirven 7898aa32. Se reutiliza la evidencia funcional local 48710919320 y la lectura previa 48714209474 con equivalencia explicita del delta de tres archivos frontend y nueva regresion aprobada. Se ejecuta solamente el recorrido autenticado de Finanzas con 16 anchos, recuperacion de lectura, identidad de capas y permisos existentes, sin escrituras comerciales. No se acredita idempotencia persistente ni se afirma cierre integral por lectura. Sin cambios de runtime, esquema, datos o IAM. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback del arnes por revert.
+
 ## 2026-12-11 Honduras — Lote 22 recuperacion de confirmacion financiera sin cambio fisico
 
 Se corrige la repeticion del alta manual o revision aceptada cuando falla la lectura independiente posterior. El componente conserva el acuse en memoria del contexto autorizado, impide otro envio de esa clase y reconcilia mediante la consulta existente, verificando identidad y contenido antes de cerrar el formulario. El acuse no persiste fuera de la instancia, no se comparte entre empresas ni se almacenan datos financieros en el navegador. No se afirma idempotencia persistente frente a perdida del acuse HTTP o multiples clientes. Tres regresiones nuevas, compilacion de produccion y Scope Lock en workflow sin acceso a la base de datos QA. Sin cambio de API, entidades, esquema, permisos o usuarios. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert. Certificacion integral LIVE pendiente.
