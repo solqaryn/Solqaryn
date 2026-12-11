@@ -224,7 +224,10 @@ function isCanonicalCatalogSlug(value, id) {
   // Incoming legacy aliases still use safeSlug; only published slugs are stricter.
   return typeof value === 'string' && safeSlug(value) === value &&
     Number.isInteger(id) && id > 0 && id <= 2147483647 &&
-    value.endsWith('-' + id) && /^[\p{L}\p{Nd}]+(?:-[\p{L}\p{Nd}]+)*$/u.test(value);
+    value.endsWith('-' + id) && /^[\p{L}\p{Nd}]+(?:-[\p{L}\p{Nd}]+)*$/u.test(value) &&
+    // PublicSlug.Create decomposes before removing marks and lowercases each BMP character.
+    // Check published identity without rewriting it or restricting valid legacy input aliases.
+    value.normalize('NFD') === value && [...value].every(c => c === c.toLowerCase());
 }
 
 module.exports = {

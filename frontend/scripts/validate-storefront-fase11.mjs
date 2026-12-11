@@ -549,7 +549,7 @@ try {
         { success: true, data: { ...detail, id: '11' } },
         { success: true, data: { ...detail, slug: ' catalogo-11 ' } },
         { success: true, data: { ...detail, slug: '-11' } },
-        ...['--11', '-catalogo-11', 'catalogo--11', 'catalogo---11'].map(slug =>
+        ...['--11', '-catalogo-11', 'catalogo--11', 'catalogo---11', 'Catalogo-11', 'café-11', 'CAFÉ-11', 'Товар-11', 'Δοκιμη-11', '한글-11'].map(slug =>
           ({ success: true, data: { ...detail, slug } }))
       ]) {
         detailOverride = fixture;
@@ -571,7 +571,7 @@ try {
     }
     // Backend PublicSlug.Create allows non-Latin BMP letters and decimal digits.
     for (const kind of ['product', 'category']) {
-      for (const slug of ['手机-11', 'товар-11', 'منتج-11', '商品-11', 'δοκιμη-11', 'item-11', '1-11', 'a-b-11']) {
+      for (const slug of ['手机-11', 'товар-11', 'منتج-11', '商品-11', 'δοκιμη-11', 'item-11', '1-11', 'a-b-11', 'cafe-11', '한글-11', 'ος-11', 'οσ-11', 'ß-11', 'ı-11', '١-11']) {
         detailOverride = { success: true, data: { ...detail, slug } };
         for (const requested of [slug, '11']) {
           const valid = responseMock();
@@ -738,7 +738,7 @@ try {
   const pageProduct = id => ({ id, slug: 'sitemap-product-' + id, activo: true });
   const pageData = (page, items, totalCount = 3, pageSize = 2) =>
     ({ page, pageSize, totalCount, items });
-  const malformedSlugs = ['--1', '-catalogo-1', 'catalogo--1', 'catalogo---1', null, undefined, '', 'a/b-1', 'a%2Fb-1', 'a?x-1', ['a-1'], '😀-1', 'a\u0000-1'];
+  const malformedSlugs = ['--1', '-catalogo-1', 'catalogo--1', 'catalogo---1', 'Catalogo-1', 'café-1', 'CAFÉ-1', 'Товар-1', 'Δοκιμη-1', '한글-1', null, undefined, '', 'a/b-1', 'a%2Fb-1', 'a?x-1', ['a-1'], '😀-1', 'a\u0000-1'];
   const fullFirst = pageData(1, [pageProduct(1), pageProduct(2)]);
   const fullLast = pageData(2, [pageProduct(3)]);
   try {
@@ -871,7 +871,7 @@ try {
     expect(maxInt32.statusCode === 200 && maxInt32.body.includes('/tienda/producto/sitemap-product-2147483647</loc>'),
       'El máximo Int32 y el tamaño de página solicitado son válidos.');
 
-    for (const slug of ['手机-1', 'товар-1', 'منتج-1', '商品-1', 'δοκιμη-1']) {
+    for (const slug of ['手机-1', 'товар-1', 'منتج-1', '商品-1', 'δοκιμη-1', 'cafe-1', '한글-1', 'ος-1', 'οσ-1', 'ß-1', 'ı-1', '١-1']) {
       sitemapProductPageOverride = page => pageData(page, [{ id: 1, slug }], 1, 96);
       const valid = responseMock();
       await sitemapHandler(prodReq, valid);
@@ -985,7 +985,7 @@ try {
         rejected.header('retry-after') === '300' && !rejected.body.includes('<loc>'),
         'Identidad canónica de categoría inconsistente o repetida no puede publicar sitemap.');
     }
-    for (const slug of ['手机-1', 'товар-1', 'منتج-1', '商品-1', 'δοκιμη-1']) {
+    for (const slug of ['手机-1', 'товар-1', 'منتج-1', '商品-1', 'δοκιμη-1', 'cafe-1', '한글-1', 'ος-1', 'οσ-1', 'ß-1', 'ı-1', '١-1']) {
       sitemapCategoryOverride = [{ id: 1, slug }];
       const valid = responseMock();
       await sitemapHandler(prodReq, valid);
