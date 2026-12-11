@@ -101,11 +101,14 @@ public class CompraDocumentoService : ICompraDocumentoService
         // Durable correlation starts before provider I/O. An intent does not
         // prove that the provider created an object.
         var operacionId = Guid.NewGuid().ToString("N");
+        var reserva = _storage.PrepararCarga(tenant, operacionId, archivo.ContentType)
+            ?? throw new BusinessRuleException("No se pudo reservar el destino del comprobante.");
+        reserva.Exigir(operacionId, archivo.ContentType);
         await _auditoria.RegistrarEstrictoAsync(
             ModuloSistema.Compras, AccionPermiso.Editar,
             "Solicitud de carga de comprobante; carga no confirmada.",
             compraId, entidad: "CompraDocumentoCarga",
-            valoresNuevos: new { compraId, operacionId, estado = "INTENCION_CARGA" });
+            valoresNuevos: new { compraId, operacionId, tipoRecurso = reserva.ResourceType, huellaDestino = reserva.HuellaDestino, estado = "INTENCION_CARGA" });
 
         // The intent itself crosses an asynchronous boundary. Do not upload
         // under a grant or purchase authorization that changed during the audit.
@@ -116,7 +119,9 @@ public class CompraDocumentoService : ICompraDocumentoService
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var almacenado = await _storage.UploadAsync(tenant, archivo, cancellationToken);
+        var almacenado = await _storage.UploadReservedAsync(tenant, archivo, reserva, cancellationToken);
+        if (almacenado.ResourceType != reserva.ResourceType)
+            throw new BusinessRuleException("El proveedor no confirmó el tipo de recurso reservado.");
         var huellaObjeto = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -156,7 +161,7 @@ public class CompraDocumentoService : ICompraDocumentoService
                 ModuloSistema.Compras, AccionPermiso.Editar,
                 "Proveedor confirmó la carga del objeto; persistencia local no confirmada.",
                 compraId, entidad: "CompraDocumentoCarga",
-                valoresNuevos: new { compraId, operacionId, huellaObjeto, estado = "ACK_CARGA_PROVEEDOR" });
+                valoresNuevos: new { compraId, operacionId, huellaObjeto, tipoRecurso = reserva.ResourceType, huellaDestino = reserva.HuellaDestino, estado = "ACK_CARGA_PROVEEDOR" });
 
             cancellationToken.ThrowIfCancellationRequested();
             if (await ResolverStorageTenantAsync() != tenant)
@@ -207,6 +212,8 @@ public class CompraDocumentoService : ICompraDocumentoService
                         documento.SizeBytes,
                         operacionId,
                         huellaObjeto,
+                        tipoRecurso = reserva.ResourceType,
+                        huellaDestino = reserva.HuellaDestino,
                         estado = "CARGA_LOCAL_CONFIRMADA"
                     })))
                 throw new BusinessRuleException("No se confirmó la persistencia del comprobante.");

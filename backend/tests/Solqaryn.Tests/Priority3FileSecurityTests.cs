@@ -98,10 +98,10 @@ public sealed class Priority3FileSecurityTests
         var error = await Assert.ThrowsAsync<BusinessRuleException>(() => service.UploadAsync(7, archivo));
         Assert.Contains("contenido real", error.Message, StringComparison.OrdinalIgnoreCase);
         storage.Verify(
-            x => x.UploadAsync(
+            x => x.UploadReservedAsync(
                 It.IsAny<StorageTenantContext>(),
                 It.IsAny<IFormFile>(),
-                It.IsAny<CancellationToken>()),
+                It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -156,10 +156,17 @@ public sealed class Priority3FileSecurityTests
         };
         var asset = new DocumentoAlmacenado("https://example.invalid/receipt.pdf",
             "solqaryn/compras/empresas/3/receipt.pdf", "raw", "application/pdf", bytes.Length);
-        storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3), archivo, requestCancellation.Token))
-            .Returns(() =>
+        storage.Setup(x => x.PrepararCarga(It.IsAny<StorageTenantContext>(), It.IsAny<string>(), It.IsAny<string>()))
+                .Returns((StorageTenantContext _, string op, string mime) =>
+                    new CompraDocumentoReservaCarga(op, CompraDocumentoReservaCarga.TipoRecurso(mime), new string('A', 64)));
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3), archivo, It.IsAny<CompraDocumentoReservaCarga>(), requestCancellation.Token))
+            .Returns((StorageTenantContext _, IFormFile __, CompraDocumentoReservaCarga reserva, CancellationToken ___) =>
             {
                 Assert.Equal(1, auditSaves);
+                using var durable = System.Text.Json.JsonDocument.Parse(auditRows[0].ValoresNuevos!);
+                Assert.Equal(reserva.OperacionId, durable.RootElement.GetProperty("operacionId").GetString());
+                Assert.Equal(reserva.HuellaDestino, durable.RootElement.GetProperty("huellaDestino").GetString());
+                Assert.Equal(reserva.ResourceType, durable.RootElement.GetProperty("tipoRecurso").GetString());
                 Assert.Single(auditRows);
                 if (phase == "provider-ack-lost")
                     return Task.FromException<DocumentoAlmacenado>(new InvalidOperationException("lost provider ACK"));
@@ -246,7 +253,7 @@ public sealed class Priority3FileSecurityTests
             phase is "before-save" or "cancel-after-stage" or "discard-failed" or "intent-audit-failed" or "provider-ack-failed" or "provider-ack-lost" ? Times.Never() : Times.Once());
         if (phase is "intent-audit-failed" or "provider-ack-failed" or "provider-ack-lost")
             documentoRepository.Verify(x => x.AddAsync(It.IsAny<CompraDocumento>()), Times.Never());
-        storage.Verify(x => x.UploadAsync(It.IsAny<StorageTenantContext>(), archivo, requestCancellation.Token),
+        storage.Verify(x => x.UploadReservedAsync(It.IsAny<StorageTenantContext>(), archivo, It.IsAny<CompraDocumentoReservaCarga>(), requestCancellation.Token),
             phase == "intent-audit-failed" ? Times.Never() : Times.Once());
         documentoRepository.Verify(x => x.DescartarCargaPendiente(It.IsAny<CompraDocumento>()),
             phase is "before-save" or "cancel-after-stage" or "discard-failed" ? Times.Once() : Times.Never());
@@ -260,6 +267,8 @@ public sealed class Priority3FileSecurityTests
         Assert.True(Guid.TryParseExact(operationId, "N", out _));
         Assert.Equal("INTENCION_CARGA", intent.RootElement.GetProperty("estado").GetString());
         Assert.False(intent.RootElement.TryGetProperty("huellaObjeto", out _));
+        Assert.Equal(new string('A', 64), intent.RootElement.GetProperty("huellaDestino").GetString());
+        Assert.Equal("raw", intent.RootElement.GetProperty("tipoRecurso").GetString());
         if (auditRows.Count >= 2)
         {
             using var ack = System.Text.Json.JsonDocument.Parse(auditRows[1].ValoresNuevos!);
@@ -487,8 +496,8 @@ public sealed class Priority3FileSecurityTests
 
         await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UploadAsync(7, archivo));
         Assert.True(revoked);
-        storage.Verify(x => x.UploadAsync(It.IsAny<StorageTenantContext>(),
-            It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Never());
+        storage.Verify(x => x.UploadReservedAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()), Times.Never());
         documents.Verify(x => x.AddAsync(It.IsAny<CompraDocumento>()), Times.Never());
         documents.Verify(x => x.SaveChangesAsync(), Times.Never());
         auditRepo.Verify(x => x.SaveChangesAsync(), Times.Never());

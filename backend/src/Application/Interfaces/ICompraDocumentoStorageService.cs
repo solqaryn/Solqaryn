@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Solqaryn.Application.Exceptions;
 
 namespace Solqaryn.Application.Interfaces;
 
@@ -9,8 +10,47 @@ public record DocumentoAlmacenado(
     string ContentType,
     long SizeBytes);
 
+// Identidad reproducible, calculada sin E/S antes de registrar la intención.
+public sealed record CompraDocumentoReservaCarga(
+    string OperacionId, string ResourceType, string HuellaDestino)
+{
+    public static bool EsOperacionCanonica(string? value) =>
+        Guid.TryParseExact(value, "N", out var id) && id != Guid.Empty &&
+        id.ToString("N") == value;
+
+    public static bool EsHuella(string? value) =>
+        value is { Length: 64 } &&
+        value.All(c => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'));
+
+    public static string TipoRecurso(string? contentType) =>
+        contentType?.ToLowerInvariant() switch
+        {
+            "application/pdf" => "raw",
+            "image/jpeg" or "image/png" or "image/webp" => "image",
+            _ => throw new BusinessRuleException("El tipo de comprobante no está permitido.")
+        };
+
+    public void Exigir(string operation, string? contentType)
+    {
+        if (!EsOperacionCanonica(operation) || OperacionId != operation ||
+            ResourceType != TipoRecurso(contentType) || !EsHuella(HuellaDestino))
+            throw new BusinessRuleException("La reserva de carga no coincide con la operación autorizada.");
+    }
+}
+
 public interface ICompraDocumentoStorageService
 {
+    // La preparación es local y no crea ni modifica objetos del proveedor.
+    CompraDocumentoReservaCarga PrepararCarga(
+        StorageTenantContext tenant, string operacionId, string contentType) =>
+        throw new NotSupportedException("El storage debe implementar la reserva de destino.");
+
+    Task<DocumentoAlmacenado> UploadReservedAsync(
+        StorageTenantContext tenant, IFormFile archivo, CompraDocumentoReservaCarga reserva,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException<DocumentoAlmacenado>(
+            new NotSupportedException("El storage debe implementar la carga con destino reservado."));
+
     /// Contrato legacy. Los consumidores tenant-owned deben migrar al overload
     /// que exige <see cref="StorageTenantContext"/>.
     Task<DocumentoAlmacenado> UploadAsync(IFormFile archivo);

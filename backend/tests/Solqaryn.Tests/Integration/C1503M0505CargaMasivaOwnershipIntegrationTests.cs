@@ -385,8 +385,11 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
             var assetA = new DocumentoAlmacenado("https://example.invalid/upload-A", "ci-A", "raw", "application/pdf", 9);
             var assetB = new DocumentoAlmacenado("https://example.invalid/upload-B", "ci-B", "raw", "application/pdf", 9);
             var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
-            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
-                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+            storage.Setup(x => x.PrepararCarga(It.IsAny<StorageTenantContext>(), It.IsAny<string>(), It.IsAny<string>()))
+                .Returns((StorageTenantContext _, string op, string mime) =>
+                    new CompraDocumentoReservaCarga(op, CompraDocumentoReservaCarga.TipoRecurso(mime), new string('A', 64)));
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
                 .Returns(async () =>
                 {
                     await using var revocation = new AppDbContext(options);
@@ -396,8 +399,8 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                     await revocation.SaveChangesAsync();
                     return assetA;
                 });
-            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == bId && t.UsuarioId == actorB),
-                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == bId && t.UsuarioId == actorB),
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(assetB);
             storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
                     assetA.PublicId, assetA.ResourceType, CancellationToken.None))
@@ -453,7 +456,9 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                     // confirmation is authorized after the membership is revoked.
                     Assert.Single(audit.Invocations);
                     var intent = AuditPayload(0, ownA, "CompraDocumentoCarga", "INTENCION_CARGA", ownA);
-                    Assert.Equal(3, intent.EnumerateObject().Count());
+                    Assert.Equal(5, intent.EnumerateObject().Count());
+                    Assert.Equal(new string('A', 64), intent.GetProperty("huellaDestino").GetString());
+                    Assert.Equal("raw", intent.GetProperty("tipoRecurso").GetString());
                     Assert.False(intent.TryGetProperty("huellaObjeto", out _));
                     await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UploadAsync(ownA, file));
                     Assert.Single(audit.Invocations);
@@ -468,7 +473,9 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                     // facts, in order, and never log the raw provider locator.
                     Assert.Equal(3, audit.Invocations.Count);
                     var intent = AuditPayload(0, ownB, "CompraDocumentoCarga", "INTENCION_CARGA", ownB);
-                    Assert.Equal(3, intent.EnumerateObject().Count());
+                    Assert.Equal(5, intent.EnumerateObject().Count());
+                    Assert.Equal(new string('A', 64), intent.GetProperty("huellaDestino").GetString());
+                    Assert.Equal("raw", intent.GetProperty("tipoRecurso").GetString());
                     Assert.False(intent.TryGetProperty("huellaObjeto", out _));
                     var ack = AuditPayload(1, ownB, "CompraDocumentoCarga", "ACK_CARGA_PROVEEDOR", ownB);
                     var local = AuditPayload(2, result.Id, "CompraDocumento", "CARGA_LOCAL_CONFIRMADA", ownB);
@@ -482,6 +489,11 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                         })));
                     Assert.Equal(expectedDigest, ack.GetProperty("huellaObjeto").GetString());
                     Assert.Equal(expectedDigest, local.GetProperty("huellaObjeto").GetString());
+                    foreach (var stage in new[] { ack, local })
+                    {
+                        Assert.Equal(intent.GetProperty("huellaDestino").GetString(), stage.GetProperty("huellaDestino").GetString());
+                        Assert.Equal("raw", stage.GetProperty("tipoRecurso").GetString());
+                    }
                     foreach (var payload in new[] { intent, ack, local })
                     {
                         Assert.DoesNotContain(assetB.Url, payload.GetRawText());
@@ -492,12 +504,13 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
 
             await ExerciseAsync(aId, actorA, true);
             await ExerciseAsync(bId, actorB, false);
-            storage.Verify(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
-                It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Once);
-            storage.Verify(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == bId && t.UsuarioId == actorB),
-                It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
+                It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == bId && t.UsuarioId == actorB),
+                It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()), Times.Once);
             storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == aId && t.UsuarioId == actorA),
                 assetA.PublicId, assetA.ResourceType, CancellationToken.None), Times.Once);
+            storage.Verify(x => x.PrepararCarga(It.IsAny<StorageTenantContext>(), It.IsAny<string>(), "application/pdf"), Times.Exactly(2));
             storage.VerifyNoOtherCalls();
 
             await using var readback = new AppDbContext(options);

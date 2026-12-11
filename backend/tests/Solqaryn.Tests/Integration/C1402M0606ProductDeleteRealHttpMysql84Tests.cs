@@ -922,8 +922,11 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 "ci-upload-A", "raw", "application/pdf", 9);
             var uploadB = new DocumentoAlmacenado("https://example.invalid/c1402-upload-B",
                 "ci-upload-B", "raw", "application/pdf", 9);
-            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
-                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+            storage.Setup(x => x.PrepararCarga(It.IsAny<StorageTenantContext>(), It.IsAny<string>(), It.IsAny<string>()))
+                .Returns((StorageTenantContext _, string op, string mime) =>
+                    new CompraDocumentoReservaCarga(op, CompraDocumentoReservaCarga.TipoRecurso(mime), new string('A', 64)));
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
                 .Returns(async () =>
                 {
                     // Revoke only the edit grant, not membership, while storage is in flight.
@@ -934,8 +937,8 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     await mutate.SaveChangesAsync();
                     return uploadA;
                 });
-            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
-                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(uploadB);
             storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
                     uploadA.PublicId, uploadA.ResourceType, CancellationToken.None))
@@ -1181,10 +1184,10 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             Assert.Equal(b.Id, legitimate.EmpresaId);
             Assert.Equal(ownB.Purchase, legitimate.CompraId);
             Assert.Equal(userB.Id, legitimate.CreadoPorUsuarioId);
-            storage.Verify(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
-                It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Once);
-            storage.Verify(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
-                It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
+                It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()), Times.Once);
             storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
                 uploadA.PublicId, uploadA.ResourceType, CancellationToken.None), Times.Once);
 
@@ -1215,6 +1218,11 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 var digest = ack.RootElement.GetProperty("huellaObjeto").GetString();
                 Assert.Equal(64, digest!.Length);
                 Assert.Equal(digest, committed.RootElement.GetProperty("huellaObjeto").GetString());
+                foreach (var stage in new[] { ack.RootElement, committed.RootElement })
+                {
+                    Assert.Equal(new string('A', 64), stage.GetProperty("huellaDestino").GetString());
+                    Assert.Equal("raw", stage.GetProperty("tipoRecurso").GetString());
+                }
                 Assert.DoesNotContain(uploadB.Url, stages[1].ValoresNuevos!);
                 Assert.DoesNotContain(uploadB.PublicId, stages[1].ValoresNuevos!);
                 Assert.Equal(CompraDocumentoEvidenciaSql.ConfirmacionLocalRegistrada,
@@ -1288,16 +1296,16 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             {
                 await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS C1402RejectUploadIntent");
             }
-            storage.Verify(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
-                It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Once);
+            storage.Verify(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()), Times.Once);
 
             // Reproduce the original false success with a real isolated MySQL
             // audit failure. The new metadata INSERT must roll back with its audit.
             var auditFailedUpload = new DocumentoAlmacenado("https://example.invalid/c1402-upload-audit-failed",
                 "ci-upload-audit-failed", "raw", "application/pdf", 9);
-            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t =>
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t =>
                     t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
-                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(auditFailedUpload);
             await db.Database.ExecuteSqlRawAsync(
                 "CREATE TRIGGER C1402RejectFinalUploadAudit BEFORE INSERT ON RegistrosAuditoria " +
@@ -1332,9 +1340,9 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             }
             storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
                 auditFailedUpload.PublicId, auditFailedUpload.ResourceType, It.IsAny<CancellationToken>()), Times.Never);
-            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t =>
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t =>
                     t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
-                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(uploadB);
 
             async Task DeleteAsync((int Purchase, int Document) target, int tenant,
@@ -1544,8 +1552,8 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             var revokedParent = await SeedAsync(b.Id, userB.Id, "ADMISSION");
             var rejectedAsset = new DocumentoAlmacenado("https://example.invalid/c1402-upload-admission",
                 "ci-upload-admission", "raw", "application/pdf", 9);
-            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
-                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(rejectedAsset);
             storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
                     rejectedAsset.PublicId, rejectedAsset.ResourceType, CancellationToken.None))
@@ -1642,9 +1650,9 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             var bothUploaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var arrivals = 0;
             var compensated = new System.Collections.Concurrent.ConcurrentBag<string>();
-            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
-                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
-                .Returns(async (StorageTenantContext _, IFormFile __, CancellationToken ct) =>
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
+                .Returns(async (StorageTenantContext _, IFormFile __, CompraDocumentoReservaCarga reserva, CancellationToken ct) =>
                 {
                     var n = Interlocked.Increment(ref arrivals);
                     if (n == 2) bothUploaded.TrySetResult();

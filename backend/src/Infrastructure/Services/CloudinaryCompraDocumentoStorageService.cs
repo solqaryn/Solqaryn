@@ -60,29 +60,50 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         return await UploadAsync(tenant, archivo, RequestAborted);
     }
 
-    public async Task<DocumentoAlmacenado> UploadAsync(
-        StorageTenantContext tenant,
-        IFormFile archivo,
+    public Task<DocumentoAlmacenado> UploadAsync(
+        StorageTenantContext tenant, IFormFile archivo,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(archivo);
+        cancellationToken.ThrowIfCancellationRequested();
+        var reserva = PrepararCarga(tenant, Guid.NewGuid().ToString("N"), archivo.ContentType);
+        return UploadReservedAsync(tenant, archivo, reserva, cancellationToken);
+    }
+
+    public CompraDocumentoReservaCarga PrepararCarga(
+        StorageTenantContext tenant, string operacionId, string contentType) =>
+        CompraDocumentoUploadReservationPolicy.Create(
+            tenant, _cloudName, TenantFolder(tenant).Trim('/'), operacionId, contentType).Reserva;
+
+    public async Task<DocumentoAlmacenado> UploadReservedAsync(
+        StorageTenantContext tenant, IFormFile archivo, CompraDocumentoReservaCarga reserva,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tenant);
         ArgumentNullException.ThrowIfNull(archivo);
+        ArgumentNullException.ThrowIfNull(reserva);
         cancellationToken.ThrowIfCancellationRequested();
+        reserva.Exigir(reserva.OperacionId, archivo.ContentType);
+        var folder = TenantFolder(tenant).Trim('/');
+        var expected = CompraDocumentoUploadReservationPolicy.Create(
+            tenant, _cloudName, folder, reserva.OperacionId, archivo.ContentType);
+        if (expected.Reserva != reserva)
+            throw new BusinessRuleException("La reserva no pertenece al contexto de almacenamiento vigente.");
+
         RegistrarPermitido(tenant, "upload", "TENANT_SCOPE_VERIFIED");
-        var uploaded = await UploadInternalAsync(archivo, TenantFolder(tenant), cancellationToken);
+        var uploaded = await UploadInternalAsync(
+            archivo, expected.PublicId, reserva.ResourceType, cancellationToken);
         try
         {
-            CompraDocumentoUploadLocatorPolicy.RequireConfirmedLocator(
-                uploaded, _cloudName, TenantFolder(tenant).Trim('/'));
+            CompraDocumentoUploadReservationPolicy.RequireReservedLocator(
+                uploaded, _cloudName, folder, expected.PublicId, reserva.ResourceType);
         }
         catch (BusinessRuleException)
         {
-            // A mismatched provider locator is not authority to delete any asset.
+            // An unexpected response must never authorize compensation of another object.
             RegistrarDenegado(tenant, "upload", "PROVIDER_LOCATOR_MISMATCH");
             throw;
         }
-        // The provider may commit the upload even if the client disconnects.
-        // Keep the returned locator until cancellation has been compensated.
         return await CompraDocumentoUploadCompletion.CompleteAsync(
             uploaded,
             asset => DeleteAsync(tenant, asset.PublicId, asset.ResourceType, CancellationToken.None),
@@ -90,57 +111,30 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
     }
 
     private async Task<DocumentoAlmacenado> UploadInternalAsync(
-        IFormFile archivo,
-        string folder,
+        IFormFile archivo, string publicId, string resourceType,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-
         try
         {
             await using var stream = archivo.OpenReadStream();
-            var esPdf = string.Equals(archivo.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase);
+            var parametros = CompraDocumentoUploadReservationPolicy.CreateUploadParameters(
+                publicId, archivo.ContentType, archivo.FileName, stream);
+            RawUploadResult resultado;
+            if (parametros is ImageUploadParams imagen)
+                resultado = await _cloudinary.UploadAsync(imagen);
+            else
+                resultado = await _cloudinary.UploadAsync(parametros);
+            if (resultado is null || resultado.Error is not null ||
+                resultado.SecureUrl is null || resultado.ResourceType != resourceType)
+                throw new BusinessRuleException("Cloudinary no confirmó el comprobante reservado.");
 
-            if (esPdf)
-            {
-                var parametros = new RawUploadParams
-                {
-                    File = new FileDescription(archivo.FileName, stream),
-                    Folder = folder,
-                    UseFilename = true,
-                    UniqueFilename = true
-                };
-
-                var resultado = await _cloudinary.UploadAsync(parametros);
-                if (resultado.Error is not null)
-                    throw new BusinessRuleException("Cloudinary rechazó el comprobante PDF.");
-
-                return new DocumentoAlmacenado(
-                    resultado.SecureUrl.ToString(),
-                    resultado.PublicId,
-                    "raw",
-                    archivo.ContentType,
-                    archivo.Length);
-            }
-
-            var parametrosImagen = new ImageUploadParams
-            {
-                File = new FileDescription(archivo.FileName, stream),
-                Folder = folder,
-                UseFilename = true,
-                UniqueFilename = true
-            };
-
-            var resultadoImagen = await _cloudinary.UploadAsync(parametrosImagen);
-            if (resultadoImagen.Error is not null)
-                throw new BusinessRuleException("Cloudinary rechazó la imagen del comprobante.");
-
+            // Overwrite=false can return an existing object, not a new upload.
+            // Neither that response nor a malformed response authorizes deletion.
+            CompraDocumentoUploadReservationPolicy.RequireNewResponseJson(resultado.JsonObj);
             return new DocumentoAlmacenado(
-                resultadoImagen.SecureUrl.ToString(),
-                resultadoImagen.PublicId,
-                "image",
-                archivo.ContentType,
-                archivo.Length);
+                resultado.SecureUrl.ToString(), resultado.PublicId, resourceType,
+                archivo.ContentType, archivo.Length);
         }
         catch (OperationCanceledException)
         {
@@ -153,7 +147,7 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         catch
         {
             throw new BusinessRuleException(
-                "No se pudo almacenar el comprobante en Cloudinary. Intenta nuevamente.");
+                "No se pudo confirmar la carga del comprobante en Cloudinary.");
         }
     }
 
@@ -554,5 +548,65 @@ public static class CompraDocumentoUploadLocatorPolicy
                (string.Equals(segments[1], "image", StringComparison.Ordinal) ||
                 string.Equals(segments[1], "raw", StringComparison.Ordinal)) &&
                string.Equals(segments[2], "upload", StringComparison.Ordinal);
+    }
+}
+
+
+// Policy for a server-generated, tenant/environment-bound destination.
+public static class CompraDocumentoUploadReservationPolicy
+{
+    public static (CompraDocumentoReservaCarga Reserva, string PublicId) Create(
+        StorageTenantContext tenant, string cloudName, string tenantFolder,
+        string operacionId, string contentType)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        if (!CompraDocumentoReservaCarga.EsOperacionCanonica(operacionId) ||
+            string.IsNullOrWhiteSpace(cloudName) ||
+            !tenantFolder.EndsWith("/" + tenant.TenantPrefix, StringComparison.Ordinal))
+            throw new BusinessRuleException("No se pudo determinar el destino autorizado.");
+        var resourceType = CompraDocumentoReservaCarga.TipoRecurso(contentType);
+        var publicId = tenantFolder + "/comprobante-" + operacionId +
+            (resourceType == "raw" ? ".pdf" : "");
+        if (!CloudinaryFolderResolver.HasCanonicalTenantPublicId(publicId, tenantFolder))
+            throw new BusinessRuleException("El destino del comprobante no es válido.");
+        var digest = Convert.ToHexString(SHA256.HashData(
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                version = 1, cloudName, empresaId = tenant.EmpresaId,
+                usuarioId = tenant.UsuarioId, publicId, resourceType
+            })));
+        return (new CompraDocumentoReservaCarga(operacionId, resourceType, digest), publicId);
+    }
+
+    public static RawUploadParams CreateUploadParameters(
+        string publicId, string contentType, string fileName, Stream stream)
+    {
+        RawUploadParams parameters = CompraDocumentoReservaCarga.TipoRecurso(contentType) == "raw"
+            ? new RawUploadParams()
+            : new ImageUploadParams();
+        parameters.File = new FileDescription(fileName, stream);
+        parameters.PublicId = publicId;
+        parameters.UseFilename = false;
+        parameters.UniqueFilename = false;
+        parameters.Overwrite = false;
+        return parameters;
+    }
+
+    public static void RequireNewResponseJson(Newtonsoft.Json.Linq.JToken? json)
+    {
+        if (json is not Newtonsoft.Json.Linq.JObject response ||
+            (response.TryGetValue("existing", StringComparison.Ordinal, out var existing) &&
+             (existing.Type != Newtonsoft.Json.Linq.JTokenType.Boolean || (bool)existing)))
+            throw new BusinessRuleException("El proveedor no confirmó la creación de un objeto nuevo.");
+    }
+
+    public static void RequireReservedLocator(
+        DocumentoAlmacenado asset, string cloudName, string folder,
+        string expectedPublicId, string expectedResourceType)
+    {
+        CompraDocumentoUploadLocatorPolicy.RequireConfirmedLocator(asset, cloudName, folder);
+        if (!string.Equals(asset.PublicId, expectedPublicId, StringComparison.Ordinal) ||
+            !string.Equals(asset.ResourceType, expectedResourceType, StringComparison.Ordinal))
+            throw new BusinessRuleException("El proveedor devolvió un destino distinto del reservado.");
     }
 }

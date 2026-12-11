@@ -138,6 +138,8 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
         bool? carga = null;
         int? documentoId = null;
         string? huella = null;
+        bool? reservaPresente = null;
+        string? tipoReserva = null, huellaReserva = null;
         try
         {
             for (var i = 0; i < facts.Count; i++)
@@ -169,6 +171,27 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
 
                 if (carga.Value)
                 {
+                    // Historical evidence can lack a reservation, but never mix
+                    // reserved and historical stages or accept a changed destination.
+                    var tieneTipo = root.TryGetProperty("tipoRecurso", out var tipo);
+                    var tieneHuella = root.TryGetProperty("huellaDestino", out var destino);
+                    if (tieneTipo != tieneHuella)
+                        return CompraDocumentoEvidenciaSql.Inconsistente;
+                    reservaPresente ??= tieneTipo;
+                    if (reservaPresente != tieneTipo)
+                        return CompraDocumentoEvidenciaSql.Inconsistente;
+                    if (tieneTipo)
+                    {
+                        if (tipo.ValueKind != JsonValueKind.String ||
+                            tipo.GetString() is not ("raw" or "image") ||
+                            destino.ValueKind != JsonValueKind.String ||
+                            !CompraDocumentoReservaCarga.EsHuella(destino.GetString()))
+                            return CompraDocumentoEvidenciaSql.Inconsistente;
+                        tipoReserva ??= tipo.GetString();
+                        huellaReserva ??= destino.GetString();
+                        if (tipoReserva != tipo.GetString() || huellaReserva != destino.GetString())
+                            return CompraDocumentoEvidenciaSql.Inconsistente;
+                    }
                     if (i < 2 && (fact.Entidad != "CompraDocumentoCarga" || fact.ReferenciaId != compraId) ||
                         i == 2 && (fact.Entidad != "CompraDocumento" || fact.ReferenciaId is not > 0))
                         return CompraDocumentoEvidenciaSql.Inconsistente;

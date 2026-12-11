@@ -17,6 +17,82 @@ namespace Solqaryn.Tests.Application.Storage;
 public class CompraDocumentoUploadCompletionTests
 {
     [Theory]
+    [InlineData("application/pdf", "raw", ".pdf")]
+    [InlineData("image/jpeg", "image", "")]
+    [InlineData("image/png", "image", "")]
+    [InlineData("image/webp", "image", "")]
+    public void ReservationIdentifiesExactDestinationAndPreventsOverwrite(
+        string mime, string type, string extension)
+    {
+        var (storage, tenant) = CreateDeleteFixture();
+        var op = Guid.NewGuid().ToString("N");
+        const string folder = "dev/solqaryn/compras/empresas/31";
+        var target = CompraDocumentoUploadReservationPolicy.Create(tenant, "demo-test", folder, op, mime);
+        Assert.Equal(folder + "/comprobante-" + op + extension, target.PublicId);
+        Assert.Equal(target.Reserva, storage.PrepararCarga(tenant, op, mime));
+        Assert.Equal(type, target.Reserva.ResourceType);
+        Assert.Matches("^[A-F0-9]{64}$", target.Reserva.HuellaDestino);
+        Assert.NotEqual(target.Reserva.HuellaDestino, storage.PrepararCarga(tenant, Guid.NewGuid().ToString("N"), mime).HuellaDestino);
+        Assert.NotEqual(target.Reserva.HuellaDestino, CompraDocumentoUploadReservationPolicy.Create(
+            tenant, "another-cloud", folder, op, mime).Reserva.HuellaDestino);
+        using var stream = new System.IO.MemoryStream(new byte[] { 1, 2, 3 });
+        var parameters = CompraDocumentoUploadReservationPolicy.CreateUploadParameters(
+            target.PublicId, mime, "receipt", stream);
+        Assert.Equal(target.PublicId, parameters.PublicId);
+        Assert.Equal(false, parameters.Overwrite);
+        Assert.Equal(false, parameters.UseFilename);
+        Assert.Equal(false, parameters.UniqueFilename);
+        Assert.Equal(type == "image", parameters is ImageUploadParams);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"existing\":false}")]
+    public void NewResponseDoesNotClaimExistingObject(string json) =>
+        CompraDocumentoUploadReservationPolicy.RequireNewResponseJson(Newtonsoft.Json.Linq.JToken.Parse(json));
+
+    [Theory]
+    [InlineData("{\"existing\":true}")]
+    [InlineData("{\"existing\":\"false\"}")]
+    [InlineData("{\"existing\":null}")]
+    [InlineData("[]")]
+    public void AmbiguousOrExistingResponseCannotAuthorizeCompensation(string json) =>
+        Assert.Throws<BusinessRuleException>(() =>
+            CompraDocumentoUploadReservationPolicy.RequireNewResponseJson(Newtonsoft.Json.Linq.JToken.Parse(json)));
+
+    [Fact]
+    public void ReservedLocatorRejectsAnotherObjectEvenInsideTheSameTenant()
+    {
+        const string folder = "dev/solqaryn/compras/empresas/31";
+        var asset = new DocumentoAlmacenado(
+            "https://res.cloudinary.com/demo-test/raw/upload/v123/" + folder + "/other.pdf",
+            folder + "/other.pdf", "raw", "application/pdf", 9);
+        CompraDocumentoUploadReservationPolicy.RequireReservedLocator(
+            asset, "demo-test", folder, asset.PublicId, "raw");
+        Assert.Throws<BusinessRuleException>(() => CompraDocumentoUploadReservationPolicy.RequireReservedLocator(
+            asset, "demo-test", folder, folder + "/reserved.pdf", "raw"));
+    }
+
+    [Theory]
+    [InlineData("../other")]
+    [InlineData("00000000000000000000000000000000")]
+    [InlineData("INVALID")]
+    public void InvalidOperationCannotReserveDestination(string op)
+    {
+        var (storage, tenant) = CreateDeleteFixture();
+        Assert.Throws<BusinessRuleException>(() => storage.PrepararCarga(tenant, op, "application/pdf"));
+    }
+
+    [Fact]
+    public void ReservationRejectsForeignTenantFolder()
+    {
+        var (_, tenant) = CreateDeleteFixture();
+        Assert.Throws<BusinessRuleException>(() => CompraDocumentoUploadReservationPolicy.Create(
+            tenant, "demo-test", "dev/solqaryn/compras/empresas/32",
+            Guid.NewGuid().ToString("N"), "application/pdf"));
+    }
+
+    [Theory]
     [InlineData("raw")]
     [InlineData("image")]
     public async Task ConfirmedUploadCancelledDuringProviderIo_IsCompensatedBeforeCancellation(string type)
