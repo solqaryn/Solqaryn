@@ -1,0 +1,94 @@
+name: QA - Lote 21 integracion privada comprobantes
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-lote21-integracion-privada.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qa-lote21-integracion-privada
+  cancel-in-progress: false
+
+jobs:
+  integration:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Identidad y preservacion de esquema y frontend
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '35427c2b21995a1ff8ce61e02d91f67352693280'
+          git diff --check HEAD^ HEAD
+          git diff --quiet HEAD^ HEAD -- frontend backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence backend/src/Application backend/src/Domain
+          node scripts/verify-project-scope.mjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/48703865643 --jq '[.head_sha,.head_branch,.conclusion,.run_attempt]|@tsv' | grep -Fx "$(printf '%s\t%s\t%s\t%s' 35427c2b21995a1ff8ce61e02d91f67352693280 qa success 1)"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilacion y regresion
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter 'Category!=Integration&Category!=ExternalQA' --logger "trx;LogFileName=qa-lote21-integration-regression.trx"
+      - name: Protocolo privado y enrutamiento efectivo del servicio
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCompraDocumentoPrivadoTests|FullyQualifiedName~QaCompraDocumentoProviderProbeTests|FullyQualifiedName~QaCompraDocumentoPrivateRoutingTests' --logger "trx;LogFileName=qa-lote21-integration-routing.trx"
+          echo QA_LOTE21_PRIVATE_ROUTING_LOCAL=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote21-private-integration
+          path: backend/tests/Solqaryn.Tests/TestResults/qa-lote21-integration-*.trx
+          if-no-files-found: error
+          retention-days: 14
+  census:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope y cliente disponible
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '35427c2b21995a1ff8ce61e02d91f67352693280'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          command -v mysql
+          [[ "$(mysql --version)" == *"8.4."* ]]
+      - name: Censo agregado sin escrituras ni locators
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-lote21-document-census.py
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote21-document-census
+          path: ${{ runner.temp }}/qa-lote21-document-census.json
+          if-no-files-found: warn
+          retention-days: 14

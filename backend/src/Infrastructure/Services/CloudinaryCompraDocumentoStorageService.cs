@@ -22,13 +22,29 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
     private readonly IHttpContextAccessor? _httpContextAccessor;
     private readonly IUsuarioScopeService? _usuarioScopeService;
     private readonly ILogger<CloudinaryCompraDocumentoStorageService>? _logger;
+    private readonly CloudinaryCompraDocumentoPrivado? _privado;
+    private static readonly HttpClient ClientePrivado = new(new SocketsHttpHandler { AllowAutoRedirect = false })
+    {
+        Timeout = TimeSpan.FromSeconds(45)
+    };
 
     public CloudinaryCompraDocumentoStorageService(
         IConfiguration configuration,
         IHttpContextAccessor? httpContextAccessor = null,
         IUsuarioScopeService? usuarioScopeService = null,
         ILogger<CloudinaryCompraDocumentoStorageService>? logger = null)
+        : this(configuration, httpContextAccessor, usuarioScopeService, logger, ClientePrivado)
     {
+    }
+
+    internal CloudinaryCompraDocumentoStorageService(
+        IConfiguration configuration,
+        IHttpContextAccessor? httpContextAccessor,
+        IUsuarioScopeService? usuarioScopeService,
+        ILogger<CloudinaryCompraDocumentoStorageService>? logger,
+        HttpClient privateClient)
+    {
+        ArgumentNullException.ThrowIfNull(privateClient);
         var cloudName = configuration["Cloudinary:CloudName"];
         var apiKey = configuration["Cloudinary:ApiKey"];
         var apiSecret = configuration["Cloudinary:ApiSecret"];
@@ -52,6 +68,8 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         _httpContextAccessor = httpContextAccessor;
         _usuarioScopeService = usuarioScopeService;
         _logger = logger;
+        if (_environmentPrefix == "solqaryn_qa")
+            _privado = new CloudinaryCompraDocumentoPrivado(configuration, privateClient);
     }
 
     public async Task<DocumentoAlmacenado> UploadAsync(IFormFile archivo)
@@ -69,6 +87,9 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         ArgumentNullException.ThrowIfNull(archivo);
         cancellationToken.ThrowIfCancellationRequested();
         RegistrarPermitido(tenant, "upload", "TENANT_SCOPE_VERIFIED");
+        // QA new documents must not fall back to the public upload protocol.
+        if (_privado is not null)
+            return await _privado.SubirAsync(tenant, archivo, cancellationToken);
         return await UploadInternalAsync(archivo, TenantFolder(tenant), cancellationToken);
     }
 
@@ -165,6 +186,22 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         ArgumentNullException.ThrowIfNull(tenant);
         if (string.IsNullOrWhiteSpace(publicId))
             throw new ArgumentException("El publicId es obligatorio.", nameof(publicId));
+        if (resourceType == CloudinaryCompraDocumentoPrivado.TipoRecurso)
+        {
+            if (_privado is null)
+                throw new BusinessRuleException("El almacenamiento privado QA no está disponible.");
+            try
+            {
+                await _privado.RetirarAsync(tenant, publicId, cancellationToken);
+                RegistrarPermitido(tenant, "delete", "PRIVATE_LOCATOR_VERIFIED");
+            }
+            catch (ForbiddenAccessException)
+            {
+                RegistrarDenegado(tenant, "delete", "TENANT_LOCATOR_MISMATCH");
+                throw;
+            }
+            return;
+        }
         if (resourceType is not ("raw" or "image"))
             throw new BusinessRuleException("El tipo de recurso del comprobante no es válido.");
 
@@ -224,10 +261,34 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         if (string.IsNullOrWhiteSpace(url))
             throw new ArgumentException("La URL de almacenamiento es obligatoria.", nameof(url));
 
+        if (url.StartsWith(CloudinaryCompraDocumentoPrivado.PrefijoReferencia, StringComparison.Ordinal))
+        {
+            if (_privado is null)
+                throw new BusinessRuleException("El almacenamiento privado QA no está disponible.");
+            return DescargarPrivadoAsync(tenant, url, cancellationToken);
+        }
+        // Legacy locators retain their former guarded reader until a separate
+        // evidence-backed migration; an invalid private locator never falls back.
         ExigirLocatorTenant(tenant, url, esUrl: true, operation: "download");
         cancellationToken.ThrowIfCancellationRequested();
         RegistrarPermitido(tenant, "download", "TENANT_LOCATOR_VERIFIED");
         return DownloadInternalAsync(url, cancellationToken);
+    }
+
+    private async Task<(Stream Contenido, string ContentType)?> DescargarPrivadoAsync(
+        StorageTenantContext tenant, string referencia, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _privado!.DescargarAsync(tenant, referencia, cancellationToken);
+            RegistrarPermitido(tenant, "download", "PRIVATE_LOCATOR_VERIFIED");
+            return result;
+        }
+        catch (ForbiddenAccessException)
+        {
+            RegistrarDenegado(tenant, "download", "TENANT_LOCATOR_MISMATCH");
+            throw;
+        }
     }
 
     private async Task<(Stream Contenido, string ContentType)?> DownloadInternalAsync(

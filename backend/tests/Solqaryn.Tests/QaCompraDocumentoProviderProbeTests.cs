@@ -5,6 +5,10 @@ using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Solqaryn.API.Configuration;
+using Solqaryn.Application.Interfaces;
+using Solqaryn.Application.Exceptions;
+using Solqaryn.Infrastructure.Services;
+using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace Solqaryn.Tests;
@@ -159,4 +163,43 @@ public sealed class QaCompraDocumentoProviderProbeTests
         Assert.Equal(0, provider.Uploads);
         Assert.Empty(provider.Assets);
     }
+
+    [Fact]
+    public async Task AdaptadorDeNegocio_AltaLecturaRetiroPrivados_SinFallbackPublico()
+    {
+        using var provider = new Provider();
+        using var http = new HttpClient(provider);
+        ICompraDocumentoStorageService storage = new CloudinaryCompraDocumentoStorageService(
+            Config(), null, null, null, http);
+        var owner = StorageTenantContext.Desde(new UsuarioTenantScopeActual(int.MaxValue, int.MaxValue, 1, "QA", true));
+        var foreign = StorageTenantContext.Desde(new UsuarioTenantScopeActual(int.MaxValue - 1, int.MaxValue - 1, 1, "QA", true));
+        var payload = "%PDF-1.4 synthetic routing"u8.ToArray();
+        using var source = new MemoryStream(payload);
+        var file = new FormFile(source, 0, source.Length, "archivo", "qa.pdf")
+        { Headers = new HeaderDictionary(), ContentType = "application/pdf" };
+        var stored = await storage.UploadAsync(owner, file, default);
+        Assert.Equal("raw-authenticated", stored.ResourceType);
+        Assert.Equal("private:v1:" + stored.PublicId, stored.Url);
+        Assert.Equal(payload.Length, stored.SizeBytes);
+        Assert.Equal(1, provider.Uploads);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => storage.DownloadAsync(foreign, stored.Url, default));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => storage.DeleteAsync(foreign, stored.PublicId, stored.ResourceType, default));
+        Assert.Equal(1, provider.Downloads);
+        Assert.Equal(0, provider.Deletes);
+        var retrieved = await storage.DownloadAsync(owner, stored.Url, default);
+        Assert.NotNull(retrieved);
+        await using (var contents = retrieved.Value.Contenido)
+        {
+            using var copy = new MemoryStream();
+            await contents.CopyToAsync(copy);
+            Assert.Equal(payload, copy.ToArray());
+        }
+        Assert.Equal("application/pdf", retrieved.Value.ContentType);
+        await storage.DeleteAsync(owner, stored.PublicId, stored.ResourceType, default);
+        Assert.Null(await storage.DownloadAsync(owner, stored.Url, default));
+        Assert.Empty(provider.Assets);
+        Assert.Equal(3, provider.Downloads);
+        Assert.Equal(1, provider.Deletes);
+    }
+
 }
