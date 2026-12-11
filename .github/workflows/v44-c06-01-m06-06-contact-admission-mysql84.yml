@@ -1,0 +1,97 @@
+name: V44 C06-01.M06.06 - admission contact MySQL 8.4
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'backend/src/Application/AutomationV5/C0601ContactConsentPreflight.cs'
+      - 'backend/src/Application/AutomationV5/C0601ContactAdmissionGate.cs'
+      - 'backend/src/Infrastructure/AutomationV5/C0601IsolatedContactAdmissionStore.cs'
+      - 'backend/src/Infrastructure/AutomationV5/C0601IsolatedLandingConnectionFence.cs'
+      - 'backend/tests/Solqaryn.Tests/Integration/C0601M0606ContactAdmissionMysqlTests.cs'
+      - '.github/workflows/v44-c06-01-m06-06-contact-admission-mysql84.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: c0601-contact-m0606-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  physical-contact-admission:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: c0601_contact_bootstrap
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+    env:
+      C0601_M0305_MYSQL_TEST: "Server=127.0.0.1;Port=3306;Database=c0601_contact_bootstrap;User=root;Password=root;SslMode=Disabled;AllowPublicKeyRetrieval=True;"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+      - name: Exact SHA scope
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+      - name: Real admission concurrency, quota and replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          dotnet restore tests/Solqaryn.Tests/Solqaryn.Tests.csproj
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-restore --filter 'Category=Integration&FullyQualifiedName=Solqaryn.Tests.Integration.C0601M0606ContactAdmissionMysqlTests.VerifiedContactReservesExactlyOnceAcrossPhysicalWorkersAndEnforcesBothQuotas' --logger 'trx;LogFileName=C0601M0606ContactAdmission.trx'
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import json
+          import xml.etree.ElementTree as ET
+          paths = list(Path('tests/Solqaryn.Tests').rglob('C0601M0606ContactAdmission.trx'))
+          if len(paths) != 1:
+              raise SystemExit('CONTACT_TRX_NOT_UNIQUE')
+          root = ET.parse(paths[0]).getroot()
+          counters = root.find('.//{*}Counters')
+          if counters is None:
+              raise SystemExit('CONTACT_TRX_COUNTERS_MISSING')
+          stats = {k: int(counters.attrib.get(k, -1)) for k in ('total','passed','failed','notExecuted')}
+          name = 'Solqaryn.Tests.Integration.C0601M0606ContactAdmissionMysqlTests'
+          method = 'VerifiedContactReservesExactlyOnceAcrossPhysicalWorkersAndEnforcesBothQuotas'
+          definitions = [d for d in root.findall('.//{*}UnitTest') if d.find('{*}TestMethod') is not None and d.find('{*}TestMethod').get('className','').split(',')[0] == name and d.find('{*}TestMethod').get('name') == method]
+          if len(definitions) != 1 or not definitions[0].get('id'):
+              raise SystemExit('CONTACT_FACT_DEFINITION_NOT_UNIQUE')
+          test_id = definitions[0].get('id')
+          if sum(d.get('id') == test_id for d in root.findall('.//{*}UnitTest')) != 1:
+              raise SystemExit('CONTACT_FACT_ID_NOT_UNIQUE')
+          outcomes = [r.get('outcome') for r in root.findall('.//{*}UnitTestResult') if r.get('testId') == test_id]
+          if stats != {'total': 1, 'passed': 1, 'failed': 0, 'notExecuted': 0} or outcomes != ['Passed']:
+              raise SystemExit('CONTACT_MYSQL84_REAL_FACT_NOT_PASS')
+          evidence = {'sha': os.environ['GITHUB_SHA'], 'run_id': os.environ['GITHUB_RUN_ID'],
+                      'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'test': name + '.' + method,
+                      'outcomes': outcomes, 'counters': stats}
+          print('C0601_M0606_CONTACT_ADMISSION_REAL_MYSQL84', json.dumps(evidence, sort_keys=True))
+          Path('c0601-m0606-contact-admission-evidence.json').write_text(json.dumps(evidence, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c0601-m0606-contact-admission-mysql84-evidence
+          path: backend/c0601-m0606-contact-admission-evidence.json
+          if-no-files-found: error
+          retention-days: 7
