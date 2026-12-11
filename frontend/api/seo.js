@@ -2,6 +2,8 @@ const {
   publicOrigin,
   isIndexableHost,
   fetchVerifiedStoreJson,
+  collectCatalogNumberSources,
+  hasExactCatalogInteger,
   loadBrand,
   absoluteUrl,
   escapeHtml,
@@ -67,11 +69,11 @@ function requestedCatalogId(slug) {
   return Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : null;
 }
 
-function requireCatalogDetail(payload, id) {
+function requireCatalogDetail(payload, id, sources) {
   const detail = payload?.data;
   const slug = detail?.slug;
   if (payload?.success !== true || !detail || typeof detail !== 'object' || Array.isArray(detail) ||
-      detail.id !== id || !isCanonicalCatalogSlug(slug, id) ||
+      !hasExactCatalogInteger(sources, detail, 'id') || detail.id !== id || !isCanonicalCatalogSlug(slug, id) ||
       typeof detail.nombre !== 'string' || !detail.nombre.trim()) {
     throw new Error('Invalid public catalog detail');
   }
@@ -92,18 +94,6 @@ function validatePublicDetailMetadata(detail, kind) {
         typeof image.esPrincipal !== 'boolean'))) {
     throw new Error('Invalid public product gallery');
   }
-}
-
-// Capture only numeric tokens, scoped to their exact parsed holder. Never
-// accept a price string or an object supplied by the upstream as a token.
-function collectPriceSource(sources) {
-  return function (key, value, context) {
-    if ((key === 'precio' || key === 'precioOferta') && typeof value === 'number') {
-      if (!sources.has(this)) sources.set(this, new Map());
-      sources.get(this).set(key, context?.source);
-    }
-    return value;
-  };
 }
 
 function priceCents(product, key, sources) {
@@ -128,8 +118,8 @@ async function productPage(req, slug, brand) {
   if (id === null) return null;
   const priceSources = new WeakMap();
   const payload = await fetchVerifiedStoreJson(req, `tienda/productos/${encodeURIComponent(safe)}`, '', undefined,
-    collectPriceSource(priceSources));
-  const product = requireCatalogDetail(payload, id);
+    collectCatalogNumberSources(priceSources));
+  const product = requireCatalogDetail(payload, id, priceSources);
   validatePublicDetailMetadata(product, 'product');
   if (typeof product.activo !== 'boolean') throw new Error('Invalid public product state');
   if (!product.activo) return null;
@@ -155,8 +145,7 @@ async function productPage(req, slug, brand) {
       typeof product.ofertaActiva !== 'boolean' ||
       (product.precioOferta != null && offer === null) ||
       (product.ofertaActiva && !(offer !== null && offer > 0n && offer < normal)) ||
-      !Number.isInteger(product.cantidadDisponible) || product.cantidadDisponible < 0 ||
-      product.cantidadDisponible > 2147483647 ||
+      !hasExactCatalogInteger(priceSources, product, 'cantidadDisponible') ||
       typeof product.estaAgotado !== 'boolean' ||
       product.estaAgotado !== (product.cantidadDisponible === 0)) {
     throw new Error('Invalid public product offer or availability');
@@ -199,8 +188,10 @@ async function categoryPage(req, slug, brand) {
   const safe = safeSlug(slug);
   const id = requestedCatalogId(safe);
   if (id === null) return null;
-  const payload = await fetchVerifiedStoreJson(req, `tienda/categorias/${encodeURIComponent(safe)}`);
-  const category = requireCatalogDetail(payload, id);
+  const sources = new WeakMap();
+  const payload = await fetchVerifiedStoreJson(req, `tienda/categorias/${encodeURIComponent(safe)}`, '', undefined,
+    collectCatalogNumberSources(sources));
+  const category = requireCatalogDetail(payload, id, sources);
   validatePublicDetailMetadata(category, 'category');
 
   const canonical = `${publicOrigin(req)}/tienda/categoria/${encodeURIComponent(category.slug)}`;

@@ -14,6 +14,27 @@ function isIndexableHost(req) {
 function publicOrigin(_req) { return currentBinding().publicOrigin; }
 function apiBase(_req) { return currentBinding().apiUpstream; }
 
+const CATALOG_NUMERIC_KEYS = new Set(['id', 'cantidadDisponible', 'page', 'pageSize', 'totalCount', 'precio', 'precioOferta']);
+
+// Keep numeric tokens tied to their exact parsed holder. Only consumers validate
+// the fields they actually use; no coercion or mutation of other DTO fields.
+function collectCatalogNumberSources(sources) {
+  return function (key, value, context) {
+    if (CATALOG_NUMERIC_KEYS.has(key) && typeof value === 'number') {
+      if (!sources.has(this)) sources.set(this, new Map());
+      sources.get(this).set(key, context?.source);
+    }
+    return value;
+  };
+}
+
+function hasExactCatalogInteger(sources, holder, key) {
+  const value = holder?.[key];
+  const raw = sources.get(holder)?.get(key);
+  return Number.isSafeInteger(value) && value >= 0 && value <= 2147483647 &&
+    typeof raw === 'string' && /^(0|[1-9]\d*)$/.test(raw);
+}
+
 // Bound decoded upstream bytes, independently of Content-Length or compression.
 // The existing sitemap protocol ceiling is 50 MiB; do not accept an unbounded JSON input.
 const MAX_SEO_JSON_BYTES = 50 * 1024 * 1024;
@@ -236,6 +257,8 @@ module.exports = {
   isIndexableHost,
   fetchJson,
   fetchVerifiedStoreJson,
+  collectCatalogNumberSources,
+  hasExactCatalogInteger,
   loadBrand,
   absoluteUrl,
   escapeHtml,

@@ -2,6 +2,8 @@ const {
   publicOrigin,
   isIndexableHost,
   fetchVerifiedStoreJson,
+  collectCatalogNumberSources,
+  hasExactCatalogInteger,
   loadBrand,
   escapeXml,
   isCanonicalCatalogSlug,
@@ -10,7 +12,6 @@ const {
 } = require('../server/seo-utils');
 
 const MAX_SITEMAP_URLS = 50000;
-const MAX_CATALOG_ID = 2147483647;
 const SITEMAP_PAGE_SIZE = 96;
 // Bound the entire build, not just individual upstream requests.
 const MAX_SITEMAP_BUILD_MS = 30000;
@@ -61,7 +62,8 @@ function canonicalCatalogSlug(item) {
 }
 
 async function loadCategories(req, signal) {
-  const payload = await fetchVerifiedStoreJson(req, 'tienda/categorias', '', signal);
+  const sources = new WeakMap();
+  const payload = await fetchVerifiedStoreJson(req, 'tienda/categorias', '', signal, collectCatalogNumberSources(sources));
   if (payload?.success !== true || !Array.isArray(payload.data)) {
     throw new Error('Respuesta de categorías no válida para sitemap.');
   }
@@ -70,7 +72,7 @@ async function loadCategories(req, signal) {
     throw new Error('El catálogo de categorías excede el límite de URLs.');
   }
   return payload.data.map(item => {
-    if (!Number.isSafeInteger(item?.id) || item.id <= 0 || item.id > MAX_CATALOG_ID || seenIds.has(item.id)) {
+    if (!hasExactCatalogInteger(sources, item, 'id') || item.id <= 0 || seenIds.has(item.id)) {
       throw new Error('Invalid or repeated category identity.');
     }
     seenIds.add(item.id);
@@ -89,16 +91,17 @@ async function loadProducts(req, signal, categoriesPromise, checkDeadline) {
 
   while (page <= totalPages) {
     checkDeadline();
-    const payload = await fetchVerifiedStoreJson(req, 'tienda/productos', `?page=${page}&pageSize=${SITEMAP_PAGE_SIZE}`, signal);
+    const sources = new WeakMap();
+    const payload = await fetchVerifiedStoreJson(req, 'tienda/productos', `?page=${page}&pageSize=${SITEMAP_PAGE_SIZE}`, signal,
+      collectCatalogNumberSources(sources));
     const data = payload?.success === true ? payload.data : null;
     if (!data
       || !Array.isArray(data.items)
-      || data.page !== page
-      || !Number.isSafeInteger(data.pageSize)
+      || !hasExactCatalogInteger(sources, data, 'page') || data.page !== page
+      || !hasExactCatalogInteger(sources, data, 'pageSize')
       || data.pageSize <= 0
       || data.pageSize > SITEMAP_PAGE_SIZE
-      || !Number.isSafeInteger(data.totalCount)
-      || data.totalCount < 0) {
+      || !hasExactCatalogInteger(sources, data, 'totalCount')) {
       throw new Error('Respuesta de productos no válida para sitemap.');
     }
 
@@ -125,7 +128,7 @@ async function loadProducts(req, signal, categoriesPromise, checkDeadline) {
       throw new Error('Página incompleta de productos para sitemap.');
     }
     for (const item of data.items) {
-      if (!Number.isSafeInteger(item?.id) || item.id <= 0 || item.id > MAX_CATALOG_ID || seenProductIds.has(item.id)) {
+      if (!hasExactCatalogInteger(sources, item, 'id') || item.id <= 0 || seenProductIds.has(item.id)) {
         throw new Error('Identidad de producto inválida o repetida en sitemap.');
       }
       seenProductIds.add(item.id);

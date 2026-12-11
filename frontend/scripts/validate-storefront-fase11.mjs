@@ -264,6 +264,63 @@ try {
   expect(seoRes.body.includes('"priceCurrency":"USD"'), 'JSON-LD server-side debe respetar la moneda pública configurada.');
   expect(seoRes.header('x-robots-tag').startsWith('index,follow'), 'Producción debe permitir indexación del producto.');
 
+  // The public C# DTOs use Int32 for identities, availability and pagination.
+  // Test original JSON tokens so Number rounding cannot manufacture an integer.
+  const exactProduct = {
+    id: 11, slug: 'producto-seo-11', nombre: 'Producto SEO 11', precio: 1299,
+    precioOferta: 999, ofertaActiva: true, cantidadDisponible: 3,
+    estaAgotado: false, activo: true, imagenes: []
+  };
+  const exactCategory = { id: 11, slug: 'tecnologia-11', nombre: 'Tecnologia SEO' };
+  const exactPage = { items: [{ id: 11, slug: 'producto-seo-11', activo: true }],
+    page: 1, pageSize: 96, totalCount: 1 };
+  try {
+    const productPath = '/tienda/productos/producto-seo-11';
+    const categoryPath = '/tienda/categorias/tecnologia-11';
+    const categoriesPath = '/tienda/categorias';
+    const pagePath = '/tienda/productos';
+    const p = (patch) => ({ ...exactProduct, ...patch });
+    const c = (patch) => ({ ...exactCategory, ...patch });
+    const page = (patch) => ({ ...exactPage, ...patch });
+    const roundedId = '11.00000000000000001';
+    const cases = [
+      [productPath, 'product', p({ id: 'TOKEN' }), roundedId, false],
+      [productPath, 'product', p({ id: 'TOKEN' }), '1.1e1', false],
+      [productPath, 'product', p({ cantidadDisponible: 'TOKEN' }), '3.00000000000000001', false],
+      [productPath, 'product', p({ cantidadDisponible: 'TOKEN', estaAgotado: true }), '1e-999', false],
+      [productPath, 'product', p({ cantidadDisponible: 'TOKEN', estaAgotado: true }), '-0', false],
+      [categoryPath, 'category', c({ id: 'TOKEN' }), roundedId, false],
+      [categoriesPath, 'sitemap', [c({ id: 'TOKEN' })], roundedId, false],
+      [pagePath, 'sitemap', page({ items: [{ ...exactPage.items[0], id: 'TOKEN' }] }), roundedId, false],
+      [pagePath, 'sitemap', page({ page: 'TOKEN' }), '1.00000000000000001', false],
+      [pagePath, 'sitemap', page({ pageSize: 'TOKEN' }), '96.000000000000001', false],
+      [pagePath, 'sitemap', page({ totalCount: 'TOKEN' }), '1.00000000000000001', false],
+      [pagePath, 'sitemap', page({ items: [], totalCount: 'TOKEN' }), '1e-999', false],
+      [productPath, 'product', p({ id: 'TOKEN' }), '11', true],
+      [productPath, 'product', p({ cantidadDisponible: 'TOKEN', estaAgotado: true }), '0', true],
+      [productPath, 'product', p({ cantidadDisponible: 'TOKEN' }), '2147483647', true],
+      [categoryPath, 'category', c({ id: 'TOKEN' }), '11', true],
+      [categoriesPath, 'sitemap', [c({ id: 'TOKEN' })], '11', true],
+      [pagePath, 'sitemap', page({ pageSize: 'TOKEN' }), '96', true],
+      [pagePath, 'sitemap', page({ items: [], totalCount: 'TOKEN' }), '0', true]
+    ];
+    for (const [path, kind, data, token, accepted] of cases) {
+      const raw = JSON.stringify({ success: true, data }).replace('"TOKEN"', token);
+      transportOverride = { path, status: 200, headers: { 'content-type': 'application/json' }, raw };
+      const response = responseMock();
+      if (kind === 'sitemap') await sitemapHandler(prodReq, response);
+      else await seoHandler({ ...prodReq, query: { kind, slug: kind === 'product' ? 'producto-seo-11' : 'tecnologia-11' } }, response);
+      expect(accepted ? response.statusCode === 200 &&
+          (kind === 'sitemap' ? response.body.includes('<loc>') : response.body.includes('rel="canonical"')) :
+        response.statusCode === 503 && response.header('cache-control') === 'no-store' &&
+          response.header('x-robots-tag').startsWith('noindex') && !response.body.includes('<loc>') &&
+          !response.body.includes('rel="canonical"') && !response.body.includes('application/ld+json'),
+        'El entero original del catalogo debe conservar el contrato Int32: ' + path + ' ' + token);
+    }
+  } finally {
+    transportOverride = null;
+  }
+
   // A signed, syntactically valid DTO is not a complete representation if
   // the upstream returns a partial/non-200 response or a non-JSON media type.
   // Exercise all five public upstream GET boundaries using the real handlers.
