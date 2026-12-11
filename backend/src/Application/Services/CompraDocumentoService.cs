@@ -56,9 +56,24 @@ public class CompraDocumentoService : ICompraDocumentoService
 
     public async Task<List<CompraDocumentoDto>> GetByCompraAsync(int compraId)
     {
-        _ = await ResolverStorageTenantAsync();
+        var tenant = await ResolverStorageTenantAsync();
+        var permisos = _permisoService ?? throw new ForbiddenAccessException("No se puede verificar el permiso de lectura de compras.");
+        RequestAborted.ThrowIfCancellationRequested();
+        await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Ver);
+        RequestAborted.ThrowIfCancellationRequested();
         await ObtenerCompraAutorizadaAsync(compraId);
         var documentos = await _documentoRepository.GetByCompraIdAsync(compraId);
+
+        // Filenames and creator names are private metadata. The initial MVC
+        // grant is not authority to release them after a membership/grant change.
+        RequestAborted.ThrowIfCancellationRequested();
+        if (await ResolverStorageTenantAsync() != tenant)
+            throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
+        await ObtenerCompraAutorizadaAsync(compraId);
+        if (documentos.Any(d => d.EmpresaId != tenant.EmpresaId || d.CompraId != compraId || d.Eliminado))
+            throw new ForbiddenAccessException("No se confirmó la propiedad de los comprobantes.");
+        await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Ver);
+        RequestAborted.ThrowIfCancellationRequested();
         return documentos.Select(ToDto).ToList();
     }
 
@@ -72,6 +87,14 @@ public class CompraDocumentoService : ICompraDocumentoService
         await ValidarArchivoAsync(archivo);
 
         var cantidad = await _documentoRepository.CountByCompraIdAsync(compraId);
+        // Validation and counting can outlive the initial grant. Recheck before
+        // exposing the count or creating a remote object that would need cleanup.
+        cancellationToken.ThrowIfCancellationRequested();
+        if (await ResolverStorageTenantAsync() != tenant)
+            throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
+        await ObtenerCompraAutorizadaAsync(compraId);
+        await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
+        cancellationToken.ThrowIfCancellationRequested();
         if (cantidad >= MaxDocumentosPorCompra)
             throw new BusinessRuleException($"Una compra puede tener como máximo {MaxDocumentosPorCompra} comprobantes adjuntos.");
 

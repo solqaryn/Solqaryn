@@ -16,7 +16,7 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
     }
 
     public async Task<List<CompraDocumento>> GetByCompraIdAsync(int compraId) =>
-        await _context.CompraDocumentos
+        await _context.CompraDocumentos.AsNoTracking()
             .Where(d => d.CompraId == compraId)
             .OrderByDescending(d => d.FechaCreacion)
             .ToListAsync();

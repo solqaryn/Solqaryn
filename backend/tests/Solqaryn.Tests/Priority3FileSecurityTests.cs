@@ -236,6 +236,75 @@ public sealed class Priority3FileSecurityTests
         Assert.Equal(denyAt <= 2, bytes.CanRead);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task CompraDocumento_List_RequiresLiveReadGrantBeforeAndAfterRead(int denyAt)
+    {
+        var checks = 0;
+        var (service, documents, _, _) = CreateReceiptAuditFixture(permissions =>
+            permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Ver))
+                .Returns(() => ++checks == denyAt
+                    ? Task.FromException(new ForbiddenAccessException("Grant revoked"))
+                    : Task.CompletedTask));
+        documents.Setup(x => x.GetByCompraIdAsync(7)).ReturnsAsync(new List<CompraDocumento>
+        {
+            new() { Id = 99, EmpresaId = 3, CompraId = 7, NombreOriginal = "own.pdf",
+                ContentType = "application/pdf" }
+        });
+
+        if (denyAt == 0)
+            Assert.Equal(99, Assert.Single(await service.GetByCompraAsync(7)).Id);
+        else
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.GetByCompraAsync(7));
+        Assert.Equal(denyAt == 0 ? 2 : denyAt, checks);
+        documents.Verify(x => x.GetByCompraIdAsync(7), Times.Exactly(denyAt == 1 ? 0 : 1));
+    }
+
+    [Theory]
+    [InlineData(4, 7, false)]
+    [InlineData(3, 8, false)]
+    [InlineData(3, 7, true)]
+    public async Task CompraDocumento_List_RejectsUnexpectedOwnershipOrTombstone(int tenant, int purchase, bool deleted)
+    {
+        var (service, documents, _, _) = CreateReceiptAuditFixture();
+        documents.Setup(x => x.GetByCompraIdAsync(7)).ReturnsAsync(new List<CompraDocumento>
+        {
+            new() { Id = 99, EmpresaId = tenant, CompraId = purchase,
+                Eliminado = deleted, ContentType = "application/pdf" }
+        });
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.GetByCompraAsync(7));
+    }
+
+    [Fact]
+    public async Task CompraDocumento_Upload_RevokedDuringCountNeverCreatesRemoteObject()
+    {
+        var revoked = false;
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(permissions =>
+            permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
+                .Returns(() => revoked
+                    ? Task.FromException(new ForbiddenAccessException("Grant revoked"))
+                    : Task.CompletedTask));
+        documents.Setup(x => x.CountByCompraIdAsync(7))
+            .ReturnsAsync(() => { revoked = true; return 0; });
+        var bytes = "%PDF-1.7 fixture"u8.ToArray();
+        await using var stream = new MemoryStream(bytes);
+        IFormFile archivo = new FormFile(stream, 0, bytes.Length, "archivo", "comprobante.pdf")
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = "application/pdf"
+        };
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UploadAsync(7, archivo));
+        Assert.True(revoked);
+        storage.Verify(x => x.UploadAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Never());
+        documents.Verify(x => x.AddAsync(It.IsAny<CompraDocumento>()), Times.Never());
+        documents.Verify(x => x.SaveChangesAsync(), Times.Never());
+        auditRepo.Verify(x => x.SaveChangesAsync(), Times.Never());
+    }
+
     private static (CompraDocumentoService Service, Mock<ICompraDocumentoRepository> Documents,
         Mock<ICompraDocumentoStorageService> Storage, Mock<IAuditoriaRepository> AuditRepo) CreateReceiptAuditFixture(
         Action<Mock<IPermisoService>>? configurePermissions = null)
@@ -261,6 +330,8 @@ public sealed class Priority3FileSecurityTests
         permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
             .Returns(Task.CompletedTask);
         permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Exportar))
+            .Returns(Task.CompletedTask);
+        permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Ver))
             .Returns(Task.CompletedTask);
         configurePermissions?.Invoke(permissions);
         var user = Mock.Of<ICurrentUserService>();

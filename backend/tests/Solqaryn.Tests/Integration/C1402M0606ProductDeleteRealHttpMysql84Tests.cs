@@ -780,6 +780,21 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             db.RolPermisos.AddRange(new RolPermiso { RolId = roleA.Id, PermisoId = editPermission.Id },
                 new RolPermiso { RolId = roleB.Id, PermisoId = editPermission.Id });
             await db.SaveChangesAsync();
+            var viewPermission = await db.Permisos.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(p => p.Modulo == ModuloSistema.Compras &&
+                    p.Accion == AccionPermiso.Ver && p.Ambito == AmbitoAutorizacion.Empresa &&
+                    p.Activo && !p.Eliminado);
+            if (viewPermission is null)
+            {
+                viewPermission = new Permiso { Codigo = "C1402.COMPRAS.VER",
+                    Nombre = "C1402 isolated purchase view", Modulo = ModuloSistema.Compras,
+                    Accion = AccionPermiso.Ver, Ambito = AmbitoAutorizacion.Empresa, Activo = true };
+                db.Permisos.Add(viewPermission);
+                await db.SaveChangesAsync();
+            }
+            db.RolPermisos.AddRange(new RolPermiso { RolId = roleA.Id, PermisoId = viewPermission.Id },
+                new RolPermiso { RolId = roleB.Id, PermisoId = viewPermission.Id });
+            await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
 
             async Task<(int Purchase, int Document)> SeedAsync(int tenant, int actor, string name)
@@ -1015,6 +1030,48 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             await ExportAsync(ownA, a.Id, jwtB, HttpStatusCode.ServiceUnavailable);
             await ExportAsync((ownA.Purchase, ownB.Document), a.Id, jwtA, HttpStatusCode.NotFound);
             Assert.Equal(0, calls);
+            async Task ListAsync((int Purchase, int Document) target, int tenant, string jwt,
+                HttpStatusCode expected, string? expectedName = null)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get,
+                    $"/compras/{target.Purchase}/documentos");
+                request.Headers.TryAddWithoutValidation("X-Empresa-Id", tenant.ToString());
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
+                using var response = await client.SendAsync(request);
+                Assert.Equal(expected, response.StatusCode);
+                var content = await response.Content.ReadAsStringAsync();
+                if (expected == HttpStatusCode.OK)
+                {
+                    using var json = System.Text.Json.JsonDocument.Parse(content);
+                    var items = json.RootElement.GetProperty("data");
+                    Assert.Equal(1, items.GetArrayLength());
+                    Assert.Equal(target.Document, items[0].GetProperty("id").GetInt32());
+                    Assert.Equal(expectedName, items[0].GetProperty("nombreOriginal").GetString());
+                    Assert.False(items[0].TryGetProperty("url", out _));
+                    Assert.False(items[0].TryGetProperty("publicId", out _));
+                }
+                else
+                {
+                    Assert.DoesNotContain("A.pdf", content);
+                    Assert.DoesNotContain("B.pdf", content);
+                }
+            }
+
+            await ListAsync(ownA, a.Id, jwtA, HttpStatusCode.OK, "A.pdf");
+            await ListAsync(ownB, b.Id, jwtB, HttpStatusCode.OK, "B.pdf");
+            await ListAsync(ownB, a.Id, jwtA, HttpStatusCode.BadRequest);
+            duringDocumentRead = async () =>
+            {
+                await using var mutate = new AppDbContext(options);
+                var grant = await mutate.RolPermisos.SingleAsync(x =>
+                    x.RolId == roleA.Id && x.PermisoId == viewPermission.Id);
+                mutate.RolPermisos.Remove(grant);
+                await mutate.SaveChangesAsync();
+            };
+            await ListAsync(ownA, a.Id, jwtA, HttpStatusCode.Forbidden);
+            Assert.Null(duringDocumentRead);
+            await ListAsync(ownB, b.Id, jwtB, HttpStatusCode.OK, "B.pdf");
+
             await ExportAsync(ownA, a.Id, jwtA, HttpStatusCode.OK);
             await ExportAsync(ownB, b.Id, jwtB, HttpStatusCode.OK);
 
@@ -1361,7 +1418,12 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
     private sealed class PurchaseDocumentReadBoundary(
         ICompraDocumentoRepository inner, Func<Task> afterRead) : ICompraDocumentoRepository
     {
-        public Task<List<CompraDocumento>> GetByCompraIdAsync(int compraId) => inner.GetByCompraIdAsync(compraId);
+        public async Task<List<CompraDocumento>> GetByCompraIdAsync(int compraId)
+        {
+            var documents = await inner.GetByCompraIdAsync(compraId);
+            await afterRead();
+            return documents;
+        }
         public async Task<CompraDocumento?> GetByIdAsync(int compraId, int documentoId)
         {
             var document = await inner.GetByIdAsync(compraId, documentoId);
