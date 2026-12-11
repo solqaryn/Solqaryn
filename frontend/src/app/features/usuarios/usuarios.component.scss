@@ -39,3 +39,8 @@
 @media (max-width: 420px) {
   .search-field { max-width: 100%; }
 }
+
+.usuarios-recuperacion { padding: 20px; color: var(--color-danger); overflow-wrap: anywhere; }
+.usuarios-paginacion { display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; align-items:center; }
+.usuarios-paginacion-controles { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.usuarios-paginacion-controles button, .usuarios-recuperacion button { min-height:44px; }

@@ -1,5 +1,13 @@
 # CHANGELOG_AI
 
+## 2026-12-11 Honduras — Evidencia LIVE de lotes 23 y 24
+
+Run [48811904968](https://github.com/solqaryn/Solqaryn/actions/runs/48811904968), job 150077209010, SHA 185869931c9457e3eada6bf24ef0e887cfdc23d8, intento 1 SUCCESS. Scope Lock PASS, cinco runs causales 48802614837, 48802614819, 48802614923, 48806629479 y 48806629504 SUCCESS; identidad LIVE PASS; QA_LOTES23_24_LIVE_READ=PASS routes=2 widths=32 writes=0. Artefacto 16536347721, sha256:a6d11c3247cb171148c620bedf8bcde9efb8a2d88d0a8420090839e634f78c6f, logs y metadatos verificados; no se afirma descarga ZIP. QA_LOTES23_24_LIVE_WRITES=NOT_CERTIFIED. Se reconcilian matriz y continuidad sin cierre integral artificial; se conserva el candidato del listado de usuarios. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
+## 2026-12-11 Honduras — Lote 25 recuperacion del listado de usuarios
+
+Se selecciona /usuarios tras el bloque Perfil y Dashboard. Se elimina la consulta general alternativa ante lista vacia o fallo del endpoint paginado, se valida contrato e identidad de las filas, se implementa navegacion por paginas y total real, recuperacion explicita y descarte de respuestas de consulta o empresa anterior. Permisos reactivos y proteccion de cuenta propia por identificador verificado, no por nombre editable; controles de fila se revalidan despues de confirmaciones. El filtro de estado se identifica como local a la pagina. Ocho regresiones frontend, sin cambio del backend, esquema, datos, usuarios, roles, R1 ni seis automatizaciones. El alcance del lote es listado y seguridad de seleccion; formularios, mutaciones reales y membresias requieren evidencia adicional. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-11 Honduras — Lotes 23 y 24 comprobacion autenticada
 
 Runs 48802614837, 48802614819, 48802614923, 48806629479 y 48806629504 SUCCESS; Render LIVE b325c20. Se incorpora comprobacion autenticada de ambos recorridos sobre runtime equivalente, recuperacion, rechazo de identidad incompatible, validacion de formularios y cancelacion local de fotografia, consistencia KPI y 32 comprobaciones responsive. Se utiliza solamente lectura y login de la cuenta QA designada; no se realizan escrituras reales de perfil, contrasena, fotografia ni preferencias. No se certifican mutaciones LIVE por este recorrido. Sin cambio de runtime, esquema ni IAM. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.

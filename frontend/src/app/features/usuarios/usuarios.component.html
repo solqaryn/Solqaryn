@@ -14,7 +14,7 @@
   <input matInput [formControl]="buscador" placeholder="Escribe para buscar...">
   <mat-icon matSuffix>search</mat-icon>
 </mat-form-field>
-<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Estado</mat-label><mat-select [value]="estadoFiltro()" (selectionChange)="estadoFiltro.set($event.value)"><mat-option value="todos">Todos</mat-option><mat-option value="activos">Activos</mat-option><mat-option value="inactivos">Inactivos</mat-option><mat-option value="bloqueados">Bloqueados</mat-option></mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Estado de esta página</mat-label><mat-select [value]="estadoFiltro()" (selectionChange)="estadoFiltro.set($event.value)"><mat-option value="todos">Todos</mat-option><mat-option value="activos">Activos</mat-option><mat-option value="inactivos">Inactivos</mat-option><mat-option value="bloqueados">Bloqueados</mat-option></mat-select></mat-form-field>
 <button mat-stroked-button type="button" (click)="limpiarFiltros()"><mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
 </div>
 
@@ -80,7 +80,12 @@
 
 <div class="card">
   @if (loading()) {
-    <div class="loading"><mat-spinner></mat-spinner></div>
+    <div class="loading" role="status"><mat-spinner></mat-spinner><span class="sr-only">Consultando usuarios</span></div>
+  } @else if (errorListado() || !datosVigentes()) {
+    <div class="usuarios-recuperacion" role="alert">
+      <p>{{ errorListado() || 'No hay un contexto autorizado para consultar usuarios.' }}</p>
+      <button mat-stroked-button type="button" (click)="cargar()">Reintentar consulta</button>
+    </div>
   } @else {
     <div class="app-table-shell" role="region" aria-label="Tabla de usuarios" tabindex="0"><table class="app-data-table">
       <thead>
@@ -131,11 +136,18 @@
             </td>
           </tr>
         } @empty {
-          <tr><td colspan="5" class="empty">No hay usuarios registrados.</td></tr>
+          <tr><td colspan="5" class="empty">No hay usuarios que coincidan con los filtros de esta página.</td></tr>
         }
       </tbody>
     </table></div>
-    <footer class="app-table-footer" aria-live="polite">{{ usuariosVisibles().length }} de {{ usuarios().length }} registro(s)</footer>
+    <footer class="app-table-footer usuarios-paginacion" aria-live="polite">
+      <span>{{ usuariosVisibles().length }} de {{ usuarios().length }} en esta página · {{ total() }} en la consulta</span>
+      <div class="usuarios-paginacion-controles">
+        <button mat-stroked-button type="button" [disabled]="pagina() <= 1" (click)="cambiarPagina(-1)" aria-label="Página anterior">Anterior</button>
+        <span>Página {{ pagina() }} de {{ paginas() }}</span>
+        <button mat-stroked-button type="button" [disabled]="pagina() >= paginas()" (click)="cambiarPagina(1)" aria-label="Página siguiente">Siguiente</button>
+      </div>
+    </footer>
 
     
   }

@@ -1,5 +1,11 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-11 Honduras — Lotes 23 y 24 lectura LIVE autenticada aprobada
+
+Run [48811904968](https://github.com/solqaryn/Solqaryn/actions/runs/48811904968), job 150077209010, SHA 185869931c9457e3eada6bf24ef0e887cfdc23d8, intento 1 SUCCESS. Scope Lock PASS, cinco runs causales 48802614837, 48802614819, 48802614923, 48806629479 y 48806629504 SUCCESS; identidad LIVE PASS; QA_LOTES23_24_LIVE_READ=PASS routes=2 widths=32 writes=0. Artefacto 16536347721, sha256:a6d11c3247cb171148c620bedf8bcde9efb8a2d88d0a8420090839e634f78c6f, logs y metadatos verificados; no se afirma descarga ZIP. QA_LOTES23_24_LIVE_WRITES=NOT_CERTIFIED.
+
+Perfil: identidad, recuperacion, validacion local de formularios y seleccion/cancelacion de fotografia. Dashboard: resumen, coherencia de indicadores, permisos y recuperacion. 16 anchos por ruta. Los cambios reales de perfil, contrasena, fotografia y preferencias no se ejercitaron en LIVE; no se incrementa el total de rutas certificadas integralmente (61/150). Se inicia lote 25 listado de usuarios por autorizacion del propietario, sin cambiar IAM ni esquema. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-11 Honduras — Lote 22 lectura autenticada aprobada
 
 Run [48800120720](https://github.com/solqaryn/Solqaryn/actions/runs/48800120720), job 150035586622, SHA ac0f747bff987ffb20b79f90acf760f5341f0f55, intento 1 SUCCESS. Scope Lock, equivalencia causal, identidad desplegada, lectura autenticada poblada, permisos, recuperacion de consultas y 16 anchos PASS; cero escrituras comerciales. Artefacto 16530196070, digest sha256:e19509422e450d2cd5a91ed516a4a31c592ba3745464af9c1d0216cbc18fb650; metadatos y logs verificados, no se afirma descarga ZIP. QA_LOTE22_DURABLE_IDEMPOTENCY=NOT_CERTIFIED. Se conserva la certificacion de lectura y la evidencia funcional local, sin atribuir idempotencia persistente al runtime. No se ejecuta migracion ni se modifica IAM.
