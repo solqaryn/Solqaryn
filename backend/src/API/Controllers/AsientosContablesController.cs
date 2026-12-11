@@ -20,10 +20,10 @@ public sealed class AsientosContablesController : ControllerBase
     private readonly AppDbContext _db;
     private readonly IAsientoContableWriter _writer;
 
-    public AsientosContablesController(AppDbContext db, IAuditoriaService auditoria)
-        : this(db, auditoria, null) { }
-
-    public AsientosContablesController(AppDbContext db, IAuditoriaService auditoria, IContabilidadTransaccional? transaccional)
+    // MVC activates controllers through ActivatorUtilities.CreateFactory.
+    // A single constructor avoids ambiguity while preserving direct test callers.
+    public AsientosContablesController(AppDbContext db, IAuditoriaService auditoria,
+        IContabilidadTransaccional? transaccional = null)
     {
         _db = db;
         _writer = new AsientoContableWriter(db, auditoria, transaccional);

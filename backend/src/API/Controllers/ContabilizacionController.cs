@@ -17,10 +17,10 @@ public sealed class ContabilizacionController : ControllerBase
 {
     private readonly IContabilizacionService _service;
 
-    public ContabilizacionController(AppDbContext db, IAuditoriaService auditoria)
-        : this(db, auditoria, null) { }
-
-    public ContabilizacionController(AppDbContext db, IAuditoriaService auditoria, IContabilidadTransaccional? transaccional)
+    // MVC activates controllers through ActivatorUtilities.CreateFactory.
+    // A single constructor avoids ambiguity while preserving direct test callers.
+    public ContabilizacionController(AppDbContext db, IAuditoriaService auditoria,
+        IContabilidadTransaccional? transaccional = null)
     {
         var writer = new AsientoContableWriter(db, auditoria, transaccional);
         _service = new ContabilizacionService(db, writer);

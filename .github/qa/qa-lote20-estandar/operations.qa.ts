@@ -71,10 +71,13 @@ test('contabilidad estandar escrituras y segregacion empresarial',async()=>{
     expect([2,'Cerrado']).toContain(closed.estado);
     console.log('QA_LOTE20_PERIODS=PASS own=PASS overlap=PASS concurrent_close=PASS foreign=DENIED standard_unique=GLOBAL');
 
+    const initialEntries=await data<Paged>(await a.get(entries+'?numero='+encodeURIComponent(key+'-ASI-A'),{maxRedirects:0}),'activación MVC y lectura asientos');
+    expect(initialEntries.items).toEqual([]);
+    expect((await denied.get(entries,{maxRedirects:0})).status()).toBe(403);
     const asiento=(number:string,ids:number[],concept='Asiento propio')=>({numero:number,concepto:concept,detalles:[{cuentaContableId:ids[0],debe:15.25,haber:0},{cuentaContableId:ids[1],debe:0,haber:15.25}]});
     const body=asiento(key+'-ASI-A',[a1.id,a2.id]);
     const pair=await Promise.all([a.post(entries,{data:body}),a.post(entries,{data:body})]);
-    expect(pair.map(r=>r.status()).sort()).toEqual([200,201]);
+    expect(pair.map(r=>r.status()).sort((x,y)=>x-y),'alta y reintento HTTP concurrentes').toEqual([200,201]);
     const receipts=await Promise.all(pair.map(r=>data<Receipt>(r,'replay A')));
     expect(receipts[0].id).toBe(receipts[1].id);
     for(const receipt of receipts){expect(receipt.totalDebe).toBe(15.25);expect(receipt.totalHaber).toBe(15.25);}

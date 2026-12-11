@@ -86,7 +86,7 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '72e5c6f58b69fc6918fd9e4fc6193457fc424041'
+          test "$(git rev-parse HEAD^)" = 'e17122e27eeb44db220cb1d8da2be2f5b04cf9b8'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           git diff --quiet 13dc99d0160c98876f772d0f01a1028ed76e43ae HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
@@ -224,6 +224,19 @@ jobs:
           ./node_modules/.bin/playwright test --config=playwright.qa-finanzas-integral.config.ts --list
           ./node_modules/.bin/playwright test --config=playwright.qa-finanzas-integral.config.ts --workers=1 --retries=0
           python3 -c 'import xml.etree.ElementTree as E; c=list(E.parse("test-results/qa-finanzas-integral-results.xml").getroot().iter("testcase")); assert len(c)==1 and c[0].get("name")=="contabilidad estandar escrituras y segregacion empresarial" and all(c[0].find(k) is None for k in ("failure","error","skipped")); output=c[0].findtext("system-out") or ""; assert "QA_LOTE20_STANDARD_OPERATIONS=PASS" in output.splitlines(); print("QA_LOTE20_LOCAL_JUNIT=PASS cases=1")'
+      - name: Diagnostico causal de API local si falla el escenario
+        if: ${{ failure() && steps.scenarios.outcome == 'failure' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+          log="$RUNNER_TEMP/qa-route-api.log"
+          if test -f "$log"; then
+            grep -E '^[[:space:]]*(fail:|[[:alnum:]_.]+Exception:|at )' "$log" | tail -n 100 || true
+          fi
       - name: Publicar evidencia de operaciones
         if: ${{ always() && !cancelled() && steps.scenarios.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

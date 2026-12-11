@@ -1,3 +1,4 @@
+using Solqaryn.API.Controllers;
 using Solqaryn.Application.DTOs.Contabilidad;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
@@ -7,6 +8,7 @@ using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using Solqaryn.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
 
@@ -14,6 +16,34 @@ namespace Solqaryn.Tests;
 
 public sealed class AsientoContableWriterTests
 {
+    [Theory]
+    [InlineData(typeof(AsientosContablesController))]
+    [InlineData(typeof(ContabilizacionController))]
+    public async Task Controller_MvcFactory_ResuelveConstructorSinAmbiguedad(Type controllerType)
+    {
+        await using var db = CreateDb();
+        var services = new ServiceCollection();
+        var transaccional = new Mock<IContabilidadTransaccional>(MockBehavior.Strict);
+        var auditoria = new Mock<IAuditoriaService>(MockBehavior.Strict);
+        var resolved = 0;
+        services.AddSingleton(db);
+        services.AddSingleton<IAuditoriaService>(auditoria.Object);
+        services.AddScoped<IContabilidadTransaccional>(_ =>
+        {
+            resolved++;
+            return transaccional.Object;
+        });
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateScopes = true
+        });
+        await using var scope = provider.CreateAsyncScope();
+        var factory = ActivatorUtilities.CreateFactory(controllerType, Type.EmptyTypes);
+        var instance = factory(scope.ServiceProvider, Array.Empty<object>());
+        Assert.Equal(controllerType, instance.GetType());
+        Assert.Equal(1, resolved);
+    }
+
     [Fact]
     public async Task CreateAsync_NumeroExistente_RetornaReplaySinAuditoria()
     {
