@@ -766,3 +766,10 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ## 2026-12-11 — C15-03.M05.05 — fixture físico de exportación (DEV03 R1)
 - TASK_ID 6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID 1fa753ee-ea48-832d-97c7-ef3654eb557d; base fe2cb4d90f6f3c61b465aa11e4181ab7f2715fc0; V17 PLAN 2262 / 2000002262.
 - Recuperación de DEV CI 48714157150, job 149744601141: 183/186, tres casos de descarga fallan antes del I/O por ausencia de IPermisoService. Se integran PermisoService y repositorios reales con grants relacionales Exportar exclusivamente sintéticos en MySQL efímero A/B; se preservan revocaciones de membresía y sustitución de locator, y se comprueba denegación al retirar el grant persistido después del caso positivo. Sin cambio productivo ni bypass. A0 revisión estática, CI exacta pendiente, sin PASS/A5/LISTO; matriz E y certificación independiente pendientes. Rollback: revert ordinario.
+
+
+## 2026-12-11 — C04-02.M03.06 — aislamiento de sesión física de auditoría (DEV04 R1)
+
+- TASK_ID=6aeacb7820ac8191b7d768a6f33dfa09; RUN_ID=778b0497-52c4-8326-97b1-391cd2e2b432; base 214225dd546442d584057b1e6d33117feddb6603; V17 2000000631/R5.
+- Paquete preventivo: fuerza conexión física no pooled para el sink aislado, comprueba DATABASE() exacto antes de la transacción y conserva guard InnoDB/PK/trigger/UTC. La regresión física crea una tabla temporal homónima retenida por pooling sin reset, verifica precondición, dos ACK de replay y una sola fila permanente desde conexión independiente; temporal intacta. Hipótesis a verificar en CI, no incidente observado ni PASS local.
+- Recuperación: b491e813 run 48714157021/job 149744442794 MySQL dirigido 2/2 PASS; DEV general 48714157150 183/186, DEV03 ya reparó fixtures en 214225dd y CI 48720562780 pendiente al revisar. No se repiten ni cancelan esas corridas. E631 fuente/contrato/política autorizados, DI y A5 independiente pendientes. No migraciones, grants, proveedor live ni QA/main/PROD. Rollback: revert ordinario dev.

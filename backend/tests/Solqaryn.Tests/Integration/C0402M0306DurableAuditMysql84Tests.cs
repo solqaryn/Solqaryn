@@ -406,6 +406,69 @@ public sealed class C0402M0306DurableAuditMysql84Tests
                 flag.Parameters.AddWithValue("@id", corrupt.EventId);
                 Assert.Equal(2L, Convert.ToInt64(await flag.ExecuteScalarAsync()));
             }
+
+            // Reproduce a pooled session carrying a same-name temporary
+            // table, then prove the audit is committed to the permanent table.
+            var contaminated = new MySqlConnectionStringBuilder(isolated)
+            {
+                Pooling = true,
+                ConnectionReset = false,
+                MaximumPoolSize = 1,
+                MinimumPoolSize = 0
+            }.ConnectionString;
+            await ExecuteAsync(contaminated, """
+                CREATE TEMPORARY TABLE V23C0402ContractAuditIsolated (
+                    EventId CHAR(32) NOT NULL PRIMARY KEY,
+                    EventCode VARCHAR(64) NOT NULL,
+                    OutcomeCode VARCHAR(96) NOT NULL,
+                    IsDomainCandidateOnly BOOLEAN NOT NULL,
+                    OccurredUtc DATETIME(6) NOT NULL
+                ) ENGINE=InnoDB
+                """);
+            try
+            {
+                await using (var probe = new MySqlConnection(contaminated))
+                {
+                    await probe.OpenAsync();
+                    await using var count = probe.CreateCommand();
+                    count.CommandText = "SELECT COUNT(*) FROM V23C0402ContractAuditIsolated";
+                    Assert.Equal(0L, Convert.ToInt64(await count.ExecuteScalarAsync()));
+                }
+                var cleanSettings = new MySqlConnectionStringBuilder(isolated)
+                {
+                    Pooling = false
+                };
+                var independentEvent = new C0402ContractAuditEntry(
+                    "C0402_CONTRACT_PREFLIGHT", denied.Code, false);
+                var isolatedSink = new C0402IsolatedMySqlContractAuditSink(
+                    () => new MySqlConnection(contaminated));
+                Assert.True(await isolatedSink.AppendAsync(independentEvent, CancellationToken.None));
+                Assert.True(await isolatedSink.AppendAsync(independentEvent, CancellationToken.None));
+                await using (var durable = new MySqlConnection(cleanSettings.ConnectionString))
+                {
+                    await durable.OpenAsync();
+                    await using var read = durable.CreateCommand();
+                    read.CommandText = """
+                        SELECT COUNT(*) FROM V23C0402ContractAuditIsolated
+                        WHERE EventId = @id AND OutcomeCode = @outcome
+                        """;
+                    read.Parameters.AddWithValue("@id", independentEvent.EventId);
+                    read.Parameters.AddWithValue("@outcome", independentEvent.OutcomeCode);
+                    Assert.Equal(1L, Convert.ToInt64(await read.ExecuteScalarAsync()));
+                }
+                await using (var probe = new MySqlConnection(contaminated))
+                {
+                    await probe.OpenAsync();
+                    await using var count = probe.CreateCommand();
+                    count.CommandText = "SELECT COUNT(*) FROM V23C0402ContractAuditIsolated";
+                    Assert.Equal(0L, Convert.ToInt64(await count.ExecuteScalarAsync()));
+                }
+            }
+            finally
+            {
+                await ExecuteAsync(contaminated,
+                    "DROP TEMPORARY TABLE IF EXISTS V23C0402ContractAuditIsolated");
+            }
         }
         finally
         {

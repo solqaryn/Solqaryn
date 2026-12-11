@@ -42,7 +42,27 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
                 mysql.State != ConnectionState.Closed ||
                 !IsIsolated(mysql.ConnectionString))
                 return false;
+            // The isolated audit must use a fresh physical session. A pooled
+            // session can retain a same-name TEMPORARY table when reset is
+            // disabled; information_schema would describe the permanent table
+            // while INSERT/readback could address the temporary substitute.
+            var settings = new MySqlConnectionStringBuilder(mysql.ConnectionString)
+            {
+                Pooling = false
+            };
+            var expectedSchema = settings.Database;
+            mysql.ConnectionString = settings.ConnectionString;
             await db.OpenAsync(token);
+            token.ThrowIfCancellationRequested();
+            await using (var identity = db.CreateCommand())
+            {
+                identity.CommandText = "SELECT DATABASE()";
+                var actual = await identity.ExecuteScalarAsync(token);
+                token.ThrowIfCancellationRequested();
+                if (actual is not string schema ||
+                    !string.Equals(schema, expectedSchema, StringComparison.Ordinal))
+                    return false;
+            }
             await using var tx = await db.BeginTransactionAsync(
                 IsolationLevel.ReadCommitted, token);
             // Pin table metadata before checking the storage contract; concurrent
