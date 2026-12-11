@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-11 Honduras — Lote 22 recuperacion de confirmacion financiera sin cambio fisico
+
+Se corrige la repeticion del alta manual o revision aceptada cuando falla la lectura independiente posterior. El componente conserva el acuse en memoria del contexto autorizado, impide otro envio de esa clase y reconcilia mediante la consulta existente, verificando identidad y contenido antes de cerrar el formulario. El acuse no persiste fuera de la instancia, no se comparte entre empresas ni se almacenan datos financieros en el navegador. No se afirma idempotencia persistente frente a perdida del acuse HTTP o multiples clientes. Tres regresiones nuevas, compilacion de produccion y Scope Lock en workflow sin acceso a la base de datos QA. Sin cambio de API, entidades, esquema, permisos o usuarios. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert. Certificacion integral LIVE pendiente.
+
 ## 2026-12-11 Honduras — Lote 22 retiro del arnes fallido
 
 Por orden del propietario se revierte exclusivamente el arnes de aplicacion del commit b38a247f. Run 48779702169, job 149964614810: mantenimiento no alcanzado, pasos 8 a 14 omitidos; no hubo acceso a la fuente ni DDL. Se restaura el arbol operativo del preflight d8448573 conservando esta bitacora, el ensayo aprobado 48776644592 y la evidencia historica. No se autoriza ni ejecuta otra aplicacion mediante este retiro. Sin cambios de esquema, datos, IAM, configuracion de Render ni codigo funcional. Finanzas sigue sin certificacion integral LIVE. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.

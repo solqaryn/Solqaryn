@@ -98,6 +98,65 @@ describe('Finanzas: contexto vigente y confirmación por lectura', () => {
     expect(service.registrarManual).toHaveBeenCalledTimes(1);
   });
 
+
+  it('recupera el movimiento aceptado mediante consulta sin enviar un segundo POST', () => {
+    c.mostrarFormMovimiento.set(true);
+    c.movimientoForm.patchValue({concepto: row.concepto, monto: row.monto});
+    const ack = {...row, id: 12};
+    service.registrarManual.mockReturnValue(of(ok(ack)));
+    c.registrarMovimiento();
+    expect(c.confirmacionMovimientoPendiente()).toBe(true);
+    c.cargarTodo();
+    expect(c.datosVigentes()).toBe(true);
+    expect(c.confirmacionMovimientoPendiente()).toBe(true);
+    c.registrarMovimiento();
+    expect(service.registrarManual).toHaveBeenCalledTimes(1);
+    service.getMovimientos.mockReturnValue(of(ok([row, {...ack, metodoPagoCodigo: 'OTRO'}])));
+    c.cargarTodo();
+    expect(c.confirmacionMovimientoPendiente()).toBe(true);
+    service.getMovimientos.mockReturnValue(of(ok([row, ack])));
+    c.cargarTodo();
+    expect(c.confirmacionMovimientoPendiente()).toBe(false);
+    expect(c.mostrarFormMovimiento()).toBe(false);
+    expect(c.error()).toBeNull();
+    expect(service.registrarManual).toHaveBeenCalledTimes(1);
+  });
+
+  it('recupera la revisión aceptada sin repetir POST y conserva el control de identidad', () => {
+    c.mostrarFormRevision.set(true);
+    c.revisionForm.patchValue({fechaDesde: '2026-12-01', fechaHasta: '2026-12-10', estadoRevision: 'Revisado'});
+    const ack: RevisionFinanciera = {id: 12, fechaDesde: '2026-12-01T00:00:00',
+      fechaHasta: '2026-12-10T00:00:00', fechaRevision: '2026-12-10T12:00:00Z',
+      estadoRevision: 'Revisado', revisadoPorNombreUsuario: 'Administrador'};
+    service.registrarRevision.mockReturnValue(of(ok(ack)));
+    c.registrarRevision();
+    expect(c.confirmacionRevisionPendiente()).toBe(true);
+    c.cargarTodo();
+    c.registrarRevision();
+    expect(service.registrarRevision).toHaveBeenCalledTimes(1);
+    service.getRevisiones.mockReturnValue(of(ok([{...ack, observaciones: 'Otra revisión'}])));
+    c.cargarTodo();
+    expect(c.confirmacionRevisionPendiente()).toBe(true);
+    service.getRevisiones.mockReturnValue(of(ok([ack])));
+    c.cargarTodo();
+    expect(c.confirmacionRevisionPendiente()).toBe(false);
+    expect(c.mostrarFormRevision()).toBe(false);
+    expect(c.error()).toBeNull();
+    expect(service.registrarRevision).toHaveBeenCalledTimes(1);
+  });
+
+  it('no aplica el acuse de una empresa en el contexto de otra', () => {
+    c.movimientoForm.patchValue({concepto: row.concepto, monto: row.monto});
+    service.registrarManual.mockReturnValue(of(ok({...row, id: 12})));
+    c.registrarMovimiento();
+    expect(c.confirmacionMovimientoPendiente()).toBe(true);
+    ctx.set(tenant(2));
+    expect(c.confirmacionMovimientoPendiente()).toBe(false);
+    c.cargarTodo();
+    expect(c.datosVigentes()).toBe(true);
+    expect(c.error()).toBeNull();
+  });
+
   it('confirma el alta y sólo entonces cierra el formulario', () => {
     c.mostrarFormMovimiento.set(true);
     c.movimientoForm.patchValue({concepto: row.concepto, monto: row.monto});

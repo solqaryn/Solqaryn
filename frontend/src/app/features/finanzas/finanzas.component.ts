@@ -48,6 +48,14 @@ export class FinanzasComponent implements OnInit {
   private readonly contextoDatos = signal<TenantContextoVerificado | null>(null);
   private readonly adminDatos = signal(false);
   readonly operacionPendiente = signal(false);
+  // Un POST ya aceptado nunca se repite sólo porque falló la lectura posterior.
+  // Los acuses viven exclusivamente en esta instancia y contexto autorizado.
+  private readonly acuseMovimiento = signal<{ contexto: TenantContextoVerificado; dato: MovimientoFinanciero } | null>(null);
+  private readonly acuseRevision = signal<{ contexto: TenantContextoVerificado; dato: RevisionFinanciera } | null>(null);
+  readonly confirmacionMovimientoPendiente = computed(() =>
+    this.acuseMovimiento()?.contexto === this.tenant.contextoVerificado());
+  readonly confirmacionRevisionPendiente = computed(() =>
+    this.acuseRevision()?.contexto === this.tenant.contextoVerificado());
   readonly error = signal<string | null>(null);
   private readonly permisosRuntime = inject(PermisosRuntimeService);
 
@@ -104,6 +112,8 @@ export class FinanzasComponent implements OnInit {
         if (!this.inicializado || (contexto === this.contextoCarga && ver === this.verCarga && admin === this.adminCarga)) return;
         ++this.operacion;
         this.operacionPendiente.set(false);
+        this.acuseMovimiento.set(null);
+        this.acuseRevision.set(null);
         this.mostrarFormMovimiento.set(false);
         this.mostrarFormRevision.set(false);
         this.movimientoForm.reset({ tipo: 'Egreso', categoria: 'GastoOperativo', metodoPago: 'Efectivo' });
@@ -172,6 +182,7 @@ export class FinanzasComponent implements OnInit {
         this.adminDatos.set(admin);
         this.contextoDatos.set(contexto);
         this.aplicarFiltrosMovimientos();
+        this.reconciliarAcuses(contexto, movimientos.data, revisiones?.data ?? []);
         this.loading.set(false);
       },
       error: () => {
@@ -247,6 +258,10 @@ export class FinanzasComponent implements OnInit {
     if (selector && (selector.loading() || selector.esValorHistorico() ||
         (selector.value() ?? '') !== (this.movimientoForm.controls.metodoPago.value ?? ''))) return;
     if (this.loading() || this.operacionPendiente() || !this.datosVigentes() || !this.puedeCrearMovimiento() || this.movimientoForm.invalid) return;
+    if (this.confirmacionMovimientoPendiente()) {
+      this.error.set('El servidor aceptó un movimiento pendiente de verificar. Consulta nuevamente; no vuelvas a registrarlo.');
+      return;
+    }
     const value = this.movimientoForm.getRawValue();
     if (!value.tipo || !value.categoria || !value.concepto?.trim() || value.monto === null ||
         !this.montoValido(value.monto)) {
@@ -271,6 +286,7 @@ export class FinanzasComponent implements OnInit {
             (res.data.descripcion ?? '') !== (payload.descripcion ?? '') ||
             !this.metodoPagoConfirmado(res.data, payload.metodoPago)) return throwError(() => new Error('Movimiento no confirmado'));
         const ack = res.data;
+        this.acuseMovimiento.set({contexto, dato: ack});
         return this.finanzasService.getMovimientos().pipe(map(read => !!read?.success &&
           this.movimientosValidos(read.data) && read.data.some(m => this.mismoMovimiento(m, ack))));
       }),
@@ -280,6 +296,7 @@ export class FinanzasComponent implements OnInit {
       next: confirmado => {
         if (!vigente()) { this.falloSiContextoVigente(contexto, operacion); return; }
         if (!confirmado) { this.falloOperacion(); return; }
+        this.acuseMovimiento.set(null);
         this.movimientoForm.reset({ tipo: 'Egreso', categoria: 'GastoOperativo', metodoPago: 'Efectivo' });
         this.mostrarFormMovimiento.set(false);
         this.cargarTodo();
@@ -338,6 +355,10 @@ export class FinanzasComponent implements OnInit {
   registrarRevision(): void {
     if (this.loading() || this.operacionPendiente() || !this.datosVigentes() || !this.esAdministrador() ||
         !this.puedeCrearMovimiento() || this.revisionForm.invalid) return;
+    if (this.confirmacionRevisionPendiente()) {
+      this.error.set('El servidor aceptó una revisión pendiente de verificar. Consulta nuevamente; no vuelvas a registrarla.');
+      return;
+    }
     const value = this.revisionForm.getRawValue();
     if (!value.fechaDesde || !value.fechaHasta || !value.estadoRevision) return;
     if (value.fechaHasta < value.fechaDesde) {
@@ -362,12 +383,9 @@ export class FinanzasComponent implements OnInit {
             (res.data.observaciones ?? '') !== (payload.observaciones ?? ''))
           return throwError(() => new Error('Revisión no confirmada'));
         const ack = res.data;
+        this.acuseRevision.set({contexto, dato: ack});
         return this.finanzasService.getRevisiones().pipe(map(read => !!read?.success &&
-          this.revisionesValidas(read.data) && read.data.some(r => r.id === ack.id &&
-            this.mismoInstante(r.fechaDesde, ack.fechaDesde) && this.mismoInstante(r.fechaHasta, ack.fechaHasta) &&
-            this.mismoInstante(r.fechaRevision, ack.fechaRevision) && r.estadoRevision === ack.estadoRevision &&
-            r.revisadoPorNombreUsuario === ack.revisadoPorNombreUsuario &&
-            (r.observaciones ?? '') === (ack.observaciones ?? ''))));
+          this.revisionesValidas(read.data) && read.data.some(r => this.mismaRevision(r, ack))));
       }),
       defaultIfEmpty(false), takeUntilDestroyed(this.destroyRef),
       finalize(() => this.finalizarOperacion(operacion))
@@ -375,12 +393,39 @@ export class FinanzasComponent implements OnInit {
       next: confirmado => {
         if (!vigente()) { this.falloSiContextoVigente(contexto, operacion); return; }
         if (!confirmado) { this.falloOperacion(); return; }
+        this.acuseRevision.set(null);
         this.revisionForm.reset({ estadoRevision: 'Revisado' });
         this.mostrarFormRevision.set(false);
         this.cargarTodo();
       },
       error: () => this.falloSiContextoVigente(contexto, operacion)
     });
+  }
+
+  private reconciliarAcuses(contexto: TenantContextoVerificado, movimientos: MovimientoFinanciero[],
+                           revisiones: RevisionFinanciera[]): void {
+    const movimiento = this.acuseMovimiento();
+    if (movimiento?.contexto === contexto && movimientos.some(m => this.mismoMovimiento(m, movimiento.dato))) {
+      this.acuseMovimiento.set(null);
+      this.movimientoForm.reset({ tipo: 'Egreso', categoria: 'GastoOperativo', metodoPago: 'Efectivo' });
+      this.mostrarFormMovimiento.set(false);
+    }
+    const revision = this.acuseRevision();
+    if (this.esAdministrador() && revision?.contexto === contexto && revisiones.some(r => this.mismaRevision(r, revision.dato))) {
+      this.acuseRevision.set(null);
+      this.revisionForm.reset({ estadoRevision: 'Revisado' });
+      this.mostrarFormRevision.set(false);
+    }
+    if (this.confirmacionMovimientoPendiente() || this.confirmacionRevisionPendiente()) {
+      this.error.set('Hay un registro aceptado pendiente de verificar. Consulta nuevamente sin repetir el envío.');
+    }
+  }
+
+  private mismaRevision(a: RevisionFinanciera, b: RevisionFinanciera): boolean {
+    return a.id === b.id && this.mismoInstante(a.fechaDesde, b.fechaDesde) &&
+      this.mismoInstante(a.fechaHasta, b.fechaHasta) && this.mismoInstante(a.fechaRevision, b.fechaRevision) &&
+      a.estadoRevision === b.estadoRevision && a.revisadoPorNombreUsuario === b.revisadoPorNombreUsuario &&
+      (a.observaciones ?? '') === (b.observaciones ?? '');
   }
 
   private operacionVigente(contexto: TenantContextoVerificado, operacion: number, accion: 'Crear' | 'Anular'): boolean {
@@ -399,7 +444,9 @@ export class FinanzasComponent implements OnInit {
 
   private falloOperacion(): void {
     this.contextoDatos.set(null);
-    this.error.set('No se confirmó la operación. Consulta los registros antes de reintentar.');
+    this.error.set(this.confirmacionMovimientoPendiente() || this.confirmacionRevisionPendiente()
+      ? 'El servidor aceptó el registro, pero falta verificarlo. Consulta nuevamente sin repetir el envío.'
+      : 'No se confirmó la operación. Consulta los registros antes de reintentar.');
   }
 
   private montoValido(monto: number): boolean {

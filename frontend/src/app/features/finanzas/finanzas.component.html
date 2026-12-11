@@ -37,7 +37,7 @@
           <mat-form-field appearance="outline"><mat-label>Hasta</mat-label><input matInput type="date" formControlName="fechaHasta"></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Resultado</mat-label><mat-select formControlName="estadoRevision"><mat-option value="Revisado">Revisado</mat-option><mat-option value="ConObservaciones">Con observaciones</mat-option></mat-select></mat-form-field>
           <mat-form-field appearance="outline" class="full-width"><mat-label>Comentario (opcional)</mat-label><textarea matInput formControlName="observaciones" maxlength="1000" rows="2"></textarea></mat-form-field>
-          <button mat-flat-button color="primary" type="submit" [disabled]="revisionForm.invalid || operacionPendiente()">Guardar revisión</button>
+          <button mat-flat-button color="primary" type="submit" [disabled]="revisionForm.invalid || operacionPendiente() || confirmacionRevisionPendiente()">Guardar revisión</button>
         </form>
       }
     </div>
@@ -53,7 +53,7 @@
         <mat-form-field appearance="outline"><mat-label>Monto (L.)</mat-label><input matInput type="number" step="0.01" formControlName="monto"></mat-form-field>
         <app-metodo-pago-select #metodoPagoSeleccion formControlName="metodoPago"></app-metodo-pago-select>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Descripción (opcional)</mat-label><input matInput formControlName="descripcion" maxlength="500"></mat-form-field>
-        <button mat-flat-button color="primary" type="submit" [disabled]="movimientoForm.invalid || operacionPendiente() || metodoPagoSeleccion.loading() || metodoPagoSeleccion.esValorHistorico()">Registrar</button>
+        <button mat-flat-button color="primary" type="submit" [disabled]="movimientoForm.invalid || operacionPendiente() || confirmacionMovimientoPendiente() || metodoPagoSeleccion.loading() || metodoPagoSeleccion.esValorHistorico()">Registrar</button>
       </form>
     }
     <div class="product-toolbar" aria-label="Búsqueda y filtros de movimientos financieros">
