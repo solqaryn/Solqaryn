@@ -41,3 +41,12 @@
   .actions { flex-direction: column; align-items: stretch; }
   .actions button, .actions a { width: 100%; justify-content: center; }
 }
+
+:host { display: block; min-width: 0; }
+.info-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.info-grid > div, .header-row > h1, .documento-info { min-width: 0; overflow-wrap: anywhere; }
+.table-scroll { max-width: 100%; }
+.detail-error { padding: 16px; border: 1px solid var(--color-danger); border-radius: 10px; color: var(--color-text); }
+.totales div { gap: 8px; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .info-grid { grid-template-columns: minmax(0, 1fr); } }

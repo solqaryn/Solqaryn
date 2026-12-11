@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-10 Honduras — QA-UI-01 lote 21: detalles de compras y ventas
+
+Se intervienen /compras/1 y /ventas/1 y sus modales consumidores. Lecturas con identidad estricta, cancelación al cambiar de parámetro, contexto empresarial verificado, rechazo de datos incoherentes y recuperación visible. Confirmación, anulación y eliminación serializadas, con permiso vigente y lectura independiente antes de anunciar éxito; resultado incierto exige reconciliar sin reenvío automático. Comprobantes: identidad, metadatos, duplicados, recuperación, validación de descarga y readback de adjunción/retiro. Accesibilidad y contención responsive. Quince regresiones unitarias y dos recorridos reales aislados de confirmación, anulación, eliminación, lectura independiente, recuperación, RBAC y 16 resoluciones; LIVE autenticado estrictamente de lectura y equivalencia por capa. La adjunción y retiro con almacenamiento externo requieren evidencia adicional; no se atribuyen escrituras al entorno LIVE. Se mantienen pendientes las cuatro rutas prioritarias del lote 20; su CI no acredita por sí solo titularidad contable. Sin cambios de API, backend, esquema, datos LIVE, IAM o infraestructura. Pendiente ejecución causal y evidencia integral; no se declara certificación. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 
 ## 2026-12-10 Honduras — QA-UI-01 lote 20: correcciones contables
 

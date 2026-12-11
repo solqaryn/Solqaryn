@@ -2,10 +2,13 @@
 @if (editor.ref) { <h2 mat-dialog-title>Detalle de venta {{ venta()?.numeroVenta }}</h2> }
 <div [class.app-dialog-layout__body]="!!editor.ref">
 @if (!editor.ref) {
-<div class="header-row"><a routerLink="/ventas" mat-icon-button><mat-icon>arrow_back</mat-icon></a><h1 class="page-title">{{ venta()?.numeroVenta }}</h1>@if (venta(); as v) { <span class="badge" [class.borrador]="v.estado === 'Borrador'" [class.confirmada]="v.estado === 'Confirmada'" [class.anulada]="v.estado === 'Anulada'">{{ v.estado }}</span> }</div>
+<div class="header-row"><a routerLink="/ventas" mat-icon-button aria-label="Volver a ventas"><mat-icon>arrow_back</mat-icon></a><h1 class="page-title">{{ venta()?.numeroVenta }}</h1>@if (venta(); as v) { <span class="badge" [class.borrador]="v.estado === 'Borrador'" [class.confirmada]="v.estado === 'Confirmada'" [class.anulada]="v.estado === 'Anulada'">{{ v.estado }}</span> }</div>
 } @else if (venta(); as v) { <p><strong>Estado:</strong> {{ v.estado }}</p> }
 @if (errorOperacion(); as error) { <p class="error" role="alert">{{ error }}</p> }
-@if (loading()) { <div class="loading"><mat-spinner></mat-spinner></div> } @else if (venta(); as v) {
+@if (loading()) { <div class="loading" role="status" aria-busy="true"><mat-spinner aria-label="Cargando venta"></mat-spinner></div> }
+@else if (errorConsulta(); as error) {
+  <div class="detail-error" role="alert"><p>{{ error }}</p>@if (reintentable()) { <button mat-stroked-button type="button" (click)="cargar()" [disabled]="procesando()">Reintentar</button> }</div>
+} @else if (venta(); as v) {
   @if (v.estado === 'Anulada') { <div class="alert alert-danger"><strong>ANULADA</strong> — Motivo: {{ v.motivoAnulacion }}<br>Por {{ v.anuladoPorNombreUsuario }} el {{ v.fechaAnulacion | date:'dd/MM/yyyy HH:mm' }}</div> }
   <div class="card">
     <div class="info-grid"><div><span class="label">Cliente</span><span>{{ v.clienteNombre }}</span></div><div><span class="label">Teléfono</span><span>{{ v.clienteTelefono || '—' }}</span></div><div><span class="label">Identidad/RTN</span><span>{{ v.clienteIdentidadORTN || '—' }}</span></div><div><span class="label">Método de pago</span><span>{{ v.metodoPago }}</span></div><div><span class="label">Estado de pago</span><span>{{ v.estadoPago }}</span></div><div><span class="label">Factura</span><span>{{ v.numeroFactura || '—' }}</span></div></div>

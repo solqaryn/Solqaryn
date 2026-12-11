@@ -1,8 +1,11 @@
-import { crearEditorInstitucional, crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
+import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
+import { eliminacionRegistroConfirmada } from '../../shared/modal-institucional/mutacion-listado';
+import { DetalleDocumentalConsulta, idDetalleDocumental } from '../../shared/detalle-documental/detalle-documental-consulta';
+import { ventaDetalleValido, transicionOperacionConfirmada } from '../../shared/detalle-documental/detalle-operacion';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { firstValueFrom } from 'rxjs';
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { firstValueFrom, take } from 'rxjs';
+import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -25,101 +28,156 @@ import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-i
 })
 export class VentaDetailComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Ventas');
-  private readonly acciones = crearAccionesInstitucionales('Ventas');
-  readonly errorOperacion = signal<string | null>(null);
-  private modificado = false;
-
-  cerrarModal(): void { if (!this.procesando()) this.editor.cerrar(this.modificado); }
-
-  async editarBorrador(): Promise<void> {
-    if (!this.editor.valido('Editar') || this.venta()?.estado !== 'Borrador' || this.procesando()) return;
-    if (await this.acciones.abrir(() => import('./venta-form.component').then(m => m.VentaFormComponent), 'xl', 'Editar', this.ventaId)) {
-      this.modificado = true; this.cargar();
-    }
-  }
-
+  private readonly service = inject(VentaService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
   private readonly permisosRuntime = inject(PermisosRuntimeService);
+  
+  private readonly consulta = new DetalleDocumentalConsulta<Venta>(this.editor.destroyRef,
+    id => this.service.getById(id).pipe(take(1)), ventaDetalleValido, {
+      invalido: 'El identificador de la venta no es válido.',
+      noDisponible: 'El documento no está disponible o no tienes permiso para consultarlo.',
+      error: 'No se pudo consultar el documento. Inténtalo de nuevo.'
+    });
+  private rawId: string | null = null;
+  private ventaId: number | null = null;
+  private modificado = false;
+  readonly venta = computed(() => this.editor.valido('Ver') ? this.consulta.registro() : null);
+  readonly loading = computed(() => this.editor.valido('Ver') && this.consulta.cargando());
+  readonly errorConsulta = computed(() => this.editor.valido('Ver') ? this.consulta.error() : 'El contexto empresarial o el permiso de consulta cambió. Vuelve a abrir el documento.');
+  readonly reintentable = computed(() => this.editor.valido('Ver') && this.consulta.reintentable());
+  readonly errorOperacion = signal<string | null>(null);
+  readonly procesando = this.consulta.ocupado.asReadonly();
+  readonly puedeEditar = computed(() => this.editor.valido('Ver') && this.editor.valido('Editar'));
+  readonly puedeConfirmar = computed(() => this.editor.valido('Ver') && this.editor.valido('Confirmar'));
+  readonly puedeAnular = computed(() => this.editor.valido('Ver') && this.editor.valido('Anular'));
+  readonly puedeEliminar = computed(() => this.editor.valido('Ver') && this.editor.valido('EliminarLogico'));
+  readonly puedeVerFactura = computed(() => this.editor.valido('Ver') && this.permisosRuntime.puede('Facturacion', 'Ver'));
+  readonly puedeVerUtilidad = computed(() => this.editor.valido('Ver') &&
+    (this.permisosRuntime.esAdministrador() || this.permisosRuntime.puede('Finanzas', 'Administrar')));
 
-  readonly venta = signal<Venta | null>(null);
-  readonly loading = signal(true);
-  readonly procesando = signal(false);
-  readonly puedeEditar = signal(false);
-  readonly puedeConfirmar = signal(false);
-  readonly puedeAnular = signal(false);
-  readonly puedeEliminar = signal(false);
-  readonly puedeVerFactura = signal(false);
-  readonly puedeVerUtilidad = signal(false);
-  private ventaId!: number;
-
-  constructor(
-    private ventaService: VentaService,
-    private route: ActivatedRoute,
-    private router: Router,
-    private dialog: MatDialog
-  ) {}
 
   ngOnInit(): void {
-    this.puedeEditar.set(this.permisosRuntime.puede('Ventas', 'Editar'));
-    this.puedeConfirmar.set(this.permisosRuntime.puede('Ventas', 'Confirmar'));
-    this.puedeAnular.set(this.permisosRuntime.puede('Ventas', 'Anular'));
-    this.puedeEliminar.set(this.permisosRuntime.puede('Ventas', 'EliminarLogico'));
-    this.puedeVerFactura.set(this.permisosRuntime.puede('Facturacion', 'Ver'));
-    this.puedeVerUtilidad.set(
-      this.permisosRuntime.esAdministrador() ||
-      this.permisosRuntime.puede('Finanzas', 'Administrar')
-    );
+    if (this.editor.ref) this.cargarIdentidad(String(this.editor.id ?? ''));
+    else this.route.paramMap.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe(params => this.cargarIdentidad(params.get('id')));
+  }
 
-    this.ventaId = Number(this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id'));
-    if (!this.editor.valido('Ver') || !Number.isInteger(this.ventaId) || this.ventaId <= 0) {
-      this.editor.cerrar(false); this.loading.set(false); this.errorOperacion.set('No se pudo autorizar la consulta.'); return;
-    }
-    this.cargar();
+  private cargarIdentidad(raw: string | null): void {
+    this.rawId = raw;
+    this.ventaId = idDetalleDocumental(raw);
+    this.errorOperacion.set(null);
+    this.consulta.cargar(this.editor.valido('Ver') ? raw : null);
   }
 
   cargar(): void {
-    this.loading.set(true);
-    this.ventaService.getById(this.ventaId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (res) => { this.venta.set(res.data); this.loading.set(false); },
-      error: err => { this.loading.set(false); this.errorOperacion.set(err.error?.message ?? 'No se pudo consultar el registro.'); }
-    });
+    if (!this.procesando()) this.cargarIdentidad(this.rawId);
   }
 
-  async confirmar(): Promise<void> {
-    if (!this.puedeConfirmar() || this.procesando() || this.venta()?.estado !== 'Borrador') return;
-    this.procesando.set(true); this.errorOperacion.set(null);
-    if (!await this.editor.confirmar('Confirmar', { titulo: 'Confirmar venta', mensaje: '¿Deseas confirmar esta venta? Se aplicarán las reglas de inventario y facturación vigentes.', tipo: 'advertencia', confirmarTexto: 'Confirmar' }) || this.venta()?.estado !== 'Borrador') { this.procesando.set(false); return; }
-    this.ventaService.confirmar(this.ventaId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: res => {
-        this.venta.set(res.data); this.modificado = true; this.procesando.set(false);
-        if (!this.editor.ref && res.data.facturaId && this.puedeVerFactura()) void this.router.navigate(['/facturas', res.data.facturaId]);
-      },
-      error: err => { this.procesando.set(false); this.errorOperacion.set(err.error?.message ?? 'No se pudo confirmar la venta.'); }
-    });
+  cerrarModal(): void { if (!this.procesando()) this.editor.cerrar(this.modificado); }
+
+  private vigente(version: number, accion: string): boolean {
+    return this.consulta.vigente(version) && this.editor.valido('Ver') && this.editor.valido(accion);
   }
 
-  async anular(): Promise<void> {
-    if (!this.puedeAnular() || !this.editor.valido('Anular') || this.procesando() || this.venta()?.estado !== 'Confirmada') return;
-    this.procesando.set(true); this.errorOperacion.set(null);
-    let motivo: string | undefined;
+  private iniciar(accion: string, estado?: Venta['estado']): { version: number; id: number } | null {
+    const documento = this.venta(), id = this.ventaId;
+    if (!documento || id === null || documento.id !== id || !this.editor.valido(accion) ||
+        (estado !== undefined && documento.estado !== estado)) return null;
+    const version = this.consulta.iniciarAccion();
+    if (version === null) return null;
+    this.errorOperacion.set(null);
+    return { version, id };
+  }
+
+  async editarBorrador(): Promise<void> {
+    const op = this.iniciar('Editar', 'Borrador');
+    if (!op) return;
+    let actualizado = false;
     try {
-      motivo = await firstValueFrom(this.dialog.open(AnularDialogComponent, modalInstitucional('s', {
-        data: { title: 'Anular venta', message: 'Esta acción revertirá el stock y anulará la factura. Escribe el motivo:' }
-      })).afterClosed().pipe(takeUntilDestroyed(this.editor.destroyRef)));
-    } catch { motivo = undefined; }
-    if (!motivo?.trim() || !this.editor.valido('Anular') || this.venta()?.estado !== 'Confirmada') { this.procesando.set(false); return; }
-    this.ventaService.anular(this.ventaId, motivo.trim()).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: res => { this.venta.set(res.data); this.modificado = true; this.procesando.set(false); },
-      error: err => { this.procesando.set(false); this.errorOperacion.set(err.error?.message ?? 'No se pudo anular la venta.'); }
-    });
+      actualizado = await this.editor.abrir(() => import('./venta-form.component').then(m => m.VentaFormComponent), 'xl', 'Editar', op.id);
+      if (actualizado && this.vigente(op.version, 'Editar')) this.modificado = true;
+    } finally {
+      this.consulta.terminarAccion(op.version);
+      if (actualizado && this.vigente(op.version, 'Editar')) this.cargar();
+    }
   }
+
+  private async transicion(accion: 'Confirmar' | 'Anular', motivo?: string): Promise<void> {
+    const inicial = accion === 'Confirmar' ? 'Borrador' : 'Confirmada';
+    const esperado = accion === 'Confirmar' ? 'Confirmada' : 'Anulada';
+    const op = this.iniciar(accion, inicial);
+    if (!op) return;
+    let enviada = false;
+    try {
+      let confirmado: boolean;
+      if (accion === 'Confirmar') {
+        confirmado = await this.editor.confirmar(accion, {
+          titulo: 'Confirmar venta', mensaje: '¿Deseas confirmar esta venta? Se aplicarán las reglas de inventario y facturación vigentes.',
+          tipo: 'advertencia', confirmarTexto: 'Confirmar'
+        });
+      } else {
+        motivo = await firstValueFrom(this.dialog.open(AnularDialogComponent, modalInstitucional('s', {
+          data: { title: 'Anular venta', message: 'Esta acción revertirá el stock y anulará la factura. Escribe el motivo:' }
+        })).afterClosed().pipe(takeUntilDestroyed(this.editor.destroyRef)));
+        confirmado = typeof motivo === 'string' && !!motivo.trim();
+      }
+      if (!confirmado || !this.vigente(op.version, accion) || this.venta()?.estado !== inicial) return;
+      enviada = true;
+      this.modificado = true;
+      const respuesta = await firstValueFrom((accion === 'Confirmar' ? this.service.confirmar(op.id) :
+        this.service.anular(op.id, motivo!.trim())).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+      if (!this.vigente(op.version, accion)) return;
+      if (!transicionOperacionConfirmada(respuesta, op.id, esperado, ventaDetalleValido)) {
+        this.consulta.resultadoIncierto(op.version); return;
+      }
+      const persistida = await firstValueFrom(this.service.getById(op.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+      if (!this.vigente(op.version, accion)) return;
+      if (!transicionOperacionConfirmada(persistida, op.id, esperado, ventaDetalleValido) || !this.consulta.aplicarAccion(op.version, persistida)) {
+        this.consulta.resultadoIncierto(op.version); return;
+      }
+      if (accion === 'Confirmar' && !this.editor.ref && persistida.data.facturaId && this.puedeVerFactura())
+        void this.router.navigate(['/facturas', persistida.data.facturaId]);
+    } catch {
+      if (enviada && this.vigente(op.version, accion)) this.consulta.resultadoIncierto(op.version);
+    } finally {
+      this.consulta.terminarAccion(op.version);
+    }
+  }
+
+  confirmar(): Promise<void> { return this.transicion('Confirmar'); }
+  anular(): Promise<void> { return this.transicion('Anular'); }
 
   async eliminarBorrador(): Promise<void> {
-    if (!this.puedeEliminar() || this.procesando() || this.venta()?.estado !== 'Borrador') return;
-    this.procesando.set(true); this.errorOperacion.set(null);
-    if (!await this.editor.confirmar('EliminarLogico', { titulo: 'Eliminar borrador', mensaje: '¿Deseas eliminar este borrador de venta?', tipo: 'peligro', confirmarTexto: 'Eliminar' }) || this.venta()?.estado !== 'Borrador') { this.procesando.set(false); return; }
-    this.ventaService.deleteBorrador(this.ventaId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: () => { this.modificado = true; this.procesando.set(false); if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/ventas']); },
-      error: err => { this.procesando.set(false); this.errorOperacion.set(err.error?.message ?? 'No se pudo eliminar el borrador.'); }
-    });
+    const op = this.iniciar('EliminarLogico', 'Borrador');
+    if (!op) return;
+    let enviada = false;
+    try {
+      const confirmado = await this.editor.confirmar('EliminarLogico', {
+        titulo: 'Eliminar borrador', mensaje: '¿Deseas eliminar este borrador de venta?', tipo: 'peligro', confirmarTexto: 'Eliminar'
+      });
+      if (!confirmado || !this.vigente(op.version, 'EliminarLogico') || this.venta()?.estado !== 'Borrador') return;
+      enviada = true;
+      this.modificado = true;
+      const respuesta = await firstValueFrom(this.service.deleteBorrador(op.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+      if (!this.vigente(op.version, 'EliminarLogico')) return;
+      if (respuesta?.success !== true || !eliminacionRegistroConfirmada(respuesta.data)) {
+        this.consulta.resultadoIncierto(op.version); return;
+      }
+      let eliminado = false;
+      try {
+        await firstValueFrom(this.service.getById(op.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+      } catch (error) {
+        eliminado = (error as { status?: number } | null)?.status === 404;
+      }
+      if (!this.vigente(op.version, 'EliminarLogico')) return;
+      if (!eliminado) { this.consulta.resultadoIncierto(op.version); return; }
+      if (this.editor.ref) this.editor.cerrar(true);
+      else void this.router.navigate(['/ventas']);
+    } catch {
+      if (enviada && this.vigente(op.version, 'EliminarLogico')) this.consulta.resultadoIncierto(op.version);
+    } finally {
+      this.consulta.terminarAccion(op.version);
+    }
   }
 }

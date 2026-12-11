@@ -1,8 +1,11 @@
-import { crearEditorInstitucional, crearAccionesInstitucionales } from '../../shared/modal-institucional/acciones-institucionales';
+import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
+import { eliminacionRegistroConfirmada } from '../../shared/modal-institucional/mutacion-listado';
+import { DetalleDocumentalConsulta, idDetalleDocumental } from '../../shared/detalle-documental/detalle-documental-consulta';
+import { compraDetalleValido, transicionOperacionConfirmada, documentosCompraValidos, documentoCompraValido, TIPOS_COMPROBANTE } from '../../shared/detalle-documental/detalle-operacion';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { firstValueFrom } from 'rxjs';
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { firstValueFrom, take, defaultIfEmpty, Subscription } from 'rxjs';
+import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -14,7 +17,6 @@ import { CompraService } from '../../services/compra.service';
 import { Compra, CompraDocumento } from '../../core/models/compra.model';
 import { ImpuestoAplicado } from '../../core/models/venta.model';
 import { AnularDialogComponent } from '../../shared/anular-dialog.component';
-import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-imagen.component';
 import { descargarBlobSeguro } from '../../shared/descarga-segura';
 
@@ -28,82 +30,290 @@ import { descargarBlobSeguro } from '../../shared/descarga-segura';
 })
 export class CompraDetailComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Compras');
-  private readonly acciones = crearAccionesInstitucionales('Compras');
-  readonly errorOperacion = signal<string | null>(null);
+  private readonly service = inject(CompraService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly consulta = new DetalleDocumentalConsulta<Compra>(this.editor.destroyRef,
+    id => this.service.getById(id).pipe(take(1)), compraDetalleValido, {
+      invalido: 'El identificador de la compra no es válido.',
+      noDisponible: 'El documento no está disponible o no tienes permiso para consultarlo.',
+      error: 'No se pudo consultar el documento. Inténtalo de nuevo.'
+    });
+  private rawId: string | null = null;
+  private compraId: number | null = null;
   private modificado = false;
+  readonly compra = computed(() => this.editor.valido('Ver') ? this.consulta.registro() : null);
+  readonly loading = computed(() => this.editor.valido('Ver') && this.consulta.cargando());
+  readonly errorConsulta = computed(() => this.editor.valido('Ver') ? this.consulta.error() : 'El contexto empresarial o el permiso de consulta cambió. Vuelve a abrir el documento.');
+  readonly reintentable = computed(() => this.editor.valido('Ver') && this.consulta.reintentable());
+  readonly errorOperacion = signal<string | null>(null);
+  readonly procesando = this.consulta.ocupado.asReadonly();
+  readonly puedeEditar = computed(() => this.editor.valido('Ver') && this.editor.valido('Editar'));
+  readonly puedeConfirmar = computed(() => this.editor.valido('Ver') && this.editor.valido('Confirmar'));
+  readonly puedeAnular = computed(() => this.editor.valido('Ver') && this.editor.valido('Anular'));
+  readonly puedeEliminar = computed(() => this.editor.valido('Ver') && this.editor.valido('EliminarLogico'));
+  readonly puedeExportar = computed(() => this.editor.valido('Ver') && this.editor.valido('Exportar'));
 
-  cerrarModal(): void { if (!this.procesando() && !this.subiendoDocumento() && this.eliminandoDocumentoId() === null) this.editor.cerrar(this.modificado); }
-
-  async editarBorrador(): Promise<void> {
-    if (!this.editor.valido('Editar') || this.compra()?.estado !== 'Borrador' || this.procesando()) return;
-    if (await this.acciones.abrir(() => import('./compra-form.component').then(m => m.CompraFormComponent), 'xl', 'Editar', this.compraId)) {
-      this.modificado = true; this.cargar();
-    }
-  }
-
-  private readonly permisosRuntime = inject(PermisosRuntimeService);
-
-  readonly compra = signal<Compra | null>(null);
-  readonly documentos = signal<CompraDocumento[]>([]);
-  readonly loading = signal(true);
-  readonly loadingDocumentos = signal(true);
+  private readonly registrosDocumentos = signal<CompraDocumento[]>([]);
+  readonly documentos = computed(() => this.compra() ? this.registrosDocumentos() : []);
+  readonly loadingDocumentos = signal(false);
   readonly documentosError = signal<string | null>(null);
-  readonly procesando = signal(false);
   readonly subiendoDocumento = signal(false);
   readonly descargandoDocumentoId = signal<number | null>(null);
   readonly eliminandoDocumentoId = signal<number | null>(null);
-  readonly puedeEditar = signal(false);
-  readonly puedeConfirmar = signal(false);
-  readonly puedeAnular = signal(false);
-  readonly puedeEliminar = signal(false);
-  readonly puedeExportar = signal(false);
-  private compraId!: number;
-
-  constructor(
-    private compraService: CompraService,
-    private route: ActivatedRoute,
-    private router: Router,
-    private dialog: MatDialog,
-    private snackBar: MatSnackBar
-  ) {}
+  private consultaDocumentos?: Subscription;
+  private versionDocumentos = 0;
 
   ngOnInit(): void {
-    this.puedeEditar.set(this.permisosRuntime.puede('Compras', 'Editar'));
-    this.puedeConfirmar.set(this.permisosRuntime.puede('Compras', 'Confirmar'));
-    this.puedeAnular.set(this.permisosRuntime.puede('Compras', 'Anular'));
-    this.puedeEliminar.set(this.permisosRuntime.puede('Compras', 'EliminarLogico'));
-    this.puedeExportar.set(this.permisosRuntime.puede('Compras', 'Exportar'));
+    this.editor.destroyRef.onDestroy(() => { this.versionDocumentos++; this.consultaDocumentos?.unsubscribe(); });
+    if (this.editor.ref) this.cargarIdentidad(String(this.editor.id ?? ''));
+    else this.route.paramMap.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe(params => this.cargarIdentidad(params.get('id')));
+  }
 
-    this.compraId = Number(this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id'));
-    if (!this.editor.valido('Ver') || !Number.isInteger(this.compraId) || this.compraId <= 0) {
-      this.editor.cerrar(false); this.loading.set(false); this.errorOperacion.set('No se pudo autorizar la consulta.'); return;
-    }
-    this.cargar();
-    this.cargarDocumentos();
+  private cargarIdentidad(raw: string | null): void {
+    this.rawId = raw;
+    this.compraId = idDetalleDocumental(raw);
+    this.errorOperacion.set(null);
+    this.versionDocumentos++;
+    this.consultaDocumentos?.unsubscribe();
+    this.registrosDocumentos.set([]);
+    this.documentosError.set(null);
+    this.loadingDocumentos.set(false);
+    this.subiendoDocumento.set(false);
+    this.descargandoDocumentoId.set(null);
+    this.eliminandoDocumentoId.set(null);
+    this.consulta.cargar(this.editor.valido('Ver') ? raw : null);
+    if (this.compraId !== null && this.editor.valido('Ver')) this.cargarDocumentos();
   }
 
   cargar(): void {
-    this.loading.set(true);
-    this.compraService.getById(this.compraId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (res) => { this.compra.set(res.data); this.loading.set(false); },
-      error: err => { this.loading.set(false); this.errorOperacion.set(err.error?.message ?? 'No se pudo consultar el registro.'); }
-    });
+    if (!this.procesando()) this.cargarIdentidad(this.rawId);
+  }
+
+  cerrarModal(): void { if (!this.procesando()) this.editor.cerrar(this.modificado); }
+
+  private vigente(version: number, accion: string): boolean {
+    return this.consulta.vigente(version) && this.editor.valido('Ver') && this.editor.valido(accion);
+  }
+
+  private iniciar(accion: string, estado?: Compra['estado']): { version: number; id: number } | null {
+    const documento = this.compra(), id = this.compraId;
+    if (!documento || id === null || documento.id !== id || !this.editor.valido(accion) ||
+        (estado !== undefined && documento.estado !== estado)) return null;
+    const version = this.consulta.iniciarAccion();
+    if (version === null) return null;
+    this.errorOperacion.set(null);
+    return { version, id };
+  }
+
+  async editarBorrador(): Promise<void> {
+    const op = this.iniciar('Editar', 'Borrador');
+    if (!op) return;
+    let actualizado = false;
+    try {
+      actualizado = await this.editor.abrir(() => import('./compra-form.component').then(m => m.CompraFormComponent), 'xl', 'Editar', op.id);
+      if (actualizado && this.vigente(op.version, 'Editar')) this.modificado = true;
+    } finally {
+      this.consulta.terminarAccion(op.version);
+      if (actualizado && this.vigente(op.version, 'Editar')) this.cargar();
+    }
+  }
+
+  private async transicion(accion: 'Confirmar' | 'Anular', motivo?: string): Promise<void> {
+    const inicial = accion === 'Confirmar' ? 'Borrador' : 'Confirmada';
+    const esperado = accion === 'Confirmar' ? 'Confirmada' : 'Anulada';
+    const op = this.iniciar(accion, inicial);
+    if (!op) return;
+    let enviada = false;
+    try {
+      let confirmado: boolean;
+      if (accion === 'Confirmar') {
+        confirmado = await this.editor.confirmar(accion, {
+          titulo: 'Confirmar compra', mensaje: '¿Deseas confirmar esta compra? Se aplicarán las reglas de inventario y facturación vigentes.',
+          tipo: 'advertencia', confirmarTexto: 'Confirmar'
+        });
+      } else {
+        motivo = await firstValueFrom(this.dialog.open(AnularDialogComponent, modalInstitucional('s', {
+          data: { title: 'Anular compra', message: 'Esta acción revertirá el stock de los productos. Escribe el motivo:' }
+        })).afterClosed().pipe(takeUntilDestroyed(this.editor.destroyRef)));
+        confirmado = typeof motivo === 'string' && !!motivo.trim();
+      }
+      if (!confirmado || !this.vigente(op.version, accion) || this.compra()?.estado !== inicial) return;
+      enviada = true;
+      this.modificado = true;
+      const respuesta = await firstValueFrom((accion === 'Confirmar' ? this.service.confirmar(op.id) :
+        this.service.anular(op.id, motivo!.trim())).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+      if (!this.vigente(op.version, accion)) return;
+      if (!transicionOperacionConfirmada(respuesta, op.id, esperado, compraDetalleValido)) {
+        this.consulta.resultadoIncierto(op.version); return;
+      }
+      const persistida = await firstValueFrom(this.service.getById(op.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+      if (!this.vigente(op.version, accion)) return;
+      if (!transicionOperacionConfirmada(persistida, op.id, esperado, compraDetalleValido) || !this.consulta.aplicarAccion(op.version, persistida)) {
+        this.consulta.resultadoIncierto(op.version); return;
+      }
+    } catch {
+      if (enviada && this.vigente(op.version, accion)) this.consulta.resultadoIncierto(op.version);
+    } finally {
+      this.consulta.terminarAccion(op.version);
+    }
+  }
+
+  confirmar(): Promise<void> { return this.transicion('Confirmar'); }
+  anular(): Promise<void> { return this.transicion('Anular'); }
+
+  async eliminarBorrador(): Promise<void> {
+    const op = this.iniciar('EliminarLogico', 'Borrador');
+    if (!op) return;
+    let enviada = false;
+    try {
+      const confirmado = await this.editor.confirmar('EliminarLogico', {
+        titulo: 'Eliminar borrador', mensaje: '¿Deseas eliminar este borrador de compra?', tipo: 'peligro', confirmarTexto: 'Eliminar'
+      });
+      if (!confirmado || !this.vigente(op.version, 'EliminarLogico') || this.compra()?.estado !== 'Borrador') return;
+      enviada = true;
+      this.modificado = true;
+      const respuesta = await firstValueFrom(this.service.deleteBorrador(op.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+      if (!this.vigente(op.version, 'EliminarLogico')) return;
+      if (respuesta?.success !== true || !eliminacionRegistroConfirmada(respuesta.data)) {
+        this.consulta.resultadoIncierto(op.version); return;
+      }
+      let eliminado = false;
+      try {
+        await firstValueFrom(this.service.getById(op.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+      } catch (error) {
+        eliminado = (error as { status?: number } | null)?.status === 404;
+      }
+      if (!this.vigente(op.version, 'EliminarLogico')) return;
+      if (!eliminado) { this.consulta.resultadoIncierto(op.version); return; }
+      if (this.editor.ref) this.editor.cerrar(true);
+      else void this.router.navigate(['/compras']);
+    } catch {
+      if (enviada && this.vigente(op.version, 'EliminarLogico')) this.consulta.resultadoIncierto(op.version);
+    } finally {
+      this.consulta.terminarAccion(op.version);
+    }
   }
 
   cargarDocumentos(): void {
-    this.loadingDocumentos.set(true);
+    if (!this.editor.valido('Ver') || this.compraId === null || this.procesando()) return;
+    const id = this.compraId, version = ++this.versionDocumentos;
+    this.consultaDocumentos?.unsubscribe();
+    this.registrosDocumentos.set([]);
     this.documentosError.set(null);
-    this.compraService.getDocumentos(this.compraId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (res) => {
-        this.documentos.set(res.data);
-        this.loadingDocumentos.set(false);
+    this.loadingDocumentos.set(true);
+    this.consultaDocumentos = this.service.getDocumentos(id).pipe(
+      take(1), defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef)
+    ).subscribe({
+      next: respuesta => {
+        if (version !== this.versionDocumentos || id !== this.compraId || !this.editor.valido('Ver')) return;
+        if (respuesta?.success !== true || !documentosCompraValidos(respuesta.data, id)) this.falloDocumentos();
+        else { this.registrosDocumentos.set(respuesta.data); this.loadingDocumentos.set(false); }
       },
       error: () => {
-        this.documentos.set([]);
-        this.documentosError.set('No se pudieron cargar los comprobantes. Verifica tu acceso e inténtalo de nuevo.');
-        this.loadingDocumentos.set(false);
+        if (version === this.versionDocumentos && this.editor.valido('Ver')) this.falloDocumentos();
       }
     });
+  }
+
+  private falloDocumentos(): void {
+    this.registrosDocumentos.set([]);
+    this.loadingDocumentos.set(false);
+    this.documentosError.set('No se pudieron verificar los comprobantes. Consulta de nuevo antes de repetir una operación.');
+  }
+
+  private documentoVigente(documento: CompraDocumento): CompraDocumento | undefined {
+    return !this.loadingDocumentos() && !this.documentosError()
+      ? this.documentos().find(d => d.id === documento.id && d.compraId === this.compraId) : undefined;
+  }
+
+  private async reconciliarDocumentos(op: {version: number; id: number}, accion: 'Editar', idDocumento: number, presente: boolean): Promise<boolean> {
+    const respuesta = await firstValueFrom(this.service.getDocumentos(op.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+    if (!this.vigente(op.version, accion)) return false;
+    if (respuesta?.success !== true || !documentosCompraValidos(respuesta.data, op.id) ||
+        respuesta.data.some(d => d.id === idDocumento) !== presente) { this.falloDocumentos(); return false; }
+    this.versionDocumentos++;
+    this.consultaDocumentos?.unsubscribe();
+    this.registrosDocumentos.set(respuesta.data);
+    this.loadingDocumentos.set(false);
+    this.documentosError.set(null);
+    return true;
+  }
+
+  async seleccionarDocumento(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement, archivo = input.files?.[0];
+    input.value = '';
+    if (!archivo || this.loadingDocumentos() || this.documentosError()) return;
+    if (archivo.size === 0 || archivo.size > 10 * 1024 * 1024 || !TIPOS_COMPROBANTE.some(tipo => tipo === archivo.type)) {
+      this.snackBar.open('Selecciona un comprobante JPG, PNG, WebP o PDF de hasta 10 MB que no esté vacío.', 'Cerrar', { duration: 5000 });
+      return;
+    }
+    const op = this.iniciar('Editar');
+    if (!op) return;
+    this.subiendoDocumento.set(true);
+    let enviada = false;
+    try {
+      if (!await this.editor.confirmar('Editar', { titulo: 'Adjuntar comprobante', mensaje: '¿Deseas adjuntar «' + archivo.name + '» a esta compra?', confirmarTexto: 'Adjuntar' }) ||
+          !this.vigente(op.version, 'Editar')) return;
+      enviada = true; this.modificado = true;
+      const respuesta = await firstValueFrom(this.service.subirDocumento(op.id, archivo).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+      if (!this.vigente(op.version, 'Editar')) return;
+      if (respuesta?.success !== true || !documentoCompraValido(respuesta.data, op.id) ||
+          this.documentos().some(d => d.id === respuesta.data.id)) { this.falloDocumentos(); return; }
+      if (await this.reconciliarDocumentos(op, 'Editar', respuesta.data.id, true))
+        this.snackBar.open('Comprobante adjuntado correctamente.', 'Cerrar', { duration: 3500 });
+    } catch {
+      if (enviada && this.vigente(op.version, 'Editar')) this.falloDocumentos();
+    } finally {
+      if (this.consulta.vigente(op.version)) this.subiendoDocumento.set(false);
+      this.consulta.terminarAccion(op.version);
+    }
+  }
+
+  async descargarDocumento(documento: CompraDocumento): Promise<void> {
+    const actual = this.documentoVigente(documento);
+    if (!actual) return;
+    const op = this.iniciar('Exportar');
+    if (!op) return;
+    this.descargandoDocumentoId.set(actual.id);
+    try {
+      const blob = await firstValueFrom(this.service.descargarDocumento(op.id, actual.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+      if (!this.vigente(op.version, 'Exportar')) return;
+      if (!(blob instanceof Blob) || blob.type.toLowerCase() !== actual.contentType.toLowerCase() || blob.size !== actual.sizeBytes ||
+          !descargarBlobSeguro(blob, actual.nombreOriginal, 'comprobante-' + actual.id))
+        this.snackBar.open('No se pudo verificar el archivo descargado.', 'Cerrar', { duration: 5000 });
+    } catch {
+      if (this.vigente(op.version, 'Exportar')) this.snackBar.open('No se pudo descargar el comprobante.', 'Cerrar', { duration: 5000 });
+    } finally {
+      if (this.consulta.vigente(op.version)) this.descargandoDocumentoId.set(null);
+      this.consulta.terminarAccion(op.version);
+    }
+  }
+
+  async eliminarDocumento(documento: CompraDocumento): Promise<void> {
+    const actual = this.documentoVigente(documento);
+    if (!actual) return;
+    const op = this.iniciar('Editar');
+    if (!op) return;
+    this.eliminandoDocumentoId.set(actual.id);
+    let enviada = false;
+    try {
+      if (!await this.editor.confirmar('Editar', { titulo: 'Retirar comprobante', mensaje: '¿Deseas retirar «' + actual.nombreOriginal + '»? La acción quedará registrada en auditoría.', tipo: 'peligro', confirmarTexto: 'Retirar' }) ||
+          !this.vigente(op.version, 'Editar') || !this.documentoVigente(actual)) return;
+      enviada = true; this.modificado = true;
+      const respuesta = await firstValueFrom(this.service.eliminarDocumento(op.id, actual.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+      if (!this.vigente(op.version, 'Editar')) return;
+      if (respuesta?.success !== true || !eliminacionRegistroConfirmada(respuesta.data)) { this.falloDocumentos(); return; }
+      if (await this.reconciliarDocumentos(op, 'Editar', actual.id, false))
+        this.snackBar.open('Comprobante retirado correctamente.', 'Cerrar', { duration: 3500 });
+    } catch {
+      if (enviada && this.vigente(op.version, 'Editar')) this.falloDocumentos();
+    } finally {
+      if (this.consulta.vigente(op.version)) this.eliminandoDocumentoId.set(null);
+      this.consulta.terminarAccion(op.version);
+    }
   }
 
   importeBruto(compra: Compra): number {
@@ -133,70 +343,6 @@ export class CompraDetailComponent implements OnInit {
     return Math.max(0, calculado);
   }
 
-  async seleccionarDocumento(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const archivo = input.files?.[0];
-    input.value = '';
-    if (!archivo || !this.puedeEditar() || this.subiendoDocumento()) return;
-
-    if (archivo.size === 0) {
-      this.snackBar.open('El comprobante está vacío y no se puede adjuntar.', 'Cerrar', { duration: 5000 });
-      return;
-    }
-
-    const permitidos = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
-    if (!permitidos.includes(archivo.type)) {
-      this.snackBar.open('Solo se permiten archivos JPG, PNG, WebP o PDF.', 'Cerrar', { duration: 5000 });
-      return;
-    }
-    if (archivo.size > 10 * 1024 * 1024) {
-      this.snackBar.open('El comprobante no puede superar 10 MB.', 'Cerrar', { duration: 5000 });
-      return;
-    }
-
-    this.subiendoDocumento.set(true);
-    if (!await this.editor.confirmar('Editar', { titulo: 'Adjuntar comprobante', mensaje: '¿Deseas adjuntar «' + archivo.name + '» a esta compra?', confirmarTexto: 'Adjuntar' })) { this.subiendoDocumento.set(false); return; }
-    this.compraService.subirDocumento(this.compraId, archivo).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: () => {
-        this.subiendoDocumento.set(false);
-        this.snackBar.open('Comprobante adjuntado correctamente.', 'Cerrar', { duration: 3500 });
-        this.cargarDocumentos();
-      },
-      error: (err) => {
-        this.subiendoDocumento.set(false);
-        this.snackBar.open(err.error?.message ?? 'No se pudo adjuntar el comprobante.', 'Cerrar', { duration: 6000 });
-      }
-    });
-  }
-
-  descargarDocumento(documento: CompraDocumento): void {
-    if (!this.editor.valido('Exportar') || !this.puedeExportar() || this.descargandoDocumentoId() !== null) return;
-
-    this.descargandoDocumentoId.set(documento.id);
-    this.compraService.descargarDocumento(this.compraId, documento.id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (blob) => {
-        this.descargandoDocumentoId.set(null);
-        if (!descargarBlobSeguro(blob, documento.nombreOriginal, `comprobante-${documento.id}`)) {
-          this.snackBar.open('El comprobante descargado está vacío.', 'Cerrar', { duration: 5000 });
-        }
-      },
-      error: () => {
-        this.descargandoDocumentoId.set(null);
-        this.snackBar.open('No se pudo descargar el comprobante.', 'Cerrar', { duration: 5000 });
-      }
-    });
-  }
-
-  async eliminarDocumento(documento: CompraDocumento): Promise<void> {
-    if (!this.puedeEditar() || this.eliminandoDocumentoId() !== null) return;
-    this.eliminandoDocumentoId.set(documento.id);
-    if (!await this.editor.confirmar('Editar', { titulo: 'Retirar comprobante', mensaje: '¿Deseas retirar «' + documento.nombreOriginal + '»? La acción quedará registrada en auditoría.', tipo: 'peligro', confirmarTexto: 'Retirar' })) { this.eliminandoDocumentoId.set(null); return; }
-    this.compraService.eliminarDocumento(this.compraId, documento.id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: () => { this.eliminandoDocumentoId.set(null); this.snackBar.open('Comprobante retirado correctamente.', 'Cerrar', { duration: 3500 }); this.cargarDocumentos(); },
-      error: err => { this.eliminandoDocumentoId.set(null); this.snackBar.open(err.error?.message ?? 'No se pudo retirar el comprobante.', 'Cerrar', { duration: 5000 }); }
-    });
-  }
-
   iconoDocumento(documento: CompraDocumento): string {
     return documento.esImagen ? 'image' : 'picture_as_pdf';
   }
@@ -207,42 +353,4 @@ export class CompraDetailComponent implements OnInit {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
-  async confirmar(): Promise<void> {
-    if (!this.puedeConfirmar() || this.procesando() || this.compra()?.estado !== 'Borrador') return;
-    this.procesando.set(true); this.errorOperacion.set(null);
-    if (!await this.editor.confirmar('Confirmar', { titulo: 'Confirmar compra', mensaje: '¿Deseas confirmar esta compra? Se aplicarán las reglas de inventario y facturación vigentes.', tipo: 'advertencia', confirmarTexto: 'Confirmar' }) || this.compra()?.estado !== 'Borrador') { this.procesando.set(false); return; }
-    this.compraService.confirmar(this.compraId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: res => {
-        this.compra.set(res.data); this.modificado = true; this.procesando.set(false);
-        
-      },
-      error: err => { this.procesando.set(false); this.errorOperacion.set(err.error?.message ?? 'No se pudo confirmar la compra.'); }
-    });
-  }
-
-  async anular(): Promise<void> {
-    if (!this.puedeAnular() || !this.editor.valido('Anular') || this.procesando() || this.compra()?.estado !== 'Confirmada') return;
-    this.procesando.set(true); this.errorOperacion.set(null);
-    let motivo: string | undefined;
-    try {
-      motivo = await firstValueFrom(this.dialog.open(AnularDialogComponent, modalInstitucional('s', {
-        data: { title: 'Anular compra', message: 'Esta acción revertirá el stock de los productos. Escribe el motivo:' }
-      })).afterClosed().pipe(takeUntilDestroyed(this.editor.destroyRef)));
-    } catch { motivo = undefined; }
-    if (!motivo?.trim() || !this.editor.valido('Anular') || this.compra()?.estado !== 'Confirmada') { this.procesando.set(false); return; }
-    this.compraService.anular(this.compraId, motivo.trim()).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: res => { this.compra.set(res.data); this.modificado = true; this.procesando.set(false); },
-      error: err => { this.procesando.set(false); this.errorOperacion.set(err.error?.message ?? 'No se pudo anular la compra.'); }
-    });
-  }
-
-  async eliminarBorrador(): Promise<void> {
-    if (!this.puedeEliminar() || this.procesando() || this.compra()?.estado !== 'Borrador') return;
-    this.procesando.set(true); this.errorOperacion.set(null);
-    if (!await this.editor.confirmar('EliminarLogico', { titulo: 'Eliminar borrador', mensaje: '¿Deseas eliminar este borrador de compra?', tipo: 'peligro', confirmarTexto: 'Eliminar' }) || this.compra()?.estado !== 'Borrador') { this.procesando.set(false); return; }
-    this.compraService.deleteBorrador(this.compraId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: () => { this.modificado = true; this.procesando.set(false); if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/compras']); },
-      error: err => { this.procesando.set(false); this.errorOperacion.set(err.error?.message ?? 'No se pudo eliminar el borrador.'); }
-    });
-  }
 }
