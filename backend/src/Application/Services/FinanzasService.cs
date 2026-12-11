@@ -272,6 +272,7 @@ public class FinanzasService : IFinanzasService
         Monto = m.Monto,
         Estado = m.Estado.ToString(),
         MetodoPago = m.MetodoPagoCatalogo?.Nombre,
+        MetodoPagoCodigo = m.MetodoPagoCatalogo?.Codigo,
         EsAutomatico = m.EsAutomatico,
         ModuloOrigen = m.ModuloOrigen,
         CreadoPorNombreUsuario = m.CreadoPorNombreUsuario,

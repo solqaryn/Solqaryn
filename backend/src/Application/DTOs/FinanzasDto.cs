@@ -11,6 +11,7 @@ public class MovimientoFinancieroDto
     public decimal Monto { get; set; }
     public string Estado { get; set; } = string.Empty;
     public string? MetodoPago { get; set; }
+    public string? MetodoPagoCodigo { get; set; }
     public bool EsAutomatico { get; set; }
     public string ModuloOrigen { get; set; } = string.Empty;
     public string? CreadoPorNombreUsuario { get; set; }

@@ -15,7 +15,8 @@ import { FinanzasResumen, MovimientoFinanciero, RevisionFinanciera } from '../..
 const ok = <T>(data: T): ApiResponse<T> => ({success: true, data, message: '', errors: []});
 const row: MovimientoFinanciero = {
   id: 1, fecha: '2026-12-10T00:00:00Z', tipo: 'Egreso', categoria: 'GastoOperativo',
-  concepto: 'Pago QA', monto: 10, estado: 'Pagado', esAutomatico: false, moduloOrigen: 'Manual'
+  concepto: 'Pago QA', monto: 10, estado: 'Pagado', esAutomatico: false, moduloOrigen: 'Manual',
+  metodoPago: 'Efectivo', metodoPagoCodigo: 'EFECTIVO'
 };
 const summary: FinanzasResumen = {
   ingresosTotales: 0, egresosTotales: 10, gastosOperativos: 10, utilidadBruta: 0, margenUtilidadBruta: 0,
@@ -181,5 +182,41 @@ describe('Finanzas: contexto vigente y confirmación por lectura', () => {
     c.registrarMovimiento();
     expect(c.error()).toBeNull();
     expect(c.datosVigentes()).toBe(true);
+  });
+
+  it('rechaza un acuse con el mismo nombre pero otro código de pago', () => {
+    c.mostrarFormMovimiento.set(true);
+    c.movimientoForm.patchValue({concepto: row.concepto, monto: row.monto, metodoPago: 'EFECTIVO'});
+    const wrong = {...row, id: 5, metodoPagoCodigo: 'OTRO'};
+    service.registrarManual.mockReturnValue(of(ok(wrong)));
+    service.getMovimientos.mockReturnValue(of(ok([row, wrong])));
+    c.registrarMovimiento();
+    expect(c.mostrarFormMovimiento()).toBe(true);
+    expect(c.datosVigentes()).toBe(false);
+    expect(c.error()).toBeTruthy();
+    c.registrarMovimiento();
+    expect(service.registrarManual).toHaveBeenCalledTimes(1);
+  });
+
+  it('no confirma un alta si el código persistido cambia respecto al acuse', () => {
+    c.mostrarFormMovimiento.set(true);
+    c.movimientoForm.patchValue({concepto: row.concepto, monto: row.monto, metodoPago: 'EFECTIVO'});
+    const ack = {...row, id: 6};
+    service.registrarManual.mockReturnValue(of(ok(ack)));
+    service.getMovimientos.mockReturnValue(of(ok([row, {...ack, metodoPagoCodigo: 'OTRO'}])));
+    c.registrarMovimiento();
+    expect(c.mostrarFormMovimiento()).toBe(true);
+    expect(c.error()).toBeTruthy();
+    expect(c.datosVigentes()).toBe(false);
+  });
+
+  it('no confirma una anulación que altere el método de pago original', () => {
+    const ack: MovimientoFinanciero = {...row, estado: 'Anulado', motivoAnulacion: 'Motivo QA',
+      fechaAnulacion: '2026-12-10T12:00:00Z', metodoPagoCodigo: 'OTRO'};
+    service.anularMovimiento.mockReturnValue(of(ok(ack)));
+    service.getMovimientos.mockReturnValue(of(ok([ack])));
+    c.anularMovimiento(row);
+    expect(c.datosVigentes()).toBe(false);
+    expect(c.error()).toBeTruthy();
   });
 });

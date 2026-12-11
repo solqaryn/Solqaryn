@@ -8,6 +8,7 @@ export interface MovimientoFinanciero {
   monto: number;
   estado: 'Pendiente' | 'Pagado' | 'Anulado';
   metodoPago?: string;
+  metodoPagoCodigo?: string;
   esAutomatico: boolean;
   moduloOrigen: string;
   creadoPorNombreUsuario?: string;

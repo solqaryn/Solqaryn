@@ -86,6 +86,7 @@ public class FinanzasServiceTests
         Assert.Same(catalogo, creado.MetodoPagoCatalogo);
         Assert.Null(creado.MetodoPago);
         Assert.Equal("Transferencia bancaria", resultado.MetodoPago);
+        Assert.Equal("TRANSFERENCIA", resultado.MetodoPagoCodigo);
     }
 
     [Fact]

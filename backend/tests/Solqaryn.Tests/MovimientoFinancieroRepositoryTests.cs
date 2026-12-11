@@ -167,6 +167,45 @@ public class MovimientoFinancieroRepositoryTests
         Assert.Equal("LegacyDesalineado", encontrado.ModuloOrigen);
     }
 
+    [Fact]
+    public async Task MetodoPago_CodigoEstableTienePrioridadSobreNombreDeOtroRegistro()
+    {
+        await using var context = CrearContexto();
+        var repo = CrearRepositorio(context);
+        var transfer = CrearCatalogo();
+        var homonimo = new CatalogoMetodoPago
+        {
+            Id = 701, Codigo = "OTRO-CODIGO", Nombre = "TRANSFERENCIA",
+            Tipo = "Transferencia", Activo = true
+        };
+        context.Set<CatalogoMetodoPago>().AddRange(homonimo, transfer);
+        await context.SaveChangesAsync();
+
+        Assert.Equal(transfer.Id, (await repo.GetMetodoPagoPorCodigoONombreAsync(" transferencia "))!.Id);
+        Assert.Equal(transfer.Id, (await repo.GetMetodoPagoPorCodigoONombreAsync("Transferencia bancaria"))!.Id);
+        Assert.Equal(homonimo.Id, (await repo.GetMetodoPagoPorCodigoONombreAsync("OTRO-CODIGO"))!.Id);
+    }
+
+    [Fact]
+    public async Task MetodoPago_NombreAmbiguo_NoSeleccionaRegistroArbitrario()
+    {
+        await using var context = CrearContexto();
+        var repo = CrearRepositorio(context);
+        var primero = CrearCatalogo();
+        var segundo = new CatalogoMetodoPago
+        {
+            Id = 701, Codigo = "TRANSFERENCIA-2", Nombre = primero.Nombre,
+            Tipo = "Transferencia", Activo = true
+        };
+        context.Set<CatalogoMetodoPago>().AddRange(primero, segundo);
+        await context.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            repo.GetMetodoPagoPorCodigoONombreAsync(primero.Nombre));
+        Assert.Equal(primero.Id, (await repo.GetMetodoPagoPorCodigoONombreAsync(primero.Codigo))!.Id);
+        Assert.Equal(segundo.Id, (await repo.GetMetodoPagoPorCodigoONombreAsync(segundo.Codigo))!.Id);
+    }
+
     private static AppDbContext CrearContexto()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()

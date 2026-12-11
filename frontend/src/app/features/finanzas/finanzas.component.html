@@ -46,14 +46,14 @@
   <div class="card">
     <div class="revision-header"><h2>{{ esAdministrador() ? 'Movimientos financieros' : 'Mis movimientos financieros' }}</h2>@if (puedeCrearMovimiento()) {<button mat-button type="button" [disabled]="operacionPendiente()" (click)="mostrarFormMovimiento.set(!mostrarFormMovimiento())">{{ mostrarFormMovimiento() ? 'Cancelar' : 'Nuevo movimiento manual' }}</button>}</div>
     @if (mostrarFormMovimiento() && puedeCrearMovimiento()) {
-      <form [formGroup]="movimientoForm" (ngSubmit)="registrarMovimiento()" class="movimiento-form">
+      <form [formGroup]="movimientoForm" (ngSubmit)="registrarMovimiento(metodoPagoSeleccion)" class="movimiento-form">
         <mat-form-field appearance="outline"><mat-label>Tipo</mat-label><mat-select formControlName="tipo" (selectionChange)="onTipoMovimientoChange($event.value)"><mat-option value="Egreso">Egreso</mat-option><mat-option value="Ingreso">Ingreso</mat-option></mat-select></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Categoría</mat-label><mat-select formControlName="categoria" (selectionChange)="onCategoriaMovimientoChange($event.value)"><mat-option value="GastoOperativo">Gasto operativo</mat-option><mat-option value="Ajuste">Ajuste</mat-option><mat-option value="Otro">Otro</mat-option></mat-select></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Concepto</mat-label><input matInput formControlName="concepto" maxlength="300"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Monto (L.)</mat-label><input matInput type="number" step="0.01" formControlName="monto"></mat-form-field>
-        <app-metodo-pago-select formControlName="metodoPago"></app-metodo-pago-select>
+        <app-metodo-pago-select #metodoPagoSeleccion formControlName="metodoPago"></app-metodo-pago-select>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Descripción (opcional)</mat-label><input matInput formControlName="descripcion" maxlength="500"></mat-form-field>
-        <button mat-flat-button color="primary" type="submit" [disabled]="movimientoForm.invalid || operacionPendiente()">Registrar</button>
+        <button mat-flat-button color="primary" type="submit" [disabled]="movimientoForm.invalid || operacionPendiente() || metodoPagoSeleccion.loading() || metodoPagoSeleccion.esValorHistorico()">Registrar</button>
       </form>
     }
     <div class="product-toolbar" aria-label="Búsqueda y filtros de movimientos financieros">

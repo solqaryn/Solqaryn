@@ -11,7 +11,7 @@ if (process.env.CI !== 'true' || process.env.GITHUB_REPOSITORY !== 'solqaryn/Sol
     !/^Server=127[.]0[.]0[.]1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=[^;]+;SslMode=Required;$/.test(process.env.ConnectionStrings__DefaultConnection || ''))
   throw Error('QA Finanzas: local descartable exclusivamente');
 
-type Movement = {id:number; concepto:string; monto:number; estado:string; esAutomatico:boolean; motivoAnulacion?:string};
+type Movement = {id:number; concepto:string; monto:number; estado:string; esAutomatico:boolean; motivoAnulacion?:string; metodoPago?:string; metodoPagoCodigo?:string};
 type Revision = {id:number; fechaDesde:string; fechaHasta:string; estadoRevision:string; observaciones?:string};
 type Envelope<T> = {success:boolean; data:T};
 async function data<T>(r:{ok():boolean;status():number;json():Promise<unknown>}, label:string):Promise<T>{
@@ -104,11 +104,20 @@ test('finanzas real alta revision anulacion permisos y responsive',async({page,b
     await expect(form.getByRole('button',{name:'Registrar',exact:true})).toBeEnabled();
     const posted=reply(page,base+'/movimientos/manual','POST');
     await form.getByRole('button',{name:'Registrar',exact:true}).click();
-    const created=await data<Movement>(await posted,'alta navegador');
+    const postResponse=await posted;
+    const submitted=postResponse.request().postDataJSON() as {metodoPago?:string};
+    expect(typeof submitted.metodoPago).toBe('string');
+    expect(submitted.metodoPago!.trim().length).toBeGreaterThan(0);
+    const created=await data<Movement>(postResponse,'alta navegador');
+    expect(created.metodoPagoCodigo?.toUpperCase()).toBe(submitted.metodoPago!.trim().toUpperCase());
+    expect(created.metodoPago?.trim()).toBeTruthy();
     expect(created.concepto).toBe(label+'-UI');
     expect(created.monto).toBe(31.25);
     await expect(form).toHaveCount(0);
-    expect((await movements(admin)).find(m=>m.id===created.id)?.monto).toBe(31.25);
+    const savedPayment=(await movements(admin)).find(m=>m.id===created.id)!;
+    expect(savedPayment.monto).toBe(31.25);
+    expect(savedPayment.metodoPagoCodigo).toBe(created.metodoPagoCodigo);
+    expect(savedPayment.metodoPago).toBe(created.metodoPago);
     const row=table.locator('tbody tr').filter({hasText:label+'-UI'});
     await expect(row).toHaveCount(1);
     await row.getByRole('button',{name:'Ver movimiento '+created.id}).click();
@@ -139,9 +148,15 @@ test('finanzas real alta revision anulacion permisos y responsive',async({page,b
     await page.getByRole('dialog').getByRole('button',{name:'Anular',exact:true}).click();
     const annulled=await data<Movement>(await annulReply,'anulacion navegador');
     expect(annulled.id).toBe(created.id);
+    expect(annulled.metodoPagoCodigo).toBe(created.metodoPagoCodigo);
+    expect(annulled.metodoPago).toBe(created.metodoPago);
     await expect(row).toContainText('Anulado');
     await expect(cancel).toHaveCount(0);
-    expect((await movements(admin)).find(m=>m.id===created.id)?.motivoAnulacion).toBe(label);
+    const persistedAnnul=(await movements(admin)).find(m=>m.id===created.id)!;
+    expect(persistedAnnul.motivoAnulacion).toBe(label);
+    expect(persistedAnnul.metodoPagoCodigo).toBe(created.metodoPagoCodigo);
+    expect(persistedAnnul.metodoPago).toBe(created.metodoPago);
+    console.log('QA_LOTE22_PAYMENT_IDENTITY=PASS selected=PASS readback=PASS annul=PASS');
 
     await host.getByRole('textbox',{name:'Buscar movimiento'}).fill(label+'-UI');
     await expect(table.locator('tbody tr')).toHaveCount(1);

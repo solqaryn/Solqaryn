@@ -138,10 +138,22 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
 
     public async Task<CatalogoMetodoPago?> GetMetodoPagoPorCodigoONombreAsync(string valor)
     {
-        var normalizado = valor.Trim().ToUpper();
-        return await _context.Set<CatalogoMetodoPago>()
-            .FirstOrDefaultAsync(m => m.Activo && !m.Eliminado &&
-                (m.Codigo.ToUpper() == normalizado || m.Nombre.ToUpper() == normalizado));
+        var normalizado = valor.Trim().ToUpperInvariant();
+        var activos = _context.Set<CatalogoMetodoPago>().Where(m => m.Activo && !m.Eliminado);
+        // Codigo is the stable authority emitted by the payment selector.
+        // A display name must never shadow another payment method's code.
+        var codigos = await activos.Where(m => m.Codigo.Trim().ToUpper() == normalizado).Take(2).ToListAsync();
+        if (codigos.Count > 1)
+            throw new BusinessRuleException("El código del método de pago no identifica un registro único.");
+        if (codigos.Count == 1)
+            return codigos[0];
+
+        // Preserve existing API callers that send a display name, but reject
+        // ambiguity instead of silently selecting an arbitrary row.
+        var nombres = await activos.Where(m => m.Nombre.Trim().ToUpper() == normalizado).Take(2).ToListAsync();
+        if (nombres.Count > 1)
+            throw new BusinessRuleException("El nombre del método de pago es ambiguo; utiliza su código.");
+        return nombres.SingleOrDefault();
     }
 
     public async Task<bool> SaveChangesAsync()

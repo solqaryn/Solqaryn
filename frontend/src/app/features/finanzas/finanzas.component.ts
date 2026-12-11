@@ -243,7 +243,9 @@ export class FinanzasComponent implements OnInit {
     }
   }
 
-  registrarMovimiento(): void {
+  registrarMovimiento(selector?: MetodoPagoSelectComponent): void {
+    if (selector && (selector.loading() || selector.esValorHistorico() ||
+        (selector.value() ?? '') !== (this.movimientoForm.controls.metodoPago.value ?? ''))) return;
     if (this.loading() || this.operacionPendiente() || !this.datosVigentes() || !this.puedeCrearMovimiento() || this.movimientoForm.invalid) return;
     const value = this.movimientoForm.getRawValue();
     if (!value.tipo || !value.categoria || !value.concepto?.trim() || value.monto === null ||
@@ -266,7 +268,8 @@ export class FinanzasComponent implements OnInit {
             res.data.estado !== 'Pagado' || res.data.moduloOrigen !== 'Manual' ||
             res.data.tipo !== payload.tipo || res.data.categoria !== payload.categoria ||
             res.data.concepto !== payload.concepto || res.data.monto !== payload.monto ||
-            (res.data.descripcion ?? '') !== (payload.descripcion ?? '')) return throwError(() => new Error('Movimiento no confirmado'));
+            (res.data.descripcion ?? '') !== (payload.descripcion ?? '') ||
+            !this.metodoPagoConfirmado(res.data, payload.metodoPago)) return throwError(() => new Error('Movimiento no confirmado'));
         const ack = res.data;
         return this.finanzasService.getMovimientos().pipe(map(read => !!read?.success &&
           this.movimientosValidos(read.data) && read.data.some(m => this.mismoMovimiento(m, ack))));
@@ -309,7 +312,9 @@ export class FinanzasComponent implements OnInit {
             if (!vigente() || !res?.success || !this.movimientoValido(res.data) ||
                 res.data.id !== m.id || res.data.esAutomatico || res.data.estado !== 'Anulado' ||
                 res.data.motivoAnulacion !== motivoLimpio || !res.data.fechaAnulacion ||
-                res.data.monto !== m.monto || res.data.concepto !== m.concepto)
+                res.data.monto !== m.monto || res.data.concepto !== m.concepto ||
+                (res.data.metodoPagoCodigo ?? '') !== (m.metodoPagoCodigo ?? '') ||
+                (res.data.metodoPago ?? '') !== (m.metodoPago ?? ''))
               return throwError(() => new Error('Anulación no confirmada'));
             const ack = res.data;
             return this.finanzasService.getMovimientos().pipe(map(read => !!read?.success &&
@@ -408,9 +413,16 @@ export class FinanzasComponent implements OnInit {
       ['Ingreso', 'Egreso', 'Ajuste'].includes(m.tipo) && ['Pendiente', 'Pagado', 'Anulado'].includes(m.estado) &&
       typeof m.concepto === 'string' && typeof m.categoria === 'string' && typeof m.moduloOrigen === 'string' &&
       typeof m.esAutomatico === 'boolean' && typeof m.monto === 'number' && Number.isFinite(m.monto) &&
-      [m.descripcion, m.metodoPago, m.creadoPorNombreUsuario, m.anuladoPorNombreUsuario, m.motivoAnulacion]
+      [m.descripcion, m.metodoPago, m.metodoPagoCodigo, m.creadoPorNombreUsuario, m.anuladoPorNombreUsuario, m.motivoAnulacion]
         .every(v => v == null || typeof v === 'string') &&
       (m.fechaAnulacion == null || (typeof m.fechaAnulacion === 'string' && Number.isFinite(Date.parse(m.fechaAnulacion))));
+  }
+
+  private metodoPagoConfirmado(m: MovimientoFinanciero, solicitado?: string): boolean {
+    const codigo = solicitado?.trim().toUpperCase();
+    if (!codigo) return m.metodoPago == null && m.metodoPagoCodigo == null;
+    return !!m.metodoPago?.trim() && typeof m.metodoPagoCodigo === 'string' &&
+      m.metodoPagoCodigo.trim().toUpperCase() === codigo;
   }
 
   private movimientosValidos(rows: MovimientoFinanciero[]): boolean {
@@ -454,7 +466,8 @@ export class FinanzasComponent implements OnInit {
     return a.id === b.id && a.tipo === b.tipo && a.categoria === b.categoria && a.concepto === b.concepto &&
       a.monto === b.monto && a.estado === b.estado && a.esAutomatico === b.esAutomatico &&
       a.moduloOrigen === b.moduloOrigen && (a.descripcion ?? '') === (b.descripcion ?? '') &&
-      (a.metodoPago ?? '') === (b.metodoPago ?? '') && (a.motivoAnulacion ?? '') === (b.motivoAnulacion ?? '') &&
+      (a.metodoPago ?? '') === (b.metodoPago ?? '') &&
+      (a.metodoPagoCodigo ?? '') === (b.metodoPagoCodigo ?? '') && (a.motivoAnulacion ?? '') === (b.motivoAnulacion ?? '') &&
       this.mismoInstante(a.fecha, b.fecha) && this.mismoInstante(a.fechaAnulacion, b.fechaAnulacion) &&
       (a.creadoPorNombreUsuario ?? '') === (b.creadoPorNombreUsuario ?? '') &&
       (a.anuladoPorNombreUsuario ?? '') === (b.anuladoPorNombreUsuario ?? '');
