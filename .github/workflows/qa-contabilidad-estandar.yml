@@ -86,10 +86,10 @@ jobs:
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '13dc99d0160c98876f772d0f01a1028ed76e43ae'
+          test "$(git rev-parse HEAD^)" = '72e5c6f58b69fc6918fd9e4fc6193457fc424041'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
-          git diff --quiet HEAD^ HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
+          git diff --quiet 13dc99d0160c98876f772d0f01a1028ed76e43ae HEAD -- backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence/Configurations backend/src/Infrastructure/Persistence/Migrations scripts .agents AGENTS.md render.yaml frontend/src
           echo QA_LOTE20_SCHEMA_FILES_UNCHANGED=PASS
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"

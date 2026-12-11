@@ -2,6 +2,8 @@ using Solqaryn.Application.DTOs.Contabilidad;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Services;
+using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using Solqaryn.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +18,12 @@ public sealed class AsientoContableWriterTests
     public async Task CreateAsync_NumeroExistente_RetornaReplaySinAuditoria()
     {
         await using var db = CreateDb();
+        // The required account navigation must resolve on a fresh read, just
+        // as it must under the real relational FK. Do not seed orphan details.
+        db.Set<CuentaContable>().AddRange(
+            new CuentaContable { Id = 1, Codigo = "1-01", Nombre = "Caja", Tipo = TipoCuentaContable.Activo },
+            new CuentaContable { Id = 2, Codigo = "1-02", Nombre = "Banco", Tipo = TipoCuentaContable.Activo });
+        await db.SaveChangesAsync();
         var existing = AsientoContableApplicationService.CrearAggregate(new CrearAsientoContableDto
         {
             Concepto = "Asiento existente",
@@ -28,6 +36,8 @@ public sealed class AsientoContableWriterTests
         });
         db.AsientosContables.Add(existing);
         await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        Assert.Equal(2, await db.AsientoDetalles.CountAsync());
 
         var auditoria = new Mock<IAuditoriaService>(MockBehavior.Strict);
         var writer = new AsientoContableWriter(db, auditoria.Object);
@@ -46,6 +56,9 @@ public sealed class AsientoContableWriterTests
         Assert.False(result.Created);
         Assert.Equal(existing.Id, result.Id);
         Assert.Equal("ASI-001", result.Asiento.Numero);
+        Assert.Equal(100m, result.Asiento.TotalDebe);
+        Assert.Equal(100m, result.Asiento.TotalHaber);
+        Assert.Equal(new[] { "1-01", "1-02" }, result.Asiento.Detalles.Select(d => d.CuentaCodigo).OrderBy(c => c).ToArray());
         Assert.Equal(1, await db.AsientosContables.CountAsync());
         auditoria.VerifyNoOtherCalls();
         await Assert.ThrowsAsync<ConflictException>(() => writer.CreateAsync(new CrearAsientoContableDto
@@ -58,7 +71,18 @@ public sealed class AsientoContableWriterTests
                 new() { CuentaContableId = 2, Debe = 0m, Haber = 100m }
             ]
         }));
+        await Assert.ThrowsAsync<ConflictException>(() => writer.CreateAsync(new CrearAsientoContableDto
+        {
+            Concepto = "Asiento existente",
+            Numero = "ASI-001",
+            Detalles =
+            [
+                new() { CuentaContableId = 1, Debe = 101m, Haber = 0m },
+                new() { CuentaContableId = 2, Debe = 0m, Haber = 101m }
+            ]
+        }));
         Assert.Equal(1, await db.AsientosContables.CountAsync());
+        Assert.Equal(2, await db.AsientoDetalles.CountAsync());
         auditoria.VerifyNoOtherCalls();
     }
 

@@ -15,7 +15,12 @@ async function actor(tenant:number,user='e2e_admin'){
   try{
     const auth=await data<{token:string}>(await login.post('/auth/login',{data:{nombreUsuario:user,password:process.env.PHASE7_ADMIN_PASSWORD},maxRedirects:0}),'login');
     const ctx=await apiRequest.newContext({baseURL:api,extraHTTPHeaders:{Authorization:'Bearer '+auth.token,'X-Empresa-Id':String(tenant)}});
-    try{expect((await data<{empresaId:number}>(await ctx.get('/tenant-context/'+tenant),'tenant')).empresaId).toBe(tenant);return ctx;}catch(e){await ctx.dispose();throw e;}
+    try{
+      const scope=await data<{empresaId:number;esAdministrador:boolean}>(await ctx.get('/tenant-context/'+tenant,{maxRedirects:0}),'tenant');
+      expect(scope.empresaId).toBe(tenant);
+      expect(scope.esAdministrador).toBe(user==='e2e_admin');
+      return ctx;
+    }catch(e){await ctx.dispose();throw e;}
   }finally{await login.dispose();}
 }
 const accounts='/cuentas-contables',periods='/api/periodos-contables',entries='/asientos-contables',centers='/centros-costo';
@@ -71,8 +76,12 @@ test('contabilidad estandar escrituras y segregacion empresarial',async()=>{
     const pair=await Promise.all([a.post(entries,{data:body}),a.post(entries,{data:body})]);
     expect(pair.map(r=>r.status()).sort()).toEqual([200,201]);
     const receipts=await Promise.all(pair.map(r=>data<Receipt>(r,'replay A')));
-    expect(receipts[0].id).toBe(receipts[1].id);expect(receipts[0].totalDebe).toBe(15.25);expect(receipts[0].totalHaber).toBe(15.25);
+    expect(receipts[0].id).toBe(receipts[1].id);
+    for(const receipt of receipts){expect(receipt.totalDebe).toBe(15.25);expect(receipt.totalHaber).toBe(15.25);}
+    const persisted=await get(a,entries+'/'+receipts[0].id);
+    expect(persisted.totalDebe).toBe(15.25);expect(persisted.totalHaber).toBe(15.25);
     expect((await a.post(entries,{data:{...body,concepto:'Otra operación'}})).status()).toBe(409);
+    expect((await a.post(entries,{data:{...body,detalles:[{cuentaContableId:a1.id,debe:16.25,haber:0},{cuentaContableId:a2.id,debe:0,haber:16.25}]}})).status()).toBe(409);
     expect((await b.get(entries+'/'+receipts[0].id)).status()).toBe(404);
     expect((await b.post(entries,{data:asiento(key+'-CROSS',[a1.id,b1.id])})).status()).toBe(404);
     expect((await b.post(entries,{data:asiento(key+'-ASI-A',[b1.id,b2.id])})).status()).toBe(409);
