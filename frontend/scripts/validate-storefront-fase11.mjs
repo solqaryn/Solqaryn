@@ -911,6 +911,70 @@ try {
     sitemapCategoryOverride = null;
   }
 
+  // A failed parallel discovery must abort the other response body, rather
+  // than leave a product paginator running after sending the 503.
+  {
+    const savedFetch = globalThis.fetch;
+    const jsonHeaders = { 'content-type': 'application/json' };
+    const invalid = () => new Response(JSON.stringify({ success: true, data: null }), { headers: jsonHeaders });
+    try {
+      for (const failurePath of ['/tienda/categorias', '/tienda/productos']) {
+        const siblingPath = failurePath.endsWith('categorias') ? '/tienda/productos' : '/tienda/categorias';
+        let siblingCalls = 0;
+        let siblingAborted = false;
+        let siblingFinished = false;
+        let finishSibling = () => {};
+        globalThis.fetch = async (input, options) => {
+          const path = new URL(input).pathname;
+          if (path === failurePath) return invalid();
+          if (path !== siblingPath) return savedFetch(input, options);
+          siblingCalls++;
+          const signal = options.signal;
+          return new Response(new ReadableStream({
+            start(controller) {
+              const abort = () => {
+                if (siblingFinished) return;
+                siblingAborted = true;
+                controller.error(signal.reason);
+              };
+              if (signal.aborted) abort();
+              else signal.addEventListener('abort', abort, { once: true });
+              finishSibling = () => {
+                if (siblingAborted || siblingFinished) return;
+                siblingFinished = true;
+                const data = siblingPath.endsWith('productos')
+                  ? { page: 1, pageSize: 1, totalCount: 2, items: [{ id: 1, slug: 'producto-1' }] }
+                  : [{ id: 1, slug: 'categoria-1' }];
+                controller.enqueue(new TextEncoder().encode(JSON.stringify({ success: true, data })));
+                controller.close();
+              };
+            }
+          }), { headers: jsonHeaders });
+        };
+        const denied = responseMock();
+        await sitemapHandler(prodReq, denied);
+        expect(denied.statusCode === 503 && denied.header('cache-control') === 'no-store' &&
+          denied.header('retry-after') === '300' && !denied.body.includes('<loc>'),
+          'La falla de una rama de descubrimiento debe mantener sitemap 503 sin caché.');
+        expect(siblingCalls === 1 && siblingAborted && !siblingFinished,
+          'La rama hermana de catálogo debe abortarse antes de finalizar la respuesta 503.');
+        // Release a deliberately un-aborted fixture if the regression fails.
+        // Reject additional pages immediately to avoid a hanging test.
+        if (!siblingAborted) {
+          const activeFetch = globalThis.fetch;
+          globalThis.fetch = async (input, options) =>
+            new URL(input).pathname === siblingPath ? (siblingCalls++, invalid()) : activeFetch(input, options);
+        }
+        finishSibling();
+        await new Promise(resolve => setImmediate(resolve));
+        expect(siblingCalls === 1, 'No iniciar páginas adicionales tras fallo de la rama hermana.');
+        globalThis.fetch = savedFetch;
+      }
+    } finally {
+      globalThis.fetch = savedFetch;
+    }
+  }
+
   forceSitemapFailure = true;
   const sitemapFailure = responseMock();
   await sitemapHandler({ headers: { host: 'solqaryn-prod.vercel.app' }, query: {} }, sitemapFailure);

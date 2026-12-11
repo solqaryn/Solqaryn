@@ -43,15 +43,17 @@ async function readSeoJson(response) {
   }
 }
 
-async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}) {
+async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSignal) {
   const controller = new AbortController();
+  const signal = parentSignal ? AbortSignal.any([parentSignal, controller.signal]) : controller.signal;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    signal.throwIfAborted();
     const response = await fetch(url, {
       headers: { accept: 'application/json', 'user-agent': 'SOLQARYN-SEO/1.0', ...trustedHeaders },
       // A proof authenticates only this exact upstream path and host. Never forward it on a redirect.
       redirect: 'error',
-      signal: controller.signal
+      signal
     });
     // Only a complete HTTP 200 JSON representation can authorize SEO metadata.
     // A syntactically valid partial response is still not a verified public DTO.
@@ -66,7 +68,9 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}) {
       if (response.body) void response.body.cancel().catch(() => {});
       throw new Error('Incomplete or non-JSON SEO response');
     }
-    return await readSeoJson(response);
+    const data = await readSeoJson(response);
+    signal.throwIfAborted();
+    return data;
   } finally {
     clearTimeout(timer);
     controller.abort();
@@ -75,13 +79,14 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}) {
 
 // Catalog SEO must use the same verified public-store boundary as its brand.
  // Each upstream GET obtains a fresh proof for its canonical path (not its query).
-async function fetchVerifiedStoreJson(req, canonicalPath, query = '') {
+async function fetchVerifiedStoreJson(req, canonicalPath, query = '', signal) {
+  signal?.throwIfAborted();
   const binding = currentBinding();
   const proof = buildPublicStoreProxyContext(
     { headers: req.headers, method: 'GET' }, canonicalPath, process.env, binding);
   if (proof.error || !proof.headers?.['x-solqaryn-store-proof'])
     throw new Error('PUBLIC_STORE_CONTEXT_REQUIRED');
-  return fetchJson(`${binding.apiUpstream}${proof.path}${query}`, 6000, proof.headers);
+  return fetchJson(`${binding.apiUpstream}${proof.path}${query}`, 6000, proof.headers, signal);
 }
 
 async function loadBrand(req) {

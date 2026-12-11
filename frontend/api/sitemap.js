@@ -60,8 +60,8 @@ function canonicalCatalogSlug(item) {
   return slug;
 }
 
-async function loadCategories(req) {
-  const payload = await fetchVerifiedStoreJson(req, 'tienda/categorias');
+async function loadCategories(req, signal) {
+  const payload = await fetchVerifiedStoreJson(req, 'tienda/categorias', '', signal);
   if (payload?.success !== true || !Array.isArray(payload.data)) {
     throw new Error('Respuesta de categorías no válida para sitemap.');
   }
@@ -78,7 +78,7 @@ async function loadCategories(req) {
   });
 }
 
-async function loadProducts(req) {
+async function loadProducts(req, signal) {
   const all = [];
   let page = 1;
   let totalPages = 1;
@@ -87,7 +87,7 @@ async function loadProducts(req) {
   const seenProductIds = new Set();
 
   while (page <= totalPages) {
-    const payload = await fetchVerifiedStoreJson(req, 'tienda/productos', `?page=${page}&pageSize=${SITEMAP_PAGE_SIZE}`);
+    const payload = await fetchVerifiedStoreJson(req, 'tienda/productos', `?page=${page}&pageSize=${SITEMAP_PAGE_SIZE}`, signal);
     const data = payload?.success === true ? payload.data : null;
     if (!data
       || !Array.isArray(data.items)
@@ -161,7 +161,17 @@ module.exports = async function handler(req, res) {
     }
     const brand = await loadBrand({ headers: req.headers, method: 'GET' });
     if (!brand.verified) throw new Error('Public store identity unavailable.');
-    const [categories, products] = await Promise.all([loadCategories(req), loadProducts(req)]);
+    // Stop sibling requests and further pagination on any discovery failure.
+    // Per-request timeouts remain independent and no partial sitemap is published.
+    const discovery = new AbortController();
+    let categories, products;
+    try {
+      [categories, products] = await Promise.all([
+        loadCategories(req, discovery.signal), loadProducts(req, discovery.signal)
+      ]);
+    } finally {
+      discovery.abort();
+    }
     const urls = new Map();
 
     for (const path of ['/tienda', '/tienda/productos', '/tienda/ofertas', '/tienda/categorias']) {
