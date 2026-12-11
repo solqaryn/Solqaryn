@@ -137,11 +137,16 @@ jobs:
           PYCODE
           env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 "$RUNNER_TEMP/qa-snapshot-topology.py" --self-test
 
-      - name: Instalar cliente MySQL
+      - name: Verificar cliente MySQL preinstalado sin modificar servidor
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y mysql-client
+          command -v mysql
+          command -v mysqldump
+          mysql_version="$(mysql --version)"
+          dump_version="$(mysqldump --version)"
+          printf '%s\n' "$mysql_version" "$dump_version"
+          [[ "$mysql_version" == *"8.4."* && "$dump_version" == *"8.4."* ]]
+          echo QA_V4_CLIENT_READY=PASS
 
       - name: Probar manifiesto con mysqldump real y restauracion local
         shell: bash

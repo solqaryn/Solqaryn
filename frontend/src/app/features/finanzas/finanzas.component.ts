@@ -275,13 +275,13 @@ export class FinanzasComponent implements OnInit {
       finalize(() => this.finalizarOperacion(operacion))
     ).subscribe({
       next: confirmado => {
-        if (!vigente()) return;
+        if (!vigente()) { this.falloSiContextoVigente(contexto, operacion); return; }
         if (!confirmado) { this.falloOperacion(); return; }
         this.movimientoForm.reset({ tipo: 'Egreso', categoria: 'GastoOperativo', metodoPago: 'Efectivo' });
         this.mostrarFormMovimiento.set(false);
         this.cargarTodo();
       },
-      error: () => { if (vigente()) this.falloOperacion(); }
+      error: () => this.falloSiContextoVigente(contexto, operacion)
     });
   }
 
@@ -321,11 +321,12 @@ export class FinanzasComponent implements OnInit {
       takeUntilDestroyed(this.destroyRef), finalize(() => this.finalizarOperacion(operacion))
     ).subscribe({
       next: confirmado => {
-        if (!vigente() || confirmado === null) return;
+        if (confirmado === null) return;
+        if (!vigente()) { this.falloSiContextoVigente(contexto, operacion); return; }
         if (!confirmado) { this.falloOperacion(); return; }
         this.cargarTodo();
       },
-      error: () => { if (vigente()) this.falloOperacion(); }
+      error: () => this.falloSiContextoVigente(contexto, operacion)
     });
   }
 
@@ -367,13 +368,13 @@ export class FinanzasComponent implements OnInit {
       finalize(() => this.finalizarOperacion(operacion))
     ).subscribe({
       next: confirmado => {
-        if (!vigente()) return;
+        if (!vigente()) { this.falloSiContextoVigente(contexto, operacion); return; }
         if (!confirmado) { this.falloOperacion(); return; }
         this.revisionForm.reset({ estadoRevision: 'Revisado' });
         this.mostrarFormRevision.set(false);
         this.cargarTodo();
       },
-      error: () => { if (vigente()) this.falloOperacion(); }
+      error: () => this.falloSiContextoVigente(contexto, operacion)
     });
   }
 
@@ -384,6 +385,11 @@ export class FinanzasComponent implements OnInit {
 
   private finalizarOperacion(operacion: number): void {
     if (operacion === this.operacion) this.operacionPendiente.set(false);
+  }
+
+  private falloSiContextoVigente(contexto: TenantContextoVerificado, operacion: number): void {
+    if (this.operacion === operacion && contexto === this.tenant.contextoVerificado() && this.datosVigentes())
+      this.falloOperacion();
   }
 
   private falloOperacion(): void {
@@ -438,7 +444,7 @@ export class FinanzasComponent implements OnInit {
   // and truncate a fractional tick; compare the instant at millisecond precision.
   private mismoInstante(a: string | null | undefined, b: string | null | undefined): boolean {
     if (a == null || b == null) return a == null && b == null;
-    const utc = (value: string) => Date.parse(/(?:Z|[+-]\\d{2}:\\d{2})$/i.test(value) ? value : value + 'Z');
+    const utc = (value: string) => Date.parse(/(?:Z|[+-][0-9]{2}:[0-9]{2})$/i.test(value) ? value : value + 'Z');
     const first = utc(a);
     const second = utc(b);
     return Number.isFinite(first) && Number.isFinite(second) && Math.abs(first - second) <= 1;

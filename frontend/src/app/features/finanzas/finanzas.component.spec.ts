@@ -158,4 +158,28 @@ describe('Finanzas: contexto vigente y confirmación por lectura', () => {
     expect(service.anularMovimiento).not.toHaveBeenCalled();
     expect(c.operacionPendiente()).toBe(false);
   });
+
+  it('exige una consulta nueva si el permiso desaparece después de enviar el alta', () => {
+    const pending = new Subject<ApiResponse<MovimientoFinanciero>>();
+    c.movimientoForm.patchValue({concepto: row.concepto, monto: row.monto});
+    service.registrarManual.mockReturnValue(pending);
+    c.registrarMovimiento();
+    create.set(false);
+    pending.next(ok({...row, id: 3})); pending.complete();
+    expect(c.datosVigentes()).toBe(false);
+    expect(c.operacionPendiente()).toBe(false);
+    create.set(true);
+    c.registrarMovimiento();
+    expect(service.registrarManual).toHaveBeenCalledTimes(1);
+  });
+
+  it('acepta el mismo instante UTC con offset explícito en el readback', () => {
+    c.movimientoForm.patchValue({concepto: row.concepto, monto: row.monto});
+    const ack = {...row, id: 4};
+    service.registrarManual.mockReturnValue(of(ok(ack)));
+    service.getMovimientos.mockReturnValue(of(ok([row, {...ack, fecha: '2026-12-09T18:00:00-06:00'}])));
+    c.registrarMovimiento();
+    expect(c.error()).toBeNull();
+    expect(c.datosVigentes()).toBe(true);
+  });
 });
