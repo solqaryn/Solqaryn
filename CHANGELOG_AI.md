@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-10 Honduras — QA-UI-01 lote 20: defensa de lectura de centros de costo
+
+El modelo de centros de costo ya exige titularidad empresarial privada en escrituras y dispone de la clave compuesta de sucursal V10. Se refuerza el filtro de lectura para excluir centros asociados a una sucursal visible de otra empresa o sin propietario acreditado, incluso ante registros inconsistentes anteriores a la aplicación de la restricción física. Se conserva la lectura de centros propios con sucursal eliminada lógicamente, sin exponer dicha sucursal; su asociación sigue protegida por el control de escritura y la FK. Regresión descartable de dos empresas: ID, código, duplicidad, búsqueda, paginación, activos, autoridad pública/de lectura comercial y sucursal histórica. No se reasignan filas ni se modifica esquema, API, permisos, secretos ni infraestructura. El plan de cuentas, períodos y asientos aún requieren contrato de titularidad y migración ensayada; no se declara cierre del lote. Pendiente resultado causal de CI. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-10 Honduras — Lote 21 recuperación del perfil lector
 
 El run 48679532061 acreditó plan y Scope Lock, compilación del frontend del recorrido local y las transiciones reales de compras y ventas hasta eliminación/readback; ambos casos JUnit fallaron en la consulta final del perfil lector (HTTP 404). El filtro por creador del repositorio es correcto: el borrador de lectura anterior pertenecía al administrador. Se conserva ese rechazo y se prepara exclusivamente un borrador nuevo y descartable para el lector, con una asignación local acotada por empresa, ID, creador y estado. Se exige acceso a su propio borrador, denegación de escrituras, acceso ajeno denegado y ausencia de acciones de mutación en la UI. No cambia backend, frontend, RBAC, datos ni propiedad LIVE. Reejecución causal con el conjunto acumulado intacto; no se certifica antes de la evidencia.

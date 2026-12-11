@@ -602,8 +602,15 @@ public class AppDbContext : DbContext
             !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue &&
                 Set<Cliente>().Any(cli => cli.Id == c.ClienteId &&
                     EF.Property<int?>(cli, "EmpresaId") == AuthorizedEmpresaId)));
+        // A visible branch must also belong to the authorized company. Preserve
+        // owned historical centers whose soft-deleted branch is no longer visible;
+        // the physical owner FK and write validator protect those associations.
         modelBuilder.Entity<CentroCosto>().HasQueryFilter(c => !c.Eliminado &&
-            (!CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue && c.EmpresaId == AuthorizedEmpresaId)));
+            (!CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue &&
+                c.EmpresaId == AuthorizedEmpresaId &&
+                (!c.SucursalId.HasValue || !Set<Sucursal>().Any(s =>
+                    s.Id == c.SucursalId.Value &&
+                    (!s.EmpresaId.HasValue || s.EmpresaId != AuthorizedEmpresaId))))));
         // SQLite se utiliza en pruebas relacionales; sus funciones JSON y la
         // representación del tipo array difieren de MySQL. Conservar el mismo
         // límite y validación de forma, sin alterar el CHECK ni la migración V8 de Oracle.

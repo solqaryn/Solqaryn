@@ -18,6 +18,75 @@ public sealed class QaCentroCostoOwnershipTests
         await VerifyAsync(options, relational: false);
     }
 
+    [Fact]
+    public async Task InMemory_CentrosCosto_LecturaRechazaSucursalAjenaYAutoridadPublica()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        int owner, foreignOwner, ownId, historicalId, crossId, unknownId;
+        await using (var seed = new AppDbContext(options))
+        {
+            var company = new Empresa("Centro propietario");
+            var other = new Empresa("Centro ajeno");
+            seed.Set<Empresa>().AddRange(company, other);
+            await seed.SaveChangesAsync();
+            owner = company.Id;
+            foreignOwner = other.Id;
+            var ownBranch = new Sucursal { EmpresaId = owner, Codigo = "PROPIA", Nombre = "Propia" };
+            var oldBranch = new Sucursal { EmpresaId = owner, Codigo = "ANTERIOR", Nombre = "Anterior", Eliminado = true };
+            var foreignBranch = new Sucursal { EmpresaId = foreignOwner, Codigo = "AJENA", Nombre = "Ajena" };
+            var unknownBranch = new Sucursal { Codigo = "SIN-EMPRESA", Nombre = "Sin empresa" };
+            seed.Set<Sucursal>().AddRange(ownBranch, oldBranch, foreignBranch, unknownBranch);
+            await seed.SaveChangesAsync();
+            var own = NewCenter(TipoCentroCosto.Sucursal, ownBranch.Id, "PROPIO");
+            var historical = NewCenter(TipoCentroCosto.Sucursal, oldBranch.Id, "HISTORICO");
+            var cross = NewCenter(TipoCentroCosto.Sucursal, foreignBranch.Id, "CRUZADO");
+            var unknown = NewCenter(TipoCentroCosto.Sucursal, unknownBranch.Id, "INCIERTO");
+            foreach (var center in new[] { own, historical, cross, unknown })
+                center.EmpresaId = owner;
+            // Seed inconsistent rows only in a disposable provider without physical FKs.
+            seed.Set<CentroCosto>().AddRange(own, historical, cross, unknown);
+            await seed.SaveChangesAsync();
+            ownId = own.Id;
+            historicalId = historical.Id;
+            crossId = cross.Id;
+            unknownId = unknown.Id;
+        }
+
+        var accessor = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        try
+        {
+            var context = accessor.HttpContext!;
+            context.Items[AppDbContext.PublicStoreTenantItemKey] = owner;
+            context.Items[AppDbContext.AuthorizedCommercialReadEmpresaItemKey] = owner;
+            await using (var publicRead = new AppDbContext(options, httpContextAccessor: accessor))
+                Assert.Empty(await publicRead.Set<CentroCosto>().ToListAsync());
+
+            context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = owner;
+            await using (var db = new AppDbContext(options, httpContextAccessor: accessor))
+            {
+                var repository = new Solqaryn.Infrastructure.Repositories.CentroCostoRepository(db);
+                Assert.Null(await repository.GetByIdAsync(crossId));
+                Assert.Null(await repository.GetByIdAsync(unknownId));
+                Assert.Null(await repository.GetByCodigoAsync("CRUZADO"));
+                Assert.False(await repository.ExisteCodigoAsync("CRUZADO"));
+                var own = await repository.GetByIdAsync(ownId);
+                Assert.NotNull(own);
+                Assert.Equal(owner, own.Sucursal?.EmpresaId);
+                Assert.NotNull(await repository.GetByIdAsync(historicalId));
+                var page = await repository.BuscarAsync(null, null, null, null, 1, 25);
+                Assert.Equal(2, page.Total);
+                Assert.Equal(new[] { ownId, historicalId }.OrderBy(x => x), page.Items.Select(x => x.Id).OrderBy(x => x));
+                var active = await repository.GetActivosAsync();
+                Assert.Equal(new[] { ownId, historicalId }.OrderBy(x => x), active.Select(x => x.Id).OrderBy(x => x));
+            }
+            context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = foreignOwner;
+            await using (var other = new AppDbContext(options, httpContextAccessor: accessor))
+                Assert.Empty(await other.Set<CentroCosto>().ToListAsync());
+        }
+        finally { accessor.HttpContext = null; }
+    }
+
     internal static async Task VerifyAsync(DbContextOptions<AppDbContext> options, bool relational)
     {
         int a, b, sa, sb, legacy;
