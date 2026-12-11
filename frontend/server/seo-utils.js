@@ -18,7 +18,7 @@ function apiBase(_req) { return currentBinding().apiUpstream; }
 // The existing sitemap protocol ceiling is 50 MiB; do not accept an unbounded JSON input.
 const MAX_SEO_JSON_BYTES = 50 * 1024 * 1024;
 
-async function readSeoJson(response) {
+async function readSeoJson(response, checkDeadline) {
   if (!response.body) throw new Error('Missing SEO JSON response body');
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -27,12 +27,14 @@ async function readSeoJson(response) {
   try {
     for (;;) {
       const { done, value } = await reader.read();
+      checkDeadline();
       if (done) break;
       bytes += value.byteLength;
       if (bytes > MAX_SEO_JSON_BYTES) throw new Error('SEO JSON response exceeds byte limit');
       parts.push(decoder.decode(value, { stream: true }));
     }
     parts.push(decoder.decode());
+    checkDeadline();
     return JSON.parse(parts.join(''));
   } catch (error) {
     // Do not await cancellation: an upstream may never acknowledge it.
@@ -46,9 +48,16 @@ async function readSeoJson(response) {
 async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSignal) {
   const controller = new AbortController();
   const signal = parentSignal ? AbortSignal.any([parentSignal, controller.signal]) : controller.signal;
+  // A timer cannot interrupt synchronous decoding/JSON.parse or a long microtask chain.
+  // Enforce the same monotonic budget at each boundary before accepting metadata.
+  const deadline = performance.now() + timeoutMs;
+  const checkDeadline = () => {
+    if (performance.now() >= deadline) controller.abort();
+    signal.throwIfAborted();
+  };
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    signal.throwIfAborted();
+    checkDeadline();
     const response = await fetch(url, {
       headers: { accept: 'application/json', 'user-agent': 'SOLQARYN-SEO/1.0', ...trustedHeaders },
       // A proof authenticates only this exact upstream path and host. Never forward it on a redirect.
@@ -57,6 +66,10 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSigna
     });
     // Only a complete HTTP 200 JSON representation can authorize SEO metadata.
     // A syntactically valid partial response is still not a verified public DTO.
+    try { checkDeadline(); } catch (error) {
+      if (response.body) void response.body.cancel().catch(() => {});
+      throw error;
+    }
     if (response.status !== 200) {
       const error = new Error(`HTTP ${response.status}`);
       error.status = response.status;
@@ -69,8 +82,8 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSigna
       if (response.body) void response.body.cancel().catch(() => {});
       throw new Error('Incomplete or non-JSON SEO response');
     }
-    const data = await readSeoJson(response);
-    signal.throwIfAborted();
+    const data = await readSeoJson(response, checkDeadline);
+    checkDeadline();
     return data;
   } finally {
     clearTimeout(timer);

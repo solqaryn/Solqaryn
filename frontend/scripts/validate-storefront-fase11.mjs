@@ -1238,6 +1238,36 @@ try {
     globalThis.fetch = async () => exact.response;
     assert.deepEqual(await fetchJson(url), {});
 
+    // A real native Response/UTF-8 decoder/JSON parser can finish in a
+    // microtask chain before a due timer callback runs. Late data must not pass.
+    const bufferedBytes = encoder.encode('[' + '0,'.repeat(3000000) + '0]');
+    let buffered = new Response(bufferedBytes, { headers: { 'content-type': 'application/json' } });
+    globalThis.fetch = async () => buffered;
+    await assert.rejects(fetchJson(url, 5), error => error.name === 'AbortError');
+    buffered = new Response(bufferedBytes, { headers: { 'content-type': 'application/json' } });
+    assert.equal((await fetchJson(url, 6000)).length, 3000001);
+
+    // Simulate an occupied event loop at the response-header boundary; the
+    // timer is due but cannot run until the current JS turn yields.
+    const late = streaming([encoder.encode('{}')]);
+    globalThis.fetch = async () => {
+      const until = performance.now() + 20;
+      while (performance.now() < until) {}
+      return late.response;
+    };
+    await assert.rejects(fetchJson(url, 5), error => error.name === 'AbortError');
+    assert(late.stats().cancelled);
+
+    const parent = new AbortController();
+    parent.abort();
+    let contacted = false;
+    globalThis.fetch = async () => {
+      contacted = true;
+      return new Response('{}', { headers: { 'content-type': 'application/json' } });
+    };
+    await assert.rejects(fetchJson(url, 6000, {}, parent.signal), error => error.name === 'AbortError');
+    assert.equal(contacted, false);
+
     globalThis.fetch = async () => new Response('{', { headers: { 'content-type': 'application/json' } });
     await assert.rejects(fetchJson(url));
 
