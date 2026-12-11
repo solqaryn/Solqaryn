@@ -451,17 +451,39 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                     await Assert.ThrowsAsync<BusinessRuleException>(() => service.UploadAsync(ownB, file));
                     Assert.Empty(audit.Invocations);
                     await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UploadAsync(ownA, file));
-                    // The request was authorized before provider I/O. Its durable
-                    // intent must survive revocation, but neither ACK nor local
-                    // confirmation is authorized after the membership is revoked.
-                    Assert.Single(audit.Invocations);
+                    // Historical provider and compensation facts belong to the
+                    // original operation; they do not grant local admission.
+                    Assert.Equal(4, audit.Invocations.Count);
                     var intent = AuditPayload(0, ownA, "CompraDocumentoCarga", "INTENCION_CARGA", ownA);
                     Assert.Equal(5, intent.EnumerateObject().Count());
                     Assert.Equal(new string('A', 64), intent.GetProperty("huellaDestino").GetString());
                     Assert.Equal("raw", intent.GetProperty("tipoRecurso").GetString());
                     Assert.False(intent.TryGetProperty("huellaObjeto", out _));
+                    var ack = AuditPayload(1, ownA, "CompraDocumentoCarga", "ACK_CARGA_PROVEEDOR", ownA);
+                    var compensation = AuditPayload(2, ownA, "CompraDocumentoCarga", "INTENCION_COMPENSACION_CARGA", ownA);
+                    var compensated = AuditPayload(3, ownA, "CompraDocumentoCarga", "ACK_COMPENSACION_CARGA", ownA);
+                    var operationId = intent.GetProperty("operacionId").GetString();
+                    var expectedDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                        System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+                        {
+                            empresaId = aId, compraId = ownA, assetA.Url, assetA.PublicId, assetA.ResourceType
+                        })));
+                    foreach (var stage in new[] { ack, compensation, compensated })
+                    {
+                        Assert.Equal(6, stage.EnumerateObject().Count());
+                        Assert.Equal(operationId, stage.GetProperty("operacionId").GetString());
+                        Assert.Equal(expectedDigest, stage.GetProperty("huellaObjeto").GetString());
+                        Assert.Equal(intent.GetProperty("huellaDestino").GetString(), stage.GetProperty("huellaDestino").GetString());
+                        Assert.Equal("raw", stage.GetProperty("tipoRecurso").GetString());
+                    }
+                    foreach (var payload in new[] { intent, ack, compensation, compensated })
+                    {
+                        Assert.DoesNotContain(assetA.Url, payload.GetRawText());
+                        Assert.DoesNotContain(assetA.PublicId, payload.GetRawText());
+                    }
+                    // A subsequent denied request must emit no additional facts.
                     await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UploadAsync(ownA, file));
-                    Assert.Single(audit.Invocations);
+                    Assert.Equal(4, audit.Invocations.Count);
                 }
                 else
                 {
