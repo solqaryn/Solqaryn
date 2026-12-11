@@ -69,7 +69,23 @@ public class CloudinaryImageStorageService : IImageStorageService
         ArgumentNullException.ThrowIfNull(file);
         cancellationToken.ThrowIfCancellationRequested();
         RegistrarPermitido(tenant, "upload", "TENANT_SCOPE_VERIFIED");
-        return await UploadInternalAsync(file, TenantFolder(tenant), cancellationToken);
+        var folder = TenantFolder(tenant).Trim('/');
+        var uploaded = await UploadInternalAsync(file, folder, cancellationToken);
+        try
+        {
+            ProductImageProviderConfirmation.RequireConfirmedLocator(
+                uploaded.Url, uploaded.PublicId, _cloudName, folder);
+        }
+        catch (BusinessRuleException)
+        {
+            RegistrarDenegado(tenant, "upload", "PROVIDER_LOCATOR_MISMATCH");
+            throw;
+        }
+
+        return await ProductImageProviderConfirmation.CompleteUploadAsync(
+            uploaded,
+            id => DeleteAsync(tenant, id, CancellationToken.None),
+            cancellationToken);
     }
 
     private async Task<(string Url, string PublicId)> UploadInternalAsync(
@@ -96,7 +112,7 @@ public class CloudinaryImageStorageService : IImageStorageService
 
             var result = await _cloudinary.UploadAsync(uploadParams);
 
-            if (result.Error is not null || result.SecureUrl is null || string.IsNullOrWhiteSpace(result.PublicId))
+            if (result is null || result.Error is not null || result.SecureUrl is null || string.IsNullOrWhiteSpace(result.PublicId))
                 throw new BusinessRuleException("No se pudo guardar la imagen del producto.");
 
             return (result.SecureUrl.ToString(), result.PublicId);
@@ -153,8 +169,20 @@ public class CloudinaryImageStorageService : IImageStorageService
                 "El entorno de dev no puede eliminar una imagen que pertenece a Producción.");
         }
 
-        var deleteParams = new DeletionParams(publicId);
-        await _cloudinary.DestroyAsync(deleteParams);
+        try
+        {
+            var deleteParams = new DeletionParams(publicId) { ResourceType = ResourceType.Image };
+            var result = await _cloudinary.DestroyAsync(deleteParams);
+            ProductImageProviderConfirmation.RequireConfirmedDeletion(result);
+        }
+        catch (BusinessRuleException)
+        {
+            throw;
+        }
+        catch
+        {
+            throw new BusinessRuleException("No se pudo confirmar el retiro de la imagen de Cloudinary.");
+        }
     }
 
     public Task<(Stream Contenido, string ContentType)?> DownloadAsync(string url)
@@ -395,4 +423,62 @@ public class CloudinaryImageStorageService : IImageStorageService
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"empresa:{tenant.EmpresaId}"));
         return Convert.ToHexString(bytes.AsSpan(0, 6));
     }
+}
+
+/// <summary>Fail-closed confirmation of product-image provider effects.</summary>
+public static class ProductImageProviderConfirmation
+{
+    public static void RequireConfirmedLocator(string url, string publicId, string cloudName, string tenantFolder)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(uri.Host, "res.cloudinary.com", StringComparison.OrdinalIgnoreCase) ||
+            !uri.IsDefaultPort || !string.IsNullOrEmpty(uri.UserInfo) ||
+            !CloudinaryFolderResolver.HasCanonicalTenantPublicId(publicId, tenantFolder) ||
+            !CloudinaryFolderResolver.HasCanonicalTenantPath(uri, tenantFolder))
+            throw InvalidLocator();
+
+        var segments = uri.AbsolutePath.Split('/');
+        if (!string.Equals(Uri.UnescapeDataString(segments[1]), cloudName, StringComparison.Ordinal) ||
+            segments[2] != "image" || segments[3] != "upload")
+            throw InvalidLocator();
+
+        var start = 4;
+        if (segments[start].Length > 1 && segments[start][0] == 'v' &&
+            segments[start].Skip(1).All(char.IsAsciiDigit))
+            start++;
+
+        var delivered = string.Join("/", segments.Skip(start).Select(segment => Uri.UnescapeDataString(segment)));
+        var dot = delivered.LastIndexOf('.');
+        if (dot <= delivered.LastIndexOf('/') || dot == delivered.Length - 1 ||
+            !delivered[(dot + 1)..].All(char.IsAsciiLetterOrDigit) ||
+            !string.Equals(delivered[..dot], publicId, StringComparison.Ordinal))
+            throw InvalidLocator();
+    }
+
+    public static async Task<(string Url, string PublicId)> CompleteUploadAsync(
+        (string Url, string PublicId) confirmed,
+        Func<string, Task> compensateConfirmed,
+        CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            // Only a validated locator reaches compensation; a failed/ambiguous
+            // deletion must not be reported as successful cancellation.
+            await compensateConfirmed(confirmed.PublicId);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        return confirmed;
+    }
+
+    public static void RequireConfirmedDeletion(DeletionResult? result)
+    {
+        if (result is null || result.Error is not null ||
+            !string.Equals(result.Result, "ok", StringComparison.Ordinal))
+            throw new BusinessRuleException("No se pudo confirmar el retiro de la imagen de Cloudinary.");
+    }
+
+    private static BusinessRuleException InvalidLocator() =>
+        new("Cloudinary devolvió una imagen que no coincide con el contexto autorizado.");
 }

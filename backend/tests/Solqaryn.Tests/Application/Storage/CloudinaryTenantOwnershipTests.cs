@@ -1,3 +1,4 @@
+using CloudinaryDotNet.Actions;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Security;
@@ -418,6 +419,94 @@ public class CloudinaryTenantOwnershipTests
             new HttpContextAccessor { HttpContext = http }, scope.Object);
         Assert.Equal(31, tenant.EmpresaId);
         Assert.Equal("empresas/31", tenant.TenantPrefix);
+    }
+
+
+    private const string ProductFolder = "solqaryn/productos/empresas/31";
+    private const string ProductId = ProductFolder + "/foto.v2";
+    private const string ProductUrl = "https://res.cloudinary.com/unit-test/image/upload/v12/" + ProductId + ".jpg";
+
+    [Fact]
+    public void ProductUpload_ConfirmedMatchingTenantAndDottedPublicId_Accepted()
+    {
+        ProductImageProviderConfirmation.RequireConfirmedLocator(ProductUrl, ProductId, "unit-test", ProductFolder);
+    }
+
+    [Theory]
+    [InlineData("https://res.cloudinary.com/unit-test/image/upload/v12/solqaryn/productos/empresas/32/foto.v2.jpg", ProductId)]
+    [InlineData(ProductUrl, "solqaryn/productos/empresas/32/foto.v2")]
+    [InlineData(ProductUrl, ProductFolder + "/other")]
+    [InlineData("https://res.cloudinary.com/other/image/upload/v12/" + ProductId + ".jpg", ProductId)]
+    [InlineData("https://res.cloudinary.com/unit-test/raw/upload/v12/" + ProductId + ".jpg", ProductId)]
+    [InlineData("https://evil.example/unit-test/image/upload/v12/" + ProductId + ".jpg", ProductId)]
+    [InlineData(ProductUrl + "?private=token", ProductId)]
+    [InlineData("https://res.cloudinary.com/unit-test/image/upload/v12/" + ProductFolder + "/nested%2Ffoto.v2.jpg", ProductFolder + "/nested/foto.v2")]
+    public void ProductUpload_InconsistentProviderIdentity_Rejected(string url, string id)
+    {
+        Assert.Throws<BusinessRuleException>(() =>
+            ProductImageProviderConfirmation.RequireConfirmedLocator(url, id, "unit-test", ProductFolder));
+    }
+
+    [Fact]
+    public async Task ProductUpload_NoCancellation_ReturnsConfirmedWithoutCompensation()
+    {
+        var calls = 0;
+        var result = await ProductImageProviderConfirmation.CompleteUploadAsync(
+            (ProductUrl, ProductId), _ => { calls++; return Task.CompletedTask; }, CancellationToken.None);
+        Assert.Equal((ProductUrl, ProductId), result);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task ProductUpload_CancelledAfterProvider_CompensatesExactIdBeforeCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var calls = 0;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ProductImageProviderConfirmation.CompleteUploadAsync((ProductUrl, ProductId), id =>
+            {
+                Assert.Equal(ProductId, id);
+                calls++;
+                return Task.CompletedTask;
+            }, cancellation.Token));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task ProductUpload_AmbiguousCompensation_PropagatesFailureNotCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            ProductImageProviderConfirmation.CompleteUploadAsync((ProductUrl, ProductId), _ =>
+            {
+                ProductImageProviderConfirmation.RequireConfirmedDeletion(new DeletionResult { Result = "not found" });
+                return Task.CompletedTask;
+            }, cancellation.Token));
+    }
+
+    [Fact]
+    public void ProductDelete_ConfirmedOk_Accepted()
+    {
+        ProductImageProviderConfirmation.RequireConfirmedDeletion(new DeletionResult { Result = "ok" });
+    }
+
+    [Theory]
+    [InlineData("not found")]
+    [InlineData("error")]
+    [InlineData("OK")]
+    [InlineData("")]
+    public void ProductDelete_AmbiguousOrFailedProviderResponse_Rejected(string result)
+    {
+        Assert.Throws<BusinessRuleException>(() =>
+            ProductImageProviderConfirmation.RequireConfirmedDeletion(new DeletionResult { Result = result }));
+    }
+
+    [Fact]
+    public void ProductDelete_NoProviderResponse_Rejected()
+    {
+        Assert.Throws<BusinessRuleException>(() => ProductImageProviderConfirmation.RequireConfirmedDeletion(null));
     }
 
     private static CloudinaryImageStorageService CrearStorage(
