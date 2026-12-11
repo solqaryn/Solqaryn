@@ -133,7 +133,7 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
         var query = AplicarAlcance(ConMetodoPago(), alcance);
         if (desde.HasValue) query = query.Where(m => m.Fecha >= desde.Value);
         if (hasta.HasValue) query = query.Where(m => m.Fecha <= hasta.Value);
-        return await query.OrderByDescending(m => m.Fecha).ToListAsync();
+        return await query.OrderByDescending(m => m.Fecha).ThenByDescending(m => m.Id).ToListAsync();
     }
 
     public async Task<CatalogoMetodoPago?> GetMetodoPagoPorCodigoONombreAsync(string valor)
@@ -144,8 +144,17 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
                 (m.Codigo.ToUpper() == normalizado || m.Nombre.ToUpper() == normalizado));
     }
 
-    public async Task<bool> SaveChangesAsync() =>
-        await _context.SaveChangesAsync() > 0;
+    public async Task<bool> SaveChangesAsync()
+    {
+        try
+        {
+            return await _context.SaveChangesAsync() > 0;
+        }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(e => e.Entity is MovimientoFinanciero))
+        {
+            throw new ConflictException("El movimiento financiero cambió durante la operación. Consulta su estado antes de reintentar.");
+        }
+    }
 
     private async Task NormalizarMetodoPagoRelacionalAsync(MovimientoFinanciero movimiento)
     {

@@ -93,6 +93,19 @@
   td:nth-child(5) { white-space: nowrap; }
 }
 
+.finance-sort {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  padding: 4px;
+  min-height: 44px;
+  cursor: pointer;
+  &:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+}
+
 .empty { text-align: center; color: var(--color-text-muted); padding: 20px 0; }
 
 @media (max-width: 700px) {

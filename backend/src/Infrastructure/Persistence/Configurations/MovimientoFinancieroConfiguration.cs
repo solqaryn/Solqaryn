@@ -11,7 +11,8 @@ public class MovimientoFinancieroConfiguration : IEntityTypeConfiguration<Movimi
         builder.ToTable("MovimientosFinancieros");
         builder.Property(m => m.Tipo).HasConversion<string>().HasMaxLength(20);
         builder.Property(m => m.Categoria).HasConversion<string>().HasMaxLength(30);
-        builder.Property(m => m.Estado).HasConversion<string>().HasMaxLength(20);
+        // El estado original participa en el UPDATE para impedir una segunda anulación concurrente.
+        builder.Property(m => m.Estado).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
         builder.Property(m => m.MetodoPago).HasConversion<string>().HasMaxLength(20);
         builder.Property(m => m.Concepto).IsRequired().HasMaxLength(300);
         builder.Property(m => m.Descripcion).HasMaxLength(500);

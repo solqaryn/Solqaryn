@@ -1,0 +1,161 @@
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
+import { of, Subject } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FinanzasComponent } from './finanzas.component';
+import { FinanzasService } from '../../services/finanzas.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
+import { ListNavigationStateService } from '../../core/navigation/list-navigation-state.service';
+import { ApiResponse } from '../../core/models/api-response.model';
+import { FinanzasResumen, MovimientoFinanciero, RevisionFinanciera } from '../../core/models/finanzas.model';
+
+const ok = <T>(data: T): ApiResponse<T> => ({success: true, data, message: '', errors: []});
+const row: MovimientoFinanciero = {
+  id: 1, fecha: '2026-12-10T00:00:00Z', tipo: 'Egreso', categoria: 'GastoOperativo',
+  concepto: 'Pago QA', monto: 10, estado: 'Pagado', esAutomatico: false, moduloOrigen: 'Manual'
+};
+const summary: FinanzasResumen = {
+  ingresosTotales: 0, egresosTotales: 10, gastosOperativos: 10, utilidadBruta: 0, margenUtilidadBruta: 0,
+  utilidadNeta: -10, valorInventarioCosto: 0, valorInventarioCostoMercaderia: 0, valorInventarioCostoInsumosAdministrativos: 0,
+  valorPotencialVenta: 0, valorPotencialVentaMercaderia: 0, utilidadInventarioPotencial: 0, margenInventarioPotencial: 0,
+  cuentasPorCobrar: 0, cuentasPorPagar: 0, balanceOperativo: -10, ventasDelMes: 0, comprasDelMes: 0, ingresosDelMes: 0
+};
+const tenant = (empresaId: number): TenantContextoVerificado => ({empresaId, usuarioId: 9, rolId: 1, rolNombre: 'Administrador', esAdministrador: true});
+describe('Finanzas: contexto vigente y confirmación por lectura', () => {
+  let c: FinanzasComponent;
+  const ctx = signal<TenantContextoVerificado | null>(null);
+  const create = signal(true);
+  const read = signal(true);
+  const admin = signal(true);
+  const service = {getResumen: vi.fn(), getMovimientos: vi.fn(), getRevisiones: vi.fn(),
+    registrarManual: vi.fn(), anularMovimiento: vi.fn(), registrarRevision: vi.fn()};
+  const dialog = {open: vi.fn()};
+  beforeEach(() => {
+    vi.resetAllMocks();
+    ctx.set(tenant(1)); create.set(true); read.set(true); admin.set(true);
+    service.getResumen.mockReturnValue(of(ok(summary)));
+    service.getMovimientos.mockReturnValue(of(ok([row])));
+    service.getRevisiones.mockReturnValue(of(ok([])));
+    dialog.open.mockReturnValue({afterClosed: () => of('Motivo QA')});
+    const permissions = {esAdministrador: admin, puede: (_: string, action: string) => action === 'Ver' ? read() : create()};
+    const navigation = {restore: () => ({search: '', filtroTipo: 'todos', sortBy: 'fecha', sortDirection: 'desc'}), persist: vi.fn(), clear: vi.fn()};
+    TestBed.configureTestingModule({providers: [
+      {provide: FinanzasService, useValue: service}, {provide: PermisosRuntimeService, useValue: permissions},
+      {provide: TenantContextService, useValue: {contextoVerificado: ctx}},
+      {provide: ActivatedRoute, useValue: {}}, {provide: MatDialog, useValue: dialog},
+      {provide: ListNavigationStateService, useValue: navigation}
+    ]});
+    c = TestBed.runInInjectionContext(() => new FinanzasComponent(service as unknown as FinanzasService,
+      dialog as unknown as MatDialog, {} as ActivatedRoute, navigation as unknown as ListNavigationStateService));
+    c.ngOnInit();
+  });
+
+  it('rechaza filas duplicadas y recupera una consulta coherente', () => {
+    expect(c.datosVigentes()).toBe(true);
+    service.getMovimientos.mockReturnValueOnce(of(ok([row, row])));
+    c.cargarTodo();
+    expect(c.datosVigentes()).toBe(false);
+    expect(c.movimientos()).toEqual([]);
+    expect(c.error()).toBeTruthy();
+    c.cargarTodo();
+    expect(c.datosVigentes()).toBe(true);
+  });
+
+  it('revoca permisos al instante y no muta con una concesión anterior', () => {
+    c.movimientoForm.patchValue({concepto: 'Pago QA', monto: 10});
+    create.set(false);
+    expect(c.puedeCrearMovimiento()).toBe(false);
+    c.registrarMovimiento();
+    c.anularMovimiento(row);
+    expect(service.registrarManual).not.toHaveBeenCalled();
+    expect(dialog.open).not.toHaveBeenCalled();
+  });
+
+  it('oculta información de otra empresa e ignora su respuesta tardía', () => {
+    const pending = new Subject<ApiResponse<MovimientoFinanciero[]>>();
+    service.getMovimientos.mockReturnValueOnce(pending);
+    c.cargarTodo();
+    ctx.set(tenant(2));
+    pending.next(ok([row])); pending.complete();
+    expect(c.datosVigentes()).toBe(false);
+    expect(c.movimientos()).toEqual([]);
+  });
+
+  it('no cierra un alta sin confirmación de lectura independiente', () => {
+    c.mostrarFormMovimiento.set(true);
+    c.movimientoForm.patchValue({concepto: row.concepto, monto: row.monto});
+    service.registrarManual.mockReturnValue(of(ok({...row, id: 2})));
+    c.registrarMovimiento();
+    expect(service.registrarManual).toHaveBeenCalledTimes(1);
+    expect(c.mostrarFormMovimiento()).toBe(true);
+    expect(c.error()).toBeTruthy();
+    expect(c.datosVigentes()).toBe(false);
+    c.registrarMovimiento();
+    expect(service.registrarManual).toHaveBeenCalledTimes(1);
+  });
+
+  it('confirma el alta y sólo entonces cierra el formulario', () => {
+    c.mostrarFormMovimiento.set(true);
+    c.movimientoForm.patchValue({concepto: row.concepto, monto: row.monto});
+    const saved = {...row, id: 2};
+    service.registrarManual.mockReturnValue(of(ok(saved)));
+    service.getMovimientos.mockReturnValue(of(ok([row, saved])));
+    c.registrarMovimiento();
+    expect(c.mostrarFormMovimiento()).toBe(false);
+    expect(c.error()).toBeNull();
+    expect(c.movimientos()).toHaveLength(2);
+  });
+
+  it('no envía un monto que perdería precisión', () => {
+    c.movimientoForm.patchValue({concepto: 'Pago QA', monto: 1.001});
+    c.registrarMovimiento();
+    expect(service.registrarManual).not.toHaveBeenCalled();
+    expect(c.error()).toBeTruthy();
+  });
+
+  it('conserva bloqueo de doble operación y confirma motivo de anulación', () => {
+    const pending = new Subject<ApiResponse<MovimientoFinanciero>>();
+    service.anularMovimiento.mockReturnValue(pending);
+    c.anularMovimiento(row);
+    c.anularMovimiento(row);
+    expect(service.anularMovimiento).toHaveBeenCalledTimes(1);
+    const saved: MovimientoFinanciero = {...row, estado: 'Anulado', motivoAnulacion: 'Motivo QA',
+      fechaAnulacion: '2026-12-10T12:00:00Z'};
+    service.getMovimientos.mockReturnValue(of(ok([saved])));
+    pending.next(ok(saved)); pending.complete();
+    expect(c.movimientos()[0].estado).toBe('Anulado');
+    expect(c.operacionPendiente()).toBe(false);
+  });
+
+  it('verifica revisión persistida con precisión del proveedor y no acepta un acuse ajeno', () => {
+    c.mostrarFormRevision.set(true);
+    c.revisionForm.patchValue({fechaDesde: '2026-12-01', fechaHasta: '2026-12-10', estadoRevision: 'Revisado'});
+    const ack: RevisionFinanciera = {id: 7, fechaDesde: '2026-12-01T00:00:00',
+      fechaHasta: '2026-12-10T00:00:00', fechaRevision: '2026-12-10T12:00:00.1234567Z',
+      estadoRevision: 'Revisado', revisadoPorNombreUsuario: 'Administrador'};
+    service.registrarRevision.mockReturnValue(of(ok(ack)));
+    service.getRevisiones.mockReturnValue(of(ok([{...ack, fechaRevision: '2026-12-10T12:00:00.123456'}])));
+    c.registrarRevision();
+    expect(c.mostrarFormRevision()).toBe(false);
+    expect(c.error()).toBeNull();
+    c.mostrarFormRevision.set(true);
+    c.revisionForm.patchValue({fechaDesde: '2026-12-01', fechaHasta: '2026-12-10', estadoRevision: 'Revisado'});
+    service.registrarRevision.mockReturnValue(of(ok({...ack, id: 8})));
+    c.registrarRevision();
+    expect(c.mostrarFormRevision()).toBe(true);
+    expect(c.datosVigentes()).toBe(false);
+  });
+
+  it('no vuelve a enviar una anulación si se revocó el permiso dentro del diálogo', () => {
+    const modal = new Subject<string>();
+    dialog.open.mockReturnValue({afterClosed: () => modal});
+    c.anularMovimiento(row);
+    create.set(false);
+    modal.next('Motivo QA'); modal.complete();
+    expect(service.anularMovimiento).not.toHaveBeenCalled();
+    expect(c.operacionPendiente()).toBe(false);
+  });
+});

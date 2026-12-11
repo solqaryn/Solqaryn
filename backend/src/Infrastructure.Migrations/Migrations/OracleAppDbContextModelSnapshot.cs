@@ -6505,6 +6505,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasColumnType("tinyint(1)");
 
                     b.Property<string>("Estado")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");

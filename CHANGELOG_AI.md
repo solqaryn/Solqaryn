@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-10 Honduras — QA-UI-01 lote 22: concurrencia y reconciliación financiera
+
+Se corrige la concurrencia de anulación con Estado como token EF de comparación (sin DDL ni nueva migración; snapshot Oracle actualizado), conflicto explícito ante escritura obsoleta y orden determinista. Finanzas recalcula permisos vigentes, invalida datos/respuestas de otra empresa o rol, valida sobres y filas, bloquea montos no representables y verifica altas/anulaciones/revisiones mediante lectura independiente antes de cerrar el formulario, normalizando la precisión UTC del proveedor. La anulación conserva el primer motivo/auditoría y no usa SQL que eluda el guard empresarial. Navegación de orden por teclado, aria-sort y límites de texto. Se agregan regresiones dirigidas en MySQL descartable y Angular, sin escritura LIVE. Run previo 48687843462 aprobado; no equivale a recorrido funcional de /finanzas. El nuevo lote aún no está certificado; faltan resultados causales, recorrido funcional poblado y LIVE autenticado. No modifica esquemas ni datos persistentes, permisos, contratos HTTP o infraestructura. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert de código y snapshot.
+
 ## 2026-12-10 Honduras — Lote 20: recuperación de preaplicación V11
 
 Run 48700608525 job 149698938250: fallo de git diff --check por línea vacía al final del workflow, antes del Scope Lock, respaldo o consulta de origen. Se elimina la línea adicional y se valida el delta de recuperación y el acumulado respecto al antecedente original. Se conserva candidato integrado, SQL, controles de titularidad, aislamiento, respaldo cifrado y restauración; no se modifica el esquema real, datos, IAM, secretos ni infraestructura. Sin nuevos cierres de rutas. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.

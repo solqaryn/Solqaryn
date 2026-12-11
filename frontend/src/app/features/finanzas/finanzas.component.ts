@@ -1,5 +1,5 @@
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
-import { Component, OnInit, DestroyRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, DestroyRef, inject, signal, computed, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
@@ -11,12 +11,13 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { configurarModal } from '../../shared/modal-institucional/modal-institucional';
-import { debounceTime, Subject, forkJoin, of } from 'rxjs';
+import { debounceTime, Subject, forkJoin, of, switchMap, map, throwError, finalize, defaultIfEmpty } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FinanzasService } from '../../services/finanzas.service';
 import { FinanzasResumen, MovimientoFinanciero, RevisionFinanciera } from '../../core/models/finanzas.model';
 import { AnularDialogComponent } from '../../shared/anular-dialog.component';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ListNavigationStateService } from '../../core/navigation/list-navigation-state.service';
 import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metodo-pago-select.component';
 
@@ -38,6 +39,14 @@ export class FinanzasComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
   private carga = 0;
+  private operacion = 0;
+  private inicializado = false;
+  private contextoCarga: TenantContextoVerificado | null = null;
+  private adminCarga = false;
+  private verCarga = false;
+  private readonly tenant = inject(TenantContextService);
+  private readonly contextoDatos = signal<TenantContextoVerificado | null>(null);
+  private readonly adminDatos = signal(false);
   readonly operacionPendiente = signal(false);
   readonly error = signal<string | null>(null);
   private readonly permisosRuntime = inject(PermisosRuntimeService);
@@ -49,8 +58,11 @@ export class FinanzasComponent implements OnInit {
   readonly mostrarFormMovimiento = signal(false);
   readonly mostrarFormRevision = signal(false);
   readonly esAdministrador = this.permisosRuntime.esAdministrador;
-  readonly puedeCrearMovimiento = signal(false);
-  readonly puedeAnularMovimiento = signal(false);
+  readonly puedeCrearMovimiento = computed(() => this.permisosRuntime.puede('Finanzas', 'Crear'));
+  readonly puedeAnularMovimiento = computed(() => this.permisosRuntime.puede('Finanzas', 'Anular'));
+  readonly datosVigentes = computed(() => this.contextoDatos() !== null &&
+    this.contextoDatos() === this.tenant.contextoVerificado() &&
+    this.permisosRuntime.puede('Finanzas', 'Ver') && this.adminDatos() === this.esAdministrador());
 
   search = '';
   filtroTipo: FiltroTipoMovimiento = 'todos';
@@ -64,8 +76,8 @@ export class FinanzasComponent implements OnInit {
   readonly movimientoForm = this.fb.group({
     tipo: ['Egreso', Validators.required],
     categoria: ['GastoOperativo', Validators.required],
-    concepto: ['', Validators.required],
-    descripcion: [''],
+    concepto: ['', [Validators.required, Validators.maxLength(300)]],
+    descripcion: ['', Validators.maxLength(500)],
     monto: [0, [Validators.required, Validators.min(0.01)]],
     metodoPago: ['Efectivo', Validators.required]
   });
@@ -74,7 +86,7 @@ export class FinanzasComponent implements OnInit {
     fechaDesde: ['', Validators.required],
     fechaHasta: ['', Validators.required],
     estadoRevision: ['Revisado', Validators.required],
-    observaciones: ['']
+    observaciones: ['', Validators.maxLength(1000)]
   });
 
   constructor(
@@ -84,6 +96,21 @@ export class FinanzasComponent implements OnInit {
     private navigationState: ListNavigationStateService
   ) {
     this.searchSubject.pipe(debounceTime(250), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.aplicarFiltrosMovimientos());
+    effect(() => {
+      const contexto = this.tenant.contextoVerificado();
+      const ver = this.permisosRuntime.puede('Finanzas', 'Ver');
+      const admin = this.esAdministrador();
+      untracked(() => {
+        if (!this.inicializado || (contexto === this.contextoCarga && ver === this.verCarga && admin === this.adminCarga)) return;
+        ++this.operacion;
+        this.operacionPendiente.set(false);
+        this.mostrarFormMovimiento.set(false);
+        this.mostrarFormRevision.set(false);
+        this.movimientoForm.reset({ tipo: 'Egreso', categoria: 'GastoOperativo', metodoPago: 'Efectivo' });
+        this.revisionForm.reset({ estadoRevision: 'Revisado' });
+        this.cargarTodo();
+      });
+    });
   }
 
   ngOnInit(): void {
@@ -97,31 +124,44 @@ export class FinanzasComponent implements OnInit {
       : 'fecha';
     this.sortDirection = state.sortDirection === 'asc' ? 'asc' : 'desc';
 
-    this.puedeCrearMovimiento.set(this.permisosRuntime.puede('Finanzas', 'Crear'));
-    this.puedeAnularMovimiento.set(this.permisosRuntime.puede('Finanzas', 'Anular'));
+    this.inicializado = true;
     this.persistirEstado();
     this.cargarTodo();
   }
 
   cargarTodo(): void {
     const carga = ++this.carga;
+    const contexto = this.tenant.contextoVerificado();
+    const admin = this.esAdministrador();
+    this.contextoCarga = contexto;
+    this.adminCarga = admin;
+    this.verCarga = this.permisosRuntime.puede('Finanzas', 'Ver');
+    this.contextoDatos.set(null);
     this.loading.set(true);
     this.error.set(null);
     this.resumen.set(null);
     this.movimientosOrigen = [];
     this.movimientos.set([]);
     this.revisiones.set([]);
-    if (!this.esAdministrador()) this.mostrarFormRevision.set(false);
+    if (!admin) this.mostrarFormRevision.set(false);
+    if (!contexto || !this.verCarga) {
+      this.loading.set(false);
+      this.error.set('No hay un contexto financiero autorizado.');
+      return;
+    }
+    const vigente = () => carga === this.carga && contexto === this.tenant.contextoVerificado() &&
+      this.permisosRuntime.puede('Finanzas', 'Ver') && admin === this.esAdministrador();
 
     forkJoin({
       resumen: this.finanzasService.getResumen(),
       movimientos: this.finanzasService.getMovimientos(),
-      revisiones: this.esAdministrador() ? this.finanzasService.getRevisiones() : of(null)
+      revisiones: admin ? this.finanzasService.getRevisiones() : of(null)
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({resumen, movimientos, revisiones}) => {
-        if (carga !== this.carga) return;
-        if (!resumen.success || !resumen.data || !movimientos.success || !Array.isArray(movimientos.data) ||
-            (revisiones !== null && (!revisiones.success || !Array.isArray(revisiones.data)))) {
+        if (!vigente()) return;
+        if (!resumen?.success || !this.resumenValido(resumen.data) ||
+            !movimientos?.success || !this.movimientosValidos(movimientos.data) ||
+            (admin && (!revisiones?.success || !this.revisionesValidas(revisiones.data)))) {
           this.error.set('No se confirmó la información financiera. Reintenta la consulta.');
           this.loading.set(false);
           return;
@@ -129,13 +169,21 @@ export class FinanzasComponent implements OnInit {
         this.resumen.set(resumen.data);
         this.movimientosOrigen = movimientos.data;
         this.revisiones.set(revisiones?.data ?? []);
+        this.adminDatos.set(admin);
+        this.contextoDatos.set(contexto);
         this.aplicarFiltrosMovimientos();
         this.loading.set(false);
       },
       error: () => {
-        if (carga !== this.carga) return;
+        if (!vigente()) return;
         this.error.set('No se pudo cargar la información financiera. Reintenta la consulta.');
         this.loading.set(false);
+      },
+      complete: () => {
+        if (vigente() && this.loading()) {
+          this.error.set('No se confirmó la información financiera. Reintenta la consulta.');
+          this.loading.set(false);
+        }
       }
     });
   }
@@ -146,6 +194,7 @@ export class FinanzasComponent implements OnInit {
   }
 
   aplicarFiltrosMovimientos(): void {
+    if (!this.datosVigentes()) { this.movimientos.set([]); return; }
     const term = this.search.trim().toLowerCase();
     let data = this.movimientosOrigen.filter((m) => {
       const coincideTipo = this.filtroTipo === 'todos' || m.tipo === this.filtroTipo;
@@ -195,86 +244,214 @@ export class FinanzasComponent implements OnInit {
   }
 
   registrarMovimiento(): void {
-    if (this.loading() || this.operacionPendiente() || !this.puedeCrearMovimiento() || this.movimientoForm.invalid) return;
+    if (this.loading() || this.operacionPendiente() || !this.datosVigentes() || !this.puedeCrearMovimiento() || this.movimientoForm.invalid) return;
     const value = this.movimientoForm.getRawValue();
-    if (!value.tipo || !value.categoria || !value.concepto?.trim() || value.monto === null || !Number.isFinite(value.monto)) return;
-    this.operacionPendiente.set(true);
-    this.error.set(null);
-    this.finanzasService.registrarManual({
+    if (!value.tipo || !value.categoria || !value.concepto?.trim() || value.monto === null ||
+        !this.montoValido(value.monto)) {
+      this.error.set('El concepto y el monto con hasta dos decimales son obligatorios.');
+      return;
+    }
+    const contexto = this.tenant.contextoVerificado()!;
+    const operacion = ++this.operacion;
+    const vigente = () => this.operacionVigente(contexto, operacion, 'Crear');
+    const payload = {
       tipo: value.tipo, categoria: value.categoria, concepto: value.concepto.trim(),
       descripcion: value.descripcion?.trim() || undefined, monto: value.monto, metodoPago: value.metodoPago || undefined
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: res => {
-        this.operacionPendiente.set(false);
-        if (!res.success || !res.data?.id) {
-          this.error.set('No se confirmó el movimiento. Consulta los registros antes de reintentar.');
-          return;
-        }
+    };
+    this.operacionPendiente.set(true);
+    this.error.set(null);
+    this.finanzasService.registrarManual(payload).pipe(
+      switchMap(res => {
+        if (!vigente() || !res?.success || !this.movimientoValido(res.data) || res.data.esAutomatico ||
+            res.data.estado !== 'Pagado' || res.data.moduloOrigen !== 'Manual' ||
+            res.data.tipo !== payload.tipo || res.data.categoria !== payload.categoria ||
+            res.data.concepto !== payload.concepto || res.data.monto !== payload.monto ||
+            (res.data.descripcion ?? '') !== (payload.descripcion ?? '')) return throwError(() => new Error('Movimiento no confirmado'));
+        const ack = res.data;
+        return this.finanzasService.getMovimientos().pipe(map(read => !!read?.success &&
+          this.movimientosValidos(read.data) && read.data.some(m => this.mismoMovimiento(m, ack))));
+      }),
+      defaultIfEmpty(false), takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.finalizarOperacion(operacion))
+    ).subscribe({
+      next: confirmado => {
+        if (!vigente()) return;
+        if (!confirmado) { this.falloOperacion(); return; }
         this.movimientoForm.reset({ tipo: 'Egreso', categoria: 'GastoOperativo', metodoPago: 'Efectivo' });
         this.mostrarFormMovimiento.set(false);
         this.cargarTodo();
       },
-      error: () => this.falloOperacion()
+      error: () => { if (vigente()) this.falloOperacion(); }
     });
   }
 
   anularMovimiento(m: MovimientoFinanciero): void {
-    if (this.loading() || this.operacionPendiente() || !this.puedeAnularMovimiento() || m.esAutomatico || m.estado === 'Anulado') return;
+    if (this.loading() || this.operacionPendiente() || !this.datosVigentes() || !this.puedeAnularMovimiento() ||
+        !this.movimientosOrigen.some(row => row === m) || m.esAutomatico || m.estado === 'Anulado') return;
+    const contexto = this.tenant.contextoVerificado()!;
+    const operacion = ++this.operacion;
+    const vigente = () => this.operacionVigente(contexto, operacion, 'Anular');
     this.operacionPendiente.set(true);
     this.error.set(null);
     const ref = this.dialog.open(AnularDialogComponent, configurarModal({
       data: { title: 'Anular movimiento', message: `¿Anular "${m.concepto}"?` }
     }));
-    ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((motivo: string | undefined) => {
-      if (!motivo?.trim() || !this.puedeAnularMovimiento()) {
-        this.operacionPendiente.set(false);
-        return;
-      }
-      this.finanzasService.anularMovimiento(m.id, motivo.trim()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: res => {
-          this.operacionPendiente.set(false);
-          if (!res.success || res.data?.id !== m.id || res.data.estado !== 'Anulado') {
-            this.error.set('No se confirmó la anulación. Consulta los registros antes de reintentar.');
-            return;
-          }
-          this.cargarTodo();
-        },
-        error: () => this.falloOperacion()
-      });
+    ref.afterClosed().pipe(
+      switchMap((motivo: string | undefined) => {
+        if (!motivo?.trim() || !vigente()) return of(null);
+        const motivoLimpio = motivo.trim();
+        if (motivoLimpio.length > 500) {
+          this.error.set('El motivo de anulación excede 500 caracteres.');
+          return of(null);
+        }
+        return this.finanzasService.anularMovimiento(m.id, motivoLimpio).pipe(
+          switchMap(res => {
+            if (!vigente() || !res?.success || !this.movimientoValido(res.data) ||
+                res.data.id !== m.id || res.data.esAutomatico || res.data.estado !== 'Anulado' ||
+                res.data.motivoAnulacion !== motivoLimpio || !res.data.fechaAnulacion ||
+                res.data.monto !== m.monto || res.data.concepto !== m.concepto)
+              return throwError(() => new Error('Anulación no confirmada'));
+            const ack = res.data;
+            return this.finanzasService.getMovimientos().pipe(map(read => !!read?.success &&
+              this.movimientosValidos(read.data) && read.data.some(row => this.mismoMovimiento(row, ack))));
+          }),
+          defaultIfEmpty(false)
+        );
+      }),
+      takeUntilDestroyed(this.destroyRef), finalize(() => this.finalizarOperacion(operacion))
+    ).subscribe({
+      next: confirmado => {
+        if (!vigente() || confirmado === null) return;
+        if (!confirmado) { this.falloOperacion(); return; }
+        this.cargarTodo();
+      },
+      error: () => { if (vigente()) this.falloOperacion(); }
     });
   }
 
   registrarRevision(): void {
-    if (this.loading() || this.operacionPendiente() || !this.esAdministrador() || !this.puedeCrearMovimiento() || this.revisionForm.invalid) return;
+    if (this.loading() || this.operacionPendiente() || !this.datosVigentes() || !this.esAdministrador() ||
+        !this.puedeCrearMovimiento() || this.revisionForm.invalid) return;
     const value = this.revisionForm.getRawValue();
     if (!value.fechaDesde || !value.fechaHasta || !value.estadoRevision) return;
     if (value.fechaHasta < value.fechaDesde) {
       this.error.set('La fecha final no puede ser anterior a la inicial.');
       return;
     }
-    this.operacionPendiente.set(true);
-    this.error.set(null);
-    this.finanzasService.registrarRevision({
+    const contexto = this.tenant.contextoVerificado()!;
+    const operacion = ++this.operacion;
+    const vigente = () => this.esAdministrador() && this.operacionVigente(contexto, operacion, 'Crear');
+    const payload = {
       fechaDesde: value.fechaDesde, fechaHasta: value.fechaHasta, estadoRevision: value.estadoRevision,
       observaciones: value.observaciones?.trim() || undefined
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: res => {
-        this.operacionPendiente.set(false);
-        if (!res.success || !res.data?.id) {
-          this.error.set('No se confirmó la revisión. Consulta los registros antes de reintentar.');
-          return;
-        }
+    };
+    this.operacionPendiente.set(true);
+    this.error.set(null);
+    this.finanzasService.registrarRevision(payload).pipe(
+      switchMap(res => {
+        if (!vigente() || !res?.success || !this.revisionValida(res.data) ||
+            res.data.fechaDesde.slice(0, 10) !== payload.fechaDesde ||
+            res.data.fechaHasta.slice(0, 10) !== payload.fechaHasta ||
+            res.data.estadoRevision !== payload.estadoRevision ||
+            (res.data.observaciones ?? '') !== (payload.observaciones ?? ''))
+          return throwError(() => new Error('Revisión no confirmada'));
+        const ack = res.data;
+        return this.finanzasService.getRevisiones().pipe(map(read => !!read?.success &&
+          this.revisionesValidas(read.data) && read.data.some(r => r.id === ack.id &&
+            this.mismoInstante(r.fechaDesde, ack.fechaDesde) && this.mismoInstante(r.fechaHasta, ack.fechaHasta) &&
+            this.mismoInstante(r.fechaRevision, ack.fechaRevision) && r.estadoRevision === ack.estadoRevision &&
+            r.revisadoPorNombreUsuario === ack.revisadoPorNombreUsuario &&
+            (r.observaciones ?? '') === (ack.observaciones ?? ''))));
+      }),
+      defaultIfEmpty(false), takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.finalizarOperacion(operacion))
+    ).subscribe({
+      next: confirmado => {
+        if (!vigente()) return;
+        if (!confirmado) { this.falloOperacion(); return; }
         this.revisionForm.reset({ estadoRevision: 'Revisado' });
         this.mostrarFormRevision.set(false);
         this.cargarTodo();
       },
-      error: () => this.falloOperacion()
+      error: () => { if (vigente()) this.falloOperacion(); }
     });
   }
 
+  private operacionVigente(contexto: TenantContextoVerificado, operacion: number, accion: 'Crear' | 'Anular'): boolean {
+    return this.operacion === operacion && contexto === this.tenant.contextoVerificado() &&
+      this.datosVigentes() && this.permisosRuntime.puede('Finanzas', accion);
+  }
+
+  private finalizarOperacion(operacion: number): void {
+    if (operacion === this.operacion) this.operacionPendiente.set(false);
+  }
+
   private falloOperacion(): void {
-    this.operacionPendiente.set(false);
+    this.contextoDatos.set(null);
     this.error.set('No se confirmó la operación. Consulta los registros antes de reintentar.');
+  }
+
+  private montoValido(monto: number): boolean {
+    if (!Number.isFinite(monto) || monto <= 0) return false;
+    const centavos = Math.round(monto * 100);
+    return Number.isSafeInteger(centavos) && monto === centavos / 100;
+  }
+
+  private movimientoValido(m: MovimientoFinanciero): boolean {
+    return !!m && Number.isSafeInteger(m.id) && m.id > 0 && typeof m.fecha === 'string' && Number.isFinite(Date.parse(m.fecha)) &&
+      ['Ingreso', 'Egreso', 'Ajuste'].includes(m.tipo) && ['Pendiente', 'Pagado', 'Anulado'].includes(m.estado) &&
+      typeof m.concepto === 'string' && typeof m.categoria === 'string' && typeof m.moduloOrigen === 'string' &&
+      typeof m.esAutomatico === 'boolean' && typeof m.monto === 'number' && Number.isFinite(m.monto) &&
+      [m.descripcion, m.metodoPago, m.creadoPorNombreUsuario, m.anuladoPorNombreUsuario, m.motivoAnulacion]
+        .every(v => v == null || typeof v === 'string') &&
+      (m.fechaAnulacion == null || (typeof m.fechaAnulacion === 'string' && Number.isFinite(Date.parse(m.fechaAnulacion))));
+  }
+
+  private movimientosValidos(rows: MovimientoFinanciero[]): boolean {
+    return Array.isArray(rows) && rows.every(m => this.movimientoValido(m)) &&
+      new Set(rows.map(m => m.id)).size === rows.length;
+  }
+
+  private revisionValida(r: RevisionFinanciera): boolean {
+    return !!r && Number.isSafeInteger(r.id) && r.id > 0 &&
+      [r.fechaDesde, r.fechaHasta, r.fechaRevision].every(v => typeof v === 'string' && Number.isFinite(Date.parse(v))) &&
+      Date.parse(r.fechaDesde) <= Date.parse(r.fechaHasta) &&
+      ['Revisado', 'ConObservaciones'].includes(r.estadoRevision) && typeof r.revisadoPorNombreUsuario === 'string' &&
+      (r.observaciones == null || typeof r.observaciones === 'string');
+  }
+
+  private revisionesValidas(rows: RevisionFinanciera[]): boolean {
+    return Array.isArray(rows) && rows.every(r => this.revisionValida(r)) &&
+      new Set(rows.map(r => r.id)).size === rows.length;
+  }
+
+  private resumenValido(r: FinanzasResumen): boolean {
+    return !!r && [r.ingresosTotales, r.egresosTotales, r.gastosOperativos, r.utilidadBruta, r.margenUtilidadBruta,
+      r.utilidadNeta, r.valorInventarioCosto, r.valorInventarioCostoMercaderia, r.valorInventarioCostoInsumosAdministrativos,
+      r.valorPotencialVenta, r.valorPotencialVentaMercaderia, r.utilidadInventarioPotencial, r.margenInventarioPotencial,
+      r.cuentasPorCobrar, r.cuentasPorPagar, r.balanceOperativo, r.ingresosDelMes].every(v => typeof v === 'number' && Number.isFinite(v)) &&
+      [r.ventasDelMes, r.comprasDelMes].every(v => Number.isSafeInteger(v) && v >= 0) &&
+      (r.ultimaRevision == null || this.revisionValida(r.ultimaRevision));
+  }
+
+  // The API stores UTC in datetime(6). The persisted projection may omit Z
+  // and truncate a fractional tick; compare the instant at millisecond precision.
+  private mismoInstante(a: string | null | undefined, b: string | null | undefined): boolean {
+    if (a == null || b == null) return a == null && b == null;
+    const utc = (value: string) => Date.parse(/(?:Z|[+-]\\d{2}:\\d{2})$/i.test(value) ? value : value + 'Z');
+    const first = utc(a);
+    const second = utc(b);
+    return Number.isFinite(first) && Number.isFinite(second) && Math.abs(first - second) <= 1;
+  }
+
+  private mismoMovimiento(a: MovimientoFinanciero, b: MovimientoFinanciero): boolean {
+    return a.id === b.id && a.tipo === b.tipo && a.categoria === b.categoria && a.concepto === b.concepto &&
+      a.monto === b.monto && a.estado === b.estado && a.esAutomatico === b.esAutomatico &&
+      a.moduloOrigen === b.moduloOrigen && (a.descripcion ?? '') === (b.descripcion ?? '') &&
+      (a.metodoPago ?? '') === (b.metodoPago ?? '') && (a.motivoAnulacion ?? '') === (b.motivoAnulacion ?? '') &&
+      this.mismoInstante(a.fecha, b.fecha) && this.mismoInstante(a.fechaAnulacion, b.fechaAnulacion) &&
+      (a.creadoPorNombreUsuario ?? '') === (b.creadoPorNombreUsuario ?? '') &&
+      (a.anuladoPorNombreUsuario ?? '') === (b.anuladoPorNombreUsuario ?? '');
   }
 
   private persistirEstado(): void {
