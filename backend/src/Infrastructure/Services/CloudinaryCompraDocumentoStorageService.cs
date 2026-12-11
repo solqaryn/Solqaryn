@@ -96,8 +96,9 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
 
                 var resultado = await _cloudinary.UploadAsync(parametros);
                 cancellationToken.ThrowIfCancellationRequested();
-                if (resultado.Error is not null)
-                    throw new BusinessRuleException("Cloudinary rechazó el comprobante PDF.");
+                if (resultado is null || resultado.Error is not null || resultado.SecureUrl is null ||
+                    !LocatorDevueltoValido(folder, resultado.PublicId, resultado.SecureUrl.ToString()))
+                    throw new BusinessRuleException("Cloudinary no confirmó el almacenamiento del comprobante PDF.");
 
                 return new DocumentoAlmacenado(
                     resultado.SecureUrl.ToString(),
@@ -117,8 +118,9 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
 
             var resultadoImagen = await _cloudinary.UploadAsync(parametrosImagen);
             cancellationToken.ThrowIfCancellationRequested();
-            if (resultadoImagen.Error is not null)
-                throw new BusinessRuleException("Cloudinary rechazó la imagen del comprobante.");
+            if (resultadoImagen is null || resultadoImagen.Error is not null || resultadoImagen.SecureUrl is null ||
+                !LocatorDevueltoValido(folder, resultadoImagen.PublicId, resultadoImagen.SecureUrl.ToString()))
+                throw new BusinessRuleException("Cloudinary no confirmó el almacenamiento de la imagen del comprobante.");
 
             return new DocumentoAlmacenado(
                 resultadoImagen.SecureUrl.ToString(),
@@ -163,8 +165,8 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         ArgumentNullException.ThrowIfNull(tenant);
         if (string.IsNullOrWhiteSpace(publicId))
             throw new ArgumentException("El publicId es obligatorio.", nameof(publicId));
-        if (string.IsNullOrWhiteSpace(resourceType))
-            throw new ArgumentException("El resourceType es obligatorio.", nameof(resourceType));
+        if (resourceType is not ("raw" or "image"))
+            throw new BusinessRuleException("El tipo de recurso del comprobante no es válido.");
 
         ExigirLocatorTenant(tenant, publicId, esUrl: false, operation: "delete");
         cancellationToken.ThrowIfCancellationRequested();
@@ -189,8 +191,22 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         };
 
         var resultado = await _cloudinary.DestroyAsync(parametros);
-        if (resultado.Error is not null)
-            throw new BusinessRuleException("No se pudo retirar el comprobante de Cloudinary.");
+        ValidarAcuseRetiro(resultado?.Result, resultado is null || resultado.Error is not null);
+    }
+
+    public static void ValidarAcuseRetiro(string? resultado, bool errorProveedor)
+    {
+        if (errorProveedor || resultado is not ("ok" or "not found"))
+            throw new BusinessRuleException("Cloudinary no confirmó el retiro del comprobante.");
+    }
+
+    private bool LocatorDevueltoValido(string folder, string? publicId, string url)
+    {
+        if (string.IsNullOrWhiteSpace(publicId) ||
+            !publicId.StartsWith(folder.TrimEnd('/') + "/", StringComparison.Ordinal) ||
+            !EsUrlCloudinaryPermitida(url)) return false;
+        var uri = new Uri(url, UriKind.Absolute);
+        return uri.AbsolutePath.Contains("/" + folder.Trim('/') + "/", StringComparison.Ordinal);
     }
 
     public async Task<(Stream Contenido, string ContentType)?> DownloadAsync(string url)

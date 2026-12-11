@@ -138,6 +138,30 @@ for (const tipo of ['compras','ventas'] as const) describe('Detalle de ' + tipo,
     expect(actual()).toBeNull();
     expect(c.reintentable()).toBe(false);
   });
+  if (tipo === 'compras') it('recupera el mismo retiro aunque el registro ya no aparezca en la lista', async () => {
+    const component = c as CompraDetailComponent;
+    servicio.eliminarDocumento.mockReturnValueOnce(throwError(() => ({status:503})));
+    await component.eliminarDocumento(documento);
+    expect(component.retiroPorConfirmar()?.documentoId).toBe(5);
+    expect(servicio.eliminarDocumento).toHaveBeenCalledTimes(1);
+    servicio.getDocumentos.mockReturnValue(of(ok([])));
+    component.cargarDocumentos();
+    expect(component.documentos()).toEqual([]);
+    servicio.eliminarDocumento.mockReturnValueOnce(of(ok({})));
+    await component.reintentarRetiroDocumento();
+    expect(servicio.eliminarDocumento).toHaveBeenLastCalledWith(1,5);
+    expect(servicio.eliminarDocumento).toHaveBeenCalledTimes(2);
+    expect(component.retiroPorConfirmar()).toBeNull();
+  });
+  if (tipo === 'compras') it('no recupera un retiro tras cambiar de empresa', async () => {
+    const component = c as CompraDetailComponent;
+    servicio.eliminarDocumento.mockReturnValueOnce(throwError(() => ({status:503})));
+    await component.eliminarDocumento(documento);
+    contexto.set({empresaId:2});
+    expect(component.retiroPorConfirmar()).toBeNull();
+    await component.reintentarRetiroDocumento();
+    expect(servicio.eliminarDocumento).toHaveBeenCalledTimes(1);
+  });
   if (tipo === 'compras') it('rechaza comprobantes ajenos y exige lectura posterior al retiro', async () => {
     const component = c as CompraDetailComponent;
     await component.eliminarDocumento({...documento, id:99});

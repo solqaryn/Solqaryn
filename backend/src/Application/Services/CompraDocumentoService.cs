@@ -65,6 +65,9 @@ public class CompraDocumentoService : ICompraDocumentoService
         var cancellationToken = RequestAborted;
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
         await ValidarArchivoAsync(archivo);
+        var nombreOriginal = Path.GetFileName(archivo.FileName.Replace('\\', '/'));
+        if (string.IsNullOrWhiteSpace(nombreOriginal) || nombreOriginal.Length > 255 || nombreOriginal.Any(char.IsControl))
+            throw new BusinessRuleException("El nombre del comprobante no es válido.");
 
         var cantidad = await _documentoRepository.CountByCompraIdAsync(compraId);
         if (cantidad >= MaxDocumentosPorCompra)
@@ -74,7 +77,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         var documento = new CompraDocumento
         {
             CompraId = compraId,
-            NombreOriginal = Path.GetFileName(archivo.FileName),
+            NombreOriginal = nombreOriginal,
             ContentType = almacenado.ContentType,
             SizeBytes = almacenado.SizeBytes,
             Url = almacenado.Url,
@@ -84,20 +87,11 @@ public class CompraDocumentoService : ICompraDocumentoService
             CreadoPorNombreUsuario = _currentUser.NombreUsuario
         };
 
-        try
-        {
-            await _documentoRepository.AddAsync(documento);
-            await _documentoRepository.SaveChangesAsync();
-        }
-        catch
-        {
-            await _storage.DeleteAsync(
-                tenant,
-                almacenado.PublicId,
-                almacenado.ResourceType,
-                cancellationToken);
-            throw;
-        }
+        // A lost database response may follow a committed insert. Never remove
+        // the uploaded object on an uncertain result; it could already be referenced.
+        await _documentoRepository.AddAsync(documento);
+        if (!await _documentoRepository.SaveChangesAsync() || documento.Id <= 0)
+            throw new ConflictException("No se confirmó el registro del comprobante. Consulta los documentos antes de reintentar.");
 
         await _auditoria.RegistrarAsync(
             ModuloSistema.Compras,
@@ -123,10 +117,20 @@ public class CompraDocumentoService : ICompraDocumentoService
         var tenant = await ResolverStorageTenantAsync();
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
         var documento = await _documentoRepository.GetByIdAsync(compraId, documentoId);
-        if (documento is null) return null;
+        if (documento is null || documento.Eliminado) return null;
+        if (documento.Id != documentoId || documento.CompraId != compraId)
+            throw new ForbiddenAccessException("El comprobante no pertenece a la compra autorizada.");
 
         var descarga = await _storage.DownloadAsync(tenant, documento.Url, RequestAborted);
         if (descarga is null) return null;
+        if (!ContentTypesPermitidos.Contains(documento.ContentType) ||
+            !string.Equals(descarga.Value.ContentType, documento.ContentType, StringComparison.OrdinalIgnoreCase) ||
+            !descarga.Value.Contenido.CanSeek || descarga.Value.Contenido.Length != documento.SizeBytes ||
+            documento.SizeBytes <= 0 || documento.SizeBytes > MaxBytes)
+        {
+            await descarga.Value.Contenido.DisposeAsync();
+            throw new ConflictException("El archivo descargado no coincide con los metadatos del comprobante.");
+        }
 
         await _auditoria.RegistrarAsync(
             ModuloSistema.Compras,
@@ -143,35 +147,45 @@ public class CompraDocumentoService : ICompraDocumentoService
     {
         var tenant = await ResolverStorageTenantAsync();
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
-        var documento = await _documentoRepository.GetByIdAsync(compraId, documentoId);
+        var documento = await _documentoRepository.GetByIdAsync(compraId, documentoId)
+            ?? await _documentoRepository.GetRetiradoParaLimpiezaAsync(compraId, documentoId);
         if (documento is null) return false;
+        if (documento.Id != documentoId || documento.CompraId != compraId)
+            throw new ForbiddenAccessException("El comprobante no pertenece a la compra autorizada.");
 
+        if (!documento.Eliminado)
+        {
+            // Confirm the logical retirement first; until then the file must remain intact.
+            documento.Eliminado = true;
+            documento.FechaEliminacion = DateTime.UtcNow;
+            documento.EliminadoPorUsuarioId = _currentUser.UsuarioId;
+            _documentoRepository.Update(documento);
+            if (!await _documentoRepository.SaveChangesAsync())
+                throw new ConflictException("No se confirmó el retiro del comprobante. Consulta su estado antes de reintentar.");
+
+            await _auditoria.RegistrarAsync(
+                ModuloSistema.Compras,
+                AccionPermiso.Editar,
+                $"Comprobante retirado de la compra {compra.NumeroCompra}: {documento.NombreOriginal}.",
+                documento.Id,
+                entidad: "CompraDocumento",
+                valoresAnteriores: new
+                {
+                    compraId,
+                    documento.NombreOriginal,
+                    documento.ContentType,
+                    documento.SizeBytes
+                },
+                valoresNuevos: new { documento.Eliminado, documento.FechaEliminacion });
+        }
+
+        // Retain the locator in the tenant-owned tombstone. An authorized repeat
+        // can finish an interrupted external cleanup without another logical write.
         await _storage.DeleteAsync(
             tenant,
             documento.PublicId,
             documento.ResourceType,
             RequestAborted);
-
-        documento.Eliminado = true;
-        documento.FechaEliminacion = DateTime.UtcNow;
-        documento.EliminadoPorUsuarioId = _currentUser.UsuarioId;
-        _documentoRepository.Update(documento);
-        await _documentoRepository.SaveChangesAsync();
-
-        await _auditoria.RegistrarAsync(
-            ModuloSistema.Compras,
-            AccionPermiso.Editar,
-            $"Comprobante retirado de la compra {compra.NumeroCompra}: {documento.NombreOriginal}.",
-            documento.Id,
-            entidad: "CompraDocumento",
-            valoresAnteriores: new
-            {
-                compraId,
-                documento.NombreOriginal,
-                documento.ContentType,
-                documento.SizeBytes
-            },
-            valoresNuevos: new { documento.Eliminado, documento.FechaEliminacion });
 
         return true;
     }
