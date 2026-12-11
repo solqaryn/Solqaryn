@@ -1,3 +1,5 @@
+using System.Net.Mail;
+
 namespace Solqaryn.Application.AutomationV5;
 
 /// <summary>
@@ -10,7 +12,21 @@ public sealed record C0601ContactPolicySnapshot(
     DateTimeOffset ValidFromUtc, DateTimeOffset ValidUntilUtc,
     bool SourceVersionVerified, bool InstitutionalScope,
     bool LegalApprovalVerified, bool RetentionApprovalVerified,
-    bool ContactEnabled, bool Revoked);
+    bool ContactEnabled, bool Revoked)
+{
+    // Same verified snapshot and revision as the consent decision.
+    // Missing limits never enable the contact submission path.
+    public C0601ContactInputLimits? InputLimits { get; init; }
+}
+
+/// <summary>
+/// D04 limits supplied by the verified institutional source, never by
+/// the browser. No default profile, legal approval or runtime grant.
+/// </summary>
+public sealed record C0601ContactInputLimits(
+    bool SourceVerified, bool SecurityApprovalVerified,
+    int MaxNameLength, int MaxEmailLength, int MaxMessageLength,
+    int MinNonceLength, int MaxNonceLength);
 
 public interface IC0601InstitutionalContactPolicySource
 {
@@ -32,6 +48,17 @@ public sealed class C0601ContactConsentPreflight(
 
     public sealed record ConsentIntent(bool ExplicitlyAccepted, string? Revision, string? ContentSha256);
 
+    // Minimal, transient OP07 input; never use it as a log or response DTO.
+    // Avoid a record's generated ToString exposing personal information.
+    public sealed class ContactPayload(string? name, string? email, string? message, string? nonce)
+    {
+        public string? Name { get; } = name;
+        public string? Email { get; } = email;
+        public string? Message { get; } = message;
+        public string? Nonce { get; } = nonce;
+        public override string ToString() => "CONTACT_PAYLOAD";
+    }
+
     public readonly record struct Decision(string Code, bool IsCandidateForFurtherAdmission)
     {
         public bool AuthorizesLeadCapture => false;
@@ -40,13 +67,24 @@ public sealed class C0601ContactConsentPreflight(
         public bool CertifiesLegalApproval => false;
     }
 
-    public async ValueTask<Decision> PrepareAsync(
+    public ValueTask<Decision> PrepareAsync(
         ConsentIntent? intent, CancellationToken cancellationToken = default)
+        => EvaluateAsync(intent, null, false, cancellationToken);
+
+    // Validation of the minimal contact request, after the same authoritative
+    // consent check. No HTTP route, capture, persistence or dispatch is enabled.
+    public ValueTask<Decision> PrepareContactAsync(
+        ConsentIntent? intent, ContactPayload? payload, CancellationToken cancellationToken = default)
+        => EvaluateAsync(intent, payload, true, cancellationToken);
+
+    private async ValueTask<Decision> EvaluateAsync(
+        ConsentIntent? intent, ContactPayload? payload, bool validatePayload,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         // Reject missing or malformed consent before making any source request.
-        // This boundary never accepts a name, email, message or tenant identifier.
+        // No payload fields are read or passed to the policy source before consent.
         if (intent is null || !intent.ExplicitlyAccepted ||
             !ValidRevision(intent.Revision) || !ValidDigest(intent.ContentSha256))
             return Deny("CONTACT_CONSENT_REQUIRED");
@@ -86,10 +124,74 @@ public sealed class C0601ContactConsentPreflight(
             !string.Equals(intent.ContentSha256, policy.ContentSha256, StringComparison.Ordinal))
             return Deny("CONTACT_CONSENT_REVISION_MISMATCH");
 
-        // No capture or admission grant: a future real endpoint must recheck
-        // current policy, validated bounded DTO, rate limit and durable nonce
-        // atomically with its authorized persistence. No SMTP or event is sent.
+        // Reuse this exact policy read for validation. A separate snapshot
+        // could combine a revoked consent revision with stale input limits.
+        if (validatePayload)
+        {
+            var limits = policy.InputLimits;
+            if (limits is null || !limits.SourceVerified || !limits.SecurityApprovalVerified ||
+                limits.MaxNameLength < 0 || limits.MaxEmailLength <= 0 ||
+                limits.MaxMessageLength <= 0 || limits.MinNonceLength <= 0 ||
+                limits.MaxNonceLength < limits.MinNonceLength)
+                return Deny("CONTACT_INPUT_POLICY_UNAVAILABLE");
+
+            var valid = ValidPayload(payload, limits);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!valid)
+                return Deny("CONTACT_PAYLOAD_INVALID");
+
+            // Nonce shape is not replay protection. The caller must still
+            // enforce durable idempotency, rate limits and consent at admission.
+            return new("CONTACT_PAYLOAD_CANDIDATE_ONLY", true);
+        }
+
+        // No capture or admission grant. No SMTP or event is sent.
         return new("CONTACT_CONSENT_CANDIDATE_ONLY", true);
+    }
+
+    private static bool ValidPayload(ContactPayload? payload, C0601ContactInputLimits limits)
+    {
+        if (payload is null || (payload.Name is not null &&
+                !ValidPlainText(payload.Name, limits.MaxNameLength, false)) ||
+            !ValidPlainText(payload.Email, limits.MaxEmailLength, false) ||
+            !ValidPlainText(payload.Message, limits.MaxMessageLength, true) ||
+            payload.Nonce is not { } nonce || nonce.Length < limits.MinNonceLength ||
+            nonce.Length > limits.MaxNonceLength ||
+            !nonce.All(c => IsAsciiAlphaNumeric(c) || c is '-' or '_'))
+            return false;
+
+        // A single literal mailbox, not a header, list, comment or display name.
+        // No normalization that might merge two distinct logical requests.
+        var email = payload.Email!;
+        return !email.Any(char.IsWhiteSpace) &&
+            MailAddress.TryCreate(email, out var parsed) && parsed is not null &&
+            parsed.DisplayName.Length == 0 &&
+            string.Equals(parsed.Address, email, StringComparison.Ordinal);
+    }
+
+    private static bool ValidPlainText(string? value, int maxLength, bool allowLineFeed)
+    {
+        if (value is null || value.Length == 0 || value.Length > maxLength ||
+            string.IsNullOrWhiteSpace(value))
+            return false;
+
+        // Plain text only. Consumers must still encode on output; rejecting
+        // markup delimiters is not a general-purpose HTML sanitizer.
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (c is '<' or '>' || (char.IsControl(c) && !(allowLineFeed && c == '\n')))
+                return false;
+            if (char.IsHighSurrogate(c))
+            {
+                if (i + 1 >= value.Length || !char.IsLowSurrogate(value[i + 1]))
+                    return false;
+                i++;
+            }
+            else if (char.IsLowSurrogate(c))
+                return false;
+        }
+        return true;
     }
 
     private static Decision Deny(string code) => new(code, false);

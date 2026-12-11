@@ -162,4 +162,119 @@ public sealed class C0601M0606ContactConsentPreflightTests
             await service.PrepareAsync(Consent(), cts.Token));
         Assert.Equal(1, reads);
     }
+
+    // Synthetic bounds only; no institutional D04 approval is inferred.
+    private static C0601ContactInputLimits Limits() => new(true, true, 40, 80, 120, 8, 32);
+    private static C0601ContactPolicySnapshot ContactFixture() =>
+        ApprovedFixture() with { InputLimits = Limits() };
+    private static Preflight.ContactPayload Payload(string? name = "Ana",
+        string? email = "persona@example.invalid", string? message = "Consulta breve",
+        string? nonce = "A1b2_C3d4") => new(name, email, message, nonce);
+
+    [Fact]
+    public async Task MinimalValidatedContactIsOnlyACandidateAndNeverEchoesPayload()
+    {
+        var service = Create(ContactFixture());
+        foreach (var payload in new[] { Payload(), Payload(name: null),
+            Payload(message: "Consulta\nsegunda linea"), Payload(message: new string('x', 120)),
+            Payload(nonce: new string('a', 8)), Payload(nonce: new string('b', 32)) })
+        {
+            var result = await service.PrepareContactAsync(Consent(), payload);
+            Assert.Equal("CONTACT_PAYLOAD_CANDIDATE_ONLY", result.Code);
+            Assert.True(result.IsCandidateForFurtherAdmission);
+            Assert.False(result.AuthorizesLeadCapture);
+            Assert.False(result.AuthorizesPersistence);
+            Assert.False(result.AuthorizesProviderDispatch);
+            Assert.False(result.CertifiesLegalApproval);
+            Assert.Equal("CONTACT_PAYLOAD", payload.ToString());
+            Assert.DoesNotContain("persona@example.invalid", result.ToString());
+        }
+    }
+
+    [Fact]
+    public async Task MissingUnapprovedOrInvalidServerInputLimitsDenyWithoutDefault()
+    {
+        var policy = ContactFixture();
+        foreach (var limits in new C0601ContactInputLimits?[]
+        {
+            null, Limits() with { SourceVerified = false },
+            Limits() with { SecurityApprovalVerified = false },
+            Limits() with { MaxNameLength = -1 },
+            Limits() with { MaxEmailLength = 0 },
+            Limits() with { MaxMessageLength = 0 },
+            Limits() with { MinNonceLength = 0 },
+            Limits() with { MaxNonceLength = 7 }
+        })
+        {
+            var result = await Create(policy with { InputLimits = limits })
+                .PrepareContactAsync(Consent(), Payload());
+            Assert.Equal("CONTACT_INPUT_POLICY_UNAVAILABLE", result.Code);
+            Assert.False(result.IsCandidateForFurtherAdmission);
+        }
+        var noName = Create(policy with { InputLimits = Limits() with { MaxNameLength = 0 } });
+        Assert.False((await noName.PrepareContactAsync(Consent(), Payload())).IsCandidateForFurtherAdmission);
+        Assert.True((await noName.PrepareContactAsync(Consent(), Payload(name: null))).IsCandidateForFurtherAdmission);
+    }
+
+    [Fact]
+    public async Task InvalidMinimalPayloadIsRejectedWithOneNeutralCode()
+    {
+        var service = Create(ContactFixture());
+        foreach (var payload in new Preflight.ContactPayload?[]
+        {
+            null, Payload(name: ""), Payload(name: new string('x', 41)),
+            Payload(name: "<b>Ana</b>"), Payload(email: null), Payload(email: "not-an-email"),
+            Payload(email: "Ana <persona@example.invalid>"),
+            Payload(email: "a@example.invalid,b@example.invalid"),
+            Payload(email: "a@example.invalid\r\nBcc: b@example.invalid"),
+            Payload(email: new string('x', 81) + "@example.invalid"),
+            Payload(message: null), Payload(message: " "), Payload(message: new string('x', 121)),
+            Payload(message: "<script>alert(1)</script>"), Payload(message: "a\0b"),
+            Payload(message: "a\ud800b"), Payload(nonce: null), Payload(nonce: "short"),
+            Payload(nonce: new string('a', 33)), Payload(nonce: "abcdefgh!"),
+            Payload(nonce: "abcd efgh")
+        })
+        {
+            var result = await service.PrepareContactAsync(Consent(), payload);
+            Assert.Equal("CONTACT_PAYLOAD_INVALID", result.Code);
+            Assert.False(result.IsCandidateForFurtherAdmission);
+            Assert.False(result.AuthorizesPersistence);
+        }
+    }
+
+    [Fact]
+    public async Task ConsentAndInputLimitsComeFromOneFreshReadPerAttempt()
+    {
+        var policy = ContactFixture();
+        var reads = 0;
+        var service = new Preflight(new Source(_ =>
+        {
+            reads++;
+            return ValueTask.FromResult<C0601ContactPolicySnapshot?>(policy);
+        }), new FixedClock());
+        Assert.Equal("CONTACT_CONSENT_REQUIRED",
+            (await service.PrepareContactAsync(Consent() with { ExplicitlyAccepted = false }, Payload())).Code);
+        Assert.Equal(0, reads);
+        Assert.True((await service.PrepareContactAsync(Consent(), Payload())).IsCandidateForFurtherAdmission);
+        Assert.Equal(1, reads);
+        policy = policy with { InputLimits = Limits() with { MaxMessageLength = 2 } };
+        Assert.Equal("CONTACT_PAYLOAD_INVALID", (await service.PrepareContactAsync(Consent(), Payload())).Code);
+        Assert.Equal(2, reads);
+        policy = policy with { Revoked = true };
+        Assert.Equal("CONTACT_POLICY_UNAVAILABLE", (await service.PrepareContactAsync(Consent(), Payload())).Code);
+        Assert.Equal(3, reads);
+    }
+
+    [Fact]
+    public async Task ContactCancellationAfterPolicyReadCannotProduceCandidate()
+    {
+        using var cts = new CancellationTokenSource();
+        var service = new Preflight(new Source(_ =>
+        {
+            cts.Cancel();
+            return ValueTask.FromResult<C0601ContactPolicySnapshot?>(ContactFixture());
+        }), new FixedClock());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await service.PrepareContactAsync(Consent(), Payload(), cts.Token));
+    }
 }
