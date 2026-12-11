@@ -339,9 +339,39 @@ public sealed class C0402M0306DurableAuditMysql84Tests
                 Assert.Equal(0L, Convert.ToInt64(await count.ExecuteScalarAsync()));
             }
             await ExecuteAsync(isolated, "DROP TRIGGER V23C0402WriteSideEffect");
+
+            // A same-name transactional table may silently lose the UTC
+            // timestamp's time-of-day or fractional precision. Reject it
+            // before insert, including nullable timestamps.
+            foreach (var unsafeType in new[] { "DATE NOT NULL", "DATETIME(0) NOT NULL", "DATETIME(6) NULL" })
+            {
+                await ExecuteAsync(isolated,
+                    "ALTER TABLE V23C0402ContractAuditIsolated MODIFY OccurredUtc " + unsafeType);
+                await AssertUnsafeReplayStorageDenied();
+            }
+            await ExecuteAsync(isolated,
+                "ALTER TABLE V23C0402ContractAuditIsolated MODIFY OccurredUtc DATETIME(6) NOT NULL");
+
+            async Task<DateTime> ReadOccurredUtcAsync()
+            {
+                await using var verify = new MySqlConnection(isolated);
+                await verify.OpenAsync();
+                await using var read = verify.CreateCommand();
+                read.CommandText = "SELECT OccurredUtc FROM V23C0402ContractAuditIsolated WHERE EventId = @id";
+                read.Parameters.AddWithValue("@id", replay.EventId);
+                return Assert.IsType<DateTime>(await read.ExecuteScalarAsync());
+            }
+
+            var beforeInsert = DateTime.UtcNow;
             Assert.True(await sink.AppendAsync(replay, CancellationToken.None));
+            var afterInsert = DateTime.UtcNow;
+            var firstTimestamp = await ReadOccurredUtcAsync();
+            Assert.InRange(firstTimestamp.Ticks, beforeInsert.Ticks - 9, afterInsert.Ticks);
+            Assert.Equal(0L, firstTimestamp.Ticks % 10);
             Assert.True(await sink.AppendAsync(replay, CancellationToken.None));
+            Assert.Equal(firstTimestamp.Ticks, (await ReadOccurredUtcAsync()).Ticks);
             Assert.False(await sink.AppendAsync(collision, CancellationToken.None));
+            Assert.Equal(firstTimestamp.Ticks, (await ReadOccurredUtcAsync()).Ticks);
 
             // MySQL BOOLEAN is TINYINT(1), not a two-value enum. A corrupt
             // candidate flag of 2 must not be acknowledged as a true replay.

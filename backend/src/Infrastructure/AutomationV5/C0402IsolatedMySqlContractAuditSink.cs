@@ -71,6 +71,16 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
                           WHERE BINARY EVENT_OBJECT_SCHEMA = BINARY DATABASE()
                             AND BINARY EVENT_OBJECT_TABLE = BINARY 'V23C0402ContractAuditIsolated'
                       )
+                      AND EXISTS (
+                          SELECT 1
+                          FROM information_schema.COLUMNS
+                          WHERE BINARY TABLE_SCHEMA = BINARY DATABASE()
+                            AND BINARY TABLE_NAME = BINARY 'V23C0402ContractAuditIsolated'
+                            AND BINARY COLUMN_NAME = BINARY 'OccurredUtc'
+                            AND DATA_TYPE = 'datetime'
+                            AND DATETIME_PRECISION = 6
+                            AND IS_NULLABLE = 'NO'
+                      )
                       AND (
                           SELECT CASE
                               WHEN COUNT(*) = 1 AND COUNT(CASE
@@ -111,13 +121,19 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
             Add("@event", entry.EventCode);
             Add("@outcome", entry.OutcomeCode);
             Add("@candidate", entry.IsDomainCandidateOnly);
-            Add("@utc", DateTime.UtcNow);
+            // DATETIME(6) stores microseconds, whereas .NET ticks are 100 ns.
+            // Compare the exact representable UTC timestamp on a new insert.
+            var occurredUtc = DateTime.UtcNow;
+            occurredUtc = occurredUtc.AddTicks(-(occurredUtc.Ticks % 10));
+            Add("@utc", occurredUtc);
+            var insertedNew = false;
             try
             {
                 var inserted = await cmd.ExecuteNonQueryAsync(token);
                 token.ThrowIfCancellationRequested();
                 if (inserted != 1)
                     return false;
+                insertedNew = true;
             }
             catch (MySqlException ex) when (ex.Number == 1062)
             {
@@ -134,7 +150,7 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
                 existing.Transaction = tx;
                 existing.CommandText = """
                     SELECT EventId, EventCode, OutcomeCode,
-                           CAST(IsDomainCandidateOnly AS SIGNED)
+                           CAST(IsDomainCandidateOnly AS SIGNED), OccurredUtc
                     FROM V23C0402ContractAuditIsolated
                     WHERE EventId = @existingId
                     """;
@@ -149,6 +165,8 @@ public sealed class C0402IsolatedMySqlContractAuditSink(Func<DbConnection> facto
                     string.Equals(reader.GetString(2), entry.OutcomeCode, StringComparison.Ordinal) &&
                     !reader.IsDBNull(3) &&
                     reader.GetInt64(3) == (entry.IsDomainCandidateOnly ? 1L : 0L) &&
+                    !reader.IsDBNull(4) &&
+                    (!insertedNew || reader.GetDateTime(4).Ticks == occurredUtc.Ticks) &&
                     !await reader.ReadAsync(token);
                 token.ThrowIfCancellationRequested();
                 if (!matches)
