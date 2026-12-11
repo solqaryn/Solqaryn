@@ -59,7 +59,7 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSigna
   try {
     checkDeadline();
     const response = await fetch(url, {
-      headers: { accept: 'application/json', 'user-agent': 'SOLQARYN-SEO/1.0', ...trustedHeaders, 'accept-encoding': 'gzip, deflate, br' },
+      headers: { accept: 'application/json', 'user-agent': 'SOLQARYN-SEO/1.0', ...trustedHeaders, 'accept-encoding': 'identity' },
       // A proof authenticates only this exact upstream path and host. Never forward it on a redirect.
       redirect: 'error',
       signal
@@ -78,11 +78,11 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSigna
     }
     const contentType = (response.headers.get('content-type') || '').trim();
     const isUtf8Json = /^application\/json(?:[\t ]*;[\t ]*charset[\t ]*=[\t ]*(?:utf-8|"utf-8"))?[\t ]*$/i.test(contentType);
-    // Native fetch can return raw JSON for unknown or contradictory content codings.
-    // Only the encodings that its Node transport can decode may authorize metadata.
+    // Native fetch exposes decoded bytes, not the original compression trailer.
+    // A truncated gzip/deflate stream can therefore appear to be complete JSON.
+    // Negotiate identity for SEO only, and fail closed if the upstream ignores it.
     const coding = response.headers.get('content-encoding');
-    const supportedCoding = coding === null ||
-      /^(?:identity|(?:gzip|x-gzip|deflate|br)(?:[\t ]*,[\t ]*(?:gzip|x-gzip|deflate|br))*)$/i.test(coding.trim());
+    const supportedCoding = coding === null || /^identity$/i.test(coding.trim());
     if (response.headers.has('content-range') || !isUtf8Json || !supportedCoding) {
       if (response.body) void response.body.cancel().catch(() => {});
       throw new Error('Incomplete or non-JSON SEO response');

@@ -1283,25 +1283,27 @@ try {
 }
 
 
- // Native HTTP loopback: Undici can treat unsupported or malformed coding lists as identity.
- // The exact SEO helper must reject these before reading and retain supported decompression.
+// Native HTTP loopback: decoded JSON alone cannot prove compressed stream integrity.
 {
   const { fetchJson } = require('../server/seo-utils');
   const { createServer } = await import('node:http');
   const { gzipSync, deflateSync, brotliCompressSync } = await import('node:zlib');
   const raw = Buffer.from(JSON.stringify({ success: true }));
-  const invalid = ['unknown', 'gzip, unknown', 'identity, gzip', 'gzip,', ''];
-  const valid = ['none', 'gzip', 'br', 'deflate', 'identity', 'gzip, br', 'x-gzip'];
+  const invalid = ['unknown', 'gzip, unknown', 'identity, gzip', 'gzip,', '',
+    'gzip', 'br', 'deflate', 'gzip, br', 'x-gzip'];
+  const truncated = [['gzip', 1], ['gzip', 2], ['gzip', 4], ['gzip', 8],
+    ['deflate', 1], ['deflate', 2], ['deflate', 4], ['br', 1]];
   let negotiated = true;
   const server = createServer((req, res) => {
-    negotiated &&= req.headers['accept-encoding'] === 'gzip, deflate, br';
-    const coding = decodeURIComponent(req.url.slice(1));
+    negotiated &&= req.headers['accept-encoding'] === 'identity';
+    const [encodedCoding, cut = '0'] = req.url.slice(1).split('/');
+    const coding = decodeURIComponent(encodedCoding);
     res.setHeader('content-type', 'application/json');
     if (coding !== 'none') res.setHeader('content-encoding', coding);
     const bytes = coding === 'gzip' || coding === 'x-gzip' ? gzipSync(raw) :
       coding === 'deflate' ? deflateSync(raw) : coding === 'br' ? brotliCompressSync(raw) :
       coding === 'gzip, br' ? brotliCompressSync(gzipSync(raw)) : raw;
-    res.end(bytes);
+    res.end(cut === '0' ? bytes : bytes.subarray(0, -Number(cut)));
   });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -1311,7 +1313,9 @@ try {
     const url = 'http://127.0.0.1:' + server.address().port + '/';
     for (const coding of invalid)
       await assert.rejects(fetchJson(url + encodeURIComponent(coding)), /Incomplete or non-JSON SEO response/);
-    for (const coding of valid)
+    for (const [coding, cut] of truncated)
+      await assert.rejects(fetchJson(url + coding + '/' + cut), /Incomplete or non-JSON SEO response/);
+    for (const coding of ['none', 'identity', 'IDENTITY'])
       assert.deepEqual(await fetchJson(url + encodeURIComponent(coding)), { success: true });
     assert.equal(negotiated, true);
   } finally {
