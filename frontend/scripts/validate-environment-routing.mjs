@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -48,6 +49,21 @@ expect(resolves({SOLQARYN_ENV:'PROD',API_UPSTREAM:CANONICAL_API_UPSTREAMS.PROD,P
 
 expect(rejects({}), 'Configuración ausente fuera de Vercel debe fallar cerrada.');
 expect(rejects({VERCEL_PROJECT_ID:'prj_desconocido'}), 'Proyecto Vercel desconocido debe fallar cerrado.');
+const inheritedProjectIds = ['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString'];
+const explicitDev = {SOLQARYN_ENV:'DEV',API_UPSTREAM:CANONICAL_API_UPSTREAMS.DEV,PUBLIC_ORIGIN:'https://solqaryn-dev.vercel.app',SEO_INDEXING_ENABLED:'false'};
+const buildExit = (projectId, branch) => spawnSync(process.execPath, [path.join(frontendDir, 'scripts/vercel-ignore-build.mjs')], {
+  env: { ...process.env, VERCEL_PROJECT_ID: projectId, VERCEL_GIT_COMMIT_REF: branch },
+  encoding: 'utf8'
+}).status;
+for (const projectId of inheritedProjectIds) {
+  expect(rejects({VERCEL_PROJECT_ID:projectId}), 'Proyecto heredado no debe resolver binding: ' + projectId);
+  expect(rejects({...explicitDev, VERCEL_PROJECT_ID:projectId}), 'Proyecto heredado no debe caer al binding explícito: ' + projectId);
+  expect(buildExit(projectId, 'dev') === 1, 'Proyecto heredado debe conservar decisión de proyecto desconocido: ' + projectId);
+}
+expect(buildExit('prj_desconocido', 'dev') === 1, 'Proyecto desconocido debe conservar build para visibilizar configuración.');
+expect(buildExit(DEV_PROJECT_ID, 'unexpected-branch') === 0, 'Proyecto DEV conocido debe conservar protección de rama.');
+expect(buildExit(QA_PROJECT_ID, 'qa') === 1 && buildExit(PROD_PROJECT_ID, 'main') === 1, 'Ramas canónicas deben conservar decisión de build.');
+
 expect(rejects({VERCEL_PROJECT_ID:DEV_PROJECT_ID,SOLQARYN_ENV:'QA'}), 'Proyecto DEV no puede declararse QA.');
 expect(rejects({VERCEL_PROJECT_ID:DEV_PROJECT_ID,SOLQARYN_ENV:'PROD'}), 'Proyecto DEV no puede declararse PROD.');
 expect(rejects({VERCEL_PROJECT_ID:QA_PROJECT_ID,SOLQARYN_ENV:'DEV'}), 'Proyecto QA no puede declararse DEV.');

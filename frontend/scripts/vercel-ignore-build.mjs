@@ -11,7 +11,9 @@ const PROJECT_BRANCH_BINDINGS = Object.freeze({
   'prj_si3ORH7lBhM4aSAYfYvXsbJT2lHA': 'main'
 });
 
-const expectedBranch = PROJECT_BRANCH_BINDINGS[vercelProjectId];
+const expectedBranch = Object.hasOwn(PROJECT_BRANCH_BINDINGS, vercelProjectId)
+  ? PROJECT_BRANCH_BINDINGS[vercelProjectId]
+  : undefined;
 
 // Cada proyecto Vercel corporativo sólo construye su rama canónica.
 // Exit 0 es el contrato de Vercel para ignorar el build.
