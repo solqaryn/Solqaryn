@@ -55,6 +55,11 @@ function resolveExplicitBinding(env) {
   const apiUpstream = normalizeHttpsOrigin(env.API_UPSTREAM, 'API_UPSTREAM');
   if (apiUpstream !== CANONICAL_API_UPSTREAMS[environment]) throw new Error('API_UPSTREAM no coincide con el entorno SOLQARYN declarado.');
   const publicOrigin = normalizeHttpsOrigin(env.PUBLIC_ORIGIN, 'PUBLIC_ORIGIN');
+  const publicHostname = new URL(publicOrigin).hostname.replace(/\.$/, '');
+  if (Object.values(VERCEL_PROJECT_BINDINGS).some(binding =>
+    binding.environment !== environment && new URL(binding.publicOrigin).hostname === publicHostname)) {
+    throw new Error('PUBLIC_ORIGIN no coincide con el entorno SOLQARYN declarado.');
+  }
   const seoIndexingEnabled = parseBoolean(env.SEO_INDEXING_ENABLED, 'SEO_INDEXING_ENABLED');
   if (environment !== 'PROD' && seoIndexingEnabled) throw new Error('SEO_INDEXING_ENABLED sólo puede activarse en PROD.');
   return Object.freeze({ environment, apiUpstream, publicOrigin, seoIndexingEnabled, source: 'explicit' });

@@ -82,6 +82,20 @@ expect(rejects({SOLQARYN_ENV:'QA',API_UPSTREAM:CANONICAL_API_UPSTREAMS.DEV,PUBLI
 expect(rejects({SOLQARYN_ENV:'QA',API_UPSTREAM:CANONICAL_API_UPSTREAMS.PROD,PUBLIC_ORIGIN:'https://solqaryn-qa.vercel.app',SEO_INDEXING_ENABLED:'false'}), 'QA -> PROD debe rechazarse.');
 expect(rejects({SOLQARYN_ENV:'PROD',API_UPSTREAM:CANONICAL_API_UPSTREAMS.DEV,PUBLIC_ORIGIN:'https://solqaryn-prod.vercel.app',SEO_INDEXING_ENABLED:'true'}), 'PROD -> DEV debe rechazarse.');
 
+
+for (const own of Object.values(VERCEL_PROJECT_BINDINGS)) {
+  const env = { SOLQARYN_ENV: own.environment, API_UPSTREAM: own.apiUpstream, SEO_INDEXING_ENABLED: String(own.seoIndexingEnabled) };
+  for (const other of Object.values(VERCEL_PROJECT_BINDINGS).filter(binding => binding.environment !== own.environment)) {
+    const host = new URL(other.publicOrigin).hostname;
+    for (const origin of [other.publicOrigin, 'https://' + host.toUpperCase() + ':443', 'https://' + host + ':8443', 'https://' + host + '.']) {
+      expect(rejects({ ...env, PUBLIC_ORIGIN: origin }), 'Explicit binding must reject cross-environment public hostname: ' + own.environment + ' -> ' + origin);
+    }
+  }
+  for (const origin of [own.publicOrigin, 'https://' + own.environment.toLowerCase() + '.example']) {
+    expect(resolves({ ...env, PUBLIC_ORIGIN: origin })?.publicOrigin === origin, 'Explicit binding must preserve matching or custom public origin: ' + origin);
+  }
+}
+
 if (failures.length) {
   console.error('Environment routing contract FAILED:');
   failures.forEach(f => console.error(`- ${f}`));
