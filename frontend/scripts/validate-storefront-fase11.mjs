@@ -1044,6 +1044,72 @@ try {
     }
   }
 
+  // A shared deadline must cover the identity request and every catalog page.
+  // Fire only the total-budget timer deterministically; retain per-request timers.
+  {
+    const savedFetch = globalThis.fetch;
+    const savedSetTimeout = globalThis.setTimeout;
+    const savedClearTimeout = globalThis.clearTimeout;
+    const token = Symbol('sitemap-deadline');
+    try {
+      sitemapProductPageOverride = page => ({
+        page, pageSize: 1, totalCount: 3, items: [{ id: page, slug: 'deadline-' + page }]
+      });
+      for (const [expireAt, method, expectedCalls] of [
+        ['brand', 'GET', ['brand']],
+        ['p1', 'GET', ['brand', 'categories', 'p1']],
+        ['p2', 'GET', ['brand', 'categories', 'p1', 'p2']],
+        ['p2', 'HEAD', ['brand', 'categories', 'p1', 'p2']],
+        [null, 'GET', ['brand', 'categories', 'p1', 'p2', 'p3']],
+        [null, 'HEAD', ['brand', 'categories', 'p1', 'p2', 'p3']]
+      ]) {
+        let expire, cleared = false, aborted = false;
+        const calls = [], signals = [];
+        globalThis.setTimeout = (callback, delay, ...args) => {
+          if (delay !== 30000) return savedSetTimeout(callback, delay, ...args);
+          expire = callback;
+          return token;
+        };
+        globalThis.clearTimeout = handle => {
+          if (handle === token) cleared = true;
+          else savedClearTimeout(handle);
+        };
+        globalThis.fetch = async (input, options) => {
+          const url = new URL(input);
+          const name = url.pathname.endsWith('/tienda/configuracion') ? 'brand' :
+            url.pathname.endsWith('/tienda/categorias') ? 'categories' : 'p' + url.searchParams.get('page');
+          calls.push(name);
+          signals.push(options.signal);
+          if (name === expireAt) {
+            expire?.();
+            aborted = signals.every(signal => signal.aborted);
+          }
+          return savedFetch(input, options);
+        };
+        const result = responseMock();
+        await sitemapHandler({ ...prodReq, method }, result);
+        expect(cleared && calls.join(',') === expectedCalls.join(','),
+          'Presupuesto sitemap: limpiar timer y no consultar páginas posteriores al plazo.');
+        if (expireAt) {
+          expect(aborted && result.statusCode === 503 &&
+            result.header('cache-control') === 'no-store' &&
+            result.header('retry-after') === '300' && !result.body.includes('<loc>') &&
+            (method !== 'HEAD' || !result.body),
+            'Presupuesto sitemap: abortar transporte y fallar cerrado sin XML parcial.');
+        } else {
+          expect(result.statusCode === 200 &&
+            (method === 'HEAD' ? !result.body : result.body.includes('/tienda/producto/deadline-3</loc>')),
+            'Presupuesto sitemap: mantener catálogo completo y paridad HEAD sin expiración.');
+        }
+      }
+    } finally {
+      sitemapProductPageOverride = null;
+      globalThis.fetch = savedFetch;
+      globalThis.setTimeout = savedSetTimeout;
+      globalThis.clearTimeout = savedClearTimeout;
+    }
+  }
+
   forceSitemapFailure = true;
   const sitemapFailure = responseMock();
   await sitemapHandler({ method: 'GET', headers: { host: 'solqaryn-prod.vercel.app' }, query: {} }, sitemapFailure);

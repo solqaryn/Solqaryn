@@ -12,6 +12,8 @@ const {
 const MAX_SITEMAP_URLS = 50000;
 const MAX_CATALOG_ID = 2147483647;
 const SITEMAP_PAGE_SIZE = 96;
+// Bound the entire build, not just individual upstream requests.
+const MAX_SITEMAP_BUILD_MS = 30000;
 const MAX_SITEMAP_PAGES = Math.ceil((MAX_SITEMAP_URLS - 4) / SITEMAP_PAGE_SIZE);
 
 // DateTime from the public DTO is an ISO timestamp. lastmod is optional:
@@ -80,7 +82,7 @@ async function loadCategories(req, signal) {
   });
 }
 
-async function loadProducts(req, signal, categoriesPromise) {
+async function loadProducts(req, signal, categoriesPromise, checkDeadline) {
   const all = [];
   let page = 1;
   let totalPages = 1;
@@ -90,6 +92,7 @@ async function loadProducts(req, signal, categoriesPromise) {
   const seenProductIds = new Set();
 
   while (page <= totalPages) {
+    checkDeadline();
     const payload = await fetchVerifiedStoreJson(req, 'tienda/productos', `?page=${page}&pageSize=${SITEMAP_PAGE_SIZE}`, signal);
     const data = payload?.success === true ? payload.data : null;
     if (!data
@@ -168,6 +171,13 @@ module.exports = async function handler(req, res) {
   }
 
   const origin = publicOrigin(req);
+  const discovery = new AbortController();
+  const deadline = performance.now() + MAX_SITEMAP_BUILD_MS;
+  const timer = setTimeout(() => discovery.abort(), MAX_SITEMAP_BUILD_MS);
+  const checkDeadline = () => {
+    if (performance.now() >= deadline) discovery.abort();
+    discovery.signal.throwIfAborted();
+  };
 
   try {
     // Catalog discovery requires the same verified commercial identity as SEO pages.
@@ -175,20 +185,16 @@ module.exports = async function handler(req, res) {
     if (process.env.SOLQARYN_PUBLIC_STORE_PROOF_ENABLED !== 'true') {
       throw new Error('Public store proof disabled.');
     }
-    const brand = await loadBrand({ headers: req.headers, method: 'GET' });
+    const brand = await loadBrand({ headers: req.headers, method: 'GET' }, discovery.signal);
+    checkDeadline();
     if (!brand.verified) throw new Error('Public store identity unavailable.');
-    // Stop sibling requests and further pagination on any discovery failure.
-    // Per-request timeouts remain independent and no partial sitemap is published.
-    const discovery = new AbortController();
-    let categories, products;
-    try {
-      const categoriesPromise = loadCategories(req, discovery.signal);
-      [categories, products] = await Promise.all([
-        categoriesPromise, loadProducts(req, discovery.signal, categoriesPromise)
-      ]);
-    } finally {
-      discovery.abort();
-    }
+    // One deadline covers identity, parallel discovery, pagination and XML.
+    // Per-request limits remain in force; never publish a partial sitemap.
+    const categoriesPromise = loadCategories(req, discovery.signal);
+    const [categories, products] = await Promise.all([
+      categoriesPromise, loadProducts(req, discovery.signal, categoriesPromise, checkDeadline)
+    ]);
+    checkDeadline();
     const urls = new Map();
 
     for (const path of ['/tienda', '/tienda/productos', '/tienda/ofertas', '/tienda/categorias']) {
@@ -220,17 +226,22 @@ module.exports = async function handler(req, res) {
       throw new Error('Sitemap byte limit exceeded.');
     }
 
+    checkDeadline();
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
     res.setHeader('X-Robots-Tag', 'noindex');
     sendSeoBody(req, res, body);
   } catch {
+    discovery.abort();
     res.statusCode = 503;
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Retry-After', '300');
     res.setHeader('X-Robots-Tag', 'noindex');
     sendSeoBody(req, res, emptySitemap());
+  } finally {
+    clearTimeout(timer);
+    discovery.abort();
   }
 };

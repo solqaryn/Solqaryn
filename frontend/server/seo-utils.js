@@ -89,7 +89,7 @@ async function fetchVerifiedStoreJson(req, canonicalPath, query = '', signal) {
   return fetchJson(`${binding.apiUpstream}${proof.path}${query}`, 6000, proof.headers, signal);
 }
 
-async function loadBrand(req) {
+async function loadBrand(req, signal) {
   try {
     const proof = buildPublicStoreProxyContext(
       { headers: req.headers, method: 'GET' }, 'tienda/configuracion', process.env, currentBinding());
@@ -98,7 +98,7 @@ async function loadBrand(req) {
     if (proof.error || !proof.headers?.['x-solqaryn-store-proof'])
       throw new Error('PUBLIC_STORE_CONTEXT_REQUIRED');
     const payload = await fetchJson(
-      `${apiBase(req)}/tienda/configuracion`, 3500, proof.headers);
+      `${apiBase(req)}/tienda/configuracion`, 3500, proof.headers, signal);
     const data = payload?.data;
     // A successful signed transport is not proof of a well-formed public DTO.
     // Never stringify malformed identity fields into cacheable SEO metadata.
