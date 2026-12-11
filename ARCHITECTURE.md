@@ -255,3 +255,7 @@ V9 aplicada y certificada (run 46342084051, 142 tablas/118 marcadores); tres tab
 
 
 QA — Consumidores UI 10–12: componente compartido `shared/registro-galeria/RegistroGaleriaComponent` y cliente `RegistroGaleriaService` conectan exclusivamente almacenes, ubicaciones-almacen y proveedores a las rutas privadas V9 ya aprobadas en CI. Edición y consulta de solo lectura, contexto confirmado, blobs revocables y RBAC por módulo; no altera el contrato de sucursales. CI, desplegado Vercel y A/B real pendientes.
+
+## QA — Recuperación temporal del proveedor privado de comprobantes (lote 21)
+
+`API/Configuration/QaCompraDocumentoProviderProbe` orquesta de forma temporal el adaptador candidato `Infrastructure/Services/CloudinaryCompraDocumentoPrivado` exclusivamente en Render QA, con el contrato de entorno acreditado, autorización de activación ligada al SHA desplegado y vencimiento. Sin rutas HTTP, acceso a MySQL ni transferencia de secretos. Se certifican archivos sintéticos PDF y PNG, aislamiento y retiro exacto. El flujo de negocio de ICompraDocumentoStorageService permanece sin cambios hasta que se obtenga evidencia real y se autorice su integración; no se certifica entrega privada histórica. Tras el ensayo se desactiva y retira la activación temporal.

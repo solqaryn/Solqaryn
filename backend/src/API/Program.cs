@@ -387,6 +387,16 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
     await using var fiscalDb = new AppDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>());
     await new SeedFiscalService(fiscalDb).SeedDefaultsAsync();
 }
+// Temporary, explicitly armed QA provider certification. No HTTP endpoint,
+// no database access, no credential transfer and no automatic activation.
+if (QaCompraDocumentoProviderProbe.Autorizado(isRender, renderEnvironmentContract?.Environment,
+        app.Environment.EnvironmentName, app.Configuration,
+        Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT"), DateTimeOffset.UtcNow))
+{
+    using var probeClient = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
+    { Timeout = TimeSpan.FromSeconds(30) };
+    await QaCompraDocumentoProviderProbe.RunAsync(app.Configuration, probeClient, app.Logger);
+}
 await app.RunAsync();
 
 public static class TrustedClientIpResolver
