@@ -423,18 +423,70 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                 using var bytes = new MemoryStream(Encoding.ASCII.GetBytes("%PDF-1.4\n"));
                 var file = new FormFile(bytes, 0, bytes.Length, "archivo", "receipt.pdf")
                     { Headers = new HeaderDictionary(), ContentType = "application/pdf" };
+                System.Text.Json.JsonElement AuditPayload(int index, int referenceId,
+                    string entity, string state, int purchaseId)
+                {
+                    var invocation = audit.Invocations[index];
+                    Assert.Equal(nameof(IAuditoriaService.RegistrarEstrictoAsync), invocation.Method.Name);
+                    Assert.Equal(ModuloSistema.Compras, Assert.IsType<ModuloSistema>(invocation.Arguments[0]));
+                    Assert.Equal(AccionPermiso.Editar, Assert.IsType<AccionPermiso>(invocation.Arguments[1]));
+                    Assert.Equal(referenceId, Assert.IsType<int>(invocation.Arguments[3]));
+                    Assert.Equal(entity, Assert.IsType<string>(invocation.Arguments[4]));
+                    Assert.Null(invocation.Arguments[5]);
+                    Assert.Null(invocation.Arguments[7]);
+                    Assert.Equal("Exito", Assert.IsType<string>(invocation.Arguments[8]));
+                    Assert.Null(invocation.Arguments[9]);
+                    var payload = System.Text.Json.JsonSerializer.SerializeToElement(invocation.Arguments[6]);
+                    Assert.Equal(state, payload.GetProperty("estado").GetString());
+                    Assert.Equal(purchaseId, payload.GetProperty("compraId").GetInt32());
+                    Assert.True(Guid.TryParseExact(payload.GetProperty("operacionId").GetString(), "N", out _));
+                    return payload;
+                }
+
                 if (revoke)
                 {
                     await Assert.ThrowsAsync<BusinessRuleException>(() => service.UploadAsync(ownB, file));
+                    Assert.Empty(audit.Invocations);
                     await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UploadAsync(ownA, file));
-                    audit.VerifyNoOtherCalls();
+                    // The request was authorized before provider I/O. Its durable
+                    // intent must survive revocation, but neither ACK nor local
+                    // confirmation is authorized after the membership is revoked.
+                    Assert.Single(audit.Invocations);
+                    var intent = AuditPayload(0, ownA, "CompraDocumentoCarga", "INTENCION_CARGA", ownA);
+                    Assert.Equal(3, intent.EnumerateObject().Count());
+                    Assert.False(intent.TryGetProperty("huellaObjeto", out _));
                     await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UploadAsync(ownA, file));
+                    Assert.Single(audit.Invocations);
                 }
                 else
                 {
                     var result = await service.UploadAsync(ownB, file);
                     Assert.Equal(ownB, result.CompraId);
                     Assert.Equal("receipt.pdf", result.NombreOriginal);
+                    Assert.True(result.Id > 0);
+                    // The positive tenant must record exactly three correlated
+                    // facts, in order, and never log the raw provider locator.
+                    Assert.Equal(3, audit.Invocations.Count);
+                    var intent = AuditPayload(0, ownB, "CompraDocumentoCarga", "INTENCION_CARGA", ownB);
+                    Assert.Equal(3, intent.EnumerateObject().Count());
+                    Assert.False(intent.TryGetProperty("huellaObjeto", out _));
+                    var ack = AuditPayload(1, ownB, "CompraDocumentoCarga", "ACK_CARGA_PROVEEDOR", ownB);
+                    var local = AuditPayload(2, result.Id, "CompraDocumento", "CARGA_LOCAL_CONFIRMADA", ownB);
+                    var operationId = intent.GetProperty("operacionId").GetString();
+                    Assert.Equal(operationId, ack.GetProperty("operacionId").GetString());
+                    Assert.Equal(operationId, local.GetProperty("operacionId").GetString());
+                    var expectedDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                        System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+                        {
+                            empresaId = bId, compraId = ownB, assetB.Url, assetB.PublicId, assetB.ResourceType
+                        })));
+                    Assert.Equal(expectedDigest, ack.GetProperty("huellaObjeto").GetString());
+                    Assert.Equal(expectedDigest, local.GetProperty("huellaObjeto").GetString());
+                    foreach (var payload in new[] { intent, ack, local })
+                    {
+                        Assert.DoesNotContain(assetB.Url, payload.GetRawText());
+                        Assert.DoesNotContain(assetB.PublicId, payload.GetRawText());
+                    }
                 }
             }
 
