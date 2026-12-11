@@ -504,6 +504,7 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                 setup.UsuarioEmpresas.AddRange(new UsuarioEmpresa(actorA, aId, roleA.Id),
                     new UsuarioEmpresa(actorB, bId, roleB.Id));
                 await setup.SaveChangesAsync();
+                await SeedPurchaseExportGrantAsync(setup, roleA.Id, roleB.Id);
             }
 
             async Task<(int CompraId, int DocumentoId)> SeedAsync(int tenant, int actor, string label)
@@ -555,8 +556,11 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                 actor.SetupGet(x => x.EstaAutenticado).Returns(true);
                 var scope = new UsuarioScopeService(db, actor.Object);
                 var audit = new Mock<IAuditoriaService>();
+                var permisos = new PermisoService(new RolPermisoRepository(db), new RolRepository(db),
+                    new PermisoRepository(db), audit.Object, actor.Object, scope);
+                Assert.True(await permisos.TienePermisoAsync(tenant, ModuloSistema.Compras, AccionPermiso.Exportar));
                 var service = new CompraDocumentoService(new CompraRepository(db, actor.Object, scope),
-                    new CompraDocumentoRepository(db), storage.Object, actor.Object, audit.Object, accessor, scope);
+                    new CompraDocumentoRepository(db), storage.Object, actor.Object, audit.Object, accessor, scope, permisos);
                 if (revoke)
                 {
                     Assert.Null(await service.DownloadAsync(ownA.CompraId, ownB.DocumentoId));
@@ -574,6 +578,10 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                     Assert.Same(allowedStream, result.Value.Contenido);
                     Assert.Equal(new byte[] { 4, 5, 6 }, allowedStream.ToArray());
                     Assert.Equal("B.pdf", result.Value.NombreArchivo);
+                    await RevokePurchaseExportGrantAsync(db, tenant, actorId);
+                    Assert.False(await permisos.TienePermisoAsync(tenant, ModuloSistema.Compras, AccionPermiso.Exportar));
+                    await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+                        service.DownloadAsync(ownB.CompraId, ownB.DocumentoId));
                 }
             }
 
@@ -634,6 +642,7 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                 setup.UsuarioEmpresas.AddRange(new UsuarioEmpresa(actorA, aId, roleA.Id),
                     new UsuarioEmpresa(actorB, bId, roleB.Id));
                 await setup.SaveChangesAsync();
+                await SeedPurchaseExportGrantAsync(setup, roleA.Id, roleB.Id);
             }
 
             async Task<(int CompraId, int DocumentoId)> SeedAsync(int tenant, int actor, string label)
@@ -704,8 +713,11 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                             Assert.Same(http, accessor.HttpContext);
                         });
                 }
+                var permisos = new PermisoService(new RolPermisoRepository(db), new RolRepository(db),
+                    new PermisoRepository(db), audit.Object, actor.Object, scope);
+                Assert.True(await permisos.TienePermisoAsync(tenant, ModuloSistema.Compras, AccionPermiso.Exportar));
                 var service = new CompraDocumentoService(new CompraRepository(db, actor.Object, scope),
-                    new CompraDocumentoRepository(db), storage.Object, actor.Object, audit.Object, accessor, scope);
+                    new CompraDocumentoRepository(db), storage.Object, actor.Object, audit.Object, accessor, scope, permisos);
                 if (revoke)
                 {
                     Assert.Null(await service.DownloadAsync(ownA.CompraId, ownB.DocumentoId));
@@ -733,6 +745,10 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                     Assert.Same(allowedStream, result.Value.Contenido);
                     Assert.Equal(new byte[] { 4, 5, 6 }, allowedStream.ToArray());
                     Assert.Equal("B.pdf", result.Value.NombreArchivo);
+                    await RevokePurchaseExportGrantAsync(db, tenant, actorId);
+                    Assert.False(await permisos.TienePermisoAsync(tenant, ModuloSistema.Compras, AccionPermiso.Exportar));
+                    await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+                        service.DownloadAsync(ownB.CompraId, ownB.DocumentoId));
                     audit.Verify(x => x.RegistrarEstrictoAsync(ModuloSistema.Compras, AccionPermiso.Exportar,
                         It.Is<string>(message => message.StartsWith("Solicitud de descarga de comprobante de la compra ") && message.EndsWith("; entrega no confirmada.")),
                         It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<object?>(),
@@ -752,6 +768,35 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
             await using var cleanup = new AppDbContext(options);
             await cleanup.Database.EnsureDeletedAsync();
         }
+    }
+
+    private static async Task SeedPurchaseExportGrantAsync(AppDbContext setup, int roleA, int roleB)
+    {
+        var export = await setup.Permisos.IgnoreQueryFilters().FirstOrDefaultAsync(p =>
+            p.Modulo == ModuloSistema.Compras && p.Accion == AccionPermiso.Exportar &&
+            p.Ambito == AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado);
+        if (export is null)
+        {
+            export = new Permiso { Codigo = "C1503.COMPRAS.EXPORTAR", Nombre = "Synthetic purchase export",
+                Modulo = ModuloSistema.Compras, Accion = AccionPermiso.Exportar,
+                Ambito = AmbitoAutorizacion.Empresa, Activo = true };
+            setup.Permisos.Add(export);
+            await setup.SaveChangesAsync();
+        }
+        setup.RolPermisos.AddRange(new RolPermiso { RolId = roleA, PermisoId = export.Id },
+            new RolPermiso { RolId = roleB, PermisoId = export.Id });
+        await setup.SaveChangesAsync();
+    }
+
+    private static async Task RevokePurchaseExportGrantAsync(AppDbContext db, int tenant, int actorId)
+    {
+        var membership = await db.UsuarioEmpresas.IgnoreQueryFilters()
+            .SingleAsync(x => x.UsuarioId == actorId && x.EmpresaId == tenant);
+        var grant = await db.RolPermisos.IgnoreQueryFilters().SingleAsync(x =>
+            x.RolId == membership.RolId && x.Permiso.Modulo == ModuloSistema.Compras &&
+            x.Permiso.Accion == AccionPermiso.Exportar);
+        db.RolPermisos.Remove(grant);
+        await db.SaveChangesAsync();
     }
 
     // This is the actual HTTP guard with signed, ephemeral JWTs and two real
