@@ -61,7 +61,7 @@ for(const c of cases)test('operation-detail '+c.slug,async({page,browser})=>{
     detalles:source.detalles.map(d=>({productoId:d.productoId,productoVarianteId:d.productoVarianteId??null,cantidad:1,precioUnitario:d.precioUnitario}))};
    const doc=await data<Doc>(await admin.post(c.path,{data:body,maxRedirects:0}),'create draft');expect(doc.estado).toBe('Borrador');return doc;
   };
-  const own=await create(),borrable=await create(),path=c.path+'/'+own.id,deletePath=c.path+'/'+borrable.id;
+  const own=await create(),borrable=await create(),lectura=await create(),path=c.path+'/'+own.id,deletePath=c.path+'/'+borrable.id,readerPath=c.path+'/'+lectura.id;
   const persisted=async(url=path)=>data<Doc>(await admin.get(url,{maxRedirects:0}),'persisted');
   expect([403,404]).toContain((await foreign.get(path,{maxRedirects:0})).status());
   expect((await denied.get(path,{maxRedirects:0})).status()).toBe(403);
@@ -81,6 +81,7 @@ for(const c of cases)test('operation-detail '+c.slug,async({page,browser})=>{
   let q=response(page,path);await retry.click();expect((await browserData<Doc>(await q)).id).toBe(own.id);await expect(table).toBeVisible();
   const confirm=host.getByRole('button',{name:'Confirmar '+c.noun,exact:true});
   await confirm.click();await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);await expect(confirm).toBeEnabled();
   expect((await persisted()).estado).toBe('Borrador');
   const mutationPath=path+'/confirmar';
   const mutationMatch=(u:URL)=>match(u,mutationPath);
@@ -117,7 +118,7 @@ for(const c of cases)test('operation-detail '+c.slug,async({page,browser})=>{
   expect((await admin.get(deletePath,{maxRedirects:0})).status()).toBe(404);
   readerContext=await browser.newContext({baseURL:front,storageState:{cookies:[],origins:[{origin:front,localStorage:[{name:'solqaryn_empresa_solicitada_id',value:'1'}]}]}});
   const rp=await readerContext.newPage();await login(rp,QA_CLOSURE_READER);
-  const req=response(rp,path);await rp.goto(path);expect((await browserData<Doc>(await req)).id).toBe(own.id);
+  const req=response(rp,readerPath);await rp.goto(readerPath);const onlyRead=await browserData<Doc>(await req);expect(onlyRead.id).toBe(lectura.id);expect(onlyRead.estado).toBe('Borrador');
   const restricted=rp.locator(c.host);await expect(restricted.getByRole('region',{name:'Detalle de productos'})).toBeVisible();
   await expect(restricted.getByRole('button',{name:'Editar',exact:true})).toHaveCount(0);
   await expect(restricted.getByRole('button',{name:'Confirmar '+c.noun,exact:true})).toHaveCount(0);

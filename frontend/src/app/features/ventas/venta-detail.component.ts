@@ -33,7 +33,7 @@ export class VentaDetailComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly permisosRuntime = inject(PermisosRuntimeService);
-  
+
   private readonly consulta = new DetalleDocumentalConsulta<Venta>(this.editor.destroyRef,
     id => this.service.getById(id).pipe(take(1)), ventaDetalleValido, {
       invalido: 'El identificador de la venta no es válido.',
@@ -139,8 +139,9 @@ export class VentaDetailComponent implements OnInit {
       if (accion === 'Confirmar' && !this.editor.ref && persistida.data.facturaId && this.puedeVerFactura())
         void this.router.navigate(['/facturas', persistida.data.facturaId]);
     } catch {
-      if (enviada && this.vigente(op.version, accion)) this.consulta.resultadoIncierto(op.version);
+      if (enviada && this.consulta.vigente(op.version)) this.consulta.resultadoIncierto(op.version);
     } finally {
+      if (enviada && !this.vigente(op.version, accion) && this.consulta.vigente(op.version)) this.consulta.resultadoIncierto(op.version);
       this.consulta.terminarAccion(op.version);
     }
   }
@@ -175,8 +176,9 @@ export class VentaDetailComponent implements OnInit {
       if (this.editor.ref) this.editor.cerrar(true);
       else void this.router.navigate(['/ventas']);
     } catch {
-      if (enviada && this.vigente(op.version, 'EliminarLogico')) this.consulta.resultadoIncierto(op.version);
+      if (enviada && this.consulta.vigente(op.version)) this.consulta.resultadoIncierto(op.version);
     } finally {
+      if (enviada && !this.vigente(op.version, 'EliminarLogico') && this.consulta.vigente(op.version)) this.consulta.resultadoIncierto(op.version);
       this.consulta.terminarAccion(op.version);
     }
   }

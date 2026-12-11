@@ -7,6 +7,8 @@ import sys
 
 REPO = "solqaryn/Solqaryn"
 BASE = "fbed7a509579fd94151fd37695435c2d80011ea6"
+FAILED = "4328be673a9ca1ae2a71850675f5b0d0ab1e6e0a"
+RECOVERY_FILES = [".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote21-detalles.py",".github/qa/qa-ui01-operaciones-detalles/qa-operaciones-detalles.qa.ts","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","frontend/src/app/features/compras/compra-detail.component.ts","frontend/src/app/features/ventas/venta-detail.component.ts"]
 FILES = [".github/qa/qa-ui01-cierre-plan.py",".github/qa/qa-ui01-lote10-live.mjs",".github/qa/qa-ui01-lote21-detalles.py",".github/qa/qa-ui01-operaciones-detalles/playwright.qa-operaciones-detalles.config.ts",".github/qa/qa-ui01-operaciones-detalles/qa-operaciones-detalles.qa.ts",".github/workflows/qa-ci.yml",".github/workflows/qa-ui01-cierre-unico.yml",".github/workflows/qa-ui01-operaciones-detalles.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","frontend/src/app/features/compras/compra-detail.component.html","frontend/src/app/features/compras/compra-detail.component.scss","frontend/src/app/features/compras/compra-detail.component.ts","frontend/src/app/features/ventas/detalles-operaciones.spec.ts","frontend/src/app/features/ventas/venta-detail.component.html","frontend/src/app/features/ventas/venta-detail.component.scss","frontend/src/app/features/ventas/venta-detail.component.ts","frontend/src/app/shared/detalle-documental/detalle-operacion.ts"]
 MATRIX = "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"
 ROUTES = {"/compras/1", "/ventas/1"}
@@ -23,8 +25,13 @@ def scope():
          os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME") == "push" and
          os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "strict QA scope")
     head = os.environ["GITHUB_SHA"]
-    need(re.fullmatch(r"[a-f0-9]{40}", head) and git("rev-parse", "HEAD") == head and
-         git("rev-parse", "HEAD^") == BASE, "exact head and predecessor")
+    need(re.fullmatch(r"[a-f0-9]{40}", head) and git("rev-parse", "HEAD") == head, "exact head")
+    parent = git("rev-parse", "HEAD^")
+    need(parent in (BASE, FAILED), "exact predecessor")
+    if parent == FAILED:
+        need(git("rev-parse", FAILED+"^") == BASE, "failed run parent")
+        need(set(git("diff", "--name-only", FAILED, head).splitlines()) == set(RECOVERY_FILES), "exact recovery changeset")
+        subprocess.check_call(["git", "diff", "--check", FAILED, head])
     return head
 
 def plan():
@@ -37,6 +44,11 @@ def plan():
     need(len(rows)==150 and sum(r.endswith("| CERTIFICADA |") for r in rows)==59, "59 previous certifications")
     for path in ROUTES:
         need(any(r.startswith("| "+chr(96)+path+chr(96)+" |") and r.endswith("| NO CERTIFICADA |") for r in rows), "pending target "+path)
+    if git("rev-parse", "HEAD^") == FAILED:
+        run = json.loads(subprocess.check_output(["gh", "api", "repos/"+REPO+"/actions/runs/48677927131"], text=True))
+        need(run["head_sha"]==FAILED and run["head_branch"]=="qa" and run["status"]=="completed" and
+             run["conclusion"]=="failure" and run["run_attempt"]==1, "confirmed previous failure")
+        print("QA_LOTE21_RECOVERY=PASS prior=48677927131")
     print("QA_LOTE21_CAUSAL=PASS previous_certified=59 backend_unchanged=1 routes=2")
 
 def result(filename):

@@ -155,8 +155,9 @@ export class CompraDetailComponent implements OnInit {
         this.consulta.resultadoIncierto(op.version); return;
       }
     } catch {
-      if (enviada && this.vigente(op.version, accion)) this.consulta.resultadoIncierto(op.version);
+      if (enviada && this.consulta.vigente(op.version)) this.consulta.resultadoIncierto(op.version);
     } finally {
+      if (enviada && !this.vigente(op.version, accion) && this.consulta.vigente(op.version)) this.consulta.resultadoIncierto(op.version);
       this.consulta.terminarAccion(op.version);
     }
   }
@@ -191,8 +192,9 @@ export class CompraDetailComponent implements OnInit {
       if (this.editor.ref) this.editor.cerrar(true);
       else void this.router.navigate(['/compras']);
     } catch {
-      if (enviada && this.vigente(op.version, 'EliminarLogico')) this.consulta.resultadoIncierto(op.version);
+      if (enviada && this.consulta.vigente(op.version)) this.consulta.resultadoIncierto(op.version);
     } finally {
+      if (enviada && !this.vigente(op.version, 'EliminarLogico') && this.consulta.vigente(op.version)) this.consulta.resultadoIncierto(op.version);
       this.consulta.terminarAccion(op.version);
     }
   }
@@ -265,8 +267,9 @@ export class CompraDetailComponent implements OnInit {
       if (await this.reconciliarDocumentos(op, 'Editar', respuesta.data.id, true))
         this.snackBar.open('Comprobante adjuntado correctamente.', 'Cerrar', { duration: 3500 });
     } catch {
-      if (enviada && this.vigente(op.version, 'Editar')) this.falloDocumentos();
+      if (enviada && this.consulta.vigente(op.version)) this.falloDocumentos();
     } finally {
+      if (enviada && !this.vigente(op.version, 'Editar') && this.consulta.vigente(op.version)) this.falloDocumentos();
       if (this.consulta.vigente(op.version)) this.subiendoDocumento.set(false);
       this.consulta.terminarAccion(op.version);
     }
@@ -309,8 +312,9 @@ export class CompraDetailComponent implements OnInit {
       if (await this.reconciliarDocumentos(op, 'Editar', actual.id, false))
         this.snackBar.open('Comprobante retirado correctamente.', 'Cerrar', { duration: 3500 });
     } catch {
-      if (enviada && this.vigente(op.version, 'Editar')) this.falloDocumentos();
+      if (enviada && this.consulta.vigente(op.version)) this.falloDocumentos();
     } finally {
+      if (enviada && !this.vigente(op.version, 'Editar') && this.consulta.vigente(op.version)) this.falloDocumentos();
       if (this.consulta.vigente(op.version)) this.eliminandoDocumentoId.set(null);
       this.consulta.terminarAccion(op.version);
     }
