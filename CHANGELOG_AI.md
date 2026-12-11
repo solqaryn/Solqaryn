@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-10 Honduras — Lote 21: recuperación de identidad de despliegue
+
+La ejecución 48712696160, job 149739655730, aprobó alcance, sintaxis y Chromium, pero falló antes de las operaciones comerciales: Render aún servía el backend 636c5840 y su despliegue causal afecfa8a se inició después de la finalización del control coordinado 48710919459. Vercel QA acreditó el commit 57dfc927; el servicio QA de Render inició dep-dcdnnfvf3r2c738sqha0 para afecfa8a. Se reutilizan únicamente controles aprobados, se exige identidad equivalente exacta y readiness, se amplía el presupuesto acotado y se registra diagnóstico de espera sin contenido sensible. Se verifica que la ejecución anterior no alcanzó escrituras. No se cambia runtime, esquema, permisos ni matriz. El cierre comercial sigue condicionado al resultado autenticado.
+
 ## 2026-12-10 Honduras — Lote 21: adjuncion comercial LIVE pendiente de evidencia
 
 Se prepara un recorrido autenticado exclusivo del entorno QA con la cuenta de prueba configurada. Preflight de permisos, proveedor y variante activos de solo lectura, metodo de pago no ambiguo, identidad de capas, readiness y evidencia causal. Crea un unico borrador marcado por ejecucion, adjunta PDF por interfaz, recarga, verifica persistencia y descarga SHA-256, deniega acceso anonimo, retira el comprobante y verifica baja logica del borrador; nunca confirma compra ni altera existencias, finanzas o catalogos. Los retiros logicos y auditoria se conservan. Ante resultado incierto no repite altas ni elimina registros ajenos; conserva marcador sintetico para reconciliacion. Sin cambios de runtime, esquema, IAM, proveedores ni matriz de 60/150. Cierre pendiente del resultado real, rollback por revert.

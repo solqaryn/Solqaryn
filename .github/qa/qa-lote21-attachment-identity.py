@@ -9,9 +9,9 @@ from pathlib import Path
 from qa_catalog_recovery import GUARDS, api, equivalent, identity
 from qa_ui01_live_identity import REPOSITORY, git, require
 
-BASE = "afecfa8ae145ccaa869ede8c6fd01ffc668c449d"
-FILES = {".github/qa/qa-lote21-attachment-live.mjs",
-         ".github/qa/qa-lote21-attachment-identity.py",
+BASE = "57dfc9272ef8e1f4f0962203b8c368672d80dd4f"
+CODE = "afecfa8ae145ccaa869ede8c6fd01ffc668c449d"
+FILES = {".github/qa/qa-lote21-attachment-identity.py",
          ".github/workflows/qa-lote21-attachment-live.yml", "CHANGELOG_AI.md"}
 def scope():
     require(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPOSITORY
@@ -40,7 +40,15 @@ def approved(head):
     return back,front
 def plan():
     head=scope()
-    prior(48710919320,BASE)
+    prior(48710919320,CODE)
+    prior(48710919459,CODE)
+    prior(48710919016,CODE)
+    failed=api('actions/runs/48712696160')
+    require(failed['head_sha']==BASE and failed['head_branch']=='qa' and failed['status']=='completed' and failed['conclusion']=='failure' and failed['run_attempt']==1,'prior preflight failure')
+    jobs=api('actions/runs/48712696160/jobs')['jobs']
+    require(len(jobs)==1 and jobs[0]['id']==149739655730,'prior exact job')
+    steps={s['name']:s['conclusion'] for s in jobs[0]['steps']}
+    require(steps.get('Alcance exacto y reutilizacion de certificaciones')=='success' and steps.get('Acreditar identidad y readiness antes de cualquier escritura')=='failure' and steps.get('Adjuntar descargar y retirar un PDF de un borrador exclusivo QA')=='skipped','no previous business writes')
     prior(48710195198,"636c5840ad33aca877b807360bc5c924e7d14653")
     prior(48705252407,"2984ca2bc42703cadffecfc562a3b82391f83b29")
     prior(48703865643,"35427c2b21995a1ff8ce61e02d91f67352693280")
@@ -48,19 +56,25 @@ def plan():
 def snapshot():
     head=scope()
     previous=None
-    for attempt in range(24):
+    deadline=time.monotonic()+600
+    attempt=0
+    while time.monotonic()<deadline:
+        attempt+=1
         try:
             pair=approved(head)
             if pair==previous:
                 Path(os.environ["RUNNER_TEMP"],"qa-lote21-attachment-pair.json").write_text(json.dumps({"head":head,"pair":list(pair)}),encoding="utf8")
-                print("QA_LOTE21_ATTACHMENT_IDENTITY=PASS",flush=True)
+                print("QA_LOTE21_ATTACHMENT_IDENTITY=PASS backend="+pair[0]+" frontend="+pair[1],flush=True)
                 return
             previous=pair
-        except (RuntimeError, subprocess.CalledProcessError, OSError):
+            print("QA_LOTE21_IDENTITY_SAMPLE=APPROVED attempt="+str(attempt),flush=True)
+        except (RuntimeError, subprocess.CalledProcessError, OSError) as exc:
             previous=None
-        if attempt<23:
-            time.sleep(5)
-    raise RuntimeError("Stable equivalent deployed QA layers not established")
+            # Never print untrusted transport responses or request details.
+            print("QA_LOTE21_IDENTITY_RETRY attempt="+str(attempt)+" kind="+type(exc).__name__,flush=True)
+        if time.monotonic()<deadline:
+            time.sleep(10)
+    raise RuntimeError("Stable equivalent deployed QA layers not established; no commercial operation executed")
 def finish():
     head=scope()
     saved=json.loads(Path(os.environ["RUNNER_TEMP"],"qa-lote21-attachment-pair.json").read_text(encoding="utf8"))
