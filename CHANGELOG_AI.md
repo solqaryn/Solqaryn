@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-11 Honduras — Lote 22 retiro del arnes fallido
+
+Por orden del propietario se revierte exclusivamente el arnes de aplicacion del commit b38a247f. Run 48779702169, job 149964614810: mantenimiento no alcanzado, pasos 8 a 14 omitidos; no hubo acceso a la fuente ni DDL. Se restaura el arbol operativo del preflight d8448573 conservando esta bitacora, el ensayo aprobado 48776644592 y la evidencia historica. No se autoriza ni ejecuta otra aplicacion mediante este retiro. Sin cambios de esquema, datos, IAM, configuracion de Render ni codigo funcional. Finanzas sigue sin certificacion integral LIVE. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-11 Honduras — Lote 22 aplicación coordinada autorizada
 
 Preflight 48776644592 SUCCESS, 3/3 jobs, árbol financiero d1d0fc5f; respaldo 16518812489 SHA-256 378b1047b8dfea1c33a87b77c31d5fb896cbd8ab8a748eb1300bf2c354d25b55. Ensayo exacto acreditó 142 tablas, 119→120 migraciones, filas históricas preservadas, dos índices únicos y dos checks, sin cambios IAM ni escrituras sobre la fuente. Se corrige antes de publicar un fragmento duplicado y expresión de huella truncada del candidato 4c42f924; se fija identidad del respaldo anterior. Aplicación única de 20261211010000_QaFinanzasIdempotencia sólo en QA, mantenimiento exacto, respaldo fresco restaurado, verificación del ZIP publicado, comparación íntegra de históricos y metadatos, sin reintento de DDL ni Down. No promover runtime hasta cierre físico. Reapertura únicamente tras identidad y disponibilidad de capas. MAPA_ARQUITECTURA: SIN_CAMBIO en runtime actual. Rollback arnés por revert; recuperación por respaldo verificado.
