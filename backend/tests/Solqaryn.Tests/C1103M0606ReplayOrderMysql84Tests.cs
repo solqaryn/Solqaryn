@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MySql.Data.MySqlClient;
 using MySql.EntityFrameworkCore.Extensions;
+using Solqaryn.Application.Services;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
@@ -24,6 +25,13 @@ public sealed class C1103M0606ReplayOrderMysql84Tests
         public Task SendAsync(int tenantId, Guid eventId, string kind,
             string payload, string key, CancellationToken cancellationToken)
             => deliver(tenantId, eventId, kind, payload, key, cancellationToken);
+    }
+
+    private sealed class EffectDispatcher(Func<MensajeOutbox, CancellationToken, Task> deliver)
+        : IOutboxEffectDispatcher
+    {
+        public Task DispatchAsync(MensajeOutbox mensaje, CancellationToken cancellationToken = default)
+            => deliver(mensaje, cancellationToken);
     }
 
     [Fact]
@@ -186,6 +194,19 @@ public sealed class C1103M0606ReplayOrderMysql84Tests
                 audited.RunTenantAsync(tenant.Id, overflow, 1, 2,
                     TimeSpan.FromSeconds(1)));
 
+            var processor = new OutboxRetryProcessor(new MensajeOutboxRepository(db),
+                new OutboxRetryProcessorOptions());
+            var effect = new EffectDispatcher((_, _) =>
+            {
+                sent++;
+                return Task.CompletedTask;
+            });
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+                processor.ProcesarLoteAsync(tenant.Id, overflow, effect));
+            var underflow = DateTime.SpecifyKind(DateTime.MinValue.AddTicks(1), DateTimeKind.Utc);
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+                processor.ProcesarLoteAsync(tenant.Id, underflow, effect));
+
             db.ChangeTracker.Clear();
             var persisted = await db.MensajesOutbox.AsNoTracking()
                 .SingleAsync(x => x.Id == message.Id);
@@ -211,4 +232,94 @@ public sealed class C1103M0606ReplayOrderMysql84Tests
         }
     }
 
+
+    [Fact]
+    public async Task CancelledAmbiguousAcceptanceKeepsClaimForTenantScopedStaleRecovery()
+    {
+        var raw = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+            ?? throw new InvalidOperationException("EPHEMERAL_MYSQL84_REQUIRED");
+        var bootstrap = new MySqlConnectionStringBuilder(raw);
+        if (bootstrap.Server is not ("127.0.0.1" or "localhost")
+            || bootstrap.Port != 3306 || bootstrap.UserID != "root")
+            throw new InvalidOperationException("EPHEMERAL_LOOPBACK_ONLY");
+        bootstrap.Database = "c1103_m0606_" + Guid.NewGuid().ToString("N");
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(bootstrap.ConnectionString,
+                opt => opt.MigrationsAssembly("Solqaryn.Infrastructure.Migrations"))
+            .Options;
+        try
+        {
+            await using var db = new AppDbContext(options);
+            await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
+            var tenantA = new Empresa("C11 cancelled A");
+            var tenantB = new Empresa("C11 cancelled B");
+            db.Set<Empresa>().AddRange(tenantA, tenantB);
+            await db.SaveChangesAsync();
+            var now = DateTime.UtcNow;
+            const string key = "c11-cancelled-accepted";
+            var own = MensajeOutbox.Crear(tenantA.Id, "outbox.event", "{}", key,
+                creadoEnUtc: now.AddMinutes(-1));
+            var foreign = MensajeOutbox.Crear(tenantB.Id, "outbox.event", "{}", key,
+                creadoEnUtc: now.AddMinutes(-1));
+            db.MensajesOutbox.AddRange(own, foreign);
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            var repository = new MensajeOutboxRepository(db);
+            var processor = new OutboxRetryProcessor(repository,
+                new OutboxRetryProcessorOptions(MaxAttempts: 2, StaleClaimAfter: TimeSpan.FromMinutes(1)),
+                () => 0.5);
+            var accepted = new HashSet<(int Tenant, string Key)>();
+            int dispatches = 0;
+            using var cts = new CancellationTokenSource();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                processor.ProcesarLoteAsync(tenantA.Id, now, new EffectDispatcher((message, _) =>
+                {
+                    Assert.Equal(tenantA.Id, message.EmpresaId);
+                    Assert.Equal(own.EventoId, message.EventoId);
+                    dispatches++;
+                    accepted.Add((message.EmpresaId, message.ClaveIdempotencia));
+                    cts.Cancel();
+                    return Task.FromException(new TimeoutException("AMBIGUOUS_ACCEPTANCE"));
+                }), cts.Token));
+
+            db.ChangeTracker.Clear();
+            var cancelled = await db.MensajesOutbox.AsNoTracking().SingleAsync(x => x.Id == own.Id);
+            Assert.Equal(EstadoMensajeOutbox.Procesando, cancelled.Estado);
+            Assert.Equal(1, cancelled.Intentos);
+            Assert.NotNull(cancelled.ProcesandoDesdeUtc);
+            Assert.Null(cancelled.EntregadoEnUtc);
+            Assert.Null(cancelled.UltimoError);
+            Assert.Equal(1, dispatches);
+            Assert.Single(accepted);
+
+            var replay = await processor.ProcesarLoteAsync(tenantA.Id, now.AddMinutes(2),
+                new EffectDispatcher((message, _) =>
+                {
+                    Assert.Equal(tenantA.Id, message.EmpresaId);
+                    Assert.Equal(own.EventoId, message.EventoId);
+                    Assert.Equal(key, message.ClaveIdempotencia);
+                    dispatches++;
+                    Assert.False(accepted.Add((message.EmpresaId, message.ClaveIdempotencia)));
+                    return Task.CompletedTask;
+                }));
+            Assert.Equal(new OutboxRetryBatchResult(1, 1, 1, 0, 0, 0), replay);
+            Assert.Equal(2, dispatches);
+            Assert.Single(accepted);
+            Assert.False(await repository.MarcarEntregadoAsync(tenantA.Id, own.Id, 1, now.AddMinutes(3)));
+            Assert.False(await repository.MarcarEntregadoAsync(tenantB.Id, own.Id, 2, now.AddMinutes(3)));
+            db.ChangeTracker.Clear();
+            var delivered = await db.MensajesOutbox.AsNoTracking().SingleAsync(x => x.Id == own.Id);
+            var untouched = await db.MensajesOutbox.AsNoTracking().SingleAsync(x => x.Id == foreign.Id);
+            Assert.Equal(EstadoMensajeOutbox.Entregado, delivered.Estado);
+            Assert.Equal(2, delivered.Intentos);
+            Assert.Equal(EstadoMensajeOutbox.Pendiente, untouched.Estado);
+            Assert.Equal(0, untouched.Intentos);
+        }
+        finally
+        {
+            await using var cleanup = new AppDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
 }

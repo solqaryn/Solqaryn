@@ -264,6 +264,63 @@ public sealed class N72DOutboxRetryProcessorTests
         Assert.Null(repo.LastSafeError);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cancelacion_Durante_Envio_No_Escribe_Ack_Ni_Nack(bool throwAfterCancel)
+    {
+        var repo = new FakeRepository(CrearClaimed());
+        var processor = new OutboxRetryProcessor(repo, new OutboxRetryProcessorOptions(), () => 0.5);
+        using var cts = new CancellationTokenSource();
+        var dispatcher = new CancellingDispatcher(cts, throwAfterCancel);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            processor.ProcesarLoteAsync(7, AhoraUtc, dispatcher, cts.Token));
+
+        Assert.Equal(1, dispatcher.Calls);
+        Assert.Equal(new[] { "recover", "claim" }, repo.Calls);
+        Assert.Null(repo.LastSafeError);
+    }
+
+    [Fact]
+    public async Task Ventanas_Utc_Inrepresentables_No_Tocan_Repositorio_Ni_Proveedor()
+    {
+        var repo = new FakeRepository(CrearClaimed());
+        var dispatcher = new CountingDispatcher();
+        var processor = new OutboxRetryProcessor(repo, new OutboxRetryProcessorOptions());
+
+        foreach (var instant in new[] {
+            DateTime.SpecifyKind(DateTime.MinValue.AddTicks(1), DateTimeKind.Utc),
+            DateTime.SpecifyKind(DateTime.MaxValue.AddTicks(-1), DateTimeKind.Utc) })
+        {
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+                processor.ProcesarLoteAsync(7, instant, dispatcher));
+        }
+
+        var oversizedStale = new OutboxRetryProcessor(repo,
+            new OutboxRetryProcessorOptions(StaleClaimAfter: TimeSpan.MaxValue));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            oversizedStale.ProcesarLoteAsync(7, AhoraUtc, dispatcher));
+
+        Assert.Empty(repo.Calls);
+        Assert.Equal(0, dispatcher.Calls);
+    }
+
+    private sealed class CancellingDispatcher(CancellationTokenSource cancellation, bool throwAfterCancel)
+        : IOutboxEffectDispatcher
+    {
+        public int Calls { get; private set; }
+
+        public Task DispatchAsync(MensajeOutbox mensaje, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            cancellation.Cancel();
+            return throwAfterCancel
+                ? Task.FromException(new TimeoutException("UNCERTAIN_ACCEPTANCE"))
+                : Task.CompletedTask;
+        }
+    }
+
     private static MensajeOutbox CrearClaimed()
     {
         var mensaje = MensajeOutbox.Crear(

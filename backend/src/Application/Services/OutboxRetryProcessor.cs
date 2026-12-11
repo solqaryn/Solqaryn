@@ -103,6 +103,13 @@ public sealed class OutboxRetryProcessor
         ArgumentNullException.ThrowIfNull(dispatcher);
         cancellationToken.ThrowIfCancellationRequested();
 
+        // Validate both windows before any durable recovery/claim or external
+        // effect. An overflow discovered after dispatch would strand the claim.
+        if (ahoraUtc.Ticks < _options.StaleClaimAfter!.Value.Ticks ||
+            DateTime.MaxValue.Ticks - ahoraUtc.Ticks < _options.MaxDelay!.Value.Ticks)
+            throw new ArgumentOutOfRangeException(nameof(ahoraUtc),
+                "La ventana de recuperacion o reintento excede el rango de DateTime.");
+
         var staleAntes = ahoraUtc - _options.StaleClaimAfter!.Value;
         var staleRecuperados = await _repository.RecuperarProcesandoStaleAsync(
             empresaId,
@@ -110,12 +117,14 @@ public sealed class OutboxRetryProcessor
             ahoraUtc,
             _options.BatchSize,
             cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var mensajes = await _repository.ClaimDisponiblesAsync(
             empresaId,
             ahoraUtc,
             _options.BatchSize,
             cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
 
         // No confiar en el tamaño devuelto por el adaptador: la cuota del lote
         // debe aplicarse antes de cualquier efecto externo.
@@ -209,12 +218,16 @@ public sealed class OutboxRetryProcessor
             }
             catch
             {
+                // A transport may observe cancellation but return an ordinary
+                // failure. Leave the durable claim for stale recovery, not NACK.
+                cancellationToken.ThrowIfCancellationRequested();
                 // No persistimos Exception.Message, payload ni datos del proveedor.
                 // La auditoria SEC_AUDIT usa exclusivamente campos allow-listed.
                 var decision = _policy.EvaluarDespuesDeFallo(
                     mensaje.Intentos,
                     ahoraUtc,
                     _jitterSample());
+                cancellationToken.ThrowIfCancellationRequested();
                 var falloConfirmado = await _repository.RegistrarFalloAsync(
                     empresaId,
                     mensaje.Id,
@@ -262,6 +275,9 @@ public sealed class OutboxRetryProcessor
 
             // El efecto externo ya pudo ocurrir. Un error de ACK no es un fallo
             // de entrega: conservar el claim durable y propagar el resultado incierto.
+            // If a provider completed after cancellation, its result may be
+            // ambiguous. Do not initiate a new ACK with a cancelled caller.
+            cancellationToken.ThrowIfCancellationRequested();
             var confirmado = await _repository.MarcarEntregadoAsync(
                 empresaId,
                 mensaje.Id,

@@ -6,6 +6,7 @@ on:
       - 'backend/tests/Solqaryn.Tests/C1103M0606ReplayOrderMysql84Tests.cs'
       - 'backend/tests/Solqaryn.Tests/C1103M0606ClaimBatchPreflightTests.cs'
       - 'backend/src/Infrastructure/Repositories/C1103OutboxIsolatedRelayWorker.cs'
+      - 'backend/src/Application/Services/OutboxRetryProcessor.cs'
       - '.github/workflows/v22-c11-03-m06-06-outbox-replay-mysql.yml'
   workflow_dispatch:
 permissions:
@@ -44,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           docker exec "${{ job.services.mysql.id }}" mysql -uroot -proot -Nse 'SELECT VERSION();' | grep -E '^8[.]4[.]'
-      - name: Build Release and run both real replay and overflow MySQL integration tests
+      - name: Build Release and run real replay, overflow and cancellation MySQL integration tests
         shell: bash
         run: |
           set -euo pipefail
@@ -61,7 +62,7 @@ jobs:
           if counters is None: raise SystemExit('C1103_M0606_NO_COUNTERS')
           counts={k:int(counters.get(k,-1)) for k in ('total','passed','failed','notExecuted')}
           print('C1103_M0606_REAL_ORACLE_EF_MYSQL84',counts)
-          if counts!={'total':2,'passed':2,'failed':0,'notExecuted':0}:
+          if counts!={'total':3,'passed':3,'failed':0,'notExecuted':0}:
               raise SystemExit('C1103_M0606_NOT_VERIFIED')
           PY
       - name: Verify fail-closed batch and uncertain SQL ACK adversarial xUnit
