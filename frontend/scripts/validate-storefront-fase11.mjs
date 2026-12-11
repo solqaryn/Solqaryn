@@ -678,6 +678,36 @@ try {
     expect(complete.statusCode === 200 && [1, 2, 3].every(id =>
       complete.body.includes('/tienda/producto/sitemap-product-' + id + '</loc>')),
       'Sitemap multipágina íntegro debe conservar todos los productos, incluida la última página parcial.');
+    // Do not amplify the requested 96-item page into tens of thousands of requests.
+    let excessivePageCalls = 0;
+    sitemapProductPageOverride = page => {
+      excessivePageCalls++;
+      if (page !== 1) throw new Error('Unexpected additional catalog request');
+      return pageData(1, [pageProduct(1)], 49996, 1);
+    };
+    const excessivePages = responseMock();
+    await sitemapHandler(prodReq, excessivePages);
+    expect(excessivePageCalls === 1 && excessivePages.statusCode === 503 &&
+      excessivePages.header('cache-control') === 'no-store' &&
+      excessivePages.header('retry-after') === '300' && !excessivePages.body.includes('<loc>'),
+      'Sitemap debe rechazar el exceso de páginas antes de una segunda petición.');
+    let boundaryPageCalls = 0;
+    sitemapCategoryOverride = [];
+    sitemapProductPageOverride = page => {
+      boundaryPageCalls++;
+      const start = (page - 1) * 96;
+      return pageData(page, Array.from({ length: Math.min(96, 49996 - start) },
+        (_, index) => pageProduct(start + index + 1)), 49996, 96);
+    };
+    const maxPages = responseMock();
+    try {
+      await sitemapHandler(prodReq, maxPages);
+      expect(boundaryPageCalls === 521 && maxPages.statusCode === 200 &&
+        maxPages.body.includes('/tienda/producto/sitemap-product-49996</loc>'),
+        'Sitemap completo conserva el límite de 50,000 URLs con 521 páginas.');
+    } finally {
+      sitemapCategoryOverride = null;
+    }
     sitemapProductPageOverride = page => pageData(page, [], 0, 2);
     const empty = responseMock();
     await sitemapHandler(prodReq, empty);

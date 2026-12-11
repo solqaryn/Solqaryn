@@ -10,6 +10,7 @@ const {
 const MAX_SITEMAP_URLS = 50000;
 const MAX_CATALOG_ID = 2147483647;
 const SITEMAP_PAGE_SIZE = 96;
+const MAX_SITEMAP_PAGES = Math.ceil((MAX_SITEMAP_URLS - 4) / SITEMAP_PAGE_SIZE);
 
 // DateTime from the public DTO is an ISO timestamp. lastmod is optional:
 // never coerce numbers/arrays or infer a timezone for an unspecified value.
@@ -65,12 +66,15 @@ async function loadCategories(req) {
     throw new Error('Respuesta de categorías no válida para sitemap.');
   }
   const seenIds = new Set();
-  return payload.data.filter(item => {
+  if (payload.data.length + 4 > MAX_SITEMAP_URLS) {
+    throw new Error('El catálogo de categorías excede el límite de URLs.');
+  }
+  return payload.data.map(item => {
     if (!Number.isSafeInteger(item?.id) || item.id <= 0 || item.id > MAX_CATALOG_ID || seenIds.has(item.id)) {
       throw new Error('Invalid or repeated category identity.');
     }
     seenIds.add(item.id);
-    return canonicalCatalogSlug(item);
+    return { slug: canonicalCatalogSlug(item) };
   });
 }
 
@@ -102,6 +106,9 @@ async function loadProducts(req) {
       expectedPageSize = pageSize;
       expectedTotalCount = totalCount;
       totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+      if (totalPages > MAX_SITEMAP_PAGES) {
+        throw new Error('El catálogo excede el límite de páginas del sitemap.');
+      }
     } else if (pageSize !== expectedPageSize || totalCount !== expectedTotalCount) {
       throw new Error('El catálogo cambió durante la construcción del sitemap.');
     }
@@ -124,7 +131,9 @@ async function loadProducts(req) {
       if (Object.hasOwn(item, 'activo') && typeof item.activo !== 'boolean') {
         throw new Error('Estado de producto inválido para sitemap.');
       }
-      if (item.activo !== false && canonicalCatalogSlug(item)) all.push(item);
+      if (item.activo !== false) {
+        all.push({ slug: canonicalCatalogSlug(item), fechaCreacion: verifiedLastmod(item.fechaCreacion) });
+      }
     }
     page += 1;
   }
