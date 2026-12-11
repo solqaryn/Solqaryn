@@ -31,6 +31,18 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
     public async Task AddAsync(CompraDocumento documento) =>
         await _context.CompraDocumentos.AddAsync(documento);
 
+    public void DescartarCargaPendiente(CompraDocumento documento)
+    {
+        ArgumentNullException.ThrowIfNull(documento);
+        var entry = _context.ChangeTracker.Entries<CompraDocumento>()
+            .SingleOrDefault(e => ReferenceEquals(e.Entity, documento));
+        if (entry is null)
+            return;
+        if (entry.State != EntityState.Added)
+            throw new InvalidOperationException("No se puede descartar un comprobante cuya persistencia no es inequívoca.");
+        entry.State = EntityState.Detached;
+    }
+
     public async Task<bool> ConfirmarRetiroAsync(
         StorageTenantContext tenant, CompraDocumento snapshot, DateTime fechaUtc,
         Func<Task> registrarResultadoSql)
@@ -116,7 +128,11 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
         var tenant = _context.AuthorizedCommercialEmpresaId;
         if (tenant is not > 0 || document.EmpresaId != tenant ||
             document.CompraId <= 0 || document.Eliminado)
-            throw new ForbiddenAccessException("No se confirmó el contexto de carga del comprobante.");
+        {
+            // Rechazo inequívoco previo a INSERT: no conservar cambios staged.
+            added[0].State = EntityState.Detached;
+            throw new CompraDocumentoAdmisionException();
+        }
 
         // Serialize admission on the existing tenant-owned purchase, not a
         // process-local lock. Provider I/O has already finished outside this

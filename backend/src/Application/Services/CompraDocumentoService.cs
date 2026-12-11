@@ -113,6 +113,7 @@ public class CompraDocumentoService : ICompraDocumentoService
             CreadoPorNombreUsuario = _currentUser.NombreUsuario
         };
 
+        var stagingIniciado = false;
         try
         {
             // La carga remota puede terminar después de una revocación.
@@ -125,12 +126,18 @@ public class CompraDocumentoService : ICompraDocumentoService
             await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
             cancellationToken.ThrowIfCancellationRequested();
 
+            stagingIniciado = true;
             await _documentoRepository.AddAsync(documento);
             cancellationToken.ThrowIfCancellationRequested();
         }
         catch
         {
-            // Ningún SaveChanges ha comenzado: se puede compensar el objeto nuevo.
+            // Ningún INSERT ha comenzado. Desvincular primero la entidad exacta
+            // para impedir que otro SaveChanges del mismo contexto persista
+            // metadatos de un objeto que se va a retirar. Si el descarte falla,
+            // conservar el objeto remoto: la reconciliación debe ser segura.
+            if (stagingIniciado)
+                _documentoRepository.DescartarCargaPendiente(documento);
             // La cancelación de la petición no debe impedir esta compensación.
             await _storage.DeleteAsync(
                 tenant,

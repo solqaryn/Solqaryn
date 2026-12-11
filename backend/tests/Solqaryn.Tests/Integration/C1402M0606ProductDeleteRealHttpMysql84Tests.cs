@@ -1446,6 +1446,50 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
                 rejectedAsset.PublicId, rejectedAsset.ResourceType, CancellationToken.None), Times.Once);
 
+            // Verify the actual scoped EF/MySQL unit after a cancelled staging.
+            // Discarding must affect only the exact new entity and prevent a later
+            // SaveChanges from persisting metadata for a compensated remote asset.
+            var discardHttp = new DefaultHttpContext();
+            discardHttp.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = b.Id;
+            await using (var stagedContext = new AppDbContext(options,
+                tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = discardHttp }))
+            {
+                var repo = new CompraDocumentoRepository(stagedContext);
+                var abandoned = new CompraDocumento
+                {
+                    EmpresaId = b.Id, CompraId = ownB.Purchase, CreadoPorUsuarioId = userB.Id,
+                    NombreOriginal = "abandoned.pdf", ContentType = "application/pdf",
+                    SizeBytes = 9, ResourceType = "raw", PublicId = "ci-abandoned-stage",
+                    Url = "https://example.invalid/ci-abandoned-stage"
+                };
+                await repo.AddAsync(abandoned);
+                Assert.Equal(EntityState.Added, stagedContext.Entry(abandoned).State);
+                repo.DescartarCargaPendiente(abandoned);
+                repo.DescartarCargaPendiente(abandoned); // exact discard is idempotent
+                Assert.Equal(EntityState.Detached, stagedContext.Entry(abandoned).State);
+                Assert.False(await repo.SaveChangesAsync());
+
+                var foreign = new CompraDocumento
+                {
+                    EmpresaId = a.Id, CompraId = ownA.Purchase, CreadoPorUsuarioId = userB.Id,
+                    NombreOriginal = "foreign.pdf", ContentType = "application/pdf",
+                    SizeBytes = 9, ResourceType = "raw", PublicId = "ci-foreign-stage",
+                    Url = "https://example.invalid/ci-foreign-stage"
+                };
+                await repo.AddAsync(foreign);
+                await Assert.ThrowsAsync<Solqaryn.Application.Exceptions.CompraDocumentoAdmisionException>(
+                    () => repo.ConfirmarCargaAsync(() => throw new InvalidOperationException("audit must not execute")));
+                Assert.Equal(EntityState.Detached, stagedContext.Entry(foreign).State);
+                Assert.False(await repo.SaveChangesAsync());
+            }
+            await using (var read = new AppDbContext(options))
+            {
+                Assert.False(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.PublicId == "ci-abandoned-stage" || x.PublicId == "ci-foreign-stage"));
+                Assert.True(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.Id == ownA.Document && x.EmpresaId == a.Id && !x.Eliminado));
+            }
+
             // Two independent HTTP requests cross the initial capacity check
             // while only one slot remains. Both provider uploads complete; only
             // one SQL row may be admitted and only the rejected object compensated.
@@ -1521,6 +1565,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
         }
         public Task<int> CountByCompraIdAsync(int compraId) => inner.CountByCompraIdAsync(compraId);
         public Task AddAsync(CompraDocumento documento) => inner.AddAsync(documento);
+        public void DescartarCargaPendiente(CompraDocumento documento) => inner.DescartarCargaPendiente(documento);
         public Task<bool> ConfirmarRetiroAsync(StorageTenantContext tenant, CompraDocumento snapshot,
             DateTime fechaUtc, Func<Task> registrarResultadoSql) =>
             inner.ConfirmarRetiroAsync(tenant, snapshot, fechaUtc, registrarResultadoSql);

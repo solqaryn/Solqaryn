@@ -747,3 +747,10 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 - El contrato diferencia rechazo de admisión/capacidad probado antes de INSERT de respuesta SQL ambigua o fallo de auditoría posterior. Los rechazos tipados del callback se encapsulan y jamás autorizan borrar un objeto posiblemente persistido.
 - Regresión xUnit de compensación y prueba HTTP JWT/MySQL 8.4 que retira el padre mediante otra sesión entre staging y lock; comprueba 403, ausencia de fila nueva, compensación única e integridad A/B. Se conservan los casos de capacidad concurrente, respuesta perdida y rollback de auditoría.
 - Sin migraciones, grants ni proveedor live. CI exacta pendiente; no A5/LISTO. Base 0079a43350e7069c9e4c905fb10e8195dd61f773. Autor DEV06, TASK_ID=6af16bbad26881918c283abe06e1f32a. Rollback: revert del lote en dev, con V17/R5.
+
+
+## 2026-12-11 — C14-02.M06.06 — descarte seguro de carga staged (DEV01 R1)
+
+- TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a RUN_ID=f0742a43-1c3c-8330-a53e-b79fca4c62ab; base db56ae44ef83c6827e0ea890ab4aa5de628ba4d3; V17 2000002089/R5.
+- Evita que una cancelación o excepción previa a INSERT deje una entidad Added en el contexto tras compensar el archivo. El descarte por identidad de referencia es previo al borrado remoto; ante descarte incierto conserva el objeto. Rechazo de tenant pre-INSERT desvincula la entidad y emite admisión tipada. No cambia compensación de ACK ambiguo.
+- Regresión xUnit de cancelación tras staging, fallo de descarte, orden descarte/compensación; fixture Oracle MySQL 8.4 verifica detach, ausencia de INSERT posterior, rechazo A/B y conservación de fila A. No migraciones, grants ni proveedor live. CI exacta pendiente; no PASS/A5/LISTO. E2089 reconciliación durable, retención/restauración y matriz integral pendientes. Rollback: revert ordinario en dev.

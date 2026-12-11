@@ -66,6 +66,8 @@ public sealed class Priority3FileSecurityTests
 
     [Theory]
     [InlineData("before-save")]
+    [InlineData("cancel-after-stage")]
+    [InlineData("discard-failed")]
     [InlineData("lost-ack")]
     [InlineData("capacity-rejected")]
     [InlineData("admission-rejected")]
@@ -80,6 +82,17 @@ public sealed class Priority3FileSecurityTests
         var documentoRepository = new Mock<ICompraDocumentoRepository>();
         var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
         var http = new DefaultHttpContext();
+        using var requestCancellation = new CancellationTokenSource();
+        http.RequestAborted = requestCancellation.Token;
+        CompraDocumento? staged = null;
+        var discarded = false;
+        documentoRepository.Setup(x => x.DescartarCargaPendiente(It.IsAny<CompraDocumento>()))
+            .Callback<CompraDocumento>(document =>
+            {
+                if (phase == "discard-failed") throw new InvalidOperationException("discard failed");
+                Assert.Same(staged, document);
+                discarded = true;
+            });
         http.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "3";
         var usuarioScope = new Mock<IUsuarioScopeService>();
         usuarioScope.Setup(x => x.ObtenerActualAsync(3, It.IsAny<CancellationToken>()))
@@ -97,15 +110,21 @@ public sealed class Priority3FileSecurityTests
         };
         var asset = new DocumentoAlmacenado("https://example.invalid/receipt.pdf",
             "solqaryn/compras/empresas/3/receipt.pdf", "raw", "application/pdf", bytes.Length);
-        storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3), archivo, CancellationToken.None))
+        storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3), archivo, requestCancellation.Token))
             .ReturnsAsync(asset);
 
-        if (phase == "before-save")
+        if (phase is "before-save" or "cancel-after-stage" or "discard-failed")
         {
             documentoRepository.Setup(x => x.AddAsync(It.IsAny<CompraDocumento>()))
-                .ThrowsAsync(new InvalidOperationException("tracking failed"));
+                .Callback<CompraDocumento>(document =>
+                {
+                    staged = document;
+                    if (phase != "cancel-after-stage") throw new InvalidOperationException("tracking failed");
+                    requestCancellation.Cancel();
+                }).Returns(Task.CompletedTask);
             storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3),
-                asset.PublicId, asset.ResourceType, CancellationToken.None)).Returns(Task.CompletedTask);
+                asset.PublicId, asset.ResourceType, CancellationToken.None))
+                .Callback(() => Assert.True(discarded)).Returns(Task.CompletedTask);
         }
         else
         {
@@ -146,6 +165,8 @@ public sealed class Priority3FileSecurityTests
 
         if (phase == "confirmed")
             Assert.Equal(99, (await service.UploadAsync(7, archivo)).Id);
+        else if (phase == "cancel-after-stage")
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.UploadAsync(7, archivo));
         else if (phase == "not-confirmed")
             await Assert.ThrowsAsync<BusinessRuleException>(() => service.UploadAsync(7, archivo));
         else if (phase == "capacity-rejected")
@@ -156,12 +177,14 @@ public sealed class Priority3FileSecurityTests
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.UploadAsync(7, archivo));
 
         documentoRepository.Verify(x => x.ConfirmarCargaAsync(It.IsAny<Func<Task>>()),
-            phase == "before-save" ? Times.Never() : Times.Once());
+            phase is "before-save" or "cancel-after-stage" or "discard-failed" ? Times.Never() : Times.Once());
+        documentoRepository.Verify(x => x.DescartarCargaPendiente(It.IsAny<CompraDocumento>()),
+            phase is "before-save" or "cancel-after-stage" or "discard-failed" ? Times.Once() : Times.Never());
         documentoRepository.Verify(x => x.SaveChangesAsync(), Times.Never());
         auditRepo.Verify(x => x.SaveChangesAsync(),
             phase is "confirmed" or "audit-failed" ? Times.Once() : Times.Never());
         storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(), asset.PublicId, asset.ResourceType,
-            It.IsAny<CancellationToken>()), phase is "before-save" or "capacity-rejected" or "admission-rejected" ? Times.Once() : Times.Never());
+            It.IsAny<CancellationToken>()), phase is "before-save" or "cancel-after-stage" or "capacity-rejected" or "admission-rejected" ? Times.Once() : Times.Never());
     }
 
     [Theory]

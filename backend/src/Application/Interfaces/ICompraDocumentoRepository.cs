@@ -8,6 +8,10 @@ public interface ICompraDocumentoRepository
     Task<CompraDocumento?> GetByIdAsync(int compraId, int documentoId);
     Task<int> CountByCompraIdAsync(int compraId);
     Task AddAsync(CompraDocumento documento);
+    // Descarta exclusivamente la entidad nueva de esta carga antes de intentar INSERT.
+    // Si no se puede acreditar el descarte, no se debe borrar el objeto remoto.
+    void DescartarCargaPendiente(CompraDocumento documento) =>
+        throw new NotSupportedException("El repositorio no implementa el descarte seguro de carga.");
     // Confirma exclusivamente el retiro del mismo objeto persistido, despues del ACK remoto.
     // No debe reescribir el snapshot ni convertir una identidad cambiada en exito.
     // registrarResultadoSql debe usar la misma unidad de escritura scoped y solo
