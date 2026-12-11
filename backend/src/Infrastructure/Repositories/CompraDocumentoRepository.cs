@@ -31,10 +31,12 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
         await _context.CompraDocumentos.AddAsync(documento);
 
     public async Task<bool> ConfirmarRetiroAsync(
-        StorageTenantContext tenant, CompraDocumento snapshot, DateTime fechaUtc)
+        StorageTenantContext tenant, CompraDocumento snapshot, DateTime fechaUtc,
+        Func<Task> registrarResultadoSql)
     {
         ArgumentNullException.ThrowIfNull(tenant);
         ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(registrarResultadoSql);
         if (snapshot.Id <= 0 || snapshot.CompraId <= 0 || snapshot.Eliminado ||
             snapshot.EmpresaId != tenant.EmpresaId ||
             _context.AuthorizedCommercialEmpresaId != tenant.EmpresaId)
@@ -72,6 +74,9 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
         vigente.EliminadoPorUsuarioId = tenant.UsuarioId;
         if (await _context.SaveChangesAsync() <= 0)
             throw new InvalidOperationException("La confirmacion de retiro no se persistio.");
+        // Application's strict audit uses the same scoped AppDbContext.
+        // An exception here disposes the transaction without committing either fact.
+        await registrarResultadoSql();
         await transaction.CommitAsync();
         return true;
     }

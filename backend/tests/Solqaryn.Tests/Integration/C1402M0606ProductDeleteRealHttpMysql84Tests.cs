@@ -806,6 +806,8 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             var lostB = await SeedAsync(b.Id, userB.Id, "C");
             var changedB = await SeedAsync(b.Id, userB.Id, "D");
             var failedB = await SeedAsync(b.Id, userB.Id, "E");
+            var auditFailedB = await SeedAsync(b.Id, userB.Id, "F");
+            var ackFailedB = await SeedAsync(b.Id, userB.Id, "G");
 
             async Task<int> CountDeleteIntentAsync(int tenant, int actor, int document)
             {
@@ -815,6 +817,38 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                         x.Modulo == ModuloSistema.Compras && x.Accion == AccionPermiso.Editar &&
                         x.Entidad == "CompraDocumento" && x.ReferenciaId == document &&
                         x.Descripcion == "Solicitud de retiro de comprobante; retiro no confirmado.");
+            }
+
+            async Task AssertDeleteEvidenceAsync(int document, params string[] expected)
+            {
+                await using var read = new AppDbContext(options);
+                var evidence = await read.Set<RegistroAuditoria>().IgnoreQueryFilters().AsNoTracking()
+                    .Where(x => x.EmpresaId == b.Id && x.UsuarioId == userB.Id &&
+                        x.Modulo == ModuloSistema.Compras && x.Accion == AccionPermiso.Editar &&
+                        x.Entidad == "CompraDocumento" && x.ReferenciaId == document)
+                    .OrderBy(x => x.Id).ToListAsync();
+                Assert.Equal(expected.Length, evidence.Count);
+                string? attempt = null;
+                string? digest = null;
+                for (var i = 0; i < evidence.Count; i++)
+                {
+                    var payload = evidence[i].ValoresNuevos;
+                    Assert.NotNull(payload);
+                    using var json = System.Text.Json.JsonDocument.Parse(payload!);
+                    var item = json.RootElement;
+                    Assert.Equal(expected[i], item.GetProperty("estado").GetString());
+                    Assert.Equal(document, item.GetProperty("documentoId").GetInt32());
+                    var currentAttempt = item.GetProperty("operacionId").GetString();
+                    var currentDigest = item.GetProperty("huellaObjeto").GetString();
+                    Assert.True(Guid.TryParseExact(currentAttempt, "N", out _));
+                    Assert.Matches("^[A-F0-9]{64}$", currentDigest!);
+                    attempt ??= currentAttempt;
+                    digest ??= currentDigest;
+                    Assert.Equal(attempt, currentAttempt);
+                    Assert.Equal(digest, currentDigest);
+                    Assert.DoesNotContain("example.invalid", payload!);
+                    Assert.DoesNotContain("ci-", payload!);
+                }
             }
 
             var documentReads = 0;
@@ -894,6 +928,12 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             storage.Setup(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
                     It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-E" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-E" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()))
                 .Returns(async () => Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, failedB.Document)));
+            storage.Setup(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-F" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-F" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()))
+                .Returns(async () => Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, auditFailedB.Document)));
+            storage.Setup(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-G" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-G" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()))
+                .Returns(async () => Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, ackFailedB.Document)));
             var config = new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?> { ["MultiEmpresa:PrivateCommercialFilesPilotEnabled"] = "false" }).Build();
             using var host = await new HostBuilder().ConfigureWebHost(web => web.UseTestServer()
@@ -1193,6 +1233,54 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id),
                 It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-E"), It.IsAny<CancellationToken>()), Times.Once);
 
+            // The outcome audit and tombstone must roll back together on a real
+            // SQL audit error, but an already persisted remote ACK remains available.
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER C1402RejectFinalRetirementAudit BEFORE INSERT ON RegistrosAuditoria " +
+                "FOR EACH ROW BEGIN IF NEW.Descripcion LIKE 'Comprobante retirado de la compra %' THEN " +
+                "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'synthetic outcome audit failure'; END IF; END");
+            try
+            {
+                await DeleteAsync(auditFailedB, b.Id, jwtB, HttpStatusCode.ServiceUnavailable, guardDenial: false);
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS C1402RejectFinalRetirementAudit");
+            }
+            var outcomeFailed = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(x => x.Id == auditFailedB.Document);
+            Assert.False(outcomeFailed.Eliminado);
+            Assert.Null(outcomeFailed.FechaEliminacion);
+            Assert.Null(outcomeFailed.EliminadoPorUsuarioId);
+            Assert.Equal("ci-F", outcomeFailed.PublicId);
+            await AssertDeleteEvidenceAsync(auditFailedB.Document, "INTENCION", "ACK_PROVEEDOR");
+
+            // If SQL cannot record the provider ACK, only the earlier intent
+            // survives. No success or local tombstone may be inferred.
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER C1402RejectProviderAck BEFORE INSERT ON RegistrosAuditoria " +
+                "FOR EACH ROW BEGIN IF NEW.Descripcion LIKE 'Proveedor confirmó el retiro del objeto%' THEN " +
+                "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'synthetic ACK audit failure'; END IF; END");
+            try
+            {
+                await DeleteAsync(ackFailedB, b.Id, jwtB, HttpStatusCode.ServiceUnavailable, guardDenial: false);
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS C1402RejectProviderAck");
+            }
+            var ackFailed = await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(x => x.Id == ackFailedB.Document);
+            Assert.False(ackFailed.Eliminado);
+            Assert.Null(ackFailed.FechaEliminacion);
+            Assert.Null(ackFailed.EliminadoPorUsuarioId);
+            Assert.Equal("ci-G", ackFailed.PublicId);
+            await AssertDeleteEvidenceAsync(ackFailedB.Document, "INTENCION");
+
+            await AssertDeleteEvidenceAsync(lostB.Document, "INTENCION");
+            await AssertDeleteEvidenceAsync(changedB.Document, "INTENCION", "ACK_PROVEEDOR");
+            await AssertDeleteEvidenceAsync(failedB.Document, "INTENCION", "ACK_PROVEEDOR");
+
             // Tenant B retains its own valid grant and can delete only its own document.
             await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.OK);
             await DeleteAsync(ownB, b.Id, jwtB, HttpStatusCode.NotFound);
@@ -1205,6 +1293,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             Assert.NotNull(removedB.FechaEliminacion);
             Assert.Equal(userB.Id, removedB.EliminadoPorUsuarioId);
             Assert.Equal(b.Id, removedB.EmpresaId);
+            await AssertDeleteEvidenceAsync(ownB.Document, "INTENCION", "ACK_PROVEEDOR", "RETIRO_LOCAL_CONFIRMADO");
         }
         finally
         {
@@ -1226,8 +1315,9 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
         }
         public Task<int> CountByCompraIdAsync(int compraId) => inner.CountByCompraIdAsync(compraId);
         public Task AddAsync(CompraDocumento documento) => inner.AddAsync(documento);
-        public Task<bool> ConfirmarRetiroAsync(StorageTenantContext tenant, CompraDocumento snapshot, DateTime fechaUtc) =>
-            inner.ConfirmarRetiroAsync(tenant, snapshot, fechaUtc);
+        public Task<bool> ConfirmarRetiroAsync(StorageTenantContext tenant, CompraDocumento snapshot,
+            DateTime fechaUtc, Func<Task> registrarResultadoSql) =>
+            inner.ConfirmarRetiroAsync(tenant, snapshot, fechaUtc, registrarResultadoSql);
         public void Update(CompraDocumento documento) => inner.Update(documento);
         public Task<bool> SaveChangesAsync() => inner.SaveChangesAsync();
     }

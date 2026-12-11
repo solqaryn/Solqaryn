@@ -10,7 +10,10 @@ public interface ICompraDocumentoRepository
     Task AddAsync(CompraDocumento documento);
     // Confirma exclusivamente el retiro del mismo objeto persistido, despues del ACK remoto.
     // No debe reescribir el snapshot ni convertir una identidad cambiada en exito.
-    Task<bool> ConfirmarRetiroAsync(StorageTenantContext tenant, CompraDocumento snapshot, DateTime fechaUtc) =>
+    // registrarResultadoSql debe usar la misma unidad de escritura scoped y solo
+    // persistir auditoria local, sin I/O externo; si falla, revertir el tombstone.
+    Task<bool> ConfirmarRetiroAsync(StorageTenantContext tenant, CompraDocumento snapshot,
+        DateTime fechaUtc, Func<Task> registrarResultadoSql) =>
         throw new NotSupportedException("El repositorio no implementa la confirmacion segura de retiro.");
     void Update(CompraDocumento documento);
     Task<bool> SaveChangesAsync();
