@@ -1171,7 +1171,44 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                         x.Descripcion.StartsWith("Comprobante adjuntado a la compra "));
                 Assert.Equal(b.Id, audit.EmpresaId);
                 Assert.Equal(userB.Id, audit.UsuarioId);
+                var stages = await read.RegistrosAuditoria.IgnoreQueryFilters().AsNoTracking()
+                    .Where(x => x.EmpresaId == b.Id && x.UsuarioId == userB.Id &&
+                        x.Entidad == "CompraDocumentoCarga" && x.ReferenciaId == ownB.Purchase)
+                    .OrderBy(x => x.Id).ToListAsync();
+                Assert.Equal(2, stages.Count);
+                using var intent = System.Text.Json.JsonDocument.Parse(stages[0].ValoresNuevos!);
+                using var ack = System.Text.Json.JsonDocument.Parse(stages[1].ValoresNuevos!);
+                using var committed = System.Text.Json.JsonDocument.Parse(audit.ValoresNuevos!);
+                var operation = intent.RootElement.GetProperty("operacionId").GetString();
+                Assert.True(Guid.TryParseExact(operation, "N", out _));
+                Assert.Equal("INTENCION_CARGA", intent.RootElement.GetProperty("estado").GetString());
+                Assert.Equal("ACK_CARGA_PROVEEDOR", ack.RootElement.GetProperty("estado").GetString());
+                Assert.Equal("CARGA_LOCAL_CONFIRMADA", committed.RootElement.GetProperty("estado").GetString());
+                Assert.Equal(operation, ack.RootElement.GetProperty("operacionId").GetString());
+                Assert.Equal(operation, committed.RootElement.GetProperty("operacionId").GetString());
+                var digest = ack.RootElement.GetProperty("huellaObjeto").GetString();
+                Assert.Equal(64, digest!.Length);
+                Assert.Equal(digest, committed.RootElement.GetProperty("huellaObjeto").GetString());
+                Assert.DoesNotContain(uploadB.Url, stages[1].ValoresNuevos!);
+                Assert.DoesNotContain(uploadB.PublicId, stages[1].ValoresNuevos!);
             }
+
+            // Reject the intent at the real SQL boundary: no provider upload
+            // may happen before the strict intent is durably acknowledged.
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER C1402RejectUploadIntent BEFORE INSERT ON RegistrosAuditoria " +
+                "FOR EACH ROW BEGIN IF NEW.Entidad = 'CompraDocumentoCarga' AND NEW.Descripcion LIKE 'Solicitud de carga%' THEN " +
+                "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'synthetic upload intent failure'; END IF; END");
+            try
+            {
+                await UploadAsync(ownB.Purchase, b.Id, jwtB, HttpStatusCode.ServiceUnavailable);
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS C1402RejectUploadIntent");
+            }
+            storage.Verify(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()), Times.Once);
 
             // Reproduce the original false success with a real isolated MySQL
             // audit failure. The new metadata INSERT must roll back with its audit.

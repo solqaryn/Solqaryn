@@ -98,7 +98,31 @@ public class CompraDocumentoService : ICompraDocumentoService
         if (cantidad >= MaxDocumentosPorCompra)
             throw new BusinessRuleException($"Una compra puede tener como máximo {MaxDocumentosPorCompra} comprobantes adjuntos.");
 
+        // Durable correlation starts before provider I/O. An intent does not
+        // prove that the provider created an object.
+        var operacionId = Guid.NewGuid().ToString("N");
+        await _auditoria.RegistrarEstrictoAsync(
+            ModuloSistema.Compras, AccionPermiso.Editar,
+            "Solicitud de carga de comprobante; carga no confirmada.",
+            compraId, entidad: "CompraDocumentoCarga",
+            valoresNuevos: new { compraId, operacionId, estado = "INTENCION_CARGA" });
+
+        // The intent itself crosses an asynchronous boundary. Do not upload
+        // under a grant or purchase authorization that changed during the audit.
+        cancellationToken.ThrowIfCancellationRequested();
+        if (await ResolverStorageTenantAsync() != tenant)
+            throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
+        await ObtenerCompraAutorizadaAsync(compraId);
+        await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
+        cancellationToken.ThrowIfCancellationRequested();
+
         var almacenado = await _storage.UploadAsync(tenant, archivo, cancellationToken);
+        var huellaObjeto = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                empresaId = tenant.EmpresaId, compraId,
+                almacenado.Url, almacenado.PublicId, almacenado.ResourceType
+            })));
         var documento = new CompraDocumento
         {
             EmpresaId = tenant.EmpresaId,
@@ -123,6 +147,21 @@ public class CompraDocumentoService : ICompraDocumentoService
                 throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
             await ObtenerCompraAutorizadaAsync(compraId);
             // La membresía activa no implica que el grant Editar siga vigente.
+            await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Record the provider ACK before staging any receipt metadata.
+            // A failed audit cannot accidentally persist a staged receipt.
+            await _auditoria.RegistrarEstrictoAsync(
+                ModuloSistema.Compras, AccionPermiso.Editar,
+                "Proveedor confirmó la carga del objeto; persistencia local no confirmada.",
+                compraId, entidad: "CompraDocumentoCarga",
+                valoresNuevos: new { compraId, operacionId, huellaObjeto, estado = "ACK_CARGA_PROVEEDOR" });
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (await ResolverStorageTenantAsync() != tenant)
+                throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
+            await ObtenerCompraAutorizadaAsync(compraId);
             await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -165,7 +204,10 @@ public class CompraDocumentoService : ICompraDocumentoService
                         compraId,
                         documento.NombreOriginal,
                         documento.ContentType,
-                        documento.SizeBytes
+                        documento.SizeBytes,
+                        operacionId,
+                        huellaObjeto,
+                        estado = "CARGA_LOCAL_CONFIRMADA"
                     })))
                 throw new BusinessRuleException("No se confirmó la persistencia del comprobante.");
         }
