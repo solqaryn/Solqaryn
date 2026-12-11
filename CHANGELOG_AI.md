@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-10 Honduras — Lote 20: preaplicación exacta V11 y cierre condicionado
+
+Integración 48697580956, job 149688649038, candidato 6f968c341e710a680632f35f01baabbaebc13dc2: 2782/2782 backend, 73/73 regresiones dirigidas, modelo Oracle sin diferencias y SQL SHA-256 5d11f5650ad4698cdabeccf8b9e537d0ce65ea18b59399e00e3cad3fe482c808. El ensayo anterior 48695394270 preservó 142 tablas, IAM y datos en restauración aislada; la fuente QA no recibió DDL. Se prepara un control independiente de preaplicación sobre el candidato integrado: respaldo cifrado fresco, comprobación de cero registros históricos contables en origen y restauración, SQL exacto y restauración con V11. No autoriza ni ejecuta DDL de fuente, no cambia el árbol funcional servido, no aumenta la matriz de rutas certificadas. La aplicación real requiere autorización expresa y ventana sin escritores, respaldo restaurado verificado en esa ventana, aplicación una sola vez y readback. MAPA_ARQUITECTURA: SIN_CAMBIO; revert del arnés.
+
 ## 2026-12-10 Honduras — Lote 20: recuperación de regresión integral V11
 
 Run 48696832645 job 149686067887: Scope Lock y compilación Release PASS; 2781/2782. Único fallo de ConfiguracionContableConfigurationTests por asumir índice global de Evento y llamar Single en índices compuestos. Candidato corregido 6f968c341e710a680632f35f01baabbaebc13dc2: exige índice único EmpresaUnicidad/Evento, nombre físico, ausencia de unicidad global, FK de Empresa y DeleteRestrict. Se mantienen código funcional, esquema, snapshot, migración y demás pruebas. Se repite la suite integral y continúan controles relacionales y SQL que el fallo dejó sin ejecutar. Lote 21 conserva 38/38 y compilación del proveedor, pero QA_LOTE21_REAL_PROVIDER=NOT_RUN_MISSING_QA_BINDING. No se cambia la matriz de rutas certificadas, no se modifica DDL, datos, infraestructura ni secretos. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
