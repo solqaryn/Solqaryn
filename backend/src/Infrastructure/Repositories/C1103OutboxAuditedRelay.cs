@@ -42,6 +42,7 @@ public sealed class C1103OutboxAuditedRelay(
             cancellationToken.ThrowIfCancellationRequested();
             AuditSafe(LogLevel.Information, "OUTBOX_BATCH_COMPLETED",
                 authorizedTenantId, result);
+            cancellationToken.ThrowIfCancellationRequested();
             return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -60,6 +61,7 @@ public sealed class C1103OutboxAuditedRelay(
             }
             AuditSafe(LogLevel.Error, "OUTBOX_BATCH_FAILED",
                 authorizedTenantId, default);
+            cancellationToken.ThrowIfCancellationRequested();
             // Provider/SQL exception details and inner exceptions are unsafe.
             throw new InvalidOperationException("OUTBOX_RELAY_INTERNAL_FAILURE");
         }

@@ -1,4 +1,5 @@
 using Moq;
+using Microsoft.Extensions.Logging;
 using Solqaryn.Application.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Solqaryn.Application.Interfaces;
@@ -408,6 +409,129 @@ public sealed class C1103M0606ClaimBatchPreflightTests
             audited.RunTenantAsync(17, now, 1, 3, TimeSpan.FromMinutes(1), cts.Token));
         Assert.Equal(cts.Token, error.CancellationToken);
         repo.Verify(x => x.ClaimDisponiblesAsync(17, now, 1, cts.Token), Times.Once);
+        repo.VerifyNoOtherCalls();
+        transport.VerifyNoOtherCalls();
+    }
+
+    // The logger is an actual ILogger adapter that throws at the boundary,
+    // not a substitute for either the repository or the delivery decision.
+    private sealed class ThrowingLogger<T>(Action? beforeThrow = null) : ILogger<T>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            beforeThrow?.Invoke();
+            throw new InvalidOperationException("PRIVATE_LOG_SINK_FAILURE");
+        }
+    }
+
+    [Theory]
+    [InlineData(0)] // Denied tenant: no claim or delivery.
+    [InlineData(1)] // Denied message: one opaque NACK, never delivery.
+    [InlineData(2)] // Successful delivery: one durable ACK despite failed telemetry.
+    [InlineData(3)] // Caller cancels during summary: ACK remains, no second write.
+    public async Task ThrowingTenantWorkerLoggerNeverChangesDeliveryDecision(int scenario)
+    {
+        var now = new DateTime(2026, 12, 11, 0, 0, 0, DateTimeKind.Utc);
+        using var cts = new CancellationTokenSource();
+        var own = MensajeOutbox.Crear(17, "outbox.event", "{}", "logger-fence",
+            creadoEnUtc: now.AddMinutes(-1));
+        own.Id = 101;
+        own.MarcarProcesando(now);
+        var repo = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
+        var gate = new Mock<IOutboxTenantDeliveryGate>(MockBehavior.Strict);
+        var effect = new Mock<IOutboxEffectDispatcher>(MockBehavior.Strict);
+        gate.Setup(x => x.AutorizarTenantAsync(17, cts.Token)).ReturnsAsync(scenario != 0);
+        if (scenario != 0)
+        {
+            repo.Setup(x => x.RecuperarProcesandoStaleAsync(17, It.IsAny<DateTime>(),
+                now, 1, cts.Token)).ReturnsAsync(0);
+            repo.Setup(x => x.ClaimDisponiblesAsync(17, now, 1, cts.Token))
+                .ReturnsAsync(new[] { own });
+            gate.Setup(x => x.AutorizarMensajeAsync(17, own.EventoId,
+                own.TipoEvento, cts.Token)).ReturnsAsync(scenario != 1);
+            if (scenario == 1)
+                repo.Setup(x => x.RegistrarFalloAsync(17, 101, 1, "DELIVERY_FAILED",
+                    now, It.IsAny<DateTime>(), false, cts.Token)).ReturnsAsync(true);
+            else
+            {
+                effect.Setup(x => x.DispatchAsync(own, cts.Token)).Returns(Task.CompletedTask);
+                repo.Setup(x => x.MarcarEntregadoAsync(17, 101, 1, now, cts.Token))
+                    .ReturnsAsync(true);
+            }
+        }
+        var worker = new OutboxTenantDeliveryWorker(
+            new OutboxRetryProcessor(repo.Object,
+                new OutboxRetryProcessorOptions(BatchSize: 1, MaxAttempts: 3, JitterRatio: 0),
+                () => 0.5), gate.Object, effect.Object,
+            new ThrowingLogger<OutboxTenantDeliveryWorker>(
+                scenario == 3 ? () => cts.Cancel() : null));
+        if (scenario == 0)
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                worker.ProcesarAsync(17, now, cts.Token));
+        else if (scenario == 3)
+        {
+            var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                worker.ProcesarAsync(17, now, cts.Token));
+            Assert.Equal(cts.Token, error.CancellationToken);
+        }
+        else
+        {
+            var result = await worker.ProcesarAsync(17, now, cts.Token);
+            Assert.Equal(new OutboxRetryBatchResult(0, 1, scenario == 2 ? 1 : 0,
+                scenario == 1 ? 1 : 0, 0, 0), result);
+        }
+        gate.Verify(x => x.AutorizarTenantAsync(17, cts.Token),
+            Times.Exactly(scenario >= 2 ? 2 : 1));
+        if (scenario != 0)
+        {
+            gate.Verify(x => x.AutorizarMensajeAsync(17, own.EventoId, own.TipoEvento,
+                cts.Token), Times.Once);
+            repo.Verify(x => x.RecuperarProcesandoStaleAsync(17, It.IsAny<DateTime>(),
+                now, 1, cts.Token), Times.Once);
+            repo.Verify(x => x.ClaimDisponiblesAsync(17, now, 1, cts.Token), Times.Once);
+            if (scenario == 1)
+                repo.Verify(x => x.RegistrarFalloAsync(17, 101, 1, "DELIVERY_FAILED",
+                    now, It.IsAny<DateTime>(), false, cts.Token), Times.Once);
+            else
+            {
+                effect.Verify(x => x.DispatchAsync(own, cts.Token), Times.Once);
+                repo.Verify(x => x.MarcarEntregadoAsync(17, 101, 1, now, cts.Token), Times.Once);
+            }
+        }
+        gate.VerifyNoOtherCalls();
+        effect.VerifyNoOtherCalls();
+        repo.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task AuditedRelayCancellationDuringSummaryDoesNotReturnSuccessOrRepeatAck()
+    {
+        var now = new DateTime(2026, 12, 11, 0, 0, 0, DateTimeKind.Utc);
+        using var cts = new CancellationTokenSource();
+        var own = MensajeOutbox.Crear(17, "outbox.event", "{}", "relay-log-cancel",
+            creadoEnUtc: now.AddMinutes(-1));
+        own.Id = 101;
+        own.MarcarProcesando(now);
+        var repo = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
+        repo.Setup(x => x.ClaimDisponiblesAsync(17, now, 1, cts.Token))
+            .ReturnsAsync(new[] { own });
+        repo.Setup(x => x.MarcarEntregadoAsync(17, 101, 1, now, cts.Token)).ReturnsAsync(true);
+        var transport = new Mock<IC1103OutboxIsolatedTransport>(MockBehavior.Strict);
+        transport.Setup(x => x.SendAsync(17, own.EventoId, own.TipoEvento,
+            own.PayloadJson, own.ClaveIdempotencia, cts.Token)).Returns(Task.CompletedTask);
+        var audited = new C1103OutboxAuditedRelay(
+            new C1103OutboxIsolatedRelayWorker(repo.Object, transport.Object),
+            new ThrowingLogger<C1103OutboxAuditedRelay>(() => cts.Cancel()));
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            audited.RunTenantAsync(17, now, 1, 3, TimeSpan.FromMinutes(1), cts.Token));
+        Assert.Equal(cts.Token, error.CancellationToken);
+        repo.Verify(x => x.ClaimDisponiblesAsync(17, now, 1, cts.Token), Times.Once);
+        repo.Verify(x => x.MarcarEntregadoAsync(17, 101, 1, now, cts.Token), Times.Once);
+        transport.Verify(x => x.SendAsync(17, own.EventoId, own.TipoEvento,
+            own.PayloadJson, own.ClaveIdempotencia, cts.Token), Times.Once);
         repo.VerifyNoOtherCalls();
         transport.VerifyNoOtherCalls();
     }

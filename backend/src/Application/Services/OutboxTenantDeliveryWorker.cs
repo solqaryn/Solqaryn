@@ -49,9 +49,10 @@ public sealed class OutboxTenantDeliveryWorker
         cancellationToken.ThrowIfCancellationRequested();
         if (!tenantPermitido)
         {
-            _logger?.LogWarning(
+            LogSafe(_logger, logger => logger.LogWarning(
                 "OUTBOX_TENANT_DENIED EmpresaId={EmpresaId} Codigo={Codigo}",
-                empresaId, "TENANT_DENIED");
+                empresaId, "TENANT_DENIED"));
+            cancellationToken.ThrowIfCancellationRequested();
             throw new UnauthorizedAccessException("Empresa sin autorización de entrega outbox.");
         }
 
@@ -62,10 +63,12 @@ public sealed class OutboxTenantDeliveryWorker
                 new DispatcherVerificado(empresaId, _gate, _dispatcher, _logger),
                 cancellationToken);
             // Métricas estructuradas sin payload, destinatarios, claves ni errores del proveedor.
-            _logger?.LogInformation(
+            cancellationToken.ThrowIfCancellationRequested();
+            LogSafe(_logger, logger => logger.LogInformation(
                 "OUTBOX_BATCH_SUMMARY EmpresaId={EmpresaId} Reclamados={Reclamados} Entregados={Entregados} Reprogramados={Reprogramados} DeadLetter={DeadLetter} Supersedidos={Supersedidos}",
                 empresaId, resultado.Reclamados, resultado.Entregados,
-                resultado.Reprogramados, resultado.DeadLetter, resultado.Supersedidos);
+                resultado.Reprogramados, resultado.DeadLetter, resultado.Supersedidos));
+            cancellationToken.ThrowIfCancellationRequested();
             return resultado;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -75,10 +78,23 @@ public sealed class OutboxTenantDeliveryWorker
         catch
         {
             // No adjuntar Exception ni Exception.Message: pueden contener secretos del proveedor.
-            _logger?.LogError("OUTBOX_PROCESS_FAILED EmpresaId={EmpresaId} Codigo={Codigo}",
-                empresaId, "PROCESS_FAILED");
+            cancellationToken.ThrowIfCancellationRequested();
+            LogSafe(_logger, logger => logger.LogError(
+                "OUTBOX_PROCESS_FAILED EmpresaId={EmpresaId} Codigo={Codigo}",
+                empresaId, "PROCESS_FAILED"));
+            cancellationToken.ThrowIfCancellationRequested();
             throw;
         }
+    }
+
+    // Logging is best-effort, never a grant, ACK, NACK or retry decision.
+    private static void LogSafe(ILogger<OutboxTenantDeliveryWorker>? logger,
+        Action<ILogger<OutboxTenantDeliveryWorker>> write)
+    {
+        if (logger is null)
+            return;
+        try { write(logger); }
+        catch (Exception) { /* Preserve the original delivery/authorization outcome. */ }
     }
 
     private sealed class DispatcherVerificado : IOutboxEffectDispatcher
@@ -114,8 +130,10 @@ public sealed class OutboxTenantDeliveryWorker
             cancellationToken.ThrowIfCancellationRequested();
             if (!mensajePermitido)
             {
-                _logger?.LogWarning("OUTBOX_MESSAGE_DENIED EmpresaId={EmpresaId} Codigo={Codigo}",
-                    _empresaId, "MESSAGE_DENIED");
+                LogSafe(_logger, logger => logger.LogWarning(
+                    "OUTBOX_MESSAGE_DENIED EmpresaId={EmpresaId} Codigo={Codigo}",
+                    _empresaId, "MESSAGE_DENIED"));
+                cancellationToken.ThrowIfCancellationRequested();
                 throw new UnauthorizedAccessException("Mensaje sin autorización vigente.");
             }
             // Batch admission is not a durable tenant grant. Recheck after the
@@ -124,8 +142,10 @@ public sealed class OutboxTenantDeliveryWorker
             cancellationToken.ThrowIfCancellationRequested();
             if (!tenantPermitido)
             {
-                _logger?.LogWarning("OUTBOX_TENANT_DENIED EmpresaId={EmpresaId} Codigo={Codigo}",
-                    _empresaId, "TENANT_DENIED");
+                LogSafe(_logger, logger => logger.LogWarning(
+                    "OUTBOX_TENANT_DENIED EmpresaId={EmpresaId} Codigo={Codigo}",
+                    _empresaId, "TENANT_DENIED"));
+                cancellationToken.ThrowIfCancellationRequested();
                 throw new UnauthorizedAccessException("Empresa sin autorización de entrega outbox.");
             }
             if (mensaje.EmpresaId != _empresaId || mensaje.Id != claimId ||
