@@ -1,4 +1,6 @@
 using Moq;
+using Solqaryn.Application.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Infrastructure.Repositories;
@@ -294,5 +296,119 @@ public sealed class C1103M0606ClaimBatchPreflightTests
             It.IsAny<CancellationToken>()), Times.Once);
         repository.Verify(x => x.MarcarEntregadoAsync(17, 103, It.IsAny<int>(), now,
             It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Both processors must observe a cancelled caller even when an adapter
+    // completes the last await normally. A durable settlement is not undone.
+    [Theory]
+    [InlineData(false, 0, true)]
+    [InlineData(true, 0, true)]
+    [InlineData(false, 1, true)]
+    [InlineData(false, 1, false)]
+    [InlineData(true, 1, true)]
+    [InlineData(true, 1, false)]
+    [InlineData(false, 2, true)]
+    [InlineData(false, 2, false)]
+    [InlineData(true, 2, true)]
+    [InlineData(true, 2, false)]
+    public async Task CancelledFinalRepositoryResultNeverReturnsBatchSuccess(
+        bool applicationProcessor, int stage, bool persisted)
+    {
+        var now = new DateTime(2026, 12, 11, 0, 0, 0, DateTimeKind.Utc);
+        using var cts = new CancellationTokenSource();
+        var own = MensajeOutbox.Crear(17, "outbox.event", "{}", "final-cancel",
+            creadoEnUtc: now.AddMinutes(-1));
+        own.Id = 101;
+        own.MarcarProcesando(now);
+        var repo = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
+        if (applicationProcessor)
+            repo.Setup(x => x.RecuperarProcesandoStaleAsync(17, It.IsAny<DateTime>(),
+                now, 1, cts.Token)).ReturnsAsync(0);
+        repo.Setup(x => x.ClaimDisponiblesAsync(17, now, 1, cts.Token))
+            .Returns(() =>
+            {
+                if (stage == 0) cts.Cancel();
+                return Task.FromResult<IReadOnlyList<MensajeOutbox>>(
+                    stage == 0 ? Array.Empty<MensajeOutbox>() : new[] { own });
+            });
+
+        var transport = new Mock<IC1103OutboxIsolatedTransport>(MockBehavior.Strict);
+        var effect = new Mock<IOutboxEffectDispatcher>(MockBehavior.Strict);
+        Task Dispatch() => stage == 2
+            ? Task.FromException(new TimeoutException("UNCERTAIN"))
+            : Task.CompletedTask;
+        Task<bool> Settle()
+        {
+            cts.Cancel();
+            return Task.FromResult(persisted);
+        }
+        if (stage != 0)
+        {
+            if (applicationProcessor)
+                effect.Setup(x => x.DispatchAsync(own, cts.Token)).Returns(Dispatch);
+            else
+                transport.Setup(x => x.SendAsync(17, own.EventoId, own.TipoEvento,
+                    own.PayloadJson, own.ClaveIdempotencia, cts.Token)).Returns(Dispatch);
+        }
+        if (stage == 1)
+            repo.Setup(x => x.MarcarEntregadoAsync(17, 101, 1, now, cts.Token)).Returns(Settle);
+        if (stage == 2)
+            repo.Setup(x => x.RegistrarFalloAsync(17, 101, 1,
+                applicationProcessor ? "DELIVERY_FAILED" : "OUTBOX_TRANSPORT_FAILURE",
+                now, It.IsAny<DateTime>(), false, cts.Token)).Returns(Settle);
+
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            if (applicationProcessor)
+                await new OutboxRetryProcessor(repo.Object,
+                    new OutboxRetryProcessorOptions(BatchSize: 1, MaxAttempts: 3, JitterRatio: 0),
+                    () => 0.5).ProcesarLoteAsync(17, now, effect.Object, cts.Token);
+            else
+                await new C1103OutboxIsolatedRelayWorker(repo.Object, transport.Object)
+                    .RunTenantAsync(17, now, 1, 3, TimeSpan.FromMinutes(1), cts.Token);
+        });
+        Assert.Equal(cts.Token, error.CancellationToken);
+        repo.Verify(x => x.ClaimDisponiblesAsync(17, now, 1, cts.Token), Times.Once);
+        if (applicationProcessor)
+            repo.Verify(x => x.RecuperarProcesandoStaleAsync(17, It.IsAny<DateTime>(),
+                now, 1, cts.Token), Times.Once);
+        if (stage == 1)
+            repo.Verify(x => x.MarcarEntregadoAsync(17, 101, 1, now, cts.Token), Times.Once);
+        if (stage == 2)
+            repo.Verify(x => x.RegistrarFalloAsync(17, 101, 1,
+                applicationProcessor ? "DELIVERY_FAILED" : "OUTBOX_TRANSPORT_FAILURE",
+                now, It.IsAny<DateTime>(), false, cts.Token), Times.Once);
+        repo.VerifyNoOtherCalls();
+        if (stage != 0 && applicationProcessor)
+            effect.Verify(x => x.DispatchAsync(own, cts.Token), Times.Once);
+        if (stage != 0 && !applicationProcessor)
+            transport.Verify(x => x.SendAsync(17, own.EventoId, own.TipoEvento,
+                own.PayloadJson, own.ClaveIdempotencia, cts.Token), Times.Once);
+        effect.VerifyNoOtherCalls();
+        transport.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task AuditedRelayPreservesCancellationWhenClaimAdapterThrowsOrdinaryError()
+    {
+        var now = new DateTime(2026, 12, 11, 0, 0, 0, DateTimeKind.Utc);
+        using var cts = new CancellationTokenSource();
+        var repo = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
+        repo.Setup(x => x.ClaimDisponiblesAsync(17, now, 1, cts.Token)).Returns(() =>
+        {
+            cts.Cancel();
+            return Task.FromException<IReadOnlyList<MensajeOutbox>>(
+                new InvalidOperationException("PRIVATE_SQL_DETAIL"));
+        });
+        var transport = new Mock<IC1103OutboxIsolatedTransport>(MockBehavior.Strict);
+        var audited = new C1103OutboxAuditedRelay(
+            new C1103OutboxIsolatedRelayWorker(repo.Object, transport.Object),
+            NullLogger<C1103OutboxAuditedRelay>.Instance);
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            audited.RunTenantAsync(17, now, 1, 3, TimeSpan.FromMinutes(1), cts.Token));
+        Assert.Equal(cts.Token, error.CancellationToken);
+        repo.Verify(x => x.ClaimDisponiblesAsync(17, now, 1, cts.Token), Times.Once);
+        repo.VerifyNoOtherCalls();
+        transport.VerifyNoOtherCalls();
     }
 }

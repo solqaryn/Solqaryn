@@ -188,6 +188,7 @@ public sealed class OutboxRetryProcessor
                     ahoraUtc,
                     true,
                     cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
                 if (agotadoConfirmado)
                 {
                     deadLetter++;
@@ -242,6 +243,7 @@ public sealed class OutboxRetryProcessor
                     decision.DisponibleDesdeUtc ?? ahoraUtc,
                     decision.DeadLetter,
                     cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
 
                 if (!falloConfirmado)
                 {
@@ -290,6 +292,9 @@ public sealed class OutboxRetryProcessor
                 claim.Intentos,
                 ahoraUtc,
                 cancellationToken);
+            // An ACK may have committed even when the caller stops waiting.
+            // Do not turn that cancellation into an extra delivery or NACK.
+            cancellationToken.ThrowIfCancellationRequested();
             if (confirmado)
             {
                 entregados++;
@@ -312,6 +317,7 @@ public sealed class OutboxRetryProcessor
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return new OutboxRetryBatchResult(
             staleRecuperados,
             claims.Count,
@@ -342,6 +348,7 @@ public sealed class OutboxRetryProcessor
         string resultado,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (_auditoria is null)
             return;
 
@@ -386,5 +393,6 @@ public sealed class OutboxRetryProcessor
             // La observabilidad no puede reabrir una entrega ya confirmada ni
             // convertir un audit outage en un reenvio duplicado.
         }
+        cancellationToken.ThrowIfCancellationRequested();
     }
 }

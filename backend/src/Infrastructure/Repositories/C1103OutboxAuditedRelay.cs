@@ -39,6 +39,7 @@ public sealed class C1103OutboxAuditedRelay(
             var result = await worker.RunTenantAsync(
                 authorizedTenantId, nowUtc, maximumBatch,
                 maximumAttempts, retryDelay, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             AuditSafe(LogLevel.Information, "OUTBOX_BATCH_COMPLETED",
                 authorizedTenantId, result);
             return result;
@@ -51,6 +52,12 @@ public sealed class C1103OutboxAuditedRelay(
         }
         catch (Exception)
         {
+            // SQL may report an ordinary error after caller cancellation.
+            if (cancellationToken.IsCancellationRequested)
+            {
+                AuditSafe(LogLevel.Warning, "OUTBOX_BATCH_CANCELLED", authorizedTenantId, default);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
             AuditSafe(LogLevel.Error, "OUTBOX_BATCH_FAILED",
                 authorizedTenantId, default);
             // Provider/SQL exception details and inner exceptions are unsafe.

@@ -44,6 +44,7 @@ public sealed class C1103OutboxIsolatedRelayWorker(
         cancellationToken.ThrowIfCancellationRequested();
         var claimed = await repository.ClaimDisponiblesAsync(
             authorizedTenantId, nowUtc, maximumBatch, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         // The repository owns durable claims. A broken or compromised adapter
         // could return A followed by B: validating inside the delivery loop
         // would already transmit A before discovering the forbidden B row.
@@ -102,6 +103,8 @@ public sealed class C1103OutboxIsolatedRelayWorker(
                     authorizedTenantId, claim.Id, claim.Attempt,
                     "OUTBOX_TRANSPORT_FAILURE", nowUtc, nowUtc.Add(retryDelay),
                     terminal, cancellationToken);
+                // Settlement may already be durable; cancellation never starts a second write.
+                cancellationToken.ThrowIfCancellationRequested();
                 if (!persisted)
                     stale++;
                 else if (terminal)
@@ -118,12 +121,15 @@ public sealed class C1103OutboxIsolatedRelayWorker(
             // downstream consumer deduplicate by tenant/idempotency key.
             cancellationToken.ThrowIfCancellationRequested();
             claim.RequireCurrent(authorizedTenantId);
-            if (await repository.MarcarEntregadoAsync(
-                authorizedTenantId, claim.Id, claim.Attempt, nowUtc, cancellationToken))
+            var confirmed = await repository.MarcarEntregadoAsync(
+                authorizedTenantId, claim.Id, claim.Attempt, nowUtc, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (confirmed)
                 delivered++;
             else
                 stale++;
         }
+        cancellationToken.ThrowIfCancellationRequested();
         return new BatchResult(snapshots.Count, delivered, retries, deadLetters, stale);
     }
 
