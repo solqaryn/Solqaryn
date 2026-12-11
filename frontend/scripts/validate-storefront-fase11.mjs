@@ -849,6 +849,71 @@ try {
   }
 }
 
+// Exercise the real fetchJson using Web Streams, with no network or real credentials.
+{
+  const { fetchJson } = require('../server/seo-utils');
+  const url = 'https://example.invalid/test';
+  const encoder = new TextEncoder();
+  const savedFetch = globalThis.fetch;
+  const streaming = (chunks, { status = 200, headers = {} } = {}) => {
+    let index = 0;
+    let cancelled = false;
+    const body = new ReadableStream({
+      pull(controller) {
+        if (index < chunks.length) controller.enqueue(chunks[index++]);
+        else controller.close();
+      },
+      cancel() { cancelled = true; }
+    });
+    return { response: new Response(body, { status, headers }), stats: () => ({ index, cancelled }) };
+  };
+  try {
+    // Invalid UTF-8 must not silently become a replacement character.
+    globalThis.fetch = async () => new Response(Uint8Array.from([34, 255, 34]));
+    await assert.rejects(fetchJson(url));
+
+    const chunk = new Uint8Array(1024 * 1024).fill(32);
+    const oversized = streaming([encoder.encode('{}'), ...Array(54).fill(chunk)],
+      { headers: { 'content-length': '2' } });
+    globalThis.fetch = async () => oversized.response;
+    await assert.rejects(fetchJson(url), /byte limit/);
+    assert(oversized.stats().index < 55);
+    assert(oversized.stats().cancelled);
+
+    const rejected = streaming(Array(4).fill(encoder.encode('unused')), { status: 403 });
+    globalThis.fetch = async () => rejected.response;
+    await assert.rejects(fetchJson(url), error => error.status === 403);
+    assert(rejected.stats().cancelled);
+
+    const value = { name: 'Tegucigalpa ☀' };
+    const split = streaming(Array.from(encoder.encode(JSON.stringify(value)), byte => Uint8Array.of(byte)));
+    globalThis.fetch = async (actual, options) => {
+      assert.equal(actual, url);
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.headers['x-solqaryn-store-proof'], 'test-proof');
+      return split.response;
+    };
+    assert.deepEqual(await fetchJson(url, 6000, { 'x-solqaryn-store-proof': 'test-proof' }), value);
+
+    const exact = streaming([encoder.encode('{}'), ...Array(49).fill(chunk),
+      new Uint8Array(1024 * 1024 - 2).fill(32)]);
+    globalThis.fetch = async () => exact.response;
+    assert.deepEqual(await fetchJson(url), {});
+
+    globalThis.fetch = async () => new Response('{');
+    await assert.rejects(fetchJson(url));
+
+    globalThis.fetch = async (_url, { signal }) => new Response(new ReadableStream({
+      start(controller) {
+        signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+      }
+    }));
+    await assert.rejects(fetchJson(url, 20), error => error.name === 'AbortError');
+  } finally {
+    globalThis.fetch = savedFetch;
+  }
+}
+
 if (failures.length) {
   console.error('Fase 11 — validación SEO/URLs/rendimiento FALLÓ:');
   failures.forEach(failure => console.error(`- ${failure}`));

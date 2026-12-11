@@ -14,6 +14,35 @@ function isIndexableHost(req) {
 function publicOrigin(_req) { return currentBinding().publicOrigin; }
 function apiBase(_req) { return currentBinding().apiUpstream; }
 
+// Bound decoded upstream bytes, independently of Content-Length or compression.
+// The existing sitemap protocol ceiling is 50 MiB; do not accept an unbounded JSON input.
+const MAX_SEO_JSON_BYTES = 50 * 1024 * 1024;
+
+async function readSeoJson(response) {
+  if (!response.body) throw new Error('Missing SEO JSON response body');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let bytes = 0;
+  const parts = [];
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_SEO_JSON_BYTES) throw new Error('SEO JSON response exceeds byte limit');
+      parts.push(decoder.decode(value, { stream: true }));
+    }
+    parts.push(decoder.decode());
+    return JSON.parse(parts.join(''));
+  } catch (error) {
+    // Do not await cancellation: an upstream may never acknowledge it.
+    void reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -27,11 +56,13 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}) {
     if (!response.ok) {
       const error = new Error(`HTTP ${response.status}`);
       error.status = response.status;
+      if (response.body) void response.body.cancel().catch(() => {});
       throw error;
     }
-    return await response.json();
+    return await readSeoJson(response);
   } finally {
     clearTimeout(timer);
+    controller.abort();
   }
 }
 
