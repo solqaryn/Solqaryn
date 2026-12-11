@@ -7,6 +7,7 @@ const {
   escapeHtml,
   cleanText,
   safeSlug,
+  isCanonicalCatalogSlug,
   sendNoIndex,
   allowSeoRead,
   sendSeoBody
@@ -70,8 +71,7 @@ function requireCatalogDetail(payload, id) {
   const detail = payload?.data;
   const slug = detail?.slug;
   if (payload?.success !== true || !detail || typeof detail !== 'object' || Array.isArray(detail) ||
-      detail.id !== id || typeof slug !== 'string' || safeSlug(slug) !== slug ||
-      !slug.endsWith('-' + id) || slug.length <= String(id).length + 1 ||
+      detail.id !== id || !isCanonicalCatalogSlug(slug, id) ||
       typeof detail.nombre !== 'string' || !detail.nombre.trim()) {
     throw new Error('Invalid public catalog detail');
   }

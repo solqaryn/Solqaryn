@@ -548,7 +548,9 @@ try {
         { success: 'true', data: detail },
         { success: true, data: { ...detail, id: '11' } },
         { success: true, data: { ...detail, slug: ' catalogo-11 ' } },
-        { success: true, data: { ...detail, slug: '-11' } }
+        { success: true, data: { ...detail, slug: '-11' } },
+        ...['--11', '-catalogo-11', 'catalogo--11', 'catalogo---11'].map(slug =>
+          ({ success: true, data: { ...detail, slug } }))
       ]) {
         detailOverride = fixture;
         const denied = responseMock();
@@ -569,7 +571,7 @@ try {
     }
     // Backend PublicSlug.Create allows non-Latin BMP letters and decimal digits.
     for (const kind of ['product', 'category']) {
-      for (const slug of ['手机-11', 'товар-11', 'منتج-11', '商品-11', 'δοκιμη-11']) {
+      for (const slug of ['手机-11', 'товар-11', 'منتج-11', '商品-11', 'δοκιμη-11', 'item-11', '1-11', 'a-b-11']) {
         detailOverride = { success: true, data: { ...detail, slug } };
         for (const requested of [slug, '11']) {
           const valid = responseMock();
@@ -736,7 +738,7 @@ try {
   const pageProduct = id => ({ id, slug: 'sitemap-product-' + id, activo: true });
   const pageData = (page, items, totalCount = 3, pageSize = 2) =>
     ({ page, pageSize, totalCount, items });
-  const malformedSlugs = [null, undefined, '', 'a/b-1', 'a%2Fb-1', 'a?x-1', ['a-1'], '😀-1', 'a\u0000-1'];
+  const malformedSlugs = ['--1', '-catalogo-1', 'catalogo--1', 'catalogo---1', null, undefined, '', 'a/b-1', 'a%2Fb-1', 'a?x-1', ['a-1'], '😀-1', 'a\u0000-1'];
   const fullFirst = pageData(1, [pageProduct(1), pageProduct(2)]);
   const fullLast = pageData(2, [pageProduct(3)]);
   try {

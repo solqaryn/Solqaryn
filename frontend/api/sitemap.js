@@ -4,7 +4,7 @@ const {
   fetchVerifiedStoreJson,
   loadBrand,
   escapeXml,
-  safeSlug,
+  isCanonicalCatalogSlug,
   allowSeoRead,
   sendSeoBody
 } = require('../server/seo-utils');
@@ -54,14 +54,10 @@ function emptySitemap() {
 // A malformed published catalog entry must not become a silently incomplete,
 // cacheable sitemap. Explicit legacy inactive products remain excluded.
 function canonicalCatalogSlug(item) {
-  const slug = safeSlug(item.slug);
-  if (!slug) throw new Error('Invalid canonical catalog slug.');
-  const suffix = `-${item.id}`;
-  if (typeof item.slug !== 'string' || item.slug !== slug ||
-      !slug.endsWith(suffix) || slug.length <= suffix.length) {
+  if (!isCanonicalCatalogSlug(item.slug, item.id)) {
     throw new Error('Inconsistent canonical catalog identity.');
   }
-  return slug;
+  return item.slug;
 }
 
 async function loadCategories(req, signal) {

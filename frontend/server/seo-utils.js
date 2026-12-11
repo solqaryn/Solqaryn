@@ -219,6 +219,14 @@ function sendNoIndex(res, status, message, headOnly = false) {
   res.end(headOnly ? undefined : `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Tienda</title></head><body><p>${escapeHtml(message)}</p></body></html>`);
 }
 
+function isCanonicalCatalogSlug(value, id) {
+  // PublicSlug.Create emits non-empty letter/digit segments separated by single hyphens.
+  // Incoming legacy aliases still use safeSlug; only published slugs are stricter.
+  return typeof value === 'string' && safeSlug(value) === value &&
+    Number.isInteger(id) && id > 0 && id <= 2147483647 &&
+    value.endsWith('-' + id) && /^[\p{L}\p{Nd}]+(?:-[\p{L}\p{Nd}]+)*$/u.test(value);
+}
+
 module.exports = {
   apiBase,
   publicOrigin,
@@ -231,6 +239,7 @@ module.exports = {
   escapeXml,
   cleanText,
   safeSlug,
+  isCanonicalCatalogSlug,
   sendNoIndex,
   allowSeoRead,
   sendSeoBody
