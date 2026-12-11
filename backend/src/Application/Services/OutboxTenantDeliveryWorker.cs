@@ -114,6 +114,16 @@ public sealed class OutboxTenantDeliveryWorker
                     _empresaId, "MESSAGE_DENIED");
                 throw new UnauthorizedAccessException("Mensaje sin autorización vigente.");
             }
+            // Batch admission is not a durable tenant grant. Recheck after the
+            // asynchronous message gate, immediately before the external effect.
+            var tenantPermitido = await _gate.AutorizarTenantAsync(_empresaId, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!tenantPermitido)
+            {
+                _logger?.LogWarning("OUTBOX_TENANT_DENIED EmpresaId={EmpresaId} Codigo={Codigo}",
+                    _empresaId, "TENANT_DENIED");
+                throw new UnauthorizedAccessException("Empresa sin autorización de entrega outbox.");
+            }
             await _inner.DispatchAsync(mensaje, cancellationToken);
         }
     }

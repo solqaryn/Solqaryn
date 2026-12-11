@@ -128,6 +128,52 @@ public sealed class C0904M0305OutboxTenantWorkerTests
         Assert.Equal(0, repo.Fallos);
     }
 
+    [Fact]
+    public async Task RevocacionTenantDuranteGateMensaje_NoDespachaAunqueMensajePermita()
+    {
+        var repo = new Repositorio(Crear(7));
+        Gate gate = null!;
+        gate = new Gate { AlAutorizarMensaje = () => gate.TenantPermitido = false };
+        var dispatcher = new Despachador();
+        var result = await CrearWorker(repo, gate, dispatcher).ProcesarAsync(7, AhoraUtc);
+        Assert.Equal(1, gate.Mensajes);
+        Assert.Equal(0, dispatcher.Envios);
+        Assert.Equal(0, repo.Confirmaciones);
+        Assert.Equal(1, repo.Fallos);
+        Assert.Equal("DELIVERY_FAILED", repo.ErrorSeguro);
+        Assert.Equal(1, result.Reprogramados);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancelacionEnRevalidacionTenant_NoDespachaNiLiquida(bool permitido)
+    {
+        using var cts = new CancellationTokenSource();
+        var repo = new Repositorio(Crear(7));
+        var consultas = 0;
+        Gate gate = null!;
+        gate = new Gate
+        {
+            AlAutorizarTenant = () =>
+            {
+                if (++consultas == 2)
+                {
+                    gate.TenantPermitido = permitido;
+                    cts.Cancel();
+                }
+            }
+        };
+        var dispatcher = new Despachador();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CrearWorker(repo, gate, dispatcher).ProcesarAsync(7, AhoraUtc, cts.Token));
+        Assert.Equal(2, consultas);
+        Assert.Equal(1, repo.Claims);
+        Assert.Equal(0, dispatcher.Envios);
+        Assert.Equal(0, repo.Confirmaciones);
+        Assert.Equal(0, repo.Fallos);
+    }
+
     private static OutboxTenantDeliveryWorker CrearWorker(Repositorio r,Gate g,Despachador d) =>
         new(new OutboxRetryProcessor(r,new OutboxRetryProcessorOptions(JitterRatio:0),()=>0.5),g,d);
 
@@ -141,7 +187,7 @@ public sealed class C0904M0305OutboxTenantWorkerTests
 
     private sealed class Gate : IOutboxTenantDeliveryGate
     {
-        public bool TenantPermitido {get;init;}=true;
+        public bool TenantPermitido {get;set;}=true;
         public bool MensajePermitido {get;init;}=true;
         public int PermitirHasta {get;init;}=int.MaxValue;
         public Action? AlAutorizarTenant {get;init;}
