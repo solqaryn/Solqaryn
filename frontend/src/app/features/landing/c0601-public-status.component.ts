@@ -118,10 +118,12 @@ export class C0601PublicStatusComponent {
       if (response.status === 401 || response.status === 403) { this.estado.set('denied'); return; }
       if (response.status === 404) { this.estado.set('not-found'); return; }
       if (response.status === 429) { this.estado.set('rate-limited'); return; }
-      const mediaType = (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
+      const contentType = (response.headers.get('content-type') || '').trim();
+      // Reject ambiguous combined media types and incompatible declared encodings.
+      const isUtf8Json = /^application\/json(?:[\t ]*;[\t ]*charset[\t ]*=[\t ]*(?:utf-8|"utf-8"))?[\t ]*$/i.test(contentType);
       // The public health contract is a complete HTTP 200 JSON representation.
       // Partial or differently typed responses cannot confirm availability.
-      if (response.status !== 200 || response.headers.has('content-range') || mediaType !== 'application/json') {
+      if (response.status !== 200 || response.headers.has('content-range') || !isUtf8Json) {
         void response.body?.cancel().catch(() => {});
         this.estado.set('failure');
         return;

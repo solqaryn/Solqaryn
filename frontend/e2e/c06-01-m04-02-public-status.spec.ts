@@ -54,6 +54,11 @@ test('C06-01.M04.02 real HTTP complete health contract, errors and recovery', as
     ['multibyte-oversized', 'No fue posible'],
     ['exact-limit', 'respondió correctamente'],
     ['malformed', 'No fue posible'],
+    ['ambiguous-type', 'No fue posible'],
+    ['ambiguous-json-type', 'No fue posible'],
+    ['wrong-charset', 'No fue posible'],
+    ['valid-no-charset', 'respondió correctamente'],
+    ['valid-quoted-charset', 'respondió correctamente'],
     ['success', 'respondió correctamente']
   ] as const;
   for (const [scenario, expected] of cases) {

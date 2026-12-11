@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 
-const permitted = new Set(['success', 'empty', 'forbidden', 'missing', 'rate', 'error', 'slow', 'partial', 'created', 'accepted', 'range200', 'plain', 'untyped', 'oversized', 'chunked-oversized', 'multibyte-oversized', 'exact-limit', 'malformed', 'denied-stream', 'invalid-utf8-lead', 'invalid-utf8-overlong', 'invalid-utf8-truncated', 'invalid-utf8-surrogate', 'invalid-utf8-continuation', 'invalid-utf8-out-of-range', 'valid-utf8-split', 'valid-utf8-replacement']);
+const permitted = new Set(['success', 'empty', 'forbidden', 'missing', 'rate', 'error', 'slow', 'partial', 'created', 'accepted', 'range200', 'plain', 'untyped', 'oversized', 'chunked-oversized', 'multibyte-oversized', 'exact-limit', 'malformed', 'denied-stream', 'invalid-utf8-lead', 'invalid-utf8-overlong', 'invalid-utf8-truncated', 'invalid-utf8-surrogate', 'invalid-utf8-continuation', 'invalid-utf8-out-of-range', 'valid-utf8-split', 'valid-utf8-replacement', 'ambiguous-type', 'ambiguous-json-type', 'wrong-charset', 'valid-no-charset', 'valid-quoted-charset']);
 let scenario = 'success';
 let deniedStreamClosed = false;
 const server = createServer(async (request, response) => {
@@ -80,6 +80,18 @@ const server = createServer(async (request, response) => {
       response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body) });
       response.end(body);
     }
+    return;
+  }
+  const mediaTypes = {
+    'ambiguous-type': 'application/json; charset=utf-8, text/plain',
+    'ambiguous-json-type': 'application/json; charset=utf-8, application/json',
+    'wrong-charset': 'application/json; charset=iso-8859-1',
+    'valid-no-charset': 'application/json',
+    'valid-quoted-charset': 'Application/JSON; Charset="UTF-8"'
+  };
+  if (Object.hasOwn(mediaTypes, scenario)) {
+    response.writeHead(200, { 'Content-Type': mediaTypes[scenario] });
+    response.end(JSON.stringify({ status: 'ok', service: 'Solqaryn API' }));
     return;
   }
   if (scenario === 'slow') await new Promise(resolve => setTimeout(resolve, 450));
