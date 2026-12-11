@@ -23,3 +23,10 @@ El workflow qa-accounting-v11-preapply.yml conserva el mecanismo de respaldo cif
 6. Recuperación: mantener la ventana cerrada si falla la migración. Conservar el respaldo cifrado de la ventana y su restauración ensayada. No usar Down: preservar información posterior y confirmar con el propietario el mecanismo de restauración antes de cualquier operación destructiva. Revert del código por commit sin reescritura de historia. No tocar otros entornos.
 
 Estado: integración técnica aprobada; preaplicación nueva pendiente de ejecución; DDL real y certificación funcional LIVE no acreditadas.
+
+## 2026-12-11 — Candidato vigente y activacion controlada
+
+## 2026-12-11 Honduras — V11 candidata aprobada; aplicacion unica preparada
+
+Run 48861857145 SUCCESS intento 1, job 150254608497, SHA 3d7733a5aebec645f4996cc07f78f9aaac79ac01, candidato 4e2df05b46c8d3faa832e14b9519ed28c38cbfc5: 2813/2813 regresiones, 2/2 pruebas dirigidas, paridad Oracle, hash SQL identico al ensayo 48859094275, operaciones HTTP A/B y compilacion Angular PASS. Artefactos 16564066119 y 16564026019 contrastados por metadatos; no se afirma descarga independiente. Se prepara aplicacion unica con identidad, autorizacion del propietario, ventana sin escritores, mantenimiento QA existente, respaldo fresco cifrado y restaurado, verificacion del ZIP publicado, comparacion fuente/copia restaurada, DDL exclusivo V11 y verificacion posterior de datos, esquema e IAM. El nuevo workflow se activa exclusivamente con el archivo .github/qa/qa-accounting-v11-window.json, que todavia no existe y requiere confirmacion de ausencia de escritores externos. No se activa mantenimiento ni se escribe en la base en esta preparacion. El candidato sigue fuera del HEAD desplegable hasta comprobar V11 fisica. No se crea V12, no se altera V10, no se cambian credenciales, permisos, runtime ni otros entornos. MAPA_ARQUITECTURA: NO_APLICA; rollback del arnes por revert, recuperacion DDL solo mediante procedimiento autorizado.
+
