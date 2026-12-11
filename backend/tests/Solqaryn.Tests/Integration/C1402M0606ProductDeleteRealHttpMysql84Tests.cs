@@ -907,6 +907,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             Func<Task>? duringDocumentRead = null;
             Func<Task>? duringStorage = null;
             Func<Task>? beforeConfirmUpload = null;
+            Func<Task>? afterStageUpload = null;
             MemoryStream? lastStream = null;
             var calls = 0;
             var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
@@ -1020,6 +1021,11 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                             {
                                 var callback = beforeConfirmUpload;
                                 beforeConfirmUpload = null;
+                                if (callback is not null) await callback();
+                            }, async () =>
+                            {
+                                var callback = afterStageUpload;
+                                afterStageUpload = null;
                                 if (callback is not null) await callback();
                             }));
                     services.AddScoped<ICompraDocumentoService, CompraDocumentoService>();
@@ -1674,6 +1680,50 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
                 rejectedAsset.PublicId, rejectedAsset.ResourceType, CancellationToken.None), Times.Once);
 
+            // A failure after real EF staging but before SQL admission must
+            // detach the row before the durable compensation intent is saved.
+            var stagedRejected = await SeedAsync(b.Id, userB.Id, "STAGE-REJECTED");
+            var stageAsset = new DocumentoAlmacenado("https://example.invalid/c1402-stage-rejected",
+                "ci-stage-rejected", "raw", "application/pdf", 9);
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(stageAsset);
+            string? stageOperation = null;
+            storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    stageAsset.PublicId, stageAsset.ResourceType, CancellationToken.None))
+                .Returns(async () =>
+                {
+                    await using var stageRead = new AppDbContext(options);
+                    var intentFact = await stageRead.RegistrosAuditoria.IgnoreQueryFilters().AsNoTracking()
+                        .Where(x => x.EmpresaId == b.Id && x.UsuarioId == userB.Id &&
+                            x.Entidad == "CompraDocumentoCarga" && x.ReferenciaId == stagedRejected.Purchase)
+                        .OrderByDescending(x => x.Id).FirstAsync();
+                    using var intentPayload = System.Text.Json.JsonDocument.Parse(intentFact.ValoresNuevos!);
+                    Assert.Equal("INTENCION_COMPENSACION_CARGA", intentPayload.RootElement.GetProperty("estado").GetString());
+                    stageOperation = intentPayload.RootElement.GetProperty("operacionId").GetString();
+                    Assert.Equal(CompraDocumentoEvidenciaSql.CompensacionIntencionRegistrada,
+                        await ReadEvidenceAsync(b.Id, userB.Id, stagedRejected.Purchase, stageOperation!));
+                    Assert.False(await stageRead.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                        .AnyAsync(x => x.PublicId == stageAsset.PublicId));
+                });
+            afterStageUpload = () => throw new Solqaryn.Application.Exceptions.BusinessRuleException("Synthetic stage rejection");
+            await UploadAsync(stagedRejected.Purchase, b.Id, jwtB, HttpStatusCode.BadRequest);
+            Assert.Null(afterStageUpload);
+            Assert.NotNull(stageOperation);
+            Assert.Equal(CompraDocumentoEvidenciaSql.CompensacionProveedorConfirmada,
+                await ReadEvidenceAsync(b.Id, userB.Id, stagedRejected.Purchase, stageOperation!));
+            Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                await ReadEvidenceAsync(b.Id, userA.Id, stagedRejected.Purchase, stageOperation!));
+            storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                stageAsset.PublicId, stageAsset.ResourceType, CancellationToken.None), Times.Once);
+            await using (var stageRead = new AppDbContext(options))
+            {
+                Assert.False(await stageRead.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.PublicId == stageAsset.PublicId));
+                Assert.True(await stageRead.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.Id == stagedRejected.Document && x.EmpresaId == b.Id && !x.Eliminado));
+            }
+
             // Verify the actual scoped EF/MySQL unit after a cancelled staging.
             // Discarding must affect only the exact new entity and prevent a later
             // SaveChanges from persisting metadata for a compensated remote asset.
@@ -1805,7 +1855,8 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
 
     // Real scoped repository with a deterministic post-read boundary for the race.
     private sealed class PurchaseDocumentReadBoundary(
-        ICompraDocumentoRepository inner, Func<Task> afterRead, Func<Task> beforeConfirmUpload) : ICompraDocumentoRepository
+        ICompraDocumentoRepository inner, Func<Task> afterRead, Func<Task> beforeConfirmUpload,
+        Func<Task> afterStageUpload) : ICompraDocumentoRepository
     {
         public async Task<List<CompraDocumento>> GetByCompraIdAsync(int compraId)
         {
@@ -1820,7 +1871,11 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             return document;
         }
         public Task<int> CountByCompraIdAsync(int compraId) => inner.CountByCompraIdAsync(compraId);
-        public Task AddAsync(CompraDocumento documento) => inner.AddAsync(documento);
+        public async Task AddAsync(CompraDocumento documento)
+        {
+            await inner.AddAsync(documento);
+            await afterStageUpload();
+        }
         public void DescartarCargaPendiente(CompraDocumento documento) => inner.DescartarCargaPendiente(documento);
         public Task<bool> ConfirmarRetiroAsync(StorageTenantContext tenant, CompraDocumento snapshot,
             DateTime fechaUtc, Func<Task> registrarResultadoSql) =>

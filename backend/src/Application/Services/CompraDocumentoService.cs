@@ -139,6 +139,36 @@ public class CompraDocumentoService : ICompraDocumentoService
             CreadoPorNombreUsuario = _currentUser.NombreUsuario
         };
 
+        // Only a confirmed upload, before any possible INSERT, can use this
+        // compensation. The staged row must already be detached. Audit the
+        // exact attempt without reauthorizing access to a removed purchase.
+        void ExigirContextoCompensacion()
+        {
+            if (_currentUser.UsuarioId != tenant.UsuarioId ||
+                VerifiedCommercialTenant.Resolve(_httpContextAccessor?.HttpContext) != tenant.EmpresaId)
+                throw new ForbiddenAccessException("El contexto de compensación cambió.");
+        }
+
+        async Task CompensarCargaConfirmadaAsync()
+        {
+            ExigirContextoCompensacion();
+            await _auditoria.RegistrarEstrictoAsync(
+                ModuloSistema.Compras, AccionPermiso.Editar,
+                "Compensación de carga rechazada; retiro no confirmado.",
+                compraId, entidad: "CompraDocumentoCarga",
+                valoresNuevos: new { compraId, operacionId, huellaObjeto, tipoRecurso = reserva.ResourceType, huellaDestino = reserva.HuellaDestino, estado = "INTENCION_COMPENSACION_CARGA" });
+            ExigirContextoCompensacion();
+            await _storage.DeleteAsync(tenant, almacenado.PublicId,
+                almacenado.ResourceType, CancellationToken.None);
+            ExigirContextoCompensacion();
+            await _auditoria.RegistrarEstrictoAsync(
+                ModuloSistema.Compras, AccionPermiso.Editar,
+                "Proveedor confirmó la compensación de la carga rechazada.",
+                compraId, entidad: "CompraDocumentoCarga",
+                valoresNuevos: new { compraId, operacionId, huellaObjeto, tipoRecurso = reserva.ResourceType, huellaDestino = reserva.HuellaDestino, estado = "ACK_COMPENSACION_CARGA" });
+        }
+
+        var ackRegistrado = false;
         var stagingIniciado = false;
         try
         {
@@ -159,6 +189,7 @@ public class CompraDocumentoService : ICompraDocumentoService
                 "Proveedor confirmó la carga del objeto; persistencia local no confirmada.",
                 compraId, entidad: "CompraDocumentoCarga",
                 valoresNuevos: new { compraId, operacionId, huellaObjeto, tipoRecurso = reserva.ResourceType, huellaDestino = reserva.HuellaDestino, estado = "ACK_CARGA_PROVEEDOR" });
+            ackRegistrado = true;
 
             cancellationToken.ThrowIfCancellationRequested();
             if (await ResolverStorageTenantAsync() != tenant)
@@ -179,12 +210,17 @@ public class CompraDocumentoService : ICompraDocumentoService
             // conservar el objeto remoto: la reconciliación debe ser segura.
             if (stagingIniciado)
                 _documentoRepository.DescartarCargaPendiente(documento);
-            // La cancelación de la petición no debe impedir esta compensación.
-            await _storage.DeleteAsync(
-                tenant,
-                almacenado.PublicId,
-                almacenado.ResourceType,
-                CancellationToken.None);
+            // Once the upload ACK is durable, staging failures follow the
+            // same audited compensation path as definitive admission failures.
+            // An earlier failed/uncertain ACK retains its existing behavior.
+            if (ackRegistrado)
+                await CompensarCargaConfirmadaAsync();
+            else
+                await _storage.DeleteAsync(
+                    tenant,
+                    almacenado.PublicId,
+                    almacenado.ResourceType,
+                    CancellationToken.None);
             throw;
         }
 
@@ -219,32 +255,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         {
             // These typed rejections are reserved for the locked parent/capacity
             // admission checks before any INSERT. Only then is compensation safe.
-            // The admission transaction has ended and the exact staged row
-            // is detached. Record the cleanup boundary before remote I/O.
-            // No fresh access to a removed purchase is required to reconcile
-            // this already-authorized operation, but never change its actor.
-            void ExigirContextoCompensacion()
-            {
-                if (_currentUser.UsuarioId != tenant.UsuarioId ||
-                    VerifiedCommercialTenant.Resolve(_httpContextAccessor?.HttpContext) != tenant.EmpresaId)
-                    throw new ForbiddenAccessException("El contexto de compensación cambió.");
-            }
-
-            ExigirContextoCompensacion();
-            await _auditoria.RegistrarEstrictoAsync(
-                ModuloSistema.Compras, AccionPermiso.Editar,
-                "Compensación de carga rechazada; retiro no confirmado.",
-                compraId, entidad: "CompraDocumentoCarga",
-                valoresNuevos: new { compraId, operacionId, huellaObjeto, tipoRecurso = reserva.ResourceType, huellaDestino = reserva.HuellaDestino, estado = "INTENCION_COMPENSACION_CARGA" });
-            ExigirContextoCompensacion();
-            await _storage.DeleteAsync(tenant, almacenado.PublicId,
-                almacenado.ResourceType, CancellationToken.None);
-            ExigirContextoCompensacion();
-            await _auditoria.RegistrarEstrictoAsync(
-                ModuloSistema.Compras, AccionPermiso.Editar,
-                "Proveedor confirmó la compensación de la carga rechazada.",
-                compraId, entidad: "CompraDocumentoCarga",
-                valoresNuevos: new { compraId, operacionId, huellaObjeto, tipoRecurso = reserva.ResourceType, huellaDestino = reserva.HuellaDestino, estado = "ACK_COMPENSACION_CARGA" });
+            await CompensarCargaConfirmadaAsync();
             throw;
         }
 
