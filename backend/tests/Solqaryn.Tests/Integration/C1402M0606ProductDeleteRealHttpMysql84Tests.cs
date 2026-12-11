@@ -125,7 +125,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 context.Items[Solqaryn.Application.Security.VerifiedCommercialTenant
                     .AuthorizedEmpresaIdItemKey] = tenant;
                 await using var owned = new AppDbContext(options,
-                    tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = context });
+                    tenantHttpContextAccessor: new FixtureTenantHttpContextAccessor(context));
                 var category = new Categoria { Nombre = "C14 " + name };
                 owned.Categorias.Add(category);
                 await owned.SaveChangesAsync();
@@ -458,7 +458,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 context.Items[Solqaryn.Application.Security.VerifiedCommercialTenant
                     .AuthorizedEmpresaIdItemKey] = tenant;
                 await using var owned = new AppDbContext(options,
-                    tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = context });
+                    tenantHttpContextAccessor: new FixtureTenantHttpContextAccessor(context));
                 var category = new Categoria { Nombre = "C14 " + name };
                 owned.Categorias.Add(category);
                 await owned.SaveChangesAsync();
@@ -802,7 +802,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 var http = new DefaultHttpContext();
                 http.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = tenant;
                 await using var owned = new AppDbContext(options,
-                    tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = http });
+                    tenantHttpContextAccessor: new FixtureTenantHttpContextAccessor(http));
                 var purchase = new Compra { EmpresaId = tenant, NumeroCompra = "C1402-" + name,
                     ProveedorNombre = "Synthetic CI", CreadoPorUsuarioId = actor };
                 owned.Set<Compra>().Add(purchase);
@@ -838,23 +838,29 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             async Task<CompraDocumentoEvidenciaSql> ReadEvidenceAsync(
                 int tenant, int actor, int purchase, string operation)
             {
+                var requestContext = new HttpContextAccessor().HttpContext;
                 var http = new DefaultHttpContext();
                 http.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = tenant;
                 await using var read = new AppDbContext(options,
-                    tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = http });
+                    tenantHttpContextAccessor: new FixtureTenantHttpContextAccessor(http));
                 var scope = StorageTenantContext.Desde(new UsuarioTenantScopeActual(actor, tenant, 1, "CI", false));
-                return await new CompraDocumentoRepository(read).LeerEvidenciaOperacionAsync(scope, purchase, operation);
+                var result = await new CompraDocumentoRepository(read).LeerEvidenciaOperacionAsync(scope, purchase, operation);
+                Assert.Same(requestContext, new HttpContextAccessor().HttpContext);
+                return result;
             }
 
             async Task<CompraDocumentoEvidenciaCarga> ReadUploadEvidenceAsync(
                 int tenant, int actor, int purchase, string operation)
             {
+                var requestContext = new HttpContextAccessor().HttpContext;
                 var http = new DefaultHttpContext();
                 http.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = tenant;
                 await using var read = new AppDbContext(options,
-                    tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = http });
+                    tenantHttpContextAccessor: new FixtureTenantHttpContextAccessor(http));
                 var scope = StorageTenantContext.Desde(new UsuarioTenantScopeActual(actor, tenant, 1, "CI", false));
-                return await new CompraDocumentoRepository(read).LeerEvidenciaCargaOperacionAsync(scope, purchase, operation);
+                var result = await new CompraDocumentoRepository(read).LeerEvidenciaCargaOperacionAsync(scope, purchase, operation);
+                Assert.Same(requestContext, new HttpContextAccessor().HttpContext);
+                return result;
             }
 
             async Task AssertDeleteEvidenceAsync(int document, params string[] expected)
@@ -1323,7 +1329,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             var evidenceHttp = new DefaultHttpContext();
             evidenceHttp.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = b.Id;
             await using (var evidenceDb = new AppDbContext(options,
-                tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = evidenceHttp }))
+                tenantHttpContextAccessor: new FixtureTenantHttpContextAccessor(evidenceHttp)))
             {
                 RegistroAuditoria Fact(string op, string state, string entity, int reference, string? hash,
                     string? destination = null)
@@ -1780,25 +1786,39 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(stageAsset);
             string? stageOperation = null;
+            Exception? stageCallbackFailure = null;
             storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
                     stageAsset.PublicId, stageAsset.ResourceType, CancellationToken.None))
                 .Returns(async () =>
                 {
-                    await using var stageRead = new AppDbContext(options);
-                    var intentFact = await stageRead.RegistrosAuditoria.IgnoreQueryFilters().AsNoTracking()
-                        .Where(x => x.EmpresaId == b.Id && x.UsuarioId == userB.Id &&
-                            x.Entidad == "CompraDocumentoCarga" && x.ReferenciaId == stagedRejected.Purchase)
-                        .OrderByDescending(x => x.Id).FirstAsync();
-                    using var intentPayload = System.Text.Json.JsonDocument.Parse(intentFact.ValoresNuevos!);
-                    Assert.Equal("INTENCION_COMPENSACION_CARGA", intentPayload.RootElement.GetProperty("estado").GetString());
-                    stageOperation = intentPayload.RootElement.GetProperty("operacionId").GetString();
-                    Assert.Equal(CompraDocumentoEvidenciaSql.CompensacionIntencionRegistrada,
-                        await ReadEvidenceAsync(b.Id, userB.Id, stagedRejected.Purchase, stageOperation!));
-                    Assert.False(await stageRead.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
-                        .AnyAsync(x => x.PublicId == stageAsset.PublicId));
+                    try
+                    {
+                        var requestContext = new HttpContextAccessor().HttpContext;
+                        Assert.NotNull(requestContext);
+                        await using var stageRead = new AppDbContext(options);
+                        var intentFact = await stageRead.RegistrosAuditoria.IgnoreQueryFilters().AsNoTracking()
+                            .Where(x => x.EmpresaId == b.Id && x.UsuarioId == userB.Id &&
+                                x.Entidad == "CompraDocumentoCarga" && x.ReferenciaId == stagedRejected.Purchase)
+                            .OrderByDescending(x => x.Id).FirstAsync();
+                        using var intentPayload = System.Text.Json.JsonDocument.Parse(intentFact.ValoresNuevos!);
+                        Assert.Equal("INTENCION_COMPENSACION_CARGA", intentPayload.RootElement.GetProperty("estado").GetString());
+                        stageOperation = intentPayload.RootElement.GetProperty("operacionId").GetString();
+                        Assert.Equal(CompraDocumentoEvidenciaSql.CompensacionIntencionRegistrada,
+                            await ReadEvidenceAsync(b.Id, userB.Id, stagedRejected.Purchase, stageOperation!));
+                        Assert.False(await stageRead.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                            .AnyAsync(x => x.PublicId == stageAsset.PublicId));
+                        Assert.Same(requestContext, new HttpContextAccessor().HttpContext);
+                    }
+                    catch (Exception error)
+                    {
+                        stageCallbackFailure = error;
+                        throw;
+                    }
                 });
             afterStageUpload = () => throw new Solqaryn.Application.Exceptions.BusinessRuleException("Synthetic stage rejection");
-            await UploadAsync(stagedRejected.Purchase, b.Id, jwtB, HttpStatusCode.BadRequest);
+            var stageStatus = await UploadStatusAsync(stagedRejected.Purchase, b.Id, jwtB);
+            Assert.Null(stageCallbackFailure);
+            Assert.Equal(HttpStatusCode.BadRequest, stageStatus);
             Assert.Null(afterStageUpload);
             Assert.NotNull(stageOperation);
             Assert.Equal(CompraDocumentoEvidenciaSql.CompensacionProveedorConfirmada,
@@ -1821,7 +1841,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             var discardHttp = new DefaultHttpContext();
             discardHttp.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = b.Id;
             await using (var stagedContext = new AppDbContext(options,
-                tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = discardHttp }))
+                tenantHttpContextAccessor: new FixtureTenantHttpContextAccessor(discardHttp)))
             {
                 var repo = new CompraDocumentoRepository(stagedContext);
                 var abandoned = new CompraDocumento
@@ -1866,7 +1886,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             var seedHttp = new DefaultHttpContext();
             seedHttp.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = b.Id;
             await using (var seed = new AppDbContext(options,
-                tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = seedHttp }))
+                tenantHttpContextAccessor: new FixtureTenantHttpContextAccessor(seedHttp)))
             {
                 for (var i = 1; i < CompraDocumento.MaxActivosPorCompra - 1; i++)
                     seed.Set<CompraDocumento>().Add(new CompraDocumento
@@ -1942,6 +1962,13 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             await using var cleanup = new AppDbContext(options);
             await cleanup.Database.EnsureDeletedAsync();
         }
+    }
+
+    // Independent SQL sessions must not set HttpContextAccessor.HttpContext:
+    // its static AsyncLocal holder belongs to the live TestServer request.
+    private sealed class FixtureTenantHttpContextAccessor(HttpContext context) : IHttpContextAccessor
+    {
+        public HttpContext? HttpContext { get; set; } = context;
     }
 
     // Real scoped repository with a deterministic post-read boundary for the race.
