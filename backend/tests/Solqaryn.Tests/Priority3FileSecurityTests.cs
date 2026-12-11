@@ -470,6 +470,74 @@ public sealed class Priority3FileSecurityTests
     }
 
     [Theory]
+    [InlineData("confirmed")]
+    [InlineData("tenant-after-provider")]
+    [InlineData("actor-after-provider")]
+    [InlineData("tenant-after-ack")]
+    [InlineData("actor-before-final")]
+    [InlineData("actor-after-final")]
+    public async Task CompraDocumento_Delete_CorrelatesAuditWithOriginalActorAndTenant(string phase)
+    {
+        DefaultHttpContext? http = null;
+        Mock<ICurrentUserService>? actor = null;
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(
+            configureContext: (context, user) => { http = context; actor = user; });
+        var audits = new List<RegistroAuditoria>();
+        auditRepo.Setup(x => x.AddAsync(It.IsAny<RegistroAuditoria>()))
+            .Callback<RegistroAuditoria>(audits.Add).Returns(Task.CompletedTask);
+        auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(() =>
+        {
+            if (phase == "tenant-after-ack" && audits.Count == 2)
+                http!.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 4;
+            if (phase == "actor-after-final" && audits.Count == 3)
+                actor!.SetupGet(x => x.UsuarioId).Returns(6);
+            return true;
+        });
+        storage.Setup(x => x.DeleteConfirmedAsync(It.IsAny<StorageTenantContext>(),
+                It.IsAny<DocumentoAlmacenado>(), It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                Assert.Single(audits);
+                if (phase == "tenant-after-provider")
+                    http!.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 4;
+                if (phase == "actor-after-provider")
+                    actor!.SetupGet(x => x.UsuarioId).Returns(6);
+            }).Returns(Task.CompletedTask);
+        var localConfirmed = false;
+        documents.Setup(x => x.ConfirmarRetiroAsync(It.IsAny<StorageTenantContext>(),
+                It.IsAny<CompraDocumento>(), It.IsAny<DateTime>(), It.IsAny<Func<Task>>()))
+            .Returns(async (StorageTenantContext _, CompraDocumento __, DateTime ___, Func<Task> audit) =>
+            {
+                if (phase == "actor-before-final")
+                    actor!.SetupGet(x => x.UsuarioId).Returns(6);
+                await audit();
+                localConfirmed = true;
+                return true;
+            });
+        if (phase == "confirmed")
+            Assert.True(await service.DeleteAsync(7, 99));
+        else
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.DeleteAsync(7, 99));
+        Assert.Equal(phase == "confirmed", localConfirmed);
+        Assert.Equal(phase switch
+        {
+            "tenant-after-provider" or "actor-after-provider" => 1,
+            "tenant-after-ack" or "actor-before-final" => 2,
+            _ => 3
+        }, audits.Count);
+        Assert.All(audits, fact =>
+        {
+            Assert.Equal(3, fact.EmpresaId);
+            Assert.Equal(5, fact.UsuarioId);
+        });
+        storage.Verify(x => x.DeleteConfirmedAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<DocumentoAlmacenado>(), It.IsAny<CancellationToken>()), Times.Once());
+        documents.Verify(x => x.ConfirmarRetiroAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<CompraDocumento>(), It.IsAny<DateTime>(), It.IsAny<Func<Task>>()),
+            phase is "confirmed" or "actor-before-final" or "actor-after-final" ? Times.Once() : Times.Never());
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task CompraDocumento_Download_RequiresConfirmedAuditBeforeDeliveringBytes(bool confirmed)
@@ -645,7 +713,8 @@ public sealed class Priority3FileSecurityTests
 
     private static (CompraDocumentoService Service, Mock<ICompraDocumentoRepository> Documents,
         Mock<ICompraDocumentoStorageService> Storage, Mock<IAuditoriaRepository> AuditRepo) CreateReceiptAuditFixture(
-        Action<Mock<IPermisoService>>? configurePermissions = null)
+        Action<Mock<IPermisoService>>? configurePermissions = null,
+        Action<DefaultHttpContext, Mock<ICurrentUserService>>? configureContext = null)
     {
         var purchases = new Mock<ICompraRepository>();
         purchases.Setup(x => x.GetByIdAsync(7))
@@ -660,6 +729,7 @@ public sealed class Priority3FileSecurityTests
         var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
         var http = new DefaultHttpContext();
         http.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "3";
+        http.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 3;
         var accessor = new HttpContextAccessor { HttpContext = http };
         var userScope = new Mock<IUsuarioScopeService>();
         userScope.Setup(x => x.ObtenerActualAsync(3, It.IsAny<CancellationToken>()))
@@ -672,7 +742,10 @@ public sealed class Priority3FileSecurityTests
         permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Ver))
             .Returns(Task.CompletedTask);
         configurePermissions?.Invoke(permissions);
-        var user = Mock.Of<ICurrentUserService>();
+        var actor = new Mock<ICurrentUserService>();
+        actor.SetupGet(x => x.UsuarioId).Returns(5);
+        configureContext?.Invoke(http, actor);
+        var user = actor.Object;
         var auditRepo = new Mock<IAuditoriaRepository>(MockBehavior.Strict);
         auditRepo.Setup(x => x.AddAsync(It.IsAny<RegistroAuditoria>())).Returns(Task.CompletedTask);
         var audit = new AuditoriaService(auditRepo.Object, user, accessor,

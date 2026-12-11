@@ -823,6 +823,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             var failedB = await SeedAsync(b.Id, userB.Id, "E");
             var auditFailedB = await SeedAsync(b.Id, userB.Id, "F");
             var ackFailedB = await SeedAsync(b.Id, userB.Id, "G");
+            var switchedB = await SeedAsync(b.Id, userB.Id, "H");
 
             async Task<int> CountDeleteIntentAsync(int tenant, int actor, int document)
             {
@@ -1007,6 +1008,14 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             storage.Setup(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
                     It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-G" && asset.ResourceType == "raw" && asset.Url == "https://example.invalid/c1402-purchase-G" && asset.ContentType == "application/pdf" && asset.SizeBytes == 3), It.IsAny<CancellationToken>()))
                 .Returns(async () => Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, ackFailedB.Document)));
+            storage.Setup(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-H" && asset.ResourceType == "raw"), It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    Assert.Equal(1, await CountDeleteIntentAsync(b.Id, userB.Id, switchedB.Document));
+                    var context = new HttpContextAccessor().HttpContext ?? throw new InvalidOperationException("Missing CI request context");
+                    context.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = a.Id;
+                });
             var config = new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?> { ["MultiEmpresa:PrivateCommercialFilesPilotEnabled"] = "false" }).Build();
             using var host = await new HostBuilder().ConfigureWebHost(web => web.UseTestServer()
@@ -1684,6 +1693,27 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             Assert.Null(ackFailed.EliminadoPorUsuarioId);
             Assert.Equal("ci-G", ackFailed.PublicId);
             await AssertDeleteEvidenceAsync(ackFailedB.Document, "INTENCION");
+
+            // Change the server-side tenant marker during the provider boundary.
+            // Only the original durable intent survives; no cross-tenant ACK.
+            await DeleteAsync(switchedB, b.Id, jwtB, HttpStatusCode.Forbidden);
+            await using (var read = new AppDbContext(options))
+            {
+                var switched = await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .SingleAsync(x => x.Id == switchedB.Document);
+                Assert.Equal(b.Id, switched.EmpresaId);
+                Assert.False(switched.Eliminado);
+                Assert.Null(switched.FechaEliminacion);
+                var facts = await read.Set<RegistroAuditoria>().IgnoreQueryFilters().AsNoTracking()
+                    .Where(x => x.Entidad == "CompraDocumento" && x.ReferenciaId == switchedB.Document)
+                    .ToListAsync();
+                var intent = Assert.Single(facts);
+                Assert.Equal(b.Id, intent.EmpresaId);
+                Assert.Equal(userB.Id, intent.UsuarioId);
+            }
+            await AssertDeleteEvidenceAsync(switchedB.Document, "INTENCION");
+            storage.Verify(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                It.Is<DocumentoAlmacenado>(asset => asset.PublicId == "ci-H"), It.IsAny<CancellationToken>()), Times.Once());
 
             await AssertDeleteEvidenceAsync(lostB.Document, "INTENCION");
             await AssertDeleteEvidenceAsync(changedB.Document, "INTENCION", "ACK_PROVEEDOR");

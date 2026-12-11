@@ -370,8 +370,19 @@ public class CompraDocumentoService : ICompraDocumentoService
                 documento.Url, documento.PublicId, documento.ResourceType
             })));
 
+        // Correlate each durable fact with the original verified actor and tenant.
+        // A provider ACK is not a new grant and must never be attributed to a
+        // different request context, even if the external operation has finished.
+        void ExigirContextoRetiro()
+        {
+            if (_currentUser.UsuarioId != tenant.UsuarioId ||
+                VerifiedCommercialTenant.Resolve(_httpContextAccessor?.HttpContext) != tenant.EmpresaId)
+                throw new ForbiddenAccessException("El contexto de retiro cambió.");
+        }
+
         // Persist the intent before crossing the irreversible provider boundary.
         // A failed audit must not allow the remote deletion to proceed.
+        ExigirContextoRetiro();
         await _auditoria.RegistrarEstrictoAsync(
             ModuloSistema.Compras,
             AccionPermiso.Editar,
@@ -395,6 +406,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         cancellationToken.ThrowIfCancellationRequested();
         documento = vigente;
+        ExigirContextoRetiro();
         await _storage.DeleteConfirmedAsync(
             tenant,
             new DocumentoAlmacenado(documento.Url, documento.PublicId, documento.ResourceType,
@@ -404,6 +416,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         // An actual provider ACK is a separate durable fact, not proof of a
         // committed tombstone. If this write fails, the prior intent remains
         // uncertain and the caller receives an error, never a false success.
+        ExigirContextoRetiro();
         await _auditoria.RegistrarEstrictoAsync(
             ModuloSistema.Compras,
             AccionPermiso.Editar,
@@ -415,26 +428,35 @@ public class CompraDocumentoService : ICompraDocumentoService
         // A remote ACK is not permission to overwrite a newer local object.
         // Both the final audit and the tombstone commit in the same scoped SQL
         // transaction. No provider I/O or request cancellation inside that lock.
+        ExigirContextoRetiro();
         var fechaRetiro = DateTime.UtcNow;
         if (!await _documentoRepository.ConfirmarRetiroAsync(tenant, documento, fechaRetiro,
-            () => _auditoria.RegistrarEstrictoAsync(
-                ModuloSistema.Compras,
-                AccionPermiso.Editar,
-                $"Comprobante retirado de la compra {compra.NumeroCompra}: {documento.NombreOriginal}.",
-                documento.Id,
-                entidad: "CompraDocumento",
-                valoresAnteriores: new
-                {
-                    compraId,
-                    documento.NombreOriginal,
-                    documento.ContentType,
-                    documento.SizeBytes
-                },
-                valoresNuevos: new
-                {
-                    Eliminado = true, FechaEliminacion = fechaRetiro,
-                    compraId, documentoId, operacionId, huellaObjeto, estado = "RETIRO_LOCAL_CONFIRMADO"
-                })))
+            async () =>
+            {
+                // The callback is inside the local SQL transaction. A changed
+                // context must roll back the tombstone instead of auditing it
+                // under another actor or tenant.
+                ExigirContextoRetiro();
+                await _auditoria.RegistrarEstrictoAsync(
+                    ModuloSistema.Compras,
+                    AccionPermiso.Editar,
+                    $"Comprobante retirado de la compra {compra.NumeroCompra}: {documento.NombreOriginal}.",
+                    documento.Id,
+                    entidad: "CompraDocumento",
+                    valoresAnteriores: new
+                    {
+                        compraId,
+                        documento.NombreOriginal,
+                        documento.ContentType,
+                        documento.SizeBytes
+                    },
+                    valoresNuevos: new
+                    {
+                        Eliminado = true, FechaEliminacion = fechaRetiro,
+                        compraId, documentoId, operacionId, huellaObjeto, estado = "RETIRO_LOCAL_CONFIRMADO"
+                    });
+                ExigirContextoRetiro();
+            }))
             throw new ConflictException("El comprobante cambió durante el retiro; requiere reconciliación.");
 
         return true;
