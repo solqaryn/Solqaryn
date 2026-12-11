@@ -79,8 +79,13 @@ async function preparar(page: Page): Promise<void> {
   });
 }
 
-async function activarBaseDatos(page: Page): Promise<void> {
-  await page.getByRole('group', { name: 'Origen de datos' }).getByRole('button', { name: 'Base de datos' }).click();
+async function activarBaseDatos(page: Page, vista: 'productos' | 'producto' | 'carrito'): Promise<void> {
+  // The previous lazy-loaded view can still expose the same source control.
+  const destino = page.locator(`app-storefront-${vista}`);
+  await expect(destino).toBeVisible();
+  const boton = destino.getByRole('group', { name: 'Origen de datos' }).getByRole('button', { name: 'Base de datos' });
+  await boton.click();
+  await expect(boton).toHaveAttribute('aria-pressed', 'true');
 }
 
 test.describe('Storefront Fase 9 — ofertas e inventario', () => {
@@ -89,7 +94,7 @@ test.describe('Storefront Fase 9 — ofertas e inventario', () => {
   test('/ofertas muestra solo promociones activas y nunca una vencida', async ({ page }) => {
     await preparar(page);
     await page.goto('/tienda/ofertas');
-    await activarBaseDatos(page);
+    await activarBaseDatos(page, 'productos');
 
     await expect(page.getByRole('heading', { level: 1, name: 'Ofertas' })).toBeVisible();
     await expect(page.locator('article.product-card')).toHaveCount(1);
@@ -105,20 +110,20 @@ test.describe('Storefront Fase 9 — ofertas e inventario', () => {
   test('promoción activa conserva el mismo precio en catálogo, detalle y carrito', async ({ page }) => {
     await preparar(page);
     await page.goto('/tienda/productos?oferta=1');
-    await activarBaseDatos(page);
+    await activarBaseDatos(page, 'productos');
 
     const tarjeta = page.locator('article.product-card').filter({ hasText: 'Audífonos Oferta' });
     await expect(tarjeta).toContainText('L 900.00');
     await expect(tarjeta).toContainText('L 1,200.00');
     await tarjeta.getByRole('link', { name: 'Ver producto' }).click();
 
-    await activarBaseDatos(page);
+    await activarBaseDatos(page, 'producto');
     await expect(page.locator('.previous-price')).toContainText('1,200');
     await expect(page.locator('.price-block strong')).toContainText('900');
     await expect(page.locator('.price-block')).toContainText('Ahorras');
     await page.getByRole('button', { name: 'Agregar al carrito' }).click();
     await page.locator('app-storefront-header').getByRole('button', { name: 'Abrir carrito con 1 unidades' }).click();
-    await activarBaseDatos(page);
+    await activarBaseDatos(page, 'carrito');
 
     const item = page.locator('.cart-item').filter({ hasText: 'Audífonos Oferta' });
     await expect(item.locator('.item-price')).toContainText('1,200');
@@ -129,7 +134,7 @@ test.describe('Storefront Fase 9 — ofertas e inventario', () => {
   test('oferta vencida vuelve al precio normal y no muestra badge promocional', async ({ page }) => {
     await preparar(page);
     await page.goto(`/tienda/producto/${vencido.slug}`);
-    await activarBaseDatos(page);
+    await activarBaseDatos(page, 'producto');
 
     await expect(page.getByRole('heading', { level: 1, name: 'Bocina Oferta Vencida' })).toBeVisible();
     await expect(page.locator('.previous-price')).toHaveCount(0);
@@ -140,7 +145,7 @@ test.describe('Storefront Fase 9 — ofertas e inventario', () => {
   test('stock usa estados canónicos y agotado bloquea todas las rutas de agregado', async ({ page }) => {
     await preparar(page);
     await page.goto('/tienda/productos');
-    await activarBaseDatos(page);
+    await activarBaseDatos(page, 'productos');
 
     const baja = page.locator('article.product-card').filter({ hasText: 'Audífonos Oferta' });
     await expect(baja.locator('.availability')).toHaveText('Últimas unidades');
@@ -150,7 +155,7 @@ test.describe('Storefront Fase 9 — ofertas e inventario', () => {
     await expect(sinStock.getByRole('button', { name: 'Agregar Teclado Agotado' })).toBeDisabled();
 
     await sinStock.getByRole('link', { name: 'Ver producto' }).click();
-    await activarBaseDatos(page);
+    await activarBaseDatos(page, 'producto');
     await expect(page.locator('.availability strong')).toHaveText('Agotado');
     await expect(page.getByRole('button', { name: 'Producto agotado' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Comprar por WhatsApp' })).toBeDisabled();
@@ -159,7 +164,7 @@ test.describe('Storefront Fase 9 — ofertas e inventario', () => {
   test('filtro oferta=1 es compartible y persiste tras recarga', async ({ page }) => {
     await preparar(page);
     await page.goto('/tienda/productos?oferta=1');
-    await activarBaseDatos(page);
+    await activarBaseDatos(page, 'productos');
 
     await expect(page.getByRole('checkbox', { name: 'Solo productos en oferta' })).toBeChecked();
     await expect(page.locator('article.product-card')).toHaveCount(1);
@@ -169,7 +174,7 @@ test.describe('Storefront Fase 9 — ofertas e inventario', () => {
 
     // La fuente BD es un control de vista previa de dev, no estado URL persistente.
     // Rehidratarla tras la recarga mantiene la prueba enfocada en la persistencia del filtro.
-    await activarBaseDatos(page);
+    await activarBaseDatos(page, 'productos');
     await expect(page.locator('article.product-card')).toHaveCount(1);
   });
 });
