@@ -130,7 +130,8 @@ export class C0601PublicStatusComponent {
       // Bound decoded response bytes even when Content-Length is absent or misleading.
       const reader = response.body?.getReader();
       if (!reader) throw new Error('Empty health response');
-      const decoder = new TextDecoder();
+      // Reject malformed UTF-8 instead of silently replacing bytes in a health assertion.
+      const decoder = new TextDecoder('utf-8', { fatal: true });
       let bytes = 0;
       let json = '';
       try {

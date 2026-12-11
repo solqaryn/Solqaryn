@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 
-const permitted = new Set(['success', 'empty', 'forbidden', 'missing', 'rate', 'error', 'slow', 'partial', 'created', 'accepted', 'range200', 'plain', 'untyped', 'oversized', 'chunked-oversized', 'multibyte-oversized', 'exact-limit', 'malformed', 'denied-stream']);
+const permitted = new Set(['success', 'empty', 'forbidden', 'missing', 'rate', 'error', 'slow', 'partial', 'created', 'accepted', 'range200', 'plain', 'untyped', 'oversized', 'chunked-oversized', 'multibyte-oversized', 'exact-limit', 'malformed', 'denied-stream', 'invalid-utf8-lead', 'invalid-utf8-overlong', 'invalid-utf8-truncated', 'invalid-utf8-surrogate', 'invalid-utf8-continuation', 'invalid-utf8-out-of-range', 'valid-utf8-split', 'valid-utf8-replacement']);
 let scenario = 'success';
 let deniedStreamClosed = false;
 const server = createServer(async (request, response) => {
@@ -37,6 +37,32 @@ const server = createServer(async (request, response) => {
     response.flushHeaders();
     const timer = setInterval(() => response.write('x'.repeat(1024)), 20);
     response.on('close', () => { clearInterval(timer); deniedStreamClosed = true; });
+    return;
+  }
+  // Deliberately send raw bytes; JSON.stringify would normalize these invalid sequences.
+  const invalidUtf8 = {
+    'invalid-utf8-lead': [0xff],
+    'invalid-utf8-overlong': [0xc0, 0xaf],
+    'invalid-utf8-truncated': [0xe2, 0x82],
+    'invalid-utf8-surrogate': [0xed, 0xa0, 0x80],
+    'invalid-utf8-continuation': [0x80],
+    'invalid-utf8-out-of-range': [0xf4, 0x90, 0x80, 0x80]
+  };
+  if (Object.hasOwn(invalidUtf8, scenario) || scenario === 'valid-utf8-replacement' || scenario === 'valid-utf8-split') {
+    const prefix = Buffer.from('{"status":"ok","extra":"');
+    const suffix = Buffer.from('"}');
+    if (scenario === 'valid-utf8-split') {
+      response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      response.write(Buffer.concat([prefix, Buffer.from([0xe2])]));
+      setTimeout(() => {
+        if (!response.destroyed) response.end(Buffer.concat([Buffer.from([0x82, 0xac]), suffix]));
+      }, 20);
+      return;
+    }
+    const bytes = scenario === 'valid-utf8-replacement' ? [0xef, 0xbf, 0xbd] : invalidUtf8[scenario];
+    const body = Buffer.concat([prefix, Buffer.from(bytes), suffix]);
+    response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length });
+    response.end(body);
     return;
   }
   if (['oversized', 'chunked-oversized', 'multibyte-oversized', 'exact-limit', 'malformed'].includes(scenario)) {

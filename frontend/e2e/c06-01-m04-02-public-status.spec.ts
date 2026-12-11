@@ -65,6 +65,25 @@ test('C06-01.M04.02 real HTTP complete health contract, errors and recovery', as
   await expect(response).toHaveAttribute('aria-live', 'polite');
 });
 
+test('C06-01.M04.02 rejects invalid UTF-8 without rejecting valid multibyte JSON', async ({ page, request }) => {
+  await page.goto('/conoce-solqaryn');
+  const button = page.getByTestId('c0601-status-check');
+  const status = page.getByTestId('c0601-status-response');
+  for (const scenario of ['invalid-utf8-lead', 'invalid-utf8-overlong', 'invalid-utf8-truncated',
+    'invalid-utf8-surrogate', 'invalid-utf8-continuation', 'invalid-utf8-out-of-range']) {
+    await setScenario(request, scenario);
+    await button.click();
+    await expect(status, scenario).toContainText('No fue posible');
+    await expect(button).toBeEnabled();
+  }
+  for (const scenario of ['valid-utf8-split', 'valid-utf8-replacement', 'exact-limit', 'success']) {
+    await setScenario(request, scenario);
+    await button.click();
+    await expect(status, scenario).toContainText('respondió correctamente');
+    await expect(button).toBeEnabled();
+  }
+});
+
 test('C06-01.M04.02 aborts rejected streaming HTTP body and permits a new health request', async ({ page, request }) => {
   await setScenario(request, 'denied-stream');
   await page.goto('/conoce-solqaryn');
