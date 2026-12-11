@@ -9,10 +9,11 @@ from pathlib import Path
 from qa_catalog_recovery import GUARDS, api, equivalent, identity
 from qa_ui01_live_identity import REPOSITORY, git, require
 
-BASE = "57dfc9272ef8e1f4f0962203b8c368672d80dd4f"
+BASE = "0a9f85f3e13a761d7b17a2e08a6440dd7f8660cd"
+FAILED = "57dfc9272ef8e1f4f0962203b8c368672d80dd4f"
 CODE = "afecfa8ae145ccaa869ede8c6fd01ffc668c449d"
-FILES = {".github/qa/qa-lote21-attachment-identity.py",
-         ".github/workflows/qa-lote21-attachment-live.yml", "CHANGELOG_AI.md"}
+FILES = {".github/qa/qa-lote21-attachment-identity.py", ".github/qa/qa-lote21-attachment-live.mjs",
+         ".github/workflows/qa-lote21-attachment-live.yml", ".github/qa/qa-finanzas-lote22/live.mjs", "CHANGELOG_AI.md"}
 def scope():
     require(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == REPOSITORY
             and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME") == "push"
@@ -44,11 +45,17 @@ def plan():
     prior(48710919459,CODE)
     prior(48710919016,CODE)
     failed=api('actions/runs/48712696160')
-    require(failed['head_sha']==BASE and failed['head_branch']=='qa' and failed['status']=='completed' and failed['conclusion']=='failure' and failed['run_attempt']==1,'prior preflight failure')
+    require(failed['head_sha']==FAILED and failed['head_branch']=='qa' and failed['status']=='completed' and failed['conclusion']=='failure' and failed['run_attempt']==1,'prior preflight failure')
     jobs=api('actions/runs/48712696160/jobs')['jobs']
     require(len(jobs)==1 and jobs[0]['id']==149739655730,'prior exact job')
     steps={s['name']:s['conclusion'] for s in jobs[0]['steps']}
     require(steps.get('Alcance exacto y reutilizacion de certificaciones')=='success' and steps.get('Acreditar identidad y readiness antes de cualquier escritura')=='failure' and steps.get('Adjuntar descargar y retirar un PDF de un borrador exclusivo QA')=='skipped','no previous business writes')
+    second=api("actions/runs/48713702067")
+    require(second["head_sha"]==BASE and second["head_branch"]=="qa" and second["conclusion"]=="failure" and second["run_attempt"]==1,"catalog preflight failure")
+    j=api("actions/runs/48713702067/jobs")["jobs"]
+    require(len(j)==1 and j[0]["id"]==149742979187,"catalog exact job")
+    s={x["name"]:x["conclusion"] for x in j[0]["steps"]}
+    require(s.get("Acreditar identidad y readiness antes de cualquier escritura")=="success" and s.get("Adjuntar descargar y retirar un PDF de un borrador exclusivo QA")=="failure","deployment identity previously approved")
     prior(48710195198,"636c5840ad33aca877b807360bc5c924e7d14653")
     prior(48705252407,"2984ca2bc42703cadffecfc562a3b82391f83b29")
     prior(48703865643,"35427c2b21995a1ff8ce61e02d91f67352693280")
@@ -81,10 +88,21 @@ def finish():
     require(saved["head"]==head and tuple(saved["pair"])==approved(head),"deployed identity changed")
     r=json.loads(Path(os.environ["RUNNER_TEMP"],"qa-lote21-adjuncion.json").read_text(encoding="utf8"))
     require(r["sha"]==head and r["environment"]=="QA" and r["stage"]=="complete" and r["confirmedPurchases"]==0
-            and all(r[k]=="PASS" for k in ("draft","upload","reload","download","anonymous","retirement","cleanup")),
+            and all(r[k]=="PASS" for k in ("catalog","catalogCleanup","draft","upload","reload","download","anonymous","retirement","cleanup")),
             "complete authenticated commercial evidence")
     print("QA_LOTE21_ATTACHMENT_LIVE_CLOSURE=PASS",flush=True)
+def finance():
+    head=scope()
+    saved=json.loads(Path(os.environ["RUNNER_TEMP"],"qa-lote21-attachment-pair.json").read_text(encoding="utf8"))
+    require(saved["head"]==head and tuple(saved["pair"])==approved(head),"finance deployed identity changed")
+    r=json.loads(Path(os.environ["RUNNER_TEMP"],"qa-finanzas-live-results.json").read_text(encoding="utf8"))
+    require(r["sha"]==head and r["environment"]=="QA" and r["businessWrites"]==0 and r["anonymousRoutes"]==1
+            and r["validatedWidths"]==[320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]
+            and all(r[k]=="PASS" for k in ("recovery","shape","summary"))
+            and (r["population"],r["detail"]) in (("EMPTY","NOT_RUN_NO_RECORDS"),("POPULATED","PASS")),
+            "corrected finance authenticated read evidence")
+    print("QA_LOTE22_CORRECTED_LIVE_READ=PASS population="+r["population"],flush=True)
 if __name__=="__main__":
-    modes={"plan":plan,"snapshot":snapshot,"finish":finish}
+    modes={"plan":plan,"snapshot":snapshot,"finish":finish,"finance":finance}
     require(len(sys.argv)==2 and sys.argv[1] in modes,"exact mode")
     modes[sys.argv[1]]()

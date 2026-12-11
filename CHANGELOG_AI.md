@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-10 Honduras — Lotes 21 y 22: recuperación de catálogos y lectura del código corregido
+
+Run 48713702067, job 149742979187: alcance y equivalencia LIVE aprobados; backend afecfa8a y frontend 0a9f85f. El recorrido se detuvo en preflight de catálogos antes del alta comercial. Se discrimina cada catálogo, se añade diagnóstico sin datos sensibles y aprovisionamiento sintético exclusivamente si falta proveedor o variante activa, con marca exacta, stock cero, permisos, retiro lógico y auditoría conservada. No se confirma compra ni se modifica catálogo preexistente. En paralelo se incorpora lectura autenticada LIVE de Finanzas del código corregido. No se cambia runtime ni esquema ni se incrementa la matriz sin evidencia.
+
 ## 2026-12-10 Honduras — Lote 21: recuperación de identidad de despliegue
 
 La ejecución 48712696160, job 149739655730, aprobó alcance, sintaxis y Chromium, pero falló antes de las operaciones comerciales: Render aún servía el backend 636c5840 y su despliegue causal afecfa8a se inició después de la finalización del control coordinado 48710919459. Vercel QA acreditó el commit 57dfc927; el servicio QA de Render inició dep-dcdnnfvf3r2c738sqha0 para afecfa8a. Se reutilizan únicamente controles aprobados, se exige identidad equivalente exacta y readiness, se amplía el presupuesto acotado y se registra diagnóstico de espera sin contenido sensible. Se verifica que la ejecución anterior no alcanzó escrituras. No se cambia runtime, esquema, permisos ni matriz. El cierre comercial sigue condicionado al resultado autenticado.

@@ -19,7 +19,7 @@ jobs:
   live:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     environment: QA
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -57,21 +57,37 @@ jobs:
             smoke
           fi
       - name: Acreditar identidad y readiness antes de cualquier escritura
+        id: identity
         timeout-minutes: 13
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/qa/qa-lote21-attachment-identity.py snapshot
       - name: Adjuntar descargar y retirar un PDF de un borrador exclusivo QA
-        timeout-minutes: 12
+        id: purchase
+        timeout-minutes: 15
         env:
           QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
           QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
           QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
         run: node .github/qa/qa-lote21-attachment-live.mjs
       - name: Acreditar cierre autenticado e identidad estable
+        if: ${{ !cancelled() && steps.purchase.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/qa/qa-lote21-attachment-identity.py finish
+      - name: Finanzas LIVE del codigo corregido
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node --check .github/qa/qa-finanzas-lote22/live.mjs
+          node .github/qa/qa-finanzas-lote22/live.mjs
+          python3 .github/qa/qa-lote21-attachment-identity.py finance
       - name: Conservar evidencia sintetica sin datos de terceros
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -80,5 +96,6 @@ jobs:
           path: |
             ${{ runner.temp }}/qa-lote21-adjuncion.json
             ${{ runner.temp }}/qa-lote21-attachment-pair.json
+            ${{ runner.temp }}/qa-finanzas-live-results.json
           if-no-files-found: warn
           retention-days: 14

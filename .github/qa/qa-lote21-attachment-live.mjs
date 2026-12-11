@@ -36,18 +36,29 @@ async function main(){
   check(user&&password&&/^[1-9][0-9]{0,14}$/.test(raw??'')&&id(Number(raw)),'designated QA account');
   const cfg=bind('live',Number(raw));
   const browser=await chromium.launch({headless:true});let ctx,client,own=null,docId=null,uploadAttempted=false,retired=false,createAttempted=false;
-  let provider,chosen,method;
+  let provider,chosen,method,providerFixture=null,productFixture=null,providerAttempt=false,productAttempt=false;
+  const proveedorName=marker+'-S',productoName=marker+'-P';
+  report.catalogCleanup='NOT_RUN';
   const purchasePath=()=>own?'/compras/'+own.id:null;
   const docPath=()=>purchasePath()+'/documentos';
   const owned=d=>d&&id(d.id)&&d.id===own?.id&&d.estado==='Borrador'&&d.estadoPago==='Pendiente'&&d.documentoReferencia===marker&&d.notas===marker&&d.proveedorId===provider.id&&d.creadoPorNombreUsuario?.toLowerCase()===user.trim().toLowerCase()&&Array.isArray(d.detalles)&&d.detalles.length===1&&d.detalles[0].productoId===chosen.productoId&&d.detalles[0].productoVarianteId===chosen.productoVarianteId&&d.detalles[0].cantidad===1&&d.detalles[0].costoUnitario===chosen.costoUnitario;
   const ownedDoc=d=>d&&id(d.id)&&d.compraId===own?.id&&d.nombreOriginal===filename&&d.contentType==='application/pdf'&&d.sizeBytes===payload.length;
   async function call(methodName,path,data){
-    const read=methodName==='GET'&&(/^\/(?:proveedores\/activos|metodos-pago\/activos|productos(?:\/[1-9][0-9]*)?|compras)(?:\?.*)?$/.test(path)||path===purchasePath()||path===docPath()||path===docPath()+'/'+docId+'/descargar');
+    const read=methodName==='GET'&&(/^\/(?:proveedores(?:\/activos|\/[1-9][0-9]*)?|metodos-pago\/activos|productos(?:\/[1-9][0-9]*)?|compras)(?:\?.*)?$/.test(path)||path===purchasePath()||path===docPath()||path===docPath()+'/'+docId+'/descargar');
     const mutate=(methodName==='POST'&&path==='/compras'&&data?.documentoReferencia===marker&&!own&&!createAttempted)||
-      (methodName==='DELETE'&&own&&(path===purchasePath()||id(docId)&&path===docPath()+'/'+docId));
+      (methodName==='DELETE'&&own&&(path===purchasePath()||id(docId)&&path===docPath()+'/'+docId))||
+      (methodName==='POST'&&path==='/proveedores'&&data?.nombre===proveedorName&&!providerAttempt)||
+      (methodName==='POST'&&path==='/productos'&&data?.Nombre===productoName&&data?.Descripcion===marker&&data?.Cantidad==='0'&&!productAttempt)||
+      (methodName==='DELETE'&&providerFixture&&path==='/proveedores/'+providerFixture.id)||
+      (methodName==='DELETE'&&productFixture&&path==='/productos/'+productFixture.id);
     check(read||mutate,'restricted API operation');
-    if(methodName==='POST')createAttempted=true;
-    const r=await client.fetch(origin+'/api'+path,{method:methodName,data,maxRedirects:0,maxRetries:0,timeout:45000,failOnStatusCode:false});
+    if(methodName==='POST'){
+      if(path==='/compras')createAttempted=true;
+      if(path==='/proveedores')providerAttempt=true;
+      if(path==='/productos')productAttempt=true;
+    }
+    const body=methodName==='POST'&&path==='/productos'?{multipart:data}:{data};
+    const r=await client.fetch(origin+'/api'+path,{method:methodName,...body,maxRedirects:0,maxRetries:0,timeout:45000,failOnStatusCode:false});
     env(r);return r;
   }
   const get=async path=>envelope(await call('GET',path));
@@ -87,19 +98,52 @@ async function main(){
     await page.waitForURL(u=>u.origin===origin&&u.pathname!=='/login');
     await expect.poll(()=>page.evaluate(({tenant,user})=>localStorage.getItem('solqaryn_empresa_solicitada_id')===tenant&&localStorage.getItem('solqaryn_user')?.toLowerCase()===user.trim().toLowerCase(),{tenant:raw,user})).toBe(true);
     client=await request.newContext({extraHTTPHeaders:{Authorization:'Bearer '+a.token,'X-Empresa-Id':raw,Accept:'application/json'},ignoreHTTPSErrors:false});
-    report.stage='catalog preflight';
-    const providers=list(await get('/proveedores/activos')).filter(x=>id(x.id)&&x.activo===true&&typeof x.nombre==='string'&&x.nombre.trim());
+    report.stage='payment catalog';
     const methods=list(await get('/metodos-pago/activos')).filter(x=>id(x.id)&&x.activo===true&&typeof x.codigo==='string'&&x.codigo.trim()&&typeof x.nombre==='string');
+    const norm=v=>v.trim().toUpperCase();
+    method=methods.find(m=>norm(m.codigo)==='EFECTIVO'&&methods.filter(x=>norm(x.codigo)===norm(m.codigo)||norm(x.nombre)===norm(m.codigo)).length===1)
+      ??methods.find(m=>!m.requiereBanco&&!m.requiereReferencia&&methods.filter(x=>norm(x.codigo)===norm(m.codigo)||norm(x.nombre)===norm(m.codigo)).length===1);
+    report.activeMethods=methods.length;
+    check(method,'unambiguous active payment method');
+    report.stage='supplier catalog';
+    const providers=list(await get('/proveedores/activos')).filter(x=>id(x.id)&&x.activo===true&&typeof x.nombre==='string'&&x.nombre.trim());
+    report.activeSuppliers=providers.length;
     provider=providers[0];
-    method=methods.find(m=>!m.requiereBanco&&!m.requiereReferencia&&methods.filter(x=>x.codigo.toLowerCase()===m.codigo.toLowerCase()||x.nombre.toLowerCase()===m.codigo.toLowerCase()).length===1);
-    check(provider&&method,'active supplier and unambiguous payment method; no catalog write');
+    if(!provider){
+      check(permissions.esAdministrador||['Proveedores:Crear','Proveedores:EliminarLogico'].every(p=>permissions.permisos.includes(p)),'synthetic supplier grants');
+      report.stage='synthetic supplier';
+      const existing=list(await get('/proveedores'));
+      check(!existing.some(x=>x.nombre===proveedorName),'unique synthetic supplier marker');
+      const ack=await envelope(await call('POST','/proveedores',{nombre:proveedorName}),201);
+      check(id(ack.id)&&ack.nombre===proveedorName&&ack.activo===true,'synthetic supplier identity');
+      providerFixture={id:ack.id};
+      provider=await get('/proveedores/'+ack.id);
+      check(provider.id===ack.id&&provider.nombre===proveedorName&&provider.activo===true,'synthetic supplier readback');
+    }
+    report.stage='product catalog';
     const products=list((await get('/productos?page=1&pageSize=100&activo=true')).items).filter(p=>id(p.id)&&p.activo===true);
+    report.activeProducts=products.length;
     for(const p of products.slice(0,20)){
       const d=await get('/productos/'+p.id);check(d.id===p.id,'product identity');
       const v=list(d.variantes).find(x=>id(x.id)&&x.productoId===p.id&&x.activo===true&&Number.isFinite(x.costo)&&x.costo>0);
       if(d.activo===true&&v){chosen={productoId:p.id,productoVarianteId:v.id,cantidad:1,costoUnitario:v.costo};break;}
     }
-    check(chosen,'active product and variant; no catalog write');
+    if(!chosen){
+      check(permissions.esAdministrador||['Productos:Crear','Productos:EliminarLogico'].every(p=>permissions.permisos.includes(p)),'synthetic product grants');
+      report.stage='synthetic product';
+      const existing=list((await get('/productos?search='+encodeURIComponent(productoName)+'&pageSize=200')).items);
+      check(!existing.some(x=>x.nombre===productoName),'unique synthetic product marker');
+      const ack=await envelope(await call('POST','/productos',{Nombre:productoName,Descripcion:marker,TipoInventario:'1',Cantidad:'0',Costo:'1',Precio:'2',UmbralStockBajo:'0',EsDestacado:'false'}),201);
+      check(id(ack.id)&&ack.nombre===productoName&&ack.descripcion===marker,'synthetic product identity');
+      productFixture={id:ack.id};
+      const d=await get('/productos/'+ack.id);
+      check(d.id===ack.id&&d.nombre===productoName&&d.descripcion===marker&&d.activo===true&&d.cantidad===0,'synthetic product readback');
+      const variants=list(d.variantes);
+      check(variants.length===1&&variants[0].esTecnica===true&&variants[0].activo===true&&variants[0].cantidad===0&&variants[0].costo===1&&id(variants[0].id)&&variants[0].productoId===d.id,'zero-stock technical variant');
+      chosen={productoId:d.id,productoVarianteId:variants[0].id,cantidad:1,costoUnitario:1};
+    }
+    report.catalog='PASS';
+    console.log('QA_LOTE21_CATALOG=PASS methods='+report.activeMethods+' suppliers='+report.activeSuppliers+' products='+report.activeProducts+' synthetic_supplier='+Number(!!providerFixture)+' synthetic_product='+Number(!!productFixture));
     report.stage='draft create';
     const existing=await get('/compras?search='+encodeURIComponent(marker)+'&pageSize=200');
     check(existing.totalCount===0&&list(existing.items).length===0,'unique synthetic marker');
@@ -174,7 +218,33 @@ async function main(){
         check((await call('GET',purchasePath())).status()===404,'logical draft removal');
         report.cleanup='PASS';
       }
-    }catch(e){if(report.cleanup==='NOT_RUN')report.cleanup='FAIL';throw e;}
+      if(client&&(providerAttempt||productAttempt)){
+        if(createAttempted&&report.cleanup!=='PASS')throw Error('Retain catalog until purchase reconciliation');
+        if(productAttempt&&!productFixture){
+          const found=list((await get('/productos?search='+encodeURIComponent(productoName)+'&pageSize=200')).items).filter(x=>x.nombre===productoName&&x.descripcion===marker&&id(x.id));
+          check(found.length===1,'uncertain product create; retain evidence');
+          productFixture={id:found[0].id};
+        }
+        if(productFixture){
+          const p=await get('/productos/'+productFixture.id);
+          check(p.id===productFixture.id&&p.nombre===productoName&&p.descripcion===marker&&p.cantidad===0&&list(p.variantes).every(v=>v.esTecnica===true&&v.cantidad===0),'exact zero-stock fixture');
+          await envelope(await call('DELETE','/productos/'+p.id));
+          check((await call('GET','/productos/'+p.id)).status()===404,'logical synthetic product retirement');
+        }
+        if(providerAttempt&&!providerFixture){
+          const found=list(await get('/proveedores')).filter(x=>x.nombre===proveedorName&&id(x.id));
+          check(found.length===1,'uncertain supplier create; retain evidence');
+          providerFixture={id:found[0].id};
+        }
+        if(providerFixture){
+          const p=await get('/proveedores/'+providerFixture.id);
+          check(p.id===providerFixture.id&&p.nombre===proveedorName&&p.activo===true,'exact supplier fixture');
+          await envelope(await call('DELETE','/proveedores/'+p.id));
+          check(!list(await get('/proveedores/activos')).some(x=>x.id===p.id),'synthetic supplier no longer active');
+        }
+      }
+      report.catalogCleanup='PASS';
+    }catch(e){if(report.cleanup==='NOT_RUN')report.cleanup='FAIL';report.catalogCleanup='FAIL';throw e;}
     finally{
       report.stage=stage;
       if(client)await client.dispose();
@@ -182,9 +252,9 @@ async function main(){
       await browser.close();
     }
   }
-  check(['draft','upload','reload','download','anonymous','retirement','cleanup'].every(k=>report[k]==='PASS'),'complete commercial attachment');
+  check(['catalog','catalogCleanup','draft','upload','reload','download','anonymous','retirement','cleanup'].every(k=>report[k]==='PASS'),'complete commercial attachment');
   report.stage='complete';
 }
 try{await main();console.log('QA_LOTE21_COMMERCIAL_ATTACHMENT=PASS draft=PASS upload=PASS reload=PASS sha256=PASS anonymous=DENIED retirement=PASS cleanup=PASS confirmations=0');}
-catch(e){console.error('QA_LOTE21_COMMERCIAL_ATTACHMENT=FAIL stage='+report.stage+' cleanup='+report.cleanup+' kind='+(e?.name==='TimeoutError'?'TIMEOUT':'ASSERTION_OR_ERROR'));process.exitCode=1;}
+catch(e){console.error('QA_LOTE21_COMMERCIAL_ATTACHMENT=FAIL stage='+report.stage+' cleanup='+report.cleanup+' kind='+(e?.name==='TimeoutError'?'TIMEOUT':'ASSERTION_OR_ERROR')+' reason='+(/^QA_ASSERT:[A-Za-z0-9 ;_.-]{1,110}$/.test(e?.message??'')?e.message:'redacted'));process.exitCode=1;}
 finally{writeFileSync(file,JSON.stringify(report,null,2)+'\n',{encoding:'utf8',mode:0o600});}
