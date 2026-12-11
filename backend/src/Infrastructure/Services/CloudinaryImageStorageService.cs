@@ -199,16 +199,8 @@ public class CloudinaryImageStorageService : IImageStorageService
         using var httpClient = new HttpClient(handler);
         try
         {
-            using var response = await httpClient.GetAsync(
-                url,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken);
-            if (!response.IsSuccessStatusCode) return null;
-
-            var contentType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
-            var memory = await ImageDownloadBuffer.ReadAsync(response.Content, cancellationToken);
-            if (memory is null) return null;
-            return (memory, contentType);
+            return await BoundedHttpDownloadBuffer.DownloadAsync(
+                httpClient, url, ImagenUploadSecurity.MaximoBytes, cancellationToken);
         }
         catch (OperationCanceledException)
         {

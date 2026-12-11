@@ -283,18 +283,8 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         using var httpClient = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
         try
         {
-            using var response = await httpClient.GetAsync(
-                url,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken);
-            if (!response.IsSuccessStatusCode)
-                return null;
-
-            var contentType = response.Content.Headers.ContentType?.MediaType
-                ?? "application/octet-stream";
-            var contenido = await BoundedHttpDownloadBuffer.ReadAsync(
-                response.Content, MaxDownloadBytes, cancellationToken);
-            return contenido is null ? null : (contenido, contentType);
+            return await BoundedHttpDownloadBuffer.DownloadAsync(
+                httpClient, url, MaxDownloadBytes, cancellationToken);
         }
         catch (OperationCanceledException)
         {
