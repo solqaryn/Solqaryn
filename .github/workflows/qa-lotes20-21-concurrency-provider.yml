@@ -1,0 +1,123 @@
+name: QA - Concurrencia contable y proveedor privado real
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-lotes20-21-concurrency-provider.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-lotes20-21-concurrency-provider
+  cancel-in-progress: false
+
+jobs:
+  period-concurrency:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '003ef4010c060c555ff66a7ababa3ef46a0a612d'
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Identidad causal y Scope Lock
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '003ef4010c060c555ff66a7ababa3ef46a0a612d'
+          test "$(git rev-parse HEAD^)" = '5bddc99713f30ac1942777ce1d2b69933f2c818b'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Altas y cierres concurrentes en MySQL descartable
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaPeriodoContableConcurrencyV11Tests|FullyQualifiedName~N49GPeriodoContableConcurrencyRegressionTests|FullyQualifiedName~N49GPeriodoContableApiServiceRegressionTests|FullyQualifiedName~PeriodoContableIdempotencyTests' --logger "trx;LogFileName=qa-period-concurrency-v11.trx"
+          echo QA_V11_PERIOD_CONCURRENCY_CANDIDATE=PASS
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-v11-period-concurrency
+          path: backend/tests/Solqaryn.Tests/TestResults/qa-period-concurrency-v11.trx
+          if-no-files-found: warn
+          retention-days: 14
+
+  private-provider:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '743d12c5485c9ab8b6dd722d4eceba5aecf1ac95'
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Identidad causal y Scope Lock
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '743d12c5485c9ab8b6dd722d4eceba5aecf1ac95'
+          test "$(git rev-parse HEAD^)" = 'b22a8592f119e76c6ba611f53f9be33bb707fb52'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar el ensayo de proveedor sin credenciales
+        working-directory: backend
+        run: dotnet build tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release
+      - name: Comprobar disponibilidad de las credenciales QA sin revelar valores
+        id: binding
+        env:
+          SOLQARYN_QA_CLOUDINARY_CLOUD_NAME: ${{ vars.SOLQARYN_QA_CLOUDINARY_CLOUD_NAME }}
+          SOLQARYN_QA_CLOUDINARY_API_KEY: ${{ secrets.SOLQARYN_QA_CLOUDINARY_API_KEY }}
+          SOLQARYN_QA_CLOUDINARY_API_SECRET: ${{ secrets.SOLQARYN_QA_CLOUDINARY_API_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$SOLQARYN_QA_CLOUDINARY_CLOUD_NAME" && -n "$SOLQARYN_QA_CLOUDINARY_API_KEY" && -n "$SOLQARYN_QA_CLOUDINARY_API_SECRET" ]]; then
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+            echo QA_LOTE21_PROVIDER_BINDING=AVAILABLE
+          else
+            echo 'configured=false' >> "$GITHUB_OUTPUT"
+            echo QA_LOTE21_REAL_PROVIDER=NOT_RUN_MISSING_QA_BINDING
+            echo 'Proveedor real: NO EJECUTADO. Faltan credenciales protegidas del entorno QA. No equivale a certificación.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Proveedor QA real con PDF y PNG descartables
+        if: steps.binding.outputs.configured == 'true'
+        working-directory: backend
+        env:
+          SOLQARYN_QA_CLOUDINARY_PROBE: '1'
+          SOLQARYN_QA_CLOUDINARY_CLOUD_NAME: ${{ vars.SOLQARYN_QA_CLOUDINARY_CLOUD_NAME }}
+          SOLQARYN_QA_CLOUDINARY_API_KEY: ${{ secrets.SOLQARYN_QA_CLOUDINARY_API_KEY }}
+          SOLQARYN_QA_CLOUDINARY_API_SECRET: ${{ secrets.SOLQARYN_QA_CLOUDINARY_API_SECRET }}
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCompraDocumentoProveedorRealTests' --logger "trx;LogFileName=qa-compra-provider-real.trx"
+          echo QA_LOTE21_REAL_PROVIDER=PASS
+      - if: always() && steps.binding.outputs.configured == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-compra-provider-real
+          path: backend/tests/Solqaryn.Tests/TestResults/qa-compra-provider-real.trx
+          if-no-files-found: warn
+          retention-days: 14
