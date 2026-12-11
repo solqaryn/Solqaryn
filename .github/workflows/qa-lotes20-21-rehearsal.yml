@@ -1,0 +1,195 @@
+name: QA - Ensayo V11 restaurado y comprobantes privados
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-lotes20-21-rehearsal.yml'
+      - '.github/qa/qa-accounting-v11-verify.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+
+jobs:
+  accounting-restore:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    environment: QA
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -psolqaryn-ci-qa-disposable-only --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope y antecedente aprobado
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '5f0eb0f060cbef528dae03c1232c09180ed7dd37'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          python3 -m py_compile .github/qa/qa-accounting-v11-verify.py
+          python3 .github/qa/qa-checkout-v6-verify.py self-test-dump
+      - name: Instalar cliente
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y mysql-client
+      - name: Respaldo cifrado exclusivamente lectura de QA V10
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          BACKUP_PASSPHRASE: ${{ secrets.SOLQARYN_QA_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$DB_HOST" = solqaryn-mysql-solqaryn.h.aivencloud.com
+          test "$DB_PORT" = 14402
+          test "$DB_NAME" = solqaryn_qa
+          test "$DB_USER" = solqaryn_qa_user
+          test -n "$DB_PASSWORD"
+          test "${#BACKUP_PASSPHRASE}" -ge 32
+          export MYSQL_PWD="$DB_PASSWORD"
+          qsource(){ mysql --protocol=TCP --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --raw --skip-column-names "$DB_NAME" -e "$1"; }
+          test "$(qsource 'SELECT DATABASE();')" = "$DB_NAME"
+          test "$(qsource "SELECT SUBSTRING_INDEX(CURRENT_USER(),'@',1);")" = "$DB_USER"
+          case "$(qsource 'SELECT VERSION();')" in 8.4.11|8.4.11-*) ;; *) exit 1;; esac
+          topology_sql="SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261201124500_QaCentroCostoOwnershipV10'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11'));"
+          test "$(qsource "$topology_sql")" = '142:119:1:0'
+          folder="$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          mkdir -m 700 "$folder"
+          dump="$folder/qa.sql"
+          trap 'rm -f "$dump"' EXIT
+          qsource 'SHOW GRANTS FOR CURRENT_USER();' | LC_ALL=C sort | sha256sum | cut -d' ' -f1 > "$folder/qa-source-grants.sha256"
+          mysqldump --protocol=TCP --ssl-mode=REQUIRED -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --skip-extended-insert --hex-blob --routines --triggers "$DB_NAME" > "$dump" 2>"$RUNNER_TEMP/qa-v11-dump-error.log"
+          test -s "$dump"
+          test "$(qsource "$topology_sql")" = '142:119:1:0'
+          test "$(qsource 'SHOW GRANTS FOR CURRENT_USER();' | LC_ALL=C sort | sha256sum | cut -d' ' -f1)" = "$(cat "$folder/qa-source-grants.sha256")"
+          env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD QA_SNAPSHOT_TABLE_COUNT=142 python3 .github/qa/qa-checkout-v6-verify.py dump-manifest "$dump" "$folder/qa-rowcounts.json"
+          sha256sum "$dump" | cut -d' ' -f1 > "$folder/qa-plaintext.sha256"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSPHRASE -in "$dump" -out "$folder/qa.sql.enc"
+          (cd "$folder"; sha256sum qa.sql.enc qa-rowcounts.json qa-source-grants.sha256 qa-plaintext.sha256 > qa-encrypted.sha256)
+          rm -f "$dump"
+          echo QA_V11_BACKUP_ENCRYPTED=PASS
+          echo QA_SOURCE_IAM_UNCHANGED=PASS
+          echo QA_ORIGINAL_DB_WRITES=0
+      - name: Restaurar copia cifrada local sin credenciales de origen
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.SOLQARYN_QA_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          (cd "$folder"; sha256sum -c qa-encrypted.sha256)
+          actual="$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$folder/qa.sql.enc" | sha256sum | cut -d' ' -f1)"
+          test "$actual" = "$(cat "$folder/qa-plaintext.sha256")"
+          export MYSQL_PWD=solqaryn-ci-qa-disposable-only
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root -e 'CREATE DATABASE solqaryn_qa_restore_ephemeral CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$folder/qa.sql.enc" | mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root solqaryn_qa_restore_ephemeral 2>"$RUNNER_TEMP/qa-v11-restore-error.log"
+          env -u BACKUP_PASSPHRASE -u MYSQL_PWD LOCAL_MYSQL_PASSWORD=solqaryn-ci-qa-disposable-only QA_SNAPSHOT_TABLE_COUNT=142 python3 .github/qa/qa-checkout-v6-verify.py verify-restore
+          echo QA_V11_BACKUP_RESTORE=PASS
+      - name: Capturar datos y esquema históricos antes de migración
+        env:
+          LOCAL_MYSQL_PASSWORD: solqaryn-ci-qa-disposable-only
+        run: python3 .github/qa/qa-accounting-v11-verify.py capture
+      - name: Checkout exacto del candidato aprobado
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '2b3a7e09f806cad50de1239c12455a4aff3611ad'
+          path: candidate-v11
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Aplicar exclusivamente V11 en restauración descartable
+        working-directory: candidate-v11
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_restore_ephemeral;User=root;Password=solqaryn-ci-qa-disposable-only;SslMode=Disabled;AllowPublicKeyRetrieval=True;'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '2b3a7e09f806cad50de1239c12455a4aff3611ad'
+          test "$(git rev-parse HEAD^)" = '2fa5c0398fc82ab1ee8ed35909c7683897023fa3'
+          node scripts/verify-project-scope.mjs
+          cd backend
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
+          dotnet ef migrations script 20261201124500_QaCentroCostoOwnershipV10 20261210190000_QaAccountingOwnershipV11 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --output "$RUNNER_TEMP/qa-accounting-v11-exact.sql"
+          sha256sum "$RUNNER_TEMP/qa-accounting-v11-exact.sql" | cut -d' ' -f1 > "$RUNNER_TEMP/qa-accounting-v11-exact.sha256"
+          dotnet ef database update 20261210190000_QaAccountingOwnershipV11 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --connection "$ConnectionStrings__DefaultConnection" >"$RUNNER_TEMP/qa-v11-ef.log" 2>&1 || { echo QA_V11_MIGRATION_LOCAL_FAILED; exit 1; }
+      - name: Verificar conservación y claves físicas
+        env:
+          LOCAL_MYSQL_PASSWORD: solqaryn-ci-qa-disposable-only
+        run: python3 .github/qa/qa-accounting-v11-verify.py verify
+      - name: Conservar respaldo cifrado y huella de SQL verificados
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-v11-respaldo-restaurado
+          path: |
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa.sql.enc
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-plaintext.sha256
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-encrypted.sha256
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-rowcounts.json
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-source-grants.sha256
+            ${{ runner.temp }}/qa-accounting-v11-exact.sql
+            ${{ runner.temp }}/qa-accounting-v11-exact.sha256
+          retention-days: 14
+          if-no-files-found: error
+      - name: Limpiar archivos temporales sensibles
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          rm -f "$RUNNER_TEMP/qa-accounting-v11-fingerprints.json" "$RUNNER_TEMP/qa-v11-dump-error.log" "$RUNNER_TEMP/qa-v11-restore-error.log" "$RUNNER_TEMP/qa-v11-ef.log" "$RUNNER_TEMP/qa-accounting-v11-exact.sql" "$RUNNER_TEMP/qa-accounting-v11-exact.sha256"
+
+  private-attachment-candidate:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 'af2f4a5eccfcdd0aa899aa6b440b7553f6968606'
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Identidad del candidato y revisión de delta
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'af2f4a5eccfcdd0aa899aa6b440b7553f6968606'
+          test "$(git rev-parse HEAD^)" = '5f0eb0f060cbef528dae03c1232c09180ed7dd37'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y verificar protocolo privado, conservación y aislamiento
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaCompraDocumentoPrivadoTests|FullyQualifiedName~Priority3FileSecurityTests|FullyQualifiedName~CloudinaryEnvironmentIsolationTests' --logger "trx;LogFileName=qa-private-comprobantes-candidate.trx"
+          echo QA_LOTE21_PRIVATE_PROTOCOL_LOCAL=PASS
+          echo QA_LOTE21_REAL_PROVIDER=NOT_RUN
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote21-comprobantes-private-candidate
+          path: backend/tests/Solqaryn.Tests/TestResults/qa-private-comprobantes-candidate.trx
+          if-no-files-found: warn
+          retention-days: 14
