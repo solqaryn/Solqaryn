@@ -1767,6 +1767,34 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             var rejected = Assert.Single(compensated);
             Assert.NotEqual(retained.PublicId, rejected);
             Assert.DoesNotContain(active, x => x.PublicId == rejected);
+
+            // Verify the committed compensation chain independently of the
+            // provider fixture. No local confirmation may belong to this attempt.
+            await using (var verify = new AppDbContext(options))
+            {
+                var facts = await verify.Set<RegistroAuditoria>().IgnoreQueryFilters().AsNoTracking()
+                    .Where(x => x.EmpresaId == b.Id && x.UsuarioId == userB.Id &&
+                        x.Entidad == "CompraDocumentoCarga" && x.ReferenciaId == crowded.Purchase &&
+                        x.Modulo == ModuloSistema.Compras && x.Accion == AccionPermiso.Editar)
+                    .OrderBy(x => x.Id).ToListAsync();
+                var payloads = facts.Select(x => System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(x.ValoresNuevos!)).ToList();
+                var chain = Assert.Single(payloads.GroupBy(x => x.GetProperty("operacionId").GetString())
+                    .Where(g => g.Any(x => x.GetProperty("estado").GetString() == "INTENCION_COMPENSACION_CARGA")));
+                Assert.Equal(new[] { "INTENCION_CARGA", "ACK_CARGA_PROVEEDOR", "INTENCION_COMPENSACION_CARGA", "ACK_COMPENSACION_CARGA" },
+                    chain.Select(x => x.GetProperty("estado").GetString()).ToArray());
+                var rejectedDigest = CompraDocumentoReservaCarga.CalcularHuellaObjeto(b.Id, crowded.Purchase,
+                    $"https://example.invalid/{rejected}", rejected, "raw");
+                Assert.All(chain.Skip(1), x => Assert.Equal(rejectedDigest, x.GetProperty("huellaObjeto").GetString()));
+                var evidence = await ReadUploadEvidenceAsync(b.Id, userB.Id, crowded.Purchase, chain.Key!);
+                Assert.Equal(CompraDocumentoEvidenciaSql.CompensacionProveedorConfirmada, evidence.Etapa);
+                Assert.Equal(rejectedDigest, evidence.HuellaObjeto);
+                Assert.Null(evidence.DocumentoId);
+                Assert.Equal(CompraDocumentoObservacionLocal.NoConsultada, evidence.Local);
+                Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                    await ReadEvidenceAsync(a.Id, userA.Id, ownA.Purchase, chain.Key!));
+                Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                    await ReadEvidenceAsync(b.Id, userB.Id, ownB.Purchase, chain.Key!));
+            }
         }
         finally
         {

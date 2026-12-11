@@ -131,7 +131,7 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
                 r.Modulo == ModuloSistema.Compras && r.Accion == AccionPermiso.Editar &&
                 (r.Entidad == "CompraDocumento" || r.Entidad == "CompraDocumentoCarga") &&
                 r.ValoresNuevos != null && r.ValoresNuevos.Contains(token))
-            .OrderBy(r => r.Id).Take(4).ToListAsync(cancellationToken);
+            .OrderBy(r => r.Id).Take(5).ToListAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (_context.AuthorizedCommercialEmpresaId != tenant.EmpresaId)
             throw new ForbiddenAccessException("El contexto comercial cambió durante la lectura.");
@@ -166,8 +166,9 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
         IReadOnlyList<RegistroAuditoria> facts, int compraId, string operacionId)
     {
         if (facts.Count == 0) return new(CompraDocumentoEvidenciaSql.SinEvidencia, null, null, null);
-        if (facts.Count > 3) return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
+        if (facts.Count > 4) return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
         bool? carga = null;
+        var compensacion = false;
         int? documentoId = null;
         string? huella = null;
         bool? reservaPresente = null;
@@ -195,10 +196,14 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
 
                 var estado = stage.GetString();
                 carga ??= estado == "INTENCION_CARGA";
+                if (carga.Value && i == 2 && estado == "INTENCION_COMPENSACION_CARGA")
+                    compensacion = true;
                 var expected = carga.Value
-                    ? new[] { "INTENCION_CARGA", "ACK_CARGA_PROVEEDOR", "CARGA_LOCAL_CONFIRMADA" }
+                    ? compensacion
+                        ? new[] { "INTENCION_CARGA", "ACK_CARGA_PROVEEDOR", "INTENCION_COMPENSACION_CARGA", "ACK_COMPENSACION_CARGA" }
+                        : new[] { "INTENCION_CARGA", "ACK_CARGA_PROVEEDOR", "CARGA_LOCAL_CONFIRMADA" }
                     : new[] { "INTENCION", "ACK_PROVEEDOR", "RETIRO_LOCAL_CONFIRMADO" };
-                if (estado != expected[i])
+                if (i >= expected.Length || estado != expected[i])
                     return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
 
                 if (carga.Value)
@@ -224,10 +229,19 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
                         if (tipoReserva != tipo.GetString() || huellaReserva != destino.GetString())
                             return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
                     }
-                    if (i < 2 && (fact.Entidad != "CompraDocumentoCarga" || fact.ReferenciaId != compraId) ||
-                        i == 2 && (fact.Entidad != "CompraDocumento" || fact.ReferenciaId is not > 0))
+                    if (compensacion && (!tieneTipo || root.TryGetProperty("documentoId", out _)))
                         return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
-                    if (i == 2) documentoId = fact.ReferenciaId;
+                    if (i < 2 || compensacion)
+                    {
+                        if (fact.Entidad != "CompraDocumentoCarga" || fact.ReferenciaId != compraId)
+                            return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
+                    }
+                    else
+                    {
+                        if (i != 2 || fact.Entidad != "CompraDocumento" || fact.ReferenciaId is not > 0)
+                            return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
+                        documentoId = fact.ReferenciaId;
+                    }
                 }
                 else
                 {
@@ -265,7 +279,10 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
         {
             return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
         }
-        var etapa = facts.Count switch
+        var etapa = compensacion
+            ? facts.Count == 3 ? CompraDocumentoEvidenciaSql.CompensacionIntencionRegistrada
+                : CompraDocumentoEvidenciaSql.CompensacionProveedorConfirmada
+            : facts.Count switch
         {
             1 => CompraDocumentoEvidenciaSql.IntencionRegistrada,
             2 => CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada,

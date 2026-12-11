@@ -9,7 +9,9 @@ public enum CompraDocumentoEvidenciaSql
     IntencionRegistrada,
     ConfirmacionProveedorRegistrada,
     ConfirmacionLocalRegistrada,
-    Inconsistente
+    Inconsistente,
+    CompensacionIntencionRegistrada,
+    CompensacionProveedorConfirmada
 }
 
 public enum CompraDocumentoObservacionLocal
