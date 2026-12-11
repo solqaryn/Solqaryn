@@ -1,0 +1,84 @@
+name: QA - Lote 21 adjuncion comercial LIVE
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-lote21-attachment-live.yml'
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+concurrency:
+  group: qa-lote21-attachment-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto y reutilizacion de certificaciones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          node --check .github/qa/qa-lote21-attachment-live.mjs
+          python3 -m py_compile .github/qa/qa-lote21-attachment-identity.py
+          python3 .github/qa/qa-lote21-attachment-identity.py plan
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium con dependencias bloqueadas
+        working-directory: frontend
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          smoke() {
+            timeout --kill-after=5s 45s node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Chromium smoke");}finally{await b.close();}'
+          }
+          if ! smoke; then
+            timeout --kill-after=15s 3m ./node_modules/.bin/playwright install-deps chromium
+            smoke
+          fi
+      - name: Acreditar identidad y readiness antes de cualquier escritura
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/qa/qa-lote21-attachment-identity.py snapshot
+      - name: Adjuntar descargar y retirar un PDF de un borrador exclusivo QA
+        timeout-minutes: 12
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-lote21-attachment-live.mjs
+      - name: Acreditar cierre autenticado e identidad estable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/qa/qa-lote21-attachment-identity.py finish
+      - name: Conservar evidencia sintetica sin datos de terceros
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote21-commercial-attachment
+          path: |
+            ${{ runner.temp }}/qa-lote21-adjuncion.json
+            ${{ runner.temp }}/qa-lote21-attachment-pair.json
+          if-no-files-found: warn
+          retention-days: 14
