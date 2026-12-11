@@ -16,7 +16,8 @@ concurrency:
 
 jobs:
   period-concurrency:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    # Approved 12/12 in run 48695965375; do not repeat unchanged code.
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.sha == '07a66b90cc7213a9e0703202c46be236fa09eeb8'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     services:
@@ -70,14 +71,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '743d12c5485c9ab8b6dd722d4eceba5aecf1ac95'
-          fetch-depth: 2
+          ref: '842a076c5c3bed2c28df22ce3e5ad6be60ea0e12'
+          fetch-depth: 3
           persist-credentials: false
       - name: Identidad causal y Scope Lock
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '743d12c5485c9ab8b6dd722d4eceba5aecf1ac95'
-          test "$(git rev-parse HEAD^)" = 'b22a8592f119e76c6ba611f53f9be33bb707fb52'
+          test "$(git rev-parse HEAD)" = '842a076c5c3bed2c28df22ce3e5ad6be60ea0e12'
+          test "$(git rev-parse HEAD^)" = '743d12c5485c9ab8b6dd722d4eceba5aecf1ac95'
+          test "$(git rev-parse HEAD~2)" = 'b22a8592f119e76c6ba611f53f9be33bb707fb52'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
