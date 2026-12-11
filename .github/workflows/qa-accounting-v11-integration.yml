@@ -1,4 +1,4 @@
-name: QA - Integracion contable V11 previa a despliegue
+name: QA - Contabilidad V11 integrada en candidato
 
 on:
   push:
@@ -8,77 +8,258 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  statuses: read
 
 concurrency:
-  group: qa-accounting-v11-integration
+  group: qa-contabilidad-v11-integrada-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  integrated:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
-    runs-on: ubuntu-latest
+  local:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: Contabilidad V11 - backend, MySQL y aislamiento
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     services:
       mysql:
-        image: mysql:8.4.11
+        image: mysql:8.4
         env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_ROOT_HOST: '%'
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-cmd="mysqladmin ping -h localhost"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'e2e_admin'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '320,412,768,1920'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Cloudinary__CloudName: 'e2e-not-used'
+      Cloudinary__ApiKey: '000000000000000'
+      Cloudinary__ApiSecret: 'ci-local-placeholder'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '6f968c341e710a680632f35f01baabbaebc13dc2'
-          fetch-depth: 3
+          ref: '5f9226fda9d7db8d0072aacd86d7446b25bc8e32'
+          fetch-depth: 0
           persist-credentials: false
-      - name: Verificar identidad exacta e integracion sin cambios ajenos
+      - name: Scope y credenciales desechables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '6f968c341e710a680632f35f01baabbaebc13dc2'
-          test "$(git rev-parse HEAD^)" = 'cd8b316c721b11fcc8a500e09cfee31843b3f1a5'
-          test "$(git rev-parse HEAD~2)" = '866384d9ee4c41b27445f577b4ee9be85743cd9c'
-          git diff --check HEAD~2 HEAD
+          test "$CI" = true
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_WORKFLOW" = 'QA - Contabilidad V11 integrada en candidato'
+          echo QA_LOTE20_INVOCATION=PASS
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          test "$(git rev-parse HEAD)" = '5f9226fda9d7db8d0072aacd86d7446b25bc8e32'
+          test "$(git rev-parse HEAD^)" = '57e55361efa637e156700a8103eea54813af87c8'
+          git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 13
+          git diff --quiet HEAD^ HEAD -- backend/src/Domain backend/src/Application backend/src/Infrastructure/Persistence/Configurations scripts .agents AGENTS.md render.yaml frontend/src
+          echo QA_LOTE20_V11_CURRENT_CANDIDATE=PASS
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
-      - name: Compilar solucion completa y ejecutar regresion backend
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
         working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
         run: |
           set -euo pipefail
           dotnet restore Solqaryn.sln
           dotnet build Solqaryn.sln --configuration Release --no-restore
-          dotnet test Solqaryn.sln --configuration Release --no-build --filter 'Category!=Integration&Category!=ExternalQA' --logger "trx;LogFileName=qa-v11-integrated-backend.trx"
-      - name: Ejecutar regresiones relacionales de titularidad y concurrencia
-        working-directory: backend
-        run: |
-          set -euo pipefail
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaAccountingOwnershipV11Tests|FullyQualifiedName~QaPeriodoContableConcurrencyV11Tests|FullyQualifiedName~QaCentroCostoOwnershipTests|FullyQualifiedName~AsientoContableWriterTests|FullyQualifiedName~Priority3FileSecurityTests|FullyQualifiedName~FinanzasServiceTests|FullyQualifiedName~PerfilServiceTests' --logger "trx;LogFileName=qa-v11-integrated-causal.trx"
-      - name: Verificar modelo Oracle y SQL exacto del candidato integrado
-        working-directory: backend
-        env:
-          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_accounting_design_only;User=root;Password=root;'
-        run: |
-          set -euo pipefail
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter 'Category!=Integration&Category!=ExternalQA' --logger "trx;LogFileName=qa-lote20-v11.trx"
           dotnet tool restore
           dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          echo QA_LOTE20_ORACLE_MODEL_PARITY=PASS
           dotnet ef migrations script 20261201124500_QaCentroCostoOwnershipV10 20261210190000_QaAccountingOwnershipV11 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --output "$RUNNER_TEMP/qa-v11-integrated.sql"
-          test -s "$RUNNER_TEMP/qa-v11-integrated.sql"
-          sha256sum "$RUNNER_TEMP/qa-v11-integrated.sql" | cut -d' ' -f1
-          echo QA_V11_INTEGRATION_PREDEPLOY=PASS
-          echo QA_V11_SOURCE_DDL=NOT_RUN
-      - if: always()
+          test "$(sha256sum "$RUNNER_TEMP/qa-v11-integrated.sql" | cut -d' ' -f1)" = '5d11f5650ad4698cdabeccf8b9e537d0ce65ea18b59399e00e3cad3fe482c808'
+          echo QA_V11_INTEGRATED_SQL_MATCH=PASS
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaAccountingOwnershipV11Tests' --logger "trx;LogFileName=qa-v11-physical.trx"
+          echo QA_V11_PHYSICAL_KEYS_TESTED=PASS
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # V8 y V9 ya existen en el esquema descartable preparado por el bootstrap.
+          # La lectura de galerías vacías no requiere tráfico al proveedor.
+          # Habilitar únicamente en este proceso local con credenciales ficticias.
+          test "$Cloudinary__CloudName" = e2e-not-used
+          test "$Cloudinary__ApiKey" = 000000000000000
+          test "$Cloudinary__ApiSecret" = ci-local-placeholder
+          SucursalGaleria__Enabled=true RegistroGaleria__Enabled=true Cloudinary__EnvironmentPrefix=solqaryn_qa \
+            nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar dependencias bloqueadas por lockfile
+        working-directory: frontend
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout --kill-after=10s 5m npm ci
+          test -x node_modules/.bin/playwright
+          echo QA_RESIDUAL_NPM=PASS
+      - name: Comprobar cliente MySQL del runner
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v mysql >/dev/null 2>&1; then
+            echo QA_RESIDUAL_MYSQL_INSTALL=REQUIRED
+            timeout --kill-after=10s 2m sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 -o APT::Update::Error-Mode=any update
+            timeout --kill-after=10s 2m sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 install -y --no-install-recommends default-mysql-client
+          fi
+          mysql --version
+          test "$(MYSQL_PWD=qa-local-fixture-only timeout 10s mysql --protocol=tcp -h 127.0.0.1 -P 3306 -u root solqaryn_qa_route_audit --batch --skip-column-names -e 'SELECT 1')" = 1
+          echo QA_RESIDUAL_MYSQL_CLIENT=PASS
+      - name: Descargar Chromium y comprobar arranque real
+        working-directory: frontend
+        timeout-minutes: 12
+        shell: bash
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m ./node_modules/.bin/playwright install chromium
+          smoke() {
+            timeout --kill-after=5s 45s node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000}); try {const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Chromium smoke");} finally {await b.close();}'
+          }
+          if ! smoke; then
+            echo QA_RESIDUAL_BROWSER_DEPS=REQUIRED
+            timeout --kill-after=15s 4m ./node_modules/.bin/playwright install-deps chromium
+            smoke
+          fi
+          echo QA_RESIDUAL_CHROMIUM=PASS
+      - name: Compilacion de produccion y presupuestos del ajuste visual
+        working-directory: frontend
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-lote20-angular-build.log"
+          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-lote20-angular-build.log"
+          node scripts/validate-environment-routing.mjs
+          echo QA_LOTE20_PRODUCTION_BUILD=PASS
+      - name: Compilar y comprobar frontend local
+        working-directory: frontend
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 7m npm run build -- --configuration development --source-map=false
+          test -s dist/solqaryn-frontend/browser/index.html
+          echo QA_RESIDUAL_FRONTEND=PASS
+      - name: Operaciones reales de Contabilidad
+        id: scenarios
+        timeout-minutes: 20
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/serve-qa-audit.mjs > "$RUNNER_TEMP/qa-route-frontend.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --max-time 3 -H 'Accept: text/html' http://127.0.0.1:4200/login -o "$RUNNER_TEMP/qa-route-login.html" && cmp -s dist/solqaryn-frontend/browser/index.html "$RUNNER_TEMP/qa-route-login.html"; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          curl --fail --silent --max-time 5 http://127.0.0.1:5005/health/ready >/dev/null
+          cp ../.github/qa/qa-lote20-v11/operations.qa.ts e2e/qa-finanzas-integral.qa.ts
+          cp ../.github/qa/qa-finanzas-lote22/playwright.qa-finanzas-integral.config.ts .
+          ./node_modules/.bin/playwright test --config=playwright.qa-finanzas-integral.config.ts --list
+          ./node_modules/.bin/playwright test --config=playwright.qa-finanzas-integral.config.ts --workers=1 --retries=0
+          python3 -c 'import xml.etree.ElementTree as E; c=list(E.parse("test-results/qa-finanzas-integral-results.xml").getroot().iter("testcase")); assert len(c)==1 and c[0].get("name")=="contabilidad V11 escrituras y segregacion empresarial" and all(c[0].find(k) is None for k in ("failure","error","skipped")); output=c[0].findtext("system-out") or ""; assert "QA_LOTE20_V11_OPERATIONS=PASS" in output.splitlines(); print("QA_LOTE20_LOCAL_JUNIT=PASS cases=1")'
+      - name: Diagnostico causal de API local si falla el escenario
+        if: ${{ failure() && steps.scenarios.outcome == 'failure' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+          log="$RUNNER_TEMP/qa-route-api.log"
+          if test -f "$log"; then
+            grep -E '^[[:space:]]*(fail:|[[:alnum:]_.]+Exception:|at )' "$log" | tail -n 100 || true
+          fi
+      - name: Publicar evidencia de operaciones
+        if: ${{ always() && !cancelled() && steps.scenarios.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: qa-v11-integrated-evidence
+          name: qa-lote20-v11-operations
+          path: frontend/test-results/qa-finanzas-integral-results.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar regresion backend
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote20-v11-backend
           path: |
-            backend/**/TestResults/qa-v11-integrated-*.trx
+            backend/**/TestResults/qa-lote20-v11.trx
+            backend/**/TestResults/qa-v11-physical.trx
             ${{ runner.temp }}/qa-v11-integrated.sql
           if-no-files-found: warn
           retention-days: 14
