@@ -15,7 +15,7 @@ curl --fail --silent --show-error --max-time 20 -H 'Cache-Control: no-cache' -D 
 served="$(tr -d '\r' < "$RUNNER_TEMP/qa-v11-health.headers" | awk 'tolower($1)=="x-solqaryn-backend-commit:" {print $2}')"
 [[ "$served" =~ ^[0-9a-f]{40}$ ]]
 case "$served" in
-  '3d7733a5aebec645f4996cc07f78f9aaac79ac01'|"$(git rev-parse HEAD^)"|"$GITHUB_SHA") ;;
+  '3d7733a5aebec645f4996cc07f78f9aaac79ac01'|'f391beda4d5ef92185fdfc2cad3752631c690d07'|"$(git rev-parse HEAD^)"|"$GITHUB_SHA") ;;
   *) echo 'QA_V11_UNEXPECTED_BACKEND_SHA' >&2; exit 1 ;;
 esac
 git diff --quiet '3d7733a5aebec645f4996cc07f78f9aaac79ac01' "$served" -- backend frontend render.yaml
