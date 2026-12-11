@@ -122,12 +122,8 @@ public class CompraDocumentoService : ICompraDocumentoService
         var almacenado = await _storage.UploadReservedAsync(tenant, archivo, reserva, cancellationToken);
         if (almacenado.ResourceType != reserva.ResourceType)
             throw new BusinessRuleException("El proveedor no confirmó el tipo de recurso reservado.");
-        var huellaObjeto = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                empresaId = tenant.EmpresaId, compraId,
-                almacenado.Url, almacenado.PublicId, almacenado.ResourceType
-            })));
+        var huellaObjeto = CompraDocumentoReservaCarga.CalcularHuellaObjeto(tenant.EmpresaId, compraId,
+            almacenado.Url, almacenado.PublicId, almacenado.ResourceType);
         var documento = new CompraDocumento
         {
             EmpresaId = tenant.EmpresaId,
@@ -441,23 +437,43 @@ public class CompraDocumentoService : ICompraDocumentoService
         var evidencia = await _documentoRepository.LeerEvidenciaCargaOperacionAsync(tenant, compraId, operacionId, ct);
         await VerificarEvidenciaAsync(tenant, compraId, ct);
         var reserva = evidencia.Reserva;
-        if (reserva is null || !CompraDocumentoReservaCarga.EsOperacionCanonica(operacionId) ||
+        var formaValida = evidencia.Etapa switch
+        {
+            CompraDocumentoEvidenciaSql.IntencionRegistrada =>
+                evidencia.HuellaObjeto is null && evidencia.DocumentoId is null &&
+                evidencia.Local == CompraDocumentoObservacionLocal.NoConsultada,
+            CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada =>
+                CompraDocumentoReservaCarga.EsHuella(evidencia.HuellaObjeto) && evidencia.DocumentoId is null &&
+                evidencia.Local == CompraDocumentoObservacionLocal.NoConsultada,
+            CompraDocumentoEvidenciaSql.ConfirmacionLocalRegistrada =>
+                CompraDocumentoReservaCarga.EsHuella(evidencia.HuellaObjeto) && evidencia.DocumentoId is > 0 &&
+                evidencia.Local is CompraDocumentoObservacionLocal.ReferenciaActivaCoincidente or
+                    CompraDocumentoObservacionLocal.NoConcluyente,
+            _ => false
+        };
+        if (!formaValida || reserva is null || !CompraDocumentoReservaCarga.EsOperacionCanonica(operacionId) ||
             reserva.OperacionId != operacionId || reserva.ResourceType is not ("raw" or "image") ||
-            !CompraDocumentoReservaCarga.EsHuella(reserva.HuellaDestino) ||
-            evidencia.Etapa is not (CompraDocumentoEvidenciaSql.IntencionRegistrada or
-                CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada or CompraDocumentoEvidenciaSql.ConfirmacionLocalRegistrada))
+            !CompraDocumentoReservaCarga.EsHuella(reserva.HuellaDestino))
             return new(evidencia.Etapa, CompraDocumentoObservacionProveedor.NoConsultado);
 
         // No remote I/O without a committed reservation and current authorization.
-        var observado = await _storage.ObservarReservaCargaAsync(tenant, reserva, ct);
+        var observado = await _storage.ObservarReservaCargaAsync(tenant, compraId, reserva, evidencia.HuellaObjeto, ct);
         await VerificarEvidenciaAsync(tenant, compraId, ct);
         var vigente = await _documentoRepository.LeerEvidenciaCargaOperacionAsync(tenant, compraId, operacionId, ct);
         await VerificarEvidenciaAsync(tenant, compraId, ct);
         if (vigente != evidencia)
-            return new(CompraDocumentoEvidenciaSql.Inconsistente, CompraDocumentoObservacionProveedor.NoConcluyente);
+            return new(CompraDocumentoEvidenciaSql.Inconsistente, CompraDocumentoObservacionProveedor.NoConcluyente,
+                CompraDocumentoObservacionLocal.NoConcluyente);
 
-        return new(evidencia.Etapa, observado == CompraDocumentoObservacionProveedor.DestinoObservado
-            ? observado : CompraDocumentoObservacionProveedor.NoConcluyente);
+        // Never equate mere presence with the historical ACK locator.
+        var proveedor = observado switch
+        {
+            CompraDocumentoObservacionProveedor.DestinoObservado when evidencia.HuellaObjeto is null => observado,
+            CompraDocumentoObservacionProveedor.LocalizadorCoincideAck or
+                CompraDocumentoObservacionProveedor.DestinoObservadoAckDistinto when evidencia.HuellaObjeto is not null => observado,
+            _ => CompraDocumentoObservacionProveedor.NoConcluyente
+        };
+        return new(evidencia.Etapa, proveedor, evidencia.Local);
     }
 
     private async Task VerificarEvidenciaAsync(StorageTenantContext tenant, int compraId, CancellationToken ct)

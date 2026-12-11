@@ -30,6 +30,15 @@ public sealed record CompraDocumentoReservaCarga(
             _ => throw new BusinessRuleException("El tipo de comprobante no está permitido.")
         };
 
+    // Keep the historical JSON field names/order of the upload ACK digest.
+    public static string CalcularHuellaObjeto(int empresaId, int compraId,
+        string url, string publicId, string resourceType) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                empresaId, compraId, Url = url, PublicId = publicId, ResourceType = resourceType
+            })));
+
     public void Exigir(string operation, string? contentType)
     {
         if (!EsOperacionCanonica(operation) || OperacionId != operation ||
@@ -42,12 +51,15 @@ public enum CompraDocumentoObservacionProveedor
 {
     NoConsultado,
     NoConcluyente,
-    DestinoObservado
+    DestinoObservado,
+    LocalizadorCoincideAck,
+    DestinoObservadoAckDistinto
 }
 
 // SQL stage is historical; remote observation is point-in-time, not proof of original creation.
 public sealed record CompraDocumentoObservacionCarga(
-    CompraDocumentoEvidenciaSql Etapa, CompraDocumentoObservacionProveedor Proveedor);
+    CompraDocumentoEvidenciaSql Etapa, CompraDocumentoObservacionProveedor Proveedor,
+    CompraDocumentoObservacionLocal Local = CompraDocumentoObservacionLocal.NoConsultada);
 
 public interface ICompraDocumentoStorageService
 {
@@ -58,8 +70,8 @@ public interface ICompraDocumentoStorageService
 
     // Read only, only for a verified durable reservation. No absence or mutation authority.
     Task<CompraDocumentoObservacionProveedor> ObservarReservaCargaAsync(
-        StorageTenantContext tenant, CompraDocumentoReservaCarga reserva,
-        CancellationToken cancellationToken = default) =>
+        StorageTenantContext tenant, int compraId, CompraDocumentoReservaCarga reserva,
+        string? huellaObjeto, CancellationToken cancellationToken = default) =>
         Task.FromResult(CompraDocumentoObservacionProveedor.NoConcluyente);
 
     Task<DocumentoAlmacenado> UploadReservedAsync(

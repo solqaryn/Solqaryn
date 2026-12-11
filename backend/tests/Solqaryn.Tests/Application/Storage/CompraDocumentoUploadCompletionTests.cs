@@ -48,13 +48,45 @@ public class CompraDocumentoUploadCompletionTests
             status, error, json, "demo-test", folder, target.PublicId, "raw"));
     }
 
+    [Theory]
+    [InlineData("same")]
+    [InlineData("different-version")]
+    [InlineData("no-ack")]
+    [InlineData("invalid-ack")]
+    public void ObservationDistinguishesPresenceFromHistoricalLocator(string variant)
+    {
+        var (_, tenant) = CreateDeleteFixture();
+        const string folder = "dev/solqaryn/compras/empresas/31";
+        var target = CompraDocumentoUploadReservationPolicy.Create(
+            tenant, "demo-test", folder, Guid.NewGuid().ToString("N"), "application/pdf");
+        var originalUrl = "https://res.cloudinary.com/demo-test/raw/upload/v123/" + target.PublicId;
+        var observedUrl = variant == "different-version"
+            ? originalUrl.Replace("/v123/", "/v124/", StringComparison.Ordinal) : originalUrl;
+        var digest = CompraDocumentoReservaCarga.CalcularHuellaObjeto(tenant.EmpresaId, 7,
+            originalUrl, target.PublicId, "raw");
+        var json = new Newtonsoft.Json.Linq.JObject
+        {
+            ["public_id"] = target.PublicId, ["resource_type"] = "raw", ["type"] = "upload",
+            ["secure_url"] = observedUrl, ["asset_id"] = "synthetic-asset"
+        };
+        Assert.Equal(variant switch
+        {
+            "same" => CompraDocumentoObservacionProveedor.LocalizadorCoincideAck,
+            "different-version" => CompraDocumentoObservacionProveedor.DestinoObservadoAckDistinto,
+            "no-ack" => CompraDocumentoObservacionProveedor.DestinoObservado,
+            _ => CompraDocumentoObservacionProveedor.NoConcluyente
+        }, CompraDocumentoUploadReservationPolicy.ClassifyObservation(200, false, json,
+            "demo-test", folder, target.PublicId, "raw", tenant.EmpresaId, 7,
+            variant == "no-ack" ? null : variant == "invalid-ack" ? "invalid" : digest));
+    }
+
     [Fact]
     public async Task ObservationRejectsUnboundDestinationBeforeProviderIo()
     {
         var (storage, tenant) = CreateDeleteFixture();
         var reserva = storage.PrepararCarga(tenant, Guid.NewGuid().ToString("N"), "application/pdf");
         await Assert.ThrowsAsync<BusinessRuleException>(() => storage.ObservarReservaCargaAsync(
-            tenant, reserva with { HuellaDestino = new string('0', 64) }, CancellationToken.None));
+            tenant, 7, reserva with { HuellaDestino = new string('0', 64) }, null, CancellationToken.None));
     }
 
     [Theory]

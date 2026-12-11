@@ -62,6 +62,10 @@ public sealed class Priority3FileSecurityTests
     [InlineData("revoked")]
     [InlineData("changed")]
     [InlineData("inconclusive")]
+    [InlineData("ack-match")]
+    [InlineData("ack-mismatch")]
+    [InlineData("local-match")]
+    [InlineData("invalid-ack")]
     public async Task CompraDocumento_ObservationRequiresStableDurableReservationAndCurrentGrant(string phase)
     {
         const string operation = "01b34567890123456789012345678901";
@@ -69,8 +73,15 @@ public sealed class Priority3FileSecurityTests
         purchase.Setup(x => x.GetByIdAsync(7)).ReturnsAsync(new Compra { Id = 7, EmpresaId = 3 });
         var reserva = new CompraDocumentoReservaCarga(
             phase == "wrong-operation" ? Guid.NewGuid().ToString("N") : operation, "raw", new string('A', 64));
-        var evidence = new CompraDocumentoEvidenciaCarga(CompraDocumentoEvidenciaSql.IntencionRegistrada,
-            phase == "legacy" ? null : reserva, null, null);
+        var hasAck = phase is "ack-match" or "ack-mismatch" or "local-match";
+        var localMatch = phase == "local-match";
+        var evidence = new CompraDocumentoEvidenciaCarga(
+            localMatch ? CompraDocumentoEvidenciaSql.ConfirmacionLocalRegistrada :
+                hasAck || phase == "invalid-ack" ? CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada :
+                CompraDocumentoEvidenciaSql.IntencionRegistrada,
+            phase == "legacy" ? null : reserva, hasAck ? new string('B', 64) : null,
+            localMatch ? 99 : null, localMatch ? CompraDocumentoObservacionLocal.ReferenciaActivaCoincidente :
+                CompraDocumentoObservacionLocal.NoConsultada);
         var repository = new Mock<ICompraDocumentoRepository>(MockBehavior.Strict);
         var reads = 0;
         repository.Setup(x => x.LeerEvidenciaCargaOperacionAsync(
@@ -93,10 +104,15 @@ public sealed class Priority3FileSecurityTests
                 ? Task.FromException(new ForbiddenAccessException("revoked")) : Task.CompletedTask);
         var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
         storage.Setup(x => x.ObservarReservaCargaAsync(
-            It.Is<StorageTenantContext>(t => t.EmpresaId == 3 && t.UsuarioId == 5), reserva,
-            It.IsAny<CancellationToken>()))
-            .ReturnsAsync(phase == "inconclusive" ? CompraDocumentoObservacionProveedor.NoConcluyente :
-                CompraDocumentoObservacionProveedor.DestinoObservado);
+            It.Is<StorageTenantContext>(t => t.EmpresaId == 3 && t.UsuarioId == 5), 7, reserva,
+            evidence.HuellaObjeto, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(phase switch
+            {
+                "inconclusive" => CompraDocumentoObservacionProveedor.NoConcluyente,
+                "ack-match" or "local-match" => CompraDocumentoObservacionProveedor.LocalizadorCoincideAck,
+                "ack-mismatch" => CompraDocumentoObservacionProveedor.DestinoObservadoAckDistinto,
+                _ => CompraDocumentoObservacionProveedor.DestinoObservado
+            });
         var auditoria = new Mock<IAuditoriaService>(MockBehavior.Strict);
         var service = new CompraDocumentoService(purchase.Object, repository.Object, storage.Object,
             actor.Object, auditoria.Object, http, scopes.Object, permisos.Object);
@@ -107,15 +123,21 @@ public sealed class Priority3FileSecurityTests
         {
             var result = await service.ObservarCargaAsync(7, operation);
             Assert.Equal(phase == "changed" ? CompraDocumentoEvidenciaSql.Inconsistente : evidence.Etapa, result.Etapa);
-            Assert.Equal(phase is "legacy" or "wrong-operation" ? CompraDocumentoObservacionProveedor.NoConsultado :
-                phase is "changed" or "inconclusive" ? CompraDocumentoObservacionProveedor.NoConcluyente :
-                CompraDocumentoObservacionProveedor.DestinoObservado, result.Proveedor);
+            Assert.Equal(phase switch
+            {
+                "legacy" or "wrong-operation" or "invalid-ack" => CompraDocumentoObservacionProveedor.NoConsultado,
+                "changed" or "inconclusive" => CompraDocumentoObservacionProveedor.NoConcluyente,
+                "ack-match" or "local-match" => CompraDocumentoObservacionProveedor.LocalizadorCoincideAck,
+                "ack-mismatch" => CompraDocumentoObservacionProveedor.DestinoObservadoAckDistinto,
+                _ => CompraDocumentoObservacionProveedor.DestinoObservado
+            }, result.Proveedor);
+            Assert.Equal(phase == "changed" ? CompraDocumentoObservacionLocal.NoConcluyente : evidence.Local, result.Local);
         }
-        var noQuery = phase is "legacy" or "wrong-operation";
+        var noQuery = phase is "legacy" or "wrong-operation" or "invalid-ack";
         Assert.Equal(noQuery || phase == "revoked" ? 1 : 2, reads);
         Assert.Equal(noQuery ? 2 : phase == "revoked" ? 3 : 4, checks);
-        storage.Verify(x => x.ObservarReservaCargaAsync(It.IsAny<StorageTenantContext>(), reserva,
-            It.IsAny<CancellationToken>()), noQuery ? Times.Never() : Times.Once());
+        storage.Verify(x => x.ObservarReservaCargaAsync(It.IsAny<StorageTenantContext>(), 7, reserva,
+            evidence.HuellaObjeto, It.IsAny<CancellationToken>()), noQuery ? Times.Never() : Times.Once());
         storage.VerifyNoOtherCalls();
         auditoria.VerifyNoOtherCalls();
     }

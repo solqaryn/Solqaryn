@@ -12,10 +12,19 @@ public enum CompraDocumentoEvidenciaSql
     Inconsistente
 }
 
-// Internal reconciliation input: historical SQL only, with no locator or authority to mutate.
+public enum CompraDocumentoObservacionLocal
+{
+    NoConsultada,
+    NoConcluyente,
+    ReferenciaActivaCoincidente
+}
+
+// Historical SQL stage and separate point-in-time local observation.
+// Neither exposes a locator or establishes authorization to mutate.
 public sealed record CompraDocumentoEvidenciaCarga(
     CompraDocumentoEvidenciaSql Etapa, CompraDocumentoReservaCarga? Reserva,
-    string? HuellaObjeto, int? DocumentoId);
+    string? HuellaObjeto, int? DocumentoId,
+    CompraDocumentoObservacionLocal Local = CompraDocumentoObservacionLocal.NoConsultada);
 
 public interface ICompraDocumentoRepository
 {

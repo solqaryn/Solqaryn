@@ -1249,6 +1249,16 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 Assert.Equal(new CompraDocumentoReservaCarga(operation!, "raw", new string('A', 64)), reserved.Reserva);
                 Assert.Equal(digest, reserved.HuellaObjeto);
                 Assert.Equal(legitimate.Id, reserved.DocumentoId);
+                Assert.Equal(CompraDocumentoObservacionLocal.ReferenciaActivaCoincidente, reserved.Local);
+                // Independent historical digest encoding: do not silently change
+                // earlier ACKs when sharing the implementation helper.
+                var originalDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+                    {
+                        empresaId = b.Id, compraId = ownB.Purchase,
+                        legitimate.Url, legitimate.PublicId, legitimate.ResourceType
+                    })));
+                Assert.Equal(originalDigest, digest);
                 foreach (var foreign in new[] {
                     await ReadUploadEvidenceAsync(a.Id, userA.Id, ownA.Purchase, operation!),
                     await ReadUploadEvidenceAsync(b.Id, userB.Id, lostB.Purchase, operation!),
@@ -1258,6 +1268,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     Assert.Null(foreign.Reserva);
                     Assert.Null(foreign.HuellaObjeto);
                     Assert.Null(foreign.DocumentoId);
+                    Assert.Equal(CompraDocumentoObservacionLocal.NoConsultada, foreign.Local);
                 }
             }
 
@@ -1265,11 +1276,14 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             // not be interpreted as a local confirmation. All rows are synthetic
             // and confined to this temporary MySQL schema.
             var evidenceFixture = await SeedAsync(b.Id, userB.Id, "EVIDENCE");
+            var foreignEvidenceFixture = await SeedAsync(b.Id, userB.Id, "EVIDENCE-X");
             var corruptOperation = Guid.NewGuid().ToString("N");
             var invalidSequence = Guid.NewGuid().ToString("N");
             var legacyIntent = Guid.NewGuid().ToString("N");
             var reservedIntent = Guid.NewGuid().ToString("N");
             var changedReservation = Guid.NewGuid().ToString("N");
+            var wrongLocal = Guid.NewGuid().ToString("N");
+            var foreignLocal = Guid.NewGuid().ToString("N");
             var evidenceHttp = new DefaultHttpContext();
             evidenceHttp.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = b.Id;
             await using (var evidenceDb = new AppDbContext(options,
@@ -1305,7 +1319,19 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     Fact(reservedIntent, "INTENCION_CARGA", "CompraDocumentoCarga", evidenceFixture.Purchase, null, new string('A', 64)),
                     Fact(changedReservation, "INTENCION_CARGA", "CompraDocumentoCarga", evidenceFixture.Purchase, null, new string('A', 64)),
                     Fact(changedReservation, "ACK_CARGA_PROVEEDOR", "CompraDocumentoCarga", evidenceFixture.Purchase,
-                        new string('B', 64), new string('C', 64)));
+                        new string('B', 64), new string('C', 64)),
+                    Fact(wrongLocal, "INTENCION_CARGA", "CompraDocumentoCarga", evidenceFixture.Purchase,
+                        null, new string('A', 64)),
+                    Fact(wrongLocal, "ACK_CARGA_PROVEEDOR", "CompraDocumentoCarga", evidenceFixture.Purchase,
+                        new string('B', 64), new string('A', 64)),
+                    Fact(wrongLocal, "CARGA_LOCAL_CONFIRMADA", "CompraDocumento", evidenceFixture.Document,
+                        new string('B', 64), new string('A', 64)),
+                    Fact(foreignLocal, "INTENCION_CARGA", "CompraDocumentoCarga", evidenceFixture.Purchase,
+                        null, new string('A', 64)),
+                    Fact(foreignLocal, "ACK_CARGA_PROVEEDOR", "CompraDocumentoCarga", evidenceFixture.Purchase,
+                        new string('B', 64), new string('A', 64)),
+                    Fact(foreignLocal, "CARGA_LOCAL_CONFIRMADA", "CompraDocumento", foreignEvidenceFixture.Document,
+                        new string('B', 64), new string('A', 64)));
                 await evidenceDb.SaveChangesAsync();
                 var scope = StorageTenantContext.Desde(new UsuarioTenantScopeActual(userB.Id, b.Id, 1, "CI", false));
                 await using var tx = await evidenceDb.Database.BeginTransactionAsync();
@@ -1332,11 +1358,18 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             Assert.Null(intentOnly.DocumentoId);
             foreach (var op in new[] { corruptOperation, invalidSequence, changedReservation })
             {
-                var rejected = await ReadUploadEvidenceAsync(b.Id, userB.Id, evidenceFixture.Purchase, op);
-                Assert.Equal(CompraDocumentoEvidenciaSql.Inconsistente, rejected.Etapa);
-                Assert.Null(rejected.Reserva);
-                Assert.Null(rejected.HuellaObjeto);
-                Assert.Null(rejected.DocumentoId);
+                var rejectedEvidence = await ReadUploadEvidenceAsync(b.Id, userB.Id, evidenceFixture.Purchase, op);
+                Assert.Equal(CompraDocumentoEvidenciaSql.Inconsistente, rejectedEvidence.Etapa);
+                Assert.Null(rejectedEvidence.Reserva);
+                Assert.Null(rejectedEvidence.HuellaObjeto);
+                Assert.Null(rejectedEvidence.DocumentoId);
+                Assert.Equal(CompraDocumentoObservacionLocal.NoConsultada, rejectedEvidence.Local);
+            }
+            foreach (var op in new[] { wrongLocal, foreignLocal })
+            {
+                var historic = await ReadUploadEvidenceAsync(b.Id, userB.Id, evidenceFixture.Purchase, op);
+                Assert.Equal(CompraDocumentoEvidenciaSql.ConfirmacionLocalRegistrada, historic.Etapa);
+                Assert.Equal(CompraDocumentoObservacionLocal.NoConcluyente, historic.Local);
             }
 
             // Reject the intent at the real SQL boundary: no provider upload

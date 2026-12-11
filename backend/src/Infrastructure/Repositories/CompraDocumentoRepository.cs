@@ -100,10 +100,15 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
     // No raw locator, payload, actor or provider decision is returned.
     public async Task<CompraDocumentoEvidenciaSql> LeerEvidenciaOperacionAsync(
         StorageTenantContext tenant, int compraId, string operacionId, CancellationToken cancellationToken = default) =>
-        (await LeerEvidenciaCargaOperacionAsync(tenant, compraId, operacionId, cancellationToken)).Etapa;
+        (await LeerEvidenciaInternaAsync(tenant, compraId, operacionId, false, cancellationToken)).Etapa;
 
-    public async Task<CompraDocumentoEvidenciaCarga> LeerEvidenciaCargaOperacionAsync(
-        StorageTenantContext tenant, int compraId, string operacionId, CancellationToken cancellationToken = default)
+    public Task<CompraDocumentoEvidenciaCarga> LeerEvidenciaCargaOperacionAsync(
+        StorageTenantContext tenant, int compraId, string operacionId, CancellationToken cancellationToken = default) =>
+        LeerEvidenciaInternaAsync(tenant, compraId, operacionId, true, cancellationToken);
+
+    private async Task<CompraDocumentoEvidenciaCarga> LeerEvidenciaInternaAsync(
+        StorageTenantContext tenant, int compraId, string operacionId, bool consultarReferencia,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tenant);
         cancellationToken.ThrowIfCancellationRequested();
@@ -131,7 +136,30 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
         if (_context.AuthorizedCommercialEmpresaId != tenant.EmpresaId)
             throw new ForbiddenAccessException("El contexto comercial cambió durante la lectura.");
 
-        return ClasificarEvidencia(facts, compraId, operacionId);
+        var evidencia = ClasificarEvidencia(facts, compraId, operacionId);
+        if (!consultarReferencia || evidencia.Etapa != CompraDocumentoEvidenciaSql.ConfirmacionLocalRegistrada ||
+            evidencia.Reserva is null || evidencia.DocumentoId is not > 0 ||
+            !CompraDocumentoReservaCarga.EsHuella(evidencia.HuellaObjeto))
+            return evidencia;
+
+        // A committed audit is a historical fact, not proof that a current row
+        // still refers to that object. Use existing filters AND exact ownership.
+        var referencia = await _context.CompraDocumentos.AsNoTracking()
+            .Where(d => d.Id == evidencia.DocumentoId.Value && d.EmpresaId == tenant.EmpresaId &&
+                d.CompraId == compraId && d.CreadoPorUsuarioId == tenant.UsuarioId && !d.Eliminado)
+            .Select(d => new { d.Url, d.PublicId, d.ResourceType }).SingleOrDefaultAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_context.AuthorizedCommercialEmpresaId != tenant.EmpresaId)
+            throw new ForbiddenAccessException("El contexto comercial cambió durante la lectura.");
+
+        var coincide = referencia is not null &&
+            !string.IsNullOrWhiteSpace(referencia.Url) && !string.IsNullOrWhiteSpace(referencia.PublicId) &&
+            referencia.ResourceType == evidencia.Reserva.ResourceType &&
+            CompraDocumentoReservaCarga.CalcularHuellaObjeto(tenant.EmpresaId, compraId,
+                referencia.Url, referencia.PublicId, referencia.ResourceType) == evidencia.HuellaObjeto;
+        return evidencia with { Local = coincide
+            ? CompraDocumentoObservacionLocal.ReferenciaActivaCoincidente
+            : CompraDocumentoObservacionLocal.NoConcluyente };
     }
 
     private static CompraDocumentoEvidenciaCarga ClasificarEvidencia(

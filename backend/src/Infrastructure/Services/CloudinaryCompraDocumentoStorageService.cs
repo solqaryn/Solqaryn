@@ -77,12 +77,14 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
 
     // An observation never grants permission to delete, restore, or retry an upload.
     public async Task<CompraDocumentoObservacionProveedor> ObservarReservaCargaAsync(
-        StorageTenantContext tenant, CompraDocumentoReservaCarga reserva,
-        CancellationToken cancellationToken = default)
+        StorageTenantContext tenant, int compraId, CompraDocumentoReservaCarga reserva,
+        string? huellaObjeto, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tenant);
         ArgumentNullException.ThrowIfNull(reserva);
         cancellationToken.ThrowIfCancellationRequested();
+        if (compraId <= 0 || huellaObjeto is not null && !CompraDocumentoReservaCarga.EsHuella(huellaObjeto))
+            throw new BusinessRuleException("La identidad de evidencia no es válida.");
         var folder = TenantFolder(tenant).Trim('/');
         var expected = CompraDocumentoUploadReservationPolicy.CreateForResource(
             tenant, _cloudName, folder, reserva.OperacionId, reserva.ResourceType);
@@ -100,11 +102,11 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
             };
             var result = await _cloudinary.GetResourceAsync(parameters, deadline.Token);
             deadline.Token.ThrowIfCancellationRequested();
-            return result is not null && CompraDocumentoUploadReservationPolicy.IsExactObservation(
-                (int)result.StatusCode, result.Error is not null, result.JsonObj,
-                _cloudName, folder, expected.PublicId, reserva.ResourceType)
-                ? CompraDocumentoObservacionProveedor.DestinoObservado
-                : CompraDocumentoObservacionProveedor.NoConcluyente;
+            return result is null ? CompraDocumentoObservacionProveedor.NoConcluyente :
+                CompraDocumentoUploadReservationPolicy.ClassifyObservation(
+                    (int)result.StatusCode, result.Error is not null, result.JsonObj,
+                    _cloudName, folder, expected.PublicId, reserva.ResourceType,
+                    tenant.EmpresaId, compraId, huellaObjeto);
         }
         catch
         {
@@ -650,6 +652,26 @@ public static class CompraDocumentoUploadReservationPolicy
         {
             return false;
         }
+    }
+
+    // An exact URL/public ID/type match with the ACK is not evidence of byte
+    // identity or immutable asset identity. Keep the distinction explicit.
+    public static CompraDocumentoObservacionProveedor ClassifyObservation(
+        int status, bool hasError, Newtonsoft.Json.Linq.JToken? json,
+        string cloudName, string folder, string expectedPublicId, string expectedResourceType,
+        int empresaId, int compraId, string? huellaObjeto)
+    {
+        if (empresaId <= 0 || compraId <= 0 ||
+            huellaObjeto is not null && !CompraDocumentoReservaCarga.EsHuella(huellaObjeto) ||
+            !IsExactObservation(status, hasError, json, cloudName, folder, expectedPublicId, expectedResourceType))
+            return CompraDocumentoObservacionProveedor.NoConcluyente;
+        if (huellaObjeto is null)
+            return CompraDocumentoObservacionProveedor.DestinoObservado;
+        var url = (string)((Newtonsoft.Json.Linq.JObject)json!)["secure_url"]!;
+        return CompraDocumentoReservaCarga.CalcularHuellaObjeto(empresaId, compraId,
+            url, expectedPublicId, expectedResourceType) == huellaObjeto
+            ? CompraDocumentoObservacionProveedor.LocalizadorCoincideAck
+            : CompraDocumentoObservacionProveedor.DestinoObservadoAckDistinto;
     }
 
     public static RawUploadParams CreateUploadParameters(
