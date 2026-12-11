@@ -36,6 +36,7 @@ public class N49CAccountingPersistenceModelTests
         Assert.NotNull(index);
         Assert.True(index.IsUnique);
         Assert.Equal("UX_ConfiguracionesContables_Evento", index.GetDatabaseName());
+        Assert.Equal(new[] { "EmpresaUnicidad", "Evento" }, index.Properties.Select(p => p.Name));
 
         var activoProp = entityType.FindProperty("Activo");
         Assert.NotNull(activoProp);
@@ -58,7 +59,7 @@ public class N49CAccountingPersistenceModelTests
 
         Assert.Equal("PeriodosContables", entityType.GetTableName());
 
-        var uniqueIndex = entityType.GetIndexes().SingleOrDefault(i => i.IsUnique && i.Properties.Count == 2 && i.Properties.Any(p => p.Name == "FechaInicio") && i.Properties.Any(p => p.Name == "FechaFin"));
+        var uniqueIndex = entityType.GetIndexes().SingleOrDefault(i => i.IsUnique && i.Properties.Select(p => p.Name).SequenceEqual(new[] { "EmpresaUnicidad", "FechaInicio", "FechaFin" }));
         Assert.NotNull(uniqueIndex);
         Assert.Equal("UX_PeriodosContables_Rango", uniqueIndex.GetDatabaseName());
 

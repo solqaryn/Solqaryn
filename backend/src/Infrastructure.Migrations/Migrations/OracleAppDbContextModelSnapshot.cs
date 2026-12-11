@@ -2429,12 +2429,24 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<int?>("EmpresaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EmpresaUnicidad")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("int")
+                        .HasComputedColumnSql("COALESCE(`EmpresaId`, 0)", true);
+
                     b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Id")
+                        .IsUnique()
+                        .HasDatabaseName("UX_QACT_AsientosContables_OwnerId");
 
                     b.HasIndex("Fecha")
                         .HasDatabaseName("IX_AsientosContables_Fecha");
 
-                    b.HasIndex("Numero")
+                    b.HasIndex("EmpresaUnicidad", "Numero")
                         .IsUnique()
                         .HasDatabaseName("UX_AsientosContables_Numero");
 
@@ -2491,7 +2503,20 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasMaxLength(250)
                         .HasColumnType("varchar(250)");
 
+                    b.Property<int?>("EmpresaId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Id")
+                        .IsUnique()
+                        .HasDatabaseName("UX_QACT_AsientoDetalles_OwnerId");
+
+                    b.HasIndex("EmpresaId", "AsientoContableId")
+                        .HasDatabaseName("IX_QAC11_02");
+
+                    b.HasIndex("EmpresaId", "CuentaContableId")
+                        .HasDatabaseName("IX_QAC11_03");
 
                     b.HasIndex("AsientoContableId")
                         .HasDatabaseName("IX_AsientoDetalles_AsientoContableId");
@@ -2646,13 +2671,31 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<DateTime>("FechaCreacion")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("EmpresaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EmpresaUnicidad")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("int")
+                        .HasComputedColumnSql("COALESCE(`EmpresaId`, 0)", true);
+
                     b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Id")
+                        .IsUnique()
+                        .HasDatabaseName("UX_QACT_ConfiguracionesContables_OwnerId");
+
+                    b.HasIndex("EmpresaId", "CuentaDebeId")
+                        .HasDatabaseName("IX_QAC11_04");
+
+                    b.HasIndex("EmpresaId", "CuentaHaberId")
+                        .HasDatabaseName("IX_QAC11_05");
 
                     b.HasIndex("CuentaDebeId");
 
                     b.HasIndex("CuentaHaberId");
 
-                    b.HasIndex("Evento")
+                    b.HasIndex("EmpresaUnicidad", "Evento")
                         .IsUnique()
                         .HasDatabaseName("UX_ConfiguracionesContables_Evento");
 
@@ -2697,9 +2740,21 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<DateTime>("FechaInicio")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("EmpresaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EmpresaUnicidad")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("int")
+                        .HasComputedColumnSql("COALESCE(`EmpresaId`, 0)", true);
+
                     b.HasKey("Id");
 
-                    b.HasIndex("FechaInicio", "FechaFin")
+                    b.HasIndex("EmpresaId", "Id")
+                        .IsUnique()
+                        .HasDatabaseName("UX_QACT_PeriodosContables_OwnerId");
+
+                    b.HasIndex("EmpresaUnicidad", "FechaInicio", "FechaFin")
                         .IsUnique()
                         .HasDatabaseName("UX_PeriodosContables_Rango");
 
@@ -3464,9 +3519,24 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int>("Tipo")
                         .HasColumnType("int");
 
+                    b.Property<int?>("EmpresaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EmpresaUnicidad")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("int")
+                        .HasComputedColumnSql("COALESCE(`EmpresaId`, 0)", true);
+
                     b.HasKey("Id");
 
-                    b.HasIndex("Codigo")
+                    b.HasIndex("EmpresaId", "Id")
+                        .IsUnique()
+                        .HasDatabaseName("UX_QACT_CuentasContables_OwnerId");
+
+                    b.HasIndex("EmpresaId", "CuentaPadreId")
+                        .HasDatabaseName("IX_QAC11_01");
+
+                    b.HasIndex("EmpresaUnicidad", "Codigo")
                         .IsUnique()
                         .HasDatabaseName("UX_CuentasContables_Codigo");
 
@@ -14438,6 +14508,51 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasForeignKey("EmpresaId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_QACT_PreparacionPedidoVentaDetalles_Empresa");
+                });
+
+            modelBuilder.Entity("Solqaryn.Domain.Entities.CuentaContable", b =>
+                {
+                    b.HasOne("Solqaryn.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_QACT_CuentasContables_Empresa");
+                });
+
+            modelBuilder.Entity("Solqaryn.Domain.Entities.Contabilidad.PeriodoContable", b =>
+                {
+                    b.HasOne("Solqaryn.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_QACT_PeriodosContables_Empresa");
+                });
+
+            modelBuilder.Entity("Solqaryn.Domain.Entities.Contabilidad.AsientoContable", b =>
+                {
+                    b.HasOne("Solqaryn.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_QACT_AsientosContables_Empresa");
+                });
+
+            modelBuilder.Entity("Solqaryn.Domain.Entities.Contabilidad.AsientoDetalle", b =>
+                {
+                    b.HasOne("Solqaryn.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_QACT_AsientoDetalles_Empresa");
+                });
+
+            modelBuilder.Entity("Solqaryn.Domain.Entities.Contabilidad.ConfiguracionContable", b =>
+                {
+                    b.HasOne("Solqaryn.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_QACT_ConfiguracionesContables_Empresa");
                 });
 
 #pragma warning restore 612, 618

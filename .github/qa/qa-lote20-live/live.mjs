@@ -32,7 +32,7 @@ async function data(r,cfg){
 }
 async function go(page,route){await page.goto(origin+route,{waitUntil:'domcontentloaded'});check(new URL(page.url()).origin===origin,'QA origin');}
 async function main(){
-  check(process.env.GITHUB_WORKFLOW==='QA - Contabilidad estandar LIVE autenticada'&&process.env.GITHUB_EVENT_NAME==='push','exact QA caller');
+  check(process.env.GITHUB_WORKFLOW==='QA - Contabilidad V11 LIVE autenticada'&&process.env.GITHUB_EVENT_NAME==='push','exact QA caller');
   const user=process.env.QA_LIVE_USERNAME,password=process.env.QA_LIVE_PASSWORD,raw=process.env.QA_LIVE_TENANT;
   check(user&&password&&/^[1-9][0-9]{0,14}$/.test(raw??'')&&Number.isSafeInteger(Number(raw)),'configured QA account');
   const cfg=bind('live',Number(raw));

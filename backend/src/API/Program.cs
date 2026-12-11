@@ -360,12 +360,24 @@ app.MapGet("/health", (HttpContext context) =>
 }).ExcludeFromDescription();
 app.MapGet("/health/ready", async (AppDbContext db, CancellationToken cancellationToken) => { var databaseReady = false; try { databaseReady = await db.Database.CanConnectAsync(cancellationToken); } catch { databaseReady = false; } return databaseReady ? Results.Ok(new { status = "ready", database = "connected" }) : Results.Json(new { status = "not_ready", database = "unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable); }).ExcludeFromDescription();
 app.MapControllers();
+// V11 is applied through the authorized QA procedure before this runtime is served.
+if (isRender && app.Environment.IsStaging())
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var applied = await db.Database.GetAppliedMigrationsAsync();
+    if (!applied.Contains(QaAccountingOwnershipV11.MigrationId))
+        throw new InvalidOperationException("V11 requires the authorized QA schema application before deployment.");
+    await QaAccountingOwnershipV11.VerifyPhysicalAsync(db);
+}
 if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains(QaCentroCostoOwnershipV10.MigrationId))
         throw new InvalidOperationException("V10 requires the authorized QA backup and migration rehearsal before deployment.");
+    if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains(QaAccountingOwnershipV11.MigrationId))
+        throw new InvalidOperationException("V11 cannot be applied automatically on QA startup.");
     await db.Database.MigrateAsync();
     var repairService = new ProductionDataRepairService(db);
     var repairResult = await repairService.RepairAsync();

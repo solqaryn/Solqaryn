@@ -1,13 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Entities.Contabilidad;
 using Solqaryn.Application.Exceptions;
 
 namespace Solqaryn.Infrastructure.Persistence;
 
 internal static class QaCommercialOwnershipModel
 {
-    internal static IReadOnlyList<QaCommercialOwnershipV1.Owned> OwnedTables { get; } = QaCommercialOwnershipV1.Tables.Concat(QaCommercialOwnershipV2.Tables).Concat(QaCommercialOwnershipV3.Tables).Concat(QaCommercialOwnershipV4.Tables).ToArray();
-    private static IReadOnlyList<QaCommercialOwnershipV1.Edge> Relations { get; } = QaCommercialOwnershipV1.Relations.Concat(QaCommercialOwnershipV2.Relations).Concat(QaCommercialOwnershipV3.Relations).Concat(QaCommercialOwnershipV4.Relations).ToArray();
+    internal static IReadOnlyList<QaCommercialOwnershipV1.Owned> OwnedTables { get; } = QaCommercialOwnershipV1.Tables.Concat(QaCommercialOwnershipV2.Tables).Concat(QaCommercialOwnershipV3.Tables).Concat(QaCommercialOwnershipV4.Tables).Concat(QaAccountingOwnershipV11.Tables).ToArray();
+    private static IReadOnlyList<QaCommercialOwnershipV1.Edge> Relations { get; } = QaCommercialOwnershipV1.Relations.Concat(QaCommercialOwnershipV2.Relations).Concat(QaCommercialOwnershipV3.Relations).Concat(QaCommercialOwnershipV4.Relations).Concat(QaAccountingOwnershipV11.Relations).ToArray();
 
     internal static void Configure(ModelBuilder model, AppDbContext db)
     {
@@ -50,6 +51,17 @@ internal static class QaCommercialOwnershipModel
                 b.HasIndex(new[] { QaCommercialOwnershipV1.ScopeColumn }.Concat(key.Columns).ToArray())
                     .IsUnique().HasDatabaseName(key.Index);
             }
+        }
+        foreach (var key in QaAccountingOwnershipV11.NaturalKeys)
+        {
+            var b = model.Entity(OwnedTables.Single(t => t.Table == key.Table).Entity);
+            b.Property<int>(QaCommercialOwnershipV1.ScopeColumn)
+                .HasComputedColumnSql("COALESCE(`EmpresaId`, 0)", stored: true);
+            var existing = b.Metadata.GetIndexes().Single(i => i.IsUnique &&
+                i.Properties.Select(p => p.Name).SequenceEqual(key.Columns));
+            b.Metadata.RemoveIndex(existing.Properties);
+            b.HasIndex(new[] { QaCommercialOwnershipV1.ScopeColumn }.Concat(key.Columns).ToArray())
+                .IsUnique().HasDatabaseName(key.Index);
         }
         foreach (var key in QaCommercialOwnershipV4.UniqueKeys)
         {
@@ -150,7 +162,19 @@ internal static class QaCommercialOwnershipModel
         Scope<global::Solqaryn.Domain.Entities.Bancos.CuentaBancaria>(model, db);
         Scope<global::Solqaryn.Domain.Entities.Bancos.ConciliacionBancaria>(model, db);
         Scope<global::Solqaryn.Domain.Entities.Bancos.MovimientoEstadoCuenta>(model, db);
+        PrivateAccountingScope<CuentaContable>(model, db);
+        PrivateAccountingScope<PeriodoContable>(model, db);
+        PrivateAccountingScope<AsientoContable>(model, db);
+        PrivateAccountingScope<AsientoDetalle>(model, db);
+        PrivateAccountingScope<ConfiguracionContable>(model, db);
     }
+
+    // Accounting is strictly private. Public storefront/read-only authority is insufficient.
+    private static void PrivateAccountingScope<TEntity>(ModelBuilder model, AppDbContext db) where TEntity : class =>
+        model.Entity<TEntity>().HasQueryFilter(QaCommercialOwnershipV1.TenantFilter,
+            row => !db.CommercialRequestRequiresTenant ||
+                (db.AuthorizedEmpresaId.HasValue &&
+                 EF.Property<int?>(row, "EmpresaId") == db.AuthorizedEmpresaId));
 
     private static void Scope<TEntity>(ModelBuilder model, AppDbContext db) where TEntity : class =>
         model.Entity<TEntity>().HasQueryFilter(QaCommercialOwnershipV1.TenantFilter,

@@ -1,4 +1,4 @@
-"""QA accounting LIVE readback; no business mutation and no schema change."""
+"""QA V11 accounting LIVE readback; exact approved runtime and no business mutation."""
 import json
 import os
 import re
@@ -9,11 +9,45 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from qa_catalog_recovery import GUARDS, api, equivalent, identity
-from qa_ui01_live_identity import REPOSITORY, git, require
+from qa_ui01_live_identity import BACKEND, REPOSITORY, git, require
+from qa_v9_transport import request_open
+import urllib.request
 
-BASE = "3751aa866bcb5098fa1927cd5b3def11baa23a1c"
-FILES = [".github/workflows/qa-contabilidad-estandar-live.yml",".github/qa/qa-lote20-live/live.mjs",".github/qa/qa-lote20-live/verify.py","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","CHANGELOG_AI.md"]
-WORKFLOW = "QA - Contabilidad estandar LIVE autenticada"
+BASE = "72d60b61ab05d98c56fbbafb7df8ca151a3a1a0c"
+CANDIDATE = "4e2df05b46c8d3faa832e14b9519ed28c38cbfc5"
+TREES = {
+    "backend": "30c61533499dca7e1cc139e73785e32d2caff45d",
+    "frontend": "6649e6e987dea11d79a03b5d0fc2d985362e4e30",
+    "scripts": "1af2ae5b258dd4696a578d72bc9a7d6e741c6e64",
+    ".agents": "8e1869611361620cb4a0a5f99a6c41c1bfabf6a4",
+    "AGENTS.md": "36664ed4a80125830cae3a69dd9385f8bb725e6c",
+    "render.yaml": "79c5201cf1724383c85abbdca92b9fc1adc870d6",
+    "Dockerfile": "979f7140c596693ad3e28da2dff2fe5bcd6461f7",
+    ".dockerignore": "eccacd779ed91c32dd4f8992632e9f8e4f765662",
+    "ARCHITECTURE.md": "e774ecf8362419b1330025e4321c001a903cfe51",
+    ".github/qa/qa-lote20-v11/operations.qa.ts": "c7122d605695211be0b3383865740115dc750aa6"
+}
+FILES = [
+    ".github/qa/qa-lote20-live/live.mjs",
+    ".github/qa/qa-lote20-live/verify.py",
+    ".github/qa/qa-lote20-v11/operations.qa.ts",
+    ".github/workflows/qa-contabilidad-estandar-live.yml",
+    "ARCHITECTURE.md",
+    "CHANGELOG_AI.md",
+    "backend/src/API/Program.cs",
+    "backend/src/Infrastructure.Migrations/Migrations/20261210190000_QaAccountingOwnershipV11.cs",
+    "backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs",
+    "backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs",
+    "backend/src/Infrastructure/Persistence/QaAccountingOwnershipV11.cs",
+    "backend/src/Infrastructure/Persistence/QaCommercialOwnershipModel.cs",
+    "backend/tests/Solqaryn.Tests/Infrastructure/Persistence/Configurations/ConfiguracionContableConfigurationTests.cs",
+    "backend/tests/Solqaryn.Tests/N49CAccountingPersistenceModelTests.cs",
+    "backend/tests/Solqaryn.Tests/QaAccountingOwnershipV11Tests.cs",
+    "backend/tools/Solqaryn.DatabaseBootstrap/Program.cs",
+    "docs/evidencias/QA_LOTE20_V11_APLICACION_2026-12-11.md",
+    "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"
+]
+WORKFLOW = "QA - Contabilidad V11 LIVE autenticada"
 ROUTES = ["/plan-cuentas", "/periodos-contables", "/asientos-contables", "/centros-costo"]
 WIDTHS = [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]
 
@@ -29,16 +63,14 @@ def scope():
             and git("rev-parse", "HEAD^") == BASE, "exact accounting evidence head")
     require(set(git("diff", "--name-only", BASE, head).splitlines()) == set(FILES), "exact evidence-only diff")
     subprocess.check_call(["git","diff","--check",BASE,head])
-    equivalent(BASE, head, ("backend","frontend",*GUARDS,
-        ".github/qa/qa-ui01-equivalence/browser.mjs",
-        ".github/qa/qa_catalog_recovery.py",".github/qa/qa_ui01_live_identity.py",
-        ".github/qa/qa_v9_transport.py"))
+    for path, sha in TREES.items():
+        require(git("rev-parse", f"{head}:{path}") == sha, "Approved candidate tree mismatch: "+path)
     require(api("branches/qa")["commit"]["sha"] == head, "current QA head")
     return head
 
-def prior(run_id, required_jobs):
+def prior(run_id, sha, required_jobs):
     run = api(f"actions/runs/{run_id}")
-    require(run["head_sha"] == BASE and run["head_branch"] == "qa"
+    require(run["head_sha"] == sha and run["head_branch"] == "qa"
             and run["status"] == "completed" and run["conclusion"] == "success"
             and run["run_attempt"] == 1 and run["event"] == "push", "causal accounting run")
     jobs = {j["id"]:j for j in api(f"actions/runs/{run_id}/jobs?per_page=100")["jobs"]}
@@ -48,39 +80,54 @@ def prior(run_id, required_jobs):
 
 def plan():
     scope()
-    jobs = prior(48841002028, (150180632949,))
-    steps = {s["name"]:s["conclusion"] for s in jobs[150180632949]["steps"]}
+    jobs = prior(48861857145, "3d7733a5aebec645f4996cc07f78f9aaac79ac01", (150254608497,))
+    steps = {s["name"]:s["conclusion"] for s in jobs[150254608497]["steps"]}
     for name in ("Scope y credenciales desechables", "Preparar API y MySQL aislado",
+                 "Compilacion de produccion y presupuestos del ajuste visual",
                  "Operaciones reales de Contabilidad", "Publicar evidencia de operaciones",
                  "Publicar regresion backend"):
-        require(steps.get(name) == "success", "accounting evidence step")
-    prior(48841001976, (150180633148,))
-    prior(48841002787, (150184058563,150184274947,150184274963,150184274970,
-                      150184274973,150184275037,150184275217,150184275227,150184275339))
+        require(steps.get(name) == "success", "Accounting candidate evidence step")
+    jobs = prior(48869130872, BASE, (150280535876,))
+    steps = {s["name"]:s["conclusion"] for s in jobs[150280535876]["steps"]}
+    for name in ("Scope y antecedente aprobado", "Respaldo cifrado exclusivamente lectura de QA V10",
+                 "Restaurar copia cifrada local sin credenciales de origen",
+                 "Verificar conservación y claves físicas", "Verificar respaldo publicado antes de DDL",
+                 "Aplicar exclusivamente V11 real y verificar conservacion"):
+        require(steps.get(name) == "success", "Physical migration evidence step")
+    backup = api("actions/artifacts/16566207859")
+    require(backup["digest"] == "sha256:3204524e4b1f281bcdee23b3f90801f10f196bb86ca015e6a1c2c3d884770fb6"
+            and not backup["expired"] and backup["workflow_run"]["id"] == 48869130872
+            and backup["workflow_run"]["head_sha"] == BASE, "Verified V11 recovery archive")
+    print("QA_LOTE20_V11_RELEASE_EQUIVALENCE=PASS", flush=True)
     print("QA_LOTE20_CAUSAL_CI_AND_SCHEMA=PASS", flush=True)
 
 def approved_pair(head):
     pair = tuple(identity(head))
-    require(len(pair) == 2 and all(s in (BASE,head) for s in pair), "deployed accounting SHA")
-    equivalent(pair[0],head,("backend",*GUARDS))
+    require(len(pair) == 2 and pair[0] == head, "Exact V11 backend SHA")
     equivalent(pair[1],head,("frontend",*GUARDS))
     statuses=api(f"commits/{pair[1]}/status").get("statuses",[])
     require(any(s.get("context")=="Vercel – solqaryn_qa" and s.get("state")=="success"
                 for s in statuses),"Vercel QA status")
+    with request_open(urllib.request.Request(BACKEND + "/metodos-pago/activos",
+                      headers={"Cache-Control": "no-cache"}),20) as response:
+        require(response.status == 200, "QA still in maintenance")
     return pair
 
 def snapshot():
     head=scope()
     previous=None
-    for attempt in range(12):
-        pair=approved_pair(head)
-        if pair==previous:
-            break
-        previous=pair
-        if attempt<11:
-            time.sleep(5)
+    for attempt in range(60):
+        try:
+            pair=approved_pair(head)
+            if pair==previous:
+                break
+            previous=pair
+        except Exception:
+            previous=None
+        if attempt<59:
+            time.sleep(10)
     else:
-        raise RuntimeError("stable accounting runtime not observed")
+        raise RuntimeError("Stable reopened V11 runtime not observed")
     Path(os.environ["RUNNER_TEMP"],"qa-lote20-pair.json").write_text(
         json.dumps({"head":head,"pair":list(pair)}),encoding="utf8")
     print("QA_LOTE20_LIVE_IDENTITY=PASS",flush=True)
@@ -88,9 +135,8 @@ def snapshot():
 def finish():
     head=scope()
     saved=json.loads(Path(os.environ["RUNNER_TEMP"],"qa-lote20-pair.json").read_text(encoding="utf8"))
-    require(saved["head"]==head and len(saved["pair"])==2 and all(s in (BASE,head) for s in saved["pair"]),
-            "initial deployed identity")
-    approved_pair(head)
+    require(saved["head"]==head and tuple(saved["pair"])==approved_pair(head),
+            "Deployed identity changed during validation")
     evidence=json.loads(Path(os.environ["RUNNER_TEMP"],"qa-lote20-live.json").read_text(encoding="utf8"))
     require(evidence["sha"]==head and evidence["environment"]=="QA"
             and evidence["anonymousRoutes"]==4 and evidence["businessWrites"]==0
@@ -99,7 +145,7 @@ def finish():
         require(r["read"]=="PASS" and r["recovery"]=="PASS" and r["widths"]==WIDTHS
                 and isinstance(r["populated"],bool),"accounting route evidence")
     print("QA_LOTE20_AUTHENTICATED_READ=PASS routes=4 widths=64",flush=True)
-    print("QA_LOTE20_STANDARD_GLOBAL_KEYS=LIMITATION",flush=True)
+    print("QA_LOTE20_V11_PHYSICAL_COMPANY_KEYS=VERIFIED",flush=True)
     print("QA_LOTE20_LIVE_BUSINESS_WRITES=0",flush=True)
 
 if __name__=="__main__":

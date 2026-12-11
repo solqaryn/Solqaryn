@@ -1,4 +1,4 @@
-name: QA - Contabilidad estandar LIVE autenticada
+name: QA - Contabilidad V11 LIVE autenticada
 
 on:
   push:
@@ -19,14 +19,14 @@ jobs:
   live:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     environment: QA
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Identidad, alcance y reutilizacion de evidencias aprobadas
+      - name: Identidad, alcance y equivalencia exacta V11
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -68,7 +68,7 @@ jobs:
           fi
       - name: Acreditar capas servidas y readiness QA
         id: identity
-        timeout-minutes: 6
+        timeout-minutes: 18
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/qa/qa-lote20-live/verify.py snapshot
