@@ -78,12 +78,13 @@ async function loadCategories(req, signal) {
   });
 }
 
-async function loadProducts(req, signal) {
+async function loadProducts(req, signal, categoriesPromise) {
   const all = [];
   let page = 1;
   let totalPages = 1;
   let expectedPageSize;
   let expectedTotalCount;
+  let maxPublishedProducts;
   const seenProductIds = new Set();
 
   while (page <= totalPages) {
@@ -135,6 +136,18 @@ async function loadProducts(req, signal) {
         all.push({ slug: canonicalCatalogSlug(item), fechaCreacion: verifiedLastmod(item.fechaCreacion) });
       }
     }
+    // Validate the first product page independently so a malformed response can
+    // still cancel a pending category request. Before further pagination,
+    // account for the shared URL budget using verified category identities.
+    if (page === 1) {
+      maxPublishedProducts = MAX_SITEMAP_URLS - 4 - (await categoriesPromise).length;
+      signal.throwIfAborted();
+    }
+    // Only published products consume URL slots; legacy inactive DTOs remain
+    // excluded. Stop immediately once overflow is certain, not after all pages.
+    if (all.length > maxPublishedProducts) {
+      throw new Error('Combined sitemap URL limit exceeded.');
+    }
     page += 1;
   }
 
@@ -166,8 +179,9 @@ module.exports = async function handler(req, res) {
     const discovery = new AbortController();
     let categories, products;
     try {
+      const categoriesPromise = loadCategories(req, discovery.signal);
       [categories, products] = await Promise.all([
-        loadCategories(req, discovery.signal), loadProducts(req, discovery.signal)
+        categoriesPromise, loadProducts(req, discovery.signal, categoriesPromise)
       ]);
     } finally {
       discovery.abort();

@@ -755,6 +755,75 @@ try {
     } finally {
       sitemapCategoryOverride = null;
     }
+    // Categories and products consume the same protocol budget. Stop when
+    // overflow is certain, without excluding explicitly inactive legacy DTOs
+    // from the valid boundary or returning a partial cacheable sitemap.
+    const categoriesForBudget = count => Array.from({ length: count }, (_, i) =>
+      ({ id: i + 1, slug: 'budget-category-' + (i + 1) }));
+    const expectBudgetResult = (res, status) => {
+      if (status === 503) {
+        expect(res.statusCode === 503 && res.header('cache-control') === 'no-store' &&
+          res.header('retry-after') === '300' && !res.body.includes('<loc>'),
+          'Combined overflow must reject the whole sitemap without caching.');
+      } else {
+        expect(res.statusCode === 200 && (res.body.match(/<loc>/g) || []).length === 50000,
+          'The exact combined 50,000 URL limit must remain valid.');
+      }
+    };
+    try {
+      for (const fixture of [
+        { categories: 49995, items: [1, 2, 3, 4].map(pageProduct), calls: 1, status: 503 },
+        { categories: 49993, items: [1, 2, 3, 4, 5, 6].map(pageProduct), calls: 2, status: 503 },
+        { categories: 49993, items: [1, 2, 3].map(pageProduct), calls: 2, status: 200 },
+        { categories: 49994, items: [pageProduct(1), { ...pageProduct(2), activo: false }, pageProduct(3)], calls: 2, status: 200 },
+        { categories: 49996, items: [], calls: 1, status: 200 }
+      ]) {
+        let calls = 0;
+        sitemapCategoryOverride = categoriesForBudget(fixture.categories);
+        sitemapProductPageOverride = page => {
+          calls++;
+          return pageData(page, fixture.items.slice((page - 1) * 2, page * 2), fixture.items.length, 2);
+        };
+        const res = responseMock();
+        await sitemapHandler(prodReq, res);
+        expect(calls === fixture.calls, 'Combined budget must not request pages after confirmed overflow.');
+        expectBudgetResult(res, fixture.status);
+        if (fixture.items.some(item => item.activo === false)) {
+          expect(!res.body.includes('/tienda/producto/sitemap-product-2</loc>'),
+            'Legacy inactive products must not consume a sitemap URL.');
+        }
+      }
+
+      // Slow categories must not let the product paginator run ahead.
+      const savedFetch = globalThis.fetch;
+      let releaseCategories;
+      const categoriesGate = new Promise(resolve => { releaseCategories = resolve; });
+      let calls = 0;
+      sitemapCategoryOverride = categoriesForBudget(49995);
+      sitemapProductPageOverride = page => {
+        calls++;
+        return pageData(page, [1, 2, 3, 4].map(pageProduct).slice((page - 1) * 2, page * 2), 4, 2);
+      };
+      globalThis.fetch = async (input, options) => {
+        if (new URL(input).pathname === '/tienda/categorias') await categoriesGate;
+        return savedFetch(input, options);
+      };
+      const res = responseMock();
+      const pending = sitemapHandler(prodReq, res);
+      try {
+        await new Promise(resolve => setImmediate(resolve));
+        expect(calls === 1, 'Pending categories must gate pagination after the first verified product page.');
+      } finally {
+        releaseCategories();
+        try { await pending; } finally { globalThis.fetch = savedFetch; }
+      }
+      expect(calls === 1, 'Overflow must stop the paginator after delayed categories are verified.');
+      expectBudgetResult(res, 503);
+    } finally {
+      sitemapCategoryOverride = null;
+      sitemapProductPageOverride = null;
+    }
+
     sitemapProductPageOverride = page => pageData(page, [], 0, 2);
     const empty = responseMock();
     await sitemapHandler(prodReq, empty);
