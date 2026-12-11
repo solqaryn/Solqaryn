@@ -9,6 +9,7 @@ import vm from 'node:vm';
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { buildPublicStoreProxyContext } = require('../server/public-store-proxy-context');
+const { VERCEL_PROJECT_BINDINGS, resolveEnvironmentBinding } = require('../server/environment-binding');
 const secret = 'ci-public-binding-not-a-live-secret-32-bytes-abcdef';
 const environment = { SOLQARYN_PUBLIC_STORE_SIGNING_KEY: secret, SOLQARYN_PUBLIC_STORE_PROOF_ENABLED: 'true' };
 const binding = { environment: 'DEV', publicOrigin: 'https://solqaryn-dev.vercel.app', apiUpstream: 'https://solqaryn-api-dev-fxx8.onrender.com' };
@@ -101,6 +102,41 @@ assert.equal(legacySigned.headers['x-solqaryn-store-key'], '-');
 assert.equal(legacySigned.headers['x-solqaryn-store-proof'],
   sign(String(now), 'GET', '/tienda/bootstrap', 'solqaryn-dev.vercel.app', '-', legacySigned.headers['x-solqaryn-store-nonce']));
 
+// A configured alias cannot authorize a canonical hostname from another environment.
+for (const [projectId, own] of Object.entries(VERCEL_PROJECT_BINDINGS)) {
+  for (const current of [
+    resolveEnvironmentBinding({ VERCEL_PROJECT_ID: projectId }),
+    resolveEnvironmentBinding({ SOLQARYN_ENV: own.environment, API_UPSTREAM: own.apiUpstream,
+      PUBLIC_ORIGIN: 'https://custom-' + own.environment.toLowerCase() + '.example',
+      SEO_INDEXING_ENABLED: 'false' })
+  ]) {
+    const canonical = new URL(current.publicOrigin).hostname;
+    for (const [route, method] of [
+      ['tienda/configuracion', 'GET'], ['tiendas/comercio-a/tienda/binding', 'GET'],
+      ['tiendas/comercio-a/tienda/binding', 'HEAD'],
+      ['tiendas/comercio-a/tienda/configuracion', 'GET'], ['tienda/productos', 'GET']
+    ]) {
+      for (const other of Object.values(VERCEL_PROJECT_BINDINGS).filter(project => project.environment !== current.environment)) {
+        const foreign = new URL(other.publicOrigin).hostname;
+        for (const alias of [foreign, foreign.toUpperCase(), 'alias.example,' + foreign]) {
+          for (const host of [foreign, canonical]) {
+            const denied = buildPublicStoreProxyContext(fake(host, method), route,
+              { ...environment, SOLQARYN_PUBLIC_STORE_ALLOWED_HOSTS: alias }, current, now);
+            assert.equal(denied.status, 403);
+            assert.equal(denied.headers, undefined, 'Foreign canonical alias must never mint a proof');
+          }
+        }
+      }
+      for (const host of [canonical, 'alias.example']) {
+        const valid = buildPublicStoreProxyContext(fake(host, method), route,
+          { ...environment, SOLQARYN_PUBLIC_STORE_ALLOWED_HOSTS: 'alias.example' }, current, now);
+        assert.match(valid.headers['x-solqaryn-store-proof'], /^[a-f0-9]{64}$/);
+        assert.equal(valid.headers['x-solqaryn-store-origin'], host);
+      }
+    }
+  }
+}
+
 // Proxy integrado: los headers falsificados nunca alcanzan Render.
 const source = readFileSync(path.join(root, 'api/backend-proxy.js'), 'utf8');
 let captured = null;
@@ -158,5 +194,16 @@ assert.equal(captured.headers.cookie, undefined, 'No reenviar cookies de otro ne
 assert.equal(captured.headers['x-storefront-session'], undefined, 'No reenviar sesiones de tienda ajenas.');
 assert.notEqual(captured.headers['x-solqaryn-store-proof'], 'fake');
 assert.equal(captured.headers['x-solqaryn-store-proof'].length, 64);
+
+// Actual proxy boundary: rejected alias configuration must not contact upstream.
+environment.SOLQARYN_PUBLIC_STORE_ALLOWED_HOSTS = 'solqaryn-qa.vercel.app';
+try {
+  captured = null;
+  module.exports({ ...req, headers: { ...req.headers, host: 'solqaryn-qa.vercel.app' } }, response);
+  assert.equal(response.statusCode, 403);
+  assert.equal(captured, null);
+} finally {
+  delete environment.SOLQARYN_PUBLIC_STORE_ALLOWED_HOSTS;
+}
 
 console.log('PUBLIC_STORE_BINDING_PROXY PASS: hosts, rutas, prueba HMAC, headers hostiles y legacy.');

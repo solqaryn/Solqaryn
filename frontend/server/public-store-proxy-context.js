@@ -1,4 +1,5 @@
 const { createHmac, randomBytes } = require('node:crypto');
+const { VERCEL_PROJECT_BINDINGS } = require('./environment-binding');
 
 const STORE_CONTEXT_HEADERS = Object.freeze({
   origin: 'x-solqaryn-store-origin',
@@ -65,7 +66,13 @@ function buildPublicStoreProxyContext(req, canonicalPath, environment = process.
     : null;
   const aliases = String(environment.SOLQARYN_PUBLIC_STORE_ALLOWED_HOSTS || '')
     .split(',').filter(Boolean).map(value => exactPublicHostname(value));
-  if (!canonicalHost || aliases.some(alias => !alias) ||
+  // An alias cannot override the canonical environment boundary. A foreign
+  // canonical hostname in configuration must not mint a proof for this API.
+  const foreignHosts = new Set(Object.values(VERCEL_PROJECT_BINDINGS)
+    .filter(project => project.environment !== binding?.environment)
+    .map(project => new URL(project.publicOrigin).hostname));
+  if (!canonicalHost || foreignHosts.has(canonicalHost) ||
+      aliases.some(alias => !alias || foreignHosts.has(alias)) ||
       (host !== canonicalHost && !aliases.includes(host)))
     return { error: 'UNRECOGNIZED_STORE_HOST', status: 403 };
 
