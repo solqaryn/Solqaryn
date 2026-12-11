@@ -1282,6 +1282,44 @@ try {
   }
 }
 
+
+ // Native HTTP loopback: Undici can treat unsupported or malformed coding lists as identity.
+ // The exact SEO helper must reject these before reading and retain supported decompression.
+{
+  const { fetchJson } = require('../server/seo-utils');
+  const { createServer } = await import('node:http');
+  const { gzipSync, deflateSync, brotliCompressSync } = await import('node:zlib');
+  const raw = Buffer.from(JSON.stringify({ success: true }));
+  const invalid = ['unknown', 'gzip, unknown', 'identity, gzip', 'gzip,', ''];
+  const valid = ['none', 'gzip', 'br', 'deflate', 'identity', 'gzip, br', 'x-gzip'];
+  let negotiated = true;
+  const server = createServer((req, res) => {
+    negotiated &&= req.headers['accept-encoding'] === 'gzip, deflate, br';
+    const coding = decodeURIComponent(req.url.slice(1));
+    res.setHeader('content-type', 'application/json');
+    if (coding !== 'none') res.setHeader('content-encoding', coding);
+    const bytes = coding === 'gzip' || coding === 'x-gzip' ? gzipSync(raw) :
+      coding === 'deflate' ? deflateSync(raw) : coding === 'br' ? brotliCompressSync(raw) :
+      coding === 'gzip, br' ? brotliCompressSync(gzipSync(raw)) : raw;
+    res.end(bytes);
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  try {
+    const url = 'http://127.0.0.1:' + server.address().port + '/';
+    for (const coding of invalid)
+      await assert.rejects(fetchJson(url + encodeURIComponent(coding)), /Incomplete or non-JSON SEO response/);
+    for (const coding of valid)
+      assert.deepEqual(await fetchJson(url + encodeURIComponent(coding)), { success: true });
+    assert.equal(negotiated, true);
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+
 if (failures.length) {
   console.error('Fase 11 — validación SEO/URLs/rendimiento FALLÓ:');
   failures.forEach(failure => console.error(`- ${failure}`));

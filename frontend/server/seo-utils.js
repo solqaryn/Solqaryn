@@ -59,7 +59,7 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSigna
   try {
     checkDeadline();
     const response = await fetch(url, {
-      headers: { accept: 'application/json', 'user-agent': 'SOLQARYN-SEO/1.0', ...trustedHeaders },
+      headers: { accept: 'application/json', 'user-agent': 'SOLQARYN-SEO/1.0', ...trustedHeaders, 'accept-encoding': 'gzip, deflate, br' },
       // A proof authenticates only this exact upstream path and host. Never forward it on a redirect.
       redirect: 'error',
       signal
@@ -78,7 +78,12 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}, parentSigna
     }
     const contentType = (response.headers.get('content-type') || '').trim();
     const isUtf8Json = /^application\/json(?:[\t ]*;[\t ]*charset[\t ]*=[\t ]*(?:utf-8|"utf-8"))?[\t ]*$/i.test(contentType);
-    if (response.headers.has('content-range') || !isUtf8Json) {
+    // Native fetch can return raw JSON for unknown or contradictory content codings.
+    // Only the encodings that its Node transport can decode may authorize metadata.
+    const coding = response.headers.get('content-encoding');
+    const supportedCoding = coding === null ||
+      /^(?:identity|(?:gzip|x-gzip|deflate|br)(?:[\t ]*,[\t ]*(?:gzip|x-gzip|deflate|br))*)$/i.test(coding.trim());
+    if (response.headers.has('content-range') || !isUtf8Json || !supportedCoding) {
       if (response.body) void response.body.cancel().catch(() => {});
       throw new Error('Incomplete or non-JSON SEO response');
     }
