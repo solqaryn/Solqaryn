@@ -146,6 +146,16 @@ public class CloudinaryImageStorageService : IImageStorageService
         await DeleteAsync(tenant, publicId, RequestAborted);
     }
 
+    public void ValidateDeletion(StorageTenantContext tenant, string url, string publicId)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        ExigirLocatorTenant(tenant, publicId, esUrl: false, operation: "delete");
+        if (!CloudinaryFolderResolver.CanDelete(_environmentPrefix, publicId))
+            throw new BusinessRuleException("El entorno no puede eliminar esta imagen.");
+        ProductImageProviderConfirmation.RequireConfirmedLocator(
+            url, publicId, _cloudName, TenantFolder(tenant).Trim('/'));
+    }
+
     public async Task DeleteAsync(
         StorageTenantContext tenant,
         string publicId,

@@ -41,6 +41,14 @@ public interface IImageStorageService
     }
 
     /// <summary>
+    /// Prevalidación sin I/O: verifica el par persistido URL/PublicId, tenant y
+    /// entorno antes de comenzar un lote de retiros. No autoriza el recurso
+    /// por sí sola ni confirma que el proveedor haya eliminado nada.
+    /// </summary>
+    void ValidateDeletion(StorageTenantContext tenant, string url, string publicId) =>
+        throw new NotSupportedException("El storage debe validar el locator de retiro explícitamente.");
+
+    /// <summary>
     /// Contrato tenant-aware de borrado. Nunca debe autorizarse únicamente por
     /// publicId/ruta proporcionados por el cliente.
     /// </summary>

@@ -201,7 +201,20 @@ public class ProductoService : IProductoService
 
         var requestAborted = _httpContextAccessor?.HttpContext?.RequestAborted ?? default;
         if (aEliminar.Count > 0 || nuevas.Count > 0)
+        {
             storageTenant = await ResolverStorageTenantAsync();
+            if (producto.EmpresaId != storageTenant.EmpresaId ||
+                aEliminar.Any(i => i.EmpresaId != storageTenant.EmpresaId || i.ProductoId != producto.Id))
+                throw new ForbiddenAccessException("El producto o sus imágenes no pertenecen al contexto tenant verificado.");
+
+            // Validate every persisted locator before the first upload or deletion.
+            // A malformed second item must never retire the first valid image.
+            foreach (var imagen in aEliminar)
+            {
+                requestAborted.ThrowIfCancellationRequested();
+                _imageStorage.ValidateDeletion(storageTenant, imagen.Url, imagen.PublicId);
+            }
+        }
 
         // Do not retire existing remote files until every replacement upload is confirmed.
         var uploaded = nuevas.Count == 0

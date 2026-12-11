@@ -15,6 +15,21 @@ namespace Solqaryn.Tests.Application.Storage;
 
 public class CloudinaryTenantOwnershipTests
 {
+    [Theory]
+    [InlineData("foto", true)]
+    [InlineData("otra", false)]
+    public void ValidateDeletion_RequiresExactPersistedPairWithoutNetwork(string id, bool allowed)
+    {
+        var storage = CrearStorage();
+        var tenant = CrearScope(usuarioId: 7, empresaId: 31, rolId: 4);
+        const string url = "https://res.cloudinary.com/unit-test/image/upload/v1/solqaryn/productos/empresas/31/foto.jpg";
+        var publicId = "solqaryn/productos/empresas/31/" + id;
+        if (allowed)
+            storage.ValidateDeletion(tenant, url, publicId);
+        else
+            Assert.Throws<BusinessRuleException>(() => storage.ValidateDeletion(tenant, url, publicId));
+    }
+
     [Fact]
     public async Task DeleteAsync_PublicIdDeOtraEmpresa_FallaCerradoAntesDelProveedor()
     {
