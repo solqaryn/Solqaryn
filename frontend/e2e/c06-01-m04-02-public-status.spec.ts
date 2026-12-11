@@ -33,7 +33,7 @@ test('C06-01.M04.02 only requests public /health after explicit consent', async 
   expect(requests[0]!.tenant).toBeUndefined();
 });
 
-test('C06-01.M04.02 real HTTP 200/204/403/404/429/500 and recovery', async ({ page, request }) => {
+test('C06-01.M04.02 real HTTP complete health contract, errors and recovery', async ({ page, request }) => {
   await page.goto('/conoce-solqaryn');
   const button = page.getByTestId('c0601-status-check');
   const response = page.getByTestId('c0601-status-response');
@@ -43,6 +43,12 @@ test('C06-01.M04.02 real HTTP 200/204/403/404/429/500 and recovery', async ({ pa
     ['missing', 'dirección (404)'],
     ['rate', 'solicitudes (429)'],
     ['error', 'No fue posible'],
+    ['partial', 'No fue posible'],
+    ['created', 'No fue posible'],
+    ['accepted', 'No fue posible'],
+    ['range200', 'No fue posible'],
+    ['plain', 'No fue posible'],
+    ['untyped', 'No fue posible'],
     ['success', 'respondió correctamente']
   ] as const;
   for (const [scenario, expected] of cases) {

@@ -117,7 +117,14 @@ export class C0601PublicStatusComponent {
       if (response.status === 401 || response.status === 403) { this.estado.set('denied'); return; }
       if (response.status === 404) { this.estado.set('not-found'); return; }
       if (response.status === 429) { this.estado.set('rate-limited'); return; }
-      if (!response.ok) { this.estado.set('failure'); return; }
+      const mediaType = (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
+      // The public health contract is a complete HTTP 200 JSON representation.
+      // Partial or differently typed responses cannot confirm availability.
+      if (response.status !== 200 || response.headers.has('content-range') || mediaType !== 'application/json') {
+        void response.body?.cancel().catch(() => {});
+        this.estado.set('failure');
+        return;
+      }
 
       const body: unknown = await response.json();
       if (this.destroyed || controller.signal.aborted) return;
