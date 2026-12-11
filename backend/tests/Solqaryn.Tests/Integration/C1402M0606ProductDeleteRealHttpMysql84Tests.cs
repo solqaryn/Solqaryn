@@ -834,6 +834,17 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                         x.Descripcion == "Solicitud de retiro de comprobante; retiro no confirmado.");
             }
 
+            async Task<CompraDocumentoEvidenciaSql> ReadEvidenceAsync(
+                int tenant, int actor, int purchase, string operation)
+            {
+                var http = new DefaultHttpContext();
+                http.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = tenant;
+                await using var read = new AppDbContext(options,
+                    tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = http });
+                var scope = StorageTenantContext.Desde(new UsuarioTenantScopeActual(actor, tenant, 1, "CI", false));
+                return await new CompraDocumentoRepository(read).LeerEvidenciaOperacionAsync(scope, purchase, operation);
+            }
+
             async Task AssertDeleteEvidenceAsync(int document, params string[] expected)
             {
                 await using var read = new AppDbContext(options);
@@ -863,6 +874,21 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     Assert.Equal(digest, currentDigest);
                     Assert.DoesNotContain("example.invalid", payload!);
                     Assert.DoesNotContain("ci-", payload!);
+                }
+                if (attempt is not null)
+                {
+                    var purchase = await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                        .Where(x => x.Id == document && x.EmpresaId == b.Id).Select(x => x.CompraId).SingleAsync();
+                    var state = expected.Length switch
+                    {
+                        1 => CompraDocumentoEvidenciaSql.IntencionRegistrada,
+                        2 => CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada,
+                        3 => CompraDocumentoEvidenciaSql.ConfirmacionLocalRegistrada,
+                        _ => throw new InvalidOperationException()
+                    };
+                    Assert.Equal(state, await ReadEvidenceAsync(b.Id, userB.Id, purchase, attempt));
+                    Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                        await ReadEvidenceAsync(a.Id, userA.Id, ownA.Purchase, attempt));
                 }
             }
 
@@ -1191,7 +1217,62 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                 Assert.Equal(digest, committed.RootElement.GetProperty("huellaObjeto").GetString());
                 Assert.DoesNotContain(uploadB.Url, stages[1].ValoresNuevos!);
                 Assert.DoesNotContain(uploadB.PublicId, stages[1].ValoresNuevos!);
+                Assert.Equal(CompraDocumentoEvidenciaSql.ConfirmacionLocalRegistrada,
+                    await ReadEvidenceAsync(b.Id, userB.Id, ownB.Purchase, operation!));
+                Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                    await ReadEvidenceAsync(a.Id, userA.Id, ownA.Purchase, operation!));
+                Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                    await ReadEvidenceAsync(b.Id, userB.Id, lostB.Purchase, operation!));
+                Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                    await ReadEvidenceAsync(b.Id, userA.Id, ownB.Purchase, operation!));
             }
+
+            // Independent persisted fixtures: a malformed sequence/digest must
+            // not be interpreted as a local confirmation. All rows are synthetic
+            // and confined to this temporary MySQL schema.
+            var evidenceFixture = await SeedAsync(b.Id, userB.Id, "EVIDENCE");
+            var corruptOperation = Guid.NewGuid().ToString("N");
+            var invalidSequence = Guid.NewGuid().ToString("N");
+            var evidenceHttp = new DefaultHttpContext();
+            evidenceHttp.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = b.Id;
+            await using (var evidenceDb = new AppDbContext(options,
+                tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = evidenceHttp }))
+            {
+                RegistroAuditoria Fact(string op, string state, string entity, int reference, string? hash)
+                {
+                    var payload = new Dictionary<string, object>
+                    {
+                        ["compraId"] = evidenceFixture.Purchase, ["operacionId"] = op, ["estado"] = state
+                    };
+                    if (hash is not null) payload["huellaObjeto"] = hash;
+                    return new RegistroAuditoria
+                    {
+                        EmpresaId = b.Id, UsuarioId = userB.Id, NombreUsuario = "CI",
+                        Modulo = ModuloSistema.Compras, Accion = AccionPermiso.Editar,
+                        Entidad = entity, ReferenciaId = reference, Descripcion = "Synthetic evidence fixture",
+                        ValoresNuevos = System.Text.Json.JsonSerializer.Serialize(payload)
+                    };
+                }
+                evidenceDb.RegistrosAuditoria.AddRange(
+                    Fact(corruptOperation, "INTENCION_CARGA", "CompraDocumentoCarga", evidenceFixture.Purchase, null),
+                    Fact(corruptOperation, "ACK_CARGA_PROVEEDOR", "CompraDocumentoCarga", evidenceFixture.Purchase, new string('A', 64)),
+                    Fact(corruptOperation, "CARGA_LOCAL_CONFIRMADA", "CompraDocumento", evidenceFixture.Document, new string('B', 64)),
+                    Fact(invalidSequence, "ACK_CARGA_PROVEEDOR", "CompraDocumentoCarga", evidenceFixture.Purchase, new string('A', 64)));
+                await evidenceDb.SaveChangesAsync();
+                var scope = StorageTenantContext.Desde(new UsuarioTenantScopeActual(userB.Id, b.Id, 1, "CI", false));
+                await using var tx = await evidenceDb.Database.BeginTransactionAsync();
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    new CompraDocumentoRepository(evidenceDb).LeerEvidenciaOperacionAsync(scope, evidenceFixture.Purchase, corruptOperation));
+                await tx.RollbackAsync();
+            }
+            Assert.Equal(CompraDocumentoEvidenciaSql.Inconsistente,
+                await ReadEvidenceAsync(b.Id, userB.Id, evidenceFixture.Purchase, corruptOperation));
+            Assert.Equal(CompraDocumentoEvidenciaSql.Inconsistente,
+                await ReadEvidenceAsync(b.Id, userB.Id, evidenceFixture.Purchase, invalidSequence));
+            Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                await ReadEvidenceAsync(b.Id, userB.Id, evidenceFixture.Purchase, Guid.NewGuid().ToString("N")));
+            Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                await ReadEvidenceAsync(b.Id, userB.Id, evidenceFixture.Purchase, "not-an-operation"));
 
             // Reject the intent at the real SQL boundary: no provider upload
             // may happen before the strict intent is durably acknowledged.
@@ -1236,6 +1317,18 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     .AnyAsync(x => x.PublicId == auditFailedUpload.PublicId));
                 Assert.True(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
                     .AnyAsync(x => x.Id == legitimate.Id && x.EmpresaId == b.Id && !x.Eliminado));
+            }
+            await using (var evidenceRead = new AppDbContext(options))
+            {
+                var pending = await evidenceRead.RegistrosAuditoria.IgnoreQueryFilters().AsNoTracking()
+                    .Where(x => x.EmpresaId == b.Id && x.UsuarioId == userB.Id &&
+                        x.Entidad == "CompraDocumentoCarga" && x.ReferenciaId == ownB.Purchase)
+                    .OrderByDescending(x => x.Id).FirstAsync();
+                using var ack = System.Text.Json.JsonDocument.Parse(pending.ValoresNuevos!);
+                Assert.Equal("ACK_CARGA_PROVEEDOR", ack.RootElement.GetProperty("estado").GetString());
+                var operation = ack.RootElement.GetProperty("operacionId").GetString()!;
+                Assert.Equal(CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada,
+                    await ReadEvidenceAsync(b.Id, userB.Id, ownB.Purchase, operation));
             }
             storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
                 auditFailedUpload.PublicId, auditFailedUpload.ResourceType, It.IsAny<CancellationToken>()), Times.Never);

@@ -414,6 +414,35 @@ public class CompraDocumentoService : ICompraDocumentoService
         return true;
     }
 
+    public async Task<CompraDocumentoEvidenciaSql> LeerEvidenciaOperacionAsync(
+        int compraId, string operacionId)
+    {
+        // The original operation's Editar grant, actor and purchase scope
+        // must remain valid. The caller cannot select a different actor.
+        var tenant = await ResolverStorageTenantAsync();
+        var permisos = _permisoService ?? throw new ForbiddenAccessException("No se puede verificar el permiso de compras.");
+        var ct = RequestAborted;
+        async Task VerificarAsync()
+        {
+            ct.ThrowIfCancellationRequested();
+            if (await ResolverStorageTenantAsync() != tenant || _currentUser.UsuarioId != tenant.UsuarioId)
+                throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
+            var compra = await ObtenerCompraAutorizadaAsync(compraId);
+            if (compra.Id != compraId || compra.EmpresaId != tenant.EmpresaId || compra.Eliminado)
+                throw new ForbiddenAccessException("No se confirmó la propiedad de la compra.");
+            // Purchase lookup is asynchronous; verify the existing grant again at the release boundary.
+            await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
+            if (_currentUser.UsuarioId != tenant.UsuarioId)
+                throw new ForbiddenAccessException("El actor de la operación cambió.");
+            ct.ThrowIfCancellationRequested();
+        }
+
+        await VerificarAsync();
+        var evidencia = await _documentoRepository.LeerEvidenciaOperacionAsync(tenant, compraId, operacionId, ct);
+        await VerificarAsync();
+        return evidencia;
+    }
+
     private CancellationToken RequestAborted =>
         _httpContextAccessor?.HttpContext?.RequestAborted ?? default;
 

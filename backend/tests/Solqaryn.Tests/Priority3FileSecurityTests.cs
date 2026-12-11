@@ -14,6 +14,47 @@ namespace Solqaryn.Tests;
 
 public sealed class Priority3FileSecurityTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompraDocumento_EvidenceReadRequiresCurrentActorAndGrant(bool revokedAfterRead)
+    {
+        const string operation = "01b34567890123456789012345678901";
+        var purchase = new Mock<ICompraRepository>(MockBehavior.Strict);
+        purchase.Setup(x => x.GetByIdAsync(7)).ReturnsAsync(new Compra { Id = 7, EmpresaId = 3 });
+        var repository = new Mock<ICompraDocumentoRepository>(MockBehavior.Strict);
+        repository.Setup(x => x.LeerEvidenciaOperacionAsync(
+            It.Is<StorageTenantContext>(t => t.EmpresaId == 3 && t.UsuarioId == 5),
+            7, operation, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada);
+        var actor = new Mock<ICurrentUserService>();
+        actor.SetupGet(x => x.UsuarioId).Returns(5);
+        var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        http.HttpContext.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "3";
+        var scopes = new Mock<IUsuarioScopeService>();
+        scopes.Setup(x => x.ObtenerActualAsync(3, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UsuarioTenantScopeActual(5, 3, 1, "CI", false));
+        var permisos = new Mock<IPermisoService>(MockBehavior.Strict);
+        var checks = 0;
+        permisos.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
+            .Returns(() => ++checks == 2 && revokedAfterRead
+                ? Task.FromException(new ForbiddenAccessException("revoked"))
+                : Task.CompletedTask);
+        var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
+        var auditoria = new Mock<IAuditoriaService>(MockBehavior.Strict);
+        var service = new CompraDocumentoService(purchase.Object, repository.Object, storage.Object,
+            actor.Object, auditoria.Object, http, scopes.Object, permisos.Object);
+        if (revokedAfterRead)
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.LeerEvidenciaOperacionAsync(7, operation));
+        else
+            Assert.Equal(CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada,
+                await service.LeerEvidenciaOperacionAsync(7, operation));
+        Assert.Equal(2, checks);
+        repository.VerifyAll();
+        storage.VerifyNoOtherCalls();
+        auditoria.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task CompraDocumento_RejectsSpoofedPdfBeforeStorage()
     {

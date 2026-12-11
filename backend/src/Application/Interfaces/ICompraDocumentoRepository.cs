@@ -2,6 +2,16 @@ using Solqaryn.Domain.Entities;
 
 namespace Solqaryn.Application.Interfaces;
 
+// Historical SQL evidence only; never an authorization or a current provider status.
+public enum CompraDocumentoEvidenciaSql
+{
+    SinEvidencia,
+    IntencionRegistrada,
+    ConfirmacionProveedorRegistrada,
+    ConfirmacionLocalRegistrada,
+    Inconsistente
+}
+
 public interface ICompraDocumentoRepository
 {
     Task<List<CompraDocumento>> GetByCompraIdAsync(int compraId);
@@ -25,6 +35,11 @@ public interface ICompraDocumentoRepository
     // nunca permitir que un fallo del callback autorice compensación remota.
     Task<bool> ConfirmarCargaAsync(Func<Task> registrarResultadoSql) =>
         throw new NotSupportedException("El repositorio no implementa la confirmacion atomica de carga.");
+    // Read only, for the same authenticated actor and authorized purchase.
+    // Absence of evidence cannot establish absence of the provider object.
+    Task<CompraDocumentoEvidenciaSql> LeerEvidenciaOperacionAsync(
+        StorageTenantContext tenant, int compraId, string operacionId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("El repositorio no implementa la lectura segura de evidencia.");
     void Update(CompraDocumento documento);
     Task<bool> SaveChangesAsync();
 }

@@ -3,6 +3,8 @@ using Solqaryn.Application.Exceptions;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Solqaryn.Domain.Enums;
+using System.Text.Json;
 
 namespace Solqaryn.Infrastructure.Repositories;
 
@@ -92,6 +94,128 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
         await registrarResultadoSql();
         await transaction.CommitAsync();
         return true;
+    }
+
+    // Historical, read-only correlation of already committed audit facts.
+    // No raw locator, payload, actor or provider decision is returned.
+    public async Task<CompraDocumentoEvidenciaSql> LeerEvidenciaOperacionAsync(
+        StorageTenantContext tenant, int compraId, string operacionId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_context.AuthorizedCommercialEmpresaId != tenant.EmpresaId)
+            throw new ForbiddenAccessException("La evidencia requiere el contexto comercial de la empresa.");
+        if (_context.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null)
+            throw new InvalidOperationException("La evidencia requiere una lectura fuera de una transacción pendiente.");
+        if (compraId <= 0 || !Guid.TryParseExact(operacionId, "N", out var parsed) ||
+            parsed == Guid.Empty || parsed.ToString("N") != operacionId)
+            return CompraDocumentoEvidenciaSql.SinEvidencia;
+        if (!await _context.Compras.AsNoTracking().AnyAsync(c =>
+            c.Id == compraId && c.EmpresaId == tenant.EmpresaId && !c.Eliminado, cancellationToken))
+            return CompraDocumentoEvidenciaSql.SinEvidencia;
+
+        // The JSON substring is only a bounded candidate lookup. SQL collation
+        // is not identity: the parser below requires exact ordinal values.
+        var token = "\"" + operacionId + "\"";
+        var facts = await _context.RegistrosAuditoria.AsNoTracking()
+            .Where(r => r.EmpresaId == tenant.EmpresaId && r.UsuarioId == tenant.UsuarioId &&
+                r.Modulo == ModuloSistema.Compras && r.Accion == AccionPermiso.Editar &&
+                (r.Entidad == "CompraDocumento" || r.Entidad == "CompraDocumentoCarga") &&
+                r.ValoresNuevos != null && r.ValoresNuevos.Contains(token))
+            .OrderBy(r => r.Id).Take(4).ToListAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_context.AuthorizedCommercialEmpresaId != tenant.EmpresaId)
+            throw new ForbiddenAccessException("El contexto comercial cambió durante la lectura.");
+
+        return ClasificarEvidencia(facts, compraId, operacionId);
+    }
+
+    private static CompraDocumentoEvidenciaSql ClasificarEvidencia(
+        IReadOnlyList<RegistroAuditoria> facts, int compraId, string operacionId)
+    {
+        if (facts.Count == 0) return CompraDocumentoEvidenciaSql.SinEvidencia;
+        if (facts.Count > 3) return CompraDocumentoEvidenciaSql.Inconsistente;
+        bool? carga = null;
+        int? documentoId = null;
+        string? huella = null;
+        try
+        {
+            for (var i = 0; i < facts.Count; i++)
+            {
+                var fact = facts[i];
+                using var json = JsonDocument.Parse(fact.ValoresNuevos!);
+                var root = json.RootElement;
+                if (root.ValueKind != JsonValueKind.Object ||
+                    root.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() !=
+                        root.EnumerateObject().Count() ||
+                    !root.TryGetProperty("operacionId", out var op) ||
+                    op.ValueKind != JsonValueKind.String || op.GetString() != operacionId ||
+                    !root.TryGetProperty("compraId", out var purchase) ||
+                    purchase.ValueKind != JsonValueKind.Number || !purchase.TryGetInt32(out var purchaseId))
+                    return CompraDocumentoEvidenciaSql.Inconsistente;
+                // Never expose the existence of an operation on another purchase.
+                if (purchaseId != compraId) return CompraDocumentoEvidenciaSql.SinEvidencia;
+                if (fact.Resultado != "Exito" ||
+                    !root.TryGetProperty("estado", out var stage) || stage.ValueKind != JsonValueKind.String)
+                    return CompraDocumentoEvidenciaSql.Inconsistente;
+
+                var estado = stage.GetString();
+                carga ??= estado == "INTENCION_CARGA";
+                var expected = carga.Value
+                    ? new[] { "INTENCION_CARGA", "ACK_CARGA_PROVEEDOR", "CARGA_LOCAL_CONFIRMADA" }
+                    : new[] { "INTENCION", "ACK_PROVEEDOR", "RETIRO_LOCAL_CONFIRMADO" };
+                if (estado != expected[i])
+                    return CompraDocumentoEvidenciaSql.Inconsistente;
+
+                if (carga.Value)
+                {
+                    if (i < 2 && (fact.Entidad != "CompraDocumentoCarga" || fact.ReferenciaId != compraId) ||
+                        i == 2 && (fact.Entidad != "CompraDocumento" || fact.ReferenciaId is not > 0))
+                        return CompraDocumentoEvidenciaSql.Inconsistente;
+                }
+                else
+                {
+                    if (fact.Entidad != "CompraDocumento" ||
+                        !root.TryGetProperty("documentoId", out var doc) ||
+                        doc.ValueKind != JsonValueKind.Number || !doc.TryGetInt32(out var id) ||
+                        id <= 0 || fact.ReferenciaId != id)
+                        return CompraDocumentoEvidenciaSql.Inconsistente;
+                    documentoId ??= id;
+                    if (documentoId != id) return CompraDocumentoEvidenciaSql.Inconsistente;
+                    if (i == 2 && (!root.TryGetProperty("Eliminado", out var removed) ||
+                        removed.ValueKind != JsonValueKind.True))
+                        return CompraDocumentoEvidenciaSql.Inconsistente;
+                }
+
+                // Upload intent predates the returned locator; all subsequent
+                // facts and every removal fact must bind the exact same digest.
+                if (carga.Value && i == 0)
+                {
+                    if (root.TryGetProperty("huellaObjeto", out _))
+                        return CompraDocumentoEvidenciaSql.Inconsistente;
+                    continue;
+                }
+                if (!root.TryGetProperty("huellaObjeto", out var digest) || digest.ValueKind != JsonValueKind.String)
+                    return CompraDocumentoEvidenciaSql.Inconsistente;
+                var value = digest.GetString();
+                if (value is null || value.Length != 64 ||
+                    value.Any(c => !(c >= '0' && c <= '9') && !(c >= 'A' && c <= 'F')))
+                    return CompraDocumentoEvidenciaSql.Inconsistente;
+                huella ??= value;
+                if (huella != value) return CompraDocumentoEvidenciaSql.Inconsistente;
+            }
+        }
+        catch (JsonException)
+        {
+            return CompraDocumentoEvidenciaSql.Inconsistente;
+        }
+        return facts.Count switch
+        {
+            1 => CompraDocumentoEvidenciaSql.IntencionRegistrada,
+            2 => CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada,
+            3 => CompraDocumentoEvidenciaSql.ConfirmacionLocalRegistrada,
+            _ => CompraDocumentoEvidenciaSql.Inconsistente
+        };
     }
 
     public void Update(CompraDocumento documento) =>
