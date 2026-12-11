@@ -112,7 +112,8 @@ export class C0601PublicStatusComponent {
         redirect: 'error', headers: { Accept: 'application/json' },
         signal: controller.signal
       });
-      if (this.destroyed || controller.signal.aborted) return;
+      if (this.destroyed) return;
+      controller.signal.throwIfAborted();
       if (response.status === 204) { this.estado.set('empty'); return; }
       if (response.status === 401 || response.status === 403) { this.estado.set('denied'); return; }
       if (response.status === 404) { this.estado.set('not-found'); return; }
@@ -126,8 +127,27 @@ export class C0601PublicStatusComponent {
         return;
       }
 
-      const body: unknown = await response.json();
-      if (this.destroyed || controller.signal.aborted) return;
+      // Bound decoded response bytes even when Content-Length is absent or misleading.
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('Empty health response');
+      const decoder = new TextDecoder();
+      let bytes = 0;
+      let json = '';
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          bytes += value.byteLength;
+          if (bytes > 16 * 1024) throw new Error('Health response too large');
+          json += decoder.decode(value, { stream: true });
+        }
+        json += decoder.decode();
+      } finally {
+        reader.releaseLock();
+      }
+      const body: unknown = JSON.parse(json);
+      if (this.destroyed) return;
+      controller.signal.throwIfAborted();
       if (!body || typeof body !== 'object' || !('status' in body)) {
         this.estado.set('empty');
       } else {
@@ -138,6 +158,8 @@ export class C0601PublicStatusComponent {
       if (!this.destroyed) this.estado.set('failure');
     } finally {
       clearTimeout(timeout);
+      // Release rejected or unfinished bodies on every exit, including HTTP errors.
+      controller.abort();
       if (this.activeController === controller) this.activeController = null;
     }
   }

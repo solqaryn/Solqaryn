@@ -49,6 +49,11 @@ test('C06-01.M04.02 real HTTP complete health contract, errors and recovery', as
     ['range200', 'No fue posible'],
     ['plain', 'No fue posible'],
     ['untyped', 'No fue posible'],
+    ['oversized', 'No fue posible'],
+    ['chunked-oversized', 'No fue posible'],
+    ['multibyte-oversized', 'No fue posible'],
+    ['exact-limit', 'respondió correctamente'],
+    ['malformed', 'No fue posible'],
     ['success', 'respondió correctamente']
   ] as const;
   for (const [scenario, expected] of cases) {
@@ -58,6 +63,22 @@ test('C06-01.M04.02 real HTTP complete health contract, errors and recovery', as
     await expect(button).toBeEnabled();
   }
   await expect(response).toHaveAttribute('aria-live', 'polite');
+});
+
+test('C06-01.M04.02 aborts rejected streaming HTTP body and permits a new health request', async ({ page, request }) => {
+  await setScenario(request, 'denied-stream');
+  await page.goto('/conoce-solqaryn');
+  const button = page.getByTestId('c0601-status-check');
+  const status = page.getByTestId('c0601-status-response');
+  await button.click();
+  await expect(status).toContainText('denegado (401/403)');
+  await expect.poll(async () => {
+    const result = await request.get('http://localhost:5005/__test/health-stream-closed');
+    return (await result.json()).closed;
+  }).toBe(true);
+  await setScenario(request, 'success');
+  await button.click();
+  await expect(status).toContainText('respondió correctamente');
 });
 
 test('C06-01.M04.02 loading and no duplicate request while HTTP is pending', async ({ page, request }) => {

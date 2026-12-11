@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
 
-const permitted = new Set(['success', 'empty', 'forbidden', 'missing', 'rate', 'error', 'slow', 'partial', 'created', 'accepted', 'range200', 'plain', 'untyped']);
+const permitted = new Set(['success', 'empty', 'forbidden', 'missing', 'rate', 'error', 'slow', 'partial', 'created', 'accepted', 'range200', 'plain', 'untyped', 'oversized', 'chunked-oversized', 'multibyte-oversized', 'exact-limit', 'malformed', 'denied-stream']);
 let scenario = 'success';
+let deniedStreamClosed = false;
 const server = createServer(async (request, response) => {
   response.setHeader('Access-Control-Allow-Origin', '*');
   response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -18,12 +19,42 @@ const server = createServer(async (request, response) => {
     try { next = JSON.parse(body).scenario; } catch { next = null; }
     if (!permitted.has(next)) { response.writeHead(400); response.end(); return; }
     scenario = next;
+    deniedStreamClosed = false;
     response.writeHead(204);
     response.end();
     return;
   }
+  if (request.method === 'GET' && request.url === '/__test/health-stream-closed') {
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({ closed: deniedStreamClosed }));
+    return;
+  }
   if (request.method !== 'GET' || request.url !== '/health') {
     response.writeHead(404); response.end(); return;
+  }
+  if (scenario === 'denied-stream') {
+    response.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+    response.flushHeaders();
+    const timer = setInterval(() => response.write('x'.repeat(1024)), 20);
+    response.on('close', () => { clearInterval(timer); deniedStreamClosed = true; });
+    return;
+  }
+  if (['oversized', 'chunked-oversized', 'multibyte-oversized', 'exact-limit', 'malformed'].includes(scenario)) {
+    const kind = scenario;
+    const prefix = '{"status":"ok","extra":"';
+    const suffix = '"}';
+    const body = kind === 'exact-limit' ? prefix + 'x'.repeat(16 * 1024 - prefix.length - suffix.length) + suffix :
+      kind === 'malformed' ? '{' :
+      JSON.stringify({ status: 'ok', service: 'Solqaryn API', extra: kind === 'multibyte-oversized' ? '\u00e9'.repeat(10000) : 'x'.repeat(32768) });
+    if (kind === 'chunked-oversized') {
+      response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      response.write(body.slice(0, 10000));
+      setTimeout(() => { if (!response.destroyed) response.end(body.slice(10000)); }, 20);
+    } else {
+      response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body) });
+      response.end(body);
+    }
+    return;
   }
   if (scenario === 'slow') await new Promise(resolve => setTimeout(resolve, 450));
   const status = { success: 200, empty: 204, forbidden: 403, missing: 404,
