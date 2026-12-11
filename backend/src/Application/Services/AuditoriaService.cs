@@ -79,7 +79,10 @@ public class AuditoriaService : IAuditoriaService
             Resultado = resultado,
             Error = error
         });
-        await _repository.SaveChangesAsync();
+        // A false acknowledgement does not establish durable audit evidence.
+        // Strict callers must fail closed; legacy callers retain best-effort logging.
+        if (!await _repository.SaveChangesAsync())
+            throw new InvalidOperationException("No se confirmó la persistencia de la auditoría.");
     }
 
     // User-Agent is untrusted metadata; keep it within the existing VARCHAR(300)

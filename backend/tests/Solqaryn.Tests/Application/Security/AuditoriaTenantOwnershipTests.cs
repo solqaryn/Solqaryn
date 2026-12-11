@@ -177,6 +177,42 @@ public sealed class AuditoriaTenantOwnershipTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Confirmacion_de_persistencia_controla_auditoria_estricta_y_best_effort(bool confirmed)
+    {
+        const string privateMarker = "SYNTHETIC_PRIVATE_AUDIT_PAYLOAD";
+        var repo = new Mock<IAuditoriaRepository>(MockBehavior.Strict);
+        repo.Setup(r => r.AddAsync(It.IsAny<RegistroAuditoria>())).Returns(Task.CompletedTask);
+        repo.Setup(r => r.SaveChangesAsync()).ReturnsAsync(confirmed);
+        var logger = new CapturingAuditLogger();
+        var service = new AuditoriaService(repo.Object, Mock.Of<ICurrentUserService>(),
+            new HttpContextAccessor(), logger);
+
+        if (confirmed)
+            await service.RegistrarEstrictoAsync(ModuloSistema.Compras, AccionPermiso.Exportar, privateMarker);
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                service.RegistrarEstrictoAsync(ModuloSistema.Compras, AccionPermiso.Exportar, privateMarker));
+            Assert.DoesNotContain(privateMarker, error.Message);
+        }
+
+        Assert.Empty(logger.Entries);
+        await service.RegistrarAsync(ModuloSistema.Compras, AccionPermiso.Exportar, privateMarker);
+        if (confirmed)
+            Assert.Empty(logger.Entries);
+        else
+        {
+            var entry = Assert.Single(logger.Entries);
+            Assert.Contains("AUDIT_WRITE_FAILED", entry.Message);
+            Assert.DoesNotContain(privateMarker, entry.Message);
+            Assert.Null(entry.Exception);
+        }
+        repo.Verify(r => r.SaveChangesAsync(), Times.Exactly(2));
+    }
+
+    [Theory]
     [InlineData(299, 299)]
     [InlineData(300, 300)]
     [InlineData(301, 300)]

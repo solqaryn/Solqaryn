@@ -132,6 +132,104 @@ public sealed class Priority3FileSecurityTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(0)]
+    public async Task CompraDocumento_Delete_RequiresConfirmedAuditAtEveryBoundary(int failedAudit)
+    {
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture();
+        var saves = 0;
+        auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(() => ++saves != failedAudit);
+        storage.Setup(x => x.DeleteConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3),
+            It.Is<DocumentoAlmacenado>(a => a.PublicId == "receipt-99"), CancellationToken.None))
+            .Returns(Task.CompletedTask);
+        var localConfirmed = false;
+        documents.Setup(x => x.ConfirmarRetiroAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3),
+            It.Is<CompraDocumento>(doc => doc.Id == 99 && doc.EmpresaId == 3),
+            It.IsAny<DateTime>(), It.IsAny<Func<Task>>()))
+            .Returns(async (StorageTenantContext _, CompraDocumento __, DateTime ___, Func<Task> audit) =>
+            {
+                await audit();
+                localConfirmed = true;
+                return true;
+            });
+
+        if (failedAudit == 0)
+            Assert.True(await service.DeleteAsync(7, 99));
+        else
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeleteAsync(7, 99));
+
+        Assert.Equal(failedAudit == 0, localConfirmed);
+        Assert.Equal(failedAudit == 0 ? 3 : failedAudit, saves);
+        storage.Verify(x => x.DeleteConfirmedAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<DocumentoAlmacenado>(), It.IsAny<CancellationToken>()),
+            failedAudit == 1 ? Times.Never() : Times.Once());
+        documents.Verify(x => x.ConfirmarRetiroAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<CompraDocumento>(), It.IsAny<DateTime>(), It.IsAny<Func<Task>>()),
+            failedAudit is 1 or 2 ? Times.Never() : Times.Once());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompraDocumento_Download_RequiresConfirmedAuditBeforeDeliveringBytes(bool confirmed)
+    {
+        var (service, _, storage, auditRepo) = CreateReceiptAuditFixture();
+        auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(confirmed);
+        await using var bytes = new MemoryStream("%PDF-1.7"u8.ToArray());
+        storage.Setup(x => x.DownloadConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3),
+            It.Is<DocumentoAlmacenado>(a => a.PublicId == "receipt-99"), CancellationToken.None))
+            .ReturnsAsync(((Stream Contenido, string ContentType)?)(bytes, "application/pdf"));
+
+        if (confirmed)
+        {
+            var result = await service.DownloadAsync(7, 99);
+            Assert.NotNull(result);
+            Assert.Same(bytes, result.Value.Contenido);
+            Assert.True(bytes.CanRead);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.DownloadAsync(7, 99));
+            Assert.False(bytes.CanRead);
+        }
+        auditRepo.Verify(x => x.SaveChangesAsync(), Times.Once());
+    }
+
+    private static (CompraDocumentoService Service, Mock<ICompraDocumentoRepository> Documents,
+        Mock<ICompraDocumentoStorageService> Storage, Mock<IAuditoriaRepository> AuditRepo) CreateReceiptAuditFixture()
+    {
+        var purchases = new Mock<ICompraRepository>();
+        purchases.Setup(x => x.GetByIdAsync(7))
+            .ReturnsAsync(new Compra { Id = 7, EmpresaId = 3, NumeroCompra = "COM-000007" });
+        var documents = new Mock<ICompraDocumentoRepository>();
+        documents.Setup(x => x.GetByIdAsync(7, 99)).ReturnsAsync(new CompraDocumento
+        {
+            Id = 99, CompraId = 7, EmpresaId = 3, NombreOriginal = "receipt.pdf",
+            Url = "https://example.invalid/receipt.pdf", PublicId = "receipt-99",
+            ResourceType = "raw", ContentType = "application/pdf", SizeBytes = 8
+        });
+        var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
+        var http = new DefaultHttpContext();
+        http.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "3";
+        var accessor = new HttpContextAccessor { HttpContext = http };
+        var userScope = new Mock<IUsuarioScopeService>();
+        userScope.Setup(x => x.ObtenerActualAsync(3, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UsuarioTenantScopeActual(5, 3, 1, "Admin", true));
+        var permissions = new Mock<IPermisoService>(MockBehavior.Strict);
+        permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
+            .Returns(Task.CompletedTask);
+        var user = Mock.Of<ICurrentUserService>();
+        var auditRepo = new Mock<IAuditoriaRepository>(MockBehavior.Strict);
+        auditRepo.Setup(x => x.AddAsync(It.IsAny<RegistroAuditoria>())).Returns(Task.CompletedTask);
+        var audit = new AuditoriaService(auditRepo.Object, user, accessor,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AuditoriaService>.Instance);
+        return (new CompraDocumentoService(purchases.Object, documents.Object, storage.Object,
+            user, audit, accessor, userScope.Object, permissions.Object), documents, storage, auditRepo);
+    }
+
+    [Theory]
     [InlineData("http://127.0.0.1/internal", false)]
     [InlineData("https://169.254.169.254/latest/meta-data/", false)]
     [InlineData("https://res.cloudinary.com.evil.example/demo/image/upload/file.pdf", false)]
