@@ -1156,6 +1156,51 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == a.Id && t.UsuarioId == userA.Id),
                 uploadA.PublicId, uploadA.ResourceType, CancellationToken.None), Times.Once);
 
+            // Confirm successful upload audit in the committed database, not the tracker.
+            await using (var read = new AppDbContext(options))
+            {
+                var audit = await read.RegistrosAuditoria.IgnoreQueryFilters().AsNoTracking()
+                    .SingleAsync(x => x.Entidad == "CompraDocumento" && x.ReferenciaId == legitimate.Id &&
+                        x.Modulo == ModuloSistema.Compras && x.Accion == AccionPermiso.Editar &&
+                        x.Descripcion.StartsWith("Comprobante adjuntado a la compra "));
+                Assert.Equal(b.Id, audit.EmpresaId);
+                Assert.Equal(userB.Id, audit.UsuarioId);
+            }
+
+            // Reproduce the original false success with a real isolated MySQL
+            // audit failure. The new metadata INSERT must roll back with its audit.
+            var auditFailedUpload = new DocumentoAlmacenado("https://example.invalid/c1402-upload-audit-failed",
+                "ci-upload-audit-failed", "raw", "application/pdf", 9);
+            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t =>
+                    t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(auditFailedUpload);
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER C1402RejectFinalUploadAudit BEFORE INSERT ON RegistrosAuditoria " +
+                "FOR EACH ROW BEGIN IF NEW.Descripcion LIKE 'Comprobante adjuntado a la compra %' THEN " +
+                "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'synthetic upload audit failure'; END IF; END");
+            try
+            {
+                await UploadAsync(ownB.Purchase, b.Id, jwtB, HttpStatusCode.ServiceUnavailable);
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS C1402RejectFinalUploadAudit");
+            }
+            await using (var read = new AppDbContext(options))
+            {
+                Assert.False(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.PublicId == auditFailedUpload.PublicId));
+                Assert.True(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.Id == legitimate.Id && x.EmpresaId == b.Id && !x.Eliminado));
+            }
+            storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(),
+                auditFailedUpload.PublicId, auditFailedUpload.ResourceType, It.IsAny<CancellationToken>()), Times.Never);
+            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t =>
+                    t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(uploadB);
+
             async Task DeleteAsync((int Purchase, int Document) target, int tenant,
                 string jwt, HttpStatusCode expected, bool guardDenial = true)
             {
@@ -1436,6 +1481,8 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             DateTime fechaUtc, Func<Task> registrarResultadoSql) =>
             inner.ConfirmarRetiroAsync(tenant, snapshot, fechaUtc, registrarResultadoSql);
         public void Update(CompraDocumento documento) => inner.Update(documento);
+        public Task<bool> ConfirmarCargaAsync(Func<Task> registrarResultadoSql) =>
+            inner.ConfirmarCargaAsync(registrarResultadoSql);
         public Task<bool> SaveChangesAsync() => inner.SaveChangesAsync();
     }
 

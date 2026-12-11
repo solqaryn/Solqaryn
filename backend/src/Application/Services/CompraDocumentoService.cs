@@ -146,7 +146,20 @@ public class CompraDocumentoService : ICompraDocumentoService
         // proveedor; no devolver éxito si no se confirmó la escritura.
         try
         {
-            if (!await _documentoRepository.SaveChangesAsync())
+            if (!await _documentoRepository.ConfirmarCargaAsync(
+                () => _auditoria.RegistrarEstrictoAsync(
+                    ModuloSistema.Compras,
+                    AccionPermiso.Editar,
+                    $"Comprobante adjuntado a la compra {compra.NumeroCompra}: {documento.NombreOriginal}.",
+                    documento.Id,
+                    entidad: "CompraDocumento",
+                    valoresNuevos: new
+                    {
+                        compraId,
+                        documento.NombreOriginal,
+                        documento.ContentType,
+                        documento.SizeBytes
+                    })))
                 throw new BusinessRuleException("No se confirmó la persistencia del comprobante.");
         }
         catch (CompraDocumentoCapacidadException)
@@ -157,20 +170,6 @@ public class CompraDocumentoService : ICompraDocumentoService
                 almacenado.ResourceType, CancellationToken.None);
             throw;
         }
-
-        await _auditoria.RegistrarAsync(
-            ModuloSistema.Compras,
-            AccionPermiso.Editar,
-            $"Comprobante adjuntado a la compra {compra.NumeroCompra}: {documento.NombreOriginal}.",
-            documento.Id,
-            entidad: "CompraDocumento",
-            valoresNuevos: new
-            {
-                compraId,
-                documento.NombreOriginal,
-                documento.ContentType,
-                documento.SizeBytes
-            });
 
         return ToDto(documento);
     }

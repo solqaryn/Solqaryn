@@ -85,12 +85,24 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
     public void Update(CompraDocumento documento) =>
         _context.CompraDocumentos.Update(documento);
 
-    public async Task<bool> SaveChangesAsync()
+    public Task<bool> SaveChangesAsync() => GuardarAsync(null);
+
+    public Task<bool> ConfirmarCargaAsync(Func<Task> registrarResultadoSql)
+    {
+        ArgumentNullException.ThrowIfNull(registrarResultadoSql);
+        return GuardarAsync(registrarResultadoSql);
+    }
+
+    private async Task<bool> GuardarAsync(Func<Task>? registrarResultadoSql)
     {
         var added = _context.ChangeTracker.Entries<CompraDocumento>()
             .Where(e => e.State == EntityState.Added).ToList();
         if (added.Count == 0)
+        {
+            if (registrarResultadoSql is not null)
+                throw new InvalidOperationException("La confirmacion de carga requiere un comprobante nuevo.");
             return await _context.SaveChangesAsync() > 0;
+        }
 
         // An upload is a single document write; do not commit another pending
         // change or admit a batch that could cross the per-purchase capacity.
@@ -129,6 +141,17 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
 
         if (await _context.SaveChangesAsync() <= 0)
             return false; // Transaction disposal rolls back; callers still treat false as uncertain.
+        // The generated document ID is now available, but neither metadata
+        // nor the strict audit is durable until the same scoped transaction commits.
+        // A typed capacity rejection is valid ONLY before the INSERT.
+        if (registrarResultadoSql is not null)
+        {
+            try { await registrarResultadoSql(); }
+            catch (CompraDocumentoCapacidadException ex)
+            {
+                throw new InvalidOperationException("Fallo de auditoria posterior al INSERT.", ex);
+            }
+        }
         await tx.CommitAsync();
         return true;
     }

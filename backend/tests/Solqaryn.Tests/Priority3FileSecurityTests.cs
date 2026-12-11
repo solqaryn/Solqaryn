@@ -70,6 +70,7 @@ public sealed class Priority3FileSecurityTests
     [InlineData("capacity-rejected")]
     [InlineData("not-confirmed")]
     [InlineData("confirmed")]
+    [InlineData("audit-failed")]
     public async Task CompraDocumento_Upload_CompensatesOnlyBeforePersistenceBegins(string phase)
     {
         var compraRepository = new Mock<ICompraRepository>();
@@ -110,20 +111,31 @@ public sealed class Priority3FileSecurityTests
             documentoRepository.Setup(x => x.AddAsync(It.IsAny<CompraDocumento>()))
                 .Callback<CompraDocumento>(document => document.Id = 99).Returns(Task.CompletedTask);
             if (phase == "lost-ack")
-                documentoRepository.Setup(x => x.SaveChangesAsync()).ThrowsAsync(new InvalidOperationException("lost ACK"));
+                documentoRepository.Setup(x => x.ConfirmarCargaAsync(It.IsAny<Func<Task>>())).ThrowsAsync(new InvalidOperationException("lost ACK"));
             else if (phase == "capacity-rejected")
             {
-                documentoRepository.Setup(x => x.SaveChangesAsync()).ThrowsAsync(new CompraDocumentoCapacidadException());
+                documentoRepository.Setup(x => x.ConfirmarCargaAsync(It.IsAny<Func<Task>>())).ThrowsAsync(new CompraDocumentoCapacidadException());
                 storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3),
                     asset.PublicId, asset.ResourceType, CancellationToken.None)).Returns(Task.CompletedTask);
             }
+            else if (phase == "not-confirmed")
+                documentoRepository.Setup(x => x.ConfirmarCargaAsync(It.IsAny<Func<Task>>())).ReturnsAsync(false);
             else
-                documentoRepository.Setup(x => x.SaveChangesAsync()).ReturnsAsync(phase == "confirmed");
+                documentoRepository.Setup(x => x.ConfirmarCargaAsync(It.IsAny<Func<Task>>()))
+                    .Returns(async (Func<Task> persistAudit) => { await persistAudit(); return true; });
         }
 
+        var accessor = new HttpContextAccessor { HttpContext = http };
+        var user = Mock.Of<ICurrentUserService>();
+        var auditRepo = new Mock<IAuditoriaRepository>(MockBehavior.Strict);
+        auditRepo.Setup(x => x.AddAsync(It.Is<RegistroAuditoria>(r => r.ReferenciaId == 99 &&
+            r.Entidad == "CompraDocumento" && r.Accion == AccionPermiso.Editar)))
+            .Returns(Task.CompletedTask);
+        auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(phase != "audit-failed");
+        var audit = new AuditoriaService(auditRepo.Object, user, accessor,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AuditoriaService>.Instance);
         var service = new CompraDocumentoService(compraRepository.Object, documentoRepository.Object,
-            storage.Object, Mock.Of<ICurrentUserService>(), Mock.Of<IAuditoriaService>(),
-            new HttpContextAccessor { HttpContext = http }, usuarioScope.Object, permisos.Object);
+            storage.Object, user, audit, accessor, usuarioScope.Object, permisos.Object);
 
         if (phase == "confirmed")
             Assert.Equal(99, (await service.UploadAsync(7, archivo)).Id);
@@ -134,8 +146,11 @@ public sealed class Priority3FileSecurityTests
         else
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.UploadAsync(7, archivo));
 
-        documentoRepository.Verify(x => x.SaveChangesAsync(),
+        documentoRepository.Verify(x => x.ConfirmarCargaAsync(It.IsAny<Func<Task>>()),
             phase == "before-save" ? Times.Never() : Times.Once());
+        documentoRepository.Verify(x => x.SaveChangesAsync(), Times.Never());
+        auditRepo.Verify(x => x.SaveChangesAsync(),
+            phase is "confirmed" or "audit-failed" ? Times.Once() : Times.Never());
         storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(), asset.PublicId, asset.ResourceType,
             It.IsAny<CancellationToken>()), phase is "before-save" or "capacity-rejected" ? Times.Once() : Times.Never());
     }
