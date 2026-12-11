@@ -233,6 +233,32 @@ require(v9_marker in ("0","1") and (v9_marker=="0" or v8_marker=="1"),"Unexpecte
 history = 113 + int(v5_marker) + int(checkout_marker) + int(payment_marker) + int(v8_marker) + int(v9_marker)
 cost_center_marker = scalar(f"SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='{COST_CENTER_MIGRATION}'")
 history = cost_center_history(history, cost_center_marker, v9_marker)
+accounting_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11'")
+require(accounting_marker in ("0","1") and (accounting_marker=="0" or cost_center_marker=="1"), "Unexpected V11 marker or missing V10 predecessor")
+history += int(accounting_marker)
+# Exact descriptors are pinned to the applied migration, not inferred from the live schema.
+v11_source = pathlib.Path("backend/src/Infrastructure/Persistence/QaAccountingOwnershipV11.cs").read_text()
+v11_tables = re.findall(r'new\(typeof\(\w+\), "([A-Za-z0-9_]+)"\)', v11_source)
+v11_natural = {(t,ix): re.findall(r'"(\w+)"',cols) for t,ix,cols in re.findall(r'new\("(\w+)", "(\w+)", new\[\] \{ ([^}]+) \}\)',v11_source)}
+v11_edges = [(ch,re.findall(r'"(\w+)"',cols),par,re.findall(r'"(\w+)"',pcols),ix,fk,cascade=="true") for ch,cols,par,pcols,ix,fk,cascade in re.findall(pattern,v11_source)]
+require(v11_tables==["CuentasContables","PeriodosContables","AsientosContables","AsientoDetalles","ConfiguracionesContables"], "V11 table manifest mismatch")
+require(v11_natural=={
+    ("CuentasContables","UX_CuentasContables_Codigo"):["Codigo"],
+    ("PeriodosContables","UX_PeriodosContables_Rango"):["FechaInicio","FechaFin"],
+    ("AsientosContables","UX_AsientosContables_Numero"):["Numero"],
+    ("ConfiguracionesContables","UX_ConfiguracionesContables_Evento"):["Evento"]
+}, "V11 key manifest mismatch")
+require(v11_edges==[
+    ("CuentasContables",["EmpresaId","CuentaPadreId"],"CuentasContables",["EmpresaId","Id"],"IX_QAC11_01","FK_QAC11_01",False),
+    ("AsientoDetalles",["EmpresaId","AsientoContableId"],"AsientosContables",["EmpresaId","Id"],"IX_QAC11_02","FK_QAC11_02",True),
+    ("AsientoDetalles",["EmpresaId","CuentaContableId"],"CuentasContables",["EmpresaId","Id"],"IX_QAC11_03","FK_QAC11_03",False),
+    ("ConfiguracionesContables",["EmpresaId","CuentaDebeId"],"CuentasContables",["EmpresaId","Id"],"IX_QAC11_04","FK_QAC11_04",False),
+    ("ConfiguracionesContables",["EmpresaId","CuentaHaberId"],"CuentasContables",["EmpresaId","Id"],"IX_QAC11_05","FK_QAC11_05",False)
+], "V11 relation manifest mismatch")
+if accounting_marker=="0":
+    for t in v11_tables:
+        require(scalar(f"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{t}' AND COLUMN_NAME IN ('EmpresaId','EmpresaUnicidad')")=="0", "Unrecorded V11 columns")
+
 cost_center_reference = canonical_cost_center_expression(not live) if cost_center_marker == "1" else ""
 verify_cost_center_schema(query, scalar, cost_center_marker, cost_center_reference)
 print("QA_COST_CENTER_SCHEMA=" + ("PASS" if cost_center_marker == "1" else "PENDING"))
@@ -337,6 +363,10 @@ if v8_marker == "1":
 if cost_center_marker == "1":
     new_fks |= {("CentrosCosto", name) for name in COST_CENTER_FKS}
     new_indexes |= {("CentrosCosto", name) for name in COST_CENTER_INDEXES}
+if accounting_marker=="1":
+    require(not set(v11_tables).intersection(tables+v3_tables+v4_tables), "V11 ownership overlap")
+    new_fks |= {(t,"FK_QACT_"+t+"_Empresa") for t in v11_tables} | {(e[0],e[5]) for e in v11_edges}
+    new_indexes |= {(t,"UX_QACT_"+t+"_OwnerId") for t in v11_tables} | {(e[0],e[4]) for e in v11_edges}
 fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
 filtered_fks = [r for r in fk_rows if tuple(r.split("|")[:2]) not in new_fks]
 require(digest(filtered_fks) == expected_fks, "Unapproved FK topology delta")
@@ -346,6 +376,14 @@ for row in idx_rows:
     t, ix, ordinal, col, nonunique, kind = row.split("|")
     if (t, ix) in new_indexes:
         continue
+    if accounting_marker=="1" and (t,ix) in v11_natural:
+        require(nonunique=="0", "V11 uniqueness mismatch")
+        if ordinal=="1":
+            require(col=="EmpresaUnicidad", "V11 scope prefix mismatch")
+            continue
+        key_cols=v11_natural[(t,ix)]
+        require(2<=int(ordinal)<=len(key_cols)+1 and col==key_cols[int(ordinal)-2], "V11 natural key mismatch")
+        ordinal=str(int(ordinal)-1)
     if (t, ix) in v2_unique:
         require(nonunique == "0", "V2 uniqueness mismatch")
         if ordinal == "1":
@@ -430,5 +468,24 @@ for e in v4_edges:
     fk(e["child"],e["fk"],e["cc"],e["parent"],e["pp"],"CASCADE" if e["cascade"] else "RESTRICT")
 for (t,ix),cols in v4_unique.items():
     index(t,ix,["EmpresaId",*cols],True)
+if accounting_marker=="1":
+    for t in v11_tables:
+        require(scalar(f"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{t}' AND COLUMN_NAME='EmpresaId' AND COLUMN_TYPE='int' AND IS_NULLABLE='YES'")=="1", "V11 owner column mismatch: "+t)
+        index(t,"UX_QACT_"+t+"_OwnerId",["EmpresaId","Id"],True)
+        fk(t,"FK_QACT_"+t+"_Empresa",["EmpresaId"],"Empresas",["Id"],"RESTRICT")
+        require(scalar(f"SELECT COUNT(*) FROM {t} x LEFT JOIN Empresas e ON e.Id=x.EmpresaId WHERE x.EmpresaId IS NOT NULL AND e.Id IS NULL")=="0", "V11 orphan company: "+t)
+    for (t,ix),cols in v11_natural.items():
+        expression=scalar(f"SELECT GENERATION_EXPRESSION FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{t}' AND COLUMN_NAME='EmpresaUnicidad' AND COLUMN_TYPE='int' AND IS_NULLABLE='NO' AND EXTRA='STORED GENERATED'")
+        require(re.sub(r"[\s`]", "", expression).lower()=="coalesce(empresaid,0)", "V11 generated expression mismatch")
+        require(scalar(f"SELECT COUNT(*) FROM {t} WHERE NOT(EmpresaUnicidad <=> COALESCE(EmpresaId,0))")=="0", "V11 generated values mismatch")
+        index(t,ix,["EmpresaUnicidad",*cols],True)
+    for child,cols,parent,pcols,ix,name,cascade in v11_edges:
+        index(child,ix,cols,False)
+        fk(child,name,cols,parent,pcols,"CASCADE" if cascade else "RESTRICT")
+        rule=scalar(f"SELECT UPDATE_RULE FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='{child}' AND CONSTRAINT_NAME='{name}'")
+        require(rule in ("RESTRICT","NO ACTION"), "V11 FK update rule mismatch")
+    print("QA_ACCOUNTING_V11_SCHEMA=PASS tables=5 keys=4 relations=5")
+else:
+    print("QA_ACCOUNTING_V11_SCHEMA=PENDING")
 print(f"QA_COMMERCIAL_V4_SCHEMA_EXACT=PASS v1_v2_tables=31 v3_owner_tables=29 gallery=1 v3_edges=52 v3_natural_keys=12 v3_triggers=10 v4_owner_tables=8 v4_edges=17 v4_keys=2 history={history} baseline_preserved=YES")
 print("QA_DATABASE_WRITES=0")

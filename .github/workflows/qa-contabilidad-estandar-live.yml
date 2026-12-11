@@ -100,3 +100,9 @@ jobs:
           set -euo pipefail
           test "$FINANCE" = success
           echo QA_LOTE20_AUTHENTICATED_READ=PASS
+
+  smoke:
+    needs: live
+    if: needs.live.result == 'success'
+    uses: ./.github/workflows/qa-live-certification.yml
+    secrets: inherit

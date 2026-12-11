@@ -15,6 +15,14 @@ import urllib.request
 
 BASE = "72d60b61ab05d98c56fbbafb7df8ca151a3a1a0c"
 CANDIDATE = "4e2df05b46c8d3faa832e14b9519ed28c38cbfc5"
+RELEASE = "6d97ddfc650dd773b6da88d3661a0ed91913edd5"
+RECOVERY_FILES = [
+    ".github/qa/qa-commercial-schema-v4.py",
+    ".github/workflows/qa-fn-05-residual-v4-ef-rehearsal.yml",
+    ".github/qa/qa-lote20-live/verify.py",
+    ".github/workflows/qa-contabilidad-estandar-live.yml",
+    "CHANGELOG_AI.md"
+]
 TREES = {
     "backend": "30c61533499dca7e1cc139e73785e32d2caff45d",
     "frontend": "6649e6e987dea11d79a03b5d0fc2d985362e4e30",
@@ -60,9 +68,12 @@ def scope():
             and os.environ.get("GITHUB_WORKFLOW") == WORKFLOW, "exact QA caller")
     head = os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}", head) and git("rev-parse", "HEAD") == head
-            and git("rev-parse", "HEAD^") == BASE, "exact accounting evidence head")
-    require(set(git("diff", "--name-only", BASE, head).splitlines()) == set(FILES), "exact evidence-only diff")
-    subprocess.check_call(["git","diff","--check",BASE,head])
+            and git("rev-parse", "HEAD^") == RELEASE, "exact accounting recovery head")
+    require(git("rev-parse", RELEASE+"^")==BASE, "Original release ancestry")
+    require(set(git("diff", "--name-only", BASE, RELEASE).splitlines()) == set(FILES), "original approved release diff")
+    require(set(git("diff", "--name-only", RELEASE, head).splitlines()) == set(RECOVERY_FILES), "exact recovery-only diff")
+    subprocess.check_call(["git","diff","--check",RELEASE,head])
+    equivalent(RELEASE,head,("backend","frontend",*GUARDS))
     for path, sha in TREES.items():
         require(git("rev-parse", f"{head}:{path}") == sha, "Approved candidate tree mismatch: "+path)
     require(api("branches/qa")["commit"]["sha"] == head, "current QA head")
@@ -103,14 +114,16 @@ def plan():
 
 def approved_pair(head):
     pair = tuple(identity(head))
-    require(len(pair) == 2 and pair[0] == head, "Exact V11 backend SHA")
+    require(len(pair) == 2 and pair[0] in (RELEASE,head), "Exact or equivalent V11 backend SHA")
+    equivalent(pair[0],head,("backend",*GUARDS))
     equivalent(pair[1],head,("frontend",*GUARDS))
     statuses=api(f"commits/{pair[1]}/status").get("statuses",[])
     require(any(s.get("context")=="Vercel – solqaryn_qa" and s.get("state")=="success"
                 for s in statuses),"Vercel QA status")
-    with request_open(urllib.request.Request(BACKEND + "/metodos-pago/activos",
+    with request_open(urllib.request.Request(BACKEND + "/tienda/bootstrap",
                       headers={"Cache-Control": "no-cache"}),20) as response:
-        require(response.status == 200, "QA still in maintenance")
+        body=json.load(response)
+        require(response.status==200 and body.get("success") is True and isinstance((body.get("data") or {}).get("identidad",{}).get("nombreComercial"),str) and bool(body["data"]["identidad"]["nombreComercial"].strip()), "QA storefront readiness")
     return pair
 
 def snapshot():
@@ -122,8 +135,10 @@ def snapshot():
             if pair==previous:
                 break
             previous=pair
-        except Exception:
+        except Exception as exc:
             previous=None
+            code=getattr(exc,"code",None)
+            print("QA_V11_LIVE_IDENTITY_RETRY attempt="+str(attempt+1)+" kind="+type(exc).__name__+" http="+(str(code) if isinstance(code,int) else "none"),flush=True)
         if attempt<59:
             time.sleep(10)
     else:

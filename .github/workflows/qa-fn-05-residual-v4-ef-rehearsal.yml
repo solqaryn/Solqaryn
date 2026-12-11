@@ -83,7 +83,7 @@ jobs:
           import sys
 
           # Reuse the unchanged historical validator's table/history contract, without
-          # importing its database entrypoint. The sixth field records cost-center DDL.
+          # importing its database entrypoint. Fields six and seven record V10 and V11.
           source = pathlib.Path('.github/qa/qa-checkout-v6-verify.py').read_text()
           tree = ast.parse(source)
           assignments = [node for node in tree.body if isinstance(node, ast.Assign)
@@ -101,10 +101,10 @@ jobs:
           def table_count(value):
               # Exact metadata admission only. Physical columns, indexes, FKs and generated
               # expression are still mandatory in the existing restored-schema verifier.
-              if value == '142:119:1:1:1:1':
+              if value in ('142:119:1:1:1:1:0', '142:120:1:1:1:1:1'):
                   return 142
               fields = value.split(':')
-              if len(fields) == 6 and fields[-1] == '0' and ':'.join(fields[:-1]) in historical:
+              if len(fields) == 7 and fields[-2:] == ['0','0'] and ':'.join(fields[:-2]) in historical:
                   return int(fields[0])
               raise RuntimeError('Unsupported snapshot topology or migration marker')
 
@@ -112,16 +112,19 @@ jobs:
           if sys.argv[1:] == ['--self-test']:
               cases = 0
               for previous in sorted(historical):
-                  if table_count(previous + ':0') != int(previous.split(':')[0]):
+                  if table_count(previous + ':0:0') != int(previous.split(':')[0]):
                       raise RuntimeError('Historical snapshot regression')
                   cases += 1
-              if table_count('142:119:1:1:1:1') != 142:
-                  raise RuntimeError('Applied ownership snapshot rejected')
-              cases += 1
+              for valid in ('142:119:1:1:1:1:0','142:120:1:1:1:1:1'):
+                  if table_count(valid) != 142:
+                      raise RuntimeError('Applied ownership snapshot rejected')
+                  cases += 1
               for invalid in ('142:119:1:1:1', '142:119:1:1:1:0', '142:118:1:1:1:1',
                               '142:120:1:1:1:1', '142:119:1:0:1:1', '142:119:1:1:0:1',
                               '142:119:0:1:1:1', '143:119:1:1:1:1', '139:119:1:1:1:1',
-                              '142:119:1:1:1:2', '142:119:1:1:1:-1', '142:119:1:1:1:1:0',
+                              '142:119:1:1:1:2', '142:119:1:1:1:-1', '142:119:1:1:1:1:1',
+                              '142:120:1:1:1:1:0', '142:120:1:1:1:0:1', '142:120:1:1:1:1:2',
+                              '142:121:1:1:1:1:1', '142:120:0:1:1:1:1', '143:120:1:1:1:1:1',
                               '', '142:119:1:1:1:1\n', '142:118:1:1:1', '138:114:1:0:0:1'):
                   try:
                       table_count(invalid)
@@ -237,7 +240,8 @@ jobs:
               (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261128150000_QaCommercialOwnershipV4'),
               (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129152000_QaSucursalGaleriaV8'),
               (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129200500_QaRegistroGaleriaV9'),
-              (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261201124500_QaCentroCostoOwnershipV10'));"
+              (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261201124500_QaCentroCostoOwnershipV10'),
+              (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11'));"
           topology="$(qsource "$topology_sql")"
           snapshot_tables="$(env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 "$RUNNER_TEMP/qa-snapshot-topology.py" "$topology")"
           printf '%s\n' "$topology" > "$folder/qa-topology.txt"
@@ -296,7 +300,8 @@ jobs:
           v9_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129200500_QaRegistroGaleriaV9';")"
           test "$gallery_marker:$gallery_table" = "1:1"
           ownership_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261201124500_QaCentroCostoOwnershipV10';")"
-          restored="$count:$history:$v4_marker:$v8_marker:$v9_marker:$ownership_marker"
+          accounting_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11';")"
+          restored="$count:$history:$v4_marker:$v8_marker:$v9_marker:$ownership_marker:$accounting_marker"
           test "$restored" = "$topology"
           test "$(env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 "$RUNNER_TEMP/qa-snapshot-topology.py" "$restored")" = "$count"
           if [ "$v4_marker" = "0" ]; then
