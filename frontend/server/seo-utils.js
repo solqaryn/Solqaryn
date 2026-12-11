@@ -126,6 +126,12 @@ async function loadBrand(req, signal) {
         ['eslogan', 'logoUrl', 'moneda'].some(field => data[field] != null && typeof data[field] !== 'string')) {
       throw new Error('STORE_PUBLIC_IDENTITY_INVALID');
     }
+    const rawCurrency = (data.moneda ?? '').trim();
+    // Preserve the legacy absent-currency default, but never relabel a malformed
+    // explicit currency as HNL or accept Unicode case-folded lookalikes.
+    if (rawCurrency && !/^[A-Za-z]{3}$/.test(rawCurrency)) {
+      throw new Error('STORE_PUBLIC_CURRENCY_INVALID');
+    }
     const rawName = data.nombreComercial.trim();
     const name = rawName && !/administrativ[oa]/i.test(rawName) ? rawName : 'Tienda';
     return {
@@ -133,9 +139,7 @@ async function loadBrand(req, signal) {
       name,
       slogan: String(data?.eslogan || '').trim(),
       logo: absoluteUrl(String(data?.logoUrl || ''), publicOrigin(req)),
-      currency: /^[A-Z]{3}$/.test(String(data?.moneda || '').trim().toUpperCase())
-        ? String(data.moneda).trim().toUpperCase()
-        : 'HNL'
+      currency: rawCurrency ? rawCurrency.toUpperCase() : 'HNL'
     };
   } catch {
     return {

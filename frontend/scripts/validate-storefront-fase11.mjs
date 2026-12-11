@@ -384,7 +384,9 @@ try {
       { success: true, data: { ...identity, nombreComercial: ['Storefront'] } },
       { success: true, data: { ...identity, eslogan: { text: 'Internal' } } },
       { success: true, data: { ...identity, logoUrl: ['https://example.com/x.png'] } },
-      { success: true, data: { ...identity, moneda: ['USD'] } }
+      { success: true, data: { ...identity, moneda: ['USD'] } },
+      ...['US', 'US$', 'USDOLLAR', '123', '\u0131SD', '\u00dfD', 'U\u017fD'].map(moneda =>
+        ({ success: true, data: { ...identity, moneda } }))
     ];
     for (const fixture of malformedIdentities) {
       brandOverride = fixture;
@@ -409,6 +411,8 @@ try {
     for (const fixture of [
       { success: true, data: identity },
       { success: true, data: { nombreComercial: 'Storefront' } },
+      ...[null, ' ', 'usd', ' HNL ', 'EUR'].map(moneda =>
+        ({ success: true, data: { ...identity, moneda } })),
       { success: true, data: { ...identity, nombreComercial: ' Storefront ', logoUrl: 'https://cdn.example.com/logo.png' } }
     ]) {
       brandOverride = fixture;
@@ -418,6 +422,11 @@ try {
         expect(valid.statusCode === 200 && valid.body.includes('rel="canonical"') &&
           valid.body.includes('Storefront') && valid.header('x-robots-tag').startsWith('index,follow'),
           'Identidad tipada válida, opcionales ausentes/nulos y espacios exteriores deben conservar compatibilidad.');
+        if (query.kind === 'product') {
+          const expectedCurrency = fixture.data.moneda?.trim().toUpperCase() || 'HNL';
+          expect(valid.body.includes('"priceCurrency":"' + expectedCurrency + '"'),
+            'La moneda pública válida debe conservarse sin reclasificación.');
+        }
       }
       const validSitemap = responseMock();
       await sitemapHandler(prodReq, validSitemap);
