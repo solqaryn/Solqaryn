@@ -68,6 +68,7 @@ public sealed class Priority3FileSecurityTests
     [InlineData("before-save")]
     [InlineData("lost-ack")]
     [InlineData("capacity-rejected")]
+    [InlineData("admission-rejected")]
     [InlineData("not-confirmed")]
     [InlineData("confirmed")]
     [InlineData("audit-failed")]
@@ -118,6 +119,12 @@ public sealed class Priority3FileSecurityTests
                 storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3),
                     asset.PublicId, asset.ResourceType, CancellationToken.None)).Returns(Task.CompletedTask);
             }
+            else if (phase == "admission-rejected")
+            {
+                documentoRepository.Setup(x => x.ConfirmarCargaAsync(It.IsAny<Func<Task>>())).ThrowsAsync(new CompraDocumentoAdmisionException());
+                storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3),
+                    asset.PublicId, asset.ResourceType, CancellationToken.None)).Returns(Task.CompletedTask);
+            }
             else if (phase == "not-confirmed")
                 documentoRepository.Setup(x => x.ConfirmarCargaAsync(It.IsAny<Func<Task>>())).ReturnsAsync(false);
             else
@@ -143,6 +150,8 @@ public sealed class Priority3FileSecurityTests
             await Assert.ThrowsAsync<BusinessRuleException>(() => service.UploadAsync(7, archivo));
         else if (phase == "capacity-rejected")
             await Assert.ThrowsAsync<CompraDocumentoCapacidadException>(() => service.UploadAsync(7, archivo));
+        else if (phase == "admission-rejected")
+            await Assert.ThrowsAsync<CompraDocumentoAdmisionException>(() => service.UploadAsync(7, archivo));
         else
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.UploadAsync(7, archivo));
 
@@ -152,7 +161,7 @@ public sealed class Priority3FileSecurityTests
         auditRepo.Verify(x => x.SaveChangesAsync(),
             phase is "confirmed" or "audit-failed" ? Times.Once() : Times.Never());
         storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(), asset.PublicId, asset.ResourceType,
-            It.IsAny<CancellationToken>()), phase is "before-save" or "capacity-rejected" ? Times.Once() : Times.Never());
+            It.IsAny<CancellationToken>()), phase is "before-save" or "capacity-rejected" or "admission-rejected" ? Times.Once() : Times.Never());
     }
 
     [Theory]

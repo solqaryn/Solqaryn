@@ -17,6 +17,8 @@ public interface ICompraDocumentoRepository
         throw new NotSupportedException("El repositorio no implementa la confirmacion segura de retiro.");
     // Inserta el comprobante y confirma su auditoría estricta en la misma
     // transacción SQL scoped; no ejecutar I/O remoto dentro del callback.
+    // Los rechazos tipados de capacidad/admisión sólo se emiten antes de INSERT;
+    // nunca permitir que un fallo del callback autorice compensación remota.
     Task<bool> ConfirmarCargaAsync(Func<Task> registrarResultadoSql) =>
         throw new NotSupportedException("El repositorio no implementa la confirmacion atomica de carga.");
     void Update(CompraDocumento documento);

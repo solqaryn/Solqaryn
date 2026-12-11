@@ -869,6 +869,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             var documentReads = 0;
             Func<Task>? duringDocumentRead = null;
             Func<Task>? duringStorage = null;
+            Func<Task>? beforeConfirmUpload = null;
             MemoryStream? lastStream = null;
             var calls = 0;
             var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
@@ -974,6 +975,11 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                                 documentReads++;
                                 var callback = duringDocumentRead;
                                 duringDocumentRead = null;
+                                if (callback is not null) await callback();
+                            }, async () =>
+                            {
+                                var callback = beforeConfirmUpload;
+                                beforeConfirmUpload = null;
                                 if (callback is not null) await callback();
                             }));
                     services.AddScoped<ICompraDocumentoService, CompraDocumentoService>();
@@ -1402,6 +1408,44 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             Assert.Equal(b.Id, removedB.EmpresaId);
             await AssertDeleteEvidenceAsync(ownB.Document, "INTENCION", "ACK_PROVEEDOR", "RETIRO_LOCAL_CONFIRMADO");
 
+            // Parent disappears after the provider returned and the service staged
+            // metadata, but before the real SQL admission lock. Only the new asset
+            // may be compensated; no receipt INSERT or success audit is allowed.
+            var revokedParent = await SeedAsync(b.Id, userB.Id, "ADMISSION");
+            var rejectedAsset = new DocumentoAlmacenado("https://example.invalid/c1402-upload-admission",
+                "ci-upload-admission", "raw", "application/pdf", 9);
+            storage.Setup(x => x.UploadAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(rejectedAsset);
+            storage.Setup(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                    rejectedAsset.PublicId, rejectedAsset.ResourceType, CancellationToken.None))
+                .Returns(Task.CompletedTask);
+            beforeConfirmUpload = async () =>
+            {
+                await using var mutate = new AppDbContext(options);
+                Assert.Equal(1, await mutate.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE Compras SET Eliminado = 1 WHERE Id = {revokedParent.Purchase} AND EmpresaId = {b.Id} AND Eliminado = 0"));
+            };
+            await UploadAsync(revokedParent.Purchase, b.Id, jwtB, HttpStatusCode.Forbidden);
+            Assert.Null(beforeConfirmUpload);
+            await using (var read = new AppDbContext(options))
+            {
+                Assert.True(await read.Set<Compra>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.Id == revokedParent.Purchase && x.EmpresaId == b.Id && x.Eliminado));
+                Assert.False(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.PublicId == rejectedAsset.PublicId));
+                Assert.False(await read.Set<RegistroAuditoria>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.EmpresaId == b.Id && x.Modulo == ModuloSistema.Compras &&
+                        x.Accion == AccionPermiso.Editar && x.Entidad == "CompraDocumento" &&
+                        x.Descripcion.StartsWith("Comprobante adjuntado a la compra C1402-ADMISSION:")));
+                Assert.True(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.Id == ownA.Document && x.EmpresaId == a.Id && !x.Eliminado));
+                Assert.True(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.Id == legitimate.Id && x.EmpresaId == b.Id && !x.Eliminado));
+            }
+            storage.Verify(x => x.DeleteAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
+                rejectedAsset.PublicId, rejectedAsset.ResourceType, CancellationToken.None), Times.Once);
+
             // Two independent HTTP requests cross the initial capacity check
             // while only one slot remains. Both provider uploads complete; only
             // one SQL row may be admitted and only the rejected object compensated.
@@ -1461,7 +1505,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
 
     // Real scoped repository with a deterministic post-read boundary for the race.
     private sealed class PurchaseDocumentReadBoundary(
-        ICompraDocumentoRepository inner, Func<Task> afterRead) : ICompraDocumentoRepository
+        ICompraDocumentoRepository inner, Func<Task> afterRead, Func<Task> beforeConfirmUpload) : ICompraDocumentoRepository
     {
         public async Task<List<CompraDocumento>> GetByCompraIdAsync(int compraId)
         {
@@ -1481,8 +1525,11 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             DateTime fechaUtc, Func<Task> registrarResultadoSql) =>
             inner.ConfirmarRetiroAsync(tenant, snapshot, fechaUtc, registrarResultadoSql);
         public void Update(CompraDocumento documento) => inner.Update(documento);
-        public Task<bool> ConfirmarCargaAsync(Func<Task> registrarResultadoSql) =>
-            inner.ConfirmarCargaAsync(registrarResultadoSql);
+        public async Task<bool> ConfirmarCargaAsync(Func<Task> registrarResultadoSql)
+        {
+            await beforeConfirmUpload();
+            return await inner.ConfirmarCargaAsync(registrarResultadoSql);
+        }
         public Task<bool> SaveChangesAsync() => inner.SaveChangesAsync();
     }
 

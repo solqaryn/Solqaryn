@@ -739,3 +739,11 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 - DEV05 TASK_ID=6adc2e55f47c81919f6374e561687076 RUN_ID=8511ab4d-6fc8-8327-83b5-dd09e5d6e3b2; BASE 23c712c955fbe6320bb5b9c3ebf23482f7d78541; V17 2000002089/R1/R5. Defensa en profundidad de descarga/retiro: cotejar Id, empresa, compra y tombstone antes de proveedor o auditoría; revalidar contexto y compra antes de descarga, y cotejar Id exacto tras I/O y auditoría. No cambia grants, DI, esquema ni proveedor.
 - Seis regresiones xUnit negativas (cuatro identidades iniciales y dos cambios de Id durante descarga), conservando positivas/revocación previas. Revisión estática; ejecución net10/CI pendiente, no PASS ni A5/LISTO. E2089 reconciliación/retención/restauración pendientes; revert ordinario dev.
+
+
+## 2026-12-11 — C14-02.M06.06 — compensación de carga rechazada bajo lock SQL (DEV06 R1)
+
+- Cierra el caso causal de compra retirada entre la última comprobación de aplicación y la admisión SQL de un comprobante nuevo: rechazo tipado antes de INSERT, detach de la entidad staged y compensación del único objeto recién creado, manteniendo HTTP 403.
+- El contrato diferencia rechazo de admisión/capacidad probado antes de INSERT de respuesta SQL ambigua o fallo de auditoría posterior. Los rechazos tipados del callback se encapsulan y jamás autorizan borrar un objeto posiblemente persistido.
+- Regresión xUnit de compensación y prueba HTTP JWT/MySQL 8.4 que retira el padre mediante otra sesión entre staging y lock; comprueba 403, ausencia de fila nueva, compensación única e integridad A/B. Se conservan los casos de capacidad concurrente, respuesta perdida y rollback de auditoría.
+- Sin migraciones, grants ni proveedor live. CI exacta pendiente; no A5/LISTO. Base 0079a43350e7069c9e4c905fb10e8195dd61f773. Autor DEV06, TASK_ID=6af16bbad26881918c283abe06e1f32a. Rollback: revert del lote en dev, con V17/R5.

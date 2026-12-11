@@ -162,10 +162,10 @@ public class CompraDocumentoService : ICompraDocumentoService
                     })))
                 throw new BusinessRuleException("No se confirmó la persistencia del comprobante.");
         }
-        catch (CompraDocumentoCapacidadException)
+        catch (Exception ex) when (ex is CompraDocumentoCapacidadException or CompraDocumentoAdmisionException)
         {
-            // This typed rejection is reserved for a locked capacity check before
-            // any INSERT. Only then is compensation of the new object safe.
+            // These typed rejections are reserved for the locked parent/capacity
+            // admission checks before any INSERT. Only then is compensation safe.
             await _storage.DeleteAsync(tenant, almacenado.PublicId,
                 almacenado.ResourceType, CancellationToken.None);
             throw;

@@ -127,7 +127,12 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
             .FromSqlInterpolated($"SELECT c.* FROM Compras c WHERE c.Id = {document.CompraId} AND c.EmpresaId = {tenant.Value} AND c.Eliminado = 0 FOR UPDATE")
             .AsNoTracking().FirstOrDefaultAsync();
         if (purchase is null)
-            throw new ForbiddenAccessException("No se confirmó la compra autorizada para la carga.");
+        {
+            // The locked parent was removed or is no longer in scope. No INSERT
+            // was attempted: detach the staged row and signal safe compensation.
+            added[0].State = EntityState.Detached;
+            throw new CompraDocumentoAdmisionException();
+        }
 
         var count = await _context.CompraDocumentos.CountAsync(d =>
             d.EmpresaId == tenant.Value && d.CompraId == document.CompraId && !d.Eliminado);
@@ -147,8 +152,10 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
         if (registrarResultadoSql is not null)
         {
             try { await registrarResultadoSql(); }
-            catch (CompraDocumentoCapacidadException ex)
+            catch (Exception ex) when (ex is CompraDocumentoCapacidadException or CompraDocumentoAdmisionException)
             {
+                // These signals are reserved for pre-INSERT rejection. A callback
+                // after SaveChanges may never authorize provider compensation.
                 throw new InvalidOperationException("Fallo de auditoria posterior al INSERT.", ex);
             }
         }
