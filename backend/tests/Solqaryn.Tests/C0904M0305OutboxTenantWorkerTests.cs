@@ -174,6 +174,34 @@ public sealed class C0904M0305OutboxTenantWorkerTests
         Assert.Equal(0, repo.Fallos);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ClaimMutadoDuranteAutorizacion_NoInvocaProveedorNiLiquida(bool enGateMensaje)
+    {
+        var message = Crear(7);
+        message.Id = 101;
+        var repo = new Repositorio(message);
+        var consultas = 0;
+        var gate = new Gate
+        {
+            AlAutorizarMensaje = () =>
+            {
+                if (enGateMensaje) message.Id = 102;
+            },
+            AlAutorizarTenant = () =>
+            {
+                if (++consultas == 2 && !enGateMensaje) message.Id = 102;
+            }
+        };
+        var dispatcher = new Despachador();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CrearWorker(repo, gate, dispatcher).ProcesarAsync(7, AhoraUtc));
+        Assert.Equal(0, dispatcher.Envios);
+        Assert.Equal(0, repo.Confirmaciones);
+        Assert.Equal(0, repo.Fallos);
+    }
+
     private static OutboxTenantDeliveryWorker CrearWorker(Repositorio r,Gate g,Despachador d) =>
         new(new OutboxRetryProcessor(r,new OutboxRetryProcessorOptions(JitterRatio:0),()=>0.5),g,d);
 

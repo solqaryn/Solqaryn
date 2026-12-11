@@ -54,6 +54,7 @@ public sealed class C1103OutboxIsolatedRelayWorker(
         // nor deliver the same tenant/idempotency key twice in one batch.
         // Preflight every row before any external side effect.
         var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+        var snapshots = new List<ClaimSnapshot>(claimed.Count);
         foreach (var candidate in claimed)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -64,6 +65,8 @@ public sealed class C1103OutboxIsolatedRelayWorker(
                 throw new InvalidOperationException("OUTBOX_CROSS_TENANT_OR_INVALID_CLAIM");
             if (!seenKeys.Add(candidate.ClaveIdempotencia))
                 throw new InvalidOperationException("OUTBOX_DUPLICATE_CLAIM");
+            snapshots.Add(new ClaimSnapshot(candidate, candidate.Id, candidate.Intentos,
+                candidate.ProcesandoDesdeUtc));
         }
 
         var delivered = 0;
@@ -71,14 +74,11 @@ public sealed class C1103OutboxIsolatedRelayWorker(
         var deadLetters = 0;
         var stale = 0;
 
-        foreach (MensajeOutbox message in claimed)
+        foreach (var claim in snapshots)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (message.EmpresaId != authorizedTenantId
-                || message.Intentos is <= 0 || message.Intentos > maximumAttempts
-                || message.Estado != EstadoMensajeOutbox.Procesando
-                || message.ProcesandoDesdeUtc is null)
-                throw new InvalidOperationException("OUTBOX_CROSS_TENANT_OR_INVALID_CLAIM");
+            claim.RequireCurrent(authorizedTenantId);
+            var message = claim.Message;
 
             try
             {
@@ -96,9 +96,10 @@ public sealed class C1103OutboxIsolatedRelayWorker(
             catch (Exception)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                bool terminal = message.Intentos >= maximumAttempts;
+                claim.RequireCurrent(authorizedTenantId);
+                bool terminal = claim.Attempt >= maximumAttempts;
                 bool persisted = await repository.RegistrarFalloAsync(
-                    authorizedTenantId, message.Id, message.Intentos,
+                    authorizedTenantId, claim.Id, claim.Attempt,
                     "OUTBOX_TRANSPORT_FAILURE", nowUtc, nowUtc.Add(retryDelay),
                     terminal, cancellationToken);
                 if (!persisted)
@@ -116,12 +117,27 @@ public sealed class C1103OutboxIsolatedRelayWorker(
             // Preserve the durable claim for CAS/stale recovery and let the
             // downstream consumer deduplicate by tenant/idempotency key.
             cancellationToken.ThrowIfCancellationRequested();
+            claim.RequireCurrent(authorizedTenantId);
             if (await repository.MarcarEntregadoAsync(
-                authorizedTenantId, message.Id, message.Intentos, nowUtc, cancellationToken))
+                authorizedTenantId, claim.Id, claim.Attempt, nowUtc, cancellationToken))
                 delivered++;
             else
                 stale++;
         }
-        return new BatchResult(claimed.Count, delivered, retries, deadLetters, stale);
+        return new BatchResult(snapshots.Count, delivered, retries, deadLetters, stale);
+    }
+
+    // The repository returns mutable entities. Never settle a different row or
+    // attempt if an adapter changes the claim while the effect is outstanding.
+    private sealed record ClaimSnapshot(MensajeOutbox Message, int Id, int Attempt,
+        DateTime? ProcessingSinceUtc)
+    {
+        public void RequireCurrent(int tenantId)
+        {
+            if (Message.EmpresaId != tenantId || Message.Id != Id ||
+                Message.Intentos != Attempt || Message.ProcesandoDesdeUtc != ProcessingSinceUtc ||
+                Message.Estado != EstadoMensajeOutbox.Procesando)
+                throw new InvalidOperationException("OUTBOX_CLAIM_IDENTITY_CHANGED");
+        }
     }
 }

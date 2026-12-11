@@ -227,4 +227,72 @@ public sealed class C1103M0606ClaimBatchPreflightTests
             It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MutatedClaimDuringTransportNeverSettlesAnotherRow(bool transportFails)
+    {
+        var now = new DateTime(2026, 11, 23, 0, 0, 0, DateTimeKind.Utc);
+        var own = MensajeOutbox.Crear(17, "outbox.event", "{}", "mutable-claim",
+            creadoEnUtc: now.AddMinutes(-2));
+        own.Id = 101;
+        own.MarcarProcesando(now);
+        var repository = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
+        repository.Setup(x => x.ClaimDisponiblesAsync(
+                17, now, 1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { own });
+        var transport = new Mock<IC1103OutboxIsolatedTransport>(MockBehavior.Strict);
+        transport.Setup(x => x.SendAsync(17, own.EventoId, own.TipoEvento,
+                own.PayloadJson, own.ClaveIdempotencia, It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                own.Id = 102;
+                return transportFails ? Task.FromException(new TimeoutException("UNCERTAIN"))
+                    : Task.CompletedTask;
+            });
+        var worker = new C1103OutboxIsolatedRelayWorker(repository.Object, transport.Object);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            worker.RunTenantAsync(17, now, 1, 3, TimeSpan.FromMinutes(1)));
+        Assert.Equal("OUTBOX_CLAIM_IDENTITY_CHANGED", error.Message);
+        repository.Verify(x => x.MarcarEntregadoAsync(It.IsAny<int>(), It.IsAny<int>(),
+            It.IsAny<int>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
+        repository.Verify(x => x.RegistrarFalloAsync(It.IsAny<int>(), It.IsAny<int>(),
+            It.IsAny<int>(), It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(),
+            It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task LaterClaimMutatedDuringFirstEffectCannotDispatchOrSettle()
+    {
+        var now = new DateTime(2026, 11, 23, 0, 0, 0, DateTimeKind.Utc);
+        var first = MensajeOutbox.Crear(17, "outbox.event", "{}", "first-claim",
+            creadoEnUtc: now.AddMinutes(-2));
+        var second = MensajeOutbox.Crear(17, "outbox.event", "{}", "second-claim",
+            creadoEnUtc: now.AddMinutes(-1));
+        first.Id = 101;
+        second.Id = 102;
+        first.MarcarProcesando(now);
+        second.MarcarProcesando(now);
+        var repository = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
+        repository.Setup(x => x.ClaimDisponiblesAsync(17, now, 2,
+                It.IsAny<CancellationToken>())).ReturnsAsync(new[] { first, second });
+        repository.Setup(x => x.MarcarEntregadoAsync(17, 101, 1, now,
+                It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var transport = new Mock<IC1103OutboxIsolatedTransport>(MockBehavior.Strict);
+        transport.Setup(x => x.SendAsync(17, first.EventoId, first.TipoEvento,
+                first.PayloadJson, first.ClaveIdempotencia, It.IsAny<CancellationToken>()))
+            .Returns(() => { second.Id = 103; return Task.CompletedTask; });
+        var worker = new C1103OutboxIsolatedRelayWorker(repository.Object, transport.Object);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            worker.RunTenantAsync(17, now, 2, 3, TimeSpan.FromMinutes(1)));
+        Assert.Equal("OUTBOX_CLAIM_IDENTITY_CHANGED", error.Message);
+        transport.Verify(x => x.SendAsync(17, first.EventoId, first.TipoEvento,
+            first.PayloadJson, first.ClaveIdempotencia, It.IsAny<CancellationToken>()), Times.Once);
+        transport.VerifyNoOtherCalls();
+        repository.Verify(x => x.MarcarEntregadoAsync(17, 101, 1, now,
+            It.IsAny<CancellationToken>()), Times.Once);
+        repository.Verify(x => x.MarcarEntregadoAsync(17, 103, It.IsAny<int>(), now,
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

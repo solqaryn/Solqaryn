@@ -103,6 +103,10 @@ public sealed class OutboxTenantDeliveryWorker
                 mensaje.EventoId == Guid.Empty || string.IsNullOrWhiteSpace(mensaje.TipoEvento) ||
                 string.IsNullOrWhiteSpace(mensaje.ClaveIdempotencia))
                 throw new InvalidOperationException("Claim outbox sin identidad/tenant válido.");
+            // Preserve the claim identity across both awaited authorization gates.
+            var claimId = mensaje.Id;
+            var claimAttempt = mensaje.Intentos;
+            var claimSince = mensaje.ProcesandoDesdeUtc;
             var mensajePermitido = await _gate.AutorizarMensajeAsync(
                 _empresaId, mensaje.EventoId, mensaje.TipoEvento, cancellationToken);
             // A gate may complete successfully after caller cancellation.
@@ -124,6 +128,10 @@ public sealed class OutboxTenantDeliveryWorker
                     _empresaId, "TENANT_DENIED");
                 throw new UnauthorizedAccessException("Empresa sin autorización de entrega outbox.");
             }
+            if (mensaje.EmpresaId != _empresaId || mensaje.Id != claimId ||
+                mensaje.Intentos != claimAttempt || mensaje.ProcesandoDesdeUtc != claimSince ||
+                mensaje.Estado != Solqaryn.Domain.Enums.EstadoMensajeOutbox.Procesando)
+                throw new InvalidOperationException("La identidad de la reclamación outbox cambió durante la autorización.");
             await _inner.DispatchAsync(mensaje, cancellationToken);
         }
     }
