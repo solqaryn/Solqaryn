@@ -1,5 +1,9 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-10 Honduras — Lotes 20 y 21: recuperación de entorno de ensayo
+
+En run 48694254985 el Scope Lock del nuevo verificador aprobó. Job 149677222050 se detuvo porque la actualización del paquete cliente activó la configuración de mysql-server del runner Ubuntu; dpkg salió 100. Se utiliza el cliente MySQL 8.4 preinstalado verificado, sin actualizar paquetes ni alterar el servidor descartable. Se preserva la ejecución independiente de integridad contable 149677221650. En paralelo se lanza candidato b22a8592f119e76c6ba611f53f9be33bb707fb52, que añade verificación de SHA-256 de descarga antes de persistir y compensación de altas no confirmadas. No se modifica la fuente de datos ni se activa el candidato de entrega privada. El proveedor externo real y el ensayo contable restaurado siguen pendientes. MAPA_ARQUITECTURA: SIN_CAMBIO en árbol servido; rollback del arnés por revert.
+
 ## 2026-12-10 Honduras — Lotes 20 y 21: recuperación causal
 
 Run 48693598064: candidato privado de comprobantes af2f4a5eccfcdd0aa899aa6b440b7553f6968606 job 149674982177 SUCCESS, 34/34 pruebas, QA_LOTE21_PRIVATE_PROTOCOL_LOCAL=PASS y REAL_PROVIDER=NOT_RUN. Ensayo contable job 149674981879 falló antes de respaldo por identificador retirado en una etiqueta diagnóstica del verificador nuevo. Se reemplaza sólo esa etiqueta, sin modificar el gate ni la consulta. Se conserva la evidencia causal de comprobantes, se actualiza el antecedente exacto del ensayo y se añade job aislado del candidato de integridad contable 333e0d72f0b34ba2de10be438c33ef7f013d2134. No se aplican migraciones a la fuente ni se activa entrega privada nueva; no se declara cierre de rutas. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.

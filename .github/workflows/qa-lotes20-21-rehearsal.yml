@@ -41,16 +41,21 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '25302ae94ca1cc52bdd73f11b7a21cdbd3208c88'
+          test "$(git rev-parse HEAD^)" = '1b071f9a96a089035d00c8d5056e75cd779f45d3'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           python3 -m py_compile .github/qa/qa-accounting-v11-verify.py
           python3 .github/qa/qa-checkout-v6-verify.py self-test-dump
-      - name: Instalar cliente
+      - name: Verificar cliente MySQL preinstalado sin modificar servidor
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y mysql-client
+          command -v mysql
+          command -v mysqldump
+          mysql_version="$(mysql --version)"
+          dump_version="$(mysqldump --version)"
+          printf '%s\n' "$mysql_version" "$dump_version"
+          [[ "$mysql_version" == *"8.4."* && "$dump_version" == *"8.4."* ]]
+          echo QA_V11_CLIENT_READY=PASS
       - name: Respaldo cifrado exclusivamente lectura de QA V10
         env:
           DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
@@ -196,7 +201,8 @@ jobs:
           retention-days: 14
 
   accounting-integrity-candidate:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    # The exact previous execution remains independent; do not duplicate it.
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.sha == '1b071f9a96a089035d00c8d5056e75cd779f45d3'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     services:
@@ -239,5 +245,40 @@ jobs:
         with:
           name: qa-v11-integrity-candidate-evidence
           path: backend/tests/Solqaryn.Tests/TestResults/qa-accounting-integrity-candidate.trx
+          if-no-files-found: warn
+          retention-days: 14
+
+  private-attachment-readback:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 'b22a8592f119e76c6ba611f53f9be33bb707fb52'
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar identidad exacta y delta
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'b22a8592f119e76c6ba611f53f9be33bb707fb52'
+          test "$(git rev-parse HEAD^)" = '1b071f9a96a089035d00c8d5056e75cd779f45d3'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y comprobar bytes originales y compensación
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaCompraDocumentoPrivadoTests|FullyQualifiedName~Priority3FileSecurityTests|FullyQualifiedName~CloudinaryEnvironmentIsolationTests' --logger "trx;LogFileName=qa-private-readback.trx"
+          echo QA_LOTE21_PRIVATE_READBACK_LOCAL=PASS
+          echo QA_LOTE21_REAL_PROVIDER=NOT_RUN
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote21-comprobantes-readback-candidate
+          path: backend/tests/Solqaryn.Tests/TestResults/qa-private-readback.trx
           if-no-files-found: warn
           retention-days: 14
