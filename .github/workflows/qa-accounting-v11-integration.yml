@@ -60,7 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '5f9226fda9d7db8d0072aacd86d7446b25bc8e32'
+          ref: '4e2df05b46c8d3faa832e14b9519ed28c38cbfc5'
           fetch-depth: 0
           persist-credentials: false
       - name: Scope y credenciales desechables
@@ -86,7 +86,7 @@ jobs:
           case "$ConnectionStrings__DefaultConnection" in
             *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
           esac
-          test "$(git rev-parse HEAD)" = '5f9226fda9d7db8d0072aacd86d7446b25bc8e32'
+          test "$(git rev-parse HEAD)" = '4e2df05b46c8d3faa832e14b9519ed28c38cbfc5'
           test "$(git rev-parse HEAD^)" = '57e55361efa637e156700a8103eea54813af87c8'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
