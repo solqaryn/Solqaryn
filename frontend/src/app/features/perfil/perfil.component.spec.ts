@@ -131,6 +131,28 @@ describe('Perfil: identidad, lectura independiente y recuperacion', () => {
     expect(c.subiendoFoto()).toBe(false);
   });
 
+  it('confirma subida y retiro de fotografia con una lectura independiente', () => {
+    const foto = new File(['fixture'], 'foto.png', {type: 'image/png'});
+    const saved = {...current, fotoPerfilUrl: 'https://example.invalid/photo.png'};
+    c.fotoSeleccionada.set(foto);
+    api.actualizarFoto.mockReturnValue(of(ok(saved)));
+    api.get.mockReturnValue(of(ok(saved)));
+    c.subirFoto();
+    expect(api.actualizarFoto).toHaveBeenCalledWith(foto);
+    expect(c.perfil()).toEqual(saved);
+    expect(c.fotoVisible()).toBe(saved.fotoPerfilUrl);
+    expect(c.subiendoFoto()).toBe(false);
+    expect(snack.open).toHaveBeenCalledWith('Fotografía actualizada.', 'Cerrar', {duration: 4000});
+    api.eliminarFoto.mockReturnValue(of(ok(current)));
+    api.get.mockReturnValue(of(ok(current)));
+    c.eliminarFoto();
+    expect(api.eliminarFoto).toHaveBeenCalledTimes(1);
+    expect(c.perfil()).toEqual(current);
+    expect(c.fotoVisible()).toBeNull();
+    expect(c.eliminandoFoto()).toBe(false);
+    expect(snack.open).toHaveBeenCalledWith('Fotografía eliminada.', 'Cerrar', {duration: 4000});
+  });
+
   it('no repite una eliminacion que no pudo confirmarse mediante lectura', () => {
     const photo = {...current, fotoPerfilUrl: 'https://example.invalid/photo.png'};
     api.get.mockReturnValue(of(ok(photo)));

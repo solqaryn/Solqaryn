@@ -1,0 +1,69 @@
+name: QA - Lote 23 fotografia proveedor runtime
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-lote23-proveedor-runtime.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qa-lote23-proveedor-runtime
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Identidad exacta y preservacion de esquema estandar
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '0e9565c2bd8ce34b76f895efc799d4e098352f34'
+          git diff --check HEAD^ HEAD
+          git diff --quiet HEAD^ HEAD -- frontend/src/app/features/plan-cuentas frontend/src/app/features/periodos-contables frontend/src/app/features/asientos-contables frontend/src/app/features/centros-costo backend/src/Application backend/src/Domain backend/src/Infrastructure.Migrations backend/src/Infrastructure/Persistence backend/src/Infrastructure/Services scripts .agents AGENTS.md render.yaml
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilacion y regresion sin credenciales externas
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter 'Category!=Integration&Category!=ExternalQA' --logger "trx;LogFileName=qa-lote23-runtime-regression.trx"
+      - name: Contrato de fotografia y activacion temporal verificables
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaPerfilProviderProbeTests|FullyQualifiedName~PerfilServiceTests|FullyQualifiedName~ImagenUploadSecurityTests|FullyQualifiedName~CloudinaryEnvironmentIsolationTests' --logger "trx;LogFileName=qa-lote23-runtime-probe.trx"
+          echo QA_LOTE23_PROVIDER_PROBE_LOCAL=PASS
+          echo QA_LOTE23_REAL_PHOTO_PROVIDER=NOT_RUN_RUNTIME_AUTHORIZATION_REQUIRED
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Fotografia Angular, acuse y relectura
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run test:unit -- --include=src/app/features/perfil/perfil.component.spec.ts
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote23-runtime-evidence
+          path: backend/tests/Solqaryn.Tests/TestResults/qa-lote23-runtime-*.trx
+          if-no-files-found: error
+          retention-days: 14

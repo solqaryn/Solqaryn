@@ -389,6 +389,18 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
     await using var fiscalDb = new AppDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>());
     await new SeedFiscalService(fiscalDb).SeedDefaultsAsync();
 }
+// Explicit, short-lived QA-only provider diagnostic. No database or user mutation.
+if (QaPerfilProviderProbe.Autorizado(isRender, renderEnvironmentContract?.Environment,
+        app.Environment.EnvironmentName, app.Configuration,
+        Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT"), DateTimeOffset.UtcNow))
+{
+    using var profileProbeClient = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
+    {
+        Timeout = TimeSpan.FromSeconds(30),
+        MaxResponseContentBufferSize = 5 * 1024 * 1024
+    };
+    await QaPerfilProviderProbe.RunAsync(app.Configuration, profileProbeClient, app.Logger);
+}
 await app.RunAsync();
 
 public static class TrustedClientIpResolver

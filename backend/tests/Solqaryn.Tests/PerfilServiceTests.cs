@@ -240,6 +240,59 @@ public class PerfilServiceTests
         _usuarioRepository.Verify(r => r.SaveChangesAsync(), Times.Never);
     }
 
+    [Fact]
+    public async Task Fotografia_AltaReemplazoYRetiro_ConfirmaPersistenciaAntesDeEliminar()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new AppDbContext(options);
+        db.Roles.Add(new Rol { Id = 11, Nombre = "Operador", NombreNormalizado = "OPERADOR" });
+        var propio = CrearUsuario();
+        propio.RolId = 11;
+        var otro = CrearUsuario();
+        otro.Id = 26;
+        otro.RolId = 11;
+        otro.NombreUsuario = "otra.cuenta.fixture";
+        otro.FotoPerfilUrl = "https://example.invalid/foreign.png";
+        otro.FotoPerfilPublicId = "foreign-fixture";
+        db.Usuarios.AddRange(propio, otro);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var storage = new Mock<IPerfilImagenStorageService>(MockBehavior.Strict);
+        const string first = "https://example.invalid/first.png", second = "https://example.invalid/second.png";
+        storage.SetupSequence(s => s.UploadAsync(It.IsAny<IFormFile>()))
+            .ReturnsAsync((first, "first-fixture")).ReturnsAsync((second, "second-fixture"));
+        async Task AssertStored(string? url, string? publicId)
+        {
+            await using var read = new AppDbContext(options);
+            var persisted = await read.Usuarios.AsNoTracking().SingleAsync(u => u.Id == 25);
+            var foreign = await read.Usuarios.AsNoTracking().SingleAsync(u => u.Id == 26);
+            Assert.Equal(url, persisted.FotoPerfilUrl);
+            Assert.Equal(publicId, persisted.FotoPerfilPublicId);
+            Assert.Equal("foreign-fixture", foreign.FotoPerfilPublicId);
+            Assert.Equal("https://example.invalid/foreign.png", foreign.FotoPerfilUrl);
+            Assert.Equal(11, persisted.RolId);
+            Assert.Equal(25, persisted.ActualizadoPorUsuarioId);
+        }
+        storage.Setup(s => s.DeleteAsync("first-fixture")).Returns(() => AssertStored(second, "second-fixture"));
+        storage.Setup(s => s.DeleteAsync("second-fixture")).Returns(() => AssertStored(null, null));
+        var service = new PerfilService(new UsuarioRepository(db), _currentUser.Object, _auditoria.Object, storage.Object);
+        using var stream = new MemoryStream(new byte[] { 1, 2, 3 });
+        var photo = new FormFile(stream, 0, stream.Length, "foto", "fixture.png");
+        var dto = new ActualizarFotoPerfilDto { Foto = photo };
+        Assert.Equal(first, (await service.ActualizarFotoAsync(dto)).FotoPerfilUrl);
+        await AssertStored(first, "first-fixture");
+        Assert.Equal(second, (await service.ActualizarFotoAsync(dto)).FotoPerfilUrl);
+        await AssertStored(second, "second-fixture");
+        Assert.Null((await service.EliminarFotoAsync()).FotoPerfilUrl);
+        await AssertStored(null, null);
+        Assert.Null((await service.EliminarFotoAsync()).FotoPerfilUrl);
+        storage.Verify(s => s.UploadAsync(It.IsAny<IFormFile>()), Times.Exactly(2));
+        storage.Verify(s => s.DeleteAsync("first-fixture"), Times.Once);
+        storage.Verify(s => s.DeleteAsync("second-fixture"), Times.Once);
+        storage.VerifyNoOtherCalls();
+    }
+
     private static Usuario CrearUsuario() => new()
     {
         Id = 25,
