@@ -34,14 +34,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Scope y antecedente aprobado
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'd029a2a4d4857c5a5f4257ecfefcf5b8224d8656'
+          test "$(git rev-parse HEAD^)" = 'a4edbc5bf0ae70248f931b44a71e515a250edd2a'
+          test "$(git rev-parse HEAD~2)" = 'd029a2a4d4857c5a5f4257ecfefcf5b8224d8656'
           git diff --check HEAD^ HEAD
+          git diff --check HEAD~2 HEAD
           node scripts/verify-project-scope.mjs
           python3 -m py_compile .github/qa/qa-accounting-v11-verify.py
           python3 .github/qa/qa-checkout-v6-verify.py self-test-dump
@@ -196,4 +198,3 @@ jobs:
         run: |
           rm -rf "$RUNNER_TEMP/solqaryn-qa-oracle-backup"
           rm -f "$RUNNER_TEMP/qa-accounting-v11-fingerprints.json" "$RUNNER_TEMP/qa-v11-dump-error.log" "$RUNNER_TEMP/qa-v11-restore-error.log" "$RUNNER_TEMP/qa-v11-ef.log" "$RUNNER_TEMP/qa-accounting-v11-exact.sql" "$RUNNER_TEMP/qa-accounting-v11-exact.sha256"
-

@@ -1,5 +1,9 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-10 Honduras — Lote 20: recuperación de preaplicación V11
+
+Run 48700608525 job 149698938250: fallo de git diff --check por línea vacía al final del workflow, antes del Scope Lock, respaldo o consulta de origen. Se elimina la línea adicional y se valida el delta de recuperación y el acumulado respecto al antecedente original. Se conserva candidato integrado, SQL, controles de titularidad, aislamiento, respaldo cifrado y restauración; no se modifica el esquema real, datos, IAM, secretos ni infraestructura. Sin nuevos cierres de rutas. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-10 Honduras — Lote 20: preaplicación exacta V11 y cierre condicionado
 
 Integración 48697580956, job 149688649038, candidato 6f968c341e710a680632f35f01baabbaebc13dc2: 2782/2782 backend, 73/73 regresiones dirigidas, modelo Oracle sin diferencias y SQL SHA-256 5d11f5650ad4698cdabeccf8b9e537d0ce65ea18b59399e00e3cad3fe482c808. El ensayo anterior 48695394270 preservó 142 tablas, IAM y datos en restauración aislada; la fuente QA no recibió DDL. Se prepara un control independiente de preaplicación sobre el candidato integrado: respaldo cifrado fresco, comprobación de cero registros históricos contables en origen y restauración, SQL exacto y restauración con V11. No autoriza ni ejecuta DDL de fuente, no cambia el árbol funcional servido, no aumenta la matriz de rutas certificadas. La aplicación real requiere autorización expresa y ventana sin escritores, respaldo restaurado verificado en esa ventana, aplicación una sola vez y readback. MAPA_ARQUITECTURA: SIN_CAMBIO; revert del arnés.
