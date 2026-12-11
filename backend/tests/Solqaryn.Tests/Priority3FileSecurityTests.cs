@@ -206,8 +206,39 @@ public sealed class Priority3FileSecurityTests
         auditRepo.Verify(x => x.SaveChangesAsync(), Times.Once());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task CompraDocumento_Download_DeniesRevokedExportGrantAtEachBoundary(int denyAt)
+    {
+        var checks = 0;
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(permissions =>
+            permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Exportar))
+                .Returns(() => ++checks == denyAt
+                    ? Task.FromException(new ForbiddenAccessException("Grant revoked"))
+                    : Task.CompletedTask));
+        auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(true);
+        await using var bytes = new MemoryStream("%PDF-1.7"u8.ToArray());
+        storage.Setup(x => x.DownloadConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3),
+                It.Is<DocumentoAlmacenado>(a => a.PublicId == "receipt-99"), CancellationToken.None))
+            .ReturnsAsync(((Stream Contenido, string ContentType)?)(bytes, "application/pdf"));
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.DownloadAsync(7, 99));
+        Assert.Equal(denyAt, checks);
+        if (denyAt == 1)
+            documents.Verify(x => x.GetByIdAsync(7, 99), Times.Never());
+        storage.Verify(x => x.DownloadConfirmedAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<DocumentoAlmacenado>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(denyAt <= 2 ? 0 : 1));
+        auditRepo.Verify(x => x.SaveChangesAsync(), Times.Exactly(denyAt == 4 ? 1 : 0));
+        Assert.Equal(denyAt <= 2, bytes.CanRead);
+    }
+
     private static (CompraDocumentoService Service, Mock<ICompraDocumentoRepository> Documents,
-        Mock<ICompraDocumentoStorageService> Storage, Mock<IAuditoriaRepository> AuditRepo) CreateReceiptAuditFixture()
+        Mock<ICompraDocumentoStorageService> Storage, Mock<IAuditoriaRepository> AuditRepo) CreateReceiptAuditFixture(
+        Action<Mock<IPermisoService>>? configurePermissions = null)
     {
         var purchases = new Mock<ICompraRepository>();
         purchases.Setup(x => x.GetByIdAsync(7))
@@ -229,6 +260,9 @@ public sealed class Priority3FileSecurityTests
         var permissions = new Mock<IPermisoService>(MockBehavior.Strict);
         permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
             .Returns(Task.CompletedTask);
+        permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Exportar))
+            .Returns(Task.CompletedTask);
+        configurePermissions?.Invoke(permissions);
         var user = Mock.Of<ICurrentUserService>();
         var auditRepo = new Mock<IAuditoriaRepository>(MockBehavior.Strict);
         auditRepo.Setup(x => x.AddAsync(It.IsAny<RegistroAuditoria>())).Returns(Task.CompletedTask);

@@ -157,12 +157,27 @@ public class CompraDocumentoService : ICompraDocumentoService
         int documentoId)
     {
         var tenant = await ResolverStorageTenantAsync();
+        var permisos = _permisoService ?? throw new ForbiddenAccessException("No se puede verificar el permiso de exportación de compras.");
+
+        // The application boundary must also deny direct consumers that lack the
+        // existing Exportar grant; no repository lookup before this check.
+        async Task VerificarExportacionAsync()
+        {
+            RequestAborted.ThrowIfCancellationRequested();
+            await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Exportar);
+            RequestAborted.ThrowIfCancellationRequested();
+        }
+
+        await VerificarExportacionAsync();
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
         var documento = await _documentoRepository.GetByIdAsync(compraId, documentoId);
         if (documento is null) return null;
 
         var asset = new DocumentoAlmacenado(documento.Url, documento.PublicId,
             documento.ResourceType, documento.ContentType, documento.SizeBytes);
+        // The locator lookup is asynchronous; do not initiate provider I/O
+        // using only the grant observed before the repository reads.
+        await VerificarExportacionAsync();
         var descarga = await _storage.DownloadConfirmedAsync(tenant, asset, RequestAborted);
         if (descarga is null) return null;
 
@@ -189,6 +204,8 @@ public class CompraDocumentoService : ICompraDocumentoService
             if (!await DocumentoVigenteAsync())
                 return null;
 
+            await VerificarExportacionAsync();
+
             // La entrega de un comprobante privado requiere evidencia durable de la
             // solicitud. Ante un fallo SQL, propagar y disponer el stream en finally;
             // no usar la auditoría tolerante a fallos de operaciones históricas.
@@ -208,7 +225,7 @@ public class CompraDocumentoService : ICompraDocumentoService
             await ObtenerCompraAutorizadaAsync(compraId);
             if (!await DocumentoVigenteAsync())
                 return null;
-            RequestAborted.ThrowIfCancellationRequested();
+            await VerificarExportacionAsync();
             entregar = true;
             return (descarga.Value.Contenido, descarga.Value.ContentType, documento.NombreOriginal);
         }

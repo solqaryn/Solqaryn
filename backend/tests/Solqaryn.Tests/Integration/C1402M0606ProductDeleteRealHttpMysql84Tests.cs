@@ -1059,6 +1059,9 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             Assert.NotNull(lastStream);
             Assert.False(lastStream!.CanRead);
             Assert.Equal(4, calls);
+            // A's grant was revoked in a separate SQL session during provider I/O.
+            // Do not write a new authorized download audit after that revocation.
+            Assert.Equal(1, await CountExportAuditAsync(a.Id, userA.Id, ownA.Document));
             // Revoking A's grant must not change B's legitimate access.
             await ExportAsync(ownB, b.Id, jwtB, HttpStatusCode.OK);
             Assert.Equal(5, calls);
