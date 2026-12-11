@@ -17,6 +17,9 @@ public class RevisionFinancieraRepository : IRevisionFinancieraRepository
     public async Task AddAsync(RevisionFinanciera revision) =>
         await _context.RevisionesFinancieras.AddAsync(revision);
 
+    public async Task<RevisionFinanciera?> GetByIdAsync(int id) =>
+        await _context.RevisionesFinancieras.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id);
+
     public async Task<RevisionFinanciera?> GetUltimaAsync() =>
         await _context.RevisionesFinancieras.OrderByDescending(r => r.FechaRevision).FirstOrDefaultAsync();
 

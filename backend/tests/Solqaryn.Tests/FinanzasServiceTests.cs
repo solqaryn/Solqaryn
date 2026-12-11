@@ -42,6 +42,15 @@ public class FinanzasServiceTests
     }
 
     [Fact]
+    public async Task RegistrarMovimientoConClaveSinCoordinador_FallaAntesDeEscribir()
+    {
+        await Assert.ThrowsAsync<ConflictException>(() => _service.RegistrarMovimientoManualAsync(
+            new CreateMovimientoManualDto { Concepto = "Prueba", Monto = 10m, ClaveIdempotencia = "solicitud-fixture-123456" }));
+        _movRepoMock.Verify(r => r.AddAsync(It.IsAny<MovimientoFinanciero>()), Times.Never);
+        _movRepoMock.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
     public async Task RegistrarMovimientoManualAsync_Guarda_Usuario_Y_No_Es_Automatico()
     {
         MovimientoFinanciero? creado = null;

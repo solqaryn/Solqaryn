@@ -44,6 +44,7 @@ export interface CreateRevisionValue {
 }
 
 export interface FinanzasResumen {
+  solicitudesPersistentes?: boolean;
   ingresosTotales: number;
   egresosTotales: number;
   gastosOperativos: number;

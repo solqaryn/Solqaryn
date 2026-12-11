@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Solqaryn.Application.DTOs;
 
 public class MovimientoFinancieroDto
@@ -22,6 +24,9 @@ public class MovimientoFinancieroDto
 
 public class CreateMovimientoManualDto
 {
+    [JsonIgnore]
+    public string? ClaveIdempotencia { get; set; }
+
     public string Tipo { get; set; } = "Egreso"; // Ingreso | Egreso | Ajuste
     public string Categoria { get; set; } = "GastoOperativo";
     public string Concepto { get; set; } = string.Empty;
@@ -43,6 +48,9 @@ public class RevisionFinancieraDto
 
 public class CreateRevisionFinancieraDto
 {
+    [JsonIgnore]
+    public string? ClaveIdempotencia { get; set; }
+
     public DateTime FechaDesde { get; set; }
     public DateTime FechaHasta { get; set; }
     public string EstadoRevision { get; set; } = "Revisado"; // Revisado | ConObservaciones
@@ -51,6 +59,7 @@ public class CreateRevisionFinancieraDto
 
 public class FinanzasResumenDto
 {
+    public bool SolicitudesPersistentes { get; set; }
     public decimal IngresosTotales { get; set; }
     public decimal EgresosTotales { get; set; }
     public decimal GastosOperativos { get; set; }

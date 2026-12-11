@@ -2,9 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FinanzasComponent } from './finanzas.component';
+import { FinanzasSolicitud } from './finanzas-solicitud';
 import { FinanzasService } from '../../services/finanzas.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
@@ -19,6 +20,7 @@ const row: MovimientoFinanciero = {
   metodoPago: 'Efectivo', metodoPagoCodigo: 'EFECTIVO'
 };
 const summary: FinanzasResumen = {
+  solicitudesPersistentes: true,
   ingresosTotales: 0, egresosTotales: 10, gastosOperativos: 10, utilidadBruta: 0, margenUtilidadBruta: 0,
   utilidadNeta: -10, valorInventarioCosto: 0, valorInventarioCostoMercaderia: 0, valorInventarioCostoInsumosAdministrativos: 0,
   valorPotencialVenta: 0, valorPotencialVentaMercaderia: 0, utilidadInventarioPotencial: 0, margenInventarioPotencial: 0,
@@ -36,6 +38,7 @@ describe('Finanzas: contexto vigente y confirmación por lectura', () => {
   const dialog = {open: vi.fn()};
   beforeEach(() => {
     vi.resetAllMocks();
+    sessionStorage.clear();
     ctx.set(tenant(1)); create.set(true); read.set(true); admin.set(true);
     service.getResumen.mockReturnValue(of(ok(summary)));
     service.getMovimientos.mockReturnValue(of(ok([row])));
@@ -155,6 +158,44 @@ describe('Finanzas: contexto vigente y confirmación por lectura', () => {
     c.cargarTodo();
     expect(c.datosVigentes()).toBe(true);
     expect(c.error()).toBeNull();
+  });
+
+  it('no envia altas contra un backend anterior sin confirmacion de solicitudes persistentes', () => {
+    service.getResumen.mockReturnValue(of(ok({...summary, solicitudesPersistentes: undefined})));
+    c.cargarTodo();
+    c.movimientoForm.patchValue({concepto: row.concepto, monto: row.monto});
+    c.registrarMovimiento();
+    expect(service.registrarManual).not.toHaveBeenCalled();
+    expect(c.error()).toContain('solicitudes persistentes');
+    c.revisionForm.patchValue({fechaDesde:'2026-12-01',fechaHasta:'2026-12-10',estadoRevision:'Revisado'});
+    c.registrarRevision();
+    expect(service.registrarRevision).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('solqaryn_finanzas_solicitud:1:9:movimiento')).toBeNull();
+  });
+
+  it('conserva la clave después de perder el acuse y sólo la cierra tras lectura verificada', () => {
+    c.movimientoForm.patchValue({concepto: row.concepto, monto: row.monto});
+    service.registrarManual.mockReturnValueOnce(throwError(() => ({status:503})));
+    c.registrarMovimiento();
+    const clave = service.registrarManual.mock.calls[0][1];
+    expect(clave).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(FinanzasSolicitud.obtener(tenant(1), 'movimiento')).toBe(clave);
+    c.cargarTodo();
+    const ack = {...row, id: 19};
+    service.registrarManual.mockReturnValue(of(ok(ack)));
+    service.getMovimientos.mockReturnValue(of(ok([row, ack])));
+    c.registrarMovimiento();
+    expect(service.registrarManual.mock.calls[1][1]).toBe(clave);
+    expect(sessionStorage.getItem('solqaryn_finanzas_solicitud:1:9:movimiento')).toBeNull();
+    expect(FinanzasSolicitud.obtener(tenant(1), 'movimiento')).not.toBe(clave);
+  });
+
+  it('aísla la clave persistida por actor, empresa y operación', () => {
+    const clave = FinanzasSolicitud.obtener(tenant(1), 'revision');
+    expect(FinanzasSolicitud.obtener({...tenant(1)}, 'revision')).toBe(clave);
+    expect(FinanzasSolicitud.obtener(tenant(2), 'revision')).not.toBe(clave);
+    expect(FinanzasSolicitud.obtener({...tenant(1), usuarioId:10}, 'revision')).not.toBe(clave);
+    expect(FinanzasSolicitud.obtener(tenant(1), 'movimiento')).not.toBe(clave);
   });
 
   it('confirma el alta y sólo entonces cierra el formulario', () => {

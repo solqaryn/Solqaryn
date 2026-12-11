@@ -22,8 +22,8 @@ export class FinanzasService {
     return this.http.get<ApiResponse<MovimientoFinanciero[]>>(`${this.apiUrl}/movimientos`, { params });
   }
 
-  registrarManual(value: CreateMovimientoManualValue): Observable<ApiResponse<MovimientoFinanciero>> {
-    return this.http.post<ApiResponse<MovimientoFinanciero>>(`${this.apiUrl}/movimientos/manual`, value);
+  registrarManual(value: CreateMovimientoManualValue, clave: string): Observable<ApiResponse<MovimientoFinanciero>> {
+    return this.http.post<ApiResponse<MovimientoFinanciero>>(`${this.apiUrl}/movimientos/manual`, value, {headers: {'Idempotency-Key': clave}});
   }
 
   anularMovimiento(id: number, motivoAnulacion: string): Observable<ApiResponse<MovimientoFinanciero>> {
@@ -34,7 +34,7 @@ export class FinanzasService {
     return this.http.get<ApiResponse<RevisionFinanciera[]>>(`${this.apiUrl}/revisiones`);
   }
 
-  registrarRevision(value: CreateRevisionValue): Observable<ApiResponse<RevisionFinanciera>> {
-    return this.http.post<ApiResponse<RevisionFinanciera>>(`${this.apiUrl}/revisiones`, value);
+  registrarRevision(value: CreateRevisionValue, clave: string): Observable<ApiResponse<RevisionFinanciera>> {
+    return this.http.post<ApiResponse<RevisionFinanciera>>(`${this.apiUrl}/revisiones`, value, {headers: {'Idempotency-Key': clave}});
   }
 }

@@ -16,6 +16,7 @@ public class FinanzasService : IFinanzasService
     private readonly IProductoRepository _productoRepository;
     private readonly ICurrentUserService _currentUser;
     private readonly IUsuarioScopeService _usuarioScope;
+    private readonly IFinanzasRegistroAtomico? _registroAtomico;
 
     public FinanzasService(
         IMovimientoFinancieroRepository movimientoRepository,
@@ -24,7 +25,8 @@ public class FinanzasService : IFinanzasService
         ICompraRepository compraRepository,
         IProductoRepository productoRepository,
         ICurrentUserService currentUser,
-        IUsuarioScopeService usuarioScope)
+        IUsuarioScopeService usuarioScope,
+        IFinanzasRegistroAtomico? registroAtomico = null)
     {
         _movimientoRepository = movimientoRepository;
         _revisionRepository = revisionRepository;
@@ -33,6 +35,7 @@ public class FinanzasService : IFinanzasService
         _productoRepository = productoRepository;
         _currentUser = currentUser;
         _usuarioScope = usuarioScope;
+        _registroAtomico = registroAtomico;
     }
 
     public async Task<FinanzasResumenDto> GetResumenAsync()
@@ -95,6 +98,7 @@ public class FinanzasService : IFinanzasService
 
         return new FinanzasResumenDto
         {
+            SolicitudesPersistentes = _registroAtomico is not null,
             IngresosTotales = ingresosTotales,
             EgresosTotales = egresosTotales,
             GastosOperativos = gastosOperativos,
@@ -129,7 +133,7 @@ public class FinanzasService : IFinanzasService
 
     public async Task<MovimientoFinancieroDto> RegistrarMovimientoManualAsync(CreateMovimientoManualDto dto)
     {
-        await ObtenerAlcanceObligatorioAsync();
+        var alcance = await ObtenerAlcanceObligatorioAsync();
 
         ArgumentNullException.ThrowIfNull(dto);
         if (dto.Monto <= 0)
@@ -152,34 +156,49 @@ public class FinanzasService : IFinanzasService
         if (categoria is CategoriaMovimientoFinanciero.Venta or CategoriaMovimientoFinanciero.Compra or CategoriaMovimientoFinanciero.Reversion)
             throw new BusinessRuleException("Las categorías Venta, Compra y Reversión son automáticas y no admiten registros manuales.");
 
-        CatalogoMetodoPago? metodoPagoCatalogo = null;
-        if (!string.IsNullOrWhiteSpace(dto.MetodoPago))
+        var clave = FinanzasSolicitud.ClaveHash(dto.ClaveIdempotencia);
+        if (clave is null) return await CrearAsync();
+        var registro = _registroAtomico ??
+            throw new ConflictException("No está disponible la confirmación persistente de solicitudes.");
+        return await registro.EjecutarAsync(nameof(MovimientoFinanciero), alcance.UsuarioId, clave,
+            FinanzasSolicitud.Movimiento(dto, tipo, categoria), CrearAsync, async id =>
+            {
+                var anterior = await _movimientoRepository.GetByIdAsync(id);
+                return anterior is not null && !anterior.EsAutomatico && anterior.ModuloOrigen == "Manual" &&
+                    anterior.CreadoPorUsuarioId == alcance.UsuarioId ? ToDto(anterior) : null;
+            }, m => m.Id);
+
+        async Task<MovimientoFinancieroDto> CrearAsync()
         {
-            metodoPagoCatalogo = await _movimientoRepository.GetMetodoPagoPorCodigoONombreAsync(dto.MetodoPago.Trim())
-                ?? throw new BusinessRuleException($"El método de pago '{dto.MetodoPago.Trim()}' no existe en el catálogo.");
+            CatalogoMetodoPago? metodoPagoCatalogo = null;
+            if (!string.IsNullOrWhiteSpace(dto.MetodoPago))
+            {
+                metodoPagoCatalogo = await _movimientoRepository.GetMetodoPagoPorCodigoONombreAsync(dto.MetodoPago.Trim())
+                    ?? throw new BusinessRuleException($"El método de pago '{dto.MetodoPago.Trim()}' no existe en el catálogo.");
+            }
+
+            var movimiento = new MovimientoFinanciero
+            {
+                Tipo = tipo,
+                Categoria = categoria,
+                Concepto = dto.Concepto.Trim(),
+                Descripcion = string.IsNullOrWhiteSpace(dto.Descripcion) ? null : dto.Descripcion.Trim(),
+                Monto = dto.Monto,
+                Estado = EstadoMovimientoFinanciero.Pagado,
+                MetodoPagoId = metodoPagoCatalogo?.Id,
+                MetodoPagoCatalogo = metodoPagoCatalogo,
+                EsAutomatico = false,
+                ModuloOrigen = "Manual",
+                CreadoPorUsuarioId = _currentUser.UsuarioId,
+                CreadoPorNombreUsuario = _currentUser.NombreUsuario
+            };
+
+            await _movimientoRepository.AddAsync(movimiento);
+            if (!await _movimientoRepository.SaveChangesAsync())
+                throw new ConflictException("No se confirmó el registro del movimiento financiero. Consulta su estado antes de reintentar.");
+
+            return ToDto(movimiento);
         }
-
-        var movimiento = new MovimientoFinanciero
-        {
-            Tipo = tipo,
-            Categoria = categoria,
-            Concepto = dto.Concepto.Trim(),
-            Descripcion = string.IsNullOrWhiteSpace(dto.Descripcion) ? null : dto.Descripcion.Trim(),
-            Monto = dto.Monto,
-            Estado = EstadoMovimientoFinanciero.Pagado,
-            MetodoPagoId = metodoPagoCatalogo?.Id,
-            MetodoPagoCatalogo = metodoPagoCatalogo,
-            EsAutomatico = false,
-            ModuloOrigen = "Manual",
-            CreadoPorUsuarioId = _currentUser.UsuarioId,
-            CreadoPorNombreUsuario = _currentUser.NombreUsuario
-        };
-
-        await _movimientoRepository.AddAsync(movimiento);
-        if (!await _movimientoRepository.SaveChangesAsync())
-            throw new ConflictException("No se confirmó el registro del movimiento financiero. Consulta su estado antes de reintentar.");
-
-        return ToDto(movimiento);
     }
 
     public async Task<MovimientoFinancieroDto?> AnularMovimientoAsync(int id, string motivo)
@@ -239,22 +258,36 @@ public class FinanzasService : IFinanzasService
         if ((dto.Observaciones?.Trim().Length ?? 0) > 1000)
             throw new BusinessRuleException("Las observaciones exceden la longitud permitida.");
 
-        var revision = new RevisionFinanciera
+        var clave = FinanzasSolicitud.ClaveHash(dto.ClaveIdempotencia);
+        if (clave is null) return await CrearAsync();
+        var registro = _registroAtomico ??
+            throw new ConflictException("No está disponible la confirmación persistente de solicitudes.");
+        return await registro.EjecutarAsync(nameof(RevisionFinanciera), alcance.UsuarioId, clave,
+            FinanzasSolicitud.Revision(dto, estado), CrearAsync, async id =>
+            {
+                var anterior = await _revisionRepository.GetByIdAsync(id);
+                return anterior is not null && anterior.RevisadoPorUsuarioId == alcance.UsuarioId ? ToDto(anterior) : null;
+            }, r => r.Id);
+
+        async Task<RevisionFinancieraDto> CrearAsync()
         {
-            FechaDesde = dto.FechaDesde,
-            FechaHasta = dto.FechaHasta,
-            EstadoRevision = estado,
-            Observaciones = string.IsNullOrWhiteSpace(dto.Observaciones) ? null : dto.Observaciones.Trim(),
-            RevisadoPorUsuarioId = alcance.UsuarioId,
-            RevisadoPorNombreUsuario = _currentUser.NombreCompleto ?? _currentUser.NombreUsuario ?? "—",
-            FechaRevision = DateTime.UtcNow
-        };
+            var revision = new RevisionFinanciera
+            {
+                FechaDesde = dto.FechaDesde,
+                FechaHasta = dto.FechaHasta,
+                EstadoRevision = estado,
+                Observaciones = string.IsNullOrWhiteSpace(dto.Observaciones) ? null : dto.Observaciones.Trim(),
+                RevisadoPorUsuarioId = alcance.UsuarioId,
+                RevisadoPorNombreUsuario = _currentUser.NombreCompleto ?? _currentUser.NombreUsuario ?? "—",
+                FechaRevision = DateTime.UtcNow
+            };
 
-        await _revisionRepository.AddAsync(revision);
-        if (!await _revisionRepository.SaveChangesAsync())
-            throw new ConflictException("No se confirmó el registro de la revisión financiera. Consulta su estado antes de reintentar.");
+            await _revisionRepository.AddAsync(revision);
+            if (!await _revisionRepository.SaveChangesAsync())
+                throw new ConflictException("No se confirmó el registro de la revisión financiera. Consulta su estado antes de reintentar.");
 
-        return ToDto(revision);
+            return ToDto(revision);
+        }
     }
 
     private async Task<UsuarioScopeActual> ObtenerAlcanceObligatorioAsync() =>

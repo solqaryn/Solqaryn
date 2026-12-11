@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-11 Honduras — Lote 22 confirmacion persistente en el esquema instalado
+
+Se conserva el esquema actual sin nueva version ni migracion. Las altas manuales y revisiones con clave explicita se serializan dentro de una transaccion del servicio existente y registran evidencia estricta de creacion en auditoria con huella y referencia, sin modificar datos de negocio ni IAM. La UI conserva el UUID pendiente por empresa, actor y operacion y mantiene la reconciliacion por lectura ya aprobada. La interfaz nueva exige confirmacion explicita de soporte en el resumen antes de escribir, para reducir el riesgo de despliegue desfasado. Los clientes sin clave mantienen compatibilidad sin garantia de reintento; claves distintas no equivalen a la misma solicitud. Se incorpora prueba MySQL descartable de concurrencia, reinicio de contexto, conflicto, aislamiento y rollback ante fallo de auditoria, y regresion frontend. Se documenta retencion y bloqueo transaccional. MAPA_ARQUITECTURA: ACTUALIZADO; rollback por revert sin cambios fisicos. CI y certificacion LIVE pendientes.
+
 ## 2026-12-11 Honduras — Evidencia LIVE de lotes 23 y 24
 
 Run [48811904968](https://github.com/solqaryn/Solqaryn/actions/runs/48811904968), job 150077209010, SHA 185869931c9457e3eada6bf24ef0e887cfdc23d8, intento 1 SUCCESS. Scope Lock PASS, cinco runs causales 48802614837, 48802614819, 48802614923, 48806629479 y 48806629504 SUCCESS; identidad LIVE PASS; QA_LOTES23_24_LIVE_READ=PASS routes=2 widths=32 writes=0. Artefacto 16536347721, sha256:a6d11c3247cb171148c620bedf8bcde9efb8a2d88d0a8420090839e634f78c6f, logs y metadatos verificados; no se afirma descarga ZIP. QA_LOTES23_24_LIVE_WRITES=NOT_CERTIFIED. Se reconcilian matriz y continuidad sin cierre integral artificial; se conserva el candidato del listado de usuarios. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.

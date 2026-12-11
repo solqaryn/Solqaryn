@@ -20,6 +20,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ListNavigationStateService } from '../../core/navigation/list-navigation-state.service';
 import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metodo-pago-select.component';
+import { FinanzasSolicitud, TipoSolicitudFinanciera } from './finanzas-solicitud';
 
 type FiltroTipoMovimiento = 'todos' | 'Ingreso' | 'Egreso' | 'Ajuste';
 type OrdenMovimientoFinanciero = 'fecha' | 'concepto' | 'tipo' | 'monto';
@@ -49,9 +50,9 @@ export class FinanzasComponent implements OnInit {
   private readonly adminDatos = signal(false);
   readonly operacionPendiente = signal(false);
   // Un POST ya aceptado nunca se repite sólo porque falló la lectura posterior.
-  // Los acuses viven exclusivamente en esta instancia y contexto autorizado.
-  private readonly acuseMovimiento = signal<{ contexto: TenantContextoVerificado; dato: MovimientoFinanciero } | null>(null);
-  private readonly acuseRevision = signal<{ contexto: TenantContextoVerificado; dato: RevisionFinanciera } | null>(null);
+  // Los acuses sólo viven en el contexto actual; el UUID pendiente sobrevive a la recarga.
+  private readonly acuseMovimiento = signal<{ contexto: TenantContextoVerificado; dato: MovimientoFinanciero; clave: string } | null>(null);
+  private readonly acuseRevision = signal<{ contexto: TenantContextoVerificado; dato: RevisionFinanciera; clave: string } | null>(null);
   readonly confirmacionMovimientoPendiente = computed(() =>
     this.acuseMovimiento()?.contexto === this.tenant.contextoVerificado());
   readonly confirmacionRevisionPendiente = computed(() =>
@@ -275,18 +276,24 @@ export class FinanzasComponent implements OnInit {
       tipo: value.tipo, categoria: value.categoria, concepto: value.concepto.trim(),
       descripcion: value.descripcion?.trim() || undefined, monto: value.monto, metodoPago: value.metodoPago || undefined
     };
+    if (this.resumen()?.solicitudesPersistentes !== true) {
+      this.error.set('El servidor todavía no confirma el soporte de solicitudes persistentes. Consulta nuevamente antes de registrar.');
+      return;
+    }
+    const clave = this.clavePendiente(contexto, 'movimiento');
+    if (!clave) return;
     this.operacionPendiente.set(true);
     this.error.set(null);
-    this.finanzasService.registrarManual(payload).pipe(
+    this.finanzasService.registrarManual(payload, clave).pipe(
       switchMap(res => {
         if (!vigente() || !res?.success || !this.movimientoValido(res.data) || res.data.esAutomatico ||
-            res.data.estado !== 'Pagado' || res.data.moduloOrigen !== 'Manual' ||
+            !['Pagado', 'Anulado'].includes(res.data.estado) || res.data.moduloOrigen !== 'Manual' ||
             res.data.tipo !== payload.tipo || res.data.categoria !== payload.categoria ||
             res.data.concepto !== payload.concepto || res.data.monto !== payload.monto ||
             (res.data.descripcion ?? '') !== (payload.descripcion ?? '') ||
             !this.metodoPagoConfirmado(res.data, payload.metodoPago)) return throwError(() => new Error('Movimiento no confirmado'));
         const ack = res.data;
-        this.acuseMovimiento.set({contexto, dato: ack});
+        this.acuseMovimiento.set({contexto, dato: ack, clave});
         return this.finanzasService.getMovimientos().pipe(map(read => !!read?.success &&
           this.movimientosValidos(read.data) && read.data.some(m => this.mismoMovimiento(m, ack))));
       }),
@@ -296,6 +303,7 @@ export class FinanzasComponent implements OnInit {
       next: confirmado => {
         if (!vigente()) { this.falloSiContextoVigente(contexto, operacion); return; }
         if (!confirmado) { this.falloOperacion(); return; }
+        if (!this.confirmarClave(contexto, 'movimiento', clave)) return;
         this.acuseMovimiento.set(null);
         this.movimientoForm.reset({ tipo: 'Egreso', categoria: 'GastoOperativo', metodoPago: 'Efectivo' });
         this.mostrarFormMovimiento.set(false);
@@ -372,9 +380,15 @@ export class FinanzasComponent implements OnInit {
       fechaDesde: value.fechaDesde, fechaHasta: value.fechaHasta, estadoRevision: value.estadoRevision,
       observaciones: value.observaciones?.trim() || undefined
     };
+    if (this.resumen()?.solicitudesPersistentes !== true) {
+      this.error.set('El servidor todavía no confirma el soporte de solicitudes persistentes. Consulta nuevamente antes de registrar.');
+      return;
+    }
+    const clave = this.clavePendiente(contexto, 'revision');
+    if (!clave) return;
     this.operacionPendiente.set(true);
     this.error.set(null);
-    this.finanzasService.registrarRevision(payload).pipe(
+    this.finanzasService.registrarRevision(payload, clave).pipe(
       switchMap(res => {
         if (!vigente() || !res?.success || !this.revisionValida(res.data) ||
             res.data.fechaDesde.slice(0, 10) !== payload.fechaDesde ||
@@ -383,7 +397,7 @@ export class FinanzasComponent implements OnInit {
             (res.data.observaciones ?? '') !== (payload.observaciones ?? ''))
           return throwError(() => new Error('Revisión no confirmada'));
         const ack = res.data;
-        this.acuseRevision.set({contexto, dato: ack});
+        this.acuseRevision.set({contexto, dato: ack, clave});
         return this.finanzasService.getRevisiones().pipe(map(read => !!read?.success &&
           this.revisionesValidas(read.data) && read.data.some(r => this.mismaRevision(r, ack))));
       }),
@@ -393,6 +407,7 @@ export class FinanzasComponent implements OnInit {
       next: confirmado => {
         if (!vigente()) { this.falloSiContextoVigente(contexto, operacion); return; }
         if (!confirmado) { this.falloOperacion(); return; }
+        if (!this.confirmarClave(contexto, 'revision', clave)) return;
         this.acuseRevision.set(null);
         this.revisionForm.reset({ estadoRevision: 'Revisado' });
         this.mostrarFormRevision.set(false);
@@ -405,19 +420,40 @@ export class FinanzasComponent implements OnInit {
   private reconciliarAcuses(contexto: TenantContextoVerificado, movimientos: MovimientoFinanciero[],
                            revisiones: RevisionFinanciera[]): void {
     const movimiento = this.acuseMovimiento();
-    if (movimiento?.contexto === contexto && movimientos.some(m => this.mismoMovimiento(m, movimiento.dato))) {
+    if (movimiento?.contexto === contexto && movimientos.some(m => this.mismoMovimiento(m, movimiento.dato)) &&
+        this.confirmarClave(contexto, 'movimiento', movimiento.clave)) {
       this.acuseMovimiento.set(null);
       this.movimientoForm.reset({ tipo: 'Egreso', categoria: 'GastoOperativo', metodoPago: 'Efectivo' });
       this.mostrarFormMovimiento.set(false);
     }
     const revision = this.acuseRevision();
-    if (this.esAdministrador() && revision?.contexto === contexto && revisiones.some(r => this.mismaRevision(r, revision.dato))) {
+    if (this.esAdministrador() && revision?.contexto === contexto && revisiones.some(r => this.mismaRevision(r, revision.dato)) &&
+        this.confirmarClave(contexto, 'revision', revision.clave)) {
       this.acuseRevision.set(null);
       this.revisionForm.reset({ estadoRevision: 'Revisado' });
       this.mostrarFormRevision.set(false);
     }
     if (this.confirmacionMovimientoPendiente() || this.confirmacionRevisionPendiente()) {
       this.error.set('Hay un registro aceptado pendiente de verificar. Consulta nuevamente sin repetir el envío.');
+    }
+  }
+
+  private clavePendiente(contexto: TenantContextoVerificado, tipo: TipoSolicitudFinanciera): string | null {
+    try {
+      return FinanzasSolicitud.obtener(contexto, tipo);
+    } catch {
+      this.error.set('No se pudo conservar la identidad de la solicitud. No se enviaron datos.');
+      return null;
+    }
+  }
+
+  private confirmarClave(contexto: TenantContextoVerificado, tipo: TipoSolicitudFinanciera, clave: string): boolean {
+    try {
+      FinanzasSolicitud.confirmar(contexto, tipo, clave);
+      return true;
+    } catch {
+      this.error.set('Registro confirmado, pero falta cerrar su solicitud. Consulta nuevamente sin repetir el envío.');
+      return false;
     }
   }
 
@@ -446,7 +482,7 @@ export class FinanzasComponent implements OnInit {
     this.contextoDatos.set(null);
     this.error.set(this.confirmacionMovimientoPendiente() || this.confirmacionRevisionPendiente()
       ? 'El servidor aceptó el registro, pero falta verificarlo. Consulta nuevamente sin repetir el envío.'
-      : 'No se confirmó la operación. Consulta los registros antes de reintentar.');
+      : 'No se confirmó la operación. Consulta los registros y, si reintentas, conserva los datos originales de la solicitud.');
   }
 
   private montoValido(monto: number): boolean {
