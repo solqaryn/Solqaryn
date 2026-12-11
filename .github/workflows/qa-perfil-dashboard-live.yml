@@ -1,0 +1,102 @@
+name: QA - Lotes 23 y 24 LIVE autenticado
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-perfil-dashboard-live.yml'
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+concurrency:
+  group: qa-perfil-dashboard-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad, alcance y reutilizacion de evidencias aprobadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          python3 -m py_compile .github/qa/qa-lotes23-24/verify-live.py
+          node --check .github/qa/qa-lotes23-24/live.mjs
+          python3 .github/qa/qa-lotes23-24/verify-live.py plan
+      - name: Acceso QA existente sin exponer credenciales
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$QA_LIVE_USERNAME"
+          test -n "$QA_LIVE_PASSWORD"
+          [[ "$QA_LIVE_TENANT" =~ ^[1-9][0-9]{0,14}$ ]]
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar ni repetir regresiones
+        working-directory: frontend
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          smoke() {
+            timeout --kill-after=5s 45s node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Chromium smoke");}finally{await b.close();}'
+          }
+          if ! smoke; then
+            timeout --kill-after=15s 3m ./node_modules/.bin/playwright install-deps chromium
+            smoke
+          fi
+      - name: Acreditar capas servidas y readiness QA
+        id: identity
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/qa/qa-lotes23-24/verify-live.py snapshot
+      - name: Perfil y dashboard autenticados, recuperacion y 32 comprobaciones
+        id: live_read
+        timeout-minutes: 15
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node .github/qa/qa-lotes23-24/live.mjs
+          python3 .github/qa/qa-lotes23-24/verify-live.py finish
+      - name: Conservar evidencia de ambos recorridos sin datos personales
+        if: ${{ !cancelled() && steps.live_read.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lotes23-24-live
+          path: ${{ runner.temp }}/qa-lotes23-24-live.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Cierre obligatorio de ambos recorridos
+        if: ${{ always() && !cancelled() }}
+        env:
+          FINANCE: ${{ steps.live_read.outcome }}
+        run: |
+          set -euo pipefail
+          test "$FINANCE" = success
+          echo QA_LOTES23_24_AUTHENTICATED_READ=PASS

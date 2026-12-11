@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-11 Honduras — Lotes 23 y 24 comprobacion autenticada
+
+Runs 48802614837, 48802614819, 48802614923, 48806629479 y 48806629504 SUCCESS; Render LIVE b325c20. Se incorpora comprobacion autenticada de ambos recorridos sobre runtime equivalente, recuperacion, rechazo de identidad incompatible, validacion de formularios y cancelacion local de fotografia, consistencia KPI y 32 comprobaciones responsive. Se utiliza solamente lectura y login de la cuenta QA designada; no se realizan escrituras reales de perfil, contrasena, fotografia ni preferencias. No se certifican mutaciones LIVE por este recorrido. Sin cambio de runtime, esquema ni IAM. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-11 Honduras — Lote 24 recuperacion del dashboard
 
 Se selecciona /dashboard de las rutas pendientes tras Perfil. Se corrige la ausencia de estado de error del resumen y de recordatorios, la exposicion de datos de una empresa o autoridad anterior, respuestas tardias, validacion de listas e indicadores y confirmacion de preferencias mediante acuse y lectura independiente. Se conservan los permisos efectivos del backend y la naturaleza personal de la configuracion de indicadores. Estados accesibles y enlaces reactivos. Nueve regresiones frontend nuevas, sin cambio de API, esquema, usuarios, roles, configuracion de las seis automatizaciones ni R1. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert. Validacion causal y LIVE pendientes.
