@@ -18,6 +18,7 @@ public sealed record C0601ContactPolicySnapshot(
     // Missing limits never enable the contact submission path.
     public C0601ContactInputLimits? InputLimits { get; init; }
     public C0601ContactAdmissionPolicy? AdmissionPolicy { get; init; }
+    public C0601ContactHttpPolicy? HttpPolicy { get; init; }
 }
 
 /// <summary>
@@ -28,6 +29,11 @@ public sealed record C0601ContactInputLimits(
     bool SourceVerified, bool SecurityApprovalVerified,
     int MaxNameLength, int MaxEmailLength, int MaxMessageLength,
     int MinNonceLength, int MaxNonceLength);
+
+/// <summary>Verified revision-bound server profile for the pre-DTO HTTP boundary.</summary>
+public sealed record C0601ContactHttpPolicy(
+    bool SourceVerified, bool SecurityApprovalVerified, string Revision, string ContentSha256,
+    int MaxBodyBytes, int MaxAttempts, TimeSpan Window, int MaxConcurrent, TimeSpan Deadline);
 
 public interface IC0601InstitutionalContactPolicySource
 {
@@ -86,9 +92,17 @@ public sealed class C0601ContactConsentPreflight(
         => gate is null ? ValueTask.FromResult(Deny("CONTACT_ADMISSION_UNAVAILABLE")) :
             EvaluateAsync(intent, payload, true, cancellationToken, gate);
 
+    public ValueTask<Decision> ReserveHttpContactAsync(
+        ConsentIntent? intent, ContactPayload? payload, C0601ContactAdmissionGate gate,
+        C0601ContactHttpPolicy expectedHttpPolicy, CancellationToken cancellationToken = default)
+        => gate is null || expectedHttpPolicy is null
+            ? ValueTask.FromResult(Deny("CONTACT_ADMISSION_UNAVAILABLE"))
+            : EvaluateAsync(intent, payload, true, cancellationToken, gate, expectedHttpPolicy);
+
     private async ValueTask<Decision> EvaluateAsync(
         ConsentIntent? intent, ContactPayload? payload, bool validatePayload,
-        CancellationToken cancellationToken, C0601ContactAdmissionGate? gate = null)
+        CancellationToken cancellationToken, C0601ContactAdmissionGate? gate = null,
+        C0601ContactHttpPolicy? expectedHttpPolicy = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -132,6 +146,14 @@ public sealed class C0601ContactConsentPreflight(
         if (!string.Equals(intent.Revision, policy.Revision, StringComparison.Ordinal) ||
             !string.Equals(intent.ContentSha256, policy.ContentSha256, StringComparison.Ordinal))
             return Deny("CONTACT_CONSENT_REVISION_MISMATCH");
+
+        // A policy change during body reading cannot inherit earlier admission.
+        if (expectedHttpPolicy is not null &&
+            (policy.HttpPolicy != expectedHttpPolicy ||
+             !string.Equals(expectedHttpPolicy.Revision, policy.Revision, StringComparison.Ordinal) ||
+             !string.Equals(expectedHttpPolicy.ContentSha256, policy.ContentSha256, StringComparison.Ordinal) ||
+             !expectedHttpPolicy.SourceVerified || !expectedHttpPolicy.SecurityApprovalVerified))
+            return Deny("CONTACT_HTTP_POLICY_UNAVAILABLE");
 
         // Reuse this exact policy read for validation. A separate snapshot
         // could combine a revoked consent revision with stale input limits.
