@@ -18,3 +18,53 @@
   color: #b3261e;
   margin-top: .5rem;
 }
+
+.asiento-resumen,
+.asiento-cabecera-form,
+.asiento-partida-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+  min-width: 0;
+}
+
+.asiento-resumen {
+  margin-bottom: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.asiento-resumen > div,
+.asiento-cabecera-form > mat-form-field,
+.asiento-partida-form > mat-form-field {
+  min-width: 0;
+}
+
+.asiento-cabecera-form > mat-form-field,
+.asiento-partida-form > mat-form-field {
+  width: 100%;
+}
+
+.asiento-partida-form {
+  align-items: start;
+  margin-bottom: .75rem;
+}
+
+.asiento-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+.total-row {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .asiento-form-actions {
+    flex-direction: column-reverse;
+  }
+  .asiento-form-actions > button {
+    width: 100%;
+  }
+}

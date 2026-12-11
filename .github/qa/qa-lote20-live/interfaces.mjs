@@ -163,6 +163,8 @@ async function main(){
       await expect(button).toBeEnabled();
     }
     async function exercise(c,host,table){
+      const prefix=stage;
+      const phase=name=>{stage=prefix+' '+name;};
       if(c.route==='/plan-cuentas'){
         await detailDialog(table.getByRole('button',{name:'Ver cuenta '+accounts[0].nombre,exact:true}),accounts[0].codigo);
         const edit=table.getByRole('button',{name:'Editar '+accounts[0].nombre,exact:true});
@@ -185,20 +187,36 @@ async function main(){
         await create.click();
         await expect(f).toHaveCount(0);
       }else if(c.route==='/asientos-contables'){
+        phase('open detail');
         await table.getByTitle('Ver Detalles',{exact:true}).click();
         const detail=host.getByRole('region',{name:'Detalle de asiento contable',exact:true});
         await expect(detail).toBeVisible();
+        phase('detail rows');
         await expect(detail).toContainText('QA20-A');
         await expect(detail).toContainText('QA20-B');
         await expect(detail).toContainText('QA debe');
         await expect(detail).toContainText('QA haber');
+        phase('detail totals');
+        const footer=detail.locator('tfoot tr td');
+        await expect(footer).toHaveCount(4);
+        await expect(footer.nth(0)).toContainText('Totales');
+        await expect(footer.nth(2)).toHaveText(/15[.,]25/);
+        await expect(footer.nth(3)).toHaveText(/15[.,]25/);
+        phase('detail geometry');
         await geometry();
+        phase('return from detail');
         await host.getByRole('button',{name:'Volver',exact:true}).click();
         await expect(detail).toHaveCount(0);
         await expect(table).toBeVisible();
+        phase('open entry form');
         await host.getByRole('button',{name:/Nuevo Asiento/}).click();
         await expect(host.getByRole('heading',{name:'Crear Asiento Contable',exact:true})).toBeVisible();
+        phase('entry form fields');
         await expect(host.locator('mat-select[formcontrolname="cuentaContableId"]')).toHaveCount(2);
+        await expect(host.getByRole('button',{name:'Guardar Asiento',exact:true})).toBeDisabled();
+        phase('entry form geometry');
+        await geometry();
+        phase('cancel entry form');
         await host.getByRole('button',{name:'Cancelar',exact:true}).click();
         await expect(host.getByRole('heading',{name:'Crear Asiento Contable',exact:true})).toHaveCount(0);
       }else{
@@ -214,6 +232,7 @@ async function main(){
         await expect(edit).toBeEnabled();
         await confirmCancel(table.getByRole('button',{name:'Eliminar '+center.nombre,exact:true}),'Eliminar centro de costo');
       }
+      phase('restored list');
       await expect(table).toBeVisible();
       await geometry();
     }

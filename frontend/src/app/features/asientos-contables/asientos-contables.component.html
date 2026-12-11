@@ -70,7 +70,7 @@
       <ng-container matColumnDef="acciones">
         <th mat-header-cell *matHeaderCellDef> Acciones </th>
         <td mat-cell *matCellDef="let a">
-          <button mat-icon-button color="primary" (click)="verDetalles(a)" title="Ver Detalles">
+          <button mat-icon-button color="primary" (click)="verDetalles(a)" title="Ver Detalles" [attr.aria-label]="'Ver detalles del asiento ' + (a.numero || a.id)">
             <mat-icon>visibility</mat-icon>
           </button>
         </td>
@@ -93,12 +93,12 @@
   @if (mostrarFormulario() && !asientoSeleccionado()) {
     <h3>Crear Asiento Contable</h3>
     <form [formGroup]="asientoForm" (ngSubmit)="guardarAsiento()">
-      <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+      <div class="asiento-cabecera-form">
         <mat-form-field appearance="outline">
           <mat-label>Fecha (Opcional)</mat-label>
           <input matInput type="date" formControlName="fecha">
         </mat-form-field>
-        <mat-form-field appearance="outline" style="flex: 1; min-width: min(100%, 300px);">
+        <mat-form-field appearance="outline">
           <mat-label>Concepto</mat-label>
           <input matInput formControlName="concepto">
           @if (asientoForm.get('concepto')?.hasError('required')) {
@@ -113,8 +113,8 @@
       <h4>Detalles</h4>
       <div formArrayName="detalles">
         @for (detalle of detallesFormArray.controls; track detalle; let i = $index) {
-          <div [formGroupName]="i" style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: baseline;">
-            <mat-form-field appearance="outline" style="flex: 2;">
+          <div [formGroupName]="i" class="asiento-partida-form">
+            <mat-form-field appearance="outline">
               <mat-label>Cuenta</mat-label>
               <mat-select formControlName="cuentaContableId">
                 @for (c of cuentasContables(); track c) {
@@ -124,19 +124,19 @@
                 }
               </mat-select>
             </mat-form-field>
-            <mat-form-field appearance="outline" style="flex: 1;">
+            <mat-form-field appearance="outline">
               <mat-label>Debe</mat-label>
               <input matInput type="number" formControlName="debe" min="0" step="0.01">
             </mat-form-field>
-            <mat-form-field appearance="outline" style="flex: 1;">
+            <mat-form-field appearance="outline">
               <mat-label>Haber</mat-label>
               <input matInput type="number" formControlName="haber" min="0" step="0.01">
             </mat-form-field>
-            <mat-form-field appearance="outline" style="flex: 1;">
+            <mat-form-field appearance="outline">
               <mat-label>Referencia</mat-label>
               <input matInput formControlName="referencia">
             </mat-form-field>
-            <button type="button" mat-icon-button color="warn" (click)="removerDetalle(i)" [disabled]="guardando() || detallesFormArray.length <= 2">
+            <button type="button" mat-icon-button color="warn" (click)="removerDetalle(i)" [attr.aria-label]="'Eliminar partida ' + (i + 1)" [disabled]="guardando() || detallesFormArray.length <= 2">
               <mat-icon>delete</mat-icon>
             </button>
           </div>
@@ -165,7 +165,7 @@
           El asiento debe tener al menos dos detalles.
         </div>
       }
-      <div style="margin-top: 2rem; display: flex; gap: 1rem;">
+      <div class="asiento-form-actions">
         <button type="button" mat-button [disabled]="guardando()" (click)="cancelar()">Cancelar</button>
         <button type="submit" mat-raised-button color="primary" [disabled]="asientoForm.invalid || guardando()">
           @if (guardando()) {
@@ -179,7 +179,7 @@
 
   @if (mostrarFormulario() && asientoSeleccionado()) {
     <h3>Detalles del Asiento</h3>
-    <div style="display: flex; gap: 2rem; margin-bottom: 1rem;">
+    <div class="asiento-resumen" aria-label="Resumen del asiento">
       <div><strong>Número:</strong> {{ asientoSeleccionado()?.numero || 'N/A' }}</div>
       <div><strong>Fecha:</strong> {{ $safeNavigationMigration(asientoSeleccionado()?.fecha) | date:'shortDate' }}</div>
       <div><strong>Concepto:</strong> {{ asientoSeleccionado()?.concepto }}</div>
@@ -189,10 +189,12 @@
       <ng-container matColumnDef="cuenta">
         <th mat-header-cell *matHeaderCellDef> Cuenta </th>
         <td mat-cell *matCellDef="let d"> {{d.cuentaCodigo}} - {{d.cuentaNombre}} </td>
+        <td mat-footer-cell *matFooterCellDef><strong>Totales</strong></td>
       </ng-container>
       <ng-container matColumnDef="referencia">
         <th mat-header-cell *matHeaderCellDef> Referencia </th>
         <td mat-cell *matCellDef="let d"> {{d.referencia}} </td>
+        <td mat-footer-cell *matFooterCellDef></td>
       </ng-container>
       <ng-container matColumnDef="debe">
         <th mat-header-cell *matHeaderCellDef> Debe </th>

@@ -19,7 +19,7 @@ jobs:
   live:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 70
     environment: QA
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -66,6 +66,19 @@ jobs:
             timeout --kill-after=15s 3m ./node_modules/.bin/playwright install-deps chromium
             smoke
           fi
+      - name: Regresion focalizada del detalle y operaciones contables
+        working-directory: frontend
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          npm run test:unit -- --include=src/app/features/asientos-contables/asientos-contables.component.spec.ts
+      - name: Compilacion productiva del ajuste visual
+        working-directory: frontend
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-lote20-interfaces-build.log"
+          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-lote20-interfaces-build.log"
       - name: Interfaces pobladas y modales sobre frontend QA servido
         id: interface_read
         timeout-minutes: 45

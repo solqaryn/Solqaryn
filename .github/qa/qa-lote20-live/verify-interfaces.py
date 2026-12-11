@@ -12,8 +12,10 @@ from qa_catalog_recovery import GUARDS, api, equivalent, identity
 from qa_ui01_live_identity import REPOSITORY, git, require
 
 BASE = "0d431013be97b902e6a7483eec7e5a8579ce8863"
+FAILED = "e00ef99b301ba49b7b68213faae338ae88316eac"
 WORKFLOW = "QA - Contabilidad V11 interfaces pobladas"
-FILES = [".github/workflows/qa-contabilidad-v11-interfaces.yml",".github/qa/qa-lote20-live/interfaces.mjs",".github/qa/qa-lote20-live/verify-interfaces.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
+PREVIOUS_FILES = [".github/workflows/qa-contabilidad-v11-interfaces.yml",".github/qa/qa-lote20-live/interfaces.mjs",".github/qa/qa-lote20-live/verify-interfaces.py","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
+FILES = ["frontend/src/app/features/asientos-contables/asientos-contables.component.html","frontend/src/app/features/asientos-contables/asientos-contables.component.scss","frontend/src/app/features/asientos-contables/asientos-contables.component.spec.ts",".github/qa/qa-lote20-live/interfaces.mjs",".github/qa/qa-lote20-live/verify-interfaces.py",".github/workflows/qa-contabilidad-v11-interfaces.yml","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
 ROUTES = ["/plan-cuentas", "/periodos-contables", "/asientos-contables", "/centros-costo"]
 WIDTHS = [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]
 
@@ -25,10 +27,14 @@ def scope():
             and os.environ.get("GITHUB_WORKFLOW")==WORKFLOW, "Exact QA caller")
     head=os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head
-            and git("rev-parse","HEAD^")==BASE, "Exact QA ancestry")
-    require(set(git("diff","--name-only",BASE,head).splitlines())==set(FILES), "Exact interface-only diff")
+            and git("rev-parse","HEAD^")==FAILED and git("rev-parse",FAILED+"^")==BASE, "Exact QA ancestry")
+    require(set(git("diff","--name-only",BASE,FAILED).splitlines())==set(PREVIOUS_FILES), "Exact preceding interface diff")
+    require(set(git("diff","--name-only",FAILED,head).splitlines())==set(FILES), "Exact correction diff")
     subprocess.check_call(["git","diff","--check",BASE,head])
-    equivalent(BASE,head,("backend","frontend",*GUARDS))
+    equivalent(BASE,FAILED,("backend","frontend",*GUARDS))
+    equivalent(BASE,head,("backend",*GUARDS))
+    require(set(git("diff","--name-only",BASE,head,"--","frontend").splitlines())
+            == set(p for p in FILES if p.startswith("frontend/")), "Exact frontend-only correction")
     require(api("branches/qa")["commit"]["sha"]==head, "Current QA HEAD")
     return head
 
@@ -48,6 +54,16 @@ def plan():
     steps={s["name"]:s["conclusion"] for s in candidate_jobs[150254608497]["steps"]}
     require(candidate_jobs[150254608497]["conclusion"]=="success"
             and steps.get("Operaciones reales de Contabilidad")=="success", "Causal MySQL operations")
+    failed=api("actions/runs/48881463770")
+    require(failed["head_sha"]==FAILED and failed["head_branch"]=="qa"
+            and failed["event"]=="push" and failed["run_attempt"]==1
+            and failed["status"]=="completed" and failed["conclusion"]=="failure", "Exact failed interface execution")
+    job=api("actions/jobs/150323865123")
+    failed_steps={s["name"]:s["conclusion"] for s in job["steps"]}
+    require(job["head_sha"]==FAILED and job["conclusion"]=="failure"
+            and failed_steps.get("Identidad, alcance y equivalencia exacta V11")=="success"
+            and failed_steps.get("Preparar Chromium sin recompilar ni repetir regresiones")=="success"
+            and failed_steps.get("Interfaces pobladas y modales sobre frontend QA servido")=="failure", "Failure localized to browser")
     print("QA_LOTE20_UI_CAUSAL=PASS",flush=True)
 
 def approved_pair(head):

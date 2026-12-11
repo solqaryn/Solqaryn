@@ -105,6 +105,45 @@ describe('AsientosContablesComponent', () => {
     expect(getAll).toHaveBeenLastCalledWith({ numero: 'VIGENTE', pagina: 1, tamano: 50 });
   });
 
+  it('renderiza las cuatro celdas del pie de un asiento poblado y vuelve sin escribir', () => {
+    const service = TestBed.inject(AsientoContableService);
+    const create = vi.spyOn(service, 'create');
+    const asiento: AsientoContableDto = {
+      id: 42, numero: 'QA-42', fecha: '2026-12-11', concepto: 'Consulta contable QA',
+      totalDebe: 15.25, totalHaber: 15.25,
+      detalles: [
+        { id: 1, cuentaContableId: 11, cuentaCodigo: 'QA-A', cuentaNombre: 'Cuenta A', debe: 15.25, haber: 0, referencia: 'Partida debe' },
+        { id: 2, cuentaContableId: 12, cuentaCodigo: 'QA-B', cuentaNombre: 'Cuenta B', debe: 0, haber: 15.25, referencia: 'Partida haber' }
+      ]
+    };
+    vi.spyOn(service, 'getAll').mockReturnValueOnce(of({
+      success: true, message: '', errors: [],
+      data: { items: [asiento], total: 1, pagina: 1, tamano: 50 }
+    }));
+    component.cargarAsientos();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('button[title="Ver Detalles"]')!.click();
+    fixture.detectChanges();
+    const detalle = host.querySelector<HTMLElement>('[aria-label="Detalle de asiento contable"]')!;
+    expect(detalle).not.toBeNull();
+    expect(detalle.querySelectorAll('tbody tr').length).toBe(2);
+    expect(detalle.textContent).toContain('Partida debe');
+    expect(detalle.textContent).toContain('Partida haber');
+    const celdas = detalle.querySelectorAll('tfoot tr td');
+    expect(celdas.length).toBe(4);
+    expect(celdas[0].textContent).toContain('Totales');
+    expect(celdas[2].textContent).toMatch(/15[.,]25/);
+    expect(celdas[3].textContent).toMatch(/15[.,]25/);
+    const volver = Array.from(host.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Volver');
+    expect(volver).toBeDefined();
+    volver!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[aria-label="Detalle de asiento contable"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Tabla de asientos contables"]')).not.toBeNull();
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('starts a new balanced-entry form with two details', () => {
     component.nuevoAsiento();
     expect(component.mostrarFormulario()).toBe(true);
