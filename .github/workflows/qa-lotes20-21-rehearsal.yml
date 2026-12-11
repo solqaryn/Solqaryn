@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '1b071f9a96a089035d00c8d5056e75cd779f45d3'
+          test "$(git rev-parse HEAD^)" = 'de962986822a6ee7fe5f5eea2f2700db7c545e47'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           python3 -m py_compile .github/qa/qa-accounting-v11-verify.py
@@ -56,6 +56,36 @@ jobs:
           printf '%s\n' "$mysql_version" "$dump_version"
           [[ "$mysql_version" == *"8.4."* && "$dump_version" == *"8.4."* ]]
           echo QA_V11_CLIENT_READY=PASS
+      - name: Checkout exacto del candidato aprobado
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '2b3a7e09f806cad50de1239c12455a4aff3611ad'
+          path: candidate-v11
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Restaurar dependencias y generar SQL V11 antes del respaldo
+        working-directory: candidate-v11
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_restore_ephemeral;User=root;Password=solqaryn-ci-qa-disposable-only;SslMode=Disabled;AllowPublicKeyRetrieval=True;'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '2b3a7e09f806cad50de1239c12455a4aff3611ad'
+          test "$(git rev-parse HEAD^)" = '2fa5c0398fc82ab1ee8ed35909c7683897023fa3'
+          node scripts/verify-project-scope.mjs
+          cd backend
+          dotnet tool restore
+          dotnet restore src/API/Solqaryn.API.csproj
+          dotnet restore src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj
+          dotnet build src/API/Solqaryn.API.csproj --configuration Release --no-restore
+          dotnet build src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --configuration Release --no-restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          dotnet ef migrations script 20261201124500_QaCentroCostoOwnershipV10 20261210190000_QaAccountingOwnershipV11 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --output "$RUNNER_TEMP/qa-accounting-v11-exact.sql"
+          sha256sum "$RUNNER_TEMP/qa-accounting-v11-exact.sql" | cut -d' ' -f1 > "$RUNNER_TEMP/qa-accounting-v11-exact.sha256"
+          test -s "$RUNNER_TEMP/qa-accounting-v11-exact.sql"
+          echo QA_V11_BUILD_AND_SQL=PASS
       - name: Respaldo cifrado exclusivamente lectura de QA V10
         env:
           DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
@@ -115,39 +145,10 @@ jobs:
         env:
           LOCAL_MYSQL_PASSWORD: solqaryn-ci-qa-disposable-only
         run: python3 .github/qa/qa-accounting-v11-verify.py capture
-      - name: Checkout exacto del candidato aprobado
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: '2b3a7e09f806cad50de1239c12455a4aff3611ad'
-          path: candidate-v11
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          dotnet-version: '10.0.401'
-      - name: Aplicar exclusivamente V11 en restauración descartable
-        working-directory: candidate-v11
-        env:
-          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_restore_ephemeral;User=root;Password=solqaryn-ci-qa-disposable-only;SslMode=Disabled;AllowPublicKeyRetrieval=True;'
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = '2b3a7e09f806cad50de1239c12455a4aff3611ad'
-          test "$(git rev-parse HEAD^)" = '2fa5c0398fc82ab1ee8ed35909c7683897023fa3'
-          node scripts/verify-project-scope.mjs
-          cd backend
-          dotnet tool restore
-          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
-          dotnet ef migrations script 20261201124500_QaCentroCostoOwnershipV10 20261210190000_QaAccountingOwnershipV11 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --output "$RUNNER_TEMP/qa-accounting-v11-exact.sql"
-          sha256sum "$RUNNER_TEMP/qa-accounting-v11-exact.sql" | cut -d' ' -f1 > "$RUNNER_TEMP/qa-accounting-v11-exact.sha256"
-          dotnet ef database update 20261210190000_QaAccountingOwnershipV11 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --connection "$ConnectionStrings__DefaultConnection" >"$RUNNER_TEMP/qa-v11-ef.log" 2>&1 || { echo QA_V11_MIGRATION_LOCAL_FAILED; exit 1; }
-      - name: Verificar conservación y claves físicas
-        env:
-          LOCAL_MYSQL_PASSWORD: solqaryn-ci-qa-disposable-only
-        run: python3 .github/qa/qa-accounting-v11-verify.py verify
-      - name: Conservar respaldo cifrado y huella de SQL verificados
+      - name: Conservar respaldo cifrado restaurado y SQL de candidato
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: qa-v11-respaldo-restaurado
+          name: qa-v11-respaldo-restaurado-previo
           path: |
             ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa.sql.enc
             ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-plaintext.sha256
@@ -158,6 +159,28 @@ jobs:
             ${{ runner.temp }}/qa-accounting-v11-exact.sha256
           retention-days: 14
           if-no-files-found: error
+      - name: Aplicar exclusivamente V11 en restauración descartable
+        working-directory: candidate-v11
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_restore_ephemeral;User=root;Password=solqaryn-ci-qa-disposable-only;SslMode=Disabled;AllowPublicKeyRetrieval=True;'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '2b3a7e09f806cad50de1239c12455a4aff3611ad'
+          test "$(sha256sum "$RUNNER_TEMP/qa-accounting-v11-exact.sql" | cut -d' ' -f1)" = "$(cat "$RUNNER_TEMP/qa-accounting-v11-exact.sha256")"
+          export MYSQL_PWD=solqaryn-ci-qa-disposable-only
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root solqaryn_qa_restore_ephemeral --batch --skip-column-names -e 'SELECT COUNT(*) FROM __EFMigrationsHistory;')" = 119
+          unset MYSQL_PWD
+          cd backend
+          dotnet ef database update 20261210190000_QaAccountingOwnershipV11 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --connection "$ConnectionStrings__DefaultConnection" >"$RUNNER_TEMP/qa-v11-ef.log" 2>&1 || {
+            code="$(grep -oE 'MySqlException|NETSDK[0-9]+|CS[0-9]{4}|SQLSTATE[[:space:]:=]+[0-9A-Z]{5}|Error Number:[[:space:]]*[0-9]+' "$RUNNER_TEMP/qa-v11-ef.log" | sort -u | head -n 10 || true)"
+            printf 'QA_V11_MIGRATION_LOCAL_FAILED diagnostic=%s\n' "${code:-unclassified}"
+            exit 1
+          }
+          echo QA_V11_MIGRATION_LOCAL_APPLIED=PASS
+      - name: Verificar conservación y claves físicas
+        env:
+          LOCAL_MYSQL_PASSWORD: solqaryn-ci-qa-disposable-only
+        run: python3 .github/qa/qa-accounting-v11-verify.py verify
       - name: Limpiar archivos temporales sensibles
         if: always()
         run: |
@@ -201,8 +224,8 @@ jobs:
           retention-days: 14
 
   accounting-integrity-candidate:
-    # The exact previous execution remains independent; do not duplicate it.
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.sha == '1b071f9a96a089035d00c8d5056e75cd779f45d3'
+    # Retry the corrected fixture while the exact schema rehearsal runs.
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     services:
@@ -221,14 +244,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '333e0d72f0b34ba2de10be438c33ef7f013d2134'
-          fetch-depth: 2
+          ref: '5bddc99713f30ac1942777ce1d2b69933f2c818b'
+          fetch-depth: 3
           persist-credentials: false
       - name: Identidad del candidato y delta contable
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '333e0d72f0b34ba2de10be438c33ef7f013d2134'
-          test "$(git rev-parse HEAD^)" = '2b3a7e09f806cad50de1239c12455a4aff3611ad'
+          test "$(git rev-parse HEAD)" = '5bddc99713f30ac1942777ce1d2b69933f2c818b'
+          test "$(git rev-parse HEAD^)" = '333e0d72f0b34ba2de10be438c33ef7f013d2134'
+          test "$(git rev-parse HEAD~2)" = '2b3a7e09f806cad50de1239c12455a4aff3611ad'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -249,7 +273,8 @@ jobs:
           retention-days: 14
 
   private-attachment-readback:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    # Completed 38/38 for b22a8592 in run 48694578462; preserve its causal evidence.
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.sha == 'de962986822a6ee7fe5f5eea2f2700db7c545e47'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
