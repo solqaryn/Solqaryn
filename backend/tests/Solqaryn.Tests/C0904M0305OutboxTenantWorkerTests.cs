@@ -99,6 +99,35 @@ public sealed class C0904M0305OutboxTenantWorkerTests
         Assert.Equal("DELIVERY_FAILED", r.ErrorSeguro);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Cancelacion_Al_Resolver_Gate_No_Invoca_Proveedor_Ni_Liquida(
+        bool enTenant, bool permitido)
+    {
+        using var cts = new CancellationTokenSource();
+        var repo = new Repositorio(Crear(7));
+        var gate = new Gate
+        {
+            TenantPermitido = enTenant ? permitido : true,
+            MensajePermitido = permitido,
+            AlAutorizarTenant = enTenant ? cts.Cancel : null,
+            AlAutorizarMensaje = enTenant ? null : cts.Cancel
+        };
+        var dispatcher = new Despachador();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CrearWorker(repo, gate, dispatcher).ProcesarAsync(7, AhoraUtc, cts.Token));
+
+        Assert.Equal(enTenant ? 0 : 1, repo.Stale);
+        Assert.Equal(enTenant ? 0 : 1, repo.Claims);
+        Assert.Equal(0, dispatcher.Envios);
+        Assert.Equal(0, repo.Confirmaciones);
+        Assert.Equal(0, repo.Fallos);
+    }
+
     private static OutboxTenantDeliveryWorker CrearWorker(Repositorio r,Gate g,Despachador d) =>
         new(new OutboxRetryProcessor(r,new OutboxRetryProcessorOptions(JitterRatio:0),()=>0.5),g,d);
 
@@ -115,13 +144,15 @@ public sealed class C0904M0305OutboxTenantWorkerTests
         public bool TenantPermitido {get;init;}=true;
         public bool MensajePermitido {get;init;}=true;
         public int PermitirHasta {get;init;}=int.MaxValue;
+        public Action? AlAutorizarTenant {get;init;}
+        public Action? AlAutorizarMensaje {get;init;}
         public int Mensajes {get;private set;}
         public int UltimaEmpresa {get;private set;}
         public Task<bool> AutorizarTenantAsync(int empresaId,CancellationToken cancellationToken=default)
-        {UltimaEmpresa=empresaId;return Task.FromResult(TenantPermitido);}
+        {UltimaEmpresa=empresaId;AlAutorizarTenant?.Invoke();return Task.FromResult(TenantPermitido);}
         public Task<bool> AutorizarMensajeAsync(int empresaId,Guid eventoId,string tipoEvento,
             CancellationToken cancellationToken=default)
-        {Mensajes++;UltimaEmpresa=empresaId;return Task.FromResult(MensajePermitido && Mensajes <= PermitirHasta);}
+        {Mensajes++;UltimaEmpresa=empresaId;AlAutorizarMensaje?.Invoke();return Task.FromResult(MensajePermitido && Mensajes <= PermitirHasta);}
     }
     private sealed class Despachador : IOutboxEffectDispatcher
     {

@@ -45,7 +45,9 @@ public sealed class OutboxTenantDeliveryWorker
             throw new ArgumentException("La fecha debe expresarse en UTC.", nameof(ahoraUtc));
         cancellationToken.ThrowIfCancellationRequested();
         // Denegar ANTES de recuperar stale, reclamar el lote o escribir en DB.
-        if (!await _gate.AutorizarTenantAsync(empresaId, cancellationToken))
+        var tenantPermitido = await _gate.AutorizarTenantAsync(empresaId, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!tenantPermitido)
         {
             _logger?.LogWarning(
                 "OUTBOX_TENANT_DENIED EmpresaId={EmpresaId} Codigo={Codigo}",
@@ -101,8 +103,12 @@ public sealed class OutboxTenantDeliveryWorker
                 mensaje.EventoId == Guid.Empty || string.IsNullOrWhiteSpace(mensaje.TipoEvento) ||
                 string.IsNullOrWhiteSpace(mensaje.ClaveIdempotencia))
                 throw new InvalidOperationException("Claim outbox sin identidad/tenant válido.");
-            if (!await _gate.AutorizarMensajeAsync(
-                _empresaId, mensaje.EventoId, mensaje.TipoEvento, cancellationToken))
+            var mensajePermitido = await _gate.AutorizarMensajeAsync(
+                _empresaId, mensaje.EventoId, mensaje.TipoEvento, cancellationToken);
+            // A gate may complete successfully after caller cancellation.
+            // Never start a provider side effect or convert cancellation into denial.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!mensajePermitido)
             {
                 _logger?.LogWarning("OUTBOX_MESSAGE_DENIED EmpresaId={EmpresaId} Codigo={Codigo}",
                     _empresaId, "MESSAGE_DENIED");

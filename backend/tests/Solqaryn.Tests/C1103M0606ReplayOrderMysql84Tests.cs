@@ -407,4 +407,93 @@ public sealed class C1103M0606ReplayOrderMysql84Tests
             await cleanup.Database.EnsureDeletedAsync();
         }
     }
+
+    private sealed class CallbackGate(Func<Task<bool>> tenant, Func<Task<bool>> message)
+        : IOutboxTenantDeliveryGate
+    {
+        public Task<bool> AutorizarTenantAsync(int empresaId, CancellationToken cancellationToken = default)
+            => tenant();
+        public Task<bool> AutorizarMensajeAsync(int empresaId, Guid eventoId, string tipoEvento,
+            CancellationToken cancellationToken = default) => message();
+    }
+
+    [Fact]
+    public async Task CancelledAuthorizationGateNeverStartsProviderAndPreservesDurableReplay()
+    {
+        var raw = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+            ?? throw new InvalidOperationException("EPHEMERAL_MYSQL84_REQUIRED");
+        var bootstrap = new MySqlConnectionStringBuilder(raw);
+        if (bootstrap.Server is not ("127.0.0.1" or "localhost") ||
+            bootstrap.Port != 3306 || bootstrap.UserID != "root")
+            throw new InvalidOperationException("EPHEMERAL_LOOPBACK_ONLY");
+        bootstrap.Database = "c1103_m0606_" + Guid.NewGuid().ToString("N");
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(bootstrap.ConnectionString,
+                opt => opt.MigrationsAssembly("Solqaryn.Infrastructure.Migrations"))
+            .Options;
+        try
+        {
+            await using var db = new AppDbContext(options);
+            await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
+            var tenantA = new Empresa("C11 gate A");
+            var tenantB = new Empresa("C11 gate B");
+            db.Set<Empresa>().AddRange(tenantA, tenantB);
+            await db.SaveChangesAsync();
+            var now = DateTime.UtcNow;
+            var own = MensajeOutbox.Crear(tenantA.Id, "outbox.event", "{}", "gate-replay",
+                creadoEnUtc: now.AddMinutes(-2));
+            var foreign = MensajeOutbox.Crear(tenantB.Id, "outbox.event", "{}", "gate-replay",
+                creadoEnUtc: now.AddMinutes(-1));
+            db.MensajesOutbox.AddRange(own, foreign);
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            var processor = new OutboxRetryProcessor(new MensajeOutboxRepository(db),
+                new OutboxRetryProcessorOptions(StaleClaimAfter: TimeSpan.FromMinutes(1)), () => 0.5);
+            var dispatched = new List<Guid>();
+            var dispatcher = new EffectDispatcher((message, _) =>
+            {
+                dispatched.Add(message.EventoId);
+                return Task.CompletedTask;
+            });
+            using var tenantCts = new CancellationTokenSource();
+            var worker = new OutboxTenantDeliveryWorker(processor,
+                new CallbackGate(() => { tenantCts.Cancel(); return Task.FromResult(true); },
+                    () => Task.FromResult(true)), dispatcher);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                worker.ProcesarAsync(tenantA.Id, now, tenantCts.Token));
+            var initial = await db.MensajesOutbox.AsNoTracking().SingleAsync(x => x.Id == own.Id);
+            Assert.Equal(EstadoMensajeOutbox.Pendiente, initial.Estado);
+            Assert.Equal(0, initial.Intentos);
+
+            using var messageCts = new CancellationTokenSource();
+            worker = new OutboxTenantDeliveryWorker(processor,
+                new CallbackGate(() => Task.FromResult(true),
+                    () => { messageCts.Cancel(); return Task.FromResult(true); }), dispatcher);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                worker.ProcesarAsync(tenantA.Id, now, messageCts.Token));
+            var claimed = await db.MensajesOutbox.AsNoTracking().SingleAsync(x => x.Id == own.Id);
+            Assert.Equal(EstadoMensajeOutbox.Procesando, claimed.Estado);
+            Assert.Equal(1, claimed.Intentos);
+            Assert.Null(claimed.EntregadoEnUtc);
+            Assert.Null(claimed.UltimoError);
+            Assert.Empty(dispatched);
+
+            worker = new OutboxTenantDeliveryWorker(processor,
+                new CallbackGate(() => Task.FromResult(true), () => Task.FromResult(true)), dispatcher);
+            var result = await worker.ProcesarAsync(tenantA.Id, now.AddMinutes(2));
+            Assert.Equal(new OutboxRetryBatchResult(1, 1, 1, 0, 0, 0), result);
+            Assert.Equal(new[] { own.EventoId }, dispatched);
+            var delivered = await db.MensajesOutbox.AsNoTracking().SingleAsync(x => x.Id == own.Id);
+            Assert.Equal(EstadoMensajeOutbox.Entregado, delivered.Estado);
+            Assert.Equal(2, delivered.Intentos);
+            var untouched = await db.MensajesOutbox.AsNoTracking().SingleAsync(x => x.Id == foreign.Id);
+            Assert.Equal(EstadoMensajeOutbox.Pendiente, untouched.Estado);
+            Assert.Equal(0, untouched.Intentos);
+        }
+        finally
+        {
+            await using var cleanup = new AppDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
 }

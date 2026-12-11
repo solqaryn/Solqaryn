@@ -7,6 +7,8 @@ on:
       - 'backend/tests/Solqaryn.Tests/C1103M0606ClaimBatchPreflightTests.cs'
       - 'backend/src/Infrastructure/Repositories/C1103OutboxIsolatedRelayWorker.cs'
       - 'backend/src/Application/Services/OutboxRetryProcessor.cs'
+      - 'backend/src/Application/Services/OutboxTenantDeliveryWorker.cs'
+      - 'backend/tests/Solqaryn.Tests/C0904M0305OutboxTenantWorkerTests.cs'
       - '.github/workflows/v22-c11-03-m06-06-outbox-replay-mysql.yml'
   workflow_dispatch:
 permissions:
@@ -62,7 +64,7 @@ jobs:
           if counters is None: raise SystemExit('C1103_M0606_NO_COUNTERS')
           counts={k:int(counters.get(k,-1)) for k in ('total','passed','failed','notExecuted')}
           print('C1103_M0606_REAL_ORACLE_EF_MYSQL84',counts)
-          if counts!={'total':4,'passed':4,'failed':0,'notExecuted':0}:
+          if counts!={'total':5,'passed':5,'failed':0,'notExecuted':0}:
               raise SystemExit('C1103_M0606_NOT_VERIFIED')
           PY
       - name: Verify fail-closed batch and uncertain SQL ACK adversarial xUnit
