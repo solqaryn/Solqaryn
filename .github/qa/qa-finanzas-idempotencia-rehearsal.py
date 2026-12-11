@@ -18,17 +18,23 @@ password=os.environ.get("LOCAL_MYSQL_PASSWORD")
 require(password=="solqaryn-ci-qa-disposable-only","Disposable credential required")
 env={k:v for k,v in os.environ.items() if k not in ("DB_PASSWORD","BACKUP_PASSPHRASE","MYSQL_PWD")}
 env["MYSQL_PWD"]=password
-args=["mysql","--protocol=TCP","--connect-timeout=12","-h","127.0.0.1","-P","3306","-u","root","--batch","--raw","--skip-column-names",db]
-def run(sql, label, expected=None):
-    p=subprocess.run(args,input=sql,text=True,capture_output=True,env=env,timeout=90)
+args=["mysql","--protocol=TCP","--default-character-set=utf8mb4","--binary-as-hex=OFF","--connect-timeout=12","-h","127.0.0.1","-P","3306","-u","root","--batch","--raw","--skip-column-names",db]
+def run_bytes(sql, label, expected=None):
+    # MySQL metadata can carry binary defaults or historical non-UTF8 bytes.
+    # Keep exact output for hashes, and parse only explicit text contracts.
+    p=subprocess.run(args,input=sql.encode("utf-8"),capture_output=True,env=env,timeout=90)
     if expected is not None:
-        m=re.search(r"ERROR ([0-9]+)",p.stderr)
+        m=re.search(rb"ERROR ([0-9]+)",p.stderr)
         require(p.returncode!=0 and m and int(m.group(1)) in expected,label+": expected rejection not observed")
-        return []
+        return b""
     if p.returncode:
-        m=re.search(r"ERROR ([0-9]+)",p.stderr)
-        raise RuntimeError(label+": SQL error "+(m.group(1) if m else "unknown"))
-    return p.stdout.splitlines()
+        m=re.search(rb"ERROR ([0-9]+)",p.stderr)
+        raise RuntimeError(label+": SQL error "+(m.group(1).decode("ascii") if m else "unknown"))
+    return p.stdout
+def run(sql,label,expected=None):
+    return run_bytes(sql,label,expected).decode("utf-8",errors="strict").splitlines()
+def raw_digest(raw):
+    return hashlib.sha256(raw).hexdigest()
 def scalar(sql,label):
     rows=run(sql,label)
     require(len(rows)==1,label+": expected one row")
@@ -43,6 +49,11 @@ require(scalar("SELECT VERSION()","target version").split("-")[0]=="8.4.11","Wro
 
 require(not any(os.environ.get(k) for k in ("DB_HOST","DB_PORT","DB_NAME","DB_USER","DB_PASSWORD","BACKUP_PASSPHRASE")), "Live credentials must be removed")
 require(os.environ.get("GITHUB_REPOSITORY") == "solqaryn/Solqaryn", "Repository identity mismatch")
+# Exercise actual binary metadata transport without decoding or lossy replacement.
+probe=run_bytes("SELECT UNHEX('F3FF00')","binary metadata transport")
+require(probe==b"\xf3\xff\x00\n","Exact binary metadata transport mismatch")
+require(raw_digest(probe)!=raw_digest(b"\xef\xbf\xbd\xef\xbf\xbd\x00\n"),"Lossy metadata hashing")
+print("QA_LOTE22_BINARY_METADATA=PASS",flush=True)
 def columns(t):
     return run(f"SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{t}' ORDER BY ORDINAL_POSITION","columns "+t)
 def names():
@@ -66,8 +77,7 @@ def schema():
         "triggers": "SELECT TRIGGER_NAME,EVENT_OBJECT_TABLE,EVENT_MANIPULATION,ACTION_TIMING,ACTION_STATEMENT,DEFINER,SQL_MODE FROM INFORMATION_SCHEMA.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() ORDER BY TRIGGER_NAME",
         "tables": "SELECT TABLE_NAME,ENGINE,TABLE_COLLATION FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' ORDER BY TABLE_NAME",
     }
-    return {key: hashlib.sha256(("\n".join(run(sql,key))+"\n").encode()).hexdigest()
-            for key,sql in queries.items()}
+    return {key: raw_digest(run_bytes(sql,key)) for key,sql in queries.items()}
 
 def history(mid):
     return scalar(f"SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='{mid}'","migration marker")

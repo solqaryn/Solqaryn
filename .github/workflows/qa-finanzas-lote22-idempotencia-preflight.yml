@@ -82,6 +82,7 @@ jobs:
           python3 .github/qa/qa-finanzas-idempotencia-candidate.py
           python3 .github/qa/qa-checkout-v6-verify.py self-test-dump
           python3 -m py_compile .github/qa/qa-finanzas-idempotencia-rehearsal.py
+          echo QA_LOTE22_BYTE_EXACT_SCHEMA=REQUIRED
       - name: Cliente Oracle 8.4.11 del servicio efimero
         env:
           QA_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
@@ -99,6 +100,7 @@ jobs:
           export PATH="$bin:$PATH"
           printf '%s\n' "$bin" >> "$GITHUB_PATH"
           mysql --version | grep -F '8.4.11'
+          mysql --help | grep -F -- '--binary-as-hex' >/dev/null
           mysqldump --version | grep -F '8.4.11'
           export MYSQL_PWD=solqaryn-ci-qa-disposable-only
           test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root -Nse 'SELECT 1')" = 1
