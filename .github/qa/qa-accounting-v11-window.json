@@ -1,0 +1,10 @@
+{
+  "preparedSha": "d2e7255952a6b9a8301a03738876b7bad7447962",
+  "environment": "QA",
+  "migration": "20261210190000_QaAccountingOwnershipV11",
+  "candidate": "4e2df05b46c8d3faa832e14b9519ed28c38cbfc5",
+  "ownerConfirmedNoExternalWriters": true,
+  "ownerConfirmation": "QA SIN CONEXIONES EXTERNAS",
+  "approvedRun": 48861857145,
+  "rehearsalRun": 48859094275
+}
