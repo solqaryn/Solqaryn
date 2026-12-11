@@ -26,8 +26,15 @@ const VERCEL_PROJECT_BINDINGS = Object.freeze({
 });
 
 function normalizeHttpsOrigin(raw, key) {
-  const value = String(raw || '').trim();
+  const value = typeof raw === 'string' ? raw.trim() : '';
   if (!value) throw new Error(`${key} no configurado.`);
+  // WHATWG URL normalizes dot segments, empty delimiters and backslashes.
+  // Validate the original authority before parsing, not its repaired form.
+  if (/[\x00-\x1f\x7f]/.test(raw) ||
+      !/^https:\/\/[^/\\?#@\s%]+\/?$/i.test(value) ||
+      value.replace(/\/$/, '').endsWith(':')) {
+    throw new Error(`${key} debe ser un origen HTTPS sin credenciales, path, query ni fragmento.`);
+  }
   let parsed;
   try { parsed = new URL(value); } catch { throw new Error(`${key} no es una URL válida.`); }
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {

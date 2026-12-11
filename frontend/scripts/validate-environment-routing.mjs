@@ -96,6 +96,41 @@ for (const own of Object.values(VERCEL_PROJECT_BINDINGS)) {
   }
 }
 
+
+// A normalized WHATWG URL must not hide invalid syntax in either binding mode.
+for (const [projectId, own] of Object.entries(VERCEL_PROJECT_BINDINGS)) {
+  const explicit = {SOLQARYN_ENV:own.environment,API_UPSTREAM:own.apiUpstream,PUBLIC_ORIGIN:own.publicOrigin,SEO_INDEXING_ENABLED:String(own.seoIndexingEnabled)};
+  for (const key of ['API_UPSTREAM', 'PUBLIC_ORIGIN']) {
+    const host = new URL(explicit[key]).hostname;
+    const origin = 'https://' + host;
+    const malformed = [
+      'https:' + host, 'https:/' + host, 'https:///' + host, 'https:////' + host,
+      'https:\\' + host, 'https:\\\\' + host, origin + '\\',
+      origin + '/.', origin + '/..', origin + '/x/..', origin + '/%2e', origin + '/%2e%2e',
+      origin + '?', origin + '#', origin + '/?', origin + '/#',
+      'https://@' + host, 'https://:@' + host, origin + ':',
+      'https://' + host[0] + '\t' + host.slice(1),
+      'https://' + host[0] + '\n' + host.slice(1),
+      'https://' + host[0] + '\r' + host.slice(1),
+      'https://%' + host.charCodeAt(0).toString(16) + host.slice(1),
+      '\t ' + origin, origin + '\n'
+    ];
+    for (const value of malformed) {
+      expect(rejects({...explicit,[key]:value}), 'Explicit binding must reject malformed ' + key + ': ' + JSON.stringify(value));
+      expect(rejects({VERCEL_PROJECT_ID:projectId,[key]:value}), 'Project override must reject malformed ' + key + ': ' + JSON.stringify(value));
+    }
+    const field = key === 'API_UPSTREAM' ? 'apiUpstream' : 'publicOrigin';
+    for (const value of [origin, origin + '/', origin + ':443', 'HTTPS://' + host.toUpperCase(), ' ' + origin + ' ']) {
+      expect(resolves({...explicit,[key]:value})?.[field] === origin, 'Explicit valid origin must normalize: ' + value);
+      expect(resolves({VERCEL_PROJECT_ID:projectId,[key]:value})?.[field] === origin, 'Valid override must normalize: ' + value);
+    }
+  }
+  for (const origin of ['https://tenant.example','https://tenant.example:8443','https://xn--caf-dma.example','https://caf\u00e9.example']) {
+    expect(resolves({...explicit,PUBLIC_ORIGIN:origin})?.publicOrigin === new URL(origin).origin, 'Valid custom origin: ' + origin);
+  }
+  expect(resolves({VERCEL_PROJECT_ID:projectId})?.environment === own.environment, 'Project binding without override remains valid.');
+}
+
 if (failures.length) {
   console.error('Environment routing contract FAILED:');
   failures.forEach(f => console.error(`- ${f}`));
