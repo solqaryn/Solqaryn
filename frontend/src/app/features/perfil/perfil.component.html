@@ -36,13 +36,13 @@
         (change)="seleccionarFoto($event)">
 
       <div class="foto-actions">
-        <button mat-stroked-button type="button" (click)="fotoInput.click()" [disabled]="subiendoFoto() || eliminandoFoto()">
+        <button mat-stroked-button type="button" (click)="fotoInput.click()" [disabled]="ocupado()">
           <mat-icon>photo_camera</mat-icon>
           Seleccionar foto
         </button>
 
         @if (fotoSeleccionada()) {
-          <button mat-flat-button color="primary" type="button" (click)="subirFoto()" [disabled]="subiendoFoto()">
+          <button mat-flat-button color="primary" type="button" (click)="subirFoto()" [disabled]="ocupado()">
             @if (subiendoFoto()) { <mat-spinner diameter="18"></mat-spinner> }
             @else { <mat-icon>cloud_upload</mat-icon> }
             Guardar foto
@@ -50,7 +50,7 @@
         }
 
         @if (p.fotoPerfilUrl) {
-          <button mat-button class="danger-button" type="button" (click)="eliminarFoto()" [disabled]="eliminandoFoto() || subiendoFoto()">
+          <button mat-button class="danger-button" type="button" (click)="eliminarFoto()" [disabled]="ocupado()">
             @if (eliminandoFoto()) { <mat-spinner diameter="18"></mat-spinner> }
             @else { <mat-icon>delete_outline</mat-icon> }
             Eliminar foto
@@ -115,7 +115,7 @@
         @if (errorMessage()) { <p class="message error" role="alert">{{ errorMessage() }}</p> }
 
         <div class="form-actions">
-          <button mat-flat-button color="primary" type="submit" [disabled]="formPerfil.invalid || saving()">
+          <button mat-flat-button color="primary" type="submit" [disabled]="formPerfil.invalid || ocupado()">
             @if (saving()) { <mat-spinner diameter="18"></mat-spinner> }
             @else { <mat-icon>save</mat-icon> }
             {{ saving() ? 'Guardando...' : 'Guardar cambios' }}
@@ -170,7 +170,7 @@
         @if (errorPassword()) { <p class="message error" role="alert">{{ errorPassword() }}</p> }
 
         <div class="form-actions">
-          <button mat-flat-button color="primary" type="submit" [disabled]="formPassword.invalid || cambiandoPassword()">
+          <button mat-flat-button color="primary" type="submit" [disabled]="formPassword.invalid || ocupado()">
             @if (cambiandoPassword()) { <mat-spinner diameter="18"></mat-spinner> }
             @else { <mat-icon>lock_reset</mat-icon> }
             {{ cambiandoPassword() ? 'Actualizando...' : 'Cambiar contraseña' }}
@@ -178,5 +178,10 @@
         </div>
       </form>
     </div>
+  </div>
+} @else {
+  <div class="card form-card" role="alert">
+    <p>{{ errorMessage() || 'No se pudo confirmar el perfil.' }}</p>
+    <button mat-stroked-button type="button" (click)="cargarPerfil()">Reintentar</button>
   </div>
 }

@@ -115,6 +115,66 @@ public class PerfilServiceTests
         _usuarioRepository.Verify(r => r.SaveChangesAsync(), Times.Once);
     }
 
+    [Fact]
+    public async Task GetPerfilAsync_IdentidadInconsistente_Rechazada()
+    {
+        var otro = CrearUsuario();
+        otro.Id = 26;
+        _usuarioRepository.Setup(r => r.GetByIdAsync(25)).ReturnsAsync(otro);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.GetPerfilAsync());
+        _usuarioRepository.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task ActualizarPerfilAsync_SinCambios_NoEscribe()
+    {
+        var usuario = CrearUsuario();
+        _usuarioRepository.Setup(r => r.GetByIdAsync(25)).ReturnsAsync(usuario);
+        var result = await _service.ActualizarPerfilAsync(new ActualizarPerfilDto
+        {
+            NombreUsuario = usuario.NombreUsuario, NombreCompleto = usuario.NombreCompleto
+        });
+        Assert.Equal(25, result.Id);
+        _usuarioRepository.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task ActualizarPerfilAsync_SinConfirmacion_NoDevuelveExito()
+    {
+        _usuarioRepository.Setup(r => r.GetByIdAsync(25)).ReturnsAsync(CrearUsuario());
+        _usuarioRepository.Setup(r => r.SaveChangesAsync()).ReturnsAsync(false);
+        await Assert.ThrowsAsync<ConflictException>(() => _service.ActualizarPerfilAsync(new ActualizarPerfilDto
+        {
+            NombreUsuario = "cuenta.modificada", NombreCompleto = "Cuenta de prueba"
+        }));
+        Assert.Empty(_auditoria.Invocations);
+    }
+
+    [Fact]
+    public async Task CambiarPasswordAsync_SinConfirmacion_NoDevuelveExito()
+    {
+        _usuarioRepository.Setup(r => r.GetByIdAsync(25)).ReturnsAsync(CrearUsuario());
+        _usuarioRepository.Setup(r => r.SaveChangesAsync()).ReturnsAsync(false);
+        await Assert.ThrowsAsync<ConflictException>(() => _service.CambiarPasswordAsync(new CambiarPasswordPropiaDto
+        {
+            PasswordActual = "ActualSegura#123", PasswordNueva = "NuevaSegura#456"
+        }));
+        Assert.Empty(_auditoria.Invocations);
+    }
+
+    [Fact]
+    public async Task EliminarFotoAsync_SinConfirmacion_ConservaRecursoExterno()
+    {
+        var usuario = CrearUsuario();
+        usuario.FotoPerfilUrl = "https://example.invalid/profile.webp";
+        usuario.FotoPerfilPublicId = "profile-test";
+        _usuarioRepository.Setup(r => r.GetByIdAsync(25)).ReturnsAsync(usuario);
+        _usuarioRepository.Setup(r => r.SaveChangesAsync()).ReturnsAsync(false);
+        await Assert.ThrowsAsync<ConflictException>(() => _service.EliminarFotoAsync());
+        _imagenStorage.Verify(r => r.DeleteAsync(It.IsAny<string>()), Times.Never);
+        Assert.Empty(_auditoria.Invocations);
+    }
+
     private static Usuario CrearUsuario() => new()
     {
         Id = 25,

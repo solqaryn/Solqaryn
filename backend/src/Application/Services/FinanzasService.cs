@@ -121,6 +121,8 @@ public class FinanzasService : IFinanzasService
     public async Task<List<MovimientoFinancieroDto>> GetMovimientosAsync(DateTime? desde, DateTime? hasta)
     {
         await ObtenerAlcanceObligatorioAsync();
+        if (desde.HasValue && hasta.HasValue && hasta.Value < desde.Value)
+            throw new BusinessRuleException("La fecha 'hasta' no puede ser anterior a la fecha 'desde'.");
         var movimientos = await _movimientoRepository.GetFilteredAsync(desde, hasta);
         return movimientos.Select(ToDto).ToList();
     }
@@ -129,10 +131,15 @@ public class FinanzasService : IFinanzasService
     {
         await ObtenerAlcanceObligatorioAsync();
 
+        ArgumentNullException.ThrowIfNull(dto);
         if (dto.Monto <= 0)
             throw new BusinessRuleException("El monto debe ser mayor a 0.");
+        if (dto.Monto > 9999999999999999.99m || decimal.Round(dto.Monto, 2) != dto.Monto)
+            throw new BusinessRuleException("El monto debe ajustarse a la precisión monetaria de dos decimales.");
         if (string.IsNullOrWhiteSpace(dto.Concepto))
             throw new BusinessRuleException("El concepto es obligatorio.");
+        if (dto.Concepto.Trim().Length > 300 || (dto.Descripcion?.Trim().Length ?? 0) > 500)
+            throw new BusinessRuleException("El concepto o la descripción excede la longitud permitida.");
 
         if (!Enum.TryParse<TipoMovimientoFinanciero>(dto.Tipo, true, out var tipo) || !Enum.IsDefined(tipo))
             throw new BusinessRuleException("El tipo de movimiento financiero no es válido.");
@@ -169,7 +176,8 @@ public class FinanzasService : IFinanzasService
         };
 
         await _movimientoRepository.AddAsync(movimiento);
-        await _movimientoRepository.SaveChangesAsync();
+        if (!await _movimientoRepository.SaveChangesAsync())
+            throw new ConflictException("No se confirmó el registro del movimiento financiero. Consulta su estado antes de reintentar.");
 
         return ToDto(movimiento);
     }
@@ -187,6 +195,9 @@ public class FinanzasService : IFinanzasService
             throw new BusinessRuleException("Este movimiento ya está anulado.");
         if (string.IsNullOrWhiteSpace(motivo))
             throw new BusinessRuleException("El motivo de anulación es obligatorio.");
+        motivo = motivo.Trim();
+        if (motivo.Length > 500)
+            throw new BusinessRuleException("El motivo de anulación excede la longitud permitida.");
 
         movimiento.Estado = EstadoMovimientoFinanciero.Anulado;
         movimiento.AnuladoPorUsuarioId = _currentUser.UsuarioId;
@@ -195,7 +206,8 @@ public class FinanzasService : IFinanzasService
         movimiento.MotivoAnulacion = motivo;
 
         _movimientoRepository.Update(movimiento);
-        await _movimientoRepository.SaveChangesAsync();
+        if (!await _movimientoRepository.SaveChangesAsync())
+            throw new ConflictException("No se confirmó la anulación del movimiento financiero. Consulta su estado antes de reintentar.");
 
         return ToDto(movimiento);
     }
@@ -216,25 +228,31 @@ public class FinanzasService : IFinanzasService
         if (!alcance.EsAdministrador)
             throw new BusinessRuleException("Solo un administrador puede registrar revisiones financieras.");
 
+        ArgumentNullException.ThrowIfNull(dto);
+        if (dto.FechaDesde == default || dto.FechaHasta == default)
+            throw new BusinessRuleException("Las fechas de revisión son obligatorias.");
         if (dto.FechaHasta < dto.FechaDesde)
             throw new BusinessRuleException("La fecha 'hasta' no puede ser anterior a la fecha 'desde'.");
 
-        if (!Enum.TryParse<EstadoRevisionFinanciera>(dto.EstadoRevision, true, out var estado))
-            estado = EstadoRevisionFinanciera.Revisado;
+        if (!Enum.TryParse<EstadoRevisionFinanciera>(dto.EstadoRevision, true, out var estado) || !Enum.IsDefined(estado))
+            throw new BusinessRuleException("El estado de revisión financiera no es válido.");
+        if ((dto.Observaciones?.Trim().Length ?? 0) > 1000)
+            throw new BusinessRuleException("Las observaciones exceden la longitud permitida.");
 
         var revision = new RevisionFinanciera
         {
             FechaDesde = dto.FechaDesde,
             FechaHasta = dto.FechaHasta,
             EstadoRevision = estado,
-            Observaciones = dto.Observaciones,
+            Observaciones = string.IsNullOrWhiteSpace(dto.Observaciones) ? null : dto.Observaciones.Trim(),
             RevisadoPorUsuarioId = alcance.UsuarioId,
             RevisadoPorNombreUsuario = _currentUser.NombreCompleto ?? _currentUser.NombreUsuario ?? "—",
             FechaRevision = DateTime.UtcNow
         };
 
         await _revisionRepository.AddAsync(revision);
-        await _revisionRepository.SaveChangesAsync();
+        if (!await _revisionRepository.SaveChangesAsync())
+            throw new ConflictException("No se confirmó el registro de la revisión financiera. Consulta su estado antes de reintentar.");
 
         return ToDto(revision);
     }

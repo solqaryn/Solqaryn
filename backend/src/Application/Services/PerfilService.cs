@@ -38,7 +38,7 @@ public class PerfilService : IPerfilService
         var usuario = await _usuarioRepository.GetByIdAsync(id)
             ?? throw new BusinessRuleException("El usuario autenticado ya no existe.");
 
-        if (!usuario.Activo || usuario.Bloqueado || usuario.Eliminado)
+        if (usuario.Id != id || !usuario.Activo || usuario.Bloqueado || usuario.Eliminado)
             throw new BusinessRuleException("La cuenta no está disponible para realizar esta operación.");
 
         return usuario;
@@ -60,6 +60,9 @@ public class PerfilService : IPerfilService
         if (existente is not null && existente.Id != usuario.Id)
             throw new BusinessRuleException("Ya existe otro usuario con ese nombre de acceso.");
 
+        if (usuario.NombreUsuario == nombreUsuario && usuario.NombreCompleto == nombreCompleto)
+            return ToDto(usuario);
+
         var anterior = new
         {
             usuario.NombreUsuario,
@@ -72,7 +75,8 @@ public class PerfilService : IPerfilService
         usuario.FechaActualizacion = DateTime.UtcNow;
 
         _usuarioRepository.Update(usuario);
-        await _usuarioRepository.SaveChangesAsync();
+        if (!await _usuarioRepository.SaveChangesAsync())
+            throw new ConflictException("No se confirmó la actualización del perfil. Consulta el estado antes de reintentar.");
 
         await _auditoria.RegistrarAsync(
             ModuloSistema.Usuarios,
@@ -96,21 +100,16 @@ public class PerfilService : IPerfilService
         var fotoAnteriorPublicId = usuario.FotoPerfilPublicId;
         var nueva = await _imagenStorage.UploadAsync(dto.Foto);
 
-        try
-        {
-            usuario.FotoPerfilUrl = nueva.Url;
-            usuario.FotoPerfilPublicId = nueva.PublicId;
-            usuario.ActualizadoPorUsuarioId = usuario.Id;
-            usuario.FechaActualizacion = DateTime.UtcNow;
+        usuario.FotoPerfilUrl = nueva.Url;
+        usuario.FotoPerfilPublicId = nueva.PublicId;
+        usuario.ActualizadoPorUsuarioId = usuario.Id;
+        usuario.FechaActualizacion = DateTime.UtcNow;
 
-            _usuarioRepository.Update(usuario);
-            await _usuarioRepository.SaveChangesAsync();
-        }
-        catch
-        {
-            await _imagenStorage.DeleteAsync(nueva.PublicId);
-            throw;
-        }
+        _usuarioRepository.Update(usuario);
+        // A lost database response can follow a successful commit. Do not delete
+        // either image while persistence is uncertain; reconcile the stored identity first.
+        if (!await _usuarioRepository.SaveChangesAsync())
+            throw new ConflictException("No se confirmó la actualización de la fotografía. Consulta el perfil antes de reintentar.");
 
         if (!string.IsNullOrWhiteSpace(fotoAnteriorPublicId) &&
             !string.Equals(fotoAnteriorPublicId, nueva.PublicId, StringComparison.Ordinal))
@@ -145,7 +144,8 @@ public class PerfilService : IPerfilService
         usuario.FechaActualizacion = DateTime.UtcNow;
 
         _usuarioRepository.Update(usuario);
-        await _usuarioRepository.SaveChangesAsync();
+        if (!await _usuarioRepository.SaveChangesAsync())
+            throw new ConflictException("No se confirmó la eliminación de la fotografía. Consulta el perfil antes de reintentar.");
 
         if (!string.IsNullOrWhiteSpace(fotoAnteriorPublicId))
             await _imagenStorage.DeleteAsync(fotoAnteriorPublicId);
@@ -181,7 +181,8 @@ public class PerfilService : IPerfilService
         usuario.FechaActualizacion = DateTime.UtcNow;
 
         _usuarioRepository.Update(usuario);
-        await _usuarioRepository.SaveChangesAsync();
+        if (!await _usuarioRepository.SaveChangesAsync())
+            throw new ConflictException("No se confirmó el cambio de contraseña. Verifica el estado de acceso antes de reintentar.");
 
         // Nunca se registran contraseñas, hashes ni longitudes en auditoría.
         await _auditoria.RegistrarAsync(

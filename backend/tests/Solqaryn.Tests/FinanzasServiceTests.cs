@@ -236,6 +236,104 @@ public class FinanzasServiceTests
         }));
     }
 
+    [Theory]
+    [InlineData("0.001")]
+    [InlineData("1.234")]
+    [InlineData("10000000000000000")]
+    public async Task RegistrarMovimientoManualAsync_ImporteNoRepresentable_NoEscribe(string valor)
+    {
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.RegistrarMovimientoManualAsync(new CreateMovimientoManualDto
+        {
+            Tipo = "Egreso", Categoria = "GastoOperativo", Concepto = "Importe inválido",
+            Monto = decimal.Parse(valor, System.Globalization.CultureInfo.InvariantCulture)
+        }));
+        _movRepoMock.Verify(r => r.AddAsync(It.IsAny<MovimientoFinanciero>()), Times.Never);
+        _movRepoMock.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task RegistrarMovimientoManualAsync_TextoExcedido_NoEscribe()
+    {
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.RegistrarMovimientoManualAsync(new CreateMovimientoManualDto
+        {
+            Tipo = "Egreso", Categoria = "GastoOperativo", Concepto = new string('a', 301), Monto = 10m
+        }));
+        _movRepoMock.Verify(r => r.AddAsync(It.IsAny<MovimientoFinanciero>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RegistrarMovimientoManualAsync_SinPersistencia_NoDevuelveExito()
+    {
+        _movRepoMock.Setup(r => r.SaveChangesAsync()).ReturnsAsync(false);
+        await Assert.ThrowsAsync<ConflictException>(() => _service.RegistrarMovimientoManualAsync(new CreateMovimientoManualDto
+        {
+            Tipo = "Egreso", Categoria = "GastoOperativo", Concepto = "Pago", Monto = 10m
+        }));
+        _movRepoMock.Verify(r => r.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task AnularMovimientoAsync_SinPersistencia_NoDevuelveExito()
+    {
+        _movRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(new MovimientoFinanciero { Id = 1 });
+        _movRepoMock.Setup(r => r.SaveChangesAsync()).ReturnsAsync(false);
+        await Assert.ThrowsAsync<ConflictException>(() => _service.AnularMovimientoAsync(1, "Corrección"));
+        _movRepoMock.Verify(r => r.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task AnularMovimientoAsync_MotivoExcedido_NoMuta()
+    {
+        var movimiento = new MovimientoFinanciero { Id = 1, Estado = EstadoMovimientoFinanciero.Pagado };
+        _movRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(movimiento);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.AnularMovimientoAsync(1, new string('a', 501)));
+        Assert.Equal(EstadoMovimientoFinanciero.Pagado, movimiento.Estado);
+        _movRepoMock.Verify(r => r.Update(It.IsAny<MovimientoFinanciero>()), Times.Never);
+        _movRepoMock.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("Desconocido")]
+    [InlineData("999")]
+    [InlineData("")]
+    public async Task RegistrarRevisionAsync_EstadoInvalido_NoEscribe(string estado)
+    {
+        var fecha = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.RegistrarRevisionAsync(new CreateRevisionFinancieraDto
+        {
+            FechaDesde = fecha, FechaHasta = fecha, EstadoRevision = estado
+        }));
+        _revisionRepoMock.Verify(r => r.AddAsync(It.IsAny<RevisionFinanciera>()), Times.Never);
+        _revisionRepoMock.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task RegistrarRevisionAsync_FechasAusentes_NoEscribe()
+    {
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.RegistrarRevisionAsync(new CreateRevisionFinancieraDto()));
+        _revisionRepoMock.Verify(r => r.AddAsync(It.IsAny<RevisionFinanciera>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RegistrarRevisionAsync_SinPersistencia_NoDevuelveExito()
+    {
+        _revisionRepoMock.Setup(r => r.SaveChangesAsync()).ReturnsAsync(false);
+        var fecha = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+        await Assert.ThrowsAsync<ConflictException>(() => _service.RegistrarRevisionAsync(new CreateRevisionFinancieraDto
+        {
+            FechaDesde = fecha, FechaHasta = fecha, EstadoRevision = "Revisado"
+        }));
+        _revisionRepoMock.Verify(r => r.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetMovimientosAsync_RangoInvertido_NoConsulta()
+    {
+        var fecha = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.GetMovimientosAsync(fecha, fecha.AddDays(-1)));
+        _movRepoMock.Verify(r => r.GetFilteredAsync(It.IsAny<DateTime?>(), It.IsAny<DateTime?>()), Times.Never);
+    }
+
     [Fact]
     public async Task GetResumenAsync_Sesion_Sin_Usuario_Dinamico_Falla_Cerrada()
     {
