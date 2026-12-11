@@ -290,36 +290,11 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
             if (!response.IsSuccessStatusCode)
                 return null;
 
-            if (response.Content.Headers.ContentLength is long contentLength &&
-                contentLength > MaxDownloadBytes)
-            {
-                return null;
-            }
-
             var contentType = response.Content.Headers.ContentType?.MediaType
                 ?? "application/octet-stream";
-            await using var remote = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var contenido = new MemoryStream();
-            var buffer = new byte[81920];
-            long total = 0;
-            while (true)
-            {
-                var read = await remote.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
-                if (read == 0)
-                    break;
-
-                total += read;
-                if (total > MaxDownloadBytes)
-                {
-                    await contenido.DisposeAsync();
-                    return null;
-                }
-
-                await contenido.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-            }
-
-            contenido.Position = 0;
-            return (contenido, contentType);
+            var contenido = await BoundedHttpDownloadBuffer.ReadAsync(
+                response.Content, MaxDownloadBytes, cancellationToken);
+            return contenido is null ? null : (contenido, contentType);
         }
         catch (OperationCanceledException)
         {
