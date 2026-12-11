@@ -1,5 +1,9 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-10 Honduras — Lote 21 recuperación del perfil lector
+
+El run 48679532061 acreditó plan y Scope Lock, compilación del frontend del recorrido local y las transiciones reales de compras y ventas hasta eliminación/readback; ambos casos JUnit fallaron en la consulta final del perfil lector (HTTP 404). El filtro por creador del repositorio es correcto: el borrador de lectura anterior pertenecía al administrador. Se conserva ese rechazo y se prepara exclusivamente un borrador nuevo y descartable para el lector, con una asignación local acotada por empresa, ID, creador y estado. Se exige acceso a su propio borrador, denegación de escrituras, acceso ajeno denegado y ausencia de acciones de mutación en la UI. No cambia backend, frontend, RBAC, datos ni propiedad LIVE. Reejecución causal con el conjunto acumulado intacto; no se certifica antes de la evidencia.
+
 ## 2026-12-10 Honduras — Recuperación lote 21 y reconciliación lote 20
 
 El run 48677927131 aprobó Scope Lock e identidad; falló exclusivamente en git diff --check por espacio sobrante en venta-detail.component.ts. Se corrige el espacio y se valida el conjunto exacto acumulado y el delta exacto de recuperación, sin alterar gates ni evidencia. Se invalida el resultado de una mutación cuando se revoca su autorización durante la respuesta; se verifica el perfil lector sobre un borrador real y se espera el cierre de la confirmación cancelada. Run 48676159881 del lote 20 SUCCESS, diez trabajos aprobados incluidos los cuatro barridos y cierre obligatorio; no acredita por sí solo la titularidad contable ni los recorridos pendientes de centros de costo. Se conservan 59/150 y 50/54. Sin cambio de API, backend, datos LIVE, infraestructura ni arquitectura.

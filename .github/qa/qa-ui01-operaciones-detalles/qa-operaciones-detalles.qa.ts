@@ -1,4 +1,5 @@
 import { expect, test, request as apiRequest } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import type { APIRequestContext, Page, Response, Route } from '@playwright/test';
 import { QA_CLOSURE_READER, QA_CATALOG_DENIED } from './qa-closure-reader';
 import type { RouteFixtureManifest } from './qa-route-fixtures';
@@ -46,6 +47,26 @@ async function login(page:Page,user:string){
  await page.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);
  await page.locator('button[type="submit"]').click();await page.waitForURL(u=>u.pathname==='/dashboard',{timeout:30000});
 }
+// Exclusivamente el borrador descartable creado para este perfil en esta prueba.
+function asignarFixtureDeLectura(slug:'compras'|'ventas',id:number){
+ const local=/^Server=127\.0\.0\.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=([^;]+);SslMode=Required;$/.exec(process.env.ConnectionStrings__DefaultConnection||'');
+ if(!local||process.env.CI!=='true'||process.env.GITHUB_REPOSITORY!=='solqaryn/Solqaryn'||
+    process.env.GITHUB_REF!=='refs/heads/qa'||process.env.GITHUB_RUN_ATTEMPT!=='1'||
+    process.env.PHASE7_API_URL!==api||process.env.E2E_TENANT_ID!=='1'||
+    !Number.isSafeInteger(id)||id<=0||id>2147483647)throw Error('Fixture de lectura fuera del alcance autorizado');
+ const table=slug==='compras'?'Compras':'Ventas';
+ const sql=`UPDATE ${table} d
+ JOIN Usuarios a ON a.Id=d.CreadoPorUsuarioId AND a.NombreUsuario='e2e_admin'
+ JOIN Usuarios l ON l.NombreUsuario='e2e_qa_cierre_lector' AND l.Activo=1 AND l.Eliminado=0
+ JOIN UsuarioEmpresas ue ON ue.UsuarioId=l.Id AND ue.EmpresaId=1 AND ue.Activa=1
+ SET d.CreadoPorUsuarioId=l.Id,d.CreadoPorNombreUsuario=l.NombreUsuario
+ WHERE d.Id=${id} AND d.EmpresaId=1 AND d.Estado='Borrador' AND d.Eliminado=0;
+ SELECT ROW_COUNT();`;
+ const result=execFileSync('mysql',['--protocol=tcp','--host=127.0.0.1','--port=3306','--user=root',
+  '--batch','--skip-column-names','solqaryn_qa_route_audit'],
+  {input:sql,encoding:'utf8',timeout:15000,env:{...process.env,MYSQL_PWD:local[1]}}).trim();
+ expect(result,'exact disposable reader fixture').toBe('1');
+}
 for(const c of cases)test('operation-detail '+c.slug,async({page,browser})=>{
  test.setTimeout(300000);
  const admin=await actor(1,'e2e_admin'),foreign=await actor(2,'e2e_admin'),denied=await actor(1,QA_CATALOG_DENIED),reader=await actor(1,QA_CLOSURE_READER);
@@ -65,7 +86,13 @@ for(const c of cases)test('operation-detail '+c.slug,async({page,browser})=>{
   const persisted=async(url=path)=>data<Doc>(await admin.get(url,{maxRedirects:0}),'persisted');
   expect([403,404]).toContain((await foreign.get(path,{maxRedirects:0})).status());
   expect((await denied.get(path,{maxRedirects:0})).status()).toBe(403);
-  expect((await reader.post(path+'/confirmar',{data:{},maxRedirects:0})).status()).toBe(403);
+  expect((await reader.get(readerPath,{maxRedirects:0})).status()).toBe(404);
+  asignarFixtureDeLectura(c.slug,lectura.id);
+  expect((await data<Doc>(await reader.get(readerPath,{maxRedirects:0}),'reader owns fixture')).id).toBe(lectura.id);
+  expect((await reader.get(path,{maxRedirects:0})).status()).toBe(404);
+  expect((await reader.post(readerPath+'/confirmar',{data:{},maxRedirects:0})).status()).toBe(403);
+  expect((await reader.delete(readerPath,{maxRedirects:0})).status()).toBe(403);
+  expect((await data<Doc>(await reader.get(readerPath,{maxRedirects:0}),'reader draft unchanged')).estado).toBe('Borrador');
   expect((await persisted()).estado).toBe('Borrador');
   await login(page,'e2e_admin');
   const host=page.locator(c.host),table=host.getByRole('region',{name:'Detalle de productos',exact:true});
@@ -118,6 +145,9 @@ for(const c of cases)test('operation-detail '+c.slug,async({page,browser})=>{
   expect((await admin.get(deletePath,{maxRedirects:0})).status()).toBe(404);
   readerContext=await browser.newContext({baseURL:front,storageState:{cookies:[],origins:[{origin:front,localStorage:[{name:'solqaryn_empresa_solicitada_id',value:'1'}]}]}});
   const rp=await readerContext.newPage();await login(rp,QA_CLOSURE_READER);
+  const forbidden=response(rp,path);await rp.goto(path);expect((await forbidden).status()).toBe(404);
+  await expect(rp.locator(c.host).locator('.detail-error')).toBeVisible();
+  await expect(rp.locator(c.host).getByRole('region',{name:'Detalle de productos'})).toHaveCount(0);
   const req=response(rp,readerPath);await rp.goto(readerPath);const onlyRead=await browserData<Doc>(await req);expect(onlyRead.id).toBe(lectura.id);expect(onlyRead.estado).toBe('Borrador');
   const restricted=rp.locator(c.host);await expect(restricted.getByRole('region',{name:'Detalle de productos'})).toBeVisible();
   await expect(restricted.getByRole('button',{name:'Editar',exact:true})).toHaveCount(0);
