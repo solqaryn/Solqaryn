@@ -914,3 +914,10 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 - SEO exige que el precio de oferta activa sea positivo y estrictamente inferior al precio normal, conforme a PromocionPublicaService. Sin cambios en precios persistidos, autorizacion, HMAC, tenancy ni contratos publicos. Se conserva la semantica de ofertas inactivas.
 - Verificacion aislada del predicado: cuatro casos invalidos reproducidos y rechazados por la correccion, siete validos preservados. Regresion integrada en validate-storefront-fase11.mjs: cuatro negativos, dos positivos adicionales; CI exact-SHA pendiente, no PASS integrado. Scope Lock de base SUCCESS. Revert ordinario en dev como rollback.
 - E901 requiere evidencia institucional de contacto/consentimiento/politica; A5 independiente pendiente, DEV02 sujeto a elegibilidad historica. Permanece VALIDANDO; no se declara LISTO.
+
+
+## 2026-12-11 - C06-01.M06.06: representacion exacta de precios SEO
+
+- EVENT=V44R1-J00-5988942D-C0601-SEO-PRICE-REPRESENTATION-FF; TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=5988942d-f084-8333-a71c-bb31185fe2da; BASE=65d3e7294c273feb8082a4f39ab35be94eb11ad3; V17 2000000901/R5.
+- El contrato JSON-LD existente serializa dos decimales; no aceptar importes que perderian precision, publicarian cero por redondeo o notacion exponencial. Se conserva cero sin oferta y precios validos; el detalle incompatible falla 503/noindex/no-store. No modifica precios comerciales, moneda, API, DB, HMAC, autorizacion, tenancy ni entornos.
+- Verificacion aislada Node22 del predicado y serializacion: cuatro negativos y siete positivos satisfactorios; Fase11 amplía cuatro negativos y dos positivos integrados, pendientes de CI exacta. Base 11/11 workflows push SUCCESS, Scope Lock 48818852962, Fase11 48818853120, aceptacion integral 48818853010. No PASS nuevo ni A5. E901 contacto, consentimiento y politica institucional pendientes; A5 independiente DEV02 sujeto a procedencia; H/I intactos. Revert ordinario dev.

@@ -117,7 +117,12 @@ async function productPage(req, slug, brand) {
   const image = absoluteUrl(primary, origin);
   // The public DTO declares numeric prices, boolean flags and an Int32 stock count.
   // Signed transport does not authorize coercing malformed commercial metadata.
-  const validPrice = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  // JSON-LD uses two decimal places: do not publish rounded or exponent prices.
+  const validPrice = value => {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return false;
+    const rendered = value.toFixed(2);
+    return /^\d+\.\d{2}$/.test(rendered) && Number(rendered) === value;
+  };
   if (!validPrice(product.precio) ||
       typeof product.ofertaActiva !== 'boolean' ||
       (product.precioOferta != null && !validPrice(product.precioOferta)) ||
