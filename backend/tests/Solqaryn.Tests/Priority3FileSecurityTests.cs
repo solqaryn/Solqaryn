@@ -55,6 +55,71 @@ public sealed class Priority3FileSecurityTests
         auditoria.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData("observed")]
+    [InlineData("legacy")]
+    [InlineData("wrong-operation")]
+    [InlineData("revoked")]
+    [InlineData("changed")]
+    [InlineData("inconclusive")]
+    public async Task CompraDocumento_ObservationRequiresStableDurableReservationAndCurrentGrant(string phase)
+    {
+        const string operation = "01b34567890123456789012345678901";
+        var purchase = new Mock<ICompraRepository>(MockBehavior.Strict);
+        purchase.Setup(x => x.GetByIdAsync(7)).ReturnsAsync(new Compra { Id = 7, EmpresaId = 3 });
+        var reserva = new CompraDocumentoReservaCarga(
+            phase == "wrong-operation" ? Guid.NewGuid().ToString("N") : operation, "raw", new string('A', 64));
+        var evidence = new CompraDocumentoEvidenciaCarga(CompraDocumentoEvidenciaSql.IntencionRegistrada,
+            phase == "legacy" ? null : reserva, null, null);
+        var repository = new Mock<ICompraDocumentoRepository>(MockBehavior.Strict);
+        var reads = 0;
+        repository.Setup(x => x.LeerEvidenciaCargaOperacionAsync(
+            It.Is<StorageTenantContext>(t => t.EmpresaId == 3 && t.UsuarioId == 5),
+            7, operation, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => ++reads == 2 && phase == "changed"
+                ? evidence with { Etapa = CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada,
+                    HuellaObjeto = new string('B', 64) } : evidence);
+        var actor = new Mock<ICurrentUserService>();
+        actor.SetupGet(x => x.UsuarioId).Returns(5);
+        var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        http.HttpContext.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "3";
+        var scopes = new Mock<IUsuarioScopeService>();
+        scopes.Setup(x => x.ObtenerActualAsync(3, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UsuarioTenantScopeActual(5, 3, 1, "CI", false));
+        var permisos = new Mock<IPermisoService>(MockBehavior.Strict);
+        var checks = 0;
+        permisos.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
+            .Returns(() => ++checks == 3 && phase == "revoked"
+                ? Task.FromException(new ForbiddenAccessException("revoked")) : Task.CompletedTask);
+        var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
+        storage.Setup(x => x.ObservarReservaCargaAsync(
+            It.Is<StorageTenantContext>(t => t.EmpresaId == 3 && t.UsuarioId == 5), reserva,
+            It.IsAny<CancellationToken>()))
+            .ReturnsAsync(phase == "inconclusive" ? CompraDocumentoObservacionProveedor.NoConcluyente :
+                CompraDocumentoObservacionProveedor.DestinoObservado);
+        var auditoria = new Mock<IAuditoriaService>(MockBehavior.Strict);
+        var service = new CompraDocumentoService(purchase.Object, repository.Object, storage.Object,
+            actor.Object, auditoria.Object, http, scopes.Object, permisos.Object);
+
+        if (phase == "revoked")
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.ObservarCargaAsync(7, operation));
+        else
+        {
+            var result = await service.ObservarCargaAsync(7, operation);
+            Assert.Equal(phase == "changed" ? CompraDocumentoEvidenciaSql.Inconsistente : evidence.Etapa, result.Etapa);
+            Assert.Equal(phase is "legacy" or "wrong-operation" ? CompraDocumentoObservacionProveedor.NoConsultado :
+                phase is "changed" or "inconclusive" ? CompraDocumentoObservacionProveedor.NoConcluyente :
+                CompraDocumentoObservacionProveedor.DestinoObservado, result.Proveedor);
+        }
+        var noQuery = phase is "legacy" or "wrong-operation";
+        Assert.Equal(noQuery || phase == "revoked" ? 1 : 2, reads);
+        Assert.Equal(noQuery ? 2 : phase == "revoked" ? 3 : 4, checks);
+        storage.Verify(x => x.ObservarReservaCargaAsync(It.IsAny<StorageTenantContext>(), reserva,
+            It.IsAny<CancellationToken>()), noQuery ? Times.Never() : Times.Once());
+        storage.VerifyNoOtherCalls();
+        auditoria.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task CompraDocumento_RejectsSpoofedPdfBeforeStorage()
     {

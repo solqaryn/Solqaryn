@@ -99,6 +99,10 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
     // Historical, read-only correlation of already committed audit facts.
     // No raw locator, payload, actor or provider decision is returned.
     public async Task<CompraDocumentoEvidenciaSql> LeerEvidenciaOperacionAsync(
+        StorageTenantContext tenant, int compraId, string operacionId, CancellationToken cancellationToken = default) =>
+        (await LeerEvidenciaCargaOperacionAsync(tenant, compraId, operacionId, cancellationToken)).Etapa;
+
+    public async Task<CompraDocumentoEvidenciaCarga> LeerEvidenciaCargaOperacionAsync(
         StorageTenantContext tenant, int compraId, string operacionId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tenant);
@@ -109,10 +113,10 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
             throw new InvalidOperationException("La evidencia requiere una lectura fuera de una transacción pendiente.");
         if (compraId <= 0 || !Guid.TryParseExact(operacionId, "N", out var parsed) ||
             parsed == Guid.Empty || parsed.ToString("N") != operacionId)
-            return CompraDocumentoEvidenciaSql.SinEvidencia;
+            return new(CompraDocumentoEvidenciaSql.SinEvidencia, null, null, null);
         if (!await _context.Compras.AsNoTracking().AnyAsync(c =>
             c.Id == compraId && c.EmpresaId == tenant.EmpresaId && !c.Eliminado, cancellationToken))
-            return CompraDocumentoEvidenciaSql.SinEvidencia;
+            return new(CompraDocumentoEvidenciaSql.SinEvidencia, null, null, null);
 
         // The JSON substring is only a bounded candidate lookup. SQL collation
         // is not identity: the parser below requires exact ordinal values.
@@ -130,11 +134,11 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
         return ClasificarEvidencia(facts, compraId, operacionId);
     }
 
-    private static CompraDocumentoEvidenciaSql ClasificarEvidencia(
+    private static CompraDocumentoEvidenciaCarga ClasificarEvidencia(
         IReadOnlyList<RegistroAuditoria> facts, int compraId, string operacionId)
     {
-        if (facts.Count == 0) return CompraDocumentoEvidenciaSql.SinEvidencia;
-        if (facts.Count > 3) return CompraDocumentoEvidenciaSql.Inconsistente;
+        if (facts.Count == 0) return new(CompraDocumentoEvidenciaSql.SinEvidencia, null, null, null);
+        if (facts.Count > 3) return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
         bool? carga = null;
         int? documentoId = null;
         string? huella = null;
@@ -154,12 +158,12 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
                     op.ValueKind != JsonValueKind.String || op.GetString() != operacionId ||
                     !root.TryGetProperty("compraId", out var purchase) ||
                     purchase.ValueKind != JsonValueKind.Number || !purchase.TryGetInt32(out var purchaseId))
-                    return CompraDocumentoEvidenciaSql.Inconsistente;
+                    return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
                 // Never expose the existence of an operation on another purchase.
-                if (purchaseId != compraId) return CompraDocumentoEvidenciaSql.SinEvidencia;
+                if (purchaseId != compraId) return new(CompraDocumentoEvidenciaSql.SinEvidencia, null, null, null);
                 if (fact.Resultado != "Exito" ||
                     !root.TryGetProperty("estado", out var stage) || stage.ValueKind != JsonValueKind.String)
-                    return CompraDocumentoEvidenciaSql.Inconsistente;
+                    return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
 
                 var estado = stage.GetString();
                 carga ??= estado == "INTENCION_CARGA";
@@ -167,7 +171,7 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
                     ? new[] { "INTENCION_CARGA", "ACK_CARGA_PROVEEDOR", "CARGA_LOCAL_CONFIRMADA" }
                     : new[] { "INTENCION", "ACK_PROVEEDOR", "RETIRO_LOCAL_CONFIRMADO" };
                 if (estado != expected[i])
-                    return CompraDocumentoEvidenciaSql.Inconsistente;
+                    return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
 
                 if (carga.Value)
                 {
@@ -176,25 +180,26 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
                     var tieneTipo = root.TryGetProperty("tipoRecurso", out var tipo);
                     var tieneHuella = root.TryGetProperty("huellaDestino", out var destino);
                     if (tieneTipo != tieneHuella)
-                        return CompraDocumentoEvidenciaSql.Inconsistente;
+                        return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
                     reservaPresente ??= tieneTipo;
                     if (reservaPresente != tieneTipo)
-                        return CompraDocumentoEvidenciaSql.Inconsistente;
+                        return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
                     if (tieneTipo)
                     {
                         if (tipo.ValueKind != JsonValueKind.String ||
                             tipo.GetString() is not ("raw" or "image") ||
                             destino.ValueKind != JsonValueKind.String ||
                             !CompraDocumentoReservaCarga.EsHuella(destino.GetString()))
-                            return CompraDocumentoEvidenciaSql.Inconsistente;
+                            return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
                         tipoReserva ??= tipo.GetString();
                         huellaReserva ??= destino.GetString();
                         if (tipoReserva != tipo.GetString() || huellaReserva != destino.GetString())
-                            return CompraDocumentoEvidenciaSql.Inconsistente;
+                            return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
                     }
                     if (i < 2 && (fact.Entidad != "CompraDocumentoCarga" || fact.ReferenciaId != compraId) ||
                         i == 2 && (fact.Entidad != "CompraDocumento" || fact.ReferenciaId is not > 0))
-                        return CompraDocumentoEvidenciaSql.Inconsistente;
+                        return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
+                    if (i == 2) documentoId = fact.ReferenciaId;
                 }
                 else
                 {
@@ -202,12 +207,12 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
                         !root.TryGetProperty("documentoId", out var doc) ||
                         doc.ValueKind != JsonValueKind.Number || !doc.TryGetInt32(out var id) ||
                         id <= 0 || fact.ReferenciaId != id)
-                        return CompraDocumentoEvidenciaSql.Inconsistente;
+                        return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
                     documentoId ??= id;
-                    if (documentoId != id) return CompraDocumentoEvidenciaSql.Inconsistente;
+                    if (documentoId != id) return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
                     if (i == 2 && (!root.TryGetProperty("Eliminado", out var removed) ||
                         removed.ValueKind != JsonValueKind.True))
-                        return CompraDocumentoEvidenciaSql.Inconsistente;
+                        return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
                 }
 
                 // Upload intent predates the returned locator; all subsequent
@@ -215,30 +220,37 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
                 if (carga.Value && i == 0)
                 {
                     if (root.TryGetProperty("huellaObjeto", out _))
-                        return CompraDocumentoEvidenciaSql.Inconsistente;
+                        return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
                     continue;
                 }
                 if (!root.TryGetProperty("huellaObjeto", out var digest) || digest.ValueKind != JsonValueKind.String)
-                    return CompraDocumentoEvidenciaSql.Inconsistente;
+                    return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
                 var value = digest.GetString();
                 if (value is null || value.Length != 64 ||
                     value.Any(c => !(c >= '0' && c <= '9') && !(c >= 'A' && c <= 'F')))
-                    return CompraDocumentoEvidenciaSql.Inconsistente;
+                    return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
                 huella ??= value;
-                if (huella != value) return CompraDocumentoEvidenciaSql.Inconsistente;
+                if (huella != value) return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
             }
         }
         catch (JsonException)
         {
-            return CompraDocumentoEvidenciaSql.Inconsistente;
+            return new(CompraDocumentoEvidenciaSql.Inconsistente, null, null, null);
         }
-        return facts.Count switch
+        var etapa = facts.Count switch
         {
             1 => CompraDocumentoEvidenciaSql.IntencionRegistrada,
             2 => CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada,
             3 => CompraDocumentoEvidenciaSql.ConfirmacionLocalRegistrada,
             _ => CompraDocumentoEvidenciaSql.Inconsistente
         };
+        // Only a fully validated reserved upload chain can supply a destination.
+        // Legacy uploads and removals retain their existing historical stage.
+        var reserva = carga == true && reservaPresente == true
+            ? new CompraDocumentoReservaCarga(operacionId, tipoReserva!, huellaReserva!)
+            : null;
+        return new(etapa, reserva, reserva is null ? null : huella,
+            reserva is null ? null : documentoId);
     }
 
     public void Update(CompraDocumento documento) =>

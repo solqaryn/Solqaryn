@@ -11,5 +11,8 @@ public interface ICompraDocumentoService
     // Internal read model; no HTTP endpoint or provider action is authorized by this result.
     Task<CompraDocumentoEvidenciaSql> LeerEvidenciaOperacionAsync(int compraId, string operacionId) =>
         throw new NotSupportedException("La lectura de evidencia no está implementada.");
+    // Internal read-only observation, not a public endpoint or authorization to repair.
+    Task<CompraDocumentoObservacionCarga> ObservarCargaAsync(int compraId, string operacionId) =>
+        throw new NotSupportedException("La observación de carga no está implementada.");
     Task<bool> DeleteAsync(int compraId, int documentoId);
 }

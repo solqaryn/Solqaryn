@@ -75,6 +75,46 @@ public class CloudinaryCompraDocumentoStorageService : ICompraDocumentoStorageSe
         CompraDocumentoUploadReservationPolicy.Create(
             tenant, _cloudName, TenantFolder(tenant).Trim('/'), operacionId, contentType).Reserva;
 
+    // An observation never grants permission to delete, restore, or retry an upload.
+    public async Task<CompraDocumentoObservacionProveedor> ObservarReservaCargaAsync(
+        StorageTenantContext tenant, CompraDocumentoReservaCarga reserva,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        ArgumentNullException.ThrowIfNull(reserva);
+        cancellationToken.ThrowIfCancellationRequested();
+        var folder = TenantFolder(tenant).Trim('/');
+        var expected = CompraDocumentoUploadReservationPolicy.CreateForResource(
+            tenant, _cloudName, folder, reserva.OperacionId, reserva.ResourceType);
+        if (expected.Reserva != reserva)
+            throw new BusinessRuleException("La reserva no pertenece al contexto de almacenamiento vigente.");
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        try
+        {
+            var parameters = new GetResourceParams(expected.PublicId)
+            {
+                ResourceType = CompraDocumentoDeletionPolicy.ResolveResourceType(reserva.ResourceType),
+                Type = "upload"
+            };
+            var result = await _cloudinary.GetResourceAsync(parameters, deadline.Token);
+            deadline.Token.ThrowIfCancellationRequested();
+            return result is not null && CompraDocumentoUploadReservationPolicy.IsExactObservation(
+                (int)result.StatusCode, result.Error is not null, result.JsonObj,
+                _cloudName, folder, expected.PublicId, reserva.ResourceType)
+                ? CompraDocumentoObservacionProveedor.DestinoObservado
+                : CompraDocumentoObservacionProveedor.NoConcluyente;
+        }
+        catch
+        {
+            // Timeout, 404, authorization, transport and malformed replies are
+            // inconclusive; caller cancellation is not converted into evidence.
+            cancellationToken.ThrowIfCancellationRequested();
+            return CompraDocumentoObservacionProveedor.NoConcluyente;
+        }
+    }
+
     public async Task<DocumentoAlmacenado> UploadReservedAsync(
         StorageTenantContext tenant, IFormFile archivo, CompraDocumentoReservaCarga reserva,
         CancellationToken cancellationToken = default)
@@ -557,14 +597,20 @@ public static class CompraDocumentoUploadReservationPolicy
 {
     public static (CompraDocumentoReservaCarga Reserva, string PublicId) Create(
         StorageTenantContext tenant, string cloudName, string tenantFolder,
-        string operacionId, string contentType)
+        string operacionId, string contentType) =>
+        CreateForResource(tenant, cloudName, tenantFolder, operacionId,
+            CompraDocumentoReservaCarga.TipoRecurso(contentType));
+
+    public static (CompraDocumentoReservaCarga Reserva, string PublicId) CreateForResource(
+        StorageTenantContext tenant, string cloudName, string tenantFolder,
+        string operacionId, string resourceType)
     {
         ArgumentNullException.ThrowIfNull(tenant);
         if (!CompraDocumentoReservaCarga.EsOperacionCanonica(operacionId) ||
+            resourceType is not ("raw" or "image") ||
             string.IsNullOrWhiteSpace(cloudName) ||
             !tenantFolder.EndsWith("/" + tenant.TenantPrefix, StringComparison.Ordinal))
             throw new BusinessRuleException("No se pudo determinar el destino autorizado.");
-        var resourceType = CompraDocumentoReservaCarga.TipoRecurso(contentType);
         var publicId = tenantFolder + "/comprobante-" + operacionId +
             (resourceType == "raw" ? ".pdf" : "");
         if (!CloudinaryFolderResolver.HasCanonicalTenantPublicId(publicId, tenantFolder))
@@ -576,6 +622,34 @@ public static class CompraDocumentoUploadReservationPolicy
                 usuarioId = tenant.UsuarioId, publicId, resourceType
             })));
         return (new CompraDocumentoReservaCarga(operacionId, resourceType, digest), publicId);
+    }
+
+    public static bool IsExactObservation(
+        int status, bool hasError, Newtonsoft.Json.Linq.JToken? json,
+        string cloudName, string folder, string expectedPublicId, string expectedResourceType)
+    {
+        if (status != 200 || hasError || json is not Newtonsoft.Json.Linq.JObject response)
+            return false;
+        string? ReadString(string name) =>
+            response.TryGetValue(name, StringComparison.Ordinal, out var value) &&
+            value.Type == Newtonsoft.Json.Linq.JTokenType.String ? (string?)value : null;
+        var publicId = ReadString("public_id");
+        var resourceType = ReadString("resource_type");
+        var url = ReadString("secure_url");
+        if (publicId != expectedPublicId || resourceType != expectedResourceType ||
+            ReadString("type") != "upload" || string.IsNullOrWhiteSpace(ReadString("asset_id")) ||
+            string.IsNullOrWhiteSpace(url))
+            return false;
+        try
+        {
+            RequireReservedLocator(new DocumentoAlmacenado(url!, publicId!, resourceType!, "", 0),
+                cloudName, folder, expectedPublicId, expectedResourceType);
+            return true;
+        }
+        catch (BusinessRuleException)
+        {
+            return false;
+        }
     }
 
     public static RawUploadParams CreateUploadParameters(

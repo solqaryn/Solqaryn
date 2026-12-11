@@ -38,12 +38,29 @@ public sealed record CompraDocumentoReservaCarga(
     }
 }
 
+public enum CompraDocumentoObservacionProveedor
+{
+    NoConsultado,
+    NoConcluyente,
+    DestinoObservado
+}
+
+// SQL stage is historical; remote observation is point-in-time, not proof of original creation.
+public sealed record CompraDocumentoObservacionCarga(
+    CompraDocumentoEvidenciaSql Etapa, CompraDocumentoObservacionProveedor Proveedor);
+
 public interface ICompraDocumentoStorageService
 {
     // La preparación es local y no crea ni modifica objetos del proveedor.
     CompraDocumentoReservaCarga PrepararCarga(
         StorageTenantContext tenant, string operacionId, string contentType) =>
         throw new NotSupportedException("El storage debe implementar la reserva de destino.");
+
+    // Read only, only for a verified durable reservation. No absence or mutation authority.
+    Task<CompraDocumentoObservacionProveedor> ObservarReservaCargaAsync(
+        StorageTenantContext tenant, CompraDocumentoReservaCarga reserva,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(CompraDocumentoObservacionProveedor.NoConcluyente);
 
     Task<DocumentoAlmacenado> UploadReservedAsync(
         StorageTenantContext tenant, IFormFile archivo, CompraDocumentoReservaCarga reserva,

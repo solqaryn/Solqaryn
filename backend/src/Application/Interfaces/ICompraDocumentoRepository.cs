@@ -12,6 +12,11 @@ public enum CompraDocumentoEvidenciaSql
     Inconsistente
 }
 
+// Internal reconciliation input: historical SQL only, with no locator or authority to mutate.
+public sealed record CompraDocumentoEvidenciaCarga(
+    CompraDocumentoEvidenciaSql Etapa, CompraDocumentoReservaCarga? Reserva,
+    string? HuellaObjeto, int? DocumentoId);
+
 public interface ICompraDocumentoRepository
 {
     Task<List<CompraDocumento>> GetByCompraIdAsync(int compraId);
@@ -40,6 +45,9 @@ public interface ICompraDocumentoRepository
     Task<CompraDocumentoEvidenciaSql> LeerEvidenciaOperacionAsync(
         StorageTenantContext tenant, int compraId, string operacionId, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("El repositorio no implementa la lectura segura de evidencia.");
+    Task<CompraDocumentoEvidenciaCarga> LeerEvidenciaCargaOperacionAsync(
+        StorageTenantContext tenant, int compraId, string operacionId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("El repositorio no implementa la lectura de reserva durable.");
     void Update(CompraDocumento documento);
     Task<bool> SaveChangesAsync();
 }

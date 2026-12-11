@@ -17,6 +17,47 @@ namespace Solqaryn.Tests.Application.Storage;
 public class CompraDocumentoUploadCompletionTests
 {
     [Theory]
+    [InlineData(200, false, "exact", true)]
+    [InlineData(404, true, "exact", false)]
+    [InlineData(403, true, "exact", false)]
+    [InlineData(200, true, "exact", false)]
+    [InlineData(200, false, "different-id", false)]
+    [InlineData(200, false, "different-type", false)]
+    [InlineData(200, false, "different-cloud", false)]
+    [InlineData(200, false, "different-delivery", false)]
+    [InlineData(200, false, "missing-asset", false)]
+    public void ObservationRequiresExactProviderDestination(int status, bool error, string variant, bool expected)
+    {
+        var (_, tenant) = CreateDeleteFixture();
+        const string folder = "dev/solqaryn/compras/empresas/31";
+        var target = CompraDocumentoUploadReservationPolicy.Create(
+            tenant, "demo-test", folder, Guid.NewGuid().ToString("N"), "application/pdf");
+        Assert.Equal(target, CompraDocumentoUploadReservationPolicy.CreateForResource(
+            tenant, "demo-test", folder, target.Reserva.OperacionId, "raw"));
+        var json = new Newtonsoft.Json.Linq.JObject
+        {
+            ["public_id"] = variant == "different-id" ? folder + "/other.pdf" : target.PublicId,
+            ["resource_type"] = variant == "different-type" ? "image" : "raw",
+            ["type"] = variant == "different-delivery" ? "authenticated" : "upload",
+            ["secure_url"] = "https://res.cloudinary.com/" +
+                (variant == "different-cloud" ? "another-cloud" : "demo-test") +
+                "/raw/upload/v123/" + target.PublicId,
+            ["asset_id"] = variant == "missing-asset" ? "" : "synthetic-asset"
+        };
+        Assert.Equal(expected, CompraDocumentoUploadReservationPolicy.IsExactObservation(
+            status, error, json, "demo-test", folder, target.PublicId, "raw"));
+    }
+
+    [Fact]
+    public async Task ObservationRejectsUnboundDestinationBeforeProviderIo()
+    {
+        var (storage, tenant) = CreateDeleteFixture();
+        var reserva = storage.PrepararCarga(tenant, Guid.NewGuid().ToString("N"), "application/pdf");
+        await Assert.ThrowsAsync<BusinessRuleException>(() => storage.ObservarReservaCargaAsync(
+            tenant, reserva with { HuellaDestino = new string('0', 64) }, CancellationToken.None));
+    }
+
+    [Theory]
     [InlineData("application/pdf", "raw", ".pdf")]
     [InlineData("image/jpeg", "image", "")]
     [InlineData("image/png", "image", "")]
