@@ -53,11 +53,18 @@ async function fetchJson(url, timeoutMs = 6000, trustedHeaders = {}) {
       redirect: 'error',
       signal: controller.signal
     });
-    if (!response.ok) {
+    // Only a complete HTTP 200 JSON representation can authorize SEO metadata.
+    // A syntactically valid partial response is still not a verified public DTO.
+    if (response.status !== 200) {
       const error = new Error(`HTTP ${response.status}`);
       error.status = response.status;
       if (response.body) void response.body.cancel().catch(() => {});
       throw error;
+    }
+    const mediaType = (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
+    if (response.headers.has('content-range') || mediaType !== 'application/json') {
+      if (response.body) void response.body.cancel().catch(() => {});
+      throw new Error('Incomplete or non-JSON SEO response');
     }
     return await readSeoJson(response);
   } finally {

@@ -176,6 +176,7 @@ let sitemapCategorySuccess = true;
 let forceMissingCommercial = false;
 let brandOverride = null;
 let detailOverride = null;
+let transportOverride = null;
 const { createHmac } = await import('node:crypto');
 const signedCatalogCalls = [];
 let upstreamCalls = 0;
@@ -245,6 +246,9 @@ globalThis.fetch = async (input, options = {}) => {
   } else {
     return new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } });
   }
+  if (transportOverride?.path === path) {
+    return new Response(JSON.stringify(payload), { status: transportOverride.status, headers: transportOverride.headers });
+  }
   return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } });
 };
 
@@ -259,6 +263,49 @@ try {
   expect(seoRes.body.includes('"@type":"Product"'), 'HTML SEO de producto debe incluir Product JSON-LD.');
   expect(seoRes.body.includes('"priceCurrency":"USD"'), 'JSON-LD server-side debe respetar la moneda pública configurada.');
   expect(seoRes.header('x-robots-tag').startsWith('index,follow'), 'Producción debe permitir indexación del producto.');
+
+  // A signed, syntactically valid DTO is not a complete representation if
+  // the upstream returns a partial/non-200 response or a non-JSON media type.
+  // Exercise all five public upstream GET boundaries using the real handlers.
+  try {
+    const invalidTransport = [
+      { status: 206, headers: { 'content-type': 'application/json', 'content-range': 'bytes 0-60/100' } },
+      { status: 200, headers: { 'content-type': 'application/json', 'content-range': 'bytes 0-60/100' } },
+      { status: 201, headers: { 'content-type': 'application/json' } },
+      { status: 202, headers: { 'content-type': 'application/json' } },
+      { status: 200, headers: { 'content-type': 'text/html' } },
+      { status: 200, headers: { 'content-type': 'text/plain' } },
+      { status: 200, headers: { 'content-type': 'application/json, text/html' } }
+    ];
+    const boundaries = [
+      ['/tienda/configuracion', seoHandler, prodReq, false],
+      ['/tienda/configuracion', sitemapHandler, prodReq, true],
+      ['/tienda/productos/producto-seo-11', seoHandler, prodReq, false],
+      ['/tienda/categorias/tecnologia-11', seoHandler,
+        { ...prodReq, query: { kind: 'category', slug: 'tecnologia-11' } }, false],
+      ['/tienda/productos', sitemapHandler, prodReq, true],
+      ['/tienda/categorias', sitemapHandler, prodReq, true]
+    ];
+    for (const [path, handler, request, sitemap] of boundaries) {
+      for (const fixture of invalidTransport) {
+        transportOverride = { path, ...fixture };
+        const denied = responseMock();
+        await handler(request, denied);
+        expect(denied.statusCode === 503 && denied.header('cache-control') === 'no-store' &&
+          denied.header('x-robots-tag').startsWith('noindex') &&
+          (sitemap ? denied.header('retry-after') === '300' && !denied.body.includes('<loc>') :
+            !denied.body.includes('rel="canonical"') && !denied.body.includes('application/ld+json')),
+          'Transporte parcial, no integral o no JSON debe fallar cerrado en ' + path + '.');
+      }
+      transportOverride = { path, status: 200, headers: { 'content-type': 'Application/JSON; charset=utf-8' } };
+      const positive = responseMock();
+      await handler(request, positive);
+      expect(positive.statusCode === 200 && (sitemap ? positive.body.includes('<loc>') :
+        positive.body.includes('rel="canonical"')), 'JSON 200 con charset conserva metadata en ' + path + '.');
+    }
+  } finally {
+    transportOverride = null;
+  }
 
   // Direct endpoint access and repeated query parameters must not create
   // inherited/phantom canonicals or fetch a different catalog identity.
@@ -895,11 +942,12 @@ try {
       },
       cancel() { cancelled = true; }
     });
-    return { response: new Response(body, { status, headers }), stats: () => ({ index, cancelled }) };
+    return { response: new Response(body, { status, headers: { 'content-type': 'application/json', ...headers } }), stats: () => ({ index, cancelled }) };
   };
   try {
     // Invalid UTF-8 must not silently become a replacement character.
-    globalThis.fetch = async () => new Response(Uint8Array.from([34, 255, 34]));
+    globalThis.fetch = async () => new Response(Uint8Array.from([34, 255, 34]),
+      { headers: { 'content-type': 'application/json' } });
     await assert.rejects(fetchJson(url));
 
     const chunk = new Uint8Array(1024 * 1024).fill(32);
@@ -914,6 +962,20 @@ try {
     globalThis.fetch = async () => rejected.response;
     await assert.rejects(fetchJson(url), error => error.status === 403);
     assert(rejected.stats().cancelled);
+
+    for (const fixture of [
+      { status: 206, headers: { 'content-range': 'bytes 0-1/100' } },
+      { status: 201 }, { status: 202 },
+      { headers: { 'content-range': 'bytes 0-1/100' } },
+      { headers: { 'content-type': 'text/html' } },
+      { headers: { 'content-type': '' } },
+      { headers: { 'content-type': 'application/json, text/html' } }
+    ]) {
+      const incomplete = streaming(Array(4).fill(encoder.encode('{}')), fixture);
+      globalThis.fetch = async () => incomplete.response;
+      await assert.rejects(fetchJson(url));
+      assert(incomplete.stats().cancelled);
+    }
 
     const value = { name: 'Tegucigalpa ☀' };
     const split = streaming(Array.from(encoder.encode(JSON.stringify(value)), byte => Uint8Array.of(byte)));
@@ -930,14 +992,14 @@ try {
     globalThis.fetch = async () => exact.response;
     assert.deepEqual(await fetchJson(url), {});
 
-    globalThis.fetch = async () => new Response('{');
+    globalThis.fetch = async () => new Response('{', { headers: { 'content-type': 'application/json' } });
     await assert.rejects(fetchJson(url));
 
     globalThis.fetch = async (_url, { signal }) => new Response(new ReadableStream({
       start(controller) {
         signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
       }
-    }));
+    }), { headers: { 'content-type': 'application/json' } });
     await assert.rejects(fetchJson(url, 20), error => error.name === 'AbortError');
   } finally {
     globalThis.fetch = savedFetch;
