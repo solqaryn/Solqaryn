@@ -74,7 +74,7 @@ public class PerfilService : IPerfilService
         usuario.ActualizadoPorUsuarioId = usuario.Id;
         usuario.FechaActualizacion = DateTime.UtcNow;
 
-        _usuarioRepository.Update(usuario);
+        // GetByIdAsync returns a tracked account. Save only fields changed by this operation.
         if (!await _usuarioRepository.SaveChangesAsync())
             throw new ConflictException("No se confirmó la actualización del perfil. Consulta el estado antes de reintentar.");
 
@@ -92,8 +92,8 @@ public class PerfilService : IPerfilService
 
     public async Task<PerfilDto> ActualizarFotoAsync(ActualizarFotoPerfilDto dto)
     {
-        if (dto.Foto is null)
-            throw new BusinessRuleException("Selecciona una fotografía válida.");
+        if (dto.Foto is null || dto.Foto.Length <= 0 || dto.Foto.Length > ActualizarFotoPerfilDto.MaxBytes)
+            throw new BusinessRuleException("Selecciona una fotografía no vacía de hasta 5 MB.");
 
         var usuario = await GetUsuarioActualAsync();
         var fotoAnteriorUrl = usuario.FotoPerfilUrl;
@@ -105,7 +105,7 @@ public class PerfilService : IPerfilService
         usuario.ActualizadoPorUsuarioId = usuario.Id;
         usuario.FechaActualizacion = DateTime.UtcNow;
 
-        _usuarioRepository.Update(usuario);
+        // GetByIdAsync returns a tracked account. Save only fields changed by this operation.
         // A lost database response can follow a successful commit. Do not delete
         // either image while persistence is uncertain; reconcile the stored identity first.
         if (!await _usuarioRepository.SaveChangesAsync())
@@ -143,7 +143,7 @@ public class PerfilService : IPerfilService
         usuario.ActualizadoPorUsuarioId = usuario.Id;
         usuario.FechaActualizacion = DateTime.UtcNow;
 
-        _usuarioRepository.Update(usuario);
+        // GetByIdAsync returns a tracked account. Save only fields changed by this operation.
         if (!await _usuarioRepository.SaveChangesAsync())
             throw new ConflictException("No se confirmó la eliminación de la fotografía. Consulta el perfil antes de reintentar.");
 
@@ -180,7 +180,7 @@ public class PerfilService : IPerfilService
         usuario.ActualizadoPorUsuarioId = usuario.Id;
         usuario.FechaActualizacion = DateTime.UtcNow;
 
-        _usuarioRepository.Update(usuario);
+        // GetByIdAsync returns a tracked account. Save only fields changed by this operation.
         if (!await _usuarioRepository.SaveChangesAsync())
             throw new ConflictException("No se confirmó el cambio de contraseña. Verifica el estado de acceso antes de reintentar.");
 

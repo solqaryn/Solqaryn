@@ -47,6 +47,7 @@
             @else { <mat-icon>cloud_upload</mat-icon> }
             Guardar foto
           </button>
+          <button mat-button type="button" (click)="cancelarFoto()" [disabled]="ocupado()">Cancelar selección</button>
         }
 
         @if (p.fotoPerfilUrl) {
@@ -93,7 +94,7 @@
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Nombre de usuario</mat-label>
             <mat-icon matPrefix>alternate_email</mat-icon>
-            <input matInput formControlName="nombreUsuario" autocomplete="username">
+            <input matInput formControlName="nombreUsuario" autocomplete="username" maxlength="50" [readonly]="ocupado()">
             <mat-hint>Entre 3 y 50 caracteres: letras, números, punto, guion o guion bajo.</mat-hint>
             @if (formPerfil.controls.nombreUsuario.hasError('pattern')) {
               <mat-error>El nombre de usuario no tiene un formato válido.</mat-error>
@@ -103,7 +104,7 @@
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Nombre completo</mat-label>
             <mat-icon matPrefix>person</mat-icon>
-            <input matInput formControlName="nombreCompleto" autocomplete="name">
+            <input matInput formControlName="nombreCompleto" autocomplete="name" maxlength="150" [readonly]="ocupado()">
             <mat-hint>Este nombre aparecerá en la cabecera y en los registros de actividad.</mat-hint>
             @if (formPerfil.controls.nombreCompleto.hasError('minlength')) {
               <mat-error>Ingresa al menos 3 caracteres.</mat-error>
@@ -144,13 +145,13 @@
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Contraseña actual</mat-label>
             <mat-icon matPrefix>lock</mat-icon>
-            <input matInput type="password" formControlName="passwordActual" autocomplete="current-password">
+            <input matInput type="password" formControlName="passwordActual" [readonly]="ocupado()" autocomplete="current-password">
           </mat-form-field>
 
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Nueva contraseña</mat-label>
             <mat-icon matPrefix>key</mat-icon>
-            <input matInput type="password" formControlName="passwordNueva" autocomplete="new-password">
+            <input matInput type="password" formControlName="passwordNueva" [readonly]="ocupado()" autocomplete="new-password">
             @if (formPassword.controls.passwordNueva.hasError('pattern')) {
               <mat-error>La contraseña no cumple los requisitos de seguridad.</mat-error>
             }
@@ -159,11 +160,11 @@
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Confirmar nueva contraseña</mat-label>
             <mat-icon matPrefix>check_circle</mat-icon>
-            <input matInput type="password" formControlName="passwordConfirmacion" autocomplete="new-password">
-            @if (formPassword.hasError('noCoincide')) {
-              <mat-error>Las contraseñas no coinciden.</mat-error>
-            }
+            <input matInput type="password" formControlName="passwordConfirmacion" [readonly]="ocupado()" autocomplete="new-password">
           </mat-form-field>
+          @if (formPassword.hasError('noCoincide') && formPassword.controls.passwordConfirmacion.touched) {
+            <p class="message error" role="alert">Las contraseñas no coinciden.</p>
+          }
         </div>
 
         @if (successPassword()) { <p class="message success" role="status">{{ successPassword() }}</p> }

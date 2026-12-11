@@ -43,6 +43,10 @@ public static class ImagenUploadSecurity
         CancellationToken cancellationToken = default) =>
         ProcesarAsync(archivo, MaximoBytes, false, cancellationToken);
 
+    public static Task<ImagenSanitizada> ProcesarPerfilAsync(
+        IFormFile archivo, CancellationToken cancellationToken = default) =>
+        ProcesarAsync(archivo, ActualizarFotoPerfilDto.MaxBytes, false, cancellationToken);
+
     public static Task<ImagenSanitizada> ProcesarGaleriaCategoriaAsync(
         IFormFile archivo,
         CancellationToken cancellationToken = default) =>

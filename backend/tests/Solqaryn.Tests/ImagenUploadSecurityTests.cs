@@ -105,6 +105,17 @@ public class ImagenUploadSecurityTests
     }
 
     [Fact]
+    public async Task ProcesarPerfilAsync_CincoMiBExactos_AceptaYUnByteMasRechaza()
+    {
+        var valido = CrearPngConComentarios(ActualizarFotoPerfilDto.MaxBytes);
+        Assert.Equal(ActualizarFotoPerfilDto.MaxBytes, valido.Length);
+        using var resultado = await ImagenUploadSecurity.ProcesarPerfilAsync(valido);
+        Assert.True(resultado.Contenido.Length > 0);
+        var excedido = CrearArchivo(new byte[ActualizarFotoPerfilDto.MaxBytes + 1], "foto.png", "image/png");
+        await Assert.ThrowsAsync<BusinessRuleException>(() => ImagenUploadSecurity.ProcesarPerfilAsync(excedido));
+    }
+
+    [Fact]
     public async Task ProcesarGaleriaCategoriaAsync_PngValidoDe15MiB_AceptaYEliminaMetadata()
     {
         var archivo = CrearPngConComentarios((int)ActualizarCategoriaGaleriaDto.MaxBytesPorImagen);

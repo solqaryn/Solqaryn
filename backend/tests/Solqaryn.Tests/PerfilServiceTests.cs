@@ -3,6 +3,10 @@ using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Services;
 using Solqaryn.Domain.Entities;
+using Solqaryn.Infrastructure.Persistence;
+using Solqaryn.Infrastructure.Repositories;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
 using Moq;
 using Xunit;
 
@@ -77,7 +81,7 @@ public class PerfilServiceTests
         Assert.Equal("Javier Mejía", perfil.NombreCompleto);
         Assert.Equal(25, usuario.ActualizadoPorUsuarioId);
         Assert.NotNull(usuario.FechaActualizacion);
-        _usuarioRepository.Verify(r => r.Update(usuario), Times.Once);
+        _usuarioRepository.Verify(r => r.Update(It.IsAny<Usuario>()), Times.Never);
     }
 
     [Fact]
@@ -111,7 +115,7 @@ public class PerfilServiceTests
         Assert.True(BCrypt.Net.BCrypt.Verify(nueva, usuario.PasswordHash));
         Assert.False(BCrypt.Net.BCrypt.Verify(actual, usuario.PasswordHash));
         Assert.Equal(25, usuario.ActualizadoPorUsuarioId);
-        _usuarioRepository.Verify(r => r.Update(usuario), Times.Once);
+        _usuarioRepository.Verify(r => r.Update(It.IsAny<Usuario>()), Times.Never);
         _usuarioRepository.Verify(r => r.SaveChangesAsync(), Times.Once);
     }
 
@@ -173,6 +177,67 @@ public class PerfilServiceTests
         await Assert.ThrowsAsync<ConflictException>(() => _service.EliminarFotoAsync());
         _imagenStorage.Verify(r => r.DeleteAsync(It.IsAny<string>()), Times.Never);
         Assert.Empty(_auditoria.Invocations);
+    }
+
+    [Fact]
+    public async Task ActualizarPerfilAsync_NoSobrescribeCamposDeSeguridadConcurrentes()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new AppDbContext(options);
+        db.Roles.AddRange(
+            new Rol { Id = 11, Nombre = "Operador", NombreNormalizado = "OPERADOR" },
+            new Rol { Id = 12, Nombre = "Consulta", NombreNormalizado = "CONSULTA" });
+        var usuario = CrearUsuario();
+        usuario.RolId = 11;
+        db.Usuarios.Add(usuario);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var real = new UsuarioRepository(db);
+        var repo = new Mock<IUsuarioRepository>();
+        repo.Setup(r => r.GetByIdAsync(25)).Returns(() => real.GetByIdAsync(25));
+        repo.Setup(r => r.GetByNombreUsuarioAsync("cuenta.qa")).Returns(() => real.GetByNombreUsuarioAsync("cuenta.qa"));
+        repo.Setup(r => r.SaveChangesAsync()).Returns(async () =>
+        {
+            await using var concurrente = new AppDbContext(options);
+            var vigente = await concurrente.Usuarios.SingleAsync(u => u.Id == 25);
+            vigente.RolId = 12;
+            vigente.Bloqueado = true;
+            vigente.PasswordHash = "hash-externo-fixture";
+            await concurrente.SaveChangesAsync();
+            db.ChangeTracker.DetectChanges();
+            var entry = db.Entry(await db.Usuarios.SingleAsync(u => u.Id == 25));
+            Assert.True(entry.Property(u => u.NombreUsuario).IsModified);
+            Assert.False(entry.Property(u => u.RolId).IsModified);
+            Assert.False(entry.Property(u => u.Bloqueado).IsModified);
+            Assert.False(entry.Property(u => u.PasswordHash).IsModified);
+            return await real.SaveChangesAsync();
+        });
+        var service = new PerfilService(repo.Object, _currentUser.Object, _auditoria.Object, _imagenStorage.Object);
+        await service.ActualizarPerfilAsync(new ActualizarPerfilDto
+        {
+            NombreUsuario = "cuenta.qa", NombreCompleto = "Cuenta QA"
+        });
+        await using var lectura = new AppDbContext(options);
+        var persisted = await lectura.Usuarios.SingleAsync(u => u.Id == 25);
+        Assert.Equal("cuenta.qa", persisted.NombreUsuario);
+        Assert.Equal(12, persisted.RolId);
+        Assert.True(persisted.Bloqueado);
+        Assert.Equal("hash-externo-fixture", persisted.PasswordHash);
+        repo.Verify(r => r.Update(It.IsAny<Usuario>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(ActualizarFotoPerfilDto.MaxBytes + 1)]
+    public async Task ActualizarFotoAsync_TamanoInvalido_NoInvocaStorage(int bytes)
+    {
+        using var stream = new MemoryStream(new byte[bytes]);
+        var foto = new FormFile(stream, 0, bytes, "foto", "foto.png");
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            _service.ActualizarFotoAsync(new ActualizarFotoPerfilDto { Foto = foto }));
+        Assert.Empty(_imagenStorage.Invocations);
+        _usuarioRepository.Verify(r => r.SaveChangesAsync(), Times.Never);
     }
 
     private static Usuario CrearUsuario() => new()

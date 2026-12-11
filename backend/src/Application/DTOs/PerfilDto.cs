@@ -20,6 +20,7 @@ public class ActualizarPerfilDto
 
 public class ActualizarFotoPerfilDto
 {
+    public const int MaxBytes = 5 * 1024 * 1024;
     public IFormFile Foto { get; set; } = default!;
 }
 

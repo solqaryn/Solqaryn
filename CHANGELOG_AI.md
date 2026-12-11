@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-11 Honduras — Lote 23 recuperacion del perfil personal
+
+Se corrige la primera carga contra la identidad del JWT como control de coherencia UI (la autoridad sigue en backend), descarte de respuestas de sesiones anteriores, estados vacios, recuperacion mediante GET independiente de datos y foto, bloqueo de reenvios inciertos, limpieza de seleccion y contrasena y validacion visible. El servicio persiste solo campos modificados de la entidad rastreada sin Update global, evitando sobrescribir rol, bloqueo o hash concurrente ajeno a la operacion. Se conserva el limite de imagen de 5 MiB en aplicacion y sanitizador, con margen HTTP acotado para multipart; el transporte del proxy desplegado requiere comprobacion separada. Nueve casos frontend y regresion de seguridad/persistencia/imagen backend. No se cambia esquema, autenticacion, autorizacion, usuarios ni roles reales; se conserva el lote 22. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert. Certificacion LIVE del lote 23 pendiente.
+
 ## 2026-12-11 Honduras — Lote 22 registro de evidencia LIVE aprobada
 
 Run [48800120720](https://github.com/solqaryn/Solqaryn/actions/runs/48800120720), job 150035586622, SHA ac0f747bff987ffb20b79f90acf760f5341f0f55, intento 1 SUCCESS. Scope Lock, equivalencia causal, identidad desplegada, lectura autenticada poblada, permisos, recuperacion de consultas y 16 anchos PASS; cero escrituras comerciales. Artefacto 16530196070, digest sha256:e19509422e450d2cd5a91ed516a4a31c592ba3745464af9c1d0216cbc18fb650; metadatos y logs verificados, no se afirma descarga ZIP. QA_LOTE22_DURABLE_IDEMPOTENCY=NOT_CERTIFIED. Se conserva la certificacion de lectura y la evidencia funcional local, sin atribuir idempotencia persistente al runtime. No se ejecuta migracion ni se modifica IAM. Se actualizan matriz y continuidad sin incrementar las 61/150 rutas certificadas. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback documental por revert.

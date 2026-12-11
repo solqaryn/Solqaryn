@@ -40,7 +40,8 @@ public class PerfilController : ControllerBase
 
     [HttpPut("foto")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(5 * 1024 * 1024)]
+    [RequestSizeLimit(ActualizarFotoPerfilDto.MaxBytes + 64 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = ActualizarFotoPerfilDto.MaxBytes)]
     public async Task<IActionResult> ActualizarFoto([FromForm] ActualizarFotoPerfilDto dto)
     {
         var actualizado = await _service.ActualizarFotoAsync(dto);

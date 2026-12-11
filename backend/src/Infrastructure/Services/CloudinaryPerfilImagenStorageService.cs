@@ -44,7 +44,7 @@ public class CloudinaryPerfilImagenStorageService : IPerfilImagenStorageService
     {
         try
         {
-            using var segura = await ImagenUploadSecurity.ProcesarAsync(foto);
+            using var segura = await ImagenUploadSecurity.ProcesarPerfilAsync(foto);
             var parametros = new ImageUploadParams
             {
                 File = new FileDescription(segura.NombreArchivo, segura.Contenido),
