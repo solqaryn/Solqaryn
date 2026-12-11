@@ -1,3 +1,12 @@
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Hosting;
+using Solqaryn.API.AutomationV5;
 using System.Security.Cryptography;
 using MySql.Data.MySqlClient;
 using Solqaryn.Application.AutomationV5;
@@ -104,6 +113,61 @@ public sealed class C0601M0606ContactAdmissionMysqlTests
             await Sql(isolated, "DELETE FROM ContactAdmissionGuard WHERE GuardId=1");
             Assert.Equal("CONTACT_ADMISSION_UNAVAILABLE", (await Attempt("nonce0007", worker1)).Code);
             Assert.Equal(4L, await Rows(isolated));
+
+            // Complete the actual HTTP boundary -> preflight -> gate -> physical store path.
+            // Separate hosts represent independent workers. All policy data is synthetic.
+            await Sql(isolated, "INSERT INTO ContactAdmissionGuard (GuardId) VALUES (1)");
+            clock.Now = clock.Now.AddMinutes(5);
+            var profile = new C0601ContactHttpPolicy(true, true, "legal-fixture", digest,
+                1024, 20, TimeSpan.FromMinutes(1), 4, TimeSpan.FromSeconds(30));
+            source.Value = original with { HttpPolicy = profile };
+            using var boundary1 = new C0601ContactHttpBoundary(profile, source, clock, worker1);
+            using var boundary2 = new C0601ContactHttpBoundary(profile, source, clock, worker2);
+            using var boundaryB = new C0601ContactHttpBoundary(profile, source, clock, workerB);
+            Task<IHost> HostFor(C0601ContactHttpBoundary boundary) =>
+                new HostBuilder().ConfigureWebHost(web => web.UseTestServer().Configure(app =>
+                    app.Run(async ctx => ctx.Response.StatusCode = await boundary.HandleAsync(ctx.Request))))
+                    .StartAsync();
+            using var host1 = await HostFor(boundary1);
+            using var host2 = await HostFor(boundary2);
+            using var hostB = await HostFor(boundaryB);
+            using var client1 = host1.GetTestClient();
+            using var client2 = host2.GetTestClient();
+            using var clientB = hostB.GetTestClient();
+            string Body(string nonce, bool accepted = true) => JsonSerializer.Serialize(new
+            {
+                explicitlyAccepted = accepted, revision = "legal-fixture", contentSha256 = digest,
+                email = "example@example.invalid", message = "synthetic contact", nonce
+            });
+            async Task<HttpStatusCode> Send(HttpClient client, string body)
+            {
+                using var content = new StringContent(body, Encoding.UTF8, "application/json");
+                content.Headers.ContentLength = Encoding.UTF8.GetByteCount(body);
+                using var response = await client.PostAsync("/isolated-contact", content);
+                Assert.Empty(await response.Content.ReadAsStringAsync());
+                return response.StatusCode;
+            }
+
+            Assert.Equal(HttpStatusCode.BadRequest, await Send(client1, Body("http0001", false)));
+            Assert.Equal(HttpStatusCode.BadRequest, await Send(client1,
+                Body("http0001").Insert(1, "\"tenantId\":\"synthetic\",")));
+            Assert.Equal(HttpStatusCode.BadRequest, await Send(client1, "{"));
+            Assert.Equal((HttpStatusCode)413, await Send(client1, new string('x', 1025)));
+            Assert.Equal(4L, await Rows(isolated));
+
+            var httpReplay = await Task.WhenAll(Send(client1, Body("http0001")),
+                Send(client2, Body("http0001")));
+            Assert.All(httpReplay, status => Assert.Equal(HttpStatusCode.Accepted, status));
+            Assert.Equal(5L, await Rows(isolated));
+            Assert.Equal(HttpStatusCode.Accepted, await Send(client2, Body("http0002")));
+            Assert.Equal(HttpStatusCode.TooManyRequests, await Send(client1, Body("http0003")));
+            Assert.Equal(HttpStatusCode.Accepted, await Send(clientB, Body("http0004")));
+            Assert.Equal(HttpStatusCode.TooManyRequests, await Send(clientB, Body("http0005")));
+            Assert.Equal(7L, await Rows(isolated));
+
+            source.Value = source.Value with { Revoked = true };
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, await Send(client2, Body("http0006")));
+            Assert.Equal(7L, await Rows(isolated));
         }
         finally
         {

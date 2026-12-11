@@ -3,6 +3,7 @@ on:
   push:
     branches: [dev]
     paths:
+      - 'backend/src/API/AutomationV5/C0601ContactHttpBoundary.cs'
       - 'backend/src/Application/AutomationV5/C0601ContactConsentPreflight.cs'
       - 'backend/src/Application/AutomationV5/C0601ContactAdmissionGate.cs'
       - 'backend/src/Infrastructure/AutomationV5/C0601IsolatedContactAdmissionStore.cs'
