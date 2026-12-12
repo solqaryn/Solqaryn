@@ -329,7 +329,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
   });
 
   test('A0.31 - teclado real activa revalidacion JWT sin HTTP mutante', async ({ page }) => {
-    await ingresar(page, 'c1504_platform_only');
+    await ingresarParaLectura(page, 'c1504_platform_only');
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 840 });
       await page.goto('/plataforma/continuidad-operativa-v5');
@@ -573,7 +573,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       });
       try {
         const page = await contexto.newPage();
-        const jwt = await ingresar(page, 'c1504_admin_b');
+        const jwt = await ingresarParaLectura(page, 'c1504_admin_b');
         const headers = { Authorization: 'Bearer ' + jwt };
         const propia = await request.get(api + '/tenant-context/2', { headers });
         expect(propia.status(), 'B solo accede a su empresa').toBe(200);
@@ -722,7 +722,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         });
         try {
           const page = await contexto.newPage();
-          const jwt = await ingresar(page, 'c1504_admin_a');
+          const jwt = await ingresarParaLectura(page, 'c1504_admin_a');
           const headers = { Authorization: 'Bearer ' + jwt };
           const propia = await request.get(api + '/tenant-context/1', { headers });
           expect(propia.status(), 'A puede consultar su tenant').toBe(200);
@@ -767,7 +767,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         });
         try {
           const page = await contexto.newPage();
-          const jwt = await ingresar(page, 'c1504_platform_only');
+          const jwt = await ingresarParaLectura(page, 'c1504_platform_only');
           const partes = jwt.split('.');
           expect(partes).toHaveLength(3);
           const firma = partes[2];
@@ -851,7 +851,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         });
         try {
           const page = await contexto.newPage();
-          const jwt = await ingresar(page, 'c1504_admin_b');
+          const jwt = await ingresarParaLectura(page, 'c1504_admin_b');
           const headers = { Authorization: 'Bearer ' + jwt };
           const propia = await request.get(api + '/tenant-context/2', { headers });
           expect(propia.status()).toBe(200);
@@ -1330,7 +1330,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
   // A0.51: firma JWT falsificada: el guard y la API real no exponen gobierno privado.
   test('A0.51 - JWT con firma alterada bloquea gobierno V5 en mobile y desktop', async ({ page, request }) => {
-    const jwt = await ingresar(page, 'c1504_platform_only');
+    const jwt = await ingresarParaLectura(page, 'c1504_platform_only');
     const valido = await request.get(api + '/plataforma/sesion', {
       headers: { Authorization: 'Bearer ' + jwt }
     });
@@ -2241,7 +2241,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
   // A0.69: evidencia incremental de reflujo a 200% sobre superficies globales
   // autenticas: JWT firmado, HTTP .NET y MySQL descartable, sin page.route.
   test('A0.69 - reflujo 200% y foco visible por teclado en 5 superficies JWT reales', async ({ page, request }) => {
-    const jwt = await ingresar(page, 'c1504_platform_only');
+    const jwt = await ingresarParaLectura(page, 'c1504_platform_only');
     const probe = await request.get(api + '/plataforma/sesion', {
       headers: { Authorization: 'Bearer ' + jwt }
     });
@@ -2352,7 +2352,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
   // A0.70: cuatro guias privadas nuevas, roles reales y control de teclado sin .focus().
   // Incremento positivo R2 en CI: JWT firmado, backend HTTP y MySQL 8.4 efimero.
   test('A0.70 - cuatro guias privadas JWT reales, semantica y teclado responsive', async ({ page, request }) => {
-    const jwt = await ingresar(page, 'c1504_platform_only');
+    const jwt = await ingresarParaLectura(page, 'c1504_platform_only');
     const autorizado = await request.get(api + '/plataforma/sesion', {
       headers: { Authorization: 'Bearer ' + jwt }
     });
@@ -2524,7 +2524,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       test(`A0.73 - JWT sin firma alg none denegado en ${destino.ruta} a ${ancho}px`,
         async ({ page, request }) => {
           await page.setViewportSize({ width: ancho, height: 840 });
-          const jwt = await ingresar(page, 'c1504_platform_only');
+          const jwt = await ingresarParaLectura(page, 'c1504_platform_only');
           const autorizada = await request.get(api + '/plataforma/sesion', {
             headers: { Authorization: 'Bearer ' + jwt }
           });
