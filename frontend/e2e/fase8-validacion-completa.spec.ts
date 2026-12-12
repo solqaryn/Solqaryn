@@ -350,3 +350,78 @@ test.describe('Fase 8 — validación completa automatizada', () => {
     await attachJson(testInfo, 'fase8-performance.json', { apiSamples, navigationSamples });
   });
 });
+
+
+// C15-04.M05.04: positive ERP acceptance with the existing authenticated
+// acceptance fixture. Independent of the platform-only UX matrix.
+test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
+  const routes = [...administrativeRoutes, '/productos/nuevo', '/categorias/nueva',
+    '/compras/nueva', '/proveedores/nuevo', '/ventas/nueva', '/clientes/nuevo',
+    '/roles/nuevo', '/descuentos/nuevo', '/impuestos/nuevo'];
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1366, height: 768 }]) {
+    test('Tab y retroceso en ERP a ' + viewport.width + ' px', async ({ page }, testInfo) => {
+      test.setTimeout(240_000);
+      await page.setViewportSize(viewport);
+      await login(page);
+      for (const route of routes) {
+        await page.goto(route);
+        await expect(page, route).toHaveURL(url => url.pathname === route);
+        const main = page.locator('main#main-content');
+        await expect(main).toHaveCount(1);
+        await expect(main).toBeVisible();
+        await expect(main.locator('h1').first()).toBeVisible();
+
+        let reached = false;
+        let steps = 0;
+        for (; steps < 120; steps++) {
+          await page.keyboard.press('Tab');
+          reached = await main.evaluate(root => {
+            const active = document.activeElement;
+            return active instanceof HTMLElement && active !== root &&
+              root.contains(active) && active.tabIndex >= 0;
+          });
+          if (reached) break;
+        }
+        expect.soft(reached, route + ': Tab alcanza contenido').toBe(true);
+        if (!reached) {
+          await attachJson(testInfo, 'erp-keyboard-' + route.replaceAll('/', '_'), {
+            route, viewport, reached, steps: 120
+          });
+          continue;
+        }
+
+        const control = await page.evaluateHandle(() => document.activeElement);
+        try {
+          const sample = await main.evaluate(root => {
+            const el = document.activeElement as HTMLElement;
+            const rect = el.getBoundingClientRect();
+            const left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+            const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
+            const visible = right > left && bottom > top && [0.25, 0.5, 0.75].some(x =>
+              [0.25, 0.5, 0.75].some(y => {
+                const hit = document.elementFromPoint(left + (right - left) * x, top + (bottom - top) * y);
+                return hit === el || (hit !== null && el.contains(hit));
+              }));
+            const css = getComputedStyle(el);
+            return { inside: root.contains(el), tag: el.tagName, visible,
+              focusVisible: el.matches(':focus-visible'), outline: css.outlineStyle,
+              outlineWidth: css.outlineWidth, boxShadow: css.boxShadow };
+          });
+          await page.keyboard.press('Tab');
+          await page.keyboard.press('Shift+Tab');
+          const returned = await control.evaluate(el => document.activeElement === el);
+          await attachJson(testInfo, 'erp-keyboard-' + route.replaceAll('/', '_'), {
+            route, viewport, steps: steps + 1, reached, ...sample, returned
+          });
+          expect.soft(sample.inside, route + ': foco en contenido').toBe(true);
+          expect.soft(sample.visible, route + ': foco no totalmente oculto').toBe(true);
+          expect.soft(sample.focusVisible, route + ': modalidad teclado').toBe(true);
+          expect.soft(returned, route + ': retroceso al mismo control').toBe(true);
+        } finally {
+          await control.dispose();
+        }
+      }
+    });
+  }
+});
