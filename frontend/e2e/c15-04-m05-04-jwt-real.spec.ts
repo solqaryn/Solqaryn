@@ -80,6 +80,86 @@ async function ingresarConJwtRealParaGuard(
   return sesion.token as string;
 }
 
+// Observadores nativos de Chromium; ventana local hasta vista lista, antes del input.
+// No es CWV de campo ni una certificacion de hardware movil.
+async function medirCargaLocal(page: Page) {
+  return page.evaluate(async () => {
+    const supported = PerformanceObserver.supportedEntryTypes;
+    if (!supported.includes('largest-contentful-paint') || !supported.includes('layout-shift')) {
+      throw Error('Chromium no expone LCP/CLS; no sustituir por ceros');
+    }
+    type Shift = PerformanceEntry & { value: number; hadRecentInput: boolean };
+    let lcpMs: number | null = null;
+    const shifts: Shift[] = [];
+    let notifyLcp: (() => void) | undefined;
+    let timer: number | undefined;
+    const collectLcp = (entries: PerformanceEntry[]) => {
+      for (const entry of entries) lcpMs = Math.max(lcpMs ?? 0, entry.startTime);
+      if (lcpMs !== null) notifyLcp?.();
+    };
+    const collectShifts = (entries: PerformanceEntry[]) => {
+      for (const entry of entries) shifts.push(entry as Shift);
+    };
+    const lcpObserver = new PerformanceObserver(list => collectLcp(list.getEntries()));
+    const clsObserver = new PerformanceObserver(list => collectShifts(list.getEntries()));
+    try {
+      lcpObserver.observe({ type: 'largest-contentful-paint', buffered: true });
+      clsObserver.observe({ type: 'layout-shift', buffered: true });
+      await document.fonts.ready;
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      collectLcp(lcpObserver.takeRecords());
+      if (lcpMs === null) {
+        await new Promise<void>(resolve => {
+          notifyLcp = resolve;
+          timer = window.setTimeout(resolve, 3000);
+        });
+      }
+      collectLcp(lcpObserver.takeRecords());
+      collectShifts(clsObserver.takeRecords());
+      let cls = 0, sessionValue = 0, sessionStart = -Infinity, previous = -Infinity;
+      for (const entry of shifts.sort((a, b) => a.startTime - b.startTime)) {
+        if (entry.hadRecentInput) continue;
+        if (entry.startTime - previous >= 1000 || entry.startTime - sessionStart >= 5000) {
+          sessionStart = entry.startTime;
+          sessionValue = 0;
+        }
+        sessionValue += entry.value;
+        previous = entry.startTime;
+        cls = Math.max(cls, sessionValue);
+      }
+      const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+      const paint = performance.getEntriesByType('paint').find(entry => entry.name === 'first-contentful-paint');
+      return {
+        ttfbMs: nav ? nav.responseStart - nav.requestStart : null,
+        fcpMs: paint ? paint.startTime : null,
+        lcpMs, cls,
+        layoutShiftCount: shifts.filter(entry => !entry.hadRecentInput).length,
+        sampleUntilMs: performance.now(),
+        scope: 'laboratorio-local-hasta-vista-lista-antes-de-interaccion'
+      };
+    } finally {
+      if (timer !== undefined) window.clearTimeout(timer);
+      lcpObserver.disconnect();
+      clsObserver.disconnect();
+    }
+  });
+}
+
+function verificarCargaLocal(metrics: Awaited<ReturnType<typeof medirCargaLocal>>) {
+  expect(metrics.ttfbMs).not.toBeNull();
+  expect(Number.isFinite(metrics.ttfbMs)).toBe(true);
+  expect(metrics.ttfbMs!).toBeGreaterThanOrEqual(0);
+  expect(metrics.fcpMs).not.toBeNull();
+  expect(Number.isFinite(metrics.fcpMs)).toBe(true);
+  expect(metrics.fcpMs!).toBeGreaterThan(0);
+  expect(metrics.lcpMs).not.toBeNull();
+  expect(Number.isFinite(metrics.lcpMs)).toBe(true);
+  expect(metrics.lcpMs!).toBeGreaterThan(0);
+  expect(Number.isFinite(metrics.cls)).toBe(true);
+  expect(metrics.cls).toBeGreaterThanOrEqual(0);
+  expect(metrics.sampleUntilMs).toBeGreaterThanOrEqual(metrics.lcpMs!);
+}
+
 test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
   test.describe.configure({ retries: 0 });
 
@@ -163,6 +243,8 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       await page.goto('/plataforma/auditoria-ux-v5', { waitUntil: 'load' });
       const enlace = page.getByRole('link', { name: 'Volver a administración global' });
       await expect(enlace).toBeVisible();
+      const metrics = await medirCargaLocal(page);
+      verificarCargaLocal(metrics);
       let focused = false;
       for (let i = 0; i < 32; i++) {
         await page.keyboard.press('Tab');
@@ -188,18 +270,6 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
       });
       expect(contraste).toBeGreaterThanOrEqual(4.5);
-      const metrics = await page.evaluate(() => {
-        const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-        const paint = performance.getEntriesByType('paint').find(entry => entry.name === 'first-contentful-paint');
-        return {
-          ttfbMs: nav ? Math.round((nav.responseStart - nav.requestStart) * 100) / 100 : null,
-          fcpMs: paint ? Math.round(paint.startTime * 100) / 100 : null,
-          lcpMs: null,
-          cls: null
-        };
-      });
-      expect(metrics.ttfbMs === null || (Number.isFinite(metrics.ttfbMs) && metrics.ttfbMs >= 0)).toBe(true);
-      expect(metrics.fcpMs === null || (Number.isFinite(metrics.fcpMs) && metrics.fcpMs >= 0)).toBe(true);
       console.log('C15_AUTH_UX_LOCAL_SAMPLE ' + JSON.stringify({ width, contraste, ...metrics }));
       // Estas muestras localhost no equivalen a CWV RUM ni auditoria WCAG global.
     }
@@ -239,6 +309,8 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         const main = page.getByRole('main');
         await expect(main).toHaveCount(1);
         await expect(main.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        const metrics = await medirCargaLocal(page);
+        verificarCargaLocal(metrics);
         await page.evaluate(() => document.fonts.ready);
         const evidencia = await main.evaluate(root => {
           const rgb = (value: string): number[] | null => {
@@ -320,6 +392,10 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         // Los fondos complejos, iconos, imagenes, solapamientos, estados no visitados
         // y otros criterios WCAG no se certifican por esta medicion de colores CSS.
         const id = ruta.split('/').pop() + '-' + width;
+        await testInfo.attach('rendimiento-' + id, {
+          body: JSON.stringify({ ruta, width, ...metrics }), contentType: 'application/json'
+        });
+        console.log('C15_AUTH_UX_LOCAL_SAMPLE ' + JSON.stringify({ ruta, width, ...metrics }));
         await testInfo.attach('contraste-' + id, {
           body: JSON.stringify({ ruta, width, ...evidencia }), contentType: 'application/json'
         });
