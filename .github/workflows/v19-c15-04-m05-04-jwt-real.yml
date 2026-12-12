@@ -8,6 +8,11 @@ on:
       - 'frontend/e2e/c15-04-m05-04-private-native-zoom.mjs'
       - 'frontend/e2e/css-text-contrast.ts'
       - 'frontend/playwright.c15-04-m05-04-real.config.ts'
+      - 'frontend/angular.json'
+      - 'frontend/package.json'
+      - 'frontend/scripts/bundle-initial-evidence*'
+      - 'frontend/scripts/performance-bundle-baseline.mjs'
+      - 'frontend/scripts/analyze-angular-stats.mjs'
       # A111: volver a probar ampliacion de texto al cambiar superficies auditadas.
       - 'frontend/src/app/features/plataforma/c01-02-m04-01-capability-catalog.component.ts'
       - 'frontend/src/app/features/plataforma/c15-02-m04-01-revision-arquitectura.component.ts'
@@ -243,7 +248,8 @@ jobs:
         run: |
           set -euo pipefail
           npm run lint
-          npm run build:prod
+          node --test scripts/bundle-initial-evidence.test.mjs
+          npm run perf:bundle-baseline
       - name: Regresion Angular dirigida - error y reintento de proveedores
         working-directory: frontend
         run: npm run test:unit -- --include=src/app/features/proveedores/proveedores-list.component.spec.ts
@@ -284,5 +290,7 @@ jobs:
             frontend/test-results/
             frontend/playwright-report/
             frontend/c1504-private-native-zoom-evidence/
+            frontend/dist/solqaryn-frontend/performance-bundle-baseline.json
+            frontend/dist/solqaryn-frontend/angular-stats-summary.json
           if-no-files-found: warn
           retention-days: 14

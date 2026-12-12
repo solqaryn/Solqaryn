@@ -1,13 +1,14 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { initialBundleEvidence } from './bundle-initial-evidence.mjs';
 
 const distRoot = resolve(process.cwd(), 'dist/solqaryn-frontend');
 const browserRoot = existsSync(join(distRoot, 'browser')) ? join(distRoot, 'browser') : distRoot;
 const indexPath = join(browserRoot, 'index.html');
 
 if (!existsSync(indexPath)) {
-  console.error('No se encontró el build productivo. Ejecuta npm run build:prod antes del baseline.');
+  console.error('No se encontró el build productivo. Ejecuta npm run build:stats antes del baseline.');
   process.exit(1);
 }
 
@@ -33,11 +34,13 @@ function metrics(path) {
 
 const all = collect(browserRoot).map(metrics);
 const index = readFileSync(indexPath, 'utf8');
-const initialRefs = new Set(
-  [...index.matchAll(/(?:src|href)=["']([^"']+\.(?:js|css))["']/g)]
-    .map(match => match[1].replace(/^\.\//, '').replace(/^\//, ''))
-);
-const initial = all.filter(file => initialRefs.has(file.file));
+const statsPath = [join(distRoot, 'stats.json'), join(distRoot, 'browser-stats.json'),
+  join(browserRoot, 'stats.json'), join(browserRoot, 'browser-stats.json')].find(existsSync);
+if (!statsPath) throw new Error('Build stats required: npm run build:stats');
+const stats = JSON.parse(readFileSync(statsPath, 'utf8'));
+const config = JSON.parse(readFileSync(resolve(process.cwd(), 'angular.json'), 'utf8'));
+const budgets = config.projects['solqaryn-frontend'].architect.build.configurations.production.budgets;
+const { initial, budget, status } = initialBundleEvidence(index, stats.outputs ?? {}, all, budgets);
 
 function sum(files, key) {
   return files.reduce((total, file) => total + file[key], 0);
@@ -46,10 +49,10 @@ function sum(files, key) {
 const report = {
   generatedAtUtc: new Date().toISOString(),
   buildRoot: relative(process.cwd(), browserRoot).replaceAll('\\', '/'),
-  existingInitialBudget: {
-    warningBytes: 1024 * 1024,
-    errorBytes: 2 * 1024 * 1024
-  },
+  sourceSha: process.env.GITHUB_SHA ?? null,
+  existingInitialBudget: budget,
+  initialBudgetStatus: status,
+  initialEvidence: 'index plus transitive static JS/CSS imports; external and lazy excluded',
   initial: {
     fileCount: initial.length,
     rawBytes: sum(initial, 'rawBytes'),
