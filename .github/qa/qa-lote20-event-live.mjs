@@ -62,10 +62,10 @@ async function main(){
     check(list(await call(b,'GET',paths.entry)).length===0,'initial empty B ledger');
     stage='fixture A accounts';
     const ownAccounts=await call(a,'GET',paths.account);
-    check(Array.isArray(ownAccounts)&&ownAccounts.length===2&&ownAccounts.some(x=>x.id===source.debit)&&ownAccounts.some(x=>x.id===source.credit),'owned configuration accounts');
+    check(Array.isArray(ownAccounts)&&ownAccounts.length===2&&ownAccounts.some(x=>x.id===source.debit&&x.codigo==='QA-EVENT-DEBE'&&x.activa===true&&x.aceptaMovimientos===true)&&ownAccounts.some(x=>x.id===source.credit&&x.codigo==='QA-EVENT-HABER'&&x.activa===true&&x.aceptaMovimientos===true),'owned configuration accounts');
     stage='fixture B accounts';
     const foreignAccounts=await call(b,'GET',paths.account);
-    check(Array.isArray(foreignAccounts)&&foreignAccounts.length===2&&foreignAccounts.some(x=>x.id===source.foreignDebit)&&foreignAccounts.some(x=>x.id===source.foreignCredit),'other configuration accounts');
+    check(Array.isArray(foreignAccounts)&&foreignAccounts.length===2&&foreignAccounts.some(x=>x.id===source.foreignDebit&&x.codigo==='QA-EVENT-DEBE'&&x.activa===true&&x.aceptaMovimientos===true)&&foreignAccounts.some(x=>x.id===source.foreignCredit&&x.codigo==='QA-EVENT-HABER'&&x.activa===true&&x.aceptaMovimientos===true),'other configuration accounts');
     console.log('QA_LOTE20_EVENT_ACCOUNTS=PASS');
     stage='source draft';
     const draft=await call(a,'GET',purchase);
