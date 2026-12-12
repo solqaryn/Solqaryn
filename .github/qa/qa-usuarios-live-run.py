@@ -65,14 +65,14 @@ if sys.argv[1:]==["--cleanup"]:
     revoke()
     sys.exit(0)
 
-BASE="0bb9b8957b7621d7201b409494192a3ac2871a38"
-FILES=[".github/qa/qa-usuarios-live-run.py",".github/qa/qa-usuarios-live.mjs",".github/workflows/qa-usuarios-live.yml","CHANGELOG_AI.md"]
+BASE="b2f90fe494cbe4fea687c4c8b9372708ee999cd0"
+FILES=["frontend/src/app/features/usuarios/usuario-form.component.ts","frontend/src/app/features/usuarios/usuario-form.component.html","frontend/src/app/features/usuarios/usuario-form.component.spec.ts","frontend/src/app/services/usuario.service.ts","frontend/src/app/services/usuario.service.spec.ts",".github/workflows/qa-usuarios-lote25.yml",".github/qa/qa-usuarios-live-run.py",".github/qa/qa-usuarios-live.mjs",".github/workflows/qa-usuarios-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE,"Exact QA ancestry")
     require(set(git("diff","--name-only",BASE,head).splitlines())==set(FILES),"Exact LIVE delta")
     subprocess.check_call(["git","diff","--check",BASE,head])
-    equivalent(BASE,head,("backend","frontend",*GUARDS))
+    equivalent(BASE,head,("backend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
     return head
 def approved(head):
@@ -97,9 +97,32 @@ def stable(head):
     raise RuntimeError("Stable QA identity missing")
 head=scope()
 require(not sys.argv[1:] and not journal.exists(),"Fixture journal already exists")
-for rid,sha in ((48950792535,BASE),(48950792772,BASE),(48947992312,"7d78a07dd1c362db845f79fda261de5b8ecd3ad4")):
+for rid,sha in ((48950792535,"0bb9b8957b7621d7201b409494192a3ac2871a38"),(48950792772,"0bb9b8957b7621d7201b409494192a3ac2871a38"),(48947992312,"7d78a07dd1c362db845f79fda261de5b8ecd3ad4")):
     r=api(f"actions/runs/{rid}")
     require(r["head_sha"]==sha and r["head_branch"]=="qa" and r["status"]=="completed" and r["conclusion"]=="success" and r["run_attempt"]==1,"Prior causal approval "+str(rid))
+previous=api("actions/runs/48998493364")
+require(previous["head_sha"]==BASE and previous["head_branch"]=="qa" and previous["status"]=="completed" and previous["conclusion"]=="failure" and previous["run_attempt"]==1,"Exact failed LIVE predecessor")
+def wait_ci():
+    required={".github/workflows/qa-usuarios-lote25.yml",".github/workflows/qa-ui01-cierre-unico.yml"}
+    for attempt in range(90):
+        require(scope()==head,"Changed QA HEAD during CI gate")
+        runs=api("actions/runs?branch=qa&event=push&head_sha="+head+"&per_page=100")["workflow_runs"]
+        selected={}
+        for r in runs:
+            path=r.get("path","").split("@",1)[0]
+            if path in required and r.get("head_sha")==head and r.get("head_branch")=="qa":
+                require(r.get("run_attempt")==1 and path not in selected,"Ambiguous causal CI")
+                selected[path]=r
+        for r in selected.values():
+            if r["status"]=="completed":
+                require(r["conclusion"]=="success","Causal CI failed")
+        if set(selected)==required and all(r["status"]=="completed" and r["conclusion"]=="success" for r in selected.values()):
+            print("QA_USUARIOS_CURRENT_CI=PASS",flush=True)
+            return
+        if attempt<89:
+            time.sleep(10)
+    raise RuntimeError("Causal CI did not complete within bounded gate")
+wait_ci()
 require(sql("SELECT COUNT(*) FROM __EFMigrationsHistory;","history")=="120" and sql("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11';","V11")=="1","Exact V11 schema")
 require(sql("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE';","tables")=="142","Exact QA table count")
 pair=stable(head)

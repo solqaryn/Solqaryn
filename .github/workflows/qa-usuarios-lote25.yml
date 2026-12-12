@@ -34,7 +34,9 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
+          npm run test:unit -- --include=src/app/services/usuario.service.spec.ts
           npm run test:unit -- --include=src/app/features/usuarios/usuarios.component.spec.ts
           npm run test:unit -- --include=src/app/features/usuarios/usuario-detail.component.spec.ts
+          npm run test:unit -- --include=src/app/features/usuarios/usuario-form.component.spec.ts
           npm run build:prod
           echo QA_LOTE25_FRONTEND=PASS

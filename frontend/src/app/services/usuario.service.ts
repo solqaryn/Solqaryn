@@ -24,7 +24,14 @@ export class UsuarioService {
   }
 
   getPaged(request: Partial<PagedRequest>): Observable<ApiResponse<PagedResult<Usuario>>> {
-    return this.http.get<ApiResponse<PagedResult<Usuario>>>(`${this.apiUrl}/paginado`, { params: request as any });
+    const params: Record<string, string | number> = {};
+    if (request.page !== undefined) params['page'] = request.page;
+    if (request.pageSize !== undefined) params['pageSize'] = request.pageSize;
+    const search = request.search?.trim();
+    if (search) params['search'] = search;
+    if (request.sortBy) params['sortBy'] = request.sortBy;
+    if (request.sortDirection) params['sortDirection'] = request.sortDirection;
+    return this.http.get<ApiResponse<PagedResult<Usuario>>>(`${this.apiUrl}/paginado`, { params });
   }
 
   getById(id: number): Observable<ApiResponse<UsuarioDetalle>> {

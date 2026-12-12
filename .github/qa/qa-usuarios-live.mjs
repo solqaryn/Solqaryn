@@ -48,7 +48,19 @@ check(new Set([spec.a.id,spec.b.id,spec.c.id,spec.d.id]).size===4,'distinct targ
 const path='/usuarios/paginado';
 const pageQuery=(page,size,search='')=>path+'?'+new URLSearchParams({page:String(page),pageSize:String(size),sortBy:'NombreUsuario',sortDirection:'asc',...(search?{search}:{})});
 function exactPage(data,p,size,total,ids){
-  check(data.page===p&&data.pageSize===size&&data.totalCount===total&&data.totalPages===Math.ceil(total/size)&&Array.isArray(data.items)&&data.items.length===ids.length&&data.items.every((x,i)=>x.id===ids[i]),'exact page');
+  check(data.page===p,'page number mismatch');
+  check(data.pageSize===size,'page size mismatch');
+  check(data.totalCount===total,'page total mismatch');
+  check(data.totalPages===Math.ceil(total/size),'page count mismatch');
+  check(Array.isArray(data.items)&&data.items.length===ids.length,'page item count mismatch');
+  check(data.items.every((x,i)=>x.id===ids[i]),'page identity or order mismatch');
+}
+function browserQuery(response,search=''){
+  const u=new URL(response.url());
+  check(u.origin===origin&&u.pathname==='/api'+path,'browser page endpoint');
+  check(u.searchParams.get('page')==='1'&&u.searchParams.get('pageSize')==='100','browser pagination parameters');
+  check(u.searchParams.get('sortBy')==='NombreUsuario'&&u.searchParams.get('sortDirection')==='asc','browser order parameters');
+  check(search?u.searchParams.get('search')===search:!u.searchParams.has('search'),'browser search parameter');
 }
 async function main(){
   const anonymous=await request.newContext({ignoreHTTPSErrors:false});
@@ -94,6 +106,7 @@ async function main(){
     await expect(page.locator('nav[aria-label="Navegación principal"]')).toBeAttached();
     stage='browser list';
     const [initial]=await Promise.all([reply(page,'GET',path),page.goto(origin+'/usuarios',{waitUntil:'domcontentloaded'})]);
+    browserQuery(initial);
     exactPage(await envelope(initial,200),1,100,3,[spec.a.id,spec.c.id,spec.d.id]);
     const panel=page.locator('app-usuarios');
     const table=panel.getByRole('region',{name:'Tabla de usuarios',exact:true});
@@ -116,12 +129,15 @@ async function main(){
     await panel.getByRole('combobox',{name:'Estado de esta página',exact:true}).click();
     await page.getByRole('option',{name:'Todos',exact:true}).click();
     const [filtered]=await Promise.all([reply(page,'GET',path),search.fill(spec.c.user)]);
+    browserQuery(filtered,spec.c.user);
     exactPage(await envelope(filtered,200),1,100,1,[spec.c.id]);
     await expect(rows).toHaveCount(1);
     const [empty]=await Promise.all([reply(page,'GET',path),search.fill(spec.b.user)]);
+    browserQuery(empty,spec.b.user);
     exactPage(await envelope(empty,200),1,100,0,[]);
     await expect(table.getByText('No hay usuarios que coincidan con los filtros de esta página.',{exact:true})).toBeVisible();
     const [cleared]=await Promise.all([reply(page,'GET',path),panel.getByRole('button',{name:'Limpiar filtros',exact:true}).click()]);
+    browserQuery(cleared);
     exactPage(await envelope(cleared,200),1,100,3,[spec.a.id,spec.c.id,spec.d.id]);
     await expect(rows).toHaveCount(3);
     stage='list recovery';
@@ -141,6 +157,7 @@ async function main(){
     await expect(table).toHaveCount(0);
     await ctx.unroute(listUrl,failList);
     const [recovered]=await Promise.all([reply(page,'GET',path),panel.getByRole('button',{name:'Reintentar consulta',exact:true}).click()]);
+    browserQuery(recovered);
     exactPage(await envelope(recovered,200),1,100,3,[spec.a.id,spec.c.id,spec.d.id]);
     await expect(rows).toHaveCount(3);
     console.log('QA_USUARIOS_LIST_RECOVERY=PASS');
@@ -184,6 +201,7 @@ async function main(){
     await expect(detailPanel.getByRole('heading',{name:spec.b.user,exact:true})).toHaveCount(0);
     stage='responsive list';
     const [returned]=await Promise.all([reply(page,'GET',path),page.goto(origin+'/usuarios',{waitUntil:'domcontentloaded'})]);
+    browserQuery(returned);
     exactPage(await envelope(returned,200),1,100,3,[spec.a.id,spec.c.id,spec.d.id]);
     for(const width of widths){await page.setViewportSize({width,height:900});await expect(table).toBeVisible();await expect(rows).toHaveCount(3);await geometry();}
     check(writes===0,'no business writes');

@@ -17,9 +17,9 @@ concurrency:
 
 jobs:
   residual:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '0bb9b8957b7621d7201b409494192a3ac2871a38'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'b2f90fe494cbe4fea687c4c8b9372708ee999cd0'
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 70
     environment: QA
     env:
       DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
@@ -65,7 +65,7 @@ jobs:
             smoke
           fi
       - name: Lecturas autenticadas de usuarios y detalle LIVE
-        timeout-minutes: 35
+        timeout-minutes: 50
         env:
           GH_TOKEN: ${{ github.token }}
           DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}

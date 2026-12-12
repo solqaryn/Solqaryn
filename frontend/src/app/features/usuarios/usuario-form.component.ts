@@ -2,7 +2,8 @@ import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, inject, signal, computed, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
+import { Subscription, take, defaultIfEmpty } from 'rxjs';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -15,6 +16,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { UsuarioService } from '../../services/usuario.service';
 import { RolService } from '../../services/rol.service';
 import { Rol } from '../../core/models/rol.model';
+import { UpdateUsuarioValue } from '../../core/models/usuario.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 
 const USUARIO_VALIDO = /^[a-zA-Z0-9._-]{3,50}$/;
@@ -46,15 +48,26 @@ export class UsuarioFormComponent implements OnInit {
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly errorConsulta = signal<string | null>(null);
   readonly roles = signal<Rol[]>([]);
-  readonly usuarioOriginal = signal('');
+  private readonly nombreOriginal = signal('');
+  private readonly registroListo = signal(false);
   readonly rolActualNombre = signal('—');
-  readonly puedeAsignarRol = signal(false);
-  readonly puedeRestablecerPassword = signal(false);
+  readonly puedeAdministrar = computed(() => this.editor.valido('Editar') &&
+    this.permisosRuntime.esAdministrador());
+  readonly puedeAsignarRol = computed(() => this.puedeAdministrar() &&
+    this.permisosRuntime.puede('Usuarios', 'AsignarRol'));
+  readonly puedeRestablecerPassword = computed(() => this.puedeAdministrar() &&
+    this.permisosRuntime.puede('Usuarios', 'RestablecerContrasena'));
+  readonly cargado = computed(() => this.puedeAdministrar() && this.registroListo());
+  readonly usuarioOriginal = computed(() => this.cargado() ? this.nombreOriginal() : '');
 
   private usuarioId = 0;
   private rolIdOriginal: number | undefined;
-  private rolLegadoOriginal = 'Vendedor';
+  private rolLegadoOriginal = '';
+  private consulta = 0;
+  private lectura?: Subscription;
+  private consultaRoles?: Subscription;
 
   readonly form = this.fb.group({
     nombreUsuario: ['', [Validators.required, Validators.pattern(USUARIO_VALIDO)]],
@@ -69,73 +82,154 @@ export class UsuarioFormComponent implements OnInit {
     private usuarioService: UsuarioService,
     private rolService: RolService,
     private snackBar: MatSnackBar
-  ) {}
+  ) {
+    effect(() => {
+      if (this.puedeAdministrar()) return;
+      untracked(() => {
+        ++this.consulta;
+        this.lectura?.unsubscribe();
+        this.consultaRoles?.unsubscribe();
+        this.registroListo.set(false);
+        this.loading.set(false);
+        this.saving.set(false);
+        this.nombreOriginal.set('');
+        this.rolIdOriginal = undefined;
+        this.rolLegadoOriginal = '';
+        this.rolActualNombre.set('—');
+        this.roles.set([]);
+        this.form.reset();
+        this.errorMessage.set(null);
+        this.errorConsulta.set('La autoridad de edición cambió. Consulta de nuevo si recuperas el acceso.');
+        if (this.editor.ref) this.editor.cerrar(false);
+      });
+    });
+  }
 
   ngOnInit(): void {
-    this.puedeAsignarRol.set(this.permisosRuntime.puede('Usuarios', 'AsignarRol'));
-    this.puedeRestablecerPassword.set(
-      this.permisosRuntime.puede('Usuarios', 'RestablecerContrasena')
-    );
+    if (this.editor.ref) {
+      this.cargar(this.editor.id);
+    } else {
+      this.route.paramMap.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe(params =>
+        this.cargar(params.get('id')));
+    }
+  }
 
-    if (!this.puedeAsignarRol()) this.form.controls.rolId.disable();
-    if (!this.puedeRestablecerPassword()) this.form.controls.nuevaPassword.disable();
+  reintentar(): void {
+    if (!this.saving()) this.cargar(this.usuarioId);
+  }
 
-    this.usuarioId = Number(this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id'));
-    if (this.editor.ref && !this.editor.valido('Editar')) { this.editor.cerrar(false); return; }
-    if (!Number.isInteger(this.usuarioId) || this.usuarioId <= 0) {
-      if (this.editor.ref) this.editor.cerrar(false); else void this.router.navigate(['/usuarios']);
+  private vigente(consulta: number, id: number): boolean {
+    return consulta === this.consulta && id === this.usuarioId && this.puedeAdministrar();
+  }
+
+  private cargar(valor: string | number | null | undefined): void {
+    const consulta = ++this.consulta;
+    this.lectura?.unsubscribe();
+    this.consultaRoles?.unsubscribe();
+    this.registroListo.set(false);
+    this.loading.set(false);
+    this.saving.set(false);
+    this.errorMessage.set(null);
+    this.errorConsulta.set(null);
+    this.roles.set([]);
+    this.nombreOriginal.set('');
+    this.rolActualNombre.set('—');
+    this.rolIdOriginal = undefined;
+    this.rolLegadoOriginal = '';
+    this.form.reset();
+    const texto = String(valor ?? '');
+    const id = /^[1-9][0-9]*$/.test(texto) ? Number(texto) : 0;
+    this.usuarioId = id;
+    if (!this.puedeAdministrar()) {
+      if (this.editor.ref) this.editor.cerrar(false);
       return;
     }
-
-    this.usuarioService.getById(this.usuarioId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (usuario) => {
-        const u = usuario.data;
-        this.usuarioOriginal.set(u.nombreUsuario);
+    if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) {
+      this.errorConsulta.set('El identificador del usuario no es válido.');
+      return;
+    }
+    this.loading.set(true);
+    if (this.puedeAsignarRol()) this.form.controls.rolId.enable();
+    else this.form.controls.rolId.disable();
+    if (this.puedeRestablecerPassword()) this.form.controls.nuevaPassword.enable();
+    else this.form.controls.nuevaPassword.disable();
+    const fallo = () => {
+      if (!this.vigente(consulta,id)) return;
+      this.loading.set(false);
+      this.errorConsulta.set('No se pudo confirmar el usuario. Reintenta la consulta.');
+    };
+    this.lectura = this.usuarioService.getById(id).pipe(take(1), defaultIfEmpty(null),
+      takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: res => {
+        if (!this.vigente(consulta,id)) return;
+        const u = res?.data;
+        if (res?.success !== true || !u || u.id !== id ||
+            typeof u.nombreUsuario !== 'string' || !u.nombreUsuario.trim() || u.nombreUsuario.length > 100 ||
+            typeof u.nombreCompleto !== 'string' || u.nombreCompleto.length > 150 ||
+            typeof u.rol !== 'string' ||
+            typeof u.rolId !== 'number' || !Number.isSafeInteger(u.rolId) || u.rolId <= 0) {
+          fallo(); return;
+        }
+        this.nombreOriginal.set(u.nombreUsuario);
         this.rolIdOriginal = u.rolId;
         this.rolLegadoOriginal = u.rol;
         this.rolActualNombre.set(u.rolNombre || u.rol);
         this.form.patchValue({
-          nombreUsuario: u.nombreUsuario,
-          nombreCompleto: u.nombreCompleto,
-          rolId: u.rolId ?? null,
-          nuevaPassword: ''
+          nombreUsuario: u.nombreUsuario, nombreCompleto: u.nombreCompleto,
+          rolId: u.rolId, nuevaPassword: ''
         });
-
-        if (this.puedeAsignarRol()) this.cargarRoles(u.rolId);
-        else this.loading.set(false);
+        if (this.puedeAsignarRol()) this.cargarRoles(consulta,id);
+        else { this.registroListo.set(true); this.loading.set(false); }
       },
-      error: (err) => {
-        this.loading.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudo cargar el usuario.');
-      }
+      error: fallo
     });
   }
 
-  private cargarRoles(rolActualId?: number): void {
-    this.rolService.getAll(false).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (roles) => {
-        this.roles.set(roles.data.filter((rol) => rol.activo || rol.id === rolActualId));
+  private cargarRoles(consulta: number, id: number): void {
+    const fallo = () => {
+      if (!this.vigente(consulta,id)) return;
+      this.loading.set(false);
+      this.errorConsulta.set('No se pudieron confirmar los roles asignables. Reintenta la consulta.');
+    };
+    if (!this.permisosRuntime.puede('Roles', 'Ver')) { fallo(); return; }
+    this.consultaRoles = this.rolService.getAll(false).pipe(take(1), defaultIfEmpty(null),
+      takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: res => {
+        if (!this.vigente(consulta,id)) return;
+        const datos = res?.data;
+        if (res?.success !== true || !Array.isArray(datos) || !this.puedeAsignarRol() ||
+            !this.permisosRuntime.puede('Roles', 'Ver') ||
+            !datos.every(r => !!r && Number.isSafeInteger(r.id) && r.id > 0 &&
+              typeof r.nombre === 'string' && !!r.nombre.trim() &&
+              typeof r.activo === 'boolean' && typeof r.esAdministrador === 'boolean') ||
+            new Set(datos.map(r => r.id)).size !== datos.length) { fallo(); return; }
+        const activos = datos.filter(r => r.activo);
+        this.roles.set(activos);
+        if (!activos.some(r => r.id === this.rolIdOriginal)) this.form.controls.rolId.setValue(null);
+        this.registroListo.set(true);
         this.loading.set(false);
       },
-      error: (err) => {
-        this.loading.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudieron cargar los roles asignables.');
-      }
+      error: fallo
     });
   }
 
   async guardar(): Promise<void> {
-    if (this.form.invalid || this.form.disabled || this.loading() || this.saving()) {
+    if (!this.cargado() || this.form.invalid || this.form.disabled || this.loading() || this.saving()) {
       this.form.markAllAsTouched();
       return;
     }
-
+    const consulta = this.consulta, id = this.usuarioId;
     const valor = this.form.getRawValue();
+    const nombre = (valor.nombreCompleto ?? '').trim().replace(/\s+/g, ' ');
+    const usuario = (valor.nombreUsuario ?? '').trim();
+    if (!USUARIO_VALIDO.test(usuario) || nombre.length < 3 || nombre.length > 150) {
+      this.errorMessage.set('Revisa el nombre de usuario y el nombre completo.');
+      return;
+    }
     let rolId = this.rolIdOriginal;
     let rolLegado = this.rolLegadoOriginal;
-
     if (this.puedeAsignarRol()) {
-      const rol = this.roles().find((item) => item.id === valor.rolId);
+      const rol = this.roles().find(item => item.id === valor.rolId && item.activo);
       if (!rol) {
         this.errorMessage.set('Selecciona un rol activo.');
         return;
@@ -143,30 +237,51 @@ export class UsuarioFormComponent implements OnInit {
       rolId = rol.id;
       rolLegado = rol.esAdministrador ? 'Administrador' : 'Vendedor';
     }
-
+    const password = valor.nuevaPassword || undefined;
+    if (password && (!this.puedeRestablecerPassword() || !PASSWORD_SEGURA.test(password))) {
+      this.errorMessage.set('No se puede autorizar la nueva contraseña.');
+      return;
+    }
+    const dto: UpdateUsuarioValue = {
+      nombreUsuario: usuario, nombreCompleto: nombre, rol: rolLegado, rolId,
+      nuevaPassword: password
+    };
     this.saving.set(true);
-    if (!await this.editor.confirmar('Editar', { titulo: 'Confirmar actualización', mensaje: '¿Deseas guardar los datos, rol y cambios autorizados de este usuario?', confirmarTexto: 'Guardar cambios' }) ||
-        (this.puedeAsignarRol() && !this.permisosRuntime.puede('Usuarios', 'AsignarRol')) ||
-        (valor.nuevaPassword?.trim() && !this.permisosRuntime.puede('Usuarios', 'RestablecerContrasena'))) { this.saving.set(false); return; }
+    const confirmado = await this.editor.confirmar('Editar', {
+      titulo: 'Confirmar actualización',
+      mensaje: '¿Deseas guardar los datos, rol y cambios autorizados de este usuario?',
+      confirmarTexto: 'Guardar cambios'
+    });
+    if (!this.vigente(consulta,id) || !this.cargado() || !confirmado ||
+        (rolId !== this.rolIdOriginal && !this.puedeAsignarRol()) ||
+        (password && !this.puedeRestablecerPassword())) {
+      if (consulta === this.consulta) this.saving.set(false);
+      return;
+    }
     this.errorMessage.set(null);
-    this.usuarioService.update(this.usuarioId, {
-      nombreUsuario: valor.nombreUsuario!.trim(),
-      nombreCompleto: valor.nombreCompleto!.trim(),
-      rol: rolLegado,
-      rolId,
-      nuevaPassword: this.puedeRestablecerPassword()
-        ? valor.nuevaPassword?.trim() || undefined
-        : undefined
-    }).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: () => {
+    const fallo = () => {
+      if (!this.vigente(consulta,id)) return;
+      this.saving.set(false);
+      this.errorMessage.set('No se pudo confirmar la actualización. Consulta el registro antes de volver a guardar.');
+      this.registroListo.set(false);
+      this.errorConsulta.set(this.errorMessage());
+      this.form.controls.nuevaPassword.reset('');
+    };
+    this.usuarioService.update(id,dto).pipe(take(1), defaultIfEmpty(null),
+      takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: res => {
+        if (!this.vigente(consulta,id)) return;
+        const u = res?.data;
+        if (res?.success !== true || !u || u.id !== id ||
+            u.nombreUsuario !== dto.nombreUsuario || u.nombreCompleto !== dto.nombreCompleto ||
+            u.rolId !== dto.rolId) { fallo(); return; }
         this.saving.set(false);
+        this.form.controls.nuevaPassword.reset('');
         this.snackBar.open('Usuario actualizado correctamente.', 'Cerrar', { duration: 4000 });
-        if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/usuarios', this.usuarioId]);
+        if (this.editor.ref) this.editor.cerrar(true);
+        else void this.router.navigate(['/usuarios', id]);
       },
-      error: (err) => {
-        this.saving.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudo actualizar el usuario.');
-      }
+      error: fallo
     });
   }
 }
