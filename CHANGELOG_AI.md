@@ -1062,3 +1062,10 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 - TASK_ID=6adc2e55f47c81919f6374e561687076; RUN_ID=71202063-f8b8-832b-ba1e-36f8a1198067; base 198355dab1f441edd8441d1ce10cef4dd9bd0c43; Scope Lock 48911885268 SUCCESS; V5 48911885232 SUCCESS; V17 propio 2000000631; conservar H/I. DEV01 candidato A5 sujeto a independencia.
 - D631: cola acotada real consumia preflight sin auditoria. Integrar el decorador existente como dependencia obligatoria sin ruta directa; cada elemento admitido pasa por log y sink antes de devolver candidato. Mantener limites, orden, cancelacion, denegacion por defecto y ausencia de efectos. Pruebas xUnit de orden, IDs opacos, denegaciones de log/sink; controlador HTTP/JWT/MySQL aislado utiliza ahora la cola real, sin eliminar aserciones anteriores. Revision estatica; CI nueva pendiente, no PASS. No habilitar fuente/politica comercial D01-D08 ni modificar esquema o permisos. E631 y A5 independiente pendientes; revert ordinario dev.
+
+
+## V44 R1 - C04-02.M03.06 - DEV02 - 2026-12-11 - integrar snapshot fisico con auditoria contractual
+
+- TASK_ID=6af16bb9492c8191b8e8c7d606f11507; RUN_ID=029becff-5c40-832e-bf6b-394e83cd9db4; base dc3f65d49c06a992685d06a78872666b7c4c11cc; Scope Lock 48921153877 SUCCESS; V5 48921153870 SUCCESS; V17 propio 2000000631; H/I conservados. DEV01 candidato A5 sujeto a independencia.
+- D631/E631: integra adaptador de snapshot MySQL aislado existente con consumidor HTTP/JWT, cola auditada y sink durable. Dos filas con mismo contrato y estados/versiones distintos A/B; lectura fisica por empresa, politica no verificada, denegacion A sin politica y B ajena, auditoria exacta de siete intentos y un candidato sintetico previo. Conserva pruebas previas de revocacion, timeout, 401/403 y ausencia de efectos. No se habilita integracion comercial ni se fabrican aprobaciones D01-D08. No cambia runtime desplegado ni schema institucional.
+- Revision estatica; CI fisica exacta pendiente, no PASS, no A5/LISTO. Fuente/politica autentica y A5 independiente pendientes; revert ordinario dev.
