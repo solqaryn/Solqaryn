@@ -13,6 +13,8 @@ import { TenantContextService, TenantContextoVerificado } from '../../core/auth/
 import { AuthService } from '../../core/auth/auth.service';
 import { Usuario } from '../../core/models/usuario.model';
 import { ApiResponse, PagedResult } from '../../core/models/api-response.model';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
+import { Rol } from '../../core/models/rol.model';
 
 const ctx = signal<TenantContextoVerificado | null>(null);
 const read = signal(true);
@@ -28,24 +30,33 @@ const page = (items: Usuario[], totalCount = items.length, pageNumber = 1): ApiR
 
 describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   let c: UsuariosComponent;
-  const api = {getPaged: vi.fn(), getAll: vi.fn(), updateEstado: vi.fn()};
+  const api = {getPaged: vi.fn(), getAll: vi.fn(), updateEstado: vi.fn(), create: vi.fn()};
   const roles = {getAll: vi.fn()};
   const empresas = {getAll: vi.fn()};
   const permisos = {esAdministrador: admin, puede: (modulo: string, accion: string) =>
-    modulo === 'Usuarios' && (accion === 'Ver' ? read() : edit())};
+    (modulo === 'Usuarios' && (accion === 'Ver' ? read() : edit())) ||
+    (modulo === 'Roles' && accion === 'Ver' && read())};
   const auth = {isAuthenticated: () => true};
   const snack = {open: vi.fn()};
+  const dialog = {open: vi.fn()};
+  const alertas = {confirmar: vi.fn()};
+  const rol: Rol = {id:2,nombre:'Operador',esSistema:false,esAdministrador:false,activo:true,
+    cantidadUsuarios:1,cantidadPermisos:2,fechaCreacion:'2026-12-12T00:00:00Z'};
+  const creado = {...row(9),nombreUsuario:'fixture.new',nombreCompleto:'Cuenta Nueva',rolId:2};
+  const respuestaAlta = (data: Usuario = creado): ApiResponse<Usuario> =>
+    ({success:true,message:'',errors:[],data});
   beforeEach(() => {
     vi.resetAllMocks();
     ctx.set(empresa(1)); read.set(true); edit.set(true); admin.set(true);
     api.getPaged.mockReturnValue(of(page([row(7),row(8)])));
-    roles.getAll.mockReturnValue(of({success:true,data:[]}));
+    roles.getAll.mockReturnValue(of({success:true,data:[rol]}));
+    alertas.confirmar.mockResolvedValue(true);
     TestBed.configureTestingModule({providers: [
       {provide: UsuarioService,useValue:api},{provide: RolService,useValue:roles},
       {provide: EmpresaService,useValue:empresas},{provide: PermisosRuntimeService,useValue:permisos},
       {provide: TenantContextService,useValue:{contextoVerificado:ctx}},
       {provide: AuthService,useValue:auth},{provide: MatSnackBar,useValue:snack},
-      {provide: MatDialog,useValue:{open:vi.fn()}}
+      {provide: MatDialog,useValue:dialog},{provide: AppAlertService,useValue:alertas}
     ]});
     c = TestBed.runInInjectionContext(() => new UsuariosComponent(
       api as unknown as UsuarioService, roles as unknown as RolService, empresas as unknown as EmpresaService,
@@ -179,4 +190,86 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     expect(c.puedeCambiarEstado(row(8))).toBe(false);
     expect(c.puedeEditar()).toBe(false);
   });
+
+  function abrirAlta() {
+    const cerrado = new Subject<boolean>();
+    const ref = {afterClosed: () => cerrado.asObservable(), close: vi.fn()};
+    dialog.open.mockReturnValueOnce(ref);
+    Object.defineProperty(c, 'crearUsuarioModal', {value: {}, configurable: true});
+    c.abrirCreacion();
+    c.form.setValue({nombreUsuario:'fixture.new',nombreCompleto:'Cuenta  Nueva',
+      password:'Aa1234567!',rolId:2});
+    return {ref,cerrado};
+  }
+
+  it('confirma el alta solo con la identidad, rol y estado esperados', async () => {
+    const {ref} = abrirAlta();
+    api.create.mockReturnValueOnce(of(respuestaAlta()));
+    await c.crear();
+    expect(api.create).toHaveBeenCalledWith({nombreUsuario:'fixture.new',nombreCompleto:'Cuenta Nueva',
+      password:'Aa1234567!',rol:'Vendedor',rolId:2});
+    expect(ref.close).toHaveBeenCalledWith(true);
+    expect(c.creacionIncierta()).toBe(false);
+    expect(c.saving()).toBe(false);
+  });
+
+  it.each([
+    {...respuestaAlta(),success:false},
+    respuestaAlta({...creado,rolId:3}),
+    respuestaAlta({...creado,id:0}),
+    respuestaAlta({...creado,activo:false})
+  ])('no confirma un alta con respuesta incompatible', async respuesta => {
+    const {ref} = abrirAlta();
+    api.create.mockReturnValueOnce(of(respuesta));
+    const antes = api.getPaged.mock.calls.length;
+    await c.crear();
+    expect(ref.close).not.toHaveBeenCalled();
+    expect(c.errorMessage()).toBeTruthy();
+    expect(c.creacionIncierta()).toBe(true);
+    expect(c.form.controls.password.value).toBe('');
+    expect(api.getPaged).toHaveBeenCalledTimes(antes+1);
+    await c.crear();
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconcilia una respuesta vacia sin reenviar el alta', async () => {
+    const {ref} = abrirAlta();
+    api.create.mockReturnValueOnce(EMPTY);
+    await c.crear();
+    expect(ref.close).not.toHaveBeenCalled();
+    expect(c.creacionIncierta()).toBe(true);
+    expect(c.saving()).toBe(false);
+    await c.crear();
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('no envia el alta si se pierde autoridad administrativa durante confirmacion', async () => {
+    abrirAlta();
+    let confirmar!: (valor: boolean) => void;
+    alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(r => confirmar = r));
+    const pendiente = c.crear();
+    admin.set(false);
+    confirmar(true);
+    await pendiente;
+    expect(api.create).not.toHaveBeenCalled();
+    expect(c.saving()).toBe(false);
+  });
+
+  it('descarta una respuesta de un modal de alta cerrado', async () => {
+    const anterior = abrirAlta();
+    const tarde = new Subject<ApiResponse<Usuario>>();
+    api.create.mockReturnValueOnce(tarde);
+    await c.crear();
+    expect(c.saving()).toBe(true);
+    anterior.cerrado.next(false);
+    anterior.cerrado.complete();
+    const nuevo = abrirAlta();
+    tarde.next(respuestaAlta());
+    tarde.complete();
+    expect(nuevo.ref.close).not.toHaveBeenCalled();
+    expect(anterior.ref.close).not.toHaveBeenCalled();
+    expect(c.form.controls.nombreUsuario.value).toBe('fixture.new');
+    expect(c.creacionIncierta()).toBe(false);
+  });
+
 });

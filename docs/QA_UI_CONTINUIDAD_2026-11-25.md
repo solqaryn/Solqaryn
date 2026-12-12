@@ -1,5 +1,9 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-12 Honduras — Lote 25: confirmacion y reconciliacion del alta administrativa
+
+Se corrige `UsuariosComponent.crear`: antes cerraba el dialogo con cualquier respuesta HTTP 2xx, sin comprobar success, identidad, rol ni estado. Se normaliza el nombre conforme a UsuarioAdministracionEmpresaService, exige rol activo del catalogo, autoridad empresarial y vigencia del modal antes y despues de confirmar, y solo acepta una respuesta con identificador positivo, nombre, rol y estado coincidentes. Una respuesta incierta o vacia conserva el dialogo, limpia la contrasena, bloquea el reenvio en ese dialogo y consulta el listado real; el operador debe verificar el resultado antes de otra alta. Las respuestas tardias de un dialogo cerrado no modifican el nuevo formulario. Ocho casos dirigidos nuevos para respuesta positiva, cuatro envolturas/identidades incompatibles, respuesta vacia, perdida de autoridad y respuesta tardia. Se conserva el detalle certificado y los 69/150; listado/editor siguen pendientes de CI y operaciones administrativas LIVE. Sin cambios en backend, contratos API, datos, permisos, esquema, infraestructura o version. MAPA_ARQUITECTURA: NO_APLICA; rollback por revert.
+
 ## 2026-12-12 Honduras — Lote 25: certificacion independiente del detalle de usuario
 
 **Dictamen actual: 69/150 rutas CERTIFICADAS (46 %), 81 NO CERTIFICADAS; 54/54 prioritarias; lotes 01 a 24 cerrados, lote 25 parcial 1/3.** Se certifica exclusivamente `/usuarios/1`, ruta de consulta sin mutaciones propias. El listado `/usuarios` conserva aprobacion de lectura y el editor `/usuarios/1/editar` conserva CI dirigida; ambos permanecen NO CERTIFICADOS hasta el cierre de sus operaciones administrativas.

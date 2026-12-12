@@ -94,15 +94,25 @@ export class UsuariosComponent implements OnInit {
 
   abrirCreacion(): void {
     const contexto = this.acciones.contexto();
-    if (!this.crearUsuarioModal || this.crearRef || !this.puedeCrear() || !this.acciones.vigente(contexto, 'Crear')) return;
+    if (!this.crearUsuarioModal || this.crearRef || !this.puedeCrear() || !this.puedeVerRoles() || !this.acciones.vigente(contexto, 'Crear')) return;
     this.contextoEditor = contexto;
     if (this.roles().length === 0) this.cargarRoles();
     this.form.reset();
+    this.creacionIncierta.set(false);
     this.errorMessage.set(null);
     this.mostrarFormulario.set(true);
     const ref = this.dialog.open(this.crearUsuarioModal, modalInstitucional('l', { ariaLabel: 'Nuevo usuario' }));
     this.crearRef = ref;
-    ref.afterClosed().subscribe(() => { if (this.crearRef !== ref) return; this.crearRef = undefined; this.mostrarFormulario.set(false); this.form.reset(); });
+    ref.afterClosed().pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (this.crearRef !== ref) return;
+      this.crearRef = undefined;
+      this.contextoEditor = null;
+      this.mostrarFormulario.set(false);
+      this.saving.set(false);
+      this.creacionIncierta.set(false);
+      this.errorMessage.set(null);
+      this.form.reset();
+    });
   }
 
   cancelarCreacion(): void { if (!this.saving()) this.crearRef?.close(); }
@@ -122,6 +132,7 @@ export class UsuariosComponent implements OnInit {
   readonly usuarioGestionado = signal<Usuario | null>(null);
   readonly loading = signal(true);
   readonly saving = signal(false);
+  readonly creacionIncierta = signal(false);
   readonly loadingMembresias = signal(false);
   readonly savingMembresia = signal(false);
   readonly errorMessage = signal<string | null>(null);
@@ -473,34 +484,66 @@ export class UsuariosComponent implements OnInit {
   }
 
   async crear(): Promise<void> {
-    if (this.saving() || !this.puedeCrear() || this.form.invalid) {
+    const ref = this.crearRef;
+    const contexto = this.contextoEditor;
+    const vigente = () => !!ref && this.crearRef === ref && this.contextoEditor === contexto &&
+      this.puedeCrear() && this.puedeVerRoles() && this.acciones.vigente(contexto, 'Crear') &&
+      this.acciones.vigente(contexto, 'Ver');
+    if (!vigente() || this.saving() || this.creacionIncierta() || this.form.invalid) {
       this.form.markAllAsTouched();
+      return;
+    }
+
+    const valor = this.form.getRawValue();
+    const nombreUsuario = (valor.nombreUsuario ?? '').trim();
+    const nombreCompleto = (valor.nombreCompleto ?? '').trim().replace(/\s+/g, ' ');
+    const password = valor.password ?? '';
+    const rolId = valor.rolId;
+    const rolVigente = () => rolId !== null && Number.isSafeInteger(rolId) && rolId > 0 &&
+      this.roles().some(r => r.id === rolId && r.activo === true);
+    if (!USUARIO_VALIDO.test(nombreUsuario) || nombreCompleto.length < 3 ||
+        nombreCompleto.length > 150 || !PASSWORD_SEGURA.test(password) || !rolVigente()) {
+      this.errorMessage.set('Revisa los datos del usuario y selecciona un rol activo.');
       return;
     }
 
     this.saving.set(true);
     this.errorMessage.set(null);
+    const confirmado = await this.acciones.confirmar('Crear', {
+      titulo: 'Confirmar nuevo usuario', mensaje: '¿Deseas crear este usuario con el rol seleccionado?',
+      confirmarTexto: 'Crear usuario'
+    });
+    if (!confirmado || !vigente() || !rolVigente()) {
+      if (this.crearRef === ref) this.saving.set(false);
+      return;
+    }
 
-    const valor = this.form.getRawValue();
-    if (!await this.acciones.confirmar('Crear', { titulo: 'Confirmar nuevo usuario', mensaje: '¿Deseas crear este usuario con el rol seleccionado?', confirmarTexto: 'Crear usuario' }) || !this.acciones.vigente(this.contextoEditor, 'Crear') || !this.permisosRuntime.puede('Usuarios', 'AsignarRol')) { this.saving.set(false); return; }
+    const fallo = () => {
+      if (!vigente()) return;
+      this.saving.set(false);
+      this.creacionIncierta.set(true);
+      this.form.controls.password.reset('');
+      this.errorMessage.set('No se pudo confirmar el alta. Cierra el formulario y verifica el listado antes de intentar crear otro usuario.');
+      this.cargar();
+    };
     this.usuarioService.create({
-      nombreUsuario: valor.nombreUsuario!.trim(),
-      nombreCompleto: valor.nombreCompleto!.trim(),
-      password: valor.password!,
-      rol: 'Vendedor',
-      rolId: valor.rolId!
-    }).subscribe({
-      next: () => {
+      nombreUsuario, nombreCompleto, password, rol: 'Vendedor', rolId: rolId!
+    }).pipe(take(1), defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        if (!vigente()) return;
+        const u = res?.data;
+        if (res?.success !== true || !u || !Number.isSafeInteger(u.id) || u.id <= 0 ||
+            u.nombreUsuario !== nombreUsuario || u.nombreCompleto !== nombreCompleto ||
+            u.rolId !== rolId || u.activo !== true || u.bloqueado !== false) {
+          fallo(); return;
+        }
         this.saving.set(false);
-        this.crearRef?.close(true);
+        ref?.close(true);
         this.mostrarFormulario.set(false);
         this.form.reset();
         this.cargar();
       },
-      error: (err) => {
-        this.saving.set(false);
-        this.errorMessage.set(err.error?.message ?? 'No se pudo crear el usuario.');
-      }
+      error: fallo
     });
   }
 

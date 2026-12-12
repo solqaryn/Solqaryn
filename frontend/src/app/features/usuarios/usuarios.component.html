@@ -1,6 +1,6 @@
 <div class="header-row">
   <h1 class="page-title">Usuarios</h1>
-  @if (puedeCrear()) {
+  @if (puedeCrear() && puedeVerRoles()) {
     <button mat-flat-button color="primary" type="button" (click)="abrirCreacion()">
       <mat-icon>add</mat-icon>
       Nuevo usuario
@@ -64,13 +64,13 @@
     </div>
 
     @if (errorMessage()) {
-      <p class="error">{{ errorMessage() }}</p>
+      <p class="error" role="alert">{{ errorMessage() }}</p>
     }
 
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" [disabled]="saving()" (click)="cancelarCreacion()">Cancelar</button>
-      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving()">
+      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || creacionIncierta()">
         @if (saving()) { <mat-spinner diameter="18"></mat-spinner> }
         Crear usuario
       </button>
