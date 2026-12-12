@@ -18,6 +18,10 @@ describe('C08-04.M04.02 - cinco estados visuales sectoriales sin autoridad', () 
     const fixture = await montar();
     const root: HTMLElement = fixture.nativeElement;
     expect(fixture.componentInstance.estadoPresentacion()).toBe('vacio');
+    // The authenticated AppComponent shell owns the single main landmark.
+    expect(root.querySelectorAll('main, [role="main"]')).toHaveLength(0);
+    expect(root.querySelector('section.sector-readonly')?.getAttribute('aria-labelledby')).toBe('sector-title');
+    expect(root.querySelector('#sector-title')?.textContent).toBe('Capacidades por rubro');
     expect(root.querySelector('[aria-label="Estado de las capacidades"]')?.textContent).toContain('Sin módulos conectados');
     expect(root.querySelectorAll('.sector-card')).toHaveLength(4);
     expect(root.querySelectorAll('button, form, input, select, textarea')).toHaveLength(0);

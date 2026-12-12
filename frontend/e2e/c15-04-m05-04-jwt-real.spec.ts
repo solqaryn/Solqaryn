@@ -4182,4 +4182,84 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
     }
   });
 
+
+  // C15 positive acceptance of the sector route omitted from the global matrices.
+  // Only verified company membership and the real, read-only sector preview.
+  for (const actor of [{ id: 1, user: 'c1504_admin_a' }, { id: 2, user: 'c1504_admin_b' }]) {
+    test('A0.99 - sector privado, landmark unico y teclado para empresa ' + actor.id, async ({ page, request }, testInfo) => {
+      test.setTimeout(180_000);
+      const jwt = await ingresarConJwtRealParaGuard(page, request, actor.user);
+      const headers = { Authorization: 'Bearer ' + jwt };
+      const own = await request.get(api + '/tenant-context/' + actor.id, { headers });
+      expect(own.status()).toBe(200);
+      expect((await own.json()).data.empresaId).toBe(actor.id);
+      const foreign = await request.get(api + '/tenant-context/' + (3 - actor.id), { headers });
+      expect([403, 404]).toContain(foreign.status());
+      const writes: string[] = [];
+      page.on('request', req => {
+        if (new URL(req.url()).hostname === 'localhost' &&
+            new URL(req.url()).port === '5005' &&
+            /^(POST|PUT|PATCH|DELETE)$/.test(req.method())) {
+          writes.push(req.method() + ' ' + new URL(req.url()).pathname);
+        }
+      });
+      for (const width of [320, 1280]) {
+        await page.setViewportSize({ width, height: 840 });
+        const context = page.waitForResponse(r =>
+          new URL(r.url()).pathname === '/tenant-context/' + actor.id && r.request().method() === 'GET');
+        await page.goto('/extensiones-sectoriales');
+        const verified = await context;
+        expect(verified.status()).toBe(200);
+        expect((await verified.json()).data.empresaId).toBe(actor.id);
+        await expect(page).toHaveURL(url => url.pathname === '/extensiones-sectoriales');
+        const main = page.locator('main#main-content');
+        await expect(main).toBeVisible();
+        const sector = main.getByRole('region', { name: 'Capacidades por rubro' });
+        await expect(sector).toBeVisible();
+        await expect(page.locator('main, [role="main"]')).toHaveCount(1);
+        await expect(sector.getByRole('heading', { level: 1, name: 'Capacidades por rubro' })).toBeVisible();
+        await expect(sector.getByRole('status')).toContainText('Sin módulos conectados');
+        await expect(sector.getByText('No conectado', { exact: true })).toHaveCount(4);
+        await expect(sector.locator('form, button, input, select, textarea')).toHaveCount(0);
+        const link = sector.getByRole('link', { name: 'Volver al panel' });
+        await expect(link).toBeVisible();
+        let reached = false;
+        for (let step = 0; step < 120; step++) {
+          await page.keyboard.press('Tab');
+          if (await link.evaluate(el => document.activeElement === el)) { reached = true; break; }
+        }
+        expect(reached, 'Tab real alcanza el retorno').toBe(true);
+        expect(await link.evaluate(el => el.matches(':focus-visible'))).toBe(true);
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        await expect(link).toBeFocused();
+        const geometry = await page.evaluate(() => ({
+          width: document.documentElement.clientWidth,
+          scroll: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)
+        }));
+        expect(geometry.scroll - geometry.width).toBeLessThanOrEqual(2);
+        await page.evaluate(() => document.fonts.ready);
+        const contrast = await auditCssTextContrast(sector);
+        expect(contrast.controlPositivo).toBeCloseTo(21, 8);
+        expect(contrast.controlNegativo).toBeLessThan(4.5);
+        expect(contrast.evaluados).toBeGreaterThan(0);
+        expect(contrast.fallos).toEqual([]);
+        await testInfo.attach('sector-' + actor.id + '-' + width, {
+          body: JSON.stringify({ tenantFixture: actor.id, width, geometry, contrast, reached }),
+          contentType: 'application/json'
+        });
+        await page.screenshot({ path: 'test-results/c1504-sector-' + actor.id + '-' + width + '.png', fullPage: true });
+      }
+      expect(writes).toEqual([]);
+    });
+  }
+
+  test('A0.100 - sector privado no se monta sin JWT', async ({ page, request }) => {
+    const denied = await request.get(api + '/tenant-context/1');
+    expect(denied.status()).toBe(401);
+    await page.goto('/extensiones-sectoriales');
+    await expect(page).toHaveURL(/\/login(?:\?|$)/);
+    await expect(page.locator('app-sector-modules-readonly')).toHaveCount(0);
+  });
+
 });
