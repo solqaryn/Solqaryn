@@ -22,6 +22,12 @@ on:
       - 'frontend/src/app/features/plataforma/c09-04-m04-01-mensajeria-privada.component.ts'
       - 'frontend/src/app/features/plataforma/c09-04-m04-01-mensajeria-privada.component.html'
       - 'frontend/src/app/features/plataforma/c09-04-m04-01-mensajeria-privada.component.scss'
+      # Revalidar las vistas reales de la auditoria de contraste y su landmark principal.
+      - 'frontend/src/app/features/plataforma/c15-04-auditoria-ux-v19.component.*'
+      - 'frontend/src/app/features/plataforma/auditoria-tenancy-v5.component.*'
+      - 'frontend/src/app/features/plataforma/c01-02-m04-02-capability-states.component.*'
+      - 'frontend/src/app/features/plataforma/plataforma.component.*'
+      - 'frontend/src/app/features/plataforma/auditoria-operativa-v5.component.*'
       # Revalidar JWT/guard cuando cambian autoridades compartidas, no solo el spec.
       - 'backend/src/API/Program.cs'
       - 'backend/src/API/Security/**'
