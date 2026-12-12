@@ -1,3 +1,4 @@
+import { auditCssTextContrast } from './css-text-contrast';
 import { test, expect, APIRequestContext, Page, TestInfo } from '@playwright/test';
 
 const API_URL = process.env['PHASE7_API_URL'] ?? 'http://127.0.0.1:5005';
@@ -371,6 +372,24 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
         await expect(main).toHaveCount(1);
         await expect(main).toBeVisible();
         await expect(main.locator('h1').first()).toBeVisible();
+
+        // Apply the existing platform contrast evaluator to the authenticated ERP matrix.
+        await page.evaluate(() => document.fonts.ready);
+        const contrast = await auditCssTextContrast(main);
+        const geometry = await page.evaluate(() => ({
+          html: document.documentElement.scrollWidth,
+          body: document.body?.scrollWidth ?? 0,
+          width: document.documentElement.clientWidth
+        }));
+        await attachJson(testInfo, 'erp-contrast-' + route.replaceAll('/', '_'), {
+          route, viewport, ...contrast, geometry
+        });
+        expect(contrast.controlPositivo).toBeCloseTo(21, 8);
+        expect(contrast.controlNegativo).toBeLessThan(4.5);
+        expect.soft(contrast.evaluados, route + ': contraste medible no vacio').toBeGreaterThan(0);
+        expect.soft(contrast.fallos, route + ': contraste de texto CSS medible').toEqual([]);
+        expect.soft(Math.max(geometry.html, geometry.body) - geometry.width,
+          route + ': sin desborde horizontal').toBeLessThanOrEqual(2);
 
         let reached = false;
         let steps = 0;
