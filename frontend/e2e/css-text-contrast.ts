@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test';
 
-// WCAG text contrast for opaque CSS colours. Unsupported compositions are
+// WCAG text contrast for flat CSS colours, including alpha over an opaque base.
+// Unsupported compositions (images, gradients, filters and group opacity) are
 // counted as indeterminate, never certified by this measurement.
 export async function auditCssTextContrast(root: Locator) {
   return root.evaluate(root => {
@@ -23,7 +24,13 @@ export async function auditCssTextContrast(root: Locator) {
       const x = luminancia(a), y = luminancia(b);
       return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
     };
+    // CSS source-over in sRGB. Resolve the backdrop first; do not assume white.
+    const sobre = (frente: number[], fondo: number[]): number[] => {
+      const a = frente[3];
+      return [0, 1, 2].map(i => frente[i] * a + fondo[i] * (1 - a)).concat(1);
+    };
     let evaluados = 0, ocultos = 0, deshabilitados = 0, fueraDeMuestra = 0;
+    let compuestos = 0;
     const indeterminados: Record<string, number> = {};
     const fallos: { ordinal: number; tag: string; ratio: number; minimo: number; fg: number[]; bg: number[] }[] = [];
     const noMedido = (razon: string) => { indeterminados[razon] = (indeterminados[razon] ?? 0) + 1; };
@@ -48,9 +55,10 @@ export async function auditCssTextContrast(root: Locator) {
       }
       if (el.closest(':disabled,[aria-disabled="true"]')) { deshabilitados++; continue; }
       const fg = rgb(style.color);
-      if (!fg || fg[3] !== 1 || style.webkitTextFillColor !== style.color ||
+      if (!fg || style.webkitTextFillColor !== style.color ||
           style.textShadow !== 'none') { noMedido('foreground'); continue; }
       let bg: number[] | null = null;
+      const capas: number[][] = [];
       let motivo = '';
       for (let p: Element | null = el; p; p = p.parentElement) {
         const css = getComputedStyle(p);
@@ -63,19 +71,22 @@ export async function auditCssTextContrast(root: Locator) {
         const color = rgb(css.backgroundColor);
         if (!color) { motivo = 'fondo_no_rgb'; break; }
         if (color[3] === 1) bg = color;
-        else if (color[3] !== 0) { motivo = 'fondo_translucido'; break; }
+        else if (color[3] !== 0) capas.push(color);
       }
       if (motivo || !bg) { noMedido(motivo || 'fondo_no_resuelto'); continue; }
       const size = parseFloat(style.fontSize);
       const weight = parseFloat(style.fontWeight);
       if (!Number.isFinite(size) || !Number.isFinite(weight)) { noMedido('fuente'); continue; }
       const minimo = size >= 24 || (weight >= 700 && size >= 18.6667) ? 3 : 4.5;
-      const valor = ratio(fg, bg);
+      for (const capa of capas.reverse()) bg = sobre(capa, bg);
+      const texto = sobre(fg, bg);
+      const valor = ratio(texto, bg);
+      if (capas.length || fg[3] !== 1) compuestos++;
       evaluados++;
       if (valor < minimo) fallos.push({ ordinal, tag: el.tagName.toLowerCase(),
-        ratio: Number(valor.toFixed(4)), minimo, fg, bg });
+        ratio: Number(valor.toFixed(4)), minimo, fg: texto, bg });
     }
-    return { evaluados, ocultos, deshabilitados, fueraDeMuestra, indeterminados, fallos,
+    return { evaluados, compuestos, ocultos, deshabilitados, fueraDeMuestra, indeterminados, fallos,
       controlPositivo: ratio([0,0,0], [255,255,255]),
       controlNegativo: ratio([119,119,119], [255,255,255]),
       total: ordinal };

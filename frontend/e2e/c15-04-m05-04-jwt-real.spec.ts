@@ -195,6 +195,24 @@ function verificarCargaLocal(metrics: Awaited<ReturnType<typeof medirCargaLocal>
 test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
   test.describe.configure({ retries: 0 });
 
+  test('contraste CSS: capas planas alfa, texto alfa y fondo no determinable', async ({ page }) => {
+    // Control instrumental separado: no reemplaza las rutas de la aplicación.
+    await page.setContent(`<main style="background:rgb(255,255,255);color:rgb(0,0,0);font:16px Arial">
+      <p style="background:rgba(0,0,0,.1)"><span style="background:rgba(255,255,255,.5)">positivo</span></p>
+      <p style="color:rgba(0,0,0,.5)">negativo</p>
+      <p style="background:linear-gradient(white,black)"><span style="background:rgba(255,255,255,.5)">indeterminado</span></p>
+      <p style="opacity:.8">opacidad agrupada</p>
+    </main>`);
+    const resultado = await auditCssTextContrast(page.getByRole('main'));
+    expect(resultado.total).toBe(4);
+    expect(resultado.evaluados).toBe(2);
+    expect(resultado.compuestos).toBe(2);
+    expect(resultado.fallos).toHaveLength(1);
+    expect(resultado.fallos[0]).toMatchObject({ ordinal: 2, minimo: 4.5 });
+    expect(resultado.fallos[0]!.ratio).toBeCloseTo(3.9767, 3);
+    expect(resultado.indeterminados).toEqual({ imagen_o_gradiente: 1, composicion: 1 });
+  });
+
   test('rol global ingresa a auditoria UX privada responsive', async ({ page }) => {
     await ingresar(page, 'c1504_platform_only');
     for (const width of [375, 1280]) {
