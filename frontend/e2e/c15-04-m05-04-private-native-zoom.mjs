@@ -77,6 +77,7 @@ const evidence = [];
 const contrastEvidence = [];
 const clientFormEvidence = [];
 const sectorEvidence = [];
+const transactionEvidence = [];
 const routeCoverage = [];
 // Additional V19 read-pilot lists use existing grants, never grant new access.
 const listCases = suite === 'V19' ? {
@@ -452,6 +453,71 @@ for (const [tenant, username] of users) {
         await zoom(1);
       }
     }
+    // V19: actual paginated purchase/sale lists, not a fixture interception.
+    if (suite === 'V19') {
+      for (const scenario of [
+        {route:'/compras',title:'Compras',label:'Buscar por número o proveedor',empty:'No hay compras registradas.'},
+        {route:'/ventas',title:'Ventas',label:'Buscar por número o cliente',empty:'No hay ventas registradas.'}
+      ]) {
+        const {route}=scenario;
+        const writes=[];
+        const observe=req=>{
+          const u=new URL(req.url());
+          if (['127.0.0.1','localhost'].includes(u.hostname) && u.port==='5005' &&
+              ['POST','PUT','PATCH','DELETE'].includes(req.method())) writes.push(req.method());
+        };
+        page.on('request',observe);
+        try {
+          const initial=page.waitForResponse(r=>isApi(r,route));
+          await page.goto(origin+route);
+          const response=await initial;
+          await verifiedRequest(response,jwt,tenant);
+          const data=(await response.json())?.data;
+          assert.ok(Array.isArray(data?.items) && Number.isInteger(data.totalCount) && data.totalCount>=0,
+            'Expected authenticated paginated list');
+          assert.equal(new URL(page.url()).pathname,route);
+          await expect(page.getByRole('heading',{name:scenario.title,level:1})).toBeVisible();
+          const target=page.getByRole('textbox',{name:scenario.label,exact:true});
+          const samples=[];
+          for (const factor of [1,2]) {
+            const actual=await zoom(factor);
+            await page.waitForFunction(f=>Math.abs(devicePixelRatio-f)<0.1,factor);
+            const g=await geometry(page);
+            assert.ok(Math.abs(g.visualScale-1)<0.01 && g.scroll<=g.client+2,'Transaction list overflow or pinch zoom');
+            assert.ok(g.inner*g.dpr<=1600,'Transaction viewport exceeds X11 capture');
+            if (factor===2) assert.ok(Math.abs(g.inner*2-samples[0].geometry.inner)<=12,'Transaction native reflow missing');
+            const focus=await tabTo(page,target);
+            const screenshot=await capture(page,tenant+'-'+route.slice(1)+'-'+factor*100+'-focus');
+            await measurePrivateContrast(page,tenant,route,actual,'keyboard-focus');
+            samples.push({zoom:actual,geometry:g,focus,screenshot});
+          }
+          const sentinel='C15-native-no-match-'+tenant;
+          const filtered=page.waitForResponse(r=>isApi(r,route) && new URL(r.url()).searchParams.get('search')===sentinel);
+          await page.keyboard.press('Control+a');
+          await page.keyboard.insertText(sentinel);
+          await expect(target).toHaveValue(sentinel);
+          const negative=await filtered;
+          await verifiedRequest(negative,jwt,tenant);
+          const result=(await negative.json())?.data;
+          assert.ok(Array.isArray(result?.items) && result.items.length===0 && result.totalCount===0,
+            'Impossible search must return an empty page');
+          await expect(page.locator('.empty:visible').filter({hasText:scenario.empty}).first()).toBeVisible();
+          const emptyScreenshot=await capture(page,tenant+'-'+route.slice(1)+'-200-empty');
+          const restored=page.waitForResponse(r=>isApi(r,route) && !new URL(r.url()).searchParams.get('search'));
+          await page.keyboard.press('Control+a');
+          await page.keyboard.press('Backspace');
+          await expect(target).toHaveValue('');
+          const reset=await restored;
+          await verifiedRequest(reset,jwt,tenant);
+          const restoredData=(await reset.json())?.data;
+          assert.ok(Array.isArray(restoredData?.items) && restoredData.totalCount===data.totalCount,
+            'Clearing search must restore the isolated list');
+          assert.deepEqual(writes,[],'Transaction read/filter must not mutate API state');
+          transactionEvidence.push({tenant,route,samples,emptyScreenshot,noMutation:true,negativeSearch:true,restored:true});
+          await zoom(1);
+        } finally {page.off('request',observe);}
+      }
+    }
     // The restricted multi-tenant capability contract does not expose /sucursales.
     // Assert the actual guard, not a positive GET for a quarantined route.
     let branchGets=0;
@@ -536,9 +602,9 @@ for (const [tenant, username] of users) {
     await context?.close();
     await rm(root,{recursive:true,force:true});
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
-      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 sector preview; two isolated JWT tenants; not complete global UX or WCAG',
+      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 sector preview and purchase/sale paginated read/filter; two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine,
-      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,sectorEvidence,routeCoverage} : {})},null,2));
+      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,sectorEvidence,transactionEvidence,routeCoverage} : {})},null,2));
   }
 }
 assert.equal(evidence.length,2*(3+Object.keys(listCases).length),'Every selected private route for both tenants must pass');
@@ -560,7 +626,12 @@ if (suite === 'V19') {
     assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
     assert.ok(item.noMutation,'Sector must remain read-only');
   }
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 6);
+  assert.equal(transactionEvidence.length,users.length*2,'Both transaction lists for both tenants');
+  for (const item of transactionEvidence) {
+    assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
+    assert.ok(item.noMutation && item.negativeSearch && item.restored,'Transaction acceptance incomplete');
+  }
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 10);
   assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
   const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
   assert.equal(keys.size, expected, 'No duplicate contrast evidence');
@@ -572,7 +643,7 @@ if (suite === 'V19') {
   const matrix = routeCoverage.map(({tenant,projected})=>{
     const passed = new Set(evidence.filter(e=>e.tenant===tenant).flatMap(e=>
       [e.route,...(e.form100 && e.formKeyboard?.noMutation ? [e.route+'/nuevo'] : [])]));
-    for (const e of [...clientFormEvidence,...sectorEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
+    for (const e of [...clientFormEvidence,...sectorEvidence,...transactionEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
     return {tenant,projected,positive:[...passed].sort(),
       projectedNotCovered:projected.filter(r=>!passed.has(r)),
       positiveOutsideProjection:[...passed].filter(r=>!projected.includes(r)).sort(),
