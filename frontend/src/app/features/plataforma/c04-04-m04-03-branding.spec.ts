@@ -22,7 +22,9 @@ describe('C04-04.M04.03 - branding local permitido sin proveedor de pagos', () =
 
   it('usa preset base seguro sin logotipos ni acciones financieras', async () => {
     const { root } = await montar();
-    const main = root.querySelector<HTMLElement>('[data-testid="c0404-payment-preview"]');
+    const main = root.querySelector<HTMLElement>('section[data-testid="c0404-payment-preview"][aria-labelledby="c0404-title"]');
+    expect(root.querySelectorAll('main,[role="main"]')).toHaveLength(0);
+    expect(main?.querySelector('h1')?.id).toBe('c0404-title');
     expect(main?.getAttribute('data-tema')).toBe('base');
     expect(root.querySelector('[data-testid="c0404-branding-preset"]')?.textContent).toContain('SOLQARYN');
     expect(root.querySelectorAll('[data-testid^="c0404-step-"]')).toHaveLength(3);
@@ -34,7 +36,7 @@ describe('C04-04.M04.03 - branding local permitido sin proveedor de pagos', () =
     fixture.componentRef.setInput('temaSolicitado', 'contraste');
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(root.querySelector('main')?.getAttribute('data-tema')).toBe('contraste');
+    expect(root.querySelector('section[data-testid="c0404-payment-preview"][aria-labelledby="c0404-title"]')?.getAttribute('data-tema')).toBe('contraste');
     expect(root.querySelector('[data-testid="c0404-branding-preset"]')?.textContent).toContain('alto contraste');
     expect(root.querySelectorAll('[data-testid^="c0404-step-"]')).toHaveLength(3);
   });
@@ -47,7 +49,7 @@ describe('C04-04.M04.03 - branding local permitido sin proveedor de pagos', () =
     fixture.componentRef.setInput('temaSolicitado', 'empresa-administrador');
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(root.querySelector('main')?.getAttribute('data-tema')).toBe('base');
+    expect(root.querySelector('section[data-testid="c0404-payment-preview"][aria-labelledby="c0404-title"]')?.getAttribute('data-tema')).toBe('base');
     expect(root.textContent).not.toContain('empresa-administrador');
   });
 
@@ -57,7 +59,7 @@ describe('C04-04.M04.03 - branding local permitido sin proveedor de pagos', () =
     fixture.componentRef.setInput('temaSolicitado', payload);
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(root.querySelector('main')?.getAttribute('data-tema')).toBe('base');
+    expect(root.querySelector('section[data-testid="c0404-payment-preview"][aria-labelledby="c0404-title"]')?.getAttribute('data-tema')).toBe('base');
     expect(root.querySelector('img')).toBeNull();
     expect(root.innerHTML).not.toContain('onerror');
     expect(root.textContent).not.toContain(payload);
@@ -84,7 +86,7 @@ describe('C04-04.M04.03 - branding local permitido sin proveedor de pagos', () =
     fixture.componentRef.setInput('estadoVista', 'error');
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(root.querySelector('main')?.getAttribute('data-tema')).toBe('base');
+    expect(root.querySelector('section[data-testid="c0404-payment-preview"][aria-labelledby="c0404-title"]')?.getAttribute('data-tema')).toBe('base');
     expect(root.textContent).not.toContain(oversized);
     expect(root.querySelector('[data-testid="c0404-state-error"]')?.textContent).toContain('Ningún pago');
     expect(root.querySelectorAll('form,input,button,iframe')).toHaveLength(0);

@@ -34,7 +34,7 @@ test.describe('C01-02.M04.05 - responsive, teclado, foco y contraste del catalog
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 850 });
       await page.goto(url);
-      const main = page.locator('main.catalogo');
+      const main = page.locator('section.catalogo[aria-labelledby="c0102-title"]');
       await expect(page.getByRole('heading', { level: 1, name: 'Catálogo global de módulos y capacidades' })).toBeVisible();
       await expect(page.locator('[data-testid="c0102-listado"] li').first()).toBeVisible();
       const metrics = await main.evaluate(element => ({
@@ -73,11 +73,11 @@ test.describe('C01-02.M04.05 - responsive, teclado, foco y contraste del catalog
   test('etiquetas semanticas y contraste de texto real, sin controles mutantes', async ({ page }) => {
     await syntheticPlatformSession(page);
     await page.goto(url);
-    await expect(page.locator('main.catalogo')).toHaveAttribute('aria-labelledby', 'c0102-title');
+    await expect(page.locator('section.catalogo[aria-labelledby="c0102-title"]')).toHaveAttribute('aria-labelledby', 'c0102-title');
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(page.getByRole('list')).toHaveCount(1);
     await expect(page.getByRole('link', { name: 'Volver a plataforma' })).toBeVisible();
-    await expect(page.locator('main.catalogo form, main.catalogo input, main.catalogo button')).toHaveCount(0);
+    await expect(page.locator('section.catalogo[aria-labelledby="c0102-title"] form, section.catalogo[aria-labelledby="c0102-title"] input, section.catalogo[aria-labelledby="c0102-title"] button')).toHaveCount(0);
     const contrast = await page.locator('#c0102-title').evaluate(el => {
       const rgb = (value: string): number[] => {
         const matched = value.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/);

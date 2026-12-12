@@ -57,7 +57,8 @@ test.describe('C01-02.M04.04 - navegacion y mensajes de capabilities', () => {
     await expect(page.getByRole('note')).toContainText('autorización efectiva');
     expect(await page.locator('[data-testid="c0102-listado"] li').count()).toBeGreaterThan(0);
     await expect(page.locator('[data-evidence-state="SENAL_CLIENTE_NO_AUTORITATIVA"]')).toHaveCount(0);
-    await expect(page.locator('main.catalogo form, main.catalogo button, main.catalogo input, main.catalogo select, main.catalogo textarea')).toHaveCount(0);
+    await expect(page.locator('section.catalogo[aria-labelledby="c0102-title"]')).toBeVisible();
+    await expect(page.locator('section.catalogo[aria-labelledby="c0102-title"] form, section.catalogo[aria-labelledby="c0102-title"] button, section.catalogo[aria-labelledby="c0102-title"] input, section.catalogo[aria-labelledby="c0102-title"] select, section.catalogo[aria-labelledby="c0102-title"] textarea')).toHaveCount(0);
     expect(mutating).toEqual([]);
   });
 

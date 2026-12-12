@@ -87,6 +87,7 @@ test('C04-01.M05.04 aceptación responsive en Chromium: referencia sin overflow 
     const overshoot = await page.evaluate(() =>
       document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overshoot, 'No horizontal scroll on width ' + width).toBeLessThanOrEqual(2);
-    await expect(page.locator('main[data-testid="c0401-planes-reference"] button')).toHaveCount(0);
+    await expect(page.locator('section[data-testid="c0401-planes-reference"][aria-labelledby="c0401-title"]')).toBeVisible();
+    await expect(page.locator('section[data-testid="c0401-planes-reference"][aria-labelledby="c0401-title"] button')).toHaveCount(0);
   }
 });

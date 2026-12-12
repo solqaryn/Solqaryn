@@ -41,8 +41,9 @@ test.describe('C01-02.M04.03 - branding fail closed browser', () => {
         writes.push(request.method() + ' ' + request.url());
     });
     await page.goto(url);
-    const main = page.locator('main.marca-capacidades');
+    const main = page.locator('section.marca-capacidades[aria-labelledby="marca-title"]');
     await expect(main.getByRole('heading', { name: 'Branding y capacidades permitidas' })).toBeVisible();
+    await expect(page.getByRole('main')).toHaveCount(1);
     await expect(main.locator('[data-testid="marca-sin-tenant"]')).toBeVisible();
     await expect(main.locator('.muestra,li,form,button')).toHaveCount(0);
     expect(await main.evaluate(el => el.scrollWidth > el.clientWidth + 1)).toBe(false);

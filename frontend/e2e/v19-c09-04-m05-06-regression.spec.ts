@@ -28,8 +28,9 @@ test.describe('C09-04.M05.06 regresion rendimiento a11y',()=>{
    const s=await setup(page);
    for(const width of [320,375,768,1280]){
      await page.setViewportSize({width,height:812});await page.goto(target);
-     const main=page.locator('main[aria-labelledby="c0904-titulo"]');
+     const main=page.locator('section[aria-labelledby="c0904-titulo"]');
      await expect(main).toBeVisible();
+     await expect(page.getByRole('main')).toHaveCount(1);
      await expect(page.getByTestId('c0904-canales-privados').locator('li')).toHaveCount(3);
      await expect(page.getByRole('heading',{level:1,name:'Mensajería multicanal'})).toBeVisible();
      const m=await main.evaluate(el=>({nodes:el.querySelectorAll('*').length,

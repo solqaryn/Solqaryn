@@ -59,7 +59,7 @@ test('C04-01.M05.06 responsive and semantics across four real Chromium viewports
   for (const width of [320, 375, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(page.getByTestId('c0401-private')).toBeVisible();
-    const state = await page.locator('main[data-testid="c0401-planes-reference"]').evaluate(main => {
+    const state = await page.locator('section[data-testid="c0401-planes-reference"][aria-labelledby="c0401-title"]').evaluate(main => {
       const rect = main.getBoundingClientRect();
       return {
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,

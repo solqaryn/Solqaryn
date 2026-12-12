@@ -58,8 +58,9 @@ test.describe('C09-04.M04.04 interacciones fail-closed Chromium', () => {
     const writes: string[] = [];
     page.on('request', r => { if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method())) writes.push(r.method()); });
     await page.goto(ruta);
-    const main = page.locator('main[aria-labelledby="c0904-titulo"]');
+    const main = page.locator('section[aria-labelledby="c0904-titulo"]');
     await expect(main).toBeVisible();
+    await expect(page.getByRole('main')).toHaveCount(1);
     await expect(page.getByTestId('c0904-canales-privados').locator('li')).toHaveCount(3);
     await expect(main.getByText('NO OPERATIVO', { exact: false })).toBeVisible();
     await expect(main.locator('form,input,textarea,button,select')).toHaveCount(0);

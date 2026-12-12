@@ -36,7 +36,7 @@ test.describe('C01-02.M05.06 - real regression, render budget and accessibility'
         response.url().includes('/plataforma/sesion') && response.request().method() === 'GET');
       await page.goto(route);
       expect((await live).status()).toBe(200);
-      const main = page.locator('main.catalogo');
+      const main = page.locator('section.catalogo[aria-labelledby="c0102-title"]');
       await expect(page.getByRole('heading', { level: 1, name: 'Catálogo global de módulos y capacidades' })).toBeVisible();
       await expect(page.getByTestId('c0102-listado').locator('li').first()).toBeVisible();
       const renderMs = Date.now() - started;
@@ -54,11 +54,11 @@ test.describe('C01-02.M05.06 - real regression, render budget and accessibility'
       expect(bounds.widths.every(w => w > 0 && w <= bounds.max + 2)).toBe(true);
     }
   });
-  test('real platform session: semantic main and Tab/Enter without programmatic focus', async ({ page }) => {
+  test('real platform session: named region and Tab/Enter without programmatic focus', async ({ page }) => {
     test.setTimeout(150_000);
     await login(page, 'c1504_platform_only');
     await page.goto(route);
-    await expect(page.locator('main.catalogo')).toHaveAttribute('aria-labelledby', 'c0102-title');
+    await expect(page.locator('section.catalogo[aria-labelledby="c0102-title"]')).toHaveAttribute('aria-labelledby', 'c0102-title');
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(page.getByTestId('c0102-listado').locator('li').first()).toBeVisible();
     const back = page.getByRole('link', { name: 'Volver a plataforma' });

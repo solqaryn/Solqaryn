@@ -48,7 +48,7 @@ test.describe('C01-02.M04.06 - densidad y carga progresiva del catálogo', () =>
       const list = page.locator('[data-testid="c0102-listado"]');
       await expect(list.locator('li').first()).toBeVisible();
       const measured = await list.evaluate(element => {
-        const main = element.closest('main');
+        const main = element.closest('section.catalogo[aria-labelledby="c0102-title"]');
         if (!main) throw new Error('main catalogo ausente');
         return {
           overflow: main.scrollWidth - main.clientWidth,
@@ -73,7 +73,7 @@ test.describe('C01-02.M04.06 - densidad y carga progresiva del catálogo', () =>
     try {
       await page.goto(routeUrl, { waitUntil: 'domcontentloaded' });
       await expect.poll(() => traffic.calls).toBeGreaterThan(0);
-      await expect(page.locator('main.catalogo')).toHaveCount(0);
+      await expect(page.locator('section.catalogo[aria-labelledby="c0102-title"]')).toHaveCount(0);
     } finally {
       resume();
     }
@@ -94,7 +94,7 @@ test.describe('C01-02.M04.06 - densidad y carga progresiva del catálogo', () =>
     });
     await page.goto(routeUrl, { waitUntil: 'domcontentloaded' });
     await expect.poll(() => traffic.calls).toBeGreaterThan(0);
-    await expect(page.locator('main.catalogo')).toHaveCount(0);
+    await expect(page.locator('section.catalogo[aria-labelledby="c0102-title"]')).toHaveCount(0);
     await expect(page.getByText('INTERNAL_PRIVATE_TRACE_NOT_FOR_UI')).toHaveCount(0);
     expect(unsafe, 'el catálogo informativo no muta datos por fallo de lectura').toEqual([]);
   });
