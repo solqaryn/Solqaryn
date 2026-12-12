@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
+import { auditCssTextContrast } from './css-text-contrast';
 // C15-04.M05.04: A1 R2 INCREMENTAL en navegador real, sesión HTTP simulada.
 // No certifica WCAG global ni JWT/RBAC/tenant backend.
 const widths=[320,375,768,1280];
@@ -672,7 +674,7 @@ test.describe('C15-04.M05.04 UX real, incremento no global',()=>{
   // A0.17: landmarks, skip-link y responsividad de seis superficies publicas
   // en cuatro viewports reales (24 navegaciones). No sustituye WCAG global,
   // JWT firmado, RBAC ni aislamiento A/B del backend.
-  test('24 navegaciones storefront: landmark y skip-link en 320/375/768/1280',async({context})=>{
+  test('24 navegaciones storefront: landmark y skip-link en 320/375/768/1280',async({context},testInfo)=>{
     test.setTimeout(240_000);
     const rutas: [string,string][] = [
       ['/tienda','#contenido-principal'],
@@ -701,6 +703,21 @@ test.describe('C15-04.M05.04 UX real, incremento no global',()=>{
             const salto=page.locator('a.skip-link').first();
             await expect(salto).toHaveAttribute('href',ruta+destino);
             await noOverflow(page);
+            // CSS text contrast on the actual rendered public route (local demo may be active).
+            // No network interception, artificial background, or claim of full WCAG coverage.
+            await page.evaluate(async () => {
+              await document.fonts.ready;
+              await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+            });
+            const contraste = await auditCssTextContrast(principal);
+            const evidencia = { sha: process.env['GITHUB_SHA'] ?? null, ruta, width,
+              scope: 'public localhost UI, flat CSS text contrast only', ...contraste };
+            await writeFile(testInfo.outputPath('storefront-contrast-' + ruta.slice(1).replaceAll('/', '-') +
+              '-' + width + '.json'), JSON.stringify(evidencia, null, 2), 'utf8');
+            expect.soft(contraste.controlPositivo, ruta + ': control blanco/negro').toBeCloseTo(21, 8);
+            expect.soft(contraste.controlNegativo, ruta + ': control insuficiente').toBeLessThan(4.5);
+            expect.soft(contraste.evaluados, ruta + ': muestra evaluable no vacia').toBeGreaterThan(0);
+            expect.soft(contraste.fallos, ruta + ' ' + width + ': contraste CSS medible').toEqual([]);
             if(width===320||width===768){
               await page.keyboard.press('Tab');
               await expect(salto).toBeFocused();
