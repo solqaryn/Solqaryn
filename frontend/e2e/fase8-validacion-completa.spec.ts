@@ -1,3 +1,4 @@
+import { installLocalInteractionTiming, readLocalInteractionTiming } from './local-interaction-timing';
 import { auditCssTextContrast } from './css-text-contrast';
 import { test, expect, APIRequestContext, Page, TestInfo } from '@playwright/test';
 
@@ -362,6 +363,7 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
 
   for (const viewport of [{ width: 320, height: 568 }, { width: 1366, height: 768 }]) {
     test('Tab y retroceso en ERP a ' + viewport.width + ' px', async ({ page }, testInfo) => {
+      await installLocalInteractionTiming(page);
       test.setTimeout(240_000);
       await page.setViewportSize(viewport);
       await login(page);
@@ -429,6 +431,11 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
           });
           await page.keyboard.press('Tab');
           await page.keyboard.press('Shift+Tab');
+          const localTiming = await readLocalInteractionTiming(page);
+          expect(localTiming.supported, 'Chromium Event Timing').toBe(true);
+          expect(localTiming.interactionCount, 'Interaccion real observada').toBeGreaterThan(0);
+          expect(localTiming.longestMs).not.toBeNull();
+          await attachJson(testInfo, 'erp-interaction-' + route.replaceAll('/', '_'), { route, viewport, ...localTiming });
           const returned = await control.evaluate(el => document.activeElement === el);
           await attachJson(testInfo, 'erp-keyboard-' + route.replaceAll('/', '_'), {
             route, viewport, steps: steps + 1, reached, ...sample, returned

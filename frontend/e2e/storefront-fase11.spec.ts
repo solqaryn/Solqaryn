@@ -1,3 +1,4 @@
+import { installLocalInteractionTiming, readLocalInteractionTiming } from './local-interaction-timing';
 import { expect, Page, test } from '@playwright/test';
 
 const empresa = {
@@ -203,11 +204,12 @@ test.describe('Storefront Fase 11 — SEO, URLs y rendimiento', () => {
     await expect(page).toHaveTitle('Productos | Storefront Fase 11');
   });
 
-  test('móvil mide LCP CLS e INP y no detecta cuello de botella severo', async ({ page }) => {
+  test('móvil mide LCP CLS e interacción local y no detecta cuello de botella severo', async ({ page }, testInfo) => {
+    await installLocalInteractionTiming(page);
     await preparar(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript(() => {
-      const vitals = { lcp: 0, cls: 0, inp: 0 };
+      const vitals = { lcp: 0, cls: 0 };
       (window as unknown as { __fase11Vitals: typeof vitals }).__fase11Vitals = vitals;
 
       try {
@@ -227,13 +229,6 @@ test.describe('Storefront Fase 11 — SEO, URLs y rendimiento', () => {
         }).observe({ type: 'layout-shift', buffered: true });
       } catch {}
 
-      try {
-        new PerformanceObserver(list => {
-          for (const entry of list.getEntries()) {
-            vitals.inp = Math.max(vitals.inp, Number(entry.duration || 0));
-          }
-        }).observe({ type: 'event', buffered: true, durationThreshold: 16 } as PerformanceObserverInit);
-      } catch {}
     });
 
     await page.goto('/tienda');
@@ -243,12 +238,19 @@ test.describe('Storefront Fase 11 — SEO, URLs y rendimiento', () => {
     await page.waitForTimeout(1200);
 
     const vitals = await page.evaluate(() =>
-      (window as unknown as { __fase11Vitals: { lcp: number; cls: number; inp: number } }).__fase11Vitals
+      (window as unknown as { __fase11Vitals: { lcp: number; cls: number } }).__fase11Vitals
     );
 
     expect(vitals.lcp, 'LCP debe medirse en Chromium').toBeGreaterThan(0);
     expect(vitals.lcp, 'LCP local no debe mostrar un cuello severo').toBeLessThanOrEqual(4000);
     expect(vitals.cls, 'CLS debe mantenerse estable').toBeLessThanOrEqual(0.15);
-    expect(vitals.inp, 'INP observado no debe mostrar interacción severamente lenta').toBeLessThanOrEqual(500);
+    const localTiming = await readLocalInteractionTiming(page);
+    expect(localTiming.supported, 'Chromium Event Timing').toBe(true);
+    expect(localTiming.interactionCount, 'Interaccion real observada').toBeGreaterThan(0);
+    expect(localTiming.longestMs).not.toBeNull();
+    expect(localTiming.longestMs!, 'Interacción local sin latencia severa').toBeLessThanOrEqual(500);
+    await testInfo.attach('storefront-local-timing.json', {
+      body: JSON.stringify({ ...vitals, ...localTiming }), contentType: 'application/json'
+    });
   });
 });
