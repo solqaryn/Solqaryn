@@ -65,7 +65,8 @@ if sys.argv[1:]==["--cleanup"]:
     revoke()
     sys.exit(0)
 
-BASE="7216e5d2fc76befa4cfe74c941103ceffc1e6ef3"
+BASE="16ad44e649aaf9b2a4c7dc7b17992b264a7dd9e6"
+APPROVED="7216e5d2fc76befa4cfe74c941103ceffc1e6ef3"
 FILES=[".github/qa/qa-usuarios-live-run.py",".github/workflows/qa-usuarios-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
@@ -97,30 +98,30 @@ def stable(head):
     raise RuntimeError("Stable QA identity missing")
 head=scope()
 require(not sys.argv[1:] and not journal.exists(),"Fixture journal already exists")
-# The application delta already passed both workflows on BASE.
+# The application delta already passed both workflows on APPROVED.
 # This recovery changes only the probe gate and documentation. Do not
 # poll new CI runs or create fixtures until exact prior evidence is confirmed.
 for rid,path in ((48998991085,".github/workflows/qa-usuarios-lote25.yml"),
                  (48998991360,".github/workflows/qa-ui01-cierre-unico.yml")):
     r=api(f"actions/runs/{rid}")
-    require(r["head_sha"]==BASE and r["head_branch"]=="qa" and
+    require(r["head_sha"]==APPROVED and r["head_branch"]=="qa" and
             r["path"].split("@",1)[0]==path and r["event"]=="push" and
             r["status"]=="completed" and r["conclusion"]=="success" and
             r["run_attempt"]==1,"Exact approved CI "+str(rid))
     jobs=api(f"actions/runs/{rid}/jobs?per_page=100")
-    require(jobs["total_count"]==len(jobs["jobs"]) and
+    require(jobs["total_count"]==len(jobs["jobs"])==(1 if rid==48998991085 else 64) and
             all(j["status"]=="completed" and j["conclusion"] in ("success","skipped") for j in jobs["jobs"]),
             "Complete causal jobs "+str(rid))
-    expected={150710897355} if rid==48998991085 else {150710899186,150711012807,150711013235,150711013243,150711013263,150711013319,150711013325,150711013334,150711013423}
+    expected={150710897355} if rid==48998991085 else {150710899186,150711012807,150711013235,150711013243,150711013263,150711013319,150711013325,150711013334,150711013423,150718440800}
     require({j["id"] for j in jobs["jobs"] if j["conclusion"]=="success"}==expected,
             "Exact successful causal jobs "+str(rid))
-previous=api("actions/runs/48998991116")
+previous=api("actions/runs/49021352646")
 require(previous["head_sha"]==BASE and previous["head_branch"]=="qa" and
         previous["path"].split("@",1)[0]==".github/workflows/qa-usuarios-live.yml" and
         previous["status"]=="completed" and previous["conclusion"]=="failure" and
         previous["run_attempt"]==1,"Exact failed LIVE predecessor")
-equivalent(BASE,head,("backend","frontend",*GUARDS))
-print("QA_USUARIOS_CURRENT_CI=PASS source="+BASE+" runs=48998991085,48998991360",flush=True)
+equivalent(APPROVED,head,("backend","frontend",*GUARDS))
+print("QA_USUARIOS_CURRENT_CI=PASS source="+APPROVED+" runs=48998991085,48998991360",flush=True)
 require(sql("SELECT COUNT(*) FROM __EFMigrationsHistory;","history")=="120" and sql("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11';","V11")=="1","Exact V11 schema")
 require(sql("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE';","tables")=="142","Exact QA table count")
 pair=stable(head)

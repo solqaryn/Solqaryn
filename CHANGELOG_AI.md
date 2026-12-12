@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-12 Honduras — Reconciliacion completa de jobs de usuarios LIVE
+
+Run 49021352646 FAILURE antes de fixtures, job 150783488966: el listado abreviado de trabajos omitio verify-required-closure 150718440800. Consulta paginada completa de 48998991360: 64 jobs, 10 SUCCESS y 54 SKIPPED. Se incorpora el cierre final aprobado al conjunto exacto y se conserva el SHA causal 7216e5d separado del predecesor 16ad44e. Se exige equivalencia de aplicacion y guardas, sin repetir CI aprobada ni modificar las pruebas funcionales, seguridad, datos o esquema. Estado global 68/150, 24 lotes cerrados; usuarios pendiente de evidencia LIVE y operaciones administrativas. MAPA_ARQUITECTURA: NO_APLICA; rollback por revert.
+
 ## 2026-12-12 Honduras — Recuperacion del gate causal de usuarios LIVE
 
 SHA 7216e5d2fc76befa4cfe74c941103ceffc1e6ef3: run 48998991085 SUCCESS (job 150710897355, 3+12+5+11=31 pruebas y build), run 48998991360 SUCCESS (nueve jobs aplicables, regresion backend/frontend, higiene, smoke y barridos), run 48998991116 FAILURE (job 150710897205). El gate previo de CI agoto su espera a las 16:57:14 UTC; el cierre coordinado termino a las 17:03:13 UTC. No se alcanzo el provisionamiento ni la prueba funcional LIVE de ese intento. Se elimina exclusivamente la espera redundante de CI, sustituyendola por comprobacion de runs exactos aprobados, SHA, rama, evento, intento, paths, jobs completos y equivalencia de backend/frontend/guardas. Se conserva el mismo arnes funcional, las aserciones y el Scope Lock; se mantiene identidad LIVE, readiness, esquema V11, datos aislados y revocacion independiente. Sin cambios de aplicacion, permisos, versiones, esquema, infraestructura ni repeticion de los dos workflows aprobados. Matriz 68/150, 54/54 prioritarias y 24 lotes cerrados; las tres rutas de usuarios conservan estado no certificado hasta evidencia suficiente. MAPA_ARQUITECTURA: NO_APLICA; rollback por revert.

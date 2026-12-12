@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   residual:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '7216e5d2fc76befa4cfe74c941103ceffc1e6ef3'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '16ad44e649aaf9b2a4c7dc7b17992b264a7dd9e6'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     environment: QA
