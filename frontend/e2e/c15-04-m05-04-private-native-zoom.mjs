@@ -68,12 +68,14 @@ async function seedV19Fixtures() {
     assert.equal(client?.nombre,'Cliente editado '+own.label);
     await call('GET','/clientes/'+foreign.id,404,own.jwt,own.tenant);
   }
+  return fixtures.map(({tenant,id})=>({tenant,id}));
 }
-if (suite === 'V19') await seedV19Fixtures();
+const clientFixtures = suite === 'V19' ? await seedV19Fixtures() : [];
 const out = resolve('c1504-private-native-zoom-evidence');
 await mkdir(out, { recursive: true });
 const evidence = [];
 const contrastEvidence = [];
+const clientFormEvidence = [];
 // Additional V19 read-pilot lists use existing grants, never grant new access.
 const listCases = suite === 'V19' ? {
   '/proveedores': { title:'Proveedores', createTitle:'Nuevo Proveedor' },
@@ -350,6 +352,55 @@ for (const [tenant, username] of users) {
         action:route==='/productos'?'search-real-GET':route==='/clientes'?'client-filter-after-real-GET':listCase?'read-list-and-keyboard-create-navigation':'branch-options-real-GET'});
       await zoom(1);
     }
+    if (suite === 'V19') {
+      const own = clientFixtures.find(f=>f.tenant===tenant);
+      assert.ok(own, 'Own client fixture required');
+      const cases = [
+        {path:'/clientes/nuevo',route:'/clientes/nuevo',label:'/clientes-nuevo',title:'Nuevo Cliente',value:''},
+        {path:'/clientes/'+own.id+'/editar',route:'/clientes/:id/editar',label:'/clientes-editar',title:'Editar Cliente',value:'Cliente editado '+(tenant===1?'A':'B')}
+      ];
+      for (const scenario of cases) {
+        const edit = scenario.value !== '';
+        const read = edit ? page.waitForResponse(r=>isApi(r,'/clientes/'+own.id)) : null;
+        await page.goto(origin+scenario.path);
+        if (read) await verifiedRequest(await read,jwt,tenant);
+        await expect(page).toHaveURL(origin+scenario.path);
+        await expect(page.getByRole('heading',{name:scenario.title,exact:true})).toBeVisible();
+        const input = page.locator('form input[formcontrolname="nombre"]');
+        await expect(input).toHaveValue(scenario.value);
+        if (edit) {
+          await expect(page.locator('section[aria-labelledby="credito-cliente-title"] .error-message')).toBeVisible();
+        }
+        const beforeZoom = await zoom(1);
+        await page.waitForFunction(()=>Math.abs(devicePixelRatio-1)<0.1);
+        const before = await geometry(page);
+        assert.ok(before.scroll<=before.client+2,'Client form overflow at 100%');
+        await bounds(input);
+        const baseline = await capture(page,tenant+'-'+scenario.label.slice(1)+'-100');
+        await measurePrivateContrast(page,tenant,scenario.route,beforeZoom,'form-ready');
+        const afterZoom = await zoom(2);
+        await page.waitForFunction(b=>devicePixelRatio/b.dpr>1.95 && devicePixelRatio/b.dpr<2.05 &&
+          Math.abs(innerWidth*2-b.inner)<=12,before,{timeout:10000});
+        const after = await geometry(page);
+        assert.ok(Math.abs(after.visualScale-1)<0.01 && after.scroll<=after.client+2,'Client form native zoom or overflow');
+        const keyboard = await testForm(page,input,tenant,scenario.label);
+        await expect(input).toHaveValue(scenario.value);
+        if (!edit) await expect(page.getByText('El nombre es obligatorio',{exact:true})).toBeVisible();
+        await measurePrivateContrast(page,tenant,scenario.route,afterZoom,'unsaved-form');
+        // The original visible credit warning is a flat text surface. Demand
+        // a measured sample, not merely an empty list of failures.
+        if (edit) {
+          const warning = page.locator('section[aria-labelledby="credito-cliente-title"] .error-message');
+          const { auditCssTextContrast } = await import('./css-text-contrast.ts');
+          const result = await auditCssTextContrast(warning);
+          assert.ok(result.evaluados>0,'Credit warning must be measured');
+          assert.deepEqual(result.fallos,[],'Credit warning contrast');
+        }
+        const functional = await capture(page,tenant+'-'+scenario.label.slice(1)+'-200');
+        clientFormEvidence.push({tenant,route:scenario.route,beforeZoom,afterZoom,before,after,baseline,functional,keyboard});
+        await zoom(1);
+      }
+    }
     // The restricted multi-tenant capability contract does not expose /sucursales.
     // Assert the actual guard, not a positive GET for a quarantined route.
     let branchGets=0;
@@ -384,13 +435,14 @@ for (const [tenant, username] of users) {
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
       scope:'three existing private routes plus V19 provider/classification lists and unsaved keyboard form editing; native unobscured focus; restricted branch route; two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine,
-      ...(suite === 'V19' ? {contrastEvidence} : {})},null,2));
+      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence} : {})},null,2));
   }
 }
 assert.equal(evidence.length,2*(3+Object.keys(listCases).length),'Every selected private route for both tenants must pass');
 assert.equal(quarantine.length,2,'Branch quarantine must be proved for both tenants');
 if (suite === 'V19') {
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + Object.keys(listCases).length);
+  assert.equal(clientFormEvidence.length,users.length*2,'Create and edit client forms for both tenants');
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + Object.keys(listCases).length + 4);
   assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
   const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
   assert.equal(keys.size, expected, 'No duplicate contrast evidence');

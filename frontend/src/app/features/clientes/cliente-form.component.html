@@ -22,7 +22,7 @@
           </mat-select>
         </mat-form-field>
         @if (errorMessage()) {
-          <div class="error-message">{{ errorMessage() }}</div>
+          <p class="error-message" role="alert">{{ errorMessage() }}</p>
         }
         <div class="actions">
           <button type="submit" mat-raised-button color="primary" [disabled]="form.invalid">{{ isEdit() ? 'Actualizar' : 'Crear' }}</button>
@@ -48,7 +48,7 @@
       }
       @if (!creditoLoading()) {
         @if (!credito()) {
-          <div class="error-message">No existe una política de crédito registrada para este cliente.</div>
+          <p class="error-message">No existe una política de crédito registrada para este cliente.</p>
         }
         <form [formGroup]="creditoForm" (ngSubmit)="guardarCredito()">
           <mat-form-field appearance="outline"><mat-label>Moneda *</mat-label><input matInput formControlName="moneda" maxlength="3"></mat-form-field>

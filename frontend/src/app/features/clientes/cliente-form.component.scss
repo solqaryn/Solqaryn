@@ -34,11 +34,24 @@
 
       mat-form-field {
         width: 100%;
+        // Validation must remain readable on the fixed white form surface.
+        --mdc-outlined-text-field-error-label-text-color: #b91c1c;
+        --mdc-outlined-text-field-error-hover-label-text-color: #b91c1c;
+        --mdc-outlined-text-field-error-focus-label-text-color: #b91c1c;
+        --mat-form-field-error-text-color: #b91c1c;
+        --mat-form-field-outlined-error-label-text-color: #b91c1c;
+        --mat-form-field-outlined-error-hover-label-text-color: #b91c1c;
+        --mat-form-field-outlined-error-focus-label-text-color: #b91c1c;
+
+        &.mat-form-field-invalid mat-label,
+        mat-error {
+          color: #b91c1c;
+        }
       }
     }
 
     .error-message {
-      color: #f44336;
+      color: #b91c1c;
       padding: 12px;
       background: #ffebee;
       border-radius: 4px;

@@ -60,6 +60,8 @@ on:
       - 'frontend/src/app/features/proveedores/proveedores-list.component.*'
       - 'frontend/src/app/features/proveedores/proveedor-form.component.*'
       - 'frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.*'
+      - 'frontend/src/app/features/clientes/cliente-form.component.*'
+      - 'frontend/src/app/features/clientes/credito-cliente.service.ts'
   workflow_dispatch:
 permissions:
   contents: read
