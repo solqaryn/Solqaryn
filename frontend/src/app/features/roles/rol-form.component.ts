@@ -3,7 +3,8 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Component, OnInit, DestroyRef, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, DestroyRef, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
+import { Subscription, take, defaultIfEmpty } from 'rxjs';
 
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -43,6 +44,11 @@ export class RolFormComponent implements OnInit {
   readonly loading = signal(false);
   readonly errorCarga = signal(false);
   private administradorOriginal = false;
+  private activoOriginal = true;
+  private generacion = 0;
+  private lectura?: Subscription;
+  private inicializado = false;
+  readonly guardadoIncierto = signal(false);
   private vigente(): boolean {
     return !this.destroyRef.destroyed && !!this.contextoModal && this.contextoModal === this.tenant.contextoVerificado() &&
       this.permisos.puede('Roles', this.isEdit() ? 'Editar' : 'Crear') && (!this.isEdit() || this.permisos.puede('Roles', 'Ver'));
@@ -61,48 +67,98 @@ export class RolFormComponent implements OnInit {
   });
 
   constructor(private rolService: RolService, private route: ActivatedRoute, private router: Router) {
-    if (this.modalRef) effect(() => { if (!this.contextoModal || this.tenant.contextoVerificado() !== this.contextoModal) this.modalRef?.close(false); });
+    effect(() => {
+      const autorizado = this.vigente();
+      if (autorizado) return;
+      untracked(() => {
+        if (!this.inicializado) return;
+        ++this.generacion;
+        this.lectura?.unsubscribe();
+        this.form.reset({nombre:'',descripcion:'',esAdministrador:false});
+        this.form.disable();
+        this.loading.set(false);
+        this.saving.set(false);
+        this.esSistema.set(false);
+        this.errorCarga.set(this.isEdit() && idRolValido(this.rolId));
+        this.errorMessage.set('No tienes permiso para administrar este rol.');
+        this.modalRef?.close(false);
+      });
+    });
   }
 
   ngOnInit(): void {
-    const idParam = this.modalRef ? this.modalData?.id : this.route.snapshot.paramMap.get('id');
-    this.isEdit.set(idParam != null);
+    this.inicializado = true;
+    if (this.modalRef) this.cargarRuta(this.modalData?.id ?? null);
+    else this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => this.cargarRuta(params.get('id')));
+  }
+
+  private cargarRuta(valor: string | number | null): void {
+    ++this.generacion;
+    this.lectura?.unsubscribe();
+    this.rolId = null;
+    this.isEdit.set(valor !== null);
+    this.administradorOriginal = false;
+    this.activoOriginal = true;
+    this.form.reset({nombre:'',descripcion:'',esAdministrador:false});
+    this.form.disable();
+    this.esSistema.set(false);
+    this.loading.set(false);
+    this.saving.set(false);
+    this.errorCarga.set(false);
+    this.guardadoIncierto.set(false);
+    this.errorMessage.set(null);
+
+    if (valor !== null) {
+      const texto = String(valor);
+      const id = /^[1-9][0-9]*$/.test(texto) ? Number(texto) : null;
+      if (!idRolValido(id)) {
+        this.errorMessage.set('Identificador de rol inválido.');
+        return;
+      }
+      this.rolId = id;
+    }
     if (!this.vigente()) {
-      this.form.disable();
+      this.errorCarga.set(this.isEdit() && idRolValido(this.rolId));
       this.errorMessage.set('No tienes permiso para administrar este rol.');
       this.modalRef?.close(false);
       return;
     }
-    if (idParam != null) {
-      this.rolId = Number(idParam);
-      if (!idRolValido(this.rolId)) {
-        this.form.disable();
-        this.errorMessage.set('Identificador de rol inválido.');
-        return;
-      }
-      this.reintentarRegistro();
-    }
+    if (this.isEdit()) this.reintentarRegistro();
+    else this.form.enable();
   }
 
   reintentarRegistro(): void {
     const id = this.rolId;
     if (!idRolValido(id) || !this.vigente() || this.loading() || this.saving()) return;
+    const generacion = ++this.generacion;
+    this.lectura?.unsubscribe();
+    this.form.reset({nombre:'',descripcion:'',esAdministrador:false});
     this.form.disable();
+    this.esSistema.set(false);
     this.loading.set(true);
     this.errorCarga.set(false);
     this.errorMessage.set(null);
-    this.rolService.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    const actual = () => generacion === this.generacion && id === this.rolId && this.vigente();
+    const fallo = (mensaje: string) => {
+      if (!actual()) return;
+      this.loading.set(false);
+      this.errorCarga.set(true);
+      this.errorMessage.set(mensaje);
+    };
+    this.lectura = this.rolService.getById(id).pipe(take(1), defaultIfEmpty(null),
+      takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
-        this.loading.set(false);
-        if (!this.vigente()) return;
+        if (!actual()) return;
         if (res?.success !== true || !rolValido(res.data) || res.data.id !== id) {
-          this.errorCarga.set(true);
-          this.errorMessage.set('No se pudo confirmar la identidad del rol.');
+          fallo('No se pudo confirmar la identidad del rol.');
           return;
         }
         const rol = res.data;
+        this.loading.set(false);
+        this.guardadoIncierto.set(false);
         this.esSistema.set(rol.esSistema);
         this.administradorOriginal = rol.esAdministrador;
+        this.activoOriginal = rol.activo;
         this.form.patchValue({ nombre: rol.nombre, descripcion: rol.descripcion ?? '', esAdministrador: rol.esAdministrador });
         if (rol.esSistema) {
           this.errorMessage.set('Los roles de sistema no pueden modificarse desde la empresa.');
@@ -111,52 +167,62 @@ export class RolFormComponent implements OnInit {
         this.form.enable();
         this.form.controls.esAdministrador.disable();
       },
-      error: () => {
-        this.loading.set(false);
-        if (!this.vigente()) return;
-        this.errorCarga.set(true);
-        this.errorMessage.set('No se pudo cargar el rol.');
-      }
+      error: () => fallo('No se pudo cargar el rol.')
     });
   }
 
   async submit(): Promise<void> {
-    if (!this.vigente() || this.form.disabled || this.loading() || this.saving() || this.esSistema()) return;
+    if (!this.vigente() || this.form.disabled || this.loading() || this.saving() || this.esSistema() || this.guardadoIncierto()) return;
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    const generacion = this.generacion, id = this.rolId, editar = this.isEdit();
+    if (editar && !idRolValido(id)) return;
+    const actual = () => generacion === this.generacion && id === this.rolId && editar === this.isEdit() && this.vigente();
     const valores = this.form.getRawValue();
     const nombre = valores.nombre?.trim() ?? '';
     const descripcion = valores.descripcion || undefined;
     if (!nombre) return;
+    const adminEsperado = editar ? this.administradorOriginal : !!valores.esAdministrador;
+    const activoEsperado = editar ? this.activoOriginal : true;
     this.saving.set(true);
     const confirmado = await this.alerts.confirmar({
-      titulo: this.isEdit() ? 'Confirmar actualización' : 'Confirmar creación',
-      mensaje: valores.esAdministrador && !this.isEdit() ? '¿Deseas crear un rol con acceso total de administrador?' : '¿Deseas guardar los datos del rol?',
+      titulo: editar ? 'Confirmar actualización' : 'Confirmar creación',
+      mensaje: adminEsperado && !editar ? '¿Deseas crear un rol con acceso total de administrador?' : '¿Deseas guardar los datos del rol?',
       confirmarTexto: 'Guardar'
     }).catch(() => false);
-    if (!confirmado || !this.vigente() || this.form.invalid || this.form.disabled ||
-        JSON.stringify(this.form.getRawValue()) !== JSON.stringify(valores)) { this.saving.set(false); return; }
+    if (!confirmado || !actual() || this.form.invalid || this.form.disabled ||
+        JSON.stringify(this.form.getRawValue()) !== JSON.stringify(valores)) {
+      if (generacion === this.generacion) this.saving.set(false);
+      return;
+    }
     this.errorMessage.set(null);
-    const adminEsperado = this.isEdit() ? this.administradorOriginal : !!valores.esAdministrador;
-    const request$ = this.isEdit()
-      ? this.rolService.update(this.rolId!, { nombre, descripcion })
+    const fallo = () => {
+      if (!actual()) return;
+      this.saving.set(false);
+      this.guardadoIncierto.set(true);
+      this.form.disable();
+      this.errorCarga.set(editar);
+      this.errorMessage.set(editar ?
+        'El servidor no confirmó el guardado del rol. Reintenta la carga antes de volver a guardar.' :
+        'El servidor no confirmó el guardado del rol. Vuelve al listado y verifica el registro antes de reintentar.');
+    };
+    const request$ = editar
+      ? this.rolService.update(id!, { nombre, descripcion })
       : this.rolService.create({ nombre, descripcion, esAdministrador: adminEsperado });
-    request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    request$.pipe(take(1), defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
-        this.saving.set(false);
-        if (!this.vigente()) return;
+        if (!actual()) return;
         if (res?.success !== true || !rolValido(res.data) || res.data.nombre !== nombre ||
-            res.data.esSistema || res.data.esAdministrador !== adminEsperado ||
-            (this.isEdit() && res.data.id !== this.rolId)) {
-          this.errorMessage.set('El servidor no confirmó el guardado del rol. Verifica el registro antes de reintentar.');
-          return;
+            (res.data.descripcion ?? '') !== (descripcion ?? '') ||
+            res.data.esSistema || res.data.esAdministrador !== adminEsperado || res.data.activo !== activoEsperado ||
+            (editar && res.data.id !== id)) {
+          fallo(); return;
         }
+        this.saving.set(false);
         if (this.modalRef) this.modalRef.close(true);
         else void this.router.navigate(['/roles']);
       },
-      error: err => {
-        this.saving.set(false);
-        if (this.vigente()) this.errorMessage.set(err.error?.message ?? 'No se pudo guardar el rol.');
-      }
+      error: fallo
     });
   }
+
 }

@@ -1,3 +1,6 @@
+@if (!contextoAutorizado()) {
+  <div class="card empty-state" role="alert"><p>No hay autorización vigente para administrar permisos.</p><button mat-button type="button" (click)="cargarTodo()">Reintentar consulta</button></div>
+} @else {
 <header class="page-header">
   <div>
     <h1 class="page-title">Permisos por rol</h1>
@@ -44,7 +47,7 @@
 @if (loadingRoles()) {
   <div class="loading" aria-live="polite"><mat-spinner></mat-spinner><span class="sr-copy">Cargando roles...</span></div>
 } @else if (errorRoles()) {
-  <div class="card empty-state" role="alert"><mat-icon>error_outline</mat-icon><p>{{ errorRoles() }}</p></div>
+  <div class="card empty-state" role="alert"><mat-icon>error_outline</mat-icon><p>{{ errorRoles() }}</p><button mat-button type="button" (click)="cargarRoles()">Reintentar roles</button></div>
 } @else if (roles().length === 0) {
   <div class="card empty-state">
     <mat-icon>admin_panel_settings</mat-icon>
@@ -76,14 +79,14 @@
   @if (rolSeleccionado()?.esSistema) {
     <div class="hint-banner">
       <mat-icon>info</mat-icon>
-      <p>Este es un rol del sistema. Sus permisos predeterminados solo se restauran cuando todavía no existen permisos guardados; los cambios manuales no se sobrescriben automáticamente.</p>
+      <p>Este es un rol de sistema protegido. Sus asignaciones se pueden consultar, pero no modificar desde la empresa.</p>
     </div>
   }
 
   @if (loadingMatriz()) {
     <div class="loading" aria-live="polite"><mat-spinner></mat-spinner><span class="sr-copy">Cargando permisos...</span></div>
   } @else if (errorMatriz()) {
-    <div class="card empty-state" role="alert"><mat-icon>error_outline</mat-icon><p>{{ errorMatriz() }}</p></div>
+    <div class="card empty-state" role="alert"><mat-icon>error_outline</mat-icon><p>{{ errorMatriz() }}</p><button mat-button type="button" (click)="reintentarMatriz()">Reintentar matriz</button></div>
   } @else {
     <div class="card permisos-card">
       <div class="matrix-heading">
@@ -93,6 +96,9 @@
         </div>
       </div>
 
+      @if (!rolSeleccionado()?.esSistema && rolSeleccionado()?.activo && !catalogoCoincidente()) {
+        <p role="status">El catálogo y la matriz deben coincidir antes de guardar. Reintenta las consultas si no se completaron.</p>
+      }
       <div class="modulos-grid">
         @for (modulo of modulosFiltrados(); track modulo) {
           <section class="modulo-card">
@@ -126,4 +132,5 @@
       </div>
     </div>
   }
+}
 }

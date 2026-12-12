@@ -5017,8 +5017,16 @@ test('QA-UI-01 lote 08 roles: operaciones, sistema protegido y acceso denegado',
       const [rejected]=await Promise.all([responseFor(page,endpoint,{},'PUT'),confirmar('Guardar')]);
       expect((await rejected.json()).success).toBe(false);
       await expect(editor.getByRole('alert')).toContainText('El servidor no confirmó el guardado');
+      await expect(save).toBeDisabled();
       expect((await detalle(created.id)).nombre).toBe(tag);
     } finally { await page.unroute(match,reject); }
+    const retry=editor.getByRole('button',{name:'Reintentar carga',exact:true});
+    await expect(retry).toBeVisible();
+    const [reread]=await Promise.all([responseFor(page,endpoint),retry.click()]);
+    expect(await data<Registro>(reread)).toMatchObject({id:created.id,nombre:tag,esAdministrador:false});
+    await expect(nombre).toHaveValue(tag);
+    await nombre.fill(edited);
+    await expect(save).toBeEnabled();
     await save.click();
     const [updated]=await Promise.all([responseFor(page,endpoint,{},'PUT'),confirmar('Guardar')]);
     expect(await data<Registro>(updated)).toMatchObject({id:created.id,nombre:edited,esAdministrador:false});

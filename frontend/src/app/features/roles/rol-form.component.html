@@ -30,6 +30,8 @@
     <p class="hint">Un rol con acceso total puede administrar todos los módulos del sistema, incluyendo usuarios, roles y permisos.</p>
   }
 
+  @if (loading()) { <p role="status">Consultando rol...</p> }
+
   @if (errorMessage()) {
     <p class="error" role="alert">{{ errorMessage() }}</p>
   }
@@ -38,7 +40,7 @@
 
   @if (!modalRef) {
   <div class="form-actions">
-    <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || loading()">
+    <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || saving() || loading() || guardadoIncierto()">
       {{ saving() ? 'Guardando...' : 'Guardar' }}
     </button>
     <a routerLink="/roles" mat-button>Cancelar</a>
@@ -49,7 +51,7 @@
 @if (modalRef) {
   <mat-dialog-actions align="end">
     <button mat-button type="button" [disabled]="saving()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="rol-form-institucional" [disabled]="form.invalid || form.disabled || saving() || loading()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-flat-button color="primary" type="submit" form="rol-form-institucional" [disabled]="form.invalid || form.disabled || saving() || loading() || guardadoIncierto()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }
 </div>
