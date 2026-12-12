@@ -63,7 +63,19 @@ test.describe('C09-04.M04.04 interacciones fail-closed Chromium', () => {
     await expect(page.getByRole('main')).toHaveCount(1);
     await expect(page.getByTestId('c0904-canales-privados').locator('li')).toHaveCount(3);
     await expect(main.getByText('NO OPERATIVO', { exact: false })).toBeVisible();
-    await expect(main.locator('form,input,textarea,button,select')).toHaveCount(0);
+    // M04.03 allows one local theme selector, never provider controls or writes.
+    await expect(main.locator('form,input,textarea,button')).toHaveCount(0);
+    await expect(main.locator('select')).toHaveCount(1);
+    const tema = main.getByTestId('c0904-tema-selector');
+    await expect(tema).toHaveValue('neutro');
+    await expect(tema.locator('option')).toHaveCount(3);
+    expect(await tema.locator('option').evaluateAll(options =>
+      options.map(option => (option as HTMLOptionElement).value))).toEqual(['neutro', 'alto-contraste', 'azul']);
+    await tema.selectOption('alto-contraste');
+    await expect(main.getByTestId('c0904-tema-activo')).toContainText('Alto contraste');
+    await page.reload();
+    await expect(tema).toHaveValue('neutro');
+    await expect(main.getByTestId('c0904-tema-activo')).toContainText('Neutro');
     expect(writes).toEqual([]);
   });
   test('navegacion Tab y Enter real, repeticion sin doble POST, 320 a 1280', async ({ page }) => {
