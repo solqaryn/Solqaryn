@@ -1,0 +1,90 @@
+name: QA - Lote 20 evento contable positivo
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-lote20-event-live.yml'
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+
+jobs:
+  residual:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'b78cb5a85bc50b2f1d894e42c76b468c6296c67d'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    environment: QA
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y sintaxis antes de acceso QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          python3 -m py_compile .github/qa/qa-lote20-event-run.py
+          node --check .github/qa/qa-lote20-event-live.mjs
+      - name: Cliente SQL y BCrypt
+        run: |
+          set -euo pipefail
+          if ! command -v mysql >/dev/null || ! command -v htpasswd >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y mysql-client apache2-utils
+          fi
+          mysql --version
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Chromium con lockfile exacto
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          smoke() {
+            timeout --kill-after=5s 45s node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Chromium smoke");}finally{await b.close();}'
+          }
+          if ! smoke; then
+            timeout --kill-after=15s 3m ./node_modules/.bin/playwright install-deps chromium
+            smoke
+          fi
+      - name: Confirmar compra de prueba y contabilizar evento LIVE
+        timeout-minutes: 35
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-lote20-event-run.py
+      - name: Revocacion independiente de empresas y usuarios de prueba
+        if: always()
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          if test -f "$RUNNER_TEMP/qa-lote20-event-$GITHUB_RUN_ID.started"; then
+            python3 .github/qa/qa-lote20-event-run.py --cleanup
+          fi
+      - name: Evidencia de ejecucion y recuperacion sin credenciales
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote20-event-live
+          path: |
+            ${{ runner.temp }}/qa-lote20-event-result.json
+            ${{ runner.temp }}/qa-lote20-event-*.started
+          if-no-files-found: warn
+          retention-days: 14
