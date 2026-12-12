@@ -442,6 +442,55 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         expect(evidencia.controlNegativo).toBeLessThan(4.5);
         expect.soft(evidencia.evaluados, 'muestra no vacia: ' + id).toBeGreaterThan(0);
         expect.soft(evidencia.fallos, 'contraste CSS medible: ' + id).toEqual([]);
+        // Muestra de teclado en la misma matriz real, sin activar acciones ni
+        // forzar foco. No equivale a auditar todos los controles de cada ruta.
+        let pasos = 0;
+        let objetivo = await main.evaluate(root => {
+          const activo = document.activeElement;
+          return activo instanceof HTMLElement && activo !== root &&
+            root.contains(activo) && activo.tabIndex >= 0;
+        });
+        while (!objetivo && pasos < 120) {
+          await page.keyboard.press('Tab');
+          pasos++;
+          objetivo = await main.evaluate(root => {
+            const activo = document.activeElement;
+            return activo instanceof HTMLElement && activo !== root &&
+              root.contains(activo) && activo.tabIndex >= 0;
+          });
+        }
+        expect(objetivo, 'Teclado alcanza un control del contenido: ' + id).toBe(true);
+        const control = await page.evaluateHandle(() => document.activeElement);
+        try {
+          const foco = await main.evaluate(root => {
+            const el = document.activeElement as HTMLElement;
+            const rect = el.getBoundingClientRect();
+            const css = getComputedStyle(el);
+            const x0 = Math.max(0, rect.left), x1 = Math.min(innerWidth, rect.right);
+            const y0 = Math.max(0, rect.top), y1 = Math.min(innerHeight, rect.bottom);
+            const visible = x1 > x0 && y1 > y0 && [0.25, 0.5, 0.75].some(x =>
+              [0.25, 0.5, 0.75].some(y => {
+                const hit = document.elementFromPoint(x0 + (x1 - x0) * x, y0 + (y1 - y0) * y);
+                return hit === el || (hit !== null && el.contains(hit));
+              }));
+            return { dentro: root.contains(el), tag: el.tagName, visible,
+              focusVisible: el.matches(':focus-visible'),
+              outline: css.outlineStyle, outlineWidth: css.outlineWidth,
+              boxShadow: css.boxShadow };
+          });
+          await testInfo.attach('teclado-' + id, {
+            body: JSON.stringify({ ruta, width, pasos, ...foco }), contentType: 'application/json'
+          });
+          expect(foco.dentro, 'Foco dentro de main: ' + id).toBe(true);
+          expect(foco.visible, 'Control enfocado no totalmente oculto: ' + id).toBe(true);
+          expect(foco.focusVisible, 'Modalidad de teclado real: ' + id).toBe(true);
+          await page.keyboard.press('Tab');
+          await page.keyboard.press('Shift+Tab');
+          expect(await control.evaluate(el => document.activeElement === el),
+            'Retroceso de teclado al mismo control: ' + id).toBe(true);
+        } finally {
+          await control.dispose();
+        }
       }
     expect(mutaciones).toEqual([]);
   });
