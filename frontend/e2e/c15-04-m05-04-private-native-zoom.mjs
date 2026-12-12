@@ -230,10 +230,13 @@ async function testClassificationColor(page, tenant, zoomFactor) {
   page.on('request',watch);
   try {
     const focus = await tabTo(page,picker);
+    assert.notEqual(focus.focus.outline,'none','Color picker needs a visible keyboard outline');
+    assert.ok(Number.parseFloat(focus.focus.outlineWidth) >= 2,'Color picker keyboard outline too thin');
     const picked = original.toLowerCase() === '#245678' ? '#356789' : '#245678';
     await picker.fill(picked);
     await expect(hex).toHaveValue(picked);
     const hexFocus = await tabTo(page,hex);
+    assert.equal(hexFocus.attempts,1,'Hexadecimal field must immediately follow the native color picker in keyboard order');
     await page.keyboard.press('Control+A');
     await page.keyboard.type(original);
     await expect(hex).toHaveValue(original);

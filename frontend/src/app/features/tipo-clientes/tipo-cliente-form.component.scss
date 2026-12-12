@@ -70,10 +70,13 @@
 
     .color-picker-container {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 12px;
 
       .color-preview {
+        flex: 0 0 48px;
+        box-sizing: border-box;
         width: 48px;
         height: 48px;
         border-radius: 8px;
@@ -81,10 +84,14 @@
       }
 
       .hex-input {
-        flex: 1;
+        flex: 1 1 180px;
+        min-width: 0;
       }
 
       .native-color-picker {
+        flex: 0 0 48px;
+        box-sizing: border-box;
+        scroll-margin-block: 12px;
         width: 48px;
         height: 48px;
         border-radius: 8px;
@@ -92,6 +99,11 @@
         padding: 0;
         cursor: pointer;
         background: transparent;
+
+        &:focus-visible {
+          outline: 2px solid #1e40af;
+          outline-offset: 2px;
+        }
       }
     }
 

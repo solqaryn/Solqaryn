@@ -72,6 +72,24 @@ export class TipoClienteFormComponent implements OnInit {
     }
   }
 
+  revealColorPickerFocus(picker: HTMLInputElement): void {
+    const view = picker.ownerDocument.defaultView;
+    if (!view) return;
+
+    // Native focus can leave part of the color input outside the viewport at zoom.
+    // Wait for the browser's own focus scroll, then reveal only a clipped keyboard target.
+    view.requestAnimationFrame(() => {
+      if (!picker.isConnected || picker.ownerDocument.activeElement !== picker ||
+          !picker.matches(':focus-visible')) return;
+
+      const bounds = picker.getBoundingClientRect();
+      if (bounds.top < 0 || bounds.bottom > view.innerHeight ||
+          bounds.left < 0 || bounds.right > picker.ownerDocument.documentElement.clientWidth) {
+        picker.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      }
+    });
+  }
+
   submit(): void {
     if (this.form.invalid) return;
 
