@@ -15,7 +15,7 @@ const SECCIONES = Object.freeze([
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <main class="planes" aria-labelledby="c0401-title" data-testid="c0401-planes-reference">
+    <section class="planes" aria-labelledby="c0401-title" data-testid="c0401-planes-reference">
       <header>
         <p class="eyebrow">SOLQARYN · DEV · referencia privada</p>
         <h1 id="c0401-title">Catálogo de planes</h1>
@@ -39,7 +39,7 @@ const SECCIONES = Object.freeze([
       } @else {
         <p role="alert" data-testid="c0401-denied">Autoridad de plataforma no confirmada. La referencia privada está oculta.</p>
       }
-    </main>
+    </section>
   `,
   styles: [`
     :host { display: block; color: var(--mat-sys-on-surface, #202631); }

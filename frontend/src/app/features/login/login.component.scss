@@ -24,7 +24,6 @@
   overflow: hidden;
   background: rgba(255, 255, 255, 0.04);
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.34);
-  backdrop-filter: blur(18px);
 }
 
 .login-intro {
@@ -33,9 +32,8 @@
   flex-direction: column;
   padding: clamp(32px, 5vw, 58px);
   color: #fff;
-  background:
-    linear-gradient(155deg, rgba(2, 132, 199, 0.18), rgba(249, 115, 22, 0.12)),
-    rgba(4, 23, 33, 0.48);
+  // La superficie de lectura es opaca; los gradientes decorativos quedan fuera del contenido.
+  background: #041721;
 }
 
 .intro-brand {
@@ -74,7 +72,7 @@
   p {
     max-width: 470px;
     margin: 0;
-    color: rgba(255, 255, 255, 0.72);
+    color: #b8c7d1;
     font-size: 15px;
     line-height: 1.7;
   }
@@ -104,7 +102,8 @@
   border-radius: 0;
   padding: clamp(30px, 5vw, 56px);
   box-shadow: none;
-  background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+  background: var(--color-surface);
+  color: var(--color-text);
 
   .header {
     margin-bottom: 10px;

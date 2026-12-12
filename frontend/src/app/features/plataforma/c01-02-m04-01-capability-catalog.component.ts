@@ -29,7 +29,7 @@ export function c0102CatalogoDeRutas(configuracion: Routes) {
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <main class="catalogo" aria-labelledby="c0102-title">
+    <section class="catalogo" aria-labelledby="c0102-title">
       <a routerLink="/plataforma">Volver a plataforma</a>
       <h1 id="c0102-title">Catálogo global de módulos y capacidades</h1>
       <p role="note">Información de rutas protegidas, no fuente de permisos. La autorización efectiva se resuelve exclusivamente en el servidor.</p>
@@ -46,7 +46,7 @@ export function c0102CatalogoDeRutas(configuracion: Routes) {
           }
         </ol>
       }
-    </main>
+    </section>
   `,
   styles: [`
     .catalogo { max-width: 1120px; padding: clamp(16px, 3vw, 32px); margin: auto; }

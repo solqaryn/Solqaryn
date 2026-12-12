@@ -15,7 +15,7 @@ const PASOS = Object.freeze([
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <main class="c0404" [attr.data-tema]="temaSeguro()" aria-labelledby="c0404-title" data-testid="c0404-payment-preview">
+    <section class="c0404" [attr.data-tema]="temaSeguro()" aria-labelledby="c0404-title" data-testid="c0404-payment-preview">
       <header>
         <p class="eyebrow">SOLQARYN · Referencia de desarrollo</p>
         <h1 id="c0404-title">Enlaces de cobro</h1>
@@ -57,7 +57,7 @@ const PASOS = Object.freeze([
       } @else {
         <p role="alert" data-testid="c0404-payment-denied">Acceso de plataforma no confirmado. Se oculta la referencia privada.</p>
       }
-    </main>
+    </section>
   `,
   styles: [`
     :host { display:block; color:var(--mat-sys-on-surface,#202631); }

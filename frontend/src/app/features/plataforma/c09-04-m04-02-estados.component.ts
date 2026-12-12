@@ -13,8 +13,9 @@ export type EstadoMensajeriaV19 = 'cargando' | 'vacio' | 'error' | 'exito';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="estado-mensajeria" aria-label="Estado del panel de mensajeria multicanal"
+    <section class="estado-mensajeria" aria-labelledby="estado-mensajeria-title"
              [attr.aria-busy]="estadoVisible() === 'cargando' ? 'true' : 'false'">
+      <h1 id="estado-mensajeria-title">Estado del panel de mensajería multicanal</h1>
       @switch (estadoVisible()) {
         @case ('sin_permiso') {
           <p role="alert" data-testid="m0402-denegado">Sin permiso. El panel privado permanece oculto.</p>
@@ -47,6 +48,7 @@ export type EstadoMensajeriaV19 = 'cargando' | 'vacio' | 'error' | 'exito';
       color: var(--mat-sys-on-surface, #17212d);
       overflow-wrap: anywhere;
     }
+    h1 { margin: 0 0 .75rem; font-size: clamp(1.25rem, 3vw, 1.75rem); line-height: 1.3; }
     p { margin: 0; line-height: 1.5; }
   `]
 })

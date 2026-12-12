@@ -19,7 +19,7 @@ interface MarcaSegura { primario: string; secundario: string; acento: string; }
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <main class="marca-capacidades" aria-labelledby="marca-title">
+    <section class="marca-capacidades" aria-labelledby="marca-title">
       <a routerLink="/plataforma">Volver a plataforma</a>
       <h1 id="marca-title">Branding y capacidades permitidas</h1>
       <p role="note">Vista informativa. Colores y rutas del cliente nunca conceden permisos del servidor.</p>
@@ -44,7 +44,7 @@ interface MarcaSegura { primario: string; secundario: string; acento: string; }
           </ul>
         }
       }
-    </main>
+    </section>
   `,
   styles: [`
     .marca-capacidades { max-width: 1080px; margin: auto; padding: clamp(16px, 3vw, 32px); overflow-wrap: anywhere; }
