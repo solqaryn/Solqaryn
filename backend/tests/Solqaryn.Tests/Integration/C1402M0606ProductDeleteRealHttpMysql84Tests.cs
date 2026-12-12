@@ -797,13 +797,15 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
 
-            async Task<(int Purchase, int Document)> SeedAsync(int tenant, int actor, string name)
+            async Task<(int Purchase, int Document)> SeedAsync(int tenant, int actor, string name, string? purchaseNumber = null)
             {
                 var http = new DefaultHttpContext();
                 http.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = tenant;
                 await using var owned = new AppDbContext(options,
                     tenantHttpContextAccessor: new FixtureTenantHttpContextAccessor(http));
-                var purchase = new Compra { EmpresaId = tenant, NumeroCompra = "C1402-" + name,
+                var number = purchaseNumber ?? ("C1402-" + name);
+                Assert.InRange(number.Length, 1, 20);
+                var purchase = new Compra { EmpresaId = tenant, NumeroCompra = number,
                     ProveedorNombre = "Synthetic CI", CreadoPorUsuarioId = actor };
                 owned.Set<Compra>().Add(purchase);
                 await owned.SaveChangesAsync();
@@ -1439,7 +1441,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
 
             // The upload response was confirmed but its historical ACK cannot
             // commit. Keep the prior reservation, no INSERT and no remote deletion.
-            var ackFailedPurchase = await SeedAsync(b.Id, userB.Id, "UPLOAD-ACK-FAILED");
+            var ackFailedPurchase = await SeedAsync(b.Id, userB.Id, "UPLOAD-ACK-FAILED", "C1402-ACK-FAILED");
             var ackFailedAsset = new DocumentoAlmacenado("https://example.invalid/c1402-upload-ack-failed-new",
                 "ci-upload-ack-failed-new", "raw", "application/pdf", 9);
             storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t =>
@@ -1844,7 +1846,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             // Change the verified tenant inside the actual SQL confirmation callback,
             // after INSERT but before the final audit. Both must remain uncommitted;
             // the durable provider ACK survives and no ambiguous object is deleted.
-            var switchedUpload = await SeedAsync(b.Id, userB.Id, "UPLOAD-SWITCHED");
+            var switchedUpload = await SeedAsync(b.Id, userB.Id, "UPLOAD-SWITCHED", "C1402-UP-SWITCHED");
             var switchedUploadAsset = new DocumentoAlmacenado("https://example.invalid/c1402-upload-switched",
                 "ci-upload-switched", "raw", "application/pdf", 9);
             storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(ctx => ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id),
@@ -1867,7 +1869,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     .AnyAsync(x => x.PublicId == switchedUploadAsset.PublicId));
                 Assert.False(await read.Set<RegistroAuditoria>().IgnoreQueryFilters().AsNoTracking()
                     .AnyAsync(x => x.Entidad == "CompraDocumento" &&
-                        x.Descripcion.StartsWith("Comprobante adjuntado a la compra C1402-UPLOAD-SWITCHED:")));
+                        x.Descripcion.StartsWith("Comprobante adjuntado a la compra C1402-UP-SWITCHED:")));
                 var facts = await read.Set<RegistroAuditoria>().IgnoreQueryFilters().AsNoTracking()
                     .Where(x => x.Entidad == "CompraDocumentoCarga" && x.ReferenciaId == switchedUpload.Purchase)
                     .OrderBy(x => x.Id).ToListAsync();
