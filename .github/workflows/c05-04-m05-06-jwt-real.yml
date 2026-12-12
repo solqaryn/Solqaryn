@@ -1,0 +1,247 @@
+name: C05-04.M05.06 - directorio global JWT MySQL Chromium real
+on:
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/c05-04-m05-06-jwt-real.yml'
+      - 'frontend/e2e/c05-04-m05-06-jwt-real.spec.ts'
+      - 'frontend/playwright.c05-04-m05-06-real.config.ts'
+      - 'frontend/src/app/features/plataforma/**'
+      - 'frontend/src/app/core/auth/**'
+      - 'frontend/src/app/core/guards/plataforma.guard.ts'
+      - 'frontend/src/app/core/interceptors/auth.interceptor.ts'
+      - 'frontend/src/app/app.routes.ts'
+      - 'backend/src/API/Controllers/PlataformaEmpresasController.cs'
+      - 'backend/src/API/Controllers/PlataformaSesionController.cs'
+      - 'backend/src/API/Controllers/AuthController.cs'
+      - 'backend/src/API/Program.cs'
+      - 'backend/src/Infrastructure/Services/PlataformaScopeService.cs'
+      - 'backend/src/Infrastructure/Services/JwtService.cs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: c05-04-m05-06-jwt-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  jwt-private-browser:
+    name: C05 directorio global JWT MySQL 8.4 y Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: solqaryn_c0504real_real_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      CI: 'true'
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_c0504real_real_ci;User=root;Password=root;SslMode=Disabled;AllowPublicKeyRetrieval=True;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      SeedAdmin__Username: 'c0504real_admin_a'
+      Security__LoginRateLimitPerMinute: '300'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      C0504REAL_API_URL: 'http://127.0.0.1:5005'
+      Cloudinary__CloudName: 'c0504real-ci-unused'
+      Cloudinary__ApiKey: 'c0504real-ci-unused'
+      Cloudinary__ApiSecret: 'c0504real-ci-unused'
+    steps:
+      - name: Checkout SHA
+        uses: actions/checkout@v4
+      - name: Crear claves aleatorias solo en CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          pass="$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 40)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          {
+            echo "SeedAdmin__Password=$pass"
+            echo "C0504REAL_TEST_PASSWORD=$pass"
+            echo "Jwt__Secret=$jwt"
+          } >> "$GITHUB_ENV"
+      - name: Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # V28: un error de parser debe fallar antes de construir API, baseline y Angular.
+      # --list SOLO descubre las pruebas; Chromium/JWT/MySQL se ejecutan mas adelante.
+      - name: Preflight sintaxis y descubrimiento Playwright C05
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install --global npm@11.19.0
+          npm ci
+          npx playwright test e2e/c05-04-m05-06-jwt-real.spec.ts --config=playwright.c05-04-m05-06-real.config.ts --list
+      - name: SDK .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Compilar API Release
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+      - name: Crear baseline MySQL 8.4 aislado
+        working-directory: backend
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build --no-launch-profile
+      - name: Levantar API real local
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > c0504real-api.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:5005/health >/dev/null && curl --fail --silent http://127.0.0.1:5005/health/ready >/dev/null; then
+              echo 'C0504REAL_API_READY'
+              exit 0
+            fi
+            sleep 2
+          done
+          cat c0504real-api.log >&2
+          exit 1
+      - name: Sembrar identidades CI con autoridad real en MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql_container="$(docker ps --filter 'ancestor=mysql:8.4' --format '{{.ID}}' | head -n 1)"
+          test -n "$mysql_container"
+          docker exec -i "$mysql_container" mysql -uroot -proot solqaryn_c0504real_real_ci <<'SQL'
+          INSERT INTO Empresas (Id, Nombre, Activa, FechaCreacion, FechaActualizacion)
+          VALUES (1, 'Empresa A efimera C05', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+          ON DUPLICATE KEY UPDATE Activa=TRUE, FechaActualizacion=UTC_TIMESTAMP(6);
+          INSERT INTO Empresas (Id, Nombre, Activa, FechaCreacion, FechaActualizacion)
+          VALUES (2, 'Empresa B efimera C05', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+          ON DUPLICATE KEY UPDATE Activa=TRUE, FechaActualizacion=UTC_TIMESTAMP(6);
+          INSERT INTO Empresas (Id, Nombre, Activa, FechaCreacion, FechaActualizacion)
+          VALUES (10001, 'Empresa CI C05 10001', FALSE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10002, 'Empresa CI C05 10002', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10003, 'Empresa CI C05 10003', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10004, 'Empresa CI C05 10004', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10005, 'Empresa CI C05 10005', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10006, 'Empresa CI C05 10006', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10007, 'Empresa CI C05 10007', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10008, 'Empresa CI C05 10008', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10009, 'Empresa CI C05 10009', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10010, 'Empresa CI C05 10010', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10011, 'Empresa CI C05 10011', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10012, 'Empresa CI C05 10012', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10013, 'Empresa CI C05 10013', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10014, 'Empresa CI C05 10014', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10015, 'Empresa CI C05 10015', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10016, 'Empresa CI C05 10016', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10017, 'Empresa CI C05 10017', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10018, 'Empresa CI C05 10018', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10019, 'Empresa CI C05 10019', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10020, 'Empresa CI C05 10020', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10021, 'Empresa CI C05 10021', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10022, 'Empresa CI C05 10022', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10023, 'Empresa CI C05 10023', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10024, 'Empresa CI C05 10024', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+          (10025, 'Empresa CI C05 10025', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6));
+          INSERT INTO UsuarioEmpresas (UsuarioId, EmpresaId, RolId, Activa, FechaCreacion, FechaActualizacion)
+          SELECT u.Id, 1, u.RolId, TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+          FROM Usuarios u WHERE u.NombreUsuario='c0504real_admin_a'
+            AND NOT EXISTS (SELECT 1 FROM UsuarioEmpresas ue WHERE ue.UsuarioId=u.Id AND ue.EmpresaId=1);
+          -- Persona B exclusivamente CI, contraseña efimera y solo Empresa 2.
+          INSERT INTO Usuarios (NombreUsuario, NombreCompleto, PasswordHash, RolId, Activo, Bloqueado, Eliminado, FechaCreacion)
+          SELECT 'c0504real_admin_b', 'Empresa B efimera C05', a.PasswordHash, a.RolId, TRUE, FALSE, FALSE, UTC_TIMESTAMP(6)
+          FROM Usuarios a WHERE a.NombreUsuario='c0504real_admin_a'
+            AND NOT EXISTS (SELECT 1 FROM Usuarios b WHERE b.NombreUsuario='c0504real_admin_b');
+          INSERT INTO UsuarioEmpresas (UsuarioId, EmpresaId, RolId, Activa, FechaCreacion, FechaActualizacion)
+          SELECT u.Id, 2, u.RolId, TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+          FROM Usuarios u WHERE u.NombreUsuario='c0504real_admin_b'
+            AND NOT EXISTS (SELECT 1 FROM UsuarioEmpresas ue WHERE ue.UsuarioId=u.Id AND ue.EmpresaId=2);
+          INSERT INTO Roles
+            (Nombre, NombreNormalizado, Descripcion, EsSistema, EsAdministrador, Ambito, EmpresaId, Activo, Eliminado, FechaCreacion)
+          VALUES ('Global CI C0504REAL', 'C0504REAL_GLOBAL_CI', 'Rol efimero para aceptacion real', 1, 1, 2, NULL, 1, 0, UTC_TIMESTAMP(6));
+          INSERT INTO Usuarios
+            (NombreUsuario, NombreCompleto, PasswordHash, RolId, Activo, Bloqueado, Eliminado, FechaCreacion)
+          SELECT 'c0504real_platform_only', 'Plataforma CI', u.PasswordHash, r.Id,
+                 TRUE, FALSE, FALSE, UTC_TIMESTAMP(6)
+          FROM Usuarios u CROSS JOIN Roles r
+          WHERE u.NombreUsuario='c0504real_admin_a' AND r.NombreNormalizado='C0504REAL_GLOBAL_CI';
+          INSERT INTO UsuarioRolesPlataforma (UsuarioId, RolId, Activa, FechaCreacion, FechaActualizacion)
+          SELECT u.Id, r.Id, TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+          FROM Usuarios u CROSS JOIN Roles r
+          WHERE u.NombreUsuario='c0504real_platform_only' AND r.NombreNormalizado='C0504REAL_GLOBAL_CI';
+          SQL
+          members="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0504real_real_ci -Nse "SELECT COUNT(*) FROM UsuarioRolesPlataforma ur JOIN Usuarios u ON u.Id=ur.UsuarioId JOIN Roles r ON r.Id=ur.RolId WHERE u.NombreUsuario='c0504real_platform_only' AND ur.Activa=TRUE AND u.RolId=r.Id AND r.NombreNormalizado='C0504REAL_GLOBAL_CI' AND r.Ambito=2 AND r.EsSistema=TRUE AND r.Activo=TRUE AND r.Eliminado=FALSE AND r.EmpresaId IS NULL;")"
+          company="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0504real_real_ci -Nse "SELECT COUNT(*) FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId WHERE u.NombreUsuario='c0504real_admin_a' AND ue.EmpresaId=1 AND ue.Activa=TRUE;")"
+          company_b="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0504real_real_ci -Nse "SELECT COUNT(*) FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId WHERE u.NombreUsuario='c0504real_admin_b' AND ue.EmpresaId=2 AND ue.Activa=TRUE;")"
+          platform_tenants="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0504real_real_ci -Nse "SELECT COUNT(*) FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId WHERE u.NombreUsuario='c0504real_platform_only';")"
+          directory_rows="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0504real_real_ci -Nse "SELECT COUNT(*) FROM Empresas WHERE Id BETWEEN 10001 AND 10025;")"
+          test "$directory_rows" = '25'
+          test "$members" = '1'
+          test "$platform_tenants" = '0'
+          test "$company" = '1'
+          test "$company_b" = '1'
+      - name: Lint y build Angular (dependencias del preflight)
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm run lint
+          npm run build:prod
+      - name: Instalar Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Levantar Angular local
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          PORT=4200 nohup npm start -- --host 127.0.0.1 --port 4200 > c0504real-angular.log 2>&1 &
+          for attempt in $(seq 1 70); do
+            if curl --fail --silent http://127.0.0.1:4200/login >/dev/null; then
+              echo 'C0504REAL_ANGULAR_READY'
+              exit 0
+            fi
+            sleep 2
+          done
+          cat c0504real-angular.log >&2
+          exit 1
+      - name: Chromium directorio global real con JWT y denegaciones A/B
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx playwright test e2e/c05-04-m05-06-jwt-real.spec.ts --config=playwright.c05-04-m05-06-real.config.ts --workers=1 --retries=0 2>&1 | tee c0504real-tests.log
+          grep -Eq '7 passed' c0504real-tests.log
+          if grep -Eq '[1-9][0-9]* (failed|skipped|did not run)' c0504real-tests.log; then exit 1; fi
+      - name: Evidencia de fallos y capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c05-04-m05-06-real-jwt-evidence
+          path: |
+            frontend/c0504real-angular.log
+            frontend/c0504real-tests.log
+            backend/c0504real-api.log
+            frontend/test-results/
+            frontend/playwright-report/
+          if-no-files-found: warn
+          retention-days: 14

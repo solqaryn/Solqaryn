@@ -18,3 +18,9 @@ Ejecutar cuatro casos Playwright reales (Chromium GitHub-hosted), lint, build y 
 ## Incremento V22 DEV06 — teclado accesible REAL en Chromium
 - Quinto caso Playwright de teclado: Tab desde el inicio, Enter sobre summary, Tab hasta alternar densidad, Enter para reducir criterios. Sin `.focus()` y verificando una unica lectura GET.
 - Incremento test-only R2: no modifica runtime, JWT/RBAC, API ni MySQL; no atribuye datos de emulacion a dispositivos fisicos. Sigue `VALIDANDO` hasta CI exact-SHA y evidencia global requerida por PLAN D; A5 debe ser de otra Task distinta de DEV01 y DEV06.
+
+
+### Directorio autenticado con persistencia MySQL (2026-12-12)
+
+- Siete casos de Chromium con API .NET 10 y MySQL 8.4 efimero, JWT firmado real y autoridad global separada de A/B. Paginacion, densidad, teclado, ausencia de GET duplicados, no mutaciones HTTP de directorio, 401/403 y LCP/CLS locales en cuatro anchos. Se preservan las cinco pruebas sinteticas como regresion complementaria.
+- LCP 2500 ms y CLS 0.1 son presupuesto local, no CWV de campo ni hardware movil. CI exact-SHA, evidencia de dispositivos reales y revision independiente pendientes. Sin cambio de producto o autoridad. Rollback por revert ordinario.
