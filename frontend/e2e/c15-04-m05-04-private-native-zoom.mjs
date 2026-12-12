@@ -215,6 +215,37 @@ async function testForm(page, input, tenant, route) {
     return { nameFocus, typed, restored:true, noMutation:true };
   } finally { page.off('request',observe); }
 }
+async function testClassificationColor(page, tenant, zoomFactor) {
+  const picker = page.locator('input.native-color-picker[type="color"]');
+  const hex = page.locator('input[formcontrolname="colorHex"]');
+  await expect(picker).toHaveAccessibleName('Seleccionar color de la clasificación');
+  const original = await hex.inputValue();
+  assert.match(original, /^#[0-9a-f]{6}$/i);
+  const writes = [];
+  const watch = req => {
+    const url = new URL(req.url());
+    if (['127.0.0.1','localhost'].includes(url.hostname) && url.port === '5005' &&
+        ['POST','PUT','PATCH','DELETE'].includes(req.method())) writes.push(req.method());
+  };
+  page.on('request',watch);
+  try {
+    const focus = await tabTo(page,picker);
+    const picked = original.toLowerCase() === '#245678' ? '#356789' : '#245678';
+    await picker.fill(picked);
+    await expect(hex).toHaveValue(picked);
+    const hexFocus = await tabTo(page,hex);
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type(original);
+    await expect(hex).toHaveValue(original);
+    await expect(picker).toHaveValue(original.toLowerCase());
+    await page.keyboard.press('Tab');
+    assert.ok(await hex.evaluate(el => document.activeElement !== el &&
+      document.activeElement?.matches(':focus-visible')),'Cannot leave color hex control');
+    assert.deepEqual(writes,[],'Unsaved color changes must not mutate API state');
+    const image = await capture(page,tenant+'-tipo-clientes-color-'+Math.round(zoomFactor*100));
+    return {focus,hexFocus,image,restored:true,noMutation:true};
+  } finally { page.off('request',watch); }
+}
 for (const [tenant, username] of users) {
   const root = await mkdtemp(join(tmpdir(),'c1504-private-'));
   const extension = join(root,'extension');
@@ -313,6 +344,7 @@ for (const [tenant, username] of users) {
       const focused = await capture(page,`${tenant}-${route.slice(1)}-200-focus`);
       await measurePrivateContrast(page,tenant,route,afterZoom,'keyboard-focus');
       let formKeyboard = null;
+      let color200 = null;
       if(route==='/productos') {
         const sentinel='C15-native-zoom-no-match';
         const search = page.waitForResponse(r=>isApi(r,'/productos') &&
@@ -336,6 +368,7 @@ for (const [tenant, username] of users) {
         const input = page.locator('form input[formcontrolname="nombre"]');
         await expect(input).toBeVisible();
         formKeyboard = await testForm(page,input,tenant,route);
+        if (route === '/tipo-clientes') color200 = await testClassificationColor(page,tenant,afterZoom);
         await measurePrivateContrast(page,tenant,route+'/nuevo',afterZoom,'unsaved-form');
         const formGeometry = await geometry(page);
         assert.ok(formGeometry.scroll<=formGeometry.client+2,'Create form root overflow at 200%');
@@ -348,9 +381,22 @@ for (const [tenant, username] of users) {
         assert.ok(Array.isArray(rows) && rows.every(x=>x.empresaId===tenant),'Unexpected enterprise option');
       }
       const functional = await capture(page,`${tenant}-${route.slice(1)}-200-action`);
-      evidence.push({tenant,route,beforeZoom,afterZoom,before,after,control100,focus,baseline,focused,functional,formKeyboard,
-        action:route==='/productos'?'search-real-GET':route==='/clientes'?'client-filter-after-real-GET':listCase?'read-list-and-keyboard-create-navigation':'branch-options-real-GET'});
-      await zoom(1);
+      const item = {tenant,route,beforeZoom,afterZoom,before,after,control100,focus,baseline,focused,functional,formKeyboard,
+        action:route==='/productos'?'search-real-GET':route==='/clientes'?'client-filter-after-real-GET':listCase?'read-list-and-keyboard-create-navigation':'branch-options-real-GET'};
+      if (color200) item.color200 = color200;
+      const restoredZoom = await zoom(1);
+      if (listCase) {
+        await page.waitForFunction(()=>Math.abs(devicePixelRatio-1)<0.1);
+        const form100 = await geometry(page);
+        assert.ok(form100.scroll<=form100.client+2,'Create form root overflow at 100%');
+        const input = page.locator('form input[formcontrolname="nombre"]');
+        const focus100 = await tabTo(page,input);
+        await measurePrivateContrast(page,tenant,route+'/nuevo',restoredZoom,'unsaved-form');
+        const image = await capture(page,tenant+'-'+route.slice(1)+'-form-100');
+        item.form100 = {geometry:form100,focus:focus100,image};
+        if (route === '/tipo-clientes') item.color100 = await testClassificationColor(page,tenant,restoredZoom);
+      }
+      evidence.push(item);
     }
     if (suite === 'V19') {
       const own = clientFixtures.find(f=>f.tenant===tenant);
@@ -433,7 +479,7 @@ for (const [tenant, username] of users) {
     await context?.close();
     await rm(root,{recursive:true,force:true});
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
-      scope:'three existing private routes plus V19 provider/classification lists and unsaved keyboard form editing; native unobscured focus; restricted branch route; two isolated JWT tenants; not complete global UX or WCAG',
+      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine,
       ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence} : {})},null,2));
   }
@@ -442,7 +488,16 @@ assert.equal(evidence.length,2*(3+Object.keys(listCases).length),'Every selected
 assert.equal(quarantine.length,2,'Branch quarantine must be proved for both tenants');
 if (suite === 'V19') {
   assert.equal(clientFormEvidence.length,users.length*2,'Create and edit client forms for both tenants');
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + Object.keys(listCases).length + 4);
+  const masters = evidence.filter(item=>Object.hasOwn(listCases,item.route));
+  assert.equal(masters.length,users.length*Object.keys(listCases).length,'Both master create forms per tenant');
+  for (const item of masters) {
+    assert.ok(item.form100 && item.formKeyboard?.noMutation,'Master form native 100/200 evidence missing');
+    if (item.route === '/tipo-clientes') {
+      assert.ok(item.color100?.restored && item.color100?.noMutation &&
+        item.color200?.restored && item.color200?.noMutation,'Color selector evidence incomplete');
+    }
+  }
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 4);
   assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
   const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
   assert.equal(keys.size, expected, 'No duplicate contrast evidence');
