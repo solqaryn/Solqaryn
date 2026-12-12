@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Solqaryn.Application.AutomationV5;
 using Rules = Solqaryn.Domain.AutomationV5.C0402ContractDomainRules;
 using Service = Solqaryn.Application.AutomationV5.C0402ContractApplicationService;
@@ -28,7 +29,7 @@ public sealed class C0402M0305ReadOnlyPreflightQueueTests
     {
         var actors = new ActorSource(null);
         var contracts = new ContractSource(Context());
-        var queue = new C0402ContractReadOnlyPreflightQueue(
+        var queue = CreateQueue(
             new Service(actors, contracts), capacity: 1);
 
         Assert.False(queue.TryEnqueue(null));
@@ -55,7 +56,7 @@ public sealed class C0402M0305ReadOnlyPreflightQueueTests
     {
         // Synthetic fixtures are not a real signed-JWT/HTTP/MySQL certificate.
         var contracts = new ContractSource(Context());
-        var queue = new C0402ContractReadOnlyPreflightQueue(
+        var queue = CreateQueue(
             new Service(new ActorSource(Actor()), contracts));
         Assert.True(queue.TryEnqueue(Intent()));
         var result = Assert.Single(await queue.DrainAsync(1));
@@ -74,7 +75,7 @@ public sealed class C0402M0305ReadOnlyPreflightQueueTests
     public async Task ForeignTenantOrRevokedActorNeverReadsContract(int tenant, bool revoked)
     {
         var contracts = new ContractSource(Context());
-        var queue = new C0402ContractReadOnlyPreflightQueue(
+        var queue = CreateQueue(
             new Service(new ActorSource(Actor(revoked)), contracts));
         Assert.True(queue.TryEnqueue(Intent(tenant)));
         var result = Assert.Single(await queue.DrainAsync(1));
@@ -89,7 +90,7 @@ public sealed class C0402M0305ReadOnlyPreflightQueueTests
     public async Task CancellationBeforeDequeuePreservesWorkAndChecksAgain()
     {
         var actors = new ActorSource(null);
-        var queue = new C0402ContractReadOnlyPreflightQueue(
+        var queue = CreateQueue(
             new Service(actors, new ContractSource(null)));
         Assert.True(queue.TryEnqueue(Intent()));
         using var cancel = new CancellationTokenSource();
@@ -106,12 +107,88 @@ public sealed class C0402M0305ReadOnlyPreflightQueueTests
     {
         var service = new Service(new ActorSource(null), new ContractSource(null));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new C0402ContractReadOnlyPreflightQueue(service, 0));
+            CreateQueue(service, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new C0402ContractReadOnlyPreflightQueue(service, 65));
-        var queue = new C0402ContractReadOnlyPreflightQueue(service);
+            CreateQueue(service, 65));
+        var queue = CreateQueue(service);
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
             async () => await queue.DrainAsync(0));
+    }
+
+    [Fact]
+    public async Task EachAdmittedIntentUsesStructuredAuditAndPreservesOrder()
+    {
+        var sink = new QueueAuditSink();
+        var logger = new QueueLogger();
+        var queue = CreateQueue(new Service(new ActorSource(Actor()), new ContractSource(Context())),
+            sink: sink, logger: logger);
+        Assert.True(queue.TryEnqueue(Intent()));
+        Assert.True(queue.TryEnqueue(Intent(202)));
+        var results = await queue.DrainAsync(2);
+        Assert.Equal(2, results.Count);
+        Assert.True(results[0].IsDomainCandidateOnly);
+        Assert.False(results[1].IsDomainCandidateOnly);
+        Assert.Equal("CLIENT_TENANT_HINT_MISMATCH", results[1].Code);
+        Assert.Equal(results.Select(x => x.Code), sink.Entries.Select(x => x.OutcomeCode));
+        Assert.Equal(2, sink.Entries.Select(x => x.EventId).Distinct().Count());
+        Assert.Equal(2, logger.Lines.Count);
+        foreach (var entry in sink.Entries)
+        {
+            Assert.Contains(logger.Lines, line => line.Contains(entry.EventId, StringComparison.Ordinal));
+        }
+        Assert.All(logger.Lines, line => Assert.DoesNotContain("isolated test", line));
+        Assert.All(results, preview =>
+        {
+            Assert.False(preview.AuthorizesContractMutation);
+            Assert.False(preview.AuthorizesPaymentOrRefund);
+            Assert.False(preview.AuthorizesPrivateRead);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, true, "CONTRACT_AUDIT_SINK_UNAVAILABLE")]
+    [InlineData(true, false, "CONTRACT_STRUCTURED_LOG_UNAVAILABLE")]
+    public async Task NoCandidateEscapesWhenAuditOrLoggingUnavailable(
+        bool acceptAudit, bool enableLogging, string expectedCode)
+    {
+        var sink = new QueueAuditSink { Accept = acceptAudit };
+        var logger = new QueueLogger { Enabled = enableLogging };
+        var queue = CreateQueue(new Service(new ActorSource(Actor()), new ContractSource(Context())),
+            sink: sink, logger: logger);
+        Assert.True(queue.TryEnqueue(Intent()));
+        var result = Assert.Single(await queue.DrainAsync(1));
+        Assert.Equal(expectedCode, result.Code);
+        Assert.False(result.IsDomainCandidateOnly);
+        Assert.False(result.AuthorizesContractMutation);
+        Assert.False(result.AuthorizesPrivateRead);
+        Assert.Equal(enableLogging ? 1 : 0, sink.Entries.Count);
+    }
+
+    private static C0402ContractReadOnlyPreflightQueue CreateQueue(
+        Service service, int capacity = 16, QueueAuditSink? sink = null, QueueLogger? logger = null) =>
+        new(new C0402ContractAuditedPreflight(service, sink ?? new QueueAuditSink(),
+            logger ?? new QueueLogger()), capacity);
+
+    private sealed class QueueAuditSink : IC0402ContractAuditSink
+    {
+        public List<C0402ContractAuditEntry> Entries { get; } = [];
+        public bool Accept { get; init; } = true;
+        public ValueTask<bool> AppendAsync(C0402ContractAuditEntry entry, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Entries.Add(entry);
+            return ValueTask.FromResult(Accept);
+        }
+    }
+
+    private sealed class QueueLogger : ILogger<C0402ContractAuditedPreflight>
+    {
+        public List<string> Lines { get; } = [];
+        public bool Enabled { get; init; } = true;
+        public bool IsEnabled(LogLevel level) => Enabled;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Lines.Add(formatter(state, exception));
     }
 
     private sealed class ActorSource(Service.VerifiedServerActor? actor) :

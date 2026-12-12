@@ -8,11 +8,11 @@ namespace Solqaryn.Application.AutomationV5;
 /// </summary>
 public sealed class C0402ContractReadOnlyPreflightQueue
 {
-    private readonly C0402ContractApplicationService _gate;
+    private readonly C0402ContractAuditedPreflight _gate;
     private readonly Channel<C0402ContractApplicationService.ClientIntent> _pending;
     private int _draining;
 
-    public C0402ContractReadOnlyPreflightQueue(C0402ContractApplicationService gate, int capacity = 16)
+    public C0402ContractReadOnlyPreflightQueue(C0402ContractAuditedPreflight gate, int capacity = 16)
     {
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         if (capacity is < 1 or > 64)
@@ -44,7 +44,7 @@ public sealed class C0402ContractReadOnlyPreflightQueue
     }
 
     /// <summary>
-    /// Every item re-enters the server-side JWT/RBAC/tenant/policy preflight.
+    /// Every admitted item re-enters the audited server-side JWT/RBAC/tenant/policy preflight.
     /// Never starts a daemon, authorizes writes or guarantees durable delivery.
     /// </summary>
     public async Task<IReadOnlyList<C0402ContractApplicationService.Preview>> DrainAsync(
@@ -61,7 +61,7 @@ public sealed class C0402ContractReadOnlyPreflightQueue
             while (results.Count < maxItems && _pending.Reader.TryRead(out var intent))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var preview = await _gate.PrepareAsync(intent, cancellationToken);
+                var preview = await _gate.PrepareAuditedAsync(intent, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 results.Add(preview);
             }

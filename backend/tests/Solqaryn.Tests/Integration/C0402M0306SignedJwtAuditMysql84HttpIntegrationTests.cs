@@ -37,7 +37,7 @@ namespace Solqaryn.Tests.Integration;
 [Authorize]
 [Route("c0402-m0306-test/{empresaId:int}")]
 public sealed class C0402M0306TestOnlyController(
-    C0402ContractAuditedPreflight audited) : ControllerBase
+    C0402ContractReadOnlyPreflightQueue queue) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Get(int empresaId, CancellationToken ct)
@@ -46,7 +46,8 @@ public sealed class C0402M0306TestOnlyController(
             7001, empresaId, 2, Rules.ContractOperation.Suspend,
             new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc),
             "private-contract-cause-must-not-persist");
-        var decision = await audited.PrepareAuditedAsync(intent, ct);
+        if (!queue.TryEnqueue(intent)) return BadRequest();
+        var decision = (await queue.DrainAsync(1, ct)).Single();
         var result = new {
             decision.Code, decision.IsDomainCandidateOnly,
             permitsContractMutation = decision.AuthorizesContractMutation,
@@ -263,6 +264,7 @@ public sealed class C0402M0306SignedJwtAuditMysql84HttpIntegrationTests
                                 }));
                         services.AddScoped<C0402ContractApplicationService>();
                         services.AddScoped<C0402ContractAuditedPreflight>();
+                        services.AddScoped<C0402ContractReadOnlyPreflightQueue>();
                         services.AddScoped<IC0402ContractAuditSink>(_ =>
                             new C0402IsolatedMySqlContractAuditSink(
                                 () => new MySqlConnection(isolated)));
