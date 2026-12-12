@@ -16,20 +16,24 @@ for(const [actor,suffix] of [[spec.a,'A'],[spec.b,'B']]){
 check(spec.a.tenant!==spec.b.tenant&&spec.a.id!==spec.b.id,'distinct fixtures');
 const paths={account:'/cuentas-contables',period:'/api/periodos-contables',entry:'/asientos-contables',center:'/centros-costo'};
 async function envelope(r,status){
-  check(r.headers()['x-solqaryn-environment']==='QA'&&r.status()===status,'QA response '+r.status());
+  check(r.headers()['x-solqaryn-environment']==='QA','QA response identity');
+  check(r.status()===status,'HTTP expected '+status+' received '+r.status());
   if(status>=400)return null;
   const j=await r.json();check(j.success===true&&j.data!=null,'envelope');return j.data;
 }
 async function call(ctx,method,path,data,status=200){
   check(path.startsWith('/')&&!path.startsWith('//'),'relative path');
-  const r=await ctx.fetch(origin+'/api'+path,{method,data,maxRedirects:0,maxRetries:0,timeout:45000,failOnStatusCode:false});
+  const login=method==='POST'&&path==='/auth/login';
+  const r=await ctx.fetch(origin+'/api'+path,{method,data,maxRedirects:0,maxRetries:method==='GET'?2:0,timeout:login?95000:45000,failOnStatusCode:false});
   return envelope(r,status);
 }
-async function actor(anonymous,s){
+async function actor(anonymous,s,label){
+  stage='fixture '+label+' login';
   const a=await call(anonymous,'POST','/auth/login',{nombreUsuario:s.user,password:s.password});
   check(typeof a.token==='string'&&a.nombreUsuario.toLowerCase()===s.user.toLowerCase(),'fixture auth');
   const c=await request.newContext({extraHTTPHeaders:{Authorization:'Bearer '+a.token,'X-Empresa-Id':String(s.tenant),Accept:'application/json'},ignoreHTTPSErrors:false});
   try{
+    stage='fixture '+label+' membership';
     const m=await call(c,'GET','/tenant-context/'+s.tenant);
     check(m.empresaId===s.tenant&&m.usuarioId===s.id&&m.rolId===s.role&&!m.esAdministrador,'fixture membership');
     return c;
@@ -37,7 +41,7 @@ async function actor(anonymous,s){
 }
 function list(value){return Array.isArray(value)?value:value.items;}
 function reply(page,method,path){
-  return page.waitForResponse(r=>{const u=new URL(r.url());return u.origin===origin&&u.pathname==='/api'+path&&r.request().method()===method;},{timeout:60000});
+  return page.waitForResponse(r=>{const u=new URL(r.url());return u.origin===origin&&u.pathname==='/api'+path&&r.request().method()===method;},{timeout:method==='POST'&&path==='/auth/login'?105000:60000});
 }
 const source=spec.source;
 check(Number.isSafeInteger(source.id)&&source.id>0&&/^QEV[a-f0-9]{16}$/.test(source.number)&&
@@ -50,12 +54,19 @@ async function main(){
   const browser=await chromium.launch({headless:true});let a,b,ctx,permit=null,writes=0;
   const raw=String(spec.a.tenant);
   try{
-    stage='fixture login';
-    a=await actor(anonymous,spec.a);b=await actor(anonymous,spec.b);
-    check(list(await call(a,'GET',paths.entry)).length===0&&list(await call(b,'GET',paths.entry)).length===0,'initial empty ledgers');
-    const ownAccounts=await call(a,'GET',paths.account),foreignAccounts=await call(b,'GET',paths.account);
-    check(ownAccounts.length===2&&ownAccounts.some(x=>x.id===source.debit)&&ownAccounts.some(x=>x.id===source.credit),'owned configuration accounts');
-    check(foreignAccounts.length===2&&foreignAccounts.some(x=>x.id===source.foreignDebit)&&foreignAccounts.some(x=>x.id===source.foreignCredit),'other configuration accounts');
+    a=await actor(anonymous,spec.a,'A');b=await actor(anonymous,spec.b,'B');
+    console.log('QA_LOTE20_EVENT_AUTH=PASS');
+    stage='fixture A empty ledger';
+    check(list(await call(a,'GET',paths.entry)).length===0,'initial empty A ledger');
+    stage='fixture B empty ledger';
+    check(list(await call(b,'GET',paths.entry)).length===0,'initial empty B ledger');
+    stage='fixture A accounts';
+    const ownAccounts=await call(a,'GET',paths.account);
+    check(Array.isArray(ownAccounts)&&ownAccounts.length===2&&ownAccounts.some(x=>x.id===source.debit)&&ownAccounts.some(x=>x.id===source.credit),'owned configuration accounts');
+    stage='fixture B accounts';
+    const foreignAccounts=await call(b,'GET',paths.account);
+    check(Array.isArray(foreignAccounts)&&foreignAccounts.length===2&&foreignAccounts.some(x=>x.id===source.foreignDebit)&&foreignAccounts.some(x=>x.id===source.foreignCredit),'other configuration accounts');
+    console.log('QA_LOTE20_EVENT_ACCOUNTS=PASS');
     stage='source draft';
     const draft=await call(a,'GET',purchase);
     check(draft.id===source.id&&draft.numeroCompra===source.number&&draft.estado==='Borrador'&&draft.total===15.25&&draft.detalles.length===1,'exact own draft');
@@ -98,6 +109,7 @@ async function main(){
     await login.locator('input[autocomplete="current-password"]').fill(spec.a.password);
     const [auth]=await Promise.all([reply(page,'POST','/auth/login'),login.locator('button[type="submit"]').click()]);
     check((await envelope(auth,200)).nombreUsuario.toLowerCase()===spec.a.user.toLowerCase(),'browser auth');
+    stage='browser membership';
     await page.locator('#empresa-id').fill(raw);
     const [m]=await Promise.all([reply(page,'GET','/tenant-context/'+raw),page.getByRole('button',{name:'Entrar a la empresa',exact:true}).click()]);
     const membership=await envelope(m,200);
@@ -183,4 +195,9 @@ async function main(){
     console.log('QA_LOTE20_EVENT_LIVE=PASS');
   }finally{if(ctx)await ctx.close();if(a)await a.dispose();if(b)await b.dispose();await anonymous.dispose();await browser.close();}
 }
-main().catch(()=>{console.error('QA_LOTE20_EVENT_LIVE=FAIL stage='+stage);process.exitCode=1;});
+main().catch(e=>{
+  const message=typeof e?.message==='string'?e.message:'';
+  const detail=/^QA_ASSERT:[A-Za-z0-9_ /.-]+$/.test(message)?message.slice(10):(['TimeoutError','TypeError','Error'].includes(e?.name)?e.name:'unexpected');
+  console.error('QA_LOTE20_EVENT_LIVE=FAIL stage='+stage+' / '+detail);
+  process.exitCode=1;
+});

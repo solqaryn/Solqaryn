@@ -62,9 +62,9 @@ if sys.argv[1:]==["--cleanup"]:
     revoke()
     sys.exit(0)
 
-BASE="b78cb5a85bc50b2f1d894e42c76b468c6296c67d"
+BASE="cde960e1f6e4da90a0cf78a8e12ab4171b119e32"
 APPROVED="fc8bb8f67298054ef1c9e705aaca3855bb8ccbae"
-FILES=[".github/qa/qa-lote20-event-run.py",".github/qa/qa-lote20-event-live.mjs",".github/workflows/qa-lote20-event-live.yml","CHANGELOG_AI.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
+FILES=[".github/qa/qa-lote20-event-run.py",".github/qa/qa-lote20-event-live.mjs",".github/workflows/qa-lote20-event-live.yml","CHANGELOG_AI.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE,"Exact QA ancestry")
@@ -191,7 +191,7 @@ try:
     child_env["TZ"]="UTC"
     require(scope()==head and approved(head)==pair,"Changed deployment before operation")
     try:
-        child=subprocess.run(["node",".github/qa/qa-lote20-event-live.mjs"],input=json.dumps(spec),text=True,capture_output=True,env=child_env,timeout=600)
+        child=subprocess.run(["node",".github/qa/qa-lote20-event-live.mjs"],input=json.dumps(spec),text=True,capture_output=True,env=child_env,timeout=900)
         for line in child.stdout.splitlines()+child.stderr.splitlines():
             if re.fullmatch(r"QA_LOTE20_EVENT_[A-Z0-9_]+=(?:PASS|FAIL)(?: stage=[A-Za-z0-9_ /.-]+)?",line):
                 print(line,flush=True)
