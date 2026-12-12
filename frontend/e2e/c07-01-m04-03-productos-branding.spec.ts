@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// Exercise the application's own tenant headers, not the global E2E default.
+test.use({ extraHTTPHeaders: {} });
+
 // Real Angular/Chromium; all HTTP/JWT/RBAC/tenant responses here are synthetic,
 // not evidence of signed-JWT enforcement or a real MySQL database.
 const cors = {
@@ -12,6 +15,7 @@ async function setup(page: Page, options: Fixture = {}) {
   const id = options.id ?? 71;
   const name = options.name ?? (id === 71 ? 'Comercio A' : 'Comercio B');
   const writes: string[] = [];
+  const catalogTenantHeaders: Array<string | undefined> = [];
   const resolverRequests: Array<{body: string | null; scoped: boolean}> = [];
   let catalogReads = 0;
   await page.addInitScript((tenantId) => {
@@ -59,7 +63,7 @@ async function setup(page: Page, options: Fixture = {}) {
     } else if (path.endsWith('/tema-visual')) data = {};
     else if (/\/productos(?:\/|$)/.test(path)) {
       if (request.method() !== 'GET') status = 405;
-      else { catalogReads++; data = { items: [], totalCount: 0, page: 1, pageSize: 10, totalPages: 0 }; }
+      else { catalogReads++; catalogTenantHeaders.push(request.headers()['x-empresa-id']); data = { items: [], totalCount: 0, page: 1, pageSize: 10, totalPages: 0 }; }
     } else if (/\/(categorias|colores|tallas|marcas|modelos)(?:\/|$)/.test(path)) data = [];
     else if (path.includes('/api/') || ['5000','5001','5005'].includes(url.port)) status = 404;
     else return route.continue();
@@ -67,7 +71,7 @@ async function setup(page: Page, options: Fixture = {}) {
       body: JSON.stringify(status === 200 ? { success: true, data } :
         { success: false, message: 'NO_PERMITIDO' }) });
   });
-  return { writes, resolverRequests, catalogReads: () => catalogReads };
+  return { writes, resolverRequests, catalogTenantHeaders, catalogReads: () => catalogReads };
 }
 test('C07-01.M04.03 verified company A branding is reactive in actual Angular DOM', async ({ page }) => {
   const io = await setup(page, { id: 71 });
@@ -75,6 +79,8 @@ test('C07-01.M04.03 verified company A branding is reactive in actual Angular DO
   await expect(page.getByRole('heading', { name: 'Productos', level: 1 })).toBeVisible();
   await expect(page.getByText('Catálogo de Comercio A', { exact: true })).toBeVisible();
   await expect(page.getByText('Catálogo de Comercio B', { exact: true })).toHaveCount(0);
+  await expect.poll(() => io.catalogTenantHeaders.length).toBeGreaterThan(0);
+  expect(io.catalogTenantHeaders.every(header => header === '71')).toBe(true);
   expect(io.writes).toEqual([]);
 });
 test('C07-01.M04.03 separate company B does not inherit A and remains responsive', async ({ page }) => {
@@ -82,6 +88,8 @@ test('C07-01.M04.03 separate company B does not inherit A and remains responsive
   await page.goto('/productos');
   await expect(page.getByText('Catálogo de Comercio B', { exact: true })).toBeVisible();
   await expect(page.getByText('Catálogo de Comercio A', { exact: true })).toHaveCount(0);
+  await expect.poll(() => io.catalogTenantHeaders.length).toBeGreaterThan(0);
+  expect(io.catalogTenantHeaders.every(header => header === '72')).toBe(true);
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 840 });
     await expect(page.getByLabel('Marca del catálogo de productos')).toBeVisible();
@@ -122,6 +130,7 @@ test('C07-01.M04.03 anonymous, tenant-denied, role-denied do not render catalog 
       expect(io.resolverRequests).toEqual([]);
     }
     expect(io.catalogReads()).toBe(0);
+    expect(io.catalogTenantHeaders).toEqual([]);
     await page.close();
   }
 });

@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// Exercise the application's own tenant headers, not the global E2E default.
+test.use({ extraHTTPHeaders: {} });
+
 // Real Angular 22 and Chromium. Stubbed API/JWT/tenancy below do not prove
 // backend signed-JWT, MySQL isolation or live provider authorization.
 const cors = {
@@ -16,6 +19,7 @@ interface Options {
 }
 async function fixture(page: Page, o: Options = {}) {
   const writes: string[] = [];
+  const catalogTenantHeaders: Array<string | undefined> = [];
   const resolverRequests: Array<{body: string | null; scoped: boolean}> = [];
   let calls = 0, resume!: () => void;
   const slowGate = new Promise<void>(resolve => { resume = resolve; });
@@ -60,6 +64,7 @@ async function fixture(page: Page, o: Options = {}) {
       if (r.method()!=='GET') status=405;
       else {
         calls++;
+        catalogTenantHeaders.push(r.headers()['x-empresa-id']);
         if (o.slow && calls===1) await slowGate;
         if (o.failFirst && calls===1) status=503;
         else data=o.malformed?{items:null,totalCount:'NOT_INTEGER'}:
@@ -71,7 +76,7 @@ async function fixture(page: Page, o: Options = {}) {
     await route.fulfill({status,headers:cors,contentType:'application/json',
       body:JSON.stringify(status===200?{success:true,data}:{success:false,message:'PRIVATE_STACK_SECRET'})});
   });
-  return {writes,resolverRequests,calls:()=>calls,resume};
+  return {writes,resolverRequests,catalogTenantHeaders,calls:()=>calls,resume};
 }
 test('C07-01.M04.02 loading visible until real Angular receives HTTP success', async ({page}) => {
   const io=await fixture(page,{slow:true});
@@ -79,6 +84,7 @@ test('C07-01.M04.02 loading visible until real Angular receives HTTP success', a
   // The spinner owns the accessible label; the parent status is intentionally unnamed.
   await expect(page.locator('.loading[role="status"]')).toBeVisible();
   await expect(page.getByText('Cargando productos...')).toBeVisible();
+  expect(io.catalogTenantHeaders).toEqual(['71']);
   io.resume();
   await expect(page.getByText('Catálogo cargado: 0 productos.')).toBeVisible();
   await expect(page.getByText('No se encontraron productos con los filtros seleccionados.').first()).toBeVisible();
@@ -93,6 +99,7 @@ test('C07-01.M04.02 503 shows safe error, never misleading empty, retry succeeds
   await page.getByRole('button',{name:'Reintentar carga'}).click();
   await expect(page.getByText('Catálogo cargado: 0 productos.')).toBeVisible();
   expect(io.calls()).toBeGreaterThanOrEqual(2);
+  expect(io.catalogTenantHeaders.every(header => header === '71')).toBe(true);
   expect(io.writes).toEqual([]);
 });
 test('C07-01.M04.02 malformed 200 pagination fails closed and does not show stale data', async ({page}) => {
@@ -119,5 +126,6 @@ test('C07-01.M04.02 read-only permissions cannot grant mutation; tenant denial h
   expect(deniedIo.writes).toEqual(['POST /tenant-context/preferencia/resolver']);
   expect(deniedIo.resolverRequests).toEqual([{body: '{}', scoped: false}]);
   expect(deniedIo.calls()).toBe(0);
+  expect(deniedIo.catalogTenantHeaders).toEqual([]);
   await denied.close();
 });
