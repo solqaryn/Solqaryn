@@ -47,6 +47,31 @@ describe('V5 C00-01.M04.03 - branding de tenant seguro', () => {
     );
   });
 
+  it('mantiene el branding y deriva tinta legible para los colores de la regresión ERP', () => {
+    const servicio = crearTema(() => of({ success: true, data: BASE, message: '', errors: [] }));
+    const contraste = new ColorContrastService();
+    servicio.aplicar({
+      ...BASE, colorPrimario: '#0284c7', colorExito: '#10b981', colorError: '#ef4444',
+      fondoPrincipal: '#f3f7fb', fondoTarjetas: '#ffffff'
+    });
+    const root = document.documentElement.style;
+    for (const [token, original] of [
+      ['primary', '#0284c7'], ['success', '#10b981'], ['danger', '#ef4444']
+    ]) {
+      expect(root.getPropertyValue('--color-' + token)).toBe(original);
+      const ink = root.getPropertyValue('--color-' + token + '-text');
+      for (const bg of ['#ffffff', '#f3f7fb']) {
+        expect(contraste.contrastBetween(ink, bg)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(contraste.contrastBetween(contraste.foregroundFor('#9e9e9e'), '#9e9e9e'))
+      .toBeGreaterThanOrEqual(4.5);
+    servicio.aplicarTemaPlataforma();
+    for (const token of ['primary', 'success', 'danger']) {
+      expect(root.getPropertyValue('--color-' + token + '-text')).toBe('');
+    }
+  });
+
   it('descarta CSS no permitido y elimina tokens del tenant anterior', () => {
     const servicio = crearTema(() => of({ success: true, data: BASE, message: '', errors: [] }));
     servicio.aplicar({ ...BASE, colorPrimario: '#abcdef', menuLateral: '#102030' });

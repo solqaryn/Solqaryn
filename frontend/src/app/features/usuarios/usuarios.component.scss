@@ -2,7 +2,7 @@
 .page-title { margin: 0; font-size: 22px; }
 .form { margin-bottom: 20px; }
 .fields-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; mat-form-field { width: 100%; } }
-.error { color: var(--color-danger); font-size: 13px; }
+.error { color: var(--color-danger-text); font-size: 13px; }
 .form-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
 .loading { display: flex; justify-content: center; padding: 40px 0; }
 .table { width: 100%; border-collapse: collapse; font-size: 13px; th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--color-border); } }
@@ -31,8 +31,8 @@
 
 .search-field { width: 100%; max-width: 360px; margin-bottom: 16px; }
 .badge {
-  font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; background: #f3f4f6; color: #6b7280;
-  &.danger { background: #fef2f2; color: var(--color-danger); }
+  font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; background: #f3f4f6; color: #4b5563;
+  &.danger { background: #fef2f2; color: #b91c1c; }
 }
 .item-card-actions { display: flex; flex-wrap: wrap; gap: 4px; border-top: 1px solid var(--color-border); padding-top: 8px; margin-top: 8px; a { text-decoration: none; } }
 

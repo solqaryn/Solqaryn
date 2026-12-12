@@ -57,6 +57,21 @@ export class ThemeApplierService {
       root.style.setProperty(campo.variableCss, value);
     }
 
+    // Keep persisted brand fills separate from readable foregrounds on ERP surfaces.
+    const inks: Array<[string, string | undefined, string]> = [
+      ['--color-primary-text', this.colorSeguro(tema.colorPrimario), '#075985'],
+      ['--color-success-text', this.colorSeguro(tema.colorExito), '#047857'],
+      ['--color-danger-text', this.colorSeguro(tema.colorError), '#b91c1c']
+    ];
+    for (const [variable, requested, fallback] of inks) {
+      if (!requested) continue;
+      const backgrounds = [surface, page];
+      const readable = (color: string) => backgrounds.every(bg =>
+        (this.colorContrast.contrastBetween(color, bg) ?? 0) >= this.colorContrast.normalTextRatio);
+      root.style.setProperty(variable, readable(requested) ? requested :
+        this.colorContrast.ensureReadable(fallback, backgrounds));
+    }
+
     const fondos: Array<[string, string | undefined]> = [
       ['--color-on-primary', this.colorSeguro(tema.botonesPrincipales)],
       ['--color-on-sidebar', this.colorSeguro(tema.menuLateral)],
@@ -81,7 +96,8 @@ export class ThemeApplierService {
     for (const campo of CAMPOS_TEMA) root.style.removeProperty(campo.variableCss);
     for (const variable of [
       '--color-on-primary', '--color-on-sidebar', '--color-on-danger',
-      '--color-on-success', '--color-on-warning', '--color-on-info'
+      '--color-on-success', '--color-on-warning', '--color-on-info',
+      '--color-primary-text', '--color-success-text', '--color-danger-text'
     ]) root.style.removeProperty(variable);
   }
 }

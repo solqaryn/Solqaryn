@@ -103,7 +103,7 @@
             <td>{{ c.telefono || '—' }}</td>
             <td>{{ c.identidadORTN || '—' }}</td>
             <td>{{ c.correo || '—' }}</td>
-            <td><span class="badge-tipo" [style.background-color]="c.tipoClienteColorHex">{{ c.tipoClienteNombre }}</span></td>
+            <td><span class="badge-tipo" [style.background-color]="fondoTipoCliente(c.tipoClienteColorHex)" [style.color]="colorTipoCliente(c.tipoClienteColorHex)">{{ c.tipoClienteNombre }}</span></td>
             <td>{{ c.totalVentas }}</td>
             <td>{{ c.totalVendido | currency:'HNL':'symbol':'1.2-2' }}</td>
             <td>
@@ -134,7 +134,7 @@
           <div class="item-card-header">
             <div class="title-container">
               <strong>{{ c.nombre }}</strong>
-              <span class="badge-tipo" [style.background-color]="c.tipoClienteColorHex">{{ c.tipoClienteNombre }}</span>
+              <span class="badge-tipo" [style.background-color]="fondoTipoCliente(c.tipoClienteColorHex)" [style.color]="colorTipoCliente(c.tipoClienteColorHex)">{{ c.tipoClienteNombre }}</span>
             </div>
             @if (puedeCambiarEstado(c)) {
               <mat-slide-toggle [checked]="c.activo" (change)="toggleActivo(c)" [aria-label]="(c.activo ? 'Desactivar ' : 'Activar ') + c.nombre"></mat-slide-toggle>

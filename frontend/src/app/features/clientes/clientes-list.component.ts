@@ -12,6 +12,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { FormsModule } from '@angular/forms';
 import { debounceTime, Subject } from 'rxjs';
+import { ColorContrastService } from '../../services/color-contrast.service';
 import { ClienteService } from '../../services/cliente.service';
 import { TipoClienteService } from '../../services/tipo-cliente.service';
 import { Cliente } from '../../core/models/cliente.model';
@@ -80,9 +81,19 @@ export class ClientesListComponent implements OnInit {
     private snackBar: MatSnackBar,
     private alerts: AppAlertService,
     private route: ActivatedRoute,
-    private navigationState: ListNavigationStateService
+    private navigationState: ListNavigationStateService,
+    private colorContrast: ColorContrastService
   ) {
     this.searchSubject.pipe(debounceTime(250)).subscribe(() => { this.page = 1; this.aplicarVista(); });
+  }
+
+  fondoTipoCliente(color: unknown): string {
+    return typeof color === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color.trim())
+      ? color.trim() : '#9e9e9e';
+  }
+
+  colorTipoCliente(color: unknown): string {
+    return this.colorContrast.foregroundFor(this.fondoTipoCliente(color));
   }
 
   ngOnInit(): void {

@@ -23,6 +23,9 @@
   --color-success: #059669;
   --color-warning: #d97706;
   --color-info: #2563eb;
+  --color-primary-text: #075985;
+  --color-success-text: #047857;
+  --color-danger-text: #b91c1c;
   --color-on-primary: #ffffff;
   --color-on-danger: #ffffff;
   --color-icon: var(--color-text);
@@ -185,7 +188,7 @@ select,
 .mat-mdc-button.mat-primary,
 .mat-mdc-icon-button.mat-primary,
 .mat-mdc-outlined-button.mat-primary {
-  color: var(--color-primary) !important;
+  color: var(--color-primary-text) !important;
 }
 
 .mat-mdc-button:not(.mat-primary),
@@ -202,16 +205,16 @@ mat-icon {
 
 .action-edit,
 .action-view {
-  color: var(--color-primary) !important;
+  color: var(--color-primary-text) !important;
 }
 
 .action-delete,
 .action-danger {
-  color: var(--color-danger) !important;
+  color: var(--color-danger-text) !important;
 }
 
 .action-success {
-  color: var(--color-success) !important;
+  color: var(--color-success-text) !important;
 }
 
 .mat-mdc-progress-spinner.mat-primary circle,
@@ -328,11 +331,11 @@ h3,
 }
 
 .error {
-  color: var(--color-danger);
+  color: var(--color-danger-text);
 }
 
 .success {
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .table-scroll,

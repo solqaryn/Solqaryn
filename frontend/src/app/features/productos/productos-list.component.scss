@@ -132,7 +132,7 @@
 }
 .catalog-error {
   border-color: var(--color-danger);
-  color: var(--color-danger);
+  color: var(--color-danger-text);
 }
 .catalog-error button {
   flex: 0 0 auto;
@@ -299,12 +299,12 @@
 
   &.success {
     background: color-mix(in srgb, var(--color-success) 11%, var(--color-surface));
-    color: var(--color-success);
+    color: var(--color-success-text);
   }
 
   &.danger {
     background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
-    color: var(--color-danger);
+    color: var(--color-danger-text);
   }
 
   &.muted {

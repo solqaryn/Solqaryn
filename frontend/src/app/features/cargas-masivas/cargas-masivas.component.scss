@@ -53,7 +53,7 @@
 .eyebrow {
   display: block;
   margin-bottom: 6px;
-  color: #0284c7;
+  color: #0369a1;
   font-size: .76rem;
   font-weight: 800;
   letter-spacing: .12em;
@@ -94,7 +94,7 @@ h1 { font-size: clamp(2rem, 4vw, 3.4rem); line-height: 1.05; }
   height: 38px;
   border-radius: 12px;
   color: #fff;
-  background: linear-gradient(135deg, #0284c7, #2563eb);
+  background: linear-gradient(135deg, #0369a1, #2563eb);
   font-weight: 800;
 }
 .full-width { width: 100%; }
@@ -142,7 +142,7 @@ button mat-spinner { display: inline-block; margin-right: 8px; }
 .upload-zone:hover { border-color: #0284c7; background: #f0f9ff; transform: translateY(-1px); }
 .upload-zone.has-file { border-color: #16a34a; background: #f0fdf4; }
 .upload-zone input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.upload-zone mat-icon { width: 42px; height: 42px; font-size: 42px; color: #0284c7; }
+.upload-zone mat-icon { width: 42px; height: 42px; font-size: 42px; color: #0369a1; }
 .upload-zone strong,
 .upload-zone span { max-width: 100%; overflow-wrap: anywhere; }
 .upload-zone span { color: #64748b; font-size: .85rem; }

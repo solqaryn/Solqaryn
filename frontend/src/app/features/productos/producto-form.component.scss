@@ -206,7 +206,7 @@
   &:focus-visible {
     border-color: var(--color-primary);
     background: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
-    color: var(--color-primary);
+    color: var(--color-primary-text);
   }
 }
 
@@ -289,7 +289,7 @@ mat-form-field {
 .error {
   border: 1px solid color-mix(in srgb, var(--color-danger) 22%, transparent);
   background: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface));
-  color: var(--color-danger);
+  color: var(--color-danger-text);
 }
 
 .form-actions {
