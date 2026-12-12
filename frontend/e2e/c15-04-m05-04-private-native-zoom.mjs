@@ -123,9 +123,12 @@ async function naturalFocus(locator) {
         if (hit && (hit === el || el.contains(hit))) visiblePoints++;
       }
     }
-    return { active: document.activeElement === el, visiblePoints };
+    return { active: document.activeElement === el, visiblePoints,
+      rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+      viewport: { width: innerWidth, height: innerHeight } };
   });
-  assert.ok(result.active && result.visiblePoints > 0, 'Native keyboard focus is fully obscured or lost');
+  assert.ok(result.active && result.visiblePoints > 0,
+    `Native keyboard focus is fully obscured or lost: ${JSON.stringify(result)}`);
   return result;
 }
 async function tabTo(page, locator) {
