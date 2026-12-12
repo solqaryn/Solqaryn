@@ -45,21 +45,21 @@ html:has(app-storefront-checkout #checkout-principal :focus-visible) {
   scroll-padding-block: 8px;
 }
 
-// Perfil: el desplazamiento nativo de teclado debe terminar sin animacion.
+// Perfil, finanzas y cargas masivas: el desplazamiento nativo de teclado debe terminar sin animacion.
 // Reservar espacio para la cabecera sticky en pantallas con altura suficiente.
-html:has(#main-content app-perfil) {
+html:has(#main-content :is(app-perfil, app-finanzas, app-cargas-masivas)) {
   scroll-behavior: auto;
   scroll-padding-block: 80px 8px;
 }
 
 // A zoom elevado, priorizar el espacio util y evitar que la cabecera
-// cubra controles enfocados en la pagina de perfil.
+// cubra controles enfocados en estas pantallas.
 @media (max-width: 900px) and (max-height: 560px) {
-  html:has(#main-content app-perfil) {
+  html:has(#main-content :is(app-perfil, app-finanzas, app-cargas-masivas)) {
     scroll-padding-block-start: 8px;
   }
 
-  html:has(#main-content app-perfil) .topbar {
+  html:has(#main-content :is(app-perfil, app-finanzas, app-cargas-masivas)) .topbar {
     position: static;
   }
 }
