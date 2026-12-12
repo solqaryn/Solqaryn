@@ -22,6 +22,8 @@ on:
       - 'frontend/src/app/features/plataforma/c09-04-m04-01-mensajeria-privada.component.ts'
       - 'frontend/src/app/features/plataforma/c09-04-m04-01-mensajeria-privada.component.html'
       - 'frontend/src/app/features/plataforma/c09-04-m04-01-mensajeria-privada.component.scss'
+      # Revalidar todas las rutas de plataforma cubiertas por la matriz de contraste.
+      - 'frontend/src/app/features/plataforma/**'
       # Revalidar las vistas reales de la auditoria de contraste y su landmark principal.
       - 'frontend/src/app/features/plataforma/c15-04-auditoria-ux-v19.component.*'
       - 'frontend/src/app/features/plataforma/auditoria-tenancy-v5.component.*'

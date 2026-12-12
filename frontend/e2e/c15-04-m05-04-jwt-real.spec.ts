@@ -8,6 +8,37 @@ if (process.env['CI'] !== 'true' || api !== 'http://127.0.0.1:5005' || !clave) {
   throw new Error('Requiere CI isolada con API local y password efimero.');
 }
 
+// Inventario sincronizado con A0.66; una prueba por ruta, dos viewports.
+const rutasContrastePlataforma = [
+  '/plataforma/cobertura-v5',
+  '/plataforma/flujo-v5',
+  '/plataforma/auditoria-operativa-v5',
+  '/plataforma/continuidad-operativa-v5',
+  '/plataforma/mysql-cutover-readonly-v5',
+  '/plataforma/placement-v5',
+  '/plataforma/consola-global-v5',
+  '/plataforma/auditoria-tenancy-v5',
+  '/plataforma/gobierno-cambios-v5',
+  '/plataforma/respuesta-incidentes-v5',
+  '/plataforma/revision-amenazas-v5',
+  '/plataforma/experiencia-visual-v5',
+  '/plataforma/trazabilidad-cobertura-v5',
+  '/plataforma/revision-arquitectura-v20',
+  '/plataforma/eventos-outbox-v22',
+  '/plataforma/catalogo-planes-v22',
+  '/plataforma/enlaces-cobro-simulacion-v22',
+  '/plataforma/observabilidad-v5',
+  '/plataforma/mensajeria-multicanal-v19/estados',
+  '/plataforma/mensajeria-multicanal-v19',
+  '/plataforma/inventario-rutas-v19',
+  '/plataforma/qa-global-v19',
+  '/plataforma/capacidades-v19',
+  '/plataforma/capacidades-estados-v19',
+  '/plataforma/capacidades-branding-v19',
+  '/plataforma/auditoria-ux-v5',
+  '/plataforma'
+] as const;
+
 async function ingresar(page: Page, usuario: string): Promise<string> {
   await page.goto('/login');
   await page.getByRole('textbox', { name: 'Nombre de usuario' }).fill(usuario);
@@ -277,7 +308,8 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
 
 
-  test('C15 contraste de texto medible en seis vistas autenticadas, movil y escritorio', async ({ page, request }, testInfo) => {
+  for (const ruta of rutasContrastePlataforma) {
+  test('C15 contraste de texto medible: ' + ruta + ', movil y escritorio', async ({ page, request }, testInfo) => {
     test.setTimeout(180_000);
     const jwt = await ingresarParaLectura(page, 'c1504_platform_only');
     const probe = await request.get(api + '/plataforma/sesion', {
@@ -290,14 +322,6 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         mutaciones.push(req.method() + ' ' + new URL(req.url()).pathname);
       }
     });
-    for (const ruta of [
-      '/plataforma/auditoria-ux-v5',
-      '/plataforma/auditoria-tenancy-v5',
-      '/plataforma/observabilidad-v5',
-      '/plataforma/capacidades-estados-v19',
-      '/plataforma/cobertura-v5',
-      '/plataforma/auditoria-operativa-v5'
-    ]) {
       for (const width of [320, 1280]) {
         await page.setViewportSize({ width, height: 840 });
         const sesion = page.waitForResponse(r =>
@@ -309,6 +333,8 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         const main = page.getByRole('main');
         await expect(main).toHaveCount(1);
         await expect(main.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        expect.soft(await page.evaluate(() => document.documentElement.scrollWidth),
+          'Sin desborde horizontal: ' + ruta + ' ' + width).toBeLessThanOrEqual(width + 1);
         const metrics = await medirCargaLocal(page);
         verificarCargaLocal(metrics);
         await page.evaluate(() => document.fonts.ready);
@@ -404,9 +430,9 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         expect.soft(evidencia.evaluados, 'muestra no vacia: ' + id).toBeGreaterThan(0);
         expect.soft(evidencia.fallos, 'contraste CSS medible: ' + id).toEqual([]);
       }
-    }
     expect(mutaciones).toEqual([]);
   });
+  }
 
   test('A0.26 - LCP y CLS reales de UX privada JWT en cuatro anchos', async ({ page }) => {
     // Observer antes de cada navegacion: nunca rellenar un metric ausente con cero.
@@ -2283,6 +2309,8 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
     expect(nombres).toContain('plataforma/auditoria-ux-v5');
     expect(nombres).toContain('plataforma/auditoria-tenancy-v5');
     expect(nombres).toContain('plataforma');
+    expect([...rutasContrastePlataforma].sort(), 'Cobertura de contraste sin rutas omitidas ni obsoletas')
+      .toEqual(nombres.map(ruta => '/' + ruta).sort());
     // No hay certificacion de UX/routing de lazy modules, JWT HTTP ni backend RBAC en esta prueba.
   });
 
