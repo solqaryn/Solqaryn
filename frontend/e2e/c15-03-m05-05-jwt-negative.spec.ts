@@ -21,6 +21,17 @@ async function ingresar(page: Page, usuario: string): Promise<string> {
   expect((jwt as string).split('.')).toHaveLength(3);
   return jwt as string;
 }
+async function ingresarEmpresa(page: Page, usuario: 'c1504_admin_a' | 'c1504_admin_b'): Promise<string> {
+  const jwt = await ingresar(page, usuario);
+  // El POST de login entrega el JWT antes de que termine la seleccion de empresa.
+  // Esperar la navegacion ERP posterior a confirmado evita atribuir el POST
+  // recordar de ese login al siguiente intento de acceso a la consola global.
+  await expect(page).toHaveURL(url =>
+    url.pathname !== '/' && url.pathname !== '/login' && !url.pathname.startsWith('/plataforma'),
+    { timeout: 30_000 });
+  await expect(page.locator('app-tenant-selector')).toHaveCount(0);
+  return jwt;
+}
 function observarMutaciones(page: Page) {
   const mutations: string[] = [];
   page.on('request', request => {
@@ -71,7 +82,7 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
   });
 
   test('A: suplantar X-Empresa-Id B no habilita lectura B o consola global', async ({ page, request }) => {
-    const jwt = await ingresar(page, 'c1504_admin_a');
+    const jwt = await ingresarEmpresa(page, 'c1504_admin_a');
     const auth = { Authorization: 'Bearer ' + jwt };
     const own = await request.get(api + '/tenant-context/1',
       { headers: { ...auth, 'X-Empresa-Id': '1' } });
@@ -87,11 +98,13 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
     await page.goto('/plataforma/auditoria-tenancy-v5');
     await expect(page).toHaveURL(/\/login\?plataforma=denegado/);
     await expect(page.locator('section.tenancy-audit')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Seleccionar mi empresa autorizada' })).toBeVisible();
+    await expect(page.locator('app-tenant-selector')).toHaveCount(0);
     expect(mutations).toEqual([]);
   });
 
   test('B: suplantar X-Empresa-Id A no habilita lectura A o consola global', async ({ page, request }) => {
-    const jwt = await ingresar(page, 'c1504_admin_b');
+    const jwt = await ingresarEmpresa(page, 'c1504_admin_b');
     const auth = { Authorization: 'Bearer ' + jwt };
     const own = await request.get(api + '/tenant-context/2',
       { headers: { ...auth, 'X-Empresa-Id': '2' } });
@@ -107,11 +120,13 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
     await page.goto('/plataforma/auditoria-tenancy-v5');
     await expect(page).toHaveURL(/\/login\?plataforma=denegado/);
     await expect(page.locator('section.tenancy-audit')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Seleccionar mi empresa autorizada' })).toBeVisible();
+    await expect(page.locator('app-tenant-selector')).toHaveCount(0);
     expect(mutations).toEqual([]);
   });
 
   test('rol empresa no escala a plataforma por encabezado de tenant arbitrario', async ({ page, request }) => {
-    const jwt = await ingresar(page, 'c1504_admin_a');
+    const jwt = await ingresarEmpresa(page, 'c1504_admin_a');
     const suspiciousHeaders = {
       Authorization: 'Bearer ' + jwt, 'X-Empresa-Id': '999999'
     };
@@ -125,6 +140,8 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
     await page.goto('/plataforma/auditoria-tenancy-v5');
     await expect(page.locator('section.tenancy-audit')).toHaveCount(0);
     await expect(page).toHaveURL(/\/login\?plataforma=denegado/);
+    await expect(page.getByRole('button', { name: 'Seleccionar mi empresa autorizada' })).toBeVisible();
+    await expect(page.locator('app-tenant-selector')).toHaveCount(0);
     expect(mutations).toEqual([]);
   });
   // Estas rutas siguen en cuarentena P0 multiempresa: 503 TIPADO no es 403 ni PASS de ownership.
@@ -182,7 +199,7 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
     await exigirCuarentena(denied);
   });
   test('JWT alg none y payload reescrito no autorizan recursos ni consola', async ({ page, request }) => {
-    const signed = await ingresar(page, 'c1504_admin_a');
+    const signed = await ingresarEmpresa(page, 'c1504_admin_a');
     const parts = signed.split('.');
     expect(parts).toHaveLength(3);
     const ownHeaders = { Authorization: 'Bearer ' + signed, 'X-Empresa-Id': '1' };
