@@ -1899,6 +1899,80 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     .AnyAsync(x => x.Id == ownA.Document && x.EmpresaId == a.Id && !x.Eliminado));
             }
 
+            // Revoke the original edit grant in a separate committed SQL session
+            // after the real INSERT, before its final audit. The request still
+            // carries the original signed JWT, actor and verified tenant.
+            var lateGrant = await SeedAsync(b.Id, userB.Id, "LATE-GRANT");
+            var lateGrantAsset = new DocumentoAlmacenado("https://example.invalid/ci-late-grant-new",
+                "ci-late-grant-new", "raw", "application/pdf", 9);
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(ctx => ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(lateGrantAsset);
+            var grantRemoved = false;
+            beforeFinalUploadAudit = async () =>
+            {
+                await using var mutate = new AppDbContext(options);
+                var grant = await mutate.RolPermisos.SingleAsync(x =>
+                    x.RolId == roleB.Id && x.PermisoId == editPermission.Id);
+                mutate.RolPermisos.Remove(grant);
+                await mutate.SaveChangesAsync();
+                grantRemoved = true;
+            };
+            try
+            {
+                await UploadAsync(lateGrant.Purchase, b.Id, jwtB, HttpStatusCode.Forbidden);
+                Assert.True(grantRemoved);
+                Assert.Null(beforeFinalUploadAudit);
+                storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(), lateGrantAsset.PublicId,
+                    lateGrantAsset.ResourceType, It.IsAny<CancellationToken>()), Times.Never());
+                await using var read = new AppDbContext(options);
+                Assert.False(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.PublicId == lateGrantAsset.PublicId));
+                var facts = await read.Set<RegistroAuditoria>().IgnoreQueryFilters().AsNoTracking()
+                    .Where(x => x.Entidad == "CompraDocumentoCarga" && x.ReferenciaId == lateGrant.Purchase)
+                    .OrderBy(x => x.Id).ToListAsync();
+                Assert.Equal(2, facts.Count);
+                Assert.All(facts, fact =>
+                {
+                    Assert.Equal(b.Id, fact.EmpresaId);
+                    Assert.Equal(userB.Id, fact.UsuarioId);
+                });
+                var payloads = facts.Select(fact =>
+                    System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(fact.ValoresNuevos!)).ToArray();
+                Assert.Equal(new[] { "INTENCION_CARGA", "ACK_CARGA_PROVEEDOR" },
+                    payloads.Select(fact => fact.GetProperty("estado").GetString()).ToArray());
+                var operation = payloads[0].GetProperty("operacionId").GetString()!;
+                Assert.Equal(operation, payloads[1].GetProperty("operacionId").GetString());
+                Assert.Equal(CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada,
+                    await ReadEvidenceAsync(b.Id, userB.Id, lateGrant.Purchase, operation));
+                Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                    await ReadEvidenceAsync(a.Id, userA.Id, ownA.Purchase, operation));
+                Assert.True(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.Id == ownA.Document && x.EmpresaId == a.Id && !x.Eliminado));
+            }
+            finally
+            {
+                if (grantRemoved)
+                {
+                    await using var restore = new AppDbContext(options);
+                    restore.RolPermisos.Add(new RolPermiso { RolId = roleB.Id, PermisoId = editPermission.Id });
+                    await restore.SaveChangesAsync();
+                }
+            }
+            var restoredAsset = new DocumentoAlmacenado("https://example.invalid/ci-restored-grant-new",
+                "ci-restored-grant-new", "raw", "application/pdf", 9);
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(ctx => ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(restoredAsset);
+            await UploadAsync(lateGrant.Purchase, b.Id, jwtB, HttpStatusCode.OK);
+            await using (var restoredRead = new AppDbContext(options))
+            {
+                Assert.True(await restoredRead.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.PublicId == restoredAsset.PublicId && x.EmpresaId == b.Id && x.CompraId == lateGrant.Purchase));
+                Assert.False(await restoredRead.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.PublicId == lateGrantAsset.PublicId));
+            }
+
             // Verify the actual scoped EF/MySQL unit after a cancelled staging.
             // Discarding must affect only the exact new entity and prevent a later
             // SaveChanges from persisting metadata for a compensated remote asset.
