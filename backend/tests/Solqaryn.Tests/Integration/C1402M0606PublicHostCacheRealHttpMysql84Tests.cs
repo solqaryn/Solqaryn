@@ -144,7 +144,8 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
             const string proxyFixtureKey = "c14-synthetic-local-fixture-not-a-production-key";
             async Task<string> GetAsync(HttpClient client, string hostName, HttpStatusCode expected,
                 int? expectedCategory = null, string path = "/tienda/categorias", bool signedRoot = false,
-                string? signedStoreKey = null, int? expectedBindingEmpresa = null)
+                string? signedStoreKey = null, int? expectedBindingEmpresa = null,
+                string? proofAt = null, string? proofNonce = null)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, path);
                 request.Headers.Host = hostName;
@@ -154,8 +155,8 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
                 if (signedRoot || signedStoreKey is not null)
                 {
                     var key = signedStoreKey ?? "-";
-                    var at = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
-                    var nonce = Guid.NewGuid().ToString("N");
+                    var at = proofAt ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+                    var nonce = proofNonce ?? Guid.NewGuid().ToString("N");
                     var canonical = $"v2\n{at}\nGET\n{path}\n{hostName}\n{key}\n{nonce}";
                     var proof = Convert.ToHexString(HMACSHA256.HashData(
                         Encoding.UTF8.GetBytes(proxyFixtureKey), Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
@@ -327,6 +328,41 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
                 "legacy.shop.example.test", HttpStatusCode.OK, categoryA));
             Assert.Equal("C14 category A updated", await GetAsync(legacyProofClient,
                 "legacy.shop.example.test", HttpStatusCode.OK, categoryA, signedRoot: true));
+            // Separate API hosts share the physical replay ledger, not a memory cache.
+            // An identical, still-fresh signature must not be accepted twice.
+            using (var replica = await StartAsync(LegacyProofConfig("legacy.shop.example.test")))
+            using (var replicaClient = replica.GetTestClient())
+            {
+                const string replayHost = "legacy.shop.example.test";
+                const string replayPath = "/tienda/categorias";
+                var replayTimestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                var replayAt = replayTimestamp.ToString(CultureInfo.InvariantCulture);
+                var replayNonce = Guid.NewGuid().ToString("N");
+                Assert.Equal("C14 category A updated", await GetAsync(legacyProofClient, replayHost,
+                    HttpStatusCode.OK, categoryA, signedRoot: true, proofAt: replayAt, proofNonce: replayNonce));
+                await GetAsync(replicaClient, replayHost, HttpStatusCode.ServiceUnavailable,
+                    signedRoot: true, proofAt: replayAt, proofNonce: replayNonce);
+                await GetAsync(legacyProofClient, replayHost, HttpStatusCode.ServiceUnavailable,
+                    signedRoot: true, proofAt: replayAt, proofNonce: replayNonce);
+                Assert.InRange(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - replayTimestamp, 0L, 30L);
+                // A fresh proof must still succeed on the second host.
+                Assert.Equal("C14 category A updated", await GetAsync(replicaClient, replayHost,
+                    HttpStatusCode.OK, categoryA, signedRoot: true));
+
+                var replayCanonical = $"v2\n{replayAt}\nGET\n{replayPath}\n{replayHost}\n-\n{replayNonce}";
+                var replayDigest = HMACSHA256.HashData(Encoding.UTF8.GetBytes(proxyFixtureKey),
+                    Encoding.UTF8.GetBytes(replayCanonical));
+                await using var ledgerDb = new AppDbContext(options);
+                await ledgerDb.Database.OpenConnectionAsync();
+                await using var ledgerCommand = ledgerDb.Database.GetDbConnection().CreateCommand();
+                ledgerCommand.CommandText = "SELECT COUNT(*) FROM PublicStoreProofReplays WHERE ProofDigest = @digest";
+                var digestParameter = ledgerCommand.CreateParameter();
+                digestParameter.ParameterName = "@digest";
+                digestParameter.DbType = System.Data.DbType.Binary;
+                digestParameter.Value = replayDigest;
+                ledgerCommand.Parameters.Add(digestParameter);
+                Assert.Equal(1L, Convert.ToInt64(await ledgerCommand.ExecuteScalarAsync(), CultureInfo.InvariantCulture));
+            }
             // The configured secondary allowlist must respect a persisted revocation
             // even when the database resolver opt-in is disabled.
             const string secondaryHost = "legacy.shop.example.test";
