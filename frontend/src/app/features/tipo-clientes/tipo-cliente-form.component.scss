@@ -34,6 +34,20 @@
 
       mat-form-field {
         width: 100%;
+        // This form has a fixed white surface. Keep validation text readable
+        // independently of the selected brand and Material's default red.
+        --mdc-outlined-text-field-error-label-text-color: #b91c1c;
+        --mdc-outlined-text-field-error-hover-label-text-color: #b91c1c;
+        --mdc-outlined-text-field-error-focus-label-text-color: #b91c1c;
+        --mat-form-field-error-text-color: #b91c1c;
+        --mat-form-field-outlined-error-label-text-color: #b91c1c;
+        --mat-form-field-outlined-error-hover-label-text-color: #b91c1c;
+        --mat-form-field-outlined-error-focus-label-text-color: #b91c1c;
+
+        &.mat-form-field-invalid mat-label,
+        mat-error {
+          color: #b91c1c;
+        }
       }
     }
 
@@ -89,13 +103,13 @@
 
       .toggle-desc {
         font-size: 11px;
-        color: #777;
+        color: #666;
         padding-left: 8px;
       }
     }
 
     .error-message {
-      color: #f44336;
+      color: #b91c1c;
       padding: 12px;
       background: #ffebee;
       border-radius: 4px;
