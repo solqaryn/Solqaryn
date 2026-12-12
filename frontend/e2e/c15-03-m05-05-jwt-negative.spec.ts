@@ -424,4 +424,56 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
     }
   });
 
+  test('autoridad global revocada en MySQL deniega el mismo JWT hasta restaurar la asignacion', async ({ page, request }) => {
+    const jwt = await ingresar(page, 'c1504_platform_only');
+    const headers = { Authorization: 'Bearer ' + jwt };
+    const session = api + '/plataforma/sesion';
+    const verifySession = async () => {
+      const response = await request.get(session, { headers });
+      expect(response.status()).toBe(200);
+      expect(response.headers()['cache-control'] ?? '').toContain('no-store');
+      expect((await response.json())?.data).toMatchObject({
+        nombreUsuario: 'c1504_platform_only', ambito: 'Plataforma', esAdministrador: true
+      });
+    };
+    await verifySession();
+
+    const { execFileSync } = await import('node:child_process');
+    const containers = execFileSync('docker', ['ps', '--filter', 'ancestor=mysql:8.4', '--format', '{{.ID}}'],
+      { encoding: 'utf8', timeout: 15000 }).trim().split(/\s+/);
+    expect(containers).toHaveLength(1);
+    expect(containers[0]).toMatch(/^[0-9a-f]{12,64}$/);
+    const sql = (statement: string): string => execFileSync('docker',
+      ['exec', '-i', containers[0]!, 'mysql', '-uroot', '-proot',
+        'solqaryn_c1504_real_ci', '-Nse', statement],
+      { encoding: 'utf8', timeout: 15000 }).trim();
+    // Exclusivamente la asignacion preexistente sembrada por el workflow efimero.
+    const join = " FROM UsuarioRolesPlataforma ur JOIN Usuarios u ON u.Id=ur.UsuarioId " +
+      "JOIN Roles r ON r.Id=ur.RolId WHERE u.NombreUsuario='c1504_platform_only' " +
+      "AND r.NombreNormalizado='C1504_GLOBAL_CI'";
+    expect(sql('SELECT COUNT(*)' + join)).toBe('1');
+    expect(sql('SELECT ur.Activa' + join)).toBe('1');
+    const id = sql('SELECT ur.Id' + join);
+    expect(id).toMatch(/^[1-9][0-9]*$/);
+    const target = " WHERE Id=" + id + " AND UsuarioId=(SELECT Id FROM Usuarios WHERE NombreUsuario='c1504_platform_only')" +
+      " AND RolId=(SELECT Id FROM Roles WHERE NombreNormalizado='C1504_GLOBAL_CI')";
+    try {
+      expect(sql('UPDATE UsuarioRolesPlataforma SET Activa=0' + target + ' AND Activa=1; SELECT ROW_COUNT();')).toBe('1');
+      expect(sql('SELECT ur.Activa' + join)).toBe('0');
+      const denied = await request.get(session, { headers });
+      expect([401, 403]).toContain(denied.status());
+      for (const tenant of [1, 2]) {
+        const result = await request.get(api + '/tenant-context/' + tenant,
+          { headers: { ...headers, 'X-Empresa-Id': String(tenant) } });
+        expect([401, 403, 404]).toContain(result.status());
+      }
+    } finally {
+      // Restaurar solo la fila original: nunca crear una asignacion nueva.
+      sql('UPDATE UsuarioRolesPlataforma SET Activa=1' + target + ' AND Activa=0');
+      expect(sql('SELECT COUNT(*)' + join)).toBe('1');
+      expect(sql('SELECT ur.Activa' + join)).toBe('1');
+    }
+    await verifySession();
+  });
+
 });
