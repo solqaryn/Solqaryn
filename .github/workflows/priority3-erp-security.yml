@@ -129,6 +129,9 @@ jobs:
               (1, 'priority3-alpha', 10.25),
               (2, 'priority3-beta', 20.50),
               (3, 'priority3-gamma', 30.75);"
+      - name: Seed C14 purchase evidence in real schema
+        shell: bash
+        run: bash scripts/security/priority3-purchase-evidence-restore.sh seed "${{ job.services.mysql.id }}"
       - name: Create transactional backup and restore into a different isolated database
         shell: bash
         run: |
@@ -175,6 +178,9 @@ jobs:
           test "$restore_probe" = "3:6:61.50"
 
           echo "PRIORITY3_BACKUP_RESTORE=PASS tables=$restore_tables migrations=$restore_migrations foreignKeys=$restore_fks indexes=$restore_indexes probe=$restore_probe"
+      - name: Verify C14 restored purchase evidence and rollback
+        shell: bash
+        run: bash scripts/security/priority3-purchase-evidence-restore.sh verify "${{ job.services.mysql.id }}"
       - name: Remove isolated databases
         if: always()
         shell: bash
