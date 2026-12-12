@@ -1976,7 +1976,9 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       expect(documento?.status()).toBe(200);
       expect((await sesion).status(), 'Autorizacion de plataforma viene del backend').toBe(200);
       await expect(page.getByRole('main')).toHaveCount(1);
-      const panel = page.getByRole('region', { name: 'Estado del panel de mensajeria multicanal' });
+      const panel = page.getByRole('region', { name: 'Estado del panel de mensajería multicanal', exact: true });
+      await expect(panel).toHaveCount(1);
+      await expect(panel.getByRole('heading', { level: 1, name: 'Estado del panel de mensajería multicanal', exact: true })).toHaveCount(1);
       await expect(panel).toBeVisible();
       await expect(panel).toHaveAttribute('aria-busy', 'false');
       await expect(page.getByTestId('m0402-vacio')).toContainText('Sin mensajes verificados');

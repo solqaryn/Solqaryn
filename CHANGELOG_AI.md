@@ -1144,3 +1144,8 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 ## 2026-12-12 | C15-04.M05.04 | DEV05 | Regresion de presentacion local multicanal
 - TASK_ID=6adc2e55f47c81919f6374e561687076; base 2405cc9a0bdaad05b4613c6c7c2022ef36d94ae5; Scope Lock 48965135458 SUCCESS; V17 propio 2000002297. CI 48964970162/job150602550786 descubre una asercion antes vacua: existe exactamente un selector local permitido por M04.03. Mantener cero formularios, entradas, areas de texto, botones y solicitudes mutantes; exigir exactamente el selector local existente, tres opciones permitidas, cambio visual y reinicio al recargar. Sin cambio de runtime, autorizacion ni datos. Diff revisado, CI exacta pendiente. Owner DEV02 conservado; DEV05 reparador no elegible A5; DEV06 candidato sujeto a independencia. Revert ordinario dev; sin A5 ni LISTO.
+
+
+## 2026-12-12 | C15-04.M05.04 | DEV02 | Reparacion causal de nombre accesible multicanal
+- TASK_ID=6af16bb9492c8191b8e8c7d606f11507; base c33ad461875b628784ed88d243e587176ac39fb9; Scope Lock 48965274259 SUCCESS; V17 propio 2000002297. CI 48964970242/job150602551076: 208 aprobadas y una fallida A0.59 por nombre accesible obsoleto sin tilde. El componente existente vincula la region a h1 con nombre Estado del panel de mensajería multicanal. Alinear el selector exacto con el nombre real y exigir una region y un encabezado de nivel uno; conservar todas las aserciones positivas/negativas JWT, estado vacio, ausencia de mutaciones y responsive. Sin cambios de runtime, autorizacion, datos ni entorno.
+- Revision estatica del cambio y consumidor; SKREF10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9 consultada en origen. CI fisica exacta pendiente; DEV02 autor, A5 ajena pendiente. Revert ordinario dev; no LISTO.
