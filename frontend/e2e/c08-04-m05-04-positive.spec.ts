@@ -43,7 +43,9 @@ test('C08-04.M05.04: cuatro capacidades ilustrativas y no activadas en 320/1280'
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/extensiones-sectoriales');
-    const view = page.locator('main.sector-readonly');
+    const view = page.locator('main#main-content').getByRole('region', { name: 'Capacidades por rubro', exact: true });
+    await expect(view).toBeVisible();
+    await expect(page.locator('main, [role="main"]')).toHaveCount(1);
     await expect(page.getByRole('heading', { name: 'Capacidades por rubro' })).toBeVisible();
     await expect(view.locator('.sector-card h3')).toHaveText([
       'Reservas', 'Membresías', 'Catálogo', 'Sitios por rubro'

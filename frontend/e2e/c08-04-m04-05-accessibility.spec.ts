@@ -44,7 +44,9 @@ test('C08-04.M04.05 denied tenant cannot see previews or private errors', async 
 test('C08-04.M04.05 landmarks and real Tab focus navigation without forced focus', async ({ page }) => {
   await fixture(page, true);
   await page.goto('/extensiones-sectoriales');
-  const view = page.locator('main.sector-readonly');
+  const view = page.locator('main#main-content').getByRole('region', { name: 'Capacidades por rubro', exact: true });
+  await expect(view).toBeVisible();
+  await expect(page.locator('main, [role="main"]')).toHaveCount(1);
   await expect(view).toHaveAttribute('aria-labelledby', 'sector-title');
   await expect(view.getByRole('heading', { name: 'Capacidades por rubro' })).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Navegación de extensiones sectoriales' });

@@ -18,7 +18,9 @@ test.describe('C08-04.M04.06 Chromium real con tenant simulado',()=>{
   await fixture(page,true);
   for(const width of [320,375,768,1280]){
    await page.setViewportSize({width,height:820});await page.goto('/extensiones-sectoriales');
-   const view=page.locator('main.sector-readonly');
+   const view = page.locator('main#main-content').getByRole('region', { name: 'Capacidades por rubro', exact: true });
+   await expect(view).toBeVisible();
+   await expect(page.locator('main, [role="main"]')).toHaveCount(1);
    await expect(view).toBeVisible();await expect(view.locator('.sector-card')).toHaveCount(4);
    await expect(view.locator('[aria-label="Estado de las capacidades"]')).toHaveAttribute('aria-busy','false');
    const data=await view.evaluate(root=>{

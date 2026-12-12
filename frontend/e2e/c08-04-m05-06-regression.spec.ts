@@ -39,7 +39,9 @@ test.describe('C08-04.M05.06 regresion sectorial Chromium', () => {
     for (const width of [320,375,768,1280]) {
       await page.setViewportSize({ width, height: 820 });
       await page.goto('/extensiones-sectoriales');
-      const main = page.locator('main.sector-readonly');
+      const main = page.locator('main#main-content').getByRole('region', { name: 'Capacidades por rubro', exact: true });
+      await expect(main).toBeVisible();
+      await expect(page.locator('main, [role="main"]')).toHaveCount(1);
       await expect(main).toBeVisible();
       await expect(main.getByRole('heading', { name: 'Capacidades por rubro' })).toBeVisible();
       await expect(main.locator('.sector-card h3')).toHaveText(['Reservas','Membresías','Catálogo','Sitios por rubro']);
