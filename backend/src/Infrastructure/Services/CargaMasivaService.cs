@@ -70,6 +70,17 @@ public sealed class CargaMasivaService : ICargaMasivaService
         return (null, _currentUser.UsuarioId.Value, _currentUser.EsAdministrador);
     }
 
+    // Do not return tenant-owned data or a positive authorization from a
+    // stale membership/admin snapshot after a database read.
+    private async Task RevalidarScopeLecturaAsync(
+        (int? EmpresaId, int UsuarioId, bool EsAdministrador) scope,
+        CancellationToken cancellationToken = default)
+    {
+        if (scope.EmpresaId is > 0 &&
+            await AutorizarCargaActualAsync(cancellationToken) != scope)
+            throw new ForbiddenAccessException("No tienes acceso a esta carga masiva.");
+    }
+
     public CargaMasivaConfiguracionDto ObtenerConfiguracion() => new()
     {
         MaximoBytes = CargaMasivaArchivoHelper.MaximoBytes,
@@ -119,6 +130,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
                 cancellationToken);
         if (existente is not null)
         {
+            await RevalidarScopeLecturaAsync(scope, cancellationToken);
             // The duplicate-file path must enforce ownership before exposing state or ID.
             if (!scope.EsAdministrador && existente.CreadoPorUsuarioId != scope.UsuarioId)
                 throw new ForbiddenAccessException("No tienes acceso a esta carga masiva.");
@@ -268,10 +280,12 @@ public sealed class CargaMasivaService : ICargaMasivaService
         };
 
         var total = await query.CountAsync();
+        await RevalidarScopeLecturaAsync(scope);
         var items = await query.Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize)
             .Select(x => MapResumenExpression(x))
             .ToListAsync();
+        await RevalidarScopeLecturaAsync(scope);
 
         return new PagedResult<CargaMasivaDto>
         {
@@ -291,6 +305,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
             .FirstOrDefaultAsync(x => x.Id == id &&
                 (scope.EmpresaId == null ||
                     EF.Property<int?>(x, "EmpresaId") == scope.EmpresaId));
+        await RevalidarScopeLecturaAsync(scope);
         if (carga is null) return null;
         if (!scope.EsAdministrador && carga.CreadoPorUsuarioId != scope.UsuarioId)
             throw new ForbiddenAccessException("No tienes acceso a esta carga masiva.");
@@ -313,6 +328,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
             .Select(x => new { x.CreadoPorUsuarioId })
             .SingleOrDefaultAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+        await RevalidarScopeLecturaAsync(scope, cancellationToken);
         if (target is null)
             throw new BusinessRuleException("La carga masiva no existe.");
         if (!scope.EsAdministrador && target.CreadoPorUsuarioId != scope.UsuarioId)

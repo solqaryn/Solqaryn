@@ -1,3 +1,5 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -62,6 +64,25 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
             Mock.Of<IAuditoriaService>(), NullLogger<CargaMasivaService>.Instance,
             Mock.Of<ITipoClientePredeterminadoResolver>(),
             new UsuarioScopeService(db, actor.Object));
+    }
+
+    // A separate connection revokes the actual membership after the first
+    // job SELECT has executed, before the service can disclose its result.
+    private sealed class RevokeMembershipAfterJobRead(Func<Task> revoke) : DbCommandInterceptor
+    {
+        private int _fired;
+        public bool Fired => Volatile.Read(ref _fired) != 0;
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("CargasMasivas", StringComparison.OrdinalIgnoreCase) &&
+                Interlocked.CompareExchange(ref _fired, 1, 0) == 0)
+                await revoke();
+
+            return result;
+        }
     }
 
     private static async Task<int> JobAsync(DbContextOptions<AppDbContext> options,
@@ -267,6 +288,53 @@ public sealed class C1503M0505CargaMasivaOwnershipIntegrationTests
                 Assert.Equal(pendingId, ownPending.Id);
                 Assert.True(ownPending.ArchivoReutilizado);
                 Assert.Equal(4, await db.CargasMasivas.CountAsync());
+            }
+
+            async Task SetMembershipAsync(bool active)
+            {
+                await using var authorityDb = new AppDbContext(options);
+                var membership = await authorityDb.UsuarioEmpresas.IgnoreQueryFilters()
+                    .SingleAsync(x => x.UsuarioId == actorA && x.EmpresaId == aId);
+                if (active) membership.Activar();
+                else membership.Desactivar();
+                await authorityDb.SaveChangesAsync();
+            }
+
+            // The real MySQL job SELECT succeeds; revocation is committed on
+            // another connection before the service publishes data/authority.
+            Func<CargaMasivaService, Task>[] reads =
+            [
+                s => s.GetPagedAsync(new PagedRequest { PageSize = 100 }),
+                s => s.GetByIdAsync(ownA),
+                s => s.AutorizarConfirmacionAsync(ownA),
+                s => ValidateAsync(s, confirmedBytes)
+            ];
+            foreach (var read in reads)
+            {
+                var probe = new RevokeMembershipAfterJobRead(() => SetMembershipAsync(false));
+                var intercepted = new DbContextOptionsBuilder<AppDbContext>(options)
+                    .AddInterceptors(probe).Options;
+                try
+                {
+                    await using var requestDb = Context(intercepted, aId);
+                    await Assert.ThrowsAsync<ForbiddenAccessException>(() => read(Service(requestDb, actorA)));
+                    Assert.True(probe.Fired);
+                    await using var authorityDb = new AppDbContext(options);
+                    Assert.False(await authorityDb.UsuarioEmpresas.IgnoreQueryFilters()
+                        .Where(x => x.UsuarioId == actorA && x.EmpresaId == aId)
+                        .Select(x => x.Activa).SingleAsync());
+                    await using var otherDb = Context(options, bId);
+                    Assert.Equal(ownB, (await Service(otherDb, actorB).GetByIdAsync(ownB))?.Id);
+                }
+                finally
+                {
+                    await SetMembershipAsync(true);
+                }
+
+                await using var restoredDb = Context(options, aId);
+                Assert.Equal(ownA, (await Service(restoredDb, actorA).GetByIdAsync(ownA))?.Id);
+                Assert.Equal(ownA, Assert.Single((await Service(restoredDb, actorA)
+                    .GetPagedAsync(new PagedRequest { PageSize = 100 })).Items).Id);
             }
 
             await using (var db = new AppDbContext(options))
