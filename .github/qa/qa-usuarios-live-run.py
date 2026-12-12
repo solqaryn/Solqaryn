@@ -65,9 +65,9 @@ if sys.argv[1:]==["--cleanup"]:
     revoke()
     sys.exit(0)
 
-BASE="16ad44e649aaf9b2a4c7dc7b17992b264a7dd9e6"
+BASE="22cada32612a2c50bcc8acd1f35fd4be415e4b07"
 APPROVED="7216e5d2fc76befa4cfe74c941103ceffc1e6ef3"
-FILES=[".github/qa/qa-usuarios-live-run.py",".github/workflows/qa-usuarios-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
+FILES=[".github/qa/qa-usuarios-live-run.py",".github/qa/qa-usuarios-live.mjs",".github/workflows/qa-usuarios-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE,"Exact QA ancestry")
@@ -115,7 +115,7 @@ for rid,path in ((48998991085,".github/workflows/qa-usuarios-lote25.yml"),
     expected={150710897355} if rid==48998991085 else {150710899186,150711012807,150711013235,150711013243,150711013263,150711013319,150711013325,150711013334,150711013423,150718440800}
     require({j["id"] for j in jobs["jobs"] if j["conclusion"]=="success"}==expected,
             "Exact successful causal jobs "+str(rid))
-previous=api("actions/runs/49021352646")
+previous=api("actions/runs/49021615508")
 require(previous["head_sha"]==BASE and previous["head_branch"]=="qa" and
         previous["path"].split("@",1)[0]==".github/workflows/qa-usuarios-live.yml" and
         previous["status"]=="completed" and previous["conclusion"]=="failure" and
@@ -192,19 +192,24 @@ FROM Usuarios u JOIN UsuarioEmpresas ue ON ue.UsuarioId=u.Id WHERE u.NombreUsuar
         for line in child.stdout.splitlines()+child.stderr.splitlines():
             if re.fullmatch(r"QA_USUARIOS_[A-Z0-9_]+=(?:PASS|FAIL)(?: stage=[A-Za-z0-9_ /.-]+)?",line):
                 print(line,flush=True)
-        required={"QA_USUARIOS_API=PASS","QA_USUARIOS_LIST_RECOVERY=PASS","QA_USUARIOS_DETAIL_RECOVERY=PASS","QA_USUARIOS_RESPONSIVE=PASS","QA_USUARIOS_BROWSER=PASS","QA_USUARIOS_LIVE=PASS"}
-        ok=child.returncode==0 and required.issubset(child.stdout.splitlines())
+        required={"QA_USUARIOS_DETAIL_DIRECT=PASS","QA_USUARIOS_API=PASS","QA_USUARIOS_LIST_RECOVERY=PASS","QA_USUARIOS_DETAIL_RECOVERY=PASS","QA_USUARIOS_RESPONSIVE=PASS","QA_USUARIOS_BROWSER=PASS","QA_USUARIOS_LIVE=PASS"}
+        markers=set(child.stdout.splitlines())
+        detail_ok={"QA_USUARIOS_API=PASS","QA_USUARIOS_DETAIL_RECOVERY=PASS","QA_USUARIOS_DETAIL_DIRECT=PASS"}.issubset(markers)
+        ok=child.returncode==0 and required.issubset(markers)
     except subprocess.TimeoutExpired:
         ok=False
+        detail_ok=False
         print("QA_USUARIOS_LIVE=FAIL stage=timeout",flush=True)
     unchanged=before==snapshot()
-    result={"sha":head,"environment":"QA","identity":list(pair),"live":ok,"fixtureUnchanged":unchanged,"existingTenantsTargeted":0,"businessWrites":0,"scope":"READ_ONLY_LIST_AND_DETAIL"}
+    result={"sha":head,"environment":"QA","identity":list(pair),"live":ok,"directDetail":detail_ok,"fixtureUnchanged":unchanged,"existingTenantsTargeted":0,"businessWrites":0,"scope":"READ_ONLY_LIST_AND_DETAIL"}
     require(scope()==head and approved(head)==pair,"Changed deployment during operation")
 finally:
     revoke()
 if "result" in locals():
     result["revocation"]="PASS"
     Path(os.environ["RUNNER_TEMP"],"qa-usuarios-live-result.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf8")
+if result["directDetail"] and result["fixtureUnchanged"] and result["revocation"]=="PASS":
+    print("QA_USUARIOS_DETAIL_RECONCILED=PASS",flush=True)
 require(result["live"] and result["fixtureUnchanged"],"User LIVE readback or physical reconciliation failed")
 print("QA_USUARIOS_DATABASE=PASS",flush=True)
 print("QA_USUARIOS_READ_REQUIRED=PASS",flush=True)

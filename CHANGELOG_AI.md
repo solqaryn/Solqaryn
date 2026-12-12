@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-12 Honduras — Recuperacion de navegador y evidencia independiente de detalle
+
+Run 49021615508 FAILURE, job 150784341269: gate causal, identidad QA, fixtures, API paginada, detalle API, aislamiento y doble revocacion PASS. Fallo browser list / assertion or transport sin identificacion de la asercion individual. Se separa la prueba de detalle directo, recuperacion 503, aislamiento y geometria en 16 anchos antes del listado; se registra su evidencia independiente solo con reconciliacion fisica y revocacion. Se sustituye la entrada prematura al listado por navegacion institucional a traves del menu, con verificacion del enlace y URL; se conservan recargas completas en detalle y listado, todos los estados, conteos, identidad de columnas y filtros, modal, recuperacion, controles negados y cero escrituras. Se amplian exclusivamente las esperas de las navegaciones que revalidan contexto y se discrimina cada etapa sin exponer secretos. No se atribuye la falla anterior a una causa no confirmada. Se conservan 31 pruebas aprobadas y equivalencia causal de 7216e5d, matriz 68/150, sin cambios de aplicacion, permisos, migraciones, versiones ni infraestructura. MAPA_ARQUITECTURA: NO_APLICA; rollback por revert.
+
 ## 2026-12-12 Honduras — Reconciliacion completa de jobs de usuarios LIVE
 
 Run 49021352646 FAILURE antes de fixtures, job 150783488966: el listado abreviado de trabajos omitio verify-required-closure 150718440800. Consulta paginada completa de 48998991360: 64 jobs, 10 SUCCESS y 54 SKIPPED. Se incorpora el cierre final aprobado al conjunto exacto y se conserva el SHA causal 7216e5d separado del predecesor 16ad44e. Se exige equivalencia de aplicacion y guardas, sin repetir CI aprobada ni modificar las pruebas funcionales, seguridad, datos o esquema. Estado global 68/150, 24 lotes cerrados; usuarios pendiente de evidencia LIVE y operaciones administrativas. MAPA_ARQUITECTURA: NO_APLICA; rollback por revert.

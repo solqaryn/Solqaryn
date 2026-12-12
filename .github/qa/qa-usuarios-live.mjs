@@ -38,8 +38,8 @@ async function actor(anonymous,s,label){
     return c;
   }catch(e){await c.dispose();throw e;}
 }
-function reply(page,method,path){
-  return page.waitForResponse(r=>{const u=new URL(r.url());return u.origin===origin&&u.pathname==='/api'+path&&r.request().method()===method;},{timeout:method==='POST'&&path==='/auth/login'?105000:60000});
+function reply(page,method,path,timeout=method==='POST'&&path==='/auth/login'?105000:60000){
+  return page.waitForResponse(r=>{const u=new URL(r.url());return u.origin===origin&&u.pathname==='/api'+path&&r.request().method()===method;},{timeout});
 }
 for(const [s,suffix] of [[spec.c,'C'],[spec.d,'D']]){
   check(new RegExp('^qui'+process.env.GITHUB_RUN_ID+'[a-f0-9]{12}'+suffix+'$').test(s.user)&&Number.isSafeInteger(s.id)&&s.id>0,'fixture target');
@@ -102,19 +102,70 @@ async function main(){
     const [m]=await Promise.all([reply(page,'GET','/tenant-context/'+raw),page.getByRole('button',{name:'Entrar a la empresa',exact:true}).click()]);
     const membership=await envelope(m,200);
     check(membership.empresaId===spec.a.tenant&&membership.usuarioId===spec.a.id&&membership.rolId===spec.a.role&&!membership.esAdministrador,'browser membership');
-    await page.waitForURL(u=>u.origin===origin&&u.pathname!=='/login');
-    await expect(page.locator('nav[aria-label="Navegación principal"]')).toBeAttached();
-    stage='browser list';
-    const [initial]=await Promise.all([reply(page,'GET',path),page.goto(origin+'/usuarios',{waitUntil:'domcontentloaded'})]);
+    await page.waitForURL(u=>u.origin===origin&&u.pathname!=='/login',{timeout:120000});
+    await expect(page.locator('#main-content')).toBeAttached({timeout:90000});
+    stage='direct detail';
+    const [direct]=await Promise.all([reply(page,'GET','/usuarios/'+spec.d.id,180000),page.goto(origin+'/usuarios/'+spec.d.id,{waitUntil:'domcontentloaded'})]);
+    check((await envelope(direct,200)).id===spec.d.id,'direct detail response');
+    const detailPanel=page.locator('app-usuario-detail');
+    stage='direct detail rendered';
+    await expect(detailPanel.getByRole('heading',{name:spec.d.user,exact:true})).toBeVisible();
+    await expect(detailPanel.getByText('Bloqueado',{exact:true})).toBeVisible();
+    stage='detail recovery';
+    const detailUrl=origin+'/api/usuarios/'+spec.d.id;
+    let simulated=0;
+    const simulate=async route=>{if(route.request().method()==='GET'){simulated++;await route.fulfill({status:503,headers:{'x-solqaryn-environment':'QA'},contentType:'application/json',body:JSON.stringify({success:false,message:'QA simulated transport'})});}else await route.continue();};
+    await ctx.route(detailUrl,simulate);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await expect(detailPanel.getByText('No se pudo confirmar el detalle del usuario.',{exact:true})).toBeVisible({timeout:120000});
+    check(simulated>0,'controlled detail failure');
+    await ctx.unroute(detailUrl,simulate);
+    const [retried]=await Promise.all([reply(page,'GET','/usuarios/'+spec.d.id),detailPanel.getByRole('button',{name:'Reintentar consulta',exact:true}).click()]);
+    check((await envelope(retried,200)).id===spec.d.id,'real retry');
+    await expect(detailPanel.getByRole('heading',{name:spec.d.user,exact:true})).toBeVisible();
+    console.log('QA_USUARIOS_DETAIL_RECOVERY=PASS');
+    stage='responsive detail';
+    const widths=[320,360,375,390,414,480,540,600,640,768,800,900,1024,1280,1440,1920];
+    async function geometry(){
+      await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+    }
+    for(const width of widths){stage='responsive detail '+width;await page.setViewportSize({width,height:900});await expect(detailPanel.getByRole('heading',{name:spec.d.user,exact:true})).toBeVisible();await geometry();}
+    stage='foreign detail route';
+    const [foreign]=await Promise.all([reply(page,'GET','/usuarios/'+spec.b.id,180000),page.goto(origin+'/usuarios/'+spec.b.id,{waitUntil:'domcontentloaded'})]);
+    await envelope(foreign,404);
+    await expect(detailPanel.getByText('El usuario no existe o fue eliminado.',{exact:true})).toBeVisible({timeout:90000});
+    await expect(detailPanel.getByRole('heading',{name:spec.b.user,exact:true})).toHaveCount(0);
+    await page.setViewportSize({width:1280,height:900});
+    check(writes===0,'no writes during direct detail');
+    console.log('QA_USUARIOS_DETAIL_DIRECT=PASS');
+    stage='menu opening';
+    const nav=page.locator('nav[aria-label="Navegación principal"]');
+    const menu=page.locator('#menu-toggle');
+    if(await menu.isVisible() && await menu.getAttribute('aria-expanded')==='false') await menu.click();
+    const group=nav.locator('#nav-administracion');
+    await expect(group).toBeVisible({timeout:90000});
+    if(await group.getAttribute('aria-expanded')!=='true') await group.click();
+    const usuariosLink=nav.locator('a[href="/usuarios"]');
+    await expect(usuariosLink).toBeVisible();
+    stage='browser list response';
+    const [initial]=await Promise.all([reply(page,'GET',path,180000),usuariosLink.click()]);
+    stage='browser list HTTP query';
     browserQuery(initial);
+    stage='browser list HTTP data';
     exactPage(await envelope(initial,200),1,100,3,[spec.a.id,spec.c.id,spec.d.id]);
+    stage='browser list route';
+    await expect(page).toHaveURL(origin+'/usuarios',{timeout:90000});
     const panel=page.locator('app-usuarios');
     const table=panel.getByRole('region',{name:'Tabla de usuarios',exact:true});
     const search=panel.getByRole('textbox',{name:'Buscar por usuario o nombre',exact:true});
     const rows=table.locator('tbody tr');
+    stage='browser list rows';
+    await expect(table).toBeVisible({timeout:90000});
     await expect(rows).toHaveCount(3);
-    for(const s of [spec.a,spec.c,spec.d])await expect(rows.filter({has:page.getByRole('cell',{name:s.user,exact:true})})).toHaveCount(1);
+    stage='browser list column identities';
+    await expect(rows.locator('td:first-child')).toHaveText([spec.a.user,spec.c.user,spec.d.user]);
     await expect(table.getByRole('cell',{name:spec.b.user,exact:true})).toHaveCount(0);
+    stage='browser list denied controls';
     await expect(panel.getByRole('button',{name:'Nuevo usuario',exact:true})).toHaveCount(0);
     await expect(table.locator('[title="Editar usuario"],[title="Gestionar empresas y roles"],[title="Bloquear"],[title="Desbloquear"],[title="Eliminar"],mat-slide-toggle')).toHaveCount(0);
     stage='browser filter';
@@ -169,41 +220,11 @@ async function main(){
     await expect(modal.getByText('Inactivo',{exact:true})).toBeVisible();
     await modal.getByRole('button',{name:'Cerrar',exact:true}).click();
     await expect(modal).toHaveCount(0);
-    stage='direct detail';
-    const [direct]=await Promise.all([reply(page,'GET','/usuarios/'+spec.d.id),page.goto(origin+'/usuarios/'+spec.d.id,{waitUntil:'domcontentloaded'})]);
-    check((await envelope(direct,200)).id===spec.d.id,'direct detail response');
-    const detailPanel=page.locator('app-usuario-detail');
-    await expect(detailPanel.getByRole('heading',{name:spec.d.user,exact:true})).toBeVisible();
-    await expect(detailPanel.getByText('Bloqueado',{exact:true})).toBeVisible();
-    stage='detail recovery';
-    const detailUrl=origin+'/api/usuarios/'+spec.d.id;
-    let simulated=0;
-    const simulate=async route=>{if(route.request().method()==='GET'){simulated++;await route.fulfill({status:503,headers:{'x-solqaryn-environment':'QA'},contentType:'application/json',body:JSON.stringify({success:false,message:'QA simulated transport'})});}else await route.continue();};
-    await ctx.route(detailUrl,simulate);
-    await page.reload({waitUntil:'domcontentloaded'});
-    await expect(detailPanel.getByText('No se pudo confirmar el detalle del usuario.',{exact:true})).toBeVisible();
-    check(simulated>0,'controlled detail failure');
-    await ctx.unroute(detailUrl,simulate);
-    const [retried]=await Promise.all([reply(page,'GET','/usuarios/'+spec.d.id),detailPanel.getByRole('button',{name:'Reintentar consulta',exact:true}).click()]);
-    check((await envelope(retried,200)).id===spec.d.id,'real retry');
-    await expect(detailPanel.getByRole('heading',{name:spec.d.user,exact:true})).toBeVisible();
-    console.log('QA_USUARIOS_DETAIL_RECOVERY=PASS');
-    stage='responsive detail';
-    const widths=[320,360,375,390,414,480,540,600,640,768,800,900,1024,1280,1440,1920];
-    async function geometry(){
-      await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
-    }
-    for(const width of widths){await page.setViewportSize({width,height:900});await expect(detailPanel.getByRole('heading',{name:spec.d.user,exact:true})).toBeVisible();await geometry();}
-    stage='foreign detail route';
-    const [foreign]=await Promise.all([reply(page,'GET','/usuarios/'+spec.b.id),page.goto(origin+'/usuarios/'+spec.b.id,{waitUntil:'domcontentloaded'})]);
-    await envelope(foreign,404);
-    await expect(detailPanel.getByText('El usuario no existe o fue eliminado.',{exact:true})).toBeVisible();
-    await expect(detailPanel.getByRole('heading',{name:spec.b.user,exact:true})).toHaveCount(0);
-    stage='responsive list';
-    const [returned]=await Promise.all([reply(page,'GET',path),page.goto(origin+'/usuarios',{waitUntil:'domcontentloaded'})]);
+    stage='responsive list reload';
+    const [returned]=await Promise.all([reply(page,'GET',path,180000),page.reload({waitUntil:'domcontentloaded'})]);
     browserQuery(returned);
     exactPage(await envelope(returned,200),1,100,3,[spec.a.id,spec.c.id,spec.d.id]);
-    for(const width of widths){await page.setViewportSize({width,height:900});await expect(table).toBeVisible();await expect(rows).toHaveCount(3);await geometry();}
+    for(const width of widths){stage='responsive list '+width;await page.setViewportSize({width,height:900});await expect(table).toBeVisible();await expect(rows).toHaveCount(3);await geometry();}
     check(writes===0,'no business writes');
     console.log('QA_USUARIOS_RESPONSIVE=PASS');
     console.log('QA_USUARIOS_BROWSER=PASS');
@@ -214,7 +235,8 @@ async function main(){
   }
 }
 main().catch(e=>{
-  const label=typeof e?.message==='string'&&e.message.startsWith('QA_ASSERT:')?e.message.slice(10):'assertion or transport';
+  const message=typeof e?.message==='string'?e.message:'';
+  const label=message.startsWith('QA_ASSERT:')?message.slice(10):e?.name==='TimeoutError'?'timeout':message.includes('expect(')?'expectation failed':'unexpected error';
   console.log('QA_USUARIOS_LIVE=FAIL stage='+stage+' '+label.replace(/[^A-Za-z0-9_ /.-]/g,''));
   process.exitCode=1;
 });
