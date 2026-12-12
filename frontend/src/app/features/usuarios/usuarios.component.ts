@@ -6,7 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy, TemplateRef, ViewChild, effect, untracked, DestroyRef } from '@angular/core';
 
 import { ReactiveFormsModule, FormBuilder, FormControl, Validators } from '@angular/forms';
-import { debounceTime, map, take, defaultIfEmpty } from 'rxjs';
+import { debounceTime, map, take, defaultIfEmpty, Observable } from 'rxjs';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule, MatSelectChange } from '@angular/material/select';
@@ -20,12 +20,18 @@ import { RolService } from '../../services/rol.service';
 import { EmpresaService, EmpresaResumen } from '../../services/empresa.service';
 import { Usuario } from '../../core/models/usuario.model';
 import { Rol } from '../../core/models/rol.model';
-import { PagedResult } from '../../core/models/api-response.model';
+import { ApiResponse, PagedResult } from '../../core/models/api-response.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { AuthService } from '../../core/auth/auth.service';
 
 const USUARIO_VALIDO = /^[a-zA-Z0-9._-]{3,50}$/;
 const PASSWORD_SEGURA = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{10,128}$/;
+
+interface MutacionUsuario {
+  actual: () => boolean;
+  autorizado: () => boolean;
+  cancelar: () => void;
+}
 
 @Component({
   selector: 'app-usuarios',
@@ -63,6 +69,7 @@ export class UsuariosComponent implements OnInit {
   private empresasCarga = false;
   private crearCarga = false;
   private consulta = 0;
+  private mutacionFila = 0;
   private consultaMembresias = 0;
   private readonly contextoDatos = signal<TenantContextoVerificado | null>(null);
   private readonly filasDatos = signal<Usuario[]>([]);
@@ -129,6 +136,11 @@ export class UsuariosComponent implements OnInit {
   readonly roles = signal<Rol[]>([]);
   readonly empresas = signal<EmpresaResumen[]>([]);
   readonly membresias = signal<UsuarioEmpresa[]>([]);
+  readonly empresasRestaurables = computed(() => {
+    const empresaId = this.acciones.contexto()?.empresaId;
+    return this.empresas().filter(e => e.id === empresaId && e.activa === true &&
+      this.membresias().some(m => m.empresaId === e.id && !m.activa));
+  });
   readonly usuarioGestionado = signal<Usuario | null>(null);
   readonly loading = signal(true);
   readonly saving = signal(false);
@@ -179,6 +191,10 @@ export class UsuariosComponent implements OnInit {
         if (this.usuarioGestionado() && (contexto !== this.contextoEmpresas || !asignar || !ver)) this.empresasRef?.close();
         if (!this.inicializado || (contexto === this.contextoCarga && ver === this.verCarga &&
             roles === this.rolesCarga && empresas === this.empresasCarga && crear === this.crearCarga)) return;
+        if (contexto !== this.contextoCarga || ver !== this.verCarga) {
+          ++this.mutacionFila;
+          this.cambiandoEstado.set(false);
+        }
         this.pagina.set(1);
         this.roles.set([]);
         this.empresas.set([]);
@@ -233,6 +249,8 @@ export class UsuariosComponent implements OnInit {
   }
 
   puedeCambiarEstadoMembresia(membresia: UsuarioEmpresa): boolean {
+    if (!this.membresiaVigente(membresia)) return false;
+    if (membresia.activa && membresia.usuarioId === this.acciones.contexto()?.usuarioId) return false;
     return membresia.activa ? this.puedeDesactivar() : this.puedeActivar();
   }
 
@@ -316,7 +334,10 @@ export class UsuariosComponent implements OnInit {
     this.empresaService.getAll().pipe(take(1), defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         if (!actual()) return;
-        if (res?.success === true && Array.isArray(res.data)) this.empresas.set(res.data);
+        const empresas = res?.success === true && Array.isArray(res.data)
+          ? res.data.filter(e => !!e && e.id === contexto?.empresaId &&
+            typeof e.nombre === 'string' && !!e.nombre.trim() && typeof e.activa === 'boolean') : [];
+        if (empresas.length === 1) this.empresas.set(empresas);
         else {
           this.empresas.set([]);
           this.mensajeMembresias.set('No se pudo confirmar el catálogo de empresas.');
@@ -337,11 +358,13 @@ export class UsuariosComponent implements OnInit {
     this.usuarioGestionado.set(usuario);
     const ref = this.dialog.open(this.gestionEmpresasModal, modalInstitucional('xl', { ariaLabel: 'Empresas y roles del usuario' }));
     this.empresasRef = ref;
-    ref.afterClosed().subscribe(() => {
+    ref.afterClosed().pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       if (this.empresasRef !== ref) return;
       this.empresasRef = undefined;
+      this.contextoEmpresas = null;
       ++this.consultaMembresias;
       this.loadingMembresias.set(false);
+      this.savingMembresia.set(false);
       this.usuarioGestionado.set(null); this.membresias.set([]); this.empresaForm.reset(); this.mensajeMembresias.set(null);
     });
     this.empresaForm.reset();
@@ -392,8 +415,40 @@ export class UsuariosComponent implements OnInit {
     });
   }
 
-  empresaYaAsignada(empresaId: number): boolean {
-    return this.membresias().some((m) => m.empresaId === empresaId);
+  private membresiaVigente(m: UsuarioEmpresa): boolean {
+    return !this.loadingMembresias() && m.empresaId === this.contextoEmpresas?.empresaId &&
+      m.usuarioId === this.usuarioGestionado()?.id && this.membresias().some(actual =>
+        actual.id === m.id && actual.usuarioId === m.usuarioId && actual.empresaId === m.empresaId &&
+        actual.rolId === m.rolId && actual.activa === m.activa);
+  }
+
+  private gestionVigente(ref: MatDialogRef<unknown> | undefined,
+    contexto: TenantContextoVerificado | null, usuarioId: number): boolean {
+    return !!ref && this.empresasRef === ref && this.contextoEmpresas === contexto &&
+      this.usuarioGestionado()?.id === usuarioId && this.puedeAsignarRol() &&
+      this.acciones.vigente(contexto, 'AsignarRol') && this.acciones.vigente(contexto, 'Ver');
+  }
+
+  private reconciliarMembresia(solicitud: Observable<ApiResponse<UsuarioEmpresa>>,
+    actual: () => boolean, autorizado: () => boolean, previa: UsuarioEmpresa,
+    rolId: number, activa: boolean, mensaje: string): void {
+    const finalizar = (res: ApiResponse<UsuarioEmpresa> | null) => {
+      if (!actual()) return;
+      const m = res?.data;
+      const confirmada = autorizado() && res?.success === true && !!m &&
+        m.id === previa.id && m.usuarioId === previa.usuarioId && m.empresaId === previa.empresaId &&
+        m.rolId === rolId && m.activa === activa;
+      this.savingMembresia.set(false);
+      this.empresaForm.reset();
+      this.mensajeMembresias.set(confirmada ? mensaje :
+        'No se pudo confirmar el cambio de membresía. Revisa el estado consultado antes de volver a intentar.');
+      this.cargarMembresias(previa.usuarioId);
+      this.cargar();
+    };
+    solicitud.pipe(take(1), defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: finalizar,
+      error: () => finalizar(null)
+    });
   }
 
   nombreEmpresa(empresaId: number): string {
@@ -405,82 +460,86 @@ export class UsuariosComponent implements OnInit {
   }
 
   async asignarEmpresa(): Promise<void> {
-    const usuario = this.usuarioGestionado();
-    if (this.savingMembresia() || !usuario || !this.puedeGestionarEmpresas() || !this.puedeVerEmpresas() || !this.puedeVerRoles()) return;
-    if (this.empresaForm.invalid) {
-      this.empresaForm.markAllAsTouched();
-      return;
+    const usuario = this.usuarioGestionado(), ref = this.empresasRef, contexto = this.contextoEmpresas;
+    if (!usuario || this.savingMembresia() || this.empresaForm.invalid) {
+      this.empresaForm.markAllAsTouched(); return;
     }
-
     const { empresaId, rolId } = this.empresaForm.getRawValue();
-    if (empresaId === null || rolId === null || this.empresaYaAsignada(empresaId)) return;
+    const previa = this.membresias().find(m => m.empresaId === empresaId && !m.activa);
+    if (!previa || empresaId === null || rolId === null || !Number.isSafeInteger(rolId) || rolId <= 0) return;
+    const actual = () => this.gestionVigente(ref, contexto, usuario.id);
+    const autorizado = () => actual() && this.membresiaVigente(previa) &&
+      this.puedeVerEmpresas() && this.puedeVerRoles() && this.puedeActivar() &&
+      this.acciones.vigente(contexto, 'Activar') &&
+      this.empresasRestaurables().some(e => e.id === empresaId) &&
+      this.roles().some(r => r.id === rolId && r.activo === true);
+    if (!autorizado()) return;
 
     this.savingMembresia.set(true);
-    if (!await this.acciones.confirmar('AsignarRol', { titulo: 'Asignar empresa', mensaje: '¿Deseas asignar la empresa y el rol seleccionados a este usuario?', confirmarTexto: 'Asignar' }) || !this.acciones.vigente(this.contextoEmpresas, 'AsignarRol')) { this.savingMembresia.set(false); return; }
-    this.mensajeMembresias.set(null);
-    this.usuarioService.asignarEmpresa(usuario.id, empresaId, rolId).subscribe({
-      next: () => {
-        this.savingMembresia.set(false);
-        this.empresaForm.reset();
-        this.mensajeMembresias.set('Empresa asignada correctamente.');
-        this.cargarMembresias(usuario.id);
-      },
-      error: (err) => {
-        this.savingMembresia.set(false);
-        this.mensajeMembresias.set(err.error?.message ?? 'No se pudo asignar la empresa.');
-      }
+    const confirmado = await this.acciones.confirmar('AsignarRol', {
+      titulo: 'Restaurar membresía', mensaje: '¿Deseas restaurar la membresía de esta empresa con el rol seleccionado?',
+      confirmarTexto: 'Restaurar'
     });
+    if (!confirmado || !autorizado()) {
+      if (this.empresasRef === ref) this.savingMembresia.set(false);
+      return;
+    }
+    this.mensajeMembresias.set(null);
+    this.reconciliarMembresia(this.usuarioService.asignarEmpresa(usuario.id, empresaId, rolId),
+      actual, autorizado, previa, rolId, true, 'Membresía restaurada correctamente.');
   }
 
   async cambiarRolMembresia(membresia: UsuarioEmpresa, evento: MatSelectChange): Promise<void> {
     const rolId = Number(evento.value);
     evento.source.value = membresia.rolId;
-    const usuario = this.usuarioGestionado();
-    if (!usuario || this.savingMembresia() || !this.puedeAsignarRol() || rolId === membresia.rolId) return;
+    const usuario = this.usuarioGestionado(), ref = this.empresasRef, contexto = this.contextoEmpresas;
+    if (!usuario || this.savingMembresia() || rolId === membresia.rolId ||
+        !Number.isSafeInteger(rolId) || rolId <= 0) return;
+    const actual = () => this.gestionVigente(ref, contexto, usuario.id);
+    const autorizado = () => actual() && this.membresiaVigente(membresia) && this.puedeVerRoles() &&
+      this.roles().some(r => r.id === rolId && r.activo === true &&
+        (usuario.id !== contexto?.usuarioId || r.esAdministrador === true));
+    if (!autorizado()) return;
 
     this.savingMembresia.set(true);
-    if (!await this.acciones.confirmar('AsignarRol', { titulo: 'Confirmar cambio de rol', mensaje: '¿Deseas asignar «' + this.nombreRol(rolId) + '» en esta empresa?', confirmarTexto: 'Cambiar rol' }) || !this.acciones.vigente(this.contextoEmpresas, 'AsignarRol')) { this.savingMembresia.set(false); return; }
-    this.mensajeMembresias.set(null);
-    this.usuarioService.cambiarRolEmpresa(usuario.id, membresia.empresaId, rolId).subscribe({
-      next: () => {
-        this.savingMembresia.set(false);
-        this.mensajeMembresias.set('Rol empresarial actualizado correctamente.');
-        this.cargarMembresias(usuario.id);
-      },
-      error: (err) => {
-        this.savingMembresia.set(false);
-        this.mensajeMembresias.set(err.error?.message ?? 'No se pudo actualizar el rol empresarial.');
-        this.cargarMembresias(usuario.id);
-      }
+    const confirmado = await this.acciones.confirmar('AsignarRol', {
+      titulo: 'Confirmar cambio de rol', mensaje: '¿Deseas asignar «' + this.nombreRol(rolId) + '» en esta empresa?',
+      confirmarTexto: 'Cambiar rol'
     });
+    if (!confirmado || !autorizado()) {
+      if (this.empresasRef === ref) this.savingMembresia.set(false);
+      return;
+    }
+    this.mensajeMembresias.set(null);
+    this.reconciliarMembresia(this.usuarioService.cambiarRolEmpresa(usuario.id, membresia.empresaId, rolId),
+      actual, autorizado, membresia, rolId, membresia.activa, 'Rol empresarial actualizado correctamente.');
   }
 
   async toggleMembresia(membresia: UsuarioEmpresa): Promise<void> {
-    const usuario = this.usuarioGestionado();
-    if (!usuario || this.savingMembresia() || !this.puedeCambiarEstadoMembresia(membresia)) return;
-
+    const usuario = this.usuarioGestionado(), ref = this.empresasRef, contexto = this.contextoEmpresas;
+    if (!usuario || this.savingMembresia()) return;
     const activar = !membresia.activa;
+    const accion = activar ? 'Activar' : 'Desactivar';
+    const actual = () => this.gestionVigente(ref, contexto, usuario.id);
+    const autorizado = () => actual() && this.puedeCambiarEstadoMembresia(membresia) &&
+      this.acciones.vigente(contexto, accion);
+    if (!autorizado()) return;
+
     this.savingMembresia.set(true);
-    const confirmado = await this.acciones.confirmar(activar ? 'Activar' : 'Desactivar', {
+    const confirmado = await this.acciones.confirmar(accion, {
       titulo: activar ? 'Restaurar empresa' : 'Quitar empresa',
       mensaje: `${activar ? 'Se restaurará' : 'Se quitará'} ${this.nombreEmpresa(membresia.empresaId)} para ${usuario.nombreCompleto}.`,
       detalle: activar ? 'La membresía volverá a estar activa.' : 'La membresía quedará inactiva y podrá restaurarse después.',
       tipo: activar ? 'info' : 'advertencia',
       confirmarTexto: activar ? 'Restaurar' : 'Quitar'
     });
-    if (!confirmado || !this.acciones.vigente(this.contextoEmpresas, 'AsignarRol')) { this.savingMembresia.set(false); return; }
+    if (!confirmado || !autorizado()) {
+      if (this.empresasRef === ref) this.savingMembresia.set(false);
+      return;
+    }
     this.mensajeMembresias.set(null);
-    this.usuarioService.cambiarEstadoEmpresa(usuario.id, membresia.empresaId, activar).subscribe({
-      next: () => {
-        this.savingMembresia.set(false);
-        this.mensajeMembresias.set(activar ? 'Membresía restaurada.' : 'Empresa quitada del usuario.');
-        this.cargarMembresias(usuario.id);
-      },
-      error: (err) => {
-        this.savingMembresia.set(false);
-        this.mensajeMembresias.set(err.error?.message ?? 'No se pudo cambiar el estado de la membresía.');
-      }
-    });
+    this.reconciliarMembresia(this.usuarioService.cambiarEstadoEmpresa(usuario.id, membresia.empresaId, activar),
+      actual, autorizado, membresia, membresia.rolId, activar, activar ? 'Membresía restaurada.' : 'Empresa quitada del usuario.');
   }
 
   async crear(): Promise<void> {
@@ -547,10 +606,41 @@ export class UsuariosComponent implements OnInit {
     });
   }
 
+  private prepararMutacionFila(permitido: () => boolean): MutacionUsuario | null {
+    const contexto = this.acciones.contexto();
+    if (this.cambiandoEstado() || !permitido() || !this.acciones.vigente(contexto, 'Ver')) return null;
+    const token = ++this.mutacionFila;
+    this.cambiandoEstado.set(true);
+    const actual = () => token === this.mutacionFila && this.acciones.vigente(contexto, 'Ver');
+    return {
+      actual,
+      autorizado: () => actual() && permitido(),
+      cancelar: () => { if (token === this.mutacionFila) this.cambiandoEstado.set(false); }
+    };
+  }
+
+  private reconciliarFila<T>(solicitud: Observable<ApiResponse<T>>, operacion: MutacionUsuario,
+    valida: (data: T) => boolean): void {
+    const finalizar = (res: ApiResponse<T> | null) => {
+      if (!operacion.actual()) { operacion.cancelar(); return; }
+      const confirmada = operacion.autorizado() && res?.success === true &&
+        res.data != null && valida(res.data);
+      operacion.cancelar();
+      if (!confirmada) this.snackBar.open(
+        'No se pudo confirmar el cambio. Revisa el estado consultado antes de volver a intentar.',
+        'Cerrar', { duration: 5000 });
+      this.cargar();
+    };
+    solicitud.pipe(take(1), defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: finalizar,
+      error: () => finalizar(null)
+    });
+  }
+
   async toggleEstado(usuario: Usuario, evento: MatSlideToggleChange): Promise<void> {
     evento.source.checked = usuario.activo;
-    if (!this.puedeCambiarEstado(usuario) || this.cambiandoEstado()) return;
-    this.cambiandoEstado.set(true);
+    const operacion = this.prepararMutacionFila(() => !usuario.bloqueado && this.puedeCambiarEstado(usuario));
+    if (!operacion) return;
 
     const activar = !usuario.activo;
     const confirmado = await this.acciones.confirmar(activar ? 'Activar' : 'Desactivar', {
@@ -560,16 +650,15 @@ export class UsuariosComponent implements OnInit {
       tipo: activar ? 'info' : 'advertencia',
       confirmarTexto: activar ? 'Activar' : 'Desactivar'
     });
-    if (!confirmado || !this.puedeCambiarEstado(usuario)) { this.cambiandoEstado.set(false); return; }
+    if (!confirmado || !operacion.autorizado()) { operacion.cancelar(); return; }
 
-    this.usuarioService.updateEstado(usuario.id, activar).subscribe({
-      next: () => { this.cambiandoEstado.set(false); this.cargar(); },
-      error: (err) => { this.cambiandoEstado.set(false); this.snackBar.open(err.error?.message ?? 'No se pudo cambiar el estado.', 'Cerrar', { duration: 5000 }); }
-    });
+    this.reconciliarFila(this.usuarioService.updateEstado(usuario.id, activar), operacion,
+      u => u.id === usuario.id && u.activo === activar && u.bloqueado === usuario.bloqueado);
   }
 
   async bloquear(usuario: Usuario): Promise<void> {
-    if (!this.puedeBloquearUsuario(usuario) || usuario.bloqueado) return;
+    const operacion = this.prepararMutacionFila(() => !usuario.bloqueado && this.puedeBloquearUsuario(usuario));
+    if (!operacion) return;
 
     const motivo = await this.acciones.solicitarTexto('Desactivar', {
       titulo: 'Bloquear usuario',
@@ -578,32 +667,36 @@ export class UsuariosComponent implements OnInit {
       confirmarTexto: 'Bloquear',
       entrada: { etiqueta: 'Motivo del bloqueo', requerida: true }
     });
-    if (!motivo || !this.puedeBloquearUsuario(usuario)) return;
+    if (!motivo || !operacion.autorizado()) { operacion.cancelar(); return; }
+    if (motivo.length > 300) {
+      operacion.cancelar();
+      this.snackBar.open('El motivo del bloqueo no puede superar 300 caracteres.', 'Cerrar', { duration: 5000 });
+      return;
+    }
 
-    this.usuarioService.bloquear(usuario.id, motivo).subscribe({
-      next: () => this.cargar(),
-      error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo bloquear al usuario.', 'Cerrar', { duration: 5000 })
-    });
+    this.reconciliarFila(this.usuarioService.bloquear(usuario.id, motivo), operacion,
+      u => u.id === usuario.id && u.bloqueado === true && u.activo === usuario.activo);
   }
 
   async desbloquear(usuario: Usuario): Promise<void> {
-    if (!this.puedeBloquearUsuario(usuario) || !usuario.bloqueado) return;
+    const operacion = this.prepararMutacionFila(() => usuario.bloqueado && this.puedeBloquearUsuario(usuario));
+    if (!operacion) return;
 
     const confirmado = await this.acciones.confirmar('Activar', {
       titulo: 'Desbloquear usuario',
       mensaje: `Se restablecerá el acceso de "${usuario.nombreCompleto}".`,
       confirmarTexto: 'Desbloquear'
     });
-    if (!confirmado || !this.puedeBloquearUsuario(usuario)) return;
+    if (!confirmado || !operacion.autorizado()) { operacion.cancelar(); return; }
 
-    this.usuarioService.desbloquear(usuario.id).subscribe({
-      next: () => this.cargar(),
-      error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo desbloquear al usuario.', 'Cerrar', { duration: 5000 })
-    });
+    this.reconciliarFila(this.usuarioService.desbloquear(usuario.id), operacion,
+      u => u.id === usuario.id && u.bloqueado === false && u.activo === usuario.activo);
   }
 
   async eliminar(usuario: Usuario): Promise<void> {
-    if (!this.filaVigente(usuario) || !this.puedeEliminar() || this.esUsuarioActual(usuario)) return;
+    const operacion = this.prepararMutacionFila(() => this.filaVigente(usuario) &&
+      this.puedeEliminar() && !this.esUsuarioActual(usuario));
+    if (!operacion) return;
 
     const confirmado = await this.acciones.confirmar('EliminarLogico', {
       titulo: 'Eliminar usuario',
@@ -612,11 +705,9 @@ export class UsuariosComponent implements OnInit {
       tipo: 'peligro',
       confirmarTexto: 'Eliminar usuario'
     });
-    if (!confirmado || !this.filaVigente(usuario) || !this.puedeEliminar() || this.esUsuarioActual(usuario)) return;
+    if (!confirmado || !operacion.autorizado()) { operacion.cancelar(); return; }
 
-    this.usuarioService.eliminar(usuario.id).subscribe({
-      next: () => this.cargar(),
-      error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo eliminar al usuario.', 'Cerrar', { duration: 5000 })
-    });
+    this.reconciliarFila(this.usuarioService.eliminar(usuario.id), operacion,
+      data => typeof data === 'object' && !Array.isArray(data));
   }
 }

@@ -5,9 +5,11 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { EMPTY, Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UsuariosComponent } from './usuarios.component';
-import { UsuarioService } from '../../services/usuario.service';
+import { UsuarioService, UsuarioEmpresa } from '../../services/usuario.service';
 import { RolService } from '../../services/rol.service';
-import { EmpresaService } from '../../services/empresa.service';
+import { EmpresaService, EmpresaResumen } from '../../services/empresa.service';
+import { MatSelectChange } from '@angular/material/select';
+import { MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { AuthService } from '../../core/auth/auth.service';
@@ -30,18 +32,25 @@ const page = (items: Usuario[], totalCount = items.length, pageNumber = 1): ApiR
 
 describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   let c: UsuariosComponent;
-  const api = {getPaged: vi.fn(), getAll: vi.fn(), updateEstado: vi.fn(), create: vi.fn()};
+  const api = {getPaged: vi.fn(), getAll: vi.fn(), updateEstado: vi.fn(), create: vi.fn(),
+    getEmpresas: vi.fn(), asignarEmpresa: vi.fn(), cambiarRolEmpresa: vi.fn(), cambiarEstadoEmpresa: vi.fn(),
+    bloquear: vi.fn(), desbloquear: vi.fn(), eliminar: vi.fn()};
   const roles = {getAll: vi.fn()};
   const empresas = {getAll: vi.fn()};
   const permisos = {esAdministrador: admin, puede: (modulo: string, accion: string) =>
     (modulo === 'Usuarios' && (accion === 'Ver' ? read() : edit())) ||
-    (modulo === 'Roles' && accion === 'Ver' && read())};
+    (['Roles','Configuracion'].includes(modulo) && accion === 'Ver' && read())};
   const auth = {isAuthenticated: () => true};
   const snack = {open: vi.fn()};
   const dialog = {open: vi.fn()};
-  const alertas = {confirmar: vi.fn()};
+  const alertas = {confirmar: vi.fn(), solicitarTexto: vi.fn()};
   const rol: Rol = {id:2,nombre:'Operador',esSistema:false,esAdministrador:false,activo:true,
     cantidadUsuarios:1,cantidadPermisos:2,fechaCreacion:'2026-12-12T00:00:00Z'};
+  const otroRol: Rol = {...rol,id:3,nombre:'Lector'};
+  const propia: EmpresaResumen = {id:1,nombre:'Empresa QA A',activa:true,fechaCreacion:'2026-12-12T00:00:00Z',fechaActualizacion:'2026-12-12T00:00:00Z'};
+  const ajena: EmpresaResumen = {...propia,id:2,nombre:'Empresa QA B'};
+  const membresia: UsuarioEmpresa = {id:91,usuarioId:8,empresaId:1,rolId:2,activa:false};
+  const respuestaMembresia = <T>(data:T): ApiResponse<T> => ({success:true,data,message:'',errors:[]});
   const creado = {...row(9),nombreUsuario:'fixture.new',nombreCompleto:'Cuenta Nueva',rolId:2};
   const respuestaAlta = (data: Usuario = creado): ApiResponse<Usuario> =>
     ({success:true,message:'',errors:[],data});
@@ -49,8 +58,10 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     vi.resetAllMocks();
     ctx.set(empresa(1)); read.set(true); edit.set(true); admin.set(true);
     api.getPaged.mockReturnValue(of(page([row(7),row(8)])));
-    roles.getAll.mockReturnValue(of({success:true,data:[rol]}));
+    roles.getAll.mockReturnValue(of({success:true,data:[rol,otroRol]}));
+    empresas.getAll.mockReturnValue(of(respuestaMembresia([propia,ajena])));
     alertas.confirmar.mockResolvedValue(true);
+    alertas.solicitarTexto.mockResolvedValue('Validacion QA');
     TestBed.configureTestingModule({providers: [
       {provide: UsuarioService,useValue:api},{provide: RolService,useValue:roles},
       {provide: EmpresaService,useValue:empresas},{provide: PermisosRuntimeService,useValue:permisos},
@@ -270,6 +281,183 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     expect(anterior.ref.close).not.toHaveBeenCalled();
     expect(c.form.controls.nombreUsuario.value).toBe('fixture.new');
     expect(c.creacionIncierta()).toBe(false);
+  });
+
+
+  function abrirMembresia(m: UsuarioEmpresa = membresia) {
+    const cerrado = new Subject<boolean>();
+    const ref = {afterClosed: () => cerrado.asObservable(), close: vi.fn()};
+    dialog.open.mockReturnValueOnce(ref);
+    Object.defineProperty(c, 'gestionEmpresasModal', {value:{},configurable:true});
+    api.getEmpresas.mockReturnValue(of(respuestaMembresia([m])));
+    const objetivo = {...row(8),activo:m.activa};
+    api.getPaged.mockReturnValue(of(page([row(7),objetivo])));
+    c.cargar();
+    c.abrirGestionEmpresas(objetivo);
+    return {ref,cerrado};
+  }
+
+  it('restaura solo la membresia inactiva de la empresa autorizada con rol vigente', async () => {
+    abrirMembresia();
+    expect(c.empresasRestaurables()).toEqual([propia]);
+    c.empresaForm.setValue({empresaId:1,rolId:3});
+    const restaurada = {...membresia,rolId:3,activa:true};
+    api.asignarEmpresa.mockReturnValueOnce(of(respuestaMembresia(restaurada)));
+    api.getEmpresas.mockReturnValue(of(respuestaMembresia([restaurada])));
+    await c.asignarEmpresa();
+    expect(api.asignarEmpresa).toHaveBeenCalledWith(8,1,3);
+    expect(c.membresias()).toEqual([restaurada]);
+    expect(c.empresasRestaurables()).toEqual([]);
+    expect(c.mensajeMembresias()).toBe('Membresía restaurada correctamente.');
+  });
+
+  it('no solicita una membresia ajena ni un rol ausente del catalogo', async () => {
+    abrirMembresia();
+    expect(c.empresas()).toEqual([propia]);
+    c.empresaForm.setValue({empresaId:2,rolId:3});
+    await c.asignarEmpresa();
+    c.empresaForm.setValue({empresaId:1,rolId:99});
+    await c.asignarEmpresa();
+    expect(api.asignarEmpresa).not.toHaveBeenCalled();
+  });
+
+  it('no restaura mediante alta una membresia que ya esta activa', async () => {
+    abrirMembresia({...membresia,activa:true});
+    c.empresaForm.setValue({empresaId:1,rolId:3});
+    await c.asignarEmpresa();
+    expect(c.empresasRestaurables()).toEqual([]);
+    expect(api.asignarEmpresa).not.toHaveBeenCalled();
+  });
+
+  it('no confirma un cambio de rol con una respuesta de otro usuario', async () => {
+    abrirMembresia();
+    api.cambiarRolEmpresa.mockReturnValueOnce(of(respuestaMembresia({...membresia,usuarioId:99,rolId:3})));
+    const evento = {value:3,source:{value:3}} as unknown as MatSelectChange;
+    const antes = api.getEmpresas.mock.calls.length;
+    await c.cambiarRolMembresia(membresia,evento);
+    expect(api.cambiarRolEmpresa).toHaveBeenCalledWith(8,1,3);
+    expect(c.mensajeMembresias()).toContain('No se pudo confirmar');
+    expect(api.getEmpresas).toHaveBeenCalledTimes(antes+1);
+    expect(c.membresias()).toEqual([membresia]);
+  });
+
+  it('reconsulta una mutacion de estado sin respuesta y no anuncia exito', async () => {
+    abrirMembresia();
+    api.cambiarEstadoEmpresa.mockReturnValueOnce(EMPTY);
+    const antes = api.getEmpresas.mock.calls.length;
+    await c.toggleMembresia(membresia);
+    expect(api.cambiarEstadoEmpresa).toHaveBeenCalledWith(8,1,true);
+    expect(c.mensajeMembresias()).toContain('No se pudo confirmar');
+    expect(api.getEmpresas).toHaveBeenCalledTimes(antes+1);
+    expect(c.savingMembresia()).toBe(false);
+  });
+
+  it('no escribe si se revoca la autoridad de membresia durante la confirmacion', async () => {
+    abrirMembresia();
+    let confirmar!: (valor:boolean) => void;
+    alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(r => confirmar=r));
+    const pendiente = c.toggleMembresia(membresia);
+    admin.set(false);
+    confirmar(true);
+    await pendiente;
+    expect(api.cambiarEstadoEmpresa).not.toHaveBeenCalled();
+    expect(c.savingMembresia()).toBe(false);
+  });
+
+  it('ignora la respuesta de una gestion cerrada sin modificar el nuevo dialogo', async () => {
+    const anterior = abrirMembresia();
+    const tarde = new Subject<ApiResponse<UsuarioEmpresa>>();
+    api.cambiarEstadoEmpresa.mockReturnValueOnce(tarde);
+    await c.toggleMembresia(membresia);
+    anterior.cerrado.next(false); anterior.cerrado.complete();
+    const nuevo = abrirMembresia();
+    const antes = api.getEmpresas.mock.calls.length;
+    tarde.next(respuestaMembresia({...membresia,activa:true})); tarde.complete();
+    expect(nuevo.ref.close).not.toHaveBeenCalled();
+    expect(c.membresias()).toEqual([membresia]);
+    expect(c.mensajeMembresias()).toBeNull();
+    expect(api.getEmpresas).toHaveBeenCalledTimes(antes);
+  });
+
+
+  const respuestaFila = (data: Usuario): ApiResponse<Usuario> =>
+    ({success:true,data,message:'',errors:[]});
+  const cambioEstado = () => ({checked:false,source:{checked:false}} as unknown as MatSlideToggleChange);
+
+  it('reconsulta el estado de usuario cuando la respuesta no acredita el cambio', async () => {
+    api.updateEstado.mockReturnValueOnce(of(respuestaFila(row(8))));
+    const antes = api.getPaged.mock.calls.length;
+    await c.toggleEstado(row(8),cambioEstado());
+    expect(api.updateEstado).toHaveBeenCalledWith(8,false);
+    expect(snack.open).toHaveBeenCalledWith(expect.stringContaining('No se pudo confirmar'), 'Cerrar', expect.anything());
+    expect(api.getPaged).toHaveBeenCalledTimes(antes+1);
+    expect(c.cambiandoEstado()).toBe(false);
+  });
+
+  it('reconsulta el estado confirmado sin aplicar cambios optimistas', async () => {
+    const desactivado = {...row(8),activo:false};
+    api.updateEstado.mockReturnValueOnce(of(respuestaFila(desactivado)));
+    api.getPaged.mockReturnValueOnce(of(page([row(7),desactivado])));
+    await c.toggleEstado(row(8),cambioEstado());
+    expect(c.usuarios()).toEqual([row(7),desactivado]);
+    expect(snack.open).not.toHaveBeenCalled();
+    expect(c.cambiandoEstado()).toBe(false);
+  });
+
+  it('serializa las mutaciones de fila durante una respuesta de bloqueo pendiente', async () => {
+    const tarde = new Subject<ApiResponse<Usuario>>();
+    api.bloquear.mockReturnValueOnce(tarde);
+    await c.bloquear(row(8));
+    expect(c.cambiandoEstado()).toBe(true);
+    await c.eliminar(row(8));
+    await c.bloquear(row(8));
+    expect(api.bloquear).toHaveBeenCalledTimes(1);
+    expect(api.eliminar).not.toHaveBeenCalled();
+    tarde.next(respuestaFila({...row(8),bloqueado:true}));
+    tarde.complete();
+    expect(c.cambiandoEstado()).toBe(false);
+    expect(snack.open).not.toHaveBeenCalled();
+  });
+
+  it('rechaza un motivo de bloqueo fuera del contrato sin enviar la mutacion', async () => {
+    alertas.solicitarTexto.mockResolvedValueOnce('a'.repeat(301));
+    await c.bloquear(row(8));
+    expect(api.bloquear).not.toHaveBeenCalled();
+    expect(c.cambiandoEstado()).toBe(false);
+    expect(snack.open).toHaveBeenCalledWith(expect.stringContaining('300 caracteres'), 'Cerrar', expect.anything());
+  });
+
+  it('no acepta como desbloqueo una respuesta de otra identidad', async () => {
+    const bloqueado = {...row(8),bloqueado:true};
+    api.getPaged.mockReturnValue(of(page([row(7),bloqueado])));
+    c.cargar();
+    api.desbloquear.mockReturnValueOnce(of(respuestaFila(row(9))));
+    const antes = api.getPaged.mock.calls.length;
+    await c.desbloquear(bloqueado);
+    expect(api.desbloquear).toHaveBeenCalledWith(8);
+    expect(snack.open).toHaveBeenCalledWith(expect.stringContaining('No se pudo confirmar'), 'Cerrar', expect.anything());
+    expect(api.getPaged).toHaveBeenCalledTimes(antes+1);
+  });
+
+  it('reconsulta una eliminacion no confirmada sin retirar la fila de forma optimista', async () => {
+    api.eliminar.mockReturnValueOnce(of({success:false,data:{},message:'',errors:[]}));
+    const antes = api.getPaged.mock.calls.length;
+    await c.eliminar(row(8));
+    expect(api.eliminar).toHaveBeenCalledWith(8);
+    expect(c.usuarios()).toContainEqual(row(8));
+    expect(snack.open).toHaveBeenCalledWith(expect.stringContaining('No se pudo confirmar'), 'Cerrar', expect.anything());
+    expect(api.getPaged).toHaveBeenCalledTimes(antes+1);
+  });
+
+  it('no envia un cambio de estado cuando se revoca la autoridad durante la confirmacion', async () => {
+    let confirmar!: (valor:boolean) => void;
+    alertas.confirmar.mockReturnValueOnce(new Promise<boolean>(r => confirmar=r));
+    const pendiente = c.toggleEstado(row(8),cambioEstado());
+    admin.set(false);
+    confirmar(true);
+    await pendiente;
+    expect(api.updateEstado).not.toHaveBeenCalled();
+    expect(c.cambiandoEstado()).toBe(false);
   });
 
 });

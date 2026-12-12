@@ -125,13 +125,13 @@
               }
               @if (puedeBloquearUsuario(u)) {
                 @if (u.bloqueado) {
-                  <button mat-icon-button title="Desbloquear" (click)="desbloquear(u)"><mat-icon>lock_open</mat-icon></button>
+                  <button mat-icon-button title="Desbloquear" [disabled]="cambiandoEstado()" (click)="desbloquear(u)"><mat-icon>lock_open</mat-icon></button>
                 } @else {
-                  <button mat-icon-button title="Bloquear" (click)="bloquear(u)"><mat-icon>lock</mat-icon></button>
+                  <button mat-icon-button title="Bloquear" [disabled]="cambiandoEstado()" (click)="bloquear(u)"><mat-icon>lock</mat-icon></button>
                 }
               }
               @if (puedeEliminar() && !esUsuarioActual(u)) {
-                <button mat-icon-button title="Eliminar" (click)="eliminar(u)"><mat-icon>delete_outline</mat-icon></button>
+                <button mat-icon-button title="Eliminar" [disabled]="cambiandoEstado()" (click)="eliminar(u)"><mat-icon>delete_outline</mat-icon></button>
               }
             </td>
           </tr>
@@ -162,24 +162,22 @@
     <div class="header-row">
       <div>
         <h3 id="titulo-empresas-usuario">Membresías y roles</h3>
-        <p class="item-card-desc">Asigna una empresa y el rol efectivo del usuario dentro de ella.</p>
+        <p class="item-card-desc">Administra la membresía existente y el rol efectivo del usuario en la empresa autorizada.</p>
       </div>
       
     </div>
 
     @if (!puedeVerEmpresas() || !puedeVerRoles()) {
-      <p class="error">Para asignar empresas se requiere acceso de lectura a los catálogos de Empresas y Roles. Las membresías existentes siguen visibles por identificador.</p>
+      <p class="error">Para restaurar una membresía con otro rol se requiere acceso a los catálogos de Empresas y Roles. Las membresías existentes siguen visibles por identificador.</p>
     }
 
-    @if (puedeVerEmpresas() && puedeVerRoles()) {
+    @if (puedeVerEmpresas() && puedeVerRoles() && puedeActivar() && !loadingMembresias() && empresasRestaurables().length > 0) {
       <form [formGroup]="empresaForm" (ngSubmit)="asignarEmpresa()" class="fields-grid">
         <mat-form-field appearance="outline">
           <mat-label>Empresa</mat-label>
           <mat-select formControlName="empresaId">
-            @for (empresa of empresas(); track empresa.id) {
-              <mat-option [value]="empresa.id" [disabled]="!empresa.activa || empresaYaAsignada(empresa.id)">
-                {{ empresa.nombre }}{{ empresa.activa ? '' : ' (inactiva)' }}{{ empresaYaAsignada(empresa.id) ? ' (ya asignada)' : '' }}
-              </mat-option>
+            @for (empresa of empresasRestaurables(); track empresa.id) {
+              <mat-option [value]="empresa.id">{{ empresa.nombre }} (membresía inactiva)</mat-option>
             }
           </mat-select>
           @if (empresaForm.controls.empresaId.hasError('required')) { <mat-error>Selecciona una empresa.</mat-error> }
@@ -198,7 +196,7 @@
         <div class="form-actions">
           <button mat-flat-button color="primary" type="submit" [disabled]="empresaForm.invalid || savingMembresia()">
             @if (savingMembresia()) { <mat-spinner diameter="18"></mat-spinner> }
-            Asignar empresa
+            Restaurar con rol
           </button>
         </div>
       </form>
@@ -236,7 +234,7 @@
                   }
                 </td>
               </tr>
-            } @empty { <tr><td colspan="4" class="empty">Este usuario todavía no tiene empresas asignadas.</td></tr> }
+            } @empty { <tr><td colspan="4" class="empty">No hay una membresía disponible en la empresa autorizada.</td></tr> }
           </tbody>
         </table>
       </div>
