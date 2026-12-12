@@ -5,13 +5,15 @@ import { expect, test, type Page } from '@playwright/test';
 const cors = {
   'Access-Control-Allow-Origin': 'http://127.0.0.1:4200',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Empresa-Id',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS'
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
 };
 interface Fixture { id?: 71 | 72; denied?: boolean; roleDenied?: boolean; name?: string; }
 async function setup(page: Page, options: Fixture = {}) {
   const id = options.id ?? 71;
   const name = options.name ?? (id === 71 ? 'Comercio A' : 'Comercio B');
   const writes: string[] = [];
+  const resolverRequests: Array<{body: string | null; scoped: boolean}> = [];
+  let catalogReads = 0;
   await page.addInitScript((tenantId) => {
     localStorage.setItem('solqaryn_token', 'C0701_SYNTHETIC_NOT_SIGNED_JWT');
     localStorage.setItem('solqaryn_expira_en', '2099-01-01T00:00:00Z');
@@ -19,6 +21,10 @@ async function setup(page: Page, options: Fixture = {}) {
   }, id);
   page.on('request', request => {
     const u = new URL(request.url());
+    if (request.method() === 'POST' && u.pathname === '/tenant-context/preferencia/resolver') {
+      const headers = request.headers();
+      resolverRequests.push({body: request.postData(), scoped: 'x-empresa-id' in headers || 'x-sucursal-id' in headers});
+    }
     if ((u.pathname.includes('/api/') || ['5000', '5001', '5005'].includes(u.port))
       && !['GET', 'HEAD', 'OPTIONS'].includes(request.method())) writes.push(request.method() + ' ' + u.pathname);
   });
@@ -26,6 +32,11 @@ async function setup(page: Page, options: Fixture = {}) {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
     if (request.resourceType() === 'document') return route.continue();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    // Personal preference recovery may invalidate a stale hint; it cannot grant tenant access.
+    if (request.method() === 'POST' && path === '/tenant-context/preferencia/resolver') {
+      return route.fulfill({status: 200, headers: cors, contentType: 'application/json',
+        body: JSON.stringify({codigo: 'SIN_PREFERENCIA', empresaId: null, version: null})});
+    }
     let status = 200, data: unknown = null;
     if (path.endsWith('/tenant-context/empresas')) {
       data = [{ empresaId: id, nombre: name }];
@@ -48,7 +59,7 @@ async function setup(page: Page, options: Fixture = {}) {
     } else if (path.endsWith('/tema-visual')) data = {};
     else if (/\/productos(?:\/|$)/.test(path)) {
       if (request.method() !== 'GET') status = 405;
-      else data = { items: [], totalCount: 0, page: 1, pageSize: 10, totalPages: 0 };
+      else { catalogReads++; data = { items: [], totalCount: 0, page: 1, pageSize: 10, totalPages: 0 }; }
     } else if (/\/(categorias|colores|tallas|marcas|modelos)(?:\/|$)/.test(path)) data = [];
     else if (path.includes('/api/') || ['5000','5001','5005'].includes(url.port)) status = 404;
     else return route.continue();
@@ -56,7 +67,7 @@ async function setup(page: Page, options: Fixture = {}) {
       body: JSON.stringify(status === 200 ? { success: true, data } :
         { success: false, message: 'NO_PERMITIDO' }) });
   });
-  return { writes };
+  return { writes, resolverRequests, catalogReads: () => catalogReads };
 }
 test('C07-01.M04.03 verified company A branding is reactive in actual Angular DOM', async ({ page }) => {
   const io = await setup(page, { id: 71 });
@@ -102,7 +113,15 @@ test('C07-01.M04.03 anonymous, tenant-denied, role-denied do not render catalog 
     await page.goto('/productos');
     await expect(page).not.toHaveURL(/\/productos(?:\?|$)/);
     await expect(page.locator('.catalog-tenant')).toHaveCount(0);
-    expect(io.writes).toEqual([]);
+    if (options.denied) {
+      await expect(page.locator('#tenant-error')).toContainText('Esta cuenta no tiene membresía empresarial activa');
+      expect(io.writes).toEqual(['POST /tenant-context/preferencia/resolver']);
+      expect(io.resolverRequests).toEqual([{body: '{}', scoped: false}]);
+    } else {
+      expect(io.writes).toEqual([]);
+      expect(io.resolverRequests).toEqual([]);
+    }
+    expect(io.catalogReads()).toBe(0);
     await page.close();
   }
 });
