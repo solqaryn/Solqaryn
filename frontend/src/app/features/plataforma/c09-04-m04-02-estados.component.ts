@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { PlataformaSesionService } from '../../core/auth/plataforma-sesion.service';
 
 /**
@@ -11,6 +12,7 @@ export type EstadoMensajeriaV19 = 'cargando' | 'vacio' | 'error' | 'exito';
 @Component({
   selector: 'app-c09-04-m04-02-estados',
   standalone: true,
+  imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="estado-mensajeria" aria-labelledby="estado-mensajeria-title"
@@ -33,6 +35,9 @@ export type EstadoMensajeriaV19 = 'cargando' | 'vacio' | 'error' | 'exito';
           <p role="alert" data-testid="m0402-error">No se pudo verificar el estado de la vista.</p>
         }
       }
+      @if (estadoVisible() === 'vacio' || estadoVisible() === 'exito') {
+        <a class="retorno" routerLink="/plataforma/mensajeria-multicanal-v19">Volver al panel multicanal</a>
+      }
     </section>
   `,
   styles: [`
@@ -50,6 +55,8 @@ export type EstadoMensajeriaV19 = 'cargando' | 'vacio' | 'error' | 'exito';
     }
     h1 { margin: 0 0 .75rem; font-size: clamp(1.25rem, 3vw, 1.75rem); line-height: 1.3; }
     p { margin: 0; line-height: 1.5; }
+    .retorno { display: inline-block; margin-top: .75rem; color: inherit; text-decoration: underline; }
+    .retorno:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
   `]
 })
 export class C0904M0402EstadosComponent {

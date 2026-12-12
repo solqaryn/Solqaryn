@@ -67,6 +67,14 @@ test('administrador sintético navega ruta real y ve vacío sin envíos ni mutac
   await expect(page.getByTestId('m0402-exito')).toHaveCount(0);
   await expect(page.locator('.estado-mensajeria')).toHaveAttribute('aria-busy', 'false');
   await expect(page.locator('.estado-mensajeria').locator('form,input,button,textarea')).toHaveCount(0);
+  const retorno = page.getByRole('link', { name: 'Volver al panel multicanal', exact: true });
+  await expect(retorno).toHaveAttribute('href', '/plataforma/mensajeria-multicanal-v19');
+  for (let i = 0; i < 120 && !(await retorno.evaluate(el => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(retorno).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/plataforma\/mensajeria-multicanal-v19$/);
   expect(writes).toEqual([]);
 });
 

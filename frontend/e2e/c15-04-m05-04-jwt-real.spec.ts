@@ -2035,6 +2035,14 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       await expect(page.getByTestId('m0402-error')).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(width + 1);
+      const retorno = panel.getByRole('link', { name: 'Volver al panel multicanal', exact: true });
+      await expect(retorno).toHaveAttribute('href', '/plataforma/mensajeria-multicanal-v19');
+      for (let i = 0; i < 120 && !(await retorno.evaluate(el => el === document.activeElement)); i++) {
+        await page.keyboard.press('Tab');
+      }
+      await expect(retorno).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(url => url.pathname === '/plataforma/mensajeria-multicanal-v19');
     }
     expect(escrituras, 'Inspeccionar estado no envia mensajes ni escribe datos').toEqual([]);
   });

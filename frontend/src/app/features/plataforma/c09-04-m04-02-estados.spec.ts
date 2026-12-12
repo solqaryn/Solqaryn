@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { PlataformaSesionService, type PlataformaSesion } from '../../core/auth/plataforma-sesion.service';
 import { C0904M0402EstadosComponent } from './c09-04-m04-02-estados.component';
@@ -14,7 +15,7 @@ describe('C09-04.M04.02 estados multicanal sin integraciones de proveedor', () =
     const sesion = signal<PlataformaSesion | null>(inicial);
     await TestBed.configureTestingModule({
       imports: [C0904M0402EstadosComponent],
-      providers: [{ provide: PlataformaSesionService, useValue: { sesion } }]
+      providers: [provideRouter([]), { provide: PlataformaSesionService, useValue: { sesion } }]
     }).compileComponents();
     const fixture = TestBed.createComponent(C0904M0402EstadosComponent);
     fixture.detectChanges();
@@ -38,6 +39,7 @@ describe('C09-04.M04.02 estados multicanal sin integraciones de proveedor', () =
       fixture.detectChanges();
       expect(root.querySelector('[data-testid="m0402-denegado"]')).not.toBeNull();
       expect(root.querySelector('[data-testid="m0402-exito"]')).toBeNull();
+      expect(root.querySelector('a')).toBeNull();
     }
   });
 
@@ -46,6 +48,8 @@ describe('C09-04.M04.02 estados multicanal sin integraciones de proveedor', () =
     expect(fixture.componentInstance.estadoVisible()).toBe('vacio');
     expect(root.querySelector('[data-testid="m0402-vacio"]')?.textContent).toContain('Sin mensajes');
     expect(root.textContent).not.toContain('ENTREGA_VERIFICADA');
+    expect(root.querySelector('a')?.getAttribute('href')).toBe('/plataforma/mensajeria-multicanal-v19');
+    expect(root.querySelectorAll('button,form,input,textarea')).toHaveLength(0);
   });
 
   it('cargando activa aria-busy y cambia a exito declarativo, nunca proveedor real', async () => {
@@ -54,6 +58,7 @@ describe('C09-04.M04.02 estados multicanal sin integraciones de proveedor', () =
     fixture.detectChanges();
     expect(root.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
     expect(root.querySelector('[data-testid="m0402-cargando"]')).not.toBeNull();
+    expect(root.querySelector('a')).toBeNull();
     fixture.componentRef.setInput('estado', 'exito');
     fixture.detectChanges();
     expect(root.querySelector('section')?.getAttribute('aria-busy')).toBe('false');
@@ -75,8 +80,10 @@ describe('C09-04.M04.02 estados multicanal sin integraciones de proveedor', () =
     fixture.componentRef.setInput('estado', 'exito');
     fixture.detectChanges();
     expect(root.querySelector('[data-testid="m0402-exito"]')).not.toBeNull();
+    expect(root.querySelector('a')).not.toBeNull();
     sesion.set(null);
     fixture.detectChanges();
+    expect(root.querySelector('a')).toBeNull();
     expect(root.querySelector('[data-testid="m0402-denegado"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="m0402-exito"]')).toBeNull();
   });
@@ -94,7 +101,7 @@ describe('C09-04.M04.02 estados multicanal sin integraciones de proveedor', () =
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
       imports: [C0904M0402EstadosComponent],
-      providers: [{ provide: PlataformaSesionService, useValue: {
+      providers: [provideRouter([]), { provide: PlataformaSesionService, useValue: {
         sesion: () => { throw new Error('PRIVATE_TOKEN'); }
       } }]
     }).compileComponents();
