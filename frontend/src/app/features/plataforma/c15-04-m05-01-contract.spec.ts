@@ -55,11 +55,14 @@ describe('C15-04.M05.01 — contrato unitario de auditoría UX privada', () => {
 
   it('es semántica, de lectura únicamente y regresa por enlace, sin mutaciones', async () => {
     const { root } = await montar();
-    const main = root.querySelector<HTMLElement>('main[data-testid="ux-audit-v19"]');
-    expect(main).not.toBeNull();
-    const titleId = main?.getAttribute('aria-labelledby');
+    // The authenticated shell owns the only main landmark; the routed view is a named region.
+    const region = root.querySelector<HTMLElement>('section[data-testid="ux-audit-v19"]');
+    expect(region).not.toBeNull();
+    expect(root.querySelectorAll('[data-testid="ux-audit-v19"]')).toHaveLength(1);
+    expect(root.querySelectorAll('main, [role="main"]')).toHaveLength(0);
+    const titleId = region?.getAttribute('aria-labelledby');
     expect(titleId).toBe('ux-audit-title');
-    expect(root.querySelector('#ux-audit-title')?.textContent).toContain('Auditoría UX');
+    expect(region?.querySelector('h1#ux-audit-title')?.textContent).toContain('Auditoría UX');
     expect(root.querySelectorAll('form, input, select, textarea')).toHaveLength(0);
     const filtros = [...root.querySelectorAll<HTMLButtonElement>('button.ux-filter')];
     expect(filtros).toHaveLength(4);
