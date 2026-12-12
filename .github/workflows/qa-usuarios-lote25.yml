@@ -29,13 +29,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
-      - name: Regresion Usuarios, Dashboard, Perfil y Finanzas
+      - name: Regresion dirigida de Usuarios y detalle
         working-directory: frontend
         run: |
           set -euo pipefail
           npm ci
           npm run test:unit -- --include=src/app/features/usuarios/usuarios.component.spec.ts
-          npm run test:unit -- --include=src/app/features/dashboard/dashboard.component.spec.ts
-          npm run test:unit -- --include=src/app/features/perfil/perfil.component.spec.ts
-          npm run test:unit -- --include=src/app/features/finanzas/finanzas.component.spec.ts
+          npm run test:unit -- --include=src/app/features/usuarios/usuario-detail.component.spec.ts
           npm run build:prod
+          echo QA_LOTE25_FRONTEND=PASS

@@ -6,7 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy, TemplateRef, ViewChild, effect, untracked, DestroyRef } from '@angular/core';
 
 import { ReactiveFormsModule, FormBuilder, FormControl, Validators } from '@angular/forms';
-import { debounceTime, map, tap, take, defaultIfEmpty } from 'rxjs';
+import { debounceTime, map, take, defaultIfEmpty } from 'rxjs';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule, MatSelectChange } from '@angular/material/select';
@@ -63,6 +63,7 @@ export class UsuariosComponent implements OnInit {
   private empresasCarga = false;
   private crearCarga = false;
   private consulta = 0;
+  private consultaMembresias = 0;
   private readonly contextoDatos = signal<TenantContextoVerificado | null>(null);
   private readonly filasDatos = signal<Usuario[]>([]);
   private readonly totalDatos = signal(0);
@@ -79,7 +80,7 @@ export class UsuariosComponent implements OnInit {
   limpiarFiltros(): void {
     this.estadoFiltro.set('todos');
     this.pagina.set(1);
-    this.buscador.setValue('');
+    this.buscador.setValue('', { emitEvent: false });
     this.cargar();
   }
 
@@ -128,12 +129,12 @@ export class UsuariosComponent implements OnInit {
   readonly mostrarFormulario = signal(false);
   readonly buscador = new FormControl('');
 
-  readonly puedeAsignarRol = computed(() => this.permisosRuntime.puede('Usuarios', 'AsignarRol'));
+  readonly puedeAsignarRol = computed(() => this.permisosRuntime.esAdministrador() && this.permisosRuntime.puede('Usuarios', 'AsignarRol'));
   readonly puedeCrear = computed(() => this.permisosRuntime.puede('Usuarios', 'Crear') && this.puedeAsignarRol());
-  readonly puedeEditar = computed(() => this.permisosRuntime.puede('Usuarios', 'Editar'));
-  readonly puedeActivar = computed(() => this.permisosRuntime.puede('Usuarios', 'Activar'));
-  readonly puedeDesactivar = computed(() => this.permisosRuntime.puede('Usuarios', 'Desactivar'));
-  readonly puedeEliminar = computed(() => this.permisosRuntime.puede('Usuarios', 'EliminarLogico'));
+  readonly puedeEditar = computed(() => this.permisosRuntime.esAdministrador() && this.permisosRuntime.puede('Usuarios', 'Editar'));
+  readonly puedeActivar = computed(() => this.permisosRuntime.esAdministrador() && this.permisosRuntime.puede('Usuarios', 'Activar'));
+  readonly puedeDesactivar = computed(() => this.permisosRuntime.esAdministrador() && this.permisosRuntime.puede('Usuarios', 'Desactivar'));
+  readonly puedeEliminar = computed(() => this.permisosRuntime.esAdministrador() && this.permisosRuntime.puede('Usuarios', 'EliminarLogico'));
   readonly puedeVerEmpresas = computed(() => this.permisosRuntime.puede('Configuracion', 'Ver'));
   readonly puedeVerRoles = computed(() => this.permisosRuntime.puede('Roles', 'Ver'));
 
@@ -181,17 +182,20 @@ export class UsuariosComponent implements OnInit {
     this.cargar();
     if (this.puedeCrear() && this.puedeVerRoles()) this.cargarRoles();
     this.buscador.valueChanges.pipe(
-      map(value => (value || '').trim()),
-      tap(() => {
-        ++this.consulta;
+      map(value => {
+        const consulta = ++this.consulta;
         this.pagina.set(1);
         this.contextoDatos.set(null);
         this.filasDatos.set([]);
+        this.totalDatos.set(0);
         this.loading.set(true);
         this.errorListado.set(null);
+        return { consulta, search: (value || '').trim() };
       }),
       debounceTime(350), takeUntilDestroyed(this.destroyRef)
-    ).subscribe(() => this.cargar());
+    ).subscribe(({ consulta, search }) => {
+      if (consulta === this.consulta && search === (this.buscador.value || '').trim()) this.cargar();
+    });
   }
 
   esUsuarioActual(u: Usuario): boolean {
@@ -273,8 +277,7 @@ export class UsuariosComponent implements OnInit {
     if (!data || !Array.isArray(data.items) || data.page !== pagina || data.pageSize !== this.tamanoPagina ||
         !Number.isSafeInteger(data.totalCount) || data.totalCount < 0 ||
         data.totalPages !== Math.ceil(data.totalCount / this.tamanoPagina) ||
-        data.items.length > Math.min(this.tamanoPagina, Math.max(0, data.totalCount - (pagina - 1) * this.tamanoPagina)) ||
-        (data.totalCount > (pagina - 1) * this.tamanoPagina && data.items.length === 0)) return false;
+        data.items.length !== Math.min(this.tamanoPagina, Math.max(0, data.totalCount - (pagina - 1) * this.tamanoPagina))) return false;
     return data.items.every(u => !!u && Number.isSafeInteger(u.id) && u.id > 0 &&
       typeof u.nombreUsuario === 'string' && !!u.nombreUsuario.trim() &&
       typeof u.nombreCompleto === 'string' && typeof u.rol === 'string' &&
@@ -326,6 +329,8 @@ export class UsuariosComponent implements OnInit {
     ref.afterClosed().subscribe(() => {
       if (this.empresasRef !== ref) return;
       this.empresasRef = undefined;
+      ++this.consultaMembresias;
+      this.loadingMembresias.set(false);
       this.usuarioGestionado.set(null); this.membresias.set([]); this.empresaForm.reset(); this.mensajeMembresias.set(null);
     });
     this.empresaForm.reset();
@@ -344,18 +349,35 @@ export class UsuariosComponent implements OnInit {
   cerrarGestionEmpresas(): void { if (!this.savingMembresia()) this.empresasRef?.close(); }
 
   private cargarMembresias(usuarioId: number): void {
+    const consulta = ++this.consultaMembresias;
+    const contexto = this.contextoEmpresas;
+    const ref = this.empresasRef;
+    const vigente = () => consulta === this.consultaMembresias && !!ref && this.empresasRef === ref &&
+      this.usuarioGestionado()?.id === usuarioId && this.puedeAsignarRol() &&
+      this.acciones.vigente(contexto, 'AsignarRol') && this.acciones.vigente(contexto, 'Ver');
+    if (!vigente()) return;
+    this.membresias.set([]);
     this.loadingMembresias.set(true);
-    this.usuarioService.getEmpresas(usuarioId).subscribe({
-      next: (res) => {
-        if (this.usuarioGestionado()?.id !== usuarioId || !this.acciones.vigente(this.contextoEmpresas, 'AsignarRol')) return;
-        this.membresias.set(res.data ?? []);
+    const fallo = () => {
+      if (!vigente()) return;
+      this.membresias.set([]);
+      this.loadingMembresias.set(false);
+      this.mensajeMembresias.set('No se pudieron confirmar las empresas del usuario. Vuelve a abrir el registro.');
+    };
+    this.usuarioService.getEmpresas(usuarioId).pipe(take(1), defaultIfEmpty(null),
+      takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        if (!vigente()) return;
+        const datos = res?.data;
+        if (res?.success !== true || !Array.isArray(datos) ||
+            !datos.every(m => !!m && Number.isSafeInteger(m.id) && m.id > 0 &&
+              m.usuarioId === usuarioId && m.empresaId === contexto?.empresaId &&
+              Number.isSafeInteger(m.rolId) && m.rolId > 0 && typeof m.activa === 'boolean') ||
+            new Set(datos.map(m => m.empresaId)).size !== datos.length) { fallo(); return; }
+        this.membresias.set(datos);
         this.loadingMembresias.set(false);
       },
-      error: (err) => {
-        this.membresias.set([]);
-        this.loadingMembresias.set(false);
-        this.mensajeMembresias.set(err.error?.message ?? 'No se pudieron cargar las empresas del usuario.');
-      }
+      error: fallo
     });
   }
 

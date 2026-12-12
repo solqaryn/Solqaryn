@@ -17,6 +17,7 @@ import { ApiResponse, PagedResult } from '../../core/models/api-response.model';
 const ctx = signal<TenantContextoVerificado | null>(null);
 const read = signal(true);
 const edit = signal(true);
+const admin = signal(true);
 const empresa = (empresaId: number): TenantContextoVerificado =>
   ({empresaId, usuarioId: 7, rolId: 2, rolNombre: 'Operador', esAdministrador: false});
 const row = (id: number): Usuario => ({id, nombreUsuario: 'fixture.'+id, nombreCompleto: 'Cuenta QA '+id,
@@ -30,13 +31,13 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
   const api = {getPaged: vi.fn(), getAll: vi.fn(), updateEstado: vi.fn()};
   const roles = {getAll: vi.fn()};
   const empresas = {getAll: vi.fn()};
-  const permisos = {puede: (modulo: string, accion: string) =>
+  const permisos = {esAdministrador: admin, puede: (modulo: string, accion: string) =>
     modulo === 'Usuarios' && (accion === 'Ver' ? read() : edit())};
   const auth = {isAuthenticated: () => true};
   const snack = {open: vi.fn()};
   beforeEach(() => {
     vi.resetAllMocks();
-    ctx.set(empresa(1)); read.set(true); edit.set(true);
+    ctx.set(empresa(1)); read.set(true); edit.set(true); admin.set(true);
     api.getPaged.mockReturnValue(of(page([row(7),row(8)])));
     roles.getAll.mockReturnValue(of({success:true,data:[]}));
     TestBed.configureTestingModule({providers: [
@@ -130,6 +131,45 @@ describe('Usuarios: listado autorizado, paginacion y recuperacion', () => {
     expect(c.estadoFiltro()).toBe('todos');
     expect(c.usuarios()).toHaveLength(2);
     expect(api.getPaged).toHaveBeenLastCalledWith(expect.objectContaining({page:1,search:undefined}));
+  });
+  it('rechaza una pagina truncada incluso cuando contiene algunas filas', () => {
+    api.getPaged.mockReturnValueOnce(of(page([row(8)], 2)));
+    c.cargar();
+    expect(c.errorListado()).toBeTruthy();
+    expect(c.usuarios()).toEqual([]);
+    expect(c.total()).toBe(0);
+  });
+  it('recupera una pagina desaparecida sin aceptar filas incompatibles', () => {
+    api.getPaged.mockReturnValueOnce(of(page(Array.from({length:100},(_,i)=>row(i+1)),101)));
+    c.cargar();
+    api.getPaged.mockReturnValueOnce(of(page([],1,2)));
+    api.getPaged.mockReturnValueOnce(of(page([row(7)],1,1)));
+    c.cambiarPagina(1);
+    expect(c.pagina()).toBe(1);
+    expect(c.usuarios()).toEqual([row(7)]);
+    expect(c.errorListado()).toBeNull();
+  });
+  it('limpiar filtros invalida la consulta diferida sin duplicarla', () => {
+    vi.useFakeTimers();
+    try {
+      c.buscador.setValue('otra consulta');
+      const anteriores = api.getPaged.mock.calls.length;
+      c.limpiarFiltros();
+      expect(api.getPaged).toHaveBeenCalledTimes(anteriores+1);
+      vi.advanceTimersByTime(400);
+      expect(api.getPaged).toHaveBeenCalledTimes(anteriores+1);
+      expect(c.usuarios()).toHaveLength(2);
+    } finally { vi.useRealTimers(); }
+  });
+  it('mantiene lectura pero oculta operaciones que requieren administrador empresarial', () => {
+    admin.set(false);
+    expect(c.usuarios()).toHaveLength(2);
+    expect(c.puedeCrear()).toBe(false);
+    expect(c.puedeEditar()).toBe(false);
+    expect(c.puedeCambiarEstado(row(8))).toBe(false);
+    expect(c.puedeBloquearUsuario(row(8))).toBe(false);
+    expect(c.puedeGestionarEmpresas()).toBe(false);
+    expect(c.puedeEliminar()).toBe(false);
   });
   it('identifica la propia cuenta por id y revoca controles al retirar permisos', () => {
     expect(c.esUsuarioActual({...row(7),nombreUsuario:'renombrado'})).toBe(true);

@@ -3,14 +3,21 @@
 <div [class.app-dialog-layout__body]="!!editor.ref">
 @if (!editor.ref) {
 <div class="header-row">
-  <a routerLink="/usuarios" mat-icon-button title="Volver"><mat-icon>arrow_back</mat-icon></a>
+  <a routerLink="/usuarios" mat-icon-button title="Volver" aria-label="Volver a usuarios"><mat-icon>arrow_back</mat-icon></a>
   <h1 class="page-title">Detalle de usuario</h1>
 </div>
 }
-@if (loading()) {
-  <div class="loading"><mat-spinner></mat-spinner></div>
+@if (!editor.valido('Ver')) {
+  <p class="empty" role="alert">No hay un contexto autorizado para consultar el usuario.</p>
+} @else if (loading()) {
+  <div class="loading" role="status"><mat-spinner></mat-spinner><span class="sr-only">Consultando usuario</span></div>
 } @else if (notFound()) {
-  <p class="empty">El usuario no existe o fue eliminado.</p>
+  <p class="empty" role="status">El usuario no existe o fue eliminado.</p>
+} @else if (errorConsulta()) {
+  <div class="empty" role="alert">
+    <p>No se pudo confirmar el detalle del usuario.</p>
+    <button mat-stroked-button type="button" (click)="reintentar()">Reintentar consulta</button>
+  </div>
 } @else if (usuario(); as u) {
   <div class="card detail-card">
     <div class="detail-header">

@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-12 Honduras — Lote 25: listado de usuarios y consumidor de detalle
+
+Base 8233d165b0cc8684a6aaa796ced9b7d0b95ae3f0, 68/150 rutas y 54/54 prioritarias acreditadas; lotes 01-24 cerrados. Se recupera el lote 25 ya iniciado por el propietario. Se corrige el listado: las paginas truncadas no se aceptan como completas, limpiar filtros invalida la consulta diferida y no duplica HTTP, los controles de mutacion requieren autoridad administrativa empresarial efectiva conforme a UsuarioAdministracionEmpresaService. La lectura sigue disponible para el rol lector. Se valida la respuesta de membresias (empresa, usuario, identificadores, estado y unicidad), se descartan respuestas tardias de un dialogo anterior y se distingue fallo de listado vacio. El detalle compartido por el modal y la ruta directa valida identidad, contexto, respuesta, parametro y fecha; distingue 404 de fallo de consulta, ofrece reintento y descarta lecturas obsoletas. Pruebas unitarias dirigidas a las regresiones y compilacion productiva en el workflow existente del lote. No se repiten Dashboard, Perfil ni Finanzas porque no cambia su codigo. Se prepara el alcance siguiente de detalle directo sin transferir certificacion de ruta. No se modifica backend, contratos, esquema, permisos, datos ni infraestructura. NO CERTIFICADA hasta pruebas y evidencia LIVE aplicable, incluidas operaciones administrativas del listado. Se conserva el contador oficial. MAPA_ARQUITECTURA: NO_APLICA; rollback por revert.
+
 ## 2026-12-12 Honduras — Cierre acreditado del lote 20: Asientos contables por evento
 
 **Dictamen vigente: 68/150 rutas CERTIFICADAS (45,33 %), 82 NO CERTIFICADAS; cohorte prioritaria 54/54. Lotes 01 a 24: 24/24 cerrados en su alcance definido. Lote 20: 4/4 rutas CERTIFICADAS.** Se incorpora exclusivamente /asientos-contables, conservando las 67 anteriores y el cierre de Perfil.

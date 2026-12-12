@@ -1,7 +1,8 @@
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, signal, computed, effect, ChangeDetectionStrategy } from '@angular/core';
+import { Subscription, take, defaultIfEmpty } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -20,23 +21,76 @@ import { UsuarioDetalle } from '../../core/models/usuario.model';
 })
 export class UsuarioDetailComponent implements OnInit {
   readonly editor = crearEditorInstitucional('Usuarios');
-  readonly usuario = signal<UsuarioDetalle | null>(null);
+  private readonly registro = signal<UsuarioDetalle | null>(null);
+  readonly usuario = computed(() => this.editor.valido('Ver') ? this.registro() : null);
   readonly loading = signal(true);
   readonly notFound = signal(false);
+  readonly errorConsulta = signal(false);
+  private idActual = 0;
+  private consulta = 0;
+  private lectura?: Subscription;
 
-  constructor(private usuarioService: UsuarioService, private route: ActivatedRoute) {}
+  constructor(private usuarioService: UsuarioService, private route: ActivatedRoute) {
+    effect(() => {
+      if (!this.editor.valido('Ver') && this.editor.ref) this.editor.cerrar(false);
+    });
+  }
 
   ngOnInit(): void {
-    const id = Number(this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id'));
-    if (this.editor.ref && (!this.editor.valido('Ver') || !Number.isInteger(id) || id <= 0)) { this.editor.cerrar(false); return; }
-    this.usuarioService.getById(id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (res) => {
-        this.usuario.set(res.data);
+    if (this.editor.ref) {
+      this.cargar(this.editor.id);
+    } else {
+      this.route.paramMap.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe(params =>
+        this.cargar(params.get('id')));
+    }
+  }
+
+  reintentar(): void { this.cargar(this.idActual); }
+
+  private cargar(valor: string | number | null | undefined): void {
+    const consulta = ++this.consulta;
+    this.lectura?.unsubscribe();
+    this.registro.set(null);
+    this.loading.set(false);
+    this.notFound.set(false);
+    this.errorConsulta.set(false);
+    const texto = String(valor ?? '');
+    const id = /^[1-9][0-9]*$/.test(texto) ? Number(texto) : 0;
+    this.idActual = id;
+    if (!this.editor.valido('Ver')) {
+      if (this.editor.ref) this.editor.cerrar(false);
+      return;
+    }
+    if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) {
+      this.notFound.set(true);
+      return;
+    }
+    this.loading.set(true);
+    const vigente = () => consulta === this.consulta && this.editor.valido('Ver');
+    const fallo = () => {
+      if (!vigente()) return;
+      this.loading.set(false);
+      this.errorConsulta.set(true);
+    };
+    this.lectura = this.usuarioService.getById(id).pipe(take(1), defaultIfEmpty(null),
+      takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+      next: res => {
+        if (!vigente()) return;
+        const u = res?.data;
+        if (res?.success !== true || !u || u.id !== id ||
+            typeof u.nombreUsuario !== 'string' || !u.nombreUsuario.trim() ||
+            typeof u.nombreCompleto !== 'string' || typeof u.rol !== 'string' ||
+            typeof u.activo !== 'boolean' || typeof u.bloqueado !== 'boolean' ||
+            typeof u.fechaCreacion !== 'string' || !Number.isFinite(Date.parse(u.fechaCreacion))) {
+          fallo(); return;
+        }
+        this.registro.set(u);
         this.loading.set(false);
       },
-      error: () => {
-        this.notFound.set(true);
-        this.loading.set(false);
+      error: err => {
+        if (!vigente()) return;
+        if (err?.status === 404) { this.notFound.set(true); this.loading.set(false); }
+        else fallo();
       }
     });
   }
