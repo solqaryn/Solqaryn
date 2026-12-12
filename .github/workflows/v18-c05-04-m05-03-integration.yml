@@ -6,6 +6,8 @@ on:
       - '.github/workflows/v18-c05-04-m05-03-integration.yml'
       - 'frontend/scripts/c05-04-m05-03-integration.test.mjs'
       - 'frontend/scripts/performance-bundle-baseline.mjs'
+      - 'frontend/scripts/bundle-initial-evidence.mjs'
+      - 'frontend/angular.json'
       - 'frontend/package.json'
       - 'frontend/package-lock.json'
   workflow_dispatch:
@@ -37,7 +39,7 @@ jobs:
         working-directory: frontend
         run: |
           npm run lint
-          npm run build:prod
+          npm run build:stats
       - name: Analizador real y pruebas adversariales de integracion
         working-directory: frontend
         run: |

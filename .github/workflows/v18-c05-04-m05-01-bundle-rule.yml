@@ -5,7 +5,12 @@ on:
     paths:
       - '.github/workflows/v18-c05-04-m05-01-bundle-rule.yml'
       - 'frontend/scripts/performance-bundle-baseline.mjs'
+      - 'frontend/scripts/bundle-initial-evidence.mjs'
+      - 'frontend/angular.json'
       - 'frontend/scripts/performance-bundle-baseline.test.mjs'
+      - 'frontend/scripts/bundle-initial-evidence.test.mjs'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,10 +38,10 @@ jobs:
         run: npm ci
       - name: Reglas de medicion positivas negativas fronteras y errores
         working-directory: frontend
-        run: node --test scripts/performance-bundle-baseline.test.mjs
+        run: node --test scripts/performance-bundle-baseline.test.mjs scripts/bundle-initial-evidence.test.mjs
       - name: Angular build productivo real
         working-directory: frontend
-        run: npm run build:prod
+        run: npm run build:stats
       - name: Medir bundle real sin declarar CWV
         working-directory: frontend
         run: |
