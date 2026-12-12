@@ -2161,10 +2161,16 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
     for (const ancho of [320, 1280]) {
       test(`A0.68 - tenant B no suplanta A en ${destino.nombre} a ${ancho}px`, async ({ page, request }) => {
         await page.setViewportSize({ width: ancho, height: 840 });
-        const jwt = await ingresar(page, 'c1504_admin_b');
+        // Complete the authenticated tenant selector before changing its persisted
+        // intent; login's HTTP response alone does not finish that asynchronous flow.
+        const jwt = await ingresarParaLectura(page, 'c1504_admin_b');
+        await expect.poll(() => page.evaluate(() =>
+          localStorage.getItem('solqaryn_empresa_solicitada_id')),
+          { message: 'Contexto inicial B materializado por la sesion real' }).toBe('2');
         const headers = { Authorization: 'Bearer ' + jwt };
         const propia = await request.get(api + '/tenant-context/2', { headers });
         expect(propia.status(), 'Empresa B valida con JWT y MySQL reales').toBe(200);
+        expect((await propia.json())?.data?.empresaId).toBe(2);
         const ajena = await request.get(api + '/tenant-context/1', { headers });
         expect([403, 404], 'Backend deniega empresa A ajena').toContain(ajena.status());
 
