@@ -98,8 +98,8 @@ async function geometry(page) {
     scroll: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
     dpr: devicePixelRatio, visualScale: visualViewport?.scale ?? 1 }));
 }
-async function bounds(locator) {
-  await locator.scrollIntoViewIfNeeded();
+async function bounds(locator, scroll = true) {
+  if (scroll) await locator.scrollIntoViewIfNeeded();
   const b = await locator.evaluate(el => {
     const r = el.getBoundingClientRect();
     return { left: r.left, right: r.right, top: r.top, bottom: r.bottom,
@@ -110,6 +110,23 @@ async function bounds(locator) {
     'Control outside horizontal viewport');
   assert.ok(b.top >= -2 && b.bottom <= b.vh + 2, 'Control outside vertical viewport after scroll');
   return b;
+}
+async function naturalFocus(locator) {
+  const result = await locator.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
+    const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
+    let visiblePoints = 0;
+    if (right > left && bottom > top) {
+      for (const x of [0.2, 0.5, 0.8]) for (const y of [0.2, 0.5, 0.8]) {
+        const hit = document.elementFromPoint(left + (right-left)*x, top + (bottom-top)*y);
+        if (hit && (hit === el || el.contains(hit))) visiblePoints++;
+      }
+    }
+    return { active: document.activeElement === el, visiblePoints };
+  });
+  assert.ok(result.active && result.visiblePoints > 0, 'Native keyboard focus is fully obscured or lost');
+  return result;
 }
 async function tabTo(page, locator) {
   await expect(locator).toBeVisible();
@@ -125,7 +142,10 @@ async function tabTo(page, locator) {
           materialFocused: !!p?.classList.contains('mat-focused') };
       });
       assert.ok(focus.visible, 'Keyboard focus-visible state missing');
-      return { attempts: attempt + 1, focus, bounds: await bounds(locator) };
+      // Do not scroll or click after Tab: the evidence must reflect native focus.
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const natural = await naturalFocus(locator);
+      return { attempts: attempt + 1, focus, natural, bounds: await bounds(locator, false) };
     }
   }
   assert.fail('Control unreachable by sequential Tab navigation');
@@ -145,6 +165,31 @@ async function capture(page, name) {
   assert.equal(png.readUInt32BE(16),1600);
   assert.equal(png.readUInt32BE(20),1200);
   return { filename: name + '.png', width:1600, height:1200, settleMs };
+}
+async function testForm(page, input, tenant, route) {
+  const writes = [];
+  const observe = req => {
+    const url = new URL(req.url());
+    if (['127.0.0.1','localhost'].includes(url.hostname) && url.port === '5005' &&
+        ['POST','PUT','PATCH','DELETE'].includes(req.method())) writes.push(req.method());
+  };
+  page.on('request',observe);
+  try {
+    const nameFocus = await tabTo(page,input);
+    const original = await input.inputValue();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('CI teclado 200');
+    assert.equal(await input.inputValue(),'CI teclado 200');
+    const typed = await capture(page,`${tenant}-${route.slice(1)}-form-200-input`);
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Backspace');
+    if (original) await page.keyboard.type(original);
+    assert.equal(await input.inputValue(),original);
+    await page.keyboard.press('Tab');
+    assert.ok(await input.evaluate(el => document.activeElement !== el && document.activeElement?.matches(':focus-visible')),'Keyboard cannot leave form input');
+    assert.deepEqual(writes,[],'Editing without submit must not mutate API state');
+    return { nameFocus, typed, restored:true, noMutation:true };
+  } finally { page.off('request',observe); }
 }
 for (const [tenant, username] of users) {
   const root = await mkdtemp(join(tmpdir(),'c1504-private-'));
@@ -241,6 +286,7 @@ for (const [tenant, username] of users) {
       assert.ok(after.inner*after.dpr<=1600,'Physical viewport exceeds X11 capture');
       const focus = await tabTo(page,target);
       const focused = await capture(page,`${tenant}-${route.slice(1)}-200-focus`);
+      let formKeyboard = null;
       if(route==='/productos') {
         const sentinel='C15-native-zoom-no-match';
         const search = page.waitForResponse(r=>isApi(r,'/productos') &&
@@ -261,7 +307,9 @@ for (const [tenant, username] of users) {
         await page.keyboard.press('Enter');
         await expect(page).toHaveURL(origin+route+'/nuevo');
         await expect(page.getByRole('heading',{name:listCase.createTitle,exact:true})).toBeVisible();
-        await expect(page.locator('form input[formcontrolname="nombre"]')).toBeVisible();
+        const input = page.locator('form input[formcontrolname="nombre"]');
+        await expect(input).toBeVisible();
+        formKeyboard = await testForm(page,input,tenant,route);
         const formGeometry = await geometry(page);
         assert.ok(formGeometry.scroll<=formGeometry.client+2,'Create form root overflow at 200%');
       } else {
@@ -273,7 +321,7 @@ for (const [tenant, username] of users) {
         assert.ok(Array.isArray(rows) && rows.every(x=>x.empresaId===tenant),'Unexpected enterprise option');
       }
       const functional = await capture(page,`${tenant}-${route.slice(1)}-200-action`);
-      evidence.push({tenant,route,beforeZoom,afterZoom,before,after,control100,focus,baseline,focused,functional,
+      evidence.push({tenant,route,beforeZoom,afterZoom,before,after,control100,focus,baseline,focused,functional,formKeyboard,
         action:route==='/productos'?'search-real-GET':route==='/clientes'?'client-filter-after-real-GET':listCase?'read-list-and-keyboard-create-navigation':'branch-options-real-GET'});
       await zoom(1);
     }
@@ -309,7 +357,7 @@ for (const [tenant, username] of users) {
     await context?.close();
     await rm(root,{recursive:true,force:true});
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
-      scope:'three existing private routes plus V19 provider/classification lists and create navigation; restricted branch route; two isolated JWT tenants; not complete global UX or WCAG',
+      scope:'three existing private routes plus V19 provider/classification lists and unsaved keyboard form editing; native unobscured focus; restricted branch route; two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine},null,2));
   }
 }
