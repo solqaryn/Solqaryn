@@ -308,14 +308,17 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
 
 
 
-  for (const ruta of rutasContrastePlataforma) {
+  for (const ruta of [...rutasContrastePlataforma, '/conoce-solqaryn', '/login']) {
   test('C15 contraste de texto medible: ' + ruta + ', movil y escritorio', async ({ page, request }, testInfo) => {
     test.setTimeout(180_000);
-    const jwt = await ingresarParaLectura(page, 'c1504_platform_only');
-    const probe = await request.get(api + '/plataforma/sesion', {
-      headers: { Authorization: 'Bearer ' + jwt }
-    });
-    expect(probe.status()).toBe(200);
+    const publica = ruta === '/conoce-solqaryn' || ruta === '/login';
+    if (!publica) {
+      const jwt = await ingresarParaLectura(page, 'c1504_platform_only');
+      const probe = await request.get(api + '/plataforma/sesion', {
+        headers: { Authorization: 'Bearer ' + jwt }
+      });
+      expect(probe.status()).toBe(200);
+    }
     const mutaciones: string[] = [];
     page.on('request', req => {
       if (req.url().includes('localhost:5005') && /^(POST|PUT|PATCH|DELETE)$/.test(req.method())) {
@@ -324,15 +327,24 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
     });
       for (const width of [320, 1280]) {
         await page.setViewportSize({ width, height: 840 });
-        const sesion = page.waitForResponse(r =>
+        const sesion = publica ? null : page.waitForResponse(r =>
           r.url().includes('/plataforma/sesion') && r.request().method() === 'GET');
         const respuesta = await page.goto(ruta);
         expect(respuesta?.status()).toBe(200);
-        expect((await sesion).status()).toBe(200);
+        if (sesion) expect((await sesion).status()).toBe(200);
         await expect(page).toHaveURL(url => url.pathname === ruta);
         const main = page.getByRole('main');
         await expect(main).toHaveCount(1);
-        await expect(main.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        if (ruta === '/login') {
+          await expect(main.getByRole('heading', { name: 'Iniciar sesión', exact: true })).toBeVisible();
+          await expect(main.getByRole('textbox', { name: 'Nombre de usuario' })).toBeVisible();
+          await expect(main.locator('input[formcontrolname="password"]')).toBeVisible();
+        } else {
+          await expect(main.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        }
+        if (publica) {
+          expect(await page.evaluate(() => Boolean(localStorage.getItem('solqaryn_token')))).toBe(false);
+        }
         expect.soft(await page.evaluate(() => document.documentElement.scrollWidth),
           'Sin desborde horizontal: ' + ruta + ' ' + width).toBeLessThanOrEqual(width + 1);
         const metrics = await medirCargaLocal(page);
@@ -421,7 +433,8 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         await testInfo.attach('rendimiento-' + id, {
           body: JSON.stringify({ ruta, width, ...metrics }), contentType: 'application/json'
         });
-        console.log('C15_AUTH_UX_LOCAL_SAMPLE ' + JSON.stringify({ ruta, width, ...metrics }));
+        console.log((publica ? 'C15_PUBLIC_UX_LOCAL_SAMPLE ' : 'C15_AUTH_UX_LOCAL_SAMPLE ') +
+          JSON.stringify({ ruta, width, ...metrics }));
         await testInfo.attach('contraste-' + id, {
           body: JSON.stringify({ ruta, width, ...evidencia }), contentType: 'application/json'
         });
