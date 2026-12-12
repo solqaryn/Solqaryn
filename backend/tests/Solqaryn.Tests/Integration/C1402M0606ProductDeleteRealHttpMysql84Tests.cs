@@ -1788,8 +1788,10 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             // A failure after real EF staging but before SQL admission must
             // detach the row before the durable compensation intent is saved.
             var stagedRejected = await SeedAsync(b.Id, userB.Id, "STAGE-REJECTED");
-            var stageAsset = new DocumentoAlmacenado("https://example.invalid/c1402-stage-rejected",
-                "ci-stage-rejected", "raw", "application/pdf", 9);
+            var stageAsset = new DocumentoAlmacenado("https://example.invalid/c1402-stage-rejected-new",
+                "ci-stage-rejected-new", "raw", "application/pdf", 9);
+            Assert.False(await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                .AnyAsync(x => x.PublicId == stageAsset.PublicId));
             storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == b.Id && t.UsuarioId == userB.Id),
                     It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(stageAsset);
@@ -1847,8 +1849,10 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             // after INSERT but before the final audit. Both must remain uncommitted;
             // the durable provider ACK survives and no ambiguous object is deleted.
             var switchedUpload = await SeedAsync(b.Id, userB.Id, "UPLOAD-SWITCHED", "C1402-UP-SWITCHED");
-            var switchedUploadAsset = new DocumentoAlmacenado("https://example.invalid/c1402-upload-switched",
-                "ci-upload-switched", "raw", "application/pdf", 9);
+            var switchedUploadAsset = new DocumentoAlmacenado("https://example.invalid/c1402-upload-switched-new",
+                "ci-upload-switched-new", "raw", "application/pdf", 9);
+            Assert.False(await db.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                .AnyAsync(x => x.PublicId == switchedUploadAsset.PublicId));
             storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(ctx => ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id),
                     It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(switchedUploadAsset);
@@ -1867,6 +1871,8 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             {
                 Assert.False(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
                     .AnyAsync(x => x.PublicId == switchedUploadAsset.PublicId));
+                Assert.True(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.Id == switchedUpload.Document && x.EmpresaId == b.Id && !x.Eliminado));
                 Assert.False(await read.Set<RegistroAuditoria>().IgnoreQueryFilters().AsNoTracking()
                     .AnyAsync(x => x.Entidad == "CompraDocumento" &&
                         x.Descripcion.StartsWith("Comprobante adjuntado a la compra C1402-UP-SWITCHED:")));
