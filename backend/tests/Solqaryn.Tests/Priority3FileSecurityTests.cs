@@ -214,6 +214,8 @@ public sealed class Priority3FileSecurityTests
     [InlineData("provider-ack-lost")]
     [InlineData("cancel-after-provider")]
     [InlineData("context-changed-after-provider")]
+    [InlineData("context-changed-before-final-audit")]
+    [InlineData("context-changed-after-final-audit")]
     public async Task CompraDocumento_Upload_CompensatesOnlyBeforePersistenceBegins(string phase)
     {
         var stageCompensation = phase.StartsWith("stage-compensation-", StringComparison.Ordinal);
@@ -327,7 +329,13 @@ public sealed class Priority3FileSecurityTests
                 documentoRepository.Setup(x => x.ConfirmarCargaAsync(It.IsAny<Func<Task>>())).ReturnsAsync(false);
             else
                 documentoRepository.Setup(x => x.ConfirmarCargaAsync(It.IsAny<Func<Task>>()))
-                    .Returns(async (Func<Task> persistAudit) => { await persistAudit(); return true; });
+                    .Returns(async (Func<Task> persistAudit) =>
+                    {
+                        if (phase == "context-changed-before-final-audit")
+                            http.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 4;
+                        await persistAudit();
+                        return true;
+                    });
         }
 
         var accessor = new HttpContextAccessor { HttpContext = http };
@@ -341,7 +349,7 @@ public sealed class Priority3FileSecurityTests
         auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(() =>
         {
             auditSaves++;
-            if (phase == "stage-compensation-context-changed" && auditSaves == 3)
+            if (phase is ("stage-compensation-context-changed" or "context-changed-after-final-audit") && auditSaves == 3)
                 http.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 4;
             return !(phase == "intent-audit-failed" && auditSaves == 1 ||
                      phase == "provider-ack-failed" && auditSaves == 2 ||
@@ -360,7 +368,8 @@ public sealed class Priority3FileSecurityTests
             Assert.Equal(99, (await service.UploadAsync(7, archivo)).Id);
         else if (phase is "cancel-after-stage" or "cancel-after-provider")
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.UploadAsync(7, archivo));
-        else if (phase is "stage-compensation-context-changed" or "context-changed-after-provider")
+        else if (phase is "stage-compensation-context-changed" or "context-changed-after-provider" or
+            "context-changed-before-final-audit" or "context-changed-after-final-audit")
             await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UploadAsync(7, archivo));
         else if (phase == "not-confirmed")
             await Assert.ThrowsAsync<BusinessRuleException>(() => service.UploadAsync(7, archivo));
@@ -382,7 +391,7 @@ public sealed class Priority3FileSecurityTests
         documentoRepository.Verify(x => x.SaveChangesAsync(), Times.Never());
         var expectedAudits = phase is "intent-audit-failed" or "provider-ack-lost" or "context-changed-after-provider" ? 1
             : phase is "capacity-rejected" or "admission-rejected" or "compensation-ack-failed" or "before-save" or "cancel-after-stage" or "stage-compensation-ack-failed" or "cancel-after-provider" ? 4
-            : stageCompensation || phase is "confirmed" or "audit-failed" or "compensation-intent-failed" or "compensation-provider-failed" ? 3 : 2;
+            : stageCompensation || phase is "confirmed" or "audit-failed" or "context-changed-after-final-audit" or "compensation-intent-failed" or "compensation-provider-failed" ? 3 : 2;
         auditRepo.Verify(x => x.SaveChangesAsync(), Times.Exactly(expectedAudits));
         Assert.Equal(expectedAudits, auditRows.Count);
         using var intent = System.Text.Json.JsonDocument.Parse(auditRows[0].ValoresNuevos!);
@@ -401,7 +410,7 @@ public sealed class Priority3FileSecurityTests
             Assert.Equal(64, digest!.Length);
             Assert.DoesNotContain(asset.Url, auditRows[1].ValoresNuevos!);
             Assert.DoesNotContain(asset.PublicId, auditRows[1].ValoresNuevos!);
-            if (phase is "confirmed" or "audit-failed")
+            if (phase is "confirmed" or "audit-failed" or "context-changed-after-final-audit")
             {
                 using var final = System.Text.Json.JsonDocument.Parse(auditRows[2].ValoresNuevos!);
                 Assert.Equal(operationId, final.RootElement.GetProperty("operacionId").GetString());

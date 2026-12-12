@@ -142,25 +142,25 @@ public class CompraDocumentoService : ICompraDocumentoService
         // Only a confirmed upload, before any possible INSERT, can use this
         // compensation. The staged row must already be detached. Audit the
         // exact attempt without reauthorizing access to a removed purchase.
-        void ExigirContextoCompensacion()
+        void ExigirContextoCarga()
         {
             if (_currentUser.UsuarioId != tenant.UsuarioId ||
                 VerifiedCommercialTenant.Resolve(_httpContextAccessor?.HttpContext) != tenant.EmpresaId)
-                throw new ForbiddenAccessException("El contexto de compensación cambió.");
+                throw new ForbiddenAccessException("El contexto de carga cambió.");
         }
 
         async Task CompensarCargaConfirmadaAsync()
         {
-            ExigirContextoCompensacion();
+            ExigirContextoCarga();
             await _auditoria.RegistrarEstrictoAsync(
                 ModuloSistema.Compras, AccionPermiso.Editar,
                 "Compensación de carga rechazada; retiro no confirmado.",
                 compraId, entidad: "CompraDocumentoCarga",
                 valoresNuevos: new { compraId, operacionId, huellaObjeto, tipoRecurso = reserva.ResourceType, huellaDestino = reserva.HuellaDestino, estado = "INTENCION_COMPENSACION_CARGA" });
-            ExigirContextoCompensacion();
+            ExigirContextoCarga();
             await _storage.DeleteAsync(tenant, almacenado.PublicId,
                 almacenado.ResourceType, CancellationToken.None);
-            ExigirContextoCompensacion();
+            ExigirContextoCarga();
             await _auditoria.RegistrarEstrictoAsync(
                 ModuloSistema.Compras, AccionPermiso.Editar,
                 "Proveedor confirmó la compensación de la carga rechazada.",
@@ -176,7 +176,7 @@ public class CompraDocumentoService : ICompraDocumentoService
             // fact under the original verified actor/tenant even if the request was
             // cancelled or the grant revoked during I/O. This is not authorization
             // to stage metadata. An uncertain audit must not trigger remote deletion.
-            ExigirContextoCompensacion();
+            ExigirContextoCarga();
             await _auditoria.RegistrarEstrictoAsync(
                 ModuloSistema.Compras, AccionPermiso.Editar,
                 "Proveedor confirmó la carga del objeto; persistencia local no confirmada.",
@@ -218,7 +218,12 @@ public class CompraDocumentoService : ICompraDocumentoService
         try
         {
             if (!await _documentoRepository.ConfirmarCargaAsync(
-                () => _auditoria.RegistrarEstrictoAsync(
+                async () =>
+                {
+                    // The final SQL audit must belong to the same verified actor and tenant.
+                    // A changed context rolls back INSERT and audit together; never compensate here.
+                    ExigirContextoCarga();
+                    await _auditoria.RegistrarEstrictoAsync(
                     ModuloSistema.Compras,
                     AccionPermiso.Editar,
                     $"Comprobante adjuntado a la compra {compra.NumeroCompra}: {documento.NombreOriginal}.",
@@ -235,7 +240,9 @@ public class CompraDocumentoService : ICompraDocumentoService
                         tipoRecurso = reserva.ResourceType,
                         huellaDestino = reserva.HuellaDestino,
                         estado = "CARGA_LOCAL_CONFIRMADA"
-                    })))
+                    });
+                    ExigirContextoCarga();
+                }))
                 throw new BusinessRuleException("No se confirmó la persistencia del comprobante.");
         }
         catch (Exception ex) when (ex is CompraDocumentoCapacidadException or CompraDocumentoAdmisionException)

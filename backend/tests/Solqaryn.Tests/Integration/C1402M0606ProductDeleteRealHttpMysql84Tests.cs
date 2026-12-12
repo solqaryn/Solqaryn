@@ -915,6 +915,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
             Func<Task>? duringStorage = null;
             Func<Task>? beforeConfirmUpload = null;
             Func<Task>? afterStageUpload = null;
+            Func<Task>? beforeFinalUploadAudit = null;
             MemoryStream? lastStream = null;
             var calls = 0;
             var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
@@ -1057,6 +1058,11 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                             {
                                 var callback = afterStageUpload;
                                 afterStageUpload = null;
+                                if (callback is not null) await callback();
+                            }, async () =>
+                            {
+                                var callback = beforeFinalUploadAudit;
+                                beforeFinalUploadAudit = null;
                                 if (callback is not null) await callback();
                             }));
                     services.AddScoped<ICompraDocumentoService, CompraDocumentoService>();
@@ -1835,6 +1841,56 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
                     .AnyAsync(x => x.Id == stagedRejected.Document && x.EmpresaId == b.Id && !x.Eliminado));
             }
 
+            // Change the verified tenant inside the actual SQL confirmation callback,
+            // after INSERT but before the final audit. Both must remain uncommitted;
+            // the durable provider ACK survives and no ambiguous object is deleted.
+            var switchedUpload = await SeedAsync(b.Id, userB.Id, "UPLOAD-SWITCHED");
+            var switchedUploadAsset = new DocumentoAlmacenado("https://example.invalid/c1402-upload-switched",
+                "ci-upload-switched", "raw", "application/pdf", 9);
+            storage.Setup(x => x.UploadReservedAsync(It.Is<StorageTenantContext>(ctx => ctx.EmpresaId == b.Id && ctx.UsuarioId == userB.Id),
+                    It.IsAny<IFormFile>(), It.IsAny<CompraDocumentoReservaCarga>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(switchedUploadAsset);
+            beforeFinalUploadAudit = () =>
+            {
+                var requestContext = new HttpContextAccessor().HttpContext!;
+                Assert.NotNull(requestContext);
+                requestContext.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = a.Id;
+                return Task.CompletedTask;
+            };
+            await UploadAsync(switchedUpload.Purchase, b.Id, jwtB, HttpStatusCode.Forbidden);
+            Assert.Null(beforeFinalUploadAudit);
+            storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(), switchedUploadAsset.PublicId,
+                switchedUploadAsset.ResourceType, It.IsAny<CancellationToken>()), Times.Never());
+            await using (var read = new AppDbContext(options))
+            {
+                Assert.False(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.PublicId == switchedUploadAsset.PublicId));
+                Assert.False(await read.Set<RegistroAuditoria>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.Entidad == "CompraDocumento" &&
+                        x.Descripcion.StartsWith("Comprobante adjuntado a la compra C1402-UPLOAD-SWITCHED:")));
+                var facts = await read.Set<RegistroAuditoria>().IgnoreQueryFilters().AsNoTracking()
+                    .Where(x => x.Entidad == "CompraDocumentoCarga" && x.ReferenciaId == switchedUpload.Purchase)
+                    .OrderBy(x => x.Id).ToListAsync();
+                Assert.Equal(2, facts.Count);
+                Assert.All(facts, fact =>
+                {
+                    Assert.Equal(b.Id, fact.EmpresaId);
+                    Assert.Equal(userB.Id, fact.UsuarioId);
+                });
+                var payloads = facts.Select(fact =>
+                    System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(fact.ValoresNuevos!)).ToArray();
+                Assert.Equal(new[] { "INTENCION_CARGA", "ACK_CARGA_PROVEEDOR" },
+                    payloads.Select(fact => fact.GetProperty("estado").GetString()).ToArray());
+                var operation = payloads[0].GetProperty("operacionId").GetString()!;
+                Assert.Equal(operation, payloads[1].GetProperty("operacionId").GetString());
+                Assert.Equal(CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada,
+                    await ReadEvidenceAsync(b.Id, userB.Id, switchedUpload.Purchase, operation));
+                Assert.Equal(CompraDocumentoEvidenciaSql.SinEvidencia,
+                    await ReadEvidenceAsync(a.Id, userA.Id, ownA.Purchase, operation));
+                Assert.True(await read.Set<CompraDocumento>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(x => x.Id == ownA.Document && x.EmpresaId == a.Id && !x.Eliminado));
+            }
+
             // Verify the actual scoped EF/MySQL unit after a cancelled staging.
             // Discarding must affect only the exact new entity and prevent a later
             // SaveChanges from persisting metadata for a compensated remote asset.
@@ -1974,7 +2030,7 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
     // Real scoped repository with a deterministic post-read boundary for the race.
     private sealed class PurchaseDocumentReadBoundary(
         ICompraDocumentoRepository inner, Func<Task> afterRead, Func<Task> beforeConfirmUpload,
-        Func<Task> afterStageUpload) : ICompraDocumentoRepository
+        Func<Task> afterStageUpload, Func<Task> beforeFinalUploadAudit) : ICompraDocumentoRepository
     {
         public async Task<List<CompraDocumento>> GetByCompraIdAsync(int compraId)
         {
@@ -2002,7 +2058,11 @@ public sealed class C1402M0606ProductDeleteRealHttpMysql84Tests
         public async Task<bool> ConfirmarCargaAsync(Func<Task> registrarResultadoSql)
         {
             await beforeConfirmUpload();
-            return await inner.ConfirmarCargaAsync(registrarResultadoSql);
+            return await inner.ConfirmarCargaAsync(async () =>
+            {
+                await beforeFinalUploadAudit();
+                await registrarResultadoSql();
+            });
         }
         public Task<bool> SaveChangesAsync() => inner.SaveChangesAsync();
     }
