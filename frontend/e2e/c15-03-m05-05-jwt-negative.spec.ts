@@ -313,6 +313,52 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
           expect(resource.status()).toBe(200);
           expect((await resource.json())?.data).toMatchObject({ id: own, empresaId: f.tenant, codigo: f.code });
           expect(resource.headers()['cache-control'] ?? '').toContain('no-store');
+          // Negative acceptance of the scoped permissions consumer, using only
+          // existing grants from this ephemeral CI fixture and the already-issued JWT.
+          const permissionsUrl = api + '/tenant-context/sesion/permisos';
+          const readPermissions = async (): Promise<string[]> => {
+            const response = await request.get(permissionsUrl, { headers });
+            expect(response.status()).toBe(200);
+            expect(response.headers()['cache-control'] ?? '').toContain('no-store');
+            const grants: unknown = (await response.json())?.data?.permisos;
+            expect(Array.isArray(grants)).toBe(true);
+            expect((grants as unknown[]).every(x => typeof x === 'string')).toBe(true);
+            return grants as string[];
+          };
+          const beforeGrants = await readPermissions();
+          expect(beforeGrants).toContain('Sucursales:Ver');
+          expect(beforeGrants).toContain('Configuracion:Ver');
+          expect(new Set(beforeGrants.map(x => x.toLowerCase())).size).toBe(beforeGrants.length);
+          expect((await request.get(permissionsUrl, { headers: baseHeaders })).status()).toBe(401);
+          expect((await request.get(permissionsUrl, { headers: {
+            ...headers, 'X-Empresa-Id': String(foreign)
+          } })).status()).toBe(403);
+          expect((await request.get(permissionsUrl, { headers: {
+            ...headers, 'X-Sucursal-Id': String(other)
+          } })).status()).toBe(403);
+          const roleId = scoped?.rolId;
+          expect(Number.isSafeInteger(roleId) && roleId > 0).toBe(true);
+          // Modulo Configuracion=13, Accion Ver=1, Ambito Empresa=1.
+          // Keep Sucursales:Ver intact so the context remains valid while a
+          // different existing grant is revoked and then restored exactly.
+          const grant = sql("SELECT CONCAT_WS(':',rp.Id,rp.PermisoId) FROM RolPermisos rp " +
+            "JOIN Permisos p ON p.Id=rp.PermisoId WHERE rp.RolId=" + roleId +
+            " AND p.Modulo=13 AND p.Accion=1 AND p.Ambito=1 AND p.Activo=1 AND p.Eliminado=0");
+          expect(grant).toMatch(/^[1-9][0-9]*:[1-9][0-9]*$/);
+          const [grantId, permissionId] = grant.split(':').map(Number);
+          const grantFilter = "Id=" + grantId + " AND RolId=" + roleId + " AND PermisoId=" + permissionId;
+          try {
+            expect(sql("DELETE FROM RolPermisos WHERE " + grantFilter + "; SELECT ROW_COUNT();")).toBe('1');
+            expect(sql("SELECT COUNT(*) FROM RolPermisos WHERE " + grantFilter)).toBe('0');
+            const afterRevocation = await readPermissions();
+            expect(afterRevocation).toEqual(beforeGrants.filter(x => x !== 'Configuracion:Ver'));
+          } finally {
+            sql("INSERT INTO RolPermisos (Id,RolId,PermisoId) SELECT " +
+              grantId + "," + roleId + "," + permissionId +
+              " WHERE NOT EXISTS (SELECT 1 FROM RolPermisos WHERE " + grantFilter + ")");
+            expect(sql("SELECT COUNT(*) FROM RolPermisos WHERE " + grantFilter)).toBe('1');
+          }
+          expect(await readPermissions()).toEqual(beforeGrants);
           const wrongBranch = await request.get(api + '/tenant-context/sesion/sucursal',
             { headers: { ...headers, 'X-Sucursal-Id': String(other) } });
           expect(wrongBranch.status()).toBe(403);
@@ -341,6 +387,7 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
           expect(sql(revoke)).toBe('1');
           try {
             expect((await request.get(api + '/tenant-context/sesion/sucursal', { headers })).status()).toBe(403);
+            expect((await request.get(permissionsUrl, { headers })).status()).toBe(403);
             expect((await request.post(api + '/tenant-context/sesion', {
               headers: { ...baseHeaders, 'X-Sucursal-Id': String(own) },
               data: { empresaId: f.tenant, sucursalId: own }
@@ -350,6 +397,7 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
               " AND Codigo='" + f.code + "' AND Activa=0; SELECT ROW_COUNT();")).toBe('1');
           }
           expect((await request.get(api + '/tenant-context/sesion/sucursal', { headers })).status()).toBe(200);
+          expect(await readPermissions()).toEqual(beforeGrants);
         } finally {
           await context.close();
         }
