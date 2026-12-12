@@ -1,4 +1,4 @@
-name: QA - Usuarios listado y detalle LIVE
+name: QA - Usuarios operaciones administrativas LIVE
 
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   residual:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '22cada32612a2c50bcc8acd1f35fd4be415e4b07'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '2872db6d8dbbebd98ab5234c75f21ea5291f490e'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     environment: QA
@@ -36,8 +36,8 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          python3 -m py_compile .github/qa/qa-usuarios-live-run.py
-          node --check .github/qa/qa-usuarios-live.mjs
+          python3 -m py_compile .github/qa/qa-usuarios-admin-live-run.py
+          node --check .github/qa/qa-usuarios-admin-live.mjs
       - name: Cliente SQL y BCrypt
         run: |
           set -euo pipefail
@@ -64,27 +64,27 @@ jobs:
             timeout --kill-after=15s 3m ./node_modules/.bin/playwright install-deps chromium
             smoke
           fi
-      - name: Lecturas autenticadas de usuarios y detalle LIVE
+      - name: Operaciones administrativas autenticadas de usuarios LIVE
         timeout-minutes: 35
         env:
           GH_TOKEN: ${{ github.token }}
           DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
-        run: python3 .github/qa/qa-usuarios-live-run.py
+        run: python3 .github/qa/qa-usuarios-admin-live-run.py
       - name: Revocacion independiente de empresas y usuarios de prueba
         if: always()
         env:
           DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
         run: |
-          if test -f "$RUNNER_TEMP/qa-usuarios-live-$GITHUB_RUN_ID.started"; then
-            python3 .github/qa/qa-usuarios-live-run.py --cleanup
+          if test -f "$RUNNER_TEMP/qa-usuarios-admin-live-$GITHUB_RUN_ID.started"; then
+            python3 .github/qa/qa-usuarios-admin-live-run.py --cleanup
           fi
       - name: Evidencia de ejecucion y recuperacion sin credenciales
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: qa-usuarios-live
+          name: qa-usuarios-admin-live
           path: |
-            ${{ runner.temp }}/qa-usuarios-live-result.json
-            ${{ runner.temp }}/qa-usuarios-live-*.started
+            ${{ runner.temp }}/qa-usuarios-admin-live-result.json
+            ${{ runner.temp }}/qa-usuarios-admin-live-*.started
           if-no-files-found: warn
           retention-days: 14
