@@ -73,6 +73,7 @@ if (suite === 'V19') await seedV19Fixtures();
 const out = resolve('c1504-private-native-zoom-evidence');
 await mkdir(out, { recursive: true });
 const evidence = [];
+const contrastEvidence = [];
 // Additional V19 read-pilot lists use existing grants, never grant new access.
 const listCases = suite === 'V19' ? {
   '/proveedores': { title:'Proveedores', createTitle:'Nuevo Proveedor' },
@@ -168,6 +169,24 @@ async function capture(page, name) {
   assert.equal(png.readUInt32BE(16),1600);
   assert.equal(png.readUInt32BE(20),1200);
   return { filename: name + '.png', width:1600, height:1200, settleMs };
+}
+// Audit the rendered private surface at the actual browser zoom, reusing the
+// calibrated CSS oracle. Never store text, headers or credentials.
+async function measurePrivateContrast(page, tenant, route, zoom, state) {
+  if (suite !== 'V19') return;
+  const { auditCssTextContrast } = await import('./css-text-contrast.ts');
+  const main = page.getByRole('main');
+  await expect(main).toHaveCount(1);
+  await expect(main).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
+  const sample = await auditCssTextContrast(main);
+  contrastEvidence.push({tenant, route, zoom, state, ...sample});
+  assert.ok(Math.abs(sample.controlPositivo - 21) < 1e-8, 'Contrast positive control');
+  assert.ok(sample.controlNegativo < 4.5, 'Contrast negative control');
+  assert.ok(sample.evaluados > 0, 'Expected measurable text: ' + route + ' ' + zoom + ' ' + state);
 }
 async function testForm(page, input, tenant, route) {
   const writes = [];
@@ -280,6 +299,7 @@ for (const [tenant, username] of users) {
       assert.ok(before.scroll<=before.client+2,'Root overflow at 100%');
       const control100 = await bounds(target);
       const baseline = await capture(page,`${tenant}-${route.slice(1)}-100`);
+      await measurePrivateContrast(page,tenant,route,beforeZoom,'ready');
       const afterZoom = await zoom(2);
       await page.waitForFunction(b=>devicePixelRatio/b.dpr>1.95 && devicePixelRatio/b.dpr<2.05 &&
         Math.abs(innerWidth*2-b.inner)<=12,before,{timeout:10000});
@@ -289,6 +309,7 @@ for (const [tenant, username] of users) {
       assert.ok(after.inner*after.dpr<=1600,'Physical viewport exceeds X11 capture');
       const focus = await tabTo(page,target);
       const focused = await capture(page,`${tenant}-${route.slice(1)}-200-focus`);
+      await measurePrivateContrast(page,tenant,route,afterZoom,'keyboard-focus');
       let formKeyboard = null;
       if(route==='/productos') {
         const sentinel='C15-native-zoom-no-match';
@@ -313,6 +334,7 @@ for (const [tenant, username] of users) {
         const input = page.locator('form input[formcontrolname="nombre"]');
         await expect(input).toBeVisible();
         formKeyboard = await testForm(page,input,tenant,route);
+        await measurePrivateContrast(page,tenant,route+'/nuevo',afterZoom,'unsaved-form');
         const formGeometry = await geometry(page);
         assert.ok(formGeometry.scroll<=formGeometry.client+2,'Create form root overflow at 200%');
       } else {
@@ -361,8 +383,18 @@ for (const [tenant, username] of users) {
     await rm(root,{recursive:true,force:true});
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
       scope:'three existing private routes plus V19 provider/classification lists and unsaved keyboard form editing; native unobscured focus; restricted branch route; two isolated JWT tenants; not complete global UX or WCAG',
-      mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine},null,2));
+      mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine,
+      ...(suite === 'V19' ? {contrastEvidence} : {})},null,2));
   }
 }
 assert.equal(evidence.length,2*(3+Object.keys(listCases).length),'Every selected private route for both tenants must pass');
 assert.equal(quarantine.length,2,'Branch quarantine must be proved for both tenants');
+if (suite === 'V19') {
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + Object.keys(listCases).length);
+  assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
+  const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
+  assert.equal(keys.size, expected, 'No duplicate contrast evidence');
+  for (const sample of contrastEvidence) {
+    assert.deepEqual(sample.fallos, [], 'Measurable text contrast: tenant ' + sample.tenant + ' ' + sample.route + ' zoom ' + sample.zoom + ' ' + sample.state);
+  }
+}

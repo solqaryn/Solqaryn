@@ -6,6 +6,7 @@ on:
       - '.github/workflows/v19-c15-04-m05-04-jwt-real.yml'
       - 'frontend/e2e/c15-04-m05-04-jwt-real.spec.ts'
       - 'frontend/e2e/c15-04-m05-04-private-native-zoom.mjs'
+      - 'frontend/e2e/css-text-contrast.ts'
       - 'frontend/playwright.c15-04-m05-04-real.config.ts'
       # A111: volver a probar ampliacion de texto al cambiar superficies auditadas.
       - 'frontend/src/app/features/plataforma/c01-02-m04-01-capability-catalog.component.ts'
