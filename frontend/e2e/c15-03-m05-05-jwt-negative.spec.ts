@@ -326,6 +326,19 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
           expect(typeof scoped?.token === 'string' && scoped.token.split('.').length === 3 && scoped.token !== base).toBe(true);
           const headers = { Authorization: 'Bearer ' + scoped.token,
             'X-Empresa-Id': String(f.tenant), 'X-Sucursal-Id': String(own) };
+          // D2262: direct session projection and default-scheme isolation use
+          // issued credentials, not fabricated JWTs or a route mock.
+          const sessionUrl = api + '/tenant-context/sesion';
+          const assertCurrentSession = async () => {
+            const response = await request.get(sessionUrl, { headers });
+            expect(response.status()).toBe(200);
+            expect(response.headers()['cache-control'] ?? '').toContain('no-store');
+            expect((await response.json())?.data).toMatchObject({
+              empresaId: f.tenant, sucursalId: own, rolId: scoped.rolId
+            });
+          };
+          await assertCurrentSession();
+          expect((await request.get(sessionUrl, { headers: baseHeaders })).status()).toBe(401);
           const resource = await request.get(api + '/tenant-context/sesion/sucursal', { headers });
           expect(resource.status()).toBe(200);
           expect((await resource.json())?.data).toMatchObject({ id: own, empresaId: f.tenant, codigo: f.code });
@@ -392,6 +405,30 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
           expect((await request.get(api + '/tenant-context/sesion/sucursal',
             { headers: baseHeaders })).status()).toBe(401);
           const scopedOnly = { Authorization: headers.Authorization };
+          const baseSelector = await request.get(api + '/tenant-context/empresas', { headers: baseHeaders });
+          expect(baseSelector.status()).toBe(200);
+          expect(baseSelector.headers()['cache-control'] ?? '').toContain('no-store');
+          const companies: unknown = (await baseSelector.json())?.data;
+          expect(Array.isArray(companies)).toBe(true);
+          expect((companies as { empresaId: number }[]).map(x => x.empresaId)).toEqual([f.tenant]);
+          for (const path of ['/tenant-context/empresas',
+            '/tenant-context/' + f.tenant, '/tenant-context/' + foreign]) {
+            expect((await request.get(api + path, { headers: scopedOnly })).status(),
+              'contextual credential rejected by base scheme: ' + path).toBe(401);
+          }
+          // Reject ambiguous/noncanonical selectors on every scoped projection.
+          for (const url of [sessionUrl, api + '/tenant-context/sesion/sucursal', permissionsUrl]) {
+            for (const invalid of [
+              { 'X-Empresa-Id': String(foreign) },
+              { 'X-Sucursal-Id': String(other) },
+              { 'X-Empresa-Id': '0' + f.tenant },
+              { 'X-Sucursal-Id': String(own) + ',' + String(other) }
+            ]) {
+              expect((await request.get(url, { headers: { ...headers, ...invalid } })).status(),
+                'noncanonical or foreign selector rejected: ' + url).toBe(403);
+            }
+          }
+          await assertCurrentSession();
           expect((await request.get(api + '/tenant-context/sesion/sucursales/' + f.tenant,
             { headers: scopedOnly })).status()).toBe(401);
           expect((await request.post(api + '/tenant-context/sesion', {
@@ -403,6 +440,7 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
             " AND Codigo='" + f.code + "' AND Activa=1; SELECT ROW_COUNT();";
           expect(sql(revoke)).toBe('1');
           try {
+            expect((await request.get(sessionUrl, { headers })).status()).toBe(403);
             expect((await request.get(api + '/tenant-context/sesion/sucursal', { headers })).status()).toBe(403);
             expect((await request.get(permissionsUrl, { headers })).status()).toBe(403);
             expect((await request.post(api + '/tenant-context/sesion', {
@@ -413,6 +451,7 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
             expect(sql("UPDATE Sucursales SET Activa=1 WHERE Id=" + own + " AND EmpresaId=" + f.tenant +
               " AND Codigo='" + f.code + "' AND Activa=0; SELECT ROW_COUNT();")).toBe('1');
           }
+          await assertCurrentSession();
           expect((await request.get(api + '/tenant-context/sesion/sucursal', { headers })).status()).toBe(200);
           expect(await readPermissions()).toEqual(beforeGrants);
         } finally {
