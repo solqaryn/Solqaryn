@@ -145,3 +145,55 @@ describe('Crédito del cliente: exclusión de mutaciones concurrentes', () => {
     expect(service.bloquear).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('Crédito del cliente: reconciliación tras error de mutación', () => {
+  it.each([0, 1, 2, 3, 4])('exige GET válido antes de repetir la acción %i o cualquier otra', (index) => {
+    const { component, service, intentar } = setup();
+    component.bloqueoForm.patchValue({ motivo: 'Sintético' });
+    component.excepcionForm.patchValue({ monto: 10, vigenteHastaLocal: '2026-12-31T12:00' });
+    const calls = [service.actualizar, service.bloquear, service.liberarBloqueo,
+      service.autorizarExcepcion, service.revocarExcepcion];
+    const start = [() => component.guardarCredito(), () => component.aplicarBloqueo(),
+      () => component.liberarBloqueo(), () => component.autorizarExcepcion(),
+      () => component.revocarExcepcion()];
+    const pending = new Subject<ReturnType<typeof ok>>();
+    calls[index].mockReturnValueOnce(pending);
+    start[index]();
+    pending.error(new Error('synthetic ambiguous acknowledgement'));
+    expect(component.creditoSaving()).toBe(false);
+    expect(component.creditoLecturaValida()).toBe(false);
+    expect(component.credito()).toEqual(politica);
+    expect(component.creditoForm.disabled).toBe(true);
+    expect(component.bloqueoForm.disabled).toBe(true);
+    expect(component.excepcionForm.disabled).toBe(true);
+    intentar();
+    service.getByCliente.mockReturnValueOnce(fallo());
+    component.cargarCredito();
+    intentar();
+    calls.forEach((fn, i) => expect(fn).toHaveBeenCalledTimes(i === index ? 1 : 0));
+    expect(service.crear).not.toHaveBeenCalled();
+    component.cargarCredito();
+    expect(component.creditoLecturaValida()).toBe(true);
+    expect(component.creditoForm.valid).toBe(true);
+    start[index]();
+    expect(calls[index]).toHaveBeenCalledTimes(2);
+  });
+
+  it('no repite la creación si el GET posterior confirma que ya existe la política', () => {
+    const { component, service } = setup(true, false);
+    service.getByCliente.mockReturnValueOnce(of(ok([])));
+    component.cargarCredito();
+    component.creditoForm.patchValue({ moneda: 'HNL', limiteCredito: 100, diasCredito: 30 });
+    service.crear.mockReturnValueOnce(fallo());
+    component.guardarCredito();
+    expect(component.creditoLecturaValida()).toBe(false);
+    component.guardarCredito();
+    expect(service.crear).toHaveBeenCalledOnce();
+    service.getByCliente.mockReturnValueOnce(of(ok([politica])));
+    component.cargarCredito();
+    expect(component.creditoLecturaValida()).toBe(true);
+    component.guardarCredito();
+    expect(service.crear).toHaveBeenCalledOnce();
+    expect(service.actualizar).toHaveBeenCalledOnce();
+  });
+});

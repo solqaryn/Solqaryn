@@ -143,7 +143,7 @@ export class ClienteFormComponent implements OnInit {
         this.aplicarPermisosCredito();
         this.snackBar.open('Política de crédito guardada.', 'Cerrar', { duration: 3000 });
       },
-      error: (err) => { this.snackBar.open(err.error?.message ?? 'No se pudo guardar la política de crédito.', 'Cerrar', { duration: 5000 }); }
+      error: (err) => { this.falloMutacionCredito(err.error?.message ?? 'No se pudo guardar la política de crédito.'); }
     });
   }
 
@@ -153,7 +153,7 @@ export class ClienteFormComponent implements OnInit {
     this.creditoSaving.set(true);
     this.creditoService.bloquear(actual.id, String(this.bloqueoForm.value.motivo).trim()).pipe(finalize(() => this.creditoSaving.set(false))).subscribe({
       next: (res) => { this.credito.set(res.data); this.bloqueoForm.reset({ motivo: '' }); },
-      error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo aplicar el bloqueo.', 'Cerrar', { duration: 5000 })
+      error: (err) => this.falloMutacionCredito(err.error?.message ?? 'No se pudo aplicar el bloqueo.')
     });
   }
 
@@ -163,7 +163,7 @@ export class ClienteFormComponent implements OnInit {
     this.creditoSaving.set(true);
     this.creditoService.liberarBloqueo(actual.id).pipe(finalize(() => this.creditoSaving.set(false))).subscribe({
       next: (res) => this.credito.set(res.data),
-      error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo liberar el bloqueo.', 'Cerrar', { duration: 5000 })
+      error: (err) => this.falloMutacionCredito(err.error?.message ?? 'No se pudo liberar el bloqueo.')
     });
   }
 
@@ -175,7 +175,7 @@ export class ClienteFormComponent implements OnInit {
     this.creditoSaving.set(true);
     this.creditoService.autorizarExcepcion(actual.id, Number(value.monto), vigenteHastaUtc).pipe(finalize(() => this.creditoSaving.set(false))).subscribe({
       next: (res) => { this.credito.set(res.data); this.excepcionForm.reset({ monto: 0, vigenteHastaLocal: '' }); },
-      error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo autorizar la excepción.', 'Cerrar', { duration: 5000 })
+      error: (err) => this.falloMutacionCredito(err.error?.message ?? 'No se pudo autorizar la excepción.')
     });
   }
 
@@ -185,8 +185,16 @@ export class ClienteFormComponent implements OnInit {
     this.creditoSaving.set(true);
     this.creditoService.revocarExcepcion(actual.id).pipe(finalize(() => this.creditoSaving.set(false))).subscribe({
       next: (res) => this.credito.set(res.data),
-      error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo revocar la excepción.', 'Cerrar', { duration: 5000 })
+      error: (err) => this.falloMutacionCredito(err.error?.message ?? 'No se pudo revocar la excepción.')
     });
+  }
+
+  private falloMutacionCredito(message: string): void {
+    // A failed acknowledgement does not establish whether the server committed.
+    // Require an authoritative read before allowing any further credit mutation.
+    this.creditoLecturaValida.set(false);
+    this.deshabilitarFormulariosCredito();
+    this.snackBar.open(message, 'Cerrar', { duration: 5000 });
   }
 
   private aplicarPermisosCredito(): void {
