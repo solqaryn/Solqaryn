@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/v19-c15-04-m05-04-jwt-real.yml'
       - 'frontend/e2e/c15-04-m05-04-jwt-real.spec.ts'
+      - 'frontend/e2e/c15-04-m05-04-report-center-single-tenant.spec.ts'
       - 'frontend/e2e/c15-04-m05-04-private-native-zoom.mjs'
       - 'frontend/e2e/c1504-fresh-json-response.mjs'
       - 'frontend/e2e/c1504-fresh-json-response.test.mjs'
@@ -187,6 +188,7 @@ jobs:
           npm install --global npm@11.19.0
           npm ci
           npx playwright test e2e/c15-04-m05-04-jwt-real.spec.ts --config=playwright.c15-04-m05-04-real.config.ts --list
+          npx playwright test e2e/c15-04-m05-04-report-center-single-tenant.spec.ts --config=playwright.c15-04-m05-04-real.config.ts --list
       - name: Preflight de zoom privado nativo y captura X11
         working-directory: frontend
         shell: bash
@@ -235,6 +237,61 @@ jobs:
           done
           cat c1504-api.log >&2
           exit 1
+      - name: Sembrar solo empresa A para aceptacion de reportes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql_container="$(docker ps --filter 'ancestor=mysql:8.4' --format '{{.ID}}' | head -n 1)"
+          test -n "$mysql_container"
+          docker exec -i "$mysql_container" mysql -uroot -proot solqaryn_c1504_real_ci <<'SQL'
+          INSERT INTO Empresas (Id, Nombre, Activa, FechaCreacion, FechaActualizacion)
+          VALUES (1, 'Empresa A efimera C15', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+          ON DUPLICATE KEY UPDATE Activa=TRUE, FechaActualizacion=UTC_TIMESTAMP(6);
+          INSERT INTO UsuarioEmpresas (UsuarioId, EmpresaId, RolId, Activa, FechaCreacion, FechaActualizacion)
+          SELECT u.Id, 1, u.RolId, TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+          FROM Usuarios u WHERE u.NombreUsuario='c1504_admin_a'
+            AND NOT EXISTS (SELECT 1 FROM UsuarioEmpresas ue WHERE ue.UsuarioId=u.Id AND ue.EmpresaId=1);
+          SQL
+          companies="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c1504_real_ci -Nse "SELECT COUNT(*) FROM Empresas;")"
+          member="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c1504_real_ci -Nse "SELECT COUNT(*) FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId WHERE u.NombreUsuario='c1504_admin_a' AND ue.EmpresaId=1 AND ue.Activa=TRUE;")"
+          test "$companies" = '1'
+          test "$member" = '1'
+      - name: Lint y build Angular (dependencias del preflight)
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm run lint
+          node --test scripts/bundle-initial-evidence.test.mjs
+          npm run perf:bundle-baseline
+      - name: Regresion Angular dirigida - error y reintento de proveedores
+        working-directory: frontend
+        run: npm run test:unit -- --include=src/app/features/proveedores/proveedores-list.component.spec.ts
+      - name: Regresion Angular dirigida - lectura y mutaciones de credito
+        working-directory: frontend
+        run: npm run test:unit -- --include=src/app/features/clientes/cliente-form.component.spec.ts
+      - name: Regresion Angular dirigida - parametros HTTP de usuarios
+        working-directory: frontend
+        run: npm run test:unit -- --include=src/app/services/usuario.service.spec.ts
+      - name: Instalar Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Levantar Angular local
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          PORT=4200 nohup npm start -- --host 127.0.0.1 --port 4200 > c1504-angular.log 2>&1 &
+          for attempt in $(seq 1 70); do
+            if curl --fail --silent http://127.0.0.1:4200/login >/dev/null; then
+              echo 'C1504_ANGULAR_READY'
+              exit 0
+            fi
+            sleep 2
+          done
+          cat c1504-angular.log >&2
+          exit 1
+      - name: Chromium reportes positivos con una empresa y permisos reales
+        working-directory: frontend
+        run: npx playwright test e2e/c15-04-m05-04-report-center-single-tenant.spec.ts --config=playwright.c15-04-m05-04-real.config.ts --workers=1 --retries=0 --reporter=list --output=test-results-report-center
       - name: Sembrar identidades CI con autoridad real en MySQL
         shell: bash
         run: |
@@ -283,39 +340,6 @@ jobs:
           test "$platform_tenants" = '0'
           test "$company" = '1'
           test "$company_b" = '1'
-      - name: Lint y build Angular (dependencias del preflight)
-        working-directory: frontend
-        run: |
-          set -euo pipefail
-          npm run lint
-          node --test scripts/bundle-initial-evidence.test.mjs
-          npm run perf:bundle-baseline
-      - name: Regresion Angular dirigida - error y reintento de proveedores
-        working-directory: frontend
-        run: npm run test:unit -- --include=src/app/features/proveedores/proveedores-list.component.spec.ts
-      - name: Regresion Angular dirigida - lectura y mutaciones de credito
-        working-directory: frontend
-        run: npm run test:unit -- --include=src/app/features/clientes/cliente-form.component.spec.ts
-      - name: Regresion Angular dirigida - parametros HTTP de usuarios
-        working-directory: frontend
-        run: npm run test:unit -- --include=src/app/services/usuario.service.spec.ts
-      - name: Instalar Chromium
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium
-      - name: Levantar Angular local
-        working-directory: frontend
-        run: |
-          set -euo pipefail
-          PORT=4200 nohup npm start -- --host 127.0.0.1 --port 4200 > c1504-angular.log 2>&1 &
-          for attempt in $(seq 1 70); do
-            if curl --fail --silent http://127.0.0.1:4200/login >/dev/null; then
-              echo 'C1504_ANGULAR_READY'
-              exit 0
-            fi
-            sleep 2
-          done
-          cat c1504-angular.log >&2
-          exit 1
       - name: Chromium privado con JWT firmado y denegaciones A/B
         working-directory: frontend
         run: npx playwright test e2e/c15-04-m05-04-jwt-real.spec.ts --config=playwright.c15-04-m05-04-real.config.ts --workers=1 --retries=0
@@ -382,6 +406,7 @@ jobs:
             frontend/c1504-angular.log
             backend/c1504-api.log
             frontend/test-results/
+            frontend/test-results-report-center/
             frontend/playwright-report/
             frontend/c1504-private-native-zoom-evidence/
             frontend/dist/solqaryn-frontend/performance-bundle-baseline.json
