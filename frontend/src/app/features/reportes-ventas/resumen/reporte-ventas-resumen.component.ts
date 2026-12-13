@@ -73,9 +73,9 @@ import { ReporteVentasResumenDto } from '../../../core/models/reporte-ventas.mod
       }
       .kpi.highlight { background: #eff6ff; border-color: #bfdbfe; }
       .kpi.success { background: #f0fdf4; border-color: #bbf7d0; }
-      .label { font-size: 0.875rem; color: #64748b; margin-bottom: 0.5rem; }
+      .label { font-size: 0.875rem; color: #475569; margin-bottom: 0.5rem; }
       .value { font-size: 1.25rem; font-weight: 600; color: #0f172a; }
-      .text-danger { color: #ef4444; }
+      .text-danger { color: #b91c1c; }
       .status { color: #0369a1; }
       .error { color: #b91c1c; }
       .empty { color: #64748b; font-style: italic; }
