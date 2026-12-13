@@ -1,0 +1,94 @@
+name: QA - Lote 29 candidato V12 aislado
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote29-v12-candidate.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-lote29-v12-candidate
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'f632197007923f014efbbd8318b903c3add6b824'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=root;SslMode=Required;'
+    steps:
+      - name: Checkout exacto del candidato, sin despliegue
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 'd1fdf048703a16cb4687cbf01c3c810f07665340'
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope QA, delta y base descartable
+        run: |
+          set -euo pipefail
+          test "$CI" = true
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = 'd1fdf048703a16cb4687cbf01c3c810f07665340'
+          test "$(git rev-parse HEAD^)" = 'f632197007923f014efbbd8318b903c3add6b824'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          test "$ConnectionStrings__DefaultConnection" = 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=root;SslMode=Required;'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Propiedad A/B, historial, errores y regresion de confirmacion
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaCargaMasivaOwnershipV12Tests|FullyQualifiedName~CargaMasivaConcurrencyTests|FullyQualifiedName~M9CargaMasivaProfesionalTests' --logger "trx;LogFileName=qa-lote29-v12.trx" --results-directory "$RUNNER_TEMP/qa-lote29-v12-results"
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          root=ET.parse(os.environ['RUNNER_TEMP']+'/qa-lote29-v12-results/qa-lote29-v12.trx').getroot()
+          rows=[x for x in root.iter() if x.tag.split('}')[-1]=='UnitTestResult']
+          names={x.attrib['testName'].split('.')[-1] for x in rows}
+          expected={'Oracle_ModelAndSnapshot_ContainScopedBulkImportKey','MySql_OwnerScopedHash_Errors_AndHistoricalIsolation','ConfirmarAsync_SnapshotVigente_AplicaAjusteExactoYConservaSnapshotsMultidimensionales','ConfirmarAsync_SnapshotVencido_RevierteLoteYConservaStockConcurrente','ConfirmarAsync_UsuarioAjeno_NoModificaCargaNiInventario'}
+          assert expected.issubset(names), (expected-names)
+          assert all(x.attrib['outcome']=='Passed' for x in rows)
+          print('QA_LOTE29_V12_LOCAL=PASS cases='+str(len(rows)))
+          PY
+      - name: Snapshot y SQL V11 a V12 sin aplicar
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
+          dotnet ef migrations script 20261210190000_QaAccountingOwnershipV11 20261213140000_QaCargaMasivaOwnershipV12 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --output "$RUNNER_TEMP/qa-lote29-v12.sql"
+          test -s "$RUNNER_TEMP/qa-lote29-v12.sql"
+          echo QA_LOTE29_V12_CANDIDATE_ONLY=PASS
+      - name: Conservar TRX y SQL del candidato
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote29-v12-candidate-evidence
+          path: |
+            ${{ runner.temp }}/qa-lote29-v12-results/qa-lote29-v12.trx
+            ${{ runner.temp }}/qa-lote29-v12.sql
+          if-no-files-found: warn
+          retention-days: 14
