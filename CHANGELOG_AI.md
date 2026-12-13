@@ -1340,3 +1340,9 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 - TASK_ID=6aeacb7820ac8191b7d768a6f33dfa09; RUN_ID=569e927e-d048-8330-a771-012f10935977; BASE=b17dd904727d278cd4129c62d8860514329423a8; Scope Lock 49061232978 y V5 49061232963 SUCCESS base exacta; V17 propio 2000002297; DEV06 reservado BIT12803/12810.
 - Matriz real de artefacto 16652429710 (CRC verificado): listado, detalle y edicion de usuarios proyectados en A/B sin evidencia positiva nativa. Ampliar tres rutas existentes mediante GET autenticados, identidad real de fixture, zoom 100/200, foco natural, contraste, capturas X11, edicion sin guardar y restauracion; sin modificar roles, grants, runtime, API, datos ni dependencias. Mantener matriz honesta. SKREF-10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. Revision estatica; CI exacta pendiente, no PASS local ni A5/LISTO. Revert ordinario dev.
+
+
+## 2026-12-12 - C15-04.M05.04 - Captura de solicitud completada DEV05
+
+- TASK_ID=6adc2e55f47c81919f6374e561687076; RUN_ID=2b9a1ff4-faf4-8328-9e10-8841f6afdf47; BASE=770980874e80ae94a9708a49023bcd48d91c9a68; Scope Lock 49062416780 y V5 49062416735 SUCCESS base exacta; V17 propio 2000002297; DEV06 reservado BIT12814.
+- V19 49061232941/job150913062929: fallo real Network.getResponseBody al capturar JSON de configuracion dinamica. La respuesta por cabeceras no garantiza cuerpo disponible; marca y tarjeta realizan GET a la misma ruta y los efectos pueden cancelar solicitudes obsoletas. Hipotesis causal nueva: esperar solicitud real completada antes de consumir JSON, sin reintentos ni interceptar trafico. Conservar todas las aserciones de estado, JWT, tenant, DTO, denegaciones, foco, contraste, capturas y no mutacion; ausencia o lectura fallida del cuerpo sigue siendo fallo. Sin cambios en runtime, contratos, dependencias, datos ni autoridad. Revision estatica del diff; CI exacta nueva pendiente, no PASS local ni A5/LISTO. Revert ordinario dev.

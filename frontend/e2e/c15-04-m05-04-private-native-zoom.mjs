@@ -112,11 +112,22 @@ const isApi = (response, pathname, method = 'GET') => {
   return ['127.0.0.1', 'localhost'].includes(url.hostname) && url.port === '5005' &&
     url.pathname === pathname && response.request().method() === method;
 };
-// Consume the real response body immediately when Playwright reports it; waiting
-// for a navigation or another action first can discard the CDP body resource.
-// Keep the original Response for all status, request-header and tenant assertions.
+// A response event only guarantees headers. Angular can cancel a superseded
+// request while its headers are already available (notably the brand and tenant
+// card reads of the same configuration URL). Match a completed real request,
+// consume its body before returning, and preserve the original Response for
+// status, JWT and tenant assertions. An absent or unreadable body still fails.
 function waitForJsonResponse(page, predicate) {
-  return page.waitForResponse(predicate).then(async response => ({response, body:await response.json()}));
+  return page.waitForEvent('requestfinished', {
+    predicate: async request => {
+      const response = await request.response();
+      return response !== null && predicate(response);
+    }
+  }).then(async request => {
+    const response = await request.response();
+    assert.ok(response, 'Completed matching request must have a response');
+    return {response, body:await response.json()};
+  });
 }
 async function verifiedRequest(response, jwt, tenant) {
   assert.equal(response.status(), 200);
