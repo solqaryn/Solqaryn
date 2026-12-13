@@ -1,5 +1,9 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-12 Honduras — Lote 28: corrección preventiva de costos de envío
+
+Se inicia `/costos-envio`, conservando 78/150 rutas CERTIFICADAS y 72 NO CERTIFICADAS. Defectos comprobados: el listado aceptaba respuestas HTTP exitosas sin validar el sobre, filas ni identidades únicas; una respuesta tardía del mismo contexto podía reemplazar una lectura más reciente; alta/edición, activación/desactivación y eliminación anunciaban éxito sin confirmar el sobre ni la identidad; simulación e historial aceptaban datos incompatibles. Se exige éxito explícito y estructura coherente, generación de lectura y protección de contexto, confirmación de identidad en mutaciones, bloqueo de reenvío del formulario ante resultado incierto y relectura sin afirmar éxito, manejo de respuestas vacías y recuperación. Se amplía el E2E visual existente de modales a tres anchos con rechazos HTTP 200, identidad incorrecta y reintento, conservando pruebas positivas, cancelación, geometría y conteo de escrituras. Sin cambios en API, reglas de negocio, autorización, esquema, infraestructura, dependencias, versiones o workflows. Pendientes CI causal, cobertura de operaciones reales/aislamiento y equivalencia LIVE; no se certifica la ruta anticipadamente. MAPA_ARQUITECTURA: NO_APLICA; rollback por revert.
+
 ## 2026-12-12 Honduras — Lote 27 CERRADO: formularios directos de descuentos e impuestos
 
 **Dictamen vigente: 78/150 rutas CERTIFICADAS (52 %), 72 NO CERTIFICADAS; 54/54 prioritarias; lotes 01 a 27 cerrados.** Se certifican exclusivamente `/descuentos/nuevo`, `/descuentos/1/editar`, `/impuestos/nuevo` y `/impuestos/1/editar`; se preservan las 74 certificaciones anteriores.

@@ -15,31 +15,57 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       localStorage.setItem('solqaryn_empresa_solicitada_id', '1');
     });
     let writes = 0;
+    let rechazarListado = true;
+    let rechazarEdicion = true;
+    let edicionIncierta = false;
+    let rechazarEstado = true;
+    let rechazarSimulacion = true;
+    let rechazarHistorial = true;
+    let rechazarEliminacion = true;
+    const rechazo = (message: string, data: unknown = null) => ({success:false,message,errors:[],data});
     let item = { id: 1, nombre: 'Tarifa QA', ciudad: 'Ciudad QA', monto: 25, prioridad: 1, esPredeterminado: false, activo: true, estaVigente: true, fechaCreacion: '2026-11-27T12:00:00Z', fechaActualizacion: '2026-11-27T12:00:00Z' };
     await page.route(API + '/permisos/mis-permisos/empresa/*', r => r.fulfill({ json: ok({ esAdministrador: true, permisos: [] }) }));
-    await page.route(API + '/costos-envio/administracion', r => r.fulfill({ json: ok([item]) }));
+    await page.route(API + '/costos-envio/administracion', r => {
+      if (rechazarListado) { rechazarListado = false; return r.fulfill({ json: rechazo('Lectura rechazada.', [item]) }); }
+      return r.fulfill({ json: ok([item]) });
+    });
     await page.route(API + '/costos-envio', r => { if (r.request().method() === 'POST') writes++; return r.fulfill({ status: 201, json: ok(item) }); });
     await page.route(API + '/costos-envio/1', r => {
       if (r.request().method() === 'PUT') {
+        if (rechazarEdicion) { rechazarEdicion = false; return r.fulfill({ json: rechazo('Edición rechazada.', item) }); }
+        if (edicionIncierta) { edicionIncierta = false; return r.fulfill({ json: ok({ ...item, id: 99 }) }); }
         const body = r.request().postDataJSON();
         writes++;
         item = { ...item, ...body };
-      } else if (r.request().method() === 'DELETE') writes++;
+      } else if (r.request().method() === 'DELETE') {
+        if (rechazarEliminacion) { rechazarEliminacion = false; return r.fulfill({ json: rechazo('Eliminación rechazada.', item) }); }
+        writes++;
+      }
       return r.fulfill({ json: ok(item) });
     });
     await page.route(API + '/costos-envio/1/estado', r => {
+      if (rechazarEstado) { rechazarEstado = false; return r.fulfill({ json: rechazo('Cambio de estado rechazado.', item) }); }
       writes++;
       item = { ...item, activo: r.request().postDataJSON().activo };
       return r.fulfill({ json: ok(item) });
     });
     await page.route(API + '/costos-envio/resolver', r => {
+      if (rechazarSimulacion) { rechazarSimulacion = false; return r.fulfill({ json: rechazo('Simulación rechazada.', item) }); }
       const body = r.request().postDataJSON();
       return r.fulfill({ json: ok(body.ciudad === 'Ciudad QA'
         ? { ...item, activo: true }
         : { ...item, id: 2, nombre: 'Tarifa general QA', monto: 37.25, ciudad: '', esPredeterminado: true, activo: true }) });
     });
-    await page.route(API + '/costos-envio/1/historial?*', r => r.fulfill({ json: ok({ items: [{id:1, accion:'Editar', fecha:'2026-11-27T12:00:00Z', nombreUsuario:'QA', descripcion:'Tarifa actualizada'}], page:1, pageSize:20, totalPages:1, totalCount:1 }) }));
+    await page.route(API + '/costos-envio/1/historial?*', r => {
+      const data = { items: [{id:1, accion:'Editar', fecha:'2026-11-27T12:00:00Z', nombreUsuario:'QA', descripcion:'Tarifa actualizada'}], page:1, pageSize:20, totalPages:1, totalCount:1 };
+      if (rechazarHistorial) { rechazarHistorial = false; return r.fulfill({ json: rechazo('Historial rechazado.', data) }); }
+      return r.fulfill({ json: ok(data) });
+    });
     await page.goto('/costos-envio');
+    await expect(page.getByText('Lectura rechazada.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Nueva tarifa' })).toBeDisabled();
+    await expect(page.getByRole('row').filter({ hasText: 'Tarifa QA' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Reintentar conexión' }).click();
     const row = page.getByRole('row').filter({ hasText: 'Tarifa QA' });
     await expect(row).toBeVisible();
     const large = page.locator('.solqaryn-modal--l');
@@ -80,6 +106,10 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     // Simula un valor visible modificado por autofill sin evento input.
     await monto.evaluate((element: HTMLInputElement) => { element.value = '46.25'; });
     await expect(monto).toHaveValue('46.25');
+    await large.getByRole('button', { name: 'Actualizar', exact: true }).click();
+    await expect(large.getByText('Edición rechazada.', { exact: true })).toBeVisible();
+    await expect(monto).toHaveValue('46.25');
+    expect(writes).toBe(0);
     const update = page.waitForRequest(r => r.url() === API + '/costos-envio/1' && r.method() === 'PUT');
     await large.getByRole('button', { name: 'Actualizar', exact: true }).click();
     const updated = (await update).postDataJSON();
@@ -90,10 +120,25 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await expect(large).toHaveCount(0);
     await expect(row).toContainText(/46[.,]25/);
     expect(writes).toBe(1);
+    await editar.click();
+    await expect(monto).toBeEnabled();
+    edicionIncierta = true;
+    await large.getByRole('button', { name: 'Actualizar', exact: true }).click();
+    await expect(large.getByText('No se pudo confirmar el resultado.', { exact: false })).toBeVisible();
+    await expect(large.getByRole('button', { name: 'Actualizar', exact: true })).toBeDisabled();
+    await large.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(large).toHaveCount(0);
+    await expect(row).toContainText(/46[.,]25/);
+    expect(writes).toBe(1);
     await row.getByRole('button', { name: 'Desactivar costo de envío' }).click();
     await expect(alert).toBeVisible();
     await alert.getByRole('button', { name: 'Cancelar' }).click();
     await expect(alert).toHaveCount(0);
+    expect(writes).toBe(1);
+    await row.getByRole('button', { name: 'Desactivar costo de envío' }).click();
+    await alert.getByRole('button', { name: 'Desactivar', exact: true }).click();
+    await expect(page.getByText('Cambio de estado rechazado.', { exact: true })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Desactivar costo de envío' })).toBeVisible();
     expect(writes).toBe(1);
     await row.getByRole('button', { name: 'Desactivar costo de envío' }).click();
     await alert.getByRole('button', { name: 'Desactivar', exact: true }).click();
@@ -106,6 +151,9 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await expect(simulador).toHaveAttribute('data-form-ready', 'true');
     const ciudad = simulador.locator('input[formcontrolname="ciudad"]');
     await expect(ciudad).toBeEnabled();
+    await ciudad.fill('Ciudad QA');
+    await medium.getByRole('button', { name: 'Resolver tarifa' }).click();
+    await expect(medium.getByText('Simulación rechazada.', { exact: true })).toBeVisible();
     for (const [input, nombre] of [['Ciudad QA', 'Tarifa QA'], ['Otra ciudad QA', 'Tarifa general QA']]) {
       if (input === 'Ciudad QA') await ciudad.fill(input);
       else {
@@ -128,10 +176,19 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await expect(medium).toHaveCount(0);
     await row.getByRole('button', { name: 'Ver historial de tarifa' }).click();
     await expect(large.getByRole('heading', { name: 'Historial: Tarifa QA' })).toBeVisible();
+    await expect(large.getByText('Historial rechazado.', { exact: true })).toBeVisible();
+    await expect(large.getByText('Tarifa actualizada', { exact: false })).toHaveCount(0);
+    await large.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(large).toHaveCount(0);
+    await row.getByRole('button', { name: 'Ver historial de tarifa' }).click();
     await expect(large.getByText('Tarifa actualizada', { exact: false })).toBeVisible();
     await geometry();
     await large.getByRole('button', { name: 'Cerrar' }).click();
     await expect(large).toHaveCount(0);
+    await row.getByRole('button', { name: 'Eliminar costo de envío' }).click();
+    await alert.getByRole('button', { name: 'Eliminar', exact: true }).click();
+    await expect(page.getByText('Eliminación rechazada.', { exact: true })).toBeVisible();
+    await expect(row).toBeVisible();
     expect(writes).toBe(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   });

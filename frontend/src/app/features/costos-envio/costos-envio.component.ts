@@ -1,6 +1,7 @@
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { Component, ChangeDetectionStrategy, DestroyRef, computed, effect, inject, signal, untracked, TemplateRef, ViewChild, ViewContainerRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { defaultIfEmpty } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -41,10 +42,12 @@ export class CostosEnvioComponent {
   @ViewChild('historialModal', { static: true }) private historialModal!: TemplateRef<unknown>;
   private modalRef: MatDialogRef<unknown> | null = null;
   private modalTipo: 'editor' | 'simulador' | 'historial' | null = null;
+  private listadoRequest = 0;
   private historialRequest = 0;
   private simulacionRequest = 0;
   readonly modalListo = signal(false);
   readonly editorError = signal<string | null>(null);
+  readonly editorIncierto = signal(false);
   readonly items = signal<CostoEnvio[]>([]);
   readonly loading = signal(true);
   readonly saving = signal(false);
@@ -101,6 +104,7 @@ export class CostosEnvioComponent {
     effect(() => {
       const empresa = this.tenant.contextoVerificado();
       untracked(() => {
+        ++this.listadoRequest;
         this.items.set([]); this.ready.set(false); this.error.set(null); this.notice.set(null);
         this.saving.set(false); this.simulando.set(false); this.simulacion.set(null); this.simulacionError.set(null);
         this.invalidarModal();
@@ -168,14 +172,40 @@ export class CostosEnvioComponent {
       this.modalRef?.close();
     }
   }
+  private tarifaValida(value: unknown): value is CostoEnvio {
+    if (typeof value !== 'object' || value === null) return false;
+    const item = value as Partial<CostoEnvio>;
+    return typeof item.id === 'number' && Number.isSafeInteger(item.id) && item.id > 0
+      && typeof item.nombre === 'string' && item.nombre.trim().length > 0
+      && typeof item.monto === 'number' && Number.isFinite(item.monto) && item.monto >= 0
+      && typeof item.prioridad === 'number' && Number.isSafeInteger(item.prioridad) && item.prioridad >= 0
+      && typeof item.esPredeterminado === 'boolean' && typeof item.activo === 'boolean' && typeof item.estaVigente === 'boolean'
+      && [item.descripcion,item.departamento,item.ciudad,item.zona,item.modalidad].every(x => x == null || typeof x === 'string')
+      && [item.vigenteDesde,item.vigenteHasta].every(x => x == null || (typeof x === 'string' && Number.isFinite(Date.parse(x))))
+      && [item.fechaCreacion,item.fechaActualizacion].every(x => typeof x === 'string' && Number.isFinite(Date.parse(x)));
+  }
+  private mensajeRespuesta(value: unknown, fallback: string): string {
+    return typeof value === 'string' && value.trim() ? value : fallback;
+  }
   cargar(): void {
     const empresa = this.tenant.contextoVerificado();
     if (!empresa) return;
-    this.loading.set(true);
+    const request = ++this.listadoRequest;
+    this.loading.set(true); this.ready.set(false);
     this.error.set(null);
-    this.service.getAdministracion().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: res => { if (!this.vigente(empresa)) return; this.items.set(res.data); this.ready.set(true); this.loading.set(false); },
-      error: err => { if (!this.vigente(empresa)) return; this.items.set([]); this.ready.set(false);
+    this.service.getAdministracion().pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        if (!this.vigente(empresa) || request !== this.listadoRequest) return;
+        this.loading.set(false);
+        if (res?.success !== true || !Array.isArray(res.data) || !res.data.every(item => this.tarifaValida(item))
+          || new Set(res.data.map(item => item.id)).size !== res.data.length) {
+          this.items.set([]);
+          this.error.set(res?.success === false ? this.mensajeRespuesta(res.message,'No se pudieron cargar las tarifas.') : 'La respuesta del listado de tarifas no es válida.');
+          return;
+        }
+        this.items.set(res.data); this.ready.set(true);
+      },
+      error: err => { if (!this.vigente(empresa) || request !== this.listadoRequest) return; this.items.set([]); this.ready.set(false);
         this.error.set(err.status === 404 ? 'La gestión empresarial de tarifas todavía no está disponible en el servidor.' : err.error?.message ?? 'No se pudieron cargar las tarifas.'); this.loading.set(false); }
     });
   }
@@ -199,7 +229,7 @@ export class CostosEnvioComponent {
     if (this.modalTipo === 'editor' && !this.saving()) this.modalRef?.close();
   }
   private reiniciarEditor(): void {
-    this.editor.set(false); this.editandoId.set(null); this.editorError.set(null);
+    this.editor.set(false); this.editandoId.set(null); this.editorError.set(null); this.editorIncierto.set(false);
     this.form.reset({ nombre:'', descripcion:'', departamento:'', ciudad:'', zona:'', modalidad:'', monto:null,
       vigenteDesde:'', vigenteHasta:'', prioridad:1, esPredeterminado:false, activo:true });
   }
@@ -210,7 +240,7 @@ export class CostosEnvioComponent {
 
   guardar(formulario: HTMLFormElement): void {
     const empresa = this.tenant.contextoVerificado();
-    if (!empresa || !this.ready() || this.saving() || this.modalTipo !== 'editor' || !this.editor() || !this.modalListo() || this.form.disabled) return;
+    if (!empresa || !this.ready() || this.saving() || this.editorIncierto() || this.modalTipo !== 'editor' || !this.editor() || !this.modalListo() || this.form.disabled) return;
     // Capturar los valores actuales del formulario enviado, también si el navegador
     // cambió un control nativo sin emitir el evento input al modelo reactivo.
     const datos = this.datosNativos(formulario, ['nombre','descripcion','departamento','ciudad','zona','modalidad','monto','prioridad','vigenteDesde','vigenteHasta']);
@@ -251,39 +281,85 @@ export class CostosEnvioComponent {
     };
     this.saving.set(true); this.editorError.set(null); this.error.set(null); this.notice.set(null);
     const id = this.editandoId();
-    (id === null ? this.service.create(value) : this.service.update(id,value)).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { if (!this.vigente(empresa)) return; this.saving.set(false); this.modalRef?.close(); this.notice.set('Tarifa guardada.'); this.cargar(); },
-      error: err => { if (!this.vigente(empresa)) return; this.saving.set(false); this.editorError.set(err.error?.message ?? 'No se pudo guardar la tarifa.'); }
+    (id === null ? this.service.create(value) : this.service.update(id,value)).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        if (!this.vigente(empresa)) return;
+        this.saving.set(false);
+        if (res?.success === false) { this.editorError.set(this.mensajeRespuesta(res.message,'No se pudo guardar la tarifa.')); return; }
+        if (res?.success !== true || !this.tarifaValida(res.data) || (id !== null && res.data.id !== id)
+          || (id === null && this.items().some(item => item.id === res.data.id))) {
+          this.editorIncierto.set(true);
+          this.editorError.set('No se pudo confirmar el resultado. Cierra el formulario y revisa el listado antes de volver a guardar.');
+          this.cargar(); return;
+        }
+        this.modalRef?.close(); this.notice.set('Tarifa guardada.'); this.cargar();
+      },
+      error: err => {
+        if (!this.vigente(empresa)) return;
+        this.saving.set(false);
+        if (!err.status || err.status >= 500) {
+          this.editorIncierto.set(true);
+          this.editorError.set('No se pudo confirmar el resultado. Cierra el formulario y revisa el listado antes de volver a guardar.');
+          this.cargar(); return;
+        }
+        this.editorError.set(err.error?.message ?? 'No se pudo guardar la tarifa.');
+      }
     });
   }
   async cambiarEstado(item: CostoEnvio): Promise<void> {
     const empresa = this.tenant.contextoVerificado();
     if (!empresa || !this.ready() || this.saving()) return;
     if (item.activo && item.esPredeterminado) { this.error.set('Asigne otra tarifa predeterminada antes de desactivar esta.'); return; }
-    this.saving.set(true); this.error.set(null);
+    this.saving.set(true); this.error.set(null); this.notice.set(null);
     const accion = item.activo ? 'Desactivar' : 'Activar';
     const confirmado = await this.alerts.confirmar({ titulo: accion + ' costo de envío',
       mensaje: '¿Deseas ' + accion.toLowerCase() + ' «' + item.nombre + '»?', confirmarTexto: accion, cancelarTexto: 'Cancelar' }).catch(() => false);
     if (!this.vigente(empresa)) return;
     if (!confirmado || !this.ready()) { this.saving.set(false); return; }
-    this.service.cambiarEstado(item.id,!item.activo).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { if (!this.vigente(empresa)) return; this.saving.set(false); this.notice.set('Estado actualizado.'); this.cargar(); },
-      error: err => { if (!this.vigente(empresa)) return; this.saving.set(false); this.error.set(err.error?.message ?? 'No se pudo cambiar el estado.'); }
+    this.service.cambiarEstado(item.id,!item.activo).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        if (!this.vigente(empresa)) return;
+        this.saving.set(false);
+        if (res?.success === false) { this.error.set(this.mensajeRespuesta(res.message,'No se pudo cambiar el estado.')); return; }
+        const data = res?.data as { id?: unknown; activo?: unknown } | null | undefined;
+        if (res?.success !== true || data?.id !== item.id || data?.activo !== !item.activo) {
+          this.cargar(); this.error.set('No se pudo confirmar el cambio de estado. Revisa el listado actualizado.'); return;
+        }
+        this.notice.set('Estado actualizado.'); this.cargar();
+      },
+      error: err => {
+        if (!this.vigente(empresa)) return; this.saving.set(false);
+        if (!err.status || err.status >= 500) { this.cargar(); this.error.set('No se pudo confirmar el cambio de estado. Revisa el listado actualizado.'); return; }
+        this.error.set(err.error?.message ?? 'No se pudo cambiar el estado.');
+      }
     });
   }
   async eliminar(item: CostoEnvio): Promise<void> {
     const empresa = this.tenant.contextoVerificado();
     if (!empresa || !this.ready() || this.saving()) return;
     if (item.activo && item.esPredeterminado) { this.error.set('Asigne otra tarifa predeterminada antes de eliminar esta.'); return; }
-    this.saving.set(true);
+    this.saving.set(true); this.notice.set(null);
     const confirmado = await this.alerts.confirmar({ titulo:'Eliminar costo de envío', mensaje:`Se eliminará lógicamente “${item.nombre}”.`,
       detalle:'Se conservarán los documentos históricos y el registro de auditoría.', tipo:'peligro', confirmarTexto:'Eliminar', cancelarTexto:'Cancelar' }).catch(() => false);
     if (!this.vigente(empresa)) return;
     if (!confirmado || !this.ready()) { this.saving.set(false); return; }
     this.error.set(null);
-    this.service.delete(item.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { if (!this.vigente(empresa)) return; this.saving.set(false); this.notice.set('Tarifa eliminada.'); this.cargar(); },
-      error: err => { if (!this.vigente(empresa)) return; this.saving.set(false); this.error.set(err.error?.message ?? 'No se pudo eliminar la tarifa.'); }
+    this.service.delete(item.id).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        if (!this.vigente(empresa)) return;
+        this.saving.set(false);
+        if (res?.success === false) { this.error.set(this.mensajeRespuesta(res.message,'No se pudo eliminar la tarifa.')); return; }
+        const data = res?.data as { id?: unknown } | null | undefined;
+        if (res?.success !== true || data?.id !== item.id) {
+          this.cargar(); this.error.set('No se pudo confirmar la eliminación. Revisa el listado actualizado.'); return;
+        }
+        this.notice.set('Tarifa eliminada.'); this.cargar();
+      },
+      error: err => {
+        if (!this.vigente(empresa)) return; this.saving.set(false);
+        if (!err.status || err.status >= 500) { this.cargar(); this.error.set('No se pudo confirmar la eliminación. Revisa el listado actualizado.'); return; }
+        this.error.set(err.error?.message ?? 'No se pudo eliminar la tarifa.');
+      }
     });
   }
   simular(campos: { departamento: string; ciudad: string; zona: string; modalidad: string; fecha: string }): void {
@@ -301,8 +377,15 @@ export class CostosEnvioComponent {
     this.simulacion.set(null); this.simulacionError.set(null); this.simulando.set(true);
     this.service.resolver({ departamento:raw.departamento?.trim() || undefined, ciudad:raw.ciudad?.trim() || undefined,
       zona:raw.zona?.trim() || undefined, modalidad:raw.modalidad?.trim() || undefined,
-      fechaUtc:raw.fecha ? new Date(raw.fecha).toISOString() : undefined }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: res => { if (!this.vigente(empresa) || request !== this.simulacionRequest) return; this.simulacion.set(res.data); this.simulando.set(false); },
+      fechaUtc:raw.fecha ? new Date(raw.fecha).toISOString() : undefined }).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        if (!this.vigente(empresa) || request !== this.simulacionRequest) return;
+        this.simulando.set(false);
+        if (res?.success !== true || !this.tarifaValida(res.data)) {
+          this.simulacionError.set(res?.success === false ? this.mensajeRespuesta(res.message,'No se pudo resolver una tarifa.') : 'La respuesta de simulación no es válida.'); return;
+        }
+        this.simulacion.set(res.data);
+      },
       error: err => { if (!this.vigente(empresa) || request !== this.simulacionRequest) return; this.simulando.set(false);
         this.simulacionError.set(err.error?.message ?? 'No se pudo resolver una tarifa.'); }
     });
@@ -314,8 +397,22 @@ export class CostosEnvioComponent {
     this.historialItem.set(item); this.historial.set(null); this.historialError.set(null); this.historialLoading.set(true);
     if (!this.modalRef) this.abrirModal('historial', this.historialModal, 'l', 'Historial: ' + item.nombre);
     const request = ++this.historialRequest;
-    this.service.historial(item.id,page).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: res => { if (!this.vigente(empresa) || this.historialItem()?.id !== item.id || request !== this.historialRequest) return; this.historial.set(res.data); this.historialLoading.set(false); },
+    this.service.historial(item.id,page).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => {
+        if (!this.vigente(empresa) || this.historialItem()?.id !== item.id || request !== this.historialRequest) return;
+        this.historialLoading.set(false);
+        const data = res?.data;
+        if (res?.success !== true || !data || !Array.isArray(data.items) || data.page !== page
+          || !Number.isSafeInteger(data.pageSize) || data.pageSize < 1 || data.pageSize > 100 || data.items.length > data.pageSize
+          || !Number.isSafeInteger(data.totalCount) || data.totalCount < data.items.length
+          || !Number.isSafeInteger(data.totalPages) || data.totalPages < 0
+          || !data.items.every(x => x && Number.isSafeInteger(x.id) && x.id > 0 && typeof x.accion === 'string'
+            && typeof x.nombreUsuario === 'string' && typeof x.descripcion === 'string' && typeof x.fecha === 'string' && Number.isFinite(Date.parse(x.fecha)))
+          || new Set(data.items.map(x => x.id)).size !== data.items.length) {
+          this.historialError.set(res?.success === false ? this.mensajeRespuesta(res.message,'No se pudo consultar el historial.') : 'La respuesta del historial no es válida.'); return;
+        }
+        this.historial.set(data);
+      },
       error: err => { if (!this.vigente(empresa) || this.historialItem()?.id !== item.id || request !== this.historialRequest) return; this.historialLoading.set(false); this.historialError.set(err.error?.message ?? 'No se pudo consultar el historial.'); }
     });
   }
