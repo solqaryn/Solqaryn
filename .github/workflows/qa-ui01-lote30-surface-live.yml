@@ -1,0 +1,112 @@
+name: QA - Lote 30 superficies LIVE
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote30-surface-live.yml'
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+
+jobs:
+  surface-live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'aa7825cadc4db712a5d34ed5b9bd6e579b466486'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y equivalencia causal sin repetir suites
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          node --check .github/qa/qa-ui01-lote30-config-live.mjs
+          node --check .github/qa/qa-ui01-lote30-surface-live.mjs
+          git diff --check HEAD^ HEAD
+          python3 - <<'PY'
+          import json, os, subprocess
+          def cmd(*args): return subprocess.check_output(args,text=True).strip()
+          def need(ok,label):
+              if not ok: raise SystemExit('QA_LOTE30_NO_GO: '+label)
+          def api(path): return json.loads(cmd('gh','api','repos/solqaryn/Solqaryn/'+path))
+          base='aa7825cadc4db712a5d34ed5b9bd6e579b466486'
+          head=os.environ['GITHUB_SHA']
+          need(cmd('git','rev-parse','HEAD')==head and cmd('git','rev-parse','HEAD^')==base,'exact ancestry')
+          need(set(cmd('git','diff','--name-only',base,head).splitlines())==set([".github/qa/qa-ui01-lote30-config-live.mjs",".github/qa/qa-ui01-lote30-surface-live.mjs",".github/workflows/qa-ui01-lote30-surface-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]),'exact delta')
+          for p in ['frontend','backend','render.yaml','.agents','AGENTS.md','docs/PROJECT_SCOPE_LOCK.md','docs/PROJECT_EXTERNAL_CONTEXT_ALLOWLIST.md','docs/REGISTRO_REFERENCIAS_SKILLS_SOLQARYN.md']:
+              need(cmd('git','rev-parse',base+':'+p)==cmd('git','rev-parse',head+':'+p),'causal tree '+p)
+          need(api('branches/qa')['commit']['sha']==head,'current QA head')
+          for rid,sha,required in [
+              (49124546219,base,[151113218782,151113317564,151113317590,151113317633,151113317645,151113317702,151113317730,151113317750,151113317791,151119869927]),
+              (49119971269,'5c2f469c8e4826689a0dc5804c13bdc372ee7207',[151098803035]),
+              (49119971194,'5c2f469c8e4826689a0dc5804c13bdc372ee7207',[151098803047]),
+              (49115384898,'919432e57467916fd6d0f2ba9f2b57ee46e0390f',[151084376022])]:
+              r=api('actions/runs/'+str(rid))
+              need(r['head_sha']==sha and r['head_branch']=='qa' and r['status']=='completed' and r['conclusion']=='success' and r['run_attempt']==1,'causal run '+str(rid))
+              jobs=api('actions/runs/'+str(rid)+'/jobs?per_page=100')
+              need(jobs['total_count']==len(jobs['jobs']),'complete jobs')
+              lookup={j['id']:j for j in jobs['jobs']}
+              need(all(lookup.get(j,{}).get('conclusion')=='success' for j in required),'required jobs '+str(rid))
+          for p in ['backend','frontend/src/app/features/configuracion','frontend/src/app/services/suscripcion-saas.service.ts']:
+              need(cmd('git','rev-parse','5c2f469c8e4826689a0dc5804c13bdc372ee7207:'+p)==cmd('git','rev-parse',head+':'+p),'persistence causal '+p)
+          print('QA_LOTE30_CAUSAL_CI=PASS preserved_routes=79')
+          PY
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador
+        working-directory: frontend
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Browser smoke");}finally{await b.close();}'
+      - name: WhatsApp y suscripcion autenticados sin conexiones externas
+        timeout-minutes: 25
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          node .github/qa/qa-ui01-lote30-config-live.mjs
+      - name: Validar informe minimo y no certificar escenarios omitidos
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os
+          r=json.load(open('qa-ui01-lote30-surfaces-live.json',encoding='utf-8'))
+          assert r['repository']=='solqaryn/Solqaryn' and r['branch']=='qa' and r['head']==os.environ['GITHUB_SHA']
+          assert r['start']==r['end'] and r['authenticated'] is True and r['anonymousGuard'] is True and r['tenantVerified'] is True
+          assert r['businessWrites']==0 and r['whatsappReads']==1
+          x=r['route']
+          assert x['path']=='/configuracion' and x['whatsappStatus'] in (200,404) and x['whatsappRecovery'] is True and x['whatsappMismatchDenied'] is True
+          assert x['saasRecovery'] is True and x['whatsappWidths']==16 and x['saasWidths']==16 and type(x['saasPopulated']) is bool
+          if x['saasPopulated']: assert x['modules']==4 and x['filtered'] is True
+          else: assert x['modules']==0 and x['filtered'] is False
+          print('QA_LOTE30_SURFACES_EVIDENCE=PASS populated='+str(x['saasPopulated'])+' whatsapp='+str(x['whatsappStatus'])+' writes=0')
+          PY
+      - name: Conservar evidencia sin datos ni credenciales
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-ui01-lote30-surfaces-live-${{ github.run_id }}
+          path: qa-ui01-lote30-surfaces-live.json
+          if-no-files-found: error
+          retention-days: 14

@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { checkSurfaces } from './qa-ui01-lote30-surface-live.mjs';
 
 const frontend = resolve('frontend');
 const require = createRequire(resolve(frontend, 'package.json'));
@@ -10,12 +11,14 @@ const { expect: baseExpect } = require('@playwright/test');
 const expect = baseExpect.configure({ timeout: 30000 });
 const FRONT = 'https://solqarynqa-nu.vercel.app';
 const BACKEND = 'https://solqaryn.onrender.com';
+const surfaceMode = process.env.GITHUB_WORKFLOW === 'QA - Lote 30 superficies LIVE';
+let whatsappReads = 0;
 const widths = [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560];
 function check(value, label) { if (!value) throw Error('QA_LOTE30_LIVE_NO_GO:' + label); }
 function scope() {
   check(process.env.CI === 'true' && process.env.GITHUB_REPOSITORY === 'solqaryn/Solqaryn' &&
     process.env.GITHUB_REF === 'refs/heads/qa' && process.env.GITHUB_RUN_ATTEMPT === '1' &&
-    process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_WORKFLOW === 'QA - Lote 30 configuracion LIVE', 'strict qa runner');
+    process.env.GITHUB_EVENT_NAME === 'push' && (process.env.GITHUB_WORKFLOW === 'QA - Lote 30 configuracion LIVE' || surfaceMode), 'strict qa runner');
   check(process.env.QA_LIVE_USERNAME && process.env.QA_LIVE_PASSWORD &&
     /^[1-9]\d{0,14}$/.test(process.env.QA_LIVE_TENANT || ''), 'designated existing QA account');
 }
@@ -63,6 +66,19 @@ function waitGet(page,path,params={},status=null,timeout=45000) {
 async function guard(ctx) {
   await ctx.route('**/*',async route=>{
     const r=route.request(),url=new URL(r.url()),method=r.method();
+    if (surfaceMode && method === 'POST' && apiMatch(url,'/whatsapp/iniciar-whatsapp')) {
+      let valid = false;
+      try {
+        const payload = r.postDataJSON();
+        const headers = await r.allHeaders();
+        valid = Object.keys(payload).length === 1 && String(payload.empresaId) === process.env.QA_LIVE_TENANT &&
+          headers['x-empresa-id'] === process.env.QA_LIVE_TENANT && headers.authorization?.startsWith('Bearer ');
+      } catch { /* fail closed */ }
+      if (!valid || whatsappReads !== 0) { businessWrites++; await route.abort(); return; }
+      whatsappReads++;
+      await route.continue();
+      return;
+    }
     if (!['GET','HEAD','OPTIONS'].includes(method) &&
         !(method==='POST' && url.origin===FRONT &&
           ['/api/auth/login','/api/auth/renovar'].includes(url.pathname))) {
@@ -387,6 +403,19 @@ async function run(){
       const page=await ctx.newPage();
       page.setDefaultTimeout(30000);page.setDefaultNavigationTimeout(45000);
       const grants=await login(page);
+      if(surfaceMode){
+        stage='corrected configuration surfaces';
+        const route=await checkSurfaces({page,grants,FRONT,expect,check,header,waitGet,envelope,geometry,can});
+        stage='surface final identity';
+        const end=await identity(ctx);
+        check(start.back===end.back&&start.front===end.front,'stable served identity');
+        check(businessWrites===0&&whatsappReads===1,'read-only WhatsApp contract and no business writes');
+        const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,start,end,
+          authenticated:true,anonymousGuard:true,tenantVerified:true,route,businessWrites,whatsappReads};
+        writeFileSync('qa-ui01-lote30-surfaces-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
+        console.log('QA_LOTE30_SURFACES_LIVE=PASS writes=0 whatsappRead=1');
+        return;
+      }
       const route=await configuration(page,grants);
       stage='final identity and evidence';
       const end=await identity(ctx);
