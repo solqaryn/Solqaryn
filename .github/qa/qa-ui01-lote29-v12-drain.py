@@ -53,18 +53,30 @@ def rows():
         found.append((int(m[1]),m[2],int(m[3])))
     return found
 
-# A sleeping connection can still own an open transaction. Require independent
-# transaction evidence before terminating; never terminate an active query or a
-# session whose database or account is no longer the exact QA binding.
-def no_open_transaction(ident):
+# The owner explicitly authorized disconnecting the single interfering QA session,
+# and subsequently reported that it is idle with no process executing. This is
+# authority to disconnect, not evidence that INNODB_TRX is readable or empty.
+# A known open transaction is still an absolute stop. If metadata is unavailable,
+# disconnection is limited to the one original, repeatedly observed idle session;
+# MySQL may roll back any uncommitted work on that connection.
+need(os.environ.get("QA_OWNER_AUTHORIZED_SINGLE_IDLE_DISCONNECT")=="1",
+     "explicit owner-confirmed single idle disconnect required")
+def transaction_state(ident):
     check=sql("SELECT COUNT(*) FROM INFORMATION_SCHEMA.INNODB_TRX WHERE trx_mysql_thread_id="+str(ident)+";",True)
-    return check=="0"
+    if check is None:
+        return "unavailable"
+    need(check.isdigit(),"unexpected transaction state")
+    return "clear" if check=="0" else "open"
 
 initial=rows()
+need(len(initial)<=1,"owner authorization is limited to the single reported session")
+original=initial[0][0] if initial else None
 print("QA_V12_DRAIN_INITIAL_VISIBLE="+str(len(initial)),flush=True)
 closed=0
 quiet=0
 blocked_transactions=False
+metadata_unavailable=False
+owner_disconnect_used=False
 for attempt in range(18):
     others=rows()
     foreign=sql("SELECT COUNT(*) FROM INFORMATION_SCHEMA.PROCESSLIST WHERE DB='solqaryn_qa' AND USER<>'solqaryn_qa_user' AND ID<>CONNECTION_ID();")
@@ -75,21 +87,41 @@ for attempt in range(18):
             break
     else:
         quiet=0
+        need(len(others)==1 and original is not None and others[0][0]==original and closed==0,
+             "additional or reconnected session; no further termination authorized")
         for ident,command,age in others:
-            if command!="Sleep" or age<5:
+            if command!="Sleep" or age<15:
                 continue
-            if not no_open_transaction(ident):
+            state=transaction_state(ident)
+            if state=="open":
                 blocked_transactions=True
                 continue
+            if state=="unavailable":
+                metadata_unavailable=True
+            time.sleep(3)
             fresh=rows()
-            if not any(i==ident and cmd=="Sleep" and seconds>=5 for i,cmd,seconds in fresh):
+            if not (len(fresh)==1 and fresh[0][0]==ident and fresh[0][1]=="Sleep" and fresh[0][2]>=age):
                 continue
+            last=transaction_state(ident)
+            if last=="open":
+                blocked_transactions=True
+                continue
+            if last=="unavailable":
+                metadata_unavailable=True
+            # Recheck the dedicated QA user/database filter immediately before KILL.
+            # A reconnect with another id or any observed running query is not killed.
+            fresh=rows()
+            if not (len(fresh)==1 and fresh[0][0]==ident and fresh[0][1]=="Sleep" and fresh[0][2]>=15):
+                continue
+            owner_disconnect_used=(state=="unavailable" or last=="unavailable")
             result=sql("KILL CONNECTION "+str(ident)+";",True)
-            if result is None:
-                need(not any(i==ident for i,_,_ in rows()),"QA session termination failed")
-            else:
+            remaining=rows()
+            need(not remaining,"connection remains or reconnected after termination")
+            if result is not None:
                 closed+=1
                 print("QA_V12_DRAIN_IDLE_SESSION_TERMINATED",flush=True)
+                if owner_disconnect_used:
+                    print("QA_V12_DRAIN_OWNER_AUTHORITY_USED=transaction_metadata_unavailable",flush=True)
     time.sleep(5)
 end=rows()
 need(sql(topology)=="142:120:1:0","schema changed unexpectedly")
@@ -99,14 +131,16 @@ need(sql("SELECT COUNT(*) FROM CargasMasivas;")=="0","historical imports changed
 report={"repository":"solqaryn/Solqaryn","branch":"qa","sha":os.environ["GITHUB_SHA"],
         "environment":"QA","topology":"142:120:1:0","initialVisible":len(initial),
         "terminatedIdle":closed,"finalVisible":len(end),"quietSamples":quiet,
-        "unverifiedTransactionSafety":blocked_transactions,"ddl":False,
+        "knownOpenTransactionObserved":blocked_transactions,
+        "transactionMetadataUnavailable":metadata_unavailable,
+        "ownerAuthorizedIdleDisconnectUsed":owner_disconnect_used,"ddl":False,
         "businessWrites":0,"sustainedExternalWriterExclusionCertified":False}
 path=pathlib.Path(os.environ["RUNNER_TEMP"])/"qa-v12-drain.json"
 path.write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")
 path.chmod(0o600)
 print("QA_V12_DRAIN_OBSERVED="+str(len(end))+" terminated="+str(closed)+" quiet="+str(quiet)+" ddl=0",flush=True)
 if blocked_transactions and end:
-    print("QA_V12_DRAIN_LIMIT=transaction_state_not_proven",flush=True)
+    print("QA_V12_DRAIN_LIMIT=known_open_transaction",flush=True)
 need(not end and quiet>=4,"visible sessions remain or reconnect")
 print("QA_V12_VISIBLE_QUIET=PASS",flush=True)
 print("QA_V12_SUSTAINED_EXCLUSION=NOT_CERTIFIED",flush=True)

@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   drain:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '0ca62cb0d75900a370dc459b2c79675c1be9acb1'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '67d4c95718a294b6b1a45ee2bd9063a71b828096'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: QA
@@ -32,17 +32,19 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = '0ca62cb0d75900a370dc459b2c79675c1be9acb1'
+          test "$(git rev-parse HEAD^)" = '67d4c95718a294b6b1a45ee2bd9063a71b828096'
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           python3 -m py_compile '.github/qa/qa-ui01-lote29-v12-drain.py'
           python3 - <<'PY'
           import os, subprocess
           def git(*args): return subprocess.check_output(["git",*args],text=True).strip()
-          assert set(git("diff","--name-only","HEAD^","HEAD").splitlines())==set([".github/qa/qa-ui01-lote29-v12-drain.py",".github/workflows/qa-ui01-lote29-v12-drain.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE29_V12_PREAPLICACION_2026-12-13.md","docs/evidencias/QA_LOTE30_PERSISTENCIA_LIVE_2026-12-13.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
+          assert set(git("diff","--name-only","HEAD^","HEAD").splitlines())==set([".github/qa/qa-ui01-lote29-v12-drain.py",".github/workflows/qa-ui01-lote29-v12-drain.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE29_V12_PREAPLICACION_2026-12-13.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"])
           PY
           git diff --quiet '0ca62cb0d75900a370dc459b2c79675c1be9acb1' HEAD -- backend frontend render.yaml .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md docs/REGISTRO_REFERENCIAS_SKILLS_SOLQARYN.md docs/PROJECT_EXTERNAL_CONTEXT_ALLOWLIST.md
           gh api repos/solqaryn/Solqaryn/actions/runs/49129286232 | jq -e '.head_sha=="0ca62cb0d75900a370dc459b2c79675c1be9acb1" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/151128303581 | jq -e '.run_id==49129286232 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/49130129448 | jq -e '.head_sha=="67d4c95718a294b6b1a45ee2bd9063a71b828096" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16682308947 | jq -e '.expired==false and .digest=="sha256:2acdbdf3244932488e310c0f02c9c5c910da44e9a2e4fd15a323eb01b906268a"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/16681819459 | jq -e '.expired==false and .digest=="sha256:4de4851727e33249a208b337df4c4ee0cd17a3d27d2ad8723196d9168a25a9b9"' >/dev/null
       - name: Esperar mantenimiento institucional QA y verificar identidad
         env:
@@ -65,8 +67,9 @@ jobs:
           test "$ok" = 1
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           echo QA_V12_DRAIN_MAINTENANCE=PASS
-      - name: Drenar exclusivamente conexiones ociosas QA autorizadas
+      - name: Drenar unica conexion ociosa QA autorizada por propietario
         env:
+          QA_OWNER_AUTHORIZED_SINGLE_IDLE_DISCONNECT: '1'
           DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
           DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
           DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
