@@ -377,6 +377,33 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
 
         // Apply the existing platform contrast evaluator to the authenticated ERP matrix.
         await page.evaluate(() => document.fonts.ready);
+        // The dependent selects remain disabled; their visible labels must still be legible.
+        const dependentLabels = route === '/productos' ? [/^Modelo$/] :
+          route === '/inventario/movimientos' ? [/^Variante$/, /^Ubicación$/] : [];
+        for (const name of dependentLabels) {
+          const field = main.locator('mat-form-field').filter({
+            has: page.locator('mat-label').filter({ hasText: name })
+          });
+          await expect(field.locator('mat-select')).toBeDisabled();
+          const label = field.locator('mat-label');
+          await expect(label).toBeVisible();
+          const evidence = await auditCssTextContrast(label);
+          expect.soft(evidence.evaluados, route + ': dependent label ' + name).toBeGreaterThan(0);
+          expect.soft(evidence.indeterminados).toEqual({});
+          expect.soft(evidence.fallos).toEqual([]);
+          await attachJson(testInfo, 'erp-dependent-label-' + route.replaceAll('/', '_') + '-' + name.source, evidence);
+        }
+        if (route === '/inventario/movimientos') {
+          for (const status of ['entrada', 'salida']) {
+            const badge = main.locator('.tipo.' + status + ':visible').first();
+            await expect(badge).toBeVisible();
+            const evidence = await auditCssTextContrast(badge);
+            expect.soft(evidence.evaluados, 'Kardex ' + status).toBeGreaterThan(0);
+            expect.soft(evidence.indeterminados).toEqual({});
+            expect.soft(evidence.fallos).toEqual([]);
+            await attachJson(testInfo, 'erp-kardex-' + status, evidence);
+          }
+        }
         const contrast = await auditCssTextContrast(main);
         const geometry = await page.evaluate(() => ({
           html: document.documentElement.scrollWidth,

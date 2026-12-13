@@ -36,8 +36,8 @@
 .numbers { white-space: nowrap; }
 .numbers strong { display: block; font-size: 14px; }
 .tipo { display: inline-flex; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--color-text-muted) 12%, transparent); color: var(--color-text-muted); font-size: 10px; font-weight: 700; white-space: nowrap; }
-.tipo.entrada { background: color-mix(in srgb, var(--color-success) 11%, transparent); color: var(--color-success); }
-.tipo.salida { background: color-mix(in srgb, var(--color-danger) 10%, transparent); color: var(--color-danger); }
+.tipo.entrada { background: color-mix(in srgb, var(--color-success) 11%, transparent); color: var(--color-success-text); }
+.tipo.salida { background: color-mix(in srgb, var(--color-danger) 10%, transparent); color: var(--color-danger-text); }
 .tipo.reversion { background: rgba(245, 158, 11, .12); color: #b45309; }
 .correlation-cell { max-width: 220px; }
 .correlation-cell code { display: inline-block; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 5px; padding: 3px 5px; background: color-mix(in srgb, var(--color-text-muted) 9%, transparent); font-size: 10px; }
@@ -61,3 +61,6 @@
   .filter-actions button { width: 100%; }
   .subtitle { font-size: 12px; }
 }
+
+// Keep dependent controls disabled until their parent is selected; only the label changes.
+.mat-mdc-form-field-disabled mat-label { color: var(--color-text-muted); }

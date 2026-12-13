@@ -251,6 +251,18 @@ async function measurePrivateContrast(page, tenant, route, zoom, state) {
     await document.fonts.ready;
     await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
   });
+  if (route === '/productos' && (state === 'ready' || state === 'keyboard-focus')) {
+    const modelField = main.locator('mat-form-field').filter({
+      has: page.locator('mat-label').filter({hasText:/^Modelo$/})
+    });
+    await expect(modelField.locator('mat-select')).toBeDisabled();
+    const label = modelField.locator('mat-label');
+    await expect(label).toBeVisible();
+    const labelSample = await auditCssTextContrast(label);
+    contrastEvidence.push({tenant, route, zoom, state:state+'-modelo-label', ...labelSample});
+    assert.ok(labelSample.evaluados > 0, 'Dependent Modelo label must be measurable');
+    assert.deepEqual(labelSample.indeterminados, {}, 'Dependent Modelo label composition');
+  }
   const sample = await auditCssTextContrast(main);
   contrastEvidence.push({tenant, route, zoom, state, ...sample});
   assert.ok(Math.abs(sample.controlPositivo - 21) < 1e-8, 'Contrast positive control');
