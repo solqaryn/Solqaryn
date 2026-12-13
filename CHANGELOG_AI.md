@@ -1,5 +1,17 @@
 # CHANGELOG_AI
 
+## 2026-12-12 Honduras — Lote 27: formularios directos de descuentos e impuestos
+
+Se integra el candidato `3b4b6f45c2ba69adc0c642c2c3e69772a8df4294` sobre el cierre del lote 26 (`fc008006db3473f627db84df7b36d39c09cf1eff`), conservando 74/150 rutas certificadas. Cuatro rutas directas, 25 casos dirigidos nuevos, recuperación y concurrencia, integridad de respuestas comerciales, validación de campos y alcance, código fiscal inmutable y relectura ante rechazo del consumidor del lote 07. Pendiente CI y LIVE. Sin cambios de backend, cálculo, permisos, esquema, datos ni infraestructura. MAPA_ARQUITECTURA: NO_APLICA; rollback por revert.
+
+## 2026-12-12 Honduras — Refuerzo preventivo de cargas y altas comerciales
+
+Se amplía el candidato de formularios directos con validación de banderas booleanas, textos y valores opcionales en la carga, evitando que respuestas parciales se conviertan silenciosamente en parámetros comerciales distintos. Impuestos exige operaciones no vacías y únicas, monto fijo cuando corresponde, y mantiene código inmutable durante edición. Se agregan seis casos dirigidos (tres por formulario): carga parcial rechazada, alta positiva y alta con ID positivo pero contenido incompatible que no permite reenvío. Total 25 casos nuevos del bloque, pendiente de CI; no cambia backend, cálculo, datos, esquema ni matriz certificada. MAPA_ARQUITECTURA: NO_APLICA; rollback por revert.
+
+## 2026-12-12 Honduras — Candidato de formularios directos de descuentos e impuestos
+
+Se prepara el siguiente bloque de cuatro rutas directas sin mover el HEAD del LIVE de roles/permisos. Los formularios compartidos antes leían snapshot una sola vez, podían aplicar una respuesta tardía y no finalizaban una consulta vacía. Se sigue paramMap con generación y cancelación de lectura, se limpian valores al cambiar identidad/autoridad, se exige Ver y Editar para consulta de edición y se revalida identidad y borrador tras confirmación. Se rechazan respuestas vacías o incompatibles y se exige coincidencia de todos los campos editables y conjuntos de alcance; normalización de códigos conforme al backend. Una mutación incierta bloquea el reenvío hasta relectura explícita o retorno al listado. 18 pruebas de los dos componentes y una de equivalencia comercial, conectadas a CI. El E2E del lote 07 conserva rechazo, alcance, código fiscal inmutable y conteo exacto de escrituras, con relectura real antes del nuevo intento. Se preservan las 71/150 certificaciones y los listados certificados en su alcance histórico; pendiente CI y LIVE de las subrutas. Sin cambios de API, reglas de cálculo, datos, esquema, seguridad de backend, infraestructura ni versiones. MAPA_ARQUITECTURA: NO_APLICA; rollback por revert.
+
 ## 2026-12-12 Honduras — Lote 26: cierre de formularios directos de roles y matriz de permisos
 
 **Dictamen vigente: 74/150 rutas CERTIFICADAS (49,33 %), 76 NO CERTIFICADAS; 54/54 prioritarias; lotes 01 a 26 cerrados.** Se certifican `/roles/nuevo`, `/roles/1/editar` y `/permisos`, conservando las 71 rutas anteriores, incluido el listado `/roles` del lote 08 en su alcance documentado.

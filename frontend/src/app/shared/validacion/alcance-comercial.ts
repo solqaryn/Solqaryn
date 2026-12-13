@@ -34,3 +34,21 @@ export function guardadoComercialConfirmado(respuesta: unknown, idEsperado: numb
   return res.success === true && esIdAlcance(res.data?.id) &&
     (idEsperado === null || res.data.id === idEsperado);
 }
+
+/** Compara el contrato editable completo, no solamente el identificador. */
+export function coincidenciaComercial(esperado: object, recibido: unknown): boolean {
+  if (!recibido || typeof recibido !== 'object' || Array.isArray(recibido)) return false;
+  const datos = recibido as Record<string, unknown>;
+  return Object.entries(esperado).every(([clave, valor]) => {
+    const actual = datos[clave];
+    if (Array.isArray(valor)) {
+      if (!Array.isArray(actual) || actual.length !== valor.length ||
+          new Set(actual).size !== actual.length || new Set(valor).size !== valor.length) return false;
+      return valor.every(x => actual.includes(x));
+    }
+    if (clave === 'fechaInicio' || clave === 'fechaFin') {
+      return valor == null ? actual == null : typeof actual === 'string' && actual.slice(0, 10) === valor;
+    }
+    return valor == null ? actual == null : actual === valor;
+  });
+}

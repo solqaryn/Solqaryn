@@ -4904,8 +4904,17 @@ for (const c of [
         expect((await rejected.json()).success).toBe(false);
         await expect(editor.getByRole('alert')).toContainText('El servidor no confirmó el guardado');
         await expect(nombre).toHaveValue(edited);
+        await expect(save).toBeDisabled();
         expect((await detalle(created.id)).nombre).toBe(tag);
       } finally { await page.unroute(match,reject); }
+      const retry=editor.getByRole('button',{name:'Reintentar carga',exact:true});
+      const [reread]=await Promise.all([responseFor(page,endpoint),retry.click()]);
+      expect(await data<Registro>(reread)).toMatchObject({id:created.id,nombre:tag,productoIds:[idProducto]});
+      await expect(nombre).toHaveValue(tag);
+      await expect(ids).toHaveValue(String(idProducto));
+      if(c.impuesto) await expect(editor.locator('input[formcontrolname="codigo"]')).toBeDisabled();
+      await nombre.fill(edited);
+      await expect(save).toBeEnabled();
       await save.click();
       const [updated]=await Promise.all([responseFor(page,endpoint,{},'PUT'),confirmar('Guardar')]);
       expect(await data<Registro>(updated)).toMatchObject({id:created.id,nombre:edited,productoIds:[idProducto]});

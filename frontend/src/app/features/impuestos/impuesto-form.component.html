@@ -59,12 +59,13 @@
     <mat-form-field appearance="outline"><mat-label>IDs de proveedor exento</mat-label><input matInput formControlName="proveedorExentoIdsTexto" />@if (form.controls.proveedorExentoIdsTexto.hasError('idsInvalidos')) { <mat-error>Usa enteros positivos separados por comas.</mat-error> }</mat-form-field>
   </div>
 
+  @if (loading()) { <p role="status">Consultando registro...</p> }
   @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
   @if (errorCarga()) { <button mat-stroked-button type="button" [disabled]="loading() || saving()" (click)="reintentarRegistro()">Reintentar carga</button> }
 
   @if (!editor.ref) {
 <div class="form-actions">
-    <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || loading() || saving()">
+    <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || form.disabled || loading() || saving() || guardadoIncierto()">
       {{ saving() ? 'Guardando...' : 'Guardar' }}
     </button>
     <a routerLink="/impuestos" mat-button>Cancelar</a>
@@ -75,7 +76,7 @@
 @if (editor.ref) {
   <mat-dialog-actions align="end">
     <button mat-button type="button" [disabled]="saving()" (click)="cancelarModal()">Cancelar</button>
-    <button mat-flat-button color="primary" type="submit" form="impuesto-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+    <button mat-flat-button color="primary" type="submit" form="impuesto-form-institucional" [disabled]="form.invalid || form.disabled || loading() || saving() || guardadoIncierto()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
   </mat-dialog-actions>
 }
 </div>

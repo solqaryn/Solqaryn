@@ -1,7 +1,8 @@
 import { MatDialogModule } from '@angular/material/dialog';
 import { crearEditorInstitucional } from '../../shared/modal-institucional/acciones-institucionales';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, inject, signal, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
+import { Subscription, take, defaultIfEmpty } from 'rxjs';
 
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -13,7 +14,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { ImpuestoService } from '../../services/impuesto.service';
 
-import { esIdAlcance, guardadoComercialConfirmado, idsRespuestaValidos, parseIdsAlcance, validarIdsAlcance } from '../../shared/validacion/alcance-comercial';
+import { esIdAlcance, guardadoComercialConfirmado, coincidenciaComercial, idsRespuestaValidos, parseIdsAlcance, validarIdsAlcance } from '../../shared/validacion/alcance-comercial';
 
 @Component({
   selector: 'app-impuesto-form',
@@ -43,6 +44,10 @@ export class ImpuestoFormComponent implements OnInit {
   readonly saving = signal(false);
   readonly errorMessage = signal<string | null>(null);
   private impuestoId: number | null = null;
+  private generacion = 0;
+  private lectura?: Subscription;
+  private iniciado = false;
+  readonly guardadoIncierto = signal(false);
 
   form = this.fb.group({
     nombre: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(150)]],
@@ -66,37 +71,107 @@ export class ImpuestoFormComponent implements OnInit {
     proveedorExentoIdsTexto: ['', validarIdsAlcance]
   });
 
-  constructor(private service: ImpuestoService, private route: ActivatedRoute, private router: Router) {}
+  private readonly valoresIniciales = this.form.getRawValue();
+
+  constructor(private service: ImpuestoService, private route: ActivatedRoute, private router: Router) {
+    effect(() => {
+      const vigente = this.autorizado(this.isEdit() ? 'Editar' : 'Crear');
+      if (vigente) return;
+      untracked(() => {
+        if (!this.iniciado) return;
+        ++this.generacion;
+        this.lectura?.unsubscribe();
+        this.form.reset(this.valoresIniciales);
+        this.form.disable();
+        this.loading.set(false);
+        this.saving.set(false);
+        this.errorCarga.set(this.isEdit() && esIdAlcance(this.impuestoId));
+        this.errorMessage.set('No hay autorización vigente para administrar este registro.');
+        this.editor.cerrar(false);
+      });
+    });
+  }
+
+  private autorizado(accion: 'Crear' | 'Editar'): boolean {
+    return this.editor.valido(accion) && (accion !== 'Editar' || this.editor.valido('Ver'));
+  }
 
   ngOnInit(): void {
-    const idParam = this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id');
-    const edicion = idParam != null;
-    if (!this.editor.valido(edicion ? 'Editar' : 'Crear')) { this.form.disable(); this.editor.cerrar(false); return; }
-    if (edicion) {
-      this.isEdit.set(true);
-      this.impuestoId = Number(idParam);
-      if (!esIdAlcance(this.impuestoId)) { this.form.disable(); this.errorMessage.set('Identificador de registro inválido.'); return; }
-      this.reintentarRegistro();
+    this.iniciado = true;
+    if (this.editor.ref) this.cargarRuta(this.editor.id ?? null);
+    else this.route.paramMap.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe(p => this.cargarRuta(p.get('id')));
+  }
+
+  private cargarRuta(param: string | number | null): void {
+    ++this.generacion;
+    this.lectura?.unsubscribe();
+    this.impuestoId = null;
+    this.isEdit.set(param !== null);
+    this.form.reset(this.valoresIniciales);
+    this.form.disable();
+    this.loading.set(false);
+    this.saving.set(false);
+    this.errorCarga.set(false);
+    this.guardadoIncierto.set(false);
+    this.errorMessage.set(null);
+    if (param !== null) {
+      const valor = String(param);
+      const id = /^[1-9][0-9]*$/.test(valor) ? Number(valor) : null;
+      if (!esIdAlcance(id)) {
+        this.errorMessage.set('Identificador de registro inválido.');
+        return;
+      }
+      this.impuestoId = id;
     }
+    if (!this.autorizado(this.isEdit() ? 'Editar' : 'Crear')) {
+      this.errorMessage.set('No hay autorización vigente para administrar este registro.');
+      this.editor.cerrar(false);
+      return;
+    }
+    if (this.isEdit()) this.reintentarRegistro();
+    else this.form.enable();
   }
 
   reintentarRegistro(): void {
     const id = this.impuestoId;
-    if (!esIdAlcance(id) || this.loading() || this.saving() || !this.editor.valido('Editar')) return;
+    if (!esIdAlcance(id) || this.loading() || this.saving() || !this.autorizado('Editar')) return;
+    const generacion = ++this.generacion;
+    this.lectura?.unsubscribe();
+    this.form.reset(this.valoresIniciales);
+    const actual = () => generacion === this.generacion && this.impuestoId === id && this.autorizado('Editar');
     this.loading.set(true);
     this.errorCarga.set(false);
     this.errorMessage.set(null);
     this.form.disable();
-    this.service.getById(id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: (res) => {
+    const fallo = () => {
+      if (!actual()) return;
+      this.loading.set(false);
+      this.form.disable();
+      this.errorCarga.set(true);
+      this.errorMessage.set('No se pudo cargar el registro. Reintenta la consulta.');
+    };
+    this.lectura = this.service.getById(id).pipe(take(1), defaultIfEmpty(null),
+      takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: (res) => {
+        if (!actual()) return;
         this.loading.set(false);
         const i = res?.data;
-        if (!this.editor.valido('Editar') || res?.success !== true || !i || i.id !== id ||
-            !idsRespuestaValidos(i.productoIds) || !idsRespuestaValidos(i.categoriaIds) || !idsRespuestaValidos(i.clienteExentoIds) || !idsRespuestaValidos(i.proveedorExentoIds) || !Array.isArray(i.operaciones) || !i.operaciones.every(op => op === 'Venta' || op === 'Compra') ||
+        if (res?.success !== true || !i || i.id !== id ||
+            typeof i.nombre !== 'string' || !i.nombre.trim() ||
+            (i.tipo !== 'Porcentaje' && i.tipo !== 'MontoFijo') ||
+            !Number.isFinite(i.tasa) || i.tasa < 0 ||
+            !Number.isSafeInteger(i.prioridad) || typeof i.activo !== 'boolean' ||
+            typeof i.codigo !== 'string' || !i.codigo.trim() ||
+            (i.descripcion != null && typeof i.descripcion !== 'string') ||
+            [i.incluidoEnPrecio, i.seCalculaAntesDescuento, i.acumulativo, i.requiereRetencion].some(v => typeof v !== 'boolean') ||
+            (i.tipo === 'MontoFijo' && i.montoFijo == null) ||
+            (i.montoFijo != null && (!Number.isFinite(i.montoFijo) || i.montoFijo < 0)) ||
+            !idsRespuestaValidos(i.productoIds) || !idsRespuestaValidos(i.categoriaIds) || !idsRespuestaValidos(i.clienteExentoIds) || !idsRespuestaValidos(i.proveedorExentoIds) || !Array.isArray(i.operaciones) || i.operaciones.length === 0 || new Set(i.operaciones).size !== i.operaciones.length || !i.operaciones.every(op => op === 'Venta' || op === 'Compra') ||
             (i.fechaInicio != null && typeof i.fechaInicio !== 'string') || (i.fechaFin != null && typeof i.fechaFin !== 'string')) {
           this.errorCarga.set(true);
           this.errorMessage.set('No se pudo confirmar la identidad o el alcance del registro.');
           return;
         }
+        this.guardadoIncierto.set(false);
         this.form.enable();
         this.form.patchValue({
           nombre: i.nombre, codigo: i.codigo, descripcion: i.descripcion,
@@ -111,15 +186,21 @@ export class ImpuestoFormComponent implements OnInit {
         // Codigo es la identidad técnica estable usada por el seed y por
         // snapshots/integraciones. Puede definirse al crear, no renombrarse.
         this.form.controls.codigo.disable({ emitEvent: false });
-      }, error: () => { this.loading.set(false); this.form.disable(); this.errorCarga.set(true); this.errorMessage.set('No se pudo cargar el registro.'); } });
+      }, error: fallo });
   }
 
   async submit(): Promise<void> {
     const accion = this.isEdit() ? 'Editar' : 'Crear';
-    if (!this.editor.valido(accion) || this.form.disabled || this.loading() || this.saving()) return;
+    if (!this.autorizado(accion) || this.form.disabled || this.loading() || this.saving() || this.guardadoIncierto()) return;
+    const generacion = this.generacion, id = this.impuestoId;
+    if (accion === 'Editar' && !esIdAlcance(id)) return;
+    const actual = () => generacion === this.generacion && id === this.impuestoId && this.autorizado(accion);
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     this.errorMessage.set(null);
     const v = this.form.getRawValue();
+    if (!Number.isSafeInteger(v.prioridad) || (v.tipo !== 'Porcentaje' && v.tipo !== 'MontoFijo')) {
+      this.errorMessage.set('Revisa el tipo y la prioridad del registro.'); return;
+    }
     const productoIds = parseIdsAlcance(v.productoIdsTexto);
     const categoriaIds = parseIdsAlcance(v.categoriaIdsTexto);
     const clienteExentoIds = parseIdsAlcance(v.clienteExentoIdsTexto);
@@ -137,12 +218,13 @@ export class ImpuestoFormComponent implements OnInit {
     if (v.aplicaCompra) operaciones.push('Compra');
 
     if (v.tasa == null || !Number.isFinite(v.tasa) || v.tasa < 0 ||
-        (v.tipo === 'MontoFijo' && (v.montoFijo == null || !Number.isFinite(v.montoFijo) || v.montoFijo < 0)) || operaciones.length === 0) {
+        (v.tipo === 'MontoFijo' && v.montoFijo == null) ||
+        (v.montoFijo != null && (!Number.isFinite(v.montoFijo) || v.montoFijo < 0)) || operaciones.length === 0) {
       this.errorMessage.set('Revisa la tasa, el monto fijo y las operaciones del impuesto.');
       return;
     }
     const valor = {
-      nombre: v.nombre!.trim(), codigo: v.codigo!.trim(), descripcion: v.descripcion || undefined,
+      nombre: v.nombre!.trim(), codigo: v.codigo!.trim().toUpperCase(), descripcion: v.descripcion || undefined,
       tipo: v.tipo!, tasa: v.tasa!, montoFijo: v.montoFijo ?? undefined,
       fechaInicio: v.fechaInicio || undefined, fechaFin: v.fechaFin || undefined,
       incluidoEnPrecio: !!v.incluidoEnPrecio, seCalculaAntesDescuento: !!v.seCalculaAntesDescuento,
@@ -153,24 +235,36 @@ export class ImpuestoFormComponent implements OnInit {
     };
 
     this.saving.set(true);
-    if (!await this.editor.confirmar(accion, { titulo: 'Confirmar ' + (this.isEdit() ? 'actualización' : 'creación'), mensaje: '¿Deseas guardar los datos del registro?', confirmarTexto: 'Guardar' })) { this.saving.set(false); return; }
-    if (!this.editor.valido(accion) || this.form.invalid || this.form.disabled || JSON.stringify(this.form.getRawValue()) !== JSON.stringify(v)) {
-      this.saving.set(false);
-      this.errorMessage.set('El registro o sus permisos cambiaron durante la confirmación. Revisa los datos.');
+    const confirmado = await this.editor.confirmar(accion, {
+      titulo: 'Confirmar ' + (accion === 'Editar' ? 'actualización' : 'creación'),
+      mensaje: '¿Deseas guardar los datos del registro?', confirmarTexto: 'Guardar'
+    }).catch(() => false);
+    if (!confirmado || !actual() || this.form.invalid || this.form.disabled ||
+        JSON.stringify(this.form.getRawValue()) !== JSON.stringify(v)) {
+      if (generacion === this.generacion) this.saving.set(false);
       return;
     }
-    const request$ = this.isEdit() ? this.service.update(this.impuestoId!, valor) : this.service.create(valor);
-    request$.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+    const fallo = () => {
+      if (!actual()) return;
+      this.saving.set(false);
+      this.guardadoIncierto.set(true);
+      this.form.disable();
+      this.errorCarga.set(accion === 'Editar');
+      this.errorMessage.set(accion === 'Editar'
+        ? 'El servidor no confirmó el guardado. Reintenta la carga antes de volver a guardar.'
+        : 'El servidor no confirmó el guardado. Vuelve al listado y verifica el registro antes de reintentar.');
+    };
+    const request$ = accion === 'Editar' ? this.service.update(id!, valor) : this.service.create(valor);
+    request$.pipe(take(1), defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: res => {
-        this.saving.set(false);
-        if (!this.editor.valido(accion)) return;
-        if (!guardadoComercialConfirmado(res, this.impuestoId)) {
-          this.errorMessage.set('El servidor no confirmó el guardado. Verifica el registro antes de volver a intentarlo.');
-          return;
+        if (!actual()) return;
+        if (!guardadoComercialConfirmado(res, id) || !coincidenciaComercial(valor, res?.data)) {
+          fallo(); return;
         }
+        this.saving.set(false);
         if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/impuestos']);
       },
-      error: (err) => { this.saving.set(false); this.errorMessage.set(err.error?.message ?? 'No se pudo guardar el impuesto.'); }
+      error: fallo
     });
   }
 }
