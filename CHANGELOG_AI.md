@@ -1536,3 +1536,8 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ### 2026-12-13 — DEV04 — C15-04.M05.04: paridad del guard de reportes administrativos
 - Base `0e441c9907570a83bfe74d17f199a6e4146c9ae4`; revisión estática: menú exige administrador, grant y proyección; API exige administrador y permiso. El guard directo omitía rol. Añade condición únicamente para ReportesAdministrativos, sin modificar backend, grants, rutas declaradas ni contratos. Siete regresiones de navegación con RouterTestingHarness y disparo V19 dirigido; no equivalen a JWT/MySQL real.
 - SKREF10 original fijado y referencias guards/testing consultados. Reserva DEV06 BIT12913 intacta; V17 propio y reserva DEV04 BIT12916. No pruebas locales acreditadas; CI exacta y A0–A5 global pendientes. Rollback revert ordinario dev.
+
+
+### 2026-12-13 — DEV01 — C15-04.M05.04: teclado real en Centro de Reportes
+- Sustituye foco programático por Tab/Shift+Tab, retorno verificable, indicador :focus-visible y outline medido en las nueve rutas autorizadas, 1280/390. Mantiene JWT/MySQL real, HTTP, grants, navegación y contraste; exige cero indeterminados en esta matriz. Amplía únicamente timeout de la prueba por recorrido adicional. Sin modificación runtime, permisos, configuración ni datos.
+- Referencia SKREF10 Angular original 6808966993bf2b2d455d9b6245e960a59a01b9a9, e2e-testing.md; base 6ea1a591 Scope Lock/V5 SUCCESS. CI causal nueva pendiente; A0–A4 global y A5 DEV06 independiente no certificados. V17/R5; BIT12921. Rollback: revert del commit en dev.

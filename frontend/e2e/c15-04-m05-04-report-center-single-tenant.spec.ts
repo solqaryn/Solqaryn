@@ -23,6 +23,7 @@ const reports: readonly ReportCase[] = [
 // injected JWT, new grants or disabled quarantine flags.
 for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
   test('C15 authorized report center single company ' + viewport.width, async ({ page }, testInfo) => {
+    test.setTimeout(180_000); // Nine real navigations plus sequential keyboard traversal.
     await page.setViewportSize(viewport);
     await page.goto('/login');
     await page.getByRole('textbox', { name: 'Nombre de usuario' }).fill('c1504_admin_a');
@@ -53,8 +54,36 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
         continue;
       }
       await expect(link).toBeVisible();
-      await link.focus();
+      // Exercise native sequential focus, not DOM focus injection.
+      if (await link.evaluate(el => document.activeElement === el)) {
+        await page.keyboard.press('Shift+Tab');
+      }
+      const backwards = await link.evaluate(el => {
+        const links = Array.from(el.closest('nav')?.querySelectorAll('a') ?? []);
+        const current = links.findIndex(item => item === document.activeElement);
+        return current >= 0 && current > links.indexOf(el as HTMLAnchorElement);
+      });
+      let tabSteps = 0;
+      for (let step = 1; step <= 160; step++) {
+        await page.keyboard.press(backwards ? 'Shift+Tab' : 'Tab');
+        if (await link.evaluate(el => document.activeElement === el)) {
+          tabSteps = step;
+          break;
+        }
+      }
+      expect(tabSteps, report.path + ': reachable by sequential keyboard focus').toBeGreaterThan(0);
+      await page.keyboard.press('Shift+Tab');
+      await expect(link).not.toBeFocused();
+      await page.keyboard.press('Tab');
       await expect(link).toBeFocused();
+      const keyboard = await link.evaluate(el => {
+        const style = getComputedStyle(el);
+        return { focusVisible: el.matches(':focus-visible'), outlineStyle: style.outlineStyle,
+          outlineWidth: parseFloat(style.outlineWidth) };
+      });
+      expect(keyboard.focusVisible).toBe(true);
+      expect(keyboard.outlineStyle).not.toBe('none');
+      expect(keyboard.outlineWidth).toBeGreaterThanOrEqual(2);
       const requests = report.endpoints.map(path => page.waitForResponse(r =>
         new URL(r.url()).pathname === path && r.request().method() === 'GET'));
       await page.keyboard.press('Enter');
@@ -88,8 +117,9 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       const contrast = await auditCssTextContrast(center);
       expect(contrast.evaluados).toBeGreaterThan(0);
       expect(contrast.fallos).toEqual([]);
+      expect(contrast.indeterminados).toEqual({});
       await page.screenshot({ path: testInfo.outputPath(report.path.replaceAll('/', '-') + '.png') });
-      evidence.push({ path: report.path, outcome: 'POSITIVE_HTTP_UI', bounds, contrast, http: actual.map(r => ({ path: new URL(r.url()).pathname, status: r.status() })) });
+      evidence.push({ path: report.path, outcome: 'POSITIVE_HTTP_UI', keyboard: { tabSteps, ...keyboard }, bounds, contrast, http: actual.map(r => ({ path: new URL(r.url()).pathname, status: r.status() })) });
     }
     expect(evidence.map(row => row.path)).toEqual(reports.map(report => report.path));
     await writeFile(testInfo.outputPath('report-center-single-tenant.json'), JSON.stringify({
