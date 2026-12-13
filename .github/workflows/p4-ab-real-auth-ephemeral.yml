@@ -7,6 +7,8 @@ on:
       - .github/workflows/p4-ab-real-auth-ephemeral.yml
       - frontend/e2e/c03-01-m03-03-real-branch-consumer.mjs
       - frontend/e2e/c15-04-m05-04-private-native-zoom.mjs
+      - frontend/e2e/c1504-fresh-json-response.mjs
+      - frontend/e2e/c1504-fresh-json-response.test.mjs
       - frontend/src/app/features/perfil/perfil.component.ts
       - frontend/src/app/features/perfil/perfil.component.html
       - frontend/src/app/core/auth/tenant-context.service.ts
@@ -33,6 +35,8 @@ on:
       - .github/workflows/p4-ab-real-auth-ephemeral.yml
       - frontend/e2e/c03-01-m03-03-real-branch-consumer.mjs
       - frontend/e2e/c15-04-m05-04-private-native-zoom.mjs
+      - frontend/e2e/c1504-fresh-json-response.mjs
+      - frontend/e2e/c1504-fresh-json-response.test.mjs
       - frontend/src/app/features/perfil/perfil.component.ts
       - frontend/src/app/features/perfil/perfil.component.html
       - frontend/src/app/core/auth/tenant-context.service.ts
@@ -347,6 +351,7 @@ jobs:
           command -v xvfb-run
           ffmpeg -hide_banner -devices 2>&1 | grep -w x11grab
           node --check e2e/c15-04-m05-04-private-native-zoom.mjs
+          node --test e2e/c1504-fresh-json-response.test.mjs
           xvfb-run -a -s '-screen 0 1600x1200x24' node e2e/c15-04-m05-04-private-native-zoom.mjs
       - name: Evidencia C15 de zoom privado sin JWT ni trazas
         if: always()

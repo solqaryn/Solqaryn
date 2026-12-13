@@ -2,6 +2,7 @@
 // No response interception, JWT storage injection or grants. V19 seeds synthetic clients and providers via real API only.
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
+import { waitForJsonResponse } from './c1504-fresh-json-response.mjs';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -113,23 +114,6 @@ const isApi = (response, pathname, method = 'GET') => {
   return ['127.0.0.1', 'localhost'].includes(url.hostname) && url.port === '5005' &&
     url.pathname === pathname && response.request().method() === method;
 };
-// A response event only guarantees headers. Angular can cancel a superseded
-// request while its headers are already available (notably the brand and tenant
-// card reads of the same configuration URL). Match a completed real request,
-// consume its body before returning, and preserve the original Response for
-// status, JWT and tenant assertions. An absent or unreadable body still fails.
-function waitForJsonResponse(page, predicate) {
-  return page.waitForEvent('requestfinished', {
-    predicate: async request => {
-      const response = await request.response();
-      return response !== null && predicate(response);
-    }
-  }).then(async request => {
-    const response = await request.response();
-    assert.ok(response, 'Completed matching request must have a response');
-    return {response, body:await response.json()};
-  });
-}
 async function verifiedRequest(response, jwt, tenant) {
   assert.equal(response.status(), 200);
   const headers = await response.request().allHeaders();
@@ -548,7 +532,7 @@ for (const [tenant, username] of users) {
       page.on('request',watchConfig);
       try {
         const [{response,body}]=await Promise.all([
-          waitForJsonResponse(page,r=>isApi(r,configPath)),page.goto(origin+configRoute)
+          waitForJsonResponse(page,r=>isApi(r,configPath),configRoute),page.goto(origin+configRoute)
         ]);
         await verifiedRequest(response,jwt,tenant);
         assert.equal(body?.data?.empresaId,tenant);
@@ -577,7 +561,7 @@ for (const [tenant, username] of users) {
         }
         const focus=samples.at(-1).reloadFocus;
         const [{response:refreshed,body:refreshBody}]=await Promise.all([
-          waitForJsonResponse(page,r=>isApi(r,configPath)),page.keyboard.press('Enter')
+          waitForJsonResponse(page,r=>isApi(r,configPath),configRoute),page.keyboard.press('Enter')
         ]);
         await verifiedRequest(refreshed,jwt,tenant);
         assert.equal(refreshBody?.data?.empresaId,tenant);
@@ -601,8 +585,8 @@ for (const [tenant, username] of users) {
       page.on('request',observe);
       try {
         const [{response:denied,body:deniedBody},{response,body}]=await Promise.all([
-          waitForJsonResponse(page,r=>isApi(r,'/empresa-configuracion')),
-          waitForJsonResponse(page,r=>isApi(r,configPath)),page.goto(origin+route)
+          waitForJsonResponse(page,r=>isApi(r,'/empresa-configuracion'),route),
+          waitForJsonResponse(page,r=>isApi(r,configPath),route),page.goto(origin+route)
         ]);
         assert.equal(denied.status(),503,'Unscoped configuration must remain blocked');
         assert.equal(deniedBody?.code,'TENANT_DATA_ISOLATION_REQUIRED');
@@ -633,7 +617,7 @@ for (const [tenant, username] of users) {
           samples.push({zoom:actual,geometry:g,focus,screenshot});
         }
         const [{response:refreshed,body:refreshBody}]=await Promise.all([
-          waitForJsonResponse(page,r=>isApi(r,configPath)),page.keyboard.press('Enter')
+          waitForJsonResponse(page,r=>isApi(r,configPath),route),page.keyboard.press('Enter')
         ]);
         await verifiedRequest(refreshed,jwt,tenant);
         assert.equal(refreshBody?.data?.empresaId,tenant);
