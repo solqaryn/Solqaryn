@@ -110,6 +110,12 @@ const isApi = (response, pathname, method = 'GET') => {
   return ['127.0.0.1', 'localhost'].includes(url.hostname) && url.port === '5005' &&
     url.pathname === pathname && response.request().method() === method;
 };
+// Consume the real response body immediately when Playwright reports it; waiting
+// for a navigation or another action first can discard the CDP body resource.
+// Keep the original Response for all status, request-header and tenant assertions.
+function waitForJsonResponse(page, predicate) {
+  return page.waitForResponse(predicate).then(async response => ({response, body:await response.json()}));
+}
 async function verifiedRequest(response, jwt, tenant) {
   assert.equal(response.status(), 200);
   const headers = await response.request().allHeaders();
@@ -309,29 +315,30 @@ for (const [tenant, username] of users) {
     await page.goto(origin+'/login');
     await page.getByRole('textbox',{name:'Nombre de usuario'}).fill(username);
     await page.locator('input[formcontrolname="password"]').fill(password);
-    const login = page.waitForResponse(r=>isApi(r,'/auth/login','POST'));
-    const membership = page.waitForResponse(r=>isApi(r,'/tenant-context/'+tenant));
-    const initialCatalog = page.waitForResponse(r=>isApi(r,'/productos'));
-    await page.getByRole('button',{name:/Ingresar al sistema/}).click();
-    const auth = await login;
+    const [{response:auth,body:authBody},{response:verified,body:membershipBody},initialCatalog] = await Promise.all([
+      waitForJsonResponse(page,r=>isApi(r,'/auth/login','POST')),
+      waitForJsonResponse(page,r=>isApi(r,'/tenant-context/'+tenant)),
+      page.waitForResponse(r=>isApi(r,'/productos')),
+      page.getByRole('button',{name:/Ingresar al sistema/}).click()
+    ]);
     assert.equal(auth.status(),200);
-    const jwt = (await auth.json())?.data?.token;
+    const jwt = authBody?.data?.token;
     assert.ok(typeof jwt==='string' && jwt.split('.').length===3,'Expected signed JWT');
-    const verified = await membership;
     assert.equal(verified.status(),200);
-    assert.equal((await verified.json())?.data?.empresaId,tenant);
+    assert.equal(membershipBody?.data?.empresaId,tenant);
     await expect(page).toHaveURL(origin+'/productos',{timeout:30000});
-    await verifiedRequest(await initialCatalog,jwt,tenant);
+    await verifiedRequest(initialCatalog,jwt,tenant);
     await expect(page.getByRole('heading',{name:'Productos',exact:true})).toBeVisible();
     for (const route of ['/productos','/perfil','/clientes',...Object.keys(listCases)]) {
       const listCase = listCases[route];
-      const listResponse = listCase ? page.waitForResponse(r=>isApi(r,route)) : null;
-      const initialClients = route==='/clientes' ? page.waitForResponse(r=>isApi(r,'/clientes')) : null;
-      if (route!=='/productos') await page.goto(origin+route);
-      if (initialClients) {
-        const response = await initialClients;
+      let listCapture;
+      if (route==='/clientes' || listCase) {
+        [listCapture] = await Promise.all([waitForJsonResponse(page,r=>isApi(r,route)),page.goto(origin+route)]);
+      } else if (route!=='/productos') await page.goto(origin+route);
+      if (route==='/clientes') {
+        const {response,body}=listCapture;
         await verifiedRequest(response,jwt,tenant);
-        const rows = (await response.json())?.data;
+        const rows = body?.data;
         const own = tenant===1?'A':'B', foreign = tenant===1?'B':'A';
         assert.ok(Array.isArray(rows),'Expected real client list');
         assert.ok(rows.some(row=>row.nombre==='Cliente editado '+own),'Own fixture missing');
@@ -339,10 +346,10 @@ for (const [tenant, username] of users) {
         await expect(page.locator('.results-summary')).toBeVisible();
         await expect(page.getByRole('heading',{name:'Clientes',exact:true})).toBeVisible();
       }
-      if (listResponse) {
-        const response = await listResponse;
+      if (listCase) {
+        const {response,body}=listCapture;
         await verifiedRequest(response,jwt,tenant);
-        assert.ok(Array.isArray((await response.json())?.data),'Expected authenticated list');
+        assert.ok(Array.isArray(body?.data),'Expected authenticated list');
         await expect(page.getByRole('heading',{name:listCase.title,exact:true})).toBeVisible();
       }
       await expect(page).toHaveURL(origin+route);
@@ -398,11 +405,11 @@ for (const [tenant, username] of users) {
         const formGeometry = await geometry(page);
         assert.ok(formGeometry.scroll<=formGeometry.client+2,'Create form root overflow at 200%');
       } else {
-        const options=page.waitForResponse(r=>isApi(r,'/tenant-context/sesion/sucursales/'+tenant));
-        await page.keyboard.press('Enter');
-        const response=await options;
+        const [{response,body}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,'/tenant-context/sesion/sucursales/'+tenant)),page.keyboard.press('Enter')
+        ]);
         await verifiedRequest(response,jwt,tenant);
-        const rows=(await response.json())?.data;
+        const rows=body?.data;
         assert.ok(Array.isArray(rows) && rows.every(x=>x.empresaId===tenant),'Unexpected enterprise option');
       }
       const functional = await capture(page,`${tenant}-${route.slice(1)}-200-action`);
@@ -496,12 +503,13 @@ for (const [tenant, username] of users) {
       page.on('request',watchClassification);
       try {
         for (const id of [own.typeId,foreign.typeId]) {
-          const perm = page.waitForResponse(r=>isApi(r,'/permisos/mis-permisos/empresa/'+tenant));
-          await page.goto(origin+'/tipo-clientes/'+id+'/editar');
-          const p = await perm;
+          const [{response:p,body}] = await Promise.all([
+            waitForJsonResponse(page,r=>isApi(r,'/permisos/mis-permisos/empresa/'+tenant)),
+            page.goto(origin+'/tipo-clientes/'+id+'/editar')
+          ]);
           assert.equal(p.status(),200);
           assert.equal((await p.request().allHeaders()).authorization,'Bearer '+jwt);
-          const dto = (await p.json())?.data;
+          const dto = body?.data;
           assert.equal(dto?.operacionMultiEmpresaRestringida,true);
           assert.ok(Array.isArray(dto.rutasHabilitadas) && !dto.rutasHabilitadas.includes('tipo-clientes/:id/editar'),
             'Restricted classification edit must not be projected');
@@ -525,11 +533,11 @@ for (const [tenant, username] of users) {
       };
       page.on('request',watchConfig);
       try {
-        const initial=page.waitForResponse(r=>isApi(r,configPath));
-        await page.goto(origin+configRoute);
-        const response=await initial;
+        const [{response,body}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,configPath)),page.goto(origin+configRoute)
+        ]);
         await verifiedRequest(response,jwt,tenant);
-        assert.equal((await response.json())?.data?.empresaId,tenant);
+        assert.equal(body?.data?.empresaId,tenant);
         await expect(page).toHaveURL(origin+configRoute);
         await expect(page.getByRole('heading',{name:'Configuración dinámica',exact:true})).toBeVisible();
         const card=page.locator('app-empresa-configuracion-tenant-card');
@@ -554,11 +562,11 @@ for (const [tenant, username] of users) {
           samples.push({zoom:actual,geometry:geom,focus,screenshot,reloadFocus,reloadScreenshot});
         }
         const focus=samples.at(-1).reloadFocus;
-        const pending=page.waitForResponse(r=>isApi(r,configPath));
-        await page.keyboard.press('Enter');
-        const refreshed=await pending;
+        const [{response:refreshed,body:refreshBody}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,configPath)),page.keyboard.press('Enter')
+        ]);
         await verifiedRequest(refreshed,jwt,tenant);
-        assert.equal((await refreshed.json())?.data?.empresaId,tenant);
+        assert.equal(refreshBody?.data?.empresaId,tenant);
         await expect(card.getByText('Empresa #'+tenant,{exact:true})).toBeVisible();
         assert.deepEqual(configWrites,[],'Read-only configuration must not mutate API state');
         configurationEvidence.push({tenant,route:configRoute,samples,refreshFocus:focus,refreshed:true,noMutation:true});
@@ -578,18 +586,17 @@ for (const [tenant, username] of users) {
       };
       page.on('request',observe);
       try {
-        const legacy=page.waitForResponse(r=>isApi(r,'/empresa-configuracion'));
-        const own=page.waitForResponse(r=>isApi(r,configPath));
-        await page.goto(origin+route);
-        const denied=await legacy;
+        const [{response:denied,body:deniedBody},{response,body}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,'/empresa-configuracion')),
+          waitForJsonResponse(page,r=>isApi(r,configPath)),page.goto(origin+route)
+        ]);
         assert.equal(denied.status(),503,'Unscoped configuration must remain blocked');
-        assert.equal((await denied.json())?.code,'TENANT_DATA_ISOLATION_REQUIRED');
+        assert.equal(deniedBody?.code,'TENANT_DATA_ISOLATION_REQUIRED');
         const deniedHeaders=await denied.request().allHeaders();
         assert.ok(deniedHeaders.authorization==='Bearer '+jwt,'Legacy rejection must use signed session');
         assert.equal(deniedHeaders['x-empresa-id'],String(tenant));
-        const response=await own;
         await verifiedRequest(response,jwt,tenant);
-        assert.equal((await response.json())?.data?.empresaId,tenant);
+        assert.equal(body?.data?.empresaId,tenant);
         await expect(page).toHaveURL(origin+route);
         await expect(page.getByRole('heading',{name:'Configuración de la empresa',exact:true})).toBeVisible();
         await expect(page.getByTestId('configuracion-empresa-no-disponible')).toBeVisible();
@@ -611,11 +618,11 @@ for (const [tenant, username] of users) {
           const screenshot=await capture(page,tenant+'-configuracion-general-'+factor*100);
           samples.push({zoom:actual,geometry:g,focus,screenshot});
         }
-        const pending=page.waitForResponse(r=>isApi(r,configPath));
-        await page.keyboard.press('Enter');
-        const refreshed=await pending;
+        const [{response:refreshed,body:refreshBody}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,configPath)),page.keyboard.press('Enter')
+        ]);
         await verifiedRequest(refreshed,jwt,tenant);
-        assert.equal((await refreshed.json())?.data?.empresaId,tenant);
+        assert.equal(refreshBody?.data?.empresaId,tenant);
         await expect(card.getByText('Empresa #'+tenant,{exact:true})).toBeVisible();
         await expect(page.getByTestId('configuracion-empresa-no-disponible')).toBeVisible();
         assert.deepEqual(writes,[],'General read-only configuration must not mutate API state');
@@ -638,11 +645,11 @@ for (const [tenant, username] of users) {
         };
         page.on('request',observe);
         try {
-          const initial=page.waitForResponse(r=>isApi(r,route));
-          await page.goto(origin+route);
-          const response=await initial;
+          const [{response,body}]=await Promise.all([
+            waitForJsonResponse(page,r=>isApi(r,route)),page.goto(origin+route)
+          ]);
           await verifiedRequest(response,jwt,tenant);
-          const data=(await response.json())?.data;
+          const data=body?.data;
           assert.ok(Array.isArray(data?.items) && Number.isInteger(data.totalCount) && data.totalCount>=0,
             'Expected authenticated paginated list');
           assert.equal(new URL(page.url()).pathname,route);
@@ -662,8 +669,8 @@ for (const [tenant, username] of users) {
             samples.push({zoom:actual,geometry:g,focus,screenshot});
           }
           const sentinel='C15-native-no-match-'+tenant;
-          const [negative]=await Promise.all([
-            page.waitForResponse(r=>isApi(r,route) && new URL(r.url()).searchParams.get('search')===sentinel),
+          const [{response:negative,body:negativeBody}]=await Promise.all([
+            waitForJsonResponse(page,r=>isApi(r,route) && new URL(r.url()).searchParams.get('search')===sentinel),
             (async()=>{
               await page.keyboard.press('Control+a');
               await page.keyboard.insertText(sentinel);
@@ -671,15 +678,15 @@ for (const [tenant, username] of users) {
             })()
           ]);
           await verifiedRequest(negative,jwt,tenant);
-          const result=(await negative.json())?.data;
+          const result=negativeBody?.data;
           assert.ok(Array.isArray(result?.items) && result.items.length===0 && result.totalCount===0,
             'Impossible search must return an empty page');
           await expect(page.locator('.empty:visible').filter({hasText:scenario.empty}).first()).toBeVisible();
           const emptyScreenshot=await capture(page,tenant+'-'+route.slice(1)+'-200-empty');
           await expect.poll(()=>new URL(page.url()).searchParams.get('search')).toBe(sentinel);
           await expect(target).toBeFocused();
-          const [reset]=await Promise.all([
-            page.waitForResponse(r=>isApi(r,route) && !new URL(r.url()).searchParams.get('search')),
+          const [{response:reset,body:resetBody}]=await Promise.all([
+            waitForJsonResponse(page,r=>isApi(r,route) && !new URL(r.url()).searchParams.get('search')),
             (async()=>{
               await page.keyboard.press('Control+a');
               await page.keyboard.press('Backspace');
@@ -687,7 +694,7 @@ for (const [tenant, username] of users) {
             })()
           ]);
           await verifiedRequest(reset,jwt,tenant);
-          const restoredData=(await reset.json())?.data;
+          const restoredData=resetBody?.data;
           assert.ok(Array.isArray(restoredData?.items) && restoredData.totalCount===data.totalCount,
             'Clearing search must restore the isolated list');
           assert.deepEqual(writes,[],'Transaction read/filter must not mutate API state');
@@ -708,13 +715,13 @@ for (const [tenant, username] of users) {
     };
     page.on('request',watchBranches);
     try {
-      const permissions=page.waitForResponse(r=>isApi(r,'/permisos/mis-permisos/empresa/'+tenant));
-      await page.goto(origin+'/sucursales');
-      const response=await permissions;
+      const [{response,body}]=await Promise.all([
+        waitForJsonResponse(page,r=>isApi(r,'/permisos/mis-permisos/empresa/'+tenant)),page.goto(origin+'/sucursales')
+      ]);
       assert.equal(response.status(),200);
       const headers=await response.request().allHeaders();
       assert.ok(headers.authorization==='Bearer '+jwt,'Signed JWT required for capability query');
-      const dto=(await response.json())?.data;
+      const dto=body?.data;
       assert.ok(dto?.operacionMultiEmpresaRestringida===true && Array.isArray(dto.rutasHabilitadas) &&
         Array.isArray(dto.capacidadesHabilitadas),'Expected live restricted capabilities');
       assert.ok(!dto.rutasHabilitadas.includes('sucursales') &&
@@ -744,12 +751,12 @@ for (const [tenant, username] of users) {
       };
       page.on('request',observe);
       try {
-        const membership = page.waitForResponse(r=>isApi(r,'/tenant-context/'+tenant));
-        await page.goto(origin+route);
-        const verified = await membership;
+        const [{response:verified,body}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,'/tenant-context/'+tenant)),page.goto(origin+route)
+        ]);
         assert.equal(verified.status(),200);
         assert.ok((await verified.request().allHeaders()).authorization==='Bearer '+jwt,'Signed JWT required for sector membership');
-        assert.equal((await verified.json())?.data?.empresaId,tenant);
+        assert.equal(body?.data?.empresaId,tenant);
         await expect(page).toHaveURL(origin+route);
         const main = page.getByRole('main');
         await expect(main).toHaveCount(1);
