@@ -212,7 +212,7 @@ export class AppComponent implements OnDestroy {
     this.tenantContext.limpiar();
     this.permisosRuntime.limpiar();
     this.identidad.usarPlataforma();
-    void this.router.navigateByUrl('/login');
+    void this.router.navigateByUrl('/login?seleccion=manual');
   }
 
   logout(): void {

@@ -153,6 +153,42 @@ describe('TenantSelectorComponent - P1-006.A', () => {
     expect(TestBed.inject(TenantContextService).contextoVerificado()).toBeNull();
   });
 
+  it('C15-04.M05.04: cambio manual no restaura preferencia ni concede contexto antes de confirmar B', () => {
+    localStorage.setItem('solqaryn_token', 'synthetic-session-ab');
+    const fixture = TestBed.createComponent(TenantSelectorComponent);
+    fixture.componentRef.setInput('seleccionManual', true);
+    let confirmaciones = 0;
+    fixture.componentInstance.confirmado.subscribe(() => { confirmaciones++; });
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiUrl}/tenant-context/empresas`).flush({
+      success: true, data: [{ empresaId: 7, nombre: 'Empresa A' }, { empresaId: 8, nombre: 'Empresa B' }]
+    });
+    http.expectOne(`${environment.apiUrl}/tenant-context/preferencia/resolver`).flush({
+      codigo: 'OK', empresaId: 7, version: 3
+    });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.empresaId).toBeNull();
+    expect(confirmaciones).toBe(0);
+    expect(TestBed.inject(TenantContextService).contextoVerificado()).toBeNull();
+    http.expectNone(`${environment.apiUrl}/tenant-context/7`);
+    http.expectNone(`${environment.apiUrl}/tenant-context/preferencia/recordar`);
+    fixture.componentInstance.empresaId = 99;
+    fixture.componentInstance.activarEmpresa();
+    http.expectNone(`${environment.apiUrl}/tenant-context/99`);
+    fixture.componentInstance.empresaId = 8;
+    fixture.componentInstance.activarEmpresa();
+    expect(confirmaciones).toBe(0);
+    http.expectOne(`${environment.apiUrl}/tenant-context/8`).flush({
+      success: true, data: { usuarioId: 3, empresaId: 8, rolId: 4, rolNombre: 'Operador', esAdministrador: false }
+    });
+    const guardar = http.expectOne(`${environment.apiUrl}/tenant-context/preferencia/recordar`);
+    expect(guardar.request.body.empresaId).toBe(8);
+    expect(guardar.request.body.versionEsperada).toBe(3);
+    guardar.flush({ codigo: 'OK', empresaId: 8, version: 4 });
+    expect(confirmaciones).toBe(1);
+    expect(TestBed.inject(TenantContextService).empresaIdVerificada()).toBe(8);
+  });
+
   it('C02-01.M04.02: listado malformado o duplicado no habilita seleccion', () => {
     const fixture = TestBed.createComponent(TenantSelectorComponent);
     fixture.detectChanges();

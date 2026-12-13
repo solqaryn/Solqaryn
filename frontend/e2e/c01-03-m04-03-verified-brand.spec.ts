@@ -164,6 +164,9 @@ test.describe('C01-03.M04.03 verified tenant branding actual server',()=>{
     await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
     const selectB=page.getByRole('combobox',{name:'Empresa autorizada'});
     await expect(selectB).toBeVisible();
+    await expect(selectB).toBeEnabled();
+    await expect(page.getByRole('button',{name:'Entrar a la empresa'})).toBeDisabled();
+    await expect(page).toHaveURL(/\/login\?seleccion=manual$/);
     await selectB.selectOption({label:'Empresa B efimera C15'});
     await page.getByRole('button',{name:'Entrar a la empresa'}).click();
     await expect(page).not.toHaveURL(/\/login(?:[?#]|$)/);

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, EventEmitter, OnInit, Output, ChangeDetectionStrategy, inject } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, OnInit, Output, ChangeDetectionStrategy, inject, input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TimeoutError, finalize, map, switchMap } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -80,6 +80,7 @@ export class TenantSelectorComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly preference = inject(TenantPreferenceService);
   @Output() readonly confirmado = new EventEmitter<void>();
+  readonly seleccionManual = input(false);
 
   // The displayed memberships are bound to the identity that fetched them.
   private tokenEmpresas: string | null | undefined = undefined;
@@ -129,7 +130,10 @@ export class TenantSelectorComponent implements OnInit {
           }
           this.tokenEmpresas = token;
           this.empresas = empresas;
-          this.empresaId = preferida;
+          // Keep the resolved preference version for an explicit save, but never
+          // auto-enter the previous company after the user requests a switch.
+          this.empresaId = this.seleccionManual() ? null : preferida;
+          if (this.seleccionManual()) return;
           if (!this.empresaValida()) this.empresaId = null;
           // A single live membership needs no manual choice, but still requires GET.
           if (this.empresaId === null && empresas.length === 1) {
