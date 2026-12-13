@@ -332,6 +332,15 @@ jobs:
           VALUES
             (1, 'C1504NativeProductA', 'Marca QA A', 'Modelo A', 1, 3, 10, 25, 10, 1, 0, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
             (2, 'C1504NativeProductB', 'Marca QA B', 'Modelo B', 1, 7, 20, 45, 10, 1, 0, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6));
+          -- The detail DTO derives stock exclusively from active, non-deleted variants.
+          -- Keep a single technical variant per isolated tenant product; never change the mapper to fit fixtures.
+          INSERT INTO ProductoVariantes
+            (EmpresaId, ProductoId, Sku, Cantidad, UmbralStockBajo, Costo, Precio,
+             EsTecnica, Activo, Eliminado, FechaCreacion, FechaActualizacion)
+          SELECT p.EmpresaId, p.Id, CONCAT('C1504-VARIANTE-',p.EmpresaId), p.Cantidad,
+                 p.UmbralStockBajo, p.Costo, p.Precio, 1, 1, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+          FROM Productos p
+          WHERE (p.EmpresaId=1 AND p.Nombre='C1504NativeProductA') OR (p.EmpresaId=2 AND p.Nombre='C1504NativeProductB');
           -- Synthetic read-only transaction fixtures, in the same disposable database.
           INSERT INTO Compras (EmpresaId,NumeroCompra,Fecha,FechaCreacion,FechaActualizacion,ProveedorNombre,Estado,EstadoPago,MetodoPago,Subtotal,Descuento,Impuesto,Total,Eliminado,CreadoPorUsuarioId,CreadoPorNombreUsuario)
           SELECT p.EmpresaId,CONCAT('C1504-C-',p.EmpresaId),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),CONCAT('Proveedor C1504 ',p.EmpresaId),'Borrador','Pendiente','Efectivo',p.Costo,0,0,p.Costo,0,u.Id,u.NombreUsuario
@@ -356,6 +365,8 @@ jobs:
           SQL
           scoped_count="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c1504_real_ci -Nse "SELECT COUNT(*) FROM Productos WHERE (EmpresaId=1 AND Nombre='C1504NativeProductA') OR (EmpresaId=2 AND Nombre='C1504NativeProductB');")"
           test "$scoped_count" = '2'
+          variant_count="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c1504_real_ci -Nse "SELECT COUNT(*) FROM ProductoVariantes v JOIN Productos p ON p.Id=v.ProductoId AND p.EmpresaId=v.EmpresaId WHERE ((p.EmpresaId=1 AND p.Nombre='C1504NativeProductA' AND v.Cantidad=3) OR (p.EmpresaId=2 AND p.Nombre='C1504NativeProductB' AND v.Cantidad=7)) AND v.UmbralStockBajo=10 AND v.Cantidad>0 AND v.Cantidad<v.UmbralStockBajo AND v.EsTecnica=1 AND v.Activo=1 AND v.Eliminado=0;")"
+          test "$variant_count" = '2'
       - name: Zoom privado nativo 100 y 200 con JWT real y captura fisica
         working-directory: frontend
         shell: bash

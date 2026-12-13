@@ -1249,6 +1249,19 @@ for (const [tenant, username] of users) {
           // Verify the real semantic badge separately from the page-wide oracle.
           assert.equal(body.data.tieneStockBajo,true,'Low-stock fixture must reach the detail DTO');
           assert.equal(body.data.estaAgotado,false,'Fixture must remain positive stock');
+          const expectedStock=tenant===1?3:7;
+          assert.equal(body.data.cantidad,expectedStock,'Product detail must aggregate the real tenant variant');
+          assert.equal(body.data.umbralStockBajo,10,'Product detail must aggregate the variant threshold');
+          assert.equal(body.data.variantes?.length,1,'Exactly one isolated technical variant required');
+          const variant=body.data.variantes[0];
+          assert.equal(variant.productoId,own.productId);
+          assert.equal(variant.sku,'C1504-VARIANTE-'+tenant);
+          assert.equal(variant.esTecnica,true);
+          assert.equal(variant.activo,true);
+          assert.equal(variant.cantidad,expectedStock);
+          assert.equal(variant.umbralStockBajo,10);
+          assert.equal(variant.tieneStockBajo,true);
+          assert.equal(variant.estaAgotada,false);
           const stockBadge=page.locator('main .detail-header .badge.danger');
           await expect(stockBadge).toHaveCount(1);
           await expect(stockBadge).toHaveText('Stock bajo');
