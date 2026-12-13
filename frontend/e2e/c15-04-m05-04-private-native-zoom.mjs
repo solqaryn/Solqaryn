@@ -1156,6 +1156,47 @@ for (const [tenant, username] of users) {
       }
     } finally {page.off('request',watchBranches);}
     if (suite === 'V19') {
+      // A restricted actor may have a root sales/purchase grant but no nested report capability.
+      const reportRoutes = ['financieros','administrativos','inventario/valorizacion','inventario/kardex',
+        'inventario/stock-health','inventario/reconciliacion','ventas','compras','rentabilidad'];
+      const [{response:reportResponse,body:reportBody}]=await Promise.all([
+        waitForJsonResponse(page,r=>isApi(r,'/permisos/mis-permisos/empresa/'+tenant)),
+        page.goto(origin+'/centro-reportes')
+      ]);
+      assert.equal(reportResponse.status(),200);
+      assert.equal((await reportResponse.request().allHeaders()).authorization,'Bearer '+jwt);
+      const reportDto=reportBody?.data;
+      assert.equal(reportDto?.operacionMultiEmpresaRestringida,true);
+      assert.ok(Array.isArray(reportDto.rutasHabilitadas) && Array.isArray(reportDto.capacidadesHabilitadas));
+      assert.ok(reportDto.capacidadesHabilitadas.includes('Ventas:Ver') &&
+        reportDto.capacidadesHabilitadas.includes('Compras:Ver'),'Expected existing commercial capabilities');
+      assert.ok(reportRoutes.every(r=>!reportDto.rutasHabilitadas.includes('centro-reportes/'+r)),
+        'Review the test if a nested report is legitimately projected');
+      await expect(page).toHaveURL(origin+'/centro-reportes');
+      const center=page.locator('app-centro-reportes');
+      await expect(center.getByRole('heading',{name:'Centro de Reportes',exact:true})).toBeVisible();
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      await expect(center.getByRole('status')).toContainText('No tienes reportes habilitados');
+      await expect(center.locator('nav a')).toHaveCount(0);
+      await expect(center.locator('router-outlet')).toHaveCount(0);
+      const deniedReports=[];
+      for(const child of ['ventas','compras','rentabilidad']){
+        const [{response:denialResponse}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,'/permisos/mis-permisos/empresa/'+tenant)),
+          page.goto(origin+'/centro-reportes/'+child)
+        ]);
+        assert.equal(denialResponse.status(),200);
+        assert.equal((await denialResponse.request().allHeaders()).authorization,'Bearer '+jwt);
+        await expect(page.getByRole('heading',{name:'Productos',exact:true})).toBeVisible();
+        assert.equal(new URL(page.url()).pathname,'/productos');
+        await expect(page.locator('app-centro-reportes')).toHaveCount(0);
+        deniedReports.push('centro-reportes/'+child);
+      }
+      await writeFile(join(out,'report-center-'+tenant+'.json'),JSON.stringify({
+        sha:process.env.GITHUB_SHA,tenant,restricted:true,projectedReports:0,visibleLinks:0,deniedReports
+      },null,2));
+    }
+    if (suite === 'V19') {
       // Read the existing role matrix; never save or create authority.
       const route = '/permisos';
       assert.ok(routeCoverage.find(x=>x.tenant===tenant)?.projected.includes(route),
