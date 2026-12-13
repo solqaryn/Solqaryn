@@ -1,5 +1,5 @@
 // C15-04.M05.04: independent private native-zoom evidence in isolated P4/V19 CI.
-// No response interception, JWT storage injection or grants. V19 seeds synthetic clients and providers via real API only.
+// No response interception, JWT storage injection or grants. V19 creates synthetic clients/providers via real API and reads isolated SQL product fixtures.
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { waitForJsonResponse } from './c1504-fresh-json-response.mjs';
@@ -60,7 +60,12 @@ async function seedV19Fixtures() {
     const providerId = idOf(await call('POST','/proveedores',201,jwt,tenant,
       {nombre:'Proveedor privado '+label}));
     await call('PUT','/proveedores/'+providerId,200,jwt,tenant,{nombre:'Proveedor editado '+label,activo:true});
-    fixtures.push({tenant,label,jwt,id,providerId,typeId});
+    const productName='C1504NativeProduct'+label;
+    const productPage=await call('GET','/productos?page=1&pageSize=10&search='+productName,200,jwt,tenant);
+    const matching=productPage?.items?.filter(x=>x.nombre===productName);
+    assert.equal(matching?.length,1,'Real isolated product fixture must be unique');
+    const productId=idOf(matching[0]);
+    fixtures.push({tenant,label,jwt,id,providerId,typeId,productId,productName});
   }
   for (const own of fixtures) {
     const foreign = fixtures.find(x=>x.tenant!==own.tenant);
@@ -84,8 +89,13 @@ async function seedV19Fixtures() {
     assert.equal(classification?.nombre,'General V19 A/B');
     assert.equal(classification?.colorHex?.toLowerCase(),'#2a4c68');
     await call('GET','/tipo-clientes/'+foreign.typeId,404,own.jwt,own.tenant);
+    assert.notEqual(own.productId,foreign.productId,'Distinct tenant product fixtures required');
+    const product=await call('GET','/productos/'+own.productId,200,own.jwt,own.tenant);
+    assert.equal(idOf(product),own.productId);
+    assert.equal(product?.nombre,own.productName);
+    await call('GET','/productos/'+foreign.productId,404,own.jwt,own.tenant);
   }
-  return fixtures.map(({tenant,id,providerId,typeId})=>({tenant,id,providerId,typeId}));
+  return fixtures.map(({tenant,id,providerId,typeId,productId,productName})=>({tenant,id,providerId,typeId,productId,productName}));
 }
 const clientFixtures = suite === 'V19' ? await seedV19Fixtures() : [];
 const out = resolve('c1504-private-native-zoom-evidence');
@@ -101,6 +111,7 @@ const transactionEvidence = [];
 const roleEvidence = [];
 const userEvidence = [];
 const permissionEvidence = [];
+const productDetailEvidence = [];
 const routeCoverage = [];
 // Additional V19 read-pilot lists use existing grants, never grant new access.
 const listCases = suite === 'V19' ? {
@@ -1011,6 +1022,70 @@ for (const [tenant, username] of users) {
       } finally {page.off('request',observe);}
     }
     if (suite === 'V19') {
+      // Read-only product detail, using real isolated A/B rows and the current UI projection.
+      const route='/productos/:id';
+      assert.ok(routeCoverage.find(x=>x.tenant===tenant)?.projected.includes(route),'Product detail must be projected');
+      const own=clientFixtures.find(x=>x.tenant===tenant);
+      const foreign=clientFixtures.find(x=>x.tenant!==tenant);
+      assert.ok(own && foreign && own.productId!==foreign.productId);
+      const path='/productos/'+own.productId;
+      const foreignPath='/productos/'+foreign.productId;
+      const writes=[];
+      const observe=req=>{
+        const u=new URL(req.url());
+        if (['127.0.0.1','localhost'].includes(u.hostname) && u.port==='5005' &&
+            ['POST','PUT','PATCH','DELETE'].includes(req.method())) writes.push(req.method());
+      };
+      page.on('request',observe);
+      try {
+        const [{response,body}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,path),path),page.goto(origin+path)
+        ]);
+        await verifiedRequest(response,jwt,tenant);
+        assert.equal(body?.data?.id,own.productId);
+        assert.equal(body?.data?.nombre,own.productName);
+        await expect(page).toHaveURL(origin+path);
+        await expect(page.getByRole('heading',{name:'Detalle de producto',exact:true})).toBeVisible();
+        await expect(page.getByRole('heading',{name:own.productName,exact:true})).toBeVisible();
+        await expect(page.getByRole('heading',{name:foreign.productName,exact:true})).toHaveCount(0);
+        const target=page.getByRole('link',{name:'Volver a productos',exact:true});
+        const samples=[];
+        for (const factor of [1,2]) {
+          const actual=await zoom(factor);
+          await page.waitForFunction(f=>Math.abs(devicePixelRatio-f)<0.1,factor);
+          const g=await geometry(page);
+          assert.ok(Math.abs(g.visualScale-1)<0.01 && g.scroll<=g.client+2,'Product detail overflow or pinch zoom');
+          assert.ok(g.inner*g.dpr<=1600,'Product detail exceeds X11 capture');
+          if(factor===2) assert.ok(Math.abs(g.inner*2-samples[0].geometry.inner)<=12,'Product detail native reflow missing');
+          const focus=await tabTo(page,target);
+          assert.ok(focus.focus.outline!=='none' || focus.focus.shadow!=='none','Product detail focus indicator missing');
+          const screenshot=await capture(page,tenant+'-producto-detalle-'+factor*100+'-focus');
+          await measurePrivateContrast(page,tenant,route,actual,'keyboard-focus');
+          samples.push({zoom:actual,geometry:g,focus,screenshot});
+        }
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(u=>u.pathname==='/productos');
+        await expect(page.getByRole('heading',{name:'Productos',exact:true})).toBeVisible();
+        const [{response:denied,body:deniedBody}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,foreignPath),foreignPath),page.goto(origin+foreignPath)
+        ]);
+        assert.equal(denied.status(),404,'Foreign product must be concealed');
+        const headers=await denied.request().allHeaders();
+        assert.ok(headers.authorization==='Bearer '+jwt && headers['x-empresa-id']===String(tenant),'Foreign check must use own JWT and tenant');
+        assert.ok(deniedBody?.data==null,'Foreign product body exposed');
+        await expect(page.getByText('El producto no existe o fue eliminado.',{exact:true})).toBeVisible();
+        await expect(page.getByRole('heading',{name:foreign.productName,exact:true})).toHaveCount(0);
+        const deniedGeometry=await geometry(page);
+        assert.ok(deniedGeometry.scroll<=deniedGeometry.client+2 && Math.abs(deniedGeometry.dpr-2)<0.1,'Denied product must reflow at 200%');
+        const deniedFocus=await tabTo(page,target);
+        const deniedScreenshot=await capture(page,tenant+'-producto-detalle-200-denied');
+        await measurePrivateContrast(page,tenant,route,2,'foreign-denied');
+        assert.deepEqual(writes,[],'Product detail must not mutate API state');
+        productDetailEvidence.push({tenant,route,samples,keyboardReturn:true,foreignDenied:true,deniedGeometry,deniedFocus,deniedScreenshot,noMutation:true});
+        await zoom(1);
+      } finally {page.off('request',observe);}
+    }
+    if (suite === 'V19') {
       // Positive acceptance of the existing read-only sector surface with native browser zoom.
       // No grants, activation, mocked requests or fabricated module data.
       const route = '/extensiones-sectoriales';
@@ -1060,9 +1135,9 @@ for (const [tenant, username] of users) {
     await context?.close();
     await rm(root,{recursive:true,force:true});
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
-      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 provider edit with isolated API fixture and readback; classification edit guard denial and isolated API read; projected dynamic configuration; sector preview and purchase/sale paginated read/filter; roles list/create/edit with unsaved form validation; permission matrix read/filter; two isolated JWT tenants; not complete global UX or WCAG',
+      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 provider edit with isolated API fixture and readback; classification edit guard denial and isolated API read; projected dynamic configuration; sector preview and purchase/sale paginated read/filter; roles list/create/edit with unsaved form validation; permission matrix read/filter; real product detail positive/foreign denial; two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine,
-      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,classificationFormEvidence,configurationEvidence,sectorEvidence,transactionEvidence,roleEvidence,userEvidence,permissionEvidence,routeCoverage} : {})},null,2));
+      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,classificationFormEvidence,configurationEvidence,sectorEvidence,transactionEvidence,roleEvidence,userEvidence,permissionEvidence,productDetailEvidence,routeCoverage} : {})},null,2));
   }
 }
 assert.equal(evidence.length,2*(3+Object.keys(listCases).length),'Every selected private route for both tenants must pass');
@@ -1131,7 +1206,12 @@ if (suite === 'V19') {
     assert.ok(item.noMutation && item.samples.every(s=>s.positiveFilter && s.negativeFilter && s.restored),
       'Permission matrix read/filter acceptance incomplete');
   }
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 30);
+  assert.equal(productDetailEvidence.length,users.length,'Product detail positive and negative for both tenants');
+  for(const item of productDetailEvidence) {
+    assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
+    assert.ok(item.keyboardReturn && item.foreignDenied && item.noMutation && item.deniedScreenshot,'Product detail evidence incomplete');
+  }
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 33);
   assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
   const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
   assert.equal(keys.size, expected, 'No duplicate contrast evidence');
@@ -1143,7 +1223,7 @@ if (suite === 'V19') {
   const matrix = routeCoverage.map(({tenant,projected})=>{
     const passed = new Set(evidence.filter(e=>e.tenant===tenant).flatMap(e=>
       [e.route,...(e.form100 && e.formKeyboard?.noMutation ? [e.route+'/nuevo'] : [])]));
-    for (const e of [...clientFormEvidence,...providerFormEvidence,...configurationEvidence,...sectorEvidence,...transactionEvidence,...roleEvidence,...userEvidence,...permissionEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
+    for (const e of [...clientFormEvidence,...providerFormEvidence,...configurationEvidence,...sectorEvidence,...transactionEvidence,...roleEvidence,...userEvidence,...permissionEvidence,...productDetailEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
     return {tenant,projected,positive:[...passed].sort(),
       projectedNotCovered:projected.filter(r=>!passed.has(r)),
       positiveOutsideProjection:[...passed].filter(r=>!projected.includes(r)).sort(),

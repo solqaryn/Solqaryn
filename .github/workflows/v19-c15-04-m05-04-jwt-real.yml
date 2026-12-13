@@ -74,6 +74,11 @@ on:
       - 'frontend/src/app/core/guards/permiso.guard.ts'
       - 'frontend/src/app/core/interceptors/auth.interceptor.ts'
       - 'frontend/src/app/features/perfil/perfil.component.*'
+      - 'frontend/src/app/features/productos/producto-detail.component.*'
+      - 'frontend/src/app/services/producto.service.ts'
+      - 'backend/src/API/Controllers/ProductosController.cs'
+      - 'backend/src/Application/Services/ProductoService.cs'
+      - 'backend/src/Infrastructure/Repositories/ProductoRepository.cs'
       - 'frontend/src/app/features/proveedores/proveedores-list.component.*'
       - 'frontend/src/app/features/proveedores/proveedor-form.component.*'
       - 'frontend/src/app/services/proveedor.service.ts'
@@ -307,6 +312,22 @@ jobs:
       - name: Chromium privado con JWT firmado y denegaciones A/B
         working-directory: frontend
         run: npx playwright test e2e/c15-04-m05-04-jwt-real.spec.ts --config=playwright.c15-04-m05-04-real.config.ts --workers=1 --retries=0
+      - name: Sembrar detalle de productos A/B solo para zoom V19
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql_container="$(docker ps --filter 'ancestor=mysql:8.4' --format '{{.ID}}' | head -n 1)"
+          test -n "$mysql_container"
+          docker exec -i "$mysql_container" mysql -uroot -proot solqaryn_c1504_real_ci <<'SQL'
+          INSERT INTO Productos
+            (EmpresaId, Nombre, Marca, Modelo, TipoInventario, Cantidad, Costo, Precio,
+             UmbralStockBajo, Activo, EsDestacado, Eliminado, FechaCreacion, FechaActualizacion)
+          VALUES
+            (1, 'C1504NativeProductA', 'Marca QA A', 'Modelo A', 1, 3, 10, 25, 2, 1, 0, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
+            (2, 'C1504NativeProductB', 'Marca QA B', 'Modelo B', 1, 7, 20, 45, 2, 1, 0, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6));
+          SQL
+          scoped_count="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c1504_real_ci -Nse "SELECT COUNT(*) FROM Productos WHERE (EmpresaId=1 AND Nombre='C1504NativeProductA') OR (EmpresaId=2 AND Nombre='C1504NativeProductB');")"
+          test "$scoped_count" = '2'
       - name: Zoom privado nativo 100 y 200 con JWT real y captura fisica
         working-directory: frontend
         shell: bash
