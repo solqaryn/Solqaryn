@@ -3,7 +3,8 @@
   padding: 1rem 1.1rem;
   border: 1px solid rgba(55, 88, 116, 0.25);
   border-radius: 14px;
-  background: linear-gradient(135deg, rgba(8, 145, 178, 0.06), rgba(37, 99, 235, 0.04));
+  background: var(--color-bg);
+  color: var(--color-text);
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
@@ -29,7 +30,7 @@
 
 .scanner-heading p {
   margin: 0.35rem 0 0;
-  color: var(--text-secondary, #5b6876);
+  color: var(--color-text-muted);
   font-size: 0.9rem;
 }
 
@@ -60,7 +61,7 @@
 
 .scanner-help {
   margin: 0.55rem 0 0;
-  color: var(--text-secondary, #5b6876);
+  color: var(--color-text-muted);
   font-size: 0.82rem;
 }
 

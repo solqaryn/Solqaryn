@@ -482,6 +482,18 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
           }
           await attachJson(testInfo, 'erp-dashboard-label-contrast', { count, labels: evidence });
         }
+        if (route === '/compras/nueva' || route === '/ventas/nueva') {
+          const scanner = main.locator('app-codigo-scanner-input .scanner-card');
+          await expect(scanner).toBeVisible();
+          await expect(scanner.getByRole('heading', { name: 'Escáner de productos' })).toBeVisible();
+          await expect(scanner.getByRole('button', { name: 'Activar lector físico' })).toBeEnabled();
+          await expect(scanner.getByRole('button', { name: 'Cámara o imagen' })).toBeEnabled();
+          const evidence = await auditCssTextContrast(scanner);
+          expect.soft(evidence.evaluados, route + ': scanner text').toBeGreaterThanOrEqual(3);
+          expect.soft(evidence.indeterminados, route + ': scanner contrast').toEqual({});
+          expect.soft(evidence.fallos, route + ': scanner contrast').toEqual([]);
+          await attachJson(testInfo, 'erp-scanner-contrast-' + route.replaceAll('/', '_'), evidence);
+        }
         // The dependent selects remain disabled; their visible labels must still be legible.
         const dependentLabels = route === '/productos' ? [/^Modelo$/] :
           route === '/inventario/movimientos' ? [/^Variante$/, /^Ubicación$/] : [];
