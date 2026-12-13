@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from 'node:fs/promises';
 import { installLocalInteractionTiming, readLocalInteractionTiming } from './local-interaction-timing';
 import { auditCssTextContrast } from './css-text-contrast';
 import { test, expect, APIRequestContext, Page, TestInfo } from '@playwright/test';
@@ -145,10 +146,14 @@ async function domAudit(page: Page): Promise<{
 }
 
 async function attachJson(testInfo: TestInfo, name: string, value: unknown): Promise<void> {
-  await testInfo.attach(name, {
-    body: Buffer.from(JSON.stringify(value, null, 2), 'utf8'),
-    contentType: 'application/json'
-  });
+  const body = Buffer.from(JSON.stringify(value, null, 2), 'utf8');
+  // CI uploads test-results, not the HTML reporter. Preserve route-level ERP
+  // measurements there too, without exporting other diagnostic payloads.
+  if (name.startsWith('erp-')) {
+    await mkdir(testInfo.outputDir, { recursive: true });
+    await writeFile(testInfo.outputPath(encodeURIComponent(name) + '.json'), body, { flag: 'wx' });
+  }
+  await testInfo.attach(name, { body, contentType: 'application/json' });
 }
 
 function percentile(values: number[], percentileValue: number): number {
