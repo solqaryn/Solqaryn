@@ -23,3 +23,7 @@ Estado: ensayo restaurado aprobado; autorización específica de V12 y exclusió
 Propietario autoriza ejecutar V12; el arnés de aplicación única se publica con preflight de solo lectura y activación separada. Se conserva el requisito de confirmación de exclusión sostenida de escritores directos y mantenimiento QA verificado. No se crea el archivo de activación. El LIVE dirigido del lote 30 ya aprobó identidad estable y superficies ejercitadas en 49128562757; no se atribuye cierre de operaciones pendientes. El candidato sigue fuera del runtime y no hay DDL de origen.
 
 Preflight [49129059988](https://github.com/solqaryn/Solqaryn/actions/runs/49129059988) SUCCESS: esquema actual 142:120:1:0, cero cargas históricas, una sesión adicional visible, cero escrituras. Aplicación SKIPPED. La ventana todavía no está acreditada; no se crea activación ni se aplica V12.
+
+## Drenaje autorizado por el propietario
+
+Autorización expresa para detener conexiones que impidan la gestión QA. Drenaje limitado a `solqaryn_qa_user` y `solqaryn_qa`, con HTTP 503 institucional, identidad y lectura de sesiones; sólo conexiones ociosas sin transacción acreditada. No se modifican grants, servidor compartido, otras cuentas, datos ni esquema. Sin DDL ni archivo de activación. Se mantiene la condición de exclusión sostenida antes de V12. El lote 30 ha acreditado las operaciones positivas de configuración empresarial/plantillas en 49129286232.
