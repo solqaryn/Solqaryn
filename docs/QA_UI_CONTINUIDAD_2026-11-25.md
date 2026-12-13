@@ -1,5 +1,9 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-13 Honduras — Lote 29: candidato V12 aprobado; ensayo restaurado
+
+Evidencia [49112019419](https://github.com/solqaryn/Solqaryn/actions/runs/49112019419), job 151073757364, candidato `d1fdf048703a16cb4687cbf01c3c810f07665340`: SUCCESS, 11/11 pruebas, 0 fallos/omitidas, A/B MySQL, regresión de confirmación, snapshot EF10 sin cambios pendientes, SQL V11→V12 generado. Artefacto 16675152521, SHA-256 de archivo ZIP registrado por GitHub 2f9825f00d9d84a97520e7037f7221e0f81362ce42bcdffa6a32e8be19504726. Se incorpora ensayo exacto preaplicación V12: identidad QA, evidencia causal, SQL coincidente con artefacto aprobado, respaldo cifrado, restore local, huellas de todas las tablas/columnas/filas originales y estructura no afectada, historial 120→121 únicamente en copia, FK/índices/propiedad y conservación de errores, cero asignación inferida y cero escrituras en origen. V12 continúa fuera de qa aplicativo. Pendientes resultado del ensayo, ventana autorizada con exclusión de escritores, aplicación controlada, regresión causal y LIVE. Lote 30 run 49111504971: frontend, backend, higiene, smoke aprobados; barrido en ejecución al corte. Se mantienen 79/150 CERTIFICADAS, 71 NO CERTIFICADAS; lotes 01–28 cerrados. MAPA_ARQUITECTURA: SIN_CAMBIO en código servido; rollback de ensayo por revert, no Down de datos.
+
 ## 2026-12-13 Honduras — Lotes 29/30: candidato V12 en paralelo con CI
 
 Lote 30: commit `f632197007923f014efbbd8318b903c3add6b824`, [run 49111504971](https://github.com/solqaryn/Solqaryn/actions/runs/49111504971). Scope Lock, higiene, smoke, backend Release y pruebas, auditoría npm, regresión dirigida de configuración empresarial y compilación de producción confirmados SUCCESS por pasos/jobs. Barrido responsive y cierre integral todavía pendientes; sin certificado nuevo ni afirmación de LIVE autenticado.
