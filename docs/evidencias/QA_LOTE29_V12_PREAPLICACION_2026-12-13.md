@@ -17,3 +17,7 @@ Alcance exclusivo: solqaryn/Solqaryn, rama qa, base solqaryn_qa; PROJECT_SCOPE_L
 5. Integrar sólo el delta causal aprobado de diez archivos backend sobre el HEAD actual, actualizando arquitectura/contrato físico y changelog. Validar CI y equivalencia de SHA desplegado. Reabrir disponibilidad cuando corresponda según el gate; ejecutar pruebas autenticadas de cargas masivas y verificar A/B y confirmación funcional con fixture autorizada. No certificar por el ensayo local únicamente.
 
 Estado: ensayo restaurado aprobado; autorización específica de V12 y exclusión de escritores pendientes de confirmación. No hay DDL real ni publicación de código V12 aplicativo. Rollback: respaldo de ventana verificado y recuperación autorizada por el propietario; revert del código sin reescritura de historia.
+
+## Actualización de la preparación
+
+Propietario autoriza ejecutar V12; el arnés de aplicación única se publica con preflight de solo lectura y activación separada. Se conserva el requisito de confirmación de exclusión sostenida de escritores directos y mantenimiento QA verificado. No se crea el archivo de activación. El LIVE dirigido del lote 30 ya aprobó identidad estable y superficies ejercitadas en 49128562757; no se atribuye cierre de operaciones pendientes. El candidato sigue fuera del runtime y no hay DDL de origen.
