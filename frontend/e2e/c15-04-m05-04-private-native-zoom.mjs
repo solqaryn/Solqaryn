@@ -302,8 +302,30 @@ async function measurePrivateContrast(page, tenant, route, zoom, state) {
     }
     await expect(card.getByRole('button',{name:'Guardar configuración tenant'})).toHaveCount(0);
   }
+  const readonlyTemplateLabels = [];
+  if (route === '/configuracion' && state === 'keyboard-focus') {
+    const card = main.locator('app-empresa-configuracion-plantillas-tenant-card');
+    await expect(card).toHaveCount(1);
+    for (const name of ['tipoPlantilla','asunto','cuerpo']) {
+      const controlSelector = '[formcontrolname="'+name+'"]';
+      const control = card.locator(controlSelector);
+      await expect(control).toHaveCount(1);
+      await expect(control).toBeDisabled();
+      const label = card.locator('mat-form-field').filter({has:page.locator(controlSelector)}).locator('mat-label');
+      await expect(label).toBeVisible();
+      const labelSample = await auditCssTextContrast(label);
+      assert.ok(labelSample.evaluados > 0, 'Read-only template label must be measurable: '+name);
+      assert.deepEqual(labelSample.indeterminados, {}, 'Read-only template label composition: '+name);
+      assert.ok(Math.abs(labelSample.controlPositivo - 21) < 1e-8, 'Template label positive control');
+      assert.ok(labelSample.controlNegativo < 4.5, 'Template label negative control');
+      assert.deepEqual(labelSample.fallos, [], 'Read-only template label contrast: '+name);
+      await expect(control).toBeDisabled();
+      readonlyTemplateLabels.push({control:name, ...labelSample});
+    }
+    await expect(card.getByRole('button',{name:'Guardar plantilla'})).toHaveCount(0);
+  }
   const sample = await auditCssTextContrast(main);
-  contrastEvidence.push({tenant, route, zoom, state, ...sample, ...(readonlyConfigLabels.length ? {readonlyConfigLabels} : {})});
+  contrastEvidence.push({tenant, route, zoom, state, ...sample, ...(readonlyConfigLabels.length ? {readonlyConfigLabels} : {}), ...(readonlyTemplateLabels.length ? {readonlyTemplateLabels} : {})});
   assert.ok(Math.abs(sample.controlPositivo - 21) < 1e-8, 'Contrast positive control');
   assert.ok(sample.controlNegativo < 4.5, 'Contrast negative control');
   assert.ok(sample.evaluados > 0, 'Expected measurable text: ' + route + ' ' + zoom + ' ' + state);
@@ -1482,6 +1504,9 @@ if (suite === 'V19') {
       assert.deepEqual(samples.map(s=>s.zoom),[1,2],'Read-only configuration native zoom coverage: '+route);
       for (const sample of samples) {
         assert.equal(sample.readonlyConfigLabels?.length,9,'Nine read-only labels must be audited: '+route);
+        if (route === '/configuracion') {
+          assert.deepEqual(sample.readonlyTemplateLabels?.map(x=>x.control),['tipoPlantilla','asunto','cuerpo'],'Three read-only template labels must be audited at each native zoom');
+        }
       }
     }
     const roleCreate = roleEvidence.find(e=>e.tenant===tenant && e.route==='/roles/nuevo');

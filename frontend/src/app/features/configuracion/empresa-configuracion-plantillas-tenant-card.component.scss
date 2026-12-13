@@ -1,0 +1,8 @@
+@use '@angular/material' as mat;
+
+// Keep read-only template labels legible without enabling editing.
+.templates-card mat-form-field {
+  @include mat.form-field-overrides((
+    outlined-disabled-label-text-color: var(--color-text, #111827)
+  ));
+}
