@@ -58,6 +58,11 @@ public sealed class AutomatizacionService : IAutomatizacionService
         ActualizarAutomatizacionConfiguracionRequest request,
         CancellationToken cancellationToken = default)
     {
+        // The M12 row is a platform-wide singleton, not a tenant preference.
+        if (!await new UsuarioScopeService(_db, _currentUser).TienePermisoPlataformaAsync(
+                ModuloSistema.ConfiguracionPlataforma, AccionPermiso.Editar, cancellationToken))
+            throw new ForbiddenAccessException("Se requiere autorización explícita de plataforma.");
+
         ValidarConfiguracion(request);
         var connection = _db.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open)

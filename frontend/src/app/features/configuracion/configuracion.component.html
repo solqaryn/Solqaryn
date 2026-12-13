@@ -97,7 +97,9 @@
   <app-email-empresarial-card></app-email-empresarial-card>
   <app-suscripcion-saas-card></app-suscripcion-saas-card>
   <app-secuencia-documento-card></app-secuencia-documento-card>
-  <app-automatizacion-configuracion-card></app-automatizacion-configuracion-card>
+  @if (capacidadesPlataforma().ver) {
+    <app-automatizacion-configuracion-card [edicionAutorizada]="capacidadesPlataforma().editar"></app-automatizacion-configuracion-card>
+  }
 
   @if (capacidadesPlataforma().ver) {
   <div class="card tema-card">

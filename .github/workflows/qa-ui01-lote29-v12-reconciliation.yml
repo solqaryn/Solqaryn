@@ -1,0 +1,58 @@
+name: QA - Lote 29 conciliacion fisica sin escrituras
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote29-v12-reconciliation.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qa-lote29-v12-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '7474c99d254b09a4b6832860edb77dffa3cd7029'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: QA
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y sintaxis
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          python3 -m py_compile .github/qa/qa-lote29-v12-reconciliation.py
+      - name: Cliente MySQL
+        run: |
+          if ! command -v mysql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y mysql-client
+          fi
+          mysql --version
+      - name: Recuperar evidencia exacta y reconciliar los datos ya existentes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-lote29-v12-reconciliation.py
+      - name: Evidencia sin secretos
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote29-v12-reconciliation
+          path: ${{ runner.temp }}/qa-lote29-reconciliation.json
+          if-no-files-found: warn
+          retention-days: 14

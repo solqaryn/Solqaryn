@@ -186,9 +186,9 @@ try:
         ok=False
         print("QA_LOTE29_LIVE=FAIL stage=timeout",flush=True)
     checks={
-        "confirmed_a":(f"SELECT COUNT(*) FROM CargasMasivas WHERE EmpresaId={ea} AND NombreArchivo='{valid_name}' AND HashArchivo='{digest}' AND Tipo=2 AND Estado=4 AND CreadoPorUsuarioId={ua} AND ConfirmadoPorUsuarioId={ua} AND FilasProcesadas=1 AND RegistrosCreados=1 AND RegistrosActualizados=0;","1"),
-        "validated_b":(f"SELECT COUNT(*) FROM CargasMasivas WHERE EmpresaId={eb} AND NombreArchivo='{valid_name}' AND HashArchivo='{digest}' AND Tipo=2 AND Estado=2 AND CreadoPorUsuarioId={ub} AND FechaConfirmacion IS NULL;","1"),
-        "invalid_a":(f"SELECT COUNT(*) FROM CargasMasivas WHERE EmpresaId={ea} AND NombreArchivo='{invalid_name}' AND HashArchivo='{bad_digest}' AND Estado=3 AND FilasConError=1 AND FechaConfirmacion IS NULL;","1"),
+        "confirmed_a":(f"SELECT COUNT(*) FROM CargasMasivas WHERE EmpresaId={ea} AND NombreArchivo='{valid_name}' AND HashArchivo='{digest}' AND Tipo='Proveedores' AND Estado='Confirmada' AND CreadoPorUsuarioId={ua} AND ConfirmadoPorUsuarioId={ua} AND FilasProcesadas=1 AND RegistrosCreados=1 AND RegistrosActualizados=0;","1"),
+        "validated_b":(f"SELECT COUNT(*) FROM CargasMasivas WHERE EmpresaId={eb} AND NombreArchivo='{valid_name}' AND HashArchivo='{digest}' AND Tipo='Proveedores' AND Estado='Validada' AND CreadoPorUsuarioId={ub} AND FechaConfirmacion IS NULL;","1"),
+        "invalid_a":(f"SELECT COUNT(*) FROM CargasMasivas WHERE EmpresaId={ea} AND NombreArchivo='{invalid_name}' AND HashArchivo='{bad_digest}' AND Tipo='Proveedores' AND Estado='ConErrores' AND FilasConError=1 AND FechaConfirmacion IS NULL;","1"),
         "error_parent":(f"SELECT COUNT(*) FROM CargaMasivaErrores x JOIN CargasMasivas c ON c.Id=x.CargaMasivaId WHERE c.EmpresaId={ea} AND c.NombreArchivo='{invalid_name}' AND x.EsAdvertencia=0;","1"),
         "total_a":(f"SELECT COUNT(*) FROM CargasMasivas WHERE EmpresaId={ea};","2"),
         "total_b":(f"SELECT COUNT(*) FROM CargasMasivas WHERE EmpresaId={eb};","1"),

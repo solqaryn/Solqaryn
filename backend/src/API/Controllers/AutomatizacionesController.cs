@@ -21,12 +21,12 @@ public sealed class AutomatizacionesController : ControllerBase
         => _service = new AutomatizacionService(db, currentUser);
 
     [HttpGet("configuracion")]
-    [RequierePermiso(ModuloSistema.Configuracion, AccionPermiso.Ver)]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma, AccionPermiso.Ver, Plataforma = true)]
     public async Task<IActionResult> GetConfiguracion(CancellationToken cancellationToken)
         => Ok(ApiResponse<AutomatizacionConfiguracionDto>.Ok(await _service.GetConfiguracionAsync(cancellationToken)));
 
     [HttpPut("configuracion")]
-    [RequierePermiso(ModuloSistema.Configuracion, AccionPermiso.Editar)]
+    [RequierePermiso(ModuloSistema.ConfiguracionPlataforma, AccionPermiso.Editar, Plataforma = true)]
     public async Task<IActionResult> UpdateConfiguracion([FromBody] ActualizarAutomatizacionConfiguracionRequest request, CancellationToken cancellationToken)
         => Ok(ApiResponse<AutomatizacionConfiguracionDto>.Ok(await _service.UpdateConfiguracionAsync(request, cancellationToken), "Preferencias de automatización actualizadas."));
 

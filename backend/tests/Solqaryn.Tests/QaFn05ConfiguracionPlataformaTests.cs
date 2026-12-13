@@ -6,6 +6,7 @@ using Moq;
 using Solqaryn.API.Controllers;
 using Solqaryn.API.Filters;
 using Solqaryn.Application.DTOs;
+using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
@@ -94,6 +95,8 @@ public sealed class QaFn05ConfiguracionPlataformaTests
     [InlineData(typeof(EmpresaConfiguracionController), "Update")]
     [InlineData(typeof(EmpresaConfiguracionController), "UpdateLogo")]
     [InlineData(typeof(EmpresaConfiguracionController), "RestaurarLogo")]
+    [InlineData(typeof(AutomatizacionesController), "GetConfiguracion")]
+    [InlineData(typeof(AutomatizacionesController), "UpdateConfiguracion")]
     [InlineData(typeof(TemaVisualController), "Update")]
     [InlineData(typeof(TemaVisualController), "Restaurar")]
     [InlineData(typeof(EmpresasController), "Create")]
@@ -105,5 +108,41 @@ public sealed class QaFn05ConfiguracionPlataformaTests
         var atributo = tipo.GetMethod(metodo)!.GetCustomAttribute<RequierePermisoAttribute>();
         Assert.NotNull(atributo);
         Assert.True(atributo.Plataforma);
+    }
+
+    [Theory]
+    [InlineData(nameof(AutomatizacionesController.GetConfiguracion), AccionPermiso.Ver)]
+    [InlineData(nameof(AutomatizacionesController.UpdateConfiguracion), AccionPermiso.Editar)]
+    public void AutomatizacionGlobal_ExigeModuloYAccionDePlataforma(string metodo, AccionPermiso accion)
+    {
+        var dato = typeof(AutomatizacionesController).GetMethod(metodo)!.CustomAttributes
+            .Single(a => a.AttributeType == typeof(RequierePermisoAttribute));
+        Assert.Equal((int)ModuloSistema.ConfiguracionPlataforma, Convert.ToInt32(dato.ConstructorArguments[0].Value));
+        Assert.Equal((int)accion, Convert.ToInt32(dato.ConstructorArguments[1].Value));
+    }
+
+    [Fact]
+    public async Task AutomatizacionGlobal_AdministradorTenantNoPuedeEscribirElSingletonNiInvocandoServicio()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"qa-m12-platform-{Guid.NewGuid():N}").Options;
+        await using var db = new AppDbContext(options);
+        db.Roles.Add(new Rol { Id = 1, Nombre = "Administrador tenant", NombreNormalizado = "ADMINISTRADOR TENANT", EsAdministrador = true, EmpresaId = 11 });
+        db.Usuarios.Add(new Usuario { Id = 1, NombreUsuario = "qa", RolId = 1 });
+        db.Permisos.Add(new Permiso { Id = 1, Codigo = "CONFIGURACION.EDITAR", Modulo = ModuloSistema.Configuracion, Accion = AccionPermiso.Editar });
+        db.RolPermisos.Add(new RolPermiso { RolId = 1, PermisoId = 1 });
+        await db.SaveChangesAsync();
+        var current = new Mock<ICurrentUserService>();
+        current.SetupGet(x => x.EstaAutenticado).Returns(true);
+        current.SetupGet(x => x.UsuarioId).Returns(1);
+        current.SetupGet(x => x.EsAdministrador).Returns(true);
+        var service = new AutomatizacionService(db, current.Object);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UpdateConfiguracionAsync(
+            new ActualizarAutomatizacionConfiguracionRequest
+            {
+                DiasBorradorVentaAlerta = 2, DiasBorradorCompraAlerta = 7,
+                DiasCargaPendienteAlerta = 1, DiasMovimientoFinancieroPendienteAlerta = 7,
+                LimiteSugerencias = 20, LimiteAutocompletado = 10, MostrarRecordatoriosDashboard = true
+            }));
     }
 }
