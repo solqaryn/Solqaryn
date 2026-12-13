@@ -1,0 +1,15 @@
+{
+  "environment": "QA",
+  "database": "solqaryn_qa",
+  "preparedSha": "4c4c6245c155c42f7069c538efcea6120b084dc7",
+  "migration": "20261213140000_QaCargaMasivaOwnershipV12",
+  "candidate": "d1fdf048703a16cb4687cbf01c3c810f07665340",
+  "ownerConfirmedNoExternalWriters": true,
+  "ownerConfirmation": "El propietario autorizó la migración y la desconexión de la única sesión externa comunicada, que confirmó inactiva y sin procesos en ejecución. Durante la ventana no se autorizan escritores externos.",
+  "drainRun": 49131456778,
+  "drainJob": 151135261657,
+  "drainArtifact": 16683845206,
+  "observedVisibleSessions": 0,
+  "consecutiveQuietProbes": 4,
+  "scope": "Solo QA. La confirmación operativa y las observaciones no constituyen certificación de exclusión sostenida. Conservar todos los controles de mantenimiento, respaldo restaurado, IAM, huellas y ausencia de sesiones; detener si reaparecen."
+}
