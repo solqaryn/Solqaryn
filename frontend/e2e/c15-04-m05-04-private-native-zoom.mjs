@@ -1195,8 +1195,20 @@ for (const [tenant, username] of users) {
             const focus=await tabTo(page,target);
             assert.ok(focus.focus.outline!=='none' || focus.focus.shadow!=='none','Transaction detail focus indicator missing');
             const screenshot=await capture(page,tenant+'-'+doc.route.slice(1)+'-detalle-'+factor*100+'-focus');
+            let badgeAudit;
+            if(doc.route!=='/facturas') {
+              const badge=page.locator('main .header-row .badge');
+              await expect(badge).toHaveCount(1);
+              await expect(badge).toBeVisible();
+              assert.ok(['Borrador','Confirmada','Anulada'].includes(body.data.estado),'Unexpected transaction state');
+              await expect(badge).toHaveText(body.data.estado);
+              const {auditCssTextContrast}=await import('./css-text-contrast.ts');
+              badgeAudit=await auditCssTextContrast(badge);
+              assert.equal(badgeAudit.evaluados,1,'Transaction status badge must be measurable');
+              assert.deepEqual(badgeAudit.fallos,[],'Transaction status badge contrast: '+route+' tenant '+tenant+' zoom '+factor);
+            }
             await measurePrivateContrast(page,tenant,route,actual,'keyboard-focus');
-            samples.push({zoom:actual,geometry:g,focus,screenshot});
+            samples.push({zoom:actual,geometry:g,focus,screenshot,badgeAudit});
           }
           await page.keyboard.press('Enter');
           await expect(page).toHaveURL(u=>u.pathname===doc.back);
@@ -1356,6 +1368,10 @@ if (suite === 'V19') {
   for(const item of transactionDetailEvidence) {
     assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
     assert.ok(item.keyboardReturn && item.foreignDenied && item.noMutation && item.deniedScreenshot,'Transaction detail evidence incomplete');
+    if(item.route!=='/facturas/:id') for(const sample of item.samples) {
+      assert.equal(sample.badgeAudit?.evaluados,1,'Transaction badge evidence missing');
+      assert.deepEqual(sample.badgeAudit.fallos,[],'Transaction badge contrast regression');
+    }
   }
   // Two additional samples per tenant: required role name after blur at native 100/200.
   const requiredRoleNameZooms = [1,2];
