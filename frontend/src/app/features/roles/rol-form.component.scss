@@ -2,6 +2,22 @@
 .page-title { margin: 0; font-size: 22px; }
 .form-card { max-width: 520px; padding: 20px; display: flex; flex-direction: column; gap: 4px; }
 .full-width { width: 100%; }
+
+// Use the existing danger text token for Material validation labels on the card.
+mat-form-field {
+  --mdc-outlined-text-field-error-label-text-color: var(--color-danger-text, #b91c1c);
+  --mdc-outlined-text-field-error-hover-label-text-color: var(--color-danger-text, #b91c1c);
+  --mdc-outlined-text-field-error-focus-label-text-color: var(--color-danger-text, #b91c1c);
+  --mat-form-field-error-text-color: var(--color-danger-text, #b91c1c);
+  --mat-form-field-outlined-error-label-text-color: var(--color-danger-text, #b91c1c);
+  --mat-form-field-outlined-error-hover-label-text-color: var(--color-danger-text, #b91c1c);
+  --mat-form-field-outlined-error-focus-label-text-color: var(--color-danger-text, #b91c1c);
+
+  &.mat-form-field-invalid mat-label,
+  mat-error {
+    color: var(--color-danger-text, #b91c1c);
+  }
+}
 .hint { font-size: 12px; color: var(--color-text-muted); margin: -8px 0 12px; }
 .warning { background: #fef3c7; color: #92400e; padding: 8px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 12px; }
 .error { color: #b91c1c; font-size: 13px; margin: 8px 0; }

@@ -782,6 +782,22 @@ for (const [tenant, username] of users) {
         await expect(name).toHaveValue('');
         await expect(admin).not.toBeChecked();
         await expect(submit).toBeDisabled();
+        const invalidNameField=page.locator('mat-form-field').filter({has:name});
+        await expect(invalidNameField).toHaveClass(/mat-form-field-invalid/);
+        await expect(invalidNameField.locator('mat-label')).toBeVisible();
+        const { auditCssTextContrast: auditRoleField } = await import('./css-text-contrast.ts');
+        const invalidNameContrast=[];
+        for (const factor of [1,2]) {
+          const actual=await zoom(factor);
+          await page.waitForFunction(f=>Math.abs(devicePixelRatio-f)<0.1,factor);
+          const sample=await auditRoleField(invalidNameField);
+          assert.ok(sample.evaluados>0,'Required role name label must be measured');
+          assert.deepEqual(sample.fallos,[],'Required role name contrast at '+factor*100+'%');
+          invalidNameContrast.push({zoom:actual,...sample});
+          await measurePrivateContrast(page,tenant,'/roles/nuevo',actual,'required-name-blur');
+        }
+        createForm.invalidNameContrast=invalidNameContrast;
+        await expect(submit).toBeDisabled();
         const editPath='/roles/'+role.id+'/editar';
         const [{response:detail,body:detailBody}]=await Promise.all([
           waitForJsonResponse(page,r=>isApi(r,'/roles/'+role.id)),page.goto(origin+editPath)
