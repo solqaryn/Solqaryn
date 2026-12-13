@@ -1075,11 +1075,17 @@ for (const [tenant, username] of users) {
         assert.ok(deniedBody?.data==null,'Foreign product body exposed');
         await expect(page.getByText('El producto no existe o fue eliminado.',{exact:true})).toBeVisible();
         await expect(page.getByRole('heading',{name:foreign.productName,exact:true})).toHaveCount(0);
+        // Chrome per-tab zoom may reset on a full document navigation. Set the
+        // required native zoom on the denied document itself, not the previous page.
+        const deniedZoom=await zoom(2);
+        await page.waitForFunction(f=>Math.abs(devicePixelRatio-f)<0.1,2);
         const deniedGeometry=await geometry(page);
-        assert.ok(deniedGeometry.scroll<=deniedGeometry.client+2 && Math.abs(deniedGeometry.dpr-2)<0.1,'Denied product must reflow at 200%');
+        assert.ok(deniedGeometry.scroll<=deniedGeometry.client+2 && Math.abs(deniedGeometry.dpr-2)<0.1,'Denied product must reflow at 200%: '+JSON.stringify(deniedGeometry));
+        assert.ok(Math.abs(deniedGeometry.visualScale-1)<0.01 && deniedGeometry.inner*deniedGeometry.dpr<=1600,'Denied product requires native zoom within X11 capture');
+        assert.ok(Math.abs(deniedGeometry.inner*2-samples[0].geometry.inner)<=12,'Denied product native reflow missing');
         const deniedFocus=await tabTo(page,target);
         const deniedScreenshot=await capture(page,tenant+'-producto-detalle-200-denied');
-        await measurePrivateContrast(page,tenant,route,2,'foreign-denied');
+        await measurePrivateContrast(page,tenant,route,deniedZoom,'foreign-denied');
         assert.deepEqual(writes,[],'Product detail must not mutate API state');
         productDetailEvidence.push({tenant,route,samples,keyboardReturn:true,foreignDenied:true,deniedGeometry,deniedFocus,deniedScreenshot,noMutation:true});
         await zoom(1);
