@@ -1233,7 +1233,21 @@ if (suite === 'V19') {
     assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
     assert.ok(item.keyboardReturn && item.foreignDenied && item.noMutation && item.deniedScreenshot,'Product detail evidence incomplete');
   }
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 33);
+  // Two additional samples per tenant: required role name after blur at native 100/200.
+  const requiredRoleNameZooms = [1,2];
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 33 + requiredRoleNameZooms.length);
+  for (const [tenant] of users) {
+    const roleCreate = roleEvidence.find(e=>e.tenant===tenant && e.route==='/roles/nuevo');
+    const samples = roleCreate?.form?.invalidNameContrast;
+    assert.ok(samples, 'Required role name field contrast missing for tenant ' + tenant);
+    assert.deepEqual(samples.map(s=>s.zoom),requiredRoleNameZooms);
+    for (const sample of samples) {
+      assert.ok(sample.evaluados>0,'Required role name field must have measurable text');
+      assert.deepEqual(sample.fallos,[],'Required role name field contrast must pass');
+    }
+    const required = contrastEvidence.filter(s=>s.tenant===tenant && s.route==='/roles/nuevo' && s.state==='required-name-blur');
+    assert.deepEqual(required.map(s=>s.zoom),requiredRoleNameZooms,'Required role name surface contrast coverage for tenant ' + tenant);
+  }
   assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
   const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
   assert.equal(keys.size, expected, 'No duplicate contrast evidence');
