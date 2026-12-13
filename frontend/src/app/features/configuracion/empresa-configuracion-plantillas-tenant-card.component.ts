@@ -1,5 +1,5 @@
 
-import { Component, OnInit, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, DestroyRef, computed, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -7,9 +7,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { finalize } from 'rxjs';
+import { finalize, Observable } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ApiResponse } from '../../core/models/api-response.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
-import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import {
   ConfigEmpresaTenant,
   EmpresaConfiguracionService,
@@ -41,8 +43,12 @@ import {
 
       @if (!empresaId()) {
         <p class="state error" role="alert">Selecciona una empresa autorizada antes de administrar sus plantillas.</p>
+      } @else if (!puedeVer()) {
+        <div class="state error" role="alert">No tienes permiso para consultar esta configuración.</div>
       } @else if (loading()) {
         <div class="state" role="status" aria-live="polite"><mat-spinner diameter="30"></mat-spinner><span>Cargando plantillas…</span></div>
+      } @else if (!contextoCargado()) {
+        <div class="error-banner" role="alert"><span>{{ error() || 'Recarga las plantillas de la empresa activa.' }}</span><button mat-button type="button" (click)="cargar()">Reintentar</button></div>
       } @else {
         @if (error()) {
           <div class="error-banner" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></div>
@@ -64,7 +70,7 @@ import {
                   class="template-item"
                   type="button"
                   [class.selected]="tipoEditando() === plantilla.tipoPlantilla"
-                  (click)="editar(plantilla)"
+                  (click)="editar(plantilla)" [disabled]="saving()"
                   [attr.aria-pressed]="tipoEditando() === plantilla.tipoPlantilla">
                   <span><strong>{{ plantilla.tipoPlantilla }}</strong><small>{{ plantilla.asunto }}</small></span>
                   <span class="status" [class.inactive]="!plantilla.activa">{{ plantilla.activa ? 'Activa' : 'Inactiva' }}</span>
@@ -131,24 +137,26 @@ export class EmpresaConfiguracionPlantillasTenantCardComponent implements OnInit
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly empresaService = inject(EmpresaConfiguracionService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly empresaId = this.tenant.empresaIdVerificada;
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly conflict = signal(false);
-  readonly puedeEditar = signal(false);
+  readonly puedeVer = computed(() => this.permisos.puede('Configuracion', 'Ver'));
+  readonly puedeEditar = computed(() => this.permisos.puede('Configuracion', 'Editar'));
   readonly plantillas = signal<PlantillaCorreoEmpresa[]>([]);
   readonly tipoEditando = signal<string | null>(null);
 
   private version = 0;
   private initialized = false;
-  private loadedEmpresaId: number | null = null;
+  private contextoSolicitado: TenantContextoVerificado | null = null;
+  private readonly contextoAplicado = signal<TenantContextoVerificado | null>(null);
   private loadGeneration = 0;
-
-  private readonly tenantWatcher = effect(() => {
-    const empresaId = this.empresaId();
-    if (this.initialized && empresaId !== this.loadedEmpresaId) this.cargar();
+  readonly contextoCargado = computed(() => {
+    const contexto = this.tenant.contextoVerificado();
+    return !!contexto && this.puedeVer() && this.contextoAplicado() === contexto;
   });
 
   readonly form = this.fb.group({
@@ -158,135 +166,162 @@ export class EmpresaConfiguracionPlantillasTenantCardComponent implements OnInit
     activa: [true]
   });
 
+  private readonly tenantWatcher = effect(() => {
+    const contexto = this.puedeVer() ? this.tenant.contextoVerificado() : null;
+    if (this.initialized && contexto !== this.contextoSolicitado) untracked(() => this.cargar());
+  });
+
+  private readonly editWatcher = effect(() => {
+    const editable = this.contextoCargado() && this.puedeEditar() && !this.saving() && !this.conflict();
+    if (editable) this.form.enable({ emitEvent: false });
+    else this.form.disable({ emitEvent: false });
+  });
+
   ngOnInit(): void {
-    this.puedeEditar.set(this.permisos.puede('Configuracion', 'Editar'));
-    if (!this.puedeEditar()) this.form.disable();
     this.initialized = true;
     this.cargar();
   }
 
   cargar(): void {
-    const empresaId = this.empresaId();
+    const contexto = this.puedeVer() ? this.tenant.contextoVerificado() : null;
+    // A refresh must not race with a write in the same verified context.
+    if (this.saving() && contexto && contexto === this.contextoSolicitado) return;
     const generation = ++this.loadGeneration;
-    this.loadedEmpresaId = empresaId ?? null;
+    this.contextoSolicitado = contexto;
+    this.contextoAplicado.set(null);
+    this.version = 0;
     this.error.set(null);
     this.conflict.set(false);
-
-    if (!empresaId) {
+    this.plantillas.set([]);
+    this.tipoEditando.set(null);
+    this.form.reset({ tipoPlantilla: '', asunto: '', cuerpo: '', activa: true });
+    this.form.disable({ emitEvent: false });
+    if (!contexto) {
       this.loading.set(false);
-      this.plantillas.set([]);
-      this.nueva();
       return;
     }
-
     this.loading.set(true);
-    this.empresaService.getTenant(empresaId).pipe(finalize(() => {
-      if (generation === this.loadGeneration) this.loading.set(false);
-    })).subscribe({
+    this.empresaService.getTenant(contexto.empresaId).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        if (!this.vigente(contexto, generation)) return;
+        this.loading.set(false);
+        if (!this.contextoCargado() && !this.error()) this.error.set('No se pudieron cargar las plantillas del tenant.');
+      })
+    ).subscribe({
       next: res => {
-        if (generation !== this.loadGeneration || empresaId !== this.empresaId()) return;
-        this.aplicar(res.data, empresaId);
+        if (this.vigente(contexto, generation)) this.aplicar(res, contexto);
       },
       error: err => {
-        if (generation !== this.loadGeneration || empresaId !== this.empresaId()) return;
-        this.error.set(err.error?.message ?? 'No se pudieron cargar las plantillas del tenant.');
+        if (this.vigente(contexto, generation)) this.error.set(err.error?.message ?? 'No se pudieron cargar las plantillas del tenant.');
       }
+    });
+  }
+
+  private vigente(contexto: TenantContextoVerificado, generation: number): boolean {
+    return generation === this.loadGeneration && contexto === this.tenant.contextoVerificado() && this.puedeVer();
+  }
+
+  private puedeMutar(): boolean {
+    return this.contextoCargado() && this.puedeEditar() && !this.loading() && !this.saving() && !this.conflict();
+  }
+
+  private aplicar(res: ApiResponse<ConfigEmpresaTenant>, contexto: TenantContextoVerificado): boolean {
+    const config = res?.data;
+    if (res?.success !== true || !config || config.empresaId !== contexto.empresaId ||
+        !Number.isSafeInteger(config.version) || config.version < 0 || !Array.isArray(config.plantillasCorreo)) {
+      this.error.set(res?.success === false && res.message ? res.message : 'La respuesta no corresponde a una configuración válida de la empresa verificada.');
+      return false;
+    }
+    this.version = config.version;
+    this.plantillas.set(config.plantillasCorreo);
+
+    this.contextoAplicado.set(contexto);
+    this.conflict.set(false);
+    if (this.puedeEditar() && !this.saving()) this.form.enable({ emitEvent: false });
+    this.error.set(null);
+    return true;
+  }
+
+  private mutar(contexto: TenantContextoVerificado, peticion: Observable<ApiResponse<ConfigEmpresaTenant>>, mensaje: string, fallback: string, tipo: string): void {
+    const generation = this.loadGeneration;
+    this.saving.set(true);
+    this.form.disable({ emitEvent: false });
+    this.error.set(null);
+    let recibida = false;
+    peticion.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+      this.saving.set(false);
+      if (this.contextoCargado() && this.puedeEditar() && !this.conflict()) this.form.enable({ emitEvent: false });
+      if (this.vigente(contexto, generation) && !recibida) {
+        this.conflict.set(true);
+        this.error.set(fallback);
+      }
+    })).subscribe({
+      next: res => {
+        recibida = true;
+        if (!this.vigente(contexto, generation)) return;
+        if (!this.aplicar(res, contexto)) {
+          this.conflict.set(true);
+          return;
+        }
+        const actualizada = res.data.plantillasCorreo.find(p => p.tipoPlantilla === tipo);
+        if (actualizada) this.cargarEditor(actualizada); else this.limpiarEditor();
+        this.snackBar.open(mensaje, 'Cerrar', { duration: 4000 });
+      },
+      error: err => {
+        recibida = true;
+        if (!this.vigente(contexto, generation)) return;
+        // A failed transport can leave an indeterminate server result. Re-read first.
+        this.conflict.set(true);
+        this.error.set(err.error?.message ?? fallback);
+      }
+    });
+  }
+
+  private limpiarEditor(): void {
+    this.tipoEditando.set(null);
+    this.form.reset({ tipoPlantilla: '', asunto: '', cuerpo: '', activa: true });
+  }
+
+  private cargarEditor(plantilla: PlantillaCorreoEmpresa): void {
+    this.tipoEditando.set(plantilla.tipoPlantilla);
+    this.form.reset({
+      tipoPlantilla: plantilla.tipoPlantilla, asunto: plantilla.asunto,
+      cuerpo: plantilla.cuerpo, activa: plantilla.activa
     });
   }
 
   nueva(): void {
-    this.tipoEditando.set(null);
-    this.form.reset({ tipoPlantilla: '', asunto: '', cuerpo: '', activa: true });
-    this.conflict.set(false);
-    if (!this.puedeEditar()) this.form.disable();
+    if (!this.puedeMutar()) return;
+    this.limpiarEditor();
   }
 
   editar(plantilla: PlantillaCorreoEmpresa): void {
-    this.tipoEditando.set(plantilla.tipoPlantilla);
-    this.form.reset({
-      tipoPlantilla: plantilla.tipoPlantilla,
-      asunto: plantilla.asunto,
-      cuerpo: plantilla.cuerpo,
-      activa: plantilla.activa
-    });
-    this.conflict.set(false);
-    if (!this.puedeEditar()) this.form.disable();
+    if (!this.contextoCargado() || this.saving()) return;
+    const actual = this.plantillas().find(p => p === plantilla);
+    if (actual) this.cargarEditor(actual);
   }
 
   guardar(): void {
-    const empresaId = this.empresaId();
-    if (!empresaId || !this.puedeEditar() || this.form.invalid || this.saving() || this.conflict()) return;
-
+    if (!this.puedeMutar() || this.form.invalid) return;
+    const contexto = this.tenant.contextoVerificado();
+    if (!contexto) return;
     const value = this.form.getRawValue();
-    const tipoPlantilla = value.tipoPlantilla!.trim();
-    if (!tipoPlantilla) return;
-
-    this.saving.set(true);
-    this.error.set(null);
-    this.empresaService.upsertTenantPlantilla(empresaId, tipoPlantilla, {
-      asunto: value.asunto!.trim(),
-      cuerpo: value.cuerpo!.trim(),
-      activa: value.activa !== false,
-      version: this.version
-    }).pipe(finalize(() => this.saving.set(false))).subscribe({
-      next: res => {
-        if (empresaId !== this.empresaId()) return;
-        this.aplicar(res.data, empresaId);
-        const actualizada = res.data.plantillasCorreo.find(p => p.tipoPlantilla === tipoPlantilla);
-        if (actualizada) this.editar(actualizada);
-        this.snackBar.open('Plantilla de correo guardada.', 'Cerrar', { duration: 4000 });
-      },
-      error: err => {
-        if (empresaId !== this.empresaId()) return;
-        this.manejarErrorMutacion(err, 'No se pudo guardar la plantilla de correo.');
-      }
-    });
+    const tipo = this.tipoEditando() ?? value.tipoPlantilla?.trim();
+    const asunto = value.asunto?.trim();
+    const cuerpo = value.cuerpo?.trim();
+    if (!tipo || !asunto || !cuerpo) return;
+    this.mutar(contexto, this.empresaService.upsertTenantPlantilla(contexto.empresaId, tipo, {
+      asunto, cuerpo, activa: value.activa !== false, version: this.version
+    }), 'Plantilla de correo guardada.', 'No se pudo guardar la plantilla de correo.', tipo);
   }
 
   desactivar(): void {
-    const empresaId = this.empresaId();
-    const tipoPlantilla = this.tipoEditando();
-    if (!empresaId || !tipoPlantilla || !this.puedeEditar() || this.saving() || this.conflict()) return;
-
-    this.saving.set(true);
-    this.error.set(null);
-    this.empresaService.desactivarTenantPlantilla(empresaId, tipoPlantilla, this.version)
-      .pipe(finalize(() => this.saving.set(false)))
-      .subscribe({
-        next: res => {
-          if (empresaId !== this.empresaId()) return;
-          this.aplicar(res.data, empresaId);
-          const actualizada = res.data.plantillasCorreo.find(p => p.tipoPlantilla === tipoPlantilla);
-          if (actualizada) this.editar(actualizada); else this.nueva();
-          this.snackBar.open('Plantilla de correo desactivada.', 'Cerrar', { duration: 4000 });
-        },
-        error: err => {
-          if (empresaId !== this.empresaId()) return;
-          this.manejarErrorMutacion(err, 'No se pudo desactivar la plantilla de correo.');
-        }
-      });
-  }
-
-  private aplicar(config: ConfigEmpresaTenant, expectedEmpresaId: number): void {
-    if (config.empresaId !== expectedEmpresaId || expectedEmpresaId !== this.empresaId()) {
-      if (expectedEmpresaId === this.empresaId()) {
-        this.error.set('El servidor devolvió plantillas de un tenant distinto al contexto verificado.');
-      }
-      return;
-    }
-
-    this.loadedEmpresaId = expectedEmpresaId;
-    this.version = config.version;
-    this.plantillas.set(config.plantillasCorreo ?? []);
-    this.error.set(null);
-    this.conflict.set(false);
-  }
-
-  private manejarErrorMutacion(err: any, fallback: string): void {
-    if (err.status === 409 || err.status === 412) {
-      this.conflict.set(true);
-      return;
-    }
-    this.error.set(err.error?.message ?? fallback);
+    if (!this.puedeMutar()) return;
+    const contexto = this.tenant.contextoVerificado();
+    const tipo = this.tipoEditando();
+    if (!contexto || !tipo || !this.plantillas().some(p => p.tipoPlantilla === tipo)) return;
+    this.mutar(contexto, this.empresaService.desactivarTenantPlantilla(contexto.empresaId, tipo, this.version),
+      'Plantilla de correo desactivada.', 'No se pudo desactivar la plantilla de correo.', tipo);
   }
 }
