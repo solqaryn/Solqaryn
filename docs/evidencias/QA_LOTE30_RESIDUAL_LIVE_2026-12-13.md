@@ -1,5 +1,13 @@
 # QA — Lote 30: operaciones residuales LIVE
 
+## 2026-12-13 Honduras — SaaS poblado LIVE acreditado; comprobación física E.164 restante
+
+- Run [49169979133](https://github.com/solqaryn/Solqaryn/actions/runs/49169979133), intento 1, SHA `b35783df3b202e0ed66a3ee8bdec1d59a8f2250b`, rama qa: directed 151258274031 y live 151258412050 SUCCESS. Logs: QA_LOTE30_SAAS_ISOLATED_CAUSAL=PASS, QA_LOTE30_RUNTIME_CAUSAL=PASS jobs=10 finalClosure=PASS, QA_LOTE30_SAAS_CAUSAL_AND_IDENTITY=PASS, QA_EPHEMERAL_IDENTITIES=PASS, QA_LOTE30_SAAS_API=PASS, QA_LOTE30_SAAS_BROWSER=PASS, QA_LOTE30_SAAS_LIVE=PASS, QA_LOTE30_SAAS_DATABASE=PASS y QA_UI01_REVOKE=PASS dos veces.
+- Se cierra el alcance funcional, persistencia, replay/conflicto, límites, módulos, aislamiento A/B, filtro, geometría poblada 320/360/480/768/1024/1280 y revocación SaaS LIVE. Conciliación física: una suscripción y un ledger A, ninguno B, auditoría A, sin otros tenants en el plan, sin correos ni reservas, singleton global inalterado. Artefacto 16699910817 `qa-lote30-saas-live`, digest registrado `sha256:249d33f25fed67e0505d2f4b0211481fe5f74d73dbef99be1d9b516267c6af48`; constatación de metadatos/logs, sin afirmar inspección independiente del ZIP o sus capturas.
+- Persistencia aislada positiva SaaS/plataforma/empresas y candidato correo/WhatsApp/logo conservados (49152425596, TRX causal verificado por el propio LIVE, y 49153134223 SUCCESS). Para evitar introducir una migración innecesaria se inicia una auditoría física exclusivamente de lectura de CHECK E.164 existente en QA V12, mediante metadatos, comprobación de filas agregadas y referencias descartables de la misma versión MySQL. No se aplica V13 ni se modifica código aplicativo, permisos, catálogo, proveedores o datos QA. El candidato V13 conserva su SHA y su ensayo previo; cualquier aplicación posterior requiere autorización específica, respaldo verificado y restauración de ensayo.
+- **Lote 30 aún NO CERTIFICADO integralmente.** SaaS LIVE cerrado; faltan decisión física E.164, alcance global positivo LIVE y alcance de correo/WhatsApp/logo conforme a QA sin conexiones externas. 80/150 rutas certificadas, lotes 01–29 conservados. Sin cambios DEV/MAIN/PROD/R1 o seis automatizaciones. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback documental por revert.
+
+
 ## 2026-12-13 — Lote 30: recuperación del verificador causal SaaS LIVE
 
 - Run [49153134381](https://github.com/solqaryn/Solqaryn/actions/runs/49153134381), SHA `0864a4c5ab448e3b01e0d284cf7ad8bfd3600230`, job 151204495632: Scope Lock y sintaxis SUCCESS, TRX aislado causal PASS; fallo previo a fixtures en `Runtime CI causal 9/9`. No se ejecutó onboarding ni se creó journal o plan. No es un fallo funcional de SaaS.

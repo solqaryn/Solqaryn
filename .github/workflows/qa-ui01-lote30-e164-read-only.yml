@@ -1,0 +1,151 @@
+name: QA - Lote 30 E164 inspeccion fisica solo lectura
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote30-e164-read-only.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qa-lote30-e164-read-only
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'b35783df3b202e0ed66a3ee8bdec1d59a8f2250b'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: QA
+    services:
+      mysql-v8-reference:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-v8-reference-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -psolqaryn-ci-qa-v8-reference-only --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y procedencia causal SaaS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          test "$(git rev-parse HEAD^)" = 'b35783df3b202e0ed66a3ee8bdec1d59a8f2250b'
+          git diff --check HEAD^ HEAD
+          python3 - <<'PY'
+          import subprocess
+          expected=set(["CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_LOTE30_RESIDUAL_LIVE_2026-12-13.md",".github/workflows/qa-ui01-lote30-e164-read-only.yml"])
+          actual=set(subprocess.check_output(["git","diff","--name-only","HEAD^","HEAD"],text=True).splitlines())
+          assert actual==expected, actual
+          PY
+          gh api repos/solqaryn/Solqaryn/actions/runs/49169979133 | jq -e '.head_sha=="b35783df3b202e0ed66a3ee8bdec1d59a8f2250b" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/151258412050 | jq -e '.run_id==49169979133 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/49153134223 | jq -e '.head_sha=="0864a4c5ab448e3b01e0d284cf7ad8bfd3600230" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="success"' >/dev/null
+          test "$DB_HOST:$DB_PORT:$DB_NAME:$DB_USER" = solqaryn-mysql-solqaryn.h.aivencloud.com:14402:solqaryn_qa:solqaryn_qa_user
+      - name: Reutilizar cliente MySQL del contenedor de referencia
+        shell: bash
+        env:
+          QA_REFERENCE_CONTAINER: ${{ job.services['mysql-v8-reference'].id }}
+        run: |
+          set -euo pipefail
+          cid="$QA_REFERENCE_CONTAINER"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+          test "$(docker inspect --format '{{.Config.Image}} {{.State.Running}}' "$cid")" = 'mysql:8.4.11 true'
+          client_dir="$(mktemp -d "$RUNNER_TEMP/qa-mysql-client.XXXXXX")"
+          # El ID validado queda fijo: los scripts Python que ejecutan mysql con
+          # un entorno mínimo (PATH, MYSQL_PWD, LANG) usan el mismo contenedor.
+          printf '#!/usr/bin/env bash\nset -euo pipefail\nexec docker exec -i --env MYSQL_PWD "%s" mysql "$@"\n' "$cid" > "$client_dir/mysql"
+          chmod 700 "$client_dir/mysql"
+          version="$(MYSQL_PWD=solqaryn-ci-qa-v8-reference-only "$client_dir/mysql" --protocol=TCP -h 127.0.0.1 -P 3306 -u root --batch --raw --skip-column-names -e 'SELECT VERSION();')"
+          case "$version" in 8.4.11|8.4.11-*) ;; *) exit 1 ;; esac
+          test "$(printf 'SELECT 1;\n' | MYSQL_PWD=solqaryn-ci-qa-v8-reference-only "$client_dir/mysql" --protocol=TCP -h 127.0.0.1 -P 3306 -u root --batch --raw --skip-column-names)" = 1
+          printf '%s\n' "$client_dir" >> "$GITHUB_PATH"
+          echo QA_MYSQL_REFERENCE_CLIENT=PASS
+
+      - name: Comparar CHECK E164 real con referencia descartable
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$DB_PASSWORD"
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+
+          def call(args, sql, password):
+              env=dict(os.environ,MYSQL_PWD=password)
+              r=subprocess.run(["mysql",*args,"--batch","--raw","--skip-column-names"],input=sql,text=True,capture_output=True,timeout=45,env=env)
+              if r.returncode:
+                  raise RuntimeError("MySQL metadata or reference probe failed")
+              return r.stdout.strip()
+
+          local=["--protocol=TCP","-h","127.0.0.1","-P","3306","-u","root","--default-character-set=utf8mb4"]
+          remote=["--protocol=TCP","--connect-timeout=12","--ssl-mode=REQUIRED","--init-command=SET SESSION TRANSACTION READ ONLY","--default-character-set=utf8mb4","-h",os.environ["DB_HOST"],"-P",os.environ["DB_PORT"],"-u",os.environ["DB_USER"],os.environ["DB_NAME"]]
+          lp="solqaryn-ci-qa-v8-reference-only"
+          rp=os.environ["DB_PASSWORD"]
+          def q(sql):
+              return call(remote,sql,rp)
+          def loc(sql):
+              return call(local,sql,lp)
+          assert q("SELECT CONCAT_WS(':',DATABASE(),SUBSTRING_INDEX(CURRENT_USER(),'@',1),@@transaction_read_only);")=="solqaryn_qa:solqaryn_qa_user:1"
+          assert re.fullmatch(r"8\.4\.11(?:-.*)?",q("SELECT VERSION();"))
+          assert q("SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'),(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'));")=="121:1:142"
+
+          # DDL only in the fixed loopback reference container, never on QA.
+          loc("""CREATE DATABASE qa_l30_e164_reference CHARACTER SET utf8mb4;
+          USE qa_l30_e164_reference;
+          CREATE TABLE literal_plus (NumeroTelefonoE164 varchar(16) NOT NULL, CONSTRAINT ck_literal CHECK (NumeroTelefonoE164 REGEXP '^[+][0-9]{8,15}$'));
+          CREATE TABLE escaped_plus (NumeroTelefonoE164 varchar(16) NOT NULL, CONSTRAINT ck_escaped CHECK (NumeroTelefonoE164 REGEXP '^\\\\+[0-9]{8,15}$'));""")
+          rows=loc("""SELECT TABLE_NAME,HEX(CHECK_CLAUSE)
+          FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t
+          JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c
+          ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME
+          WHERE t.TABLE_SCHEMA='qa_l30_e164_reference' AND t.CONSTRAINT_TYPE='CHECK' AND t.ENFORCED='YES'
+          ORDER BY TABLE_NAME;""").splitlines()
+          references=dict(line.split("\t") for line in rows)
+          assert set(references)=={"escaped_plus","literal_plus"}
+          actual=q("""SELECT CONCAT(t.ENFORCED,':',HEX(c.CHECK_CLAUSE))
+          FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t
+          JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME
+          WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='ConfiguracionesWhatsAppEmpresa'
+          AND t.CONSTRAINT_NAME='CK_ConfiguracionesWhatsAppEmpresa_Numero_E164' AND t.CONSTRAINT_TYPE='CHECK';""")
+          assert re.fullmatch(r"(?:YES|NO):[0-9A-F]+",actual), "Missing or ambiguous physical CHECK"
+          enforced,clause_hex=actual.split(":")
+          # Match the server-canonical CHECK expression, not an inferred EF model.
+          clause=bytes.fromhex(clause_hex).decode("utf-8")
+          canonical_good=clause_hex in references.values()
+          # Aggregate only: no phone, tenant ID or credential leaves QA.
+          counts=q("""SELECT CONCAT_WS(':',COUNT(*),COALESCE(SUM(NOT REGEXP_LIKE(NumeroTelefonoE164,'^[+][0-9]{8,15}$')),0))
+          FROM ConfiguracionesWhatsAppEmpresa;""")
+          assert re.fullmatch(r"\d+:\d+",counts)
+          total,invalid=map(int,counts.split(":"))
+          decision="PHYSICAL_MATCH" if enforced=="YES" and canonical_good and invalid==0 else "REVIEW_REQUIRED"
+          evidence={"environment":"QA","sha":os.environ["GITHUB_SHA"],"mode":"read-only","history":121,"enforced":enforced,"checkClause":clause,"referenceClauses":{k:bytes.fromhex(v).decode("utf-8") for k,v in references.items()},"existingRows":total,"invalidRows":invalid,"decision":decision,"qaWrites":0}
+          Path(os.environ["RUNNER_TEMP"],"qa-lote30-e164-read-only.json").write_text(json.dumps(evidence,indent=2)+"\n",encoding="utf-8")
+          print(f"QA_LOTE30_E164_READ_ONLY=PASS decision={decision} enforced={enforced} invalidRows={invalid} qaWrites=0",flush=True)
+          PY
+      - name: Conservar evidencia agregada sin secretos
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote30-e164-read-only
+          path: ${{ runner.temp }}/qa-lote30-e164-read-only.json
+          if-no-files-found: error
+          retention-days: 14
