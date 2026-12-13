@@ -44,7 +44,12 @@ export async function auditCssTextContrast(root: Locator) {
     let compuestos = 0;
     const indeterminados: Record<string, number> = {};
     const fallos: { ordinal: number; tag: string; ratio: number; minimo: number; fg: number[]; bg: number[] }[] = [];
-    const noMedido = (razon: string) => { indeterminados[razon] = (indeterminados[razon] ?? 0) + 1; };
+    // Structural diagnostics only: never collect text, attributes, IDs or user data.
+    const detalleIndeterminado: { ordinal: number; tag: string; razon: string; propiedades: string[]; profundidad: number }[] = [];
+    const noMedido = (razon: string, ordinal: number, el: Element, propiedades: string[] = [], profundidad = 0) => {
+      indeterminados[razon] = (indeterminados[razon] ?? 0) + 1;
+      detalleIndeterminado.push({ ordinal, tag: el.tagName.toLowerCase(), razon, propiedades, profundidad });
+    };
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let node: Node | null;
     let ordinal = 0;
@@ -67,15 +72,31 @@ export async function auditCssTextContrast(root: Locator) {
       if (el.closest(':disabled,[aria-disabled="true"]')) { deshabilitados++; continue; }
       const fg = rgb(style.color);
       if (!fg || style.webkitTextFillColor !== style.color ||
-          style.textShadow !== 'none') { noMedido('foreground'); continue; }
+          style.textShadow !== 'none') {
+        noMedido('foreground', ordinal, el, [
+          ...(!fg ? ['color_no_srgb'] : []),
+          ...(style.webkitTextFillColor !== style.color ? ['text_fill_distinto'] : []),
+          ...(style.textShadow !== 'none' ? ['text_shadow'] : [])
+        ]);
+        continue;
+      }
       let bg: number[] | null = null;
       const capas: number[][] = [];
       let motivo = '';
-      for (let p: Element | null = el; p; p = p.parentElement) {
+      let profundidad = 0;
+      let propiedades: string[] = [];
+      for (let p: Element | null = el; p; p = p.parentElement, profundidad++) {
         const css = getComputedStyle(p);
         if (css.opacity !== '1' || css.filter !== 'none' ||
             css.mixBlendMode !== 'normal' || css.backdropFilter !== 'none') {
-          motivo = 'composicion'; break;
+          motivo = 'composicion';
+          propiedades = [
+            ...(css.opacity !== '1' ? ['opacity'] : []),
+            ...(css.filter !== 'none' ? ['filter'] : []),
+            ...(css.mixBlendMode !== 'normal' ? ['mix_blend_mode'] : []),
+            ...(css.backdropFilter !== 'none' ? ['backdrop_filter'] : [])
+          ];
+          break;
         }
         if (bg) continue;
         if (css.backgroundImage !== 'none') { motivo = 'imagen_o_gradiente'; break; }
@@ -84,10 +105,10 @@ export async function auditCssTextContrast(root: Locator) {
         if (color[3] === 1) bg = color;
         else if (color[3] !== 0) capas.push(color);
       }
-      if (motivo || !bg) { noMedido(motivo || 'fondo_no_resuelto'); continue; }
+      if (motivo || !bg) { noMedido(motivo || 'fondo_no_resuelto', ordinal, el, propiedades, profundidad); continue; }
       const size = parseFloat(style.fontSize);
       const weight = parseFloat(style.fontWeight);
-      if (!Number.isFinite(size) || !Number.isFinite(weight)) { noMedido('fuente'); continue; }
+      if (!Number.isFinite(size) || !Number.isFinite(weight)) { noMedido('fuente', ordinal, el); continue; }
       const minimo = size >= 24 || (weight >= 700 && size >= 18.6667) ? 3 : 4.5;
       for (const capa of capas.reverse()) bg = sobre(capa, bg);
       const texto = sobre(fg, bg);
@@ -97,7 +118,7 @@ export async function auditCssTextContrast(root: Locator) {
       if (valor < minimo) fallos.push({ ordinal, tag: el.tagName.toLowerCase(),
         ratio: Number(valor.toFixed(4)), minimo, fg: texto, bg });
     }
-    return { evaluados, compuestos, ocultos, deshabilitados, fueraDeMuestra, indeterminados, fallos,
+    return { evaluados, compuestos, ocultos, deshabilitados, fueraDeMuestra, indeterminados, detalleIndeterminado, fallos,
       controlPositivo: ratio([0,0,0], [255,255,255]),
       controlNegativo: ratio([119,119,119], [255,255,255]),
       total: ordinal };

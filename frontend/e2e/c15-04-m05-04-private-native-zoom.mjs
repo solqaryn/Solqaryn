@@ -462,6 +462,10 @@ for (const [tenant, username] of users) {
       assert.equal(controls['wide-gamut'].audit.indeterminados.foreground,1);
       assert.equal(controls['group-opacity'].audit.evaluados,0);
       assert.equal(controls['group-opacity'].audit.indeterminados.composicion,1);
+      assert.deepEqual(controls['wide-gamut'].audit.detalleIndeterminado,
+        [{ordinal:1,tag:'p',razon:'foreground',propiedades:['color_no_srgb'],profundidad:0}]);
+      assert.deepEqual(controls['group-opacity'].audit.detalleIndeterminado,
+        [{ordinal:1,tag:'p',razon:'composicion',propiedades:['opacity'],profundidad:0}]);
       console.log('[C1504_CONTRAST_SRGB_CONTROLS]',JSON.stringify(controls));
       await writeFile(join(out,'contrast-srgb-controls.json'),JSON.stringify({sha:process.env.GITHUB_SHA,controls},null,2));
     }
@@ -1582,10 +1586,24 @@ if (suite === 'V19') {
     console.error('[C1504_CONTRAST_FAILURES]', JSON.stringify(measuredContrastFailures));
   }
   for (const sample of contrastEvidence) {
+    const detailCounts = {};
+    for (const detail of sample.detalleIndeterminado) {
+      detailCounts[detail.razon] = (detailCounts[detail.razon] ?? 0) + 1;
+    }
+    assert.deepEqual(detailCounts, sample.indeterminados, 'Every indeterminate text must have structural evidence');
     assert.deepEqual(sample.fallos, [], 'Measurable text contrast: tenant ' + sample.tenant + ' ' + sample.route + ' zoom ' + sample.zoom + ' ' + sample.state);
   }
   // Coverage is a comparison against server projection, not a new access decision.
   // Missing patterns remain explicitly untested; denied routes never count as positive.
+  // These two routes have only authGuard (verified tenant context), not
+  // permisoGuard. Distinguish them without changing authorization or positives.
+  const authOnly = ['/extensiones-sectoriales','/perfil'];
+  const routesSource = await readFile(new URL('../src/app/app.routes.ts', import.meta.url),'utf8');
+  for (const route of authOnly) {
+    const declarations = routesSource.split('\n').filter(line => line.includes("path: '" + route.slice(1) + "'"));
+    assert.equal(declarations.length, 1, 'Unique auth-only route declaration required');
+    assert.match(declarations[0], /canActivate:\s*\[authGuard\]/, 'Recheck auth-only classification against current route contract');
+  }
   const matrix = routeCoverage.map(({tenant,projected})=>{
     const passed = new Set(evidence.filter(e=>e.tenant===tenant).flatMap(e=>
       [e.route,...(e.form100 && e.formKeyboard?.noMutation ? [e.route+'/nuevo'] : [])]));
@@ -1593,6 +1611,8 @@ if (suite === 'V19') {
     return {tenant,projected,positive:[...passed].sort(),
       projectedNotCovered:projected.filter(r=>!passed.has(r)),
       positiveOutsideProjection:[...passed].filter(r=>!projected.includes(r)).sort(),
+      positiveAuthOnlyOutsideProjection:[...passed].filter(r=>!projected.includes(r)&&authOnly.includes(r)).sort(),
+      unexplainedPositiveOutsideProjection:[...passed].filter(r=>!projected.includes(r)&&!authOnly.includes(r)).sort(),
       denied:[...quarantine,...classificationFormEvidence].filter(e=>e.tenant===tenant).map(e=>e.route)};
   });
   await writeFile(join(out,'route-coverage.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
