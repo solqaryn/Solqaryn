@@ -491,6 +491,22 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
 
         // Apply the existing platform contrast evaluator to the authenticated ERP matrix.
         await page.evaluate(() => document.fonts.ready);
+        if (route === '/usuarios') {
+          // El label ya debe estar fuera del input antes de Tab: el estado
+          // transitorio de Material interceptó el foco en 1366px (BIT12943).
+          const search = main.locator('app-usuarios mat-form-field.search-field');
+          const input = search.getByRole('textbox', { name: 'Buscar por usuario o nombre' });
+          const label = search.locator('label');
+          await expect(input).toBeVisible();
+          await expect(input).not.toBeFocused();
+          await expect(label).toHaveClass(/mdc-floating-label--float-above/);
+          const separated = await input.evaluate(el => {
+            const field = el.closest('mat-form-field');
+            const label = field?.querySelector('label');
+            return !!label && label.getBoundingClientRect().bottom <= el.getBoundingClientRect().top;
+          });
+          expect.soft(separated, 'Usuarios: etiqueta fuera del área editable antes de Tab').toBe(true);
+        }
         if (route === '/cargas-masivas') {
           const hero = main.locator('.page-hero');
           await expect(hero).toBeVisible();
