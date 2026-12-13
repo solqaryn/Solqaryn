@@ -17,7 +17,9 @@ need(os.environ.get("CI")=="true" and
      os.environ.get("GITHUB_REF")=="refs/heads/qa" and
      os.environ.get("GITHUB_EVENT_NAME")=="push" and
      os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and
-     os.environ.get("GITHUB_WORKFLOW")=="QA - Lote 29 V12 ventana y drenaje",
+     (os.environ.get("GITHUB_WORKFLOW")=="QA - Lote 29 V12 ventana y drenaje" or
+      (os.environ.get("GITHUB_WORKFLOW")=="QA - Lote 29 V12 aplicacion coordinada unica" and
+       os.environ.get("GITHUB_JOB")=="bulk-import-apply")),
      "exact QA runner")
 need(all(os.environ.get(k)==v for k,v in binding.items()),"exact QA database")
 need(bool(os.environ.get("DB_PASSWORD")),"authorized QA credential")
@@ -141,6 +143,7 @@ path.chmod(0o600)
 print("QA_V12_DRAIN_OBSERVED="+str(len(end))+" terminated="+str(closed)+" quiet="+str(quiet)+" ddl=0",flush=True)
 if blocked_transactions and end:
     print("QA_V12_DRAIN_LIMIT=known_open_transaction",flush=True)
+need(not blocked_transactions,"known open transaction observed; no migration window")
 need(not end and quiet>=4,"visible sessions remain or reconnect")
 print("QA_V12_VISIBLE_QUIET=PASS",flush=True)
 print("QA_V12_SUSTAINED_EXCLUSION=NOT_CERTIFIED",flush=True)

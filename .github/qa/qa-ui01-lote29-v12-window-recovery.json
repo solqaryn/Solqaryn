@@ -1,0 +1,17 @@
+{
+  "environment": "QA",
+  "database": "solqaryn_qa",
+  "preparedSha": "57dd9e6dd5463dd073582ee01c6a6ffac4232074",
+  "migration": "20261213140000_QaCargaMasivaOwnershipV12",
+  "candidate": "d1fdf048703a16cb4687cbf01c3c810f07665340",
+  "ownerConfirmedNoExternalWriters": true,
+  "ownerConfirmation": "El propietario autorizó la migración y la desconexión de la única sesión externa comunicada, que confirmó inactiva y sin procesos en ejecución. Durante la ventana no se autorizan escritores externos.",
+  "drainRun": 49131456778,
+  "drainJob": 151135261657,
+  "drainArtifact": 16683845206,
+  "observedVisibleSessions": 0,
+  "consecutiveQuietProbes": 4,
+  "scope": "QA only. Owner authorization recorded. Same-run drain after stable maintenance, fresh encrypted and restored backup, full physical verification and zero-session checks retained. No other environment. No automatic repetition of DDL.",
+  "previousRun": 49131710857,
+  "previousDdlStarted": false
+}

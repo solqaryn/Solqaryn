@@ -4,8 +4,7 @@ on:
   push:
     branches: [qa]
     paths:
-      - '.github/workflows/qa-ui01-lote29-v12-apply-once.yml'
-      - '.github/qa/qa-ui01-lote29-v12-window.json'
+      - '.github/qa/qa-ui01-lote29-v12-window-recovery.json'
 
 permissions:
   contents: read
@@ -17,7 +16,7 @@ concurrency:
 
 jobs:
   preflight:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '57dd9e6dd5463dd073582ee01c6a6ffac4232074'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: QA
@@ -48,14 +47,18 @@ jobs:
           gh api repos/solqaryn/Solqaryn/actions/jobs/151077409142 | jq -e '.run_id==49113177674 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/49128562757 | jq -e '.head_sha=="fd886d110b8db8df78ffe4260216c2551dd20cf9" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/151126005750 | jq -e '.run_id==49128562757 and .conclusion=="success"' >/dev/null
-          if git diff --name-only HEAD^ HEAD | grep -Fxq '.github/qa/qa-ui01-lote29-v12-window.json'; then
-            test "$(git diff --name-only HEAD^ HEAD)" = '.github/qa/qa-ui01-lote29-v12-window.json'
-            jq -e --arg parent "$(git rev-parse HEAD^)" '.preparedSha==$parent and .environment=="QA" and .migration=="20261213140000_QaCargaMasivaOwnershipV12" and .candidate=="d1fdf048703a16cb4687cbf01c3c810f07665340" and .ownerConfirmedNoExternalWriters==true' '.github/qa/qa-ui01-lote29-v12-window.json' >/dev/null
-            echo 'apply=true' >> "$GITHUB_OUTPUT"
-          else
-            test ! -e '.github/qa/qa-ui01-lote29-v12-window.json'
-            echo 'apply=false' >> "$GITHUB_OUTPUT"
-          fi
+          test "$(git rev-parse HEAD^)" = '57dd9e6dd5463dd073582ee01c6a6ffac4232074'
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/qa/qa-ui01-lote29-v12-drain.py' '.github/qa/qa-ui01-lote29-v12-window-recovery.json' '.github/workflows/qa-ui01-lote29-v12-apply-once.yml' 'CHANGELOG_AI.md' 'docs/QA_UI_CONTINUIDAD_2026-11-25.md' 'docs/evidencias/QA_LOTE29_V12_PREAPLICACION_2026-12-13.md' 'docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md' | LC_ALL=C sort)"
+          git diff --quiet HEAD^ HEAD -- '.github/qa/qa-ui01-lote29-v12-window.json'
+          jq -e --arg parent "$(git rev-parse HEAD^)" '.preparedSha==$parent and .environment=="QA" and .database=="solqaryn_qa" and .migration=="20261213140000_QaCargaMasivaOwnershipV12" and .candidate=="d1fdf048703a16cb4687cbf01c3c810f07665340" and .ownerConfirmedNoExternalWriters==true and .previousRun==49131710857 and .previousDdlStarted==false and .drainRun==49131456778' '.github/qa/qa-ui01-lote29-v12-window-recovery.json' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/49131710857 | jq -e '.head_sha=="57dd9e6dd5463dd073582ee01c6a6ffac4232074" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/151136202313 | jq -e '.run_id==49131710857 and .conclusion=="failure" and any(.steps[]; .name=="Respaldo cifrado exclusivamente lectura de QA V11" and .conclusion=="failure") and any(.steps[]; .name=="Aplicar exclusivamente V12 real y verificar conservacion" and .conclusion=="skipped")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/49131456778 | jq -e '.head_sha=="4c4c6245c155c42f7069c538efcea6120b084dc7" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/151135261657 | jq -e '.run_id==49131456778 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16683845206 | jq -e '.expired==false and .digest=="sha256:51b767cf5ae448a9b5dc6b39c81b1cc27818a12f7582610308eade6ac05a7041"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/151128303581 | jq -e '.run_id==49129286232 and .conclusion=="success"' >/dev/null
+          python3 -m py_compile '.github/qa/qa-ui01-lote29-v12-drain.py'
+          echo 'apply=true' >> "$GITHUB_OUTPUT"
           echo QA_V12_PREFLIGHT_SCOPE=PASS
       - name: Estado real de QA sin escrituras
         env:
@@ -111,8 +114,17 @@ jobs:
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME:$GITHUB_RUN_ATTEMPT" = 'true:solqaryn/Solqaryn:refs/heads/qa:push:1'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
-          test "$(git diff --name-only HEAD^ HEAD)" = '.github/qa/qa-ui01-lote29-v12-window.json'
-          jq -e --arg parent "$(git rev-parse HEAD^)" '.preparedSha==$parent and .environment=="QA" and .migration=="20261213140000_QaCargaMasivaOwnershipV12" and .candidate=="d1fdf048703a16cb4687cbf01c3c810f07665340" and .ownerConfirmedNoExternalWriters==true' '.github/qa/qa-ui01-lote29-v12-window.json' >/dev/null
+          test "$(git rev-parse HEAD^)" = '57dd9e6dd5463dd073582ee01c6a6ffac4232074'
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/qa/qa-ui01-lote29-v12-drain.py' '.github/qa/qa-ui01-lote29-v12-window-recovery.json' '.github/workflows/qa-ui01-lote29-v12-apply-once.yml' 'CHANGELOG_AI.md' 'docs/QA_UI_CONTINUIDAD_2026-11-25.md' 'docs/evidencias/QA_LOTE29_V12_PREAPLICACION_2026-12-13.md' 'docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md' | LC_ALL=C sort)"
+          git diff --quiet HEAD^ HEAD -- '.github/qa/qa-ui01-lote29-v12-window.json'
+          jq -e --arg parent "$(git rev-parse HEAD^)" '.preparedSha==$parent and .environment=="QA" and .database=="solqaryn_qa" and .migration=="20261213140000_QaCargaMasivaOwnershipV12" and .candidate=="d1fdf048703a16cb4687cbf01c3c810f07665340" and .ownerConfirmedNoExternalWriters==true and .previousRun==49131710857 and .previousDdlStarted==false and .drainRun==49131456778' '.github/qa/qa-ui01-lote29-v12-window-recovery.json' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/49131710857 | jq -e '.head_sha=="57dd9e6dd5463dd073582ee01c6a6ffac4232074" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/151136202313 | jq -e '.run_id==49131710857 and .conclusion=="failure" and any(.steps[]; .name=="Respaldo cifrado exclusivamente lectura de QA V11" and .conclusion=="failure") and any(.steps[]; .name=="Aplicar exclusivamente V12 real y verificar conservacion" and .conclusion=="skipped")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/49131456778 | jq -e '.head_sha=="4c4c6245c155c42f7069c538efcea6120b084dc7" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/151135261657 | jq -e '.run_id==49131456778 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16683845206 | jq -e '.expired==false and .digest=="sha256:51b767cf5ae448a9b5dc6b39c81b1cc27818a12f7582610308eade6ac05a7041"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/151128303581 | jq -e '.run_id==49129286232 and .conclusion=="success"' >/dev/null
+          python3 -m py_compile '.github/qa/qa-ui01-lote29-v12-drain.py'
           node scripts/verify-project-scope.mjs
           git diff --quiet 'aa7825cadc4db712a5d34ed5b9bd6e579b466486' HEAD -- backend frontend render.yaml .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md
           python3 -m py_compile '.github/qa/qa-ui01-lote29-v12-verify.py' '.github/qa/qa-ui01-lote29-v12-source.py'
@@ -180,12 +192,38 @@ jobs:
       - name: Acreditar ventana QA antes de respaldo
         run: |
           set -euo pipefail
+          previous=''
+          stable=0
           for attempt in $(seq 1 30); do
-            if bash '.github/qa/qa-ui01-lote29-v12-window.sh'; then exit 0; fi
-            sleep 20
+            if bash '.github/qa/qa-ui01-lote29-v12-window.sh'; then
+              served="$(tr -d '\r' < "$RUNNER_TEMP/qa-v12-health.headers" | awk 'tolower($1)=="x-solqaryn-backend-commit:" {print $2}')"
+              if test "$served" = "$previous"; then stable=$((stable+1)); else stable=1; previous="$served"; fi
+              if test "$stable" -ge 3; then
+                echo QA_V12_STABLE_MAINTENANCE=PASS
+                exit 0
+              fi
+            else
+              previous=''
+              stable=0
+            fi
+            sleep 10
           done
           echo 'QA_V12_MAINTENANCE_NOT_VERIFIED_NO_DDL' >&2
           exit 1
+      - name: Drenaje final en la misma ejecucion inmediatamente antes del respaldo
+        env:
+          QA_OWNER_AUTHORIZED_SINGLE_IDLE_DISCONNECT: '1'
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          bash '.github/qa/qa-ui01-lote29-v12-window.sh'
+          python3 '.github/qa/qa-ui01-lote29-v12-drain.py'
+          jq -e --arg head "$GITHUB_SHA" '.sha==$head and .environment=="QA" and .finalVisible==0 and .quietSamples>=4 and .knownOpenTransactionObserved==false and .ddl==false and .businessWrites==0' "$RUNNER_TEMP/qa-v12-drain.json" >/dev/null
+          echo QA_V12_SAME_RUN_DRAIN=PASS
       - name: Respaldo cifrado exclusivamente lectura de QA V11
         env:
           DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
@@ -205,13 +243,18 @@ jobs:
           test "${#BACKUP_PASSPHRASE}" -ge 32
           export MYSQL_PWD="$DB_PASSWORD"
           qsource(){ mysql --protocol=TCP --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --raw --skip-column-names "$DB_NAME" -e "$1"; }
+          echo QA_V12_BACKUP_STAGE=identity
           test "$(qsource 'SELECT DATABASE();')" = "$DB_NAME"
           test "$(qsource "SELECT SUBSTRING_INDEX(CURRENT_USER(),'@',1);")" = "$DB_USER"
           case "$(qsource 'SELECT VERSION();')" in 8.4.11|8.4.11-*) ;; *) exit 1;; esac
           topology_sql="SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'));"
+          echo QA_V12_BACKUP_STAGE=baseline
           test "$(qsource "$topology_sql")" = '142:120:1:0'
           test "$(qsource 'SELECT COUNT(*) FROM CargasMasivas;')" = 0
-          test "$(qsource 'SELECT COUNT(*) FROM INFORMATION_SCHEMA.PROCESSLIST WHERE DB=DATABASE() AND ID<>CONNECTION_ID();')" = 0
+          sessions="$(qsource 'SELECT COUNT(*) FROM INFORMATION_SCHEMA.PROCESSLIST WHERE DB=DATABASE() AND ID<>CONNECTION_ID();')"
+          [[ "$sessions" =~ ^[0-9]+$ ]]
+          printf 'QA_V12_BACKUP_VISIBLE_SESSIONS_%s=%s\n' 'BEFORE' "$sessions"
+          test "$sessions" = 0
           folder="$RUNNER_TEMP/solqaryn-qa-oracle-backup"
           mkdir -m 700 "$folder"
           dump="$folder/qa.sql"
@@ -219,12 +262,21 @@ jobs:
           qsource 'SHOW GRANTS FOR CURRENT_USER();' | LC_ALL=C sort | sha256sum | cut -d' ' -f1 > "$folder/qa-source-grants.sha256"
           qsource 'SELECT SHA2(CURRENT_USER(),256);' > "$folder/qa-source-definer.sha256"
           grep -Eq '^[0-9a-f]{64}$' "$folder/qa-source-definer.sha256"
-          mysqldump --protocol=TCP --ssl-mode=REQUIRED -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --skip-extended-insert --hex-blob --routines --triggers "$DB_NAME" > "$dump" 2>"$RUNNER_TEMP/qa-v12-dump-error.log"
+          echo QA_V12_BACKUP_STAGE=dump
+          mysqldump --protocol=TCP --ssl-mode=REQUIRED -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --skip-extended-insert --hex-blob --routines --triggers "$DB_NAME" > "$dump" 2>"$RUNNER_TEMP/qa-v12-dump-error.log" || {
+            code="$(grep -oE 'Error [0-9]+|ERROR [0-9]+|Access denied|Lost connection' "$RUNNER_TEMP/qa-v12-dump-error.log" | sort -u | head -n 5 || true)"
+            printf 'QA_V12_BACKUP_DUMP_FAILED diagnostic=%s\n' "${code:-unclassified}"
+            exit 1
+          }
           test -s "$dump"
           test "$(qsource "$topology_sql")" = '142:120:1:0'
           test "$(qsource 'SHOW GRANTS FOR CURRENT_USER();' | LC_ALL=C sort | sha256sum | cut -d' ' -f1)" = "$(cat "$folder/qa-source-grants.sha256")"
           test "$(qsource 'SELECT COUNT(*) FROM CargasMasivas;')" = 0
-          test "$(qsource 'SELECT COUNT(*) FROM INFORMATION_SCHEMA.PROCESSLIST WHERE DB=DATABASE() AND ID<>CONNECTION_ID();')" = 0
+          sessions="$(qsource 'SELECT COUNT(*) FROM INFORMATION_SCHEMA.PROCESSLIST WHERE DB=DATABASE() AND ID<>CONNECTION_ID();')"
+          [[ "$sessions" =~ ^[0-9]+$ ]]
+          printf 'QA_V12_BACKUP_VISIBLE_SESSIONS_%s=%s\n' 'AFTER' "$sessions"
+          test "$sessions" = 0
+          echo QA_V12_BACKUP_STAGE=manifest
           env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD QA_SNAPSHOT_TABLE_COUNT=142 python3 .github/qa/qa-checkout-v6-verify.py dump-manifest "$dump" "$folder/qa-rowcounts.json"
           sha256sum "$dump" | cut -d' ' -f1 > "$folder/qa-plaintext.sha256"
           openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSPHRASE -in "$dump" -out "$folder/qa.sql.enc"
@@ -366,6 +418,14 @@ jobs:
           echo QA_V12_LIVE_MIGRATION=PASS
           echo QA_V12_CHECKPOINT=DEPLOY_APPROVED_CANDIDATE_AND_REOPEN
           echo 'V12 verificada. Conservar respaldo y desplegar candidato aprobado; no repetir DDL ni ejecutar Down.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Evidencia del drenaje final sin datos sensibles
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-v12-final-drain-${{ github.run_id }}
+          path: ${{ runner.temp }}/qa-v12-drain.json
+          retention-days: 14
+          if-no-files-found: warn
       - name: Limpiar archivos temporales sensibles
         if: always()
         run: |
