@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 :host { display: block; }
 .header-row { margin-bottom: 18px; }
 .eyebrow { margin: 0 0 4px; color: var(--color-text-muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
@@ -62,5 +64,7 @@
   .subtitle { font-size: 12px; }
 }
 
-// Keep dependent controls disabled until their parent is selected; only the label changes.
-.mat-mdc-form-field-disabled mat-label { color: var(--color-text-muted); }
+// Use the Material label token; do not change the disabled control state.
+.filter-grid mat-form-field {
+  @include mat.form-field-overrides((outlined-disabled-label-text-color: var(--color-text-muted)));
+}

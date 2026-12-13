@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 :host {
   display: block;
   min-width: 0;
@@ -90,9 +92,9 @@
   min-width: 0;
 }
 
-// A dependent filter remains unavailable, but its visible label must be readable.
-.filters-grid .mat-mdc-form-field-disabled mat-label {
-  color: var(--color-text-muted);
+// Use the Material label token; do not change the disabled control state.
+.filters-grid mat-form-field {
+  @include mat.form-field-overrides((outlined-disabled-label-text-color: var(--color-text-muted)));
 }
 
 :host ::ng-deep .mat-mdc-form-field-subscript-wrapper,
