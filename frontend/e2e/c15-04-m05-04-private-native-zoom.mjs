@@ -1423,8 +1423,19 @@ if (suite === 'V19') {
   }
   // Two additional samples per tenant: required role name after blur at native 100/200.
   const requiredRoleNameZooms = [1,2];
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 33 + 9 + requiredRoleNameZooms.length);
+  // Modelo's dependent label adds one independent surface at each native zoom.
+  const requiredModelLabelSamples = [[1,'ready-modelo-label'],[2,'keyboard-focus-modelo-label']];
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 33 + 9 + requiredRoleNameZooms.length + requiredModelLabelSamples.length);
   for (const [tenant] of users) {
+    const modelLabels = contrastEvidence.filter(s=>s.tenant===tenant && s.route==='/productos' && s.state.endsWith('-modelo-label'));
+    assert.deepEqual(modelLabels.map(s=>[s.zoom,s.state]),requiredModelLabelSamples,'Dependent Modelo label native zoom coverage for tenant ' + tenant);
+    for (const sample of modelLabels) {
+      assert.ok(sample.evaluados>0,'Dependent Modelo label must have measurable text');
+      assert.deepEqual(sample.indeterminados,{},'Dependent Modelo label must have no indeterminate text');
+      assert.ok(Math.abs(sample.controlPositivo - 21) < 1e-8,'Dependent Modelo label positive control');
+      assert.ok(sample.controlNegativo < 4.5,'Dependent Modelo label negative control');
+      assert.deepEqual(sample.fallos,[],'Dependent Modelo label contrast must pass');
+    }
     const roleCreate = roleEvidence.find(e=>e.tenant===tenant && e.route==='/roles/nuevo');
     const samples = roleCreate?.form?.invalidNameContrast;
     assert.ok(samples, 'Required role name field contrast missing for tenant ' + tenant);
