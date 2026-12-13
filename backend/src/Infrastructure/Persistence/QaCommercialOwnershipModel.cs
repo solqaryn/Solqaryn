@@ -7,7 +7,7 @@ namespace Solqaryn.Infrastructure.Persistence;
 
 internal static class QaCommercialOwnershipModel
 {
-    internal static IReadOnlyList<QaCommercialOwnershipV1.Owned> OwnedTables { get; } = QaCommercialOwnershipV1.Tables.Concat(QaCommercialOwnershipV2.Tables).Concat(QaCommercialOwnershipV3.Tables).Concat(QaCommercialOwnershipV4.Tables).Concat(QaAccountingOwnershipV11.Tables).ToArray();
+    internal static IReadOnlyList<QaCommercialOwnershipV1.Owned> OwnedTables { get; } = QaCommercialOwnershipV1.Tables.Concat(QaCommercialOwnershipV2.Tables).Concat(QaCommercialOwnershipV3.Tables).Concat(QaCommercialOwnershipV4.Tables).Concat(QaAccountingOwnershipV11.Tables).Concat(QaCargaMasivaOwnershipV12.Tables).ToArray();
     private static IReadOnlyList<QaCommercialOwnershipV1.Edge> Relations { get; } = QaCommercialOwnershipV1.Relations.Concat(QaCommercialOwnershipV2.Relations).Concat(QaCommercialOwnershipV3.Relations).Concat(QaCommercialOwnershipV4.Relations).Concat(QaAccountingOwnershipV11.Relations).ToArray();
 
     internal static void Configure(ModelBuilder model, AppDbContext db)
@@ -52,7 +52,7 @@ internal static class QaCommercialOwnershipModel
                     .IsUnique().HasDatabaseName(key.Index);
             }
         }
-        foreach (var key in QaAccountingOwnershipV11.NaturalKeys)
+        foreach (var key in QaAccountingOwnershipV11.NaturalKeys.Concat(QaCargaMasivaOwnershipV12.NaturalKeys))
         {
             var b = model.Entity(OwnedTables.Single(t => t.Table == key.Table).Entity);
             b.Property<int>(QaCommercialOwnershipV1.ScopeColumn)
@@ -167,6 +167,10 @@ internal static class QaCommercialOwnershipModel
         PrivateAccountingScope<AsientoContable>(model, db);
         PrivateAccountingScope<AsientoDetalle>(model, db);
         PrivateAccountingScope<ConfiguracionContable>(model, db);
+        PrivateAccountingScope<CargaMasiva>(model, db);
+        model.Entity<CargaMasivaError>().HasQueryFilter(QaCommercialOwnershipV1.TenantFilter,
+            error => !db.CommercialRequestRequiresTenant ||
+                (db.AuthorizedEmpresaId.HasValue && error.CargaMasiva.EmpresaId == db.AuthorizedEmpresaId));
     }
 
     // Accounting is strictly private. Public storefront/read-only authority is insufficient.
@@ -187,6 +191,17 @@ internal static class QaCommercialOwnershipModel
         if (!db.CommercialRequestRequiresTenant) return;
         await ValidatePhysicalWritesAsync(db, ct);
         await ValidateGalleryWritesAsync(db, ct);
+        // Persisted validation errors are immutable. New errors are created only
+        // as part of a new private parent graph, never attached to a foreign row.
+        foreach (var error in db.ChangeTracker.Entries<CargaMasivaError>().Where(e =>
+                     e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            if (error.State != EntityState.Added || error.Entity.CargaMasiva is null ||
+                db.Entry(error.Entity.CargaMasiva).State != EntityState.Added ||
+                !db.AuthorizedEmpresaId.HasValue ||
+                (error.Entity.CargaMasiva.EmpresaId.HasValue && error.Entity.CargaMasiva.EmpresaId != db.AuthorizedEmpresaId))
+                throw new ForbiddenAccessException("El error no pertenece a una nueva carga empresarial autorizada.");
+        }
         var entries = db.ChangeTracker.Entries().Where(e =>
             OwnedTables.Any(t => t.Entity == e.Metadata.ClrType) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray();

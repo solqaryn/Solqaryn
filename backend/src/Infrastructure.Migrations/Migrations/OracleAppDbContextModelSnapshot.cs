@@ -1072,6 +1072,14 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .IsRequired()
                         .HasColumnType("longtext");
 
+                    b.Property<int?>("EmpresaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EmpresaUnicidad")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("int")
+                        .HasComputedColumnSql("COALESCE(`EmpresaId`, 0)", true);
+
                     b.Property<string>("ErrorGeneral")
                         .HasMaxLength(1000)
                         .HasColumnType("varchar(1000)");
@@ -1141,8 +1149,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("Estado", "FechaCreacion");
 
-                    b.HasIndex("Tipo", "HashArchivo")
-                        .IsUnique();
+                    b.HasIndex("EmpresaId", "Id")
+                        .IsUnique()
+                        .HasDatabaseName("UX_QACT_CargasMasivas_OwnerId");
+
+                    b.HasIndex("EmpresaUnicidad", "Tipo", "HashArchivo")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CargasMasivas_Tipo_HashArchivo");
 
                     b.ToTable("CargasMasivas", (string)null);
                 });
@@ -11729,6 +11742,15 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasPrincipalKey("ProductoVarianteId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_CapasCosto_CapaOrigen_MismaVariante");
+                });
+
+            modelBuilder.Entity("Solqaryn.Domain.Entities.CargaMasiva", b =>
+                {
+                    b.HasOne("Solqaryn.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_QACT_CargasMasivas_Empresa");
                 });
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.CargaMasivaError", b =>

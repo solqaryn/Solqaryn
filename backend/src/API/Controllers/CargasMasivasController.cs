@@ -123,6 +123,8 @@ public class CargasMasivasController : ControllerBase
     [RequierePermiso(ModuloSistema.CargasMasivas, AccionPermiso.Confirmar)]
     public async Task<IActionResult> Confirmar(int id, CancellationToken cancellationToken)
     {
+        if (await _service.GetByIdAsync(id) is null)
+            throw new BusinessRuleException("La carga masiva no existe.");
         await using var lease = await CargaMasivaConfirmationLock.TryAcquireAsync(_db, id, cancellationToken)
             ?? throw new BusinessRuleException("Esta carga ya está siendo confirmada por otra solicitud. Espera a que finalice.");
 

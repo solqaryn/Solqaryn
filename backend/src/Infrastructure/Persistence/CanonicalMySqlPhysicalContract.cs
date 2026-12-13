@@ -25,6 +25,7 @@ public static class CanonicalMySqlPhysicalContract
         await QaSucursalGaleriaSchema.InstallFreshPhysicalAsync(db, cancellationToken);
         await QaCentroCostoOwnershipV10.InstallFreshPhysicalAsync(db, cancellationToken);
         await QaAccountingOwnershipV11.InstallFreshPhysicalAsync(db, cancellationToken);
+        await QaCargaMasivaOwnershipV12.InstallFreshPhysicalAsync(db, cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }
@@ -39,6 +40,7 @@ public static class CanonicalMySqlPhysicalContract
         await QaCommercialOwnershipV3.VerifyPhysicalAsync(db, cancellationToken);
         await QaCommercialOwnershipV4.VerifyPhysicalAsync(db, cancellationToken);
         await QaAccountingOwnershipV11.VerifyPhysicalAsync(db, cancellationToken);
+        await QaCargaMasivaOwnershipV12.VerifyPhysicalAsync(db, cancellationToken);
 
         var triggerCount = await db.Database
             .SqlQueryRaw<long>("""

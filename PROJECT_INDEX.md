@@ -291,3 +291,7 @@ Sanitización de imágenes: `backend/src/Infrastructure/Services/ImagenUploadSec
 - `HistorialComercialController`, `HistorialComercialService`, `IHistorialComercialRepository`, `HistorialComercialRepository`, `HistorialComercialDto`: catálogo de fuentes y páginas GET privadas por registro y empresa; sin nuevo modelo persistente.
 - `frontend/src/app/shared/historial-comercial/`, `frontend/src/app/services/historial-comercial.service.ts`: consulta desde ocho tipos, filtros y origen documental.
 - `HistorialComercialTests`, `HistorialComercialMySqlTests`, `historial-comercial.spec.ts`, `.github/workflows/qa-historial-comercial.yml`: verificación causal aprobada. Prueba real 46357282025 (evidencia parcial) y correctivo 46358509130 SUCCESS, 16/16 escenarios acumulados, readback y limpieza. [Certificado integral](docs/evidencias/QA_HISTORIAL_COMERCIAL_PUNTO_14_2026-11-29.md).
+
+## QA — Lote 29 Cargas masivas V12
+
+Ruta `/cargas-masivas`; `CargasMasivasController`, `ICargaMasivaService`, `CargaMasivaService`, agregado `CargaMasiva` y errores; `QaCargaMasivaOwnershipV12`, `QaCommercialOwnershipModel`, `CanonicalMySqlPhysicalContract`, snapshot Oracle y migración `20261213140000_QaCargaMasivaOwnershipV12`; pruebas `QaCargaMasivaOwnershipV12Tests`. Titularidad física V12 aplicada y verificada, integración causal y LIVE pendientes.

@@ -5,6 +5,9 @@ namespace Solqaryn.Domain.Entities;
 
 public class CargaMasiva : AuditableEntity
 {
+    // Historical rows with unverified owners remain unassigned and inaccessible in HTTP.
+    public int? EmpresaId { get; set; }
+
     public TipoCargaMasiva Tipo { get; set; }
     public EstadoCargaMasiva Estado { get; set; } = EstadoCargaMasiva.PendienteValidacion;
 

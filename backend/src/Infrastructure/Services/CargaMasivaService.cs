@@ -46,6 +46,31 @@ public sealed class CargaMasivaService : ICargaMasivaService
         _predeterminadoResolver = predeterminadoResolver;
     }
 
+    private sealed record CargaScope(int? EmpresaId, int UsuarioId, bool EsAdministrador);
+
+    private async Task<CargaScope> ObtenerScopeAsync(CancellationToken ct = default)
+    {
+        if (_currentUser.UsuarioId is not int usuarioId || usuarioId <= 0)
+            throw new ForbiddenAccessException("No tienes acceso a esta carga masiva.");
+
+        // Explicit offline contexts are used only for isolated fixtures and maintenance.
+        if (!_db.CommercialRequestRequiresTenant)
+            return new CargaScope(null, usuarioId, _currentUser.EsAdministrador);
+
+        if (_db.AuthorizedEmpresaId is not int empresaId || !_currentUser.EstaAutenticado)
+            throw new ForbiddenAccessException("No tienes acceso a esta carga masiva.");
+        var efectivo = await new UsuarioScopeService(_db, _currentUser).ObtenerActualAsync(empresaId, ct);
+        if (efectivo is null || efectivo.EmpresaId != empresaId || efectivo.UsuarioId != usuarioId)
+            throw new ForbiddenAccessException("No tienes acceso a esta carga masiva.");
+        return new CargaScope(empresaId, usuarioId, efectivo.EsAdministrador);
+    }
+
+    private IQueryable<CargaMasiva> CargasAutorizadas(CargaScope scope)
+    {
+        var query = _db.CargasMasivas.Where(x => x.EmpresaId == scope.EmpresaId);
+        return scope.EsAdministrador ? query : query.Where(x => x.CreadoPorUsuarioId == scope.UsuarioId);
+    }
+
     public CargaMasivaConfiguracionDto ObtenerConfiguracion() => new()
     {
         MaximoBytes = CargaMasivaArchivoHelper.MaximoBytes,
@@ -71,6 +96,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
         Stream contenido,
         CancellationToken cancellationToken = default)
     {
+        var scope = await ObtenerScopeAsync(cancellationToken);
         if (!Enum.IsDefined(tipo)) throw new BusinessRuleException("El tipo de carga no es válido.");
         if (tamanoBytes <= 0) throw new BusinessRuleException("El archivo está vacío.");
         if (tamanoBytes > CargaMasivaArchivoHelper.MaximoBytes)
@@ -89,10 +115,10 @@ public sealed class CargaMasivaService : ICargaMasivaService
 
         var existente = await _db.CargasMasivas
             .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Tipo == tipo && x.HashArchivo == hash, cancellationToken);
+            .FirstOrDefaultAsync(x => x.EmpresaId == scope.EmpresaId && x.Tipo == tipo && x.HashArchivo == hash, cancellationToken);
         if (existente is not null)
         {
-            if (!_currentUser.EsAdministrador && (!_currentUser.UsuarioId.HasValue || existente.CreadoPorUsuarioId != _currentUser.UsuarioId))
+            if (!scope.EsAdministrador && existente.CreadoPorUsuarioId != scope.UsuarioId)
                 throw new ForbiddenAccessException("No tienes acceso a esta carga masiva.");
             if (existente.Estado == EstadoCargaMasiva.Confirmada)
                 throw new BusinessRuleException($"Este archivo ya fue confirmado en la carga #{existente.Id}. No se importará nuevamente.");
@@ -162,6 +188,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
 
         var carga = new CargaMasiva
         {
+            EmpresaId = scope.EmpresaId,
             Tipo = tipo,
             Estado = errores.Any(x => !x.EsAdvertencia)
                 ? EstadoCargaMasiva.ConErrores
@@ -194,6 +221,8 @@ public sealed class CargaMasivaService : ICargaMasivaService
             });
         }
 
+        if (await ObtenerScopeAsync(cancellationToken) != scope)
+            throw new ForbiddenAccessException("El contexto de la carga cambió.");
         _db.CargasMasivas.Add(carga);
         await _db.SaveChangesAsync(cancellationToken);
 
@@ -210,9 +239,8 @@ public sealed class CargaMasivaService : ICargaMasivaService
 
     public async Task<PagedResult<CargaMasivaDto>> GetPagedAsync(PagedRequest request)
     {
-        var query = _db.CargasMasivas.AsNoTracking().AsQueryable();
-        if (!_currentUser.EsAdministrador && _currentUser.UsuarioId.HasValue)
-            query = query.Where(x => x.CreadoPorUsuarioId == _currentUser.UsuarioId.Value);
+        var scope = await ObtenerScopeAsync();
+        var query = CargasAutorizadas(scope).AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
@@ -247,12 +275,13 @@ public sealed class CargaMasivaService : ICargaMasivaService
 
     public async Task<CargaMasivaDetalleDto?> GetByIdAsync(int id)
     {
+        var scope = await ObtenerScopeAsync();
         var carga = await _db.CargasMasivas
             .AsNoTracking()
             .Include(x => x.Errores)
-            .FirstOrDefaultAsync(x => x.Id == id);
+            .FirstOrDefaultAsync(x => x.Id == id && x.EmpresaId == scope.EmpresaId);
         if (carga is null) return null;
-        if (!_currentUser.EsAdministrador && _currentUser.UsuarioId.HasValue && carga.CreadoPorUsuarioId != _currentUser.UsuarioId.Value)
+        if (!scope.EsAdministrador && carga.CreadoPorUsuarioId != scope.UsuarioId)
             throw new ForbiddenAccessException("No tienes acceso a esta carga masiva.");
 
         var filas = DeserializarFilas(carga.DatosNormalizadosJson);
@@ -264,6 +293,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
         int id,
         CancellationToken cancellationToken = default)
     {
+        var scope = await ObtenerScopeAsync(cancellationToken);
         CargaMasiva? carga = null;
         List<CargaMasivaFilaDto> filas = new();
         var creados = 0;
@@ -289,30 +319,30 @@ public sealed class CargaMasivaService : ICargaMasivaService
                 yaEstabaConfirmada = false;
                 aplicacionIniciada = false;
 
-                if (!_currentUser.EsAdministrador && !_currentUser.UsuarioId.HasValue)
-                    throw new ForbiddenAccessException("No tienes acceso a esta carga masiva.");
+                if (await ObtenerScopeAsync(cancellationToken) != scope)
+                    throw new ForbiddenAccessException("El contexto de la carga cambió.");
 
-                if (_currentUser.EsAdministrador)
+                // The lock predicate itself is tenant-bound. MySQL null-safe equality
+                // also supports the explicit offline legacy fixture; HTTP never has a null owner.
+                if (scope.EsAdministrador)
                 {
                     carga = await _db.CargasMasivas
-                        .FromSqlInterpolated($"SELECT c.* FROM CargasMasivas c WHERE c.Id = {id} FOR UPDATE")
+                        .FromSqlInterpolated($"SELECT c.* FROM CargasMasivas c WHERE c.Id = {id} AND c.EmpresaId <=> {scope.EmpresaId} FOR UPDATE")
                         .AsTracking()
                         .SingleOrDefaultAsync(cancellationToken);
                 }
                 else
                 {
-                    var usuarioId = _currentUser.UsuarioId!.Value;
                     carga = await _db.CargasMasivas
-                        .FromSqlInterpolated($"SELECT c.* FROM CargasMasivas c WHERE c.Id = {id} AND c.CreadoPorUsuarioId = {usuarioId} FOR UPDATE")
+                        .FromSqlInterpolated($"SELECT c.* FROM CargasMasivas c WHERE c.Id = {id} AND c.EmpresaId <=> {scope.EmpresaId} AND c.CreadoPorUsuarioId = {scope.UsuarioId} FOR UPDATE")
                         .AsTracking()
                         .SingleOrDefaultAsync(cancellationToken);
                 }
 
                 if (carga is null)
                 {
-                    var existe = await _db.CargasMasivas
-                        .AsNoTracking()
-                        .AnyAsync(x => x.Id == id, cancellationToken);
+                    var existe = await _db.CargasMasivas.AsNoTracking()
+                        .AnyAsync(x => x.Id == id && x.EmpresaId == scope.EmpresaId, cancellationToken);
                     if (existe)
                         throw new ForbiddenAccessException("No tienes acceso a esta carga masiva.");
                     throw new BusinessRuleException("La carga masiva no existe.");
@@ -377,9 +407,9 @@ public sealed class CargaMasivaService : ICargaMasivaService
             {
                 try
                 {
-                    var consulta = _db.CargasMasivas.Where(x => x.Id == id && x.Estado == EstadoCargaMasiva.Validada);
-                    if (!_currentUser.EsAdministrador)
-                        consulta = consulta.Where(x => x.CreadoPorUsuarioId == _currentUser.UsuarioId && _currentUser.UsuarioId.HasValue);
+                    if (await ObtenerScopeAsync(cancellationToken) != scope)
+                        throw new ForbiddenAccessException("El contexto de la carga cambió.");
+                    var consulta = CargasAutorizadas(scope).Where(x => x.Id == id && x.Estado == EstadoCargaMasiva.Validada);
                     var cargaFallida = await consulta.FirstOrDefaultAsync(cancellationToken);
                     if (cargaFallida is not null)
                     {
