@@ -1,0 +1,124 @@
+name: QA - Lote 28 envios LIVE
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote28-shipping-live.yml'
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+
+jobs:
+  direct-live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'cde681d53add2b7055795285e6e9cd80bf6971d8'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acreditar alcance, sintaxis y CI causal sin repetirla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          node --check .github/qa/qa-ui01-lote28-shipping-live.mjs
+          git diff --check HEAD^ HEAD
+          python3 - <<'PY'
+          import json, os, subprocess
+          def cmd(*args): return subprocess.check_output(args,text=True).strip()
+          def need(ok,label):
+              if not ok: raise SystemExit('QA_LOTE28_NO_GO: '+label)
+          base = 'cde681d53add2b7055795285e6e9cd80bf6971d8'
+          head = os.environ['GITHUB_SHA']
+          need(cmd('git','rev-parse','HEAD')==head and cmd('git','rev-parse','HEAD^')==base,'exact ancestry')
+          need(set(cmd('git','diff','--name-only',base,head).splitlines())==set([".github/qa/qa-ui01-lote28-shipping-live.mjs",".github/workflows/qa-ui01-lote28-shipping-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]),'exact delta')
+          for p in ('backend','frontend'): need(cmd('git','rev-parse',base+':'+p)==cmd('git','rev-parse',head+':'+p),'causal tree '+p)
+          for p,h in zip([".agents/skills/solqaryn-project-governance/agents/openai.yaml",".agents/skills/solqaryn-project-governance/scripts/check_repo_scope.mjs",".agents/skills/solqaryn-project-governance/references/architecture.md",".agents/skills/solqaryn-project-governance/references/skill-routing.md",".agents/skills/solqaryn-project-governance/SKILL.md","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","docs/REGISTRO_REFERENCIAS_SKILLS_SOLQARYN.md","docs/PROJECT_EXTERNAL_CONTEXT_ALLOWLIST.md"],["7e9c4a61715666396345def32778f9a47782a080","813bc2b2b0f94fad88dbb27b081bba9fc42ace66","1931e1229752028229b6ad1bb3368038e2c6769b","dae7ffc081041854542e8e97e21fba3fc49955d7","3238ca846e153edcc2b6ab23eb2fb8190bc916a8","36664ed4a80125830cae3a69dd9385f8bb725e6c","016c99b7ffe4d3d9d602d4aad96426dd1eb568ea","117ce16ff1ca6cd14d5ddf97584822835f6a7fc1","a7e479c192d09104faaaa4d788e96ca1502f901d"]): need(cmd('git','rev-parse',head+':'+p)==h,'governance '+p)
+          def api(p): return json.loads(cmd('gh','api','repos/solqaryn/Solqaryn/'+p))
+          need(api('branches/qa')['commit']['sha']==head,'current QA head')
+          prior=api('actions/runs/49069201528')
+          need(prior['head_sha']==base and prior['head_branch']=='qa' and prior['status']=='completed' and prior['conclusion']=='success' and prior['run_attempt']==1,'causal CI')
+          listing=api('actions/runs/49069201528/jobs?per_page=100')
+          need(listing['total_count']==len(listing['jobs']),'complete jobs')
+          jobs={j['id']:j for j in listing['jobs']}
+          need(all(jobs.get(j,{}).get('conclusion')=='success' for j in [150938577394,150938640333,150938640343,150938640353,150938640397,150938640399,150938640415,150938640426,150938640443]),'required CI jobs')
+          need(all(j['conclusion'] in ('success','skipped') for j in jobs.values()),'no CI failure')
+          print('QA_LOTE28_CAUSAL_CI=PASS preserved_routes=78')
+          PY
+      - name: Verificar credenciales QA preexistentes sin imprimirlas
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'solqaryn/Solqaryn'
+          test "$GITHUB_REF" = 'refs/heads/qa'
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test -n "$QA_LIVE_USERNAME"
+          test -n "$QA_LIVE_PASSWORD"
+          [[ "$QA_LIVE_TENANT" =~ ^[1-9][0-9]{0,14}$ ]]
+          echo QA_LOTE28_LIVE_CREDENTIALS=EXISTING_QA_ACCOUNT
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador sin compilar ni modificar la aplicación
+        working-directory: frontend
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Browser smoke");}finally{await b.close();}'
+      - name: Equivalencia autenticada de envios sin escrituras
+        id: browser
+        timeout-minutes: 25
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          node .github/qa/qa-ui01-lote28-shipping-live.mjs
+      - name: Validar evidencia segura de identidad y controles LIVE
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os
+          r=json.load(open('qa-ui01-lote28-shipping-live.json',encoding='utf-8'))
+          assert r['repository']=='solqaryn/Solqaryn' and r['branch']=='qa' and r['head']==os.environ['GITHUB_SHA']
+          assert r['start']==r['end'] and r['authenticated'] is True and r['anonymousGuard'] is True and r['tenantVerified'] is True
+          x=r['route']
+          assert r['businessWrites']==0 and r['simulations']==1 and x['path']=='/costos-envio'
+          assert all(x[k] is True for k in ('recovery','createCancel','unchanged'))
+          assert x['responsive']==16 and x['createWidths']==16 and x['simulatorWidths']==16
+          assert x['simulatorStatus'] in (200,404)
+          if x['populated']:
+              assert x['editCancel'] is True and x['history'] is True and x['editWidths']==16 and x['historyWidths']==16
+          else:
+              assert x['editWidths']==0 and x['historyWidths']==0 and x['editCancel'] is False and x['history'] is False
+          print('QA_LOTE28_REQUIRED=PASS populated='+str(x['populated'])+' writes=0 simulations=1')
+          PY
+      - name: Conservar informe mínimo sin datos ni credenciales
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-ui01-lote28-shipping-live-${{ github.run_id }}
+          path: qa-ui01-lote28-shipping-live.json
+          if-no-files-found: error
+          retention-days: 14
