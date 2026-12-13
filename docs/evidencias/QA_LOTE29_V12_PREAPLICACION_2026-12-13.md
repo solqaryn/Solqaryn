@@ -21,3 +21,5 @@ Estado: ensayo restaurado aprobado; autorización específica de V12 y exclusió
 ## Actualización de la preparación
 
 Propietario autoriza ejecutar V12; el arnés de aplicación única se publica con preflight de solo lectura y activación separada. Se conserva el requisito de confirmación de exclusión sostenida de escritores directos y mantenimiento QA verificado. No se crea el archivo de activación. El LIVE dirigido del lote 30 ya aprobó identidad estable y superficies ejercitadas en 49128562757; no se atribuye cierre de operaciones pendientes. El candidato sigue fuera del runtime y no hay DDL de origen.
+
+Preflight [49129059988](https://github.com/solqaryn/Solqaryn/actions/runs/49129059988) SUCCESS: esquema actual 142:120:1:0, cero cargas históricas, una sesión adicional visible, cero escrituras. Aplicación SKIPPED. La ventana todavía no está acreditada; no se crea activación ni se aplica V12.
