@@ -414,7 +414,7 @@ jobs:
       - name: Regresión dirigida de cargas masivas
         run: npm run test:unit -- --include=src/app/features/cargas-masivas/cargas-masivas.component.spec.ts
       - name: Regresión dirigida de configuración empresarial
-        run: npm run test:unit -- --include=src/app/features/configuracion/configuracion-tenant-contexto.spec.ts
+        run: npm run test:unit -- --include=src/app/features/configuracion/configuracion-tenant-contexto.spec.ts --include=src/app/features/configuracion/whatsapp-business-card.component.spec.ts --include=src/app/features/configuracion/suscripcion-saas-card.component.spec.ts
       - name: Compilación de producción con evidencia de tamaño
         shell: bash
         run: |

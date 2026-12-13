@@ -1,16 +1,25 @@
 
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { environment } from '../../../environments/environment';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
-import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 
 interface WhatsAppSessionStatus {
   status: string;
   qr: string | null;
   numeroTelefonoE164: string;
   requiereProveedorSesion: boolean;
+}
+
+interface ConsultaWhatsApp {
+  contexto: TenantContextoVerificado | null;
+  autorizado: boolean;
+  loading: boolean;
+  estado: WhatsAppSessionStatus | null;
+  error: string | null;
 }
 
 @Component({
@@ -134,12 +143,20 @@ export class WhatsappBusinessCardComponent {
   private readonly http = inject(HttpClient);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly tenantContext = inject(TenantContextService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly consulta = signal<ConsultaWhatsApp | null>(null);
 
-  readonly loading = signal(false);
-  readonly error = signal<string | null>(null);
-  readonly estado = signal<WhatsAppSessionStatus | null>(null);
-  readonly empresaId = computed(() => this.tenantContext.empresaIdVerificada());
+  readonly empresaId = this.tenantContext.empresaIdVerificada;
   readonly puedeEditar = computed(() => this.permisos.puede('Configuracion', 'Editar'));
+  private readonly vista = computed(() => {
+    const actual = this.consulta();
+    const contexto = this.tenantContext.contextoVerificado();
+    const autorizado = this.puedeEditar();
+    return actual && actual.contexto === contexto && actual.autorizado === autorizado ? actual : null;
+  });
+  readonly loading = computed(() => this.vista()?.loading ?? false);
+  readonly error = computed(() => this.vista()?.error ?? null);
+  readonly estado = computed(() => this.vista()?.estado ?? null);
   readonly etiquetaEstado = computed(() => this.estado()?.status || 'SIN CONSULTAR');
   readonly etiquetaProveedor = computed(() => {
     const actual = this.estado();
@@ -151,34 +168,56 @@ export class WhatsappBusinessCardComponent {
     return qr?.startsWith('data:image/') ? qr : null;
   });
 
+  // Discard connection details even when the component remains mounted.
+  // The computed view already hides them synchronously before this effect runs.
+  private readonly scopeWatcher = effect(() => {
+    const contexto = this.tenantContext.contextoVerificado();
+    const autorizado = this.puedeEditar();
+    untracked(() => {
+      const actual = this.consulta();
+      if (actual && (actual.contexto !== contexto || actual.autorizado !== autorizado)) this.consulta.set(null);
+    });
+  });
+
   consultarEstado(): void {
-    const empresaId = this.empresaId();
-    this.error.set(null);
-
-    if (!empresaId) {
-      this.estado.set(null);
-      this.error.set('No hay una empresa activa válida para consultar.');
+    const contexto = this.tenantContext.contextoVerificado();
+    const autorizado = this.puedeEditar();
+    if (this.loading()) return;
+    const inicio: ConsultaWhatsApp = { contexto, autorizado, loading: false, estado: null, error: null };
+    if (!contexto) {
+      this.consulta.set({ ...inicio, error: 'No hay una empresa activa válida para consultar.' });
       return;
     }
-
-    if (!this.puedeEditar()) {
-      this.error.set('No tienes permiso para iniciar o consultar la sesión de WhatsApp Business.');
+    if (!autorizado) {
+      this.consulta.set({ ...inicio, error: 'No tienes permiso para iniciar o consultar la sesión de WhatsApp Business.' });
       return;
     }
-
-    this.loading.set(true);
+    inicio.loading = true;
+    this.consulta.set(inicio);
+    const vigente = () => this.consulta() === inicio &&
+      contexto === this.tenantContext.contextoVerificado() && this.puedeEditar();
+    const fallo = (error: string) => {
+      if (vigente()) this.consulta.set({ ...inicio, loading: false, error });
+    };
+    const fallback = 'No se pudo consultar el estado de WhatsApp Business.';
     this.http.post<WhatsAppSessionStatus>(
-      `${environment.apiUrl}/whatsapp/iniciar-whatsapp`,
-      { empresaId }
+      `${environment.apiUrl}/whatsapp/iniciar-whatsapp`, { empresaId: contexto.empresaId }
     ).pipe(
-      finalize(() => this.loading.set(false))
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => fallo(fallback))
     ).subscribe({
-      next: (respuesta) => this.estado.set(respuesta),
-      error: (err) => {
-        this.estado.set(null);
-        const detail = err?.error?.detail ?? err?.error?.message;
-        this.error.set(detail || 'No se pudo consultar el estado de WhatsApp Business.');
-      }
+      next: respuesta => {
+        if (!vigente()) return;
+        if (!respuesta || typeof respuesta.status !== 'string' || !respuesta.status.trim() ||
+            typeof respuesta.numeroTelefonoE164 !== 'string' ||
+            typeof respuesta.requiereProveedorSesion !== 'boolean' ||
+            (respuesta.qr !== null && typeof respuesta.qr !== 'string')) {
+          fallo('El servidor no confirmó un estado válido de WhatsApp Business.');
+          return;
+        }
+        this.consulta.set({ ...inicio, loading: false, estado: respuesta });
+      },
+      error: err => fallo(err?.error?.detail || err?.error?.message || fallback)
     });
   }
 }
