@@ -343,7 +343,7 @@ async function measurePrivateContrast(page, tenant, route, zoom, state) {
     await expect(control).toBeDisabled();
   }
   const sample = await auditCssTextContrast(main);
-  if (['/clientes/nuevo', '/clientes/:id/editar', '/proveedores/nuevo', '/proveedores/:id/editar', '/roles/nuevo'].includes(route)) {
+  if (['/clientes/nuevo', '/clientes/:id/editar', '/proveedores/nuevo', '/proveedores/:id/editar', '/roles/nuevo', '/tipo-clientes/nuevo'].includes(route)) {
     const labelForeground = sample.detalleIndeterminado.filter(item => item.tag === 'mat-label' && item.razon === 'foreground');
     assert.deepEqual(labelForeground, [], 'Editable form label foreground must be measurable: ' + route + ' ' + state + ' ' + tenant + ' ' + zoom);
     assert.deepEqual(sample.fallos.filter(item => item.tag === 'mat-label'), [],
