@@ -218,17 +218,33 @@ async function login(page) {
 
 
 async function waitIdentity(ctx) {
-  for(let i=0;i<20;i++){
+  let previous=null, stable=0;
+  const tries=surfaceMode?40:20;
+  for(let i=0;i<tries;i++){
     try {
       const result=await identity(ctx);
-      console.log('QA_LOTE30_LIVE_IDENTITY=PASS');
-      return result;
-    } catch {
-      if(i===19)break;
-      await new Promise(resolve=>setTimeout(resolve,15000));
-    }
+      if(!surfaceMode){
+        console.log('QA_LOTE30_LIVE_IDENTITY=PASS');
+        return result;
+      }
+      // Vercel deploys a new QA frontend even for a test-only commit.
+      // Render may wait for checks; its exact backend tree is already verified.
+      // Do not begin the browser run against the outgoing frontend deployment.
+      if(result.front===process.env.GITHUB_SHA){
+        stable=previous?.back===result.back&&previous?.front===result.front?stable+1:1;
+        previous=result;
+        if(stable>=3){
+          console.log('QA_LOTE30_LIVE_IDENTITY=PASS front='+result.front+' back='+result.back+' stableProbes='+stable);
+          return result;
+        }
+      }else{
+        previous=null; stable=0;
+        console.log('QA_LOTE30_SURFACE_AWAIT_FRONT='+result.front);
+      }
+    } catch {previous=null; stable=0;}
+    if(i+1<tries)await new Promise(resolve=>setTimeout(resolve,15000));
   }
-  throw Error('QA_LOTE30_LIVE_NO_GO:deployed source equivalence not established');
+  throw Error('QA_LOTE30_LIVE_NO_GO:deployed source equivalence or stability not established');
 }
 
 async function geometry(page,label,control){
@@ -408,6 +424,7 @@ async function run(){
         const route=await checkSurfaces({page,grants,FRONT,expect,check,header,waitGet,envelope,geometry,can});
         stage='surface final identity';
         const end=await identity(ctx);
+        console.log('QA_LOTE30_SURFACE_FINAL_IDENTITY front='+end.front+' back='+end.back);
         check(start.back===end.back&&start.front===end.front,'stable served identity');
         check(businessWrites===0&&whatsappReads===1,'read-only WhatsApp contract and no business writes');
         const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,start,end,

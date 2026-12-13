@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   surface-live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'aa7825cadc4db712a5d34ed5b9bd6e579b466486'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '8cf78636735e56c37080fe59fec7605e79917d98'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
@@ -43,8 +43,12 @@ jobs:
           def api(path): return json.loads(cmd('gh','api','repos/solqaryn/Solqaryn/'+path))
           base='aa7825cadc4db712a5d34ed5b9bd6e579b466486'
           head=os.environ['GITHUB_SHA']
-          need(cmd('git','rev-parse','HEAD')==head and cmd('git','rev-parse','HEAD^')==base,'exact ancestry')
-          need(set(cmd('git','diff','--name-only',base,head).splitlines())==set([".github/qa/qa-ui01-lote30-config-live.mjs",".github/qa/qa-ui01-lote30-surface-live.mjs",".github/workflows/qa-ui01-lote30-surface-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]),'exact delta')
+          parent='8cf78636735e56c37080fe59fec7605e79917d98'
+          need(cmd('git','rev-parse','HEAD')==head and cmd('git','rev-parse','HEAD^')==parent,'exact ancestry')
+          need(set(cmd('git','diff','--name-only',parent,head).splitlines())==set([".github/qa/qa-ui01-lote30-config-live.mjs",".github/workflows/qa-ui01-lote30-surface-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]),'exact retry delta')
+          need(cmd('git','rev-parse',parent+':.github/qa/qa-ui01-lote30-surface-live.mjs')==cmd('git','rev-parse',head+':.github/qa/qa-ui01-lote30-surface-live.mjs'),'surface assertions unchanged')
+          previous=api('actions/runs/49128325054')
+          need(previous['head_sha']==parent and previous['head_branch']=='qa' and previous['conclusion']=='failure' and previous['run_attempt']==1,'identified failed identity closure')
           for p in ['frontend','backend','render.yaml','.agents','AGENTS.md','docs/PROJECT_SCOPE_LOCK.md','docs/PROJECT_EXTERNAL_CONTEXT_ALLOWLIST.md','docs/REGISTRO_REFERENCIAS_SKILLS_SOLQARYN.md']:
               need(cmd('git','rev-parse',base+':'+p)==cmd('git','rev-parse',head+':'+p),'causal tree '+p)
           need(api('branches/qa')['commit']['sha']==head,'current QA head')
@@ -94,7 +98,7 @@ jobs:
           import json,os
           r=json.load(open('qa-ui01-lote30-surfaces-live.json',encoding='utf-8'))
           assert r['repository']=='solqaryn/Solqaryn' and r['branch']=='qa' and r['head']==os.environ['GITHUB_SHA']
-          assert r['start']==r['end'] and r['authenticated'] is True and r['anonymousGuard'] is True and r['tenantVerified'] is True
+          assert r['start']==r['end'] and r['start']['front']==os.environ['GITHUB_SHA'] and r['authenticated'] is True and r['anonymousGuard'] is True and r['tenantVerified'] is True
           assert r['businessWrites']==0 and r['whatsappReads']==1
           x=r['route']
           assert x['path']=='/configuracion' and x['whatsappStatus'] in (200,404) and x['whatsappRecovery'] is True and x['whatsappMismatchDenied'] is True
