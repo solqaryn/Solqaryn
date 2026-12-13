@@ -14,6 +14,7 @@ import { TipoClienteService } from '../../services/tipo-cliente.service';
 import { TipoCliente } from '../../core/models/tipo-cliente.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { CreditoCliente, CreditoClienteService } from './credito-cliente.service';
+import { finalize } from 'rxjs';
 
 @Component({
   selector: 'app-cliente-form',
@@ -136,21 +137,21 @@ export class ClienteFormComponent implements OnInit {
     const op = this.credito()
       ? this.creditoService.actualizar(this.credito()!.id, value)
       : this.creditoService.crear(this.clienteId, value);
-    op.subscribe({
+    op.pipe(finalize(() => this.creditoSaving.set(false))).subscribe({
       next: (res) => {
         this.credito.set(res.data);
         this.aplicarPermisosCredito();
-        this.creditoSaving.set(false);
         this.snackBar.open('Política de crédito guardada.', 'Cerrar', { duration: 3000 });
       },
-      error: (err) => { this.creditoSaving.set(false); this.snackBar.open(err.error?.message ?? 'No se pudo guardar la política de crédito.', 'Cerrar', { duration: 5000 }); }
+      error: (err) => { this.snackBar.open(err.error?.message ?? 'No se pudo guardar la política de crédito.', 'Cerrar', { duration: 5000 }); }
     });
   }
 
   aplicarBloqueo(): void {
     const actual = this.credito();
-    if (!this.creditoLecturaValida() || this.creditoLoading() || !this.puedeEditarCredito() || !actual || !this.bloqueoForm.valid) return;
-    this.creditoService.bloquear(actual.id, String(this.bloqueoForm.value.motivo).trim()).subscribe({
+    if (!this.creditoLecturaValida() || this.creditoLoading() || this.creditoSaving() || !this.puedeEditarCredito() || !actual || !this.bloqueoForm.valid) return;
+    this.creditoSaving.set(true);
+    this.creditoService.bloquear(actual.id, String(this.bloqueoForm.value.motivo).trim()).pipe(finalize(() => this.creditoSaving.set(false))).subscribe({
       next: (res) => { this.credito.set(res.data); this.bloqueoForm.reset({ motivo: '' }); },
       error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo aplicar el bloqueo.', 'Cerrar', { duration: 5000 })
     });
@@ -158,8 +159,9 @@ export class ClienteFormComponent implements OnInit {
 
   liberarBloqueo(): void {
     const actual = this.credito();
-    if (!this.creditoLecturaValida() || this.creditoLoading() || !this.puedeEditarCredito() || !actual) return;
-    this.creditoService.liberarBloqueo(actual.id).subscribe({
+    if (!this.creditoLecturaValida() || this.creditoLoading() || this.creditoSaving() || !this.puedeEditarCredito() || !actual) return;
+    this.creditoSaving.set(true);
+    this.creditoService.liberarBloqueo(actual.id).pipe(finalize(() => this.creditoSaving.set(false))).subscribe({
       next: (res) => this.credito.set(res.data),
       error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo liberar el bloqueo.', 'Cerrar', { duration: 5000 })
     });
@@ -167,10 +169,11 @@ export class ClienteFormComponent implements OnInit {
 
   autorizarExcepcion(): void {
     const actual = this.credito();
-    if (!this.creditoLecturaValida() || this.creditoLoading() || !this.puedeEditarCredito() || !actual || !this.excepcionForm.valid) return;
+    if (!this.creditoLecturaValida() || this.creditoLoading() || this.creditoSaving() || !this.puedeEditarCredito() || !actual || !this.excepcionForm.valid) return;
     const value = this.excepcionForm.getRawValue();
     const vigenteHastaUtc = new Date(value.vigenteHastaLocal).toISOString();
-    this.creditoService.autorizarExcepcion(actual.id, Number(value.monto), vigenteHastaUtc).subscribe({
+    this.creditoSaving.set(true);
+    this.creditoService.autorizarExcepcion(actual.id, Number(value.monto), vigenteHastaUtc).pipe(finalize(() => this.creditoSaving.set(false))).subscribe({
       next: (res) => { this.credito.set(res.data); this.excepcionForm.reset({ monto: 0, vigenteHastaLocal: '' }); },
       error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo autorizar la excepción.', 'Cerrar', { duration: 5000 })
     });
@@ -178,8 +181,9 @@ export class ClienteFormComponent implements OnInit {
 
   revocarExcepcion(): void {
     const actual = this.credito();
-    if (!this.creditoLecturaValida() || this.creditoLoading() || !this.puedeEditarCredito() || !actual) return;
-    this.creditoService.revocarExcepcion(actual.id).subscribe({
+    if (!this.creditoLecturaValida() || this.creditoLoading() || this.creditoSaving() || !this.puedeEditarCredito() || !actual) return;
+    this.creditoSaving.set(true);
+    this.creditoService.revocarExcepcion(actual.id).pipe(finalize(() => this.creditoSaving.set(false))).subscribe({
       next: (res) => this.credito.set(res.data),
       error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo revocar la excepción.', 'Cerrar', { duration: 5000 })
     });

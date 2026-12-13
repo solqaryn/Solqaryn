@@ -75,11 +75,11 @@
             @if (puedeEditarCredito() && !credito()!.bloqueadoAutomaticamente) {
               <form [formGroup]="bloqueoForm" (ngSubmit)="aplicarBloqueo()">
                 <mat-form-field appearance="outline"><mat-label>Motivo</mat-label><input matInput formControlName="motivo"></mat-form-field>
-                <button mat-stroked-button type="submit" [disabled]="!creditoLecturaValida() || !bloqueoForm.valid">Aplicar bloqueo</button>
+                <button mat-stroked-button type="submit" [disabled]="!creditoLecturaValida() || creditoSaving() || !bloqueoForm.valid">Aplicar bloqueo</button>
               </form>
             }
             @if (puedeEditarCredito() && credito()!.bloqueadoAutomaticamente) {
-              <button mat-stroked-button type="button" (click)="liberarBloqueo()" [disabled]="!creditoLecturaValida()">Liberar bloqueo</button>
+              <button mat-stroked-button type="button" (click)="liberarBloqueo()" [disabled]="!creditoLecturaValida() || creditoSaving()">Liberar bloqueo</button>
             }
           </div>
         }
@@ -96,11 +96,11 @@
               <form [formGroup]="excepcionForm" (ngSubmit)="autorizarExcepcion()">
                 <mat-form-field appearance="outline"><mat-label>Monto</mat-label><input matInput type="number" min="0.01" formControlName="monto"></mat-form-field>
                 <mat-form-field appearance="outline"><mat-label>Vigente hasta</mat-label><input matInput type="datetime-local" formControlName="vigenteHastaLocal"></mat-form-field>
-                <button mat-stroked-button type="submit" [disabled]="!creditoLecturaValida() || !excepcionForm.valid">Autorizar excepción</button>
+                <button mat-stroked-button type="submit" [disabled]="!creditoLecturaValida() || creditoSaving() || !excepcionForm.valid">Autorizar excepción</button>
               </form>
             }
             @if (puedeEditarCredito() && credito()!.montoExcepcion != null) {
-              <button mat-stroked-button type="button" (click)="revocarExcepcion()" [disabled]="!creditoLecturaValida()">Revocar excepción</button>
+              <button mat-stroked-button type="button" (click)="revocarExcepcion()" [disabled]="!creditoLecturaValida() || creditoSaving()">Revocar excepción</button>
             }
           </div>
         }

@@ -1458,3 +1458,10 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 - TASK_ID=6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID=63e598e5-9500-832d-a306-c442bcd6e7b4; EVENT_ID=V44R1-J20-63E598E5-C1504-CREDIT-LOAD-GUARD-RESERVA; BIT12869; V17 2000002297; base 510163c22d0ee85c287ce8d17acbb38ca8fb8b12; Scope Lock 49102657133 y V5 49102657188 SUCCESS; DEV06 reservado A5, no PASS.
 - Defecto comprobado por inspección: FormGroup DISABLED no es INVALID; tras error GET crédito podían quedar acciones habilitadas aun con datos no verificados. Bloqueo explícito de las cinco acciones mientras lectura pendiente/fallida, y recuperación sólo tras lectura correcta y permisos existentes. Aviso persistente de error distinto de ausencia de política; conserva formulario de cliente, permisos, endpoints, tenancy, arquitectura y datos. Pruebas unitarias de error inicial, recarga, recuperación y permiso denegado; V19 comprueba botón disabled y mantiene contraste, JWT A/B y zoom. SKREF10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9 y reactive-forms. Sin prueba local ejecutada; CI exacta y A5 pendientes. Rollback revert ordinario dev.
+
+
+## 2026-12-13 | DEV04 | C15-04.M05.04 | Exclusión de mutaciones de crédito
+- Base `42fa53cbf3e3480b29538f33f4515b0596ef869b`; V17 propio 2000002297, BIT12871 reserva A5 DEV06 sin PASS.
+- La política, el bloqueo y la excepción comparten ahora creditoSaving durante toda la solicitud mediante finalize; los cinco handlers y sus botones/refresh impiden solicitudes solapadas. Se conservan los permisos, lectura verificada y contratos existentes. Sin cambios API/DB/grants.
+- Seis casos unitarios nuevos: exclusión para cada acción y recuperación tras error; cuatro casos previos preservados. Revisión estática de diff; CI Angular y V19 JWT/MySQL/Chromium pendientes; no PASS local ni A5.
+- SKREF10 angular/angular 6808966993bf2b2d455d9b6245e960a59a01b9a9; rollback por revert ordinario dev.

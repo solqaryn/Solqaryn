@@ -100,3 +100,48 @@ describe('Crédito del cliente: lectura verificada antes de mutar', () => {
     sinMutaciones();
   });
 });
+
+describe('Crédito del cliente: exclusión de mutaciones concurrentes', () => {
+  it.each([0, 1, 2, 3, 4])('serializa la acción %i hasta completar la solicitud', (index) => {
+    const { component, service, intentar } = setup();
+    component.bloqueoForm.patchValue({ motivo: 'Sintético' });
+    component.excepcionForm.patchValue({ monto: 10, vigenteHastaLocal: '2026-12-31T12:00' });
+    const pending = new Subject<ReturnType<typeof ok>>();
+    const calls = [service.actualizar, service.bloquear, service.liberarBloqueo,
+      service.autorizarExcepcion, service.revocarExcepcion];
+    const start = [() => component.guardarCredito(), () => component.aplicarBloqueo(),
+      () => component.liberarBloqueo(), () => component.autorizarExcepcion(),
+      () => component.revocarExcepcion()];
+    calls[index].mockReturnValueOnce(pending);
+    start[index]();
+    expect(component.creditoSaving()).toBe(true);
+    intentar();
+    component.cargarCredito();
+    calls.forEach((fn, i) => expect(fn).toHaveBeenCalledTimes(i === index ? 1 : 0));
+    expect(service.crear).not.toHaveBeenCalled();
+    expect(service.getByCliente).toHaveBeenCalledTimes(1);
+    pending.next(ok(politica));
+    expect(component.creditoSaving()).toBe(true);
+    pending.complete();
+    expect(component.creditoSaving()).toBe(false);
+    component.cargarCredito();
+    expect(service.getByCliente).toHaveBeenCalledTimes(2);
+    component.guardarCredito();
+    expect(service.actualizar).toHaveBeenCalledTimes(index === 0 ? 2 : 1);
+  });
+
+  it('libera la exclusión tras error y permite refrescar antes de reintentar', () => {
+    const { component, service } = setup();
+    const pending = new Subject<ReturnType<typeof ok>>();
+    component.bloqueoForm.patchValue({ motivo: 'Sintético' });
+    service.bloquear.mockReturnValueOnce(pending);
+    component.aplicarBloqueo();
+    expect(component.creditoSaving()).toBe(true);
+    pending.error(new Error('synthetic mutation failure'));
+    expect(component.creditoSaving()).toBe(false);
+    component.cargarCredito();
+    expect(service.getByCliente).toHaveBeenCalledTimes(2);
+    component.aplicarBloqueo();
+    expect(service.bloquear).toHaveBeenCalledTimes(2);
+  });
+});
