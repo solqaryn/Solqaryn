@@ -27,18 +27,18 @@ public class CargaMasivaConcurrencyTests
             .UseMySQL($"Server=localhost;Port=3306;Database={nombreBase};User=root;Password=root;", mysql => mysql.MigrationsAssembly("Solqaryn.Infrastructure.Migrations"))
             .Options;
 
-    private static Mock<ICurrentUserService> CrearUsuarioActual()
+    private static Mock<ICurrentUserService> CrearUsuarioActual(int usuarioId = 1, bool administrador = true)
     {
         var currentUser = new Mock<ICurrentUserService>();
-        currentUser.SetupGet(x => x.UsuarioId).Returns(1);
+        currentUser.SetupGet(x => x.UsuarioId).Returns(usuarioId);
         currentUser.SetupGet(x => x.NombreUsuario).Returns("integration-admin");
         currentUser.SetupGet(x => x.NombreCompleto).Returns("Integration Admin");
-        currentUser.SetupGet(x => x.EsAdministrador).Returns(true);
+        currentUser.SetupGet(x => x.EsAdministrador).Returns(administrador);
         return currentUser;
     }
 
-    private static CargaMasivaService CrearServicio(AppDbContext context) =>
-        new(context, new UnitOfWork(context), CrearUsuarioActual().Object, Mock.Of<IAuditoriaService>(), Mock.Of<ILogger<CargaMasivaService>>(), Mock.Of<ITipoClientePredeterminadoResolver>());
+    private static CargaMasivaService CrearServicio(AppDbContext context, int usuarioId = 1, bool administrador = true) =>
+        new(context, new UnitOfWork(context), CrearUsuarioActual(usuarioId, administrador).Object, Mock.Of<IAuditoriaService>(), Mock.Of<ILogger<CargaMasivaService>>(), Mock.Of<ITipoClientePredeterminadoResolver>());
 
     private static async Task<Escenario> PrepararAsync(int cantidadActual, int cantidadNueva)
     {
@@ -174,4 +174,27 @@ public class CargaMasivaConcurrencyTests
         }
         finally { await LimpiarAsync(escenario.Options); }
     }
+
+    [Fact]
+    public async Task ConfirmarAsync_UsuarioAjeno_NoModificaCargaNiInventario()
+    {
+        var escenario = await PrepararAsync(5, 9);
+        try
+        {
+            await using (var context = new AppDbContext(escenario.Options))
+            {
+                await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+                    CrearServicio(context, usuarioId: 2, administrador: false).ConfirmarAsync(escenario.CargaId));
+            }
+            await using var verify = new AppDbContext(escenario.Options);
+            var carga = await verify.CargasMasivas.AsNoTracking().SingleAsync(x => x.Id == escenario.CargaId);
+            Assert.Equal(EstadoCargaMasiva.Validada, carga.Estado);
+            Assert.Null(carga.ErrorGeneral);
+            Assert.Null(carga.ActualizadoPorUsuarioId);
+            Assert.Equal(5, (await verify.ProductoVariantes.AsNoTracking().SingleAsync(x => x.Id == escenario.VarianteId)).Cantidad);
+            Assert.Equal(0, await verify.MovimientosInventario.CountAsync(x => x.ReferenciaTipo == "CargaMasiva" && x.ReferenciaId == escenario.CargaId));
+        }
+        finally { await LimpiarAsync(escenario.Options); }
+    }
+
 }

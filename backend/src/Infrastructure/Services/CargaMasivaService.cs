@@ -92,6 +92,8 @@ public sealed class CargaMasivaService : ICargaMasivaService
             .FirstOrDefaultAsync(x => x.Tipo == tipo && x.HashArchivo == hash, cancellationToken);
         if (existente is not null)
         {
+            if (!_currentUser.EsAdministrador && (!_currentUser.UsuarioId.HasValue || existente.CreadoPorUsuarioId != _currentUser.UsuarioId))
+                throw new ForbiddenAccessException("No tienes acceso a esta carga masiva.");
             if (existente.Estado == EstadoCargaMasiva.Confirmada)
                 throw new BusinessRuleException($"Este archivo ya fue confirmado en la carga #{existente.Id}. No se importará nuevamente.");
 
@@ -268,6 +270,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
         var actualizados = 0;
         var confirmadaAhora = false;
         var yaEstabaConfirmada = false;
+        var aplicacionIniciada = false;
 
         try
         {
@@ -284,6 +287,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
                 actualizados = 0;
                 confirmadaAhora = false;
                 yaEstabaConfirmada = false;
+                aplicacionIniciada = false;
 
                 if (!_currentUser.EsAdministrador && !_currentUser.UsuarioId.HasValue)
                     throw new ForbiddenAccessException("No tienes acceso a esta carga masiva.");
@@ -331,6 +335,8 @@ public sealed class CargaMasivaService : ICargaMasivaService
                 if (filas.Count == 0 || filas.Any(x => !x.EsValida))
                     throw new BusinessRuleException("La vista previa validada no contiene filas confirmables.");
 
+                // Only an authorized, confirmable row may enter the failure-recovery path.
+                aplicacionIniciada = true;
                 (creados, actualizados) = carga.Tipo switch
                 {
                     TipoCargaMasiva.Clientes => await AplicarClientesAsync(filas, cancellationToken),
@@ -364,30 +370,33 @@ public sealed class CargaMasivaService : ICargaMasivaService
         {
             _db.ChangeTracker.Clear();
 
-            // Esta actualización se ejecuta únicamente después de que UnitOfWork
-            // agotó los reintentos transitorios y revirtió la transacción.
-            try
+            // Authorization and precondition failures must not mutate the target.
+            // Mark a failure only after an authorized application actually began
+            // and the transaction was rolled back. Recheck creator and state.
+            if (aplicacionIniciada && ex is not ForbiddenAccessException && carga is not null)
             {
-                var cargaFallida = await _db.CargasMasivas
-                    .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-                if (cargaFallida is not null &&
-                    cargaFallida.Estado != EstadoCargaMasiva.Confirmada)
+                try
                 {
-                    cargaFallida.Estado = EstadoCargaMasiva.Fallida;
-                    cargaFallida.ErrorGeneral =
-                        "La confirmación fue revertida completamente. Revalida el archivo antes de intentar nuevamente.";
-                    cargaFallida.FechaActualizacion = DateTime.UtcNow;
-                    cargaFallida.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
-                    cargaFallida.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
-                    await _db.SaveChangesAsync(cancellationToken);
+                    var consulta = _db.CargasMasivas.Where(x => x.Id == id && x.Estado == EstadoCargaMasiva.Validada);
+                    if (!_currentUser.EsAdministrador)
+                        consulta = consulta.Where(x => x.CreadoPorUsuarioId == _currentUser.UsuarioId && _currentUser.UsuarioId.HasValue);
+                    var cargaFallida = await consulta.FirstOrDefaultAsync(cancellationToken);
+                    if (cargaFallida is not null)
+                    {
+                        cargaFallida.Estado = EstadoCargaMasiva.Fallida;
+                        cargaFallida.ErrorGeneral =
+                            "La confirmación fue revertida completamente. Revalida el archivo antes de intentar nuevamente.";
+                        cargaFallida.FechaActualizacion = DateTime.UtcNow;
+                        cargaFallida.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
+                        cargaFallida.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
+                        await _db.SaveChangesAsync(cancellationToken);
+                    }
                 }
-            }
-            catch (Exception persistenciaEx)
-            {
-                _logger.LogError(
-                    persistenciaEx,
-                    "No se pudo registrar el estado fallido de la carga masiva {CargaId}",
-                    id);
+                catch (Exception persistenciaEx)
+                {
+                    _logger.LogError(persistenciaEx,
+                        "No se pudo registrar el estado fallido de la carga masiva {CargaId}", id);
+                }
             }
 
             _logger.LogError(
@@ -395,7 +404,7 @@ public sealed class CargaMasivaService : ICargaMasivaService
                 "Falló la confirmación reintentable de la carga masiva {CargaId}",
                 id);
 
-            if (carga is not null)
+            if (aplicacionIniciada && ex is not ForbiddenAccessException && carga is not null)
             {
                 await _auditoria.RegistrarAsync(
                     ModuloSistema.CargasMasivas,

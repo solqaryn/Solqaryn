@@ -1,0 +1,75 @@
+name: QA - Lote 29 confirmacion local
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote29-confirmation-local.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-ui01-lote29-local
+  cancel-in-progress: false
+
+jobs:
+  confirmation-local:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '82475722f25a1768d5b1a1d7eeb4ab8ca92371a7'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope QA y servicio MySQL descartable
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD^)" = '82475722f25a1768d5b1a1d7eeb4ab8ca92371a7'
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          echo QA_LOTE29_LOCAL_SCOPE=PASS
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Regresion real de confirmacion, rollback y denegacion
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter "FullyQualifiedName~CargaMasivaConcurrencyTests" --logger "trx;LogFileName=qa-lote29-confirmation.trx" --results-directory "$RUNNER_TEMP/qa-lote29-results"
+          python3 - <<'PY'
+          import os,xml.etree.ElementTree as ET
+          r=ET.parse(os.environ['RUNNER_TEMP']+'/qa-lote29-results/qa-lote29-confirmation.trx').getroot()
+          results=[x for x in r.iter() if x.tag.split('}')[-1]=='UnitTestResult']
+          expected={'ConfirmarAsync_SnapshotVigente_AplicaAjusteExactoYConservaSnapshotsMultidimensionales','ConfirmarAsync_SnapshotVencido_RevierteLoteYConservaStockConcurrente','ConfirmarAsync_UsuarioAjeno_NoModificaCargaNiInventario'}
+          assert len(results)==3 and {x.attrib['testName'].split('.')[-1] for x in results}==expected
+          assert all(x.attrib['outcome']=='Passed' for x in results)
+          print('QA_LOTE29_CONFIRMATION_MYSQL=PASS cases=3')
+          PY
+      - name: Conservar informe de pruebas
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote29-confirmation-${{ github.run_id }}
+          path: ${{ runner.temp }}/qa-lote29-results/qa-lote29-confirmation.trx
+          if-no-files-found: error
+          retention-days: 14
