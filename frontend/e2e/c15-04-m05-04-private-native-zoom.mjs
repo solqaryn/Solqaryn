@@ -338,6 +338,42 @@ for (const [tenant, username] of users) {
         '--disable-extensions-except='+extension,'--load-extension='+extension]});
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker',{timeout:15000});
     const page = context.pages()[0] ?? await context.newPage();
+
+    if (suite === 'V19' && tenant === 1) {
+      // Synthetic browser controls test the measurement algorithm only.
+      // They are not product-route or tenant acceptance evidence.
+      await page.setContent(`<main style="background: white; color: black">
+        <p id="srgb-positive" style="color:color-mix(in srgb, black 75%, white)">Positive</p>
+        <p id="srgb-negative" style="color:color-mix(in srgb, white 95%, black)">Negative</p>
+        <p id="srgb-alpha" style="color:color(srgb 0 0 0 / 0.8);background-color:color(srgb 1 1 1 / 0.8)">Alpha</p>
+        <p id="srgb-background" style="color:black;background-color:color-mix(in srgb, white 90%, black)">Background</p>
+        <p id="wide-gamut" style="color:color(display-p3 0.2 0.2 0.2)">Unsupported space</p>
+        <p id="group-opacity" style="color:color(srgb 0 0 0);opacity:0.5">Unsupported composition</p>
+      </main>`);
+      const {auditCssTextContrast} = await import('./css-text-contrast.ts');
+      const controls = {};
+      for (const id of ['srgb-positive','srgb-negative','srgb-alpha','srgb-background','wide-gamut','group-opacity']) {
+        const locator = page.locator('#'+id);
+        controls[id] = {css:await locator.evaluate(el=>({color:getComputedStyle(el).color,background:getComputedStyle(el).backgroundColor})),
+          audit:await auditCssTextContrast(locator)};
+      }
+      for (const id of ['srgb-positive','srgb-alpha','srgb-background']) {
+        assert.equal(controls[id].audit.evaluados,1,'Expected measurable sRGB: '+id);
+        assert.deepEqual(controls[id].audit.fallos,[],'Expected positive contrast: '+id);
+      }
+      assert.match(controls['srgb-positive'].css.color,/^color\(srgb /,'Expected computed sRGB serialization');
+      assert.match(controls['srgb-background'].css.background,/^color\(srgb /,'Expected computed sRGB background');
+      assert.equal(controls['srgb-alpha'].audit.compuestos,1,'Expected alpha composition');
+      assert.equal(controls['srgb-negative'].audit.evaluados,1);
+      assert.equal(controls['srgb-negative'].audit.fallos.length,1,'Insufficient sRGB contrast must fail');
+      assert.ok(controls['srgb-negative'].audit.fallos[0].ratio<4.5);
+      assert.equal(controls['wide-gamut'].audit.evaluados,0);
+      assert.equal(controls['wide-gamut'].audit.indeterminados.foreground,1);
+      assert.equal(controls['group-opacity'].audit.evaluados,0);
+      assert.equal(controls['group-opacity'].audit.indeterminados.composicion,1);
+      console.log('[C1504_CONTRAST_SRGB_CONTROLS]',JSON.stringify(controls));
+      await writeFile(join(out,'contrast-srgb-controls.json'),JSON.stringify({sha:process.env.GITHUB_SHA,controls},null,2));
+    }
     async function zoom(factor) {
       const actual = await worker.evaluate(async ({url,factor}) => {
         const tabs = await chrome.tabs.query({});

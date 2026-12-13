@@ -7,7 +7,18 @@ export async function auditCssTextContrast(root: Locator) {
   return root.evaluate(root => {
     const rgb = (value: string): number[] | null => {
       const m = /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?))?\s*\)$/.exec(value);
-      if (!m) return null;
+      if (!m) {
+        // CSS Color 4 serializes computed color-mix(in srgb, ...) as
+        // color(srgb r g b / alpha). Accept only finite in-gamut sRGB:
+        // other colour spaces and out-of-gamut values remain indeterminate.
+        const srgb = /^color\(srgb\s+([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s+([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s+([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(?:\s*\/\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?))?\s*\)$/i.exec(value);
+        if (!srgb) return null;
+        const channels = srgb.slice(1, 4).map(Number);
+        const alpha = srgb[4] === undefined ? 1 : Number(srgb[4]);
+        if (!channels.every(v => Number.isFinite(v) && v >= 0 && v <= 1) ||
+            !Number.isFinite(alpha) || alpha < 0 || alpha > 1) return null;
+        return [...channels.map(v => v * 255), alpha];
+      }
       const channels = m.slice(1, 4).map(Number);
       const alpha = m[4] === undefined ? 1 : Number(m[4]);
       return channels.every(v => v >= 0 && v <= 255) && alpha >= 0 && alpha <= 1
