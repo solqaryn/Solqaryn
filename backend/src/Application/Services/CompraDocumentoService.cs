@@ -55,12 +55,26 @@ public class CompraDocumentoService : ICompraDocumentoService
         _permisoService = permisoService;
     }
 
+    private void ExigirContextoLectura(StorageTenantContext tenant, HttpContext? http, int? empresaVerificada)
+    {
+        if (http is null || !ReferenceEquals(http, _httpContextAccessor?.HttpContext) ||
+            VerifiedCommercialTenant.Resolve(http) != empresaVerificada ||
+            (empresaVerificada is int verificada && verificada != tenant.EmpresaId) ||
+            !int.TryParse(http.Request.Headers[StorageTenantContextResolver.EmpresaHeader].FirstOrDefault(), out var empresaActual) ||
+            empresaActual != tenant.EmpresaId || _currentUser.UsuarioId != tenant.UsuarioId)
+            throw new ForbiddenAccessException("El contexto de almacenamiento cambió durante la verificación.");
+    }
+
     public async Task<List<CompraDocumentoDto>> GetByCompraAsync(int compraId)
     {
         var tenant = await ResolverStorageTenantAsync();
+        var http = _httpContextAccessor?.HttpContext;
+        var empresaVerificada = VerifiedCommercialTenant.Resolve(http);
+        ExigirContextoLectura(tenant, http, empresaVerificada);
         var permisos = _permisoService ?? throw new ForbiddenAccessException("No se puede verificar el permiso de lectura de compras.");
         RequestAborted.ThrowIfCancellationRequested();
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Ver);
+        ExigirContextoLectura(tenant, http, empresaVerificada);
         RequestAborted.ThrowIfCancellationRequested();
         await ObtenerCompraAutorizadaAsync(compraId);
         var documentos = await _documentoRepository.GetByCompraIdAsync(compraId);
@@ -74,6 +88,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         if (documentos.Any(d => d.EmpresaId != tenant.EmpresaId || d.CompraId != compraId || d.Eliminado))
             throw new ForbiddenAccessException("No se confirmó la propiedad de los comprobantes.");
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Ver);
+        ExigirContextoLectura(tenant, http, empresaVerificada);
         RequestAborted.ThrowIfCancellationRequested();
         return documentos.Select(ToDto).ToList();
     }
@@ -265,6 +280,9 @@ public class CompraDocumentoService : ICompraDocumentoService
         int documentoId)
     {
         var tenant = await ResolverStorageTenantAsync();
+        var http = _httpContextAccessor?.HttpContext;
+        var empresaVerificada = VerifiedCommercialTenant.Resolve(http);
+        ExigirContextoLectura(tenant, http, empresaVerificada);
         var permisos = _permisoService ?? throw new ForbiddenAccessException("No se puede verificar el permiso de exportación de compras.");
 
         // The application boundary must also deny direct consumers that lack the
@@ -273,6 +291,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         {
             RequestAborted.ThrowIfCancellationRequested();
             await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Exportar);
+            ExigirContextoLectura(tenant, http, empresaVerificada);
             RequestAborted.ThrowIfCancellationRequested();
         }
 

@@ -751,6 +751,90 @@ public sealed class Priority3FileSecurityTests
         auditRepo.Verify(x => x.SaveChangesAsync(), Times.Never());
     }
 
+    [Theory]
+    [InlineData(1, "header")]
+    [InlineData(2, "header")]
+    [InlineData(2, "marker")]
+    [InlineData(2, "marker-removed")]
+    [InlineData(2, "actor")]
+    public async Task CompraDocumento_List_DeniesChangedContextDuringSuccessfulGrant(int changeAt, string change)
+    {
+        var checks = 0;
+        Action changeContext = () => throw new InvalidOperationException("Missing fixture");
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(permissions =>
+            permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Ver))
+                .Returns(() =>
+                {
+                    if (++checks == changeAt) changeContext();
+                    return Task.CompletedTask;
+                }), (http, actor) => changeContext = () => ChangeReceiptContext(http, actor, change));
+        documents.Setup(x => x.GetByCompraIdAsync(7)).ReturnsAsync(new List<CompraDocumento>
+        {
+            new() { Id = 99, EmpresaId = 3, CompraId = 7, NombreOriginal = "own.pdf", ContentType = "application/pdf" }
+        });
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.GetByCompraAsync(7));
+        Assert.Equal(changeAt, checks);
+        documents.Verify(x => x.GetByCompraIdAsync(7), Times.Exactly(changeAt == 1 ? 0 : 1));
+        storage.VerifyNoOtherCalls();
+        auditRepo.Verify(x => x.SaveChangesAsync(), Times.Never());
+    }
+
+    [Theory]
+    [InlineData(1, "header")]
+    [InlineData(2, "marker")]
+    [InlineData(3, "marker-removed")]
+    [InlineData(4, "header")]
+    [InlineData(4, "marker")]
+    [InlineData(4, "actor")]
+    public async Task CompraDocumento_Download_DeniesChangedContextDuringSuccessfulGrant(int changeAt, string change)
+    {
+        var checks = 0;
+        Action changeContext = () => throw new InvalidOperationException("Missing fixture");
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(permissions =>
+            permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Exportar))
+                .Returns(() =>
+                {
+                    if (++checks == changeAt) changeContext();
+                    return Task.CompletedTask;
+                }), (http, actor) => changeContext = () => ChangeReceiptContext(http, actor, change));
+        auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(true);
+        await using var bytes = new MemoryStream("%PDF-1.7"u8.ToArray());
+        storage.Setup(x => x.DownloadConfirmedAsync(It.Is<StorageTenantContext>(t => t.EmpresaId == 3),
+            It.Is<DocumentoAlmacenado>(a => a.PublicId == "receipt-99"), CancellationToken.None))
+            .ReturnsAsync(((Stream Contenido, string ContentType)?)(bytes, "application/pdf"));
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.DownloadAsync(7, 99));
+        Assert.Equal(changeAt, checks);
+        if (changeAt == 1) documents.Verify(x => x.GetByIdAsync(7, 99), Times.Never());
+        storage.Verify(x => x.DownloadConfirmedAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<DocumentoAlmacenado>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(changeAt <= 2 ? 0 : 1));
+        auditRepo.Verify(x => x.SaveChangesAsync(), Times.Exactly(changeAt == 4 ? 1 : 0));
+        Assert.Equal(changeAt <= 2, bytes.CanRead);
+    }
+
+    private static void ChangeReceiptContext(DefaultHttpContext http, Mock<ICurrentUserService> actor, string change)
+    {
+        switch (change)
+        {
+            case "header":
+                http.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "4";
+                break;
+            case "marker":
+                http.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 4;
+                break;
+            case "marker-removed":
+                http.Items.Remove(Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey);
+                break;
+            case "actor":
+                actor.SetupGet(x => x.UsuarioId).Returns(6);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(change));
+        }
+    }
+
     private static (CompraDocumentoService Service, Mock<ICompraDocumentoRepository> Documents,
         Mock<ICompraDocumentoStorageService> Storage, Mock<IAuditoriaRepository> AuditRepo) CreateReceiptAuditFixture(
         Action<Mock<IPermisoService>>? configurePermissions = null,
