@@ -33,7 +33,7 @@ import {
         <div class="form-grid">
           <div class="field">
             <label for="empresa-gestion">Empresa</label>
-            <select id="empresa-gestion" [value]="empresaId()" (change)="seleccionarEmpresa($any($event.target).value)">
+            <select id="empresa-gestion" [value]="empresaId()" [disabled]="ocupado()" (change)="seleccionarEmpresa($any($event.target).value)">
               <option value="0">Seleccionar empresa</option>
               @if (directorio(); as datos) {
                 @for (e of datos.items; track e.id) {
@@ -226,7 +226,7 @@ import {
               </button>
             } @else {
               <div class="confirm-box" role="group" aria-label="Confirmación de estado empresarial">
-                <p>Confirma el cambio de estado de esta empresa. Puede afectar inmediatamente a sus usuarios y tienda.</p>
+                <p>Confirma el cambio de estado operativo de <strong>{{ empresaSeleccionada()?.nombre }}</strong>. Puede afectar inmediatamente a sus usuarios y tienda. No realiza archivado ni baja lógica.</p>
                 <button mat-flat-button type="button" (click)="actualizarEstadoEmpresa()" [disabled]="ocupado()">
                   Confirmar {{ confirmarEstado() ? 'reactivación' : 'suspensión' }}
                 </button>
@@ -347,6 +347,9 @@ export class PlataformaGestionMvpComponent {
   readonly actualizarDirectorio = output<void>();
   readonly empresaId = signal(0);
   readonly empresaActiva = signal(false);
+  readonly empresaSeleccionada = computed(() => this.directorio()?.items.find(e => e.id === this.empresaId()));
+  private versionRoles = 0;
+  private versionTiendas = 0;
   readonly nombreEmpresa = signal('');
   readonly roles = signal<RolEmpresaMvp[]>([]);
   readonly miembros = signal<MembresiaEmpresaMvp[]>([]);
@@ -403,8 +406,17 @@ export class PlataformaGestionMvpComponent {
     // Backend es la única fuente de autoridad. Una revocación invalida
     // toda visualización previa de identidades, aunque siga abierto el panel.
     if (motivo instanceof HttpErrorResponse && (motivo.status === 401 || motivo.status === 403)) {
+      ++this.versionRoles;
+      ++this.versionTiendas;
+      this.empresaId.set(0);
+      this.empresaActiva.set(false);
+      this.nombreEmpresa.set('');
+      this.cargandoEmpresa.set(false);
+      this.confirmarEstado.set(null);
+      this.confirmarMembresia.set(null);
       this.roles.set([]);
       this.miembros.set([]);
+      this.tiendasRegistradas.set([]);
       this.buscado.set(null);
       this.plataforma.limpiar();
       void this.router.navigate(['/login'], { queryParams: { plataforma: 'denegado' } });
@@ -414,6 +426,11 @@ export class PlataformaGestionMvpComponent {
   }
 
   seleccionarEmpresa(value: string): void {
+    // Una mutación pendiente pertenece a la empresa que la confirmó.
+    if (this.ocupado()) return;
+    ++this.versionRoles;
+    ++this.versionTiendas;
+    this.cargandoEmpresa.set(false);
     const id = Number(value);
     const empresa = this.directorio()?.items.find(e => e.id === id);
     this.empresaId.set(empresa?.id ?? 0);
@@ -430,31 +447,47 @@ export class PlataformaGestionMvpComponent {
     this.nuevaStoreKey.set('');
     if (empresa) {
       this.cargarEmpresa();
-      this.api.tiendas(empresa.id).subscribe({
-        next: data => { if (this.empresaId() === empresa.id) this.tiendasRegistradas.set(data); },
-        error: err => this.fallar('La consulta de tiendas', err)
-      });
+      this.cargarTiendas(empresa.id);
     }
   }
 
   private cargarEmpresa(): void {
     const id = this.empresaId();
-    if (!id || this.cargandoEmpresa()) return;
+    if (!id) return;
+    const version = ++this.versionRoles;
+    const vigente = () => this.empresaId() === id && this.versionRoles === version;
     this.cargandoEmpresa.set(true);
     this.roles.set([]);
     this.miembros.set([]);
     forkJoin({ roles: this.api.roles(id), miembros: this.api.miembros(id) })
-      .pipe(finalize(() => this.cargandoEmpresa.set(false)))
+      .pipe(finalize(() => { if (vigente()) this.cargandoEmpresa.set(false); }))
       .subscribe({
         next: data => {
-          if (this.empresaId() !== id) return;
+          if (!vigente()) return;
           this.roles.set(data.roles);
           this.miembros.set(data.miembros);
           this.cambiosRoles.set({});
           this.rolAsignacion.set(data.roles[0]?.id ?? 0);
         },
-        error: err => this.fallar('La consulta de roles y membresías', err)
+        error: err => {
+          if (vigente() || this.denegacion(err)) this.fallar('La consulta de roles y membresías', err);
+        }
       });
+  }
+
+  private denegacion(err: unknown): boolean {
+    return err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403);
+  }
+
+  private cargarTiendas(id: number): void {
+    const version = ++this.versionTiendas;
+    const vigente = () => this.empresaId() === id && this.versionTiendas === version;
+    this.api.tiendas(id).subscribe({
+      next: data => { if (vigente()) this.tiendasRegistradas.set(data); },
+      error: err => {
+        if (vigente() || this.denegacion(err)) this.fallar('La consulta de tiendas', err);
+      }
+    });
   }
 
   private ejecutar(accion: string, operacion: () => void): void {
@@ -560,10 +593,7 @@ export class PlataformaGestionMvpComponent {
         .subscribe({
           next: () => {
             this.exito.set(activa ? 'Identidad pública vinculada.' : 'Vinculación guardada inactiva.');
-            this.api.tiendas(id).subscribe({
-              next: data => { if (this.empresaId() === id) this.tiendasRegistradas.set(data); },
-              error: err => this.fallar('La consulta de tiendas', err)
-            });
+            if (this.empresaId() === id) this.cargarTiendas(id);
           },
           error: err => this.fallar('La vinculación de tienda', err)
         })
@@ -719,17 +749,19 @@ export class PlataformaGestionMvpComponent {
   }
 
   pedirConfirmacionEstado(): void {
+    if (this.ocupado() || !this.empresaSeleccionada()) return;
     this.confirmarEstado.set(!this.empresaActiva());
   }
 
   actualizarEstadoEmpresa(): void {
     const id = this.empresaId(), activa = this.confirmarEstado();
-    if (!id || activa === null) return;
+    if (!id || activa === null || !this.empresaSeleccionada()) return;
     this.ejecutar('Cambiar estado empresarial', () =>
       this.api.cambiarEstadoEmpresa(id, activa)
         .pipe(finalize(() => this.ocupado.set(false)))
         .subscribe({
           next: () => {
+            if (this.empresaId() !== id) return;
             this.empresaActiva.set(activa);
             this.confirmarEstado.set(null);
             this.exito.set('Estado de empresa actualizado.');

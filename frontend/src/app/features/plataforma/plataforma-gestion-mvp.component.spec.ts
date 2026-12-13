@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { PlataformaGestionMvpService } from '../../core/auth/plataforma-gestion-mvp.service';
+import { PlataformaGestionMvpService, RolEmpresaMvp } from '../../core/auth/plataforma-gestion-mvp.service';
 import { PlataformaSesionService } from '../../core/auth/plataforma-sesion.service';
 import { PlataformaGestionMvpComponent } from './plataforma-gestion-mvp.component';
 import { PlataformaComponent } from './plataforma.component';
@@ -439,5 +439,85 @@ describe('C00-02.M04.04 — navegacion, mensajes y accion unica de revalidacion 
     segundo.complete();
     fixture.detectChanges();
     expect(fixture.componentInstance.validando()).toBe(false);
+  });
+});
+
+
+describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', () => {
+  const rol = (id: number): RolEmpresaMvp => ({ id, nombre: 'Rol ' + id, esAdministrador: false, empresaId: id });
+
+  async function montar() {
+    const a = new Subject<RolEmpresaMvp[]>(), b = new Subject<RolEmpresaMvp[]>();
+    const estado = new Subject<unknown>();
+    const api = {
+      roles: vi.fn((id: number) => id === 1 ? a.asObservable() : b.asObservable()),
+      miembros: vi.fn(() => of([])),
+      tiendas: vi.fn(() => of([])),
+      cambiarEstadoEmpresa: vi.fn(() => estado.asObservable())
+    };
+    await TestBed.configureTestingModule({
+      imports: [PlataformaGestionMvpComponent, NoopAnimationsModule],
+      providers: [
+        { provide: PlataformaGestionMvpService, useValue: api },
+        { provide: PlataformaSesionService, useValue: { limpiar: vi.fn() } },
+        { provide: Router, useValue: { navigate: vi.fn() } }
+      ]
+    }).compileComponents();
+    const f = TestBed.createComponent(PlataformaGestionMvpComponent);
+    f.componentRef.setInput('directorio', { items: [
+      { id: 1, nombre: 'Empresa A', activa: true, usuariosActivos: 1 },
+      { id: 2, nombre: 'Empresa B', activa: false, usuariosActivos: 0 }
+    ], pagina: 1, tamano: 25, total: 2, puedeCrear: false });
+    await f.whenStable();
+    return { f, c: f.componentInstance, api, a, b, estado };
+  }
+
+  it('consulta B aunque A esté pendiente e ignora el resultado tardío de A', async () => {
+    const { c, api, a, b } = await montar();
+    c.seleccionarEmpresa('1');
+    c.seleccionarEmpresa('2');
+    expect(api.roles.mock.calls).toEqual([[1], [2]]);
+    a.next([rol(1)]); a.complete();
+    expect(c.cargandoEmpresa()).toBe(true);
+    expect(c.roles()).toEqual([]);
+    b.next([rol(2)]); b.complete();
+    expect(c.empresaId()).toBe(2);
+    expect(c.roles()).toEqual([rol(2)]);
+    expect(c.cargandoEmpresa()).toBe(false);
+  });
+
+  it('identifica la empresa en la confirmación y bloquea cambio de contexto y doble envío', async () => {
+    const { f, c, api, a, estado } = await montar();
+    c.seleccionarEmpresa('1');
+    a.next([rol(1)]); a.complete();
+    c.pedirConfirmacionEstado();
+    await f.whenStable();
+    expect(f.nativeElement.querySelector('.confirm-box').textContent).toContain('Empresa A');
+    c.actualizarEstadoEmpresa();
+    await f.whenStable();
+    expect(f.nativeElement.querySelector('#empresa-gestion').disabled).toBe(true);
+    c.seleccionarEmpresa('2');
+    c.actualizarEstadoEmpresa();
+    expect(api.cambiarEstadoEmpresa.mock.calls).toEqual([[1, false]]);
+    expect(c.empresaId()).toBe(1);
+    expect(c.empresaActiva()).toBe(true);
+    estado.next({}); estado.complete();
+    expect(c.empresaActiva()).toBe(false);
+    expect(c.ocupado()).toBe(false);
+    c.seleccionarEmpresa('2');
+    expect(c.empresaId()).toBe(2);
+  });
+
+  it('no anuncia cambio de estado ante rechazo tardío', async () => {
+    const { c, a, estado } = await montar();
+    c.seleccionarEmpresa('1');
+    a.next([rol(1)]); a.complete();
+    c.pedirConfirmacionEstado();
+    c.actualizarEstadoEmpresa();
+    estado.error({ status: 500 });
+    expect(c.empresaActiva()).toBe(true);
+    expect(c.exito()).toBeNull();
+    expect(c.error()).toBeTruthy();
+    expect(c.ocupado()).toBe(false);
   });
 });
