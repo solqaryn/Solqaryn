@@ -99,6 +99,7 @@ const sectorEvidence = [];
 const transactionEvidence = [];
 const roleEvidence = [];
 const userEvidence = [];
+const permissionEvidence = [];
 const routeCoverage = [];
 // Additional V19 read-pilot lists use existing grants, never grant new access.
 const listCases = suite === 'V19' ? {
@@ -951,6 +952,81 @@ for (const [tenant, username] of users) {
       }
     } finally {page.off('request',watchBranches);}
     if (suite === 'V19') {
+      // Read the existing role matrix; never save or create authority.
+      const route = '/permisos';
+      assert.ok(routeCoverage.find(x=>x.tenant===tenant)?.projected.includes(route),
+        'Permission matrix must be server-projected');
+      const writes = [];
+      const observe = req => {
+        const u = new URL(req.url());
+        if (['127.0.0.1','localhost'].includes(u.hostname) && u.port==='5005' &&
+            ['POST','PUT','PATCH','DELETE'].includes(req.method())) writes.push(req.method());
+      };
+      page.on('request',observe);
+      try {
+        const samples = [];
+        for (const factor of [1,2]) {
+          const [{response:rolesResponse,body:rolesBody},{response:matrixResponse,body:matrixBody}]=await Promise.all([
+            waitForJsonResponse(page,r=>isApi(r,'/roles')),
+            waitForJsonResponse(page,r=>/^\/permisos\/matriz\/[1-9]\d*$/.test(new URL(r.url()).pathname) &&
+              isApi(r,new URL(r.url()).pathname)),
+            page.goto(origin+route)
+          ]);
+          await verifiedRequest(rolesResponse,jwt,tenant);
+          await verifiedRequest(matrixResponse,jwt,tenant);
+          const role = rolesBody?.data?.find(x=>x.esAdministrador===false);
+          assert.ok(Number.isInteger(role?.id) && role.id>0 && typeof role.nombre==='string' && role.nombre.length>0,
+            'Existing non-admin role required');
+          assert.equal(new URL(matrixResponse.url()).pathname,'/permisos/matriz/'+role.id);
+          const items = matrixBody?.data;
+          assert.ok(Array.isArray(items) && items.length>0 && items.every(x=>
+            typeof x.modulo==='string' && x.modulo.length>0 && typeof x.accion==='string' &&
+            typeof x.permitido==='boolean'),'Real permission matrix required');
+          await expect(page).toHaveURL(origin+route);
+          await expect(page.getByRole('heading',{name:'Permisos por rol',exact:true})).toBeVisible();
+          await expect(page.getByRole('heading',{name:'Acciones disponibles',exact:true})).toBeVisible();
+          await expect(page.locator('.selector-rol mat-select')).toContainText(role.nombre);
+          const target = page.getByPlaceholder('Ej. Ventas');
+          const actual = await zoom(factor);
+          await page.waitForFunction(f=>Math.abs(devicePixelRatio-f)<0.1,factor);
+          const g = await geometry(page);
+          assert.ok(Math.abs(g.visualScale-1)<0.01 && g.scroll<=g.client+2,'Permission matrix root overflow or pinch zoom');
+          assert.ok(g.inner*g.dpr<=1600,'Permission matrix viewport exceeds X11 capture');
+          if (factor===2) assert.ok(Math.abs(g.inner*2-samples[0].geometry.inner)<=12,'Permission matrix native reflow missing');
+          const focus = await tabTo(page,target);
+          assert.ok(focus.focus.outline!=='none' || focus.focus.shadow!=='none','Permission filter focus indicator missing');
+          const screenshot = await capture(page,tenant+'-permisos-'+factor*100+'-focus');
+          await measurePrivateContrast(page,tenant,route,actual,'keyboard-focus');
+          const modules = page.locator('.modulo-card');
+          const allCount = new Set(items.map(x=>x.modulo)).size;
+          await expect(modules).toHaveCount(allCount);
+          await page.keyboard.type(items[0].modulo);
+          await expect(target).toHaveValue(items[0].modulo);
+          const checks = modules.first().getByRole('checkbox');
+          const firstModule = items.filter(x=>x.modulo===items[0].modulo);
+          await expect(modules.first()).toBeVisible();
+          await expect(checks).toHaveCount(firstModule.length);
+          for (const [i,item] of firstModule.entries()) {
+            if (item.permitido) await expect(checks.nth(i)).toBeChecked();
+            else await expect(checks.nth(i)).not.toBeChecked();
+          }
+          await page.keyboard.press('Control+a');
+          await page.keyboard.type('C15-native-zoom-no-permission-module');
+          await expect(modules).toHaveCount(0);
+          await expect(page.getByText('No hay módulos que coincidan con el filtro.',{exact:true})).toBeVisible();
+          await page.keyboard.press('Control+a');
+          await page.keyboard.press('Backspace');
+          await expect(target).toHaveValue('');
+          await expect(modules).toHaveCount(allCount);
+          await expect(target).toBeFocused();
+          samples.push({zoom:actual,geometry:g,focus,screenshot,positiveFilter:true,negativeFilter:true,restored:true});
+        }
+        assert.deepEqual(writes,[],'Permission matrix acceptance must not mutate roles or grants');
+        permissionEvidence.push({tenant,route,samples,noMutation:true});
+        await zoom(1);
+      } finally {page.off('request',observe);}
+    }
+    if (suite === 'V19') {
       // Positive acceptance of the existing read-only sector surface with native browser zoom.
       // No grants, activation, mocked requests or fabricated module data.
       const route = '/extensiones-sectoriales';
@@ -1000,9 +1076,9 @@ for (const [tenant, username] of users) {
     await context?.close();
     await rm(root,{recursive:true,force:true});
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
-      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 provider edit with isolated API fixture and readback; classification edit guard denial and isolated API read; projected dynamic configuration; sector preview and purchase/sale paginated read/filter; roles list/create/edit with unsaved form validation; two isolated JWT tenants; not complete global UX or WCAG',
+      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 provider edit with isolated API fixture and readback; classification edit guard denial and isolated API read; projected dynamic configuration; sector preview and purchase/sale paginated read/filter; roles list/create/edit with unsaved form validation; permission matrix read/filter; two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine,
-      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,classificationFormEvidence,configurationEvidence,sectorEvidence,transactionEvidence,roleEvidence,userEvidence,routeCoverage} : {})},null,2));
+      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,classificationFormEvidence,configurationEvidence,sectorEvidence,transactionEvidence,roleEvidence,userEvidence,permissionEvidence,routeCoverage} : {})},null,2));
   }
 }
 assert.equal(evidence.length,2*(3+Object.keys(listCases).length),'Every selected private route for both tenants must pass');
@@ -1065,7 +1141,13 @@ if (suite === 'V19') {
     assert.ok(item.noMutation,'User acceptance changed API state');
     if(item.route==='/usuarios/:id/editar') assert.ok(item.form?.restored && item.form?.noMutation,'Unsaved user form acceptance incomplete');
   }
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 28);
+  assert.equal(permissionEvidence.length,users.length,'Permission matrix acceptance for both tenants');
+  for (const item of permissionEvidence) {
+    assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
+    assert.ok(item.noMutation && item.samples.every(s=>s.positiveFilter && s.negativeFilter && s.restored),
+      'Permission matrix read/filter acceptance incomplete');
+  }
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 30);
   assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
   const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
   assert.equal(keys.size, expected, 'No duplicate contrast evidence');
@@ -1077,7 +1159,7 @@ if (suite === 'V19') {
   const matrix = routeCoverage.map(({tenant,projected})=>{
     const passed = new Set(evidence.filter(e=>e.tenant===tenant).flatMap(e=>
       [e.route,...(e.form100 && e.formKeyboard?.noMutation ? [e.route+'/nuevo'] : [])]));
-    for (const e of [...clientFormEvidence,...providerFormEvidence,...configurationEvidence,...sectorEvidence,...transactionEvidence,...roleEvidence,...userEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
+    for (const e of [...clientFormEvidence,...providerFormEvidence,...configurationEvidence,...sectorEvidence,...transactionEvidence,...roleEvidence,...userEvidence,...permissionEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
     return {tenant,projected,positive:[...passed].sort(),
       projectedNotCovered:projected.filter(r=>!passed.has(r)),
       positiveOutsideProjection:[...passed].filter(r=>!projected.includes(r)).sort(),

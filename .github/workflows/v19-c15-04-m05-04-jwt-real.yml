@@ -51,6 +51,9 @@ on:
       - 'frontend/src/app/app.component.scss'
       - 'frontend/src/app/features/roles/rol-form.component.*'
       - 'frontend/src/app/features/roles/roles-list.component.*'
+      - 'frontend/src/app/features/permisos/permisos-matrix.component.*'
+      - 'frontend/src/app/services/permiso.service.ts'
+      - 'backend/src/API/Controllers/PermisosController.cs'
       - 'frontend/src/app/app.component.spec.ts'
       # Revalidar el zoom privado cuando cambian las dependencias causales de JWT y perfil A/B.
       - 'backend/src/API/Controllers/TenantContextController.cs'
