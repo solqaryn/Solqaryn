@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { finalize, forkJoin } from 'rxjs';
+import { finalize, forkJoin, Subject, takeUntil } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { DirectorioPlataforma } from '../../core/auth/plataforma-empresas.service';
@@ -28,6 +28,9 @@ import {
         <mat-card-subtitle>Administración global SOLQARYN · versión comercial inicial</mat-card-subtitle>
       </mat-card-header>
       <mat-card-content>
+        @if (revocada()) {
+          <p role="alert">La sesión de plataforma ya no está autorizada. Inicia sesión nuevamente.</p>
+        } @else {
         <p>Selecciona una empresa para administrar sus responsables. Sus datos comerciales permanecen aislados.</p>
 
         <div class="form-grid">
@@ -296,6 +299,7 @@ import {
             }
           </section>
         }
+        }
       </mat-card-content>
     </mat-card>
   `,
@@ -350,6 +354,8 @@ export class PlataformaGestionMvpComponent {
   readonly empresaSeleccionada = computed(() => this.directorio()?.items.find(e => e.id === this.empresaId()));
   private versionRoles = 0;
   private versionTiendas = 0;
+  private readonly revocacion$ = new Subject<void>();
+  readonly revocada = signal(false);
   readonly nombreEmpresa = signal('');
   readonly roles = signal<RolEmpresaMvp[]>([]);
   readonly miembros = signal<MembresiaEmpresaMvp[]>([]);
@@ -406,6 +412,9 @@ export class PlataformaGestionMvpComponent {
     // Backend es la única fuente de autoridad. Una revocación invalida
     // toda visualización previa de identidades, aunque siga abierto el panel.
     if (motivo instanceof HttpErrorResponse && (motivo.status === 401 || motivo.status === 403)) {
+      if (this.revocada()) return;
+      this.revocada.set(true);
+      this.revocacion$.next();
       ++this.versionRoles;
       ++this.versionTiendas;
       this.empresaId.set(0);
@@ -418,6 +427,18 @@ export class PlataformaGestionMvpComponent {
       this.miembros.set([]);
       this.tiendasRegistradas.set([]);
       this.buscado.set(null);
+      this.busqueda.set('');
+      this.usuarioNuevo.set('');
+      this.nombreCompletoNuevo.set('');
+      this.claveNueva.set('');
+      this.empresaNueva.set('');
+      this.adminEmpresaUsuarioNuevo.set('');
+      this.adminEmpresaNombreNuevo.set('');
+      this.adminEmpresaClaveNueva.set('');
+      this.nuevaStoreKey.set('');
+      this.cambiosRoles.set({});
+      this.rolAsignacion.set(0);
+      this.limpiarMensajes();
       this.plataforma.limpiar();
       void this.router.navigate(['/login'], { queryParams: { plataforma: 'denegado' } });
       return;
@@ -427,7 +448,7 @@ export class PlataformaGestionMvpComponent {
 
   seleccionarEmpresa(value: string): void {
     // Una mutación pendiente pertenece a la empresa que la confirmó.
-    if (this.ocupado()) return;
+    if (this.revocada() || this.ocupado()) return;
     ++this.versionRoles;
     ++this.versionTiendas;
     this.cargandoEmpresa.set(false);
@@ -453,14 +474,14 @@ export class PlataformaGestionMvpComponent {
 
   private cargarEmpresa(): void {
     const id = this.empresaId();
-    if (!id) return;
+    if (!id || this.revocada()) return;
     const version = ++this.versionRoles;
     const vigente = () => this.empresaId() === id && this.versionRoles === version;
     this.cargandoEmpresa.set(true);
     this.roles.set([]);
     this.miembros.set([]);
     forkJoin({ roles: this.api.roles(id), miembros: this.api.miembros(id) })
-      .pipe(finalize(() => { if (vigente()) this.cargandoEmpresa.set(false); }))
+      .pipe(takeUntil(this.revocacion$), finalize(() => { if (vigente()) this.cargandoEmpresa.set(false); }))
       .subscribe({
         next: data => {
           if (!vigente()) return;
@@ -480,9 +501,10 @@ export class PlataformaGestionMvpComponent {
   }
 
   private cargarTiendas(id: number): void {
+    if (this.revocada()) return;
     const version = ++this.versionTiendas;
     const vigente = () => this.empresaId() === id && this.versionTiendas === version;
-    this.api.tiendas(id).subscribe({
+    this.api.tiendas(id).pipe(takeUntil(this.revocacion$)).subscribe({
       next: data => { if (vigente()) this.tiendasRegistradas.set(data); },
       error: err => {
         if (vigente() || this.denegacion(err)) this.fallar('La consulta de tiendas', err);
@@ -491,7 +513,7 @@ export class PlataformaGestionMvpComponent {
   }
 
   private ejecutar(accion: string, operacion: () => void): void {
-    if (this.ocupado()) return;
+    if (this.revocada() || this.ocupado()) return;
     this.ocupado.set(true);
     this.limpiarMensajes();
     operacion();
@@ -501,7 +523,7 @@ export class PlataformaGestionMvpComponent {
     const nombre = this.busqueda().trim();
     if (this.ocupado() || !nombre) return;
     this.ejecutar('Buscar cuenta', () =>
-      this.api.buscarUsuario(nombre).pipe(finalize(() => this.ocupado.set(false)))
+      this.api.buscarUsuario(nombre).pipe(takeUntil(this.revocacion$), finalize(() => this.ocupado.set(false)))
         .subscribe({
           next: cuenta => {
             this.buscado.set(cuenta);
@@ -526,7 +548,7 @@ export class PlataformaGestionMvpComponent {
     }
     this.ejecutar('Crear cuenta', () =>
       this.api.crearUsuario(nombre, completo, clave)
-        .pipe(finalize(() => { this.claveNueva.set(''); this.ocupado.set(false); }))
+        .pipe(takeUntil(this.revocacion$), finalize(() => { this.claveNueva.set(''); this.ocupado.set(false); }))
         .subscribe({
           next: data => {
             this.busqueda.set(data.nombreUsuario);
@@ -564,7 +586,7 @@ export class PlataformaGestionMvpComponent {
     if (this.ocupado() || nombre.length < 2 || nombre.length > 200) return;
     this.ejecutar('Crear borrador', () =>
       this.api.crearBorradorEmpresa(nombre)
-        .pipe(finalize(() => this.ocupado.set(false)))
+        .pipe(takeUntil(this.revocacion$), finalize(() => this.ocupado.set(false)))
         .subscribe({
           next: data => {
             this.empresaNueva.set('');
@@ -589,7 +611,7 @@ export class PlataformaGestionMvpComponent {
     }
     this.ejecutar('Registrar tienda', () =>
       this.api.vincularTienda(id, storeKey, host, activa)
-        .pipe(finalize(() => this.ocupado.set(false)))
+        .pipe(takeUntil(this.revocacion$), finalize(() => this.ocupado.set(false)))
         .subscribe({
           next: () => {
             this.exito.set(activa ? 'Identidad pública vinculada.' : 'Vinculación guardada inactiva.');
@@ -633,7 +655,7 @@ export class PlataformaGestionMvpComponent {
         })
       : this.api.altaControlada(nombre, cuenta!.id);
     this.ejecutar('Crear empresa', () =>
-      solicitud.pipe(finalize(() => {
+      solicitud.pipe(takeUntil(this.revocacion$), finalize(() => {
         if (crearNuevo) this.adminEmpresaClaveNueva.set('');
         this.ocupado.set(false);
       })).subscribe({
@@ -668,7 +690,7 @@ export class PlataformaGestionMvpComponent {
     if (!e || !cuenta || (!cuenta.activo && !cuenta.pendienteAsignacion) || cuenta.bloqueado || rol <= 0 ||
         !this.roles().some(r => r.id === rol)) return;
     this.ejecutar('Asignar membresía', () =>
-      this.api.asignar(e, cuenta.id, rol).pipe(finalize(() => this.ocupado.set(false)))
+      this.api.asignar(e, cuenta.id, rol).pipe(takeUntil(this.revocacion$), finalize(() => this.ocupado.set(false)))
         .subscribe({
           next: () => {
             this.exito.set('Membresía empresarial registrada.');
@@ -693,7 +715,7 @@ export class PlataformaGestionMvpComponent {
     if (!empresaId || !this.roles().some(r => r.id === rolId) || rolId === m.rolId) return;
     this.ejecutar('Cambiar rol', () =>
       this.api.cambiarRol(empresaId, m.usuarioId, rolId)
-        .pipe(finalize(() => this.ocupado.set(false)))
+        .pipe(takeUntil(this.revocacion$), finalize(() => this.ocupado.set(false)))
         .subscribe({
           next: () => {
             this.exito.set('Rol empresarial actualizado.');
@@ -717,7 +739,7 @@ export class PlataformaGestionMvpComponent {
     if (!id) return;
     this.ejecutar('Cambiar estado de membresía', () =>
       this.api.cambiarMembresia(id, m.usuarioId, !m.activa)
-        .pipe(finalize(() => this.ocupado.set(false)))
+        .pipe(takeUntil(this.revocacion$), finalize(() => this.ocupado.set(false)))
         .subscribe({
           next: () => {
             this.exito.set('Estado de membresía actualizado.');
@@ -737,7 +759,7 @@ export class PlataformaGestionMvpComponent {
     if (!id || nombre.length < 2) return;
     this.ejecutar('Actualizar nombre', () =>
       this.api.cambiarNombreEmpresa(id, nombre)
-        .pipe(finalize(() => this.ocupado.set(false)))
+        .pipe(takeUntil(this.revocacion$), finalize(() => this.ocupado.set(false)))
         .subscribe({
           next: () => {
             this.exito.set('Nombre empresarial actualizado.');
@@ -758,7 +780,7 @@ export class PlataformaGestionMvpComponent {
     if (!id || activa === null || !this.empresaSeleccionada()) return;
     this.ejecutar('Cambiar estado empresarial', () =>
       this.api.cambiarEstadoEmpresa(id, activa)
-        .pipe(finalize(() => this.ocupado.set(false)))
+        .pipe(takeUntil(this.revocacion$), finalize(() => this.ocupado.set(false)))
         .subscribe({
           next: () => {
             if (this.empresaId() !== id) return;

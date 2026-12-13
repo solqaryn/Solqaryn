@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { signal } from '@angular/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { PlataformaGestionMvpService, RolEmpresaMvp } from '../../core/auth/plataforma-gestion-mvp.service';
+import { PlataformaGestionMvpService, RolEmpresaMvp, UsuarioIdentidadMvp } from '../../core/auth/plataforma-gestion-mvp.service';
 import { PlataformaSesionService } from '../../core/auth/plataforma-sesion.service';
 import { PlataformaGestionMvpComponent } from './plataforma-gestion-mvp.component';
 import { PlataformaComponent } from './plataforma.component';
@@ -449,11 +450,13 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
   async function montar() {
     const a = new Subject<RolEmpresaMvp[]>(), b = new Subject<RolEmpresaMvp[]>();
     const estado = new Subject<unknown>();
+    const identidad = new Subject<UsuarioIdentidadMvp | null>();
     const api = {
       roles: vi.fn((id: number) => id === 1 ? a.asObservable() : b.asObservable()),
       miembros: vi.fn(() => of([])),
       tiendas: vi.fn(() => of([])),
-      cambiarEstadoEmpresa: vi.fn(() => estado.asObservable())
+      cambiarEstadoEmpresa: vi.fn(() => estado.asObservable()),
+      buscarUsuario: vi.fn(() => identidad.asObservable())
     };
     await TestBed.configureTestingModule({
       imports: [PlataformaGestionMvpComponent, NoopAnimationsModule],
@@ -470,7 +473,7 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
     ], pagina: 1, tamano: 25, total: 2, puedeCrear: false });
     f.detectChanges();
     await f.whenStable();
-    return { f, c: f.componentInstance, api, a, b, estado };
+    return { f, c: f.componentInstance, api, a, b, estado, identidad };
   }
 
   it('consulta B aunque A esté pendiente e ignora el resultado tardío de A', async () => {
@@ -512,6 +515,33 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
     expect(c.ocupado()).toBe(false);
     c.seleccionarEmpresa('2');
     expect(c.empresaId()).toBe(2);
+  });
+
+  it('revoca la superficie y descarta una identidad tardía tras 403 de la empresa', async () => {
+    const { f, c, api, a, identidad } = await montar();
+    c.seleccionarEmpresa('1');
+    c.busqueda.set('cuenta');
+    c.buscar();
+    expect(api.buscarUsuario).toHaveBeenCalledOnce();
+    expect(c.ocupado()).toBe(true);
+    c.claveNueva.set('NoDebeQuedar1!');
+    a.error(new HttpErrorResponse({ status: 403 }));
+    identidad.next({ id: 17, nombreUsuario: 'cuenta', nombreCompleto: 'Identidad tardía',
+      activo: true, bloqueado: false, pendienteAsignacion: false });
+    identidad.complete();
+    f.detectChanges();
+    expect(c.revocada()).toBe(true);
+    expect(c.buscado()).toBeNull();
+    expect(c.claveNueva()).toBe('');
+    expect(c.ocupado()).toBe(false);
+    expect(c.exito()).toBeNull();
+    expect(f.nativeElement.textContent).not.toContain('Identidad tardía');
+    expect(f.nativeElement.querySelector('#empresa-gestion')).toBeNull();
+    c.seleccionarEmpresa('2');
+    c.busqueda.set('otra');
+    c.buscar();
+    expect(api.roles.mock.calls).toEqual([[1]]);
+    expect(api.buscarUsuario).toHaveBeenCalledOnce();
   });
 
   it('no anuncia cambio de estado ante rechazo tardío', async () => {
