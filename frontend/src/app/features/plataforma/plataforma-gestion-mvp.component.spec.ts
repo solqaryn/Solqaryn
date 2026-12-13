@@ -468,6 +468,7 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
       { id: 1, nombre: 'Empresa A', activa: true, usuariosActivos: 1 },
       { id: 2, nombre: 'Empresa B', activa: false, usuariosActivos: 0 }
     ], pagina: 1, tamano: 25, total: 2, puedeCrear: false });
+    f.detectChanges();
     await f.whenStable();
     return { f, c: f.componentInstance, api, a, b, estado };
   }
@@ -491,9 +492,14 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
     c.seleccionarEmpresa('1');
     a.next([rol(1)]); a.complete();
     c.pedirConfirmacionEstado();
+    f.detectChanges();
     await f.whenStable();
-    expect(f.nativeElement.querySelector('.confirm-box').textContent).toContain('Empresa A');
+    expect(c.confirmarEstado()).toBe(false);
+    const confirmacion = f.nativeElement.querySelector('.confirm-box');
+    expect(confirmacion).not.toBeNull();
+    expect(confirmacion.textContent).toContain('Empresa A');
     c.actualizarEstadoEmpresa();
+    f.detectChanges();
     await f.whenStable();
     expect(f.nativeElement.querySelector('#empresa-gestion').disabled).toBe(true);
     c.seleccionarEmpresa('2');
