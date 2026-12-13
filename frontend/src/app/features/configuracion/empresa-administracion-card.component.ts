@@ -140,7 +140,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
     .header-row, .toolbar, .editor-actions, .detail { display:flex; align-items:center; gap:1rem; }
     .header-row { justify-content:space-between; flex-wrap:wrap; }
     h2, h3 { margin:0; }
-    .hint { margin:.25rem 0 0; opacity:.75; }
+    .hint { margin:.25rem 0 0; color:var(--color-text-muted,#5b6472); }
     .toolbar { margin:1rem 0; flex-wrap:wrap; }
     .toolbar mat-form-field { min-width:180px; }
     .state { min-height:120px; display:flex; align-items:center; justify-content:center; gap:.75rem; text-align:center; }

@@ -99,13 +99,13 @@ import { SecuenciaDocumentoService } from '../../services/secuencia-documento.se
     .numeracion-card { margin-top: 1.5rem; padding: 1.25rem; }
     .header-row { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; }
     .header-row h2 { margin:0; }
-    .subtitle { margin:.35rem 0 0; opacity:.75; }
+    .subtitle { margin:.35rem 0 0; color:var(--color-text-muted,#5b6472); }
     .tenant-chip { padding:.35rem .7rem; border-radius:999px; background:rgba(0,0,0,.06); font-weight:600; }
     .query-grid { display:grid; grid-template-columns:minmax(220px,2fr) minmax(180px,1fr) auto; gap:1rem; align-items:center; margin-top:1rem; }
     .query-grid button { min-height:48px; }
     .sequence-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; margin-top:1rem; }
     .sequence-summary div { padding:.85rem; border:1px solid rgba(0,0,0,.1); border-radius:8px; display:flex; flex-direction:column; gap:.25rem; }
-    .sequence-summary span { font-size:.8rem; opacity:.7; }
+    .sequence-summary span { font-size:.8rem; color:var(--color-text-muted,#5b6472); }
     .notice, .readonly-hint, .empty-state { display:flex; align-items:center; gap:.5rem; margin-top:1rem; }
     .error { color:#b42318; }
     .actions { display:flex; justify-content:flex-end; margin-top:1rem; }

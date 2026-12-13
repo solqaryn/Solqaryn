@@ -343,6 +343,20 @@ async function measurePrivateContrast(page, tenant, route, zoom, state) {
     await expect(control).toBeDisabled();
   }
   const sample = await auditCssTextContrast(main);
+  if (state === 'keyboard-focus' && ['/configuracion', '/configuracion/dinamica-v5'].includes(route)) {
+    assert.equal(sample.detalleIndeterminado.filter(item => item.propiedades.includes('opacity')).length, 0,
+      'Configuration text must not depend on group opacity: ' + route + ' ' + tenant + ' ' + zoom);
+  }
+  if (state === 'keyboard-focus' && route === '/permisos') {
+    assert.equal(sample.detalleIndeterminado.filter(item => item.propiedades.includes('backdrop_filter')).length, 0,
+      'Permissions text must not depend on backdrop filters: ' + tenant + ' ' + zoom);
+    const hint = main.locator('.form-actions .save-hint');
+    await expect(hint).toBeVisible();
+    const hintSample = await auditCssTextContrast(hint);
+    assert.ok(hintSample.evaluados > 0, 'Permissions save hint must be measurable');
+    assert.deepEqual(hintSample.indeterminados, {}, 'Permissions save hint composition');
+    assert.deepEqual(hintSample.fallos, [], 'Permissions save hint contrast');
+  }
   contrastEvidence.push({tenant, route, zoom, state, ...sample, ...(readonlyConfigLabels.length ? {readonlyConfigLabels} : {}), ...(readonlyTemplateLabels.length ? {readonlyTemplateLabels} : {}), ...(readonlyUserRoleLabel ? {readonlyUserRoleLabel} : {})});
   assert.ok(Math.abs(sample.controlPositivo - 21) < 1e-8, 'Contrast positive control');
   assert.ok(sample.controlNegativo < 4.5, 'Contrast negative control');

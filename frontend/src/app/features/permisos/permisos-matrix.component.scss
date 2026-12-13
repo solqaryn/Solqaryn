@@ -114,8 +114,7 @@
   padding: 14px 20px max(14px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--color-border);
   border-radius: 0 0 var(--radius) var(--radius);
-  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--color-surface);
 
   button { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 }
