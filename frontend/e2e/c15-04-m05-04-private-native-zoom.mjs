@@ -1175,7 +1175,13 @@ for (const [tenant, username] of users) {
           assert.ok(body?.data?.detalles?.some(x=>x.productoNombre===own.productName));
           await expect(page).toHaveURL(origin+path);
           await expect(page.getByText(doc.number,{exact:true}).first()).toBeVisible();
-          await expect(page.getByText(own.productName,{exact:true}).first()).toBeVisible();
+          // Invoice cells contain hidden thermal-print classification text; use the
+          // visible accessible cell name, not the concatenated DOM text.
+          const productLocator=name=>doc.route==='/facturas'
+            ? page.locator('main .tabla-productos').getByRole('cell',{name,exact:true})
+            : page.getByText(name,{exact:true});
+          await expect(productLocator(own.productName).first()).toBeVisible();
+          await expect(productLocator(foreign.productName)).toHaveCount(0);
           await expect(page.getByText(foreign.productName,{exact:true})).toHaveCount(0);
           const target=page.getByRole('link',{name:doc.backName,exact:true});
           const samples=[];
@@ -1203,6 +1209,7 @@ for (const [tenant, username] of users) {
           assert.ok(deniedBody?.data==null,'Foreign document body exposed');
           await expect(page.getByText(doc.error,{exact:true})).toBeVisible();
           await expect(page.getByText(other.number,{exact:true})).toHaveCount(0);
+          await expect(productLocator(foreign.productName)).toHaveCount(0);
           await expect(page.getByText(foreign.productName,{exact:true})).toHaveCount(0);
           const deniedZoom=await zoom(2);
           await page.waitForFunction(f=>Math.abs(devicePixelRatio-f)<0.1,2);
