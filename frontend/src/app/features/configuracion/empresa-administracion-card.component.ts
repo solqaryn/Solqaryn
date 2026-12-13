@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, OnInit, Input, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, Input, inject, signal, computed, effect, untracked, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -10,7 +10,9 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { finalize } from 'rxjs';
+import { defaultIfEmpty, finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AuthService } from '../../core/auth/auth.service';
 import { environment } from '../../../environments/environment';
 import { CapacidadesConfiguracionPlataforma } from '../../services/empresa-configuracion.service';
 import { ApiResponse } from '../../core/models/api-response.model';
@@ -47,22 +49,23 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
           <p class="hint">Administra las empresas raíz disponibles en el sistema.</p>
         </div>
         @if (puedeCrear()) {
-          <button mat-flat-button color="primary" type="button" (click)="nueva()" [disabled]="saving()">
+          <button mat-flat-button color="primary" type="button" (click)="nueva()" [disabled]="!directorioVerificado() || ocupada() || loading()">
             <mat-icon>add_business</mat-icon> Nueva empresa
           </button>
         }
       </div>
 
+      @if (puedeVer()) {
       <div class="toolbar">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Estado</mat-label>
-          <mat-select [value]="estado()" (selectionChange)="cambiarEstado($event.value)">
+          <mat-select [value]="estado()" (selectionChange)="cambiarEstado($event.value)" [disabled]="ocupada()">
             <mat-option value="todas">Todas</mat-option>
             <mat-option value="activas">Activas</mat-option>
             <mat-option value="inactivas">Inactivas</mat-option>
           </mat-select>
         </mat-form-field>
-        <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading()">
+        <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || ocupada()">
           <mat-icon>refresh</mat-icon> Actualizar
         </button>
       </div>
@@ -71,7 +74,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
         <div class="state error" role="alert">
           <mat-icon>error_outline</mat-icon>
           <span>{{ error() }}</span>
-          <button mat-button type="button" (click)="cargar()">Reintentar</button>
+          <button mat-button type="button" (click)="cargar()" [disabled]="ocupada()">Reintentar</button>
         </div>
       } @else if (loading()) {
         <div class="state" role="status" aria-live="polite"><mat-spinner diameter="32"></mat-spinner><span>Cargando empresas…</span></div>
@@ -88,15 +91,15 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
                   <td><span class="status" [class.inactive]="!empresa.activa">{{ empresa.activa ? 'Activa' : 'Inactiva' }}</span></td>
                   <td>{{ empresa.fechaActualizacion | date:'dd/MM/yyyy HH:mm' }}</td>
                   <td class="actions">
-                    <button mat-icon-button type="button" (click)="ver(empresa.id)" aria-label="Ver empresa" matTooltip="Ver empresa"><mat-icon>visibility</mat-icon></button>
+                    <button mat-icon-button type="button" (click)="ver(empresa.id)" [disabled]="ocupada()" aria-label="Ver empresa" matTooltip="Ver empresa"><mat-icon>visibility</mat-icon></button>
                     @if (puedeEditar()) {
-                      <button mat-icon-button type="button" (click)="editar(empresa)" aria-label="Editar empresa" matTooltip="Editar empresa"><mat-icon>edit</mat-icon></button>
+                      <button mat-icon-button type="button" (click)="editar(empresa)" [disabled]="ocupada()" aria-label="Editar empresa" matTooltip="Editar empresa"><mat-icon>edit</mat-icon></button>
                     }
                     @if (empresa.activa && puedeDesactivar()) {
-                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, false)" [disabled]="operandoId() === empresa.id" aria-label="Desactivar empresa" matTooltip="Desactivar empresa"><mat-icon>toggle_off</mat-icon></button>
+                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, false)" [disabled]="ocupada()" aria-label="Desactivar empresa" matTooltip="Desactivar empresa"><mat-icon>toggle_off</mat-icon></button>
                     }
                     @if (!empresa.activa && puedeActivar()) {
-                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, true)" [disabled]="operandoId() === empresa.id" aria-label="Activar empresa" matTooltip="Activar empresa"><mat-icon>toggle_on</mat-icon></button>
+                      <button mat-icon-button type="button" (click)="cambiarActivo(empresa, true)" [disabled]="ocupada()" aria-label="Activar empresa" matTooltip="Activar empresa"><mat-icon>toggle_on</mat-icon></button>
                     }
                   </td>
                 </tr>
@@ -109,7 +112,7 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
       @if (detalle()) {
         <div class="detail" role="region" aria-label="Detalle de empresa">
           <div><strong>{{ detalle()!.nombre }}</strong><span>{{ detalle()!.activa ? 'Activa' : 'Inactiva' }}</span></div>
-          <button mat-icon-button type="button" (click)="detalle.set(null)" aria-label="Cerrar detalle"><mat-icon>close</mat-icon></button>
+          <button mat-icon-button type="button" (click)="cerrarDetalle()" aria-label="Cerrar detalle"><mat-icon>close</mat-icon></button>
         </div>
       }
 
@@ -124,13 +127,16 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
             @if (form.controls.nombre.hasError('whitespace')) { <mat-error>El nombre no puede contener solo espacios.</mat-error> }
           </mat-form-field>
           <div class="editor-actions">
-            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving()">
+            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || ocupada() || !directorioVerificado()">
               @if (saving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>save</mat-icon> }
               {{ editingId() ? 'Guardar cambios' : 'Crear empresa' }}
             </button>
             <button mat-button type="button" (click)="cancelarEdicion()" [disabled]="saving()">Cancelar</button>
           </div>
         </form>
+      }
+      } @else {
+        <p class="state" role="status">Se requiere autorización explícita de plataforma para consultar empresas.</p>
       }
     </section>
   `,
@@ -161,90 +167,218 @@ type EstadoFiltro = 'todas' | 'activas' | 'inactivas';
 export class EmpresaAdministracionCardComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder);
-  @Input() capacidades: CapacidadesConfiguracionPlataforma = { ver: false, editar: false, crear: false, activar: false, desactivar: false };
+  private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly snackBar = inject(MatSnackBar);
   private readonly apiUrl = `${environment.apiUrl}/empresas`;
+  private readonly grants = signal<CapacidadesConfiguracionPlataforma>({ ver: false, editar: false, crear: false, activar: false, desactivar: false });
+  private readonly grantSesion = signal<number | null>(null);
+  private revision = 0;
   private cargaRequestId = 0;
+  private detalleRequestId = 0;
+  private iniciado = false;
 
-  readonly empresas = signal<EmpresaRaiz[]>([]);
-  readonly loading = signal(true);
+  @Input() set capacidades(value: CapacidadesConfiguracionPlataforma) {
+    const sesion = this.auth.generacionSesion();
+    const anterior = this.grants();
+    const siguiente = {
+      ver: value?.ver === true, editar: value?.editar === true, crear: value?.crear === true,
+      activar: value?.activar === true, desactivar: value?.desactivar === true
+    };
+    if (this.grantSesion() === sesion && anterior.ver === siguiente.ver && anterior.editar === siguiente.editar &&
+        anterior.crear === siguiente.crear && anterior.activar === siguiente.activar && anterior.desactivar === siguiente.desactivar) return;
+    this.invalidar();
+    this.grants.set(siguiente);
+    this.grantSesion.set(sesion);
+    if (this.iniciado && this.puedeVer()) this.cargar();
+  }
+
+  readonly puedeVer = computed(() => this.grantSesion() === this.auth.generacionSesion() && this.grants().ver);
+  readonly puedeCrear = computed(() => this.puedeVer() && this.grants().crear);
+  readonly puedeEditar = computed(() => this.puedeVer() && this.grants().editar);
+  readonly puedeActivar = computed(() => this.puedeVer() && this.grants().activar);
+  readonly puedeDesactivar = computed(() => this.puedeVer() && this.grants().desactivar);
+  private readonly filas = signal<EmpresaRaiz[]>([]);
+  private readonly detalleActual = signal<EmpresaRaiz | null>(null);
+  private readonly lecturaValida = signal(false);
+  readonly empresas = computed(() => this.puedeVer() && this.lecturaValida() ? this.filas() : []);
+  readonly detalle = computed(() => this.puedeVer() && this.lecturaValida() ? this.detalleActual() : null);
+  readonly directorioVerificado = computed(() => this.puedeVer() && this.lecturaValida());
+  readonly loading = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly estado = signal<EstadoFiltro>('todas');
   readonly editingId = signal<number | null>(null);
   readonly formVisible = signal(false);
-  readonly detalle = signal<EmpresaRaiz | null>(null);
   readonly operandoId = signal<number | null>(null);
-  readonly puedeCrear = signal(false);
-  readonly puedeEditar = signal(false);
-  readonly puedeActivar = signal(false);
-  readonly puedeDesactivar = signal(false);
-
+  readonly ocupada = computed(() => this.saving() || this.operandoId() !== null);
   readonly form = this.fb.group({ nombre: ['', [Validators.required, Validators.maxLength(200), this.noWhitespaceValidator]] });
 
+  private readonly vigilarSesion = effect(() => {
+    const sesion = this.auth.generacionSesion();
+    const vinculada = this.grantSesion();
+    if (vinculada !== null && vinculada !== sesion) untracked(() => {
+      this.invalidar();
+      this.grantSesion.set(null);
+    });
+  });
+
   ngOnInit(): void {
-    this.puedeCrear.set(this.capacidades.crear === true);
-    this.puedeEditar.set(this.capacidades.editar === true);
-    this.puedeActivar.set(this.capacidades.activar === true);
-    this.puedeDesactivar.set(this.capacidades.desactivar === true);
-    this.cargar();
+    this.iniciado = true;
+    if (this.puedeVer()) this.cargar();
+  }
+
+  private invalidar(): void {
+    ++this.revision; ++this.cargaRequestId; ++this.detalleRequestId;
+    this.lecturaValida.set(false); this.filas.set([]); this.detalleActual.set(null);
+    this.loading.set(false); this.saving.set(false); this.operandoId.set(null);
+    this.error.set(null); this.resetEditor();
+  }
+
+  private vigente(revision: number): boolean {
+    return revision === this.revision && this.puedeVer();
+  }
+
+  private valida(item: EmpresaRaiz | null | undefined): item is EmpresaRaiz {
+    return !!item && Number.isSafeInteger(item.id) && item.id > 0 &&
+      typeof item.nombre === 'string' && !!item.nombre.trim() && typeof item.activa === 'boolean' &&
+      typeof item.fechaCreacion === 'string' && typeof item.fechaActualizacion === 'string';
+  }
+
+  private coincideFiltro(empresa: EmpresaRaiz): boolean {
+    return this.estado() === 'todas' || empresa.activa === (this.estado() === 'activas');
   }
 
   cargar(): void {
-    const requestId = ++this.cargaRequestId;
-    this.loading.set(true);
-    this.error.set(null);
+    if (!this.puedeVer() || this.ocupada()) return;
+    const revision = this.revision, requestId = ++this.cargaRequestId;
+    ++this.detalleRequestId; this.detalleActual.set(null);
+    this.lecturaValida.set(false); this.filas.set([]); this.resetEditor();
+    this.loading.set(true); this.error.set(null);
     let params = new HttpParams();
     if (this.estado() !== 'todas') params = params.set('activa', this.estado() === 'activas');
-    this.http.get<ApiResponse<EmpresaRaiz[]>>(`${this.apiUrl}/plataforma`, { params }).pipe(finalize(() => {
-      if (requestId === this.cargaRequestId) this.loading.set(false);
-    })).subscribe({
+    const vigente = () => this.vigente(revision) && requestId === this.cargaRequestId;
+    this.http.get<ApiResponse<EmpresaRaiz[]>>(`${this.apiUrl}/plataforma`, { params }).pipe(
+      defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
+      finalize(() => { if (vigente()) this.loading.set(false); })
+    ).subscribe({
       next: res => {
-        if (requestId !== this.cargaRequestId) return;
-        this.empresas.set(res.data ?? []);
+        if (!vigente()) return;
+        const data = res?.data;
+        if (res?.success !== true || !Array.isArray(data) ||
+            !data.every(item => this.valida(item) && this.coincideFiltro(item)) ||
+            new Set(data.map(item => item.id)).size !== data.length) {
+          this.error.set(res?.message || 'No se pudo verificar el directorio empresarial.'); return;
+        }
+        this.filas.set(data); this.lecturaValida.set(true);
       },
-      error: err => {
-        if (requestId !== this.cargaRequestId) return;
-        this.empresas.set([]);
-        this.error.set(err.error?.message ?? 'No se pudieron cargar las empresas.');
-      }
+      error: err => { if (vigente()) this.error.set(err.error?.message ?? 'No se pudieron cargar las empresas.'); }
     });
   }
 
-  cambiarEstado(value: EstadoFiltro): void { this.estado.set(value); this.cargar(); }
+  cambiarEstado(value: EstadoFiltro): void {
+    if (!this.puedeVer() || this.ocupada() || !['todas', 'activas', 'inactivas'].includes(value)) return;
+    this.estado.set(value); this.cargar();
+  }
 
   ver(id: number): void {
-    this.error.set(null);
-    this.http.get<ApiResponse<EmpresaRaiz>>(`${this.apiUrl}/plataforma/${id}`).subscribe({
-      next: res => this.detalle.set(res.data),
-      error: err => this.error.set(err.error?.message ?? 'No se pudo cargar el detalle de la empresa.')
+    if (!this.directorioVerificado() || this.ocupada() || !this.empresas().some(item => item.id === id)) return;
+    const revision = this.revision, requestId = ++this.detalleRequestId;
+    this.detalleActual.set(null); this.error.set(null);
+    const vigente = () => this.vigente(revision) && requestId === this.detalleRequestId && this.directorioVerificado();
+    this.http.get<ApiResponse<EmpresaRaiz>>(`${this.apiUrl}/plataforma/${id}`).pipe(
+      defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: res => {
+        if (!vigente()) return;
+        if (res?.success !== true || !this.valida(res.data) || res.data.id !== id) {
+          this.error.set(res?.message || 'No se pudo verificar el detalle de la empresa.'); return;
+        }
+        this.detalleActual.set(res.data);
+      },
+      error: err => { if (vigente()) this.error.set(err.error?.message ?? 'No se pudo cargar el detalle de la empresa.'); }
     });
   }
 
-  nueva(): void { this.editingId.set(null); this.form.reset({ nombre: '' }); this.formVisible.set(true); }
-  editar(empresa: EmpresaRaiz): void { this.editingId.set(empresa.id); this.form.reset({ nombre: empresa.nombre }); this.formVisible.set(true); }
-  cancelarEdicion(): void { this.formVisible.set(false); this.editingId.set(null); this.form.reset({ nombre: '' }); }
+  cerrarDetalle(): void { ++this.detalleRequestId; this.detalleActual.set(null); }
+
+  nueva(): void {
+    if (!this.puedeCrear() || !this.directorioVerificado() || this.ocupada()) return;
+    this.editingId.set(null); this.form.reset({ nombre: '' }); this.formVisible.set(true);
+  }
+
+  editar(empresa: EmpresaRaiz): void {
+    if (!this.puedeEditar() || !this.directorioVerificado() || this.ocupada()) return;
+    const actual = this.empresas().find(item => item.id === empresa.id);
+    if (!actual) return;
+    this.editingId.set(actual.id); this.form.reset({ nombre: actual.nombre }); this.formVisible.set(true);
+  }
+
+  private resetEditor(): void {
+    this.formVisible.set(false); this.editingId.set(null);
+    this.form.reset({ nombre: '' }); this.form.enable({ emitEvent: false });
+  }
+
+  cancelarEdicion(): void { if (!this.ocupada()) this.resetEditor(); }
+
+  private recuperacion(message: string): void {
+    this.lecturaValida.set(false); this.filas.set([]); this.cerrarDetalle(); this.resetEditor();
+    this.error.set(message + ' Actualiza el directorio antes de volver a operar.');
+  }
 
   guardar(): void {
+    const id = this.editingId();
+    if (!this.directorioVerificado() || !this.formVisible() || this.ocupada() ||
+        (id === null ? !this.puedeCrear() : !this.puedeEditar() || !this.empresas().some(item => item.id === id))) return;
     const nombre = this.form.controls.nombre.value?.trim() ?? '';
     if (!nombre || this.form.invalid) { this.form.controls.nombre.markAsTouched(); return; }
-    const id = this.editingId();
-    this.saving.set(true);
-    const request = id
-      ? this.http.put<ApiResponse<EmpresaRaiz>>(`${this.apiUrl}/${id}`, { nombre })
-      : this.http.post<ApiResponse<EmpresaRaiz>>(this.apiUrl, { nombre });
-    request.pipe(finalize(() => this.saving.set(false))).subscribe({
-      next: () => { this.cancelarEdicion(); this.snackBar.open(id ? 'Empresa actualizada.' : 'Empresa creada.', 'Cerrar', { duration: 3500 }); this.cargar(); },
-      error: err => this.error.set(err.error?.message ?? 'No se pudo guardar la empresa.')
+    const revision = this.revision;
+    const autorizada = () => this.vigente(revision) && (id === null ? this.puedeCrear() : this.puedeEditar());
+    this.saving.set(true); this.form.disable({ emitEvent: false }); this.error.set(null); this.cerrarDetalle();
+    const request = id === null
+      ? this.http.post<ApiResponse<EmpresaRaiz>>(this.apiUrl, { nombre })
+      : this.http.put<ApiResponse<EmpresaRaiz>>(`${this.apiUrl}/${id}`, { nombre });
+    request.pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
+      finalize(() => { if (autorizada()) { this.saving.set(false); this.form.enable({ emitEvent: false }); } })
+    ).subscribe({
+      next: res => {
+        if (!autorizada()) return;
+        if (res?.success !== true || !this.valida(res.data) || res.data.nombre !== nombre ||
+            (id !== null && res.data.id !== id) || (id === null && this.empresas().some(item => item.id === res.data.id))) {
+          this.recuperacion(res?.message || 'No se pudo acreditar el guardado.'); return;
+        }
+        this.saving.set(false); this.resetEditor();
+        this.snackBar.open(id === null ? 'Empresa creada.' : 'Empresa actualizada.', 'Cerrar', { duration: 3500 });
+        this.cargar();
+      },
+      error: err => { if (autorizada()) this.recuperacion(err.error?.message ?? 'No se pudo acreditar el guardado.'); }
     });
   }
 
   cambiarActivo(empresa: EmpresaRaiz, activa: boolean): void {
-    this.operandoId.set(empresa.id);
+    if (!this.directorioVerificado() || this.ocupada() || typeof activa !== 'boolean' ||
+        !(activa ? this.puedeActivar() : this.puedeDesactivar())) return;
+    const actual = this.empresas().find(item => item.id === empresa.id);
+    if (!actual || actual.activa === activa) return;
+    const revision = this.revision, id = actual.id;
+    const autorizada = () => this.vigente(revision) && (activa ? this.puedeActivar() : this.puedeDesactivar());
+    this.operandoId.set(id); this.error.set(null); ++this.detalleRequestId;
     const accion = activa ? 'activar' : 'desactivar';
-    this.http.patch<ApiResponse<EmpresaRaiz>>(`${this.apiUrl}/${empresa.id}/${accion}`, {}).pipe(finalize(() => this.operandoId.set(null))).subscribe({
-      next: res => { this.empresas.update(items => items.map(item => item.id === empresa.id ? res.data : item)); this.detalle.update(actual => actual?.id === empresa.id ? res.data : actual); },
-      error: err => this.error.set(err.error?.message ?? `No se pudo ${accion} la empresa.`)
+    this.http.patch<ApiResponse<EmpresaRaiz>>(`${this.apiUrl}/${id}/${accion}`, {}).pipe(
+      defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
+      finalize(() => { if (autorizada()) this.operandoId.set(null); })
+    ).subscribe({
+      next: res => {
+        if (!autorizada()) return;
+        if (res?.success !== true || !this.valida(res.data) || res.data.id !== id || res.data.activa !== activa) {
+          this.recuperacion(res?.message || 'No se pudo acreditar el cambio de estado.'); return;
+        }
+        const data = res.data;
+        this.filas.update(items => items.map(item => item.id === id ? data : item).filter(item => this.coincideFiltro(item)));
+        this.detalleActual.update(value => value?.id === id ? data : value);
+        if (this.editingId() === id) this.resetEditor();
+      },
+      error: err => { if (autorizada()) this.recuperacion(err.error?.message ?? `No se pudo ${accion} la empresa.`); }
     });
   }
 

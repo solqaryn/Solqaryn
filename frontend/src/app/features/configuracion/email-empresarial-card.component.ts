@@ -215,21 +215,22 @@ interface EstadoOpcion {
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
-    .email-card { margin-top: 1rem; padding: 1.25rem; }
+    :host { display:block; min-width:0; }
+    .email-card { margin-top: 1rem; padding: 1.25rem; box-sizing:border-box; min-width:0; max-width:100%; }
     .header-row, .panel-heading, .actions, .pagination { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; }
     h2, h3 { margin: 0; }
     .subtitle { margin: .35rem 0 0; color: var(--text-secondary, #5f6368); max-width: 80ch; }
     .tenant-summary { display: flex; gap: .75rem; align-items: baseline; flex-wrap: wrap; margin-top: 1rem; padding: .75rem 1rem; border: 1px solid rgba(0,0,0,.12); border-radius: .65rem; }
     .tenant-summary small { color: var(--text-secondary, #5f6368); }
-    .layout-grid { display: grid; grid-template-columns: minmax(300px, .8fr) minmax(0, 1.6fr); gap: 1rem; margin-top: 1rem; }
+    .layout-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.6fr); gap: 1rem; margin-top: 1rem; }
     .panel { border: 1px solid rgba(0,0,0,.12); border-radius: .75rem; padding: 1rem; min-width: 0; }
     .idempotency { font: 600 .72rem/1.3 monospace; overflow-wrap: anywhere; color: var(--text-secondary, #5f6368); }
-    label { display: grid; gap: .35rem; margin-top: .8rem; font-size: .88rem; font-weight: 600; }
+    label { display: grid; min-width:0; gap: .35rem; margin-top: .8rem; font-size: .88rem; font-weight: 600; }
     label small, .hint { color: var(--text-secondary, #5f6368); font-weight: 400; }
     input, textarea, select { width: 100%; box-sizing: border-box; border: 1px solid rgba(0,0,0,.22); border-radius: .5rem; padding: .65rem .7rem; font: inherit; background: var(--surface-color, #fff); color: inherit; }
     textarea { resize: vertical; }
     .two-columns, .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-items: end; }
-    .filters { grid-template-columns: minmax(150px, .7fr) minmax(180px, 1fr) auto; margin-top: .75rem; }
+    .filters { grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); margin-top: .75rem; }
     .mode-switch { display: flex; gap: .4rem; margin-top: .85rem; }
     .mode-switch button, .secondary-button, .text-button, .primary-button { border-radius: .5rem; padding: .6rem .8rem; font: inherit; font-weight: 600; cursor: pointer; }
     .mode-switch button, .secondary-button { border: 1px solid rgba(0,0,0,.22); background: transparent; color: inherit; }
@@ -241,14 +242,14 @@ interface EstadoOpcion {
     .notice.warning { border-left: 4px solid #b26a00; }
     .notice.error { border-left: 4px solid #b3261e; }
     .notice.success { border-left: 4px solid #137333; }
-    .table-wrap { margin-top: .8rem; overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+    .table-wrap { margin-top: .8rem; overflow-x: auto; min-width:0; max-width:100%; contain:inline-size; }
+    table { width: 100%; min-width:560px; border-collapse: collapse; font-size: .84rem; }
     th, td { text-align: left; vertical-align: top; border-bottom: 1px solid rgba(0,0,0,.1); padding: .65rem .5rem; }
     td small { display: block; margin-top: .2rem; color: var(--text-secondary, #5f6368); max-width: 16rem; overflow-wrap: anywhere; }
     .status-chip { display: inline-block; border: 1px solid currentColor; border-radius: 999px; padding: .2rem .45rem; font-size: .72rem; font-weight: 700; white-space: nowrap; }
     .pagination { margin-top: .8rem; }
-    @media (max-width: 960px) { .layout-grid { grid-template-columns: 1fr; } }
-    @media (max-width: 640px) { .header-row, .panel-heading { align-items: stretch; } .two-columns, .filters { grid-template-columns: 1fr; } .mode-switch { display: grid; } }
+    @media (max-width: 960px) { .layout-grid { grid-template-columns: minmax(0,1fr); } }
+    @media (max-width: 640px) { .header-row, .panel-heading { align-items: stretch; } .two-columns, .filters { grid-template-columns: minmax(0,1fr); } .mode-switch { display: grid; } }
   `]
 })
 export class EmailEmpresarialCardComponent implements OnInit {
