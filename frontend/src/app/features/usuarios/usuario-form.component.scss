@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 :host {
   display: block;
   width: 100%;
@@ -201,4 +203,11 @@ mat-form-field {
       min-width: 0;
     }
   }
+}
+
+// The current role remains read-only; its visible label must be legible.
+.readonly-role {
+  @include mat.form-field-overrides((
+    outlined-disabled-label-text-color: var(--color-text, #111827)
+  ));
 }

@@ -56,7 +56,7 @@
           <mat-hint>Requiere el permiso <span class="permission-code">Usuarios:AsignarRol</span>.</mat-hint>
         </mat-form-field>
       } @else {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field class="readonly-role" appearance="outline" subscriptSizing="dynamic">
           <mat-label>Rol actual</mat-label>
           <input matInput [value]="rolActualNombre()" disabled>
           <mat-hint>No tienes permiso para cambiar roles.</mat-hint>

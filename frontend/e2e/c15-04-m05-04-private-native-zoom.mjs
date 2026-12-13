@@ -324,8 +324,26 @@ async function measurePrivateContrast(page, tenant, route, zoom, state) {
     }
     await expect(card.getByRole('button',{name:'Guardar plantilla'})).toHaveCount(0);
   }
+  let readonlyUserRoleLabel;
+  if (route === '/usuarios/:id/editar' && state === 'keyboard-focus') {
+    const field = main.locator('app-usuario-form mat-form-field.readonly-role');
+    await expect(field).toHaveCount(1);
+    const control = field.locator('input');
+    const label = field.locator('mat-label');
+    await expect(control).toBeDisabled();
+    await expect(label).toHaveText('Rol actual');
+    await expect(label).toBeVisible();
+    await expect(main.locator('mat-select[formcontrolname="rolId"]')).toHaveCount(0);
+    readonlyUserRoleLabel = await auditCssTextContrast(label);
+    assert.ok(readonlyUserRoleLabel.evaluados > 0, 'Read-only current role label must be measurable');
+    assert.deepEqual(readonlyUserRoleLabel.indeterminados, {}, 'Read-only role label composition');
+    assert.ok(Math.abs(readonlyUserRoleLabel.controlPositivo - 21) < 1e-8, 'Role label positive control');
+    assert.ok(readonlyUserRoleLabel.controlNegativo < 4.5, 'Role label negative control');
+    assert.deepEqual(readonlyUserRoleLabel.fallos, [], 'Read-only current role label contrast');
+    await expect(control).toBeDisabled();
+  }
   const sample = await auditCssTextContrast(main);
-  contrastEvidence.push({tenant, route, zoom, state, ...sample, ...(readonlyConfigLabels.length ? {readonlyConfigLabels} : {}), ...(readonlyTemplateLabels.length ? {readonlyTemplateLabels} : {})});
+  contrastEvidence.push({tenant, route, zoom, state, ...sample, ...(readonlyConfigLabels.length ? {readonlyConfigLabels} : {}), ...(readonlyTemplateLabels.length ? {readonlyTemplateLabels} : {}), ...(readonlyUserRoleLabel ? {readonlyUserRoleLabel} : {})});
   assert.ok(Math.abs(sample.controlPositivo - 21) < 1e-8, 'Contrast positive control');
   assert.ok(sample.controlNegativo < 4.5, 'Contrast negative control');
   assert.ok(sample.evaluados > 0, 'Expected measurable text: ' + route + ' ' + zoom + ' ' + state);
@@ -1461,6 +1479,11 @@ if (suite === 'V19') {
     assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
     assert.ok(item.noMutation,'User acceptance changed API state');
     if(item.route==='/usuarios/:id/editar') assert.ok(item.form?.restored && item.form?.noMutation,'Unsaved user form acceptance incomplete');
+  }
+  for (const [tenant] of users) {
+    const roleLabels=contrastEvidence.filter(s=>s.tenant===tenant && s.route==='/usuarios/:id/editar' && s.state==='keyboard-focus');
+    assert.deepEqual(roleLabels.map(s=>s.zoom),[1,2],'Read-only role native zoom coverage');
+    for (const sample of roleLabels) assert.ok(sample.readonlyUserRoleLabel?.evaluados>0,'Read-only role label evidence required');
   }
   assert.equal(permissionEvidence.length,users.length,'Permission matrix acceptance for both tenants');
   for (const item of permissionEvidence) {
