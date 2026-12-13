@@ -1,4 +1,4 @@
-<div class="header-row"><a routerLink="/ventas" mat-icon-button><mat-icon>arrow_back</mat-icon></a><h1 class="page-title">{{ venta()?.numeroVenta }}</h1>@if (venta(); as v) { <span class="badge" [class.borrador]="v.estado === 'Borrador'" [class.confirmada]="v.estado === 'Confirmada'" [class.anulada]="v.estado === 'Anulada'">{{ v.estado }}</span> }</div>
+<div class="header-row"><a routerLink="/ventas" mat-icon-button aria-label="Volver a ventas"><mat-icon>arrow_back</mat-icon></a><h1 class="page-title">{{ venta()?.numeroVenta || 'Detalle de venta' }}</h1>@if (venta(); as v) { <span class="badge" [class.borrador]="v.estado === 'Borrador'" [class.confirmada]="v.estado === 'Confirmada'" [class.anulada]="v.estado === 'Anulada'">{{ v.estado }}</span> }</div>
 @if (loading()) { <div class="loading"><mat-spinner></mat-spinner></div> } @else if (venta(); as v) {
   @if (v.estado === 'Anulada') { <div class="alert alert-danger"><strong>ANULADA</strong> — Motivo: {{ v.motivoAnulacion }}<br>Por {{ v.anuladoPorNombreUsuario }} el {{ v.fechaAnulacion | date:'dd/MM/yyyy HH:mm' }}</div> }
   <div class="card">
@@ -10,4 +10,6 @@
     <div class="auditoria"><p>Registrada por <strong>{{ v.creadoPorNombreUsuario || '—' }}</strong> el {{ v.fechaCreacion | date:'dd/MM/yyyy HH:mm' }}</p>@if (v.confirmadoPorNombreUsuario) { <p>Vendida/confirmada por <strong>{{ v.confirmadoPorNombreUsuario }}</strong> el {{ v.fechaConfirmacion | date:'dd/MM/yyyy HH:mm' }}</p> }</div>
     <div class="actions">@if (v.estado === 'Borrador') { @if (puedeEditar()) { <a [routerLink]="['/ventas', v.id, 'editar']" mat-button>Editar</a> } @if (puedeEliminar()) { <button mat-button color="warn" [disabled]="procesando()" (click)="eliminarBorrador()">Eliminar borrador</button> } @if (puedeConfirmar()) { <button mat-flat-button color="primary" [disabled]="procesando()" (click)="confirmar()">Confirmar venta</button> } } @if (v.estado === 'Confirmada') { @if (v.facturaId && puedeVerFactura()) { <a [routerLink]="['/facturas', v.facturaId]" mat-button><mat-icon>receipt_long</mat-icon> Ver factura</a> } @if (puedeAnular()) { <button mat-flat-button color="warn" [disabled]="procesando()" (click)="anular()">Anular venta</button> } }</div>
   </div>
+} @else {
+  <p role="alert">No se pudo cargar la venta. Regresa al listado y vuelve a intentarlo.</p>
 }

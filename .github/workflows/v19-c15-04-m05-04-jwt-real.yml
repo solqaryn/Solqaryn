@@ -87,6 +87,9 @@ on:
       - 'backend/src/Application/DTOs/ProveedorDto.cs'
       - 'frontend/src/app/features/compras/compras-list.component.*'
       - 'frontend/src/app/features/ventas/ventas-list.component.*'
+      - 'frontend/src/app/features/compras/compra-detail.component.*'
+      - 'frontend/src/app/features/ventas/venta-detail.component.*'
+      - 'frontend/src/app/features/facturas/factura-view.component.*'
       - 'frontend/src/app/services/compra.service.ts'
       - 'frontend/src/app/services/venta.service.ts'
       - 'frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.*'
@@ -325,6 +328,27 @@ jobs:
           VALUES
             (1, 'C1504NativeProductA', 'Marca QA A', 'Modelo A', 1, 3, 10, 25, 2, 1, 0, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)),
             (2, 'C1504NativeProductB', 'Marca QA B', 'Modelo B', 1, 7, 20, 45, 2, 1, 0, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6));
+          -- Synthetic read-only transaction fixtures, in the same disposable database.
+          INSERT INTO Compras (EmpresaId,NumeroCompra,Fecha,FechaCreacion,FechaActualizacion,ProveedorNombre,Estado,EstadoPago,MetodoPago,Subtotal,Descuento,Impuesto,Total,Eliminado,CreadoPorUsuarioId,CreadoPorNombreUsuario)
+          SELECT p.EmpresaId,CONCAT('C1504-C-',p.EmpresaId),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),CONCAT('Proveedor C1504 ',p.EmpresaId),'Borrador','Pendiente','Efectivo',p.Costo,0,0,p.Costo,0,u.Id,u.NombreUsuario
+          FROM Productos p JOIN Usuarios u ON u.NombreUsuario=IF(p.EmpresaId=1,'c1504_admin_a','c1504_admin_b')
+          WHERE (p.EmpresaId=1 AND p.Nombre='C1504NativeProductA') OR (p.EmpresaId=2 AND p.Nombre='C1504NativeProductB');
+          INSERT INTO CompraDetalles (EmpresaId,CompraId,ProductoId,Cantidad,CostoUnitario,Subtotal,ProductoNombreSnapshot,ProductoMarcaSnapshot,ProductoModeloSnapshot)
+          SELECT c.EmpresaId,c.Id,p.Id,1,p.Costo,p.Costo,p.Nombre,p.Marca,p.Modelo FROM Compras c JOIN Productos p ON p.EmpresaId=c.EmpresaId
+          WHERE c.NumeroCompra=CONCAT('C1504-C-',c.EmpresaId) AND p.Nombre=IF(c.EmpresaId=1,'C1504NativeProductA','C1504NativeProductB');
+          INSERT INTO Ventas (EmpresaId,NumeroVenta,Fecha,FechaCreacion,FechaActualizacion,ClienteNombre,Estado,EstadoPago,MetodoPago,ImporteBruto,ImporteProductos,Subtotal,Descuento,Impuesto,CostoEnvio,EnvioExonerado,Total,CostoTotal,UtilidadBruta,Eliminado,CreadoPorUsuarioId,CreadoPorNombreUsuario,ConfirmadoPorUsuarioId,ConfirmadoPorNombreUsuario,FechaConfirmacion)
+          SELECT p.EmpresaId,CONCAT('C1504-V-',p.EmpresaId),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),CONCAT('Cliente C1504 ',p.EmpresaId),'Confirmada','Pendiente','Efectivo',p.Precio,p.Precio,p.Precio,0,0,0,0,p.Precio,p.Costo,p.Precio-p.Costo,0,u.Id,u.NombreUsuario,u.Id,u.NombreUsuario,UTC_TIMESTAMP(6)
+          FROM Productos p JOIN Usuarios u ON u.NombreUsuario=IF(p.EmpresaId=1,'c1504_admin_a','c1504_admin_b')
+          WHERE (p.EmpresaId=1 AND p.Nombre='C1504NativeProductA') OR (p.EmpresaId=2 AND p.Nombre='C1504NativeProductB');
+          INSERT INTO VentaDetalles (EmpresaId,VentaId,ProductoId,Cantidad,PrecioUnitario,CostoUnitarioSnapshot,Subtotal,UtilidadBruta,ProductoNombreSnapshot,ProductoMarcaSnapshot,ProductoModeloSnapshot)
+          SELECT v.EmpresaId,v.Id,p.Id,1,p.Precio,p.Costo,p.Precio,p.Precio-p.Costo,p.Nombre,p.Marca,p.Modelo FROM Ventas v JOIN Productos p ON p.EmpresaId=v.EmpresaId
+          WHERE v.NumeroVenta=CONCAT('C1504-V-',v.EmpresaId) AND p.Nombre=IF(v.EmpresaId=1,'C1504NativeProductA','C1504NativeProductB');
+          INSERT INTO Facturas (EmpresaId,VentaId,NumeroFactura,FechaEmision,Estado,Moneda,EmpresaNombre,ClienteNombre,VendedorUsuarioId,VendedorNombreUsuario,ImporteBruto,Subtotal,Descuento,Impuesto,CostoEnvio,EnvioExonerado,Total,TotalPagado,SaldoPendiente)
+          SELECT v.EmpresaId,v.Id,CONCAT('C1504-F-',v.EmpresaId),UTC_TIMESTAMP(6),'Emitida','HNL',e.Nombre,v.ClienteNombre,v.CreadoPorUsuarioId,v.CreadoPorNombreUsuario,v.ImporteBruto,v.Subtotal,0,0,0,0,v.Total,0,v.Total
+          FROM Ventas v JOIN Empresas e ON e.Id=v.EmpresaId WHERE v.NumeroVenta=CONCAT('C1504-V-',v.EmpresaId);
+          INSERT INTO FacturaDetalles (EmpresaId,FacturaId,ProductoId,ProductoNombre,ProductoMarca,ProductoModelo,Cantidad,PrecioUnitario,Descuento,Impuesto,Subtotal,TotalLinea)
+          SELECT f.EmpresaId,f.Id,d.ProductoId,d.ProductoNombreSnapshot,d.ProductoMarcaSnapshot,d.ProductoModeloSnapshot,d.Cantidad,d.PrecioUnitario,0,0,d.Subtotal,d.Subtotal
+          FROM Facturas f JOIN VentaDetalles d ON d.VentaId=f.VentaId AND d.EmpresaId=f.EmpresaId WHERE f.NumeroFactura=CONCAT('C1504-F-',f.EmpresaId);
           SQL
           scoped_count="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c1504_real_ci -Nse "SELECT COUNT(*) FROM Productos WHERE (EmpresaId=1 AND Nombre='C1504NativeProductA') OR (EmpresaId=2 AND Nombre='C1504NativeProductB');")"
           test "$scoped_count" = '2'

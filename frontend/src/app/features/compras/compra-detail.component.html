@@ -1,4 +1,4 @@
-<div class="header-row"><a routerLink="/compras" mat-icon-button><mat-icon>arrow_back</mat-icon></a><h1 class="page-title">{{ compra()?.numeroCompra }}</h1>@if (compra(); as c) { <span class="badge" [class.borrador]="c.estado === 'Borrador'" [class.confirmada]="c.estado === 'Confirmada'" [class.anulada]="c.estado === 'Anulada'">{{ c.estado }}</span> }</div>
+<div class="header-row"><a routerLink="/compras" mat-icon-button aria-label="Volver a compras"><mat-icon>arrow_back</mat-icon></a><h1 class="page-title">{{ compra()?.numeroCompra || 'Detalle de compra' }}</h1>@if (compra(); as c) { <span class="badge" [class.borrador]="c.estado === 'Borrador'" [class.confirmada]="c.estado === 'Confirmada'" [class.anulada]="c.estado === 'Anulada'">{{ c.estado }}</span> }</div>
 @if (loading()) { <div class="loading"><mat-spinner></mat-spinner></div> } @else if (compra(); as c) {
   @if (c.estado === 'Anulada') { <div class="alert alert-danger"><strong>ANULADA</strong> — Motivo: {{ c.motivoAnulacion }}<br>Por {{ c.anuladoPorNombreUsuario }} el {{ c.fechaAnulacion | date:'dd/MM/yyyy HH:mm' }}</div> }
   <div class="card">
@@ -13,4 +13,6 @@
     <div class="auditoria"><p>Creada por <strong>{{ c.creadoPorNombreUsuario || '—' }}</strong> el {{ c.fechaCreacion | date:'dd/MM/yyyy HH:mm' }}</p>@if (c.confirmadoPorNombreUsuario) { <p>Confirmada por <strong>{{ c.confirmadoPorNombreUsuario }}</strong> el {{ c.fechaConfirmacion | date:'dd/MM/yyyy HH:mm' }}</p> }</div>
     <div class="actions">@if (c.estado === 'Borrador') { @if (puedeEditar()) { <a [routerLink]="['/compras', c.id, 'editar']" mat-button>Editar</a> } @if (puedeEliminar()) { <button mat-button color="warn" [disabled]="procesando()" (click)="eliminarBorrador()">Eliminar borrador</button> } @if (puedeConfirmar()) { <button mat-flat-button color="primary" [disabled]="procesando()" (click)="confirmar()">Confirmar compra</button> } } @if (c.estado === 'Confirmada' && puedeAnular()) { <button mat-flat-button color="warn" [disabled]="procesando()" (click)="anular()">Anular compra</button> }</div>
   </div>
+} @else {
+  <p role="alert">No se pudo cargar la compra. Regresa al listado y vuelve a intentarlo.</p>
 }

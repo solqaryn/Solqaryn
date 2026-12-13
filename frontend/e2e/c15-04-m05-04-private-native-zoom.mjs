@@ -65,7 +65,31 @@ async function seedV19Fixtures() {
     const matching=productPage?.items?.filter(x=>x.nombre===productName);
     assert.equal(matching?.length,1,'Real isolated product fixture must be unique');
     const productId=idOf(matching[0]);
-    fixtures.push({tenant,label,jwt,id,providerId,typeId,productId,productName});
+    const compraNumber='C1504-C-'+tenant;
+    const ventaNumber='C1504-V-'+tenant;
+    const facturaNumber='C1504-F-'+tenant;
+    const compraPage=await call('GET','/compras?page=1&pageSize=10&search='+compraNumber,200,jwt,tenant);
+    const ventaPage=await call('GET','/ventas?page=1&pageSize=10&search='+ventaNumber,200,jwt,tenant);
+    const compraMatches=compraPage?.items?.filter(x=>x.numeroCompra===compraNumber);
+    const ventaMatches=ventaPage?.items?.filter(x=>x.numeroVenta===ventaNumber);
+    assert.equal(compraMatches?.length,1,'Real isolated purchase fixture required');
+    assert.equal(ventaMatches?.length,1,'Real isolated sale fixture required');
+    const compraId=idOf(compraMatches[0]), ventaId=idOf(ventaMatches[0]);
+    const invoice=await call('GET','/facturas/venta/'+ventaId,200,jwt,tenant);
+    assert.equal(invoice?.numeroFactura,facturaNumber);
+    const facturaId=idOf(invoice);
+    const documents=[
+      {route:'/compras',id:compraId,number:compraNumber,field:'numeroCompra',back:'/compras',backName:'Volver a compras',error:'No se pudo cargar la compra. Regresa al listado y vuelve a intentarlo.'},
+      {route:'/ventas',id:ventaId,number:ventaNumber,field:'numeroVenta',back:'/ventas',backName:'Volver a ventas',error:'No se pudo cargar la venta. Regresa al listado y vuelve a intentarlo.'},
+      {route:'/facturas',id:facturaId,number:facturaNumber,field:'numeroFactura',back:'/ventas',backName:'Volver a ventas',error:'No se pudo cargar la factura. Regresa a ventas y vuelve a intentarlo.'}
+    ];
+    for(const doc of documents){
+      const item=await call('GET',doc.route+'/'+doc.id,200,jwt,tenant);
+      assert.equal(idOf(item),doc.id);
+      assert.equal(item?.[doc.field],doc.number);
+      assert.ok(item?.detalles?.some(x=>x.productoNombre===productName),'Real product detail required');
+    }
+    fixtures.push({tenant,label,jwt,id,providerId,typeId,productId,productName,documents});
   }
   for (const own of fixtures) {
     const foreign = fixtures.find(x=>x.tenant!==own.tenant);
@@ -94,8 +118,13 @@ async function seedV19Fixtures() {
     assert.equal(idOf(product),own.productId);
     assert.equal(product?.nombre,own.productName);
     await call('GET','/productos/'+foreign.productId,404,own.jwt,own.tenant);
+    for (const doc of own.documents) {
+      const other=foreign.documents.find(x=>x.route===doc.route);
+      assert.ok(other && doc.id!==other.id,'A/B document IDs must differ');
+      await call('GET',other.route+'/'+other.id,404,own.jwt,own.tenant);
+    }
   }
-  return fixtures.map(({tenant,id,providerId,typeId,productId,productName})=>({tenant,id,providerId,typeId,productId,productName}));
+  return fixtures.map(({tenant,id,providerId,typeId,productId,productName,documents})=>({tenant,id,providerId,typeId,productId,productName,documents}));
 }
 const clientFixtures = suite === 'V19' ? await seedV19Fixtures() : [];
 const out = resolve('c1504-private-native-zoom-evidence');
@@ -112,6 +141,7 @@ const roleEvidence = [];
 const userEvidence = [];
 const permissionEvidence = [];
 const productDetailEvidence = [];
+const transactionDetailEvidence = [];
 const routeCoverage = [];
 // Additional V19 read-pilot lists use existing grants, never grant new access.
 const listCases = suite === 'V19' ? {
@@ -1119,6 +1149,77 @@ for (const [tenant, username] of users) {
       } finally {page.off('request',observe);}
     }
     if (suite === 'V19') {
+      // Read-only real transactional detail; no grants or mutations from the browser.
+      const own=clientFixtures.find(x=>x.tenant===tenant);
+      const foreign=clientFixtures.find(x=>x.tenant!==tenant);
+      for(const doc of own.documents) {
+        const route=doc.route+'/:id';
+        assert.ok(routeCoverage.find(x=>x.tenant===tenant)?.projected.includes(route),'Transaction detail must be projected: '+route);
+        const other=foreign.documents.find(x=>x.route===doc.route);
+        assert.ok(other && other.id!==doc.id);
+        const path=doc.route+'/'+doc.id, foreignPath=doc.route+'/'+other.id;
+        const writes=[];
+        const observe=req=>{
+          const u=new URL(req.url());
+          if (['127.0.0.1','localhost'].includes(u.hostname) && u.port==='5005' &&
+              ['POST','PUT','PATCH','DELETE'].includes(req.method())) writes.push(req.method());
+        };
+        page.on('request',observe);
+        try {
+          const [{response,body}]=await Promise.all([
+            waitForJsonResponse(page,r=>isApi(r,path),path),page.goto(origin+path)
+          ]);
+          await verifiedRequest(response,jwt,tenant);
+          assert.equal(body?.data?.id,doc.id);
+          assert.equal(body?.data?.[doc.field],doc.number);
+          assert.ok(body?.data?.detalles?.some(x=>x.productoNombre===own.productName));
+          await expect(page).toHaveURL(origin+path);
+          await expect(page.getByText(doc.number,{exact:true}).first()).toBeVisible();
+          await expect(page.getByText(own.productName,{exact:true}).first()).toBeVisible();
+          await expect(page.getByText(foreign.productName,{exact:true})).toHaveCount(0);
+          const target=page.getByRole('link',{name:doc.backName,exact:true});
+          const samples=[];
+          for(const factor of [1,2]) {
+            const actual=await zoom(factor);
+            await page.waitForFunction(f=>Math.abs(devicePixelRatio-f)<0.1,factor);
+            const g=await geometry(page);
+            assert.ok(Math.abs(g.visualScale-1)<0.01 && g.scroll<=g.client+2,'Transaction detail overflow or pinch zoom: '+route+' '+JSON.stringify(g));
+            assert.ok(g.inner*g.dpr<=1600,'Transaction detail exceeds X11 capture');
+            if(factor===2) assert.ok(Math.abs(g.inner*2-samples[0].geometry.inner)<=12,'Transaction detail native reflow missing');
+            const focus=await tabTo(page,target);
+            assert.ok(focus.focus.outline!=='none' || focus.focus.shadow!=='none','Transaction detail focus indicator missing');
+            const screenshot=await capture(page,tenant+'-'+doc.route.slice(1)+'-detalle-'+factor*100+'-focus');
+            await measurePrivateContrast(page,tenant,route,actual,'keyboard-focus');
+            samples.push({zoom:actual,geometry:g,focus,screenshot});
+          }
+          await page.keyboard.press('Enter');
+          await expect(page).toHaveURL(u=>u.pathname===doc.back);
+          const [{response:denied,body:deniedBody}]=await Promise.all([
+            waitForJsonResponse(page,r=>isApi(r,foreignPath),foreignPath),page.goto(origin+foreignPath)
+          ]);
+          assert.equal(denied.status(),404,'Foreign document must be concealed: '+route);
+          const headers=await denied.request().allHeaders();
+          assert.ok(headers.authorization==='Bearer '+jwt && headers['x-empresa-id']===String(tenant),'Foreign request requires own JWT and tenant');
+          assert.ok(deniedBody?.data==null,'Foreign document body exposed');
+          await expect(page.getByText(doc.error,{exact:true})).toBeVisible();
+          await expect(page.getByText(other.number,{exact:true})).toHaveCount(0);
+          await expect(page.getByText(foreign.productName,{exact:true})).toHaveCount(0);
+          const deniedZoom=await zoom(2);
+          await page.waitForFunction(f=>Math.abs(devicePixelRatio-f)<0.1,2);
+          const deniedGeometry=await geometry(page);
+          assert.ok(deniedGeometry.scroll<=deniedGeometry.client+2 && Math.abs(deniedGeometry.dpr-2)<0.1,'Denied transaction must reflow: '+route+' '+JSON.stringify(deniedGeometry));
+          assert.ok(Math.abs(deniedGeometry.visualScale-1)<0.01 && deniedGeometry.inner*deniedGeometry.dpr<=1600);
+          assert.ok(Math.abs(deniedGeometry.inner*2-samples[0].geometry.inner)<=12);
+          const deniedFocus=await tabTo(page,target);
+          const deniedScreenshot=await capture(page,tenant+'-'+doc.route.slice(1)+'-detalle-200-denied');
+          await measurePrivateContrast(page,tenant,route,deniedZoom,'foreign-denied');
+          assert.deepEqual(writes,[],'Transaction detail must not mutate API state');
+          transactionDetailEvidence.push({tenant,route,samples,keyboardReturn:true,foreignDenied:true,deniedGeometry,deniedFocus,deniedScreenshot,noMutation:true});
+          await zoom(1);
+        } finally {page.off('request',observe);}
+      }
+    }
+    if (suite === 'V19') {
       // Positive acceptance of the existing read-only sector surface with native browser zoom.
       // No grants, activation, mocked requests or fabricated module data.
       const route = '/extensiones-sectoriales';
@@ -1170,7 +1271,7 @@ for (const [tenant, username] of users) {
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
       scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 provider edit with isolated API fixture and readback; classification edit guard denial and isolated API read; projected dynamic configuration; sector preview and purchase/sale paginated read/filter; roles list/create/edit with unsaved form validation; permission matrix read/filter; real product detail positive/foreign denial; two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine,
-      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,classificationFormEvidence,configurationEvidence,sectorEvidence,transactionEvidence,roleEvidence,userEvidence,permissionEvidence,productDetailEvidence,routeCoverage} : {})},null,2));
+      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,classificationFormEvidence,configurationEvidence,sectorEvidence,transactionEvidence,roleEvidence,userEvidence,permissionEvidence,productDetailEvidence,transactionDetailEvidence,routeCoverage} : {})},null,2));
   }
 }
 assert.equal(evidence.length,2*(3+Object.keys(listCases).length),'Every selected private route for both tenants must pass');
@@ -1244,9 +1345,14 @@ if (suite === 'V19') {
     assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
     assert.ok(item.keyboardReturn && item.foreignDenied && item.noMutation && item.deniedScreenshot,'Product detail evidence incomplete');
   }
+  assert.equal(transactionDetailEvidence.length,users.length*3,'All three real transaction details per tenant');
+  for(const item of transactionDetailEvidence) {
+    assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
+    assert.ok(item.keyboardReturn && item.foreignDenied && item.noMutation && item.deniedScreenshot,'Transaction detail evidence incomplete');
+  }
   // Two additional samples per tenant: required role name after blur at native 100/200.
   const requiredRoleNameZooms = [1,2];
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 33 + requiredRoleNameZooms.length);
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 33 + 9 + requiredRoleNameZooms.length);
   for (const [tenant] of users) {
     const roleCreate = roleEvidence.find(e=>e.tenant===tenant && e.route==='/roles/nuevo');
     const samples = roleCreate?.form?.invalidNameContrast;
@@ -1270,7 +1376,7 @@ if (suite === 'V19') {
   const matrix = routeCoverage.map(({tenant,projected})=>{
     const passed = new Set(evidence.filter(e=>e.tenant===tenant).flatMap(e=>
       [e.route,...(e.form100 && e.formKeyboard?.noMutation ? [e.route+'/nuevo'] : [])]));
-    for (const e of [...clientFormEvidence,...providerFormEvidence,...configurationEvidence,...sectorEvidence,...transactionEvidence,...roleEvidence,...userEvidence,...permissionEvidence,...productDetailEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
+    for (const e of [...clientFormEvidence,...providerFormEvidence,...configurationEvidence,...sectorEvidence,...transactionEvidence,...roleEvidence,...userEvidence,...permissionEvidence,...productDetailEvidence,...transactionDetailEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
     return {tenant,projected,positive:[...passed].sort(),
       projectedNotCovered:projected.filter(r=>!passed.has(r)),
       positiveOutsideProjection:[...passed].filter(r=>!projected.includes(r)).sort(),
