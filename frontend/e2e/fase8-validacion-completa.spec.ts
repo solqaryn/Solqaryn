@@ -457,6 +457,31 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
 
         // Apply the existing platform contrast evaluator to the authenticated ERP matrix.
         await page.evaluate(() => document.fonts.ready);
+        if (route === '/cargas-masivas') {
+          const hero = main.locator('.page-hero');
+          await expect(hero).toBeVisible();
+          const evidence = await auditCssTextContrast(hero);
+          expect.soft(evidence.evaluados, 'bulk hero text').toBeGreaterThanOrEqual(5);
+          expect.soft(evidence.indeterminados, 'bulk hero contrast').toEqual({});
+          expect.soft(evidence.fallos, 'bulk hero contrast').toEqual([]);
+          await attachJson(testInfo, 'erp-bulk-hero-contrast', evidence);
+        }
+        if (route === '/dashboard') {
+          const labels = main.locator('.chart-column small');
+          const count = await labels.count();
+          expect.soft(count, 'dashboard seeded chart labels').toBeGreaterThan(0);
+          const evidence = [];
+          for (let i = 0; i < count; i++) {
+            const label = labels.nth(i);
+            await expect(label).toBeVisible();
+            const result = await auditCssTextContrast(label);
+            expect.soft(result.evaluados, 'dashboard chart label').toBe(1);
+            expect.soft(result.indeterminados, 'dashboard chart label').toEqual({});
+            expect.soft(result.fallos, 'dashboard chart label').toEqual([]);
+            evidence.push(result);
+          }
+          await attachJson(testInfo, 'erp-dashboard-label-contrast', { count, labels: evidence });
+        }
         // The dependent selects remain disabled; their visible labels must still be legible.
         const dependentLabels = route === '/productos' ? [/^Modelo$/] :
           route === '/inventario/movimientos' ? [/^Variante$/, /^Ubicación$/] : [];

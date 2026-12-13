@@ -44,9 +44,7 @@
   padding: 30px 32px;
   border-radius: 24px;
   color: #f8fafc;
-  background:
-    radial-gradient(circle at 82% 18%, rgba(56, 189, 248, .22), transparent 32%),
-    linear-gradient(135deg, #0f172a, #172554 58%, #0f3d5e);
+  background: #172554;
   box-shadow: 0 20px 45px rgba(15, 23, 42, .18);
 }
 
@@ -73,8 +71,7 @@ h1 { font-size: clamp(2rem, 4vw, 3.4rem); line-height: 1.05; }
   padding: 16px 18px;
   border: 1px solid rgba(255, 255, 255, .16);
   border-radius: 16px;
-  background: rgba(255, 255, 255, .08);
-  backdrop-filter: blur(10px);
+  background: #24365d;
 }
 .hero-badge mat-icon { color: #67e8f9; }
 .hero-badge strong, .hero-badge span { display: block; }
@@ -94,7 +91,7 @@ h1 { font-size: clamp(2rem, 4vw, 3.4rem); line-height: 1.05; }
   height: 38px;
   border-radius: 12px;
   color: #fff;
-  background: linear-gradient(135deg, #0369a1, #2563eb);
+  background: #0369a1;
   font-weight: 800;
 }
 .full-width { width: 100%; }
