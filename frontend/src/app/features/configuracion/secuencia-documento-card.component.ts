@@ -1,5 +1,5 @@
 
-import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, effect, untracked, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -7,7 +7,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { defaultIfEmpty } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { SecuenciaDocumentoConsulta } from '../../core/models/secuencia-documento.model';
 import { SecuenciaDocumentoService } from '../../services/secuencia-documento.service';
@@ -58,7 +60,7 @@ import { SecuenciaDocumentoService } from '../../services/secuencia-documento.se
             }
           </mat-form-field>
 
-          <button mat-stroked-button type="submit" [disabled]="form.invalid || loading()">
+          <button mat-stroked-button type="submit" [disabled]="!puedeVer() || form.invalid || loading() || reserving()">
             @if (loading()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>search</mat-icon> }
             Consultar
           </button>
@@ -80,7 +82,7 @@ import { SecuenciaDocumentoService } from '../../services/secuencia-documento.se
 
           @if (puedeEditar()) {
             <div class="actions">
-              <button mat-flat-button color="primary" type="button" (click)="reservarSiguiente()" [disabled]="reserving() || !item.activa">
+              <button mat-flat-button color="primary" type="button" (click)="reservarSiguiente()" [disabled]="reserving() || loading() || !item.activa || !puedeEditar()">
                 @if (reserving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>confirmation_number</mat-icon> }
                 Reservar siguiente número
               </button>
@@ -121,105 +123,157 @@ export class SecuenciaDocumentoCardComponent implements OnInit {
   private readonly tenant = inject(TenantContextService);
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly contexto = this.tenant.contextoVerificado;
 
   readonly loading = signal(false);
   readonly reserving = signal(false);
   readonly consulted = signal(false);
   readonly errorMessage = signal<string | null>(null);
-  readonly secuencia = signal<SecuenciaDocumentoConsulta | null>(null);
-  readonly puedeEditar = signal(false);
-  readonly tenantId = this.tenant.empresaIdVerificada;
-  private revisionConsulta = 0;
-  readonly secuenciaVigente = computed(() => {
-    const item = this.secuencia();
-    return item && item.empresaId === this.tenantId() ? item : null;
+  readonly tenantId = computed(() => this.contexto()?.empresaId ?? null);
+  readonly puedeVer = computed(() => !!this.contexto() && this.permisos.puede('Configuracion', 'Ver'));
+  readonly puedeEditar = computed(() => this.puedeVer() && this.permisos.puede('Configuracion', 'Editar'));
+  private readonly resultado = signal<{ contexto: TenantContextoVerificado; data: SecuenciaDocumentoConsulta } | null>(null);
+  readonly secuencia = computed(() => {
+    const item = this.resultado();
+    return item && item.contexto === this.contexto() && this.puedeVer() ? item.data : null;
   });
+  readonly secuenciaVigente = this.secuencia;
+  private contextoActual = this.contexto();
+  private lecturaActual = this.puedeVer();
+  private edicionActual = this.puedeEditar();
+  private generacion = 0;
+  private revisionConsulta = 0;
+  private iniciado = false;
 
   readonly form = this.fb.group({
     tipoDocumento: ['FACTURA', [Validators.required, Validators.maxLength(80)]],
     sucursalId: [null as number | null, [Validators.min(1)]]
   });
 
+  constructor() {
+    effect(() => {
+      const contexto = this.contexto(), ver = this.puedeVer(), editar = this.puedeEditar();
+      if (this.iniciado && (contexto !== this.contextoActual || ver !== this.lecturaActual || editar !== this.edicionActual))
+        untracked(() => this.sincronizarContexto());
+    });
+  }
+
   ngOnInit(): void {
-    this.puedeEditar.set(this.permisos.puede('Configuracion', 'Editar'));
+    this.iniciado = true;
+    this.sincronizarContexto();
+    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      ++this.revisionConsulta;
+      this.resultado.set(null);
+      this.consulted.set(false);
+      this.loading.set(false);
+      if (!this.reserving()) this.errorMessage.set(null);
+    });
+  }
+
+  private sincronizarContexto(): void {
+    const contexto = this.contexto(), ver = this.puedeVer(), editar = this.puedeEditar();
+    if (contexto === this.contextoActual && ver === this.lecturaActual && editar === this.edicionActual) return;
+    this.contextoActual = contexto; this.lecturaActual = ver; this.edicionActual = editar;
+    ++this.generacion; ++this.revisionConsulta;
+    this.loading.set(false); this.reserving.set(false); this.consulted.set(false);
+    this.resultado.set(null); this.errorMessage.set(null);
+    this.form.reset({ tipoDocumento: 'FACTURA', sucursalId: null }, { emitEvent: false });
+    this.form.enable({ emitEvent: false });
+  }
+
+  private vigente(contexto: TenantContextoVerificado, generacion: number): boolean {
+    return this.contexto() === contexto && this.generacion === generacion && this.puedeVer();
+  }
+
+  private ambito(): { tipoDocumento: string; sucursalId: number | null } | null {
+    const raw = this.form.getRawValue(), tipo = raw.tipoDocumento?.trim().toUpperCase();
+    const sucursalId = this.normalizarSucursal(raw.sucursalId);
+    return this.form.invalid || !tipo || tipo.length > 80 ||
+      (raw.sucursalId !== null && raw.sucursalId !== undefined && sucursalId === null)
+      ? null : { tipoDocumento: tipo, sucursalId };
+  }
+
+  private coincide(item: { empresaId: number; sucursalId: number | null; tipoDocumento: string } | null | undefined,
+    empresaId: number, ambito: { tipoDocumento: string; sucursalId: number | null }): boolean {
+    return !!item && item.empresaId === empresaId && item.sucursalId === ambito.sucursalId &&
+      typeof item.tipoDocumento === 'string' && item.tipoDocumento === ambito.tipoDocumento;
+  }
+
+  private valida(item: SecuenciaDocumentoConsulta | null | undefined, empresaId: number,
+    ambito: { tipoDocumento: string; sucursalId: number | null }): item is SecuenciaDocumentoConsulta {
+    return !!item && this.coincide(item, empresaId, ambito) && Number.isSafeInteger(item.ultimoValor) && item.ultimoValor >= 0 &&
+      typeof item.prefijo === 'string' && Number.isInteger(item.longitudNumero) && item.longitudNumero >= 1 &&
+      item.longitudNumero <= 18 && typeof item.activa === 'boolean' &&
+      (item.ultimoValor === 0 ? item.ultimoNumeroFormateado === null :
+        item.ultimoNumeroFormateado === item.prefijo + String(item.ultimoValor).padStart(item.longitudNumero, '0'));
   }
 
   consultar(): void {
+    this.sincronizarContexto();
     if (this.reserving()) return;
     const revision = ++this.revisionConsulta;
-    const empresaId = this.tenantId();
-    if (empresaId === null || this.form.invalid || !this.form.controls.tipoDocumento.value?.trim() ||
-        (this.form.controls.sucursalId.value !== null && this.normalizarSucursal(this.form.controls.sucursalId.value) === null)) {
-      this.loading.set(false);
-      this.secuencia.set(null);
+    const contexto = this.contexto(), ambito = this.ambito(), generacion = this.generacion;
+    this.resultado.set(null); this.errorMessage.set(null);
+    if (!contexto || !this.puedeVer() || !ambito) {
+      this.loading.set(false); this.consulted.set(false);
       return;
     }
-
-    const tipoDocumento = this.form.controls.tipoDocumento.value?.trim() ?? '';
-    const sucursalId = this.normalizarSucursal(this.form.controls.sucursalId.value);
-
-    this.loading.set(true);
-    this.consulted.set(true);
-    this.errorMessage.set(null);
-    this.secuencia.set(null);
-
-    this.service.obtener(empresaId, sucursalId, tipoDocumento).subscribe({
-      next: (response) => {
-        if (revision !== this.revisionConsulta) return;
-        this.loading.set(false);
-        if (empresaId !== this.tenantId()) return;
-        if (!response.success || (response.data && (response.data.empresaId !== empresaId ||
-            response.data.sucursalId !== sucursalId || response.data.tipoDocumento.toUpperCase() !== tipoDocumento.toUpperCase()))) {
-          this.errorMessage.set(response.message || 'No se pudo consultar la numeración del ámbito seleccionado.');
-          return;
+    const vigente = () => this.vigente(contexto, generacion) && revision === this.revisionConsulta;
+    this.loading.set(true); this.consulted.set(true);
+    this.service.obtener(contexto.empresaId, ambito.sucursalId, ambito.tipoDocumento)
+      .pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: response => {
+          if (!vigente()) return;
+          this.loading.set(false);
+          if (response?.success !== true || !this.valida(response.data, contexto.empresaId, ambito)) {
+            this.errorMessage.set(response?.message || 'No se pudo verificar la numeración del ámbito seleccionado.');
+            return;
+          }
+          this.resultado.set({ contexto, data: response.data });
+        },
+        error: error => {
+          if (!vigente()) return;
+          this.loading.set(false);
+          this.errorMessage.set(error.error?.message ?? 'No se pudo consultar la numeración.');
         }
-        this.secuencia.set(response.data ?? null);
-      },
-      error: (error) => {
-        if (revision !== this.revisionConsulta) return;
-        this.loading.set(false);
-        if (empresaId !== this.tenantId()) return;
-        this.errorMessage.set(error.error?.message ?? 'No se pudo consultar la numeración.');
-      }
-    });
+      });
   }
 
   reservarSiguiente(): void {
-    const empresaId = this.tenantId();
-    const item = this.secuenciaVigente();
-    if (empresaId === null || !item || !item.activa || !this.puedeEditar() || !this.permisos.puede('Configuracion', 'Editar') ||
-        this.reserving() || this.loading() || item.sucursalId !== this.normalizarSucursal(this.form.controls.sucursalId.value) ||
-        item.tipoDocumento.toUpperCase() !== (this.form.controls.tipoDocumento.value || '').trim().toUpperCase()) return;
-
-    this.reserving.set(true);
-    this.errorMessage.set(null);
-
-    this.service.reservarSiguiente({
-      empresaId,
-      sucursalId: item.sucursalId,
-      tipoDocumento: item.tipoDocumento
-    }).subscribe({
-      next: (response) => {
-        this.reserving.set(false);
-        if (empresaId !== this.tenantId()) return;
-        if (!response.success || !response.data || response.data.empresaId !== empresaId ||
-            response.data.sucursalId !== item.sucursalId || response.data.tipoDocumento.toUpperCase() !== item.tipoDocumento.toUpperCase()) {
-          this.errorMessage.set(response.message || 'No se pudo reservar el siguiente número.');
-          return;
-        }
-        this.snackBar.open(`Número reservado: ${response.data.numero}`, 'Cerrar', { duration: 5000 });
-        this.consultar();
-      },
-      error: (error) => {
-        this.reserving.set(false);
-        this.errorMessage.set(error.error?.message ?? 'No se pudo reservar el siguiente número.');
-      }
-    });
+    this.sincronizarContexto();
+    const contexto = this.contexto(), ambito = this.ambito(), item = this.secuenciaVigente();
+    if (!contexto || !ambito || !item || !item.activa || !this.puedeEditar() || this.reserving() || this.loading() ||
+        !this.coincide(item, contexto.empresaId, ambito) || item.ultimoValor >= Number.MAX_SAFE_INTEGER) return;
+    const generacion = this.generacion, revision = ++this.revisionConsulta;
+    this.reserving.set(true); this.errorMessage.set(null); this.resultado.set(null); this.consulted.set(false);
+    this.form.disable({ emitEvent: false });
+    const finalizar = () => {
+      if (!this.vigente(contexto, generacion)) return false;
+      this.reserving.set(false); this.form.enable({ emitEvent: false });
+      return revision === this.revisionConsulta && this.puedeEditar();
+    };
+    const incierto = () => this.errorMessage.set('No se pudo acreditar la reserva. Consulta la numeración vigente antes de solicitar otro número.');
+    this.service.reservarSiguiente({ empresaId: contexto.empresaId, sucursalId: item.sucursalId, tipoDocumento: item.tipoDocumento })
+      .pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: response => {
+          if (!finalizar()) return;
+          const data = response?.data;
+          if (response?.success !== true || !data || !this.coincide(data, contexto.empresaId, ambito) ||
+              !Number.isSafeInteger(data.valor) || data.valor <= item.ultimoValor ||
+              data.numero !== item.prefijo + String(data.valor).padStart(item.longitudNumero, '0')) {
+            incierto(); return;
+          }
+          this.snackBar.open(`Número reservado: ${data.numero}`, 'Cerrar', { duration: 5000 });
+          this.consultar();
+        },
+        error: () => { if (finalizar()) incierto(); }
+      });
   }
 
   private normalizarSucursal(value: number | null): number | null {
-    if (value === null || value === undefined || value === ('' as unknown as number)) return null;
+    if (value === null || value === undefined) return null;
     const parsed = Number(value);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
   }
 }
