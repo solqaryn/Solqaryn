@@ -19,9 +19,9 @@
 }
 
 .badge {
-  font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; background: #f3f4f6; color: #6b7280;
-  &.success { background: #ecfdf5; color: var(--color-success); }
-  &.danger { background: #fef2f2; color: var(--color-danger); }
+  font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; background: #f3f4f6; color: #4b5563;
+  &.success { background: #ecfdf5; color: var(--color-success-text); }
+  &.danger { background: #fef2f2; color: var(--color-danger-text); }
 }
 
 .detail-grid {

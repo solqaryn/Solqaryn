@@ -898,6 +898,17 @@ for (const [tenant, username] of users) {
         await expect(page.getByRole('heading',{name:'Detalle de usuario',exact:true})).toBeVisible();
         const detailSamples=await sampleUser('/usuarios/:id',page.getByRole('link',{name:'Volver al listado',exact:true}),'usuarios-detalle',async()=>{
           await expect(page.getByRole('heading',{name:own.nombreCompleto,exact:true})).toBeVisible();
+          const badge=page.locator('app-usuario-detail .estado-badges .badge');
+          const detailUser=detailBody.data;
+          assert.equal(typeof detailUser.activo,'boolean');
+          assert.equal(typeof detailUser.bloqueado,'boolean');
+          await expect(badge).toHaveCount(1);
+          await expect(badge).toBeVisible();
+          await expect(badge).toHaveText(detailUser.bloqueado?'Bloqueado':detailUser.activo?'Activo':'Inactivo');
+          const {auditCssTextContrast}=await import('./css-text-contrast.ts');
+          const badgeAudit=await auditCssTextContrast(badge);
+          assert.equal(badgeAudit.evaluados,1,'User status badge must be measurable');
+          assert.deepEqual(badgeAudit.fallos,[],'User status badge contrast');
         });
         const editPath=detailPath+'/editar';
         const [{response:edit,body:editBody}]=await Promise.all([
