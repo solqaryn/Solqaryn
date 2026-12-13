@@ -423,13 +423,18 @@ test.describe('C15-04.M05.04 UX real, incremento no global',()=>{
       ['/tienda/categorias','#contenido-categorias']
     ];
     for(const [url,target] of routes){
-      const page=await context.newPage(); // Fresh tab guarantees real initial keyboard sequence.
+      const page=await context.newPage(); // Fresh tab preserves the initial keyboard sequence.
       try {
+      await page.bringToFront();
       await page.goto(url,{waitUntil:'domcontentloaded'});
       const skip=page.locator('a.skip-link').first();
+      // DOMContentLoaded can precede Angular lazy route rendering. Wait for the
+      // actual route and bound link, without moving focus or retrying Tab.
+      await expect(page.locator(target)).toBeVisible();
+      await expect(skip).toHaveAttribute('href',url+target);
+      await expect(page.getByRole('heading',{level:1})).toHaveCount(1);
       await page.keyboard.press('Tab');
       await expect(skip).toBeFocused();
-      await expect(skip).toHaveAttribute('href',url+target);
       expect(await skip.evaluate(el=>el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
       await page.keyboard.press('Enter');
       await expect(page.locator(target)).toBeVisible();
