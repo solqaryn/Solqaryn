@@ -1546,6 +1546,14 @@ if (suite === 'V19') {
   assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
   const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
   assert.equal(keys.size, expected, 'No duplicate contrast evidence');
+  // Emit all measured failures before the existing fail-closed assertions.
+  // The contrast oracle records numeric/structural data, never field values.
+  const measuredContrastFailures = contrastEvidence
+    .filter(sample => sample.fallos.length > 0)
+    .map(({tenant, route, zoom, state, fallos}) => ({tenant, route, zoom, state, fallos}));
+  if (measuredContrastFailures.length > 0) {
+    console.error('[C1504_CONTRAST_FAILURES]', JSON.stringify(measuredContrastFailures));
+  }
   for (const sample of contrastEvidence) {
     assert.deepEqual(sample.fallos, [], 'Measurable text contrast: tenant ' + sample.tenant + ' ' + sample.route + ' zoom ' + sample.zoom + ' ' + sample.state);
   }

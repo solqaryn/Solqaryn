@@ -1,3 +1,4 @@
+@use '@angular/material' as mat;
 @use './styles/enterprise-design-system';
 @use './styles/m10-accessibility';
 
@@ -231,6 +232,13 @@ mat-icon {
 .mat-mdc-form-field {
   min-width: 0;
   color: var(--color-text);
+
+  // Keep visible labels legible when a field is disabled by permissions,
+  // dependencies or read-only state. This only changes the theme token;
+  // Material and application authorization retain the disabled behavior.
+  @include mat.form-field-overrides((
+    outlined-disabled-label-text-color: var(--color-text, #111827)
+  ));
 }
 
 .mat-mdc-form-field-subscript-wrapper {
