@@ -1,11 +1,12 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, effect, untracked, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { finalize } from 'rxjs';
+import { defaultIfEmpty, finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { environment } from '../../../environments/environment';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
-import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ApiResponse } from '../../core/models/api-response.model';
 
 type ModoEnvio = 'directo' | 'plantilla';
@@ -260,15 +261,37 @@ export class EmailEmpresarialCardComponent implements OnInit {
   readonly sending = signal(false);
   readonly error = signal<string | null>(null);
   readonly success = signal<string | null>(null);
-  readonly items = signal<EmailEmpresarialResultado[]>([]);
-  readonly total = signal(0);
+  private readonly itemsActuales = signal<EmailEmpresarialResultado[]>([]);
+  private readonly totalActual = signal(0);
+  private readonly contextoLeido = signal<TenantContextoVerificado | null>(null);
+  readonly items = computed(() => this.contextoLeido() === this.contexto() && this.puedeVer() ? this.itemsActuales() : []);
+  readonly total = computed(() => this.contextoLeido() === this.contexto() && this.puedeVer() ? this.totalActual() : 0);
   readonly pagina = signal(1);
   readonly tamano = 25;
   readonly modo = signal<ModoEnvio>('directo');
   readonly claveIdempotencia = signal(this.nuevaClaveIdempotencia());
-  readonly empresaId = computed(() => this.tenantContext.empresaIdVerificada());
+  private readonly contexto = this.tenantContext.contextoVerificado;
+  readonly empresaId = computed(() => this.contexto()?.empresaId ?? null);
   readonly puedeVer = computed(() => this.permisos.puede('Configuracion', 'Ver'));
   readonly puedeCrear = computed(() => this.permisos.puede('Configuracion', 'Crear'));
+  private readonly destroyRef = inject(DestroyRef);
+  private contextoActual = this.contexto();
+  private permisoLectura = this.puedeVer();
+  private permisoCreacion = this.puedeCrear();
+  private generacion = 0;
+  private revisionConsulta = 0;
+  private payloadPendiente: string | null = null;
+  private iniciado = false;
+
+  constructor() {
+    effect(() => {
+      const contexto = this.contexto();
+      const ver = this.puedeVer(), crear = this.puedeCrear();
+      if (this.iniciado && (contexto !== this.contextoActual || ver !== this.permisoLectura || crear !== this.permisoCreacion)) {
+        untracked(() => { this.sincronizarContexto(); if (this.empresaId() && this.puedeVer()) this.cargar(); });
+      }
+    });
+  }
 
   readonly estados: EstadoOpcion[] = [
     { valor: null, etiqueta: 'Todos' },
@@ -293,7 +316,25 @@ export class EmailEmpresarialCardComponent implements OnInit {
   correlationFiltro = '';
 
   ngOnInit(): void {
+    this.iniciado = true;
+    this.sincronizarContexto();
     if (this.empresaId() && this.puedeVer()) this.cargar();
+  }
+
+  private sincronizarContexto(): void {
+    const contexto = this.contexto(), ver = this.puedeVer(), crear = this.puedeCrear();
+    if (contexto === this.contextoActual && ver === this.permisoLectura && crear === this.permisoCreacion) return;
+    this.contextoActual = contexto; this.permisoLectura = ver; this.permisoCreacion = crear;
+    ++this.generacion; ++this.revisionConsulta;
+    this.loading.set(false); this.sending.set(false);
+    this.contextoLeido.set(null); this.itemsActuales.set([]); this.totalActual.set(0); this.pagina.set(1);
+    this.estadoFiltro = null; this.correlationFiltro = '';
+    this.error.set(null); this.success.set(null);
+    this.reiniciarBorrador();
+  }
+
+  private vigente(contexto: TenantContextoVerificado, generacion: number): boolean {
+    return this.contexto() === contexto && this.generacion === generacion && this.puedeVer();
   }
 
   envioValido(): boolean {
@@ -305,70 +346,96 @@ export class EmailEmpresarialCardComponent implements OnInit {
   }
 
   cambiarModo(modo: ModoEnvio): void {
+    this.sincronizarContexto();
+    if (this.sending()) return;
     this.modo.set(modo);
     this.error.set(null);
   }
 
   registrar(): void {
-    const empresaId = this.empresaId();
-    if (!empresaId || !this.puedeCrear() || !this.envioValido()) {
+    this.sincronizarContexto();
+    const contexto = this.contexto();
+    if (this.sending()) return;
+    if (!contexto || !this.puedeVer() || !this.puedeCrear() || !this.envioValido()) {
       this.error.set('No existe un tenant verificado, permiso suficiente o un borrador válido.');
       return;
     }
-
+    const generacion = this.generacion;
     const request = this.crearRequest();
+    const payload = JSON.stringify(request);
+    if (this.payloadPendiente !== null && this.payloadPendiente !== payload)
+      this.claveIdempotencia.set(this.nuevaClaveIdempotencia());
+    this.payloadPendiente = payload;
     const headers = new HttpHeaders({ 'Idempotency-Key': this.claveIdempotencia() });
     this.sending.set(true);
-    this.error.set(null);
-    this.success.set(null);
+    this.error.set(null); this.success.set(null);
 
     this.http.post<ApiResponse<EmailEmpresarialResultado>>(
-      `${this.apiBase}/${empresaId}`,
-      request,
-      { headers }
-    ).pipe(finalize(() => this.sending.set(false))).subscribe({
+      `${this.apiBase}/${contexto.empresaId}`, request, { headers }
+    ).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        if (this.contexto() === contexto && this.generacion === generacion) this.sending.set(false);
+      })
+    ).subscribe({
       next: (response) => {
-        this.success.set(`Correo ${response.data.mensajeId} registrado de forma durable.`);
-        this.limpiarBorrador();
+        if (!this.vigente(contexto, generacion) || !this.puedeCrear()) return;
+        const data = response?.data;
+        if (response?.success !== true || !data || data.empresaId !== contexto.empresaId ||
+            typeof data.mensajeId !== 'string' || !data.mensajeId.trim()) {
+          this.error.set(response?.message || 'No se pudo acreditar el registro. Reintenta con la misma clave.');
+          return;
+        }
+        this.success.set(`Correo ${data.mensajeId} registrado de forma durable.`);
+        this.reiniciarBorrador();
         this.cargar();
       },
       error: (err: HttpErrorResponse) => {
-        this.error.set(this.detalleError(err, 'No se pudo registrar el correo. Puedes reintentar con la misma clave sin duplicarlo.'));
+        if (this.vigente(contexto, generacion) && this.puedeCrear())
+          this.error.set(this.detalleError(err, 'No se pudo registrar el correo. Puedes reintentar con la misma clave sin duplicarlo.'));
       }
     });
   }
 
   cargar(): void {
-    const empresaId = this.empresaId();
-    if (!empresaId || !this.puedeVer()) {
-      this.items.set([]);
-      this.total.set(0);
+    this.sincronizarContexto();
+    const contexto = this.contexto();
+    const revision = ++this.revisionConsulta;
+    if (!contexto || !this.puedeVer()) {
+      this.contextoLeido.set(null); this.itemsActuales.set([]); this.totalActual.set(0); this.loading.set(false);
       return;
     }
-
-    let params = new HttpParams()
-      .set('pagina', String(this.pagina()))
-      .set('tamano', String(this.tamano));
+    const generacion = this.generacion;
+    const pagina = this.pagina();
+    let params = new HttpParams().set('pagina', String(pagina)).set('tamano', String(this.tamano));
     if (this.estadoFiltro !== null) params = params.set('estado', String(this.estadoFiltro));
     if (this.correlationFiltro.trim()) params = params.set('correlationId', this.correlationFiltro.trim());
+    const vigente = () => revision === this.revisionConsulta && this.vigente(contexto, generacion);
+    const limpiar = () => { this.contextoLeido.set(null); this.itemsActuales.set([]); this.totalActual.set(0); };
 
     this.loading.set(true);
     this.error.set(null);
-    this.http.get<ApiResponse<PaginaEmailEmpresarial>>(
-      `${this.apiBase}/${empresaId}`,
-      { params }
-    ).pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: (response) => {
-        this.items.set(response.data.items);
-        this.total.set(response.data.total);
-        this.pagina.set(response.data.pagina);
-      },
-      error: (err: HttpErrorResponse) => {
-        this.items.set([]);
-        this.total.set(0);
-        this.error.set(this.detalleError(err, 'No se pudo consultar la cola de correo empresarial.'));
-      }
-    });
+    limpiar();
+    this.http.get<ApiResponse<PaginaEmailEmpresarial>>(`${this.apiBase}/${contexto.empresaId}`, { params })
+      .pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
+        finalize(() => { if (vigente()) this.loading.set(false); }))
+      .subscribe({
+        next: (response) => {
+          if (!vigente()) return;
+          const data = response?.data;
+          if (response?.success !== true || !data || !Array.isArray(data.items) ||
+              data.pagina !== pagina || data.tamano !== this.tamano ||
+              !Number.isSafeInteger(data.total) || data.total < 0 || data.items.length > this.tamano ||
+              !data.items.every(item => !!item && item.empresaId === contexto.empresaId && typeof item.mensajeId === 'string' && !!item.mensajeId)) {
+            limpiar(); this.error.set(response?.message || 'No se pudo verificar la cola de correo empresarial.'); return;
+          }
+          this.itemsActuales.set(data.items); this.totalActual.set(data.total); this.pagina.set(data.pagina);
+          this.contextoLeido.set(contexto);
+        },
+        error: (err: HttpErrorResponse) => {
+          if (!vigente()) return;
+          limpiar(); this.error.set(this.detalleError(err, 'No se pudo consultar la cola de correo empresarial.'));
+        }
+      });
   }
 
   aplicarFiltros(): void {
@@ -383,6 +450,12 @@ export class EmailEmpresarialCardComponent implements OnInit {
   }
 
   limpiarBorrador(): void {
+    this.sincronizarContexto();
+    if (!this.sending()) this.reiniciarBorrador();
+  }
+
+  private reiniciarBorrador(): void {
+    this.payloadPendiente = null;
     this.destinatario = '';
     this.asunto = '';
     this.cuerpoTexto = '';

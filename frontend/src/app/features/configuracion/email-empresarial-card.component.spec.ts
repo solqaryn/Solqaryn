@@ -1,5 +1,5 @@
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { environment } from '../../../environments/environment';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -11,14 +11,19 @@ describe('N7.7.E correo empresarial UX', () => {
   const empresaVerificada = signal<number | null>(7);
   const permisoVer = signal(true);
   const permisoCrear = signal(true);
-  const tenantContext = { empresaIdVerificada: empresaVerificada };
+  const usuario = signal(1);
+  const contextoVerificado = computed(() => {
+    const empresaId = empresaVerificada();
+    return empresaId === null ? null : { empresaId, usuarioId: usuario(), rolId: 2, rolNombre: 'Operador', esAdministrador: false };
+  });
+  const tenantContext = { empresaIdVerificada: empresaVerificada, contextoVerificado };
   const permisos = {
     puede: vi.fn((_modulo: string, accion: string) => accion === 'Ver' ? permisoVer() : permisoCrear())
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
-    empresaVerificada.set(7);
+    empresaVerificada.set(7); usuario.set(1);
     permisoVer.set(true);
     permisoCrear.set(true);
     TestBed.configureTestingModule({
@@ -151,4 +156,84 @@ describe('N7.7.E correo empresarial UX', () => {
 
     expect(component.etiquetaEstado(2)).toBe('Reintento pendiente');
   });
+  const row = (empresaId: number, mensajeId = '11111111-1111-1111-1111-111111111111') => ({
+    mensajeId, empresaId, destinatario: 'fixture@example.invalid', asunto: 'Fixture',
+    plantillaCodigo: null, plantillaVersion: null, estado: 0, intentos: 0,
+    correlationId: null, providerMessageId: null, creadoEnUtc: '2026-12-13T00:00:00Z',
+    disponibleDesdeUtc: '2026-12-13T00:00:00Z', entregadoEnUtc: null, rebotadoEnUtc: null
+  });
+  const envelope = (data: unknown) => ({ success: true, data, message: '', errors: [] });
+  const page = (items: ReturnType<typeof row>[] = []) => envelope({ items, total: items.length, pagina: 1, tamano: 25 });
+  const endpoint = (id: number) => `${environment.apiUrl}/email-empresarial/tenants/${id}`;
+  const draft = (c: EmailEmpresarialCardComponent) => {
+    c.destinatario = 'fixture@example.invalid'; c.asunto = 'Fixture'; c.cuerpoHtml = '<p>Fixture</p>';
+  };
+
+  it('oculta datos anteriores inmediatamente y descarta respuestas tardías al cambiar de empresa', () => {
+    const c = createComponent();
+    c.cargar(); httpMock.expectOne(r => r.url === endpoint(7)).flush(page([row(7)]));
+    expect(c.items()).toHaveLength(1);
+    draft(c); c.cargar();
+    const old = httpMock.expectOne(r => r.url === endpoint(7));
+    empresaVerificada.set(8);
+    expect(c.items()).toEqual([]);
+    c.cargar();
+    const latest = httpMock.expectOne(r => r.url === endpoint(8));
+    latest.flush(page([row(8)])); old.flush(page([row(7)]));
+    expect(c.items().map(item => item.empresaId)).toEqual([8]);
+    expect(c.destinatario).toBe('');
+  });
+
+  it('no acepta una respuesta de la misma empresa cuando cambió el usuario', () => {
+    const c = createComponent();
+    draft(c); c.registrar();
+    const post = httpMock.expectOne(endpoint(7));
+    usuario.set(2);
+    post.flush(envelope(row(7)));
+    expect(c.success()).toBeNull();
+    c.cargar(); httpMock.expectOne(r => r.url === endpoint(7)).flush(page());
+    expect(c.destinatario).toBe('');
+  });
+
+  it('rechaza sobres fallidos, filas de otra empresa y consultas superadas', () => {
+    const c = createComponent();
+    c.cargar(); const old = httpMock.expectOne(r => r.url === endpoint(7));
+    c.cargar(); const latest = httpMock.expectOne(r => r.url === endpoint(7));
+    latest.flush(page([row(8)])); old.flush(page([row(7)]));
+    expect(c.items()).toEqual([]); expect(c.error()).toBeTruthy();
+    c.cargar(); httpMock.expectOne(r => r.url === endpoint(7)).flush({ ...page([row(7)]), success: false });
+    expect(c.items()).toEqual([]);
+  });
+
+  it('bloquea doble registro y conserva borrador y clave ante respuesta discordante', () => {
+    const c = createComponent(); draft(c);
+    const key = c.claveIdempotencia();
+    c.registrar(); c.registrar(); c.limpiarBorrador();
+    const post = httpMock.expectOne(endpoint(7));
+    post.flush(envelope(row(8)));
+    expect(c.success()).toBeNull(); expect(c.error()).toBeTruthy();
+    expect(c.claveIdempotencia()).toBe(key); expect(c.destinatario).toBe('fixture@example.invalid');
+    c.registrar(); const retry = httpMock.expectOne(endpoint(7));
+    expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+    retry.flush({ title: 'Sin servicio' }, { status: 503, statusText: 'Unavailable' });
+  });
+
+  it('no reutiliza una clave para un payload modificado tras un error', () => {
+    const c = createComponent(); draft(c);
+    c.registrar(); const first = httpMock.expectOne(endpoint(7));
+    const key = first.request.headers.get('Idempotency-Key');
+    first.flush({ title: 'Sin servicio' }, { status: 503, statusText: 'Unavailable' });
+    c.asunto = 'Otro fixture';
+    c.registrar(); const second = httpMock.expectOne(endpoint(7));
+    expect(second.request.headers.get('Idempotency-Key')).not.toBe(key);
+    second.flush({ title: 'Sin servicio' }, { status: 503, statusText: 'Unavailable' });
+  });
+
+  it('bloquea registro cuando se revoca lectura aunque se conserve Crear', () => {
+    const c = createComponent(); permisoVer.set(false);
+    draft(c); c.registrar();
+    httpMock.expectNone(r => r.url.includes('/email-empresarial/'));
+    expect(c.items()).toEqual([]); expect(c.error()).toBeTruthy();
+  });
+
 });
