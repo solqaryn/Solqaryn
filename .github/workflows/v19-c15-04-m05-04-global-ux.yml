@@ -198,10 +198,25 @@ jobs:
                 await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
               });
               const sample = await auditCssTextContrast(main);
+              const availabilityEvidence = [];
+              if (route === '/tienda/producto/demo-producto-1' ||
+                  route === '/tienda/categoria/demo-categoria-1') {
+                const badges = main.locator('.availability:visible');
+                await badges.first().waitFor({ state: 'visible' });
+                const count = await badges.count();
+                assert.ok(count > 0, route + ': actual availability badges present');
+                for (let i = 0; i < count; i++) {
+                  const badge = await auditCssTextContrast(badges.nth(i));
+                  assert.ok(badge.evaluados > 0, route + ': availability text measurable');
+                  assert.deepEqual(badge.indeterminados, {}, route + ': availability text not indeterminate');
+                  assert.deepEqual(badge.fallos, [], route + ': availability contrast');
+                  availabilityEvidence.push(badge);
+                }
+              }
               // Store the actual native zoom, measured values and indeterminate cases.
               // No synthetic foreground/background, payment or external dispatch.
               contrastEvidence.push({ route: route.startsWith('/tienda/pedido/') ? '/tienda/pedido/:id (demo)' : route,
-                zoom: factor, ...sample });
+                zoom: factor, ...sample, availabilityEvidence });
               assert.ok(Math.abs(sample.controlPositivo - 21) < 1e-8, 'Contrast positive control');
               assert.ok(sample.controlNegativo < 4.5, 'Contrast negative control');
               assert.ok(sample.evaluados > 0, route + ': nonempty measurable contrast sample');
@@ -424,6 +439,8 @@ jobs:
               await zoom(1);
             }
             assert.equal(contrastEvidence.length, 8, 'Four positive purchase surfaces at two native zoom factors');
+            assert.equal(contrastEvidence.filter(sample => sample.availabilityEvidence.length > 0).length, 4,
+              'Category and product availability individually measured at both native zoom factors');
             for (const sample of contrastEvidence) {
               assert.deepEqual(sample.fallos, [], sample.route + ' native zoom ' + sample.zoom + ': measurable text contrast');
             }
