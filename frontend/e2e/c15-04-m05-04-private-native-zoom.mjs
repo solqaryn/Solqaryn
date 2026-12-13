@@ -1,5 +1,5 @@
 // C15-04.M05.04: independent private native-zoom evidence in isolated P4/V19 CI.
-// No response interception, JWT storage injection or grants. V19 seeds synthetic clients via real API only.
+// No response interception, JWT storage injection or grants. V19 seeds synthetic clients and providers via real API only.
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
@@ -56,7 +56,10 @@ async function seedV19Fixtures() {
     const id = idOf(await call('POST','/clientes',201,jwt,tenant,
       {nombre:'Cliente privado '+label,tipoClienteId:typeId}));
     await call('PUT','/clientes/'+id,200,jwt,tenant,{nombre:'Cliente editado '+label,tipoClienteId:typeId});
-    fixtures.push({tenant,label,jwt,id});
+    const providerId = idOf(await call('POST','/proveedores',201,jwt,tenant,
+      {nombre:'Proveedor privado '+label}));
+    await call('PUT','/proveedores/'+providerId,200,jwt,tenant,{nombre:'Proveedor editado '+label,activo:true});
+    fixtures.push({tenant,label,jwt,id,providerId});
   }
   for (const own of fixtures) {
     const foreign = fixtures.find(x=>x.tenant!==own.tenant);
@@ -67,8 +70,15 @@ async function seedV19Fixtures() {
     const client = await call('GET','/clientes/'+own.id,200,own.jwt,own.tenant);
     assert.equal(client?.nombre,'Cliente editado '+own.label);
     await call('GET','/clientes/'+foreign.id,404,own.jwt,own.tenant);
+    assert.notEqual(own.providerId,foreign.providerId,'Provider fixtures must differ');
+    const providers = await call('GET','/proveedores',200,own.jwt,own.tenant);
+    assert.ok(Array.isArray(providers) && providers.some(x=>Number(x.id??x.Id)===own.providerId) &&
+      !providers.some(x=>Number(x.id??x.Id)===foreign.providerId),'Provider list isolation failed');
+    const provider = await call('GET','/proveedores/'+own.providerId,200,own.jwt,own.tenant);
+    assert.equal(provider?.nombre,'Proveedor editado '+own.label);
+    await call('GET','/proveedores/'+foreign.providerId,404,own.jwt,own.tenant);
   }
-  return fixtures.map(({tenant,id})=>({tenant,id}));
+  return fixtures.map(({tenant,id,providerId})=>({tenant,id,providerId}));
 }
 const clientFixtures = suite === 'V19' ? await seedV19Fixtures() : [];
 const out = resolve('c1504-private-native-zoom-evidence');
@@ -76,6 +86,7 @@ await mkdir(out, { recursive: true });
 const evidence = [];
 const contrastEvidence = [];
 const clientFormEvidence = [];
+const providerFormEvidence = [];
 const sectorEvidence = [];
 const transactionEvidence = [];
 const routeCoverage = [];
@@ -409,18 +420,19 @@ for (const [tenant, username] of users) {
       assert.ok(own, 'Own client fixture required');
       const cases = [
         {path:'/clientes/nuevo',route:'/clientes/nuevo',label:'/clientes-nuevo',title:'Nuevo Cliente',value:''},
-        {path:'/clientes/'+own.id+'/editar',route:'/clientes/:id/editar',label:'/clientes-editar',title:'Editar Cliente',value:'Cliente editado '+(tenant===1?'A':'B')}
+        {path:'/clientes/'+own.id+'/editar',route:'/clientes/:id/editar',label:'/clientes-editar',title:'Editar Cliente',value:'Cliente editado '+(tenant===1?'A':'B'),readPath:'/clientes/'+own.id},
+        {path:'/proveedores/'+own.providerId+'/editar',route:'/proveedores/:id/editar',label:'/proveedores-editar',title:'Editar Proveedor',value:'Proveedor editado '+(tenant===1?'A':'B'),readPath:'/proveedores/'+own.providerId,provider:true}
       ];
       for (const scenario of cases) {
         const edit = scenario.value !== '';
-        const read = edit ? page.waitForResponse(r=>isApi(r,'/clientes/'+own.id)) : null;
+        const read = edit ? page.waitForResponse(r=>isApi(r,scenario.readPath)) : null;
         await page.goto(origin+scenario.path);
         if (read) await verifiedRequest(await read,jwt,tenant);
         await expect(page).toHaveURL(origin+scenario.path);
         await expect(page.getByRole('heading',{name:scenario.title,exact:true})).toBeVisible();
         const input = page.locator('form input[formcontrolname="nombre"]');
         await expect(input).toHaveValue(scenario.value);
-        if (edit) {
+        if (edit && !scenario.provider) {
           await expect(page.locator('section[aria-labelledby="credito-cliente-title"] .error-message')).toBeVisible();
         }
         const beforeZoom = await zoom(1);
@@ -441,7 +453,7 @@ for (const [tenant, username] of users) {
         await measurePrivateContrast(page,tenant,scenario.route,afterZoom,'unsaved-form');
         // The original visible credit warning is a flat text surface. Demand
         // a measured sample, not merely an empty list of failures.
-        if (edit) {
+        if (edit && !scenario.provider) {
           const warning = page.locator('section[aria-labelledby="credito-cliente-title"] .error-message');
           const { auditCssTextContrast } = await import('./css-text-contrast.ts');
           const result = await auditCssTextContrast(warning);
@@ -449,7 +461,17 @@ for (const [tenant, username] of users) {
           assert.deepEqual(result.fallos,[],'Credit warning contrast');
         }
         const functional = await capture(page,tenant+'-'+scenario.label.slice(1)+'-200');
-        clientFormEvidence.push({tenant,route:scenario.route,beforeZoom,afterZoom,before,after,baseline,functional,keyboard});
+        const result = {tenant,route:scenario.route,beforeZoom,afterZoom,before,after,baseline,functional,keyboard};
+        if (scenario.provider) {
+          const persisted = await page.request.get(api + scenario.readPath, {headers:{authorization:'Bearer '+jwt,'X-Empresa-Id':String(tenant)}});
+          assert.equal(persisted.status(),200,'Provider readback must remain authorized');
+          assert.equal((await persisted.json())?.data?.nombre,scenario.value,'Unsaved keyboard editing changed provider');
+          const foreign = clientFixtures.find(f=>f.tenant!==tenant);
+          assert.ok(foreign && foreign.providerId!==own.providerId,'Missing foreign provider fixture');
+          const denied = await page.request.get(api+'/proveedores/'+foreign.providerId, {headers:{authorization:'Bearer '+jwt,'X-Empresa-Id':String(tenant)}});
+          assert.equal(denied.status(),404,'Foreign provider detail must be denied');
+          providerFormEvidence.push({...result,persistedUnchanged:true,foreignDenied:true});
+        } else clientFormEvidence.push(result);
         await zoom(1);
       }
     }
@@ -612,15 +634,21 @@ for (const [tenant, username] of users) {
     await context?.close();
     await rm(root,{recursive:true,force:true});
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
-      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 sector preview and purchase/sale paginated read/filter; two isolated JWT tenants; not complete global UX or WCAG',
+      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 provider edit with isolated API fixture and persisted readback/foreign denial; sector preview and purchase/sale paginated read/filter; two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine,
-      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,sectorEvidence,transactionEvidence,routeCoverage} : {})},null,2));
+      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,sectorEvidence,transactionEvidence,routeCoverage} : {})},null,2));
   }
 }
 assert.equal(evidence.length,2*(3+Object.keys(listCases).length),'Every selected private route for both tenants must pass');
 assert.equal(quarantine.length,2,'Branch quarantine must be proved for both tenants');
 if (suite === 'V19') {
   assert.equal(clientFormEvidence.length,users.length*2,'Create and edit client forms for both tenants');
+  assert.equal(providerFormEvidence.length,users.length,'Provider edit form for both tenants');
+  for (const item of providerFormEvidence) {
+    assert.equal(item.beforeZoom,1);
+    assert.equal(item.afterZoom,2);
+    assert.ok(item.keyboard.noMutation && item.persistedUnchanged && item.foreignDenied,'Provider acceptance incomplete');
+  }
   const masters = evidence.filter(item=>Object.hasOwn(listCases,item.route));
   assert.equal(masters.length,users.length*Object.keys(listCases).length,'Both master create forms per tenant');
   for (const item of masters) {
@@ -641,7 +669,7 @@ if (suite === 'V19') {
     assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
     assert.ok(item.noMutation && item.negativeSearch && item.restored,'Transaction acceptance incomplete');
   }
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 10);
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 12);
   assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
   const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
   assert.equal(keys.size, expected, 'No duplicate contrast evidence');
@@ -653,7 +681,7 @@ if (suite === 'V19') {
   const matrix = routeCoverage.map(({tenant,projected})=>{
     const passed = new Set(evidence.filter(e=>e.tenant===tenant).flatMap(e=>
       [e.route,...(e.form100 && e.formKeyboard?.noMutation ? [e.route+'/nuevo'] : [])]));
-    for (const e of [...clientFormEvidence,...sectorEvidence,...transactionEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
+    for (const e of [...clientFormEvidence,...providerFormEvidence,...sectorEvidence,...transactionEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
     return {tenant,projected,positive:[...passed].sort(),
       projectedNotCovered:projected.filter(r=>!passed.has(r)),
       positiveOutsideProjection:[...passed].filter(r=>!projected.includes(r)).sort(),
