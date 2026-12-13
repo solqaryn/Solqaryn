@@ -41,7 +41,11 @@ describe('C15-05.M04.01 - ruta y pantalla de auditoría operativa privada', () =
   it('muestra cuatro controles estáticos solo con sesión de plataforma, sin formularios ni aprobaciones', async () => {
     const fixture = await crear(true);
     const root: HTMLElement = fixture.nativeElement;
-    expect(root.querySelector('main[aria-labelledby="audit-view-title"]')).not.toBeNull();
+    const region = root.querySelector('section[aria-labelledby="audit-view-title"]');
+    expect(region).not.toBeNull();
+    expect(region?.querySelector('h1#audit-view-title')).not.toBeNull();
+    expect(root.querySelectorAll('#audit-view-title')).toHaveLength(1);
+    expect(root.querySelectorAll('main, [role="main"]')).toHaveLength(0);
     expect(root.querySelectorAll('ol.controls > li')).toHaveLength(4);
     expect(root.textContent).toContain('Guía estática');
     expect(root.textContent).toContain('Sin resultados operativos conectados');
