@@ -9,6 +9,7 @@ on:
       - 'frontend/e2e/css-text-contrast.ts'
       - 'frontend/playwright.c15-04-m05-04-real.config.ts'
       - 'frontend/angular.json'
+      - 'frontend/src/styles.scss'
       - 'frontend/package.json'
       - 'frontend/scripts/bundle-initial-evidence*'
       - 'frontend/scripts/performance-bundle-baseline.mjs'

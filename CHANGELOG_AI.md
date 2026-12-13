@@ -1311,3 +1311,9 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 - TASK_ID=6adc2e55f47c81919f6374e561687076; RUN_ID=d7d8490d-2e50-8326-9c10-3728cc3a78c4; BASE=0a944fc48c393241171bc5442f04140381af2f52; Scope Lock 49052228008 y V5 49052228024 SUCCESS base exacta; V17 propio 2000002297; reserva DEV06 BIT12797.
 - N6.1.E 49052228048/job150883751610: 933/934 pruebas; falla selector main de la vista privada de auditoria. El shell autenticado aporta main y la vista aporta section etiquetada. Actualizar expectativa al landmark de region con h1 unico y ausencia de main anidado; conservar controles autorizados, prueba de denegacion, guard y rutas. Regresion de UX global, sin reabrir C15-05.M04.01 ni modificar runtime o permisos. SKREF-10 Angular Developer pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. Revision estatica; CI exacta pendiente, no PASS local ni A5/LISTO. Revert ordinario dev.
+
+
+## 2026-12-12 - C15-04.M05.04 - Foco visible de configuracion tenant DEV03
+
+- TASK_ID=6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID=4f0d9a7d-f030-832c-bd88-8c893ba434dc; BASE=6c18dd3869fdc4e76eed22374f2bb2e2bf4a4e2d; Scope Lock 49052792388 y V5 49052792407 SUCCESS base exacta; V17 propio 2000002297; DEV06 reservado BIT12801.
+- V19 49052228037/job150883751645: 213 Playwright PASS; FAIL foco nativo 200 por ciento de Recargar, rect fuera del viewport. Recuperacion de BIT12799-12800: incluir tarjeta tenant compartida en politica existente de scroll inmediato y cabecera compacta; verificar foco Tab nativo y captura Recargar a 100/200 en configuracion dinamica, conservar positivos y denegaciones de ambas rutas, JWT A/B y ausencia de mutaciones. Trigger V19 para styles.scss. SKREF-10 Angular Developer pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. Sin cambio de autoridad, API, datos o dependencias. Revision estatica, CI fisica nueva pendiente, no PASS local ni A5/LISTO. Revert ordinario dev.

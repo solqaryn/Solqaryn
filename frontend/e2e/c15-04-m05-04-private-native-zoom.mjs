@@ -537,6 +537,7 @@ for (const [tenant, username] of users) {
         await expect(card.locator('input[formcontrolname="nombre"]')).toBeDisabled();
         await expect(card.getByRole('button',{name:'Guardar configuración tenant'})).toHaveCount(0);
         const link=page.getByRole('link',{name:'Ver todos los ajustes'});
+        const reload=card.getByRole('button',{name:'Recargar',exact:true});
         const samples=[];
         for (const factor of [1,2]) {
           const actual=await zoom(factor);
@@ -547,10 +548,12 @@ for (const [tenant, username] of users) {
           const focus=await tabTo(page,link);
           await measurePrivateContrast(page,tenant,configRoute,actual,'keyboard-focus');
           const screenshot=await capture(page,tenant+'-configuracion-dinamica-'+factor*100);
-          samples.push({zoom:actual,geometry:geom,focus,screenshot});
+          // The shared card must be keyboard-visible at each physical zoom factor.
+          const reloadFocus=await tabTo(page,reload);
+          const reloadScreenshot=await capture(page,tenant+'-configuracion-dinamica-recargar-'+factor*100);
+          samples.push({zoom:actual,geometry:geom,focus,screenshot,reloadFocus,reloadScreenshot});
         }
-        const reload=card.getByRole('button',{name:'Recargar',exact:true});
-        const focus=await tabTo(page,reload);
+        const focus=samples.at(-1).reloadFocus;
         const pending=page.waitForResponse(r=>isApi(r,configPath));
         await page.keyboard.press('Enter');
         const refreshed=await pending;
@@ -804,6 +807,13 @@ if (suite === 'V19') {
   for(const item of configurationEvidence){
     assert.deepEqual(item.samples.map(x=>x.zoom),[1,2]);
     assert.ok(item.refreshed && item.noMutation);
+    for(const sample of item.samples){
+      const reloadFocus=item.route==='/configuracion/dinamica-v5' ? sample.reloadFocus : sample.focus;
+      assert.ok(reloadFocus?.natural.active && reloadFocus.natural.visiblePoints>0,
+        item.route+' reload must remain visible after native Tab at zoom '+sample.zoom);
+      assert.ok(item.route!=='/configuracion/dinamica-v5' || sample.reloadScreenshot,
+        'Dynamic configuration reload screenshot missing');
+    }
   }
   const masters = evidence.filter(item=>Object.hasOwn(listCases,item.route));
   assert.equal(masters.length,users.length*Object.keys(listCases).length,'Both master create forms per tenant');
