@@ -404,7 +404,9 @@ export class SuscripcionSaaSCardComponent implements OnInit {
       next: res => {
         recibida = true;
         if (!this.vigente(contexto, generation) || !this.puedeCrear()) return;
-        if (res?.success !== true || !this.suscripcionValida(res.data)) {
+        if (res?.success !== true || !this.suscripcionValida(res.data) ||
+            res.data.planCodigo !== request.planCodigo ||
+            this.instanteUtc(res.data.inicioUtc) !== inicio.getTime()) {
           this.errorActual.set(fallback);
           return;
         }
@@ -420,6 +422,12 @@ export class SuscripcionSaaSCardComponent implements OnInit {
         if (this.vigente(contexto, generation)) this.errorActual.set(this.mensajeError(err, fallback));
       }
     });
+  }
+
+  private instanteUtc(value: string): number {
+    // Persisted UTC DateTime values may be serialized without a zone suffix.
+    const conZona = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value);
+    return Date.parse(conZona ? value : `${value}Z`);
   }
 
   private suscripcionValida(value: SuscripcionSaaS | null | undefined): value is SuscripcionSaaS {

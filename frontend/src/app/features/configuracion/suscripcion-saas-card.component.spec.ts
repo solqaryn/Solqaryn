@@ -39,7 +39,8 @@ describe('QA lote 30: suscripción aislada por contexto verificado', () => {
     service.obtenerLimites.mockImplementation(() => of(limits()));
     service.obtenerEntitlementModulo.mockImplementation((_id: number, moduloClave: string) =>
       of(ok({ moduloClave, habilitado: true, motivo: 'INCLUIDO' })));
-    service.onboarding.mockImplementation(() => of(ok(plan(9))));
+    service.onboarding.mockImplementation((_id: number, request: { planCodigo: string; inicioUtc: string }) =>
+      of(ok({ ...plan(9), planCodigo: request.planCodigo, inicioUtc: request.inicioUtc })));
     TestBed.configureTestingModule({ providers: [
       FormBuilder,
       { provide: TenantContextService, useValue: { contextoVerificado, empresaIdVerificada } },
@@ -165,6 +166,43 @@ describe('QA lote 30: suscripción aislada por contexto verificado', () => {
     expect(service.onboarding.mock.calls[1][0]).toBe(2);
     expect(service.onboarding.mock.calls[1][2]).not.toBe(oldKey);
     expect(c.suscripcion()?.id).toBe(9);
+  });
+
+
+  it('rejects an onboarding response for a different plan and requires a fresh read before retry', () => {
+    service.obtenerActual.mockImplementation(missing);
+    service.onboarding.mockImplementationOnce((_id: number, request: { inicioUtc: string }) =>
+      of(ok({ ...plan(9), planCodigo: 'OTRO', inicioUtc: request.inicioUtc })));
+    const c = create(); draft(c); c.iniciarOnboarding();
+    expect(c.suscripcion()).toBeNull();
+    expect(c.error()).toBeTruthy();
+    expect(snack.open).not.toHaveBeenCalled();
+    const key = service.onboarding.mock.calls[0][2];
+    c.iniciarOnboarding();
+    expect(service.onboarding).toHaveBeenCalledTimes(1);
+    c.cargar(); c.iniciarOnboarding();
+    expect(service.onboarding.mock.calls[1][2]).toBe(key);
+    expect(c.suscripcion()?.id).toBe(9);
+  });
+
+  it('rejects a different UTC start even when the returned plan matches', () => {
+    service.obtenerActual.mockImplementation(missing);
+    service.onboarding.mockReturnValueOnce(of(ok(plan(9))));
+    const c = create(); draft(c); c.iniciarOnboarding();
+    expect(c.suscripcion()).toBeNull();
+    expect(c.error()).toBeTruthy();
+    expect(snack.open).not.toHaveBeenCalled();
+    expect(service.obtenerLimites).not.toHaveBeenCalled();
+  });
+
+  it('accepts the matching persisted UTC start without a serialized zone suffix', () => {
+    service.obtenerActual.mockImplementation(missing);
+    service.onboarding.mockImplementationOnce((_id: number, request: { planCodigo: string; inicioUtc: string }) =>
+      of(ok({ ...plan(9), planCodigo: request.planCodigo, inicioUtc: request.inicioUtc.slice(0, -1) })));
+    const c = create(); draft(c); c.iniciarOnboarding();
+    expect(c.suscripcion()?.id).toBe(9);
+    expect(c.error()).toBeNull();
+    expect(snack.open).toHaveBeenCalledTimes(1);
   });
 
   it('rejects invalid dates and prevents new onboarding when a plan already exists', () => {
