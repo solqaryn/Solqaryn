@@ -1,6 +1,7 @@
 using System.Reflection;
 using Solqaryn.API.Controllers;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Application.Exceptions;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -149,6 +150,7 @@ public sealed class WhatsAppControllerTests
     {
         await using var db = CreateDb();
         var controller = CreateController(db, ConfigurationWithToken(), ScopeFor(null));
+        controller.HttpContext.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = 1;
 
         var action = await controller.IniciarAsync(new IniciarWhatsAppRequest(1), CancellationToken.None);
 
@@ -163,6 +165,7 @@ public sealed class WhatsAppControllerTests
             db,
             ConfigurationWithToken(),
             ScopeFor(new UsuarioTenantScopeActual(7, 1, 1, "Admin", true)));
+        controller.HttpContext.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = 1;
 
         var action = await controller.IniciarAsync(new IniciarWhatsAppRequest(1), CancellationToken.None);
 
@@ -188,6 +191,7 @@ public sealed class WhatsAppControllerTests
             db,
             ConfigurationWithToken(),
             ScopeFor(new UsuarioTenantScopeActual(7, empresa.Id, 1, "Admin", true)));
+        controller.HttpContext.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = empresa.Id;
 
         var action = await controller.IniciarAsync(
             new IniciarWhatsAppRequest(empresa.Id),
@@ -199,6 +203,37 @@ public sealed class WhatsAppControllerTests
         Assert.Null(payload.Qr);
         Assert.Equal("+50499999999", payload.NumeroTelefonoE164);
         Assert.True(payload.RequiereProveedorSesion);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Iniciar_whatsapp_rejects_body_tenant_without_its_authorized_edit_grant(int? authorized)
+    {
+        await using var db = CreateDb();
+        var scope = new Mock<IUsuarioScopeService>(MockBehavior.Strict);
+        // Even a valid membership of the body tenant cannot transfer the edit grant.
+        scope.Setup(x => x.ObtenerActualAsync(2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UsuarioTenantScopeActual(7, 2, 5, "Lector", false));
+        var controller = CreateController(db, ConfigurationWithToken(), scope.Object);
+        controller.Request.Headers["X-Empresa-Id"] = "1";
+        if (authorized.HasValue)
+            controller.HttpContext.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = authorized.Value;
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            controller.IniciarAsync(new IniciarWhatsAppRequest(2), CancellationToken.None));
+        scope.Verify(x => x.ObtenerActualAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Iniciar_whatsapp_rejects_inconsistent_membership_result()
+    {
+        await using var db = CreateDb();
+        var controller = CreateController(db, ConfigurationWithToken(),
+            ScopeFor(new UsuarioTenantScopeActual(7, 2, 5, "Lector", false)));
+        controller.HttpContext.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = 1;
+        Assert.IsType<ForbidResult>(await controller.IniciarAsync(new IniciarWhatsAppRequest(1), CancellationToken.None));
     }
 
     private static AppDbContext CreateDb()

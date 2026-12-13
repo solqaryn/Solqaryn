@@ -141,8 +141,11 @@ public sealed class WhatsAppController : ControllerBase
                 detail: "EmpresaId debe ser positivo.");
         }
 
-        var scope = await _usuarioScope.ObtenerActualAsync(request.EmpresaId, cancellationToken);
-        if (scope is null)
+        // Reuse the tenant already authorized for Configuracion.Editar by the
+        // action filter. Membership in another tenant cannot carry that grant.
+        var empresaId = TenantPermissionContext.GetAuthorizedEmpresaId(HttpContext, request.EmpresaId);
+        var scope = await _usuarioScope.ObtenerActualAsync(empresaId, cancellationToken);
+        if (scope is null || scope.EmpresaId != empresaId)
         {
             _logger.LogWarning(
                 "Inicio WhatsApp rechazado por scope tenant inválido para empresa {EmpresaId}. Correlación {CorrelationId}",
@@ -154,7 +157,7 @@ public sealed class WhatsAppController : ControllerBase
         var configuracion = await _db.Set<ConfiguracionWhatsAppEmpresa>()
             .AsNoTracking()
             .SingleOrDefaultAsync(
-                x => x.EmpresaId == request.EmpresaId && x.Activa,
+                x => x.EmpresaId == empresaId && x.Activa,
                 cancellationToken);
 
         if (configuracion is null)
