@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-12 Honduras — Lote 27: CI causal aprobada y cierre LIVE dirigido
+
+Run [49046653515](https://github.com/solqaryn/Solqaryn/actions/runs/49046653515), SHA `1352d9d4f532e621b2cfe1b7bf09b3c8c43cbef0`, SUCCESS: Scope Lock, 25/25 casos nuevos y 19/19 regresiones de alcance comercial (44/44, job 150865655682), 105/105 visuales, 2813/2813 backend sin fallos ni omitidas (150865655702), cuatro barridos exitosos y smoke QA. Los marcadores de operaciones de descuentos e impuestos y recuperación del listado se verifican en el log de barrido; el job LIVE general fue omitido por plan. Se conserva 74/150 CERTIFICADAS, 76 NO CERTIFICADAS, 54/54 prioritarias y lotes 01–26 cerrados.
+
+Se prepara una ejecución LIVE acotada a las cuatro rutas directas de alta y edición de descuentos e impuestos, con navegación real, identidad causal estable, guard anónimo, cuenta QA designada, permisos vigentes, registros poblados, recuperación HTTP 503, relectura real, validación de alcance, código fiscal inmutable, cancelación y relectura sin mutación, identificador fuera de rango sin consulta y 16 anchos. Bloqueo de escrituras comerciales y de conexiones externas del navegador. No se repite la CI causal ni se atribuyen escrituras LIVE a pruebas locales. Se conserva el arnés histórico del lote 07; nuevo workflow de un solo uso, padre y delta exactos, nueve hashes de gobierno, sin cambios de aplicación, esquema, datos, permisos, infraestructura ni versiones. Evidencia LIVE pendiente. MAPA_ARQUITECTURA: NO_APLICA; rollback por revert.
+
 ## 2026-12-12 Honduras — Lote 27: formularios directos de descuentos e impuestos
 
 Se integra el candidato `3b4b6f45c2ba69adc0c642c2c3e69772a8df4294` sobre el cierre del lote 26 (`fc008006db3473f627db84df7b36d39c09cf1eff`), conservando 74/150 rutas certificadas. Cuatro rutas directas, 25 casos dirigidos nuevos, recuperación y concurrencia, integridad de respuestas comerciales, validación de campos y alcance, código fiscal inmutable y relectura ante rechazo del consumidor del lote 07. Pendiente CI y LIVE. Sin cambios de backend, cálculo, permisos, esquema, datos ni infraestructura. MAPA_ARQUITECTURA: NO_APLICA; rollback por revert.
