@@ -538,14 +538,22 @@ public class CompraDocumentoService : ICompraDocumentoService
     {
         var permisos = _permisoService ?? throw new ForbiddenAccessException("No se puede verificar el permiso de compras.");
         ct.ThrowIfCancellationRequested();
+        var http = _httpContextAccessor?.HttpContext;
+        var empresaVerificada = VerifiedCommercialTenant.Resolve(http);
         if (await ResolverStorageTenantAsync() != tenant || _currentUser.UsuarioId != tenant.UsuarioId)
             throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
         if (compra.Id != compraId || compra.EmpresaId != tenant.EmpresaId || compra.Eliminado)
             throw new ForbiddenAccessException("No se confirmó la propiedad de la compra.");
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
-        if (_currentUser.UsuarioId != tenant.UsuarioId)
-            throw new ForbiddenAccessException("El actor de la operación cambió.");
+        // A successful grant for A is not evidence of a still-current request for A.
+        // Check both the selected tenant and the server-verified marker after the await.
+        if (http is null || !ReferenceEquals(http, _httpContextAccessor?.HttpContext) ||
+            VerifiedCommercialTenant.Resolve(http) != empresaVerificada ||
+            (empresaVerificada is int verificada && verificada != tenant.EmpresaId) ||
+            !int.TryParse(http.Request.Headers[StorageTenantContextResolver.EmpresaHeader].FirstOrDefault(), out var empresaActual) ||
+            empresaActual != tenant.EmpresaId || _currentUser.UsuarioId != tenant.UsuarioId)
+            throw new ForbiddenAccessException("El contexto de almacenamiento cambió durante la verificación.");
         ct.ThrowIfCancellationRequested();
     }
 
