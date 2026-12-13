@@ -236,6 +236,11 @@ history = cost_center_history(history, cost_center_marker, v9_marker)
 accounting_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11'")
 require(accounting_marker in ("0","1") and (accounting_marker=="0" or cost_center_marker=="1"), "Unexpected V11 marker or missing V10 predecessor")
 history += int(accounting_marker)
+bulk_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'")
+require(bulk_marker in ("0","1") and (bulk_marker=="0" or accounting_marker=="1"), "Unexpected V12 marker or missing V11 predecessor")
+history += int(bulk_marker)
+if bulk_marker=="0":
+    require(scalar("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CargasMasivas' AND COLUMN_NAME IN ('EmpresaId','EmpresaUnicidad')")=="0", "Unrecorded V12 columns")
 # Exact descriptors are pinned to the applied migration, not inferred from the live schema.
 v11_source = pathlib.Path("backend/src/Infrastructure/Persistence/QaAccountingOwnershipV11.cs").read_text()
 v11_tables = re.findall(r'new\(typeof\(\w+\), "([A-Za-z0-9_]+)"\)', v11_source)
@@ -367,6 +372,10 @@ if accounting_marker=="1":
     require(not set(v11_tables).intersection(tables+v3_tables+v4_tables), "V11 ownership overlap")
     new_fks |= {(t,"FK_QACT_"+t+"_Empresa") for t in v11_tables} | {(e[0],e[5]) for e in v11_edges}
     new_indexes |= {(t,"UX_QACT_"+t+"_OwnerId") for t in v11_tables} | {(e[0],e[4]) for e in v11_edges}
+if bulk_marker=="1":
+    require("CargasMasivas" not in tables+v3_tables+v4_tables+v11_tables, "V12 ownership overlap")
+    new_fks.add(("CargasMasivas","FK_QACT_CargasMasivas_Empresa"))
+    new_indexes.add(("CargasMasivas","UX_QACT_CargasMasivas_OwnerId"))
 fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
 filtered_fks = [r for r in fk_rows if tuple(r.split("|")[:2]) not in new_fks]
 require(digest(filtered_fks) == expected_fks, "Unapproved FK topology delta")
@@ -376,6 +385,13 @@ for row in idx_rows:
     t, ix, ordinal, col, nonunique, kind = row.split("|")
     if (t, ix) in new_indexes:
         continue
+    if bulk_marker=="1" and (t,ix)==("CargasMasivas","IX_CargasMasivas_Tipo_HashArchivo"):
+        require(nonunique=="0" and kind=="BTREE", "V12 uniqueness mismatch")
+        if ordinal=="1":
+            require(col=="EmpresaUnicidad", "V12 scope prefix mismatch")
+            continue
+        require(ordinal in ("2","3") and col==["Tipo","HashArchivo"][int(ordinal)-2], "V12 natural key mismatch")
+        ordinal=str(int(ordinal)-1)
     if accounting_marker=="1" and (t,ix) in v11_natural:
         require(nonunique=="0", "V11 uniqueness mismatch")
         if ordinal=="1":
@@ -487,5 +503,19 @@ if accounting_marker=="1":
     print("QA_ACCOUNTING_V11_SCHEMA=PASS tables=5 keys=4 relations=5")
 else:
     print("QA_ACCOUNTING_V11_SCHEMA=PENDING")
+if bulk_marker=="1":
+    require(scalar("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CargasMasivas' AND COLUMN_NAME='EmpresaId' AND COLUMN_TYPE='int' AND IS_NULLABLE='YES'")=="1", "V12 owner column mismatch")
+    expression=scalar("SELECT GENERATION_EXPRESSION FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CargasMasivas' AND COLUMN_NAME='EmpresaUnicidad' AND COLUMN_TYPE='int' AND IS_NULLABLE='NO' AND EXTRA='STORED GENERATED'")
+    require(re.sub(r"[\s`]", "", expression).lower()=="coalesce(empresaid,0)", "V12 generated expression mismatch")
+    index("CargasMasivas","UX_QACT_CargasMasivas_OwnerId",["EmpresaId","Id"],True)
+    index("CargasMasivas","IX_CargasMasivas_Tipo_HashArchivo",["EmpresaUnicidad","Tipo","HashArchivo"],True)
+    fk("CargasMasivas","FK_QACT_CargasMasivas_Empresa",["EmpresaId"],"Empresas",["Id"],"RESTRICT")
+    require(scalar("SELECT COUNT(*) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND r.TABLE_NAME=k.TABLE_NAME AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME='CargasMasivas' AND k.CONSTRAINT_NAME='FK_QACT_CargasMasivas_Empresa' AND k.REFERENCED_TABLE_SCHEMA=DATABASE() AND r.UPDATE_RULE IN ('RESTRICT','NO ACTION')")=="1", "V12 FK scope or update rule mismatch")
+    require(scalar("SELECT COUNT(*) FROM CargasMasivas WHERE NOT(EmpresaUnicidad <=> COALESCE(EmpresaId,0))")=="0", "V12 generated values mismatch")
+    require(scalar("SELECT COUNT(*) FROM CargasMasivas c LEFT JOIN Empresas e ON e.Id=c.EmpresaId WHERE c.EmpresaId IS NOT NULL AND e.Id IS NULL")=="0", "V12 orphan company")
+    require(scalar("SELECT COUNT(*) FROM CargaMasivaErrores e LEFT JOIN CargasMasivas c ON c.Id=e.CargaMasivaId WHERE c.Id IS NULL")=="0", "V12 orphan error rows")
+    print("QA_BULK_V12_SCHEMA=PASS tables=1 keys=1")
+else:
+    print("QA_BULK_V12_SCHEMA=PENDING")
 print(f"QA_COMMERCIAL_V4_SCHEMA_EXACT=PASS v1_v2_tables=31 v3_owner_tables=29 gallery=1 v3_edges=52 v3_natural_keys=12 v3_triggers=10 v4_owner_tables=8 v4_edges=17 v4_keys=2 history={history} baseline_preserved=YES")
 print("QA_DATABASE_WRITES=0")
