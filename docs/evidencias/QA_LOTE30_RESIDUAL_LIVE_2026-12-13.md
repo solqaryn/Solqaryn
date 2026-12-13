@@ -1,5 +1,13 @@
 # QA — Lote 30: operaciones residuales LIVE
 
+## 2026-12-13 — Lote 30: recuperación del verificador causal SaaS LIVE
+
+- Run [49153134381](https://github.com/solqaryn/Solqaryn/actions/runs/49153134381), SHA `0864a4c5ab448e3b01e0d284cf7ad8bfd3600230`, job 151204495632: Scope Lock y sintaxis SUCCESS, TRX aislado causal PASS; fallo previo a fixtures en `Runtime CI causal 9/9`. No se ejecutó onboarding ni se creó journal o plan. No es un fallo funcional de SaaS.
+- Run causal [49151617200](https://github.com/solqaryn/Solqaryn/actions/runs/49151617200) SUCCESS: 10 trabajos no omitidos, todos SUCCESS (los nueve controles técnicos y `verify-required-closure`, job 151205866029). Se sustituye el conteo obsoleto por contrato exacto de nombres, IDs, SHA, run, estado y conclusión de los diez trabajos, y se verifica la lista completa; se ejecuta también antes de habilitar el job LIVE. Se separa el SHA histórico del TRX y el padre del nuevo arnés para mantener la procedencia. No se omite ninguna comprobación causal ni se repite CI aprobada.
+- Run [49153134223](https://github.com/solqaryn/Solqaryn/actions/runs/49153134223) SUCCESS: candidato aislado `f64e7e4fafac6e1d16f3b661a12b9159c8e5b6ec` aprobó el caso correo/WhatsApp/logo con persistencia, rechazo de E.164 inválido, snapshot y generación SQL V13. Artefacto 16692990479, digest `sha256:d99cf51c8a3151e115cc64c0ccff977adb0d12b3f13909a5e879a240c52f2386`. V13 aún no integrado ni aplicado; requiere respaldo verificado, ensayo de restauración y autorización específica. Se conservan los tres escenarios aislados aprobados con su respectiva procedencia.
+- Se recupera exclusivamente SaaS LIVE con las mismas operaciones, aislamiento y revocación; sin cambios de producto, esquema real, permisos existentes, conexiones a proveedores ni otras ramas. Matriz 80/150 preservada. Lote 30 sigue NO CERTIFICADO hasta evidencias reales pendientes; no se equipara prueba aislada a certificación LIVE. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
+
 ## Lote 30 — resultados aislados y recuperación dirigida (13-12-2026)
 
 - Run [49152425596](https://github.com/solqaryn/Solqaryn/actions/runs/49152425596), SHA `1ae6b24eedeebaae467c75647c3cd8d160995ea1`: 2/3 aprobadas, SaaS poblado con persistencia, replay, límites, módulos y aislamiento; administración plataforma/M12 y ciclo empresarial. El único caso fallido es correo/WhatsApp/logo, al insertar un número E.164 sintético válido: restricción `CK_ConfiguracionesWhatsAppEmpresa_Numero_E164`. Artefacto TRX 16692273282, digest `sha256:38004c5206d7a478f3255f4190055b4ca50134a45be2bf97a283be739a6c9760`.

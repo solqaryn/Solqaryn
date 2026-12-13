@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   directed:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '1ae6b24eedeebaae467c75647c3cd8d160995ea1'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '0864a4c5ab448e3b01e0d284cf7ad8bfd3600230'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -30,8 +30,12 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          python3 -m py_compile .github/qa/qa-lote30-saas-live-run.py
+          python3 -m py_compile .github/qa/qa-lote30-saas-live-run.py .github/qa/qa_lote30_saas_ci.py
           node --check .github/qa/qa-lote30-saas-live.mjs
+      - name: Verificar los diez trabajos causales antes de habilitar LIVE
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/qa/qa_lote30_saas_ci.py
   live:
     needs: directed
     runs-on: ubuntu-latest

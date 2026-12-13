@@ -11,6 +11,7 @@ import sys
 from qa_v9_transport import request_open
 from qa_ui01_live_identity import git
 from qa_catalog_recovery import GUARDS, api, equivalent, single, BACKEND, PROXY
+from qa_lote30_saas_ci import verify_runtime_ci, RUNTIME_RUN, RUNTIME_SHA
 from pathlib import Path
 import time
 import os
@@ -76,12 +77,12 @@ if sys.argv[1:]==["--cleanup"]:
     sys.exit(0)
 
 
-BASE="1ae6b24eedeebaae467c75647c3cd8d160995ea1"
-RUNTIME="f30995ae62cbd7907139076b3477285c61170180"
+BASE="0864a4c5ab448e3b01e0d284cf7ad8bfd3600230"
+ISOLATED_SHA="1ae6b24eedeebaae467c75647c3cd8d160995ea1"
+RUNTIME=RUNTIME_SHA
 ISOLATED_RUN=49152425596
-RUNTIME_RUN=49151617200
 TEST_ONLY="backend/tests/Solqaryn.Tests/QaLote30OperacionesAisladasMySqlTests.cs"
-FILES=[".github/workflows/qa-ui01-lote30-operaciones-aisladas.yml",".github/qa/qa-lote30-saas-live-run.py",".github/qa/qa-lote30-saas-live.mjs",".github/workflows/qa-ui01-lote30-saas-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_LOTE30_RESIDUAL_LIVE_2026-12-13.md"]
+FILES=[".github/qa/qa-lote30-saas-live-run.py",".github/qa/qa_lote30_saas_ci.py",".github/workflows/qa-ui01-lote30-saas-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_LOTE30_RESIDUAL_LIVE_2026-12-13.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE,"Exact QA ancestry")
@@ -126,7 +127,7 @@ def stable(head):
     raise RuntimeError("Stable equivalent QA identity missing")
 def verify_isolated_saas():
     run_info=api(f"actions/runs/{ISOLATED_RUN}")
-    require(run_info["head_sha"]==BASE and run_info["head_branch"]=="qa" and run_info["event"]=="push" and run_info["run_attempt"]==1 and run_info["conclusion"]=="failure","Exact mixed-result isolated run")
+    require(run_info["head_sha"]==ISOLATED_SHA and run_info["head_branch"]=="qa" and run_info["event"]=="push" and run_info["run_attempt"]==1 and run_info["conclusion"]=="failure","Exact mixed-result isolated run")
     artifact=api("actions/artifacts/16692273282")
     digest="sha256:38004c5206d7a478f3255f4190055b4ca50134a45be2bf97a283be739a6c9760"
     require(artifact["workflow_run"]["id"]==ISOLATED_RUN and artifact["name"]=="qa-lote30-isolated-mysql" and artifact["digest"]==digest and not artifact["expired"],"Exact TRX artifact identity")
@@ -145,18 +146,11 @@ def verify_isolated_saas():
     print("QA_LOTE30_SAAS_ISOLATED_CAUSAL=PASS",flush=True)
 
 def wait_causal(head):
+    require(scope()==head,"HEAD changed before SaaS gate")
     verify_isolated_saas()
-    for attempt in range(100):
-        require(scope()==head,"HEAD changed before SaaS gate")
-        r=api(f"actions/runs/{RUNTIME_RUN}")
-        require(r["head_sha"]==RUNTIME and r["head_branch"]=="qa" and r["event"]=="push" and r["run_attempt"]==1,"Exact runtime run")
-        if r["status"]=="completed":
-            require(r["conclusion"]=="success","Runtime CI failed")
-            jobs=[j for j in api(f"actions/runs/{RUNTIME_RUN}/jobs?per_page=100")["jobs"] if j["conclusion"]!="skipped"]
-            require(len(jobs)==9 and all(j["conclusion"]=="success" for j in jobs),"Runtime CI causal 9/9")
-            return
-        if attempt<99:time.sleep(30)
-    raise RuntimeError("Required runtime tests incomplete")
+    verify_runtime_ci()
+    require(scope()==head,"HEAD changed after SaaS gate")
+
 head=scope()
 require(not sys.argv[1:] and not journal.exists(),"Fixture journal already exists")
 wait_causal(head)
