@@ -708,6 +708,10 @@ test.describe('C15-04.M05.04 UX real, incremento no global',()=>{
             const salto=page.locator('a.skip-link').first();
             await expect(salto).toHaveAttribute('href',ruta+destino);
             await noOverflow(page);
+            if (ruta === '/tienda') {
+              await expect(principal.locator('.hero-copy')).toBeVisible();
+              await expect(principal.locator('.purchase-path')).toBeVisible();
+            }
             // CSS text contrast on the actual rendered public route (local demo may be active).
             // No network interception, artificial background, or claim of full WCAG coverage.
             await page.evaluate(async () => {
@@ -723,6 +727,16 @@ test.describe('C15-04.M05.04 UX real, incremento no global',()=>{
             expect.soft(contraste.controlNegativo, ruta + ': control insuficiente').toBeLessThan(4.5);
             expect.soft(contraste.evaluados, ruta + ': muestra evaluable no vacia').toBeGreaterThan(0);
             expect.soft(contraste.fallos, ruta + ' ' + width + ': contraste CSS medible').toEqual([]);
+            if (ruta === '/tienda') {
+              for (const selector of ['.hero-copy', '.purchase-path']) {
+                const region = principal.locator(selector);
+                const sample = await auditCssTextContrast(region);
+                expect.soft(sample.evaluados, ruta + ': ' + selector + ' texto medible').toBeGreaterThan(0);
+                expect.soft(sample.indeterminados, ruta + ': ' + selector + ' sin incertidumbre').toEqual({});
+                expect.soft(sample.fallos, ruta + ': ' + selector + ' contraste').toEqual([]);
+              }
+              expect.soft(contraste.indeterminados['imagen_o_gradiente'] ?? 0, ruta + ': contraste sobre fondo').toBe(0);
+            }
             if (ruta === '/tienda/productos' || ruta === '/tienda/ofertas') {
               const badges = principal.locator('.availability:visible');
               const count = await badges.count();
