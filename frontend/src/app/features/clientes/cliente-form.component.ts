@@ -30,6 +30,7 @@ export class ClienteFormComponent implements OnInit {
   readonly tiposClientes = signal<TipoCliente[]>([]);
   readonly credito = signal<CreditoCliente | null>(null);
   readonly creditoLoading = signal(false);
+  readonly creditoLecturaValida = signal(false);
   readonly creditoSaving = signal(false);
   readonly puedeCrearCredito = signal(false);
   readonly puedeEditarCredito = signal(false);
@@ -99,7 +100,9 @@ export class ClienteFormComponent implements OnInit {
   }
 
   cargarCredito(): void {
-    if (!this.clienteId) return;
+    if (!this.clienteId || this.creditoLoading() || this.creditoSaving()) return;
+    this.creditoLecturaValida.set(false);
+    this.deshabilitarFormulariosCredito();
     this.creditoLoading.set(true);
     this.creditoService.getByCliente(this.clienteId).subscribe({
       next: (res) => {
@@ -114,6 +117,7 @@ export class ClienteFormComponent implements OnInit {
           });
         }
         this.aplicarPermisosCredito();
+        this.creditoLecturaValida.set(true);
         this.creditoLoading.set(false);
       },
       error: () => {
@@ -126,7 +130,7 @@ export class ClienteFormComponent implements OnInit {
 
   guardarCredito(): void {
     const puedeMutar = this.credito() ? this.puedeEditarCredito() : this.puedeCrearCredito();
-    if (!puedeMutar || !this.clienteId || this.creditoForm.invalid || this.creditoSaving()) return;
+    if (!this.creditoLecturaValida() || this.creditoLoading() || !puedeMutar || !this.clienteId || !this.creditoForm.valid || this.creditoSaving()) return;
     const value = this.creditoForm.getRawValue();
     this.creditoSaving.set(true);
     const op = this.credito()
@@ -145,7 +149,7 @@ export class ClienteFormComponent implements OnInit {
 
   aplicarBloqueo(): void {
     const actual = this.credito();
-    if (!this.puedeEditarCredito() || !actual || this.bloqueoForm.invalid) return;
+    if (!this.creditoLecturaValida() || this.creditoLoading() || !this.puedeEditarCredito() || !actual || !this.bloqueoForm.valid) return;
     this.creditoService.bloquear(actual.id, String(this.bloqueoForm.value.motivo).trim()).subscribe({
       next: (res) => { this.credito.set(res.data); this.bloqueoForm.reset({ motivo: '' }); },
       error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo aplicar el bloqueo.', 'Cerrar', { duration: 5000 })
@@ -154,7 +158,7 @@ export class ClienteFormComponent implements OnInit {
 
   liberarBloqueo(): void {
     const actual = this.credito();
-    if (!this.puedeEditarCredito() || !actual) return;
+    if (!this.creditoLecturaValida() || this.creditoLoading() || !this.puedeEditarCredito() || !actual) return;
     this.creditoService.liberarBloqueo(actual.id).subscribe({
       next: (res) => this.credito.set(res.data),
       error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo liberar el bloqueo.', 'Cerrar', { duration: 5000 })
@@ -163,7 +167,7 @@ export class ClienteFormComponent implements OnInit {
 
   autorizarExcepcion(): void {
     const actual = this.credito();
-    if (!this.puedeEditarCredito() || !actual || this.excepcionForm.invalid) return;
+    if (!this.creditoLecturaValida() || this.creditoLoading() || !this.puedeEditarCredito() || !actual || !this.excepcionForm.valid) return;
     const value = this.excepcionForm.getRawValue();
     const vigenteHastaUtc = new Date(value.vigenteHastaLocal).toISOString();
     this.creditoService.autorizarExcepcion(actual.id, Number(value.monto), vigenteHastaUtc).subscribe({
@@ -174,7 +178,7 @@ export class ClienteFormComponent implements OnInit {
 
   revocarExcepcion(): void {
     const actual = this.credito();
-    if (!this.puedeEditarCredito() || !actual) return;
+    if (!this.creditoLecturaValida() || this.creditoLoading() || !this.puedeEditarCredito() || !actual) return;
     this.creditoService.revocarExcepcion(actual.id).subscribe({
       next: (res) => this.credito.set(res.data),
       error: (err) => this.snackBar.open(err.error?.message ?? 'No se pudo revocar la excepción.', 'Cerrar', { duration: 5000 })

@@ -276,6 +276,7 @@ async function measurePrivateContrast(page, tenant, route, zoom, state) {
         assert.deepEqual(readOnlyLabel.indeterminados, {}, 'Read-only credit label composition: '+name);
         assert.deepEqual(readOnlyLabel.fallos, [], 'Read-only credit label contrast: '+name);
         await expect(control).toBeDisabled();
+        await expect(main.locator('section[aria-labelledby="credito-cliente-title"]').getByRole('button', {name: /^(Guardar|Crear) política$/})).toBeDisabled();
       }
     }
   }
