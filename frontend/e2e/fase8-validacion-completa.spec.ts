@@ -359,12 +359,87 @@ test.describe('Fase 8 — validación completa automatizada', () => {
 });
 
 
+// Computed paint is not inferred from :focus-visible alone. Compare the same
+// real element while focused and after Tab has moved away. No text or IDs.
+function readFocusPaint(element: Element | null) {
+  if (!(element instanceof HTMLElement)) return null;
+  const css = getComputedStyle(element);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext('2d');
+  const paints = (color: string) => {
+    if (!context || !CSS.supports('color', color)) return false;
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = 'transparent';
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    return context.getImageData(0, 0, 1, 1).data[3] > 0;
+  };
+  const outline = {
+    style: css.outlineStyle, width: css.outlineWidth, color: css.outlineColor,
+    offset: css.outlineOffset,
+    painted: !['none', 'hidden'].includes(css.outlineStyle) &&
+      parseFloat(css.outlineWidth) > 0 && paints(css.outlineColor)
+  };
+  const borders = ['top', 'right', 'bottom', 'left'].map(side => {
+    const style = css.getPropertyValue('border-' + side + '-style');
+    const width = css.getPropertyValue('border-' + side + '-width');
+    const color = css.getPropertyValue('border-' + side + '-color');
+    return { side, style, width, color,
+      painted: !['none', 'hidden'].includes(style) && parseFloat(width) > 0 &&
+        paints(color) && color !== css.backgroundColor };
+  });
+  // A changed, nonzero shadow with actual alpha is another supported marker.
+  // Unknown CSS color serializations are left unresolved, not assumed visible.
+  const shadow = css.boxShadow;
+  const colors = shadow.match(/(?:rgba?|hsla?|color|lab|lch|oklab|oklch)\([^)]*\)/g) ?? [];
+  const lengths = shadow.replace(/(?:rgba?|hsla?|color|lab|lch|oklab|oklch)\([^)]*\)/g, '')
+    .match(/-?(?:\d+\.?\d*|\.\d+)px/g) ?? [];
+  const shadowPainted = colors.some(paints) && lengths.some(value => parseFloat(value) !== 0);
+  return { outline, borders, shadow, shadowPainted };
+}
+
+function changedFocusPaint(
+  focused: ReturnType<typeof readFocusPaint>,
+  blurred: ReturnType<typeof readFocusPaint>
+): string[] {
+  if (!focused || !blurred) return [];
+  const changes: string[] = [];
+  if (focused.outline.painted && JSON.stringify(focused.outline) !== JSON.stringify(blurred.outline)) {
+    changes.push('outline');
+  }
+  if (focused.shadowPainted && focused.shadow !== blurred.shadow) changes.push('shadow');
+  if (focused.borders.some((border, i) => border.painted &&
+      JSON.stringify(border) !== JSON.stringify(blurred.borders[i]))) changes.push('border');
+  return changes;
+}
+
 // C15-04.M05.04: positive ERP acceptance with the existing authenticated
 // acceptance fixture. Independent of the platform-only UX matrix.
 test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
   const routes = [...administrativeRoutes, '/productos/nuevo', '/categorias/nueva',
     '/compras/nueva', '/proveedores/nuevo', '/ventas/nueva', '/clientes/nuevo',
     '/roles/nuevo', '/descuentos/nuevo', '/impuestos/nuevo'];
+
+  test('oráculo de foco distingue pintura real, transparente y ausente', async ({ page }) => {
+    await page.setContent(`<style>
+      button { outline: none; box-shadow: none; border: 1px solid black; }
+      #visible:focus-visible { outline: 2px solid #0369a1; outline-offset: 2px; }
+      #transparent:focus-visible { outline: 2px solid transparent; }
+      #shadow:focus-visible { box-shadow: 0 0 0 3px rgba(3,105,161,.5); }
+    </style><button id="visible">Uno</button><button id="transparent">Dos</button>
+    <button id="shadow">Tres</button><button id="absent">Cuatro</button>`);
+    for (const [id, expected] of [
+      ['visible', ['outline']], ['transparent', []], ['shadow', ['shadow']], ['absent', []]
+    ] as const) {
+      const element = page.locator('#' + id);
+      const before = await element.evaluate(readFocusPaint);
+      await page.keyboard.press('Tab');
+      await expect(element).toBeFocused();
+      const after = await element.evaluate(readFocusPaint);
+      expect(changedFocusPaint(after, before), id).toEqual(expected);
+    }
+  });
 
   for (const viewport of [{ width: 320, height: 568 }, { width: 1366, height: 768 }]) {
     test('Tab y retroceso en ERP a ' + viewport.width + ' px', async ({ page }, testInfo) => {
@@ -461,8 +536,46 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
               focusVisible: el.matches(':focus-visible'), outline: css.outlineStyle,
               outlineWidth: css.outlineWidth, boxShadow: css.boxShadow };
           });
+          const firstFocusedPaint = await control.evaluate(readFocusPaint);
           await page.keyboard.press('Tab');
-          await page.keyboard.press('Shift+Tab');
+          const advanced = await control.evaluate(el => document.activeElement !== el);
+          const firstBlurredPaint = await control.evaluate(readFocusPaint);
+          const next = await page.evaluateHandle(() => document.activeElement);
+          let nextEvidence: {
+            focused: ReturnType<typeof readFocusPaint>;
+            blurred: ReturnType<typeof readFocusPaint>;
+            changes: string[];
+            focusVisible: boolean;
+            visible: boolean;
+          } | null = null;
+          try {
+            const nextInside = await main.evaluate(root => {
+              const active = document.activeElement;
+              return active instanceof HTMLElement && active !== root && root.contains(active);
+            });
+            const nextFocusedPaint = advanced && nextInside ? await next.evaluate(readFocusPaint) : null;
+            const nextGeometry = advanced && nextInside ? await next.evaluate(el => {
+              if (!(el instanceof HTMLElement)) return { focusVisible: false, visible: false };
+              const r = el.getBoundingClientRect();
+              const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
+              const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
+              const visible = right > left && bottom > top && [0.25, 0.5, 0.75].some(x =>
+                [0.25, 0.5, 0.75].some(y => {
+                  const hit = document.elementFromPoint(left + (right-left)*x, top + (bottom-top)*y);
+                  return hit === el || (hit !== null && el.contains(hit));
+                }));
+              return { focusVisible: el.matches(':focus-visible'), visible };
+            }) : null;
+            await page.keyboard.press('Shift+Tab');
+            if (nextGeometry) {
+              const nextBlurredPaint = await next.evaluate(readFocusPaint);
+              nextEvidence = { focused: nextFocusedPaint, blurred: nextBlurredPaint,
+                changes: changedFocusPaint(nextFocusedPaint, nextBlurredPaint), ...nextGeometry };
+            }
+          } finally {
+            await next.dispose();
+          }
+          const firstChanges = changedFocusPaint(firstFocusedPaint, firstBlurredPaint);
           const localTiming = await readLocalInteractionTiming(page);
           expect(localTiming.supported, 'Chromium Event Timing').toBe(true);
           expect(localTiming.interactionCount, 'Interaccion real observada').toBeGreaterThan(0);
@@ -470,8 +583,20 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
           await attachJson(testInfo, 'erp-interaction-' + route.replaceAll('/', '_'), { route, viewport, ...localTiming });
           const returned = await control.evaluate(el => document.activeElement === el);
           await attachJson(testInfo, 'erp-keyboard-' + route.replaceAll('/', '_'), {
-            route, viewport, steps: steps + 1, reached, ...sample, returned
+            route, viewport, steps: steps + 1, reached, ...sample, returned, advanced,
+            firstPaint: { focused: firstFocusedPaint, blurred: firstBlurredPaint, changes: firstChanges },
+            nextEvidence
           });
+          expect.soft(advanced, route + ': Tab avanza sin trampa').toBe(true);
+          expect.soft(firstChanges.length, route + ': indicador CSS de foco cambia y no es transparente').toBeGreaterThan(0);
+          if (nextEvidence) {
+            expect.soft(nextEvidence.visible, route + ': siguiente control no totalmente oculto').toBe(true);
+            expect.soft(nextEvidence.focusVisible, route + ': siguiente control con modalidad teclado').toBe(true);
+            expect.soft(nextEvidence.changes.length, route + ': siguiente indicador CSS de foco demostrado').toBeGreaterThan(0);
+          }
+          if (!firstChanges.length || (nextEvidence && !nextEvidence.changes.length)) {
+            await page.screenshot({ path: testInfo.outputPath('erp-focus-unresolved-' + encodeURIComponent(route) + '.png') });
+          }
           expect.soft(sample.inside, route + ': foco en contenido').toBe(true);
           expect.soft(sample.visible, route + ': foco no totalmente oculto').toBe(true);
           expect.soft(sample.focusVisible, route + ': modalidad teclado').toBe(true);
