@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { firstValueFrom, of, Subject } from 'rxjs';
+import { EMPTY, firstValueFrom, of, Subject } from 'rxjs';
 import { FormBuilder, UntypedFormBuilder } from '@angular/forms';
 import { AjusteFormComponent } from './ajuste-form.component';
 import { AjusteDetailComponent } from './ajuste-detail.component';
@@ -565,6 +565,49 @@ describe('QA — ajustes: identidad del borrador y del detalle', () => {
     c.guardar();
     expect(servicio.update).not.toHaveBeenCalled();
     expect(servicio.create).not.toHaveBeenCalled();
+  });
+
+  it.each([null, '1'])('bloquea un guardado sin respuesta en alta o edición (%s)', id => {
+    const existencia = {
+      id: 7, productoVarianteId: 2, almacenId: 3, ubicacionAlmacenId: null,
+      stockFisico: 3, stockReservado: 0, stockTransito: 0, stockMinimo: 0,
+      stockDisponible: 3, stockMaximo: null
+    };
+    const servicio = {
+      getById: vi.fn(() => of(ok({
+        ...ajeno, id: 1, detalles: [{ id: 4, productoId: 1, productoVarianteId: 2,
+          almacenId: 3, ubicacionAlmacenId: null, cantidadObjetivo: 4 }]
+      }))),
+      create: vi.fn(() => EMPTY), update: vi.fn(() => EMPTY)
+    };
+    const productos = { getPaged: vi.fn(() => of(pagina([{
+      id: 1, variantes: [{ id: 2, productoId: 1, activo: true, eliminado: false }]
+    }], 50))) };
+    const existencias = { getPaged: vi.fn(() => of(pagina([existencia], 200))) };
+    const rutaActual = { snapshot: { paramMap: { get: () => id } } } as unknown as ActivatedRoute;
+    const c = TestBed.runInInjectionContext(() => new AjusteFormComponent(new UntypedFormBuilder(),
+      servicio as unknown as AjusteInventarioService, productos as unknown as ProductoService,
+      existencias as unknown as ExistenciaVarianteService, rutaActual, router));
+    c.ngOnInit();
+    if (id === null) {
+      c.form.patchValue({ motivo: 'QA alta' });
+      const detalle = c.detalles.at(0);
+      detalle.patchValue({ productoId: 1, productoVarianteId: 2 });
+      c.onVarianteChange(0, 2);
+      detalle.patchValue({ existenciaId: 7, cantidadObjetivo: 4 });
+      c.onExistenciaChange(0, 7);
+    }
+    expect(c.catalogosValidos()).toBe(true);
+    expect(c.registroListo()).toBe(true);
+    expect(c.form.valid).toBe(true);
+    c.guardar();
+    expect(c.saving()).toBe(false);
+    expect(c.registroListo()).toBe(false);
+    expect(c.error()).toContain('No se pudo verificar el guardado');
+    c.guardar();
+    expect(servicio.create).toHaveBeenCalledTimes(id === null ? 1 : 0);
+    expect(servicio.update).toHaveBeenCalledTimes(id === null ? 0 : 1);
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('el detalle rechaza otro ID, recupera el correcto y lo oculta al cambiar de empresa', () => {

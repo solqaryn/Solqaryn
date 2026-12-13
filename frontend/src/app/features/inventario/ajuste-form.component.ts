@@ -17,7 +17,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router } from '@angular/router';
-import { finalize } from 'rxjs';
+import { defaultIfEmpty, finalize } from 'rxjs';
 import { AjusteInventarioFormValue } from '../../core/models/ajuste-inventario.model';
 import { ExistenciaVariante } from '../../core/models/existencia-variante.model';
 import { Producto, ProductoVariante } from '../../core/models/producto.model';
@@ -402,7 +402,7 @@ export class AjusteFormComponent implements OnInit {
       ? this.ajusteService.update(this.ajusteId, value)
       : this.ajusteService.create(value);
 
-    request.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
+    request.pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
       next: response => {
         if (!this.contextoVigente()) { this.invalidarGuardado(); return; }
         if (response?.success === false) {
