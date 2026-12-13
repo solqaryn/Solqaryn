@@ -180,3 +180,42 @@ describe('C00-02.M04.03 — branding aislado del control plane V5', () => {
     caso.app.ngOnDestroy();
   });
 });
+
+
+describe('C15-04.M05.04 — foco al sincronizar filtros privados', () => {
+  it('conserva el foco al cambiar y limpiar query, y enfoca main al cambiar de ruta', async () => {
+    const main = document.createElement('main');
+    main.id = 'main-content';
+    main.tabIndex = -1;
+    main.scrollIntoView = () => undefined;
+    const heading = document.createElement('h1');
+    heading.textContent = 'Compras';
+    const input = document.createElement('input');
+    main.append(heading, input);
+    document.body.append(main);
+    const caso = crearEscenario([], { autenticado: true, tenantVerificado: true, urlInicial: '/dashboard' });
+    const settle = () => new Promise<void>(resolve => window.setTimeout(resolve, 0));
+    try {
+      caso.navegar('/compras');
+      await settle();
+      expect(document.activeElement).toBe(main);
+      expect(caso.app.routeAnnouncement).toBe('Página cargada: Compras');
+      input.focus();
+      caso.navegar('/compras?search=sin-resultados');
+      await settle();
+      expect(document.activeElement).toBe(input);
+      caso.navegar('/compras');
+      await settle();
+      expect(document.activeElement).toBe(input);
+      expect(caso.app.routeAnnouncement).toBe('Página cargada: Compras');
+      heading.textContent = 'Ventas';
+      caso.navegar('/ventas');
+      await settle();
+      expect(document.activeElement).toBe(main);
+      expect(caso.app.routeAnnouncement).toBe('Página cargada: Ventas');
+    } finally {
+      caso.app.ngOnDestroy();
+      main.remove();
+    }
+  });
+});

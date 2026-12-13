@@ -492,28 +492,38 @@ for (const [tenant, username] of users) {
             samples.push({zoom:actual,geometry:g,focus,screenshot});
           }
           const sentinel='C15-native-no-match-'+tenant;
-          const filtered=page.waitForResponse(r=>isApi(r,route) && new URL(r.url()).searchParams.get('search')===sentinel);
-          await page.keyboard.press('Control+a');
-          await page.keyboard.insertText(sentinel);
-          await expect(target).toHaveValue(sentinel);
-          const negative=await filtered;
+          const [negative]=await Promise.all([
+            page.waitForResponse(r=>isApi(r,route) && new URL(r.url()).searchParams.get('search')===sentinel),
+            (async()=>{
+              await page.keyboard.press('Control+a');
+              await page.keyboard.insertText(sentinel);
+              await expect(target).toHaveValue(sentinel);
+            })()
+          ]);
           await verifiedRequest(negative,jwt,tenant);
           const result=(await negative.json())?.data;
           assert.ok(Array.isArray(result?.items) && result.items.length===0 && result.totalCount===0,
             'Impossible search must return an empty page');
           await expect(page.locator('.empty:visible').filter({hasText:scenario.empty}).first()).toBeVisible();
           const emptyScreenshot=await capture(page,tenant+'-'+route.slice(1)+'-200-empty');
-          const restored=page.waitForResponse(r=>isApi(r,route) && !new URL(r.url()).searchParams.get('search'));
-          await page.keyboard.press('Control+a');
-          await page.keyboard.press('Backspace');
-          await expect(target).toHaveValue('');
-          const reset=await restored;
+          await expect.poll(()=>new URL(page.url()).searchParams.get('search')).toBe(sentinel);
+          await expect(target).toBeFocused();
+          const [reset]=await Promise.all([
+            page.waitForResponse(r=>isApi(r,route) && !new URL(r.url()).searchParams.get('search')),
+            (async()=>{
+              await page.keyboard.press('Control+a');
+              await page.keyboard.press('Backspace');
+              await expect(target).toHaveValue('');
+            })()
+          ]);
           await verifiedRequest(reset,jwt,tenant);
           const restoredData=(await reset.json())?.data;
           assert.ok(Array.isArray(restoredData?.items) && restoredData.totalCount===data.totalCount,
             'Clearing search must restore the isolated list');
           assert.deepEqual(writes,[],'Transaction read/filter must not mutate API state');
-          transactionEvidence.push({tenant,route,samples,emptyScreenshot,noMutation:true,negativeSearch:true,restored:true});
+          await expect.poll(()=>new URL(page.url()).searchParams.get('search')).toBe(null);
+          await expect(target).toBeFocused();
+          transactionEvidence.push({tenant,route,samples,emptyScreenshot,noMutation:true,negativeSearch:true,restored:true,restoredFocus:true});
           await zoom(1);
         } finally {page.off('request',observe);}
       }

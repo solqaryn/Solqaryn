@@ -109,6 +109,8 @@ export class AppComponent implements OnDestroy {
   routeAnnouncement = '';
   // La respuesta HTTP del storefront sólo puede alterar el tema/SEO de la ruta que la solicitó.
   private versionContextoRuta = 0;
+  private rutaFoco: string | null = null;
+  private versionFocoRuta = 0;
   private ultimaConsultaMenu: string | null = null;
   private readonly presentacionInstitucional = signal(false);
 
@@ -130,6 +132,7 @@ export class AppComponent implements OnDestroy {
     const rutaInicial = this.router.url === '/' &&
       (pathname === '/' || this.esRutaPresentacionInstitucional(pathname))
       ? '/conoce-solqaryn' : this.router.url;
+    this.rutaFoco = this.router.url.split(/[?#]/, 1)[0];
     this.aplicarContextoRuta(rutaInicial);
     this.revisarMembresiasDelMenu();
     if (this.auth.isAuthenticated()) {
@@ -141,13 +144,19 @@ export class AppComponent implements OnDestroy {
         this.aplicarContextoRuta(event.urlAfterRedirects);
         this.revisarMembresiasDelMenu();
         this.cerrarSidebar();
-        this.gestionarFocoTrasNavegacion();
+        // La sincronización de filtros en la misma ruta no debe retirar el foco del control activo.
+        const rutaFoco = event.urlAfterRedirects.split(/[?#]/, 1)[0];
+        if (rutaFoco !== this.rutaFoco) {
+          this.rutaFoco = rutaFoco;
+          this.gestionarFocoTrasNavegacion(++this.versionFocoRuta);
+        }
       }
     });
   }
 
   ngOnDestroy(): void {
     ++this.versionContextoRuta;
+    ++this.versionFocoRuta;
     this.sessionActivity.detener();
     this.document.body.style.removeProperty('overflow');
   }
@@ -301,10 +310,11 @@ export class AppComponent implements OnDestroy {
     main.scrollIntoView({ block: 'start', behavior: 'auto' });
   }
 
-  private gestionarFocoTrasNavegacion(): void {
+  private gestionarFocoTrasNavegacion(version: number): void {
     if (!this.mostrarShellPrivado()) return;
 
     window.setTimeout(() => {
+      if (version !== this.versionFocoRuta || !this.mostrarShellPrivado()) return;
       const main = this.document.getElementById('main-content');
       if (!main) return;
 
