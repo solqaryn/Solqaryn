@@ -97,6 +97,7 @@ const classificationFormEvidence = [];
 const configurationEvidence = [];
 const sectorEvidence = [];
 const transactionEvidence = [];
+const roleEvidence = [];
 const routeCoverage = [];
 // Additional V19 read-pilot lists use existing grants, never grant new access.
 const listCases = suite === 'V19' ? {
@@ -705,6 +706,90 @@ for (const [tenant, username] of users) {
         } finally {page.off('request',observe);}
       }
     }
+    // V19: actual role administration routes; never submit or grant privileges.
+    if (suite === 'V19') {
+      const writes=[];
+      const observe=req=>{
+        const u=new URL(req.url());
+        if (['127.0.0.1','localhost'].includes(u.hostname) && u.port==='5005' &&
+            ['POST','PUT','PATCH','DELETE'].includes(req.method())) writes.push(req.method());
+      };
+      page.on('request',observe);
+      try {
+        const [{response,body}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,'/roles')),page.goto(origin+'/roles')
+        ]);
+        await verifiedRequest(response,jwt,tenant);
+        const roles=body?.data;
+        assert.ok(Array.isArray(roles) && roles.length>0,'Authenticated roles list required');
+        const role=roles.find(x=>Number.isInteger(x.id) && x.id>0 && typeof x.nombre==='string' && x.nombre.length>0);
+        assert.ok(role,'Existing role required; do not manufacture a role');
+        await expect(page).toHaveURL(origin+'/roles');
+        await expect(page.getByRole('heading',{name:'Roles',exact:true})).toBeVisible();
+        async function sampleRole(route,target,label,check) {
+          const samples=[];
+          for (const factor of [1,2]) {
+            const actual=await zoom(factor);
+            await page.waitForFunction(f=>Math.abs(devicePixelRatio-f)<0.1,factor);
+            const g=await geometry(page);
+            assert.ok(Math.abs(g.visualScale-1)<0.01 && g.scroll<=g.client+2,'Role route overflow or pinch zoom');
+            assert.ok(g.inner*g.dpr<=1600,'Role viewport exceeds X11 capture');
+            if (factor===2) assert.ok(Math.abs(g.inner*2-samples[0].geometry.inner)<=12,'Role native reflow missing');
+            await check();
+            const focus=await tabTo(page,target);
+            const screenshot=await capture(page,tenant+'-'+label+'-'+factor*100+'-focus');
+            await measurePrivateContrast(page,tenant,route,actual,'keyboard-focus');
+            samples.push({zoom:actual,geometry:g,focus,screenshot});
+          }
+          return samples;
+        }
+        const create=page.locator('a[href="/roles/nuevo"]');
+        const listSamples=await sampleRole('/roles',create,'roles',async()=>{
+          const visibleList=page.locator('.table-desktop:visible, .cards-mobile:visible');
+          await expect(visibleList).toHaveCount(1);
+          await expect(visibleList.getByText(role.nombre,{exact:true}).first()).toBeVisible();
+        });
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(origin+'/roles/nuevo');
+        await expect(page.getByRole('heading',{name:'Nuevo rol',exact:true})).toBeVisible();
+        const name=page.locator('input[formcontrolname="nombre"]');
+        const admin=page.getByRole('checkbox',{name:'Acceso total (administrador)'});
+        const submit=page.locator('button[type="submit"]');
+        const createSamples=await sampleRole('/roles/nuevo',name,'roles-nuevo',async()=>{
+          await expect(name).toHaveValue('');
+          await expect(admin).not.toBeChecked();
+          await expect(submit).toBeDisabled();
+        });
+        const createForm=await testForm(page,name,tenant,'/roles-nuevo');
+        await expect(name).toHaveValue('');
+        await expect(admin).not.toBeChecked();
+        await expect(submit).toBeDisabled();
+        const editPath='/roles/'+role.id+'/editar';
+        const [{response:detail,body:detailBody}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,'/roles/'+role.id)),page.goto(origin+editPath)
+        ]);
+        await verifiedRequest(detail,jwt,tenant);
+        assert.equal(detailBody?.data?.id,role.id);
+        assert.equal(detailBody?.data?.nombre,role.nombre);
+        await expect(page).toHaveURL(origin+editPath);
+        await expect(page.getByRole('heading',{name:'Editar rol',exact:true})).toBeVisible();
+        const description=page.locator('textarea[formcontrolname="descripcion"]');
+        const editSamples=await sampleRole('/roles/:id/editar',description,'roles-editar',async()=>{
+          await expect(name).toHaveValue(role.nombre);
+          await expect(admin).toHaveCount(0);
+        });
+        const editForm=await testForm(page,description,tenant,'/roles-editar');
+        await expect(name).toHaveValue(role.nombre);
+        await expect(admin).toHaveCount(0);
+        assert.deepEqual(writes,[],'Role acceptance must not change roles or grants');
+        roleEvidence.push(
+          {tenant,route:'/roles',samples:listSamples,noMutation:true},
+          {tenant,route:'/roles/nuevo',samples:createSamples,form:createForm,noMutation:true,requiredName:true,adminDefaultFalse:true},
+          {tenant,route:'/roles/:id/editar',samples:editSamples,form:editForm,noMutation:true,adminNotEditable:true}
+        );
+        await zoom(1);
+      } finally {page.off('request',observe);}
+    }
     // The restricted multi-tenant capability contract does not expose /sucursales.
     // Assert the actual guard, not a positive GET for a quarantined route.
     let branchGets=0;
@@ -789,9 +874,9 @@ for (const [tenant, username] of users) {
     await context?.close();
     await rm(root,{recursive:true,force:true});
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
-      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 provider edit with isolated API fixture and readback; classification edit guard denial and isolated API read; projected dynamic configuration; sector preview and purchase/sale paginated read/filter; two isolated JWT tenants; not complete global UX or WCAG',
+      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 provider edit with isolated API fixture and readback; classification edit guard denial and isolated API read; projected dynamic configuration; sector preview and purchase/sale paginated read/filter; roles list/create/edit with unsaved form validation; two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine,
-      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,classificationFormEvidence,configurationEvidence,sectorEvidence,transactionEvidence,routeCoverage} : {})},null,2));
+      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,classificationFormEvidence,configurationEvidence,sectorEvidence,transactionEvidence,roleEvidence,routeCoverage} : {})},null,2));
   }
 }
 assert.equal(evidence.length,2*(3+Object.keys(listCases).length),'Every selected private route for both tenants must pass');
@@ -842,7 +927,13 @@ if (suite === 'V19') {
     assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
     assert.ok(item.noMutation && item.negativeSearch && item.restored,'Transaction acceptance incomplete');
   }
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 16);
+  assert.equal(roleEvidence.length,users.length*3,'Three role routes per tenant');
+  for (const item of roleEvidence) {
+    assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
+    assert.ok(item.noMutation,'Role acceptance changed API state');
+    if(item.route!=='/roles') assert.ok(item.form?.restored && item.form?.noMutation,'Unsaved role form acceptance incomplete');
+  }
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 22);
   assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
   const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
   assert.equal(keys.size, expected, 'No duplicate contrast evidence');
@@ -854,7 +945,7 @@ if (suite === 'V19') {
   const matrix = routeCoverage.map(({tenant,projected})=>{
     const passed = new Set(evidence.filter(e=>e.tenant===tenant).flatMap(e=>
       [e.route,...(e.form100 && e.formKeyboard?.noMutation ? [e.route+'/nuevo'] : [])]));
-    for (const e of [...clientFormEvidence,...providerFormEvidence,...configurationEvidence,...sectorEvidence,...transactionEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
+    for (const e of [...clientFormEvidence,...providerFormEvidence,...configurationEvidence,...sectorEvidence,...transactionEvidence,...roleEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
     return {tenant,projected,positive:[...passed].sort(),
       projectedNotCovered:projected.filter(r=>!passed.has(r)),
       positiveOutsideProjection:[...passed].filter(r=>!projected.includes(r)).sort(),

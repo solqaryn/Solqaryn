@@ -1328,3 +1328,9 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 - TASK_ID=6adc2e55f47c81919f6374e561687076; RUN_ID=58f388a1-4764-8331-9b87-ec7d8a057633; BASE=864b0ae9440a918af98907dc53c244f762b52ab0; Scope Lock 49056594156 y V5 49056594177 SUCCESS base exacta; V17 propio 2000002297; DEV06 reservado BIT12805.
 - V19 49055894510/job150895754749: Playwright privado aprobado, zoom nativo FAIL Network.getResponseBody L532 tras navegacion. Consumir JSON de respuesta real al evento y esperar en paralelo la accion; conservar Response original, estado HTTP, encabezados JWT/tenant, contenido, denegaciones, controles de foco, contraste, capturas y ausencia de mutaciones. Aplicar a lecturas del mismo script que esperan navegacion/teclado, sin interceptar ni repetir peticiones. Solo herramienta de prueba, sin cambio Angular, API, datos, autoridad ni dependencias. Revision estatica; CI exacta nueva pendiente, no PASS local ni A5/LISTO. Revert ordinario dev.
+
+
+## 2026-12-12 - C15-04.M05.04 - Aceptacion nativa de roles DEV03
+
+- TASK_ID=6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID=2a564bca-1e50-8323-ba60-e3b53aee5275; BASE=a9e70fbd705dab8dcb5abc0043391c4c66ec725c; Scope Lock 49057640792 y V5 49057640820 SUCCESS base exacta; V17 propio 2000002297; DEV06 reservado BIT12810.
+- BIT12809: V19 exacto 49057640864 cubre 13/24 patrones por tenant. Ampliar tres rutas reales de roles con JWT A/B, GET lista/detalle verificados, zoom nativo 100/200, foco, contraste, capturas X11, nombre requerido, administrador desmarcado y no editable, formularios restaurados y ausencia de mutaciones. Sin datos inventados, cambios de autoridad, permisos o runtime. Mantener matriz de cobertura honesta; SKREF-10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. Revision estatica; CI exacta nueva pendiente, no PASS local ni A5/LISTO. Revert ordinario dev.
