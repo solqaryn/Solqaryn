@@ -24,6 +24,8 @@ export const permisoGuard: CanActivateFn = (route) => {
   const resolverPermiso = () => permisosRuntime.cargar().pipe(
     map((ok) => ok &&
       permisosRuntime.puede(modulo, accion) &&
+      // Igual que el menú y la API: el grant administrativo no sustituye el rol.
+      (modulo !== 'ReportesAdministrativos' || permisosRuntime.esAdministrador()) &&
       permisosRuntime.rutaHabilitada(rutaCompleta)
         ? true
         : router.createUrlTree([permisosRuntime.rutaInicialPermitida() ?? '/login']))
