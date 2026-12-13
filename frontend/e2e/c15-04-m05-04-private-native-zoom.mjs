@@ -818,6 +818,10 @@ for (const [tenant, username] of users) {
         await verifiedRequest(response,jwt,tenant);
         const rows=Array.isArray(body?.data)?body.data:body?.data?.items;
         assert.ok(Array.isArray(rows),'Authenticated user list required');
+        assert.ok(!new URL(response.url()).searchParams.has('search'),'Initial list must omit absent search');
+        const foreignUsername=users.find(([otherTenant])=>otherTenant!==tenant)?.[1];
+        assert.ok(foreignUsername,'Foreign CI identity required');
+        assert.ok(!rows.some(x=>x.nombreUsuario===foreignUsername),'Foreign tenant identity exposed');
         const own=rows.find(x=>x.nombreUsuario===username);
         assert.ok(own && Number.isInteger(own.id) && own.id>0 &&
           typeof own.nombreCompleto==='string' && own.nombreCompleto.length>0,'Current CI identity missing from list');
@@ -841,6 +845,23 @@ for (const [tenant, username] of users) {
           return samples;
         }
         const search=page.getByPlaceholder('Escribe para buscar...');
+        // Exercise the actual search and clear flow without changing membership or grants.
+        for (const [term, present] of [[username,true],[foreignUsername,false],['',true]]) {
+          const [{response:filtered,body:filteredBody}]=await Promise.all([
+            waitForJsonResponse(page,r=>isApi(r,'/usuarios/paginado') &&
+              (term ? new URL(r.url()).searchParams.get('search')===term :
+                !new URL(r.url()).searchParams.has('search'))),
+            search.fill(term)
+          ]);
+          await verifiedRequest(filtered,jwt,tenant);
+          const filteredRows=Array.isArray(filteredBody?.data)?filteredBody.data:filteredBody?.data?.items;
+          assert.ok(Array.isArray(filteredRows),'Filtered authenticated user list required');
+          assert.equal(filteredRows.some(x=>x.id===own.id),present,'Own identity search or clear mismatch');
+          assert.ok(!filteredRows.some(x=>x.nombreUsuario===foreignUsername),'Foreign tenant identity exposed by search');
+          const ownLink=page.locator('a[href="/usuarios/'+own.id+'"]:visible');
+          if (present) await expect(ownLink.first()).toBeVisible();
+          else await expect(ownLink).toHaveCount(0);
+        }
         const listSamples=await sampleUser('/usuarios',search,'usuarios',async()=>{
           await expect(page.locator('a[href="/usuarios/'+own.id+'"]:visible').first()).toBeVisible();
         });

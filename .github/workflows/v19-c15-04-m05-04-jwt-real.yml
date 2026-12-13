@@ -275,6 +275,9 @@ jobs:
       - name: Regresion Angular dirigida - error y reintento de proveedores
         working-directory: frontend
         run: npm run test:unit -- --include=src/app/features/proveedores/proveedores-list.component.spec.ts
+      - name: Regresion Angular dirigida - parametros HTTP de usuarios
+        working-directory: frontend
+        run: npm run test:unit -- --include=src/app/services/usuario.service.spec.ts
       - name: Instalar Chromium
         working-directory: frontend
         run: npx playwright install --with-deps chromium
