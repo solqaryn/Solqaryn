@@ -1245,7 +1245,21 @@ for (const [tenant, username] of users) {
           assert.ok(focus.focus.outline!=='none' || focus.focus.shadow!=='none','Product detail focus indicator missing');
           const screenshot=await capture(page,tenant+'-producto-detalle-'+factor*100+'-focus');
           await measurePrivateContrast(page,tenant,route,actual,'keyboard-focus');
-          samples.push({zoom:actual,geometry:g,focus,screenshot});
+          // Both disposable tenant fixtures deliberately carry low stock.
+          // Verify the real semantic badge separately from the page-wide oracle.
+          assert.equal(body.data.tieneStockBajo,true,'Low-stock fixture must reach the detail DTO');
+          assert.equal(body.data.estaAgotado,false,'Fixture must remain positive stock');
+          const stockBadge=page.locator('main .detail-header .badge.danger');
+          await expect(stockBadge).toHaveCount(1);
+          await expect(stockBadge).toHaveText('Stock bajo');
+          await expect(stockBadge).toBeVisible();
+          const {auditCssTextContrast}=await import('./css-text-contrast.ts');
+          const stockBadgeContrast=await auditCssTextContrast(stockBadge);
+          assert.ok(stockBadgeContrast.evaluados>0,'Stock badge must be measurable');
+          assert.deepEqual(stockBadgeContrast.indeterminados,{},'Stock badge composition must be determinate');
+          assert.ok(Math.abs(stockBadgeContrast.controlPositivo-21)<1e-8 && stockBadgeContrast.controlNegativo<4.5,'Stock badge contrast controls');
+          assert.deepEqual(stockBadgeContrast.fallos,[],'Stock badge must meet WCAG contrast');
+          samples.push({zoom:actual,geometry:g,focus,screenshot,stockBadgeContrast});
         }
         await page.keyboard.press('Enter');
         await expect(page).toHaveURL(u=>u.pathname==='/productos');

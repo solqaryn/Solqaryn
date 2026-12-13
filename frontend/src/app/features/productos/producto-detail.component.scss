@@ -21,8 +21,8 @@
   .label { font-size: 11px; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: .03em; }
   span:last-child { overflow-wrap: anywhere; }
 }
-.badge { display: inline-flex; width: fit-content; padding: 4px 9px; border-radius: 999px; background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface)); color: var(--color-success); font-size: 11px; font-weight: 700; }
-.badge.danger { margin-top: 8px; background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface)); color: var(--color-danger); }
+.badge { display: inline-flex; width: fit-content; padding: 4px 9px; border-radius: 999px; background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface)); color: var(--color-success-text); font-size: 11px; font-weight: 700; }
+.badge.danger { margin-top: 8px; background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface)); color: var(--color-danger-text); }
 .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0 0 14px;
   h3 { margin: 0; font-size: 17px; }
   p { margin: 4px 0 0; color: var(--color-text-muted); font-size: 12px; }
