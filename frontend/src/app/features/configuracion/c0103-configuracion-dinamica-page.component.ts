@@ -12,7 +12,7 @@ import { EmpresaConfiguracionTenantCardComponent } from './empresa-configuracion
   imports: [RouterLink, EmpresaConfiguracionTenantCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <main class="settings-surface" id="c0103-configuracion-principal">
+    <section class="settings-surface" id="c0103-configuracion-principal" aria-labelledby="c0103-configuracion-titulo">
       <header class="surface-header">
         <nav aria-label="Ruta de configuración">
           <a routerLink="/configuracion" class="back-link">Configuración general</a>
@@ -25,7 +25,7 @@ import { EmpresaConfiguracionTenantCardComponent } from './empresa-configuracion
             @if (marcaTenant()) {
               <span class="verified-brand" data-testid="c0103-verified-brand" aria-label="Marca verificada de la empresa">{{ marcaTenant() }}</span>
             }
-            <h1>Configuración dinámica</h1>
+            <h1 id="c0103-configuracion-titulo">Configuración dinámica</h1>
             <p class="lead" id="c0103-configuracion-descripcion">
               Consulta y edita los parámetros disponibles de la empresa verificada.
               Los permisos, la pertenencia y la versión se validan en el servidor.
@@ -42,7 +42,7 @@ import { EmpresaConfiguracionTenantCardComponent } from './empresa-configuracion
         Esta pantalla reutiliza el contrato empresarial vigente: no permite crear claves
         globales arbitrarias ni modificar credenciales o permisos desde la interfaz.
       </p>
-    </main>
+    </section>
   `,
   styles: [`
     :host { display:block; min-width:0; width:100%; }

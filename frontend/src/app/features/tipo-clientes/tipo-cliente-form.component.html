@@ -7,16 +7,7 @@
     </a>
   </div>
 
-  @if (loading()) {
-    <div class="loading-container" role="status">
-      <mat-spinner aria-hidden="true" />
-      <p>Cargando clasificación...</p>
-    </div>
-  } @else if (loadFailed()) {
-    <div class="form-container">
-      <p class="error-message" role="alert">No se pudo cargar la clasificación.</p>
-    </div>
-  } @else if (!saving()) {
+  @if (!saving()) {
     <div class="form-container">
       <form [formGroup]="form" (ngSubmit)="submit()">
         @if (isEdit() && esSistema()) {

@@ -81,6 +81,11 @@ on:
       - 'backend/src/API/Controllers/TipoClientesController.cs'
       - 'backend/src/Application/Services/TipoClienteService.cs'
       - 'backend/src/Infrastructure/Repositories/TipoClienteRepository.cs'
+      - 'frontend/src/app/features/configuracion/c0103-configuracion-dinamica-page.component.ts'
+      - 'frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts'
+      - 'frontend/src/app/services/empresa-configuracion.service.ts'
+      - 'backend/src/API/Controllers/EmpresaConfiguracionController.cs'
+      - 'backend/src/Application/Services/EmpresaConfiguracionService.cs'
       - 'frontend/src/app/features/clientes/cliente-form.component.*'
       - 'frontend/src/app/features/clientes/credito-cliente.service.ts'
   workflow_dispatch:

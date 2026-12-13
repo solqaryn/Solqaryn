@@ -1,6 +1,4 @@
-import { Component, OnInit, signal, ChangeDetectionStrategy, DestroyRef, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, map, of, switchMap } from 'rxjs';
+import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 
 import { ReactiveFormsModule, FormBuilder, Validators, FormGroup } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -33,10 +31,6 @@ import { TipoCliente } from '../../core/models/tipo-cliente.model';
 export class TipoClienteFormComponent implements OnInit {
   readonly isEdit = signal(false);
   readonly saving = signal(false);
-  readonly loading = signal(false);
-  readonly loadFailed = signal(false);
-  private readonly destroyRef = inject(DestroyRef);
-  private routeVersion = 0;
   readonly errorMessage = signal<string | null>(null);
   readonly esSistema = signal(false);
   readonly codigo = signal<string | null>(null);
@@ -61,52 +55,21 @@ export class TipoClienteFormComponent implements OnInit {
       activo: [true]
     });
 
-    this.route.paramMap.pipe(
-      switchMap(params => {
-        this.routeVersion++;
-        this.saving.set(false);
-        this.loadFailed.set(false);
-        this.errorMessage.set(null);
-        this.esSistema.set(false);
-        this.codigo.set(null);
-        this.tipoId = null;
-        this.form.enable();
-        this.form.reset({
-          nombre: '', descripcion: '', colorHex: '#9E9E9E',
-          orden: 0, esPredeterminado: false, activo: true
-        });
+    const idParam = this.route.snapshot.paramMap.get('id');
+    if (idParam) {
+      this.isEdit.set(true);
+      this.tipoId = Number(idParam);
+      this.tipoClienteService.getById(this.tipoId).subscribe((res) => {
+        this.form.patchValue(res.data);
+        this.esSistema.set(res.data.esSistema);
+        this.codigo.set(res.data.codigo);
 
-        const idParam = params.get('id');
-        this.isEdit.set(idParam !== null);
-        this.loading.set(idParam !== null);
-        if (idParam === null) return of(null);
-        const id = Number(idParam);
-        if (!/^[1-9][0-9]*$/.test(idParam) || !Number.isSafeInteger(id) || id > 2147483647) {
-          return of(null);
+        if (res.data.codigo === 'SIN_CLASIFICAR') {
+          this.form.get('activo')?.disable();
+          this.form.get('esPredeterminado')?.disable();
         }
-        return this.tipoClienteService.getById(id).pipe(
-          map(res => res.success && res.data?.id === id ? res.data : null),
-          catchError(() => of(null))
-        );
-      }),
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe((data: TipoCliente | null) => {
-      if (this.isEdit()) {
-        if (!data) {
-          this.loadFailed.set(true);
-        } else {
-          this.tipoId = data.id;
-          this.form.patchValue(data);
-          this.esSistema.set(data.esSistema);
-          this.codigo.set(data.codigo);
-          if (data.codigo === 'SIN_CLASIFICAR') {
-            this.form.get('activo')?.disable();
-            this.form.get('esPredeterminado')?.disable();
-          }
-        }
-      }
-      this.loading.set(false);
-    });
+      });
+    }
   }
 
   revealColorPickerFocus(picker: HTMLInputElement): void {
@@ -128,9 +91,7 @@ export class TipoClienteFormComponent implements OnInit {
   }
 
   submit(): void {
-    if (this.loading() || this.loadFailed() || this.saving() || this.form.invalid ||
-        (this.isEdit() && this.tipoId === null)) return;
-    const routeVersion = this.routeVersion;
+    if (this.form.invalid) return;
 
     this.saving.set(true);
     this.errorMessage.set(null);
@@ -140,14 +101,12 @@ export class TipoClienteFormComponent implements OnInit {
       ? this.tipoClienteService.update(this.tipoId!, value)
       : this.tipoClienteService.create(value);
 
-    request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    request$.subscribe({
       next: () => {
-        if (routeVersion !== this.routeVersion) return;
         this.saving.set(false);
         this.router.navigate(['/tipo-clientes']);
       },
       error: (err) => {
-        if (routeVersion !== this.routeVersion) return;
         this.saving.set(false);
         this.errorMessage.set(err.error?.message ?? 'No se pudo guardar la clasificación.');
       }
