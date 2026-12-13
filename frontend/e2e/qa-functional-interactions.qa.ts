@@ -16,6 +16,10 @@ import type { RecepcionCompra } from '../src/app/core/models/recepcion-compra.mo
 import type { Proveedor } from '../src/app/core/models/proveedor.model';
 import { GRUPOS_NAVEGACION } from '../src/app/shared/navigation/app-navigation-menu.config';
 
+// Functional cases share the same disposable SQL fixture. Serialize the cases in this
+// file; the independent read-only responsive sweep remains parallel across files/groups.
+test.describe.configure({ mode: 'default' });
+
 const apiOrigin = 'http://127.0.0.1:5005';
 const frontendOrigin = 'http://127.0.0.1:4200';
 
@@ -5383,7 +5387,9 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
         return { lista, editor };
       };
       const guardarModal = async <T>(editor: Locator, texto: string, endpoint: string, method = 'POST') => {
-        await editor.getByRole('button', { name: texto, exact: true }).click();
+        const guardar = editor.getByRole('button', { name: texto, exact: true });
+        await expect(guardar, 'Formulario y catálogo verificados antes de guardar ' + endpoint).toBeEnabled();
+        await guardar.click();
         await expect(alert).toBeVisible();
         const response = responseFor(page, endpoint, {}, method);
         await alert.getByRole('button', { name: 'Guardar', exact: true }).click();
@@ -5494,6 +5500,8 @@ test('QA-UI-01 lote 10 cierre persistido de transferencias conteos y reservas', 
       expect((await data<ReservaInventario>(await api.get(reEndpoint))).detalles[0].cantidadReservada).toBe(1);
       await fila.getByRole('button', { name: 'Editar reserva', exact: true }).click();
       await expect(re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true })).toHaveValue('1');
+      await expect(re.editor.getByRole('combobox', { name: 'Existencia física', exact: true })).toContainText(inicial.varianteSku);
+      await expect(re.editor.getByRole('combobox', { name: 'Existencia física', exact: true })).toContainText(inicial.almacenCodigo + ' / raíz');
       await re.editor.getByRole('spinbutton', { name: 'Cantidad', exact: true }).fill('2');
       await anchoLote04(page, 'edición modal reserva');
       await guardarModal<ReservaInventario>(re.editor, 'Guardar reserva', reEndpoint, 'PUT');

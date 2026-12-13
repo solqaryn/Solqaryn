@@ -12,7 +12,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize } from 'rxjs';
+import { finalize, throwIfEmpty } from 'rxjs';
 import { ExistenciaVariante } from '../../core/models/existencia-variante.model';
 import { ExistenciaVarianteService } from '../../services/existencia-variante.service';
 import { ReservaInventarioService } from '../../services/reserva-inventario.service';
@@ -32,6 +32,9 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
       }
       @if (error) {
         <div class="error" role="alert">{{ error }}</div>
+        @if (!loading && !guardando && (!catalogosValidos || !registroListo || faltanExistencias)) {
+          <button mat-stroked-button type="button" (click)="recargar()">Recargar datos de reserva</button>
+        }
       }
       @if (!loading) {
         <form id="reserva-form-title-form" [formGroup]="form" (ngSubmit)="guardar()">
@@ -105,6 +108,9 @@ export class ReservaInventarioFormComponent implements OnInit {
 
   get detalles(): FormArray<FormGroup> { return this.form.controls['detalles'] as FormArray<FormGroup>; }
   get hayExistenciasReservables(): boolean { return this.existencias.some(x => x.stockDisponible > 0); }
+  get faltanExistencias(): boolean {
+    return this.editando && this.detalles.controls.some(x => !x.get('existenciaVarianteId')?.value);
+  }
 
   ngOnInit(): void {
     const raw = (this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id'));
@@ -152,9 +158,13 @@ export class ReservaInventarioFormComponent implements OnInit {
   }
 
   cargar(): void {
+    this.registroListo = false;
     this.loading = true;
     this.error = '';
-    this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
+    this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => {
+      this.loading = false;
+      if (this.editor.valido('Editar') && !this.registroListo && !this.error) this.error = 'No se pudo verificar el borrador de reserva solicitado.';
+    })).subscribe({
       next: r => {
         if (!this.editor.valido('Editar')) return;
         if (r?.success !== true || !documentoInventarioValido(r.data, this.id, ['Borrador'])) { this.error = 'No se pudo verificar el borrador de reserva solicitado.'; return; }
@@ -241,12 +251,28 @@ export class ReservaInventarioFormComponent implements OnInit {
     this.error = 'No se pudo verificar el guardado. Cierra este formulario y consulta las reservas antes de volver a guardar.';
   }
 
+  recargar(): void {
+    if (this.loading || this.guardando || this.editor.pendiente() || !this.editor.valido(this.editando ? 'Editar' : 'Crear')) return;
+    this.cargarExistencias();
+  }
+
   private cargarExistencias(): void {
     this.catalogosValidos = false;
+    this.registroListo = false;
     this.existencias = [];
+    this.error = '';
     this.loading = true;
-    catalogoPaginadoInventario(page => this.existenciaService.getPaged({ page, pageSize: 200, sortBy: 'productoNombre', sortDirection: 'asc' }), 200, () => this.editor.valido(this.editando ? 'Editar' : 'Crear'))
-      .pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
+    // Never keep a stale physical selection after a failed catalog read.
+    this.detalles.clear();
+    this.form.reset({ ventaId: null, fechaExpiracion: null });
+    this.agregarDetalle();
+    catalogoPaginadoInventario(page => this.existenciaService.getPaged({ page, pageSize: 200, sortBy: 'productoNombre', sortDirection: 'asc' }).pipe(throwIfEmpty(() => new Error('Catálogo sin respuesta.'))), 200, () => this.editor.valido(this.editando ? 'Editar' : 'Crear'))
+      .pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => {
+        if (!this.catalogosValidos) {
+          this.loading = false;
+          if (this.editor.valido(this.editando ? 'Editar' : 'Crear') && !this.error) this.error = 'No se pudieron verificar las existencias físicas.';
+        }
+      })).subscribe({
         next: items => {
           if (!this.editor.valido(this.editando ? 'Editar' : 'Crear')) { this.loading = false; return; }
           if (!catalogoInventarioValido(items, x => Number.isSafeInteger(x.productoVarianteId) && x.productoVarianteId > 0 &&
@@ -256,7 +282,7 @@ export class ReservaInventarioFormComponent implements OnInit {
           this.existencias = items;
           this.catalogosValidos = true;
           if (this.editando) this.cargar();
-          else this.loading = false;
+          else { this.registroListo = true; this.loading = false; }
         },
         error: () => { this.error = 'No se pudieron cargar las existencias físicas.'; this.loading = false; }
       });
