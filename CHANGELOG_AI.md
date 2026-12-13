@@ -1465,3 +1465,9 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 - La política, el bloqueo y la excepción comparten ahora creditoSaving durante toda la solicitud mediante finalize; los cinco handlers y sus botones/refresh impiden solicitudes solapadas. Se conservan los permisos, lectura verificada y contratos existentes. Sin cambios API/DB/grants.
 - Seis casos unitarios nuevos: exclusión para cada acción y recuperación tras error; cuatro casos previos preservados. Revisión estática de diff; CI Angular y V19 JWT/MySQL/Chromium pendientes; no PASS local ni A5.
 - SKREF10 angular/angular 6808966993bf2b2d455d9b6245e960a59a01b9a9; rollback por revert ordinario dev.
+
+
+## 2026-12-13 | DEV05 | C15-04.M05.04 | Contraste de etiquetas tenant en solo lectura
+- TASK_ID=6adc2e55f47c81919f6374e561687076; RUN_ID=7ee25b53-3ff0-8332-bca7-db24d1831f32; EVENT_ID=V44R1-J40-7EE25B53-C1504-CONFIG-READONLY-CONTRAST-RESERVA; BIT12873; base dd59f675ac89a3c5800d3c1bd19b3b05a619ac9c; V17 2000002297; Scope Lock 49104115730 y V5 49104115849 SUCCESS. DEV06 reservado para A5, no PASS.
+- V19 49102657196/job151044099742: fallo medido 2.306:1 en nueve mat-label de /configuracion/dinamica-v5 al 100% en tenant 1. El componente tenant compartido por /configuracion y /configuracion/dinamica-v5 conserva reactive forms, disabled y autorización real; override Material de etiqueta outline disabled con el color de texto de la superficie vigente, encapsulado y sin tocar API/DB/grants.
+- Regresión V19: mide individualmente nueve etiquetas de controles efectivamente disabled en ambas rutas, ambos tenants y zoom nativo 100/200, mantiene controles positivo/negativo, no mutación, oráculo global y cobertura; workflow ya incluye configuracion/**. SKREF10 angular/angular 6808966993bf2b2d455d9b6245e960a59a01b9a9 y component-styling. Sin compilación o ejecución local declarada; CI exacta y A5 pendientes. Revert ordinario dev.

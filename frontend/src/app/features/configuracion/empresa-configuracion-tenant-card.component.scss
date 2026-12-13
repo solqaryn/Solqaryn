@@ -1,0 +1,10 @@
+@use '@angular/material' as mat;
+
+// Keep labels readable when the verified tenant form is read-only.
+// Use the same foreground/surface contract as the shared card; this
+// presentation token does not change the controls' disabled state or RBAC.
+.tenant-card mat-form-field {
+  @include mat.form-field-overrides((
+    outlined-disabled-label-text-color: var(--color-text, #111827)
+  ));
+}

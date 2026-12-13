@@ -280,8 +280,30 @@ async function measurePrivateContrast(page, tenant, route, zoom, state) {
       }
     }
   }
+  const readonlyConfigLabels = [];
+  if ((route === '/configuracion/dinamica-v5' || route === '/configuracion') && state === 'keyboard-focus') {
+    const card = main.locator('app-empresa-configuracion-tenant-card');
+    await expect(card).toHaveCount(1);
+    for (const name of ['nombre','rtn','direccion','moneda','zonaHoraria','impuestosJson','emisionJson','correoRemitente','correoNombreRemitente']) {
+      const controlSelector = '[formcontrolname="'+name+'"]';
+      const control = card.locator(controlSelector);
+      await expect(control).toHaveCount(1);
+      await expect(control).toBeDisabled();
+      const label = card.locator('mat-form-field').filter({has:page.locator(controlSelector)}).locator('mat-label');
+      await expect(label).toBeVisible();
+      const labelSample = await auditCssTextContrast(label);
+      assert.ok(labelSample.evaluados > 0, 'Read-only configuration label must be measurable: '+name);
+      assert.deepEqual(labelSample.indeterminados, {}, 'Read-only configuration label composition: '+name);
+      assert.ok(Math.abs(labelSample.controlPositivo - 21) < 1e-8, 'Configuration label positive control');
+      assert.ok(labelSample.controlNegativo < 4.5, 'Configuration label negative control');
+      assert.deepEqual(labelSample.fallos, [], 'Read-only configuration label contrast: '+name);
+      await expect(control).toBeDisabled();
+      readonlyConfigLabels.push({control:name, ...labelSample});
+    }
+    await expect(card.getByRole('button',{name:'Guardar configuración tenant'})).toHaveCount(0);
+  }
   const sample = await auditCssTextContrast(main);
-  contrastEvidence.push({tenant, route, zoom, state, ...sample});
+  contrastEvidence.push({tenant, route, zoom, state, ...sample, ...(readonlyConfigLabels.length ? {readonlyConfigLabels} : {})});
   assert.ok(Math.abs(sample.controlPositivo - 21) < 1e-8, 'Contrast positive control');
   assert.ok(sample.controlNegativo < 4.5, 'Contrast negative control');
   assert.ok(sample.evaluados > 0, 'Expected measurable text: ' + route + ' ' + zoom + ' ' + state);
@@ -1452,6 +1474,15 @@ if (suite === 'V19') {
       assert.ok(Math.abs(sample.controlPositivo - 21) < 1e-8,'Dependent Modelo label positive control');
       assert.ok(sample.controlNegativo < 4.5,'Dependent Modelo label negative control');
       assert.deepEqual(sample.fallos,[],'Dependent Modelo label contrast must pass');
+    }
+    const configurationLabels = contrastEvidence.filter(s=>s.tenant===tenant && ['/configuracion','/configuracion/dinamica-v5'].includes(s.route) && s.state==='keyboard-focus');
+    assert.equal(configurationLabels.length,4,'Configuration label evidence in both routes and native zooms');
+    for (const route of ['/configuracion','/configuracion/dinamica-v5']) {
+      const samples = configurationLabels.filter(s=>s.route===route);
+      assert.deepEqual(samples.map(s=>s.zoom),[1,2],'Read-only configuration native zoom coverage: '+route);
+      for (const sample of samples) {
+        assert.equal(sample.readonlyConfigLabels?.length,9,'Nine read-only labels must be audited: '+route);
+      }
     }
     const roleCreate = roleEvidence.find(e=>e.tenant===tenant && e.route==='/roles/nuevo');
     const samples = roleCreate?.form?.invalidNameContrast;
