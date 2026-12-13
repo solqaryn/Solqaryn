@@ -411,6 +411,8 @@ jobs:
         run: npm run test:unit -- --include=src/app/features/auditoria/auditoria-list.component.spec.ts --include=src/app/features/reportes-administrativos/reportes-administrativos.component.spec.ts
       - name: Regresión de alcance comercial en descuentos e impuestos
         run: npm run test:unit -- --include=src/app/shared/validacion/alcance-comercial.spec.ts --include=src/app/features/descuentos/formularios-comerciales.spec.ts
+      - name: Regresión dirigida de cargas masivas
+        run: npm run test:unit -- --include=src/app/features/cargas-masivas/cargas-masivas.component.spec.ts
       - name: Compilación de producción con evidencia de tamaño
         shell: bash
         run: |
