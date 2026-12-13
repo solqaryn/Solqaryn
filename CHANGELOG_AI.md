@@ -1446,3 +1446,9 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 - V44R1-J40-03438649-C1504-CI-ROUTING-RESERVA; BIT12863; V17 2000002297; base 4deb4da85b6dd15e59a11967931f7414a78146a0, Scope Lock 49099339138 y V5 49099339189 SUCCESS.
 - La reparación de contraste Material en productos-list.component.scss no dispara V19 privado: el filtro paths solo incluía producto-detail. El script native-zoom verifica explícitamente etiqueta Modelo en /productos, zoom 100/200 y ambos tenants. Añadido patrón exacto del componente consumidor; mantiene workflow dev, pruebas y permisos sin cambios. Movimientos conserva CI integral existente. Sin cambios de API, DB, JWT, RBAC ni tenancy; no pruebas locales declaradas. CI exacta pendiente, A5 DEV06 reservado, no PASS. Rollback: revert ordinario del commit.
+
+
+## 2026-12-13 — DEV02 — C15-04.M05.04: contraste de etiquetas de crédito de Clientes
+
+- TASK_ID=6af16bb9492c8191b8e8c7d606f11507; RUN_ID=001ef3ea-c9d4-8333-b2a0-ceb558a14d5c; EVENT_ID=V44R1-J10-001EF3EA-C1504-CLIENTE-CREDITO-CONTRASTE-RESERVA; BIT12867; V17 2000002297; base 0e0a921eb2220463ef7fa1580832130887bf539a; Scope Lock 49099748744/job151034909572 y V5 49099748735 SUCCESS. DEV06 reservado A5, no PASS.
+- V19 49099748767/job151034909359: JWT/MySQL/Chromium 213 PASS, zoom privado FAIL en /clientes/:id/editar tenant 1, 100% form-ready, mat-label 2.306:1 sobre blanco frente a 4.5:1. Se aplica override Sass oficial de Material únicamente al formulario de clientes sobre su fondo blanco, #595959 (7:1 nominal); añade aserciones de contraste de etiquetas de controles de crédito efectivamente deshabilitados en ambos zooms, preserva el oráculo integral, permisos, disabled, lógica y datos. SKREF10 angular/angular 6808966993bf2b2d455d9b6245e960a59a01b9a9 y component-styling consultados. No pruebas locales declaradas; CI física y A5 pendientes. Rollback revert ordinario dev.

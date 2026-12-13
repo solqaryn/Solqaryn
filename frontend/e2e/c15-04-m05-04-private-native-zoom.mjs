@@ -263,6 +263,22 @@ async function measurePrivateContrast(page, tenant, route, zoom, state) {
     assert.ok(labelSample.evaluados > 0, 'Dependent Modelo label must be measurable');
     assert.deepEqual(labelSample.indeterminados, {}, 'Dependent Modelo label composition');
   }
+  if (route === '/clientes/:id/editar' && (state === 'form-ready' || state === 'unsaved-form')) {
+    const creditFields = main.locator('section[aria-labelledby="credito-cliente-title"] mat-form-field');
+    for (const name of ['moneda','limiteCredito','diasCredito','umbralAlertaPorcentaje']) {
+      const control = creditFields.locator('input[formcontrolname="'+name+'"]');
+      await expect(control).toHaveCount(1);
+      if (await control.isDisabled()) {
+        const label = creditFields.filter({has:page.locator('input[formcontrolname="'+name+'"]')}).locator('mat-label');
+        await expect(label).toBeVisible();
+        const readOnlyLabel = await auditCssTextContrast(label);
+        assert.ok(readOnlyLabel.evaluados > 0, 'Read-only credit label must be measurable: '+name);
+        assert.deepEqual(readOnlyLabel.indeterminados, {}, 'Read-only credit label composition: '+name);
+        assert.deepEqual(readOnlyLabel.fallos, [], 'Read-only credit label contrast: '+name);
+        await expect(control).toBeDisabled();
+      }
+    }
+  }
   const sample = await auditCssTextContrast(main);
   contrastEvidence.push({tenant, route, zoom, state, ...sample});
   assert.ok(Math.abs(sample.controlPositivo - 21) < 1e-8, 'Contrast positive control');

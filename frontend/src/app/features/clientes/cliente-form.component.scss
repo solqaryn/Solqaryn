@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 .cliente-form-container {
   padding: 20px;
   max-width: 600px;
@@ -34,6 +36,9 @@
 
       mat-form-field {
         width: 100%;
+        // Read-only credit labels remain legible on the fixed white surface.
+        // This only changes label paint; the reactive form still owns disabled state.
+        @include mat.form-field-overrides((outlined-disabled-label-text-color: #595959));
         // Validation must remain readable on the fixed white form surface.
         --mdc-outlined-text-field-error-label-text-color: #b91c1c;
         --mdc-outlined-text-field-error-hover-label-text-color: #b91c1c;
