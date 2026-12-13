@@ -748,6 +748,16 @@ for (const [tenant, username] of users) {
             assert.ok(g.inner*g.dpr<=1600,'Role viewport exceeds X11 capture');
             if (factor===2) assert.ok(Math.abs(g.inner*2-samples[0].geometry.inner)<=12,'Role native reflow missing');
             await check();
+            if (route !== '/roles') {
+              const policy=await page.evaluate(()=>{
+                const root=getComputedStyle(document.documentElement);
+                return {scroll:root.scrollBehavior,padding:root.scrollPaddingBlockStart,
+                  topbar:getComputedStyle(document.querySelector('.topbar')).position};
+              });
+              assert.equal(policy.scroll,'auto','Role form keyboard scroll must be immediate');
+              assert.equal(policy.padding,factor===2?'8px':'80px','Role form scroll padding');
+              assert.equal(policy.topbar,factor===2?'static':'sticky','Role form topbar must not obscure keyboard focus at compact zoom');
+            }
             const focus=await tabTo(page,target);
             const screenshot=await capture(page,tenant+'-'+label+'-'+factor*100+'-focus');
             await measurePrivateContrast(page,tenant,route,actual,'keyboard-focus');

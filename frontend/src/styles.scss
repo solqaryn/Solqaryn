@@ -48,9 +48,9 @@ html:has(app-storefront-checkout #checkout-principal :focus-visible) {
   scroll-padding-block: 8px;
 }
 
-// Perfil, finanzas, cargas masivas y tarjeta de configuracion tenant: scroll de teclado inmediato.
+// Perfil, finanzas, cargas masivas tarjeta de configuracion tenant y formulario de roles: scroll de teclado inmediato.
 // Reservar espacio para la cabecera sticky en pantallas con altura suficiente.
-html:has(#main-content :is(app-perfil, app-finanzas, app-cargas-masivas, app-empresa-configuracion-tenant-card)) {
+html:has(#main-content :is(app-perfil, app-finanzas, app-cargas-masivas, app-empresa-configuracion-tenant-card, app-rol-form)) {
   scroll-behavior: auto;
   scroll-padding-block: 80px 8px;
 }
@@ -58,11 +58,11 @@ html:has(#main-content :is(app-perfil, app-finanzas, app-cargas-masivas, app-emp
 // A zoom elevado, priorizar el espacio util y evitar que la cabecera
 // cubra controles enfocados en estas pantallas.
 @media (max-width: 900px) and (max-height: 560px) {
-  html:has(#main-content :is(app-perfil, app-finanzas, app-cargas-masivas, app-empresa-configuracion-tenant-card)) {
+  html:has(#main-content :is(app-perfil, app-finanzas, app-cargas-masivas, app-empresa-configuracion-tenant-card, app-rol-form)) {
     scroll-padding-block-start: 8px;
   }
 
-  html:has(#main-content :is(app-perfil, app-finanzas, app-cargas-masivas, app-empresa-configuracion-tenant-card)) .topbar {
+  html:has(#main-content :is(app-perfil, app-finanzas, app-cargas-masivas, app-empresa-configuracion-tenant-card, app-rol-form)) .topbar {
     position: static;
   }
 }
