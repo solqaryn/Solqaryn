@@ -723,6 +723,17 @@ test.describe('C15-04.M05.04 UX real, incremento no global',()=>{
             expect.soft(contraste.controlNegativo, ruta + ': control insuficiente').toBeLessThan(4.5);
             expect.soft(contraste.evaluados, ruta + ': muestra evaluable no vacia').toBeGreaterThan(0);
             expect.soft(contraste.fallos, ruta + ' ' + width + ': contraste CSS medible').toEqual([]);
+            if (ruta === '/tienda/productos' || ruta === '/tienda/ofertas') {
+              const badges = principal.locator('.availability:visible');
+              const count = await badges.count();
+              expect(count, ruta + ': badges reales presentes').toBeGreaterThan(0);
+              for (let i = 0; i < count; i++) {
+                const badge = await auditCssTextContrast(badges.nth(i));
+                expect.soft(badge.evaluados, ruta + ': badge evaluable').toBeGreaterThan(0);
+                expect.soft(badge.indeterminados, ruta + ': badge sin incertidumbre').toEqual({});
+                expect.soft(badge.fallos, ruta + ': contraste de disponibilidad').toEqual([]);
+              }
+            }
             if(width===320||width===768){
               await page.keyboard.press('Tab');
               await expect(salto).toBeFocused();

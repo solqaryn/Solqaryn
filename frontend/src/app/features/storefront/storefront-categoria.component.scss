@@ -421,20 +421,17 @@ h2 {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface));
-  color: var(--color-success);
+  background: var(--color-surface); color: var(--color-success-text); box-shadow: inset 0 0 0 1px var(--color-success);
   font-size: .78rem;
   font-weight: 800;
 }
 
 .availability.low {
-  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-surface));
-  color: var(--color-warning);
+  background: var(--color-surface); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-warning);
 }
 
 .availability.off {
-  background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
-  color: var(--color-danger);
+  background: var(--color-surface); color: var(--color-danger-text); box-shadow: inset 0 0 0 1px var(--color-danger);
 }
 
 .category-product-body {
