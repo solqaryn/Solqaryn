@@ -59,6 +59,8 @@ on:
       - 'frontend/src/app/app.routes.ts'
       - 'frontend/src/app/app.component.ts'
       - 'frontend/src/app/app.component.scss'
+      # La matriz privada de zoom incluye Usuarios (listado, detalle y edicion A/B).
+      - 'frontend/src/app/features/usuarios/**'
       - 'frontend/src/app/features/roles/rol-form.component.*'
       - 'frontend/src/app/features/roles/roles-list.component.*'
       - 'frontend/src/app/features/permisos/permisos-matrix.component.*'
