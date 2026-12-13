@@ -414,6 +414,18 @@ function changedFocusPaint(
   return changes;
 }
 
+// Native date inputs expose multiple keyboard stops inside one DOM element
+// (month/day/year and, in Chromium, the picker button). A bounded traversal
+// still requires leaving that element; other controls retain the single-Tab oracle.
+async function advanceFromControl(page: Page, moved: () => Promise<boolean>, nativeDate: boolean) {
+  const maxTabs = nativeDate ? 6 : 1;
+  for (let tabPresses = 1; tabPresses <= maxTabs; tabPresses++) {
+    await page.keyboard.press('Tab');
+    if (await moved()) return { advanced: true, tabPresses };
+  }
+  return { advanced: false, tabPresses: maxTabs };
+}
+
 // C15-04.M05.04: positive ERP acceptance with the existing authenticated
 // acceptance fixture. Independent of the platform-only UX matrix.
 test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
@@ -439,6 +451,28 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
       const after = await element.evaluate(readFocusPaint);
       expect(changedFocusPaint(after, before), id).toEqual(expected);
     }
+  });
+
+  test('oráculo de Tab distingue fecha nativa segmentada de trampa real', async ({ page }) => {
+    // Calibration only; actual authenticated ERP routes below remain mandatory.
+    await page.setContent('<input id="from" type="date" value="2026-11-14"><input id="to" type="date" value="2026-12-13">');
+    const from = page.locator('#from');
+    await page.keyboard.press('Tab');
+    await expect(from).toBeFocused();
+    const date = await advanceFromControl(page,
+      () => from.evaluate(el => document.activeElement !== el), true);
+    expect(date.advanced).toBe(true);
+    await expect(page.locator('#to')).toBeFocused();
+    for (let i = 0; i < date.tabPresses; i++) await page.keyboard.press('Shift+Tab');
+    await expect(from).toBeFocused();
+
+    await from.evaluate(el => el.addEventListener('keydown', event => {
+      if ((event as KeyboardEvent).key === 'Tab') event.preventDefault();
+    }));
+    const trapped = await advanceFromControl(page,
+      () => from.evaluate(el => document.activeElement !== el), true);
+    expect(trapped).toEqual({ advanced: false, tabPresses: 6 });
+    await expect(from).toBeFocused();
   });
 
   for (const viewport of [{ width: 320, height: 568 }, { width: 1366, height: 768 }]) {
@@ -574,8 +608,9 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
               outlineWidth: css.outlineWidth, boxShadow: css.boxShadow };
           });
           const firstFocusedPaint = await control.evaluate(readFocusPaint);
-          await page.keyboard.press('Tab');
-          const advanced = await control.evaluate(el => document.activeElement !== el);
+          const nativeDate = await control.evaluate(el => el instanceof HTMLInputElement && el.type === 'date');
+          const { advanced, tabPresses } = await advanceFromControl(page,
+            () => control.evaluate(el => document.activeElement !== el), nativeDate);
           const firstBlurredPaint = await control.evaluate(readFocusPaint);
           const next = await page.evaluateHandle(() => document.activeElement);
           let nextEvidence: {
@@ -603,7 +638,14 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
                 }));
               return { focusVisible: el.matches(':focus-visible'), visible };
             }) : null;
-            await page.keyboard.press('Shift+Tab');
+            if (route === '/auditoria' && nativeDate) {
+              const period = main.locator('app-reportes-administrativos .periodo input[type="date"]');
+              await expect(period).toHaveCount(2);
+              expect.soft(await control.evaluate(el => el?.closest('app-reportes-administrativos .periodo') !== null),
+                'Auditoría: fecha pertenece al período del reporte').toBe(true);
+              await expect.soft(period.nth(1), 'Auditoría: Tab llega a fecha Hasta').toBeFocused();
+            }
+            for (let i = 0; i < tabPresses; i++) await page.keyboard.press('Shift+Tab');
             if (nextGeometry) {
               const nextBlurredPaint = await next.evaluate(readFocusPaint);
               nextEvidence = { focused: nextFocusedPaint, blurred: nextBlurredPaint,
@@ -620,7 +662,7 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
           await attachJson(testInfo, 'erp-interaction-' + route.replaceAll('/', '_'), { route, viewport, ...localTiming });
           const returned = await control.evaluate(el => document.activeElement === el);
           await attachJson(testInfo, 'erp-keyboard-' + route.replaceAll('/', '_'), {
-            route, viewport, steps: steps + 1, reached, ...sample, returned, advanced,
+            route, viewport, steps: steps + 1, reached, ...sample, returned, advanced, nativeDate, tabPresses,
             firstPaint: { focused: firstFocusedPaint, blurred: firstBlurredPaint, changes: firstChanges },
             nextEvidence
           });
