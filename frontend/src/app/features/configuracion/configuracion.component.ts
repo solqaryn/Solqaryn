@@ -51,6 +51,7 @@ import { WhatsappBusinessCardComponent } from './whatsapp-business-card.componen
 export class ConfiguracionComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly loading = signal(true);
+  readonly lecturaEmpresaFallida = signal(false);
   readonly saving = signal(false);
   readonly uploadingLogo = signal(false);
   readonly errorMessage = signal<string | null>(null);
@@ -93,6 +94,7 @@ export class ConfiguracionComponent implements OnInit {
 
   readonly campos = CAMPOS_TEMA;
   readonly loadingTema = signal(true);
+  readonly lecturaTemaFallida = signal(false);
   readonly guardandoTema = signal(false);
   readonly restaurandoTema = signal(false);
   readonly errorTema = signal<string | null>(null);
@@ -122,7 +124,11 @@ export class ConfiguracionComponent implements OnInit {
         this.cargarEmpresa(res.data);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: () => {
+        this.lecturaEmpresaFallida.set(true);
+        this.form.disable();
+        this.loading.set(false);
+      }
     });
 
     this.temaVisualService.get().subscribe({
@@ -131,7 +137,10 @@ export class ConfiguracionComponent implements OnInit {
         this.temaOriginal = { ...res.data };
         this.loadingTema.set(false);
       },
-      error: () => this.loadingTema.set(false)
+      error: () => {
+        this.lecturaTemaFallida.set(true);
+        this.loadingTema.set(false);
+      }
     });
   }
 
@@ -172,7 +181,7 @@ export class ConfiguracionComponent implements OnInit {
   }
 
   guardar(): void {
-    if (this.form.invalid) return;
+    if (this.loading() || this.lecturaEmpresaFallida() || !this.puedeEditar() || this.form.invalid) return;
     this.saving.set(true);
     this.errorMessage.set(null);
     this.successMessage.set(null);
@@ -210,7 +219,7 @@ export class ConfiguracionComponent implements OnInit {
   }
 
   subirLogo(): void {
-    if (!this.logoSeleccionado) return;
+    if (this.loading() || this.lecturaEmpresaFallida() || !this.puedeEditar() || !this.logoSeleccionado) return;
     this.uploadingLogo.set(true);
     this.empresaService.updateLogo(this.logoSeleccionado).subscribe({
       next: (res) => { this.uploadingLogo.set(false); this.cargarEmpresa(res.data); this.identidadService.refrescarDespuesDeGuardar(res.data); this.snackBar.open('Logo actualizado correctamente.', 'Cerrar', { duration: 4000 }); },
@@ -219,6 +228,7 @@ export class ConfiguracionComponent implements OnInit {
   }
 
   async restaurarLogo(): Promise<void> {
+    if (this.loading() || this.lecturaEmpresaFallida() || !this.puedeEditar()) return;
     if (!await this.alerts.confirmar({ titulo: 'Restaurar logo', mensaje: 'Se quitará el logo actual y se restaurará la configuración predeterminada de la empresa.', tipo: 'advertencia', confirmarTexto: 'Restaurar logo' })) return;
     this.uploadingLogo.set(true);
     this.empresaService.restaurarLogo().subscribe({
@@ -227,9 +237,12 @@ export class ConfiguracionComponent implements OnInit {
     });
   }
 
-  previsualizar(): void { this.themeApplier.aplicar(this.tema); }
+  previsualizar(): void {
+    if (!this.loadingTema() && !this.lecturaTemaFallida() && this.puedeEditar()) this.themeApplier.aplicar(this.tema);
+  }
 
   async guardarTema(): Promise<void> {
+    if (this.loadingTema() || this.lecturaTemaFallida() || !this.puedeEditar()) return;
     if (!await this.alerts.confirmar({ titulo: 'Aplicar tema visual', mensaje: 'Los nuevos colores se aplicarán a todo el sistema y a todos los usuarios.', tipo: 'advertencia', confirmarTexto: 'Aplicar colores' })) return;
     this.guardandoTema.set(true); this.errorTema.set(null);
     this.temaVisualService.update(this.tema).subscribe({
@@ -238,9 +251,13 @@ export class ConfiguracionComponent implements OnInit {
     });
   }
 
-  cancelarTema(): void { this.tema = { ...this.temaOriginal }; this.themeApplier.aplicar(this.tema); }
+  cancelarTema(): void {
+    if (this.loadingTema() || this.lecturaTemaFallida() || !this.puedeEditar()) return;
+    this.tema = { ...this.temaOriginal }; this.themeApplier.aplicar(this.tema);
+  }
 
   async restaurarTema(): Promise<void> {
+    if (this.loadingTema() || this.lecturaTemaFallida() || !this.puedeEditar()) return;
     if (!await this.alerts.confirmar({ titulo: 'Restaurar tema', mensaje: 'Se restaurarán los colores predeterminados del sistema para todos los usuarios.', tipo: 'advertencia', confirmarTexto: 'Restaurar colores' })) return;
     this.restaurandoTema.set(true);
     this.temaVisualService.restaurar().subscribe({

@@ -562,6 +562,64 @@ for (const [tenant, username] of users) {
         await zoom(1);
       } finally {page.off('request',watchConfig);}
     }
+    // V19: projected general settings retain the authorized tenant card even
+    // when the legacy unscoped read is blocked by multi-company isolation.
+    if (suite === 'V19') {
+      const route='/configuracion';
+      const configPath='/empresa-configuracion/tenant/'+tenant;
+      const writes=[];
+      const observe=req=>{
+        const u=new URL(req.url());
+        if (['127.0.0.1','localhost'].includes(u.hostname) && u.port==='5005' &&
+            ['POST','PUT','PATCH','DELETE'].includes(req.method())) writes.push(req.method());
+      };
+      page.on('request',observe);
+      try {
+        const legacy=page.waitForResponse(r=>isApi(r,'/empresa-configuracion'));
+        const own=page.waitForResponse(r=>isApi(r,configPath));
+        await page.goto(origin+route);
+        const denied=await legacy;
+        assert.equal(denied.status(),503,'Unscoped configuration must remain blocked');
+        assert.equal((await denied.json())?.code,'TENANT_DATA_ISOLATION_REQUIRED');
+        const deniedHeaders=await denied.request().allHeaders();
+        assert.ok(deniedHeaders.authorization==='Bearer '+jwt,'Legacy rejection must use signed session');
+        assert.equal(deniedHeaders['x-empresa-id'],String(tenant));
+        const response=await own;
+        await verifiedRequest(response,jwt,tenant);
+        assert.equal((await response.json())?.data?.empresaId,tenant);
+        await expect(page).toHaveURL(origin+route);
+        await expect(page.getByRole('heading',{name:'Configuración de la empresa',exact:true})).toBeVisible();
+        await expect(page.getByTestId('configuracion-empresa-no-disponible')).toBeVisible();
+        await expect(page.locator('form.form-card')).toHaveCount(0);
+        const card=page.locator('app-empresa-configuracion-tenant-card');
+        await expect(card.getByText('Empresa #'+tenant,{exact:true})).toBeVisible();
+        await expect(card.locator('input[formcontrolname="nombre"]')).toBeDisabled();
+        await expect(card.getByRole('button',{name:'Guardar configuración tenant'})).toHaveCount(0);
+        const reload=card.getByRole('button',{name:'Recargar',exact:true});
+        const samples=[];
+        for(const factor of [1,2]) {
+          const actual=await zoom(factor);
+          await page.waitForFunction(f=>Math.abs(devicePixelRatio-f)<0.1,factor);
+          const g=await geometry(page);
+          assert.ok(g.scroll<=g.client+2 && Math.abs(g.visualScale-1)<0.01,'General configuration root overflow or pinch zoom');
+          if(factor===2) assert.ok(Math.abs(g.inner*2-samples[0].geometry.inner)<=12,'Native reflow missing');
+          const focus=await tabTo(page,reload);
+          await measurePrivateContrast(page,tenant,route,actual,'keyboard-focus');
+          const screenshot=await capture(page,tenant+'-configuracion-general-'+factor*100);
+          samples.push({zoom:actual,geometry:g,focus,screenshot});
+        }
+        const pending=page.waitForResponse(r=>isApi(r,configPath));
+        await page.keyboard.press('Enter');
+        const refreshed=await pending;
+        await verifiedRequest(refreshed,jwt,tenant);
+        assert.equal((await refreshed.json())?.data?.empresaId,tenant);
+        await expect(card.getByText('Empresa #'+tenant,{exact:true})).toBeVisible();
+        await expect(page.getByTestId('configuracion-empresa-no-disponible')).toBeVisible();
+        assert.deepEqual(writes,[],'General read-only configuration must not mutate API state');
+        configurationEvidence.push({tenant,route,samples,refreshed:true,noMutation:true,legacyDenied:503});
+        await zoom(1);
+      } finally {page.off('request',observe);}
+    }
     // V19: actual paginated purchase/sale lists, not a fixture interception.
     if (suite === 'V19') {
       for (const scenario of [
@@ -738,7 +796,11 @@ if (suite === 'V19') {
   }
   assert.equal(classificationFormEvidence.length,users.length,'Classification guard denial for both tenants');
   assert.ok(classificationFormEvidence.every(x=>x.outcome==='DENIED' && x.ownAndForeign && x.detailGets===0));
-  assert.equal(configurationEvidence.length,users.length,'Projected configuration for both tenants');
+  assert.equal(configurationEvidence.length,users.length*2,'Both projected configuration routes for both tenants');
+  for(const [tenant] of users){
+    assert.deepEqual(configurationEvidence.filter(x=>x.tenant===tenant).map(x=>x.route).sort(),['/configuracion','/configuracion/dinamica-v5']);
+    assert.equal(configurationEvidence.find(x=>x.tenant===tenant && x.route==='/configuracion')?.legacyDenied,503);
+  }
   for(const item of configurationEvidence){
     assert.deepEqual(item.samples.map(x=>x.zoom),[1,2]);
     assert.ok(item.refreshed && item.noMutation);
@@ -763,7 +825,7 @@ if (suite === 'V19') {
     assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
     assert.ok(item.noMutation && item.negativeSearch && item.restored,'Transaction acceptance incomplete');
   }
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 14);
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 16);
   assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
   const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
   assert.equal(keys.size, expected, 'No duplicate contrast evidence');

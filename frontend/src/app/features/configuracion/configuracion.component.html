@@ -4,6 +4,9 @@
 @if (loading()) {
   <div class="loading"><mat-spinner></mat-spinner></div>
 } @else {
+  @if (lecturaEmpresaFallida()) {
+    <p role="alert" data-testid="configuracion-empresa-no-disponible">No se pudo cargar la configuración general. Los datos de esta sección no están disponibles; los ajustes empresariales autorizados se muestran a continuación.</p>
+  } @else {
   @if (!puedeEditar()) {
     <p class="hint readonly-hint">
       <mat-icon>info</mat-icon> Solo puedes ver esta configuración. Necesitas el permiso "Configuración: Editar" para modificarla.
@@ -86,6 +89,7 @@
     @if (errorMessage()) { <p class="error">{{ errorMessage() }}</p> }
     @if (puedeEditar()) { <div class="form-actions"><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving()">{{ saving() ? 'Guardando...' : 'Guardar configuración' }}</button></div> }
   </form>
+  }
 
   <app-empresa-administracion-card></app-empresa-administracion-card>
   <app-empresa-configuracion-tenant-card></app-empresa-configuracion-tenant-card>
@@ -100,6 +104,7 @@
     <h2 class="section-title">Colores del sistema</h2>
     <p class="subtitle">Estos colores se aplican a todo el sistema para todos los usuarios: menú, botones, encabezados y estados. Los cambios se guardan de forma centralizada.</p>
     @if (loadingTema()) { <div class="loading"><mat-spinner></mat-spinner></div> }
+    @else if (lecturaTemaFallida()) { <p role="alert" data-testid="configuracion-tema-no-disponible">No se pudo cargar el tema visual. No se muestran colores sin confirmar.</p> }
     @else if (!puedeEditar()) { <p class="hint readonly-hint"><mat-icon>info</mat-icon> Necesitas el permiso "Configuración: Editar" para modificar los colores.</p> }
     @else {
       <div class="colores-grid">
