@@ -1334,3 +1334,9 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 - TASK_ID=6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID=2a564bca-1e50-8323-ba60-e3b53aee5275; BASE=a9e70fbd705dab8dcb5abc0043391c4c66ec725c; Scope Lock 49057640792 y V5 49057640820 SUCCESS base exacta; V17 propio 2000002297; DEV06 reservado BIT12810.
 - BIT12809: V19 exacto 49057640864 cubre 13/24 patrones por tenant. Ampliar tres rutas reales de roles con JWT A/B, GET lista/detalle verificados, zoom nativo 100/200, foco, contraste, capturas X11, nombre requerido, administrador desmarcado y no editable, formularios restaurados y ausencia de mutaciones. Sin datos inventados, cambios de autoridad, permisos o runtime. Mantener matriz de cobertura honesta; SKREF-10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. Revision estatica; CI exacta nueva pendiente, no PASS local ni A5/LISTO. Revert ordinario dev.
+
+
+## 2026-12-12 - C15-04.M05.04 - Aceptacion nativa de usuarios DEV04
+
+- TASK_ID=6aeacb7820ac8191b7d768a6f33dfa09; RUN_ID=569e927e-d048-8330-a771-012f10935977; BASE=b17dd904727d278cd4129c62d8860514329423a8; Scope Lock 49061232978 y V5 49061232963 SUCCESS base exacta; V17 propio 2000002297; DEV06 reservado BIT12803/12810.
+- Matriz real de artefacto 16652429710 (CRC verificado): listado, detalle y edicion de usuarios proyectados en A/B sin evidencia positiva nativa. Ampliar tres rutas existentes mediante GET autenticados, identidad real de fixture, zoom 100/200, foco natural, contraste, capturas X11, edicion sin guardar y restauracion; sin modificar roles, grants, runtime, API, datos ni dependencias. Mantener matriz honesta. SKREF-10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. Revision estatica; CI exacta pendiente, no PASS local ni A5/LISTO. Revert ordinario dev.

@@ -98,6 +98,7 @@ const configurationEvidence = [];
 const sectorEvidence = [];
 const transactionEvidence = [];
 const roleEvidence = [];
+const userEvidence = [];
 const routeCoverage = [];
 // Additional V19 read-pilot lists use existing grants, never grant new access.
 const listCases = suite === 'V19' ? {
@@ -790,6 +791,89 @@ for (const [tenant, username] of users) {
         await zoom(1);
       } finally {page.off('request',observe);}
     }
+    // V19: exercise projected user list, detail and unsaved edit for each real CI identity.
+    if (suite === 'V19') {
+      const writes=[];
+      const observe=req=>{
+        const u=new URL(req.url());
+        if (['127.0.0.1','localhost'].includes(u.hostname) && u.port==='5005' &&
+            ['POST','PUT','PATCH','DELETE'].includes(req.method())) writes.push(req.method());
+      };
+      page.on('request',observe);
+      try {
+        const [{response,body}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,'/usuarios/paginado')),page.goto(origin+'/usuarios')
+        ]);
+        await verifiedRequest(response,jwt,tenant);
+        const rows=Array.isArray(body?.data)?body.data:body?.data?.items;
+        assert.ok(Array.isArray(rows),'Authenticated user list required');
+        const own=rows.find(x=>x.nombreUsuario===username);
+        assert.ok(own && Number.isInteger(own.id) && own.id>0 &&
+          typeof own.nombreCompleto==='string' && own.nombreCompleto.length>0,'Current CI identity missing from list');
+        await expect(page).toHaveURL(origin+'/usuarios');
+        await expect(page.getByRole('heading',{name:'Usuarios',exact:true})).toBeVisible();
+        async function sampleUser(route,target,label,check) {
+          const samples=[];
+          for (const factor of [1,2]) {
+            const actual=await zoom(factor);
+            await page.waitForFunction(f=>Math.abs(devicePixelRatio-f)<0.1,factor);
+            const g=await geometry(page);
+            assert.ok(Math.abs(g.visualScale-1)<0.01 && g.scroll<=g.client+2,'User route overflow or pinch zoom');
+            assert.ok(g.inner*g.dpr<=1600,'User viewport exceeds X11 capture');
+            if (factor===2) assert.ok(Math.abs(g.inner*2-samples[0].geometry.inner)<=12,'User native reflow missing');
+            await check();
+            const focus=await tabTo(page,target);
+            const screenshot=await capture(page,tenant+'-'+label+'-'+factor*100+'-focus');
+            await measurePrivateContrast(page,tenant,route,actual,'keyboard-focus');
+            samples.push({zoom:actual,geometry:g,focus,screenshot});
+          }
+          return samples;
+        }
+        const search=page.getByPlaceholder('Escribe para buscar...');
+        const listSamples=await sampleUser('/usuarios',search,'usuarios',async()=>{
+          await expect(page.locator('a[href="/usuarios/'+own.id+'"]:visible').first()).toBeVisible();
+        });
+        const detailPath='/usuarios/'+own.id;
+        const [{response:detail,body:detailBody}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,detailPath)),page.goto(origin+detailPath)
+        ]);
+        await verifiedRequest(detail,jwt,tenant);
+        assert.equal(detailBody?.data?.id,own.id);
+        assert.equal(detailBody?.data?.nombreUsuario,username);
+        await expect(page).toHaveURL(origin+detailPath);
+        await expect(page.getByRole('heading',{name:'Detalle de usuario',exact:true})).toBeVisible();
+        const detailSamples=await sampleUser('/usuarios/:id',page.getByRole('link',{name:'Volver al listado',exact:true}),'usuarios-detalle',async()=>{
+          await expect(page.getByRole('heading',{name:own.nombreCompleto,exact:true})).toBeVisible();
+        });
+        const editPath=detailPath+'/editar';
+        const [{response:edit,body:editBody}]=await Promise.all([
+          waitForJsonResponse(page,r=>isApi(r,detailPath)),page.goto(origin+editPath)
+        ]);
+        await verifiedRequest(edit,jwt,tenant);
+        assert.equal(editBody?.data?.id,own.id);
+        assert.equal(editBody?.data?.nombreCompleto,own.nombreCompleto);
+        await expect(page).toHaveURL(origin+editPath);
+        await expect(page.getByRole('heading',{name:'Editar usuario',exact:true})).toBeVisible();
+        const fullName=page.locator('input[formcontrolname="nombreCompleto"]');
+        const loginName=page.locator('input[formcontrolname="nombreUsuario"]');
+        const editSamples=await sampleUser('/usuarios/:id/editar',fullName,'usuarios-editar',async()=>{
+          await expect(fullName).toHaveValue(own.nombreCompleto);
+          await expect(loginName).toHaveValue(username);
+          const password=page.locator('input[formcontrolname="nuevaPassword"]');
+          if (await password.count()) await expect(password).toHaveValue('');
+        });
+        const form=await testForm(page,fullName,tenant,'/usuarios-editar');
+        await expect(fullName).toHaveValue(own.nombreCompleto);
+        await expect(loginName).toHaveValue(username);
+        assert.deepEqual(writes,[],'User acceptance must not change identities, roles or grants');
+        userEvidence.push(
+          {tenant,route:'/usuarios',samples:listSamples,noMutation:true},
+          {tenant,route:'/usuarios/:id',samples:detailSamples,noMutation:true},
+          {tenant,route:'/usuarios/:id/editar',samples:editSamples,form,noMutation:true}
+        );
+        await zoom(1);
+      } finally {page.off('request',observe);}
+    }
     // The restricted multi-tenant capability contract does not expose /sucursales.
     // Assert the actual guard, not a positive GET for a quarantined route.
     let branchGets=0;
@@ -876,7 +960,7 @@ for (const [tenant, username] of users) {
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
       scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 provider edit with isolated API fixture and readback; classification edit guard denial and isolated API read; projected dynamic configuration; sector preview and purchase/sale paginated read/filter; roles list/create/edit with unsaved form validation; two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine,
-      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,classificationFormEvidence,configurationEvidence,sectorEvidence,transactionEvidence,roleEvidence,routeCoverage} : {})},null,2));
+      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,classificationFormEvidence,configurationEvidence,sectorEvidence,transactionEvidence,roleEvidence,userEvidence,routeCoverage} : {})},null,2));
   }
 }
 assert.equal(evidence.length,2*(3+Object.keys(listCases).length),'Every selected private route for both tenants must pass');
@@ -933,7 +1017,13 @@ if (suite === 'V19') {
     assert.ok(item.noMutation,'Role acceptance changed API state');
     if(item.route!=='/roles') assert.ok(item.form?.restored && item.form?.noMutation,'Unsaved role form acceptance incomplete');
   }
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 22);
+  assert.equal(userEvidence.length,users.length*3,'Three user routes per tenant');
+  for (const item of userEvidence) {
+    assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
+    assert.ok(item.noMutation,'User acceptance changed API state');
+    if(item.route==='/usuarios/:id/editar') assert.ok(item.form?.restored && item.form?.noMutation,'Unsaved user form acceptance incomplete');
+  }
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 28);
   assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
   const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
   assert.equal(keys.size, expected, 'No duplicate contrast evidence');
@@ -945,7 +1035,7 @@ if (suite === 'V19') {
   const matrix = routeCoverage.map(({tenant,projected})=>{
     const passed = new Set(evidence.filter(e=>e.tenant===tenant).flatMap(e=>
       [e.route,...(e.form100 && e.formKeyboard?.noMutation ? [e.route+'/nuevo'] : [])]));
-    for (const e of [...clientFormEvidence,...providerFormEvidence,...configurationEvidence,...sectorEvidence,...transactionEvidence,...roleEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
+    for (const e of [...clientFormEvidence,...providerFormEvidence,...configurationEvidence,...sectorEvidence,...transactionEvidence,...roleEvidence,...userEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
     return {tenant,projected,positive:[...passed].sort(),
       projectedNotCovered:projected.filter(r=>!passed.has(r)),
       positiveOutsideProjection:[...passed].filter(r=>!projected.includes(r)).sort(),
