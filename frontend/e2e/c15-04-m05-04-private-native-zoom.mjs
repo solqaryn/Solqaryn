@@ -59,7 +59,7 @@ async function seedV19Fixtures() {
     const providerId = idOf(await call('POST','/proveedores',201,jwt,tenant,
       {nombre:'Proveedor privado '+label}));
     await call('PUT','/proveedores/'+providerId,200,jwt,tenant,{nombre:'Proveedor editado '+label,activo:true});
-    fixtures.push({tenant,label,jwt,id,providerId});
+    fixtures.push({tenant,label,jwt,id,providerId,typeId});
   }
   for (const own of fixtures) {
     const foreign = fixtures.find(x=>x.tenant!==own.tenant);
@@ -77,8 +77,14 @@ async function seedV19Fixtures() {
     const provider = await call('GET','/proveedores/'+own.providerId,200,own.jwt,own.tenant);
     assert.equal(provider?.nombre,'Proveedor editado '+own.label);
     await call('GET','/proveedores/'+foreign.providerId,404,own.jwt,own.tenant);
+    assert.notEqual(own.typeId,foreign.typeId,'Classification fixtures must differ');
+    const classification = await call('GET','/tipo-clientes/'+own.typeId,200,own.jwt,own.tenant);
+    assert.equal(Number(classification?.id),own.typeId);
+    assert.equal(classification?.nombre,'General V19 A/B');
+    assert.equal(classification?.colorHex?.toLowerCase(),'#2a4c68');
+    await call('GET','/tipo-clientes/'+foreign.typeId,404,own.jwt,own.tenant);
   }
-  return fixtures.map(({tenant,id,providerId})=>({tenant,id,providerId}));
+  return fixtures.map(({tenant,id,providerId,typeId})=>({tenant,id,providerId,typeId}));
 }
 const clientFixtures = suite === 'V19' ? await seedV19Fixtures() : [];
 const out = resolve('c1504-private-native-zoom-evidence');
@@ -87,6 +93,7 @@ const evidence = [];
 const contrastEvidence = [];
 const clientFormEvidence = [];
 const providerFormEvidence = [];
+const classificationFormEvidence = [];
 const sectorEvidence = [];
 const transactionEvidence = [];
 const routeCoverage = [];
@@ -229,7 +236,7 @@ async function testForm(page, input, tenant, route) {
     return { nameFocus, typed, restored:true, noMutation:true };
   } finally { page.off('request',observe); }
 }
-async function testClassificationColor(page, tenant, zoomFactor) {
+async function testClassificationColor(page, tenant, zoomFactor, label = 'tipo-clientes') {
   const picker = page.locator('input.native-color-picker[type="color"]');
   const hex = page.locator('input[formcontrolname="colorHex"]');
   await expect(picker).toHaveAccessibleName('Seleccionar color de la clasificación');
@@ -259,7 +266,7 @@ async function testClassificationColor(page, tenant, zoomFactor) {
     assert.ok(await hex.evaluate(el => document.activeElement !== el &&
       document.activeElement?.matches(':focus-visible')),'Cannot leave color hex control');
     assert.deepEqual(writes,[],'Unsaved color changes must not mutate API state');
-    const image = await capture(page,tenant+'-tipo-clientes-color-'+Math.round(zoomFactor*100));
+    const image = await capture(page,tenant+'-'+label+'-color-'+Math.round(zoomFactor*100));
     return {focus,hexFocus,image,restored:true,noMutation:true};
   } finally { page.off('request',watch); }
 }
@@ -474,6 +481,82 @@ for (const [tenant, username] of users) {
         } else clientFormEvidence.push(result);
         await zoom(1);
       }
+
+      // Existing classification fixture, real authorized edit GET and real foreign GET.
+      // Never submit an edit; the persisted record must remain unchanged.
+      const route = '/tipo-clientes/:id/editar';
+      const readPath = '/tipo-clientes/'+own.typeId;
+      const foreign = clientFixtures.find(f=>f.tenant!==tenant);
+      assert.ok(foreign && foreign.typeId!==own.typeId,'Distinct classification fixture required');
+      const writes = [];
+      const watch = req => {
+        const url = new URL(req.url());
+        if (['127.0.0.1','localhost'].includes(url.hostname) && url.port === '5005' &&
+            ['POST','PUT','PATCH','DELETE'].includes(req.method())) writes.push(req.method());
+      };
+      page.on('request',watch);
+      try {
+        const initial = page.waitForResponse(r=>isApi(r,readPath));
+        await page.goto(origin+readPath+'/editar');
+        await verifiedRequest(await initial,jwt,tenant);
+        await expect(page).toHaveURL(origin+readPath+'/editar');
+        await expect(page.getByRole('heading',{name:'Editar Clasificación',exact:true})).toBeVisible();
+        const input = page.locator('form input[formcontrolname="nombre"]');
+        const hex = page.locator('form input[formcontrolname="colorHex"]');
+        await expect(input).toHaveValue('General V19 A/B');
+        await expect(hex).toHaveValue(/^#2a4c68$/i);
+        const beforeZoom = await zoom(1);
+        await page.waitForFunction(()=>Math.abs(devicePixelRatio-1)<0.1);
+        const before = await geometry(page);
+        assert.ok(before.scroll<=before.client+2 && Math.abs(before.visualScale-1)<0.01,'Classification edit overflow at 100%');
+        const focus100 = await tabTo(page,input);
+        const baseline = await capture(page,tenant+'-tipo-clientes-editar-100');
+        const color100 = await testClassificationColor(page,tenant,beforeZoom,'tipo-clientes-editar');
+        await measurePrivateContrast(page,tenant,route,beforeZoom,'form-ready');
+        const afterZoom = await zoom(2);
+        await page.waitForFunction(b=>devicePixelRatio/b.dpr>1.95 && devicePixelRatio/b.dpr<2.05 &&
+          Math.abs(innerWidth*2-b.inner)<=12,before,{timeout:10000});
+        const after = await geometry(page);
+        assert.ok(after.scroll<=after.client+2 && Math.abs(after.visualScale-1)<0.01,'Classification edit overflow at 200%');
+        const keyboard = await testForm(page,input,tenant,'/tipo-clientes-editar');
+        const color200 = await testClassificationColor(page,tenant,afterZoom,'tipo-clientes-editar');
+        await expect(input).toHaveValue('General V19 A/B');
+        await expect(hex).toHaveValue(/^#2a4c68$/i);
+        await measurePrivateContrast(page,tenant,route,afterZoom,'unsaved-form');
+        const functional = await capture(page,tenant+'-tipo-clientes-editar-200');
+        const persisted = await page.request.get(api+readPath,{headers:{authorization:'Bearer '+jwt,'X-Empresa-Id':String(tenant)}});
+        assert.equal(persisted.status(),200,'Classification readback');
+        const data = (await persisted.json())?.data;
+        assert.equal(Number(data?.id),own.typeId);
+        assert.equal(data?.nombre,'General V19 A/B');
+        assert.equal(data?.colorHex?.toLowerCase(),'#2a4c68');
+
+        const deniedPath = '/tipo-clientes/'+foreign.typeId;
+        const deniedResponse = page.waitForResponse(r=>isApi(r,deniedPath));
+        await page.goto(origin+deniedPath+'/editar');
+        const denied = await deniedResponse;
+        assert.equal(denied.status(),404,'Foreign classification must be denied');
+        const headers = await denied.request().allHeaders();
+        assert.ok(headers.authorization === 'Bearer '+jwt && headers['x-empresa-id']===String(tenant),'Negative GET must use own identity');
+        await expect(page).toHaveURL(origin+deniedPath+'/editar');
+        const component = page.locator('app-tipo-cliente-form');
+        await expect(component.getByRole('alert')).toHaveText('No se pudo cargar la clasificación.');
+        await expect(component.locator('form')).toHaveCount(0);
+        await expect(component.getByRole('button',{name:'Actualizar'})).toHaveCount(0);
+        await zoom(2);
+        await page.waitForFunction(()=>Math.abs(devicePixelRatio-2)<0.1);
+        const denialGeometry = await geometry(page);
+        assert.ok(denialGeometry.scroll<=denialGeometry.client+2 && Math.abs(denialGeometry.visualScale-1)<0.01,'Classification denial overflow at 200%');
+        const denialFocus = await tabTo(page,component.getByRole('link',{name:'Volver'}));
+        await measurePrivateContrast(page,tenant,route,afterZoom,'foreign-denied');
+        const deniedScreenshot = await capture(page,tenant+'-tipo-clientes-editar-denied-200');
+        assert.deepEqual(writes,[],'Classification read and unsaved edit must not mutate API');
+        classificationFormEvidence.push({tenant,route,beforeZoom,afterZoom,before,after,focus100,baseline,keyboard,color100,color200,functional,
+          persistedUnchanged:true,foreignDenied:true,denialGeometry,denialFocus,deniedScreenshot,noMutation:true});
+        await zoom(1);
+      } finally {
+        page.off('request',watch);
+      }
     }
     // V19: actual paginated purchase/sale lists, not a fixture interception.
     if (suite === 'V19') {
@@ -634,9 +717,9 @@ for (const [tenant, username] of users) {
     await context?.close();
     await rm(root,{recursive:true,force:true});
     await writeFile(join(out,'metrics.json'),JSON.stringify({sha:process.env.GITHUB_SHA,
-      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 provider edit with isolated API fixture and persisted readback/foreign denial; sector preview and purchase/sale paginated read/filter; two isolated JWT tenants; not complete global UX or WCAG',
+      scope:'three existing private routes plus V19 provider/classification lists and create forms at native 100/200; classification color accessible name, focus and unsaved synchronization; native unobscured focus; restricted branch route; V19 provider and classification edit with isolated API fixture, persisted readback and foreign denial; sector preview and purchase/sale paginated read/filter; two isolated JWT tenants; not complete global UX or WCAG',
       mechanism:'chrome.tabs.setZoom/getZoom and physical X11',evidence,quarantine,
-      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,sectorEvidence,transactionEvidence,routeCoverage} : {})},null,2));
+      ...(suite === 'V19' ? {contrastEvidence,clientFormEvidence,providerFormEvidence,classificationFormEvidence,sectorEvidence,transactionEvidence,routeCoverage} : {})},null,2));
   }
 }
 assert.equal(evidence.length,2*(3+Object.keys(listCases).length),'Every selected private route for both tenants must pass');
@@ -648,6 +731,14 @@ if (suite === 'V19') {
     assert.equal(item.beforeZoom,1);
     assert.equal(item.afterZoom,2);
     assert.ok(item.keyboard.noMutation && item.persistedUnchanged && item.foreignDenied,'Provider acceptance incomplete');
+  }
+  assert.equal(classificationFormEvidence.length,users.length,'Classification edit and denial for both tenants');
+  for (const item of classificationFormEvidence) {
+    assert.equal(item.beforeZoom,1);
+    assert.equal(item.afterZoom,2);
+    assert.ok(item.keyboard.noMutation && item.color100?.restored && item.color100?.noMutation &&
+      item.color200?.restored && item.color200?.noMutation && item.persistedUnchanged &&
+      item.foreignDenied && item.noMutation && item.deniedScreenshot,'Classification acceptance incomplete');
   }
   const masters = evidence.filter(item=>Object.hasOwn(listCases,item.route));
   assert.equal(masters.length,users.length*Object.keys(listCases).length,'Both master create forms per tenant');
@@ -669,7 +760,7 @@ if (suite === 'V19') {
     assert.deepEqual(item.samples.map(s=>s.zoom),[1,2]);
     assert.ok(item.noMutation && item.negativeSearch && item.restored,'Transaction acceptance incomplete');
   }
-  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 12);
+  const expected = users.length * (2 * (3 + Object.keys(listCases).length) + 2 * Object.keys(listCases).length + 15);
   assert.equal(contrastEvidence.length, expected, 'Contrast coverage for both tenants, lists and unsaved forms');
   const keys = new Set(contrastEvidence.map(s => [s.tenant,s.route,s.zoom,s.state].join('|')));
   assert.equal(keys.size, expected, 'No duplicate contrast evidence');
@@ -681,7 +772,7 @@ if (suite === 'V19') {
   const matrix = routeCoverage.map(({tenant,projected})=>{
     const passed = new Set(evidence.filter(e=>e.tenant===tenant).flatMap(e=>
       [e.route,...(e.form100 && e.formKeyboard?.noMutation ? [e.route+'/nuevo'] : [])]));
-    for (const e of [...clientFormEvidence,...providerFormEvidence,...sectorEvidence,...transactionEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
+    for (const e of [...clientFormEvidence,...providerFormEvidence,...classificationFormEvidence,...sectorEvidence,...transactionEvidence].filter(e=>e.tenant===tenant)) passed.add(e.route);
     return {tenant,projected,positive:[...passed].sort(),
       projectedNotCovered:projected.filter(r=>!passed.has(r)),
       positiveOutsideProjection:[...passed].filter(r=>!projected.includes(r)).sort(),
