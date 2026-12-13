@@ -343,6 +343,12 @@ async function measurePrivateContrast(page, tenant, route, zoom, state) {
     await expect(control).toBeDisabled();
   }
   const sample = await auditCssTextContrast(main);
+  if (['/clientes/nuevo', '/clientes/:id/editar', '/proveedores/nuevo', '/proveedores/:id/editar', '/roles/nuevo'].includes(route)) {
+    const labelForeground = sample.detalleIndeterminado.filter(item => item.tag === 'mat-label' && item.razon === 'foreground');
+    assert.deepEqual(labelForeground, [], 'Editable form label foreground must be measurable: ' + route + ' ' + state + ' ' + tenant + ' ' + zoom);
+    assert.deepEqual(sample.fallos.filter(item => item.tag === 'mat-label'), [],
+      'Editable form label contrast: ' + route + ' ' + state + ' ' + tenant + ' ' + zoom);
+  }
   if (state === 'keyboard-focus' && ['/configuracion', '/configuracion/dinamica-v5'].includes(route)) {
     assert.equal(sample.detalleIndeterminado.filter(item => item.propiedades.includes('opacity')).length, 0,
       'Configuration text must not depend on group opacity: ' + route + ' ' + tenant + ' ' + zoom);
@@ -967,6 +973,7 @@ for (const [tenant, username] of users) {
           await page.waitForFunction(f=>Math.abs(devicePixelRatio-f)<0.1,factor);
           const sample=await auditRoleField(invalidNameField);
           assert.ok(sample.evaluados>0,'Required role name label must be measured');
+          assert.deepEqual(sample.detalleIndeterminado.filter(item=>item.tag==='mat-label'),[],'Required role label must not be indeterminate');
           assert.deepEqual(sample.fallos,[],'Required role name contrast at '+factor*100+'%');
           invalidNameContrast.push({zoom:actual,...sample});
           await measurePrivateContrast(page,tenant,'/roles/nuevo',actual,'required-name-blur');
