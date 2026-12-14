@@ -1,5 +1,11 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 — DEV03 — C02-03.M04.03 (R2)
+
+- CLAIM V17 2000000382; reutiliza marca institucional y separación de configuración tenant existente. Nueva especificación y workflow separados de DEV05 lifecycle y DEV04 M04.05. JWT real/MySQL 8.4, cinco anchos, A/B 403, selección administrativa A/B sin cambio de identidad, rechazo de tokens visuales residuales, contraste y Tab, captura 100/200 nativa. Sin nuevas rutas, permisos, mocks de autoridad ni cambios de runtime. Evidencia causal pendiente, no A5 ni LISTO.
+- SKREF-03 pbakaus/impeccable@2149fcce39a90bb409df5f16515f316a76dc6199 (.agents/skills/impeccable/SKILL.md); SKREF-10 angular/angular@6808966993bf2b2d455d9b6245e960a59a01b9a9 (skills/dev-skills/angular-developer/SKILL.md). SKREF04/06/11/12 NO_APLICA: no motion/copy/modelo nuevo de amenaza/rendimiento .NET.
+
+
 ## 2026-12-14 - DEV03 C15-03.M05.05: evidencia dirigida de propiedad MySQL
 
 - EVENT_ID=DEV03-BC9BDC16-C1503-OWNERSHIP-CI; TASK_ID=6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID=bc9bdc16-b620-8325-b218-c8ef3709eabb; BASE_SHA=532b54683373fca07cfa073b26a5285d816e3c79; V17=2000002262; R2. D/E2262: suite JWT real 87c4178a, 12/12 Chromium MySQL y checks causales SUCCESS; propiedad fisica 188/188 f7d13b17 (fact nombrado). Cambios posteriores de bootstrap y almacenamiento invalidan extrapolacion global; DEV CI 49334822008 falla en C07, no certificar desde fallo ajeno. Workflow aditivo dirigido a cinco casos existentes de propiedad de jobs, CSV/XLSX, revocacion durante I/O y auditoria, MySQL 8.4 aislado, TRX + nombres/counters exactos y SHA; no sustituye CI global, no confunde cuarentena HTTP 503 con prueba de propiedad ni proveedor simulado con Cloudinary real. Sin modificar producto, pruebas previas, permisos, entorno, Tasks ni datos. CI pendiente, no PASS/A5/LISTO anticipado. Revert ordinario dev.
