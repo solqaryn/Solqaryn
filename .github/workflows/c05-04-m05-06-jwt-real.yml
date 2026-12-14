@@ -232,6 +232,40 @@ jobs:
           npx playwright test e2e/c05-04-m05-06-jwt-real.spec.ts --config=playwright.c05-04-m05-06-real.config.ts --workers=1 --retries=0 2>&1 | tee c0504real-tests.log
           grep -Eq '7 passed' c0504real-tests.log
           if grep -Eq '[1-9][0-9]* (failed|skipped|did not run)' c0504real-tests.log; then exit 1; fi
+      - name: Validar evidencia persistida por ancho (laboratorio local)
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { readdirSync, readFileSync } from 'node:fs';
+          import { basename, join } from 'node:path';
+          import assert from 'node:assert/strict';
+          const root = process.argv[2] ?? 'test-results';
+          const paths = readdirSync(root, { recursive: true, withFileTypes: true })
+            .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name));
+          const readUnique = name => {
+            const matches = paths.filter(path => basename(path) === name);
+            assert.equal(matches.length, 1, `Expected one ${name}`);
+            return readFileSync(matches[0]);
+          };
+          for (const width of [320, 375, 768, 1280]) {
+            const m = JSON.parse(readUnique(`c05-local-${width}.json`).toString('utf8'));
+            assert.equal(m.scope, 'laboratorio-local-hasta-vista-lista-antes-de-interaccion');
+            assert(Number.isFinite(m.ttfbMs) && m.ttfbMs >= 0);
+            assert(Number.isFinite(m.fcpMs) && m.fcpMs > 0);
+            assert(Number.isFinite(m.lcpMs) && m.lcpMs > 0 && m.lcpMs <= 2500);
+            assert(Number.isFinite(m.cls) && m.cls >= 0 && m.cls <= 0.1);
+            assert(Number.isFinite(m.sampleUntilMs) && m.sampleUntilMs >= m.lcpMs);
+            assert(Number.isInteger(m.layoutShiftCount) && m.layoutShiftCount >= 0);
+            const png = readUnique(`c05-layout-${width}.png`);
+            assert(png.length > 33 && png.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')));
+            assert.equal(png.toString('ascii', 12, 16), 'IHDR');
+            const actualWidth = png.readUInt32BE(16);
+            assert(actualWidth >= width && actualWidth <= width + 2 && png.readUInt32BE(20) >= 900);
+            console.log(`C05 ${width}: LCP ${m.lcpMs} ms, CLS ${m.cls}, PNG ${actualWidth}x${png.readUInt32BE(20)}`);
+          }
+          NODE
       - name: Evidencia de fallos y capturas
         if: always()
         uses: actions/upload-artifact@v4

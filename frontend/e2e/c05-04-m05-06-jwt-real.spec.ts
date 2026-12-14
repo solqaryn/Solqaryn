@@ -1,4 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 const api = process.env['C0504REAL_API_URL'];
 const clave = process.env['C0504REAL_TEST_PASSWORD'];
@@ -167,7 +169,11 @@ for (const width of [320, 375, 768, 1280]) {
     verificarCargaLocal(metrics);
     expect(metrics.lcpMs!).toBeLessThanOrEqual(2500);
     expect(metrics.cls).toBeLessThanOrEqual(0.1);
-    await info.attach('c05-local-' + width, {body:JSON.stringify(metrics),contentType:'application/json'});
+    // Body-only attachments are not retained by the list/JUnit report.
+    const metricsPath = info.outputPath(`c05-local-${width}.json`);
+    await mkdir(dirname(metricsPath), { recursive: true });
+    await writeFile(metricsPath, JSON.stringify(metrics, null, 2), 'utf8');
+    await info.attach('c05-local-' + width, { path: metricsPath, contentType: 'application/json' });
     const summary = page.locator('details.ui-lightness-v5 > summary');
     await tabHasta(page, summary);
     await page.keyboard.press('Enter');
@@ -196,7 +202,9 @@ for (const width of [320, 375, 768, 1280]) {
       expect(gets).toBe(2);
       expect(writes).toEqual([]);
     }
-    await info.attach('layout-'+width,{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
+    const screenshotPath = info.outputPath(`c05-layout-${width}.png`);
+    await page.screenshot({ path: screenshotPath, fullPage: true });
+    await info.attach('layout-' + width, { path: screenshotPath, contentType: 'image/png' });
   });
 }
 for(const usuario of ['c0504real_admin_a','c0504real_admin_b']){
