@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-14 Honduras — Cierre secuencial lote 35 (LIVE, pendiente de resultado)
+
+- Orden del propietario: un lote activo y como máximo uno en cola. No se abre otro lote; se cierra primero el residual LIVE de reservas. El workflow espera el resultado aprobado de 49354722054 (lote 40 ya iniciado) antes de acceder a QA.
+- Alta y edición por UI, cuatro reservas con consumo, liberación, cancelación y expiración por fecha UTC real; relectura, stock disponible/reservado/físico, RBAC, A/B, 48 controles geométricos y conciliación física 13/13 requerida. Se conserva el verificador de 49323636503 sin repetir EXPLAIN. Identidades sintéticas revocables, cero proveedores, huella pública, SHA servido equivalente, esquema exacto y revocación obligatoria.
+- Sin cambios de aplicación, esquema ni empresas existentes. Conserva 92/150, 58 pendientes, 54/54 prioritarias. Los lotes 36–39 permanecen pendientes de cierre en orden. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-14 Honduras — Lotes 37–39: CI aprobado; lote 40 reportes comerciales
 
 - Recuperación 49344770421 SUCCESS (33183ddecf285c4833117a1cbd23bd61d53609c6); CI 49345401530 SUCCESS (726e028f2b4280e0550450b123a0b5e8692f81b2), nueve jobs aprobados, Scope Lock 151865109059, backend 2837/2837 job 151865108910, frontend 105/105 visuales job 151865109259, disponibilidad y cuatro grupos de 16 anchos. Se preservan los resultados de 35–36. No equivalen a LIVE positivo.
