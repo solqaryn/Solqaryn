@@ -272,3 +272,81 @@ test('C0402 route: B JWT with foreign A tenant intent fails closed', async ({ pa
   await expect(page.locator('.saas-card')).toHaveCount(0);
   expect(reads).toEqual([]);
 });
+
+/** C04-02.M04.02: verify browser state separation on an authorized real session.
+ * The held success and recovered GET are actual HTTP/MySQL responses. The
+ * 404/429/500 responses are explicitly transport fault injection, not backend
+ * integration evidence for generating those status codes.
+ */
+for (const [fault, message] of [
+  [404, 'No se pudo localizar el recurso asociado.'],
+  [429, 'Se alcanzó el límite de solicitudes.'],
+  [500, 'No se pudo cargar la suscripción del tenant.']
+] as const) {
+  test(`C0402 transport state: ${fault} distinct from empty, loading and real recovery`, async ({ page, request }) => {
+    await session(page, request, 'c0402_admin_a', 1);
+    await page.setViewportSize({ width: 390, height: 900 });
+    const card = page.locator('.saas-card');
+    const isRead = (url: URL) => ['localhost', '127.0.0.1'].includes(url.hostname) &&
+      url.protocol === 'http:' && url.port === '5005' && url.pathname === path(1);
+    const mutations: string[] = [];
+    page.on('request', req => {
+      if (req.method() === 'POST' && /\/saas\/tenants\/\d+\/onboarding$/.test(new URL(req.url()).pathname)) mutations.push(req.method());
+    });
+    expect((await openSubscription(page, 1)).status()).toBe(200);
+    await expect(card.getByRole('heading', { name: 'Plan C0402 A' })).toBeVisible();
+    await expect(card.getByRole('row', { name: 'USUARIOS 7' })).toBeVisible();
+    const before = card.getByRole('button', { name: 'Actualizar' });
+    await before.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/c0402-transport-${fault}-before.png` });
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    let intercepted = 0;
+    await page.route(isRead, async route => {
+      if (route.request().method() !== 'GET') { await route.continue(); return; }
+      intercepted++;
+      const real = await route.fetch();
+      expect(real.status()).toBe(200);
+      expect((await real.json()).data.planCodigo).toBe('C0402A');
+      await hold;
+      // Discard the real payload at the isolated browser transport boundary.
+      const headers: Record<string, string> = { ...real.headers(), 'content-type': 'application/json', 'cache-control': 'no-store' };
+      delete headers['content-length'];
+      delete headers['content-encoding'];
+      await route.fulfill({ status: fault, headers, json: { success: false, detail: 'C0402_TEST_TRANSPORT_FAULT' } });
+    });
+    const pending = page.waitForResponse(r => isRead(new URL(r.url())) && r.request().method() === 'GET' && r.status() === fault);
+    try {
+      await before.press('Enter');
+      await expect(card.getByRole('status').filter({ hasText: 'Cargando plan y límites' })).toBeVisible();
+      await expect(before).toBeDisabled();
+      await expect(card.locator('.subscription, .onboarding-form')).toHaveCount(0);
+      await expect(card.getByText('C0402A', { exact: true })).toHaveCount(0);
+      await page.screenshot({ path: `test-results/c0402-transport-${fault}-loading.png` });
+    } finally { release(); }
+    await pending;
+    const alert = card.getByRole('alert');
+    await expect(alert).toContainText(message);
+    await expect(card.locator('.subscription, .onboarding-form')).toHaveCount(0);
+    await expect(card.getByRole('heading', { name: 'Este tenant aún no tiene una suscripción' })).toHaveCount(0);
+    await expect(card.getByText('C0402A', { exact: true })).toHaveCount(0);
+    const retry = alert.getByRole('button', { name: 'Reintentar' });
+    await retry.scrollIntoViewIfNeeded();
+    await retry.focus();
+    await expect(retry).toBeFocused();
+    await page.screenshot({ path: `test-results/c0402-transport-${fault}-error.png` });
+    expect(intercepted).toBeGreaterThan(0);
+    await page.unroute(isRead);
+    const recovered = page.waitForResponse(r => isRead(new URL(r.url())) && r.request().method() === 'GET');
+    await retry.press('Enter');
+    const response = await recovered;
+    expect(response.status()).toBe(200);
+    expect((await response.json()).data.planCodigo).toBe('C0402A');
+    await expect(card.getByRole('heading', { name: 'Plan C0402 A' })).toBeVisible();
+    await expect(card.getByRole('row', { name: 'USUARIOS 7' })).toBeVisible();
+    await expect(card.getByText('C0402B', { exact: true })).toHaveCount(0);
+    await expect(card.getByRole('alert')).toHaveCount(0);
+    expect(mutations).toEqual([]);
+    await page.screenshot({ path: `test-results/c0402-transport-${fault}-recovered.png` });
+  });
+}

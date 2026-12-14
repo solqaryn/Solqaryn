@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV06 C04-02.M04.02: estados de transporte y recuperación sobre JWT real
+
+- TASK_ID=6af16bbad26881918c283abe06e1f32a; RUN_ID=92597741-0eec-832f-b6c7-903b527d5ce6; BASE_HEAD=e7e56580895305b1573aaa5732351b699f1f82fb. Relevo manual 35f521c5, V22 49383042452 SUCCESS (cuarentena OFF/ON, aislamiento y revocación SQL en CI efímera), sin alterar guard ni permisos. Se añade cobertura navegador de carga reteniendo respuesta real, 404 genérico/429/500 inyectados en transporte (no evidencia de origen HTTP), recuperación GET JWT/MySQL A y ausencia de POST/datos obsoletos, cuatro capturas por caso. Conserva negativos/positivos A/B, 404 de ausencia real y pruebas existentes. SKREF-10 origen angular/angular pin 6808966993bf2b2d455d9b6245e960a59a01b9a9 consultado; cambio sólo pruebas sin nueva UI, amenaza o frontera. A0 diff y revisión textual, primera ejecución CI pendiente; no A5/LISTO. Revert ordinario.
+
 ## 2026-12-14 - DEV05 C04-02.M04.05 - reparación responsive 320
 - V22 49385365975/job 151994859018 falla en `geometry`: Horizontal document overflow al iniciar matriz 320. La regla global min-width:320px en html/body puede superar el scrollport real con scrollbar clásico. En /configuracion, bajo 400px, permitir ancho disponible sin ocultar desbordamiento. Mantener oráculo de desplazamiento horizontal, foco, contraste, A/B y zoom nativo; emitir geometría y etiquetas de elementos desbordados si persiste, sin datos de tenant. Sin cambios de API, JWT/RBAC, permisos ni fixture.
 - R2, SKREF03 pbakaus/impeccable 2149fcce (UX reflow), SKREF10 angular/angular 680896 (Angular). A0 revisión textual, primera compilación y V22 real pendientes; no A5/LISTO anticipado. Autoría de PLAN preservada. BASE 5b5dcd8f773bd47dc25567e46c3f07b48ef61a7a.
