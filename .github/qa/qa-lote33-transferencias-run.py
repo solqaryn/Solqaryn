@@ -71,16 +71,19 @@ PARENT="f56ef7baddc72578255e8bc346625480dfa5ecbc"
 FILES=[".github/qa/qa-lote33-transferencias-live.mjs",".github/qa/qa-lote33-transferencias-run.py",".github/workflows/qa-ui01-lote33-transferencias-live.yml","docs/evidencias/QA_LOTE33_TRANSFERENCIAS_2026-12-14.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"]
 FAILED="c1ccbb7a9a899239136fb79a996c0073b4e5d66d"
 RECOVERY_1="fb99a159f7373b6e0ae24cbf285bb6aedccfed91"
+RECOVERY_2="2265323822f5173a97cd337cb5a3c72f80f77f67"
 RECOVERY_FILES=[".github/qa/qa-lote33-transferencias-run.py",".github/workflows/qa-ui01-lote33-transferencias-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE33_TRANSFERENCIAS_2026-12-14.md"]
 DOCUMENTARY_FILES=["CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTES31_32_INVENTARIO_CANDIDATO_2026-12-13.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
+RECOVERY_3_FILES=[*RECOVERY_FILES,".github/qa/qa-lote33-transferencias-live.mjs"]
 def scope():
     head=os.environ["GITHUB_SHA"]
-    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==RECOVERY_1 and git("rev-parse",RECOVERY_1+"^")==FAILED and git("rev-parse",FAILED+"^")==PARENT and git("rev-parse",PARENT+"^")==BASE,"Exact QA recovery ancestry")
+    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==RECOVERY_2 and git("rev-parse",RECOVERY_2+"^")==RECOVERY_1 and git("rev-parse",RECOVERY_1+"^")==FAILED and git("rev-parse",FAILED+"^")==PARENT and git("rev-parse",PARENT+"^")==BASE,"Exact QA recovery ancestry")
     require(set(git("diff","--name-only",BASE,PARENT).splitlines())==set(DOCUMENTARY_FILES),"Exact documentary parent")
     require(set(git("diff","--name-only",PARENT,FAILED).splitlines())==set(FILES),"Exact original transfer harness delta")
     require(set(git("diff","--name-only",FAILED,RECOVERY_1).splitlines())==set(RECOVERY_FILES),"Exact first recovery delta")
-    require(set(git("diff","--name-only",RECOVERY_1,head).splitlines())==set(RECOVERY_FILES),"Exact second recovery delta")
-    for left,right in ((BASE,PARENT),(PARENT,FAILED),(FAILED,RECOVERY_1),(RECOVERY_1,head)):
+    require(set(git("diff","--name-only",RECOVERY_1,RECOVERY_2).splitlines())==set(RECOVERY_FILES),"Exact second recovery delta")
+    require(set(git("diff","--name-only",RECOVERY_2,head).splitlines())==set(RECOVERY_3_FILES),"Exact third recovery delta")
+    for left,right in ((BASE,PARENT),(PARENT,FAILED),(FAILED,RECOVERY_1),(RECOVERY_1,RECOVERY_2),(RECOVERY_2,head)):
         subprocess.check_call(["git","diff","--check",left,right])
         equivalent(left,right,("backend","frontend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
@@ -120,6 +123,21 @@ def stable(head):
         if attempt<59:time.sleep(10)
     raise RuntimeError("Stable equivalent QA identity missing")
 
+def physical_checks(ea,eb,prefix):
+    require(all(isinstance(x,int) and x>=0 for x in (ea,eb)) and re.fullmatch(r"qui[0-9]{1,14}[a-f0-9]{12}",prefix) is not None,"Exact reconciliation inputs")
+    return {
+      "one_product":(f"SELECT COUNT(*) FROM Productos p JOIN ProductoVariantes v ON p.Id=v.ProductoId AND p.EmpresaId=v.EmpresaId WHERE p.EmpresaId={ea} AND p.Nombre='{prefix}' AND v.Sku='{prefix.upper()}-SKU';","1"),
+      "two_stocks":(f"SELECT COUNT(*) FROM ExistenciasVariante WHERE EmpresaId={ea};","2"),
+      "stock_original":(f"SELECT COUNT(*) FROM ExistenciasVariante e JOIN Almacenes a ON e.AlmacenId=a.Id JOIN Sucursales s ON a.SucursalId=s.Id AND s.EmpresaId=e.EmpresaId JOIN ProductoVariantes v ON v.Id=e.ProductoVarianteId AND v.EmpresaId=e.EmpresaId WHERE e.EmpresaId={ea} AND a.Codigo='{prefix[-12:].upper()}A' AND v.Sku='{prefix.upper()}-SKU' AND e.UbicacionAlmacenId IS NULL AND e.StockFisico=7 AND e.StockReservado=0 AND e.StockTransito=0 AND e.StockDisponible=7;","1"),
+      "stock_destination":(f"SELECT COUNT(*) FROM ExistenciasVariante e JOIN Almacenes a ON e.AlmacenId=a.Id JOIN Sucursales s ON a.SucursalId=s.Id AND s.EmpresaId=e.EmpresaId JOIN ProductoVariantes v ON v.Id=e.ProductoVarianteId AND v.EmpresaId=e.EmpresaId WHERE e.EmpresaId={ea} AND a.Codigo='{prefix[-12:].upper()}B' AND v.Sku='{prefix.upper()}-SKU' AND e.UbicacionAlmacenId IS NULL AND e.StockFisico=5 AND e.StockReservado=0 AND e.StockTransito=0 AND e.StockDisponible=5;","1"),
+      "one_transfer":(f"SELECT COUNT(*) FROM TransferenciasInventario WHERE EmpresaId={ea};","1"),
+      "one_detail":(f"SELECT COUNT(*) FROM TransferenciaInventarioDetalles WHERE EmpresaId={ea};","1"),
+      "transfer_state":(f"SELECT COUNT(*) FROM TransferenciasInventario t JOIN TransferenciaInventarioDetalles d ON d.TransferenciaInventarioId=t.Id AND d.EmpresaId=t.EmpresaId JOIN ProductoVariantes v ON d.ProductoVarianteId=v.Id AND v.EmpresaId=t.EmpresaId JOIN Almacenes o ON t.AlmacenOrigenId=o.Id JOIN Sucursales so ON o.SucursalId=so.Id AND so.EmpresaId=t.EmpresaId JOIN Almacenes b ON t.AlmacenDestinoId=b.Id JOIN Sucursales sb ON b.SucursalId=sb.Id AND sb.EmpresaId=t.EmpresaId WHERE t.EmpresaId={ea} AND t.Observaciones='{prefix}-EDIT' AND t.Estado='Recibida' AND t.FechaSolicitud IS NOT NULL AND t.FechaAprobacion IS NOT NULL AND t.FechaDespacho IS NOT NULL AND t.FechaRecepcion IS NOT NULL AND o.Codigo='{prefix[-12:].upper()}A' AND b.Codigo='{prefix[-12:].upper()}B' AND v.Sku='{prefix.upper()}-SKU' AND d.CantidadSolicitada=5 AND d.CantidadAprobada=5 AND d.CantidadDespachada=5 AND d.CantidadRecibida=5 AND d.CantidadFaltante=0 AND d.CantidadDanada=0 AND d.CantidadSobrante=0 AND d.UbicacionOrigenId IS NULL AND d.UbicacionDestinoId IS NULL;","1"),
+      "kardex_exact_count":(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={ea} AND TransferenciaInventarioId IS NOT NULL;","2"),
+      "kardex_dispatch":(f"SELECT COUNT(*) FROM MovimientosInventario m JOIN TransferenciasInventario t ON m.TransferenciaInventarioId=t.Id AND m.EmpresaId=t.EmpresaId JOIN TransferenciaInventarioDetalles d ON d.TransferenciaInventarioId=t.Id AND d.EmpresaId=t.EmpresaId WHERE m.EmpresaId={ea} AND m.ProductoVarianteId=d.ProductoVarianteId AND m.AlmacenId=t.AlmacenOrigenId AND m.UbicacionAlmacenId IS NULL AND m.Tipo='Salida' AND m.Cantidad=5 AND m.StockAnterior=12 AND m.StockNuevo=7 AND CAST(m.CorrelationId AS BINARY)=CAST(CONCAT('transferencia:',t.Id,':despachar') AS BINARY);","1"),
+      "kardex_receipt":(f"SELECT COUNT(*) FROM MovimientosInventario m JOIN TransferenciasInventario t ON m.TransferenciaInventarioId=t.Id AND m.EmpresaId=t.EmpresaId JOIN TransferenciaInventarioDetalles d ON d.TransferenciaInventarioId=t.Id AND d.EmpresaId=t.EmpresaId WHERE m.EmpresaId={ea} AND m.ProductoVarianteId=d.ProductoVarianteId AND m.AlmacenId=t.AlmacenDestinoId AND m.UbicacionAlmacenId IS NULL AND m.Tipo='Entrada' AND m.Cantidad=5 AND m.StockAnterior=0 AND m.StockNuevo=5 AND CAST(m.CorrelationId AS BINARY)=CAST(CONCAT('transferencia:',t.Id,':recibir') AS BINARY);","1"),
+      "b_isolation":(f"SELECT (SELECT COUNT(*) FROM Productos WHERE EmpresaId={eb})+(SELECT COUNT(*) FROM ExistenciasVariante WHERE EmpresaId={eb})+(SELECT COUNT(*) FROM TransferenciasInventario WHERE EmpresaId={eb})+(SELECT COUNT(*) FROM TransferenciaInventarioDetalles WHERE EmpresaId={eb})+(SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={eb});","0")}
+
 head=scope()
 require(not sys.argv[1:] and not journal.exists(),"Fixture journal already exists")
 run_info=api("actions/runs/49228912514")
@@ -133,6 +151,10 @@ pair=stable(head)
 print("QA_LOTE33_CAUSAL_AND_IDENTITY=PASS backend="+pair[0]+" frontend="+pair[1],flush=True)
 prefix="qui"+run+secrets.token_hex(6)
 a,b,names=identities(prefix)
+# Resolve every exact SELECT against the actual QA schema before any fixture write.
+for name,(query,_) in physical_checks(0,0,prefix).items():
+    require(bool(sql("EXPLAIN "+query,"preflight "+name)),"Reconciliation plan missing "+name)
+print("QA_LOTE33_SQL_PREFLIGHT=PASS checks="+str(len(physical_checks(0,0,prefix))),flush=True)
 # Preserve public resolution without comparing textual columns of different
 # MySQL collations. Keep the previous successful collision check, then read
 # both projections separately as UTF-8 HEX (never logged).
@@ -232,19 +254,13 @@ try:
     except subprocess.TimeoutExpired:
         ok=False
         print("QA_LOTE33_LIVE=FAIL stage=timeout",flush=True)
-    checks={
-      "one_product":(f"SELECT COUNT(*) FROM Productos p JOIN ProductoVariantes v ON p.Id=v.ProductoId AND p.EmpresaId=v.EmpresaId WHERE p.EmpresaId={ea} AND p.Nombre='{prefix}' AND v.Sku='{prefix.upper()}-SKU';","1"),
-      "two_stocks":(f"SELECT COUNT(*) FROM ExistenciasVariante WHERE EmpresaId={ea};","2"),
-      "stock_original":(f"SELECT COUNT(*) FROM ExistenciasVariante e JOIN Almacenes a ON e.AlmacenId=a.Id AND a.EmpresaId=e.EmpresaId JOIN ProductoVariantes v ON v.Id=e.ProductoVarianteId AND v.EmpresaId=e.EmpresaId WHERE e.EmpresaId={ea} AND a.Codigo='{prefix[-12:].upper()}A' AND v.Sku='{prefix.upper()}-SKU' AND e.UbicacionAlmacenId IS NULL AND e.StockFisico=7 AND e.StockReservado=0 AND e.StockTransito=0 AND e.StockDisponible=7;","1"),
-      "stock_destination":(f"SELECT COUNT(*) FROM ExistenciasVariante e JOIN Almacenes a ON e.AlmacenId=a.Id AND a.EmpresaId=e.EmpresaId JOIN ProductoVariantes v ON v.Id=e.ProductoVarianteId AND v.EmpresaId=e.EmpresaId WHERE e.EmpresaId={ea} AND a.Codigo='{prefix[-12:].upper()}B' AND v.Sku='{prefix.upper()}-SKU' AND e.UbicacionAlmacenId IS NULL AND e.StockFisico=5 AND e.StockReservado=0 AND e.StockTransito=0 AND e.StockDisponible=5;","1"),
-      "one_transfer":(f"SELECT COUNT(*) FROM TransferenciasInventario WHERE EmpresaId={ea};","1"),
-      "one_detail":(f"SELECT COUNT(*) FROM TransferenciaInventarioDetalles WHERE EmpresaId={ea};","1"),
-      "transfer_state":(f"SELECT COUNT(*) FROM TransferenciasInventario t JOIN TransferenciaInventarioDetalles d ON d.TransferenciaInventarioId=t.Id AND d.EmpresaId=t.EmpresaId JOIN ProductoVariantes v ON d.ProductoVarianteId=v.Id AND v.EmpresaId=t.EmpresaId JOIN Almacenes o ON t.AlmacenOrigenId=o.Id AND o.EmpresaId=t.EmpresaId JOIN Almacenes b ON t.AlmacenDestinoId=b.Id AND b.EmpresaId=t.EmpresaId WHERE t.EmpresaId={ea} AND t.Observaciones='{prefix}-EDIT' AND t.Estado='Recibida' AND t.FechaSolicitud IS NOT NULL AND t.FechaAprobacion IS NOT NULL AND t.FechaDespacho IS NOT NULL AND t.FechaRecepcion IS NOT NULL AND o.Codigo='{prefix[-12:].upper()}A' AND b.Codigo='{prefix[-12:].upper()}B' AND v.Sku='{prefix.upper()}-SKU' AND d.CantidadSolicitada=5 AND d.CantidadAprobada=5 AND d.CantidadDespachada=5 AND d.CantidadRecibida=5 AND d.CantidadFaltante=0 AND d.CantidadDanada=0 AND d.CantidadSobrante=0 AND d.UbicacionOrigenId IS NULL AND d.UbicacionDestinoId IS NULL;","1"),
-      "kardex_exact_count":(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={ea} AND TransferenciaInventarioId IS NOT NULL;","2"),
-      "kardex_dispatch":(f"SELECT COUNT(*) FROM MovimientosInventario m JOIN TransferenciasInventario t ON m.TransferenciaInventarioId=t.Id AND m.EmpresaId=t.EmpresaId JOIN TransferenciaInventarioDetalles d ON d.TransferenciaInventarioId=t.Id AND d.EmpresaId=t.EmpresaId WHERE m.EmpresaId={ea} AND m.ProductoVarianteId=d.ProductoVarianteId AND m.AlmacenId=t.AlmacenOrigenId AND m.UbicacionAlmacenId IS NULL AND m.Tipo='Salida' AND m.Cantidad=5 AND m.StockAnterior=12 AND m.StockNuevo=7 AND m.CorrelationId=CONCAT('transferencia:',t.Id,':despachar');","1"),
-      "kardex_receipt":(f"SELECT COUNT(*) FROM MovimientosInventario m JOIN TransferenciasInventario t ON m.TransferenciaInventarioId=t.Id AND m.EmpresaId=t.EmpresaId JOIN TransferenciaInventarioDetalles d ON d.TransferenciaInventarioId=t.Id AND d.EmpresaId=t.EmpresaId WHERE m.EmpresaId={ea} AND m.ProductoVarianteId=d.ProductoVarianteId AND m.AlmacenId=t.AlmacenDestinoId AND m.UbicacionAlmacenId IS NULL AND m.Tipo='Entrada' AND m.Cantidad=5 AND m.StockAnterior=0 AND m.StockNuevo=5 AND m.CorrelationId=CONCAT('transferencia:',t.Id,':recibir');","1"),
-      "b_isolation":(f"SELECT (SELECT COUNT(*) FROM Productos WHERE EmpresaId={eb})+(SELECT COUNT(*) FROM ExistenciasVariante WHERE EmpresaId={eb})+(SELECT COUNT(*) FROM TransferenciasInventario WHERE EmpresaId={eb})+(SELECT COUNT(*) FROM TransferenciaInventarioDetalles WHERE EmpresaId={eb})+(SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={eb});","0")}
-    results={n:sql(q,n)==expected for n,(q,expected) in checks.items()}
+    results={}
+    for n,(q,expected) in physical_checks(ea,eb,prefix).items():
+        try:
+            results[n]=sql(q,n)==expected
+        except RuntimeError as exc:
+            print("QA_LOTE33_DB_"+n.upper()+"=FAIL sql_error=true",flush=True)
+            results[n]=False
     for n,v in results.items():print("QA_LOTE33_DB_"+n.upper()+"="+("PASS" if v else "FAIL"),flush=True)
     require(public_fingerprint()==public_before,"Existing public identity changed during probe")
     require(scope()==head,"QA HEAD changed during operation")

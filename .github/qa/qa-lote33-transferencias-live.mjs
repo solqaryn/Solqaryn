@@ -49,7 +49,12 @@ function canonical(v){if(Array.isArray(v))return v.map(canonical);if(v&&typeof v
 function equal(a,b){return JSON.stringify(canonical(a))===JSON.stringify(canonical(b));}
 function id(x){check(Number.isSafeInteger(x?.id)&&x.id>0,'persisted positive identity');return x.id;}
 function listPage(x){check(Array.isArray(x?.items)&&Number.isSafeInteger(x.totalCount)&&x.totalCount>=x.items.length,'page contract');return x.items;}
-async function denied(ctx,method,path,data,statuses){const r=await ctx.fetch(origin+'/api'+path,{method,data,maxRedirects:0,maxRetries:0,timeout:45000,failOnStatusCode:false});check(r.headers()['x-solqaryn-environment']==='QA'&&statuses.includes(r.status()),'denied '+method+' '+path.split('/').slice(0,2).join('/'));}
+async function denied(ctx,method,path,data,statuses,label='fixture'){
+  const r=await ctx.fetch(origin+'/api'+path,{method,data,maxRedirects:0,maxRetries:0,timeout:45000,failOnStatusCode:false});
+  const qa=r.headers()['x-solqaryn-environment']==='QA';
+  check(qa&&statuses.includes(r.status()),'denied '+label+' '+method+' status '+r.status()+' QA '+qa);
+  console.log('QA_LOTE33_RBAC_PROBE=PASS action='+label+' method='+method+' status='+r.status());
+}
 
 async function main(){
  const anonymous=await request.newContext({ignoreHTTPSErrors:false});
@@ -215,12 +220,29 @@ async function main(){
   await page.waitForURL(u=>u.pathname===route);
   const read=verified(await call(a,'GET',path),'Borrador',revised);
   check(read.id===created.id,'edited readback');
-  await denied(b,'GET',path,undefined,[403,404]);
-  await denied(b,'POST',transfer,draft,[403]);
-  await denied(b,'PUT',path,revised,[403]);
-  for(const action of ['solicitar','aprobar','despachar','recibir','cancelar'])await denied(b,'POST',path+'/'+action,{},[403]);
-  await denied(anonymous,'GET',path,undefined,[401]);
-  await denied(anonymous,'POST',transfer,draft,[401]);
+  console.log('QA_LOTE33_CREATE_EDIT=PASS create201=true edit200=true readback=true');
+  stage='transfer RBAC valid requests';
+  const lineId=id(read.detalles[0]);
+  const forbiddenActions=[
+    ['solicitar',{}],
+    ['aprobar',{detalles:[{detalleId:lineId,cantidadAprobada:5}]}],
+    ['despachar',{detalles:[{detalleId:lineId,cantidadDespachada:5}]}],
+    ['recibir',{detalles:[{detalleId:lineId,cantidadRecibida:5,cantidadFaltante:0,cantidadDanada:0,cantidadSobrante:0}]}],
+    ['cancelar',{motivo:'QA prueba de permiso'}]
+  ];
+  await denied(b,'GET',path,undefined,[403,404],'B-cross-tenant');
+  await denied(b,'POST',transfer,draft,[403],'B-create');
+  await denied(b,'PUT',path,revised,[403],'B-edit');
+  for(const [action,body] of forbiddenActions){
+    stage='transfer RBAC B '+action;
+    await denied(b,'POST',path+'/'+action,body,[403],'B-'+action);
+  }
+  stage='transfer RBAC anonymous';
+  await denied(anonymous,'GET',path,undefined,[401],'anonymous-read');
+  await denied(anonymous,'POST',transfer,draft,[401],'anonymous-create');
+  check(verified(await call(a,'GET',path),'Borrador',revised).id===created.id,'RBAC document unchanged');
+  await physicalState(12,0,0);
+  check((await call(b,'GET',transfer+'?page=1&pageSize=25')).totalCount===0,'RBAC B has no transfers');
   stage='transfer detail UI';
   await expect(detail.getByRole('heading',{name:read.numero,exact:true})).toBeVisible();
   await expect(detail.locator('.timeline')).toContainText(revised.observaciones);
