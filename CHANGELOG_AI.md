@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 - DEV01 C02-03.M04.02: preservar respuesta HTTP 404 nativa en la prueba de recuperación
+
+- TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=b7741f73-0be0-8325-af36-4b251c3f7473; BASE_HEAD=68983565fc76c454c9e2d5b65d2d3c47a96ab9d2; V17 2000000381; owner histórico DEV04 intacto. V21 49397537379/job 152038132390: 429/500 pasaron, 404 expiró esperando respuesta, dos focos móviles fallaron. Se obtiene respuesta real del endpoint inexistente mediante route.fetch en origen local validado, sin redirects, se exige 404 nativo y se reenvía respuesta íntegra al GET original. No se simula código 404 ni se debilitan assertions de recuperación/tenant/teclado. No se reabre .05 ni se declara resuelto foco móvil. Scope Lock base 49404912044 SUCCESS, V5 base 49404911560 SUCCESS. Sin checkout local; CI causal pendiente. Reversión ordinaria.
+
 ## 2026-12-14 - DEV01 C07-01.M06.06: excluir variantes legacy de servicios de las métricas físicas del ERP
 
 - TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=b7741f73-0be0-8325-af36-4b251c3f7473; BASE_HEAD=b0e0bc70215769919398b9f97502a9741952aa05; V17 2000001045. CAT07: el repositorio excluye servicios no inventariables de las seis sumas de existencias/costo/precio, globales y por tipo, sin cambiar filtros de tenant ni reglas de mercadería. Regresión MySQL real A/B en la prueba existente: sembrar variante legacy corrupta con cantidad 3 y comprobar invariancia de totales y mercadería, métricas de servicio cero; restaurar cantidad cero para la baja lógica. Scope Lock base 49397537335 SUCCESS; sin checkout/.NET local (DNS); primera compilación y prueba causal CI pendientes. Fase terminal E aún no certificada, sin A5/LISTO anticipado. Reversión normal del commit.

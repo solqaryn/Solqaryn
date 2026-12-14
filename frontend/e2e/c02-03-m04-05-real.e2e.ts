@@ -662,7 +662,12 @@ for (const [status, message] of [
         rewritten = true;
         if (status === 404) {
           url.pathname = path + '/__c0203_missing_route__';
-          await route.continue({url:url.toString()});
+          // Observe a native HTTP response first, without replacing its status or body.
+          // Forward that actual response to the original browser request so the
+          // response event is associated with the directory URL, not a rewritten path.
+          const native = await route.fetch({url:url.toString(),maxRedirects:0,timeout:15000});
+          expect(native.status(), 'native missing-route HTTP status').toBe(404);
+          await route.fulfill({response:native});
         } else {
           if (!address || typeof address === 'string') throw new Error('C0203_FAULT_GATEWAY_BIND');
           url.hostname = '127.0.0.1';
