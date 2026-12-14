@@ -60,7 +60,8 @@ public class CompraDocumentoService : ICompraDocumentoService
         if (http is null || !ReferenceEquals(http, _httpContextAccessor?.HttpContext) ||
             VerifiedCommercialTenant.Resolve(http) != empresaVerificada ||
             (empresaVerificada is int verificada && verificada != tenant.EmpresaId) ||
-            !int.TryParse(http.Request.Headers[StorageTenantContextResolver.EmpresaHeader].FirstOrDefault(), out var empresaActual) ||
+            !http.Request.Headers.TryGetValue(StorageTenantContextResolver.EmpresaHeader, out var selector) ||
+            selector.Count != 1 || !int.TryParse(selector[0], out var empresaActual) ||
             empresaActual != tenant.EmpresaId || _currentUser.UsuarioId != tenant.UsuarioId)
             throw new ForbiddenAccessException("El contexto de almacenamiento cambió durante la verificación.");
     }
@@ -587,7 +588,8 @@ public class CompraDocumentoService : ICompraDocumentoService
         if (http is null || !ReferenceEquals(http, _httpContextAccessor?.HttpContext) ||
             VerifiedCommercialTenant.Resolve(http) != empresaVerificada ||
             (empresaVerificada is int verificada && verificada != tenant.EmpresaId) ||
-            !int.TryParse(http.Request.Headers[StorageTenantContextResolver.EmpresaHeader].FirstOrDefault(), out var empresaActual) ||
+            !http.Request.Headers.TryGetValue(StorageTenantContextResolver.EmpresaHeader, out var selector) ||
+            selector.Count != 1 || !int.TryParse(selector[0], out var empresaActual) ||
             empresaActual != tenant.EmpresaId || _currentUser.UsuarioId != tenant.UsuarioId)
             throw new ForbiddenAccessException("El contexto de almacenamiento cambió durante la verificación.");
         ct.ThrowIfCancellationRequested();

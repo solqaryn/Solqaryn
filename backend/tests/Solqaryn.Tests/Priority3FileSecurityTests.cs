@@ -18,6 +18,8 @@ public sealed class Priority3FileSecurityTests
     [InlineData(false, "stable")]
     [InlineData(true, "stable")]
     [InlineData(false, "header")]
+    [InlineData(false, "header-duplicate")]
+    [InlineData(false, "header-conflict")]
     [InlineData(false, "marker")]
     [InlineData(false, "marker-removed")]
     public async Task CompraDocumento_EvidenceReadRequiresCurrentActorAndGrant(bool revokedAfterRead, string contextChange)
@@ -46,6 +48,8 @@ public sealed class Priority3FileSecurityTests
                 if (++checks != 2) return Task.CompletedTask;
                 if (revokedAfterRead) return Task.FromException(new ForbiddenAccessException("revoked"));
                 if (contextChange == "header") http.HttpContext!.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "4";
+                if (contextChange == "header-duplicate") http.HttpContext!.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = new Microsoft.Extensions.Primitives.StringValues(new[] { "3", "3" });
+                if (contextChange == "header-conflict") http.HttpContext!.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = new Microsoft.Extensions.Primitives.StringValues(new[] { "3", "4" });
                 if (contextChange == "marker") http.HttpContext!.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 4;
                 if (contextChange == "marker-removed") http.HttpContext!.Items.Remove(Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey);
                 return Task.CompletedTask;
@@ -77,6 +81,8 @@ public sealed class Priority3FileSecurityTests
     [InlineData("local-match")]
     [InlineData("invalid-ack")]
     [InlineData("tenant-switch-before-provider")]
+    [InlineData("duplicate-header-before-provider")]
+    [InlineData("conflicting-header-before-return")]
     [InlineData("tenant-switch-before-return")]
     public async Task CompraDocumento_ObservationRequiresStableDurableReservationAndCurrentGrant(string phase)
     {
@@ -117,6 +123,10 @@ public sealed class Priority3FileSecurityTests
             .Returns(() =>
             {
                 ++checks;
+                if (checks == 2 && phase == "duplicate-header-before-provider")
+                    http.HttpContext!.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = new Microsoft.Extensions.Primitives.StringValues(new[] { "3", "3" });
+                if (checks == 4 && phase == "conflicting-header-before-return")
+                    http.HttpContext!.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = new Microsoft.Extensions.Primitives.StringValues(new[] { "3", "4" });
                 if ((checks == 2 && phase == "tenant-switch-before-provider") ||
                     (checks == 4 && phase == "tenant-switch-before-return"))
                     http.HttpContext!.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 4;
@@ -138,7 +148,7 @@ public sealed class Priority3FileSecurityTests
         var service = new CompraDocumentoService(purchase.Object, repository.Object, storage.Object,
             actor.Object, auditoria.Object, http, scopes.Object, permisos.Object);
 
-        if (phase is "revoked" or "tenant-switch-before-provider" or "tenant-switch-before-return")
+        if (phase is "revoked" or "tenant-switch-before-provider" or "tenant-switch-before-return" or "duplicate-header-before-provider" or "conflicting-header-before-return")
             await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.ObservarCargaAsync(7, operation));
         else
         {
@@ -154,7 +164,7 @@ public sealed class Priority3FileSecurityTests
             }, result.Proveedor);
             Assert.Equal(phase == "changed" ? CompraDocumentoObservacionLocal.NoConcluyente : evidence.Local, result.Local);
         }
-        var noQuery = phase is "legacy" or "wrong-operation" or "invalid-ack" or "tenant-switch-before-provider";
+        var noQuery = phase is "legacy" or "wrong-operation" or "invalid-ack" or "tenant-switch-before-provider" or "duplicate-header-before-provider";
         Assert.Equal(noQuery || phase == "revoked" ? 1 : 2, reads);
         Assert.Equal(noQuery ? 2 : phase == "revoked" ? 3 : 4, checks);
         storage.Verify(x => x.ObservarReservaCargaAsync(It.IsAny<StorageTenantContext>(), 7, reserva,
