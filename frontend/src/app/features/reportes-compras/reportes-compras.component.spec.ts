@@ -1,3 +1,5 @@
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -8,6 +10,7 @@ import { ReportesComprasComponent } from './reportes-compras.component';
 describe('ReportesComprasComponent', () => {
   let fixture: ComponentFixture<ReportesComprasComponent>;
   let component: ReportesComprasComponent;
+  const contexto = { usuarioId: 1, empresaId: 7, rolId: 1, rolNombre: 'QA', esAdministrador: false };
   const service = {
     getDetalle: vi.fn(),
   };
@@ -18,7 +21,11 @@ describe('ReportesComprasComponent', () => {
 
     await TestBed.configureTestingModule({
       imports: [ReportesComprasComponent, HttpClientTestingModule, NoopAnimationsModule],
-      providers: [{ provide: ReporteComprasService, useValue: service }],
+      providers: [
+        { provide: ReporteComprasService, useValue: service },
+        { provide: TenantContextService, useValue: { contextoVerificado: () => contexto } },
+        { provide: PermisosRuntimeService, useValue: { puede: () => true } },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(ReportesComprasComponent);

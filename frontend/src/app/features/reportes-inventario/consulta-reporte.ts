@@ -6,7 +6,7 @@ import { crearContextoListadoInventario } from '../inventario/contexto-listado-i
 
 /** Un único resultado vigente por vista, sin reutilizar respuestas de otro contexto. */
 export function crearConsultaReporte<T>(
-  modulo: 'Inventario' | 'MovimientosInventario', accion: 'Ver' | 'ConsultarHistorial'
+  modulo: 'Inventario' | 'MovimientosInventario' | 'Ventas' | 'Compras', accion: 'Ver' | 'ConsultarHistorial'
 ) {
   const contexto = crearContextoListadoInventario(modulo, accion === 'Ver');
   const destroy = inject(DestroyRef);

@@ -1,4 +1,4 @@
-<main class="purchase-report-page" aria-labelledby="purchase-report-title">
+<section class="purchase-report-page" aria-labelledby="purchase-report-title">
   <header class="page-header">
     <div>
       <p class="eyebrow">Centro de reportes</p>
@@ -27,7 +27,10 @@
 
   <app-purchase-report-disclosure [state]="state" [errorMessage]="errorMessage"></app-purchase-report-disclosure>
 
-  @if (state === 'loaded' && result) {
+  @if (state === 'error' && contextoVigente) {
+    <button type="button" (click)="cargar()">Reintentar</button>
+  }
+  @if ((state === 'loaded' || (state === 'empty' && filtro.page > 1)) && result) {
     <section class="panel results" aria-labelledby="results-title">
       <h2 id="results-title">Resultados</h2>
       <app-reportes-compras-tabla
@@ -37,4 +40,4 @@
       </app-reportes-compras-tabla>
     </section>
   }
-</main>
+</section>

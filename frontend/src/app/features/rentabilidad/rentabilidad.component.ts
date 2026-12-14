@@ -3,6 +3,8 @@ import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/cor
 import { ReporteVentasFiltroDto } from '../../core/models/reporte-ventas.models';
 import { RentabilidadAgrupacion, ReporteRentabilidadDto } from '../../core/models/reporte-rentabilidad.models';
 import { ReporteRentabilidadService } from '../../core/services/reporte-rentabilidad.service';
+import { crearConsultaReporte } from '../reportes-inventario/consulta-reporte';
+import { filtroVentasValido, rentabilidadValida } from '../reportes-inventario/validacion-reporte-comercial';
 import { RentabilidadAgrupacionComponent } from './agrupacion/rentabilidad-agrupacion.component';
 import { RentabilidadDisclosureComponent } from './disclosure/rentabilidad-disclosure.component';
 import { RentabilidadFiltrosComponent } from './filtros/rentabilidad-filtros.component';
@@ -26,9 +28,17 @@ export class RentabilidadComponent implements OnInit {
 
   agrupacion: RentabilidadAgrupacion = 'vendedor';
   filtro: ReporteVentasFiltroDto = { page: 1, pageSize: 20 };
-  resultados: readonly ReporteRentabilidadDto[] = [];
-  cargando = false;
-  error = '';
+  readonly consulta = crearConsultaReporte<ReporteRentabilidadDto[]>('Ventas', 'Ver');
+  private filtroError = '';
+  get contextoVigente(): boolean { return this.consulta.vigente(); }
+  get resultados(): readonly ReporteRentabilidadDto[] {
+    return this.contextoVigente ? this.consulta.data() ?? [] : [];
+  }
+  get cargando(): boolean { return this.contextoVigente && this.consulta.loading(); }
+  get error(): string {
+    return !this.contextoVigente ? 'El contexto o permiso del reporte ya no está vigente.' :
+      this.filtroError || this.consulta.error();
+  }
 
   ngOnInit(): void {
     this.cargar();
@@ -40,26 +50,22 @@ export class RentabilidadComponent implements OnInit {
   }
 
   cambiarAgrupacion(agrupacion: RentabilidadAgrupacion): void {
-    if (this.agrupacion === agrupacion) return;
+    if (this.agrupacion === agrupacion || !['vendedor', 'cliente', 'producto', 'categoria'].includes(agrupacion)) return;
     this.agrupacion = agrupacion;
+    this.filtro = { ...this.filtro, page: 1 };
     this.cargar();
   }
 
-  private cargar(): void {
-    this.cargando = true;
-    this.error = '';
-
-    this.reporteRentabilidadService.obtener(this.agrupacion, this.filtro).subscribe({
-      next: response => {
-        this.resultados = response.success ? response.data : [];
-        this.error = response.success ? '' : (response.message || 'No fue posible cargar el reporte de rentabilidad.');
-        this.cargando = false;
-      },
-      error: () => {
-        this.resultados = [];
-        this.error = 'No fue posible cargar el reporte de rentabilidad.';
-        this.cargando = false;
-      },
-    });
+  cargar(): void {
+    this.filtroError = '';
+    const f = { ...this.filtro };
+    const agrupacion = this.agrupacion;
+    if (!filtroVentasValido(f)) {
+      this.consulta.limpiar();
+      this.filtroError = 'Revisa el rango de fechas, los identificadores y la página.';
+      return;
+    }
+    this.consulta.consultar(() => this.reporteRentabilidadService.obtener(agrupacion, f),
+      rentabilidadValida, 'No fue posible cargar el reporte de rentabilidad.');
   }
 }

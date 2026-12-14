@@ -1,6 +1,8 @@
 
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
-import { forkJoin } from 'rxjs';
+import { forkJoin, map } from 'rxjs';
+import { crearConsultaReporte, paginaReporteValida, idReporteValido } from '../reportes-inventario/consulta-reporte';
+import { filtroVentasValido, resumenVentasValido, filaVentasValida } from '../reportes-inventario/validacion-reporte-comercial';
 import { PagedResult } from '../../core/models/api-response.model';
 import {
   ReporteVentasDetalleDto,
@@ -11,6 +13,11 @@ import { ReporteVentasService } from '../../core/services/reporte-ventas.service
 import { ReporteVentasDetalleComponent } from './detalle/reporte-ventas-detalle.component';
 import { ReporteVentasFiltrosComponent } from './filtros/reporte-ventas-filtros.component';
 import { ReporteVentasResumenComponent } from './resumen/reporte-ventas-resumen.component';
+
+type DatosReporteVentas = {
+  resumen: ReporteVentasResumenDto | null;
+  detalle: PagedResult<ReporteVentasDetalleDto> | null;
+};
 
 @Component({
   selector: 'app-reportes-ventas',
@@ -33,52 +40,49 @@ export class ReportesVentasComponent implements OnInit {
     sortBy: 'Fecha',
     sortDirection: 'desc',
   };
-  resumen: ReporteVentasResumenDto | null = null;
-  detalle: PagedResult<ReporteVentasDetalleDto> | null = null;
-  cargando = false;
-  error = '';
-
-  ngOnInit(): void {
-    this.cargarReporte();
+  readonly consulta = crearConsultaReporte<DatosReporteVentas>('Ventas', 'Ver');
+  private filtroError = '';
+  get contextoVigente(): boolean { return this.consulta.vigente(); }
+  get resumen(): ReporteVentasResumenDto | null {
+    return this.contextoVigente ? this.consulta.data()?.resumen ?? null : null;
   }
-
+  get detalle(): PagedResult<ReporteVentasDetalleDto> | null {
+    return this.contextoVigente ? this.consulta.data()?.detalle ?? null : null;
+  }
+  get cargando(): boolean { return this.contextoVigente && this.consulta.loading(); }
+  get error(): string {
+    return !this.contextoVigente ? 'El contexto o permiso del reporte ya no está vigente.' :
+      this.filtroError || this.consulta.error();
+  }
+  ngOnInit(): void { this.cargarReporte(); }
   aplicarFiltros(filtro: ReporteVentasFiltroDto): void {
     this.filtro = { ...filtro, page: 1 };
     this.cargarReporte();
   }
-
   cambiarPagina(page: number): void {
+    const actual = this.detalle;
+    if (this.cargando || !actual || !idReporteValido(page) ||
+        page > Math.max(1, actual.totalPages, actual.page - 1) || page === actual.page) return;
     this.filtro = { ...this.filtro, page };
     this.cargarReporte();
   }
-
-  private cargarReporte(): void {
-    this.cargando = true;
-    this.error = '';
-
-    forkJoin({
-      resumen: this.reporteVentasService.getResumen(this.filtro),
-      detalle: this.reporteVentasService.getDetalle(this.filtro),
-    }).subscribe({
-      next: ({ resumen, detalle }) => {
-        this.resumen = resumen.success ? resumen.data : null;
-        this.detalle = detalle.success ? detalle.data : null;
-
-        if (!resumen.success || !detalle.success) {
-          this.error = [
-            resumen.success ? '' : resumen.message,
-            detalle.success ? '' : detalle.message,
-          ].filter(Boolean).join(' ') || 'No fue posible cargar el reporte de ventas.';
-        }
-
-        this.cargando = false;
-      },
-      error: () => {
-        this.resumen = null;
-        this.detalle = null;
-        this.error = 'No fue posible cargar el reporte de ventas.';
-        this.cargando = false;
-      },
-    });
+  cargarReporte(): void {
+    this.filtroError = '';
+    const f = { ...this.filtro };
+    if (!filtroVentasValido(f)) {
+      this.consulta.limpiar();
+      this.filtroError = 'Revisa el rango de fechas, los identificadores y la página.';
+      return;
+    }
+    this.consulta.consultar(() => forkJoin({
+      resumen: this.reporteVentasService.getResumen(f),
+      detalle: this.reporteVentasService.getDetalle(f),
+    }).pipe(map(({ resumen, detalle }) => ({
+      success: resumen?.success === true && detalle?.success === true,
+      data: { resumen: resumen?.data ?? null, detalle: detalle?.data ?? null },
+      message: '', errors: [],
+    }))), r => resumenVentasValido(r.resumen) &&
+      paginaReporteValida(r.detalle, f.page, f.pageSize, fila => filaVentasValida(fila, f)),
+      'No fue posible cargar el reporte de ventas.');
   }
 }

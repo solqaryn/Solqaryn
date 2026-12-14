@@ -10,7 +10,9 @@
   <app-reporte-ventas-filtros (filterChanged)="aplicarFiltros($event)" />
 
   @if (error) {
-    <p class="page-error" role="alert">{{ error }}</p>
+    <div class="page-error" role="alert">{{ error }}
+      @if (contextoVigente) { <button type="button" (click)="cargarReporte()">Reintentar</button> }
+    </div>
   }
 
   <app-reporte-ventas-resumen

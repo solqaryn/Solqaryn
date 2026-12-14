@@ -7,7 +7,7 @@ import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import type { AjusteInventario, EstadoAjusteInventario } from '../../core/models/ajuste-inventario.model';
 import type { ExistenciaVariante } from '../../core/models/existencia-variante.model';
 
-export function crearContextoListadoInventario(modulo: 'Inventario' | 'MovimientosInventario', requiereLectura = true) {
+export function crearContextoListadoInventario(modulo: 'Inventario' | 'MovimientosInventario' | 'Ventas' | 'Compras', requiereLectura = true) {
   const tenant = inject(TenantContextService);
   const permisos = inject(PermisosRuntimeService);
   const destroyRef = inject(DestroyRef);

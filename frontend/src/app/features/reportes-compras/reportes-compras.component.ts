@@ -3,6 +3,8 @@ import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/cor
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { PageEvent } from '@angular/material/paginator';
 import { PagedResult } from '../../core/models/api-response.model';
+import { crearConsultaReporte, paginaReporteValida, idReporteValido } from '../reportes-inventario/consulta-reporte';
+import { filtroComprasValido, filaComprasValida } from '../reportes-inventario/validacion-reporte-comercial';
 import { ReporteComprasDetalleDto, ReporteComprasFiltroDto } from '../../core/models/reporte-compras.models';
 import { ReporteComprasService } from '../../core/services/reporte-compras.service';
 import { PurchaseReportDisclosureComponent, PurchaseReportState } from './disclosure/purchase-report-disclosure.component';
@@ -27,9 +29,21 @@ export class ReportesComprasComponent implements OnInit {
   readonly estadoDevolucion = new FormControl<any>(null);
 
   filtro: ReporteComprasFiltroDto = { page: 1, pageSize: 50 };
-  result: PagedResult<ReporteComprasDetalleDto> | null = null;
-  state: PurchaseReportState = 'loading';
-  errorMessage = '';
+  readonly consulta = crearConsultaReporte<PagedResult<ReporteComprasDetalleDto>>('Compras', 'Ver');
+  private filtroError = '';
+  get contextoVigente(): boolean { return this.consulta.vigente(); }
+  get result(): PagedResult<ReporteComprasDetalleDto> | null {
+    return this.contextoVigente ? this.consulta.data() : null;
+  }
+  get errorMessage(): string {
+    return !this.contextoVigente ? 'El contexto o permiso del reporte ya no está vigente.' :
+      this.filtroError || this.consulta.error();
+  }
+  get state(): PurchaseReportState {
+    if (this.errorMessage) return 'error';
+    if (this.consulta.loading()) return 'loading';
+    return this.result?.items.length ? 'loaded' : 'empty';
+  }
 
   ngOnInit(): void {
     this.cargar();
@@ -46,7 +60,10 @@ export class ReportesComprasComponent implements OnInit {
   }
 
   cambiarPagina(event: PageEvent): void {
-    this.filtro = { ...this.filtro, page: event.pageIndex + 1, pageSize: event.pageSize };
+    if (!this.result || this.state === 'loading' || !idReporteValido(event.pageIndex + 1) ||
+        !idReporteValido(event.pageSize)) return;
+    const page = event.pageSize === this.filtro.pageSize ? event.pageIndex + 1 : 1;
+    this.filtro = { ...this.filtro, page, pageSize: event.pageSize };
     this.cargar();
   }
 
@@ -59,25 +76,17 @@ export class ReportesComprasComponent implements OnInit {
     };
   }
 
-  private cargar(): void {
-    this.state = 'loading';
-    this.errorMessage = '';
-    this.reporteService.getDetalle(this.filtro).subscribe({
-      next: response => {
-        if (!response.success || !response.data) {
-          this.result = null;
-          this.state = 'error';
-          this.errorMessage = response.message || response.errors?.join(' ') || 'No fue posible cargar el reporte de compras.';
-          return;
-        }
-        this.result = response.data;
-        this.state = response.data.items.length === 0 ? 'empty' : 'loaded';
-      },
-      error: () => {
-        this.result = null;
-        this.state = 'error';
-        this.errorMessage = 'No fue posible cargar el reporte de compras.';
-      },
-    });
+  cargar(): void {
+    this.filtroError = '';
+    const f = { ...this.filtro };
+    if (!filtroComprasValido(f)) {
+      this.consulta.limpiar();
+      this.filtroError = 'Revisa el rango de fechas, los identificadores y la página.';
+      return;
+    }
+    this.consulta.consultar(() => this.reporteService.getDetalle(f),
+      r => paginaReporteValida(r, f.page, f.pageSize, fila => filaComprasValida(fila, f),
+        fila => fila.ordenCompraDetalleId),
+      'No fue posible cargar el reporte de compras.');
   }
 }

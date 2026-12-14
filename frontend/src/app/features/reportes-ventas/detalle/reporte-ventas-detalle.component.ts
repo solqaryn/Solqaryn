@@ -17,6 +17,9 @@ import { ReporteVentasDetalleDto } from '../../../core/models/reporte-ventas.mod
         <p class="error" role="alert">{{ error }}</p>
       } @else if (!detalle || detalle.items.length === 0) {
         <p class="empty" role="status">No hay ventas para los filtros seleccionados.</p>
+        @if (detalle && detalle.page > 1) {
+          <button type="button" (click)="irPagina(1)">Volver a la primera página</button>
+        }
       } @else {
         <div class="table-scroll" tabindex="0" aria-label="Tabla desplazable de detalle de ventas">
           <table>
@@ -43,7 +46,7 @@ import { ReporteVentasDetalleDto } from '../../../core/models/reporte-ventas.mod
               </tr>
             </thead>
             <tbody>
-              @for (fila of detalle.items; track fila.ventaId + ':' + (fila.productoVarianteId ?? fila.productoId)) {
+              @for (fila of detalle.items; track $index) {
                 <tr>
                   <td>{{ fila.fecha | date:'short' }}</td>
                   <td>{{ fila.numeroVenta }}</td>
@@ -120,7 +123,7 @@ export class ReporteVentasDetalleComponent {
   @Output() paginaChange = new EventEmitter<number>();
 
   irPagina(pagina: number): void {
-    if (!this.detalle || pagina < 1 || pagina > this.detalle.totalPages || pagina === this.detalle.page) {
+    if (!this.detalle || pagina < 1 || pagina > Math.max(1, this.detalle.totalPages) || pagina === this.detalle.page) {
       return;
     }
     this.paginaChange.emit(pagina);

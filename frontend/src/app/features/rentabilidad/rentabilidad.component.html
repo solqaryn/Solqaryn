@@ -1,4 +1,4 @@
-<main class="rentabilidad-page" aria-labelledby="rentabilidad-title">
+<section class="rentabilidad-page" aria-labelledby="rentabilidad-title">
   <header class="rentabilidad-header">
     <div>
       <h1 id="rentabilidad-title">Rentabilidad de ventas</h1>
@@ -23,9 +23,13 @@
     />
   }
 
+  @if (error && contextoVigente) {
+    <button type="button" (click)="cargar()">Reintentar</button>
+  }
+
   <app-rentabilidad-resultados-tabla
     [resultados]="resultados"
     [isLoading]="cargando"
     [error]="error || null"
   />
-</main>
+</section>

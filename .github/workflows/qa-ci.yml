@@ -408,7 +408,7 @@ jobs:
         run: npm run test:unit -- --include=src/app/features/compras/detalle-proveedor-consulta.spec.ts --include=src/app/features/compras/listados-proveedor.spec.ts
       - name: Regresión administrativa de contexto, paginación y exportación
         if: ${{ inputs.reuse_lote09_admin_backend == true }}
-        run: npm run test:unit -- --include=src/app/features/auditoria/auditoria-list.component.spec.ts --include=src/app/features/reportes-administrativos/reportes-administrativos.component.spec.ts --include=src/app/features/centro-reportes/centro-reportes.component.spec.ts --include=src/app/features/reportes-inventario/reportes-inventario-contexto.spec.ts --include=src/app/features/reportes-inventario/valorizacion/valorizacion.component.spec.ts
+        run: npm run test:unit -- --include=src/app/features/auditoria/auditoria-list.component.spec.ts --include=src/app/features/reportes-administrativos/reportes-administrativos.component.spec.ts --include=src/app/features/centro-reportes/centro-reportes.component.spec.ts --include=src/app/features/reportes-inventario/reportes-inventario-contexto.spec.ts --include=src/app/features/reportes-inventario/reportes-comerciales-contexto.spec.ts --include=src/app/features/reportes-compras/reportes-compras.component.spec.ts --include=src/app/features/rentabilidad/rentabilidad.component.spec.ts --include=src/app/features/reportes-inventario/valorizacion/valorizacion.component.spec.ts
       - name: Regresión de alcance comercial en descuentos e impuestos
         run: npm run test:unit -- --include=src/app/shared/validacion/alcance-comercial.spec.ts --include=src/app/features/descuentos/formularios-comerciales.spec.ts
       - name: Regresión dirigida de cargas masivas
