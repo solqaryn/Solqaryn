@@ -193,6 +193,21 @@ test.describe('Fase 8 — validación completa automatizada', () => {
     }
   });
 
+  test('pedidos, preparación y documentos de cliente rechazan navegación sin sesión', async ({ page }) => {
+    for (const route of [
+      '/pedidos-venta',
+      '/pedidos-venta/nuevo',
+      '/preparaciones-pedido-venta',
+      '/devoluciones-clientes',
+      '/devoluciones-clientes/nueva',
+      '/notas-credito-cliente',
+      '/notas-credito-cliente/nueva'
+    ]) {
+      await page.goto(route);
+      await expect(page, route).toHaveURL(/\/login(?:[?#]|$)/);
+    }
+  });
+
   test('todos los módulos principales cargan sin errores, 5xx, desbordamiento ni defectos semánticos básicos', async ({ page }, testInfo) => {
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
@@ -527,6 +542,17 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
       '/evaluaciones-proveedor',
       '/cuentas-por-pagar'
     ] },
+    { suffix: ' · pedidos y preparación', routes: [
+      '/pedidos-venta',
+      '/pedidos-venta/nuevo',
+      '/preparaciones-pedido-venta'
+    ] },
+    { suffix: ' · devoluciones y notas de crédito de cliente', routes: [
+      '/devoluciones-clientes',
+      '/devoluciones-clientes/nueva',
+      '/notas-credito-cliente',
+      '/notas-credito-cliente/nueva'
+    ] },
     { suffix: ' · centro de reportes y finanzas', routes: [
       '/centro-reportes',
       '/centro-reportes/financieros',
@@ -720,7 +746,14 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
         const additionalHeadings: Record<string, string> = {
           '/inventario/reservas': 'Reservas de inventario',
           '/inventario/reservas/nueva': 'Nueva reserva',
-          '/extensiones-sectoriales': 'Capacidades por rubro'
+          '/extensiones-sectoriales': 'Capacidades por rubro',
+          '/pedidos-venta': 'Pedidos de venta',
+          '/pedidos-venta/nuevo': 'Nuevo pedido de venta',
+          '/preparaciones-pedido-venta': 'Preparación y despacho',
+          '/devoluciones-clientes': 'Devoluciones de clientes',
+          '/devoluciones-clientes/nueva': 'Nueva devolución de cliente',
+          '/notas-credito-cliente': 'Notas de crédito de cliente',
+          '/notas-credito-cliente/nueva': 'Nueva nota de crédito de cliente'
         };
         if (additionalHeadings[route]) {
           await expect(main.getByRole('heading', { level: 1, name: additionalHeadings[route], exact: true })).toBeVisible();
