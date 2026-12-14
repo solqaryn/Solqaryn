@@ -484,6 +484,9 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
       '/sucursales', '/sucursales/nueva', '/tipo-clientes', '/tipo-clientes/nuevo',
       '/asientos-contables', '/estados-financieros', '/plan-cuentas',
       '/inventario/costeo', '/configuracion/dinamica-v5', '/periodos-contables'
+    ] },
+    { suffix: ' · solicitudes, orden nueva y cuentas por cobrar', routes: [
+      '/solicitudes-compra', '/ordenes-compra/nueva', '/cuentas-por-cobrar'
     ] }
   ];
   for (const group of routeGroups)
