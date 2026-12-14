@@ -29,7 +29,7 @@ def stopped(*_):
 signal.signal(signal.SIGTERM, stopped)
 signal.signal(signal.SIGINT, stopped)
 require(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == "solqaryn/Solqaryn" and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "QA scope required")
-require(os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_WORKFLOW")=="QA - Recuperacion LIVE residual 36 39 40","Exact QA caller")
+require(os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_WORKFLOW")=="QA - Recuperacion LIVE residual 36 39","Exact QA caller")
 require(os.environ.get("DB_NAME") == "solqaryn_qa" and os.environ.get("DB_USER") == "solqaryn_qa_user", "QA database identity required")
 require(all(os.environ.get(k) for k in ("DB_HOST","DB_PORT","DB_PASSWORD")), "QA DB connection missing")
 require(os.environ["DB_HOST"] == "solqaryn-mysql-solqaryn.h.aivencloud.com" and os.environ["DB_PORT"] == "14402", "QA database binding mismatch")
@@ -72,14 +72,15 @@ if sys.argv[1:]==["--cleanup"]:
     sys.exit(0)
 
 BASE="403caa32e67f1dc1ba26a8dd44496cc9d2a935b0"
+PARENT="928672ef95ca77a4c49fc82d1f89e45861f10855"
 CAUSAL="f6672cbebc6b0c66d8c1c7a05a12d22fffc34bcb"
 FILES=[".github/qa/qa-lote35-reservas-run.py",".github/qa/qa-lotes36-40-live.mjs",".github/workflows/qa-ui01-lote35-reservas-live.yml","docs/evidencias/QA_LOTES35_40_CIERRE_LIVE_2026-12-14.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
-    require(re.fullmatch(r"[a-f0-9]{40}",head) is not None and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE,"Exact QA reservation harness ancestry")
-    require(set(git("diff","--name-only",BASE,head).splitlines())==set(FILES),"Exact reservation harness delta")
-    subprocess.check_call(["git","diff","--check",BASE,head])
-    equivalent(BASE,head,("backend","frontend",*GUARDS))
+    require(re.fullmatch(r"[a-f0-9]{40}",head) is not None and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==PARENT,"Exact QA reservation harness ancestry")
+    require(set(git("diff","--name-only",PARENT,head).splitlines())==set(FILES),"Exact reservation harness delta")
+    subprocess.check_call(["git","diff","--check",PARENT,head])
+    equivalent(PARENT,head,("backend","frontend",*GUARDS))
     equivalent(CAUSAL,head,("backend","frontend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
     return head
@@ -148,6 +149,27 @@ require(old["live"] is True and old["lots"]["35"]["status"]=="PASS" and len(old[
 require(old["lots"]["38"]["status"]=="PASS" and old["lots"]["38"]["authorizedLinks"]==8 and old["lots"]["38"]["limitedLinks"]==4 and old["lots"]["38"]["adminDenied"] is True and old["lots"]["38"]["widths"]==16,"Prior center")
 require(old["lots"]["37"]["status"]=="BLOCKED","Prior costeo gap")
 print("QA_REUSE_35_38=PASS run=49363499324 artifact=16796821198",flush=True)
+prior40=api("actions/runs/49370222932")
+require(prior40["head_sha"]=="877a18ca2748fd1b29cdb42a982c5efe4b984e50" and prior40["head_branch"]=="qa" and prior40["event"]=="push" and prior40["run_attempt"]==1 and prior40["status"]=="completed" and prior40["conclusion"]=="failure","Exact commercial prior execution")
+artifact40=api("actions/artifacts/16799526062")
+digest40="7bd6e8785aec12d0789642d011d59c9f4d3c9a83fadd7ed37f9820ca944b7cc0"
+require(artifact40["id"]==16799526062 and artifact40["name"]=="qa-lotes35-40-recuperacion-residual" and not artifact40["expired"] and artifact40["workflow_run"]["id"]==49370222932 and artifact40["digest"]=="sha256:"+digest40,"Commercial prior artifact provenance")
+zip40=subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/artifacts/16799526062/zip"],timeout=120)
+require(hashlib.sha256(zip40).hexdigest()==digest40,"Commercial prior archive digest")
+with zipfile.ZipFile(io.BytesIO(zip40)) as z:
+    require(z.testzip() is None,"Commercial prior archive CRC")
+    members=[n for n in z.namelist() if pathlib.PurePosixPath(n).name=="qa-lotes35-40-result.json"]
+    require(len(members)==1,"Commercial prior evidence uniqueness")
+    previous=json.loads(z.read(members[0]))
+require(previous["sha"]=="877a18ca2748fd1b29cdb42a982c5efe4b984e50" and previous["causal"]==CAUSAL and previous["environment"]=="QA" and previous["identityStart"]==previous["identityEnd"]==[CAUSAL,"877a18ca2748fd1b29cdb42a982c5efe4b984e50"] and previous["revocation"]=="PASS" and previous["existingBusinessTenantsMutated"]==0 and previous["providerOperations"]==0,"Commercial prior identity and cleanup")
+p40=previous["lots"]["40"]
+require(p40["status"]=="PASS" and all(p40[k] is True for k in ("purchase","sales","profitability","rbac")) and p40["widths"]==48 and p40["designatedBusinessWrites"]==0,"Commercial prior controls")
+print("QA_REUSE_40=PASS run=49370222932 artifact=16799526062",flush=True)
+rehearsal=api("actions/runs/49372784364")
+require(rehearsal["head_sha"]==PARENT and rehearsal["head_branch"]=="qa" and rehearsal["status"]=="completed" and rehearsal["conclusion"]=="success","Costeo rehearsal provenance")
+artifact37=api("actions/artifacts/16800527594")
+require(not artifact37["expired"] and artifact37["workflow_run"]["id"]==49372784364 and artifact37["digest"]=="sha256:9e40c2b917324dbb346c26f3e706e74a37fd327697cdea887d4872662089754d","Costeo rehearsal artifact provenance")
+print("QA_COSTEO_REHEARSAL_REUSE=PASS run=49372784364 artifact=16800527594",flush=True)
 require(sql("SELECT VERSION();","server version").split("-")[0]=="8.4.11","MySQL version")
 require(sql("SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'));","topology")=="142:121:1","Exact V12 schema")
 pair=stable(head)
@@ -200,7 +222,7 @@ def perms(codes):
         found.append(int(value))
     return found
 read_grants=perms(("DASHBOARD.VER","MOVIMIENTOSINVENTARIO.VER","INVENTARIO.VER","PRODUCTOS.VER","SUCURSALES.VER","ALMACENES.VER","COLORES.VER","UBICACIONESALMACEN.VER","CATEGORIAS.VER","MOVIMIENTOSINVENTARIO.CONSULTARHISTORIAL"))
-write_grants=perms(("INVENTARIO.CREAR","MOVIMIENTOSINVENTARIO.CREAR","MOVIMIENTOSINVENTARIO.EDITAR","MOVIMIENTOSINVENTARIO.CAMBIARESTADO","MOVIMIENTOSINVENTARIO.CONFIRMAR","MOVIMIENTOSINVENTARIO.ANULAR","PRODUCTOS.CREAR","SUCURSALES.CREAR","ALMACENES.CREAR","COLORES.CREAR","MOVIMIENTOSINVENTARIO.CERRAR","FINANZAS.VER","VENTAS.VER","COMPRAS.VER","COMPRAS.CREAR","PROVEEDORES.VER","PROVEEDORES.CREAR"))
+write_grants=perms(("INVENTARIO.CREAR","INVENTARIO.EDITAR","INVENTARIO.CONFIRMAR","MOVIMIENTOSINVENTARIO.CREAR","MOVIMIENTOSINVENTARIO.EDITAR","MOVIMIENTOSINVENTARIO.CAMBIARESTADO","MOVIMIENTOSINVENTARIO.CONFIRMAR","MOVIMIENTOSINVENTARIO.ANULAR","PRODUCTOS.CREAR","SUCURSALES.CREAR","ALMACENES.CREAR","COLORES.CREAR","MOVIMIENTOSINVENTARIO.CERRAR","FINANZAS.VER","VENTAS.VER","COMPRAS.VER","COMPRAS.CREAR","PROVEEDORES.VER","PROVEEDORES.CREAR"))
 require(len(set(read_grants+write_grants))==len(read_grants+write_grants),"Unique grants")
 passwords=[secrets.token_urlsafe(36),secrets.token_urlsafe(36)]
 def bcrypt(name,password):
@@ -250,7 +272,8 @@ try:
     lot_results={str(n):{"status":"NOT_RUN"} for n in range(35,41)}
     for n in ("35","38"):
         lot_results[n]=dict(old["lots"][n],evidenceRun=49363499324,evidenceArtifact=16796821198)
-    lot_results["37"]=dict(old["lots"]["37"],evidenceRun=49363499324)
+    lot_results["40"]=dict(p40,evidenceRun=49370222932,evidenceArtifact=16799526062)
+    lot_results["37"]=dict(old["lots"]["37"],evidenceRun=49363499324,rehearsalRun=49372784364,rehearsalArtifact=16800527594,physicalRehearsal="PASS",application="PENDING")
     # Read only aggregate policy ownership, never reassign historical rows.
     counts=sql("SELECT COUNT(*),COUNT(DISTINCT EmpresaConfiguracionId),COALESCE(SUM(VigenteHastaUtc IS NULL),0) FROM PoliticasCosteoInventario;","costeo history totals").split("\t")
     require(len(counts)==3 and all(x.isdigit() for x in counts),"Costeo totals")
@@ -270,7 +293,7 @@ try:
         residual_file=Path(os.environ["RUNNER_TEMP"])/"qa-lotes36-40-results.json"
         if residual.returncode==0 and residual_file.is_file():
             observed=json.loads(residual_file.read_text(encoding="utf8"))
-            require(set(observed["lots"])=={"36","39","40"} and observed["businessWritesExistingTenants"]==0,"Exact residual evidence contract")
+            require(set(observed["lots"])=={"36","39"} and observed["businessWritesExistingTenants"]==0,"Exact residual evidence contract")
             lot_results.update(observed["lots"])
             if lot_results["36"]["status"]=="PASS":
                 t=observed["traceProof"]
@@ -284,10 +307,11 @@ try:
                     print("QA_LOTE36_DB_"+n.upper()+"="+("PASS" if v else "FAIL"),flush=True)
             if lot_results["39"]["status"]=="PASS":
                 p=observed["reportProof"]
-                require(set(p)=={"variant","warehouse","count","physical","observed"} and all(type(v) is int and 0<v<=2147483647 for v in p.values()) and p["physical"]==12 and p["observed"]==9,"Prueba de reportes de inventario")
+                require(set(p)=={"variant","warehouse","count","adjustment","physical","observed"} and all(type(v) is int and 0<v<=2147483647 for v in p.values()) and p["physical"]==12 and p["observed"]==9,"Prueba de reportes de inventario")
                 stock=sql(f"SELECT COUNT(*) FROM ExistenciasVariante WHERE EmpresaId={ea} AND ProductoVarianteId={p['variant']} AND AlmacenId={p['warehouse']} AND StockFisico=12 AND StockDisponible=12 AND StockReservado=0;","report stock physical")
                 count=sql(f"SELECT COUNT(*) FROM ConteoInventarioDetalles d JOIN ConteosInventario c ON c.Id=d.ConteoInventarioId AND c.EmpresaId=d.EmpresaId WHERE d.EmpresaId={ea} AND d.ProductoVarianteId={p['variant']} AND d.AlmacenId={p['warehouse']} AND c.Id={p['count']} AND d.StockEsperadoSnapshot=12 AND d.CantidadContada=9;","report count physical")
-                lot_results["39"]["physical"]={"stock":stock=="1","count":count=="1"}
+                movement=sql(f"SELECT COUNT(*) FROM MovimientosInventario WHERE EmpresaId={ea} AND ProductoVarianteId={p['variant']} AND AlmacenId={p['warehouse']} AND AjusteInventarioId={p['adjustment']} AND CreadoPorUsuarioId={ua} AND StockAnterior=11 AND StockNuevo=12 AND Cantidad=1;","report movement physical")
+                lot_results["39"]["physical"]={"stock":stock=="1","count":count=="1","movement":movement=="1"}
                 if not all(lot_results["39"]["physical"].values()):
                     lot_results["39"]["status"]="FAIL"
     except subprocess.TimeoutExpired:
@@ -309,4 +333,4 @@ if "result" in locals():
     require(result["lots"]["37"]["status"]=="BLOCKED","Costeo remains open")
     print("QA_CIERRE_35_40=BLOCKED_LOTE37",flush=True)
 require("result" in locals(),"Combined QA evidence absent")
-print("QA_RECUPERACION_36_39_40_REQUIRED=PASS",flush=True)
+print("QA_RECUPERACION_36_39_REQUIRED=PASS",flush=True)

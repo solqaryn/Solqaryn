@@ -1,4 +1,4 @@
-name: QA - Recuperacion LIVE residual 36 39 40
+name: QA - Recuperacion LIVE residual 36 39
 
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   causal:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '403caa32e67f1dc1ba26a8dd44496cc9d2a935b0'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '928672ef95ca77a4c49fc82d1f89e45861f10855'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -42,7 +42,7 @@ jobs:
           exit 1
   residual:
     needs: causal
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '403caa32e67f1dc1ba26a8dd44496cc9d2a935b0'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '928672ef95ca77a4c49fc82d1f89e45861f10855'
     runs-on: ubuntu-latest
     timeout-minutes: 110
     environment: QA

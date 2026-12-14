@@ -1,5 +1,14 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-14 Honduras — Recuperación dirigida 36 y 39; ensayo 37 aprobado
+
+**Dictamen vigente: 99/150 rutas CERTIFICADAS (66 %), 51 NO CERTIFICADAS; 54/54 prioritarias.** Los lotes 01–35, 38 y 40 conservan su certificación; no se ejecuta nuevamente ninguna operación de esos lotes. Alcance máximo: lote 40.
+
+- Lote 36: corregido el permiso `INVENTARIO.EDITAR` únicamente en el rol temporal A, conforme a la guarda de la ruta; se mantienen RBAC, aislamiento, conciliación y revocación. Pendiente resultado LIVE.
+- Lote 39: el alta de existencia inicial no genera un movimiento Kardex; ahora se parte de 11 y se confirma un ajuste formal a 12 por la identidad temporal A, con origen tipado, cantidad, saldos y conciliación MySQL del movimiento, además del conteo 12/9. Se concede `INVENTARIO.CONFIRMAR` únicamente al rol temporal A. Pendiente resultado LIVE.
+- Lote 37: ensayo físico SUCCESS [49372784364](https://github.com/solqaryn/Solqaryn/actions/runs/49372784364), 142/142 tablas preservadas, A/B y 4 negativas, cero escrituras en origen y cero asignaciones históricas. Artefacto 16800527594. No acredita integración de aplicación, migración LIVE ni propiedad histórica.
+- Corrida residual única para 36/39, reutilización de evidencias 35/38 (49363499324) y 40 (49370222932) mediante digest y conciliación; conserva el resultado de ensayo 37 sin certificarlo. Sin cambios del código de aplicación, servicios, esquema LIVE ni usuarios reales; sin proveedores externos. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-14 Honduras — Lote 37, reparación de propiedad física en ensayo; lote 40 CERTIFICADO
 
 **Dictamen vigente: 99/150 rutas CERTIFICADAS (66 %), 51 NO CERTIFICADAS; 54/54 prioritarias.** Lotes 01–35, 38 y 40 cerrados en su alcance QA-UI-01. Permanecen abiertos 36, 37 y 39; no se inicia 41.

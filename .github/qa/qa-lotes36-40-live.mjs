@@ -9,13 +9,13 @@ const origin='https://solqarynqa-nu.vercel.app';
 const chunks=[];for await(const chunk of process.stdin)chunks.push(chunk);
 const spec=JSON.parse(Buffer.concat(chunks).toString('utf8'));
 function check(ok,label){if(!ok)throw Error('QA_ASSERT:'+label);}
-check(process.env.CI==='true'&&process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_REF==='refs/heads/qa'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_WORKFLOW==='QA - Recuperacion LIVE residual 36 39 40','QA scope');
+check(process.env.CI==='true'&&process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_REF==='refs/heads/qa'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_WORKFLOW==='QA - Recuperacion LIVE residual 36 39','QA scope');
 for(const [actor,suffix] of [[spec.a,'A'],[spec.b,'B']]){
   check(new RegExp('^qui'+process.env.GITHUB_RUN_ID+'[a-f0-9]{12}'+suffix+'$').test(actor.user)&&Number.isSafeInteger(actor.tenant)&&actor.tenant>0&&Number.isSafeInteger(actor.id)&&actor.id>0&&Number.isSafeInteger(actor.role)&&actor.role>0&&typeof actor.password==='string','fixture identity');
 }
 check(spec.a.tenant!==spec.b.tenant&&spec.a.id!==spec.b.id&&spec.tag===spec.a.user.slice(0,-1)&&spec.tag===spec.b.user.slice(0,-1),'distinct fixtures');
 let stage='initial';
-const lots=Object.fromEntries([36,39,40].map(n=>[String(n),{status:'NOT_RUN'}]));
+const lots=Object.fromEntries([36,39].map(n=>[String(n),{status:'NOT_RUN'}]));
 const widthsList=[320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560];
 const trace='/trazabilidad-inventario',reports='/inventario/reportes',center='/centro-reportes';
 const num=x=>typeof x==='number'&&Number.isFinite(x);
@@ -233,7 +233,14 @@ try{
   await lot(39,async()=>{
     const {warehouse,color}=await fixtureCatalog();
     stage='inventario positive fixture';
-    fixture=await makeProduct(a,warehouse.id,id(color),12,'STOCK');
+    fixture=await makeProduct(a,warehouse.id,id(color),11,'STOCK');
+    stage='inventario adjustment source';
+    const initial=pageItems(await api(a,'GET',makeQuery('/existencias-variante',{page:1,pageSize:25,productoVarianteId:fixture.variant})));
+    check(initial.length===1&&initial[0].stockFisico===11&&initial[0].stockDisponible===11&&initial[0].almacenId===warehouse.id,'initial stock exact');
+    const adjustment=await api(a,'POST','/inventario/ajustes',{motivo:spec.tag+'-KARDEX',observaciones:spec.tag,detalles:[{productoId:fixture.product,productoVarianteId:fixture.variant,almacenId:warehouse.id,ubicacionAlmacenId:null,cantidadObjetivo:12}]},201);
+    check(id(adjustment)>0&&adjustment.detalles?.length===1,'adjustment draft');
+    const confirmed=await api(a,'POST','/inventario/ajustes/'+adjustment.id+'/confirmar',{},200);
+    check(confirmed.id===adjustment.id&&confirmed.estado==='Confirmado'&&confirmed.detalles?.length===1&&confirmed.detalles[0].cantidadAnteriorSnapshot===11&&confirmed.detalles[0].cantidadNuevaSnapshot===12&&confirmed.detalles[0].diferenciaSnapshot===1,'confirmed adjustment source');
     const stockPage=await api(a,'GET',makeQuery('/existencias-variante',{page:1,pageSize:25,productoVarianteId:fixture.variant}));
     const stockRows=pageItems(stockPage);check(stockRows.length===1&&stockRows[0].stockFisico===12&&stockRows[0].stockDisponible===12&&stockRows[0].almacenId===warehouse.id,'stock exact');
     const count=await api(a,'POST','/conteos-inventario',{tipo:5,almacenId:warehouse.id,ubicacionAlmacenId:null,categoriaId:null,esCiego:true,observaciones:spec.tag+'-REPORT',productoVarianteIds:[fixture.variant]},201);
@@ -284,10 +291,10 @@ try{
       await expect(loaded.host.locator('tbody tr')).toHaveCount(rows.length);await expect(loaded.host.locator('[role="alert"]')).toHaveCount(0);
       return rows.length;
     }
-    const kardex=await reportRoute('kardex','app-reporte-inventario-kardex',reports+'/kardex',pagination,rows=>rows.some(x=>num(x.cantidad)&&x.stockNuevo===12));
+    const kardex=await reportRoute('kardex','app-reporte-inventario-kardex',reports+'/kardex',pagination,rows=>rows.some(x=>x.ajusteInventarioId===adjustment.id&&x.origenTipo==='AjusteInventario'&&x.origenId===adjustment.id&&x.cantidad===1&&x.stockAnterior===11&&x.stockNuevo===12));
     const health=await reportRoute('stock-health','app-reporte-stock-health',reports+'/stock-health',{...pagination,tipoReporte:4,dias:30},rows=>rows.some(x=>x.stockDisponible===12));
     const recon=await reportRoute('reconciliacion','app-reporte-reconciliacion',reports+'/reconciliacion',{...pagination,origen:1},rows=>rows.some(x=>x.documentoId===count.id&&x.cantidadEsperada===12&&x.cantidadObservada===9&&x.diferenciaNormalizada===-3));
-    reportProof={variant:fixture.variant,warehouse:warehouse.id,count:count.id,physical:12,observed:9};
+    reportProof={variant:fixture.variant,warehouse:warehouse.id,count:count.id,adjustment:adjustment.id,physical:12,observed:9};
     // FinanzasService deliberately returns zero for non-administrators, even with
     // Finanzas.Ver. Verify positive amounts only using the approved QA reader,
     // never grant a global admin role or modify an existing tenant.
@@ -301,54 +308,6 @@ try{
     await expect(positiveView.host.locator('mat-card')).toHaveCount(4);
     await widthCheck(approvedReader.page,positiveView.host);
     return {positive:true,valuation:true,redaction:true,kardex,health,recon,widths:80};
-  });
-  await lot(40,async()=>{
-    const {warehouse,color}=await fixtureCatalog();
-    stage='commercial purchase source';
-    const purchaseProduct=fixture??await makeProduct(a,warehouse.id,id(color),12,'PURCHASE');
-    stage='commercial supplier create';
-    const supplier=await api(a,'POST','/proveedores',{nombre:spec.tag+'-SUPPLIER'},201);
-    stage='commercial order create';
-    const order=await api(a,'POST','/ordenes-compra',{proveedorId:id(supplier),moneda:'HNL',observaciones:spec.tag,detalles:[{productoId:purchaseProduct.product,productoVarianteId:purchaseProduct.variant,cantidadOrdenada:2,precioUnitario:100,descuento:0,impuesto:0}]},201,{'Idempotency-Key':spec.tag+'-ORDER'});
-    check(order.proveedorId===supplier.id&&order.detalles?.length===1&&order.detalles[0].productoVarianteId===purchaseProduct.variant&&order.detalles[0].cantidadOrdenada===2,'purchase source');
-    stage='commercial purchase readback';
-    const persisted=await api(a,'GET','/ordenes-compra/'+id(order));
-    check(persisted.id===order.id&&persisted.proveedorId===supplier.id&&persisted.detalles?.length===1&&persisted.detalles[0].id===order.detalles[0].id,'purchase persisted');
-    const purchasePath='/compras/reportes/detalle';
-    const own=await api(a,'GET',makeQuery(purchasePath,{page:1,pageSize:50,proveedorId:supplier.id,productoVarianteId:purchaseProduct.variant}));
-    const purchaseRows=pageItems(own);
-    check(purchaseRows.length===1&&purchaseRows[0].ordenCompraId===id(order)&&purchaseRows[0].ordenCompraDetalleId===order.detalles[0].id&&purchaseRows[0].cantidadOrdenada===2&&purchaseRows[0].precioUnitarioOrdenado===100,'purchase report reconciliation');
-    stage='commercial purchase browser';
-    const purchaseView=await fromPage(p,center+'/compras','app-reportes-compras',purchasePath);
-    check(pageItems(purchaseView.data).some(x=>x.ordenCompraId===order.id),'purchase browser real row');
-    await expect(purchaseView.host.locator('tbody tr').first()).toBeVisible();await widthCheck(p,purchaseView.host);
-    await deny(b,'GET',purchasePath+'?page=1&pageSize=50',undefined,[403]);
-    await deny(b,'GET','/ventas/reportes/resumen?page=1&pageSize=20',undefined,[403]);
-    await deny(b,'GET','/ventas/rentabilidad/productos?page=1&pageSize=20',undefined,[403]);
-    // Read-only designated QA identity used previously by the authorized sales LIVE workflow.
-    // No commercial write, no provisioning/change of this identity, no data printed.
-    stage='commercial designated positive data';
-    const approvedReader=await designatedRead();
-    const commercialPage=approvedReader.page;
-    const detailPath='/ventas/reportes/detalle',summaryPath='/ventas/reportes/resumen';
-    const params={page:1,pageSize:20};
-    stage='commercial sales API';
-    const detail=await api(cRead,'GET',makeQuery(detailPath,params)),summary=await api(cRead,'GET',makeQuery(summaryPath,params));
-    const rows=pageItems(detail);check(rows.length>0&&[summary.importeBruto,summary.subtotal,summary.descuento,summary.impuesto,summary.total,summary.costoTotal,summary.utilidadBruta].every(num),'positive sales and summary contract');
-    const first=rows[0],sale=await api(cRead,'GET','/ventas/'+first.ventaId);
-    check(sale.id===first.ventaId&&sale.numeroVenta===first.numeroVenta&&Array.isArray(sale.detalles)&&sale.detalles.some(x=>x.productoId===first.productoId&&(x.productoVarianteId??null)===(first.productoVarianteId??null)&&x.cantidad===first.cantidad),'sale report source');
-    stage='commercial sales browser';
-    const [detailResponse,summaryResponse,salesHost]=await Promise.all([reply(commercialPage,'GET',detailPath),reply(commercialPage,'GET',summaryPath),go(commercialPage,center+'/ventas','app-reportes-ventas')]);
-    check(pageItems(await envelope(detailResponse)).length>0&&num((await envelope(summaryResponse)).total),'sales browser positive');
-    await expect(salesHost.locator('tbody tr').first()).toBeVisible();await widthCheck(commercialPage,salesHost);
-    stage='commercial profitability API';
-    const groups=await api(cRead,'GET',makeQuery('/ventas/rentabilidad/productos',{...params,productoId:first.productoId}));
-    check(Array.isArray(groups)&&groups.some(x=>x.agrupacionId===first.productoId&&x.agrupacion==='producto'&&[x.venta,x.costo,x.utilidadBruta].every(num)&&Math.abs(x.venta-x.costo-x.utilidadBruta)<0.02),'profitability source-backed group');
-    stage='commercial profitability browser';
-    const profit=await fromPage(commercialPage,center+'/rentabilidad','app-rentabilidad','/ventas/rentabilidad/vendedores');
-    check(Array.isArray(profit.data)&&profit.data.length>0&&profit.data.every(x=>[x.venta,x.costo,x.utilidadBruta].every(num)),'profitability browser positive');
-    await expect(profit.host.locator('tbody tr').first()).toBeVisible();await widthCheck(commercialPage,profit.host);
-    return {purchase:true,sales:true,profitability:true,rbac:true,widths:48,designatedBusinessWrites:0};
   });
 }catch(e){console.log('QA_LOTES36_40_SETUP=FAIL stage='+stage+' reason='+failureLabel(e));}
 finally{
