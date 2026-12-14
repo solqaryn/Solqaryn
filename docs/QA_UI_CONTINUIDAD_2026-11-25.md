@@ -1,5 +1,11 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-14 Honduras — Recuperación lote 33: identidad documental exacta
+
+- Run 49284640231, SHA `c1ccbb7a9a899239136fb79a996c0073b4e5d66d`: causal 151636009661 SUCCESS; 151636060818 FAILURE en preflight de ascendencia documental (`Exact documentary parent`). Se consultó identidad MySQL en lectura, pero la excepción precede a creación del journal, provisión de identidades, navegador y mutaciones; no hay certificación LIVE.
+- Causa: el conjunto exacto de cuatro documentos de 2e7325e..f56ef7b nombraba incorrectamente el expediente de lotes 31–32. Se verifica el conjunto real de GitHub y se fija la cadena BASE → PARENT → candidato fallido → recuperación con tres comparaciones exactas, diff --check, equivalencia de frontend/backend/guardas y HEAD QA. Los seis archivos originales se verifican sin omisiones. Los dos jobs se vinculan al padre exacto fallido y mantienen el CI causal 49228912514; no se desactiva ninguna aserción ni control de datos, seguridad, geometría o Kardex.
+- 86/150 certificadas, lotes 01–32 preservados. Sin cambios de aplicación, esquema, IAM, empresas, proveedores o ramas; MAPA_ARQUITECTURA: SIN_CAMBIO. Lote 33 pendiente del resultado LIVE y conciliación. Revert del changeset como rollback.
+
 ## 2026-12-14 Honduras — Lote 33: certificación LIVE de transferencias de inventario
 
 - Causal aprobado: 49228912514, SHA 2e7325e049fb275408ed15964eaddf7248034078, 2836 backend, 34 unitarias de inventario, 105 visuales, 2400/2400 barrido y smoke; HEAD documental f56ef7baddc72578255e8bc346625480dfa5ecbc equivalente. Se conservan las 86/150 rutas certificadas y los lotes 01–32.

@@ -69,13 +69,18 @@ if sys.argv[1:]==["--cleanup"]:
 BASE="2e7325e049fb275408ed15964eaddf7248034078"
 PARENT="f56ef7baddc72578255e8bc346625480dfa5ecbc"
 FILES=[".github/qa/qa-lote33-transferencias-live.mjs",".github/qa/qa-lote33-transferencias-run.py",".github/workflows/qa-ui01-lote33-transferencias-live.yml","docs/evidencias/QA_LOTE33_TRANSFERENCIAS_2026-12-14.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"]
+FAILED="c1ccbb7a9a899239136fb79a996c0073b4e5d66d"
+RECOVERY_FILES=[".github/qa/qa-lote33-transferencias-run.py",".github/workflows/qa-ui01-lote33-transferencias-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE33_TRANSFERENCIAS_2026-12-14.md"]
+DOCUMENTARY_FILES=["CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTES31_32_INVENTARIO_CANDIDATO_2026-12-13.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
-    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==PARENT and git("rev-parse",PARENT+"^")==BASE,"Exact QA ancestry")
-    require(set(git("diff","--name-only",PARENT,head).splitlines())==set(FILES),"Exact transfer harness delta")
-    require(set(git("diff","--name-only",BASE,PARENT).splitlines())=={"CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE33_INVENTARIO_CANDIDATO_2026-12-13.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"},"Exact documentary parent")
-    subprocess.check_call(["git","diff","--check",BASE,head])
-    equivalent(BASE,head,("backend","frontend",*GUARDS))
+    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==FAILED and git("rev-parse",FAILED+"^")==PARENT and git("rev-parse",PARENT+"^")==BASE,"Exact QA recovery ancestry")
+    require(set(git("diff","--name-only",BASE,PARENT).splitlines())==set(DOCUMENTARY_FILES),"Exact documentary parent")
+    require(set(git("diff","--name-only",PARENT,FAILED).splitlines())==set(FILES),"Exact original transfer harness delta")
+    require(set(git("diff","--name-only",FAILED,head).splitlines())==set(RECOVERY_FILES),"Exact recovery delta")
+    for left,right in ((BASE,PARENT),(PARENT,FAILED),(FAILED,head)):
+        subprocess.check_call(["git","diff","--check",left,right])
+        equivalent(left,right,("backend","frontend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
     return head
 def approved(head):
