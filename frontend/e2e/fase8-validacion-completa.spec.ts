@@ -431,7 +431,8 @@ async function advanceFromControl(page: Page, moved: () => Promise<boolean>, nat
 test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
   const routes = [...administrativeRoutes, '/productos/nuevo', '/categorias/nueva',
     '/compras/nueva', '/proveedores/nuevo', '/ventas/nueva', '/clientes/nuevo',
-    '/roles/nuevo', '/descuentos/nuevo', '/impuestos/nuevo'];
+    '/roles/nuevo', '/descuentos/nuevo', '/impuestos/nuevo',
+    '/metodos-pago', '/ordenes-compra', '/cuentas-bancarias'];
 
   test('oráculo de foco distingue pintura real, transparente y ausente', async ({ page }) => {
     await page.setContent(`<style>
