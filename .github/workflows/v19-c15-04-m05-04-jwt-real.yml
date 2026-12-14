@@ -4,6 +4,8 @@ on:
     branches: [dev]
     paths:
       - '.github/workflows/v19-c15-04-m05-04-jwt-real.yml'
+      # El build de la solucion incluye este fixture; su reparacion debe revalidar V19.
+      - 'backend/tests/Solqaryn.Tests/C0701CotizacionDuplicacionMySqlIntegrationTests.cs'
       - 'frontend/e2e/c15-04-m05-04-jwt-real.spec.ts'
       - 'frontend/e2e/c15-04-m05-04-report-center-single-tenant.spec.ts'
       - 'frontend/src/app/features/centro-reportes/**'

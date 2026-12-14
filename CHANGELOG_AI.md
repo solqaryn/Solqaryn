@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV02 C15-04.M05.04: recuperacion causal de V19
+
+- V19 JWT 49357592818 fallo en compilacion por CS0136 del fixture C07; reparacion 39205274039cdcdcf5e8eb4279cc309a6a8e10d1 y aceptacion real 49363800677 (136/136) verificadas. El filtro de V19 omitio ese input de su build de solucion. Se incorpora exclusivamente la ruta causal del fixture para recuperar la prueba sobre dev corregido; sin alterar pruebas, permisos, secretos, ramas, concurrencia ni runtime. Revision textual del diff; compilacion/ejecucion CI pendientes, sin declarar PASS o LISTO. Revert ordinario dev.
+
 ## 2026-12-14 - Calidad ERP: rutas de impacto causal de automatizacion y fixtures C07
 
 - Calidad 49364061186 falló por el test histórico G0-006.C (7258 PASS, 1 FAIL), corregido en fd85556422b91751078e26add266fe704793f237; ERP permanente 49364301580 SUCCESS (backend, seguridad, frontend). El filtro anterior omitía el script de regresión y fixtures relevantes; incluir las rutas causales precisas en push/PR para que Calidad compruebe sus entradas modificadas sin reactivar todo cambio de test. No desactivar pruebas, no alterar triggers main existentes, permisos, producción, estado comercial ni certificaciones. Readback de nuevo SHA y CI completa requeridos; revert ordinario dev.
