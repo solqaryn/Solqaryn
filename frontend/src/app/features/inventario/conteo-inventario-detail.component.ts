@@ -10,7 +10,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { finalize, map, switchMap, type Subscription } from 'rxjs';
+import { defaultIfEmpty, finalize, map, switchMap, type Subscription } from 'rxjs';
 import { documentoInventarioValido } from './contexto-listado-inventario';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { CapturarConteoInventarioLinea, ConteoInventario, ConteoInventarioDetalle, EstadoConteoInventario } from '../../core/models/conteo-inventario.model';
@@ -53,7 +53,7 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
             <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente()" (click)="iniciar()"><mat-icon>play_arrow</mat-icon>Iniciar</button>
           }
           @if (puedeCerrar && item.estado === Estado.EnProceso) {
-            <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente() || hayCapturasPendientes || item.cantidadCapturadas !== item.cantidadLineas" (click)="cerrar()"><mat-icon>lock</mat-icon>Cerrar</button>
+            <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente() || hayCapturasPendientes || item.cantidadLineas <= 0 || item.cantidadCapturadas !== item.cantidadLineas" (click)="cerrar()"><mat-icon>lock</mat-icon>Cerrar</button>
           }
           @if (puedeAprobar && item.estado === Estado.Cerrado) {
             <button mat-flat-button color="primary" type="button" [disabled]="accionando || editor.pendiente()" (click)="aprobar()"><mat-icon>verified</mat-icon>Aprobar</button>
@@ -71,7 +71,7 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
         }</div>
         <div class="scroll app-table-shell" role="region" tabindex="0" aria-label="Detalle de conteos"><table class="app-data-table"><thead><tr><th>Variante</th><th>Ubicación</th><th>Stock esperado</th><th>Conteo</th><th>Diferencia</th><th>Ajuste</th></tr></thead><tbody>@for (detalle of item.detalles; track detalle) {
         <tr><td><strong>{{ detalle.productoSku || ('Variante #' + detalle.productoVarianteId) }}</strong><small>{{ descripcion(detalle) }}</small></td><td>{{ detalle.ubicacionAlmacenId ? ('#' + detalle.ubicacionAlmacenId) : 'Sin ubicación' }}</td><td>{{ stockEsperadoVisible(detalle) }}</td><td>@if (puedeEditar && item.estado === Estado.EnProceso) {
-        <mat-form-field appearance="outline" class="cantidad"><input matInput type="number" min="0" [name]="'cantidad-' + detalle.id" [(ngModel)]="capturas[detalle.id]" [disabled]="accionando || editor.pendiente()" [attr.aria-label]="'Cantidad contada para ' + (detalle.productoSku || detalle.productoVarianteId)" /></mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="cantidad"><input matInput type="number" min="0" max="2147483647" step="1" [name]="'cantidad-' + detalle.id" [(ngModel)]="capturas[detalle.id]" [disabled]="accionando || editor.pendiente()" [attr.aria-label]="'Cantidad contada para ' + (detalle.productoSku || detalle.productoVarianteId)" /></mat-form-field>
         }@if (item.estado !== Estado.EnProceso || !puedeEditar) {
         <span>{{ detalle.cantidadContada ?? 'Pendiente' }}</span>
         }</td><td [class.diff]="detalle.diferencia !== 0 && detalle.diferencia != null">{{ detalle.diferencia ?? '—' }}</td><td>@if (detalle.ajusteInventarioId) {
@@ -99,7 +99,7 @@ import { ConteoInventarioService } from '../../services/conteo-inventario.servic
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.modal-page{padding:0;min-width:0}
-    .page{padding:24px;display:grid;gap:20px}.header,.title,.toolbar,.section-title{display:flex;align-items:center}.header,.section-title{justify-content:space-between;gap:16px}.title{gap:10px;align-items:flex-start}.title h1,.section-title h2{margin:0}.title p,.section-title p{margin:4px 0;color:#667085}.eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:.72rem;font-weight:700;color:var(--primary,#3f51b5)!important}.badge{padding:6px 12px;border-radius:999px;background:#f2f4f7;font-weight:700}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.summary article,.meta{border:1px solid #e4e7ec;border-radius:12px;padding:16px}.summary span,.meta span{display:block;font-size:.78rem;color:#667085}.summary strong{font-size:1.45rem}.meta{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}.toolbar{gap:8px;flex-wrap:wrap}.toolbar mat-icon{margin-right:5px}.table-wrap{border:1px solid #e4e7ec;border-radius:12px;overflow:hidden}.section-title{padding:16px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:850px}th,td{padding:12px 14px;text-align:left;border-top:1px solid #eaecf0}th{font-size:.78rem;color:#667085;background:#f9fafb}.cantidad{width:120px;margin-bottom:-20px}td small{display:block;color:#667085;margin-top:3px}.diff{font-weight:700;color:#b54708}.state{min-height:260px;display:flex;gap:12px;align-items:center;justify-content:center}.error{color:#b42318}.page>.error{padding:12px;border-radius:8px;background:#fef3f2}@media(max-width:850px){.page{padding:16px}.summary{grid-template-columns:1fr 1fr}.meta{grid-template-columns:1fr 1fr}.header,.section-title{align-items:flex-start;flex-direction:column}}@media(max-width:520px){.summary,.meta{grid-template-columns:1fr}}
+    .page{padding:24px;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:20px}.header,.title,.toolbar,.section-title{display:flex;align-items:center}.header,.section-title{justify-content:space-between;gap:16px}.title{gap:10px;align-items:flex-start}.title h1,.section-title h2{margin:0}.title p,.section-title p{margin:4px 0;color:#667085}.eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:.72rem;font-weight:700;color:var(--primary,#3f51b5)!important}.badge{padding:6px 12px;border-radius:999px;background:#f2f4f7;font-weight:700}.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.summary article,.meta{border:1px solid #e4e7ec;border-radius:12px;padding:16px}.summary span,.meta span{display:block;font-size:.78rem;color:#667085}.summary strong{font-size:1.45rem}.meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}.toolbar{gap:8px;flex-wrap:wrap}.toolbar mat-icon{margin-right:5px}.table-wrap{border:1px solid #e4e7ec;border-radius:12px;overflow:hidden}.section-title{padding:16px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:850px}th,td{padding:12px 14px;text-align:left;border-top:1px solid #eaecf0}th{font-size:.78rem;color:#667085;background:#f9fafb}.cantidad{width:120px}.summary article,.meta>div,.title>div,.section-title>div{min-width:0;overflow-wrap:anywhere}td small{display:block;color:#667085;margin-top:3px}.diff{font-weight:700;color:#b54708}.state{min-height:260px;display:flex;gap:12px;align-items:center;justify-content:center}.error{color:#b42318}.page>.error{padding:12px;border-radius:8px;background:#fef3f2}@media(max-width:850px){.page{padding:16px}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.meta{grid-template-columns:repeat(2,minmax(0,1fr))}.header,.section-title{align-items:flex-start;flex-direction:column}}@media(max-width:520px){.summary,.meta{grid-template-columns:1fr}}
   `]
 })
 export class ConteoInventarioDetailComponent implements OnInit {
@@ -134,7 +134,7 @@ export class ConteoInventarioDetailComponent implements OnInit {
     return !!this.conteo && this.conteo.detalles.some(d => (this.capturas[d.id] ?? null) !== (this.capturasOriginales[d.id] ?? null));
   }
 
-  cargar(): void {
+  cargar(estadoEsperado?: EstadoConteoInventario, lineas: readonly CapturarConteoInventarioLinea[] = []): void {
     if (this.accionando || this.editor.pendiente()) return;
     this.consulta?.unsubscribe();
     this._conteo = null;
@@ -143,10 +143,11 @@ export class ConteoInventarioDetailComponent implements OnInit {
     this.error = '';
     if (!this.editor.valido('Ver') || !Number.isSafeInteger(this.id) || this.id <= 0) { this.loading = false; this.error = 'Registro no autorizado o inválido.'; return; }
     this.loading = true;
-    this.consulta = this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
+    this.consulta = this.service.getById(this.id).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
       next: response => {
         if (!this.editor.valido('Ver')) return;
-        if (response?.success !== true || !documentoInventarioValido(response.data, this.id, this.estadosValidos) || response.data.detalles.some(d => d.conteoInventarioId !== this.id)) {
+        if (response?.success !== true || !documentoInventarioValido(response.data, this.id, estadoEsperado === undefined ? this.estadosValidos : [estadoEsperado]) ||
+            response.data.detalles.some(d => d.conteoInventarioId !== this.id) || !this.capturasCoinciden(response.data, lineas)) {
           this.error = 'No se pudo verificar el conteo solicitado.'; return;
         }
         this._conteo = response.data;
@@ -167,7 +168,7 @@ export class ConteoInventarioDetailComponent implements OnInit {
     for (const detalle of conteo.detalles) {
       const cantidadContada = this.capturas[detalle.id] ?? null;
       if (cantidadContada === (this.capturasOriginales[detalle.id] ?? null)) continue;
-      if (cantidadContada === null || !Number.isSafeInteger(cantidadContada) || cantidadContada < 0) { this.error = 'Las cantidades capturadas deben ser enteros mayores o iguales a cero.'; return; }
+      if (cantidadContada === null || !Number.isSafeInteger(cantidadContada) || cantidadContada < 0 || cantidadContada > 2147483647) { this.error = 'Las cantidades capturadas deben ser enteros entre 0 y 2147483647.'; return; }
       lineas.push({ detalleId: detalle.id, cantidadContada });
     }
     if (!lineas.length) { this.error = 'No hay cambios de captura pendientes.'; return; }
@@ -175,7 +176,7 @@ export class ConteoInventarioDetailComponent implements OnInit {
     if (conteo.detalles.some(d => (this.capturas[d.id] ?? null) !== (lineas.find(l => l.detalleId === d.id)?.cantidadContada ?? this.capturasOriginales[d.id] ?? null))) {
       this.error = 'Las capturas cambiaron durante la confirmación. Revísalas y confirma nuevamente.'; return;
     }
-    this.ejecutar(() => this.service.capturarLote(this.id, lineas), EstadoConteoInventario.EnProceso, 'Editar');
+    this.ejecutar(() => this.service.capturarLote(this.id, lineas), EstadoConteoInventario.EnProceso, 'Editar', lineas);
   }
   async iniciar(): Promise<void> {
     if (this.accionando || this.loading || this.editor.pendiente() || !(this.conteo?.estado === EstadoConteoInventario.Borrador)) return;
@@ -189,7 +190,7 @@ export class ConteoInventarioDetailComponent implements OnInit {
   }
 
   async cerrar(): Promise<void> {
-    if (this.accionando || this.loading || this.editor.pendiente() || !(!!this.conteo && this.conteo.estado === EstadoConteoInventario.EnProceso && this.conteo.cantidadCapturadas === this.conteo.cantidadLineas)) return;
+    if (this.accionando || this.loading || this.editor.pendiente() || !(!!this.conteo && this.conteo.estado === EstadoConteoInventario.EnProceso && this.conteo.cantidadLineas > 0 && this.conteo.cantidadCapturadas === this.conteo.cantidadLineas)) return;
     if (this.hayCapturasPendientes) { this.error = 'Guarda las capturas pendientes antes de cerrar el conteo.'; return; }
     const confirmado = await this.editor.confirmar('Cerrar', {
       titulo: 'Cerrar conteo físico',
@@ -197,7 +198,7 @@ export class ConteoInventarioDetailComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Cerrar conteo'
     });
-    if (confirmado && !this.hayCapturasPendientes && (!!this.conteo && this.conteo.estado === EstadoConteoInventario.EnProceso && this.conteo.cantidadCapturadas === this.conteo.cantidadLineas)) this.ejecutar(() => this.service.cerrar(this.id), EstadoConteoInventario.Cerrado, 'Cerrar');
+    if (confirmado && !this.hayCapturasPendientes && (!!this.conteo && this.conteo.estado === EstadoConteoInventario.EnProceso && this.conteo.cantidadLineas > 0 && this.conteo.cantidadCapturadas === this.conteo.cantidadLineas)) this.ejecutar(() => this.service.cerrar(this.id), EstadoConteoInventario.Cerrado, 'Cerrar');
   }
 
   async aprobar(): Promise<void> {
@@ -232,10 +233,13 @@ export class ConteoInventarioDetailComponent implements OnInit {
         const ajusteId = response.data.id;
         return this.service.getById(this.id).pipe(map(lectura => ({ ajusteId, lectura })));
       }),
+      defaultIfEmpty(null),
       takeUntilDestroyed(this.editor.destroyRef),
       finalize(() => this.accionando = false)
     ).subscribe({
-      next: ({ ajusteId, lectura }) => {
+      next: resultado => {
+        if (!resultado) { this.invalidarOperacion(); return; }
+        const { ajusteId, lectura } = resultado;
         if (!this.editor.valido('Ver') || !this.editor.valido('Crear') || lectura?.success !== true ||
             !documentoInventarioValido(lectura.data, this.id, [EstadoConteoInventario.Aprobado]) ||
             lectura.data.detalles.some(d => d.conteoInventarioId !== this.id)) {
@@ -277,18 +281,24 @@ export class ConteoInventarioDetailComponent implements OnInit {
   descripcion(detalle: ConteoInventarioDetalle): string { return [detalle.productoMarca, detalle.productoModelo, detalle.productoColor, detalle.productoTalla].filter(Boolean).join(' · ') || `Variante #${detalle.productoVarianteId}`; }
   stockEsperadoVisible(detalle: ConteoInventarioDetalle): string | number { return this.conteo?.esCiego && this.conteo.estado === EstadoConteoInventario.EnProceso ? 'Oculto' : (detalle.stockEsperado ?? '—'); }
 
-  private ejecutar(factory: () => ReturnType<ConteoInventarioService['iniciar']>, estado: EstadoConteoInventario, permiso: string): void {
+  private capturasCoinciden(conteo: ConteoInventario, lineas: readonly CapturarConteoInventarioLinea[]): boolean {
+    return lineas.every(l => conteo.detalles.some(d => d.id === l.detalleId && d.cantidadContada === l.cantidadContada));
+  }
+
+  private ejecutar(factory: () => ReturnType<ConteoInventarioService['iniciar']>, estado: EstadoConteoInventario, permiso: string,
+    lineas: readonly CapturarConteoInventarioLinea[] = []): void {
     if (this.accionando || this.loading || this.editor.pendiente() || !this.conteo || !this.editor.valido(permiso)) return;
     this.accionando = true;
     this.error = '';
-    factory().pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.accionando = false)).subscribe({
+    factory().pipe(defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.accionando = false)).subscribe({
       next: response => {
         if (!this.editor.valido('Ver') || !this.editor.valido(permiso) || response?.success !== true ||
-            !documentoInventarioValido(response.data, this.id, [estado]) || response.data.detalles.some(d => d.conteoInventarioId !== this.id)) {
+            !documentoInventarioValido(response.data, this.id, [estado]) || response.data.detalles.some(d => d.conteoInventarioId !== this.id) ||
+            !this.capturasCoinciden(response.data, lineas)) {
           this.invalidarOperacion(); return;
         }
         this.accionando = false;
-        this.cargar();
+        this.cargar(estado, lineas);
       },
       error: () => this.invalidarOperacion()
     });

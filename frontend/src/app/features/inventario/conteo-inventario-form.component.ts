@@ -13,7 +13,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize, forkJoin, type Subscription } from 'rxjs';
+import { defaultIfEmpty, finalize, forkJoin, type Subscription } from 'rxjs';
 import { Almacen } from '../../core/models/almacen.model';
 import { Categoria } from '../../core/models/categoria.model';
 import { ConteoInventarioFormValue, TipoConteoInventario, EstadoConteoInventario } from '../../core/models/conteo-inventario.model';
@@ -35,23 +35,23 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
       <header>@if (!editor.ref) { <button mat-icon-button type="button" aria-label="Volver" (click)="volver()"><mat-icon>arrow_back</mat-icon></button> }<div><p class="eyebrow">Conteos físicos</p>@if (!editor.ref) { <h1 id="conteo-form-title">{{ id ? 'Editar borrador' : 'Nuevo conteo' }}</h1> }<p>Define el alcance físico antes de iniciar el conteo.</p></div></header>
       <form id="conteo-form-title-form" #form="ngForm" (ngSubmit)="guardar()" class="card" novalidate>
         <div class="grid">
-          <mat-form-field appearance="outline"><mat-label>Tipo</mat-label><mat-select required name="tipo" [(ngModel)]="model.tipo" (selectionChange)="sincronizarTipo()">@for (item of tipos; track item) {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Tipo</mat-label><mat-select required name="tipo" [(ngModel)]="model.tipo" (selectionChange)="sincronizarTipo()">@for (item of tipos; track item) {
           <mat-option [value]="item.value">{{ item.label }}</mat-option>
         }</mat-select></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>Almacén</mat-label><mat-select required name="almacenId" [(ngModel)]="model.almacenId" (selectionChange)="onAlmacenChange()">@for (almacen of almacenes; track almacen) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Almacén</mat-label><mat-select required name="almacenId" [(ngModel)]="model.almacenId" (selectionChange)="onAlmacenChange()">@for (almacen of almacenes; track almacen) {
         <mat-option [value]="almacen.id">{{ almacen.codigo }} · {{ almacen.nombre }}</mat-option>
       }</mat-select>@if (!almacenes.length && !cargandoCatalogos) {
       <mat-hint>No hay almacenes activos disponibles.</mat-hint>
     }</mat-form-field>
     @if (requiereUbicacion) {
-      <mat-form-field appearance="outline"><mat-label>Ubicación</mat-label><mat-select required name="ubicacionAlmacenId" [(ngModel)]="model.ubicacionAlmacenId" [disabled]="!model.almacenId || cargandoUbicaciones">@for (ubicacion of ubicaciones; track ubicacion) {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Ubicación</mat-label><mat-select required name="ubicacionAlmacenId" [(ngModel)]="model.ubicacionAlmacenId" [disabled]="!model.almacenId || cargandoUbicaciones">@for (ubicacion of ubicaciones; track ubicacion) {
       <mat-option [value]="ubicacion.id">{{ ubicacion.codigo }} · {{ ubicacion.nombre }}</mat-option>
     }</mat-select>@if (model.almacenId && !ubicaciones.length && !cargandoUbicaciones) {
     <mat-hint>El almacén no tiene ubicaciones activas.</mat-hint>
     }</mat-form-field>
     }
     @if (requiereCategoria) {
-      <mat-form-field appearance="outline"><mat-label>Categoría</mat-label><mat-select required name="categoriaId" [(ngModel)]="model.categoriaId">@for (categoria of categorias; track categoria) {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Categoría</mat-label><mat-select required name="categoriaId" [(ngModel)]="model.categoriaId">@for (categoria of categorias; track categoria) {
       <mat-option [value]="categoria.id">{{ categoria.nombre }}</mat-option>
     }</mat-select>@if (!categorias.length && !cargandoCatalogos) {
     <mat-hint>No hay categorías activas disponibles.</mat-hint>
@@ -59,8 +59,8 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
     }
     </div>
     <mat-checkbox name="esCiego" [(ngModel)]="model.esCiego">Ocultar stock esperado durante la captura (conteo ciego)</mat-checkbox>
-    <mat-form-field appearance="outline" class="full"><mat-label>Variantes específicas</mat-label><input matInput name="variantes" [(ngModel)]="variantesTexto" placeholder="Ej. 101, 102, 103" /><mat-hint>Opcional para alcances automáticos; si se especifican, usa IDs separados por coma.</mat-hint></mat-form-field>
-    <mat-form-field appearance="outline" class="full"><mat-label>Observaciones</mat-label><textarea matInput rows="4" name="observaciones" [(ngModel)]="model.observaciones"></textarea></mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full"><mat-label>Variantes específicas</mat-label><input matInput name="variantes" [(ngModel)]="variantesTexto" placeholder="Ej. 101, 102, 103" /><mat-hint>Opcional para alcances automáticos; si se especifican, usa IDs separados por coma.</mat-hint></mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full"><mat-label>Observaciones</mat-label><textarea matInput rows="4" name="observaciones" [(ngModel)]="model.observaciones"></textarea></mat-form-field>
     @if (error) {
       <div class="error" role="alert">{{ error }}</div>
     }
@@ -78,7 +78,7 @@ import { UbicacionAlmacenService } from '../../services/ubicacion-almacen.servic
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.modal-page{padding:0;min-width:0}
-    .page{max-width:980px;margin:0 auto;padding:24px;display:grid;gap:20px}header{display:flex;align-items:flex-start;gap:12px}header h1{margin:0}header p{margin:5px 0;color:#667085}.eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:.72rem;font-weight:700;color:var(--primary,#3f51b5)!important}.card{display:grid;gap:18px;padding:24px;border:1px solid #e4e7ec;border-radius:14px;background:var(--surface,#fff)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.full{width:100%}.actions{display:flex;justify-content:flex-end;gap:8px}.error{padding:12px;border-radius:8px;background:#fef3f2;color:#b42318}@media(max-width:640px){.page{padding:16px}.grid{grid-template-columns:1fr}.card{padding:16px}}
+    .page{max-width:980px;min-width:0;margin:0 auto;padding:24px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}header{display:flex;align-items:flex-start;gap:12px}header h1{margin:0}header p{margin:5px 0;color:#667085}.eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:.72rem;font-weight:700;color:var(--primary,#3f51b5)!important}.card{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:18px;padding:24px;border:1px solid #e4e7ec;border-radius:14px;background:var(--surface,#fff)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.full{width:100%;min-width:0}.grid mat-form-field{min-width:0}.actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.error{padding:12px;border-radius:8px;background:#fef3f2;color:#b42318}@media(max-width:640px){.page{padding:16px}.grid{grid-template-columns:1fr}.card{padding:16px}}
   `]
 })
 export class ConteoInventarioFormComponent implements OnInit {
@@ -125,7 +125,7 @@ export class ConteoInventarioFormComponent implements OnInit {
     this.registroListo = !this.id;
     this.cargarCatalogos();
     if (!this.id) return;
-    this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: response => {
+    this.service.getById(this.id).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef)).subscribe({ next: response => {
       if (!this.editor.valido('Editar')) return;
       if (response?.success !== true || !documentoInventarioValido(response.data, value, [EstadoConteoInventario.Borrador]) ||
           response.data.detalles.some(d => d.conteoInventarioId !== value)) { this.error = 'No se pudo verificar el borrador de conteo solicitado.'; return; }
@@ -173,13 +173,29 @@ export class ConteoInventarioFormComponent implements OnInit {
       return;
     }
     const request = this.id ? this.service.update(this.id, value) : this.service.create(value);
-    request.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.saving = false)).subscribe({
+    request.pipe(defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.saving = false)).subscribe({
       next: response => {
         if (!this.editor.valido(accion)) { this.invalidarGuardado(); return; }
         if (response?.success === false) { this.error = response.message || 'No se pudo guardar el conteo.'; return; }
         if (response?.success !== true || !documentoInventarioValido(response.data, this.id ?? response.data?.id ?? 0, [EstadoConteoInventario.Borrador]) ||
             response.data.detalles.some(d => d.conteoInventarioId !== response.data.id)) { this.invalidarGuardado(); return; }
-        if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/conteos', response.data.id]);
+        const item = response.data;
+        const variantes = new Set(item.detalles.map(d => d.productoVarianteId));
+        if (item.tipo !== value.tipo || item.almacenId !== value.almacenId ||
+            (item.ubicacionAlmacenId ?? null) !== (value.ubicacionAlmacenId ?? null) ||
+            (item.categoriaId ?? null) !== (value.categoriaId ?? null) ||
+            item.esCiego !== (value.esCiego || value.tipo === TipoConteoInventario.Ciego) ||
+            (item.observaciones ?? '') !== (value.observaciones ?? '').trim() ||
+            !item.detalles.length || item.cantidadLineas !== item.detalles.length ||
+            item.detalles.some(d => d.almacenId !== value.almacenId ||
+              (value.ubicacionAlmacenId != null && d.ubicacionAlmacenId !== value.ubicacionAlmacenId) ||
+              !Number.isSafeInteger(d.productoVarianteId) || d.productoVarianteId <= 0) ||
+            (value.productoVarianteIds.length > 0 &&
+              (variantes.size !== value.productoVarianteIds.length || value.productoVarianteIds.some(id => !variantes.has(id))))) {
+          this.invalidarGuardado(); return;
+        }
+        this.registroListo = false;
+        if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/conteos', item.id]);
       },
       error: () => this.invalidarGuardado()
     });
@@ -198,9 +214,11 @@ export class ConteoInventarioFormComponent implements OnInit {
     this.almacenes = [];
     this.categorias = [];
     forkJoin({ almacenes: this.almacenesService.getActivos(), categorias: this.categoriasService.getActivas() })
-      .pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.cargandoCatalogos = false)).subscribe({
-        next: ({ almacenes, categorias }) => {
+      .pipe(defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.cargandoCatalogos = false)).subscribe({
+        next: resultado => {
           if (!this.editor.valido(this.id ? 'Editar' : 'Crear')) return;
+          const almacenes = resultado?.almacenes;
+          const categorias = resultado?.categorias;
           if (almacenes?.success !== true || !catalogoInventarioValido(almacenes.data, a => typeof a.nombre === 'string' && typeof a.codigo === 'string') ||
               categorias?.success !== true || !catalogoInventarioValido(categorias.data, c => typeof c.nombre === 'string')) {
             this.error = 'No se pudieron verificar los catálogos del conteo.'; return;
@@ -220,7 +238,7 @@ export class ConteoInventarioFormComponent implements OnInit {
     const almacenId = this.model.almacenId;
     if (!this.editor.valido(this.id ? 'Editar' : 'Crear') || !Number.isSafeInteger(almacenId) || almacenId <= 0) return;
     this.cargandoUbicaciones = true;
-    this.consultaUbicaciones = this.ubicacionesService.getActivas(almacenId).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.cargandoUbicaciones = false)).subscribe({
+    this.consultaUbicaciones = this.ubicacionesService.getActivas(almacenId).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.cargandoUbicaciones = false)).subscribe({
       next: response => {
         if (!this.editor.valido(this.id ? 'Editar' : 'Crear') || almacenId !== this.model.almacenId) return;
         if (response?.success !== true || !catalogoInventarioValido(response.data, u => u.almacenId === almacenId)) {

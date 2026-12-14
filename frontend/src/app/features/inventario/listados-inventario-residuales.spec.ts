@@ -412,6 +412,85 @@ describe('QA — operaciones de documentos: identidad y estado confirmados', () 
     expect(router.navigate).toHaveBeenCalledWith(['/inventario/ajustes', 17]);
   });
 
+
+  it('Conteo recupera una lectura vacía y no repite un inicio sin respuesta', async () => {
+    const documento = { id: 1, numero: 'CT-QA', estado: EstadoConteoInventario.Borrador, detalles: [] };
+    const servicio = { getById: vi.fn().mockReturnValueOnce(EMPTY).mockReturnValueOnce(of(ok(documento))),
+      iniciar: vi.fn(() => EMPTY) };
+    const c = TestBed.runInInjectionContext(() => new ConteoInventarioDetailComponent(servicio as unknown as ConteoInventarioService, route, router, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    expect(c.loading).toBe(false);
+    expect(c.error).toContain('verificar');
+    c.cargar();
+    expect(c.conteo?.estado).toBe(EstadoConteoInventario.Borrador);
+    await c.iniciar();
+    expect(c.conteo).toBeNull();
+    expect(c.error).toContain('Consulta nuevamente');
+    await c.iniciar();
+    expect(servicio.iniciar).toHaveBeenCalledTimes(1);
+  });
+
+  it('Conteo exige relectura del estado confirmado y no vuelve a iniciar desde un borrador obsoleto', async () => {
+    const documento = { id: 1, numero: 'CT-QA', estado: EstadoConteoInventario.Borrador, detalles: [] };
+    const servicio = { getById: vi.fn(() => of(ok(documento))),
+      iniciar: vi.fn(() => of(ok({ ...documento, estado: EstadoConteoInventario.EnProceso }))) };
+    const c = TestBed.runInInjectionContext(() => new ConteoInventarioDetailComponent(servicio as unknown as ConteoInventarioService, route, router, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    await c.iniciar();
+    expect(servicio.getById).toHaveBeenCalledTimes(2);
+    expect(c.conteo).toBeNull();
+    await c.iniciar();
+    expect(servicio.iniciar).toHaveBeenCalledTimes(1);
+  });
+
+  it('Conteo no envía una cantidad que excede el entero de la API ni cierra sin líneas', async () => {
+    const documento = { id: 1, numero: 'CT-QA', estado: EstadoConteoInventario.EnProceso, cantidadLineas: 1,
+      cantidadCapturadas: 1, detalles: [{ id: 9, conteoInventarioId: 1, cantidadContada: 4 }] };
+    const servicio = { getById: vi.fn().mockReturnValueOnce(of(ok(documento)))
+      .mockReturnValueOnce(of(ok({ ...documento, cantidadLineas: 0, cantidadCapturadas: 0, detalles: [] }))),
+      capturarLote: vi.fn(), cerrar: vi.fn() };
+    const c = TestBed.runInInjectionContext(() => new ConteoInventarioDetailComponent(servicio as unknown as ConteoInventarioService, route, router, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    c.capturas[9] = 2147483648;
+    await c.guardarCapturas();
+    expect(c.error).toContain('2147483647');
+    expect(servicio.capturarLote).not.toHaveBeenCalled();
+    c.cargar();
+    await c.cerrar();
+    expect(servicio.cerrar).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('Conteo rechaza cantidades discrepantes en respuesta o relectura (%s)', async enRelectura => {
+    const documento = { id: 1, numero: 'CT-QA', estado: EstadoConteoInventario.EnProceso, cantidadLineas: 1,
+      cantidadCapturadas: 1, detalles: [{ id: 9, conteoInventarioId: 1, cantidadContada: 4 }] };
+    const confirmado = { ...documento, detalles: [{ ...documento.detalles[0], cantidadContada: 5 }] };
+    const servicio = { getById: vi.fn(() => of(ok(documento))),
+      capturarLote: vi.fn(() => of(ok(enRelectura ? confirmado : documento))) };
+    const c = TestBed.runInInjectionContext(() => new ConteoInventarioDetailComponent(servicio as unknown as ConteoInventarioService, route, router, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    c.capturas[9] = 5;
+    await c.guardarCapturas();
+    expect(c.conteo).toBeNull();
+    expect(c.error).toContain('verificar');
+    await c.guardarCapturas();
+    expect(servicio.capturarLote).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])('Conteo bloquea ajuste si la generación o su relectura no emite (%s)', async enRelectura => {
+    const documento = { id: 1, numero: 'CT-QA', estado: EstadoConteoInventario.Aprobado, cantidadConDiferencia: 1,
+      detalles: [{ id: 9, conteoInventarioId: 1, diferencia: 2, ajusteInventarioId: 17 }] };
+    const ajuste = { id: 17, numeroAjuste: 'AJ-QA', estado: 'Borrador', detalles: [] };
+    const servicio = { getById: vi.fn().mockReturnValueOnce(of(ok(documento))).mockReturnValueOnce(EMPTY),
+      generarAjuste: vi.fn(() => enRelectura ? of(ok(ajuste)) : EMPTY) };
+    const c = TestBed.runInInjectionContext(() => new ConteoInventarioDetailComponent(servicio as unknown as ConteoInventarioService, route, router, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    await c.generarAjuste();
+    expect(c.conteo).toBeNull();
+    expect(router.navigate).not.toHaveBeenCalled();
+    await c.generarAjuste();
+    expect(servicio.generarAjuste).toHaveBeenCalledTimes(1);
+  });
+
   it('Reserva descarta una respuesta tardía tras cambiar de empresa y no anuncia éxito', async () => {
     const documento = { id: 1, numero: 'RS-QA', estado: 'Borrador', detalles: [] };
     const respuesta = new Subject<unknown>();
@@ -479,6 +558,44 @@ describe('QA — catálogos completos y borradores verificables', () => {
     });
     await expect(firstValueFrom(catalogoPaginadoInventario(cargar, 1, () => true)))
       .rejects.toThrow('Catálogo paginado incoherente');
+  });
+
+
+  it.each([null, '1'])('Conteo no reenvía un alta o edición sin respuesta (%s)', async id => {
+    const documento = { id: 1, numero: 'CT-QA', tipo: 1, estado: EstadoConteoInventario.Borrador, almacenId: 1,
+      esCiego: false, observaciones: 'QA', cantidadLineas: 1,
+      detalles: [{ id: 9, conteoInventarioId: 1, productoVarianteId: 2, almacenId: 1 }] };
+    const servicio = { getById: vi.fn(() => of(ok(documento))), create: vi.fn(() => EMPTY), update: vi.fn(() => EMPTY) };
+    const c = TestBed.runInInjectionContext(() => new ConteoInventarioFormComponent(servicio as unknown as ConteoInventarioService,
+      almacenes as unknown as AlmacenService, ubicaciones as unknown as UbicacionAlmacenService,
+      { getActivas: () => of(ok([])) } as unknown as CategoriaService, ruta(id), router));
+    c.ngOnInit();
+    if (!id) { c.model.almacenId = 1; c.variantesTexto = '2'; c.model.observaciones = 'QA'; }
+    await c.guardar();
+    expect(c.registroListo).toBe(false);
+    expect(c.error).toContain('verificar el guardado');
+    await c.guardar();
+    expect(id ? servicio.update : servicio.create).toHaveBeenCalledTimes(1);
+    expect(id ? servicio.create : servicio.update).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('Conteo reconcilia el alcance persistido y bloquea reenvío tras el guardado (%s)', async alterado => {
+    const documento = { id: 1, numero: 'CT-QA', tipo: 1, estado: EstadoConteoInventario.Borrador, almacenId: alterado ? 2 : 1,
+      esCiego: false, observaciones: 'QA', cantidadLineas: 1,
+      detalles: [{ id: 9, conteoInventarioId: 1, productoVarianteId: 2, almacenId: 1 }] };
+    const servicio = { create: vi.fn(() => of(ok(documento))) };
+    const c = TestBed.runInInjectionContext(() => new ConteoInventarioFormComponent(servicio as unknown as ConteoInventarioService,
+      almacenes as unknown as AlmacenService, ubicaciones as unknown as UbicacionAlmacenService,
+      { getActivas: () => of(ok([])) } as unknown as CategoriaService, ruta(null), router));
+    c.ngOnInit();
+    c.model.almacenId = 1; c.variantesTexto = '2'; c.model.observaciones = ' QA ';
+    await c.guardar();
+    expect(c.registroListo).toBe(false);
+    if (alterado) { expect(c.error).toContain('verificar'); expect(router.navigate).not.toHaveBeenCalled(); }
+    else { expect(router.navigate).toHaveBeenCalledWith(['/inventario/conteos', 1]); }
+    await c.guardar();
+    expect(servicio.create).toHaveBeenCalledTimes(1);
   });
 
   it.each([null, '1'])('Transferencia bloquea guardado sin emisión en alta o edición (%s)', async id => {
