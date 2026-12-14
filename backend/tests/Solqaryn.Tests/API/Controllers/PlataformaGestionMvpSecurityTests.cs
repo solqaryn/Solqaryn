@@ -142,6 +142,64 @@ public sealed class PlataformaGestionMvpSecurityTests
                 json, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RepetirEstadoConservaAutorDeTransicionYAuditaSolicitud(bool activa)
+    {
+        var t = await PrepararAsync();
+        await using (t.Db)
+        {
+            var miembro = new UsuarioEmpresa(t.Actor.Id, t.EmpresaB.Id, t.RolEmpresa.Id);
+            if (!activa)
+            {
+                t.EmpresaB.Desactivar();
+                miembro.Desactivar();
+            }
+            t.EmpresaB.ActualizadoPorUsuarioId = t.EmpresaAdmin.Id;
+            t.EmpresaB.ActualizadoPorNombreUsuario = t.EmpresaAdmin.NombreUsuario;
+            miembro.ActualizadoPorUsuarioId = t.EmpresaAdmin.Id;
+            miembro.ActualizadoPorNombreUsuario = t.EmpresaAdmin.NombreUsuario;
+            t.Db.Set<UsuarioEmpresa>().Add(miembro);
+            await t.Db.SaveChangesAsync();
+            for (var i = 0; i < 2; i++)
+            {
+                Assert.IsType<OkObjectResult>(await t.Controller.CambiarEstadoEmpresa(
+                    t.EmpresaB.Id, new() { Activa = activa }, CancellationToken.None));
+                Assert.IsType<OkObjectResult>(await t.Controller.CambiarEstadoMembresia(
+                    t.EmpresaB.Id, t.Actor.Id, new() { Activa = activa }, CancellationToken.None));
+            }
+            t.Db.ChangeTracker.Clear();
+            var empresa = await t.Db.Set<Empresa>().IgnoreQueryFilters()
+                .SingleAsync(e => e.Id == t.EmpresaB.Id);
+            var membresia = await t.Db.Set<UsuarioEmpresa>().IgnoreQueryFilters()
+                .SingleAsync(m => m.EmpresaId == t.EmpresaB.Id && m.UsuarioId == t.Actor.Id);
+            Assert.Equal(activa, empresa.Activa);
+            Assert.Equal(activa, membresia.Activa);
+            Assert.Equal(t.EmpresaAdmin.Id, empresa.ActualizadoPorUsuarioId);
+            Assert.Equal(t.EmpresaAdmin.NombreUsuario, empresa.ActualizadoPorNombreUsuario);
+            Assert.Equal(t.EmpresaAdmin.Id, membresia.ActualizadoPorUsuarioId);
+            Assert.Equal(t.EmpresaAdmin.NombreUsuario, membresia.ActualizadoPorNombreUsuario);
+            Assert.False((await t.Db.Set<Empresa>().IgnoreQueryFilters()
+                .SingleAsync(e => e.Id == t.EmpresaA.Id)).Activa);
+            var auditorias = await t.Db.Set<RegistroAuditoria>().ToListAsync();
+            Assert.Equal(4, auditorias.Count);
+            Assert.All(auditorias, a =>
+            {
+                Assert.Equal(t.EmpresaB.Id, a.EmpresaId);
+                Assert.Contains("ya aplicado; sin cambio", a.Descripcion);
+            });
+            var grant = await t.Db.Set<UsuarioRolPlataforma>().SingleAsync();
+            grant.Desactivar();
+            await t.Db.SaveChangesAsync();
+            Assert.IsType<ForbidResult>(await t.Controller.CambiarEstadoEmpresa(
+                t.EmpresaB.Id, new() { Activa = activa }, CancellationToken.None));
+            Assert.IsType<ForbidResult>(await t.Controller.CambiarEstadoMembresia(
+                t.EmpresaB.Id, t.Actor.Id, new() { Activa = activa }, CancellationToken.None));
+            Assert.Equal(4, await t.Db.Set<RegistroAuditoria>().CountAsync());
+        }
+    }
+
     [Fact]
     public async Task AdministradorEmpresaNuncaActuaComoGlobal()
     {

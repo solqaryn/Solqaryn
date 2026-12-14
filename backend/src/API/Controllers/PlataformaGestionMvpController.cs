@@ -342,12 +342,18 @@ public sealed class PlataformaGestionMvpController : ControllerBase
                  (await RolEmpresarialAsync(miembro.RolId, empresaId, cancellationToken))?.EsAdministrador == true &&
                  await AdministradoresActivosAsync(empresaId, cancellationToken) <= 1)
             return Conflict(ApiResponse<object>.Fail("No se permite quitar al último administrador."));
-        if (dto.Activa) miembro.Activar(); else miembro.Desactivar();
-        miembro.ActualizadoPorUsuarioId = actor.UsuarioId;
-        miembro.ActualizadoPorNombreUsuario = actor.NombreUsuario;
+        var cambio = miembro.Activa != dto.Activa;
+        if (cambio)
+        {
+            if (dto.Activa) miembro.Activar(); else miembro.Desactivar();
+            miembro.ActualizadoPorUsuarioId = actor.UsuarioId;
+            miembro.ActualizadoPorNombreUsuario = actor.NombreUsuario;
+        }
+        // Auditar también el reintento autorizado sin reescribir la membresía.
         Registrar(actor, nameof(UsuarioEmpresa), usuarioId, empresaId,
             dto.Activa ? AccionPermiso.Activar : AccionPermiso.Desactivar,
-            "Cambio de estado de membresía por autoridad global.");
+            cambio ? "Cambio de estado de membresía por autoridad global."
+                   : "Solicitud de estado de membresía ya aplicado; sin cambio.");
         await _db.SaveChangesAsync(cancellationToken);
         if (tx is not null) await tx.CommitAsync(cancellationToken);
         return Ok(ApiResponse<object>.Ok(new { empresaId, usuarioId, activa = miembro.Activa }));
@@ -398,12 +404,18 @@ public sealed class PlataformaGestionMvpController : ControllerBase
         if (empresa is null) return NotFound(ApiResponse<object>.Fail("Empresa no encontrada."));
         if (dto.Activa && await AdministradoresActivosAsync(empresaId, cancellationToken) == 0)
             return Conflict(ApiResponse<object>.Fail("Se requiere administrador empresarial activo antes de reactivar."));
-        if (dto.Activa) empresa.Activar(); else empresa.Desactivar();
-        empresa.ActualizadoPorUsuarioId = actor.UsuarioId;
-        empresa.ActualizadoPorNombreUsuario = actor.NombreUsuario;
+        var cambio = empresa.Activa != dto.Activa;
+        if (cambio)
+        {
+            if (dto.Activa) empresa.Activar(); else empresa.Desactivar();
+            empresa.ActualizadoPorUsuarioId = actor.UsuarioId;
+            empresa.ActualizadoPorNombreUsuario = actor.NombreUsuario;
+        }
+        // El reintento conserva el último autor de la transición efectiva.
         Registrar(actor, nameof(Empresa), empresaId, empresaId,
             dto.Activa ? AccionPermiso.Activar : AccionPermiso.Desactivar,
-            "Cambio explícito de estado empresarial. Sin bypass de cuarentena comercial.");
+            cambio ? "Cambio explícito de estado empresarial. Sin bypass de cuarentena comercial."
+                   : "Solicitud de estado empresarial ya aplicado; sin cambio.");
         await _db.SaveChangesAsync(cancellationToken);
         if (tx is not null) await tx.CommitAsync(cancellationToken);
         return Ok(ApiResponse<object>.Ok(new { id = empresa.Id, nombre = empresa.Nombre,
