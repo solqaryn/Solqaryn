@@ -712,6 +712,20 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(TipoInventario.ServicioNoInventariable, venta.Detalles.Single().TipoInventarioSnapshot);
                     Assert.Null(venta.Detalles.Single().ProductoVarianteId);
                 }
+                // El guard de persistencia debe rechazar la manipulación de un snapshot
+                // aunque se omita VentaService. Se conserva el borrador real de ambos tenants.
+                foreach (var tipoFalso in new TipoInventario?[] { null, TipoInventario.MercaderiaVenta })
+                {
+                    await using var intento = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant));
+                    var linea = await intento.VentaDetalles.SingleAsync(x => x.VentaId == ventaId);
+                    linea.TipoInventarioSnapshot = tipoFalso;
+                    await Assert.ThrowsAsync<BusinessRuleException>(() => intento.SaveChangesAsync());
+                }
+                await using (var verify = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                {
+                    var linea = await verify.VentaDetalles.AsNoTracking().SingleAsync(x => x.VentaId == ventaId);
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, linea.TipoInventarioSnapshot);
+                }
                 otro = Access(tenant == a ? b : a);
                 await using (var ventaAjena = new AppDbContext(options, tenantHttpContextAccessor: otro))
                     await Assert.ThrowsAsync<KeyNotFoundException>(() =>

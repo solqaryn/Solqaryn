@@ -251,11 +251,10 @@ public class AppDbContext : DbContext
 
     private async Task ValidarAislamientoComercialVentasAsync(CancellationToken cancellationToken)
     {
-        var productoIds = ChangeTracker.Entries<VentaDetalle>()
+        var cambios = ChangeTracker.Entries<VentaDetalle>().ToList();
+        var lineas = cambios
             .Where(e => e.State is EntityState.Added or EntityState.Modified)
-            .Select(e => e.Entity.ProductoId)
-            .Where(id => id > 0)
-            .ToHashSet();
+            .Select(e => e.Entity).ToList();
 
         var ventasConfirmandose = ChangeTracker.Entries<Venta>()
             .Where(e => e.State == EntityState.Modified &&
@@ -267,55 +266,83 @@ public class AppDbContext : DbContext
 
         if (ventasConfirmandose.Count > 0)
         {
-            var idsPersistidos = await VentaDetalles
-                .AsNoTracking()
-                .Where(d => ventasConfirmandose.Contains(d.VentaId))
-                .Select(d => d.ProductoId)
-                .Distinct()
+            var sustituidas = cambios.Where(e => e.State is EntityState.Modified or EntityState.Deleted)
+                .Select(e => e.Entity.Id).Where(id => id > 0).ToList();
+            var persistidas = await VentaDetalles.AsNoTracking()
+                .Where(d => ventasConfirmandose.Contains(d.VentaId) && !sustituidas.Contains(d.Id))
                 .ToListAsync(cancellationToken);
-            productoIds.UnionWith(idsPersistidos);
+            lineas.AddRange(persistidas);
         }
 
-        if (productoIds.Count == 0)
+        if (lineas.Count == 0)
             return;
 
-        var productosRastreados = ChangeTracker.Entries<Producto>()
+        var productoIds = lineas.Select(d => d.ProductoId).Where(id => id > 0).ToHashSet();
+        var productos = ChangeTracker.Entries<Producto>()
             .Where(e => productoIds.Contains(e.Entity.Id))
-            .Select(e => e.Entity)
-            .ToList();
-
-        var noVendibleRastreado = productosRastreados
-            .FirstOrDefault(p => p.TipoInventario != TipoInventario.MercaderiaVenta);
-        if (noVendibleRastreado is not null)
+            .Select(e => e.Entity).ToDictionary(p => p.Id);
+        var idsPorConsultar = productoIds.Where(id => !productos.ContainsKey(id)).ToList();
+        if (idsPorConsultar.Count > 0)
         {
-            var motivo = noVendibleRastreado.TipoInventario == TipoInventario.InsumoAdministrativo
-                ? "insumo administrativo"
-                : $"tipo de inventario no vendible ({(int)noVendibleRastreado.TipoInventario})";
-            throw new BusinessRuleException(
-                $"El producto '{noVendibleRastreado.Nombre}' es un {motivo} y no puede venderse ni facturarse.");
+            var persistidos = await TenantQueryBypassGuard.RespectCurrentTenant(
+                    Productos.IgnoreQueryFilters(), this)
+                .AsNoTracking().Where(p => idsPorConsultar.Contains(p.Id))
+                .ToListAsync(cancellationToken);
+            foreach (var producto in persistidos)
+                productos.Add(producto.Id, producto);
         }
 
-        var idsRastreados = productosRastreados.Select(p => p.Id).ToHashSet();
-        var idsPorConsultar = productoIds.Where(id => !idsRastreados.Contains(id)).ToList();
-        if (idsPorConsultar.Count == 0)
+        var empresa = VerifiedCommercialTenant.Resolve(_tenantHttpContextAccessor?.HttpContext);
+        var servicios = new HashSet<int>();
+        foreach (var linea in lineas)
+        {
+            if (linea.TipoInventarioSnapshot is not (null or TipoInventario.MercaderiaVenta or TipoInventario.ServicioNoInventariable))
+                throw new BusinessRuleException("Clasificación comercial no permitida.");
+
+            var esServicio = linea.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable;
+            if (!productos.TryGetValue(linea.ProductoId, out var producto))
+            {
+                if (esServicio)
+                    throw new BusinessRuleException("No se confirmó el catálogo del servicio.");
+                continue; // Los guards de ownership/FK anteriores conservan autoridad.
+            }
+
+            if (!esServicio && producto.TipoInventario == TipoInventario.MercaderiaVenta)
+                continue;
+
+            // El snapshot no puede convertir una mercancía o insumo en servicio,
+            // ni una línea histórica sin clasificación autoriza vender un servicio.
+            if (!esServicio || producto.TipoInventario != TipoInventario.ServicioNoInventariable)
+            {
+                var motivo = producto.TipoInventario == TipoInventario.InsumoAdministrativo
+                    ? "insumo administrativo"
+                    : $"tipo de inventario no vendible ({(int)producto.TipoInventario})";
+                throw new BusinessRuleException(
+                    $"El producto '{producto.Nombre}' es un {motivo} para la clasificación de esta línea y no puede venderse ni facturarse.");
+            }
+
+            if (empresa is not > 0 || producto.EmpresaId != empresa || linea.EmpresaId != empresa)
+                throw new ForbiddenAccessException("La venta de servicios requiere la empresa autorizada.");
+            if (!producto.Activo || producto.Eliminado || producto.Cantidad != 0 ||
+                producto.Precio <= 0 || producto.Costo < 0 ||
+                producto.MarcaId.HasValue || producto.ModeloId.HasValue ||
+                producto.ColorId.HasValue || producto.TallaId.HasValue ||
+                !string.IsNullOrWhiteSpace(producto.Marca) || !string.IsNullOrWhiteSpace(producto.Modelo) ||
+                linea.ProductoVarianteId.HasValue || linea.AlmacenId.HasValue ||
+                linea.UbicacionAlmacenId.HasValue || linea.Cantidad <= 0 ||
+                linea.PrecioUnitario <= 0 || linea.CostoUnitarioSnapshot < 0)
+                throw new BusinessRuleException("Snapshot o catálogo de servicio incompatible con la venta.");
+
+            servicios.Add(producto.Id);
+        }
+
+        if (servicios.Count == 0)
             return;
-
-        var noVendiblePersistido = await TenantQueryBypassGuard.RespectCurrentTenant(
-                Productos.IgnoreQueryFilters(), this)
-            .AsNoTracking()
-            .Where(p => idsPorConsultar.Contains(p.Id) &&
-                        p.TipoInventario != TipoInventario.MercaderiaVenta)
-            .Select(p => new { p.Id, p.Nombre, p.TipoInventario })
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (noVendiblePersistido is not null)
-        {
-            var motivo = noVendiblePersistido.TipoInventario == TipoInventario.InsumoAdministrativo
-                ? "insumo administrativo"
-                : $"tipo de inventario no vendible ({(int)noVendiblePersistido.TipoInventario})";
-            throw new BusinessRuleException(
-                $"El producto '{noVendiblePersistido.Nombre}' es un {motivo} y no puede venderse ni facturarse.");
-        }
+        if (ChangeTracker.Entries<ProductoVariante>().Any(e =>
+                e.State != EntityState.Deleted && servicios.Contains(e.Entity.ProductoId) && !e.Entity.Eliminado) ||
+            await TenantQueryBypassGuard.RespectCurrentTenant(ProductoVariantes.IgnoreQueryFilters(), this)
+                .AnyAsync(v => servicios.Contains(v.ProductoId) && !v.Eliminado, cancellationToken))
+            throw new BusinessRuleException("Un servicio no inventariable no puede tener variantes físicas.");
     }
 
     private async Task PrepararValorizacionComprasAsync(CancellationToken cancellationToken)
