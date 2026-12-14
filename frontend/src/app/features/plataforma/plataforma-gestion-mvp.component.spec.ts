@@ -181,6 +181,12 @@ describe('P1-014.A — alta guiada empresarial', () => {
     expect(c.adminEmpresaClaveNueva()).toBe('');
     expect(c.buscado()?.nombreUsuario).toBe('admin.positivo');
     expect(c.exito()).toContain('creados de forma atómica');
+    expect(c.directorioVigente()).toBeNull();
+    c.empresaNueva.set('Otra empresa');
+    c.crearBorrador();
+    c.crearEmpresa();
+    expect(api.altaControladaConAdministradorNuevo).toHaveBeenCalledOnce();
+    expect(api.crearBorradorEmpresa).not.toHaveBeenCalled();
   });
 
   it('P1014B no anuncia éxito mientras la respuesta HTTP sigue pendiente y rechaza error tardío', () => {
@@ -250,6 +256,26 @@ describe('P1-014.A — alta guiada empresarial', () => {
     expect(api.crearBorradorEmpresa).toHaveBeenCalledOnce();
   });
 
+  it('C02-03.M04.01 exige lectura nueva también después de crear un borrador confirmado', () => {
+    const f = vista(false), c = f.componentInstance;
+    const anterior = c.directorio()!;
+    const refrescos = vi.fn();
+    c.actualizarDirectorio.subscribe(refrescos);
+    c.empresaNueva.set('Primer borrador');
+    c.crearBorrador();
+    expect(c.exito()).toContain('Borrador empresarial inactivo creado');
+    expect(c.directorioVigente()).toBeNull();
+    expect(refrescos).toHaveBeenCalledOnce();
+    c.empresaNueva.set('Segundo borrador');
+    c.crearBorrador();
+    expect(api.crearBorradorEmpresa).toHaveBeenCalledExactlyOnceWith('Primer borrador');
+    f.componentRef.setInput('directorio', { ...anterior });
+    f.detectChanges();
+    expect(api.crearBorradorEmpresa).toHaveBeenCalledOnce();
+    c.crearBorrador();
+    expect(api.crearBorradorEmpresa.mock.calls).toEqual([['Primer borrador'], ['Segundo borrador']]);
+  });
+
   it('P1014B emite éxito solo después de respuesta confirmada, exactamente una vez', () => {
     const respuesta = new Subject<{ empresaId: number; administradorUsuarioId: number }>();
     api.altaControlada.mockReturnValueOnce(respuesta.asObservable());
@@ -271,6 +297,20 @@ describe('P1-014.A — alta guiada empresarial', () => {
     expect(c.exito()).toContain('Empresa creada con administrador existente. ID: 91');
     expect(c.pasoAlta()).toBe(1);
     expect(refrescos).toHaveBeenCalledOnce();
+    expect(c.directorioVigente()).toBeNull();
+    c.empresaNueva.set('Segunda empresa');
+    c.crearEmpresa();
+    c.crearBorrador();
+    expect(api.altaControlada).toHaveBeenCalledOnce();
+    expect(api.crearBorradorEmpresa).not.toHaveBeenCalled();
+    f.componentRef.setInput('directorio', { items: [], puedeCrear: false });
+    f.detectChanges();
+    c.crearEmpresa();
+    expect(api.altaControlada).toHaveBeenCalledOnce();
+    f.componentRef.setInput('directorio', { items: [], puedeCrear: true });
+    f.detectChanges();
+    c.crearEmpresa();
+    expect(api.altaControlada).toHaveBeenCalledTimes(2);
     suscripcion.unsubscribe();
   });
 

@@ -637,6 +637,8 @@ export class PlataformaGestionMvpComponent {
           next: data => {
             this.empresaNueva.set('');
             this.pasoAlta.set(1);
+            this.directorioDescartado.set(this.directorio());
+            this.reiniciarContextoEmpresa();
             this.exito.set('Borrador empresarial inactivo creado. ID: ' + data.empresaId +
               '. Asigna un administrador antes de solicitar su activación.');
             this.actualizarDirectorio.emit();
@@ -719,6 +721,9 @@ export class PlataformaGestionMvpComponent {
               activo: true, bloqueado: false, pendienteAsignacion: false
             });
           }
+          // La respuesta confirma el alta, no la vigencia del listado ni de sus permisos.
+          this.directorioDescartado.set(this.directorio());
+          this.reiniciarContextoEmpresa();
           this.exito.set(crearNuevo
             ? 'Empresa y administrador nuevo creados de forma atómica. ID: ' + data.empresaId
             : 'Empresa creada con administrador existente. ID: ' + data.empresaId);
