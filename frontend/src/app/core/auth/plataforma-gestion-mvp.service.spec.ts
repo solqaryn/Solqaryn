@@ -125,6 +125,84 @@ describe('Microfase 4 — cliente global de gestión MVP', () => {
     expect(errores).toBe(2);
   });
 
+  it('confirma suspensión y reactivación solo con identidad y estado exactos', () => {
+    for (const activa of [false, true]) {
+      const empresa = { id: 3, nombre: 'Empresa A', activa };
+      const miembro = { empresaId: 3, usuarioId: 9, activa };
+      let confirmaciones = 0;
+      api.cambiarEstadoEmpresa(3, activa).subscribe(d => {
+        expect(d).toEqual(empresa);
+        confirmaciones++;
+      });
+      const e = http.expectOne(root + '/empresas/3/estado');
+      expect(e.request.method).toBe('PUT');
+      expect(e.request.body).toEqual({ activa });
+      e.flush({ success: true, data: empresa });
+      api.cambiarMembresia(3, 9, activa).subscribe(d => {
+        expect(d).toEqual(miembro);
+        confirmaciones++;
+      });
+      const m = http.expectOne(root + '/empresas/3/membresias/9/estado');
+      expect(m.request.method).toBe('PUT');
+      expect(m.request.body).toEqual({ activa });
+      m.flush({ success: true, data: miembro });
+      expect(confirmaciones).toBe(2);
+    }
+  });
+
+  it('no confirma una empresa ajena, estado contrario ni respuesta incompleta', () => {
+    let errores = 0;
+    let exitos = 0;
+    const datos = [{}, { id: 4, nombre: 'Empresa B', activa: false },
+      { id: 3, nombre: 'Empresa A', activa: true },
+      { id: 3, nombre: 'Empresa A', activa: 'false' },
+      { id: 3, activa: false }];
+    for (const data of datos) {
+      api.cambiarEstadoEmpresa(3, false).subscribe({
+        next: () => exitos++, error: () => errores++
+      });
+      http.expectOne(root + '/empresas/3/estado').flush({ success: true, data });
+    }
+    expect(errores).toBe(datos.length);
+    expect(exitos).toBe(0);
+  });
+
+  it('no confirma membresía de otra empresa o usuario ni estado ambiguo', () => {
+    let errores = 0;
+    let exitos = 0;
+    const datos = [{}, { empresaId: 4, usuarioId: 9, activa: true },
+      { empresaId: 3, usuarioId: 10, activa: true },
+      { empresaId: 3, usuarioId: 9, activa: false },
+      { empresaId: 3, usuarioId: 9, activa: 'true' }];
+    for (const data of datos) {
+      api.cambiarMembresia(3, 9, true).subscribe({
+        next: () => exitos++, error: () => errores++
+      });
+      http.expectOne(root + '/empresas/3/membresias/9/estado').flush({ success: true, data });
+    }
+    expect(errores).toBe(datos.length);
+    expect(exitos).toBe(0);
+  });
+
+  it('conserva error de autoridad revocada y no reintenta la mutación', () => {
+    let errores = 0;
+    let exitos = 0;
+    api.cambiarEstadoEmpresa(3, false).subscribe({
+      next: () => exitos++, error: () => errores++
+    });
+    http.expectOne(root + '/empresas/3/estado')
+      .flush({}, { status: 403, statusText: 'Forbidden' });
+    api.cambiarMembresia(3, 9, false).subscribe({
+      next: () => exitos++, error: () => errores++
+    });
+    http.expectOne(root + '/empresas/3/membresias/9/estado')
+      .flush({}, { status: 403, statusText: 'Forbidden' });
+    expect(errores).toBe(2);
+    expect(exitos).toBe(0);
+    http.expectNone(root + '/empresas/3/estado');
+    http.expectNone(root + '/empresas/3/membresias/9/estado');
+  });
+
   it('rechaza membresías inválidas o amplias', () => {
     let failed = false;
     api.miembros(22).subscribe({ error: () => { failed = true; } });

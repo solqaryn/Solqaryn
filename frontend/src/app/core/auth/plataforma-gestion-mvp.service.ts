@@ -107,9 +107,14 @@ export class PlataformaGestionMvpService {
   }
 
   cambiarMembresia(empresaId: number, usuarioId: number, activa: boolean) {
-    return this.http.put<ApiResponse<unknown>>(
+    return this.http.put<ApiResponse<{ empresaId: number; usuarioId: number; activa: boolean }>>(
       this.root + '/empresas/' + empresaId + '/membresias/' + usuarioId + '/estado',
-      { activa }).pipe(map(r => this.verificar(r)));
+      { activa }).pipe(map(r => {
+        const d = this.verificar(r);
+        if (d.empresaId !== empresaId || d.usuarioId !== usuarioId || d.activa !== activa)
+          throw new Error('No se confirmó el estado de la membresía solicitada.');
+        return d;
+      }));
   }
 
   cambiarNombreEmpresa(empresaId: number, nombre: string) {
@@ -119,9 +124,14 @@ export class PlataformaGestionMvpService {
   }
 
   cambiarEstadoEmpresa(empresaId: number, activa: boolean) {
-    return this.http.put<ApiResponse<unknown>>(
+    return this.http.put<ApiResponse<{ id: number; nombre: string; activa: boolean }>>(
       this.root + '/empresas/' + empresaId + '/estado', { activa })
-      .pipe(map(r => this.verificar(r)));
+      .pipe(map(r => {
+        const d = this.verificar(r);
+        if (d.id !== empresaId || typeof d.nombre !== 'string' || !d.nombre.trim() || d.activa !== activa)
+          throw new Error('No se confirmó el estado de la empresa solicitada.');
+        return d;
+      }));
   }
 
   crearBorradorEmpresa(nombre: string) {
