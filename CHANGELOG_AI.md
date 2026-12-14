@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-13 Honduras — Lotes 31–32: recuperación de preflight de identidad pública
+
+- Run 49218137441 / 431199b04301c86b628dbc778fd1a636d62a7b9a, job 151413294059: Scope Lock y sintaxis aprobados; recuperación causal PASS; identidad LIVE acreditada backend 0077c848c60e50aa4d19c4c2c5188113fb75ffc6 y frontend 431199b04301c86b628dbc778fd1a636d62a7b9a. MySQL QA 8.4.11 / V12 verificado. Falló la consulta de comparación de nombres de empresa/configuración (SQL stage public matched companies), antes del journal, creación de fixtures o navegador. Cero artefactos y revocación independiente finalizada; el código anterior ocultaba el error SQL concreto.
+- Se elimina la comparación SQL de columnas textuales entre tablas susceptible a collation incompatible. Se conservan la consulta previa de colisión que sí pasó, la identidad pública, el control de fallback y el fingerprint antes/durante/después; se leen proyecciones independientes HEX UTF-8 y se compara conservadoramente sin registrar nombres. Si hay una única empresa, sólo se admite una coincidencia demostrable con cada configuración activa. Si existen al menos dos, dos nombres nuevos no coincidentes no cambian la resolución. Ninguna escritura sin acreditar estas condiciones.
+- Se agrega diagnóstico limitado al código MySQL y SQLSTATE, etapas de fixtures y etiquetas estáticas de aserciones sin datos sensibles. Se conserva la regresión causal exitosa 49215073816 y se acredita cada intento previo; se vuelve a ejecutar únicamente la validación LIVE, sin migraciones ni cambios de aplicación, proveedores, IAM preexistente o ramas. Sin certificación nueva hasta evidencia positiva.
+
 ## 2026-12-13 Honduras — Lotes 31–32: recuperación del gate previo a LIVE
 
 - CI causal 49215073816 / 0077c848c60e50aa4d19c4c2c5188113fb75ffc6: SUCCESS, incluidos los cuatro grupos responsive, 2,836 pruebas backend, 34 unitarias dirigidas de inventario, 105 regresiones visuales y verify-required-closure 151410318071.

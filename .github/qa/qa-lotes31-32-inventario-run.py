@@ -32,7 +32,11 @@ env = dict(os.environ, MYSQL_PWD=os.environ["DB_PASSWORD"])
 args = ["mysql","--protocol=TCP","--default-character-set=utf8mb4","--connect-timeout=12","--ssl-mode=REQUIRED","-h",os.environ["DB_HOST"],"-P",os.environ["DB_PORT"],"-u",os.environ["DB_USER"],os.environ["DB_NAME"],"--batch","--skip-column-names","--raw"]
 def sql(statement, stage):
     result = subprocess.run(args,input=statement,text=True,capture_output=True,env=env,timeout=45)
-    require(result.returncode==0,"SQL stage failed: "+stage)
+    if result.returncode!=0:
+        # Report only numeric MySQL error/SQLSTATE, never raw stderr, SQL or credentials.
+        code=re.search(r"\bERROR ([0-9]{4}) \(([A-Z0-9]{5})\)",result.stderr)
+        detail=(" code="+code.group(1)+" state="+code.group(2)) if code else " code=unavailable"
+        raise RuntimeError("SQL stage failed: "+stage+detail)
     return result.stdout.strip()
 require(sql("SELECT DATABASE(), SUBSTRING_INDEX(CURRENT_USER(),'@',1);","identity").split("\t")==["solqaryn_qa","solqaryn_qa_user"],"QA database identity mismatch")
 run = os.environ["GITHUB_RUN_ID"]
@@ -64,12 +68,14 @@ if sys.argv[1:]==["--cleanup"]:
 
 BASE="0077c848c60e50aa4d19c4c2c5188113fb75ffc6"
 FAILED="2f624233728426fde0cb3d752ac9b790c9b005bb"
+PREVIOUS="431199b04301c86b628dbc778fd1a636d62a7b9a"
 FILES=[".github/qa/qa-lotes31-32-inventario-live.mjs",".github/qa/qa-lotes31-32-inventario-run.py",".github/workflows/qa-ui01-lotes31-32-inventario-live.yml","docs/evidencias/QA_LOTES31_32_INVENTARIO_CANDIDATO_2026-12-13.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
-    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==FAILED and git("rev-parse",FAILED+"^")==BASE,"Exact QA ancestry")
+    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==PREVIOUS and git("rev-parse",PREVIOUS+"^")==FAILED and git("rev-parse",FAILED+"^")==BASE,"Exact QA ancestry")
     require(set(git("diff","--name-only",BASE,head).splitlines())==set(FILES),"Exact inventario harness delta")
     require(set(git("diff","--name-only",FAILED,head).splitlines())==set(FILES),"Exact pre-execution recovery delta")
+    require(set(git("diff","--name-only",PREVIOUS,head).splitlines())==set(FILES),"Exact second recovery delta")
     subprocess.check_call(["git","diff","--check",BASE,head])
     equivalent(BASE,head,("backend","frontend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
@@ -116,6 +122,14 @@ steps={s["name"]:s["conclusion"] for s in prior["steps"]}
 require(steps.get("Alcance y sintaxis antes de acceso QA")=="failure" and steps.get("Cinco rutas de inventario LIVE y conciliacion fisica QA")=="skipped","Previous LIVE not executed")
 require(api("actions/runs/49216420190/artifacts?per_page=100")["total_count"]==0,"Unexpected prior evidence")
 print("QA_LOTES31_32_PREEXECUTION_RECOVERY=PASS",flush=True)
+previous=api("actions/runs/49218137441")
+require(previous["head_sha"]==PREVIOUS and previous["head_branch"]=="qa" and previous["event"]=="push" and previous["run_attempt"]==1 and previous["status"]=="completed" and previous["conclusion"]=="failure","Exact previous SQL preflight failure")
+job=api("actions/jobs/151413294059")
+require(job["run_id"]==49218137441 and job["conclusion"]=="failure","Exact SQL preflight job")
+previous_steps={s["name"]:s["conclusion"] for s in job["steps"]}
+require(previous_steps.get("Alcance y sintaxis antes de acceso QA")=="success" and previous_steps.get("Cinco rutas de inventario LIVE y conciliacion fisica QA")=="failure" and previous_steps.get("Revocacion independiente de empresas y usuarios de prueba")=="success","Previous preflight result")
+require(api("actions/runs/49218137441/artifacts?per_page=100")["total_count"]==0,"Unexpected evidence from preflight")
+print("QA_LOTES31_32_SQL_PREFLIGHT_RECOVERY=PASS",flush=True)
 run_info=api("actions/runs/49215073816")
 require(run_info["head_sha"]==BASE and run_info["head_branch"]=="qa" and run_info["event"]=="push" and run_info["path"]==".github/workflows/qa-ui01-cierre-unico.yml" and run_info["run_attempt"]==1 and run_info["status"]=="completed" and run_info["conclusion"]=="success","Causal CI, sweep and smoke not approved")
 jobs=api("actions/runs/49215073816/jobs?per_page=100")
@@ -127,15 +141,41 @@ pair=stable(head)
 print("QA_LOTES31_32_CAUSAL_AND_IDENTITY=PASS backend="+pair[0]+" frontend="+pair[1],flush=True)
 prefix="qui"+run+secrets.token_hex(6)
 a,b,names=identities(prefix)
-# Adding the test tenants must not change the public store's resolution.
-# At least two existing active companies, or one matching the active public configuration.
-require(sql(f"""SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1 AND (LOWER(TRIM(NombreComercial)) IN ('{a.lower()}','{b.lower()}') OR LOWER(TRIM(NombreVisibleSistema)) IN ('{a.lower()}','{b.lower()}'));""","public identity collision")=="0","Fixture identity matches public store")
-active=int(sql("SELECT COUNT(*) FROM Empresas WHERE Activa=1;","public active companies"))
-matches=int(sql("""SELECT COUNT(DISTINCT e.Id) FROM Empresas e JOIN EmpresaConfiguraciones c ON c.Activa=1 WHERE e.Activa=1 AND (LOWER(TRIM(e.Nombre))=LOWER(TRIM(c.NombreComercial)) OR LOWER(TRIM(e.Nombre))=LOWER(TRIM(c.NombreVisibleSistema));""","public matched companies"))
-require(active>=2 or (active==1 and matches==1),"Public tenant resolution cannot be preserved")
+# Preserve public resolution without comparing textual columns of different
+# MySQL collations. Keep the previous successful collision check, then read
+# both projections separately as UTF-8 HEX (never logged).
 def public_fingerprint():
     return (sql(f"SELECT SHA2(CONCAT_WS(':',Id,HEX(Nombre),Activa),256) FROM Empresas WHERE Nombre NOT IN {names} ORDER BY Id;","non-fixture identity fingerprint"),sql("SELECT SHA2(CONCAT_WS(':',Id,HEX(NombreComercial),HEX(NombreVisibleSistema)),256) FROM EmpresaConfiguraciones WHERE Activa=1 ORDER BY Id;","public configuration fingerprint"))
 public_before=public_fingerprint()
+require(sql(f"""SELECT COUNT(*) FROM EmpresaConfiguraciones WHERE Activa=1 AND (LOWER(TRIM(NombreComercial)) IN ('{a.lower()}','{b.lower()}') OR LOWER(TRIM(NombreVisibleSistema)) IN ('{a.lower()}','{b.lower()}'));""","public identity collision")=="0","Fixture identity matches public store")
+def decoded(value):
+    require(value=="-" or re.fullmatch(r"(?:[0-9A-Fa-f]{2})+",value) is not None,"Invalid HEX identity")
+    return "" if value=="-" else bytes.fromhex(value).decode("utf-8").strip()
+def identity_rows(query,stage,width):
+    data=sql(query,stage)
+    out=[]
+    for row in data.splitlines():
+        fields=row.split("\t")
+        require(len(fields)==width and fields[0].isdigit() and int(fields[0])>0,"Invalid identity projection")
+        out.append((int(fields[0]),tuple(decoded(v) for v in fields[1:])))
+    require(len({r[0] for r in out})==len(out),"Duplicate identity projection")
+    return out
+companies=identity_rows("SELECT Id,COALESCE(NULLIF(HEX(CONVERT(Nombre USING utf8mb4)),''),'-') FROM Empresas WHERE Activa=1 ORDER BY Id;","public active companies",2)
+configs=identity_rows("SELECT Id,COALESCE(NULLIF(HEX(CONVERT(NombreComercial USING utf8mb4)),''),'-'),COALESCE(NULLIF(HEX(CONVERT(NombreVisibleSistema USING utf8mb4)),''),'-') FROM EmpresaConfiguraciones WHERE Activa=1 ORDER BY Id;","public configuration names",3)
+# A new name must not match any active configuration, including any
+# case-folding variant. If there are already >=2 companies, adding two
+# non-matching identities cannot change the resolver's sole-company fallback.
+# For a single company require a provable match with every active config;
+# exact text or ASCII case-insensitive equality is a conservative subset
+# of the application's ordinal case-insensitive comparison.
+def certain_match(left,right):
+    return bool(left and right and (left==right or (left.isascii() and right.isascii() and left.lower()==right.lower())))
+fixture_keys={a.casefold(),b.casefold()}
+require(all(v.casefold() not in fixture_keys for _,vals in configs for v in vals),"Fixture identity matches public configuration")
+active=len(companies)
+require(active>=2 or (active==1 and bool(configs) and all(any(certain_match(companies[0][1][0],v) for v in vals) for _,vals in configs)),"Public tenant resolution cannot be preserved")
+require(public_fingerprint()==public_before,"Public identity changed before fixture creation")
+print("QA_LOTES31_32_PUBLIC_GUARD=PASS",flush=True)
 for table,column in (("Empresas","Nombre"),("Roles","Nombre"),("Usuarios","NombreUsuario")):
     require(sql(f"SELECT COUNT(*) FROM {table} WHERE {column} IN {names};","collision")=="0","Fixture collision")
 def perms(codes):
@@ -156,6 +196,7 @@ def bcrypt(name,password):
     require(re.fullmatch(r"\$2[aby]\$12\$[./A-Za-z0-9]{53}",h) is not None,"Invalid BCrypt")
     return h
 hashes=[bcrypt(a,passwords[0]),bcrypt(b,passwords[1])]
+require(public_fingerprint()==public_before,"Public identity changed before fixture creation")
 journal.write_text(prefix)
 journal.chmod(0o600)
 try:
@@ -176,6 +217,7 @@ try:
     require(len(ids)==6 and all(x.isdigit() and int(x)>0 for x in ids),"Fixture readback missing")
     ea,eb,ua,ub,ra,rb=map(int,ids)
     require(ea!=eb and ua!=ub and ra!=rb,"Fixture identity collision")
+    print("QA_LOTES31_32_EPHEMERAL_IDENTITIES=PASS",flush=True)
     for table in ("Productos","ProductoVariantes","ExistenciasVariante","AjustesInventario","AjusteInventarioDetalles"):
         require(sql(f"SELECT COUNT(*) FROM {table} WHERE EmpresaId IN ({ea},{eb});","empty fixture "+table)=="0","Fixture initially not empty")
     require(public_fingerprint()==public_before,"Existing public identity changed")

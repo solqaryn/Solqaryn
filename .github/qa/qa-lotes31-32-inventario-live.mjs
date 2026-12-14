@@ -248,4 +248,8 @@ async function main(){
   console.log('QA_LOTES31_32_LIVE=PASS');
  }finally{if(ctx)await ctx.close();await browser.close();if(a)await a.dispose();if(b)await b.dispose();await anonymous.dispose();}
 }
-main().catch(()=>{console.error('QA_LOTES31_32_LIVE=FAIL stage='+stage);process.exitCode=1;});
+main().catch(e=>{
+  // Assertion labels are authored constants; never emit response bodies or browser traces.
+  const label=typeof e?.message==='string'&&/^QA_ASSERT:[A-Za-z0-9_ /+.-]{1,100}$/.test(e.message)?e.message.slice(10).replaceAll(' ','_'):'assertion_or_transport';
+  console.error('QA_LOTES31_32_LIVE=FAIL stage='+stage+' reason='+label);process.exitCode=1;
+});
