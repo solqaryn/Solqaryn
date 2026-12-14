@@ -487,6 +487,30 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
     ] },
     { suffix: ' · solicitudes, orden nueva y cuentas por cobrar', routes: [
       '/solicitudes-compra', '/ordenes-compra/nueva', '/cuentas-por-cobrar'
+    ] },
+    { suffix: ' · existencias, ajustes y recepciones', routes: [
+      '/inventario/existencias',
+      '/inventario/existencias/nueva',
+      '/inventario/ajustes',
+      '/inventario/ajustes/nuevo',
+      '/recepciones-compra',
+      '/recepciones-compra/nueva'
+    ] },
+    { suffix: ' · transferencias y conteos', routes: [
+      '/inventario/transferencias',
+      '/inventario/transferencias/nueva',
+      '/inventario/conteos',
+      '/inventario/conteos/nuevo'
+    ] },
+    { suffix: ' · proveedores y cuentas por pagar', routes: [
+      '/facturas-proveedor',
+      '/facturas-proveedor/nueva',
+      '/devoluciones-proveedor',
+      '/devoluciones-proveedor/nueva',
+      '/notas-credito-proveedor',
+      '/notas-credito-proveedor/nueva',
+      '/evaluaciones-proveedor',
+      '/cuentas-por-pagar'
     ] }
   ];
   for (const group of routeGroups)
