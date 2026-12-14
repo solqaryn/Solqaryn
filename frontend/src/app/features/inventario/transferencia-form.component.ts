@@ -12,7 +12,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize, forkJoin } from 'rxjs';
+import { defaultIfEmpty, finalize, forkJoin } from 'rxjs';
 import { Almacen } from '../../core/models/almacen.model';
 import { ProductoVariante } from '../../core/models/producto.model';
 import { TransferenciaInventarioDetalleInput, TransferenciaInventarioFormValue } from '../../core/models/transferencia-inventario.model';
@@ -195,12 +195,23 @@ export class TransferenciaFormComponent implements OnInit {
     }
     if (!this.esValido()) { this.saving = false; return; }
     const operation = this.editando ? this.service.update(this.id, value) : this.service.create(value);
-    operation.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.saving = false)).subscribe({
+    operation.pipe(defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.saving = false)).subscribe({
       next: response => {
         if (!this.editor.valido(accion)) { this.invalidarGuardado(); return; }
         if (response?.success === false) { this.error = response.message || 'No se pudo guardar la transferencia.'; return; }
         if (response?.success !== true || !documentoInventarioValido(response.data, this.editando ? this.id : (response.data?.id ?? 0), ['Borrador'])) { this.invalidarGuardado(); return; }
-        if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/transferencias', response.data.id]);
+        const guardada = response.data;
+        if (guardada.almacenOrigenId !== value.almacenOrigenId || guardada.almacenDestinoId !== value.almacenDestinoId ||
+            (guardada.observaciones ?? '') !== (value.observaciones ?? '').trim() ||
+            guardada.detalles.length !== value.detalles.length ||
+            !value.detalles.every(d => guardada.detalles.some(r => r.productoVarianteId === d.productoVarianteId &&
+              (r.ubicacionOrigenId ?? null) === (d.ubicacionOrigenId ?? null) &&
+              (r.ubicacionDestinoId ?? null) === (d.ubicacionDestinoId ?? null) &&
+              r.cantidadSolicitada === d.cantidadSolicitada))) {
+          this.invalidarGuardado(); return;
+        }
+        this.registroListo = false;
+        if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/transferencias', guardada.id]);
       },
       error: () => this.invalidarGuardado()
     });
@@ -244,10 +255,10 @@ export class TransferenciaFormComponent implements OnInit {
       almacenes: this.almacenService.getActivos(),
       ubicaciones: this.ubicacionService.getActivas(),
       productos: catalogoPaginadoInventario(page => this.productoService.getPaged({ page, pageSize: 200, activo: true, sortBy: 'Nombre', sortDirection: 'asc' }), 200, () => this.editor.valido(this.editando ? 'Editar' : 'Crear'))
-    }).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.catalogLoading = false)).subscribe({
+    }).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.catalogLoading = false)).subscribe({
       next: result => {
         if (!this.editor.valido(this.editando ? 'Editar' : 'Crear')) return;
-        if (result.almacenes?.success !== true || !catalogoInventarioValido(result.almacenes.data, a => typeof a.codigo === 'string' && typeof a.nombre === 'string') ||
+        if (result?.almacenes?.success !== true || !catalogoInventarioValido(result.almacenes.data, a => typeof a.codigo === 'string' && typeof a.nombre === 'string') ||
             result.ubicaciones?.success !== true || !catalogoInventarioValido(result.ubicaciones.data, u => Number.isSafeInteger(u.almacenId) && u.almacenId > 0) ||
             !catalogoInventarioValido(result.productos, p => catalogoInventarioValido(p.variantes, v => v.productoId === p.id && typeof v.activo === 'boolean'))) {
           this.error = 'No se pudieron verificar los catálogos necesarios para la transferencia.'; return;
@@ -269,7 +280,7 @@ export class TransferenciaFormComponent implements OnInit {
 
   private cargarTransferencia(): void {
     this.loading = true;
-    this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
+    this.service.getById(this.id).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
       next: response => {
         if (!this.editor.valido('Editar')) return;
         if (response?.success !== true || !documentoInventarioValido(response.data, this.id, ['Borrador'])) { this.error = 'No se pudo verificar el borrador de transferencia solicitado.'; return; }

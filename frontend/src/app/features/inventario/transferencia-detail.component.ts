@@ -8,7 +8,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { finalize, type Subscription } from 'rxjs';
+import { defaultIfEmpty, finalize, type Subscription } from 'rxjs';
 import { documentoInventarioValido } from './contexto-listado-inventario';
 import { TransferenciaInventario } from '../../core/models/transferencia-inventario.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -227,7 +227,7 @@ export class TransferenciaDetailComponent implements OnInit {
       this.loading = false; this.error = 'Registro no autorizado o inválido.'; return;
     }
     this.loading = true;
-    this.consulta = this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
+    this.consulta = this.service.getById(this.id).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
       next: response => {
         if (!this.editor.valido('Ver')) return;
         if (response?.success !== true || !documentoInventarioValido(response.data, this.id, this.estadosValidos)) {
@@ -251,13 +251,15 @@ export class TransferenciaDetailComponent implements OnInit {
 
   async solicitar(): Promise<void> {
     if (this.busy || this.loading || this.editor.pendiente() || !(this.item?.estado === 'Borrador')) return;
+    const transferencia = this.item;
+    if (!transferencia) return;
     const confirmado = await this.editor.confirmar('CambiarEstado', {
       titulo: 'Solicitar transferencia',
       mensaje: '¿Solicitar esta transferencia? Después de solicitarla ya no podrá editarse como borrador.',
       tipo: 'advertencia',
       confirmarTexto: 'Solicitar'
     });
-    if (!confirmado || !(this.item?.estado === 'Borrador')) return;
+    if (!confirmado || this.item !== transferencia || transferencia.estado !== 'Borrador') return;
     this.runAction(() => this.service.solicitar(this.id), 'Solicitada', 'CambiarEstado');
   }
 
@@ -322,6 +324,8 @@ export class TransferenciaDetailComponent implements OnInit {
 
   async cancelar(): Promise<void> {
     if (this.busy || this.loading || this.editor.pendiente() || !(!!this.item && !['Recibida', 'Cancelada'].includes(this.item.estado))) return;
+    const transferencia = this.item;
+    if (!transferencia) return;
     const motivo = await this.editor.solicitarTexto('Anular', {
       titulo: 'Cancelar transferencia',
       mensaje: 'Indica el motivo obligatorio de cancelación. Esta acción no se puede deshacer.',
@@ -329,7 +333,7 @@ export class TransferenciaDetailComponent implements OnInit {
       confirmarTexto: 'Cancelar transferencia',
       entrada: { etiqueta: 'Motivo de cancelación', requerida: true }
     });
-    if (!motivo || !(!!this.item && !['Recibida', 'Cancelada'].includes(this.item.estado))) return;
+    if (!motivo || this.item !== transferencia || ['Recibida', 'Cancelada'].includes(transferencia.estado)) return;
     this.runAction(() => this.service.cancelar(this.id, { motivo }), 'Cancelada', 'Anular');
   }
 
@@ -352,7 +356,7 @@ export class TransferenciaDetailComponent implements OnInit {
     if (this.busy || this.loading || this.editor.pendiente() || !this.item || !this.editor.valido(permiso)) return;
     this.busy = true;
     this.actionError = '';
-    operationFactory().pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.busy = false)).subscribe({
+    operationFactory().pipe(defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.busy = false)).subscribe({
       next: response => {
         if (!this.editor.valido('Ver') || !this.editor.valido(permiso)) { this.invalidarOperacion(); return; }
         if (response?.success !== true || !documentoInventarioValido(response.data, this.id, [estado])) {

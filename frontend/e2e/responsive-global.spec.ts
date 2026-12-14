@@ -467,6 +467,34 @@ async function certifyRoute(page: Page, route: string, mobile: boolean, errors: 
     await auditGeometry(page, route, mobile);
     expect(await inspectRenderedUiCopy(page), 'Texto interno al terminar interacciones de ' + route).toEqual([]);
   }
+  if (settled && /^\/inventario\/(?:ajustes|existencias)\/(?:nuevo|nueva|\d+\/editar)$/.test(route)) {
+    // A populated hint can wrap to two lines at 320px without causing page overflow.
+    // Assert actual geometry, not merely scrollWidth, after catalogue settlement.
+    if (/^\/inventario\/ajustes\/\d+\/editar$/.test(route)) {
+      await expect(page.locator('app-ajuste-form').getByText('Selecciona la variante física concreta.', { exact: true }).first()).toBeVisible();
+    }
+    await expect.poll(() => page.locator('app-ajuste-form, app-existencia-variante-form').evaluateAll(hosts =>
+      hosts.flatMap(host => {
+        const fields = Array.from(host.querySelectorAll('mat-form-field'));
+        const visible = (node: Element) => {
+          const r = node.getBoundingClientRect();
+          const style = getComputedStyle(node);
+          return r.width > 0 && r.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+        };
+        return fields.flatMap((field, index) => Array.from(field.querySelectorAll('mat-hint, mat-error'))
+          .filter(visible).flatMap(message => {
+            const r = message.getBoundingClientRect();
+            const own = field.getBoundingClientRect();
+            const intersects = fields.some(other => {
+              if (other === field || !visible(other)) return false;
+              const box = other.querySelector('.mat-mdc-text-field-wrapper')?.getBoundingClientRect();
+              return !!box && Math.min(r.right, box.right) - Math.max(r.left, box.left) > 2 &&
+                Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) > 2;
+            });
+            return r.bottom > own.bottom + 2 || intersects ? [{ field: index, intersects }] : [];
+          }));
+      })), { message: 'Ayudas o errores de inventario superpuestos en ' + route }).toEqual([]);
+  }
   const caracteresInvalidos = await page.locator('body').innerText().then(texto => /\uFFFD|Ã[¡©­³º±]/.test(texto));
   expect(caracteresInvalidos, 'Texto con codificación defectuosa en ' + route).toBe(false);
   expect(new URL(page.url()).pathname.replace(/\/$/, '') || '/', `Redirección tardía en ${route}`).toBe(esperado);

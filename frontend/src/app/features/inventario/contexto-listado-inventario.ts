@@ -1,7 +1,7 @@
 import { DestroyRef, inject } from '@angular/core';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
-import { defer, EMPTY, expand, map, reduce, type Observable } from 'rxjs';
+import { defaultIfEmpty, defer, EMPTY, expand, map, reduce, type Observable } from 'rxjs';
 import type { ApiResponse, PagedResult } from '../../core/models/api-response.model';
 import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
 import type { AjusteInventario, EstadoAjusteInventario } from '../../core/models/ajuste-inventario.model';
@@ -44,7 +44,7 @@ export function catalogoPaginadoInventario<T extends { id: number }>(
     const ids = new Set<number>();
     const cargar = (numero: number) => defer(() => {
       if (!vigente()) throw new Error('El contexto del catálogo cambió.');
-      return solicitar(numero).pipe(map(respuesta => {
+      return solicitar(numero).pipe(defaultIfEmpty(null), map(respuesta => {
         if (!vigente() || respuesta?.success !== true || !paginaCoherente(respuesta.data, numero, tamano) ||
             (total !== undefined && respuesta.data.totalCount !== total)) throw new Error('Catálogo paginado incoherente.');
         total = respuesta.data.totalCount;

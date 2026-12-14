@@ -296,6 +296,31 @@ describe('QA — operaciones de documentos: identidad y estado confirmados', () 
     expect(c.item).toBeNull();
   });
 
+  it('Transferencia recupera una lectura vacía y bloquea una mutación sin emisión', async () => {
+    const documento = { id: 1, numero: 'TR-QA', estado: 'Borrador', detalles: [] };
+    const servicio = {
+      getById: vi.fn().mockReturnValueOnce(EMPTY).mockReturnValueOnce(of(ok(documento)))
+        .mockReturnValueOnce(of(ok({ ...documento, estado: 'Solicitada' }))),
+      solicitar: vi.fn(() => EMPTY)
+    };
+    const c = TestBed.runInInjectionContext(() => new TransferenciaDetailComponent(route, router,
+      servicio as unknown as TransferenciaInventarioService, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    expect(c.loading).toBe(false);
+    expect(c.item).toBeNull();
+    expect(c.error).toContain('verificar');
+    c.cargar();
+    expect(c.item?.estado).toBe('Borrador');
+    await c.solicitar();
+    expect(c.busy).toBe(false);
+    expect(c.item).toBeNull();
+    expect(c.error).toContain('Consulta nuevamente');
+    await c.solicitar();
+    expect(servicio.solicitar).toHaveBeenCalledTimes(1);
+    c.cargar();
+    expect(c.item?.estado).toBe('Solicitada');
+  });
+
   it('Transferencia valida cantidades enteras y confirma el detalle físico exacto', async () => {
     const linea = { id: 9, cantidadSolicitada: 3, cantidadAprobada: 3, cantidadDespachada: 3,
       cantidadRecibida: 0, cantidadFaltante: 0, cantidadDanada: 0, cantidadSobrante: 0 };
@@ -444,6 +469,83 @@ describe('QA — catálogos completos y borradores verificables', () => {
       items: [{ id: 1 }], totalCount: 2, page, pageSize: 1, totalPages: 2
     } });
     await expect(firstValueFrom(catalogoPaginadoInventario(cargar, 1, () => true))).rejects.toThrow('duplicado');
+  });
+
+  it.each([1, 2])('rechaza una página de catálogo sin emisión (%s)', async paginaSinRespuesta => {
+    const cargar = (numero: number) => numero === paginaSinRespuesta ? EMPTY : of({
+      success: true, message: '', errors: [], data: {
+        items: [{ id: numero }], totalCount: 2, page: numero, pageSize: 1, totalPages: 2
+      }
+    });
+    await expect(firstValueFrom(catalogoPaginadoInventario(cargar, 1, () => true)))
+      .rejects.toThrow('Catálogo paginado incoherente');
+  });
+
+  it.each([null, '1'])('Transferencia bloquea guardado sin emisión en alta o edición (%s)', async id => {
+    const documento = { id: 1, numero: 'TR-QA', estado: 'Borrador',
+      almacenOrigenId: 1, almacenDestinoId: 2, observaciones: null,
+      detalles: [{ id: 5, productoVarianteId: 1, ubicacionOrigenId: null, ubicacionDestinoId: null, cantidadSolicitada: 1 }] };
+    const servicio = { getById: vi.fn(() => of(ok(documento))), create: vi.fn(() => EMPTY), update: vi.fn(() => EMPTY) };
+    const c = TestBed.runInInjectionContext(() => new TransferenciaFormComponent(ruta(id), router,
+      servicio as unknown as TransferenciaInventarioService, almacenes as unknown as AlmacenService,
+      ubicaciones as unknown as UbicacionAlmacenService, productos as unknown as ProductoService));
+    c.ngOnInit();
+    if (id === null) {
+      c.model.almacenOrigenId = 1;
+      c.model.almacenDestinoId = 2;
+      c.model.detalles[0].productoVarianteId = 1;
+    }
+    expect(c.registroListo).toBe(true);
+    await c.guardar();
+    expect(c.saving).toBe(false);
+    expect(c.registroListo).toBe(false);
+    expect(c.error).toContain('verificar el guardado');
+    await c.guardar();
+    expect(servicio.create).toHaveBeenCalledTimes(id === null ? 1 : 0);
+    expect(servicio.update).toHaveBeenCalledTimes(id === null ? 0 : 1);
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('Transferencia comprueba el contenido persistido y evita un reenvío (%s)', async alterado => {
+    const servicio = { create: vi.fn(() => of(ok({ id: 1, numero: 'TR-QA', estado: 'Borrador',
+      almacenOrigenId: 1, almacenDestinoId: 2, observaciones: null,
+      detalles: [{ id: 5, productoVarianteId: 1, ubicacionOrigenId: null, ubicacionDestinoId: null,
+        cantidadSolicitada: alterado ? 2 : 1 }] }))), update: vi.fn() };
+    const c = TestBed.runInInjectionContext(() => new TransferenciaFormComponent(ruta(null), router,
+      servicio as unknown as TransferenciaInventarioService, almacenes as unknown as AlmacenService,
+      ubicaciones as unknown as UbicacionAlmacenService, productos as unknown as ProductoService));
+    c.ngOnInit();
+    c.model.almacenOrigenId = 1;
+    c.model.almacenDestinoId = 2;
+    c.model.detalles[0].productoVarianteId = 1;
+    await c.guardar();
+    expect(c.registroListo).toBe(false);
+    expect(c.saving).toBe(false);
+    if (alterado) {
+      expect(c.error).toContain('verificar el guardado');
+      expect(router.navigate).not.toHaveBeenCalled();
+    } else {
+      expect(c.error).toBe('');
+      expect(router.navigate).toHaveBeenCalledWith(['/inventario/transferencias', 1]);
+    }
+    await c.guardar();
+    expect(servicio.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('Transferencia exige una lectura efectiva de almacenes y del borrador', async () => {
+    const servicio = { getById: vi.fn(() => EMPTY), update: vi.fn(), create: vi.fn() };
+    const almacenesSinRespuesta = { getActivos: vi.fn(() => EMPTY) };
+    const c = TestBed.runInInjectionContext(() => new TransferenciaFormComponent(ruta('1'), router,
+      servicio as unknown as TransferenciaInventarioService, almacenesSinRespuesta as unknown as AlmacenService,
+      ubicaciones as unknown as UbicacionAlmacenService, productos as unknown as ProductoService));
+    c.ngOnInit();
+    expect(c.catalogLoading).toBe(false);
+    expect(c.loading).toBe(false);
+    expect(c.catalogosValidos).toBe(false);
+    expect(c.registroListo).toBe(false);
+    expect(c.error).toContain('verificar');
+    await c.guardar();
+    expect(servicio.update).not.toHaveBeenCalled();
   });
 
   it('Transferencia rechaza edición de identidad ajena y bloquea el reenvío de un alta incierta', async () => {

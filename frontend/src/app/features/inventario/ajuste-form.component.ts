@@ -70,11 +70,11 @@ import { ProductoService } from '../../services/producto.service';
       @if (!loading() && !catalogLoading() && contextoVigente()) {
         <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
           <div class="grid two">
-            <mat-form-field appearance="outline">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Fecha de ajuste</mat-label>
               <input matInput type="datetime-local" formControlName="fechaAjuste" />
             </mat-form-field>
-            <mat-form-field appearance="outline">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Motivo</mat-label>
               <input matInput formControlName="motivo" maxlength="250" required />
               @if (form.get('motivo')?.hasError('required')) {
@@ -82,7 +82,7 @@ import { ProductoService } from '../../services/producto.service';
               }
             </mat-form-field>
           </div>
-          <mat-form-field appearance="outline" class="full">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full">
             <mat-label>Observaciones</mat-label>
             <textarea matInput rows="3" formControlName="observaciones" maxlength="1000"></textarea>
           </mat-form-field>
@@ -100,7 +100,7 @@ import { ProductoService } from '../../services/producto.service';
             @for (detail of detalles.controls; track detail; let i = $index) {
               <article class="detail" [formGroupName]="i">
                 <span class="detail-number">#{{ i + 1 }}</span>
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Producto</mat-label>
                   <mat-select formControlName="productoId" required (selectionChange)="onProductoChange(i, $event.value)">
                     @for (producto of productos(); track producto) {
@@ -111,7 +111,7 @@ import { ProductoService } from '../../services/producto.service';
                   </mat-select>
                   <mat-error>Selecciona un producto válido.</mat-error>
                 </mat-form-field>
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Variante</mat-label>
                   <mat-select
                     formControlName="productoVarianteId"
@@ -131,7 +131,7 @@ import { ProductoService } from '../../services/producto.service';
                   }
                   <mat-error>Selecciona una variante válida.</mat-error>
                 </mat-form-field>
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Existencia física</mat-label>
                   <mat-select
                     formControlName="existenciaId"
@@ -153,7 +153,7 @@ import { ProductoService } from '../../services/producto.service';
                   }
                   <mat-error>Selecciona una existencia física válida.</mat-error>
                 </mat-form-field>
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Cantidad objetivo</mat-label>
                   <input matInput type="number" min="0" step="1" formControlName="cantidadObjetivo" required />
                   <mat-error>La cantidad objetivo debe ser 0 o mayor.</mat-error>
@@ -194,7 +194,7 @@ import { ProductoService } from '../../services/producto.service';
     header h1, header p { margin: 0; }
     header p:not(.eyebrow) { margin-top: 6px; opacity: .72; }
     .eyebrow { margin: 0 0 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; opacity: .65; }
-    .grid.two { display: grid; grid-template-columns: 1fr 2fr; gap: 16px; }
+    .grid.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; }
     .full { width: 100%; }
     .details-header { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin: 16px 0 12px; }
     .details-header h2, .details-header p { margin: 0; }
@@ -207,10 +207,12 @@ import { ProductoService } from '../../services/producto.service';
     .loading, .error { display: flex; align-items: center; gap: 10px; padding: 24px; border-radius: 12px; }
     .loading { justify-content: center; }
     .error { margin-bottom: 16px; border: 1px solid rgba(244,67,54,.32); background: rgba(244,67,54,.06); }
-    @media (max-width: 1080px) { .detail { grid-template-columns: 1fr 1fr; } .detail-number { grid-column: 1 / -1; padding-top: 0; } }
+    @media (max-width: 1280px) { .detail { grid-template-columns: repeat(2, minmax(0, 1fr)); } .detail-number { grid-column: 1 / -1; padding-top: 0; } }
     @media (max-width: 760px) {
       .form-page { padding: 16px; }
-      .grid.two, .detail { grid-template-columns: 1fr; }
+      .grid.two, .detail { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+      .actions { flex-direction: column-reverse; }
+      .actions button { width: 100%; }
       .detail-number { grid-column: auto; }
       .details-header { align-items: stretch; flex-direction: column; }
     }
