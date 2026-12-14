@@ -1,0 +1,111 @@
+name: QA - Lote 30 cierre integraciones LIVE
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote30-cierre-integraciones-live.yml'
+
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+
+jobs:
+  residual:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '46f0384c970b22e41b631acf1d54e7807c317405'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    environment: QA
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -psolqaryn-ci-qa-disposable-only --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y sintaxis antes de acceso QA
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          python3 -m py_compile .github/qa/qa-lote30-integraciones-live-run.py
+          node --check .github/qa/qa-lote30-integraciones-live.mjs
+      - name: Cliente MySQL 8.4.11 fijado y BCrypt
+        env:
+          QA_REFERENCE_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          cid="$QA_REFERENCE_CONTAINER"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+          test "$(docker inspect --format '{{.Config.Image}} {{.State.Running}}' "$cid")" = 'mysql:8.4.11 true'
+          client_dir="$(mktemp -d "$RUNNER_TEMP/qa-mysql-client.XXXXXX")"
+          printf '#!/usr/bin/env bash\nset -euo pipefail\nexec docker exec -i --env MYSQL_PWD "%s" mysql "$@"\n' "$cid" > "$client_dir/mysql"
+          chmod 700 "$client_dir/mysql"
+          [[ "$("$client_dir/mysql" --version)" == *"8.4.11"* ]]
+          printf '%s\n' "$client_dir" >> "$GITHUB_PATH"
+          if ! command -v htpasswd >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y apache2-utils
+          fi
+          command -v htpasswd
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Chromium con lockfile exacto
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          timeout --kill-after=15s 5m npm ci
+          timeout --kill-after=15s 4m ./node_modules/.bin/playwright install chromium
+          smoke() {
+            timeout --kill-after=5s 45s node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch({headless:true,timeout:30000});try{const p=await b.newPage();await p.goto("about:blank");if(p.url()!=="about:blank")throw Error("Chromium smoke");}finally{await b.close();}'
+          }
+          if ! smoke; then
+            timeout --kill-after=15s 3m ./node_modules/.bin/playwright install-deps chromium
+            smoke
+          fi
+      - name: Integraciones positivas LIVE y reconciliacion QA sin proveedores
+        timeout-minutes: 40
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-lote30-integraciones-live-run.py
+      - name: Revocacion independiente de empresas y usuarios de prueba
+        if: always()
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          if test -f "$RUNNER_TEMP/qa-lote30-integraciones-$GITHUB_RUN_ID.started"; then
+            python3 .github/qa/qa-lote30-integraciones-live-run.py --cleanup
+          fi
+      - name: Evidencia de ejecucion y recuperacion sin credenciales
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote30-integraciones-live
+          path: |
+            ${{ runner.temp }}/qa-lote30-integraciones-result.json
+            ${{ runner.temp }}/qa-lote30-integraciones-*.started
+            ${{ runner.temp }}/qa-lote30-integraciones-*.png
+          if-no-files-found: warn
+          retention-days: 14
