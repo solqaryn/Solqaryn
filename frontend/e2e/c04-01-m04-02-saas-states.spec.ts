@@ -223,3 +223,50 @@ test('C04-02.M04.02 reflow and keyboard recovery preserve distinct states at fiv
     await card.screenshot({ path: testInfo.outputPath('c0402-empty-full-card-'+width+'.png') });
   }
 });
+
+
+// Independent viewport captures: a full-element screenshot can include fixed app chrome
+// after auto-scroll. Check the actual rendered text in the viewport without changing CSS.
+for (const width of [320, 390]) {
+  test('C04-02.M04.02 mobile readable subscription and local table scroll at ' + width, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await statesFixture(page);
+    await page.goto('/configuracion');
+    const card = page.locator('.saas-card');
+    const subscription = card.getByRole('article', { name: 'Suscripción actual' });
+    await expect(subscription.getByRole('heading', { name: 'Plan Base' })).toBeVisible();
+    const code = subscription.getByText('BASE', { exact: true });
+    const state = subscription.getByText('Activa', { exact: true });
+    async function captureReadable(target: ReturnType<Page['locator']>, label: string) {
+      await expect(target).toBeVisible();
+      await target.evaluate(element => element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }));
+      await expect.poll(async () => target.evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const rects = Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0);
+        return rects.length > 0 && rects.every(rect => {
+          const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          return rect.left >= 0 && rect.right <= innerWidth + 1 && rect.top >= 0 &&
+            rect.bottom <= innerHeight + 1 && !!hit && (hit === element || element.contains(hit));
+        });
+      }), { message: label + ' text must be fully in viewport and not covered by fixed chrome' }).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath('c0402-mobile-' + width + '-' + label + '.png') });
+    }
+    await captureReadable(code, 'code');
+    await captureReadable(state, 'state');
+    const tableWrap = card.locator('.table-wrap');
+    const header = tableWrap.getByRole('columnheader', { name: 'Valor máximo' });
+    await expect(tableWrap.getByRole('cell', { name: 'USUARIOS', exact: true })).toBeVisible();
+    await tableWrap.evaluate(element => {
+      element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      element.scrollLeft = element.scrollWidth - element.clientWidth;
+    });
+    await expect.poll(() => tableWrap.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    await captureReadable(header, 'table-right');
+    await tableWrap.evaluate(element => { element.scrollLeft = 0; });
+    await expect.poll(() => tableWrap.evaluate(element => element.scrollLeft)).toBe(0);
+    await captureReadable(tableWrap.getByRole('columnheader', { name: 'Función' }), 'table-left');
+    expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  });
+}
