@@ -19,7 +19,7 @@ public sealed class ConfiguracionWhatsAppEmpresaConfiguration : IEntityTypeConfi
                 "`EmpresaId` > 0");
             table.HasCheckConstraint(
                 "CK_ConfiguracionesWhatsAppEmpresa_Numero_E164",
-                "`NumeroTelefonoE164` REGEXP '^\\+[0-9]{8,15}$'");
+                "`NumeroTelefonoE164` REGEXP '^[+][0-9]{8,15}$'");
             table.HasCheckConstraint(
                 "CK_ConfiguracionesWhatsAppEmpresa_Token_Referencia",
                 "INSTR(`TokenSecretoReferencia`, '://') > 1");

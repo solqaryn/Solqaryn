@@ -35,7 +35,7 @@ public sealed class QaLote30OperacionesAisladasMySqlTests
             throw new InvalidOperationException("Requires the designated disposable QA integration runner.");
 
         return new DbContextOptionsBuilder<AppDbContext>()
-            .UseMySQL($"Server=127.0.0.1;Port=3306;Database=test_qa_l30_{Guid.NewGuid():N};User=root;Password=root;SslMode=Required;",
+            .UseMySQL($"Server=127.0.0.1;Port=3306;Database=test_qa_l30_{Guid.NewGuid():N};User=root;Password=solqaryn-ci-qa-disposable-only;SslMode=Required;",
                 mysql => mysql.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
     }
 
@@ -294,6 +294,16 @@ public sealed class QaLote30OperacionesAisladasMySqlTests
             db.Set<ConfiguracionWhatsAppEmpresa>().Add(new ConfiguracionWhatsAppEmpresa(
                 a.EmpresaId, "+12025550123", "fixture://qa/token", "fixture://qa/webhook"));
             await db.SaveChangesAsync();
+            // Exercise the physical CHECK, not the domain validator.
+            foreach (var invalid in new[] { "12025550123", "+1234567", "+12345678A", "+1234-5678" })
+            {
+                var error = await Assert.ThrowsAsync<MySql.Data.MySqlClient.MySqlException>(() =>
+                    db.Database.ExecuteSqlInterpolatedAsync($"UPDATE ConfiguracionesWhatsAppEmpresa SET NumeroTelefonoE164={invalid} WHERE EmpresaId={a.EmpresaId}"));
+                Assert.Equal(3819, error.Number);
+                Assert.Contains("CK_ConfiguracionesWhatsAppEmpresa_Numero_E164", error.Message);
+            }
+            Assert.Equal("+12025550123", await db.Set<ConfiguracionWhatsAppEmpresa>().AsNoTracking()
+                .Where(x => x.EmpresaId == a.EmpresaId).Select(x => x.NumeroTelefonoE164).SingleAsync());
         }
         var request = new RegistrarEmailEmpresarialRequest("fixture@example.invalid",
             "QA correo aislado", "<p>QA sin despacho</p>", CorrelationId: "qa-l30-mail");
