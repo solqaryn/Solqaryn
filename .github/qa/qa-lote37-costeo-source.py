@@ -80,7 +80,11 @@ for t in data["tables"]:
         actual=[x for x in actual if x not in ("EmpresaId","EmpresaVigenteId")]
     require(actual==data["columns"][t],"Unexpected source columns "+t)
     where="WHERE MigrationId<>'"+marker+"'" if t=="__EFMigrationsHistory" and not before else ""
-    require(fingerprint(t,actual,where)==data["data"][t],"Source data differs from verified backup "+t)
+    if fingerprint(t,actual,where)!=data["data"][t]:
+        if before:
+            print("QA_COSTEO_BACKUP_DATA_DRIFT="+t,flush=True)
+            raise SystemExit(42)
+        raise RuntimeError("Source data differs from verified backup "+t)
 if before:
     require(scalar("SELECT COUNT(*) FROM INFORMATION_SCHEMA.PROCESSLIST WHERE DB=DATABASE() AND ID<>CONNECTION_ID() AND COMMAND<>'Sleep'","active sessions final")=="0","Concurrent QA operation")
     print("QA_COSTEO_SOURCE_BEFORE=PASS tables=142 history=121 backup_exact=YES",flush=True)

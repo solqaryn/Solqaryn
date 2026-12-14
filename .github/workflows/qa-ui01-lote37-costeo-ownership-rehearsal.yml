@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   costeo-restore:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'a7b251e528fd4f72d37e5727991249a063a9c812'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '3bd4ddf2513822016b8c1df545188d45f800ccd7'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     environment: QA
@@ -43,10 +43,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'a7b251e528fd4f72d37e5727991249a063a9c812'
+          test "$(git rev-parse HEAD^)" = '3bd4ddf2513822016b8c1df545188d45f800ccd7'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
-          git diff --quiet HEAD^ HEAD -- .agents scripts/verify-project-scope.mjs
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents render.yaml .github/qa/qa-lote37-costeo-ownership.sql .github/qa/qa-lote37-costeo-ownership-verify.py .github/workflows/qa-ci.yml .github/workflows/qa-ui01-cierre-unico.yml
+          test "$(gh api repos/solqaryn/Solqaryn/git/ref/heads/qa --jq .object.sha)" = "$GITHUB_SHA"
+          gh api repos/solqaryn/Solqaryn/actions/runs/49388328506 | jq -e '.head_sha=="3bd4ddf2513822016b8c1df545188d45f800ccd7" and .head_branch=="qa" and .run_attempt==1 and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/152005363904 | jq -e '.run_id==49388328506 and .conclusion=="failure" and ([.steps[] | select(.conclusion=="failure") | .name]==["Verificar respaldo recuperable desde GitHub antes de aplicar"]) and ([.steps[] | select(.name=="Ensayar propiedad y preservar todas las filas de la copia" and .conclusion=="success")]|length)==1 and ([.steps[] | select(.name=="Aplicar una sola vez V13 en QA y verificar origen" and .conclusion=="skipped")]|length)==1' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/49372784364 | jq -e '.head_sha=="928672ef95ca77a4c49fc82d1f89e45861f10855" and .head_branch=="qa" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/16800527594 | jq -e '.workflow_run.id==49372784364 and .expired==false and .digest=="sha256:9e40c2b917324dbb346c26f3e706e74a37fd327697cdea887d4872662089754d"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/49375501138 | jq -e '.head_sha=="549553bc45fd4127a77bb631c11c64305e08a5f7" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"' >/dev/null
@@ -73,21 +76,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for attempt in $(seq 1 120); do
-            run="$(gh api "repos/solqaryn/Solqaryn/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=50" | jq -c --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.path==".github/workflows/qa-ui01-cierre-unico.yml" and .head_sha==$sha and .head_branch=="qa" and .run_attempt==1)] | first // empty')"
-            if test -n "$run"; then
-              if test "$(jq -r '.status' <<<"$run")" = completed; then
-                jq -e '.conclusion=="success"' <<<"$run" >/dev/null
-                id="$(jq -r '.id' <<<"$run")"
-                gh api "repos/solqaryn/Solqaryn/actions/runs/$id/jobs?per_page=100" | jq -e '.total_count>0 and ([.jobs[] | select(.conclusion!="success" and .conclusion!="skipped")] | length)==0 and ([.jobs[] | select(.name | test("Backend";"i")) | select(.conclusion=="success")] | length)>0 and ([.jobs[] | select(.name | test("Frontend";"i")) | select(.conclusion=="success")] | length)>0' >/dev/null
-                echo "QA_COSTEO_CAUSAL_CI=PASS run=$id"
-                exit 0
-              fi
-            fi
-            sleep 30
-          done
-          echo 'CI causal no concluido; origen intacto' >&2
-          exit 1
+          gh api repos/solqaryn/Solqaryn/actions/runs/49388328920 | jq -e '.head_sha=="3bd4ddf2513822016b8c1df545188d45f800ccd7" and .head_branch=="qa" and .run_attempt==1 and .status=="completed" and .conclusion=="success" and .path==".github/workflows/qa-ui01-cierre-unico.yml"' >/dev/null
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/49388328920/jobs?per_page=100' | jq -e '.total_count==(.jobs|length) and ([.jobs[] | select(.conclusion!="success" and .conclusion!="skipped")] | length)==0 and ([.jobs[] | select(.id==152006952818 or .id==152006952901 or .id==152006953011 or .id==152006953400) | select(.conclusion=="success")] | length)==4' >/dev/null
+          echo 'QA_COSTEO_CAUSAL_CI=PASS run=49388328920 equivalencia=aplicacion_intacta'
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.401'
@@ -106,7 +97,77 @@ jobs:
           dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
           dotnet ef migrations script 20261213140000_QaCargaMasivaOwnershipV12 20261214140000_QaCosteoOwnership --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --output "$RUNNER_TEMP/qa-costeo-exact.sql"
           test -s "$RUNNER_TEMP/qa-costeo-exact.sql"
+      - name: Recuperar respaldo aprobado y comprobar equivalencia de origen
+        id: prior
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          BACKUP_PASSPHRASE: ${{ secrets.SOLQARYN_QA_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          digest='3b78aa7835e5a3ac193edc087b524f30b441efa9993faa7bad57cd7d4a7ecdc7'
+          archive="$RUNNER_TEMP/qa-costeo-published.zip"
+          verified=0
+          for attempt in $(seq 1 12); do
+            if gh api repos/solqaryn/Solqaryn/actions/artifacts/16809607170 | jq -e --arg digest "sha256:$digest" '.id==16809607170 and .expired==false and .size_in_bytes==1690715 and .digest==$digest and .workflow_run.id==49388328506 and .workflow_run.head_sha=="3bd4ddf2513822016b8c1df545188d45f800ccd7" and .workflow_run.head_branch=="qa"' >/dev/null &&
+               gh api repos/solqaryn/Solqaryn/actions/artifacts/16809607170/zip > "$archive" &&
+               printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -; then
+              verified=1
+              break
+            fi
+            sleep 5
+          done
+          test "$verified" = 1
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, zipfile
+          temp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          folder=temp/"solqaryn-qa-oracle-backup"
+          folder.mkdir(mode=0o700)
+          backup={"qa.sql.enc","qa-plaintext.sha256","qa-encrypted.sha256","qa-rowcounts.json","qa-source-grants.sha256"}
+          extra={"qa-costeo-exact.sql","qa-costeo-before.json","qa-lote37-costeo-ownership-result.json","qa-lote37-costeo-ownership.sql"}
+          with zipfile.ZipFile(temp/"qa-costeo-published.zip") as z:
+              assert z.testzip() is None
+              members=[n for n in z.namelist() if not n.endswith("/")]
+              byname={pathlib.PurePosixPath(n).name:n for n in members}
+              assert len(members)==len(byname)==9 and set(byname)==backup|extra
+              for n in backup:
+                  (folder/n).write_bytes(z.read(byname[n]))
+              assert z.read(byname["qa-costeo-exact.sql"])==(temp/"qa-costeo-exact.sql").read_bytes(), "EF script equivalence"
+              assert z.read(byname["qa-lote37-costeo-ownership.sql"])==pathlib.Path(".github/qa/qa-lote37-costeo-ownership.sql").read_bytes(), "Canonical DDL equivalence"
+              for n in ("qa-costeo-before.json","qa-lote37-costeo-ownership-result.json"):
+                  (temp/n).write_bytes(z.read(byname[n]))
+          result=json.loads((temp/"qa-lote37-costeo-ownership-result.json").read_text())
+          assert result["sha"]=="3bd4ddf2513822016b8c1df545188d45f800ccd7" and result["environment"]=="QA" and result["physical"]=="PASS"
+          assert result["efMigration"]=="20261214140000_QaCosteoOwnership" and result["efHistory"]==122 and result["tablesPreserved"]==142
+          assert result["sourceWrites"]==0 and result["historicalOwnersAssigned"]==0 and result["negativeConstraints"]==4 and result["independentCurrentPolicies"]==2
+          assert hashlib.sha256(pathlib.Path(".github/qa/qa-lote37-costeo-ownership.sql").read_bytes()).hexdigest()==result["ddlSha256"]
+          print("QA_COSTEO_PRIOR_ARTIFACT=PASS")
+          PY
+          folder="$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          (cd "$folder"; sha256sum -c qa-encrypted.sha256)
+          test "$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$folder/qa.sql.enc" | sha256sum | cut -d' ' -f1)" = "$(cat "$folder/qa-plaintext.sha256")"
+          set +e
+          python3 .github/qa/qa-lote37-costeo-source.py before
+          status=$?
+          set -e
+          if test "$status" = 0; then
+            echo 'reuse=true' >> "$GITHUB_OUTPUT"
+            echo QA_COSTEO_PRIOR_RESTORE_AND_EF_EQUIVALENCE=PASS
+          elif test "$status" = 42; then
+            rm -rf "$folder"
+            rm -f "$RUNNER_TEMP/qa-costeo-before.json" "$RUNNER_TEMP/qa-lote37-costeo-ownership-result.json"
+            echo 'reuse=false' >> "$GITHUB_OUTPUT"
+            echo QA_COSTEO_BACKUP_REFRESH_REQUIRED=YES
+          else
+            exit "$status"
+          fi
       - name: Respaldo cifrado exclusivamente lectura de QA actual
+        if: steps.prior.outputs.reuse == 'false'
         env:
           DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
           DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
@@ -148,6 +209,7 @@ jobs:
           echo QA_SOURCE_IAM_UNCHANGED=PASS
           echo QA_ORIGINAL_DB_WRITES=0
       - name: Restaurar copia cifrada local sin credenciales de origen
+        if: steps.prior.outputs.reuse == 'false'
         env:
           BACKUP_PASSPHRASE: ${{ secrets.SOLQARYN_QA_BACKUP_PASSPHRASE }}
         run: |
@@ -162,12 +224,14 @@ jobs:
           env -u BACKUP_PASSPHRASE -u MYSQL_PWD LOCAL_MYSQL_PASSWORD=solqaryn-ci-qa-disposable-only QA_SNAPSHOT_TABLE_COUNT=142 python3 .github/qa/qa-checkout-v6-verify.py verify-restore
           echo QA_COSTEO_BACKUP_RESTORE=PASS
       - name: Ensayar propiedad y preservar todas las filas de la copia
+        if: steps.prior.outputs.reuse == 'false'
         env:
           LOCAL_MYSQL_PASSWORD: solqaryn-ci-qa-disposable-only
         run: |
           set -euo pipefail
           python3 .github/qa/qa-lote37-costeo-ownership-verify.py rehearse
       - name: Evidencia y respaldo cifrado sin datos en claro
+        if: steps.prior.outputs.reuse == 'false'
         id: backup_evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -185,6 +249,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Verificar respaldo recuperable desde GitHub antes de aplicar
+        if: steps.prior.outputs.reuse == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ steps.backup_evidence.outputs.artifact-id }}
@@ -194,9 +259,17 @@ jobs:
           [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
           digest="${ARTIFACT_DIGEST#sha256:}"
           [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
-          gh api "repos/solqaryn/Solqaryn/actions/artifacts/$ARTIFACT_ID" | jq -e --arg id "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg digest "sha256:$digest" '.expired==false and (.workflow_run.id|tostring)==$id and .workflow_run.head_sha==$sha and .digest==$digest' >/dev/null
-          gh api "repos/solqaryn/Solqaryn/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/qa-costeo-published.zip"
-          printf '%s  %s\n' "$digest" "$RUNNER_TEMP/qa-costeo-published.zip" | sha256sum -c -
+          verified=0
+          for attempt in $(seq 1 12); do
+            if gh api "repos/solqaryn/Solqaryn/actions/artifacts/$ARTIFACT_ID" | jq -e --arg id "$ARTIFACT_ID" --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg digest "sha256:$digest" '(.id|tostring)==$id and .expired==false and .size_in_bytes>0 and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha and .workflow_run.head_branch=="qa" and .digest==$digest' >/dev/null &&
+               gh api "repos/solqaryn/Solqaryn/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/qa-costeo-published.zip" &&
+               printf '%s  %s\n' "$digest" "$RUNNER_TEMP/qa-costeo-published.zip" | sha256sum -c -; then
+              verified=1
+              break
+            fi
+            sleep 5
+          done
+          test "$verified" = 1
           python3 - <<'PY'
           import hashlib, os, pathlib, zipfile
           temp=pathlib.Path(os.environ["RUNNER_TEMP"])
