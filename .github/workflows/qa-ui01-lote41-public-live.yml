@@ -9,14 +9,29 @@ permissions:
   actions: read
   statuses: read
 concurrency:
-  group: qa-lote41-public-readonly
+  group: qa-fn-05-live-admin
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f9169ea73b31aa86c428fbe5eecd36a4feada213'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd6870ff7cd44e38f9c161c370e87b6c3ece06de9' && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 36
     environment: QA
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -psolqaryn-ci-qa-disposable-only --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -27,70 +42,64 @@ jobs:
           node-version: '24.21.0'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Scope Lock y equivalencia de CI aprobado
+      - name: Scope Lock, CI causal y evidencia parcial anterior
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = f9169ea73b31aa86c428fbe5eecd36a4feada213
-          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents render.yaml AGENTS.md docs/PROJECT_SCOPE_LOCK.md
+          test "$(git rev-parse HEAD^)" = d6870ff7cd44e38f9c161c370e87b6c3ece06de9
+          git diff --quiet f9169ea73b31aa86c428fbe5eecd36a4feada213 HEAD -- backend frontend scripts .agents render.yaml AGENTS.md docs/PROJECT_SCOPE_LOCK.md
           gh api repos/solqaryn/Solqaryn/actions/runs/49401860864 | jq -e '.head_sha=="f9169ea73b31aa86c428fbe5eecd36a4feada213" and .head_branch=="qa" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
-          gh api 'repos/solqaryn/Solqaryn/actions/runs/49401860864/jobs?per_page=100' | jq -e '.total_count==64 and ([.jobs[] | select(.conclusion=="success")]|length)==10 and ([.jobs[] | select(.conclusion!="success" and .conclusion!="skipped")]|length)==0' >/dev/null
-          node --check .github/qa/qa-lote41-public-live.mjs
-          echo QA_LOTE41_CAUSAL_CI=PASS
-      - name: Instalar Chromium desde lockfile
+          gh api repos/solqaryn/Solqaryn/actions/runs/49415943252 | jq -e '.head_sha=="0a33641918a0a40ab2e39135ebc6994b079181e7" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16818394910 | jq -e '.workflow_run.id==49415943252 and .expired==false and .digest=="sha256:c14ec64ad039cc78a23add79f341546f7921e0c9d7383fe672262bb579145280"' >/dev/null
+          gh run download 49415943252 --name qa-lote41-public-live --dir "$RUNNER_TEMP/qa41-causal"
+          jq -e '.sha=="0a33641918a0a40ab2e39135ebc6994b079181e7" and .environment=="QA" and .lot==41 and .result=="FAIL" and .writes==0 and .privateGuard=="PASS" and .emptySearch=="PASS" and .notFound=="PASS" and .routes.productos.widths==16 and .routes.ofertas.widths==16 and .routes.categorias.widths==16 and .routes.categoria=="NOT_RUN_NO_PUBLISHED_CATEGORY"' "$RUNNER_TEMP/qa41-causal/qa-lote41-public-live.json" >/dev/null
+          python3 -m py_compile .github/qa/qa-lote41-public-residual.py
+          python3 .github/qa/qa-lote41-public-residual.py --self-test
+          node --check .github/qa/qa-lote41-public-residual.mjs
+          echo QA_LOTE41_CAUSAL_EQUIVALENCE=PASS
+      - name: Cliente MySQL fijado
+        env:
+          QA_REFERENCE_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          cid="$QA_REFERENCE_CONTAINER"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+          test "$(docker inspect --format '{{.Config.Image}} {{.State.Running}}' "$cid")" = 'mysql:8.4.11 true'
+          client_dir="$(mktemp -d "$RUNNER_TEMP/qa-mysql-client.XXXXXX")"
+          printf '#!/usr/bin/env bash\nset -euo pipefail\nexec docker exec -i --env MYSQL_PWD "%s" mysql "$@"\n' "$cid" > "$client_dir/mysql"
+          chmod 700 "$client_dir/mysql"
+          [[ "$("$client_dir/mysql" --version)" == *"8.4.11"* ]]
+          printf '%s\n' "$client_dir" >> "$GITHUB_PATH"
+      - name: Chromium desde lockfile
         working-directory: frontend
         run: |
           set -euo pipefail
           npm ci
           ./node_modules/.bin/playwright install --with-deps chromium
-      - name: Acreditar despliegue equivalente y validar catalogo sin escrituras
+      - name: LIVE residual poblado, ofertas, aislamiento y limpieza QA
+        timeout-minutes: 26
         env:
           GH_TOKEN: ${{ github.token }}
-          PYTHONPATH: .github/qa
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-lote41-public-residual.py
+      - name: Limpieza independiente de fixtures exclusivos del run
+        if: always()
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
         run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import json, os, subprocess, time
-          from pathlib import Path
-          from qa_catalog_recovery import identity, equivalent, api, GUARDS
-          from qa_ui01_live_identity import require
-          head = os.environ['GITHUB_SHA']
-          def deployed():
-              pair = identity(head)
-              equivalent(pair[1], head, ('frontend', *GUARDS))
-              require(any(s.get('context') == 'Vercel \u2013 solqaryn_qa' and s.get('state') == 'success' for s in api(f'commits/{pair[1]}/status').get('statuses', [])), 'Vercel QA status missing')
-              return pair
-          previous, count = None, 0
-          for attempt in range(30):
-              try:
-                  pair = deployed()
-                  count = count + 1 if pair == previous else 1
-                  previous = pair
-                  if count == 3:
-                      break
-              except (RuntimeError, subprocess.SubprocessError, OSError, ValueError):
-                  previous, count = None, 0
-              time.sleep(10)
-          else:
-              raise RuntimeError('Equivalent stable QA deployment unavailable')
-          print('QA_LOTE41_DEPLOY_IDENTITY=PASS backend='+pair[0]+' frontend='+pair[1], flush=True)
-          subprocess.run(['node','.github/qa/qa-lote41-public-live.mjs'],check=True,timeout=900)
-          require(deployed() == pair, 'Deployment changed during test')
-          path = Path(os.environ['RUNNER_TEMP']) / 'qa-lote41-public-live.json'
-          result = json.loads(path.read_text())
-          require(result.get('result')=='PASS' and result.get('writes')==0,'Incomplete public LIVE result')
-          result.update(backend=pair[0],frontend=pair[1],stable='PASS',causalCi=49401860864)
-          path.write_text(json.dumps(result,indent=2))
-          print('QA_LOTE41_LIVE_STABLE=PASS',flush=True)
-          PY
-      - name: Publicar evidencia sin datos comerciales ni credenciales
+          if test -f "$RUNNER_TEMP/qa41-$GITHUB_RUN_ID.started.json"; then
+            python3 .github/qa/qa-lote41-public-residual.py --cleanup
+          fi
+      - name: Publicar evidencia residual sin credenciales
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: qa-lote41-public-live
-          path: ${{ runner.temp }}/qa-lote41-public-live.json
+          name: qa-lote41-public-residual
+          path: |
+            ${{ runner.temp }}/qa41-residual.json
+            ${{ runner.temp }}/qa41-*.started.json
           if-no-files-found: warn
           retention-days: 14
