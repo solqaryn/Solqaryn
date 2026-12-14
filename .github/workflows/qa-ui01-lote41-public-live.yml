@@ -13,9 +13,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd6870ff7cd44e38f9c161c370e87b6c3ece06de9' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '32835ef77aa8e777384af397ddbffbcd40148f37' && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 36
+    timeout-minutes: 24
     environment: QA
     env:
       DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
@@ -40,26 +40,35 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Scope Lock, CI causal y evidencia parcial anterior
+      - name: Scope Lock y recuperacion de evidencia exacta del lote 41
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = d6870ff7cd44e38f9c161c370e87b6c3ece06de9
+          test "$(git rev-parse HEAD^)" = 32835ef77aa8e777384af397ddbffbcd40148f37
           git diff --quiet f9169ea73b31aa86c428fbe5eecd36a4feada213 HEAD -- backend frontend scripts .agents render.yaml AGENTS.md docs/PROJECT_SCOPE_LOCK.md
           gh api repos/solqaryn/Solqaryn/actions/runs/49401860864 | jq -e '.head_sha=="f9169ea73b31aa86c428fbe5eecd36a4feada213" and .head_branch=="qa" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
-          gh api repos/solqaryn/Solqaryn/actions/runs/49415943252 | jq -e '.head_sha=="0a33641918a0a40ab2e39135ebc6994b079181e7" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
-          gh api repos/solqaryn/Solqaryn/actions/artifacts/16818394910 | jq -e '.workflow_run.id==49415943252 and .expired==false and .digest=="sha256:c14ec64ad039cc78a23add79f341546f7921e0c9d7383fe672262bb579145280"' >/dev/null
-          gh run download 49415943252 --name qa-lote41-public-live --dir "$RUNNER_TEMP/qa41-causal"
-          jq -e '.sha=="0a33641918a0a40ab2e39135ebc6994b079181e7" and .environment=="QA" and .lot==41 and .result=="FAIL" and .writes==0 and .privateGuard=="PASS" and .emptySearch=="PASS" and .notFound=="PASS" and .routes.productos.widths==16 and .routes.ofertas.widths==16 and .routes.categorias.widths==16 and .routes.categoria=="NOT_RUN_NO_PUBLISHED_CATEGORY"' "$RUNNER_TEMP/qa41-causal/qa-lote41-public-live.json" >/dev/null
-          python3 -m py_compile .github/qa/qa-lote41-public-residual.py
+          gh api repos/solqaryn/Solqaryn/actions/runs/49420791632 | jq -e '.head_sha=="32835ef77aa8e777384af397ddbffbcd40148f37" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/152120359109 | jq -e '.run_id==49420791632 and .conclusion=="failure" and ([.steps[] | select(.name=="Scope Lock, CI causal y evidencia parcial anterior" and .conclusion=="success")]|length)==1 and ([.steps[] | select(.name=="Chromium desde lockfile" and .conclusion=="success")]|length)==1 and ([.steps[] | select(.name=="Publicar evidencia residual sin credenciales" and .conclusion=="success")]|length)==1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16824392668 | jq -e '.workflow_run.id==49420791632 and .workflow_run.head_sha=="32835ef77aa8e777384af397ddbffbcd40148f37" and .expired==false and .digest=="sha256:f4a82dd092bcbcb8ecc47575a8243730d588fad013c695752b56e810c96317f1"' >/dev/null
+          gh api --allow-escape-sequences repos/solqaryn/Solqaryn/actions/jobs/152120359109/logs > "$RUNNER_TEMP/qa41-prior.log"
+          grep -Fq 'QA_LOTE41_PUBLIC_POPULATED_BROWSER=PASS' "$RUNNER_TEMP/qa41-prior.log"
+          grep -Fq 'QA_LOTE41_FIXTURE_CREATED=PASS' "$RUNNER_TEMP/qa41-prior.log"
+          grep -Fq 'SQL remove unreferenced exact fixtures failed code=3161 state=HY000' "$RUNNER_TEMP/qa41-prior.log"
+          rm "$RUNNER_TEMP/qa41-prior.log"
+          gh run download 49420791632 --name qa-lote41-public-residual --dir "$RUNNER_TEMP/qa41-residual-source"
+          python3 -m py_compile .github/qa/qa-lote41-public-residual.py .github/qa/qa-lote41-public-cleanup.py
           python3 .github/qa/qa-lote41-public-residual.py --self-test
-          node --check .github/qa/qa-lote41-public-residual.mjs
-          echo QA_LOTE41_CAUSAL_EQUIVALENCE=PASS
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import importlib.util, os
+          from pathlib import Path
+          spec=importlib.util.spec_from_file_location('cleanup',Path('.github/qa/qa-lote41-public-cleanup.py'))
+          m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+          m.evidence(Path(os.environ['RUNNER_TEMP'])/'qa41-residual-source')
+          print('QA_LOTE41_PRIOR_BROWSER_AND_JOURNAL=PASS')
+          PY
       - name: Cliente MySQL fijado
         env:
           QA_REFERENCE_CONTAINER: ${{ job.services.mysql.id }}
@@ -73,33 +82,17 @@ jobs:
           chmod 700 "$client_dir/mysql"
           [[ "$("$client_dir/mysql" --version)" == *"8.4.11"* ]]
           printf '%s\n' "$client_dir" >> "$GITHUB_PATH"
-      - name: Chromium desde lockfile
-        working-directory: frontend
-        run: |
-          set -euo pipefail
-          npm ci
-          ./node_modules/.bin/playwright install --with-deps chromium
-      - name: LIVE residual poblado, ofertas, aislamiento y limpieza QA
-        timeout-minutes: 26
+      - name: Recuperar solo seis filas retiradas y verificar ausencia LIVE
+        timeout-minutes: 18
         env:
           GH_TOKEN: ${{ github.token }}
           DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
-        run: python3 .github/qa/qa-lote41-public-residual.py
-      - name: Limpieza independiente de fixtures exclusivos del run
-        if: always()
-        env:
-          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
-        run: |
-          if test -f "$RUNNER_TEMP/qa41-$GITHUB_RUN_ID.started.json"; then
-            python3 .github/qa/qa-lote41-public-residual.py --cleanup
-          fi
-      - name: Publicar evidencia residual sin credenciales
+        run: python3 .github/qa/qa-lote41-public-cleanup.py
+      - name: Publicar evidencia de limpieza y equivalencia
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: qa-lote41-public-residual
-          path: |
-            ${{ runner.temp }}/qa41-residual.json
-            ${{ runner.temp }}/qa41-*.started.json
+          name: qa-lote41-cleanup-recovery
+          path: ${{ runner.temp }}/qa41-cleanup-result.json
           if-no-files-found: warn
           retention-days: 14

@@ -164,7 +164,7 @@ def cleanup(prefix, owner):
         f"UPDATE Descuentos SET Activo=0,Eliminado=1 WHERE {preds['Descuentos']};\n"+
         f"UPDATE Productos SET Activo=0,Eliminado=1 WHERE {preds['Productos']};\n"+
         f"UPDATE Categorias SET Activa=0,Eliminada=1 WHERE {preds['Categorias']};\nCOMMIT;",'retire exact fixtures')
-    parts=['CREATE TEMPORARY TABLE qa41_guard (id INT PRIMARY KEY) ENGINE=MEMORY;','INSERT INTO qa41_guard VALUES(0);','START TRANSACTION;']
+    parts=['CREATE TEMPORARY TABLE qa41_guard (id INT PRIMARY KEY) ENGINE=InnoDB;','INSERT INTO qa41_guard VALUES(0);','START TRANSACTION;']
     for table in TABLES:
         parts.append(f'SELECT Id FROM {table} WHERE {preds[table]} FOR UPDATE;')
     parts.append(f"DELETE dp FROM DescuentoProductos dp WHERE dp.EmpresaId={owner} AND dp.DescuentoId IN (SELECT Id FROM Descuentos WHERE {preds['Descuentos']}) AND dp.ProductoId IN (SELECT Id FROM Productos WHERE {preds['Productos']});")
