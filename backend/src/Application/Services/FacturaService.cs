@@ -317,6 +317,7 @@ public class FacturaService : IFacturaService
         {
             ProductoId = d.ProductoId,
             ProductoVarianteId = d.ProductoVarianteId,
+            TipoInventarioSnapshot = d.TipoInventarioSnapshot,
             ProductoNombre = d.ProductoNombre,
             ProductoMarca = d.ProductoMarca,
             ProductoModelo = d.ProductoModelo,

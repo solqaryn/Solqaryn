@@ -101,6 +101,61 @@ public class VentaServiceTests
     }
 
     [Fact]
+    public async Task ServicioComercial_VentaFacturaYAnulacion_NoMueveExistencias()
+    {
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 17;
+        var accessor = new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http };
+        var producto = new Producto { Id = 18, EmpresaId = 17, Nombre = "Servicio", Activo = true,
+            TipoInventario = TipoInventario.ServicioNoInventariable, Precio = 75m, Costo = 5m };
+        _productoRepoMock.Setup(r => r.GetByIdAsync(18)).ReturnsAsync(producto);
+        _productoRepoMock.Setup(r => r.GetByIdsForReadLockAsync(It.IsAny<IEnumerable<int>>()))
+            .ReturnsAsync(new List<Producto> { producto });
+        _varianteRepoMock.Setup(r => r.GetByProductoIdAsync(18, true)).ReturnsAsync(new List<ProductoVariante>());
+        _ventaRepoMock.Setup(r => r.GetMetodoPagoPorCodigoONombreAsync("Efectivo"))
+            .ReturnsAsync(new Solqaryn.Domain.Entities.Catalogos.MetodoPago { Id = 1, Codigo = "Efectivo", Nombre = "Efectivo", Activo = true });
+        _calculoMock.Setup(c => c.CalcularVentaAsync(
+                It.IsAny<List<DetalleCalculoInput>>(), It.IsAny<int?>(), It.IsAny<int?>(),
+                It.IsAny<string?>(), It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<string?>()))
+            .ReturnsAsync(new ResultadoCalculoDto { Subtotal = 150m, Total = 150m });
+        _empresaMock.Setup(e => e.GetTenantAsync(17, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ConfigEmpresaTenantDto { EmpresaId = 17, Nombre = "Empresa 17" });
+        Venta? venta = null;
+        Factura? factura = null;
+        _ventaRepoMock.Setup(r => r.AddAsync(It.IsAny<Venta>()))
+            .Callback<Venta>(v => { v.Id = 99; venta = v; }).Returns(Task.CompletedTask);
+        _ventaRepoMock.Setup(r => r.GetByIdForUpdateAsync(99)).ReturnsAsync(() => venta);
+        _ventaRepoMock.Setup(r => r.GetByIdAsync(99)).ReturnsAsync(() => venta);
+        _facturaRepoMock.Setup(r => r.AddAsync(It.IsAny<Factura>()))
+            .Callback<Factura>(f => { f.Id = 100; factura = f; }).Returns(Task.CompletedTask);
+        _facturaRepoMock.Setup(r => r.GetByVentaIdAsync(99)).ReturnsAsync(() => factura);
+        var service = new VentaService(_ventaRepoMock.Object, _clienteRepoMock.Object,
+            _productoRepoMock.Object, _varianteRepoMock.Object, _inventarioConcurrencyMock.Object,
+            _facturaRepoMock.Object, _movInvRepoMock.Object, _movFinRepoMock.Object, _empresaMock.Object,
+            _calculoMock.Object, _currentUserMock.Object, new FakeUnitOfWork(), _auditoriaMock.Object,
+            _predeterminadoResolverMock.Object, tenantHttpContextAccessor: accessor);
+        var dto = new CreateVentaDto { ClienteNombre = "Cliente final", MetodoPago = "Efectivo",
+            Detalles = [new VentaDetalleInputDto { ProductoId = 18, Cantidad = 2, PrecioUnitario = 1m }] };
+        var creada = await service.CreateAsync(dto);
+        Assert.Equal(TipoInventario.ServicioNoInventariable, creada.Detalles.Single().TipoInventarioSnapshot);
+        Assert.Equal(75m, creada.Detalles.Single().PrecioUnitario);
+        Assert.Null(creada.Detalles.Single().ProductoVarianteId);
+        producto.Cantidad = 1;
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.ConfirmarAsync(99));
+        Assert.Null(factura);
+        producto.Cantidad = 0;
+        await service.ConfirmarAsync(99);
+        Assert.NotNull(factura);
+        Assert.Equal(TipoInventario.ServicioNoInventariable, factura!.Detalles.Single().TipoInventarioSnapshot);
+        Assert.Equal(150m, factura.Total);
+        await service.AnularAsync(99, "Reversión comercial");
+        Assert.Equal(0, producto.Cantidad);
+        _inventarioConcurrencyMock.Verify(c => c.BloquearYValidarInventarioAsync(
+            It.IsAny<IEnumerable<InventarioDemanda>>(), It.IsAny<bool>()), Times.Never);
+        accessor.HttpContext = null;
+    }
+
+    [Fact]
     public async Task CreateAsync_ClienteAutomatico_HeredaTenantRBAC_NoHeader()
     {
         var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();

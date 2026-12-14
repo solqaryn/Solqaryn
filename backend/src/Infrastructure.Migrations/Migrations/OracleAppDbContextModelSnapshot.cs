@@ -4983,6 +4983,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("ProductoVarianteId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("TipoInventarioSnapshot")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("Subtotal")
                         .HasColumnType("decimal(18,2)");
 
@@ -10366,6 +10369,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasColumnType("varchar(100)");
 
                     b.Property<int?>("ProductoVarianteId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TipoInventarioSnapshot")
                         .HasColumnType("int");
 
                     b.Property<decimal>("Subtotal")

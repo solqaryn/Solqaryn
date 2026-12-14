@@ -1,9 +1,12 @@
+using Solqaryn.Domain.Enums;
+
 namespace Solqaryn.Application.DTOs;
 
 public class FacturaDetalleDto
 {
     public int ProductoId { get; set; }
     public int? ProductoVarianteId { get; set; }
+    public TipoInventario? TipoInventarioSnapshot { get; set; }
     public string ProductoNombre { get; set; } = string.Empty;
     public string ProductoMarca { get; set; } = string.Empty;
     public string ProductoModelo { get; set; } = string.Empty;

@@ -22,6 +22,7 @@ public class VentaDetalleConfiguration : IEntityTypeConfiguration<VentaDetalle>
             .OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("FK_VentaDetalles_Empresas_EmpresaId");
 
+        builder.Property(d => d.TipoInventarioSnapshot).HasConversion<int>().HasColumnType("int");
         builder.Property(d => d.PrecioUnitario).HasColumnType("decimal(18,2)");
         builder.Property(d => d.CostoUnitarioSnapshot).HasColumnType("decimal(18,2)");
         builder.Property(d => d.Subtotal).HasColumnType("decimal(18,2)");

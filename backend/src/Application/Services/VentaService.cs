@@ -212,10 +212,15 @@ public class VentaService : IVentaService
             if (venta.Detalles.Count == 0)
                 throw new BusinessRuleException("La venta debe tener al menos un producto para confirmarse.");
 
+            ValidarSnapshotsVenta(venta);
+            await ValidarServiciosBajoBloqueoAsync(venta);
             var demanda = venta.Detalles
+                .Where(d => d.TipoInventarioSnapshot != TipoInventario.ServicioNoInventariable)
                 .Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad))
                 .ToList();
-            var inventario = await _inventarioConcurrency.BloquearYValidarInventarioAsync(demanda, esDeduccion: true);
+            var inventario = demanda.Count == 0
+                ? new InventarioLockSet(new Dictionary<int, Producto>(), new Dictionary<int, ProductoVariante>())
+                : await _inventarioConcurrency.BloquearYValidarInventarioAsync(demanda, esDeduccion: true);
 
             // Revalidar la elegibilidad comercial bajo los bloqueos de existencias.
             // A draft may predate a reclassification; reject the whole document
@@ -350,6 +355,7 @@ public class VentaService : IVentaService
                 {
                     ProductoId = d.ProductoId,
                     ProductoVarianteId = d.ProductoVarianteId,
+                    TipoInventarioSnapshot = d.TipoInventarioSnapshot,
                     ProductoNombre = d.ProductoNombreSnapshot,
                     ProductoMarca = d.ProductoMarcaSnapshot,
                     ProductoModelo = d.ProductoModeloSnapshot,
@@ -395,10 +401,14 @@ public class VentaService : IVentaService
             if (venta.Estado != EstadoDocumento.Confirmada)
                 throw new BusinessRuleException("Solo se pueden anular ventas confirmadas.");
 
+            ValidarSnapshotsVenta(venta);
             var demanda = venta.Detalles
+                .Where(d => d.TipoInventarioSnapshot != TipoInventario.ServicioNoInventariable)
                 .Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad))
                 .ToList();
-            var inventario = await _inventarioConcurrency.BloquearYValidarInventarioAsync(demanda, esDeduccion: false);
+            var inventario = demanda.Count == 0
+                ? new InventarioLockSet(new Dictionary<int, Producto>(), new Dictionary<int, ProductoVariante>())
+                : await _inventarioConcurrency.BloquearYValidarInventarioAsync(demanda, esDeduccion: false);
 
             foreach (var productoGrupo in inventario.Demandas.GroupBy(x => x.ProductoId))
             {
@@ -588,6 +598,22 @@ public class VentaService : IVentaService
                 throw new BusinessRuleException("La cantidad de cada producto debe ser mayor a 0.");
             var producto = await _productoRepository.GetByIdAsync(input.ProductoId)
                 ?? throw new BusinessRuleException($"El producto con id {input.ProductoId} no existe.");
+            if (producto.TipoInventario == TipoInventario.ServicioNoInventariable)
+            {
+                await ValidarServicioVendibleAsync(producto, venta.EmpresaId, input.ProductoVarianteId);
+                venta.Detalles.Add(new VentaDetalle
+                {
+                    ProductoId = producto.Id,
+                    TipoInventarioSnapshot = TipoInventario.ServicioNoInventariable,
+                    Cantidad = input.Cantidad,
+                    PrecioUnitario = producto.Precio,
+                    CostoUnitarioSnapshot = producto.Costo,
+                    Subtotal = input.Cantidad * producto.Precio,
+                    UtilidadBruta = input.Cantidad * (producto.Precio - producto.Costo),
+                    ProductoNombreSnapshot = producto.Nombre
+                });
+                continue;
+            }
             ValidarProductoVendible(producto);
 
             ProductoVariante variante;
@@ -617,6 +643,7 @@ public class VentaService : IVentaService
             {
                 ProductoId = producto.Id,
                 ProductoVarianteId = variante.Id,
+                TipoInventarioSnapshot = TipoInventario.MercaderiaVenta,
                 Cantidad = input.Cantidad,
                 PrecioUnitario = precioUnitario,
                 CostoUnitarioSnapshot = costoUnitario,
@@ -656,6 +683,17 @@ public class VentaService : IVentaService
 
             var producto = await _productoRepository.GetByIdAsync(d.ProductoId)
                 ?? throw new BusinessRuleException($"El producto con id {d.ProductoId} no existe.");
+            if (producto.TipoInventario == TipoInventario.ServicioNoInventariable)
+            {
+                await ValidarServicioVendibleAsync(producto,
+                    VerifiedCommercialTenant.Resolve(_tenantHttpContextAccessor?.HttpContext), d.ProductoVarianteId);
+                entradas.Add(new DetalleCalculoInput
+                {
+                    ProductoId = producto.Id, CategoriaId = producto.CategoriaId,
+                    Cantidad = d.Cantidad, PrecioUnitario = producto.Precio
+                });
+                continue;
+            }
             ValidarProductoVendible(producto);
 
             ProductoVariante variante;
@@ -684,6 +722,60 @@ public class VentaService : IVentaService
         }
 
         return await _calculoService.CalcularVentaAsync(entradas, request.ClienteId, _currentUser.RolId, request.CodigoPromocional, request.CostoEnvioId, request.EnvioExonerado, request.MotivoExoneracionEnvio);
+    }
+
+    private async Task ValidarServicioVendibleAsync(Producto producto, int? empresaId, int? varianteId)
+    {
+        if (varianteId.HasValue)
+            throw new BusinessRuleException("Un servicio con variante física no puede venderse ni facturarse.");
+        var autorizada = VerifiedCommercialTenant.Resolve(_tenantHttpContextAccessor?.HttpContext);
+        if (autorizada is not > 0 || autorizada != empresaId || producto.EmpresaId != autorizada)
+            throw new ForbiddenAccessException("El servicio requiere propiedad de la empresa autorizada.");
+        if (!producto.Activo || producto.Eliminado || producto.TipoInventario != TipoInventario.ServicioNoInventariable ||
+            producto.Cantidad != 0 || producto.Precio <= 0 || producto.Costo < 0 ||
+            producto.MarcaId.HasValue || producto.ModeloId.HasValue || producto.ColorId.HasValue || producto.TallaId.HasValue ||
+            !string.IsNullOrWhiteSpace(producto.Marca) || !string.IsNullOrWhiteSpace(producto.Modelo) ||
+            producto.Variantes.Count != 0 ||
+            (await _productoVarianteRepository.GetByProductoIdAsync(producto.Id, true)).Count != 0)
+            throw new BusinessRuleException("El catálogo no permite vender este servicio no inventariable.");
+    }
+
+    private void ValidarSnapshotsVenta(Venta venta)
+    {
+        foreach (var linea in venta.Detalles)
+        {
+            if (linea.TipoInventarioSnapshot is not (null or TipoInventario.MercaderiaVenta or TipoInventario.ServicioNoInventariable))
+                throw new BusinessRuleException("Clasificación comercial no permitida.");
+            if (linea.TipoInventarioSnapshot != TipoInventario.ServicioNoInventariable)
+                continue;
+            var empresa = VerifiedCommercialTenant.Resolve(_tenantHttpContextAccessor?.HttpContext);
+            if (empresa is not > 0 || empresa != venta.EmpresaId)
+                throw new ForbiddenAccessException("La venta de servicios requiere la empresa autorizada.");
+            if (linea.ProductoVarianteId.HasValue || linea.AlmacenId.HasValue || linea.UbicacionAlmacenId.HasValue ||
+                linea.Cantidad <= 0 || linea.PrecioUnitario <= 0 || linea.CostoUnitarioSnapshot < 0)
+                throw new BusinessRuleException("Snapshot de servicio incompatible con la operación comercial.");
+        }
+        if (venta.Detalles.GroupBy(d => d.ProductoId).Any(g => g.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable)
+            && g.Any(d => d.TipoInventarioSnapshot != TipoInventario.ServicioNoInventariable)))
+            throw new BusinessRuleException("Clasificaciones incompatibles para un mismo producto.");
+    }
+
+    private async Task ValidarServiciosBajoBloqueoAsync(Venta venta)
+    {
+        if (!venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable))
+            return;
+        // Orden global antes de tomar bloqueos de variantes de la venta mixta.
+        var ids = venta.Detalles.Select(d => d.ProductoId).Distinct().OrderBy(id => id).ToArray();
+        var productos = (await _productoRepository.GetByIdsForReadLockAsync(ids)).ToDictionary(p => p.Id);
+        foreach (var linea in venta.Detalles)
+        {
+            if (!productos.TryGetValue(linea.ProductoId, out var producto))
+                throw new BusinessRuleException("El catálogo cambió o no pertenece a la empresa autorizada.");
+            if (linea.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable)
+                await ValidarServicioVendibleAsync(producto, venta.EmpresaId, linea.ProductoVarianteId);
+            else
+                ValidarProductoVendible(producto);
+        }
     }
 
     private static void ValidarProductoVendible(Producto producto)
@@ -839,6 +931,7 @@ public class VentaService : IVentaService
             Id = d.Id,
             ProductoId = d.ProductoId,
             ProductoVarianteId = d.ProductoVarianteId,
+            TipoInventarioSnapshot = d.TipoInventarioSnapshot,
             ProductoNombre = d.ProductoNombreSnapshot,
             ProductoMarca = d.ProductoMarcaSnapshot,
             ProductoModelo = d.ProductoModeloSnapshot,

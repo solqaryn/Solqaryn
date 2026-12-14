@@ -173,11 +173,11 @@ internal static class Phase7MySqlTestDatabase
             check.CommandText = """
                 SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
                 WHERE TABLE_SCHEMA = DATABASE()
-                  AND TABLE_NAME IN ('CotizacionDetalles','PedidoVentaDetalles')
+                  AND TABLE_NAME IN ('CotizacionDetalles','PedidoVentaDetalles','VentaDetalles','FacturaDetalles')
                   AND COLUMN_NAME = 'TipoInventarioSnapshot'
                   AND DATA_TYPE = 'int' AND IS_NULLABLE = 'YES' AND COLUMN_DEFAULT IS NULL
                 """;
-            if (Convert.ToInt32(await check.ExecuteScalarAsync()) != 2)
+            if (Convert.ToInt32(await check.ExecuteScalarAsync()) != 4)
                 throw new InvalidOperationException("Fresh bootstrap: commercial snapshot columns missing or incompatible.");
         }
         if (historicalRollbackFixture)
@@ -187,17 +187,19 @@ internal static class Phase7MySqlTestDatabase
             // historical target. Never invoke the intentionally forbidden Down or
             // fabricate a receipt for the later snapshot migration.
             await using var empty = db.Database.GetDbConnection().CreateCommand();
-            empty.CommandText = "SELECT (SELECT COUNT(*) FROM CotizacionDetalles) + (SELECT COUNT(*) FROM PedidoVentaDetalles);";
+            empty.CommandText = "SELECT (SELECT COUNT(*) FROM CotizacionDetalles) + (SELECT COUNT(*) FROM PedidoVentaDetalles) + (SELECT COUNT(*) FROM VentaDetalles) + (SELECT COUNT(*) FROM FacturaDetalles);";
             if (Convert.ToInt64(await empty.ExecuteScalarAsync()) != 0)
                 throw new InvalidOperationException("Historical fixture has commercial data; refuse schema preparation.");
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE CotizacionDetalles DROP COLUMN TipoInventarioSnapshot;");
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE PedidoVentaDetalles DROP COLUMN TipoInventarioSnapshot;");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE VentaDetalles DROP COLUMN TipoInventarioSnapshot;");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE FacturaDetalles DROP COLUMN TipoInventarioSnapshot;");
         }
         else
         {
             await db.Database.ExecuteSqlRawAsync("""
                 INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion)
-                VALUES ('20261214010200_C0701TipoInventarioSnapshot', '10.0.12');
+                VALUES ('20261214010200_C0701TipoInventarioSnapshot', '10.0.12'), ('20261214090000_C0701VentaFacturaTipoInventarioSnapshot', '10.0.12');
                 """);
         }
         await db.Database.CloseConnectionAsync();

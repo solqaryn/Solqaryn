@@ -1,3 +1,5 @@
+using Solqaryn.Domain.Enums;
+
 namespace Solqaryn.Domain.Entities;
 
 public class FacturaDetalle
@@ -11,6 +13,7 @@ public class FacturaDetalle
 
     public int ProductoId { get; set; }
     public int? ProductoVarianteId { get; set; }
+    public TipoInventario? TipoInventarioSnapshot { get; set; }
     public string? ProductoCodigo { get; set; }
     public string ProductoNombre { get; set; } = string.Empty;
     public string ProductoMarca { get; set; } = string.Empty;

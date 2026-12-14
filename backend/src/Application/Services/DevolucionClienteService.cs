@@ -82,6 +82,8 @@ public sealed class DevolucionClienteService : IDevolucionClienteService
                     if (!Enum.IsDefined(typeof(TipoResolucionDevolucionCliente), linea.Resolucion)) throw new BusinessRuleException("La resolución de devolución no es válida.");
                     var detalleVenta = venta.Detalles.FirstOrDefault(x => x.Id == linea.VentaDetalleId) ?? throw new BusinessRuleException($"El detalle de venta {linea.VentaDetalleId} no pertenece a la venta.");
                     var yaDevuelta = await _repository.GetCantidadConfirmadaPorVentaDetalleAsync(linea.VentaDetalleId);
+                    if (detalleVenta.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable)
+                        throw new BusinessRuleException("La devolución de servicios requiere un flujo de reembolso comercial, no devolución física.");
                     devolucion.AgregarDetalle(detalleVenta, linea.Cantidad, yaDevuelta, linea.Resolucion);
                 }
                 devolucion.ActualizarObservaciones(dto.Observaciones);

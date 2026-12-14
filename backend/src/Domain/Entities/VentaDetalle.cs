@@ -1,3 +1,5 @@
+using Solqaryn.Domain.Enums;
+
 namespace Solqaryn.Domain.Entities;
 
 public class VentaDetalle
@@ -12,6 +14,7 @@ public class VentaDetalle
     public int ProductoId { get; set; }
     public Producto? Producto { get; set; }
     public int? ProductoVarianteId { get; set; }
+    public TipoInventario? TipoInventarioSnapshot { get; set; }
     public ProductoVariante? ProductoVariante { get; set; }
 
     // Contexto físico N1.4. Nullable sólo por compatibilidad histórica.
