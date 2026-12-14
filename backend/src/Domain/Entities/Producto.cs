@@ -67,6 +67,24 @@ public class Producto : AuditableEntity
     public ICollection<ProductoImagen> Imagenes { get; set; } = new List<ProductoImagen>();
     public ICollection<ProductoVariante> Variantes { get; set; } = new List<ProductoVariante>();
 
+    // Un servicio no tiene variante que sea autoridad de inventario. Sus importes
+    // comerciales se administran en su propia entidad, nunca en productos físicos.
+    public void EstablecerImportesServicio(decimal costo, decimal precio)
+    {
+        if (TipoInventario != TipoInventario.ServicioNoInventariable ||
+            Cantidad != 0 || Variantes.Any(v => !v.Eliminado))
+            throw new InvalidOperationException("Solo un servicio sin existencias ni variantes físicas admite importes comerciales propios.");
+
+        const decimal maximo = 9999999999999999.99m;
+        if (costo < 0 || costo > maximo || precio <= 0 || precio > maximo ||
+            decimal.Round(costo, 2) != costo || decimal.Round(precio, 2) != precio)
+            throw new ArgumentException("El servicio requiere costo no negativo y precio positivo con hasta dos decimales.");
+
+        Costo = costo;
+        Precio = precio;
+        UmbralStockBajo = 0;
+    }
+
     public int CantidadVariantesActivas => Variantes
         .Where(v => v.Activo && !v.Eliminado)
         .Sum(v => v.Cantidad);

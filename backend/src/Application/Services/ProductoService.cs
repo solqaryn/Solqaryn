@@ -106,8 +106,8 @@ public class ProductoService : IProductoService
             Nombre = dto.Nombre.Trim(),
             Descripcion = string.IsNullOrWhiteSpace(dto.Descripcion) ? null : dto.Descripcion.Trim(),
             TipoInventario = dto.TipoInventario,
-            Costo = esServicio ? dto.Costo : 0m,
-            Precio = esServicio ? dto.Precio : 0m,
+            Costo = 0m,
+            Precio = 0m,
             UmbralStockBajo = esServicio ? 0 : 5,
             CategoriaId = dto.CategoriaId,
             EsDestacado = dto.EsDestacado,
@@ -116,6 +116,9 @@ public class ProductoService : IProductoService
             CreadoPorUsuarioId = _currentUser.UsuarioId,
             CreadoPorNombreUsuario = _currentUser.NombreUsuario
         };
+
+        if (esServicio)
+            producto.EstablecerImportesServicio(dto.Costo, dto.Precio);
 
         var uploaded = imagenes.Count == 0
             ? Array.Empty<(string Url, string PublicId)>()
@@ -260,11 +263,7 @@ public class ProductoService : IProductoService
         if (dto.TipoInventario.HasValue)
             producto.TipoInventario = dto.TipoInventario.Value;
         if (esServicio)
-        {
-            producto.Costo = dto.Costo;
-            producto.Precio = dto.Precio;
-            producto.UmbralStockBajo = 0;
-        }
+            producto.EstablecerImportesServicio(dto.Costo, dto.Precio);
         producto.Nombre = nombreNormalizado;
         producto.Descripcion = descripcionNormalizada;
         producto.CategoriaId = dto.CategoriaId;

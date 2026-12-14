@@ -544,10 +544,16 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     var creado = Assert.IsType<CreatedAtActionResult>(await controller.Create(new CreateProductoDto
                     {
                         Nombre = nombre, TipoInventario = TipoInventario.ServicioNoInventariable,
-                        Precio = 75m, Costo = 0m
+                        Precio = 70m, Costo = 0m
                     }));
                     var producto = Assert.IsType<ApiResponse<ProductoDto>>(creado.Value).Data!;
                     productoId = producto.Id;
+                    Assert.Equal(70m, producto.Precio);
+                    var editado = Assert.IsType<OkObjectResult>(await controller.Update(productoId, new UpdateProductoDto
+                    {
+                        Nombre = nombre, Precio = 75m, Costo = 0m
+                    }));
+                    producto = Assert.IsType<ApiResponse<ProductoDto>>(editado.Value).Data!;
                     Assert.Equal(75m, producto.Precio);
                     Assert.Equal("No inventariable", producto.EstadoInventario);
                     Assert.False(producto.EstaAgotado);
