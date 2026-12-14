@@ -1,5 +1,11 @@
 # QA-UI-01 — Matriz de cobertura dirigida de estados internos
 
+## 2026-12-14 Honduras — Lote 41: evidencia LIVE parcial; falta catálogo publicado
+
+- [LIVE 49415943252](https://github.com/solqaryn/Solqaryn/actions/runs/49415943252), [job 152103381005](https://github.com/solqaryn/Solqaryn/actions/runs/49415943252/job/152103381005), FAILURE. Scope Lock, equivalencia CI y Chromium PASS; el log acredita `QA_LOTE41_DEPLOY_IDENTITY=PASS`: backend `f9169ea73b31aa86c428fbe5eecd36a4feada213`, frontend `0a33641918a0a40ab2e39135ebc6994b079181e7`. Artefacto [16818394910](https://github.com/solqaryn/Solqaryn/actions/runs/49415943252/artifacts/16818394910) publicado; se conserva el CI 49401860864.
+- El arnés llegó al control `NOT_RUN_NO_PUBLISHED_CATEGORY`: el endpoint público no devolvió categorías. Antes de dicho control completó productos, ofertas, búsqueda sin coincidencias, categorías vacías, comprobación responsive, rechazo anónimo de catálogo privado y 404 real. No se acredita caso poblado, navegación a detalle existente, filtro de categoría real ni estabilidad final del despliegue. No se convierte FAILURE/NOT_RUN en PASS.
+- No se repite la ejecución sin cambiar la precondición. Se requiere una categoría y producto publicados de QA, sintéticos, aislados y con autorización específica de publicación y limpieza, o datos QA equivalentes ya existentes. No modificar datos comerciales ni publicar fixtures unilateralmente. Mantener 105/150 rutas, 54/54 prioritarias, lotes 01–40 certificados; lote 41 abierto, lote 42 candidato local sin publicación. No hay cambios en aplicación, infraestructura, esquema, IAM o arquitectura. Reversión documental mediante revert.
+
 ## 2026-12-14 Honduras — Lote 41: CI aprobado, verificación LIVE dirigida
 
 - [CI causal 49401860864](https://github.com/solqaryn/Solqaryn/actions/runs/49401860864) SUCCESS, intento 1, SHA `f9169ea73b31aa86c428fbe5eecd36a4feada213`: 10 jobs activos aprobados, 54 omitidos por plan; Scope Lock, backend, frontend, auditorías, 16 anchos y smoke. Los artefactos 16815576329 y 16814350915 conservan regresión de navegador y backend. Vercel QA status SUCCESS para el SHA causal. El smoke no acredita SHA servido ni operaciones funcionales de las cuatro rutas.
