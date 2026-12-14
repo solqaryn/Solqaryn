@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 - CI DEV: certificacion por tres niveles de impacto
+
+- BASE_HEAD: aa757cc916474f3188abc0727ec12918c2e08d9c; intervencion manual solicitada por propietario. Nivel rapido conserva clasificador existente; nivel dirigido verifica evidencia exact-SHA de once workflows existentes sobre doce archivos de integracion aislados y dos adaptadores read-only con dependencias verificadas; nivel integral conserva pruebas completas y casos criticos/desconocidos. No se modifica codigo comercial, seguridad del runtime, datos, prompts, horarios ni matriz. Modulo nuevo: 38 comprobaciones locales PASS; CI causal del changeset pendiente de validacion GitHub tras publicacion; no LISTO/A5 anticipado. Revert ordinario dev.
+
 ## 2026-12-14 — DEV06 C04-02.M04.04 corrección proyección UI (92597741)
 - BASE_HEAD: bedc53ae596941a308c526c34b9fa276819c9a20; falla causal real V22 49387146663/job152001153023, evidencia artefacto 16806283746: B muestra aviso de permiso Crear, no formulario; caso B reload 404 consecuente. El backend ya permite onboarding bajo flag DEV específico y RBAC vivo, la proyección UI no lo refleja.
 - Proyecta únicamente SaaSSubscription:Onboarding desde condición DEV existente, ruta de lectura habilitada y grants Configuración Ver/Crear vivos; no concede Configuración:Crear general ni cambia guard, grants, roles, bandera, base o promoción. Componente consume método específico, conserva aislamiento y legacy. Pruebas unitarias de capacidad/grant/tenant y oráculo JWT real OFF/ON, más formulario/ledger existentes. Revisión textual, CI primera compilación pendiente; no A5/LISTO anticipado. Autoría DEV03 preservada.

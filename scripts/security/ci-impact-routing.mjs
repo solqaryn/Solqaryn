@@ -1,9 +1,8 @@
 import { appendFileSync, readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { exactImpact, verifyDirected, selfTestLevels } from './ci-certification-levels.mjs';
 
-// CI-impact routing is deliberately conservative. Unknown files and database
-// test changes ALWAYS keep the MySQL Oracle integration suite enabled.
-const SHA = /^[a-f0-9]{40}$/i;
+// Preserve the existing fast-lane classifier as the conservative base policy.
+// The three-level router can reuse only explicitly reviewed directed workflows.
 // Allow P1/I8 offline tests and strictly declarative P2 metadata tests in ordinary unit folders.
 // Integration/database/migration/fixture paths remain fail-closed regardless of filename.
 const SCOPED_UNIT = /^backend\/tests\/Solqaryn\.Tests\/(?:[A-Za-z0-9_.-]+\/)*(?:P1\d{3}|I8\d{3}|P2\d{3})[A-Z][A-Za-z0-9_]*Tests\.cs$/;
@@ -178,22 +177,20 @@ function selfTest() {
 }
 
 function classifyLive() {
-  const base = process.env.CI_BASE_SHA || '';
-  const head = process.env.CI_HEAD_SHA || '';
-  if (!SHA.test(head)) throw Error('CI_IMPACT_INVALID_HEAD');
-  let paths = [];
-  let mustRun = true;
-  if (SHA.test(base) && !/^0+$/.test(base)) {
-    const buffer = execFileSync('git', ['diff', '--name-only', '-z', base, head], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
-    paths = buffer.split('\0').filter(Boolean);
-    mustRun = needsMySqlIntegration(paths);
-  }
+  const impact = exactImpact(needsMySqlIntegration);
   if (!process.env.GITHUB_OUTPUT) throw Error('CI_IMPACT_GITHUB_OUTPUT_MISSING');
-  appendFileSync(process.env.GITHUB_OUTPUT, 'run_mysql_integration=' + (mustRun ? 'true' : 'false') + '\n');
-  console.log('CI_IMPACT_MYSQL_INTEGRATION=' + (mustRun ? 'REQUIRED' : 'SKIPPED_SAFE_SCOPED_TEST_OR_FRONTEND'));
-  console.log('CI_IMPACT_CHANGED_FILES=' + paths.length);
+  appendFileSync(process.env.GITHUB_OUTPUT,
+    'run_mysql_integration=' + (impact.runMysql ? 'true' : 'false') + '\n' +
+    'certification_level=' + impact.level + '\n' +
+    'directed_routes=' + JSON.stringify(impact.routes) + '\n');
+  console.log('CI_IMPACT_MYSQL_INTEGRATION=' + (impact.runMysql ? 'REQUIRED' :
+    impact.level === '2' ? 'DIRECTED_EXISTING_WORKFLOW_REQUIRED' : 'SKIPPED_SAFE_SCOPED_TEST_OR_FRONTEND'));
+  console.log('CI_CERTIFICATION_LEVEL=' + impact.level);
+  console.log('CI_IMPACT_CHANGED_FILES=' + impact.count);
+  console.log('CI_DIRECTED_ROUTES=' + JSON.stringify(impact.routes));
 }
 
-if (process.argv.includes('--self-test')) selfTest();
+if (process.argv.includes('--self-test')) { selfTest(); selfTestLevels(); }
 else if (process.argv.includes('--github-output')) classifyLive();
-else throw Error('Provide --self-test or --github-output');
+else if (process.argv.includes('--verify-directed')) await verifyDirected(needsMySqlIntegration);
+else throw Error('Provide --self-test, --github-output or --verify-directed');

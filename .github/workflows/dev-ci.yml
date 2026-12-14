@@ -14,6 +14,7 @@ on:
       - 'global.json'
       - 'Directory.*'
       - 'scripts/security/ci-impact-routing.mjs'
+      - 'scripts/security/ci-certification-levels.mjs'
       - 'scripts/ci/reuse-dev-ci-evidence.mjs'
       - '.github/workflows/solqaryn-core-ci.yml'
       - '.github/workflows/dev-ci.yml'
@@ -30,6 +31,7 @@ on:
       - 'global.json'
       - 'Directory.*'
       - 'scripts/security/ci-impact-routing.mjs'
+      - 'scripts/security/ci-certification-levels.mjs'
       - 'scripts/ci/reuse-dev-ci-evidence.mjs'
       - '.github/workflows/solqaryn-core-ci.yml'
       - '.github/workflows/dev-ci.yml'
@@ -50,6 +52,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       run_mysql_integration: ${{ steps.classify.outputs.run_mysql_integration }}
+      certification_level: ${{ steps.classify.outputs.certification_level }}
+      directed_routes: ${{ steps.classify.outputs.directed_routes }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -122,6 +126,30 @@ jobs:
       - run: npm run lint
       - run: npm run test:unit -- --include src/app/features/pedidos-venta/pedido-venta-servicios.component.spec.ts --include src/app/features/productos/producto-servicio-form.component.spec.ts --include src/app/features/cotizaciones/cotizacion-servicios.component.spec.ts
       - run: npm run build:prod
+
+  directed-integration:
+    name: Certificacion funcional dirigida - evidencia MySQL exact SHA
+    needs: impact
+    if: needs.impact.outputs.certification_level == '2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+      - name: Verificar evidencia de workflows dirigidos existentes sin repetir MySQL
+        env:
+          CI_BASE_SHA: ${{ github.event.before }}
+          CI_HEAD_SHA: ${{ github.sha }}
+          CI_DIRECTED_ROUTES: ${{ needs.impact.outputs.directed_routes }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/security/ci-impact-routing.mjs --verify-directed
 
   migrations:
     name: Migraciones EF Oracle, variantes y cargas masivas en MySQL 8.4

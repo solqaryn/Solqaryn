@@ -1,5 +1,21 @@
 # SOLQARYN - CI por impacto en DEV
 
+## Politica operativa DEV por niveles - 2026-12-14
+
+Esta seccion aplica a pushes directos autorizados en `dev`, sin modificar las seis Tasks Javier ni sus horarios. Mantiene los criterios A0-A5, Scope Lock, V5, pruebas de seguridad y controles de promocion.
+
+| Nivel | Alcance | Evidencia |
+| --- | --- | --- |
+| 1 - Rapido | Frontend, documentacion y pruebas unitarias aisladas reconocidas | Controles pertinentes; MySQL integral no aplica. |
+| 2 - Dirigido | 12 archivos de integracion registrados y dos adaptadores de lectura de laboratorio, con dependencias verificadas | Reutiliza 11 workflows existentes, job y SHA exactos, sin repetir MySQL. El job `Certificacion funcional dirigida - evidencia MySQL exact SHA` debe terminar SUCCESS. |
+| 3 - Integral | Seguridad transversal, migraciones, persistencia compartida, transacciones, cambios criticos, desconocidos y dispatch manual | Suite integral Category=Integration, umbral y cuatro evidencias individuales intactos. |
+
+La allowlist inicial del nivel 2 no exonera backend general: un cambio de workflow, nuevo consumidor, mutacion potencial, archivo agregado/eliminado, impacto mixto desconocido o clasificacion incierta conserva el nivel 3. Cada ruta fija el blob de su workflow revisado. Se verifican los consumidores del adaptador en base y HEAD. Los PR mantienen sus controles anteriores. Frontend sigue requiriendo pruebas reales JWT/MySQL/Chromium cuando su criterio las exija.
+
+No se ignoran resultados fallidos, cancelados, omitidos o de otro SHA. El gate dirigido revalida la clasificacion y usa solo `actions:read` y `contents:read`, sin lanzar otro runner MySQL. La ausencia de evidencia, una respuesta ambigua o un timeout no acreditan PASS. El job MySQL integral puede quedar SKIPPED por alcance, nunca PASS ficticio. Para A4/A5 registrar nivel, ruta, RUN/JOB/SHA y NO_APLICA fundamentado; si falta un gate pertinente conservar VALIDANDO. No cambia ningun horario existente. El propio cambio de CI requiere nivel 3. Rollback por revert ordinario en dev, sin tocar el estado institucional.
+
+Las secciones siguientes conservan antecedentes y controles PR; no introducen gates universales nuevos para las microtareas directas de DEV.
+
 ## Controles que no se retiran
 
 Siguen obligatorios `verify-solqaryn-project-scope`, `SOLQARYN - Seguridad multiempresa`, `SOLQARYN - Build y pruebas backend` y el check dirigido comercial aplicable. El verificador de certificacion automatica conserva todos los controles requeridos, el check dirigido, la revision independiente y el rechazo de errores ya observados. Solo un conjunto conocido de checks extensos pendientes y causalmente ajenos al diff puede diferirse en la via rapida comercial, bajo prueba fail-closed.
