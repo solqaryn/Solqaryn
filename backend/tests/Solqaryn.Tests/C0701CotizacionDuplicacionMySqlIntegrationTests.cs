@@ -1047,9 +1047,26 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     var venta = Assert.IsType<ApiResponse<VentaDto>>(respuesta.Value).Data!;
                     Assert.Equal("Confirmada", venta.Estado);
                 }
+                // Un consumidor comercial que llega después de la confirmación
+                // debe observar el estado bloqueado, sin reescribir factura ni snapshot.
+                access = Access(tenant);
+                await using (var editDb = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    await Assert.ThrowsAsync<BusinessRuleException>(() => ComposeVentas(editDb, access, tenant)
+                        .UpdateAsync(ventaId, new UpdateVentaDto
+                        {
+                            ClienteId = clienteId, MetodoPago = codigoPago, Notas = "QA edición posterior rechazada",
+                            Detalles = [new VentaDetalleInputDto { ProductoId = productoId, Cantidad = 4, PrecioUnitario = 1m }]
+                        }));
+                await using (var deleteDb = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                        ComposeVentas(deleteDb, access, tenant).DeleteBorradorAsync(ventaId));
                 await using (var verifyVenta = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
                 {
                     var venta = await verifyVenta.Ventas.AsNoTracking().Include(x => x.Detalles).SingleAsync(x => x.Id == ventaId);
+                    Assert.Equal(EstadoDocumento.Confirmada, venta.Estado);
+                    Assert.False(venta.Eliminado);
+                    Assert.NotEqual("QA edición posterior rechazada", venta.Notas);
+                    Assert.Equal(2m, venta.Detalles.Single().Cantidad);
                     var factura = await verifyVenta.Facturas.AsNoTracking().Include(x => x.Detalles).SingleAsync(x => x.VentaId == ventaId);
                     Assert.Equal(tenant, venta.EmpresaId);
                     Assert.Equal(tenant, factura.EmpresaId);

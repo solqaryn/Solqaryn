@@ -153,40 +153,44 @@ public class VentaService : IVentaService
 
     public async Task<VentaDto?> UpdateAsync(int id, UpdateVentaDto dto)
     {
-        var venta = await _ventaRepository.GetByIdAsync(id);
-        if (venta is null) return null;
-
-        if (venta.Estado != EstadoDocumento.Borrador)
-            throw new BusinessRuleException("Solo se pueden editar ventas en estado Borrador.");
-
-        // Quitar la última línea de servicio también modifica su snapshot histórico de borrador.
-        var requiereAuditoriaEstricta = venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable);
-        if (requiereAuditoriaEstricta)
-            ValidarSnapshotsVenta(venta);
-
-        var metodoPagoCatalogo = await ResolverMetodoPagoAsync(dto.MetodoPago);
-        venta.ClienteNombre = string.IsNullOrWhiteSpace(dto.ClienteNombre) ? "Cliente final" : dto.ClienteNombre;
-        venta.ClienteTelefono = dto.ClienteTelefono;
-        venta.ClienteIdentidadORTN = dto.ClienteIdentidadORTN;
-        venta.ClienteCorreo = dto.ClienteCorreo;
-        venta.ClienteDireccion = dto.ClienteDireccion;
-        venta.MetodoPagoId = metodoPagoCatalogo.Id;
-        venta.MetodoPagoCatalogo = metodoPagoCatalogo;
-        venta.MetodoPago = DerivarMetodoPagoLegacy(metodoPagoCatalogo);
-        venta.EstadoPago = ParseEnum(dto.EstadoPago, EstadoPago.Pendiente);
-        venta.Notas = dto.Notas;
-        venta.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
-        venta.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
-        venta.FechaActualizacion = DateTime.UtcNow;
-
-        await VincularClienteAsync(venta, dto);
-        venta.Detalles.Clear();
-        venta.DescuentosAplicados.Clear();
-        venta.ImpuestosAplicados.Clear();
-        await ArmarDetallesAsync(venta, dto.Detalles, validarStock: false);
-        requiereAuditoriaEstricta |= venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable);
+        Venta? actualizada = null;
+        var requiereAuditoriaEstricta = false;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            // La edición y la confirmación/baja lógica comparten el lock de la
+            // cabecera; comprobar estado y propietario antes de mutar el agregado.
+            var venta = await _ventaRepository.GetByIdForUpdateAsync(id);
+            if (venta is null) return;
+
+            if (venta.Estado != EstadoDocumento.Borrador)
+                throw new BusinessRuleException("Solo se pueden editar ventas en estado Borrador.");
+
+            // Quitar la última línea de servicio también modifica su snapshot histórico de borrador.
+            requiereAuditoriaEstricta = venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable);
+            if (requiereAuditoriaEstricta)
+                ValidarSnapshotsVenta(venta);
+
+            var metodoPagoCatalogo = await ResolverMetodoPagoAsync(dto.MetodoPago);
+            venta.ClienteNombre = string.IsNullOrWhiteSpace(dto.ClienteNombre) ? "Cliente final" : dto.ClienteNombre;
+            venta.ClienteTelefono = dto.ClienteTelefono;
+            venta.ClienteIdentidadORTN = dto.ClienteIdentidadORTN;
+            venta.ClienteCorreo = dto.ClienteCorreo;
+            venta.ClienteDireccion = dto.ClienteDireccion;
+            venta.MetodoPagoId = metodoPagoCatalogo.Id;
+            venta.MetodoPagoCatalogo = metodoPagoCatalogo;
+            venta.MetodoPago = DerivarMetodoPagoLegacy(metodoPagoCatalogo);
+            venta.EstadoPago = ParseEnum(dto.EstadoPago, EstadoPago.Pendiente);
+            venta.Notas = dto.Notas;
+            venta.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
+            venta.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
+            venta.FechaActualizacion = DateTime.UtcNow;
+
+            await VincularClienteAsync(venta, dto);
+            venta.Detalles.Clear();
+            venta.DescuentosAplicados.Clear();
+            venta.ImpuestosAplicados.Clear();
+            await ArmarDetallesAsync(venta, dto.Detalles, validarStock: false);
+            requiereAuditoriaEstricta |= venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable);
             var catalogoBloqueado = await ValidarServiciosBajoBloqueoAsync(venta, exigirSnapshotActual: true);
             await CalcularTotalesAsync(venta, dto.CodigoPromocional, dto.CostoEnvioId, dto.EnvioExonerado,
                 dto.MotivoExoneracionEnvio, catalogoBloqueado);
@@ -195,11 +199,13 @@ public class VentaService : IVentaService
             if (requiereAuditoriaEstricta)
                 await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Editar,
                     $"Venta actualizada: {venta.NumeroVenta}", venta.Id, entidad: "Venta");
+            actualizada = venta;
         });
+        if (actualizada is null) return null;
         if (!requiereAuditoriaEstricta)
-            await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Editar, $"Venta actualizada: {venta.NumeroVenta}", venta.Id);
+            await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Editar, $"Venta actualizada: {actualizada.NumeroVenta}", actualizada.Id);
 
-        return ToDto(venta);
+        return ToDto(actualizada);
     }
 
     public async Task<VentaDto?> ConfirmarAsync(int id)

@@ -116,7 +116,7 @@ public class VentaMetodoPagoServiceTests
             ClienteNombre = "Cliente final",
             MetodoPago = MetodoPago.Efectivo
         };
-        _ventaRepo.Setup(x => x.GetByIdAsync(9)).ReturnsAsync(venta);
+        _ventaRepo.Setup(x => x.GetByIdForUpdateAsync(9)).ReturnsAsync(venta);
         _ventaRepo.Setup(x => x.GetMetodoPagoPorCodigoONombreAsync("Transferencia")).ReturnsAsync(catalogo);
 
         await CrearServicio().UpdateAsync(9, new UpdateVentaDto
@@ -129,6 +129,23 @@ public class VentaMetodoPagoServiceTests
         Assert.Equal(52, venta.MetodoPagoId);
         Assert.Same(catalogo, venta.MetodoPagoCatalogo);
         Assert.Equal(MetodoPago.Transferencia, venta.MetodoPago);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ObservaEstadoBloqueado_NoEditaVentaConfirmada()
+    {
+        var borradorAnterior = new Venta { Id = 9, Estado = EstadoDocumento.Borrador };
+        var vigente = new Venta { Id = 9, Estado = EstadoDocumento.Confirmada };
+        _ventaRepo.Setup(x => x.GetByIdAsync(9)).ReturnsAsync(borradorAnterior);
+        _ventaRepo.Setup(x => x.GetByIdForUpdateAsync(9)).ReturnsAsync(vigente);
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CrearServicio().UpdateAsync(9,
+            new UpdateVentaDto { MetodoPago = "Transferencia", Notas = "No debe persistirse" }));
+
+        Assert.Null(vigente.Notas);
+        Assert.Null(borradorAnterior.Notas);
+        _ventaRepo.Verify(x => x.GetByIdAsync(9), Times.Never);
+        _ventaRepo.Verify(x => x.SaveChangesAsync(), Times.Never);
     }
 
     private VentaService CrearServicio() => new(
