@@ -78,4 +78,49 @@ describe('C07-01.M06.06 - confirmación comercial por snapshot persistido', () =
     http.expectNone(q=>q.method==='POST');
     expect(fixture.componentInstance.confirmando()).toBe(false);
   });
+
+  it('confirma servicio de 1,5 unidades por POST sin reserva y conserva total',async()=>{
+    const fraccion={...servicio,cantidad:1.5,precioUnitario:75,total:112.5};
+    const p=cargar([fraccion]);
+    expect(fixture.nativeElement.querySelectorAll('.asignacion').length).toBe(0);
+    await fixture.componentInstance.confirmar();
+    const req=http.expectOne(q=>q.method==='POST' && q.url.endsWith('/pedidos-venta/99/confirmar'));
+    expect(req.request.body).toEqual({asignaciones:[]});
+    req.flush({data:{...p,estado:EstadoPedidoVenta.Confirmado}});
+    expect(fixture.componentInstance.pedido()?.estado).toBe(EstadoPedidoVenta.Confirmado);
+    expect(fixture.componentInstance.pedido()?.total).toBe(112.5);
+  });
+  it('en pedido mixto con servicio fraccionario solo asigna unidades físicas enteras',async()=>{
+    const p=cargar([{...servicio,cantidad:1.5,precioUnitario:75,total:112.5},fisico]);
+    expect(fixture.nativeElement.querySelectorAll('.asignacion').length).toBe(1);
+    fixture.componentInstance.cambiar(2,'almacenId','7');
+    await fixture.componentInstance.confirmar();
+    const req=http.expectOne(q=>q.method==='POST' && q.url.endsWith('/pedidos-venta/99/confirmar'));
+    expect(req.request.body).toEqual({asignaciones:[{productoVarianteId:91,almacenId:7,ubicacionAlmacenId:null,cantidad:3}]});
+    req.flush({data:{...p,estado:EstadoPedidoVenta.Confirmado}});
+  });
+  it.each([0,-1,NaN,Infinity])('rechaza cantidad inválida de servicio %s',async cantidad=>{
+    cargar([servicio]);
+    fixture.componentInstance.pedido.update(p=>p?{...p,detalles:[{...servicio,cantidad}]}:p);
+    await fixture.componentInstance.confirmar();
+    expect(dialog).not.toHaveBeenCalled();
+    http.expectNone(q=>q.method==='POST');
+  });
+  it('rechaza servicio con variante y mercancía fraccionaria',async()=>{
+    cargar([{...servicio,cantidad:1.5,productoVarianteId:91}]);
+    await fixture.componentInstance.confirmar();
+    fixture.componentInstance.pedido.update(p=>p?{...p,detalles:[{...fisico,cantidad:1.5}]}:p);
+    fixture.componentInstance.cambiar(2,'almacenId','7');
+    fixture.componentInstance.cambiar(2,'cantidad','1');
+    await fixture.componentInstance.confirmar();
+    expect(dialog).not.toHaveBeenCalled();
+    http.expectNone(q=>q.method==='POST');
+  });
+  it('no envía servicio fraccionario si se revoca el permiso durante el diálogo',async()=>{
+    cargar([{...servicio,cantidad:1.5}]);
+    dialog.mockImplementationOnce(async()=>{permiso.mockReturnValue(false);return true;});
+    await fixture.componentInstance.confirmar();
+    http.expectNone(q=>q.method==='POST');
+    expect(fixture.componentInstance.confirmando()).toBe(false);
+  });
 });
