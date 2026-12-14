@@ -398,6 +398,14 @@ export class SuscripcionSaaSCardComponent implements OnInit {
       },
       error: (err: HttpErrorResponse) => {
         if (!vigente()) return;
+        if (!this.puedeCrear()) {
+          // An ambiguous response may follow a committed onboarding. Do not
+          // infer the outcome from the mutation once Create was revoked.
+          // Read with current authorization and retain the retry key.
+          this.onboarding.set(false);
+          this.cargar();
+          return;
+        }
         this.error.set(this.mensajeError(err, 'No se pudo iniciar la suscripción. Puedes reintentar de forma segura.'));
       }
     });
