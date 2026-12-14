@@ -459,3 +459,114 @@ test.describe('C00-04.M04.01 - validacion browser real de gobierno de cambios', 
     expect(prohibited).toEqual([]);
   });
 });
+
+test.describe('C02-03.M04.01 - recuperación de estado empresarial en navegador', () => {
+  test.describe.configure({ retries: 0 });
+
+  for (const width of [320, 390, 768, 1280, 1440]) {
+    test('resultado ambiguo, readback fallido y reactivación explícita a ' + width + 'px', async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      await syntheticToken(page);
+      await mockPlatformSession(page, true);
+      // Solo transporte sintético: el navegador y Angular son reales, JWT/MySQL no.
+      const empresas = [
+        { id: 1, nombre: 'Empresa A C02 CI', activa: true, usuariosActivos: 1 },
+        { id: 2, nombre: 'Empresa B C02 CI', activa: true, usuariosActivos: 1 }
+      ];
+      const writes: { id: number; activa: boolean }[] = [];
+      let failRead = false;
+      let failedReads = 0;
+      let reads = 0;
+      const headers = { ...cors, 'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS' };
+      await page.route(/\/plataforma\/empresas(?:\?|$)/, async route => {
+        if (route.request().method() === 'OPTIONS') {
+          await route.fulfill({ status: 204, headers });
+          return;
+        }
+        expect(route.request().method()).toBe('GET');
+        reads++;
+        if (failRead) {
+          failRead = false;
+          failedReads++;
+          await route.fulfill({ status: 503, headers, json: { success: false, data: null } });
+          return;
+        }
+        await route.fulfill({ status: 200, headers, json: {
+          success: true, data: { items: empresas, pagina: 1, tamano: 25, total: 2, puedeCrear: false }
+        } });
+      });
+      await page.route(/\/plataforma\/gestion\//, async route => {
+        const req = route.request();
+        if (req.method() === 'OPTIONS') {
+          await route.fulfill({ status: 204, headers });
+          return;
+        }
+        const path = new URL(req.url()).pathname;
+        if (req.method() === 'GET' && /\/(roles|membresias|tiendas)$/.test(path)) {
+          await route.fulfill({ status: 200, headers, json: { success: true, data: [] } });
+          return;
+        }
+        const match = path.match(/\/empresas\/(\d+)\/estado$/);
+        expect(req.method()).toBe('PUT');
+        expect(match).not.toBeNull();
+        const id = Number(match![1]);
+        const { activa } = req.postDataJSON();
+        expect(typeof activa).toBe('boolean');
+        writes.push({ id, activa });
+        const empresa = empresas.find(e => e.id === id)!;
+        empresa.activa = activa;
+        if (writes.length === 1) {
+          // Simula commit seguido de respuesta perdida; la siguiente lectura falla.
+          failRead = true;
+          await route.fulfill({ status: 503, headers, json: { success: false, data: null } });
+          return;
+        }
+        await route.fulfill({ status: 200, headers, json: { success: true, data: empresa } });
+      });
+      await page.goto('/plataforma');
+      const panel = page.locator('app-plataforma-gestion-mvp');
+      const select = panel.locator('#empresa-gestion');
+      await expect(select).toBeEnabled();
+      await expect(select.locator('option[value="1"]')).toHaveText(/Empresa A C02 CI.*Activa/);
+      await select.selectOption('1');
+      const suspend = panel.getByRole('button', { name: 'Suspender empresa', exact: true });
+      await suspend.focus();
+      await expect(suspend).toBeFocused();
+      await page.keyboard.press('Enter');
+      const group = panel.getByRole('group', { name: 'Confirmación de estado empresarial' });
+      await expect(group).toContainText('Empresa A C02 CI');
+      const confirm = group.getByRole('button', { name: 'Confirmar suspensión' });
+      await confirm.focus();
+      await page.keyboard.press('Tab');
+      await expect(group.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(confirm).toBeFocused();
+      await page.screenshot({ path: info.outputPath('confirmacion-antes.png'), fullPage: true });
+      await page.keyboard.press('Enter');
+      await expect(panel.getByRole('alert')).toContainText('no se pudo confirmar el resultado');
+      await expect.poll(() => failedReads).toBe(1);
+      await expect(select).toBeDisabled();
+      await expect(select.locator('option[value="1"]')).toHaveCount(0);
+      await expect(group).toHaveCount(0);
+      await expect(panel.locator('.success')).toHaveCount(0);
+      expect(writes).toEqual([{ id: 1, activa: false }]);
+      await page.screenshot({ path: info.outputPath('recuperacion-error.png'), fullPage: true });
+      await page.locator('.directory-card').getByRole('button', { name: 'Reintentar', exact: true }).click();
+      await expect(select).toBeEnabled();
+      await expect(select.locator('option[value="1"]')).toHaveText(/Empresa A C02 CI.*Inactiva/);
+      await expect(select.locator('option[value="2"]')).toHaveText(/Empresa B C02 CI.*Activa/);
+      expect(writes).toEqual([{ id: 1, activa: false }]);
+      await select.selectOption('1');
+      await panel.getByRole('button', { name: 'Reactivar empresa', exact: true }).click();
+      await expect(group).toContainText('Empresa A C02 CI');
+      await group.getByRole('button', { name: 'Confirmar reactivación' }).click();
+      await expect(panel.locator('.success')).toHaveText('Estado de empresa actualizado.');
+      await expect(select).toBeEnabled();
+      await expect(select.locator('option[value="1"]')).toHaveText(/Empresa A C02 CI.*Activa/);
+      await expect(select.locator('option[value="2"]')).toHaveText(/Empresa B C02 CI.*Activa/);
+      expect(writes).toEqual([{ id: 1, activa: false }, { id: 1, activa: true }]);
+      expect(reads).toBeGreaterThanOrEqual(4);
+      await page.screenshot({ path: info.outputPath('recuperacion-despues.png'), fullPage: true });
+    });
+  }
+});
