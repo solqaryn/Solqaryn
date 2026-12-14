@@ -10,7 +10,7 @@ namespace Solqaryn.API.Security;
 /// </summary>
 public static class CommercialTenantUiCapabilities
 {
-    public static void Apply(MisPermisosDto dto, IConfiguration config, bool multipleEmpresas)
+    public static void Apply(MisPermisosDto dto, IConfiguration config, bool multipleEmpresas, bool saasSubscriptionDevPilot = false)
     {
         dto.OperacionMultiEmpresaRestringida = multipleEmpresas;
         dto.CapacidadesHabilitadas = new List<string>();
@@ -88,6 +88,13 @@ public static class CommercialTenantUiCapabilities
             if (config.GetValue<bool>("MultiEmpresa:PrivateReadPilotEnabled"))
                 HabilitarSiConcedido("Configuracion", "Ver",
                     "configuracion", "configuracion/dinamica-v5");
+
+            // Only project the already authorized SaaS onboarding operation.
+            // Do not expose Configuracion:Crear to other configuration forms.
+            if (saasSubscriptionDevPilot &&
+                capacidades.Contains("Configuracion:Ver") &&
+                grants.Contains("Configuracion:Crear"))
+                capacidades.Add("SaaSSubscription:Onboarding");
         }
 
         // Confirmación, pagos, PDF, descarga de media, reports y jobs son

@@ -210,7 +210,7 @@ export class SuscripcionSaaSCardComponent implements OnInit {
   readonly onboarding = signal(false);
   readonly error = signal<string | null>(null);
   readonly puedeVer = () => this.permisos.puede('Configuracion', 'Ver');
-  readonly puedeCrear = () => this.puedeVer() && this.permisos.puede('Configuracion', 'Crear');
+  readonly puedeCrear = () => this.puedeVer() && this.permisos.puedeOnboardingSaas();
   readonly contextoVisible = () => this.loadedContext() !== null && this.loadedContext() === this.tenant.contextoParaPermisos();
 
   readonly filtroForm = this.fb.group({ clave: [''] });

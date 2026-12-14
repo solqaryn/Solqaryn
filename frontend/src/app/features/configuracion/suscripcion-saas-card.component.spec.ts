@@ -34,7 +34,8 @@ describe('C04-02.M04.02 Subscription card state integrity', () => {
           contextoParaPermisos: () => current()
         } },
         { provide: PermisosRuntimeService, useValue: {
-          puede: (_: string, action: string) => action === 'Ver' ? canRead() : canCreate()
+          puede: (_: string, action: string) => action === 'Ver' ? canRead() : canCreate(),
+          puedeOnboardingSaas: () => canRead() && canCreate()
         } },
         { provide: MatSnackBar, useValue: { open: vi.fn() } }
       ]

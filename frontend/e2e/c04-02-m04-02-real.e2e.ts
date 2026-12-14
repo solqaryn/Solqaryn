@@ -56,6 +56,12 @@ for (const tenant of [1, 2]) {
     page.on('request', req => {
       if (req.method() === 'POST' && /\/saas\/tenants\/\d+\/onboarding$/.test(new URL(req.url()).pathname)) browserMutations++;
     });
+    const permission = await request.get(api + '/permisos/mis-permisos/empresa/' + tenant, { headers });
+    expect(permission.status()).toBe(200);
+    const projection = (await permission.json()).data;
+    expect(projection.operacionMultiEmpresaRestringida).toBe(true);
+    expect(projection.capacidadesHabilitadas).not.toContain('SaaSSubscription:Onboarding');
+    expect(projection.capacidadesHabilitadas).not.toContain('Configuracion:Crear');
     await expectQuarantine(await openSubscription(page, tenant));
     const card = page.locator('.saas-card');
     const alert = card.getByRole('alert');
@@ -136,6 +142,12 @@ test('A real: subscription and limits, B denied with A JWT even when selector st
 
 test('B real: empty, actual onboarding, replay and conflict, B cannot read A', async ({ page, request }) => {
   const headers = await session(page, request, 'c0402_admin_b', 2);
+  const permission = await request.get(api + '/permisos/mis-permisos/empresa/2', { headers });
+  expect(permission.status()).toBe(200);
+  const projection = (await permission.json()).data;
+  expect(projection.permisos).toContain('Configuracion:Crear');
+  expect(projection.capacidadesHabilitadas).toContain('SaaSSubscription:Onboarding');
+  expect(projection.capacidadesHabilitadas).not.toContain('Configuracion:Crear');
   await page.setViewportSize({ width: 390, height: 900 });
   const empty = await openSubscription(page, 2);
   expect(empty.status()).toBe(404);

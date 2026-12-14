@@ -149,6 +149,13 @@ export class PermisosRuntimeService {
       (!this._operacionRestringida() || this._capacidades().has(clave));
   }
 
+  puedeOnboardingSaas(): boolean {
+    // The scope-specific projection never becomes a general configuration grant.
+    return this.puede('Configuracion', 'Ver') &&
+      this._permisos().has('Configuracion:Crear') &&
+      (!this._operacionRestringida() || this._capacidades().has('SaaSSubscription:Onboarding'));
+  }
+
   rutaHabilitada(ruta: string | undefined | null): boolean {
     if (!this.permisosVigentes()) return false;
     if (!this._operacionRestringida()) return true;

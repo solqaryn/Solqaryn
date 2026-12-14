@@ -70,7 +70,11 @@ public class PermisosController : ControllerBase
 
         var cantidad = await _db.Set<Empresa>().IgnoreQueryFilters().AsNoTracking()
             .Take(2).CountAsync(HttpContext.RequestAborted);
-        CommercialTenantUiCapabilities.Apply(permisos, _configuration, cantidad != 1);
+        // Same DEV-only condition as the existing SaaS subscription endpoint pilot.
+        var saasSubscriptionDevPilot = cantidad == 2 &&
+            HttpContext.RequestServices.GetService<Microsoft.Extensions.Hosting.IHostEnvironment>()?.IsDevelopment() == true &&
+            _configuration.GetValue<bool>("MultiEmpresa:PrivateSaasSubscriptionDevPilotEnabled");
+        CommercialTenantUiCapabilities.Apply(permisos, _configuration, cantidad != 1, saasSubscriptionDevPilot);
         Response.Headers.CacheControl = "private, no-store, max-age=0";
         return Ok(ApiResponse<MisPermisosDto>.Ok(permisos));
     }

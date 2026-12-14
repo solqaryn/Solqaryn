@@ -67,6 +67,31 @@ describe('MF3 - permisos vs capacidades empresariales', () => {
     expect(runtime.rutaInicialPermitida()).toBe('/perfil');
   });
 
+  it('proyecta únicamente onboarding SaaS con grants vivos y capacidad específica', () => {
+    const data = {
+      esAdministrador: true, rol: 'Administrador',
+      permisos: ['Configuracion:Ver', 'Configuracion:Crear'],
+      operacionMultiEmpresaRestringida: true,
+      capacidadesHabilitadas: ['Configuracion:Ver', 'SaaSSubscription:Onboarding'],
+      rutasHabilitadas: ['configuracion']
+    };
+    response = reply(data);
+    runtime.cargar().subscribe();
+    expect(runtime.puedeOnboardingSaas()).toBe(true);
+    expect(runtime.puede('Configuracion', 'Crear')).toBe(false);
+    empresa.set(12);
+    expect(runtime.puedeOnboardingSaas()).toBe(false);
+    response = reply({ ...data, permisos: ['Configuracion:Ver'] });
+    runtime.cargar().subscribe();
+    expect(runtime.puedeOnboardingSaas()).toBe(false);
+    response = reply({ ...data, capacidadesHabilitadas: ['Configuracion:Ver'] });
+    runtime.cargar().subscribe();
+    expect(runtime.puedeOnboardingSaas()).toBe(false);
+    response = reply({ ...data, operacionMultiEmpresaRestringida: false, capacidadesHabilitadas: [] });
+    runtime.cargar().subscribe();
+    expect(runtime.puedeOnboardingSaas()).toBe(true);
+  });
+
   it('una empresa mantiene su navegación legacy sin depender de pilotos', () => {
     response = reply({
       esAdministrador: false, rol: 'Vendedor',
