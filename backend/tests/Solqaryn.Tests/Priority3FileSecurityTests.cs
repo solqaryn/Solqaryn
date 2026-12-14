@@ -207,6 +207,61 @@ public sealed class Priority3FileSecurityTests
         auditoria.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData("marker")]
+    [InlineData("header")]
+    [InlineData("actor")]
+    [InlineData("cancel")]
+    public async Task CompraDocumento_EvidenceStopsBeforePermissionWhenPurchaseLookupInvalidatesRequest(string change)
+    {
+        const string operation = "01b34567890123456789012345678901";
+        using var cancellation = new CancellationTokenSource();
+        var context = new DefaultHttpContext { RequestAborted = cancellation.Token };
+        context.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "3";
+        context.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 3;
+        var http = new HttpContextAccessor { HttpContext = context };
+        var actor = new Mock<ICurrentUserService>();
+        actor.SetupGet(x => x.UsuarioId).Returns(5);
+        var scopes = new Mock<IUsuarioScopeService>();
+        scopes.Setup(x => x.ObtenerActualAsync(3, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UsuarioTenantScopeActual(5, 3, 1, "CI", false));
+        var purchase = new Mock<ICompraRepository>(MockBehavior.Strict);
+        purchase.Setup(x => x.GetByIdAsync(7)).ReturnsAsync(() =>
+        {
+            switch (change)
+            {
+                case "marker":
+                    context.Items.Remove(Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey);
+                    break;
+                case "header":
+                    context.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "4";
+                    break;
+                case "actor":
+                    actor.SetupGet(x => x.UsuarioId).Returns(6);
+                    break;
+                case "cancel":
+                    cancellation.Cancel();
+                    break;
+            }
+            return new Compra { Id = 7, EmpresaId = 3 };
+        });
+        var documents = new Mock<ICompraDocumentoRepository>(MockBehavior.Strict);
+        var storage = new Mock<ICompraDocumentoStorageService>(MockBehavior.Strict);
+        var audit = new Mock<IAuditoriaService>(MockBehavior.Strict);
+        var permissions = new Mock<IPermisoService>(MockBehavior.Strict);
+        var service = new CompraDocumentoService(purchase.Object, documents.Object, storage.Object,
+            actor.Object, audit.Object, http, scopes.Object, permissions.Object);
+        if (change == "cancel")
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.LeerEvidenciaOperacionAsync(7, operation));
+        else
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.LeerEvidenciaOperacionAsync(7, operation));
+        purchase.Verify(x => x.GetByIdAsync(7), Times.Once());
+        permissions.VerifyNoOtherCalls();
+        documents.VerifyNoOtherCalls();
+        storage.VerifyNoOtherCalls();
+        audit.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task CompraDocumento_RejectsSpoofedPdfBeforeStorage()
     {

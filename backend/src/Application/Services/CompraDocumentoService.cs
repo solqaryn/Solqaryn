@@ -584,9 +584,14 @@ public class CompraDocumentoService : ICompraDocumentoService
         ExigirContextoInmutable(tenant, http, empresaVerificada);
         if (await ResolverStorageTenantAsync() != tenant || _currentUser.UsuarioId != tenant.UsuarioId)
             throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
+        // Never enter the next dependency with a request invalidated during a previous await.
+        ExigirContextoInmutable(tenant, http, empresaVerificada);
+        ct.ThrowIfCancellationRequested();
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
         if (compra.Id != compraId || compra.EmpresaId != tenant.EmpresaId || compra.Eliminado)
             throw new ForbiddenAccessException("No se confirmó la propiedad de la compra.");
+        ExigirContextoInmutable(tenant, http, empresaVerificada);
+        ct.ThrowIfCancellationRequested();
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         // A successful grant for A is not evidence of a still-current request for A.
         // Check both the selected tenant and the server-verified marker after the await.
