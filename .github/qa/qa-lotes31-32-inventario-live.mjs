@@ -66,20 +66,25 @@ async function main(){
   }
   stage='create isolated product and warehouses';
   const suffix=tag.slice(-12).toUpperCase();
+  stage='fixture branch';
   const suc=await call(a,'POST','/sucursales',{codigo:'S'+suffix,nombre:tag,zonaHoraria:'America/Tegucigalpa'},201);
   check(suc.empresaId===aId,'owned branch');
+  stage='fixture warehouses';
   const wh=[];
   for(const ending of ['A','B']){
     const w=await call(a,'POST','/almacenes',{sucursalId:id(suc),codigo:suffix+ending,nombre:tag+ending,tipo:'Bodega'},201);
     check(w.sucursalId===suc.id&&w.codigo===suffix+ending&&w.activo,'owned warehouse');wh.push(w);
   }
+  stage='fixture color';
   const color=await call(a,'POST','/colores',{nombre:tag,codigoVisual:'#355C7D'},201);
   const sku=tag.toUpperCase()+'-SKU';
+  stage='fixture product';
   const prodResp=await a.post(origin+'/api/productos',{multipart:{Nombre:tag,Descripcion:'Fixture QA inventario sin medios',AlmacenInicialId:String(wh[0].id),Cantidad:'12',Costo:'100',Precio:'180',UmbralStockBajo:'1','Variantes[0].ColorId':String(id(color)),'Variantes[0].Sku':sku,'Variantes[0].Cantidad':'12','Variantes[0].Costo':'100','Variantes[0].Precio':'180','Variantes[0].UmbralStockBajo':'1','Variantes[0].Activo':'true'},maxRedirects:0,maxRetries:0,timeout:60000,failOnStatusCode:false});
   const prod=await envelope(prodResp,201);id(prod);
   const variants=await call(a,'GET','/productos/'+prod.id+'/variantes');
   check(Array.isArray(variants)&&variants.length===1&&variants[0].productoId===prod.id&&variants[0].sku===sku,'owned exact variant');
   const variant=variants[0];id(variant);
+  stage='fixture initial physical stock';
   const physical=await call(a,'GET',stock+'?page=1&pageSize=25&productoVarianteId='+variant.id);
   check(physical.totalCount===1&&listPage(physical).length===1,'initial physical stock count');
   const original=physical.items[0];id(original);
@@ -211,14 +216,14 @@ async function main(){
   check(confirmed.id===created.id&&confirmed.estado==='Confirmado','confirmed adjustment');
   check((await call(a,'GET',stock+'/'+original.id)).stockFisico===13,'confirmed physical stock');
   await page.reload({waitUntil:'domcontentloaded'});
-  await expect(detail.getByText('Confirmado',{exact:true})).toBeVisible();
+  await expect(detail.locator('.summary-grid .status')).toHaveText('Confirmado');
   await expect(detail.getByRole('link',{name:'Editar borrador'})).toHaveCount(0);
   const cancelled=await call(a,'POST',ap+'/anular',{motivoAnulacion:'QA cierre aislado'},200);
   check(cancelled.id===created.id&&cancelled.estado==='Anulado','cancelled adjustment');
   const restored=await call(a,'GET',stock+'/'+original.id);
   check(restored.stockFisico===12&&restored.stockDisponible===12&&restored.stockReservado===0&&restored.stockTransito===0,'physical stock restored');
   await page.reload({waitUntil:'domcontentloaded'});
-  await expect(detail.getByText('Anulado',{exact:true})).toBeVisible();
+  await expect(detail.locator('.summary-grid .status')).toHaveText('Anulado');
   await expect(detail.getByText('QA cierre aislado')).toBeVisible();
   await expect(detail.getByRole('link',{name:'Editar borrador'})).toHaveCount(0);
   console.log('QA_LOTES31_32_AJUSTES=PASS create201=true edit200=true detail=true restore=true');

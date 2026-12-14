@@ -1,4 +1,4 @@
-"""QA inventory LIVE, two revocable synthetic tenants; no external provider traffic."""
+"""QA inventario LIVE, two revocable synthetic tenants; no external provider traffic."""
 import json
 import pathlib
 import sys
@@ -63,11 +63,13 @@ if sys.argv[1:]==["--cleanup"]:
     sys.exit(0)
 
 BASE="0077c848c60e50aa4d19c4c2c5188113fb75ffc6"
+FAILED="2f624233728426fde0cb3d752ac9b790c9b005bb"
 FILES=[".github/qa/qa-lotes31-32-inventario-live.mjs",".github/qa/qa-lotes31-32-inventario-run.py",".github/workflows/qa-ui01-lotes31-32-inventario-live.yml","docs/evidencias/QA_LOTES31_32_INVENTARIO_CANDIDATO_2026-12-13.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
-    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE,"Exact QA ancestry")
-    require(set(git("diff","--name-only",BASE,head).splitlines())==set(FILES),"Exact inventory harness delta")
+    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==FAILED and git("rev-parse",FAILED+"^")==BASE,"Exact QA ancestry")
+    require(set(git("diff","--name-only",BASE,head).splitlines())==set(FILES),"Exact inventario harness delta")
+    require(set(git("diff","--name-only",FAILED,head).splitlines())==set(FILES),"Exact pre-execution recovery delta")
     subprocess.check_call(["git","diff","--check",BASE,head])
     equivalent(BASE,head,("backend","frontend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
@@ -106,11 +108,19 @@ def stable(head):
 
 head=scope()
 require(not sys.argv[1:] and not journal.exists(),"Fixture journal already exists")
+failed=api("actions/runs/49216420190")
+require(failed["head_sha"]==FAILED and failed["head_branch"]=="qa" and failed["event"]=="push" and failed["run_attempt"]==1 and failed["status"]=="completed" and failed["conclusion"]=="failure","Exact previous pre-execution failure")
+prior=api("actions/jobs/151410445940")
+require(prior["run_id"]==49216420190 and prior["conclusion"]=="failure","Exact previous failed job")
+steps={s["name"]:s["conclusion"] for s in prior["steps"]}
+require(steps.get("Alcance y sintaxis antes de acceso QA")=="failure" and steps.get("Cinco rutas de inventario LIVE y conciliacion fisica QA")=="skipped","Previous LIVE not executed")
+require(api("actions/runs/49216420190/artifacts?per_page=100")["total_count"]==0,"Unexpected prior evidence")
+print("QA_LOTES31_32_PREEXECUTION_RECOVERY=PASS",flush=True)
 run_info=api("actions/runs/49215073816")
 require(run_info["head_sha"]==BASE and run_info["head_branch"]=="qa" and run_info["event"]=="push" and run_info["path"]==".github/workflows/qa-ui01-cierre-unico.yml" and run_info["run_attempt"]==1 and run_info["status"]=="completed" and run_info["conclusion"]=="success","Causal CI, sweep and smoke not approved")
 jobs=api("actions/runs/49215073816/jobs?per_page=100")
 required={151403511885,151403607291,151403607348,151403607427,151403607455,151403607465,151403607533,151403607576,151403607620}
-require(jobs["total_count"]==len(jobs["jobs"]) and required.issubset({j["id"] for j in jobs["jobs"] if j["conclusion"]=="success"}) and any(j["name"]=="verify-required-closure" and j["conclusion"]=="success" for j in jobs["jobs"]) and all(j["status"]=="completed" and j["conclusion"] in ("success","skipped") for j in jobs["jobs"]),"Exact causal job results")
+require(jobs["total_count"]==len(jobs["jobs"]) and required.issubset({j["id"] for j in jobs["jobs"] if j["conclusion"]=="success"}) and any(j["id"]==151410318071 and j["name"]=="verify-required-closure" and j["conclusion"]=="success" for j in jobs["jobs"]) and all(j["status"]=="completed" and j["conclusion"] in ("success","skipped") for j in jobs["jobs"]),"Exact causal job results")
 require(sql("SELECT VERSION();","server version").split("-")[0]=="8.4.11","MySQL version")
 require(sql("SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'));","topology")=="142:121:1","Exact V12 schema")
 pair=stable(head)
@@ -202,5 +212,5 @@ if "result" in locals():
     result["revocation"]="PASS"
     require(public_fingerprint()==public_before,"Existing public identity changed after cleanup")
     Path(os.environ["RUNNER_TEMP"],"qa-lotes31-32-inventario-result.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf8")
-require("result" in locals() and result["live"] and all(result["database"].values()),"Positive inventory or physical reconciliation failed")
+require("result" in locals() and result["live"] and all(result["database"].values()),"Positive inventario or physical reconciliation failed")
 print("QA_LOTES31_32_REQUIRED=PASS",flush=True)
