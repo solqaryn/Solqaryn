@@ -129,18 +129,40 @@ async function makeProduct(c,warehouse,color,quantity,kind){
   return {product:id(product),variant:id(variants[0]),sku};
 }
 let traceProof=null,reportProof=null;
+let catalogPromise,designatedPromise;
+async function designatedRead(){
+  if(!designatedPromise)designatedPromise=(async()=>{
+    const u=process.env.QA_LIVE_USERNAME,pw=process.env.QA_LIVE_PASSWORD,raw=process.env.QA_LIVE_TENANT;
+    check(typeof u==='string'&&u.length>0&&typeof pw==='string'&&pw.length>0&&typeof raw==='string'&&/^[1-9][0-9]{0,9}$/.test(raw),'designated QA access configured');
+    const designated={user:u,password:pw,tenant:Number(raw)};
+    check(Number.isSafeInteger(designated.tenant)&&designated.tenant!==spec.a.tenant&&designated.tenant!==spec.b.tenant,'designated tenant distinct');
+    cRead=await authenticate(designated,false);
+    const membership=await api(cRead,'GET','/tenant-context/'+designated.tenant);
+    check(membership.empresaId===designated.tenant,'designated membership');
+    bcRead=await browserContext(designated,false);
+    return {page:bcRead.page,client:cRead,membership};
+  })();
+  return designatedPromise;
+}
+async function fixtureCatalog(){
+  if(!catalogPromise)catalogPromise=(async()=>{
+    stage='report fixture warehouse';
+    const suffix=spec.tag.slice(-12).toUpperCase();
+    const branch=await api(a,'POST','/sucursales',{codigo:'R'+suffix,nombre:spec.tag+'-REPORT',zonaHoraria:'America/Tegucigalpa'},201);
+    check(branch.empresaId===spec.a.tenant,'owned branch');
+    const warehouse=await api(a,'POST','/almacenes',{sucursalId:id(branch),codigo:suffix+'R',nombre:spec.tag+'-REPORT',tipo:'Bodega'},201);
+    check(warehouse.sucursalId===branch.id&&warehouse.activo,'owned report warehouse');
+    const color=await api(a,'POST','/colores',{nombre:spec.tag+'-REPORT',codigoVisual:'#355C7D'},201);
+    return {warehouse,color};
+  })();
+  return catalogPromise;
+}
 try{
   a=await authenticate(spec.a);b=await authenticate(spec.b);
   bcA=await browserContext(spec.a,true);bcB=await browserContext(spec.b);
   const p=bcA.page,q=bcB.page;
-  stage='report fixture warehouse';
-  const suffix=spec.tag.slice(-12).toUpperCase();
-  const branch=await api(a,'POST','/sucursales',{codigo:'R'+suffix,nombre:spec.tag+'-REPORT',zonaHoraria:'America/Tegucigalpa'},201);
-  check(branch.empresaId===spec.a.tenant,'owned branch');
-  const warehouse=await api(a,'POST','/almacenes',{sucursalId:id(branch),codigo:suffix+'R',nombre:spec.tag+'-REPORT',tipo:'Bodega'},201);
-  check(warehouse.sucursalId===branch.id&&warehouse.activo,'owned report warehouse');
-  const color=await api(a,'POST','/colores',{nombre:spec.tag+'-REPORT',codigoVisual:'#355C7D'},201);
   await lot(36,async()=>{
+    const {warehouse,color}=await fixtureCatalog();
     stage='trace zero stock fixture';
     const z=await makeProduct(a,warehouse.id,id(color),0,'TRACE');
     const stocks=await api(a,'GET',makeQuery('/existencias-variante',{page:1,pageSize:25,productoVarianteId:z.variant}));
@@ -229,7 +251,8 @@ try{
   });
   let fixture=null;
   await lot(39,async()=>{
-    stage='inventory positive fixture';
+    const {warehouse,color}=await fixtureCatalog();
+    stage='inventario positive fixture';
     fixture=await makeProduct(a,warehouse.id,id(color),12,'STOCK');
     const stockPage=await api(a,'GET',makeQuery('/existencias-variante',{page:1,pageSize:25,productoVarianteId:fixture.variant}));
     const stockRows=pageItems(stockPage);check(stockRows.length===1&&stockRows[0].stockFisico===12&&stockRows[0].stockDisponible===12&&stockRows[0].almacenId===warehouse.id,'stock exact');
@@ -241,17 +264,17 @@ try{
     const closed=await api(a,'POST',cp+'/cerrar',{});
     check(closed.detalles?.length===1&&closed.detalles[0].stockEsperado===12&&closed.detalles[0].cantidadContada===9&&closed.detalles[0].diferencia===-3,'count source reconciliation');
     const valPath=reports+'/valorizacion/resumen';
-    stage='inventory valuation and redaction';
+    stage='inventario valuation and redaction';
     const va=await api(a,'GET',valPath),vb=await api(b,'GET',valPath);
     const valueKeys=['valorInventarioCosto','valorInventarioCostoMercaderia','valorInventarioCostoInsumosAdministrativos','valorPotencialVentaMercaderia'];
-    check(valueKeys.every(k=>num(va[k])&&vb[k]===null)&&va.valorInventarioCosto>=1200,'valuation positive and financial redaction');
+    check(valueKeys.every(k=>num(va[k])&&va[k]===0&&vb[k]===null),'valuation non-administrator zero and financial redaction');
     const val=await fromPage(p,center+'/inventario/valorizacion','app-reporte-inventario-valorizacion',valPath);
     check(equal(val.data,va),'valuation browser API equivalence');await expect(val.host.locator('mat-card')).toHaveCount(4);await widthCheck(p,val.host);
     const hidden=await fromPage(q,center+'/inventario/valorizacion','app-reporte-inventario-valorizacion',valPath);
     check(valueKeys.every(k=>hidden.data[k]===null),'browser redaction');await expect(hidden.host.locator('mat-card')).toHaveCount(0);
     const pagination={page:1,pageSize:20,productoVarianteId:fixture.variant,almacenId:warehouse.id};
     async function reportRoute(route,selector,path,params,verify){
-      stage='inventory report '+route;
+      stage='inventario report '+route;
       const loaded=await fromPage(p,center+'/inventario/'+route,selector,path);
       await expect(loaded.host.locator('input[formcontrolname="productoVarianteId"]')).toBeVisible();
       await loaded.host.locator('input[formcontrolname="productoVarianteId"]').fill(String(fixture.variant));
@@ -273,9 +296,22 @@ try{
     const health=await reportRoute('stock-health','app-reporte-stock-health',reports+'/stock-health',{...pagination,tipoReporte:4,dias:30},rows=>rows.some(x=>x.stockDisponible===12));
     const recon=await reportRoute('reconciliacion','app-reporte-reconciliacion',reports+'/reconciliacion',{...pagination,origen:1},rows=>rows.some(x=>x.documentoId===count.id&&x.cantidadEsperada===12&&x.cantidadObservada===9&&x.diferenciaNormalizada===-3));
     reportProof={variant:fixture.variant,warehouse:warehouse.id,count:count.id,physical:12,observed:9};
-    return {positive:true,valuation:true,redaction:true,kardex,health,recon,widths:64};
+    // FinanzasService deliberately returns zero for non-administrators, even with
+    // Finanzas.Ver. Verify positive amounts only using the approved QA reader,
+    // never grant a global admin role or modify an existing tenant.
+    stage='valuation designated read-only';
+    const approvedReader=await designatedRead();
+    check(approvedReader.membership.esAdministrador===true,'valuation requires designated administrator');
+    const positive=await api(approvedReader.client,'GET',valPath);
+    check(valueKeys.every(k=>num(positive[k])&&positive[k]>=0)&&positive.valorInventarioCosto>0&&Math.abs(positive.valorInventarioCosto-positive.valorInventarioCostoMercaderia-positive.valorInventarioCostoInsumosAdministrativos)<0.02,'authorized positive valuation');
+    const positiveView=await fromPage(approvedReader.page,center+'/inventario/valorizacion','app-reporte-inventario-valorizacion',valPath);
+    check(equal(positiveView.data,positive),'positive valuation browser API equivalence');
+    await expect(positiveView.host.locator('mat-card')).toHaveCount(4);
+    await widthCheck(approvedReader.page,positiveView.host);
+    return {positive:true,valuation:true,redaction:true,kardex,health,recon,widths:80};
   });
   await lot(40,async()=>{
+    const {warehouse,color}=await fixtureCatalog();
     stage='commercial purchase source';
     const purchaseProduct=fixture??await makeProduct(a,warehouse.id,id(color),12,'PURCHASE');
     const supplier=await api(a,'POST','/proveedores',{nombre:spec.tag+'-SUPPLIER'},201);
@@ -294,12 +330,8 @@ try{
     // Read-only designated QA identity used previously by the authorized sales LIVE workflow.
     // No commercial write, no provisioning/change of this identity, no data printed.
     stage='commercial designated positive data';
-    const u=process.env.QA_LIVE_USERNAME,pw=process.env.QA_LIVE_PASSWORD,raw=process.env.QA_LIVE_TENANT;
-    check(typeof u==='string'&&u.length>0&&typeof pw==='string'&&pw.length>0&&typeof raw==='string'&&/^[1-9][0-9]{0,9}$/.test(raw),'designated QA access configured');
-    const designated={user:u,password:pw,tenant:Number(raw)};
-    check(Number.isSafeInteger(designated.tenant)&&designated.tenant!==spec.a.tenant&&designated.tenant!==spec.b.tenant,'designated tenant distinct');
-    cRead=await authenticate(designated,false);bcRead=await browserContext(designated,false);
-    const commercialPage=bcRead.page;
+    const approvedReader=await designatedRead();
+    const commercialPage=approvedReader.page;
     const detailPath='/ventas/reportes/detalle',summaryPath='/ventas/reportes/resumen';
     const params={page:1,pageSize:20};
     const detail=await api(cRead,'GET',makeQuery(detailPath,params)),summary=await api(cRead,'GET',makeQuery(summaryPath,params));

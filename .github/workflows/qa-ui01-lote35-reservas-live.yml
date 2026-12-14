@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   causal:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '7e8b7bc630484453234745e8416838fb3a2a9071'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '9ffe74027f5c908b864ae79ae17f411db9be915a'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -42,7 +42,7 @@ jobs:
           exit 1
   residual:
     needs: causal
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '7e8b7bc630484453234745e8416838fb3a2a9071'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '9ffe74027f5c908b864ae79ae17f411db9be915a'
     runs-on: ubuntu-latest
     timeout-minutes: 110
     environment: QA
@@ -122,7 +122,7 @@ jobs:
             ...program.getSemanticDiagnostics(s).filter(d=>referenceCodes.has(d.code))]);
           if(diagnostics.length){
             for(const d of diagnostics){
-              const pos=d.start===undefined?null:source.getLineAndCharacterOfPosition(d.start);
+              const pos=d.start===undefined||!d.file?null:d.file.getLineAndCharacterOfPosition(d.start);
               console.error('QA_LOTE35_STATIC_REFERENCE=FAIL code='+d.code+' line='+(pos?pos.line+1:0));
             }
             process.exit(1);

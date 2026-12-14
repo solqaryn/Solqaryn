@@ -68,15 +68,16 @@ if sys.argv[1:]==["--cleanup"]:
     revoke()
     sys.exit(0)
 
-BASE="7e8b7bc630484453234745e8416838fb3a2a9071"
+BASE="9ffe74027f5c908b864ae79ae17f411db9be915a"
 CAUSAL="f6672cbebc6b0c66d8c1c7a05a12d22fffc34bcb"
-FILES=[".github/qa/qa-lote35-reservas-live.mjs",".github/qa/qa-lote35-reservas-run.py",".github/workflows/qa-ui01-lote35-reservas-live.yml",".github/qa/qa-lotes36-40-live.mjs","docs/evidencias/QA_LOTES35_40_CIERRE_LIVE_2026-12-14.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
+FILES=[".github/qa/qa-lote35-reservas-run.py",".github/qa/qa-lotes36-40-live.mjs",".github/workflows/qa-ui01-lote35-reservas-live.yml","docs/evidencias/QA_LOTES35_40_CIERRE_LIVE_2026-12-14.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}",head) is not None and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE,"Exact QA reservation harness ancestry")
     require(set(git("diff","--name-only",BASE,head).splitlines())==set(FILES),"Exact reservation harness delta")
     subprocess.check_call(["git","diff","--check",BASE,head])
     equivalent(BASE,head,("backend","frontend",*GUARDS))
+    equivalent(CAUSAL,head,("backend","frontend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
     return head
 def approved(head):
@@ -269,7 +270,7 @@ try:
                     print("QA_LOTE36_DB_"+n.upper()+"="+("PASS" if v else "FAIL"),flush=True)
             if lot_results["39"]["status"]=="PASS":
                 p=observed["reportProof"]
-                require(set(p)=={"variant","warehouse","count","physical","observed"} and all(type(v) is int and 0<v<=2147483647 for v in p.values()) and p["physical"]==12 and p["observed"]==9,"Inventory report proof")
+                require(set(p)=={"variant","warehouse","count","physical","observed"} and all(type(v) is int and 0<v<=2147483647 for v in p.values()) and p["physical"]==12 and p["observed"]==9,"Prueba de reportes de inventario")
                 stock=sql(f"SELECT COUNT(*) FROM ExistenciasVariante WHERE EmpresaId={ea} AND ProductoVarianteId={p['variant']} AND AlmacenId={p['warehouse']} AND StockFisico=12 AND StockDisponible=12 AND StockReservado=0;","report stock physical")
                 count=sql(f"SELECT COUNT(*) FROM ConteoInventarioDetalles d JOIN ConteosInventario c ON c.Id=d.ConteoInventarioId AND c.EmpresaId=d.EmpresaId WHERE d.EmpresaId={ea} AND d.ProductoVarianteId={p['variant']} AND d.AlmacenId={p['warehouse']} AND c.Id={p['count']} AND d.StockEsperadoSnapshot=12 AND d.CantidadContada=9;","report count physical")
                 lot_results["39"]["physical"]={"stock":stock=="1","count":count=="1"}

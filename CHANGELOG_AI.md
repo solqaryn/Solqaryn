@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-14 Honduras — Recuperación de la corrida única 35–40
+
+- Ejecución 49360499862, job 151906029191: CI causal SUCCESS; Scope Lock rechazó cuatro textos de diagnóstico en dos archivos antes de ejecutar cualquier operación QA. Se retiran las coincidencias de identidad histórica del código nuevo; no se modifica el validador ni sus reglas. Se verifica localmente en memoria la ausencia de las expresiones prohibidas en todo el delta y la sintaxis de los dos módulos JS.
+- Se acredita equivalencia directa con el CI 49354722054 y se evita acoplar los lotes 37/38 al alta de datos de inventario. El catálogo sintético se prepara una sola vez por corrida, sin reintentar escrituras ambiguas. Valorización verifica tres contratos distintos: importes cero del usuario no administrador, campos nulos del perfil sin Finanzas.Ver e importes positivos de la identidad QA designada si posee autorización administrativa; exclusivamente lectura de esta última. La misma sesión de lectura se reutiliza para el lote 40.
+- Sin cambios de aplicación, esquema, controles de seguridad, permisos de empresas existentes ni matriz de certificación. Cierre condicionado al resultado LIVE real y revocación. Se mantiene la brecha de propiedad de costeo (37), no se certifica por catálogo ni se modifica una política global. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-14 Honduras — Cierre LIVE agrupado 35–40 (candidato; no certificado)
 
 - Orden del propietario: cerrar todos los pendientes 35–40 en una sola corrida, sin iniciar 41. CI causal 49354722054 SUCCESS (f6672cbebc6b0c66d8c1c7a05a12d22fffc34bcb); Scope Lock de 49356246921 aprobado, 13 unitarias de conciliación aprobadas; su fallo fue una doble declaración JS de physical antes de acceso a MySQL. Se corrige la colisión, se revisa sintaxis de ambos módulos y se mantiene CI causal y alcance exacto.
