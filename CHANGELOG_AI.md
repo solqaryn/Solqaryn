@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-13 Honduras — Lote 30: recuperación del cliente MySQL para E164
+
+- Run [49204617220](https://github.com/solqaryn/Solqaryn/actions/runs/49204617220), intento 1, SHA `df0654cf255abcdb4dd9fd0f9608737bf7b36f89`, job 151369876055: Scope Lock, delta exacto, sintaxis del arnés y antecedente LIVE aprobados. Falló exclusivamente el gate del cliente MySQL 8.4 del runner (binarios de sistema presentes, versión no acreditada); pruebas, respaldo, ensayo y aplicación al origen quedaron skipped. No se ejecutó DDL real.
+- Se sustituye la dependencia del cliente variable del runner por mysql y mysqldump 8.4.11 del contenedor descartable ya declarado, mediante wrappers del ID de servicio validado, sin instalar paquetes ni modificar el servidor. Se comprueban ambos binarios, versión del servidor de prueba, entrada por stdin y dump de esquema local antes de usar credenciales QA. Las credenciales se transmiten por variable de entorno, no como argumentos impresos. Se conserva la totalidad de los gates de regresión, EF, respaldo cifrado restaurado, ensayo exacto, bloqueo acotado, aplicación y comprobación física. El gate causal acredita el fallo previo y DDL no ejecutado.
+- Sólo cambia workflow y documentación; código aplicativo, snapshot, pruebas, arnés físico, V12 e historial intactos. Sin nuevas ramas/migraciones, sin alteraciones IAM ni proveedores. Resultado de la nueva ejecución pendiente. 80/150 rutas conservadas; lote 30 abierto. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-13 Honduras — Lote 30: corrección coordinada E164 en QA sin nueva migración
 
 - Run [49203074998](https://github.com/solqaryn/Solqaryn/actions/runs/49203074998), intento 1, SHA `2dbe0a60c360641aae43c474183b4fe9ecfe3014`, job 151364918046 SUCCESS: identidad, RBAC, configuración y plantillas LIVE, recuperación de dos tarjetas, descarte sin persistencia y 32 comprobaciones responsive; cuatro tarjetas tenant presentes y M12 ausente conforme a capacidades verificadas. Cero escrituras, plantilla vacía en esta cuenta. Evidencia positiva poblada anterior conservada.

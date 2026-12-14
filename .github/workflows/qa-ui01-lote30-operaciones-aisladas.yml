@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   isolated:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '2dbe0a60c360641aae43c474183b4fe9ecfe3014'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'df0654cf255abcdb4dd9fd0f9608737bf7b36f89'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     environment: QA
@@ -44,28 +44,48 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '2dbe0a60c360641aae43c474183b4fe9ecfe3014'
+          test "$(git rev-parse HEAD^)" = 'df0654cf255abcdb4dd9fd0f9608737bf7b36f89'
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           python3 - <<'PY'
           import subprocess
           actual=set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
-          assert actual==set(["backend/src/Infrastructure/Persistence/Configurations/ConfiguracionWhatsAppEmpresaConfiguration.cs","backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs","backend/tests/Solqaryn.Tests/QaLote30OperacionesAisladasMySqlTests.cs",".github/qa/qa-lote30-e164-repair.py",".github/workflows/qa-ui01-lote30-operaciones-aisladas.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE30_RESIDUAL_LIVE_2026-12-13.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]),actual
+          assert actual==set([".github/workflows/qa-ui01-lote30-operaciones-aisladas.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE30_RESIDUAL_LIVE_2026-12-13.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]),actual
           PY
-          git diff --quiet HEAD^ HEAD -- backend/src/Infrastructure.Migrations/Migrations ':!backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs'
-          git diff --quiet HEAD^ HEAD -- frontend render.yaml .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md
+          git diff --quiet HEAD^ HEAD -- backend frontend render.yaml .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md .github/qa
+          gh api repos/solqaryn/Solqaryn/actions/runs/49204617220 | jq -e '.head_sha=="df0654cf255abcdb4dd9fd0f9608737bf7b36f89" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/151369876055 | jq -e '.run_id==49204617220 and .conclusion=="failure" and any(.steps[]; .name=="Scope QA, antecedentes y delta exacto sin nuevas migraciones" and .conclusion=="success") and any(.steps[]; .name=="Cliente MySQL 8.4" and .conclusion=="failure") and any(.steps[]; .name=="Aplicar solo CHECK E164 a QA y verificar datos e IAM" and .conclusion=="skipped")' >/dev/null
+          echo QA_E164_PREVIOUS_SOURCE_DDL=NOT_RUN
           python3 -m py_compile '.github/qa/qa-lote30-e164-repair.py'
           python3 .github/qa/qa-checkout-v6-verify.py self-test-dump
           gh api repos/solqaryn/Solqaryn/actions/runs/49203074998 | jq -e '.head_sha=="2dbe0a60c360641aae43c474183b4fe9ecfe3014" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/151364918046 | jq -e '.run_id==49203074998 and .conclusion=="success"' >/dev/null
           echo QA_E164_SCOPE=PASS preserved_live_config=true
-      - name: Cliente MySQL 8.4
+      - name: Cliente MySQL y mysqldump 8.4.11 del servicio descartable
+        shell: bash
+        env:
+          QA_REFERENCE_CONTAINER: ${{ job.services.mysql.id }}
         run: |
           set -euo pipefail
-          command -v mysql
-          command -v mysqldump
-          [[ "$(mysql --version)" == *"8.4."* && "$(mysqldump --version)" == *"8.4."* ]]
+          cid="$QA_REFERENCE_CONTAINER"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+          test "$(docker inspect --format '{{.Config.Image}} {{.State.Running}}' "$cid")" = 'mysql:8.4.11 true'
+          client_dir="$(mktemp -d "$RUNNER_TEMP/qa-mysql-client.XXXXXX")"
+          for tool in mysql mysqldump; do
+            printf '#!/usr/bin/env bash\nset -euo pipefail\nexec docker exec -i --env MYSQL_PWD "%s" %s "$@"\n' "$cid" "$tool" > "$client_dir/$tool"
+            chmod 700 "$client_dir/$tool"
+            version="$("$client_dir/$tool" --version)"
+            printf '%s\n' "$version"
+            [[ "$version" == *"8.4.11"* ]]
+          done
+          export MYSQL_PWD=solqaryn-ci-qa-disposable-only
+          test "$("$client_dir/mysql" --protocol=TCP -h 127.0.0.1 -P 3306 -u root --batch --raw --skip-column-names -e 'SELECT VERSION();')" = 8.4.11
+          test "$(printf 'SELECT 1;\n' | "$client_dir/mysql" --protocol=TCP -h 127.0.0.1 -P 3306 -u root --batch --raw --skip-column-names)" = 1
+          "$client_dir/mysqldump" --protocol=TCP -h 127.0.0.1 -P 3306 -u root --no-data --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --databases mysql > /dev/null
+          unset MYSQL_PWD
+          printf '%s\n' "$client_dir" >> "$GITHUB_PATH"
+          echo QA_E164_CLIENTS=PASS mysql=8.4.11 mysqldump=8.4.11
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
