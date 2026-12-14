@@ -8,6 +8,11 @@ on:
       - 'backend/**'
       - '!backend/tests/**'
       - 'scripts/quality/**'
+      # These are causal inputs of the backend traceability test included in this workflow.
+      - 'scripts/automation-ci-throughput.mjs'
+      - 'scripts/tests/g0-006-c-trazabilidad.test.mjs'
+      - 'backend/tests/Solqaryn.Tests/G0006CTraceabilityDirectedTests.cs'
+      - 'backend/tests/Solqaryn.Tests/C0701CotizacionDuplicacionMySqlIntegrationTests.cs'
       - 'AGENTS.md'
       - 'docs/AUTOMATION_STATUS.md'
       - 'docs/PRODUCTION_READINESS_CONTRACT.md'
@@ -20,6 +25,11 @@ on:
       - 'backend/**'
       - '!backend/tests/**'
       - 'scripts/quality/**'
+      # These are causal inputs of the backend traceability test included in this workflow.
+      - 'scripts/automation-ci-throughput.mjs'
+      - 'scripts/tests/g0-006-c-trazabilidad.test.mjs'
+      - 'backend/tests/Solqaryn.Tests/G0006CTraceabilityDirectedTests.cs'
+      - 'backend/tests/Solqaryn.Tests/C0701CotizacionDuplicacionMySqlIntegrationTests.cs'
       - 'docs/PRODUCTION_READINESS_CONTRACT.md'
       - 'docs/PERFORMANCE_BENCHMARK_CONTRACT.md'
       - '.github/workflows/priority4-quality.yml'

@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - Calidad ERP: rutas de impacto causal de automatizacion y fixtures C07
+
+- Calidad 49364061186 falló por el test histórico G0-006.C (7258 PASS, 1 FAIL), corregido en fd85556422b91751078e26add266fe704793f237; ERP permanente 49364301580 SUCCESS (backend, seguridad, frontend). El filtro anterior omitía el script de regresión y fixtures relevantes; incluir las rutas causales precisas en push/PR para que Calidad compruebe sus entradas modificadas sin reactivar todo cambio de test. No desactivar pruebas, no alterar triggers main existentes, permisos, producción, estado comercial ni certificaciones. Readback de nuevo SHA y CI completa requeridos; revert ordinario dev.
+
 ## 2026-12-14 - Reparacion causal regresion de metricas historicas G0-006.C
 
 - DEV 49362721640/job 151913961067: compilacion superada; test xUnit Node G0-006.C esperaba contar recibos historicos en modo V5 actual. Mantener politica estricta: pruebas historicas pasan opciones historical=true explicitas y se comprueba adicionalmente que el modo V5 rechaza esos recibos. Se conservan los tres casos, todos los negativos, la prueba real Node/xUnit y la deduplicacion. Sin reactivar plan G0, alterar certificaciones ni tocar runtime/seguridad. Prueba CI nueva pendiente al publicar; revert ordinario dev.
