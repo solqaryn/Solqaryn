@@ -72,7 +72,8 @@ public sealed class C1103OutboxIsolatedRelayWorker(
                 !seenKeys.Add(candidate.ClaveIdempotencia))
                 throw new InvalidOperationException("OUTBOX_DUPLICATE_CLAIM");
             snapshots.Add(new ClaimSnapshot(candidate, candidate.Id, candidate.Intentos,
-                candidate.ProcesandoDesdeUtc));
+                candidate.ProcesandoDesdeUtc, candidate.EventoId, candidate.TipoEvento,
+                candidate.ClaveIdempotencia, candidate.PayloadJson));
         }
 
         var delivered = 0;
@@ -84,15 +85,14 @@ public sealed class C1103OutboxIsolatedRelayWorker(
         {
             cancellationToken.ThrowIfCancellationRequested();
             claim.RequireCurrent(authorizedTenantId);
-            var message = claim.Message;
 
             try
             {
                 // The transport can fail after the receiver accepted the event.
                 // Only a *transport* failure schedules a retry/dead letter.
                 await transport.SendAsync(
-                    authorizedTenantId, message.EventoId, message.TipoEvento,
-                    message.PayloadJson, message.ClaveIdempotencia, cancellationToken);
+                    authorizedTenantId, claim.EventoId, claim.TipoEvento,
+                    claim.PayloadJson, claim.ClaveIdempotencia, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -141,13 +141,16 @@ public sealed class C1103OutboxIsolatedRelayWorker(
     // The repository returns mutable entities. Never settle a different row or
     // attempt if an adapter changes the claim while the effect is outstanding.
     private sealed record ClaimSnapshot(MensajeOutbox Message, int Id, int Attempt,
-        DateTime? ProcessingSinceUtc)
+        DateTime? ProcessingSinceUtc, Guid EventoId, string TipoEvento,
+        string ClaveIdempotencia, string PayloadJson)
     {
         public void RequireCurrent(int tenantId)
         {
             if (Message.EmpresaId != tenantId || Message.Id != Id ||
                 Message.Intentos != Attempt || Message.ProcesandoDesdeUtc != ProcessingSinceUtc ||
-                Message.Estado != EstadoMensajeOutbox.Procesando)
+                Message.Estado != EstadoMensajeOutbox.Procesando ||
+                Message.EventoId != EventoId || Message.TipoEvento != TipoEvento ||
+                Message.ClaveIdempotencia != ClaveIdempotencia || Message.PayloadJson != PayloadJson)
                 throw new InvalidOperationException("OUTBOX_CLAIM_IDENTITY_CHANGED");
         }
     }

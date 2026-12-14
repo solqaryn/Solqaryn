@@ -123,8 +123,13 @@ public sealed class OutboxTenantDeliveryWorker
             var claimId = mensaje.Id;
             var claimAttempt = mensaje.Intentos;
             var claimSince = mensaje.ProcesandoDesdeUtc;
+            var claimEvent = mensaje.EventoId;
+            var claimType = mensaje.TipoEvento;
+            var claimKey = mensaje.ClaveIdempotencia;
+            var claimPayload = mensaje.PayloadJson;
+            var claimCorrelation = mensaje.CorrelationId;
             var mensajePermitido = await _gate.AutorizarMensajeAsync(
-                _empresaId, mensaje.EventoId, mensaje.TipoEvento, cancellationToken);
+                _empresaId, claimEvent, claimType, cancellationToken);
             // A gate may complete successfully after caller cancellation.
             // Never start a provider side effect or convert cancellation into denial.
             cancellationToken.ThrowIfCancellationRequested();
@@ -150,7 +155,10 @@ public sealed class OutboxTenantDeliveryWorker
             }
             if (mensaje.EmpresaId != _empresaId || mensaje.Id != claimId ||
                 mensaje.Intentos != claimAttempt || mensaje.ProcesandoDesdeUtc != claimSince ||
-                mensaje.Estado != Solqaryn.Domain.Enums.EstadoMensajeOutbox.Procesando)
+                mensaje.Estado != Solqaryn.Domain.Enums.EstadoMensajeOutbox.Procesando ||
+                mensaje.EventoId != claimEvent || mensaje.TipoEvento != claimType ||
+                mensaje.ClaveIdempotencia != claimKey || mensaje.PayloadJson != claimPayload ||
+                mensaje.CorrelationId != claimCorrelation)
                 throw new InvalidOperationException("La identidad de la reclamación outbox cambió durante la autorización.");
             await _inner.DispatchAsync(mensaje, cancellationToken);
         }

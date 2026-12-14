@@ -652,4 +652,113 @@ public sealed class C1103M0606ClaimBatchPreflightTests
         repo.VerifyNoOtherCalls();
         transport.VerifyNoOtherCalls();
     }
+
+    // Simulate an adapter hydrating a different event/key on a previously
+    // returned mutable entity. The second effect must never use the new identity.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ChangedLaterEnvelopeNeverDispatchesOrSettles(bool application, bool changeEvent)
+    {
+        var now = new DateTime(2026, 12, 14, 0, 0, 0, DateTimeKind.Utc);
+        var first = MensajeOutbox.Crear(17, "outbox.event", "{}", "envelope-first",
+            creadoEnUtc: now.AddMinutes(-2));
+        var second = MensajeOutbox.Crear(17, "outbox.event", "{}", "envelope-second",
+            creadoEnUtc: now.AddMinutes(-1));
+        first.Id = 101; second.Id = 102;
+        first.MarcarProcesando(now); second.MarcarProcesando(now);
+        var repo = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
+        if (application)
+            repo.Setup(x => x.RecuperarProcesandoStaleAsync(17, It.IsAny<DateTime>(),
+                now, 2, It.IsAny<CancellationToken>())).ReturnsAsync(0);
+        repo.Setup(x => x.ClaimDisponiblesAsync(17, now, 2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { first, second });
+        repo.Setup(x => x.MarcarEntregadoAsync(17, 101, 1, now, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        Task Change()
+        {
+            if (changeEvent)
+                typeof(MensajeOutbox).GetProperty(nameof(MensajeOutbox.EventoId))!
+                    .SetValue(second, first.EventoId);
+            else
+                typeof(MensajeOutbox).GetProperty(nameof(MensajeOutbox.ClaveIdempotencia))!
+                    .SetValue(second, first.ClaveIdempotencia);
+            return Task.CompletedTask;
+        }
+        var effect = new Mock<IOutboxEffectDispatcher>(MockBehavior.Strict);
+        var transport = new Mock<IC1103OutboxIsolatedTransport>(MockBehavior.Strict);
+        if (application)
+            effect.Setup(x => x.DispatchAsync(first, It.IsAny<CancellationToken>())).Returns(Change);
+        else
+            transport.Setup(x => x.SendAsync(17, first.EventoId, first.TipoEvento,
+                first.PayloadJson, first.ClaveIdempotencia, It.IsAny<CancellationToken>())).Returns(Change);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            if (application)
+                await new OutboxRetryProcessor(repo.Object, new OutboxRetryProcessorOptions(BatchSize: 2))
+                    .ProcesarLoteAsync(17, now, effect.Object);
+            else
+                await new C1103OutboxIsolatedRelayWorker(repo.Object, transport.Object)
+                    .RunTenantAsync(17, now, 2, 3, TimeSpan.FromMinutes(1));
+        });
+        Assert.Equal(application ? "La identidad de la reclamación outbox cambió durante el despacho."
+            : "OUTBOX_CLAIM_IDENTITY_CHANGED", error.Message);
+        if (application)
+        {
+            effect.Verify(x => x.DispatchAsync(first, It.IsAny<CancellationToken>()), Times.Once);
+            repo.Verify(x => x.RecuperarProcesandoStaleAsync(17, It.IsAny<DateTime>(),
+                now, 2, It.IsAny<CancellationToken>()), Times.Once);
+        }
+        else
+            transport.Verify(x => x.SendAsync(17, first.EventoId, first.TipoEvento,
+                first.PayloadJson, first.ClaveIdempotencia, It.IsAny<CancellationToken>()), Times.Once);
+        repo.Verify(x => x.ClaimDisponiblesAsync(17, now, 2, It.IsAny<CancellationToken>()), Times.Once);
+        repo.Verify(x => x.MarcarEntregadoAsync(17, 101, 1, now, It.IsAny<CancellationToken>()), Times.Once);
+        repo.VerifyNoOtherCalls(); effect.VerifyNoOtherCalls(); transport.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EnvelopeChangedDuringAuthorizationNeverInvokesProvider(bool changeType)
+    {
+        var now = new DateTime(2026, 12, 14, 0, 0, 0, DateTimeKind.Utc);
+        var message = MensajeOutbox.Crear(17, "outbox.event", "{}", "gate-envelope",
+            creadoEnUtc: now.AddMinutes(-1));
+        message.Id = 101; message.MarcarProcesando(now);
+        var originalEvent = message.EventoId;
+        var repo = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
+        repo.Setup(x => x.RecuperarProcesandoStaleAsync(17, It.IsAny<DateTime>(),
+            now, 1, It.IsAny<CancellationToken>())).ReturnsAsync(0);
+        repo.Setup(x => x.ClaimDisponiblesAsync(17, now, 1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { message });
+        var gate = new Mock<IOutboxTenantDeliveryGate>(MockBehavior.Strict);
+        gate.Setup(x => x.AutorizarTenantAsync(17, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        gate.Setup(x => x.AutorizarMensajeAsync(17, originalEvent, "outbox.event",
+            It.IsAny<CancellationToken>())).Returns(() =>
+        {
+            if (changeType)
+                typeof(MensajeOutbox).GetProperty(nameof(MensajeOutbox.TipoEvento))!
+                    .SetValue(message, "different.event");
+            else
+                typeof(MensajeOutbox).GetProperty(nameof(MensajeOutbox.PayloadJson))!
+                    .SetValue(message, "{\"changed\":true}");
+            return Task.FromResult(true);
+        });
+        var effect = new Mock<IOutboxEffectDispatcher>(MockBehavior.Strict);
+        var worker = new OutboxTenantDeliveryWorker(new OutboxRetryProcessor(repo.Object,
+            new OutboxRetryProcessorOptions(BatchSize: 1)), gate.Object, effect.Object);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            worker.ProcesarAsync(17, now));
+        Assert.Equal("La identidad de la reclamación outbox cambió durante el despacho.", error.Message);
+        repo.Verify(x => x.RecuperarProcesandoStaleAsync(17, It.IsAny<DateTime>(),
+            now, 1, It.IsAny<CancellationToken>()), Times.Once);
+        repo.Verify(x => x.ClaimDisponiblesAsync(17, now, 1, It.IsAny<CancellationToken>()), Times.Once);
+        gate.Verify(x => x.AutorizarTenantAsync(17, It.IsAny<CancellationToken>()), Times.Exactly(2));
+        gate.Verify(x => x.AutorizarMensajeAsync(17, originalEvent, "outbox.event",
+            It.IsAny<CancellationToken>()), Times.Once);
+        repo.VerifyNoOtherCalls(); gate.VerifyNoOtherCalls(); effect.VerifyNoOtherCalls();
+    }
 }

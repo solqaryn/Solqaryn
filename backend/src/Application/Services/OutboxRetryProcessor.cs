@@ -161,7 +161,8 @@ public sealed class OutboxRetryProcessor
                     "El lote outbox contiene identidades duplicadas o invalidas.");
             }
             claims.Add(new ClaimIdentity(mensaje, mensaje.Id, mensaje.Intentos,
-                mensaje.ProcesandoDesdeUtc, mensaje.CorrelationId));
+                mensaje.ProcesandoDesdeUtc, mensaje.CorrelationId, mensaje.EventoId,
+                mensaje.TipoEvento, mensaje.ClaveIdempotencia, mensaje.PayloadJson));
         }
 
         var entregados = 0;
@@ -332,13 +333,17 @@ public sealed class OutboxRetryProcessor
     // The dispatcher receives a mutable entity. Never settle a different row or
     // attempt if the adapter changes it, even within the authorized tenant.
     private sealed record ClaimIdentity(MensajeOutbox Message, int Id, int Intentos,
-        DateTime? ProcesandoDesdeUtc, string? CorrelationId)
+        DateTime? ProcesandoDesdeUtc, string? CorrelationId, Guid EventoId,
+        string TipoEvento, string ClaveIdempotencia, string PayloadJson)
     {
         public void RequireCurrent(int empresaId)
         {
             if (Message.EmpresaId != empresaId || Message.Id != Id ||
                 Message.Intentos != Intentos || Message.ProcesandoDesdeUtc != ProcesandoDesdeUtc ||
-                Message.Estado != EstadoMensajeOutbox.Procesando)
+                Message.Estado != EstadoMensajeOutbox.Procesando ||
+                Message.EventoId != EventoId || Message.TipoEvento != TipoEvento ||
+                Message.ClaveIdempotencia != ClaveIdempotencia || Message.PayloadJson != PayloadJson ||
+                Message.CorrelationId != CorrelationId)
                 throw new InvalidOperationException("La identidad de la reclamación outbox cambió durante el despacho.");
         }
     }
