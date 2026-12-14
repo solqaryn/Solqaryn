@@ -145,10 +145,54 @@ test('B real: empty, actual onboarding, replay and conflict, B cannot read A', a
   await card.getByRole('heading', { name: 'Este tenant aún no tiene una suscripción' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/c0402-b-empty-real.png' });
   const endpoint = api + '/saas/tenants/2/onboarding';
-  const keyHeaders = { ...headers, 'Idempotency-Key': 'c0402-ci-onboarding-b' };
-  const data = { planCodigo: 'C0402B', inicioUtc: '2026-01-01T00:00:00Z' };
-  const first = await request.post(endpoint, { headers: keyHeaders, data });
+  // C04-02.M04.04: real browser form and real backend mutation, not mock success.
+  const form = card.getByRole('form', { name: 'Onboarding de suscripción' });
+  const code = form.getByRole('textbox', { name: 'Código del plan' });
+  const start = form.locator('input[formControlName="inicioLocal"]');
+  const submit = form.getByRole('button', { name: 'Iniciar suscripción' });
+  const sent: Array<{ key: string; data: { planCodigo: string; inicioUtc: string } }> = [];
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  const isOnboarding = (url: URL) => ['localhost', '127.0.0.1'].includes(url.hostname) &&
+    url.protocol === 'http:' && url.port === '5005' && url.pathname === '/saas/tenants/2/onboarding';
+  await page.route(isOnboarding, async route => {
+    if (route.request().method() !== 'POST') { await route.continue(); return; }
+    sent.push({ key: route.request().headers()['idempotency-key'] ?? '', data: route.request().postDataJSON() });
+    const real = await route.fetch();
+    await hold;
+    await route.fulfill({ response: real });
+  });
+  await expect(submit).toBeDisabled();
+  await code.fill('   ');
+  await start.focus();
+  await expect(form.getByText('El código no puede contener sólo espacios.')).toBeVisible();
+  await expect(submit).toBeDisabled();
+  expect(sent).toEqual([]);
+  await code.fill(' c0402b ');
+  await start.fill('2026-01-01T00:00');
+  await expect(submit).toBeEnabled();
+  await form.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/c0402-form-valid-real.png' });
+  const firstPending = page.waitForResponse(r => isOnboarding(new URL(r.url())) && r.request().method() === 'POST');
+  try {
+    await submit.press('Enter');
+    await expect.poll(() => sent.length).toBe(1);
+    await expect(submit).toBeDisabled();
+    await code.press('Enter');
+    await expect(submit).toBeDisabled();
+    expect(sent).toHaveLength(1);
+  } finally { release(); }
+  const first = await firstPending;
   expect(first.status()).toBe(200);
+  await expect(page.getByText('Suscripción iniciada correctamente.', { exact: true })).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Plan C0402 B' })).toBeVisible();
+  expect(sent).toHaveLength(1);
+  await page.unroute(isOnboarding);
+  const { key, data } = sent[0];
+  expect(key).toMatch(/^saas-ui-[a-zA-Z0-9-]+$/);
+  expect(data.planCodigo).toBe('C0402B');
+  expect(Number.isFinite(Date.parse(data.inicioUtc))).toBe(true);
+  const keyHeaders = { ...headers, 'Idempotency-Key': key };
   const firstJson = await first.json();
   expect(firstJson.data.planCodigo).toBe('C0402B');
   expect(firstJson.data.id).toBeGreaterThan(0);

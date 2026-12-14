@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV03 C04-02.M04.04 - formulario de suscripción y prevención de doble acción
+
+- Alta B por formulario Angular real, validación de espacios, teclado, mensaje éxito y segundo intento mientras se retiene únicamente la entrega de respuesta de la API real. Se conserva JWT A/B, alta/replay/conflicto y lectura posterior; replay usa clave real emitida por UI. Readback MySQL exige exactamente una fila ledger B con prefijo saas-ui- y una sola fila B total, además de ausencia de ledger cruzado y dos suscripciones. Sin mocks de éxito, cambios de runtime, grants, datos reales ni flags. SKREF-03/10 origen-pin revisados, R2, diff textual; primera ejecución CI pendiente. Reconciliado HEAD DEV04 c42c0eef sin solapar archivos, CHANGELOG íntegro.
+
 ## 2026-12-14 - DEV04 C02-03.M04.02: CI causal de estados HTTP y recuperación
 
 - TASK_ID=6aeacb7820ac8191b7d768a6f33dfa09; RUN_ID=f9fdca95-ec70-832d-8028-ced48f528546; BASE_HEAD=a133516461cf86cc04f3c3877629dc9f71ff36e1; V17 2000000381. Revisión V21 49373451371: 14/14 JWT/MySQL/Chromium real y zoom nativo A/B 100/200, artefacto 16798964310 inspeccionado. Helper exacto blob 09abb637a0615793b89f477e6d7626f17849045b: 10/10 aserciones locales Node22/TS5.8; no equivale a Vitest oficial. Se corrige omisión de spec/paths en V5 y se añaden tres escenarios HTTP: 404 del host aislado, 429/500 de gateway loopback explícito sin credenciales; recuperación GET genuina con JWT y datos MySQL A/B, foco, ausencia de acciones obsoletas y mutaciones, captura antes/después. No se afirma que API origine 429/500. Sin cambios backend, grants, rutas productivas ni seguridad. SKREF-03 pin 2149fcce39a90bb409df5f16515f316a76dc6199; SKREF-10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. Sin checkout/toolchain completo: revisión sintáctica/diff, CI primera compilación pendiente. Scope base 49386162525 SUCCESS. No A5/LISTO anticipado.

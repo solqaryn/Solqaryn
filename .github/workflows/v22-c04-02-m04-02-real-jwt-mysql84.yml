@@ -245,8 +245,10 @@ jobs:
           test -n "$mysql_container"
           rows="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci -Nse "SELECT CONCAT(s.EmpresaId,':',p.Codigo) FROM Suscripciones s JOIN Planes p ON p.Id=s.PlanId WHERE s.EmpresaId IN (1,2) ORDER BY s.EmpresaId;")"
           test "$rows" = "$(printf '1:C0402A\n2:C0402B')"
-          ledger="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci -Nse "SELECT COUNT(*) FROM SuscripcionSaaSIdempotencia WHERE EmpresaId=2 AND IdempotencyKey='c0402-ci-onboarding-b';")"
+          ledger="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci -Nse "SELECT COUNT(*) FROM SuscripcionSaaSIdempotencia WHERE EmpresaId=2 AND IdempotencyKey LIKE 'saas-ui-%';")"
           test "$ledger" = '1'
+          total_b_ledger="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci -Nse "SELECT COUNT(*) FROM SuscripcionSaaSIdempotencia WHERE EmpresaId=2;")"
+          test "$total_b_ledger" = '1'
           cross_ledger="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci -Nse "SELECT COUNT(*) FROM SuscripcionSaaSIdempotencia WHERE IdempotencyKey LIKE 'c0402-cross-%';")"
           test "$cross_ledger" = '0'
       - name: Preflight zoom nativo y captura X11
