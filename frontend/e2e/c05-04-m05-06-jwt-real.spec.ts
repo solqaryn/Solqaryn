@@ -244,19 +244,72 @@ for (const width of [320, 375, 768, 1280]) {
     const inputPath = info.outputPath(`c05-input-${width}.json`);
     await writeFile(inputPath, JSON.stringify(input, null, 2), 'utf8');
     await info.attach('first-input-' + width, { path: inputPath, contentType: 'application/json' });
-    if(width === 1280){
-      const [second] = await Promise.all([page.waitForResponse(r=>esDirectorio(r.url()) && r.request().method()==='GET'),page.getByRole('button',{name:'Siguiente',exact:true}).click()]);
-      expect(second.status()).toBe(200);
-      const next = (await second.json()).data;
-      expect(next.pagina).toBe(2);
-      expect(next.items.length).toBeGreaterThan(0);
-      expect(next.items.length).toBeLessThanOrEqual(25);
-      const ids = new Set(data.items.map((e:{id:number})=>e.id));
-      expect(next.items.every((e:{id:number})=>!ids.has(e.id))).toBe(true);
-      await expect(tabla.locator('tbody tr')).toHaveCount(next.items.length);
-      expect(gets).toBe(2);
+    // El recorrido de paginacion real no debe quedar limitado a escritorio:
+    // 320/375/768 ejercitan Tab+Enter, y conservamos el click previo a 1280.
+    const anterior = page.getByRole('button',{name:'Anterior',exact:true});
+    const siguiente = page.getByRole('button',{name:'Siguiente',exact:true});
+    await expect(anterior).toBeDisabled();
+    await expect(siguiente).toBeEnabled();
+    if (width !== 1280) {
+      await tabHasta(page, siguiente);
+      await expect(siguiente).toBeFocused();
+    }
+    const [second] = await Promise.all([
+      page.waitForResponse(r=>esDirectorio(r.url()) && r.request().method()==='GET'),
+      width === 1280 ? siguiente.click() : page.keyboard.press('Enter')
+    ]);
+    expect(second.status()).toBe(200);
+    expect(second.headers()['cache-control']).toContain('no-store');
+    const nextEnvelope = await second.json();
+    expect(nextEnvelope.success).toBe(true);
+    const next = nextEnvelope.data;
+    expect(next.pagina).toBe(2);
+    expect(next.tamano).toBe(25);
+    expect(next.total).toBe(data.total);
+    expect(next.items.length).toBeGreaterThan(0);
+    expect(next.items.length).toBeLessThanOrEqual(25);
+    expect(next.items).toHaveLength(Math.min(25, data.total - 25));
+    const ids = new Set(data.items.map((e:{id:number})=>e.id));
+    expect(next.items.every((e:{id:number})=>!ids.has(e.id))).toBe(true);
+    expect(new Set(next.items.map((e:{id:number})=>e.id)).size).toBe(next.items.length);
+    await expect(tabla.locator('tbody tr')).toHaveCount(next.items.length);
+    for (const item of next.items) await expect(tabla.getByText(item.nombre,{exact:true})).toBeVisible();
+    await expect(anterior).toBeEnabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+    expect(gets).toBe(2);
+    expect(writes).toEqual([]);
+    if (width !== 1280) {
+      // La vista sustituye el DOM al cargar; buscar el control real de la nueva pagina.
+      await tabHasta(page, anterior);
+      await expect(anterior).toBeFocused();
+      const [third] = await Promise.all([
+        page.waitForResponse(r=>esDirectorio(r.url()) && r.request().method()==='GET'),
+        page.keyboard.press('Enter')
+      ]);
+      expect(third.status()).toBe(200);
+      expect(third.headers()['cache-control']).toContain('no-store');
+      const previousEnvelope = await third.json();
+      expect(previousEnvelope.success).toBe(true);
+      const previous = previousEnvelope.data;
+      expect(previous.pagina).toBe(1);
+      expect(previous.tamano).toBe(25);
+      expect(previous.total).toBe(data.total);
+      expect(previous.items.map((e:{id:number})=>e.id)).toEqual(data.items.map((e:{id:number})=>e.id));
+      await expect(tabla.locator('tbody tr')).toHaveCount(25);
+      for (const item of previous.items) await expect(tabla.getByText(item.nombre,{exact:true})).toBeVisible();
+      await expect(anterior).toBeDisabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+      expect(gets).toBe(3);
       expect(writes).toEqual([]);
     }
+    const paginationPath = info.outputPath(`c05-pagination-${width}.json`);
+    await writeFile(paginationPath, JSON.stringify({
+      scope: 'laboratorio-local-paginacion-jwt-mysql-no-hardware',
+      width, forward: width === 1280 ? 'click' : 'keyboard',
+      returnedToFirst: width !== 1280, gets, writes: writes.length,
+      page1Rows: data.items.length, page2Rows: next.items.length
+    }, null, 2), 'utf8');
+    await info.attach('pagination-' + width, {path: paginationPath, contentType: 'application/json'});
     const screenshotPath = info.outputPath(`c05-layout-${width}.png`);
     await page.screenshot({ path: screenshotPath, fullPage: true });
     await info.attach('layout-' + width, { path: screenshotPath, contentType: 'image/png' });
