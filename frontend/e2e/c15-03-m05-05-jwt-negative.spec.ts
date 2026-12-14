@@ -454,6 +454,38 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
           await assertCurrentSession();
           expect((await request.get(api + '/tenant-context/sesion/sucursal', { headers })).status()).toBe(200);
           expect(await readPermissions()).toEqual(beforeGrants);
+          // Membership revocation must also invalidate an already issued scoped
+          // credential, not merely the base JWT. Exercise both tenants using
+          // the original membership row and restore it even on assertion failure.
+          const membership = " FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId" +
+            " WHERE u.NombreUsuario='" + f.user + "' AND ue.EmpresaId=" + f.tenant;
+          expect(sql("SELECT COUNT(*)" + membership)).toBe('1');
+          expect(sql("SELECT ue.Activa" + membership)).toBe('1');
+          const membershipId = sql("SELECT ue.Id" + membership);
+          expect(membershipId).toMatch(/^[1-9][0-9]*$/);
+          const membershipTarget = " WHERE Id=" + membershipId + " AND EmpresaId=" + f.tenant +
+            " AND UsuarioId=(SELECT Id FROM Usuarios WHERE NombreUsuario='" + f.user + "')";
+          try {
+            expect(sql("UPDATE UsuarioEmpresas SET Activa=0" + membershipTarget +
+              " AND Activa=1; SELECT ROW_COUNT();")).toBe('1');
+            expect(sql("SELECT ue.Activa" + membership)).toBe('0');
+            for (const url of [sessionUrl, api + '/tenant-context/sesion/sucursal', permissionsUrl]) {
+              const denied = await request.get(url, { headers });
+              expect([401, 403], 'revoked membership rejects existing scoped JWT: ' + url).toContain(denied.status());
+            }
+            const deniedIssue = await request.post(sessionUrl, {
+              headers: { ...baseHeaders, 'X-Sucursal-Id': String(own) },
+              data: { empresaId: f.tenant, sucursalId: own }
+            });
+            expect([401, 403, 404]).toContain(deniedIssue.status());
+          } finally {
+            sql("UPDATE UsuarioEmpresas SET Activa=1" + membershipTarget + " AND Activa=0");
+            expect(sql("SELECT COUNT(*)" + membership)).toBe('1');
+            expect(sql("SELECT ue.Activa" + membership)).toBe('1');
+          }
+          await assertCurrentSession();
+          expect((await request.get(api + '/tenant-context/sesion/sucursal', { headers })).status()).toBe(200);
+          expect(await readPermissions()).toEqual(beforeGrants);
         } finally {
           await context.close();
         }
