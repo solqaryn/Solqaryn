@@ -1818,3 +1818,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ## 2026-12-14 — DEV01 — C07-01.M06.06 prueba causal Oracle MySQL de venta/factura
 
 - Extiende la integración existente de catálogo privado, cotización y pedido A/B con VentaService, repositorios EF y UnitOfWork reales sobre esquema MySQL efímero. Comprueba precio servidor, snapshot persistido de venta/factura, rechazo de confirmación cruzada, movimiento financiero y anulación sin Kardex/existencias. Contexto actor/tenant y cálculo fiscal controlados: no acredita JWT ni motor fiscal. CI del incremento anterior en curso; nuevo resultado pendiente, no A5. Base 4fc48aa0c916c0b47079d43d96d295bb63f81134.
+
+## 2026-12-14 - C07-01.M06.06 bootstrap Oracle causal
+
+- DEV01 base `9fc450d1defc7f6f6368b8cf2bd3159279e48179`: run 49250398391 / job 151518929043 failed on fresh bootstrap with duplicate `TipoInventarioSnapshot`; EnsureCreated already materializes VentaDetalles and FacturaDetalles, but their migration receipt was not adopted. Fresh verifies both physical nullable int columns before recording the exact registered migration. Adopt rejects partial/mismatched schema or receipt, and final verification requires both columns and exactly one receipt. Existing quote/order verification remains unchanged. No destructive DDL, production access, relaxation of checks or self-A5. CI causal pending.

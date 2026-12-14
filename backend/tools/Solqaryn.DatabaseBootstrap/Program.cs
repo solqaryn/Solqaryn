@@ -24,8 +24,9 @@ if (!known.Contains("20261016095000_PublicStoreBindingsPersistence", StringCompa
     !known.Contains("20261016200000_PublicStoreProofReplayGuard", StringComparer.Ordinal) ||
     !known.Contains("20261031140000_P1003ATemporaryPlatformSupportSessions", StringComparer.Ordinal) ||
     !known.Contains("20261207062000_C0301PreferenciaEmpresaUsuario", StringComparer.Ordinal) ||
-    !known.Contains("20261214010200_C0701TipoInventarioSnapshot", StringComparer.Ordinal))
-    throw new InvalidOperationException("Las migraciones Oracle de tiendas, soporte P1-003 y preferencia C03-01 no están registradas en EF.");
+    !known.Contains("20261214010200_C0701TipoInventarioSnapshot", StringComparer.Ordinal) ||
+    !known.Contains("20261214090000_C0701VentaFacturaTipoInventarioSnapshot", StringComparer.Ordinal))
+    throw new InvalidOperationException("Las migraciones Oracle requeridas de tiendas, soporte, preferencia y snapshots C07-01 no están registradas en EF.");
 
 static async Task<long> ScalarLongAsync(AppDbContext db, string sql)
 {
@@ -46,6 +47,25 @@ static async Task<(long Present, long Exact)> SnapshotColumnsAsync(AppDbContext 
         SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
         WHERE TABLE_SCHEMA = DATABASE()
           AND TABLE_NAME IN ('CotizacionDetalles', 'PedidoVentaDetalles')
+          AND COLUMN_NAME = 'TipoInventarioSnapshot'
+          AND COLUMN_TYPE = 'int' AND IS_NULLABLE = 'YES'
+          AND COLUMN_DEFAULT IS NULL AND EXTRA = '';
+        """);
+    return (present, exact);
+}
+
+static async Task<(long Present, long Exact)> VentaFacturaSnapshotColumnsAsync(AppDbContext db)
+{
+    var present = await ScalarLongAsync(db, """
+        SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME IN ('VentaDetalles', 'FacturaDetalles')
+          AND COLUMN_NAME = 'TipoInventarioSnapshot';
+        """);
+    var exact = await ScalarLongAsync(db, """
+        SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME IN ('VentaDetalles', 'FacturaDetalles')
           AND COLUMN_NAME = 'TipoInventarioSnapshot'
           AND COLUMN_TYPE = 'int' AND IS_NULLABLE = 'YES'
           AND COLUMN_DEFAULT IS NULL AND EXTRA = '';
@@ -327,6 +347,13 @@ if (mode == "fresh")
         INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
         VALUES ('20261214010200_C0701TipoInventarioSnapshot', '10.0.12');
         """);
+    // EnsureCreated already emitted sale/invoice snapshots: adopt only the exact pair.
+    if (await VentaFacturaSnapshotColumnsAsync(db) != (2L, 2L))
+        throw new InvalidOperationException("Fresh bootstrap refused incomplete C07-01 sale/invoice snapshot column contract.");
+    await db.Database.ExecuteSqlRawAsync("""
+        INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
+        VALUES ('20261214090000_C0701VentaFacturaTipoInventarioSnapshot', '10.0.12');
+        """);
     await db.Database.CloseConnectionAsync();
 }
 if (mode == "adopt")
@@ -372,6 +399,17 @@ if (mode == "adopt")
     if (!((snapshotBefore == (0L, 0L) && snapshotMarkerBefore == 0) ||
           (snapshotBefore == (2L, 2L) && snapshotMarkerBefore == 1)))
         throw new InvalidOperationException("C07-01 snapshot columns and migration marker are inconsistent; refusing implicit adoption.");
+
+    await db.Database.OpenConnectionAsync();
+    var ventaFacturaSnapshotBefore = await VentaFacturaSnapshotColumnsAsync(db);
+    var ventaFacturaMarkerBefore = await ScalarLongAsync(db, """
+        SELECT COUNT(*) FROM __EFMigrationsHistory
+        WHERE MigrationId = '20261214090000_C0701VentaFacturaTipoInventarioSnapshot';
+        """);
+    await db.Database.CloseConnectionAsync();
+    if (!((ventaFacturaSnapshotBefore == (0L, 0L) && ventaFacturaMarkerBefore == 0) ||
+          (ventaFacturaSnapshotBefore == (2L, 2L) && ventaFacturaMarkerBefore == 1)))
+        throw new InvalidOperationException("C07-01 sale/invoice snapshot columns and migration marker are inconsistent; refusing implicit adoption.");
 }
 else
 {
@@ -452,6 +490,13 @@ var snapshotMarker = await ScalarLongAsync(db, """
     """);
 if (await SnapshotColumnsAsync(db) != (2L, 2L) || snapshotMarker != 1)
     throw new InvalidOperationException("C07-01 snapshot physical column contract or migration receipt mismatch.");
+
+var ventaFacturaSnapshotMarker = await ScalarLongAsync(db, """
+    SELECT COUNT(*) FROM __EFMigrationsHistory
+    WHERE MigrationId = '20261214090000_C0701VentaFacturaTipoInventarioSnapshot';
+    """);
+if (await VentaFacturaSnapshotColumnsAsync(db) != (2L, 2L) || ventaFacturaSnapshotMarker != 1)
+    throw new InvalidOperationException("C07-01 sale/invoice snapshot physical column contract or migration receipt mismatch.");
 
 var marker = await ScalarLongAsync(
     db,
