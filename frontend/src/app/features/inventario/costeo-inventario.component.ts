@@ -2,7 +2,11 @@ import { PAGINADOR_ESPANOL_PROVIDER } from '../../shared/paginador-institucional
 import { describirMetodoCosteo, presentarMotivoCosteo } from './costeo-presentacion';
 import { ConsultaRegistroDirective } from '../../shared/consulta-registro/consulta-registro';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { crearContextoListadoInventario, catalogoInventarioValido } from './contexto-listado-inventario';
+import { paginaCoherente } from '../../shared/validacion/pagina-coherente';
+import type { ApiResponse, PagedResult } from '../../core/models/api-response.model';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -12,7 +16,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize, forkJoin } from 'rxjs';
+import { defaultIfEmpty, finalize, forkJoin, map, switchMap, type Subscription } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { CosteoInventarioService } from '../../services/costeo-inventario.service';
 import {
@@ -44,13 +48,16 @@ import {
         <div>
           
           <h1 id="costeo-title" class="page-title">Política de costeo</h1>
-          <p class="page-subtitle">Consulta el método utilizado para valorar las existencias, revisa su vigencia y registra cambios en la política de costeo de tu empresa.</p>
+          <p class="page-subtitle">Consulta el método utilizado para valorar las existencias, revisa su vigencia y registra cambios autorizados en la política de costeo.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="recargar()" [disabled]="loading">
+        <button mat-stroked-button type="button" (click)="recargar()" [disabled]="loading || saving || !contextoVigente">
           <mat-icon>refresh</mat-icon>Actualizar
         </button>
       </header>
     
+      @if (!contextoVigente) {
+        <div class="state error" role="alert">El contexto empresarial cambió. Vuelve a abrir la política de costeo desde el menú autorizado.</div>
+      } @else {
       @if (loading && !vigente) {
         <div class="state" aria-live="polite">
           <mat-spinner diameter="36"></mat-spinner><span>Cargando política de costeo…</span>
@@ -88,7 +95,7 @@ import {
                   <mat-form-field appearance="outline">
                     <mat-label>Método</mat-label>
                     <mat-select name="metodo" [(ngModel)]="metodoSeleccionado" required>
-                      @for (metodo of metodos; track metodo) {
+                      @for (metodo of metodos; track metodo.id) {
                         <mat-option [value]="metodo.id">{{ metodo.nombre }}</mat-option>
                       }
                     </mat-select>
@@ -126,6 +133,7 @@ import {
         </div>
       }
     
+      @if (vigente) {
       <mat-card>
         <mat-card-header><mat-card-title>Historial de políticas</mat-card-title></mat-card-header>
         <mat-card-content>
@@ -134,7 +142,7 @@ import {
               <mat-label>Método</mat-label>
               <mat-select name="filtroMetodo" [(ngModel)]="filtroMetodo">
                 <mat-option [value]="null">Todos</mat-option>
-                @for (metodo of metodos; track metodo) {
+                @for (metodo of metodos; track metodo.id) {
                   <mat-option [value]="metodo.id">{{ metodo.nombre }}</mat-option>
                 }
               </mat-select>
@@ -179,7 +187,7 @@ import {
               <table class="app-data-table">
                 <thead><tr><th>Método</th><th>Desde</th><th>Hasta</th><th>Estado</th><th>Motivo</th><th class="actions">Acciones</th></tr></thead>
                 <tbody>
-                  @for (politica of historial; track politica) {
+                  @for (politica of historial; track politica.id) {
                     <tr>
                       <td><strong>{{ politica.metodoNombre }}</strong></td>
                       <td>{{ politica.vigenteDesdeUtc | date:'dd/MM/yyyy HH:mm' }}</td>
@@ -197,6 +205,8 @@ import {
           }
         </mat-card-content>
       </mat-card>
+      }
+      }
     </section>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -228,7 +238,7 @@ import {
     .state.error,.inline-error { color:var(--color-danger); }
     .state.empty { color:var(--color-text-muted); }
     .inline-success { color:var(--color-success); }
-    .table-wrap { border:1px solid var(--color-border); border-radius:var(--radius); margin-top:8px; }
+    .table-wrap { min-width:0; max-width:100%; overflow-x:auto; border:1px solid var(--color-border); border-radius:var(--radius); margin-top:8px; }
     table { min-width:820px; }
     th,td { vertical-align:middle; }
     td:nth-child(5) { min-width:180px; max-width:360px; overflow-wrap:anywhere; white-space:pre-wrap; }
@@ -239,6 +249,10 @@ import {
   `]
 })
 export class CosteoInventarioComponent implements OnInit {
+  private readonly contexto = crearContextoListadoInventario('MovimientosInventario');
+  private readonly destroyRef = inject(DestroyRef);
+  private carga: Subscription | null = null;
+  private consultaHistorial: Subscription | null = null;
   readonly motivoVisible = presentarMotivoCosteo;
   readonly descripcionMetodo = describirMetodoCosteo;
   vigente: PoliticaCosteoInventario | null = null;
@@ -269,23 +283,40 @@ export class CosteoInventarioComponent implements OnInit {
 
   ngOnInit(): void { this.recargar(); }
 
-  get puedeEditar(): boolean { return this.permisos.puede('MovimientosInventario', 'Editar'); }
+  get contextoVigente(): boolean { return this.contexto.vigente(); }
+  get puedeEditar(): boolean {
+    return this.contexto.vigente('Editar') && this.permisos.puede('MovimientosInventario', 'Editar');
+  }
   get cambioValido(): boolean {
-    return this.metodoSeleccionado !== null
-      && this.metodoSeleccionado !== this.vigente?.metodo
+    return this.puedeEditar && !this.loading && !this.saving && !!this.vigente
+      && this.metodos.some(m => m.id === this.metodoSeleccionado)
+      && this.metodoSeleccionado !== this.vigente.metodo
       && this.motivo.trim().length >= 3
       && this.motivo.trim().length <= 500;
   }
 
   recargar(): void {
-    this.loading = true;
+    if (this.saving) return;
+    this.carga?.unsubscribe();
+    this.cancelarHistorial();
+    this.invalidarVista();
     this.error = '';
-    forkJoin({ vigente: this.service.getPoliticaVigente(), metodos: this.service.getMetodos() })
-      .pipe(finalize(() => this.loading = false))
+    this.changeError = '';
+    this.changeSuccess = '';
+    this.motivo = '';
+    if (!this.contextoVigente) return;
+    this.loading = true;
+    this.carga = forkJoin({
+      vigente: this.service.getPoliticaVigente().pipe(defaultIfEmpty(null)),
+      metodos: this.service.getMetodos().pipe(defaultIfEmpty(null))
+    }).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loading = false))
       .subscribe({
         next: ({ vigente, metodos }) => {
-          if (!vigente.success || !metodos.success) {
-            this.error = vigente.message || metodos.message || 'No se pudo cargar la política de costeo.';
+          if (!this.contextoVigente || vigente?.success !== true || metodos?.success !== true ||
+              !this.politicaValida(vigente.data) || !vigente.data.estaVigente ||
+              !this.metodosValidos(metodos.data) ||
+              !metodos.data.some(m => m.id === vigente.data.metodo && m.nombre === vigente.data.metodoNombre)) {
+            this.error = 'No se pudo verificar la política de costeo y sus métodos.';
             return;
           }
           this.vigente = vigente.data;
@@ -298,44 +329,74 @@ export class CosteoInventarioComponent implements OnInit {
   }
 
   cambiarPolitica(): void {
-    if (!this.puedeEditar || this.saving || !this.vigente) return;
+    if (!this.puedeEditar || this.saving || !this.vigente || this.loading) return;
     this.changeError = '';
     this.changeSuccess = '';
     const motivo = this.motivo.trim();
-    if (!this.cambioValido || this.metodoSeleccionado === null) {
+    const metodo = this.metodoSeleccionado;
+    if (!this.cambioValido || metodo === null) {
       this.changeError = 'Selecciona un método diferente y registra un motivo de 3 a 500 caracteres.';
       return;
     }
+    const anterior = this.vigente;
+    const empresa = anterior.empresaConfiguracionId;
+    this.cancelarHistorial();
     this.saving = true;
-    this.service.cambiarPolitica({ metodo: this.metodoSeleccionado, motivo })
-      .pipe(finalize(() => this.saving = false))
-      .subscribe({
-        next: response => {
-          if (!response.success || !response.data) {
-            this.changeError = response.message || 'No se pudo actualizar la política de costeo.';
-            return;
-          }
-          this.vigente = response.data;
-          this.metodoSeleccionado = response.data.metodo;
-          this.motivo = '';
-          this.changeSuccess = response.message || 'Política de costeo actualizada correctamente.';
-          this.page = 1;
-          this.cargarHistorial();
-        },
-        error: () => this.changeError = 'No se pudo actualizar la política de costeo.'
-      });
+    this.service.cambiarPolitica({ metodo, motivo }).pipe(
+      defaultIfEmpty(null),
+      switchMap(respuesta => {
+        if (!this.contexto.vigente('Editar') || respuesta?.success !== true ||
+            !this.politicaValida(respuesta.data, empresa) || !respuesta.data.estaVigente ||
+            respuesta.data.id === anterior.id || respuesta.data.metodo !== metodo ||
+            respuesta.data.motivo !== motivo ||
+            this.instante(respuesta.data.vigenteDesdeUtc) <= this.instante(anterior.vigenteDesdeUtc) ||
+            !this.metodos.some(m => m.id === metodo && m.nombre === respuesta.data.metodoNombre))
+          throw new Error('El cambio de política no pudo verificarse.');
+        const nueva = respuesta.data;
+        return forkJoin({
+          actual: this.service.getPoliticaVigente().pipe(defaultIfEmpty(null)),
+          historia: this.service.getHistorial({page: 1, pageSize: 2}).pipe(defaultIfEmpty(null))
+        }).pipe(map(({actual, historia}) => {
+          if (!this.contexto.vigente('Editar') || actual?.success !== true ||
+              !this.politicaValida(actual.data, empresa) || !this.coincide(actual.data, nueva) ||
+              historia?.success !== true || !paginaCoherente(historia.data, 1, 2) ||
+              !historia.data.items.every(p => this.politicaValida(p, empresa)) ||
+              !historia.data.items.some(p => this.coincide(p, nueva)))
+            throw new Error('La relectura no confirmó la política vigente.');
+          const cerrada = historia.data.items.find(p => p.id === anterior.id);
+          if (!cerrada || cerrada.estaVigente || cerrada.metodo !== anterior.metodo ||
+              cerrada.motivo !== anterior.motivo ||
+              this.instante(cerrada.vigenteDesdeUtc) !== this.instante(anterior.vigenteDesdeUtc) ||
+              this.instante(cerrada.vigenteHastaUtc) !== this.instante(nueva.vigenteDesdeUtc))
+            throw new Error('No se confirmó el cierre de la versión anterior.');
+          return actual.data;
+        }));
+      }),
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.saving = false)
+    ).subscribe({
+      next: actual => {
+        this.vigente = actual;
+        this.metodoSeleccionado = actual.metodo;
+        this.motivo = '';
+        this.changeSuccess = 'Política actualizada y vigencia verificada.';
+        this.page = 1;
+        this.cargarHistorial();
+      },
+      error: () => {
+        // A failed readback does not prove the mutation failed. Do not repeat it.
+        this.invalidarVista();
+        this.changeError = 'No se pudo verificar el guardado. Actualiza antes de intentar otro cambio.';
+        this.error = this.changeError;
+      }
+    });
   }
 
   aplicarFiltros(): void {
     this.filterError = '';
-    const desde = this.parseFecha(this.desdeUtc);
-    const hasta = this.parseFecha(this.hastaUtc);
-    if ((this.desdeUtc && !desde) || (this.hastaUtc && !hasta)) {
-      this.filterError = 'El rango contiene una fecha inválida.';
-      return;
-    }
-    if (desde && hasta && desde.getTime() > hasta.getTime()) {
-      this.filterError = 'La fecha “Desde” no puede ser posterior a “Hasta”.';
+    if (this.saving || !this.contextoVigente || !this.vigente) return;
+    if (!this.filtrosValidos()) {
+      this.cancelarHistorial();
       return;
     }
     this.page = 1;
@@ -343,6 +404,7 @@ export class CosteoInventarioComponent implements OnInit {
   }
 
   limpiarFiltros(): void {
+    if (this.saving || !this.contextoVigente) return;
     this.filtroMetodo = null;
     this.filtroVigente = null;
     this.desdeUtc = null;
@@ -353,13 +415,17 @@ export class CosteoInventarioComponent implements OnInit {
   }
 
   cambiarPagina(event: PageEvent): void {
+    if (this.saving || !this.contextoVigente || !Number.isSafeInteger(event.pageIndex) ||
+        event.pageIndex < 0 || ![10,20,50,100].includes(event.pageSize)) return;
     this.page = event.pageIndex + 1;
     this.pageSize = event.pageSize;
     this.cargarHistorial();
   }
 
   cargarHistorial(): void {
-    if (this.filterError) return;
+    this.cancelarHistorial();
+    if (!this.contextoVigente || !this.vigente || !this.filtrosValidos()) return;
+    const actual = this.vigente;
     const query: PoliticaCosteoInventarioQuery = {
       page: this.page,
       pageSize: this.pageSize,
@@ -370,19 +436,104 @@ export class CosteoInventarioComponent implements OnInit {
     };
     this.historyLoading = true;
     this.historyError = '';
-    this.service.getHistorial(query)
-      .pipe(finalize(() => this.historyLoading = false))
-      .subscribe({
-        next: response => {
-          if (!response.success) {
-            this.historyError = response.message || 'No se pudo cargar el historial de costeo.';
-            return;
-          }
-          this.historial = response.data.items;
-          this.totalCount = response.data.totalCount;
-        },
-        error: () => this.historyError = 'No se pudo cargar el historial de costeo.'
-      });
+    this.consultaHistorial = this.service.getHistorial(query).pipe(
+      defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.historyLoading = false)
+    ).subscribe({
+      next: respuesta => {
+        if (!this.contextoVigente || this.vigente !== actual ||
+            !this.historialValido(respuesta, query, actual)) {
+          this.historyError = 'No se pudo verificar el historial solicitado. Actualiza o reintenta.';
+          return;
+        }
+        this.historial = respuesta.data.items;
+        this.totalCount = respuesta.data.totalCount;
+      },
+      error: () => this.historyError = 'No se pudo cargar el historial de costeo.'
+    });
+  }
+
+  private historialValido(respuesta: ApiResponse<PagedResult<PoliticaCosteoInventario>> | null,
+    query: PoliticaCosteoInventarioQuery, actual: PoliticaCosteoInventario):
+    respuesta is ApiResponse<PagedResult<PoliticaCosteoInventario>> {
+    if (respuesta?.success !== true || !paginaCoherente(respuesta.data, query.page!, query.pageSize!)) return false;
+    const coincideFiltro = (p: PoliticaCosteoInventario) =>
+      (query.metodo === undefined || p.metodo === query.metodo) &&
+      (query.vigente === undefined || p.estaVigente === query.vigente) &&
+      (!query.desdeUtc || this.instante(p.vigenteDesdeUtc) >= this.instante(query.desdeUtc)) &&
+      (!query.hastaUtc || this.instante(p.vigenteDesdeUtc) <= this.instante(query.hastaUtc));
+    const items = respuesta.data.items;
+    return items.every(p => this.politicaValida(p, actual.empresaConfiguracionId) &&
+      coincideFiltro(p) && (!p.estaVigente || this.coincide(p, actual))) &&
+      (query.page !== 1 || !coincideFiltro(actual) || items.some(p => this.coincide(p, actual)));
+  }
+
+  private filtrosValidos(): boolean {
+    this.filterError = '';
+    const desde = this.parseFecha(this.desdeUtc);
+    const hasta = this.parseFecha(this.hastaUtc);
+    if (this.filtroMetodo !== null && !this.metodos.some(m => m.id === this.filtroMetodo)) {
+      this.filterError = 'Selecciona un método de costeo válido.';
+    } else if (this.filtroVigente !== null && typeof this.filtroVigente !== 'boolean') {
+      this.filterError = 'Selecciona una vigencia válida.';
+    } else if ((this.desdeUtc && !desde) || (this.hastaUtc && !hasta)) {
+      this.filterError = 'El rango contiene una fecha inválida.';
+    } else if (desde && hasta && desde.getTime() > hasta.getTime()) {
+      this.filterError = 'La fecha “Desde” no puede ser posterior a “Hasta”.';
+    }
+    return !this.filterError;
+  }
+
+  private cancelarHistorial(): void {
+    this.consultaHistorial?.unsubscribe();
+    this.consultaHistorial = null;
+    this.historial = [];
+    this.totalCount = 0;
+    this.historyError = '';
+    this.historyLoading = false;
+  }
+
+  private invalidarVista(): void {
+    this.vigente = null;
+    this.metodos = [];
+    this.metodoSeleccionado = null;
+    this.historial = [];
+    this.totalCount = 0;
+  }
+
+  private metodosValidos(items: MetodoCosteoInventarioOption[] | null | undefined): items is MetodoCosteoInventarioOption[] {
+    return catalogoInventarioValido(items, m => this.metodoValido(m.id) &&
+      typeof m.nombre === 'string' && m.nombre.trim().length > 0) && items.length === 3;
+  }
+
+  private metodoValido(metodo: MetodoCosteoInventario): boolean {
+    return [MetodoCosteoInventario.PromedioPonderado, MetodoCosteoInventario.FIFO, MetodoCosteoInventario.Estandar].includes(metodo);
+  }
+
+  private politicaValida(p: PoliticaCosteoInventario | null | undefined, empresa?: number): p is PoliticaCosteoInventario {
+    const idValido = (id: number) => Number.isSafeInteger(id) && id > 0 && id <= 2147483647;
+    return !!p && idValido(p.id) && idValido(p.empresaConfiguracionId) &&
+      (empresa === undefined || p.empresaConfiguracionId === empresa) &&
+      this.metodoValido(p.metodo) && typeof p.metodoNombre === 'string' && !!p.metodoNombre.trim() &&
+      typeof p.motivo === 'string' && p.motivo.length <= 500 &&
+      Number.isFinite(this.instante(p.vigenteDesdeUtc)) &&
+      Number.isFinite(this.instante(p.fechaCreacion)) && Number.isFinite(this.instante(p.fechaActualizacion)) &&
+      typeof p.estaVigente === 'boolean' && p.estaVigente === (p.vigenteHastaUtc == null) &&
+      (p.estaVigente || this.instante(p.vigenteHastaUtc) > this.instante(p.vigenteDesdeUtc));
+  }
+
+  private coincide(a: PoliticaCosteoInventario, b: PoliticaCosteoInventario): boolean {
+    return a.id === b.id && a.empresaConfiguracionId === b.empresaConfiguracionId &&
+      a.metodo === b.metodo && a.metodoNombre === b.metodoNombre && a.motivo === b.motivo &&
+      a.estaVigente === b.estaVigente && this.instante(a.vigenteDesdeUtc) === this.instante(b.vigenteDesdeUtc) &&
+      (a.vigenteHastaUtc == null && b.vigenteHastaUtc == null ||
+        this.instante(a.vigenteHastaUtc) === this.instante(b.vigenteHastaUtc));
+  }
+
+  private instante(value: string | null | undefined): number {
+    if (typeof value !== 'string' || !value.trim()) return NaN;
+    // The API contract declares these timestamps UTC, even if a provider omits Z.
+    return Date.parse(/^\d{4}-\d{2}-\d{2}T/.test(value) && !/(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value + 'Z' : value);
   }
 
   private parseFecha(value: string | null): Date | null {
