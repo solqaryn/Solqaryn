@@ -156,11 +156,47 @@ public sealed class C0604IsolatedMySqlDurableQueue
         // A reduced retry limit can exhaust already-PENDING work as well as
         // expired leases. Neither may remain stranded outside the lease selector.
         // Preserve unexpired leases and every other tenant/customer's work.
+        // Exhaustion is also a durable state transition. Validate the exact
+        // locked candidates before classifying them as terminal, rather than
+        // silently legitimizing corrupt envelopes or lifecycle metadata.
+        var exhaustedIds = new List<long>();
         await using (var exhausted = Command(connection, transaction,
-            $"UPDATE {Table} SET state='DEAD', leased_by=NULL, lease_until_utc=NULL, next_attempt_utc=NULL WHERE tenant_id=@tenant AND customer_id=@customer AND CAST(customer_id AS BINARY)=CAST(@customer AS BINARY) AND attempts>=@max AND (CAST(state AS BINARY)='PENDING' OR (CAST(state AS BINARY)='LEASED' AND lease_until_utc<=@now))",
+            $"SELECT id, resource_id, operation, idempotency_key, resource_version, idempotency_key_digest, state, attempts, leased_by, lease_until_utc FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND CAST(customer_id AS BINARY)=CAST(@customer AS BINARY) AND attempts>=@max AND (CAST(state AS BINARY)='PENDING' OR (CAST(state AS BINARY)='LEASED' AND lease_until_utc<=@now)) ORDER BY id FOR UPDATE",
             ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@max", maxAttempts), ("@now", nowUtc)))
+        await using (var reader = await exhausted.ExecuteReaderAsync(cancellationToken))
         {
-            await exhausted.ExecuteNonQueryAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var id = reader.GetInt64(0);
+                var resource = reader.GetString(1);
+                var operation = reader.GetString(2);
+                var key = reader.GetString(3);
+                var version = reader.GetInt64(4);
+                var digest = reader.GetFieldValue<byte[]>(5);
+                var state = reader.GetString(6);
+                var attempts = reader.GetInt32(7);
+                var validState = state == "PENDING"
+                    ? reader.IsDBNull(8) && reader.IsDBNull(9)
+                    : state == "LEASED" && !reader.IsDBNull(8) &&
+                      SafeId(reader.GetString(8), 64) && !reader.IsDBNull(9);
+                if (id <= 0 || !SafeId(resource, 128) ||
+                    operation is not ("customer-preference-sync" or "customer-reservation-confirmation") ||
+                    !SafeId(key, 64) || key.Length < 8 || version <= 0 ||
+                    attempts < maxAttempts || attempts > 10 || !validState ||
+                    !digest.SequenceEqual(SHA256.HashData(Encoding.ASCII.GetBytes(key.ToUpperInvariant()))))
+                    throw new InvalidOperationException("Invalid durable queue exhaustion contract.");
+                exhaustedIds.Add(id);
+            }
+        }
+        // Update only IDs actually validated under row lock. A concurrently
+        // introduced eligible row must not bypass the validation above.
+        foreach (var id in exhaustedIds)
+        {
+            await using var markDead = Command(connection, transaction,
+                $"UPDATE {Table} SET state='DEAD', leased_by=NULL, lease_until_utc=NULL, next_attempt_utc=NULL WHERE tenant_id=@tenant AND customer_id=@customer AND CAST(customer_id AS BINARY)=CAST(@customer AS BINARY) AND id=@id AND attempts>=@max AND (CAST(state AS BINARY)='PENDING' OR (CAST(state AS BINARY)='LEASED' AND lease_until_utc<=@now))",
+                ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@id", id), ("@max", maxAttempts), ("@now", nowUtc));
+            if (await markDead.ExecuteNonQueryAsync(cancellationToken) != 1)
+                throw new InvalidOperationException("Queue exhaustion fence failed.");
         }
 
         await using var select = Command(connection, transaction,

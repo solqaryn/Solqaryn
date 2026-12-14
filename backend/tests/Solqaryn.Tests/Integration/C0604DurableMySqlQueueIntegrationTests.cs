@@ -576,7 +576,46 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
                     unchangedLease.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=66 AND CAST(state AS BINARY)='LEASED' AND attempts=1 AND CAST(leased_by AS BINARY)='worker_fence' AND lease_until_utc IS NOT NULL";
                     Assert.Equal(1L, Convert.ToInt64(await unchangedLease.ExecuteScalarAsync()));
                 }
+                // At the final expired attempt the automatic DEAD transition
+                // must reject the same damage instead of hiding it as terminal.
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    queue.TryLeaseAsync(66, "actor_fence", "worker_fence", now.AddMinutes(2), 1, 1));
+                await using (var unchangedExpiry = admin.CreateCommand())
+                {
+                    unchangedExpiry.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=66 AND CAST(state AS BINARY)='LEASED' AND attempts=1 AND CAST(leased_by AS BINARY)='worker_fence' AND lease_until_utc IS NOT NULL";
+                    Assert.Equal(1L, Convert.ToInt64(await unchangedExpiry.ExecuteScalarAsync()));
+                }
                 await ChangeFixtureAsync($"UPDATE {table} SET {restore} WHERE tenant_id=66");
+            }
+            // A reduced retry limit must not turn a corrupt PENDING row into
+            // DEAD either. After restoration it must exhaust normally.
+            Assert.Equal(Queue.Reservation.Stored,
+                await queue.ReserveAsync(68, "actor_fence", "resource_fence", sync, "fence_0001", 1));
+            var pending = await queue.TryLeaseAsync(68, "actor_fence", "worker_fence", now, 1, 2);
+            Assert.NotNull(pending);
+            Assert.True(await queue.SettleAsync(68, "actor_fence", pending!.Id, "worker_fence", pending.Attempt, now, false, 2));
+            foreach (var (damage, restore) in settleMutations)
+            {
+                await ChangeFixtureAsync($"UPDATE {table} SET {damage} WHERE tenant_id=68");
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    queue.TryLeaseAsync(68, "actor_fence", "worker_fence", now.AddMinutes(2), 1, 1));
+                await using (var unchangedPending = admin.CreateCommand())
+                {
+                    unchangedPending.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=68 AND CAST(state AS BINARY)='PENDING' AND attempts=1 AND leased_by IS NULL AND lease_until_utc IS NULL";
+                    Assert.Equal(1L, Convert.ToInt64(await unchangedPending.ExecuteScalarAsync()));
+                }
+                await ChangeFixtureAsync($"UPDATE {table} SET {restore} WHERE tenant_id=68");
+            }
+            Assert.Null(await queue.TryLeaseAsync(68, "actor_fence", "worker_fence", now.AddMinutes(2), 1, 1));
+            await using (var dead = admin.CreateCommand())
+            {
+                dead.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=68 AND CAST(state AS BINARY)='DEAD' AND attempts=1 AND leased_by IS NULL AND lease_until_utc IS NULL AND next_attempt_utc IS NULL";
+                Assert.Equal(1L, Convert.ToInt64(await dead.ExecuteScalarAsync()));
+            }
+            await using (var otherScope = admin.CreateCommand())
+            {
+                otherScope.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=67 AND CAST(state AS BINARY)='DONE' AND attempts=1";
+                Assert.Equal(1L, Convert.ToInt64(await otherScope.ExecuteScalarAsync()));
             }
             await ChangeFixtureAsync($"UPDATE {table} SET state='leased' WHERE tenant_id=66");
             Assert.False(await queue.SettleAsync(66, "actor_fence", valid.Id, "worker_fence", valid.Attempt, now, true, 2));
