@@ -1789,3 +1789,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 ### 2026-12-14 — C07-01.M06.06 — alta privada de servicios desde catálogo ERP
 - DEV01: formulario real permite alta/edición de servicio con costo/precio de cabecera; no transmite stock, variantes físicas ni destacado. No permite conversión entre servicio y producto físico en edición. Conserva validación y borrador físico al cambiar el tipo en alta. Regresión del componente con ProductoService y FormData; CI exacta pendiente. No habilita venta/factura ni storefront.
+
+
+### 2026-12-14 — C07-01.M06.06 — cotización privada de servicio desde catálogo
+- DEV01: selector identifica servicio no inventariable, excluye selección de insumos administrativos, elimina variante anterior al cambiar producto y rechaza asociaciones físicas incompatibles. Detalle consume snapshot persistido y corrige formato numérico inválido. Prueba componente/HTTP de cotización; servidor conserva precio autorizado, tenant y reglas. CI causal pendiente; no acredita venta/factura ni A5.
