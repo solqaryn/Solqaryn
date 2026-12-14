@@ -1736,3 +1736,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 ## 2026-12-14 — DEV02 / C15-04.M05.04 — UX Centro de Reportes y rutas hijas
 - Amplía diez rutas del centro de reportes: raíz y nueve hijas, con autenticación real y oráculos existentes a 320/1366 px. Acreditación de navegación autorizada, enlace aria-current con href exacto y componente hijo visible para evitar aceptar solamente el shell. No cambia runtime, permisos o semántica C07. CI pendiente; A5 independiente reservada. Base 03e10810678eac01263d50c6fd0fa760f2f2296f; evento DEV02-6F5C64EE-C1504-REPORTS-COVERAGE.
+
+## 2026-12-14 - C02-03.M04.01 | DEV05 | CI causal cliente HTTP de gestión
+
+- TASK_ID=6adc2e55f47c81919f6374e561687076; RUN_ID=5770136e-ba74-8327-aeb4-c711a8727482; V17=2000000380; base 7d7ba6ddaf328a4c9841251edd4cac86bde95461. Adopta candidato 9d00b428 y BIT13003 sin perder cambios concurrentes: tres paths causales y paso nominal de Vitest para el cliente de gestión, incluyendo las cuatro regresiones de confirmación exacta. Conserva permisos read, concurrencia por SHA sin cancelación, pruebas anteriores y CHANGELOG íntegro. Scope Lock 49225681155 (frescura 9/9), V5 49225681148 SUCCESS; 4309a56b 11/11 y 097bf7d8 9/9 SUCCESS, sin atribuir ejecución nominal al spec omitido. CI nueva requerida; no A5, ni cierre del ciclo de vida completo; H/I preservados; revert ordinario dev.
