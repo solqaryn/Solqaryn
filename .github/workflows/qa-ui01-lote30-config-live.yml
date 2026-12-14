@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   direct-live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '0a9cdeaf1b3c7501496cf6461fa630616cd3ddc3'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '16119dc00fa73d0ef4682b15e12e8f4c2e3825d8'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
@@ -39,23 +39,24 @@ jobs:
           def cmd(*args): return subprocess.check_output(args,text=True).strip()
           def need(ok,label):
               if not ok: raise SystemExit('QA_LOTE30_NO_GO: '+label)
-          base = '0a9cdeaf1b3c7501496cf6461fa630616cd3ddc3'
-          causal = 'f632197007923f014efbbd8318b903c3add6b824'
+          base = '16119dc00fa73d0ef4682b15e12e8f4c2e3825d8'
+          causal = '84ac1bc92db544a766d7a31023cbb4ad439d86f9'
           head = os.environ['GITHUB_SHA']
           need(cmd('git','rev-parse','HEAD')==head and cmd('git','rev-parse','HEAD^')==base,'exact ancestry')
-          need(set(cmd('git','diff','--name-only',base,head).splitlines())==set([".github/qa/qa-ui01-lote30-config-live.mjs",".github/workflows/qa-ui01-lote30-config-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md","docs/evidencias/QA_LOTE29_V12_PREAPLICACION_2026-12-13.md"]),'exact delta')
-          for p in ('backend','frontend','render.yaml'): need(cmd('git','rev-parse',causal+':'+p)==cmd('git','rev-parse',head+':'+p),'causal tree '+p)
-          for p,h in zip([".agents/skills/solqaryn-project-governance/agents/openai.yaml",".agents/skills/solqaryn-project-governance/scripts/check_repo_scope.mjs",".agents/skills/solqaryn-project-governance/references/architecture.md",".agents/skills/solqaryn-project-governance/references/skill-routing.md",".agents/skills/solqaryn-project-governance/SKILL.md","AGENTS.md","docs/PROJECT_SCOPE_LOCK.md","docs/REGISTRO_REFERENCIAS_SKILLS_SOLQARYN.md","docs/PROJECT_EXTERNAL_CONTEXT_ALLOWLIST.md"],["7e9c4a61715666396345def32778f9a47782a080","813bc2b2b0f94fad88dbb27b081bba9fc42ace66","1931e1229752028229b6ad1bb3368038e2c6769b","dae7ffc081041854542e8e97e21fba3fc49955d7","3238ca846e153edcc2b6ab23eb2fb8190bc916a8","36664ed4a80125830cae3a69dd9385f8bb725e6c","016c99b7ffe4d3d9d602d4aad96426dd1eb568ea","117ce16ff1ca6cd14d5ddf97584822835f6a7fc1","a7e479c192d09104faaaa4d788e96ca1502f901d"]): need(cmd('git','rev-parse',head+':'+p)==h,'governance '+p)
+          need(set(cmd('git','diff','--name-only',base,head).splitlines())==set([".github/workflows/qa-ui01-lote30-config-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE30_RESIDUAL_LIVE_2026-12-13.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]),'exact delta')
+          for p in ('backend','frontend','render.yaml','.agents','AGENTS.md','docs/PROJECT_SCOPE_LOCK.md','docs/REGISTRO_REFERENCIAS_SKILLS_SOLQARYN.md','docs/PROJECT_EXTERNAL_CONTEXT_ALLOWLIST.md','.github/qa/qa-ui01-lote30-config-live.mjs','.github/qa/qa-ui01-lote30-surface-live.mjs'):
+              need(cmd('git','rev-parse',causal+':'+p)==cmd('git','rev-parse',head+':'+p),'causal tree '+p)
           def api(p): return json.loads(cmd('gh','api','repos/solqaryn/Solqaryn/'+p))
           need(api('branches/qa')['commit']['sha']==head,'current QA head')
-          prior=api('actions/runs/49111504971')
-          need(prior['head_sha']==causal and prior['head_branch']=='qa' and prior['status']=='completed' and prior['conclusion']=='success' and prior['run_attempt']==1,'causal CI')
-          listing=api('actions/runs/49111504971/jobs?per_page=100')
-          need(listing['total_count']==len(listing['jobs']),'complete jobs')
-          jobs={j['id']:j for j in listing['jobs']}
-          need(all(jobs.get(j,{}).get('conclusion')=='success' for j in [151072116467,151072184646,151072184897,151072184905,151072184909,151072184918,151072184942,151072184946,151072184989]),'required CI jobs')
-          need(all(j['conclusion'] in ('success','skipped') for j in jobs.values()),'no CI failure')
-          print('QA_LOTE30_CAUSAL_CI=PASS preserved_routes=79')
+          for rid, required in [(49183176215,[151300648013]),(49183176124,[151300648255]),(49183176311,[151300649278,151300740219,151300740543,151300740545,151300740546,151300740558,151300740566,151300740616,151300740681])]:
+              run=api('actions/runs/'+str(rid))
+              need(run['head_sha']==causal and run['head_branch']=='qa' and run['status']=='completed' and run['conclusion']=='success' and run['run_attempt']==1,'causal run '+str(rid))
+              listing=api('actions/runs/'+str(rid)+'/jobs?per_page=100')
+              need(listing['total_count']==len(listing['jobs']),'complete jobs')
+              jobs={j['id']:j for j in listing['jobs']}
+              need(all(jobs.get(j,{}).get('conclusion')=='success' for j in required),'required jobs')
+              need(all(j['conclusion'] in ('success','skipped') for j in jobs.values()),'no CI failure')
+          print('QA_LOTE30_CAUSAL_CI=PASS preserved_routes=80')
           PY
       - name: Verificar credenciales QA preexistentes sin imprimirlas
         env:

@@ -1,5 +1,10 @@
 # QA — Lote 30: operaciones residuales LIVE
 
+## 2026-12-13 Honduras — Lote 30: revalidación autenticada posterior al despliegue E164 de dominio
+
+- Se conserva el código acreditado `84ac1bc92db544a766d7a31023cbb4ad439d86f9` y se revalida la ruta `/configuracion` en el entorno QA mediante el arnés preexistente de solo lectura, comprobando equivalencia de los árboles y los tres resultados CI causales 49183176215, 49183176124 y 49183176311. No se modifica el arnés, se amplían permisos ni se realizan escrituras de negocio. No se repiten las suites aprobadas.
+- Se contrastaron los cuatro archivos del candidato retirado: la corrección física CHECK E164, mapeo EF, snapshot y regresión física requieren coherencia entre esquema y modelo. V12 permanece intacta, sin crear rama, migración o mecanismo alternativo de aplicación. No se integra solamente el snapshot para encubrir la divergencia física. No se certifican las operaciones positivas de WhatsApp ni logo sin evidencia causal. 80/150 rutas certificadas; lote 30 abierto. Resultado de la revalidación LIVE pendiente. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-13 Honduras — Lote 30: acreditación causal de E164 en dominio y regresión de QA
 
 - SHA aplicativo `84ac1bc92db544a766d7a31023cbb4ad439d86f9`. Run [49183176215](https://github.com/solqaryn/Solqaryn/actions/runs/49183176215), job 151300648013 SUCCESS: Scope Lock aprobado, `QA_LOTE30_E164_DOMAIN=PASS cases=17`, 17/17 sin fallos ni omisiones. Cierre coordinado [49183176311](https://github.com/solqaryn/Solqaryn/actions/runs/49183176311) SUCCESS: backend Release 2836/2836 sin fallos ni omisiones (job 151300740681), higiene/scope, frontend producción y routing, cuatro grupos de barrido responsive y disponibilidad/aislamiento/smoke aprobados. Los jobs no aplicables que quedaron skipped no se acreditan como pruebas ejecutadas.
