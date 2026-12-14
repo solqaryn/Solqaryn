@@ -1822,3 +1822,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ## 2026-12-14 - C07-01.M06.06 bootstrap Oracle causal
 
 - DEV01 base `9fc450d1defc7f6f6368b8cf2bd3159279e48179`: run 49250398391 / job 151518929043 failed on fresh bootstrap with duplicate `TipoInventarioSnapshot`; EnsureCreated already materializes VentaDetalles and FacturaDetalles, but their migration receipt was not adopted. Fresh verifies both physical nullable int columns before recording the exact registered migration. Adopt rejects partial/mismatched schema or receipt, and final verification requires both columns and exactly one receipt. Existing quote/order verification remains unchanged. No destructive DDL, production access, relaxation of checks or self-A5. CI causal pending.
+
+## 2026-12-14 - C07-01.M06.06 consumidor VentasController
+
+- DEV01 base `d353b28bbb98848d7255769d8989bec01fb3b54c`: el controlador real rechazaba cualquier tipo distinto de mercadería antes de llamar al consumidor implementado. Admite el servicio exclusivamente con marca RBAC server-side y propiedad empresarial coincidente; mantiene denegación de insumo, inactivo/eliminado y catálogo revalidado por VentaService. No se amplía el middleware, allowlist, grants ni pilotos. El fixture Oracle A/B invoca calcular, crear y confirmar mediante el controlador real, con contexto sintético y persistencia real; agrega negativos sin marca, marca ajena e insumo. No equivale a JWT/HTTP real ni acredita CI pendiente. Scope Lock/V5 base SUCCESS; WIP propio y A5 independiente DEV02.

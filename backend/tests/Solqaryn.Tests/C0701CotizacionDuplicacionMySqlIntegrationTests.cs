@@ -680,11 +680,25 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                 access = Access(tenant);
                 await using (var ventaDb = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
-                    var venta = await ComposeVentas(ventaDb, access, tenant).CreateAsync(new CreateVentaDto
+                    var controlador = new VentasController(ComposeVentas(ventaDb, access, tenant),
+                        new ProductoRepository(ventaDb), Mock.Of<IProductoEscanerService>())
+                    {
+                        ControllerContext = new ControllerContext { HttpContext = access.HttpContext! }
+                    };
+                    var entrada = new VentaDetalleInputDto { ProductoId = productoId, Cantidad = 2, PrecioUnitario = 1m };
+                    var previo = Assert.IsType<OkObjectResult>(await controlador.Calcular(new CalcularVentaRequest
+                    {
+                        ClienteId = clienteId, Detalles = [entrada]
+                    }));
+                    Assert.Equal(150m, Assert.IsType<ApiResponse<ResultadoCalculoDto>>(previo.Value).Data!.Total);
+
+                    var respuesta = Assert.IsType<CreatedAtActionResult>(await controlador.Create(new CreateVentaDto
                     {
                         ClienteId = clienteId, MetodoPago = codigoPago, EstadoPago = "Pagado",
-                        Detalles = [new VentaDetalleInputDto { ProductoId = productoId, Cantidad = 2, PrecioUnitario = 1m }]
-                    });
+                        Detalles = [entrada]
+                    }));
+                    var venta = Assert.IsType<ApiResponse<VentaDto>>(respuesta.Value).Data!;
+                    Assert.NotNull(venta);
                     ventaId = venta.Id;
                     Assert.Equal(150m, venta.Total);
                     Assert.Equal(TipoInventario.ServicioNoInventariable, venta.Detalles.Single().TipoInventarioSnapshot);
@@ -697,8 +711,14 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                 access = Access(tenant);
                 await using (var ventaDb = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
-                    var venta = await ComposeVentas(ventaDb, access, tenant).ConfirmarAsync(ventaId);
-                    Assert.Equal("Confirmada", venta!.Estado);
+                    var controlador = new VentasController(ComposeVentas(ventaDb, access, tenant),
+                        new ProductoRepository(ventaDb), Mock.Of<IProductoEscanerService>())
+                    {
+                        ControllerContext = new ControllerContext { HttpContext = access.HttpContext! }
+                    };
+                    var respuesta = Assert.IsType<OkObjectResult>(await controlador.Confirmar(ventaId));
+                    var venta = Assert.IsType<ApiResponse<VentaDto>>(respuesta.Value).Data!;
+                    Assert.Equal("Confirmada", venta.Estado);
                 }
                 await using (var verifyVenta = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
                 {

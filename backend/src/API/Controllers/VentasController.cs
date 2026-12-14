@@ -3,6 +3,7 @@ using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Application.Security;
 using Solqaryn.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -159,9 +160,21 @@ public class VentasController : ControllerBase
             var producto = await _productoRepository.GetByIdAsync(productoId)
                 ?? throw new BusinessRuleException($"El producto con id {productoId} no existe.");
 
-            if (!producto.Activo)
+            if (!producto.Activo || producto.Eliminado)
                 throw new BusinessRuleException(
                     $"El producto '{producto.Nombre}' está inactivo. Actívalo antes de incluirlo en una venta.");
+
+            if (producto.TipoInventario == TipoInventario.ServicioNoInventariable)
+            {
+                // No ampliar el piloto ni otorgar permisos: sólo aceptar la marca
+                // RBAC server-side de esta petición; VentaService vuelve a validar
+                // clasificación, variante, catálogo vigente y propiedad.
+                var empresa = VerifiedCommercialTenant.Resolve(ControllerContext.HttpContext);
+                if (empresa is not > 0 || producto.EmpresaId != empresa)
+                    throw new ForbiddenAccessException("El servicio requiere propiedad de la empresa autorizada.");
+                continue;
+            }
+
             if (producto.TipoInventario != TipoInventario.MercaderiaVenta)
                 throw new BusinessRuleException(
                     $"El producto '{producto.Nombre}' es un insumo administrativo y no puede venderse ni facturarse.");
