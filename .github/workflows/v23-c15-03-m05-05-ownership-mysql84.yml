@@ -1,0 +1,119 @@
+name: V23 C15-03.M05.05 - propiedad de archivos y jobs MySQL 8.4
+on:
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/v23-c15-03-m05-05-ownership-mysql84.yml'
+      - 'backend/tests/Solqaryn.Tests/Integration/C1503M0505CargaMasivaOwnershipIntegrationTests.cs'
+      - 'backend/tests/Solqaryn.Tests/Phase7MySqlTestDatabase.cs'
+      - 'backend/src/Application/Services/CargaMasivaService.cs'
+      - 'backend/src/Application/Services/CompraDocumentoService.cs'
+      - 'backend/src/Application/Services/UsuarioScopeService.cs'
+      - 'backend/src/Infrastructure/Persistence/AppDbContext.cs'
+      - 'backend/src/API/Controllers/CargasMasivasController.cs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: v23-c1503-ownership-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  ownership:
+    if: github.ref == 'refs/heads/dev'
+    name: C15-03.M05.05 - propiedad A/B, CSV/XLSX, revocacion y cuarentena
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: c1503_ownership_ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=c1503_ownership_ci;User=root;Password=root;SslMode=Disabled;AllowPublicKeyRetrieval=True;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'false'
+      Jwt__Issuer: Solqaryn.CI
+      Jwt__Audience: Solqaryn.CI.Frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Scope Lock y MySQL fisico
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          docker exec "${{ job.services.mysql.id }}" mysql -uroot -proot -Nse 'SELECT VERSION();' | grep -E '^8[.]4[.]'
+          jwt="$(openssl rand -hex 40)"
+          echo "::add-mask::$jwt"
+          echo "Jwt__Secret=$jwt" >> "$GITHUB_ENV"
+      - name: Compilar y ejecutar propiedad real con Oracle EF/MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet restore backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj
+          dotnet build backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-restore
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~C1503M0505CargaMasivaOwnershipIntegrationTests&Category=Integration' --logger 'trx;LogFileName=c1503-m0505-ownership.trx'
+          python3 - <<'PY'
+          import collections, json, os
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          files = list(Path('backend/tests/Solqaryn.Tests').rglob('c1503-m0505-ownership.trx'))
+          if len(files) != 1:
+              raise SystemExit('C1503_TRX_MISSING_OR_DUPLICATE')
+          root = ET.parse(files[0]).getroot()
+          counters = root.find('.//{*}Counters')
+          expected = {'total': 5, 'passed': 5, 'failed': 0, 'notExecuted': 0}
+          if counters is None or {k:int(counters.get(k, '-1')) for k in expected} != expected:
+              raise SystemExit('C1503_EXPECTED_FIVE_REAL_PASSES')
+          wanted = {'RealMySqlJobsRequireLiveTenantMembershipAndCreatorEvenWithLegacyAdmin':1,
+                    'RealMySqlPurchaseUploadRejectsMembershipRevokedDuringStorageIo':1,
+                    'RealMySqlPurchaseDownloadRejectsMembershipRevokedDuringStorageIo':1,
+                    'RealMySqlPurchaseDownloadRevalidatesAfterAudit':2}
+          definitions = {}
+          for test in root.findall('.//{*}UnitTest'):
+              method = test.find('.//{*}TestMethod')
+              if method is None or not method.get('className','').endswith('.C1503M0505CargaMasivaOwnershipIntegrationTests'):
+                  raise SystemExit('C1503_UNEXPECTED_TEST_CLASS')
+              if test.get('id') in definitions:
+                  raise SystemExit('C1503_DUPLICATE_TEST_DEFINITION')
+              definitions[test.get('id')] = method.get('name','').split('(')[0]
+          results = root.findall('.//{*}UnitTestResult')
+          actual = collections.Counter()
+          for result in results:
+              if result.get('outcome') != 'Passed' or result.get('testId') not in definitions:
+                  raise SystemExit('C1503_UNEXPECTED_TEST_OUTCOME')
+              actual[definitions[result.get('testId')]] += 1
+          if dict(actual) != wanted:
+              raise SystemExit('C1503_INCOMPLETE_NAMED_MATRIX: ' + repr(actual))
+          receipt = {'sha':os.environ['GITHUB_SHA'], 'run':os.environ['GITHUB_RUN_ID'],
+                     'attempt':os.environ['GITHUB_RUN_ATTEMPT'], 'counters':expected, 'methods':dict(actual),
+                     'scope':'physical MySQL service/ownership; HTTP quarantine separately asserted; external storage simulated at I/O boundary'}
+          files[0].with_suffix('.json').write_text(json.dumps(receipt,indent=2),encoding='utf-8')
+          print('C1503_M0505_OWNERSHIP_EXACT_SHA',json.dumps(receipt,sort_keys=True))
+          PY
+      - name: Conservar TRX y recibo causal
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c1503-m0505-ownership-mysql84
+          path: |
+            backend/tests/Solqaryn.Tests/**/TestResults/c1503-m0505-ownership.trx
+            backend/tests/Solqaryn.Tests/**/TestResults/c1503-m0505-ownership.json
+          if-no-files-found: error
+          retention-days: 14

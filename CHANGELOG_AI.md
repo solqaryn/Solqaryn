@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV03 C15-03.M05.05: evidencia dirigida de propiedad MySQL
+
+- EVENT_ID=DEV03-BC9BDC16-C1503-OWNERSHIP-CI; TASK_ID=6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID=bc9bdc16-b620-8325-b218-c8ef3709eabb; BASE_SHA=532b54683373fca07cfa073b26a5285d816e3c79; V17=2000002262; R2. D/E2262: suite JWT real 87c4178a, 12/12 Chromium MySQL y checks causales SUCCESS; propiedad fisica 188/188 f7d13b17 (fact nombrado). Cambios posteriores de bootstrap y almacenamiento invalidan extrapolacion global; DEV CI 49334822008 falla en C07, no certificar desde fallo ajeno. Workflow aditivo dirigido a cinco casos existentes de propiedad de jobs, CSV/XLSX, revocacion durante I/O y auditoria, MySQL 8.4 aislado, TRX + nombres/counters exactos y SHA; no sustituye CI global, no confunde cuarentena HTTP 503 con prueba de propiedad ni proveedor simulado con Cloudinary real. Sin modificar producto, pruebas previas, permisos, entorno, Tasks ni datos. CI pendiente, no PASS/A5/LISTO anticipado. Revert ordinario dev.
+
 ## 2026-12-14 - DEV02 C15-04.M05.04: reparar contraste en formularios y comprobantes
 
 - EVENT_ID=DEV02-C7B4AB06-C1504-CONTRAST-REPAIR; TASK_ID=6af16bb9492c8191b8e8c7d606f11507; RUN_ID=c7b4ab06-bddc-832b-b32e-95d30cc14c33; BASE_SHA=61d11dd851bc8ce3ff9cb9c8dc36e182c936aed3; V17=2000002297. Aceptación 49333444840/job 151808629897: 130/136, fallos de contraste en clasificación, compra, factura y pagos; foco intermitente en pagos todavía por verificar. Corrección SCSS localizada: label de switch bloqueado sin habilitarlo, acción de advertencia, insignia y texto sobre hoja blanca, aviso de seguridad. Se preservan los oráculos E2E y permisos, datos, rutas y acciones; sin cambios API, grants, esquema ni QA/main/PROD. A0-A5 globales pendientes de evidencia; no PASS anticipado. Revert ordinario dev.
