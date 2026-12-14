@@ -1,4 +1,4 @@
-name: QA - Cierre LIVE lotes 35-40
+name: QA - Recuperacion LIVE residual 36 39 40
 
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   causal:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '9ffe74027f5c908b864ae79ae17f411db9be915a'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '403caa32e67f1dc1ba26a8dd44496cc9d2a935b0'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -42,7 +42,7 @@ jobs:
           exit 1
   residual:
     needs: causal
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '9ffe74027f5c908b864ae79ae17f411db9be915a'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '403caa32e67f1dc1ba26a8dd44496cc9d2a935b0'
     runs-on: ubuntu-latest
     timeout-minutes: 110
     environment: QA
@@ -137,7 +137,7 @@ jobs:
             timeout --kill-after=15s 3m ./node_modules/.bin/playwright install-deps chromium
             smoke
           fi
-      - name: Cierre coordinado LIVE 35-40 y conciliaciones fisicas
+      - name: Recuperacion LIVE 36 39 40; evidencia previa 35 38 y auditoria 37
         timeout-minutes: 85
         env:
           GH_TOKEN: ${{ github.token }}
@@ -158,10 +158,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: qa-lotes35-40-cierre-live
+          name: qa-lotes35-40-recuperacion-residual
           path: |
             ${{ runner.temp }}/qa-lotes35-40-result.json
             ${{ runner.temp }}/qa-lote35-reservas-*.started
-            ${{ runner.temp }}/qa-lote35-reservas-*.png
+            ${{ runner.temp }}/qa-lotes36-40-results.json
           if-no-files-found: warn
           retention-days: 14

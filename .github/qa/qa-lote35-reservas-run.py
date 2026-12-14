@@ -1,5 +1,8 @@
 """QA inventario LIVE, two revocable synthetic tenants; no external provider traffic."""
 import json
+import hashlib
+import io
+import zipfile
 import pathlib
 import sys
 from qa_v9_transport import request_open
@@ -26,7 +29,7 @@ def stopped(*_):
 signal.signal(signal.SIGTERM, stopped)
 signal.signal(signal.SIGINT, stopped)
 require(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == "solqaryn/Solqaryn" and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "QA scope required")
-require(os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_WORKFLOW")=="QA - Cierre LIVE lotes 35-40","Exact QA caller")
+require(os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_WORKFLOW")=="QA - Recuperacion LIVE residual 36 39 40","Exact QA caller")
 require(os.environ.get("DB_NAME") == "solqaryn_qa" and os.environ.get("DB_USER") == "solqaryn_qa_user", "QA database identity required")
 require(all(os.environ.get(k) for k in ("DB_HOST","DB_PORT","DB_PASSWORD")), "QA DB connection missing")
 require(os.environ["DB_HOST"] == "solqaryn-mysql-solqaryn.h.aivencloud.com" and os.environ["DB_PORT"] == "14402", "QA database binding mismatch")
@@ -68,9 +71,9 @@ if sys.argv[1:]==["--cleanup"]:
     revoke()
     sys.exit(0)
 
-BASE="9ffe74027f5c908b864ae79ae17f411db9be915a"
+BASE="403caa32e67f1dc1ba26a8dd44496cc9d2a935b0"
 CAUSAL="f6672cbebc6b0c66d8c1c7a05a12d22fffc34bcb"
-FILES=[".github/qa/qa-lote35-reservas-run.py",".github/qa/qa-lotes36-40-live.mjs",".github/workflows/qa-ui01-lote35-reservas-live.yml","docs/evidencias/QA_LOTES35_40_CIERRE_LIVE_2026-12-14.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"]
+FILES=[".github/qa/qa-lote35-reservas-run.py",".github/qa/qa-lotes36-40-live.mjs",".github/workflows/qa-ui01-lote35-reservas-live.yml","docs/evidencias/QA_LOTES35_40_CIERRE_LIVE_2026-12-14.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}",head) is not None and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE,"Exact QA reservation harness ancestry")
@@ -123,6 +126,28 @@ jobs=api("actions/runs/49354722054/jobs?per_page=100")
 required={151885321248,151885593080,151885593894,151885593937,151885593987,151885594360,151885594549,151885594802,151885594858}
 require(jobs["total_count"]==len(jobs["jobs"]) and required.issubset({j["id"] for j in jobs["jobs"] if j["conclusion"]=="success"}) and all(j["status"]=="completed" and j["conclusion"] in ("success","skipped") for j in jobs["jobs"]),"Exact causal job results")
 equivalent("851a02d9d39ed40a2df5b9dcceae09e943ac5f90",head,(".github/qa/qa_lote35_reservas_verify.py",".github/qa/test_qa_lote35_reservas_verify.py"))
+# Reuse the exact prior run; never re-execute already approved business operations.
+prior=api("actions/runs/49363499324")
+require(prior["head_sha"]==BASE and prior["head_branch"]=="qa" and prior["event"]=="push" and prior["run_attempt"]==1 and prior["status"]=="completed" and prior["conclusion"]=="failure","Exact prior execution")
+j=api("actions/jobs/151916815155")
+require(j["run_id"]==49363499324 and j["conclusion"]=="failure","Prior job")
+steps={s["name"]:s["conclusion"] for s in j["steps"]}
+require(all(steps.get(k)=="success" for k in ("Alcance y sintaxis antes de acceso QA","Chromium con lockfile exacto","Revocacion independiente de empresas y usuarios de prueba","Evidencia de ejecucion y recuperacion sin credenciales")),"Prior gates")
+artifact=api("actions/artifacts/16796821198")
+digest="7279e8f4a3fc94172c87e6d796b5c640ef91994cf258739529131277b7cc267c"
+require(artifact["id"]==16796821198 and artifact["name"]=="qa-lotes35-40-cierre-live" and not artifact["expired"] and artifact["workflow_run"]["id"]==49363499324 and artifact["digest"]=="sha256:"+digest,"Prior artifact provenance")
+blob=subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/actions/artifacts/16796821198/zip"],timeout=120)
+require(hashlib.sha256(blob).hexdigest()==digest,"Prior artifact digest")
+with zipfile.ZipFile(io.BytesIO(blob)) as z:
+    require(z.testzip() is None,"Prior artifact CRC")
+    members=[n for n in z.namelist() if pathlib.PurePosixPath(n).name=="qa-lotes35-40-result.json"]
+    require(len(members)==1,"Prior result")
+    old=json.loads(z.read(members[0]))
+require(old["sha"]==BASE and old["causal"]==CAUSAL and old["environment"]=="QA" and old["identityStart"]==old["identityEnd"]==[CAUSAL,BASE] and old["revocation"]=="PASS" and old["existingBusinessTenantsMutated"]==0 and old["providerOperations"]==0,"Prior identity and cleanup")
+require(old["live"] is True and old["lots"]["35"]["status"]=="PASS" and len(old["database"])==13 and all(v is True for v in old["database"].values()) and old["lots"]["35"]["physical"]==old["database"],"Prior reservations")
+require(old["lots"]["38"]["status"]=="PASS" and old["lots"]["38"]["authorizedLinks"]==8 and old["lots"]["38"]["limitedLinks"]==4 and old["lots"]["38"]["adminDenied"] is True and old["lots"]["38"]["widths"]==16,"Prior center")
+require(old["lots"]["37"]["status"]=="BLOCKED","Prior costeo gap")
+print("QA_REUSE_35_38=PASS run=49363499324 artifact=16796821198",flush=True)
 require(sql("SELECT VERSION();","server version").split("-")[0]=="8.4.11","MySQL version")
 require(sql("SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'));","topology")=="142:121:1","Exact V12 schema")
 pair=stable(head)
@@ -220,29 +245,18 @@ try:
     pair=stable(head)
     require(scope()==head and public_fingerprint()==public_before,"QA identity changed before business operation")
     print("QA_LOTE35_OPERATION_IDENTITY=PASS backend="+pair[0]+" frontend="+pair[1],flush=True)
-    try:
-        child=subprocess.run(["node",".github/qa/qa-lote35-reservas-live.mjs"],input=json.dumps(spec),text=True,capture_output=True,env=child_env,timeout=1600)
-        for item in child.stdout.splitlines()+child.stderr.splitlines():
-            if re.fullmatch(r"QA_LOTE35_[A-Z0-9_]+=(?:PASS|FAIL)(?: [A-Za-z0-9_ =/.-]+)?",item):
-                print(item,flush=True)
-        ok=child.returncode==0 and "QA_LOTE35_LIVE=PASS" in child.stdout.splitlines()
-    except subprocess.TimeoutExpired:
-        ok=False
-        print("QA_LOTE35_LIVE=FAIL stage=timeout",flush=True)
-    sentinel=Fixture(ea,eb,ua,1,1,1,2,3,4,prefix+"-QA")
-    results={k:False for k in physical_checks(sentinel)}
-    proof=Path(os.environ["RUNNER_TEMP"])/"qa-lote35-reservas-ids.json"
-    if ok and proof.is_file():
-        ids=json.loads(proof.read_text(encoding="utf8"))
-        require(set(ids)=={"warehouse","variant","consumed","released","cancelled","expired"},"Exact fixture proof keys")
-        fixture=Fixture(ea,eb,ua,ids["warehouse"],ids["variant"],ids["consumed"],ids["released"],ids["cancelled"],ids["expired"],prefix+"-QA")
-        results=reconcile(sql,fixture)
-    for n,v in results.items():print("QA_LOTE35_DB_"+n.upper()+"="+("PASS" if v else "FAIL"),flush=True)
-    # The 35 physical checks are captured before creating unrelated report fixtures.
-    lot35_ok=ok and all(results.values())
-    lot_results={"35":{"status":"PASS" if lot35_ok else "FAIL","physical":results}}
-    for lot_number in range(36,41):
-        lot_results[str(lot_number)]={"status":"NOT_RUN"}
+    results=dict(old["database"])
+    lot35_ok=True
+    lot_results={str(n):{"status":"NOT_RUN"} for n in range(35,41)}
+    for n in ("35","38"):
+        lot_results[n]=dict(old["lots"][n],evidenceRun=49363499324,evidenceArtifact=16796821198)
+    lot_results["37"]=dict(old["lots"]["37"],evidenceRun=49363499324)
+    # Read only aggregate policy ownership, never reassign historical rows.
+    counts=sql("SELECT COUNT(*),COUNT(DISTINCT EmpresaConfiguracionId),COALESCE(SUM(VigenteHastaUtc IS NULL),0) FROM PoliticasCosteoInventario;","costeo history totals").split("\t")
+    require(len(counts)==3 and all(x.isdigit() for x in counts),"Costeo totals")
+    lot_results["37"]["historyRows"],lot_results["37"]["configurationScopes"],lot_results["37"]["currentRows"]=map(int,counts)
+    lot_results["37"]["empresaIdColumnPresent"]=sql("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PoliticasCosteoInventario' AND COLUMN_NAME='EmpresaId';","costeo ownership schema")=="1"
+    print("QA_LOTE37_OWNERSHIP=BLOCKED historical_owner_not_assigned=true",flush=True)
     require(scope()==head and public_fingerprint()==public_before,"QA identity changed before remaining lots")
     residual_env=dict(child_env)
     for key in ("QA_LIVE_USERNAME","QA_LIVE_PASSWORD","QA_LIVE_TENANT"):
@@ -256,7 +270,7 @@ try:
         residual_file=Path(os.environ["RUNNER_TEMP"])/"qa-lotes36-40-results.json"
         if residual.returncode==0 and residual_file.is_file():
             observed=json.loads(residual_file.read_text(encoding="utf8"))
-            require(set(observed["lots"])=={"36","37","38","39","40"} and observed["businessWritesExistingTenants"]==0,"Exact residual evidence contract")
+            require(set(observed["lots"])=={"36","39","40"} and observed["businessWritesExistingTenants"]==0,"Exact residual evidence contract")
             lot_results.update(observed["lots"])
             if lot_results["36"]["status"]=="PASS":
                 t=observed["traceProof"]
@@ -276,9 +290,6 @@ try:
                 lot_results["39"]["physical"]={"stock":stock=="1","count":count=="1"}
                 if not all(lot_results["39"]["physical"].values()):
                     lot_results["39"]["status"]="FAIL"
-            # Global costeo ownership is an independent fail-closed prerequisite.
-            cost_owner=sql("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PoliticasCosteoInventario' AND COLUMN_NAME='EmpresaId';","costeo ownership schema")
-            lot_results["37"]["empresaIdColumnPresent"]=cost_owner=="1"
     except subprocess.TimeoutExpired:
         print("QA_LOTES36_40_SETUP=FAIL stage=timeout",flush=True)
     require(public_fingerprint()==public_before,"Existing public identity changed during probe")
@@ -294,6 +305,8 @@ if "result" in locals():
     Path(os.environ["RUNNER_TEMP"],"qa-lotes35-40-result.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf8")
     for lot_number, evidence in result["lots"].items():
         print("QA_CIERRE_LOTE"+lot_number+"="+evidence["status"],flush=True)
-    require(all(evidence["status"]=="PASS" for evidence in result["lots"].values()),"One or more lots retain an explicit certification gap")
+    require(all(result["lots"][n]["status"]=="PASS" for n in ("35","36","38","39","40")),"Residual recovery failed")
+    require(result["lots"]["37"]["status"]=="BLOCKED","Costeo remains open")
+    print("QA_CIERRE_35_40=BLOCKED_LOTE37",flush=True)
 require("result" in locals(),"Combined QA evidence absent")
-print("QA_LOTES35_40_REQUIRED=PASS",flush=True)
+print("QA_RECUPERACION_36_39_40_REQUIRED=PASS",flush=True)

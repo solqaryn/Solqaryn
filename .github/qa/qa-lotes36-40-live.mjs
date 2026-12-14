@@ -9,13 +9,13 @@ const origin='https://solqarynqa-nu.vercel.app';
 const chunks=[];for await(const chunk of process.stdin)chunks.push(chunk);
 const spec=JSON.parse(Buffer.concat(chunks).toString('utf8'));
 function check(ok,label){if(!ok)throw Error('QA_ASSERT:'+label);}
-check(process.env.CI==='true'&&process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_REF==='refs/heads/qa'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_WORKFLOW==='QA - Cierre LIVE lotes 35-40','QA scope');
+check(process.env.CI==='true'&&process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_REF==='refs/heads/qa'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_WORKFLOW==='QA - Recuperacion LIVE residual 36 39 40','QA scope');
 for(const [actor,suffix] of [[spec.a,'A'],[spec.b,'B']]){
   check(new RegExp('^qui'+process.env.GITHUB_RUN_ID+'[a-f0-9]{12}'+suffix+'$').test(actor.user)&&Number.isSafeInteger(actor.tenant)&&actor.tenant>0&&Number.isSafeInteger(actor.id)&&actor.id>0&&Number.isSafeInteger(actor.role)&&actor.role>0&&typeof actor.password==='string','fixture identity');
 }
 check(spec.a.tenant!==spec.b.tenant&&spec.a.id!==spec.b.id&&spec.tag===spec.a.user.slice(0,-1)&&spec.tag===spec.b.user.slice(0,-1),'distinct fixtures');
 let stage='initial';
-const lots=Object.fromEntries([36,37,38,39,40].map(n=>[String(n),{status:'NOT_RUN'}]));
+const lots=Object.fromEntries([36,39,40].map(n=>[String(n),{status:'NOT_RUN'}]));
 const widthsList=[320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560];
 const trace='/trazabilidad-inventario',reports='/inventario/reportes',center='/centro-reportes';
 const num=x=>typeof x==='number'&&Number.isFinite(x);
@@ -30,9 +30,9 @@ async function envelope(res,status=200){
   if(status>=400)return null;
   const j=await res.json();check(j.success===true&&j.data!=null,'envelope');return j.data;
 }
-async function api(c,method,path,data,status=200){
+async function api(c,method,path,data,status=200,headers=undefined){
   check(path.startsWith('/')&&!path.startsWith('//'),'relative API path');
-  const r=await c.fetch(origin+'/api'+path,{method,data,maxRedirects:0,maxRetries:method==='GET'?2:0,timeout:method==='POST'&&path==='/auth/login'?95000:45000,failOnStatusCode:false});
+  const r=await c.fetch(origin+'/api'+path,{method,data,headers,maxRedirects:0,maxRetries:method==='GET'?2:0,timeout:method==='POST'&&path==='/auth/login'?95000:45000,failOnStatusCode:false});
   return envelope(r,status);
 }
 async function deny(c,method,path,data,statuses){
@@ -168,16 +168,33 @@ try{
     const stocks=await api(a,'GET',makeQuery('/existencias-variante',{page:1,pageSize:25,productoVarianteId:z.variant}));
     check(pageItems(stocks).every(x=>x.stockFisico===0&&x.stockDisponible===0&&x.stockReservado===0&&x.stockTransito===0),'zero stock trace');
     const configPath=trace+'/variantes/'+z.variant+'/configuracion',route='/inventario/trazabilidad/'+z.variant;
-    const loaded=await fromPage(p,route,'app-trazabilidad-variante-panel',configPath);
-    check(loaded.data.productoVarianteId===z.variant&&!loaded.data.controlaLote&&!loaded.data.controlaNumeroSerie,'initial policy');
-    const panel=loaded.host;await expect(panel.getByRole('button',{name:'Guardar política',exact:true})).toBeEnabled();
-    await panel.getByRole('checkbox',{name:'Controlar lote',exact:true}).check();
-    await panel.getByRole('checkbox',{name:'Controlar número de serie',exact:true}).check();
-    await panel.getByRole('checkbox',{name:'Controlar fecha de vencimiento',exact:true}).check();
-    await panel.locator('input[name="diasAlertaVencimiento"]').fill('30');
+    stage='trace initial API catalogs';
+    const traceQuery={page:1,pageSize:100,productoVarianteId:z.variant};
+    const [initial,initialLots,initialSeries]=await Promise.all([api(a,'GET',configPath),api(a,'GET',makeQuery(trace+'/lotes',traceQuery)),api(a,'GET',makeQuery(trace+'/series',traceQuery))]);
+    check(initial.productoVarianteId===z.variant&&!initial.controlaLote&&!initial.controlaNumeroSerie&&!initial.controlaFechaVencimiento,'initial policy');
+    check([initialLots,initialSeries].every(x=>pageItems(x).length===0&&x.totalCount===0&&x.page===1&&x.pageSize===100&&x.totalPages===0),'empty exact trace catalogs');
+    stage='trace browser initial responses';
+    const [configResponse,lotsResponse,seriesResponse,panel]=await Promise.all([reply(p,'GET',configPath),reply(p,'GET',trace+'/lotes'),reply(p,'GET',trace+'/series'),go(p,route,'app-trazabilidad-variante-panel')]);
+    check(equal(await envelope(configResponse),initial)&&equal(await envelope(lotsResponse),initialLots)&&equal(await envelope(seriesResponse),initialSeries),'browser initial readback');
+    stage='trace browser policy loaded';
+    await expect(panel.locator('.trace-card')).toHaveAttribute('aria-busy','false');
+    await expect(panel.locator('[role="alert"]')).toHaveCount(0);
+    const policyField=panel.locator('fieldset.policy'),save=policyField.locator('.policy-actions button');
+    await expect(policyField).toBeVisible();await expect(save).toBeEnabled();
+    await expect(save).toContainText('Guardar política');
+    for(const [field,label] of [['controlaLote','Controlar lote'],['controlaNumeroSerie','Controlar número de serie'],['controlaFechaVencimiento','Controlar fecha de vencimiento']]){
+      stage='trace checkbox '+field;
+      const cb=policyField.locator('mat-checkbox[name="'+field+'"]');
+      await expect(cb).toContainText(label);
+      const input=cb.locator('input[type="checkbox"]');
+      await expect(input).toBeEnabled();await expect(input).not.toBeChecked();
+      await cb.locator('label').click();await expect(input).toBeChecked();
+    }
+    stage='trace alert days';
+    await policyField.locator('input[name="diasAlertaVencimiento"]').fill('30');
     const policy={controlaLote:true,controlaNumeroSerie:true,controlaFechaVencimiento:true,diasAlertaVencimiento:30};
     stage='trace policy';
-    const changed=await ui(p,'PUT',configPath,panel.getByRole('button',{name:'Guardar política',exact:true}),policy,200);
+    const changed=await ui(p,'PUT',configPath,save,policy,200);
     check(changed.productoVarianteId===z.variant&&Object.entries(policy).every(([k,v])=>changed[k]===v),'policy response');
     await expect(panel.getByText('Política de trazabilidad actualizada.',{exact:true})).toBeVisible();
     const reread=await api(a,'GET',configPath);check(Object.entries(policy).every(([k,v])=>reread[k]===v),'policy readback');
@@ -188,7 +205,7 @@ try{
     await panel.locator('input[name="nuevoLoteFabricacion"]').fill(fabricacion);
     await panel.locator('input[name="nuevoLoteVencimiento"]').fill(vencimiento);
     const lotBody={productoVarianteId:z.variant,codigo,fechaFabricacion:fabricacion,fechaVencimiento:vencimiento};
-    const created=await ui(p,'POST',trace+'/lotes',panel.getByRole('button',{name:'Registrar lote',exact:true}),lotBody,201);
+    const created=await ui(p,'POST',trace+'/lotes',panel.locator('section.subcard').filter({hasText:'Lotes'}).locator('button'),lotBody,201);
     check(created.productoVarianteId===z.variant&&created.codigo===codigo&&created.activo&&isoDate(created.fechaFabricacion)===fabricacion&&isoDate(created.fechaVencimiento)===vencimiento,'lot response');
     await expect(panel.getByText(codigo,{exact:true})).toBeVisible();
     stage='trace series';
@@ -196,7 +213,7 @@ try{
     const select=panel.locator('mat-select[name="nuevaSerieLoteId"]');await select.click();
     await p.getByRole('option',{name:codigo,exact:true}).click();
     const serieBody={productoVarianteId:z.variant,numeroSerie:numero,loteInventarioId:id(created)};
-    const serial=await ui(p,'POST',trace+'/series',panel.getByRole('button',{name:'Registrar serie',exact:true}),serieBody,201);
+    const serial=await ui(p,'POST',trace+'/series',panel.locator('section.subcard').filter({hasText:'Series'}).locator('button'),serieBody,201);
     check(serial.productoVarianteId===z.variant&&serial.numeroSerie===numero&&serial.loteInventarioId===created.id&&serial.estado===1,'serial response');
     await expect(panel.getByText(numero,{exact:true})).toBeVisible();
     check((await api(a,'GET',trace+'/lotes/'+created.id)).codigo===codigo&&(await api(a,'GET',trace+'/series/'+id(serial))).numeroSerie===numero,'trace readback');
@@ -211,44 +228,7 @@ try{
     traceProof={variant:z.variant,lot:created.id,series:serial.id,code:codigo,serial:numero,fabricacion,vencimiento,alert:30};
     return {positive:true,widths:16,rbac:true,physical:'PENDING'};
   });
-  // Existing costeo implementation is global: do not expose history or mutate it from
-  // temporary tenants. Even a successful read of the catalogue cannot prove ownership.
-  stage='costeo ownership';
-  try{
-    const methods=await api(a,'GET','/costeo-inventario/metodos');
-    check(Array.isArray(methods)&&methods.length>0,'costeo catalogue');
-    lots['37']={status:'BLOCKED',catalogue:true,reason:'tenant_policy_ownership_requires_verified_migration',mutation:false};
-    console.log('QA_LOTE37_LIVE=BLOCKED reason=tenant_policy_ownership');
-  }catch(e){lots['37']={status:'FAIL',stage,reason:failureLabel(e),mutation:false};console.log('QA_LOTE37_LIVE=FAIL stage=costeo_catalogue');}
-  const entries=[
-    ['/financieros','app-estados-financieros'],['/inventario/valorizacion','app-reporte-inventario-valorizacion'],
-    ['/inventario/kardex','app-reporte-inventario-kardex'],['/inventario/stock-health','app-reporte-stock-health'],
-    ['/inventario/reconciliacion','app-reporte-reconciliacion'],['/ventas','app-reportes-ventas'],['/compras','app-reportes-compras'],['/rentabilidad','app-rentabilidad']
-  ];
-  await lot(38,async()=>{
-    stage='center role A';
-    const parent=await go(p,center,'app-centro-reportes');
-    const nav=parent.getByRole('navigation',{name:'Tipos de reportes disponibles'});
-    await expect(nav.getByRole('link')).toHaveCount(8);
-    await widthCheck(p,parent);
-    for(const [path,selector] of entries){
-      const link=nav.locator('a[href="'+center+path+'"]');await expect(link).toHaveCount(1);await link.click();
-      await p.waitForURL(u=>u.pathname===center+path);await expect(p.locator(selector)).toBeVisible();
-    }
-    await expect(nav.locator('a[href="'+center+'/administrativos"]')).toHaveCount(0);
-    stage='center role B';
-    const reduced=await go(q,center,'app-centro-reportes');
-    const bnav=reduced.getByRole('navigation',{name:'Tipos de reportes disponibles'});
-    await expect(bnav.getByRole('link')).toHaveCount(4);
-    for(const path of ['/financieros','/administrativos','/ventas','/compras','/rentabilidad'])await expect(bnav.locator('a[href="'+center+path+'"]')).toHaveCount(0);
-    for(const path of ['/inventario/valorizacion','/inventario/kardex','/inventario/stock-health','/inventario/reconciliacion'])await expect(bnav.locator('a[href="'+center+path+'"]')).toHaveCount(1);
-    for(const [path,selector] of entries.filter(([x])=>['/financieros','/ventas','/compras','/rentabilidad'].includes(x))){
-      await q.goto(origin+center+path,{waitUntil:'domcontentloaded'});await q.waitForURL(u=>u.pathname!==center+path);
-      await expect(q.locator(selector)).toHaveCount(0);
-    }
-    await p.goto(origin+center+'/administrativos',{waitUntil:'domcontentloaded'});await p.waitForURL(u=>u.pathname!==center+'/administrativos');await expect(p.locator('app-reportes-administrativos')).toHaveCount(0);
-    return {authorizedLinks:8,limitedLinks:4,adminDenied:true,widths:16};
-  });
+  // 35 and 38 are retained by the coordinator; 37 has a separate ownership audit.
   let fixture=null;
   await lot(39,async()=>{
     const {warehouse,color}=await fixtureCatalog();
@@ -272,24 +252,36 @@ try{
     check(equal(val.data,va),'valuation browser API equivalence');await expect(val.host.locator('mat-card')).toHaveCount(4);await widthCheck(p,val.host);
     const hidden=await fromPage(q,center+'/inventario/valorizacion','app-reporte-inventario-valorizacion',valPath);
     check(valueKeys.every(k=>hidden.data[k]===null),'browser redaction');await expect(hidden.host.locator('mat-card')).toHaveCount(0);
-    const pagination={page:1,pageSize:20,productoVarianteId:fixture.variant,almacenId:warehouse.id};
+    const pagination={page:1,pageSize:20,productoVarianteId:fixture.variant};
     async function reportRoute(route,selector,path,params,verify){
       stage='inventario report '+route;
       const loaded=await fromPage(p,center+'/inventario/'+route,selector,path);
       await expect(loaded.host.locator('input[formcontrolname="productoVarianteId"]')).toBeVisible();
       await loaded.host.locator('input[formcontrolname="productoVarianteId"]').fill(String(fixture.variant));
-      await loaded.host.locator('input[formcontrolname="almacenId"]').fill(String(warehouse.id));
+      const warehouseFilter=loaded.host.locator('input[formcontrolname="almacenId"]');
+      await expect(warehouseFilter).toHaveValue('');
       if(route==='stock-health')await loaded.host.locator('select[formcontrolname="tipoReporte"]').selectOption({label:'Aging'});
       if(route==='reconciliacion')await loaded.host.locator('select[formcontrolname="origen"]').selectOption({label:'Conteo'});
       const [response]=await Promise.all([reply(p,'GET',path),loaded.host.getByRole('button',{name:'Consultar',exact:true}).click()]);
       const observed=new URL(response.url());
-      check(observed.searchParams.get('productoVarianteId')===String(fixture.variant)&&observed.searchParams.get('almacenId')===String(warehouse.id),'exact UI filters');
+      check(observed.searchParams.get('productoVarianteId')===String(fixture.variant)&&!observed.searchParams.has('almacenId'),'exact UI filters');
       const data=await envelope(response),rows=pageItems(data);
       check(rows.length>0&&rows.every(x=>x.productoVarianteId===fixture.variant&&x.almacenId===warehouse.id)&&verify(rows),'positive scoped report');
       const readback=await api(a,'GET',makeQuery(path,params));check(verify(pageItems(readback)),'direct API readback');
       const foreign=await api(b,'GET',makeQuery(path,params));check(pageItems(foreign).length===0&&foreign.totalCount===0,'B foreign report empty');
       await expect(loaded.host.locator('tbody tr')).toHaveCount(rows.length);await expect(loaded.host.locator('[role="alert"]')).toHaveCount(0);
       await widthCheck(p,loaded.host);
+      stage='inventario explicit scope denied '+route;
+      const restricted=makeQuery(path,{...params,almacenId:warehouse.id});
+      await deny(a,'GET',restricted,undefined,[403]);await deny(b,'GET',restricted,undefined,[403]);
+      await warehouseFilter.fill(String(warehouse.id));
+      const [forbidden]=await Promise.all([reply(p,'GET',path),loaded.host.getByRole('button',{name:'Consultar',exact:true}).click()]);
+      check(forbidden.status()===403&&forbidden.headers()['x-solqaryn-environment']==='QA','explicit UI scope denied');
+      await expect(loaded.host.locator('[role="alert"]')).toBeVisible();await expect(loaded.host.locator('tbody tr')).toHaveCount(0);
+      await warehouseFilter.fill('');
+      const [restored]=await Promise.all([reply(p,'GET',path),loaded.host.getByRole('button',{name:'Consultar',exact:true}).click()]);
+      check(verify(pageItems(await envelope(restored))),'report recovery');
+      await expect(loaded.host.locator('tbody tr')).toHaveCount(rows.length);await expect(loaded.host.locator('[role="alert"]')).toHaveCount(0);
       return rows.length;
     }
     const kardex=await reportRoute('kardex','app-reporte-inventario-kardex',reports+'/kardex',pagination,rows=>rows.some(x=>num(x.cantidad)&&x.stockNuevo===12));
@@ -314,13 +306,19 @@ try{
     const {warehouse,color}=await fixtureCatalog();
     stage='commercial purchase source';
     const purchaseProduct=fixture??await makeProduct(a,warehouse.id,id(color),12,'PURCHASE');
+    stage='commercial supplier create';
     const supplier=await api(a,'POST','/proveedores',{nombre:spec.tag+'-SUPPLIER'},201);
-    const order=await api(a,'POST','/ordenes-compra',{proveedorId:id(supplier),moneda:'HNL',observaciones:spec.tag,detalles:[{productoId:purchaseProduct.product,productoVarianteId:purchaseProduct.variant,cantidadOrdenada:2,precioUnitario:100,descuento:0,impuesto:0}]},201);
+    stage='commercial order create';
+    const order=await api(a,'POST','/ordenes-compra',{proveedorId:id(supplier),moneda:'HNL',observaciones:spec.tag,detalles:[{productoId:purchaseProduct.product,productoVarianteId:purchaseProduct.variant,cantidadOrdenada:2,precioUnitario:100,descuento:0,impuesto:0}]},201,{'Idempotency-Key':spec.tag+'-ORDER'});
     check(order.proveedorId===supplier.id&&order.detalles?.length===1&&order.detalles[0].productoVarianteId===purchaseProduct.variant&&order.detalles[0].cantidadOrdenada===2,'purchase source');
+    stage='commercial purchase readback';
+    const persisted=await api(a,'GET','/ordenes-compra/'+id(order));
+    check(persisted.id===order.id&&persisted.proveedorId===supplier.id&&persisted.detalles?.length===1&&persisted.detalles[0].id===order.detalles[0].id,'purchase persisted');
     const purchasePath='/compras/reportes/detalle';
     const own=await api(a,'GET',makeQuery(purchasePath,{page:1,pageSize:50,proveedorId:supplier.id,productoVarianteId:purchaseProduct.variant}));
     const purchaseRows=pageItems(own);
     check(purchaseRows.length===1&&purchaseRows[0].ordenCompraId===id(order)&&purchaseRows[0].ordenCompraDetalleId===order.detalles[0].id&&purchaseRows[0].cantidadOrdenada===2&&purchaseRows[0].precioUnitarioOrdenado===100,'purchase report reconciliation');
+    stage='commercial purchase browser';
     const purchaseView=await fromPage(p,center+'/compras','app-reportes-compras',purchasePath);
     check(pageItems(purchaseView.data).some(x=>x.ordenCompraId===order.id),'purchase browser real row');
     await expect(purchaseView.host.locator('tbody tr').first()).toBeVisible();await widthCheck(p,purchaseView.host);
@@ -334,15 +332,19 @@ try{
     const commercialPage=approvedReader.page;
     const detailPath='/ventas/reportes/detalle',summaryPath='/ventas/reportes/resumen';
     const params={page:1,pageSize:20};
+    stage='commercial sales API';
     const detail=await api(cRead,'GET',makeQuery(detailPath,params)),summary=await api(cRead,'GET',makeQuery(summaryPath,params));
     const rows=pageItems(detail);check(rows.length>0&&[summary.importeBruto,summary.subtotal,summary.descuento,summary.impuesto,summary.total,summary.costoTotal,summary.utilidadBruta].every(num),'positive sales and summary contract');
     const first=rows[0],sale=await api(cRead,'GET','/ventas/'+first.ventaId);
     check(sale.id===first.ventaId&&sale.numeroVenta===first.numeroVenta&&Array.isArray(sale.detalles)&&sale.detalles.some(x=>x.productoId===first.productoId&&(x.productoVarianteId??null)===(first.productoVarianteId??null)&&x.cantidad===first.cantidad),'sale report source');
+    stage='commercial sales browser';
     const [detailResponse,summaryResponse,salesHost]=await Promise.all([reply(commercialPage,'GET',detailPath),reply(commercialPage,'GET',summaryPath),go(commercialPage,center+'/ventas','app-reportes-ventas')]);
     check(pageItems(await envelope(detailResponse)).length>0&&num((await envelope(summaryResponse)).total),'sales browser positive');
     await expect(salesHost.locator('tbody tr').first()).toBeVisible();await widthCheck(commercialPage,salesHost);
+    stage='commercial profitability API';
     const groups=await api(cRead,'GET',makeQuery('/ventas/rentabilidad/productos',{...params,productoId:first.productoId}));
     check(Array.isArray(groups)&&groups.some(x=>x.agrupacionId===first.productoId&&x.agrupacion==='producto'&&[x.venta,x.costo,x.utilidadBruta].every(num)&&Math.abs(x.venta-x.costo-x.utilidadBruta)<0.02),'profitability source-backed group');
+    stage='commercial profitability browser';
     const profit=await fromPage(commercialPage,center+'/rentabilidad','app-rentabilidad','/ventas/rentabilidad/vendedores');
     check(Array.isArray(profit.data)&&profit.data.length>0&&profit.data.every(x=>[x.venta,x.costo,x.utilidadBruta].every(num)),'profitability browser positive');
     await expect(profit.host.locator('tbody tr').first()).toBeVisible();await widthCheck(commercialPage,profit.host);
