@@ -190,9 +190,23 @@ jobs:
           done
           cat c0402-angular.log >&2
           exit 1
+      - name: Error P0 real A/B y reintento sin mutación
+        working-directory: frontend
+        run: npx playwright test e2e/c04-02-m04-02-real.e2e.ts --config=playwright.c04-02-m04-02-real.config.ts --workers=1 --retries=0 --grep '@quarantine' --reporter=list
+      - name: Readback físico de denegaciones de cuarentena
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql_container="$(docker ps --filter 'ancestor=mysql:8.4' --format '{{.ID}}' | head -n 1)"
+          test -n "$mysql_container"
+          rows="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci -Nse "SELECT CONCAT(s.EmpresaId,':',p.Codigo) FROM Suscripciones s JOIN Planes p ON p.Id=s.PlanId WHERE s.EmpresaId IN (1,2) ORDER BY s.EmpresaId;")"
+          test "$rows" = '1:C0402A'
+          ledger="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci -Nse "SELECT COUNT(*) FROM SuscripcionSaaSIdempotencia WHERE EmpresaId IN (1,2) AND IdempotencyKey IN ('c0402-quarantine-1','c0402-quarantine-2');")"
+          test "$ledger" = '0'
+          echo 'C0402_QUARANTINE_SQL_UNCHANGED'
       - name: Angular real con JWT firmado y denegaciones A/B
         working-directory: frontend
-        run: npx playwright test e2e/c04-02-m04-02-real.e2e.ts --config=playwright.c04-02-m04-02-real.config.ts --workers=1 --retries=0
+        run: npx playwright test e2e/c04-02-m04-02-real.e2e.ts --config=playwright.c04-02-m04-02-real.config.ts --workers=1 --retries=0 --grep-invert '@quarantine'
       - name: Readback fisico de suscripciones e idempotencia
         shell: bash
         run: |

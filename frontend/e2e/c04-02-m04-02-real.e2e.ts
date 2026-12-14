@@ -33,6 +33,62 @@ async function openSubscription(page: Page, tenant: number) {
   return await read;
 }
 
+
+/** Quarantine is an actual negative case, not a replacement for positive A/B.
+ * This suite deliberately keeps the P0 middleware and the two real tenants.
+ * If the quarantine policy changes, update the test only with approved evidence.
+ */
+async function expectQuarantine(response: { status(): number; json(): Promise<any>; headers(): Record<string, string> | Promise<Record<string, string>> }) {
+  expect(response.status()).toBe(503);
+  const body = await response.json();
+  expect(body.success).toBe(false);
+  expect(body.code).toBe('TENANT_DATA_ISOLATION_REQUIRED');
+  expect(body).not.toHaveProperty('data');
+  expect(JSON.stringify(body)).not.toMatch(/C0402A|C0402B/);
+  expect((await response.headers())['cache-control']).toContain('no-store');
+}
+
+for (const tenant of [1, 2]) {
+  test(`@quarantine tenant ${tenant}: error real, reintento GET y rechazo sin mutación`, async ({ page, request }) => {
+    const headers = await session(page, request, tenant === 1 ? 'c0402_admin_a' : 'c0402_admin_b', tenant);
+    await page.setViewportSize({ width: 390, height: 900 });
+    let browserMutations = 0;
+    page.on('request', req => {
+      if (req.method() === 'POST' && /\/saas\/tenants\/\d+\/onboarding$/.test(new URL(req.url()).pathname)) browserMutations++;
+    });
+    await expectQuarantine(await openSubscription(page, tenant));
+    const card = page.locator('.saas-card');
+    const alert = card.getByRole('alert');
+    const assertError = async () => {
+      await expect(alert).toContainText('No se pudo cargar la suscripción del tenant.');
+      await expect(card.getByRole('heading', { name: 'Este tenant aún no tiene una suscripción' })).toHaveCount(0);
+      await expect(card.locator('.subscription, .onboarding-form')).toHaveCount(0);
+      await expect(card).not.toContainText(/C0402A|C0402B/);
+    };
+    await assertError();
+    const retry = alert.getByRole('button', { name: 'Reintentar' });
+    await expect(retry).toBeVisible();
+    const response = page.waitForResponse(r => {
+      const url = new URL(r.url());
+      return ['localhost', '127.0.0.1'].includes(url.hostname) && url.protocol === 'http:' &&
+        url.port === '5005' && url.pathname === path(tenant) && r.request().method() === 'GET';
+    });
+    await retry.press('Enter');
+    await expectQuarantine(await response);
+    await assertError();
+    expect(browserMutations).toBe(0);
+    await page.screenshot({ path: `test-results/c0402-quarantine-${tenant}.png` });
+    const other = tenant === 1 ? 2 : 1;
+    for (const selector of [tenant, other]) {
+      await expectQuarantine(await request.get(api + path(other), { headers: { ...headers, 'X-Empresa-Id': String(selector) } }));
+    }
+    await expectQuarantine(await request.post(api + '/saas/tenants/' + tenant + '/onboarding', {
+      headers: { ...headers, 'Idempotency-Key': 'c0402-quarantine-' + tenant },
+      data: { planCodigo: tenant === 1 ? 'C0402A' : 'C0402B', inicioUtc: '2026-01-01T00:00:00Z' }
+    }));
+  });
+}
+
 test('A real: subscription and limits, B denied with A JWT even when selector stays A', async ({ page, request }) => {
   const headers = await session(page, request, 'c0402_admin_a', 1);
   await page.setViewportSize({ width: 390, height: 900 });
