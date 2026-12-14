@@ -1780,3 +1780,8 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ## 2026-12-14 — DEV06 — C04-02.M04.02: loopback causal y zoom nativo A/B
 
 - TASK_ID=6af16bbad26881918c283abe06e1f32a; RUN_ID=e4565292-1e08-8328-9907-c656615d21d1; BASE=1ecde7daf92d9a5dbc989e2a3ecbae7f02998288; V17=2000000633; R5. environment.ts usa localhost:5005 mientras el observador del test sólo admitía 127.0.0.1; aceptar exclusivamente ambas variantes HTTP loopback, puerto 5005, ruta y método exactos sin relajar estatus/tenants. Añade Chromium headed, extension temporal tabs.setZoom/getZoom 1/2, DPR/reflow, pinch=1, scroll real sin overflow, foco Tab y Enter GET tenant A/B; X11 PNG físicas y métricas JSON exact SHA. CI previa real aún activa, pruebas nuevas no acreditadas. Scope 49239340590/V5 49239340614 SUCCESS base; SKREF03 2149fcce, SKREF10 68089669; técnica X11 del repo. No tocar runtime/C15/grants/datos operativos; no A5 propia ni E633 completa.
+
+
+### 2026-12-14 — C07-01.M06.06 — consumidor ERP de snapshot comercial
+- DEV01: detalle de pedido consume TipoInventarioSnapshot persistido, permite confirmación de servicios sin asignaciones y reserva únicamente variantes físicas en pedido mixto. Clasificación ausente sin variante, insumo y servicio con variante se rechazan; servidor conserva autorización y validación. Protección contra confirmación concurrente y permiso revocado durante diálogo.
+- Regresión Angular real componente/HTTP y ejecución dirigida incorporada en DEV CI. Pendiente CI causal; no certifica venta/factura, A5 ni LISTO. Sin cambios a API, datos o grants.

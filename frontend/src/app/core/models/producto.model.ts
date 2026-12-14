@@ -1,6 +1,7 @@
 export enum TipoInventario {
   MercaderiaVenta = 1,
-  InsumoAdministrativo = 2
+  InsumoAdministrativo = 2,
+  ServicioNoInventariable = 3
 }
 
 export interface ProductoImagen {
