@@ -613,3 +613,87 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
   });
 
 });
+
+
+// C15-03.M05.06: measurable regression of the authorized denial/recovery
+// surface. Real HTTP timings are observations, not a manufactured SLO.
+test('C15-03.M05.06 alternating real A/B reads and accessible denial recovery', async ({browser,request},info) => {
+  const { auditCssTextContrast }=await import('./css-text-contrast');
+  const samples:{tenant:number;case:string;ms:number;status:number|null}[]=[];
+  const sessions=[
+    {tenant:1,other:2,user:'c1504_admin_a'},
+    {tenant:2,other:1,user:'c1504_admin_b'}
+  ] as const;
+  const tokens:string[]=[];
+  const contexts:Awaited<ReturnType<typeof browser.newContext>>[]=[];
+  try {
+    for(const session of sessions){
+      const context=await browser.newContext({viewport:{width:1280,height:900}});
+      contexts.push(context);
+      tokens.push(await ingresarEmpresa(await context.newPage(),session.user));
+    }
+    for(let repetition=0;repetition<5;repetition++){
+      for(const [index,session] of sessions.entries()){
+        const headers={Authorization:'Bearer '+tokens[index],'X-Empresa-Id':String(session.tenant)};
+        for(const [target,kind] of [[session.tenant,'own'],[session.other,'cross']] as const){
+          const start=performance.now();
+          const response=await request.get(api+'/tenant-context/'+target,{headers});
+          const status=response.status();
+          const body=await response.json();
+          samples.push({tenant:session.tenant,case:kind,ms:performance.now()-start,status});
+          if(kind==='own'){
+            expect(status).toBe(200);
+            expect(body?.data?.empresaId).toBe(session.tenant);
+          }else{
+            expect([403,404]).toContain(status);
+            expect(body?.data==null).toBe(true);
+          }
+          await response.dispose();
+        }
+      }
+    }
+    for(const [index,session] of sessions.entries()){
+      const page=contexts[index]!.pages()[0]!;
+      const mutations=observarMutaciones(page);
+      for(const width of [320,390,768,1280,1440]){
+        await page.setViewportSize({width,height:900});
+        const start=performance.now();
+        await page.goto('/plataforma/auditoria-tenancy-v5');
+        await expect(page).toHaveURL(/\/login\?plataforma=denegado/);
+        const recover=page.getByRole('button',{name:'Seleccionar mi empresa autorizada',exact:true});
+        await expect(recover).toBeVisible();
+        await expect(recover).toBeEnabled();
+        samples.push({tenant:session.tenant,case:'denial-ui-'+width,ms:performance.now()-start,status:null});
+        await expect(page.locator('section.tenancy-audit')).toHaveCount(0);
+        let reached=false;
+        for(let i=0;i<80;i++){
+          await page.keyboard.press('Tab');
+          if(await recover.evaluate(el=>el===document.activeElement)){
+            reached=true;break;
+          }
+        }
+        expect(reached,'recovery must be reachable by Tab').toBe(true);
+        await expect(recover).toBeFocused();
+        const geometry=await recover.evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+          return {focus:el.matches(':focus-visible'),visible:r.width>0&&r.height>0&&r.left>=-2&&r.right<=innerWidth+2&&r.top>=-2&&r.bottom<=innerHeight+2&&(hit===el||el.contains(hit)),overflow:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth};
+        });
+        expect(geometry.focus).toBe(true);
+        expect(geometry.visible).toBe(true);
+        expect(geometry.overflow).toBeLessThanOrEqual(2);
+        const contrast=await auditCssTextContrast(recover);
+        expect(contrast.evaluados).toBeGreaterThan(0);
+        expect(contrast.fallos).toEqual([]);
+        expect(contrast.indeterminados).toEqual({});
+        await page.screenshot({path:info.outputPath('denied-'+session.tenant+'-'+width+'.png'),fullPage:true});
+      }
+      expect(mutations).toEqual([]);
+    }
+  }finally{
+    // Evidence contains only observed timings, status, synthetic tenant IDs;
+    // no credentials, response bodies, user data or fabricated baselines.
+    await info.attach('c1503-regression-observations',{body:JSON.stringify(samples),contentType:'application/json'});
+    for(const context of contexts) await context.close();
+  }
+});
