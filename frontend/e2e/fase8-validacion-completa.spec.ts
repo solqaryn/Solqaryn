@@ -480,6 +480,7 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
   // cannot prevent the existing acceptance matrix from completing.
   const routeGroups = [
     { suffix: '', routes },
+    { suffix: ' · detalle, edición y variantes de mercancía existente', routes: [], productFixture: true },
     { suffix: ' · sucursales, clasificaciones y contabilidad', routes: [
       '/sucursales', '/sucursales/nueva', '/tipo-clientes', '/tipo-clientes/nuevo',
       '/asientos-contables', '/estados-financieros', '/plan-cuentas',
@@ -534,18 +535,56 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
   ];
   for (const group of routeGroups)
   for (const viewport of [{ width: 320, height: 568 }, { width: 1366, height: 768 }]) {
-    test('Tab y retroceso en ERP a ' + viewport.width + ' px' + group.suffix, async ({ page }, testInfo) => {
+    test('Tab y retroceso en ERP a ' + viewport.width + ' px' + group.suffix, async ({ page, request }, testInfo) => {
       await installLocalInteractionTiming(page);
       test.setTimeout(240_000);
       await page.setViewportSize(viewport);
       await login(page);
-      for (const route of group.routes) {
+      // Resolve a real, active merchandise ID from this isolated acceptance tenant.
+      // Never substitute a guessed ID, an empty shell or a service for the variants route.
+      let fixture: { id: number; nombre: string } | null = null;
+      if ('productFixture' in group && group.productFixture) {
+        const token = await loginApi(request);
+        const headers = { Authorization: `Bearer ${token}` };
+        const listing = await request.get(`${API_URL}/productos?page=1&pageSize=50`, { headers });
+        expect(listing.status(), 'real merchandise list').toBe(200);
+        const payload = await listing.json();
+        const items = (payload.data ?? payload.Data).items;
+        expect(Array.isArray(items), 'paginated product list').toBe(true);
+        const candidate = items.find((item: { id: number; nombre: string; activo: boolean; tipoInventario: number | string }) =>
+          Number.isSafeInteger(item.id) && item.id > 0 && typeof item.nombre === 'string' && item.nombre.trim().length > 0 &&
+          item.activo === true && (item.tipoInventario === 1 || item.tipoInventario === 'MercaderiaVenta'));
+        if (!candidate) throw new Error('C15: no active merchandise fixture in isolated acceptance tenant');
+        const detail = await request.get(`${API_URL}/productos/${candidate.id}`, { headers });
+        expect(detail.status(), 'real merchandise readback').toBe(200);
+        const result = await detail.json();
+        const entity = result.data ?? result.Data;
+        expect(entity.id).toBe(candidate.id);
+        expect(entity.nombre).toBe(candidate.nombre);
+        fixture = { id: candidate.id, nombre: candidate.nombre };
+      }
+      const resolvedRoutes = fixture ? [`/productos/${fixture.id}`, `/productos/${fixture.id}/editar`,
+        `/productos/${fixture.id}/variantes`] : group.routes;
+      for (const route of resolvedRoutes) {
         await page.goto(route);
         await expect(page, route).toHaveURL(url => url.pathname === route);
         const main = page.locator('main#main-content');
         await expect(main).toHaveCount(1);
         await expect(main).toBeVisible();
         await expect(main.locator('h1').first()).toBeVisible();
+        // An authenticated parameterized route must render the persisted resource, not just its h1.
+        if (fixture) {
+          if (route.endsWith('/editar')) {
+            await expect(main.getByRole('heading', { level: 1, name: 'Editar producto', exact: true })).toBeVisible();
+            await expect(main.locator('input[formcontrolname="nombre"]')).toHaveValue(fixture.nombre);
+          } else if (route.endsWith('/variantes')) {
+            await expect(main.getByRole('heading', { level: 1, name: 'Variantes y existencias', exact: true })).toBeVisible();
+            await expect(main.locator('p').filter({ hasText: 'Stock consolidado:' })).toContainText(fixture.nombre);
+          } else {
+            await expect(main.getByRole('heading', { level: 1, name: 'Detalle de producto', exact: true })).toBeVisible();
+            await expect(main.getByRole('heading', { level: 2, name: fixture.nombre, exact: true })).toBeVisible();
+          }
+        }
         if (route === '/asientos-contables') {
           await expect(main.getByRole('heading', { level: 1, name: 'Asientos Contables' })).toHaveCount(1);
         }
