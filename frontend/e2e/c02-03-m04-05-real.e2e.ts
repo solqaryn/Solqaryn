@@ -32,6 +32,13 @@ async function tabTo(page: Page, target: Locator) {
     if (await target.evaluate(el => el === document.activeElement)) {
       await expect(target).toBeFocused();
       expect(await target.evaluate(el => el.matches(':focus-visible'))).toBe(true);
+      // Do not scroll the focused target manually: this is the actual Tab position.
+      await expect.poll(() => target.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return r.width > 0 && r.height > 0 && r.left >= -2 && r.right <= innerWidth + 2 &&
+          r.top >= -2 && r.bottom <= innerHeight + 2 && (hit === el || el.contains(hit));
+      })).toBe(true);
       return;
     }
   }
@@ -122,3 +129,83 @@ for (const user of ['c0203_admin_a','c0203_admin_b']) {
     await expect(page.locator('app-plataforma-gestion-mvp')).toHaveCount(0);
   });
 }
+
+
+// Real authenticated HTTP and SQL for the empty page; the browser only changes
+// the pagination query. No fabricated API response or business write.
+test('empty authorized SQL page: readable status and no stale company', async ({page, request}, info) => {
+  await page.setViewportSize({width:320,height:900});
+  const s = await login(request, 'c0203_platform_only');
+  await browserSession(page,s);
+  let rerouted = false;
+  await page.route(/\/plataforma\/empresas(?:\?|$)/, async route => {
+    const req = route.request();
+    const u = new URL(req.url());
+    if (!rerouted && req.method() === 'GET' && u.port === '5005' &&
+        ['127.0.0.1','localhost'].includes(u.hostname)) {
+      rerouted = true;
+      u.searchParams.set('pagina','100000');
+      await route.continue({url:u.toString()});
+    } else await route.continue();
+  });
+  const response = page.waitForResponse(r => new URL(r.url()).pathname === '/plataforma/empresas' && r.request().method() === 'GET');
+  await page.goto('/plataforma');
+  const result = await response;
+  expect(result.status()).toBe(200);
+  const body = await result.json();
+  expect(body.data.items).toEqual([]);
+  expect(body.data.total).toBeGreaterThanOrEqual(2); // empty page, not an empty database
+  expect(rerouted).toBe(true);
+  await expect(page.getByTestId('c0504-empty')).toBeVisible();
+  const panel = page.locator('app-plataforma-gestion-mvp');
+  await expect(panel.locator('#empresa-gestion option[value="1"]')).toHaveCount(0);
+  await expect(panel.locator('#empresa-gestion option[value="2"]')).toHaveCount(0);
+  await expect(panel.getByRole('button',{name:'Suspender empresa',exact:true})).toHaveCount(0);
+  await geometry(page.getByTestId('c0504-empty'));
+  await page.screenshot({path:info.outputPath('empty-actual-sql-page.png'),fullPage:true});
+});
+
+// Failure injected at the browser transport boundary only. Authentication,
+// successful retry and all returned data remain real HTTP/MySQL.
+test('transport failure: no stale tenant actions, accessible recovery via actual GET', async ({page,request},info) => {
+  await page.setViewportSize({width:320,height:900});
+  const s = await login(request,'c0203_platform_only');
+  await browserSession(page,s);
+  let injected = false;
+  let mutations = 0;
+  page.on('request',r => {
+    if (/\/plataforma\/gestion\//.test(r.url()) && !['GET','OPTIONS'].includes(r.method())) mutations++;
+  });
+  await page.route(/\/plataforma\/empresas(?:\?|$)/,async route => {
+    if (!injected && route.request().method() === 'GET') {
+      injected = true;
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await page.goto('/plataforma');
+  const error = page.getByTestId('c0504-error');
+  await expect(error).toBeVisible();
+  expect(injected).toBe(true);
+  const panel=page.locator('app-plataforma-gestion-mvp');
+  await expect(panel.getByLabel('Empresa',{exact:true})).toBeDisabled();
+  await expect(panel.getByRole('button',{name:'Suspender empresa',exact:true})).toHaveCount(0);
+  const retry=page.getByRole('button',{name:'Reintentar directorio',exact:true});
+  await tabTo(page,retry);
+  await geometry(retry);
+  await page.screenshot({path:info.outputPath('transport-error-focus.png')});
+  const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/plataforma/empresas'&&r.request().method()==='GET');
+  await page.keyboard.press('Enter');
+  expect((await response).status()).toBe(200);
+  await expect(page.getByTestId('c0504-success')).toBeVisible();
+  await expect(panel.locator('#empresa-gestion option[value="1"]')).toHaveCount(1);
+  await expect(panel.locator('#empresa-gestion option[value="2"]')).toHaveCount(1);
+  expect(mutations).toBe(0);
+  await page.screenshot({path:info.outputPath('transport-recovery.png'),fullPage:true});
+});
+
+test('anonymous real HTTP denied and no lifecycle surface', async ({page,request}) => {
+  expect((await request.get(api+'/plataforma/empresas')).status()).toBe(401);
+  await page.goto('/plataforma');
+  await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
+  await expect(page.locator('app-plataforma-gestion-mvp')).toHaveCount(0);
+});
