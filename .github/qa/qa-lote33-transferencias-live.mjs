@@ -257,13 +257,14 @@ async function main(){
     await expect(detail.locator('.summary strong').first()).toHaveText(state);
     const reread=verified(await call(a,'GET',path),state,revised);
     check(reread.id===x.id&&reread.detalles[0].id===detailId,'lifecycle readback');
+    console.log('QA_LOTE33_TRANSITION=PASS action='+action+' state='+state);
     return reread.detalles[0];
   }
   await lifecycle('solicitar','Solicitar',{},'Solicitada');
   await expect(detail.getByRole('button',{name:'Editar',exact:true})).toHaveCount(0);
-  const approved=await lifecycle('aprobar','Aprobar',{detalles:[{detalleId,cantidadAprobada:5}]},'Aprobada');
+  const approved=await lifecycle('aprobar','Aprobar',{detalles:[{detalleId:detailId,cantidadAprobada:5}]},'Aprobada');
   check(approved.cantidadAprobada===5,'approved exact quantity');await physicalState(12,0,0);
-  const dispatched=await lifecycle('despachar','Despachar',{detalles:[{detalleId,cantidadDespachada:5}]},'EnTransito');
+  const dispatched=await lifecycle('despachar','Despachar',{detalles:[{detalleId:detailId,cantidadDespachada:5}]},'EnTransito');
   check(dispatched.cantidadDespachada===5,'dispatched exact quantity');await physicalState(7,0,5);
   stage='receipt discrepancy controls';
   const received=detail.locator('input[name="recibida-'+detailId+'"]');
@@ -271,7 +272,7 @@ async function main(){
   await received.fill('4');
   await expect(detail.getByRole('button',{name:'Registrar recepción',exact:true})).toBeDisabled();
   await received.fill('5');
-  const receipt=await lifecycle('recibir','Registrar recepción',{detalles:[{detalleId,cantidadRecibida:5,cantidadFaltante:0,cantidadDanada:0,cantidadSobrante:0}]},'Recibida');
+  const receipt=await lifecycle('recibir','Registrar recepción',{detalles:[{detalleId:detailId,cantidadRecibida:5,cantidadFaltante:0,cantidadDanada:0,cantidadSobrante:0}]},'Recibida');
   check(receipt.cantidadRecibida===5&&receipt.cantidadFaltante===0&&receipt.cantidadDanada===0&&receipt.cantidadSobrante===0,'received exact quantity');
   await physicalState(7,5,0);
   await expect(detail.getByRole('button',{name:'Cancelar',exact:true})).toHaveCount(0);
@@ -299,6 +300,6 @@ async function main(){
  }finally{if(ctx)await ctx.close();await browser.close();if(a)await a.dispose();if(b)await b.dispose();await anonymous.dispose();}
 }
 main().catch(e=>{
- const label=typeof e?.message==='string'&&/^QA_ASSERT:[A-Za-z0-9_ /+.-]{1,100}$/.test(e.message)?e.message.slice(10).replaceAll(' ','_'):e?.name==='TimeoutError'?'timeout':e?.matcherResult?'expectation':'assertion_or_transport';
+ const label=typeof e?.message==='string'&&/^QA_ASSERT:[A-Za-z0-9_ /+.-]{1,100}$/.test(e.message)?e.message.slice(10).replaceAll(' ','_'):e?.name==='TimeoutError'?'timeout':e?.name==='ReferenceError'?'reference_error':e?.name==='TypeError'?'type_error':e?.matcherResult?'expectation':'assertion_or_transport';
  console.error('QA_LOTE33_LIVE=FAIL stage='+stage+' reason='+label);process.exitCode=1;
 });

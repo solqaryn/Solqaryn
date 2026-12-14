@@ -72,18 +72,20 @@ FILES=[".github/qa/qa-lote33-transferencias-live.mjs",".github/qa/qa-lote33-tran
 FAILED="c1ccbb7a9a899239136fb79a996c0073b4e5d66d"
 RECOVERY_1="fb99a159f7373b6e0ae24cbf285bb6aedccfed91"
 RECOVERY_2="2265323822f5173a97cd337cb5a3c72f80f77f67"
+RECOVERY_3="dd8e05e3da0975f20666e887e445732e459a9f3a"
 RECOVERY_FILES=[".github/qa/qa-lote33-transferencias-run.py",".github/workflows/qa-ui01-lote33-transferencias-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE33_TRANSFERENCIAS_2026-12-14.md"]
 DOCUMENTARY_FILES=["CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTES31_32_INVENTARIO_CANDIDATO_2026-12-13.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
 RECOVERY_3_FILES=[*RECOVERY_FILES,".github/qa/qa-lote33-transferencias-live.mjs"]
 def scope():
     head=os.environ["GITHUB_SHA"]
-    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==RECOVERY_2 and git("rev-parse",RECOVERY_2+"^")==RECOVERY_1 and git("rev-parse",RECOVERY_1+"^")==FAILED and git("rev-parse",FAILED+"^")==PARENT and git("rev-parse",PARENT+"^")==BASE,"Exact QA recovery ancestry")
+    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==RECOVERY_3 and git("rev-parse",RECOVERY_3+"^")==RECOVERY_2 and git("rev-parse",RECOVERY_2+"^")==RECOVERY_1 and git("rev-parse",RECOVERY_1+"^")==FAILED and git("rev-parse",FAILED+"^")==PARENT and git("rev-parse",PARENT+"^")==BASE,"Exact QA recovery ancestry")
     require(set(git("diff","--name-only",BASE,PARENT).splitlines())==set(DOCUMENTARY_FILES),"Exact documentary parent")
     require(set(git("diff","--name-only",PARENT,FAILED).splitlines())==set(FILES),"Exact original transfer harness delta")
     require(set(git("diff","--name-only",FAILED,RECOVERY_1).splitlines())==set(RECOVERY_FILES),"Exact first recovery delta")
     require(set(git("diff","--name-only",RECOVERY_1,RECOVERY_2).splitlines())==set(RECOVERY_FILES),"Exact second recovery delta")
-    require(set(git("diff","--name-only",RECOVERY_2,head).splitlines())==set(RECOVERY_3_FILES),"Exact third recovery delta")
-    for left,right in ((BASE,PARENT),(PARENT,FAILED),(FAILED,RECOVERY_1),(RECOVERY_1,RECOVERY_2),(RECOVERY_2,head)):
+    require(set(git("diff","--name-only",RECOVERY_2,RECOVERY_3).splitlines())==set(RECOVERY_3_FILES),"Exact third recovery delta")
+    require(set(git("diff","--name-only",RECOVERY_3,head).splitlines())==set(RECOVERY_3_FILES),"Exact fourth recovery delta")
+    for left,right in ((BASE,PARENT),(PARENT,FAILED),(FAILED,RECOVERY_1),(RECOVERY_1,RECOVERY_2),(RECOVERY_2,RECOVERY_3),(RECOVERY_3,head)):
         subprocess.check_call(["git","diff","--check",left,right])
         equivalent(left,right,("backend","frontend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
