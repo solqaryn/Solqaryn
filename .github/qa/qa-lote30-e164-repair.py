@@ -12,7 +12,7 @@ def require(ok, reason):
         raise RuntimeError(reason)
 
 require(os.environ.get("CI")=="true" and os.environ.get("GITHUB_REPOSITORY")=="solqaryn/Solqaryn" and os.environ.get("GITHUB_REF")=="refs/heads/qa" and os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and os.environ.get("GITHUB_WORKFLOW")=="QA - Lote 30 operaciones aisladas MySQL" and os.environ.get("GITHUB_JOB")=="isolated","Exact QA repair runner")
-require(len(sys.argv)==2 and sys.argv[1] in ("capture","rehearse","apply-source"),"Explicit mode required")
+require(len(sys.argv)==2 and sys.argv[1] in ("self-test","capture","rehearse","apply-source"),"Explicit mode required")
 mode=sys.argv[1]
 source=mode=="apply-source"
 binding={"DB_HOST":"solqaryn-mysql-solqaryn.h.aivencloud.com","DB_PORT":"14402","DB_NAME":"solqaryn_qa","DB_USER":"solqaryn_qa_user"}
@@ -22,35 +22,44 @@ if source:
     db=binding["DB_NAME"]
     user=binding["DB_USER"]
     env["MYSQL_PWD"]=os.environ["DB_PASSWORD"]
-    args=["mysql","--protocol=TCP","--ssl-mode=REQUIRED","--connect-timeout=12","--batch","--raw","--skip-column-names","-h",binding["DB_HOST"],"-P",binding["DB_PORT"],"-u",user,db]
+    args=["mysql","--protocol=TCP","--default-character-set=utf8mb4","--binary-as-hex=OFF","--ssl-mode=REQUIRED","--connect-timeout=12","--batch","--raw","--skip-column-names","-h",binding["DB_HOST"],"-P",binding["DB_PORT"],"-u",user,db]
     read_args=args[:1]+["--init-command=SET SESSION TRANSACTION READ ONLY"]+args[1:]
 else:
     require(not any(os.environ.get(k) for k in (*binding,"DB_PASSWORD","BACKUP_PASSPHRASE")),"No source credentials in rehearsal")
-    db="solqaryn_qa_restore_ephemeral"
+    db="mysql" if mode=="self-test" else "solqaryn_qa_restore_ephemeral"
     user="root"
     password=os.environ.get("LOCAL_MYSQL_PASSWORD")
     require(password=="solqaryn-ci-qa-disposable-only","Disposable credential required")
     env["MYSQL_PWD"]=password
-    args=["mysql","--protocol=TCP","--connect-timeout=12","-h","127.0.0.1","-P","3306","-u",user,"--batch","--raw","--skip-column-names",db]
+    args=["mysql","--protocol=TCP","--default-character-set=utf8mb4","--binary-as-hex=OFF","--connect-timeout=12","-h","127.0.0.1","-P","3306","-u",user,"--batch","--raw","--skip-column-names",db]
     read_args=args
 # Same atomic statement in restored copy and source. Explicit target writer
 # exclusion during DDL; bound metadata/row lock acquisition, no kill or retry.
 DDL="SET SESSION lock_wait_timeout=5; SET SESSION innodb_lock_wait_timeout=5; ALTER TABLE `ConfiguracionesWhatsAppEmpresa` DROP CHECK `CK_ConfiguracionesWhatsAppEmpresa_Numero_E164`, ADD CONSTRAINT `CK_ConfiguracionesWhatsAppEmpresa_Numero_E164` CHECK (`NumeroTelefonoE164` REGEXP '^[+][0-9]{8,15}$'), LOCK=EXCLUSIVE;"
+def sql_process(client,sql,timeout):
+    # MySQL metadata can include raw binary defaults. Never coerce or discard
+    # output bytes merely to obtain an apparently matching schema digest.
+    return subprocess.run(client,input=sql.encode("utf-8"),capture_output=True,env=env,timeout=timeout)
+def sql_error(proc):
+    m=re.search(rb"ERROR ([0-9]+)",proc.stderr)
+    return m.group(1).decode("ascii") if m else "unknown"
 def apply_ddl():
-    p=subprocess.run(args,input=DDL,text=True,capture_output=True,env=env,timeout=120)
-    if p.returncode:
-        m=re.search(r"ERROR ([0-9]+)",p.stderr)
-        raise RuntimeError("E164 atomic DDL not acknowledged; inspect current CHECK before any retry; SQL error "+(m.group(1) if m else "unknown"))
-def run(sql, label, expected=None):
-    p=subprocess.run(read_args,input=sql,text=True,capture_output=True,env=env,timeout=90)
-    if expected is not None:
-        m=re.search(r"ERROR ([0-9]+)",p.stderr)
-        require(p.returncode!=0 and m and int(m.group(1)) in expected,label+": expected rejection not observed")
-        return []
-    if p.returncode:
-        m=re.search(r"ERROR ([0-9]+)",p.stderr)
-        raise RuntimeError(label+": SQL error "+(m.group(1) if m else "unknown"))
-    return p.stdout.splitlines()
+    proc=sql_process(args,DDL,120)
+    if proc.returncode:
+        raise RuntimeError("E164 atomic DDL not acknowledged; inspect current CHECK before any retry; SQL error "+sql_error(proc))
+def run_raw(sql,label):
+    proc=sql_process(read_args,sql,90)
+    if proc.returncode:
+        raise RuntimeError(label+": SQL error "+sql_error(proc))
+    return proc.stdout
+def run(sql,label):
+    data=run_raw(sql,label)
+    try:
+        return data.decode("utf-8",errors="strict").splitlines()
+    except UnicodeDecodeError as exc:
+        raise RuntimeError(label+": unexpected non-text output at byte "+str(exc.start)) from None
+def raw_digest(sql,label):
+    return hashlib.sha256(run_raw(sql,label)).hexdigest()
 def scalar(sql,label):
     rows=run(sql,label)
     require(len(rows)==1,label+": expected one row")
@@ -83,7 +92,7 @@ def schema():
         "triggers": "SELECT TRIGGER_NAME,EVENT_OBJECT_TABLE,EVENT_MANIPULATION,ACTION_TIMING,ACTION_STATEMENT,DEFINER,SQL_MODE FROM INFORMATION_SCHEMA.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() ORDER BY TRIGGER_NAME",
         "tables": "SELECT TABLE_NAME,ENGINE,TABLE_COLLATION FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' ORDER BY TABLE_NAME",
     }
-    return {k:hashlib.sha256(("\n".join(run(v,k))+"\n").encode()).hexdigest() for k,v in queries.items()}
+    return {k:raw_digest(v,"schema "+k) for k,v in queries.items()}
 
 
 prior="20261213140000_QaCargaMasivaOwnershipV12"
@@ -108,12 +117,11 @@ def try_number(number, strict=False):
       VALUES (@fixture,'{number}','fixture://qa/token','fixture://qa/webhook',1,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6));
     SELECT COUNT(*) FROM ConfiguracionesWhatsAppEmpresa WHERE EmpresaId=@fixture AND NumeroTelefonoE164='{number}';
     ROLLBACK;"""
-    p=subprocess.run(args,input=probe,text=True,capture_output=True,env=env,timeout=45)
-    if p.returncode==0:
-        require(p.stdout.strip()=="1","Missing local readback")
+    proc=sql_process(args,probe,45)
+    if proc.returncode==0:
+        require(proc.stdout.strip()==b"1","Missing local readback")
         return True
-    m=re.search(r"ERROR ([0-9]+)",p.stderr)
-    require(m is not None and int(m.group(1)) in ((3819,) if strict else (3819,3688,3690)),"Unexpected local fixture error")
+    require(sql_error(proc) in (("3819",) if strict else ("3819","3688","3690")),"Unexpected local fixture error "+sql_error(proc))
     # The client's disconnected transaction is rolled back on failure.
     return False
 def behavior(strict=False):
@@ -133,9 +141,21 @@ def head_guard():
     require(subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()==sha,"Checkout SHA mismatch")
     require(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/branches/qa","--jq",".commit.sha"],text=True).strip()==sha,"QA HEAD changed")
 def source_grants():
-    return hashlib.sha256(("\n".join(sorted(run("SHOW GRANTS FOR CURRENT_USER();","grants")))+"\n").encode()).hexdigest()
+    raw=run_raw("SHOW GRANTS FOR CURRENT_USER();","grants")
+    require(raw.endswith(b"\n") and len(raw)>1,"Missing grants output")
+    return hashlib.sha256(b"\n".join(sorted(raw[:-1].split(b"\n")))+b"\n").hexdigest()
 def canonical(clause):
     return clause.startswith("YES:") and "^[+][0-9]{8,15}$" in clause
+
+if mode=="self-test":
+    require(not source and db=="mysql","Local binary probe only")
+    require(scalar("SELECT @@character_set_client","client charset")=="utf8mb4","Explicit client charset required")
+    expected=b"\xf3\n"
+    require(run_raw("SELECT UNHEX('F3');","binary metadata probe")==expected,"Binary metadata transport changed bytes")
+    require(raw_digest("SELECT UNHEX('F3');","binary digest probe")==hashlib.sha256(expected).hexdigest(),"Binary metadata digest mismatch")
+    require(scalar("SELECT CONVERT(0xC3B3 USING utf8mb4);","UTF-8 metadata probe")=="\u00f3","UTF-8 text transport mismatch")
+    print("QA_E164_METADATA_TRANSPORT=PASS binary_lossless=true utf8mb4=true",flush=True)
+    sys.exit(0)
 
 topology()
 if mode=="capture":

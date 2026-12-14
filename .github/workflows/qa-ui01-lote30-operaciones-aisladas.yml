@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   isolated:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'df0654cf255abcdb4dd9fd0f9608737bf7b36f89'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '7516b774909ef2cd8aa0e30eb1dbfec760fee419'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     environment: QA
@@ -44,18 +44,18 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'df0654cf255abcdb4dd9fd0f9608737bf7b36f89'
+          test "$(git rev-parse HEAD^)" = '7516b774909ef2cd8aa0e30eb1dbfec760fee419'
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           python3 - <<'PY'
           import subprocess
           actual=set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
-          assert actual==set([".github/workflows/qa-ui01-lote30-operaciones-aisladas.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE30_RESIDUAL_LIVE_2026-12-13.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]),actual
+          assert actual==set([".github/qa/qa-lote30-e164-repair.py",".github/workflows/qa-ui01-lote30-operaciones-aisladas.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE30_RESIDUAL_LIVE_2026-12-13.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]),actual
           PY
-          git diff --quiet HEAD^ HEAD -- backend frontend render.yaml .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md .github/qa
-          gh api repos/solqaryn/Solqaryn/actions/runs/49204617220 | jq -e '.head_sha=="df0654cf255abcdb4dd9fd0f9608737bf7b36f89" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="failure"' >/dev/null
-          gh api repos/solqaryn/Solqaryn/actions/jobs/151369876055 | jq -e '.run_id==49204617220 and .conclusion=="failure" and any(.steps[]; .name=="Scope QA, antecedentes y delta exacto sin nuevas migraciones" and .conclusion=="success") and any(.steps[]; .name=="Cliente MySQL 8.4" and .conclusion=="failure") and any(.steps[]; .name=="Aplicar solo CHECK E164 a QA y verificar datos e IAM" and .conclusion=="skipped")' >/dev/null
+          git diff --quiet '7516b774909ef2cd8aa0e30eb1dbfec760fee419' HEAD -- backend frontend render.yaml .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md .github/qa ':!.github/qa/qa-lote30-e164-repair.py'
+          gh api repos/solqaryn/Solqaryn/actions/runs/49205090889 | jq -e '.head_sha=="7516b774909ef2cd8aa0e30eb1dbfec760fee419" and .head_branch=="qa" and .run_attempt==1 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/151371392810 | jq -e '.run_id==49205090889 and .conclusion=="failure" and any(.steps[]; .name=="Scope QA, antecedentes y delta exacto sin nuevas migraciones" and .conclusion=="success") and any(.steps[]; .name=="Pruebas fisicas y regresion sin proveedores externos" and .conclusion=="success") and any(.steps[]; .name=="Alinear modelo EF y snapshot sin cambiar historial" and .conclusion=="success") and any(.steps[]; .name=="Restaurar copia cifrada local sin credenciales de origen" and .conclusion=="success") and any(.steps[]; .name=="Capturar y ensayar correccion atomica exacta en copia restaurada" and .conclusion=="failure") and any(.steps[]; .name=="Aplicar solo CHECK E164 a QA y verificar datos e IAM" and .conclusion=="skipped")' >/dev/null
           echo QA_E164_PREVIOUS_SOURCE_DDL=NOT_RUN
           python3 -m py_compile '.github/qa/qa-lote30-e164-repair.py'
           python3 .github/qa/qa-checkout-v6-verify.py self-test-dump
@@ -86,42 +86,36 @@ jobs:
           unset MYSQL_PWD
           printf '%s\n' "$client_dir" >> "$GITHUB_PATH"
           echo QA_E164_CLIENTS=PASS mysql=8.4.11 mysqldump=8.4.11
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          dotnet-version: '10.0.401'
-          cache: true
-          cache-dependency-path: backend/**/*.csproj
-      - name: Pruebas fisicas y regresion sin proveedores externos
-        working-directory: backend
-        run: |
-          set -euo pipefail
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaLote30OperacionesAisladasMySqlTests.MySql_Correo_WhatsApp_Logo_Sin_Proveedores_Externos' --logger 'trx;LogFileName=qa-e164-isolated.trx' --results-directory "$RUNNER_TEMP/qa-e164-results"
-          python3 - <<'PY'
-          import os,xml.etree.ElementTree as ET
-          root=ET.parse(os.environ['RUNNER_TEMP']+'/qa-e164-results/qa-e164-isolated.trx').getroot()
-          tests=[x for x in root.iter() if x.tag.split('}')[-1]=='UnitTestResult']
-          assert len(tests)==1 and tests[0].attrib['outcome']=='Passed'
-          print('QA_E164_ISOLATED=PASS cases=1 physical_rejections=4 provider_calls=0')
-          PY
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'Category!=Integration' --logger 'trx;LogFileName=qa-e164-regression.trx' --results-directory "$RUNNER_TEMP/qa-e164-results"
-          python3 - <<'PY'
-          import os,xml.etree.ElementTree as ET
-          root=ET.parse(os.environ['RUNNER_TEMP']+'/qa-e164-results/qa-e164-regression.trx').getroot()
-          tests=[x for x in root.iter() if x.tag.split('}')[-1]=='UnitTestResult']
-          assert len(tests)>=2836 and all(x.attrib['outcome']=='Passed' for x in tests)
-          print('QA_E164_REGRESSION=PASS cases='+str(len(tests)))
-          PY
-      - name: Alinear modelo EF y snapshot sin cambiar historial
-        working-directory: backend
+      - name: Verificar transporte binario y UTF-8 en MySQL local
         env:
-          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_restore_ephemeral;User=root;Password=solqaryn-ci-qa-disposable-only;SslMode=Disabled;AllowPublicKeyRetrieval=True;'
+          LOCAL_MYSQL_PASSWORD: solqaryn-ci-qa-disposable-only
+        run: python3 '.github/qa/qa-lote30-e164-repair.py' self-test
+      - name: Acreditar pruebas fisicas y EF previas sin repetir regresion
         run: |
           set -euo pipefail
-          dotnet tool restore
-          dotnet build src/API/Solqaryn.API.csproj --configuration Release
-          dotnet build src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --configuration Release
-          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
-          echo QA_E164_EF_ALIGNMENT=PASS
+          test "$(git rev-parse HEAD:backend/src/Infrastructure/Persistence/Configurations/ConfiguracionWhatsAppEmpresaConfiguration.cs)" = '5f4ff095bba915e79e601aa265a8b6a11f8fe741'
+          test "$(git rev-parse HEAD:backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs)" = '5c80f840cdd29ae18e1a7b1a7e2defdd6fbe096b'
+          test "$(git rev-parse HEAD:backend/tests/Solqaryn.Tests/QaLote30OperacionesAisladasMySqlTests.cs)" = 'c57c6e9b9f198367bb2a08ab81bc09255180951f'
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16714786272 | jq -e '.name=="qa-lote30-e164-pruebas" and .expired==false and .digest=="sha256:720f2cdfbebc43fef3d31a43bdc0f937eb03dbc19774c28789022fa7667723b8" and .workflow_run.id==49205090889' >/dev/null
+          mkdir -m 700 "$RUNNER_TEMP/qa-e164-results"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16714786272/zip > "$RUNNER_TEMP/qa-e164-results/evidence.zip"
+          test "$(sha256sum "$RUNNER_TEMP/qa-e164-results/evidence.zip" | cut -d' ' -f1)" = '720f2cdfbebc43fef3d31a43bdc0f937eb03dbc19774c28789022fa7667723b8'
+          python3 - <<'PY'
+          import os, pathlib, zipfile, xml.etree.ElementTree as ET
+          folder=pathlib.Path(os.environ['RUNNER_TEMP'])/'qa-e164-results'
+          with zipfile.ZipFile(folder/'evidence.zip') as z:
+              for name,minimum in [('qa-e164-isolated.trx',1),('qa-e164-regression.trx',2836)]:
+                  names=[n for n in z.namelist() if pathlib.PurePosixPath(n).name==name]
+                  assert len(names)==1
+                  data=z.read(names[0])
+                  root=ET.fromstring(data)
+                  tests=[x for x in root.iter() if x.tag.split('}')[-1]=='UnitTestResult']
+                  assert len(tests)==minimum and all(x.attrib['outcome']=='Passed' for x in tests)
+                  if minimum==1:
+                      assert tests[0].attrib['testName'].split('.')[-1]=='MySql_Correo_WhatsApp_Logo_Sin_Proveedores_Externos'
+                  (folder/name).write_bytes(data)
+          print('QA_E164_CAUSAL_TESTS=PASS isolated=1 rejections=4 regression=2836 ef_alignment=PASS')
+          PY
       - name: Respaldo cifrado exclusivamente lectura de QA V12
         env:
           DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
@@ -140,7 +134,7 @@ jobs:
           test -n "$DB_PASSWORD"
           test "${#BACKUP_PASSPHRASE}" -ge 32
           export MYSQL_PWD="$DB_PASSWORD"
-          qsource(){ mysql --protocol=TCP --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --raw --skip-column-names "$DB_NAME" -e "$1"; }
+          qsource(){ mysql --protocol=TCP --default-character-set=utf8mb4 --binary-as-hex=OFF --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --raw --skip-column-names "$DB_NAME" -e "$1"; }
           test "$(qsource 'SELECT DATABASE();')" = "$DB_NAME"
           test "$(qsource "SELECT SUBSTRING_INDEX(CURRENT_USER(),'@',1);")" = "$DB_USER"
           case "$(qsource 'SELECT VERSION();')" in 8.4.11|8.4.11-*) ;; *) exit 1;; esac

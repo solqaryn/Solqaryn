@@ -1,5 +1,11 @@
 # QA — Lote 30: operaciones residuales LIVE
 
+## 2026-12-13 Honduras — Lote 30: preservar pruebas E164 y reparar transporte binario de metadatos
+
+- Run [49205090889](https://github.com/solqaryn/Solqaryn/actions/runs/49205090889), intento 1, SHA `7516b774909ef2cd8aa0e30eb1dbfec760fee419`, job 151371392810: Scope Lock, mysql/mysqldump 8.4.11, caso aislado correo/WhatsApp/logo (cuatro rechazos físicos), regresión 2836/2836, alineación EF, respaldo cifrado y restauración exacta 142 tablas aprobados. Artefacto 16714786272, digest sha256:720f2cdfbebc43fef3d31a43bdc0f937eb03dbc19774c28789022fa7667723b8. Fallo al capturar metadatos de esquema restaurado por UnicodeDecodeError (byte 0xf3); ensayo DDL no alcanzado, respaldo no conservado como artefacto y aplicación de origen skipped. No se ejecutó DDL de QA.
+- Se fija utf8mb4 explícito para lecturas y grants, se captura stdout/stderr como bytes y se calculan huellas de metadatos sobre bytes íntegros (sin sustitución, descarte ni normalización de caracteres). Lecturas que deben ser texto decodifican estrictamente y fallan con etiqueta segura si no lo son. Prueba temprana real en MySQL descartable con byte binario 0xf3 y texto UTF-8; conserva comparaciones de esquema, datos, historial, IAM, ensayo físico y la sentencia ALTER exacta.
+- Se recuperan pruebas TRX aprobadas y alineación EF por SHA, delta aplicativo idéntico, blobs, estados de pasos y digest del artefacto; no se repiten las 2836 pruebas. Se exige respaldo fresco, restauración, ensayo exacto y aplicación física condicionada, sin nuevas migraciones, ramas ni escrituras de fixtures en origen. El resultado de la nueva ejecución sigue pendiente; CHECK físico y cierre integral lote 30 no certificados. 80/150 rutas y lotes 01–29 conservados. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-13 Honduras — Lote 30: recuperación del cliente MySQL para E164
 
 - Run [49204617220](https://github.com/solqaryn/Solqaryn/actions/runs/49204617220), intento 1, SHA `df0654cf255abcdb4dd9fd0f9608737bf7b36f89`, job 151369876055: Scope Lock, delta exacto, sintaxis del arnés y antecedente LIVE aprobados. Falló exclusivamente el gate del cliente MySQL 8.4 del runner (binarios de sistema presentes, versión no acreditada); pruebas, respaldo, ensayo y aplicación al origen quedaron skipped. No se ejecutó DDL real.
