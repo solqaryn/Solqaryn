@@ -481,6 +481,7 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
   const routeGroups = [
     { suffix: '', routes },
     { suffix: ' · detalle, edición y variantes de mercancía existente', routes: [], productFixture: true },
+    { suffix: ' · edición de categorías, clientes y proveedores existentes', routes: [], editFixtures: true },
     { suffix: ' · sucursales, clasificaciones y contabilidad', routes: [
       '/sucursales', '/sucursales/nueva', '/tipo-clientes', '/tipo-clientes/nuevo',
       '/asientos-contables', '/estados-financieros', '/plan-cuentas',
@@ -563,8 +564,34 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
         expect(entity.nombre).toBe(candidate.nombre);
         fixture = { id: candidate.id, nombre: candidate.nombre };
       }
+      const editFixtures = new Map<string, { heading: string; nombre: string }>();
+      if ('editFixtures' in group && group.editFixtures) {
+        const token = await loginApi(request);
+        const headers = { Authorization: `Bearer ${token}` };
+        for (const [resource, heading] of [
+          ['categorias', 'Editar categoría'], ['clientes', 'Editar Cliente'], ['proveedores', 'Editar Proveedor']
+        ] as const) {
+          const listing = await request.get(`${API_URL}/${resource}`, { headers });
+          expect(listing.status(), resource + ': real list').toBe(200);
+          const payload = await listing.json();
+          const items = payload.data ?? payload.Data;
+          expect(Array.isArray(items), resource + ': array').toBe(true);
+          const candidate = items.find((item: { id: number; nombre: string }) =>
+            Number.isSafeInteger(item.id) && item.id > 0 &&
+            typeof item.nombre === 'string' && item.nombre.trim().length > 0);
+          if (!candidate) throw new Error('C15: missing persisted fixture for ' + resource);
+          const detail = await request.get(`${API_URL}/${resource}/${candidate.id}`, { headers });
+          expect(detail.status(), resource + ': real detail').toBe(200);
+          const result = await detail.json();
+          const entity = result.data ?? result.Data;
+          expect(entity.id).toBe(candidate.id);
+          expect(entity.nombre).toBe(candidate.nombre);
+          editFixtures.set(`/${resource}/${candidate.id}/editar`, { heading, nombre: entity.nombre });
+        }
+        expect(editFixtures.size).toBe(3);
+      }
       const resolvedRoutes = fixture ? [`/productos/${fixture.id}`, `/productos/${fixture.id}/editar`,
-        `/productos/${fixture.id}/variantes`] : group.routes;
+        `/productos/${fixture.id}/variantes`] : editFixtures.size > 0 ? [...editFixtures.keys()] : group.routes;
       for (const route of resolvedRoutes) {
         await page.goto(route);
         await expect(page, route).toHaveURL(url => url.pathname === route);
@@ -572,6 +599,11 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
         await expect(main).toHaveCount(1);
         await expect(main).toBeVisible();
         await expect(main.locator('h1').first()).toBeVisible();
+        const editFixture = editFixtures.get(route);
+        if (editFixture) {
+          await expect(main.getByRole('heading', { level: 1, name: editFixture.heading, exact: true })).toBeVisible();
+          await expect(main.locator('input[formcontrolname="nombre"]')).toHaveValue(editFixture.nombre);
+        }
         // An authenticated parameterized route must render the persisted resource, not just its h1.
         if (fixture) {
           if (route.endsWith('/editar')) {
