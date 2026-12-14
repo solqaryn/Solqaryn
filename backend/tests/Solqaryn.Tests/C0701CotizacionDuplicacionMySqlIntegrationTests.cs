@@ -552,6 +552,14 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Empty(producto.Variantes);
                     catalogoVariantes.VerifyNoOtherCalls();
                     Assert.False(await db.ProductoVariantes.AnyAsync(x => x.ProductoId == productoId));
+                    var privados = Assert.IsType<OkObjectResult>(await controller.GetPaged(new ProductoPagedRequest
+                    {
+                        Page = 1, PageSize = 30, Search = "QA Servicio", Activo = true,
+                        TipoInventario = TipoInventario.ServicioNoInventariable
+                    }));
+                    var resultadoPrivado = Assert.IsType<ApiResponse<PagedResult<ProductoDto>>>(privados.Value).Data!;
+                    Assert.Equal(productoId, Assert.Single(resultadoPrivado.Items).Id);
+                    Assert.Equal(1, resultadoPrivado.TotalCount);
                     // A service created through the private ERP catalog must not enter
                     // the public physical catalog, even in direct ID requests.
                     var publicRepo = new ProductoCatalogoPublicoRepository(db);

@@ -7,6 +7,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { VentaService } from '../../services/venta.service';
 import { Venta } from '../../core/models/venta.model';
+import { TipoInventario } from '../../core/models/producto.model';
 import { AnularDialogComponent } from '../../shared/anular-dialog.component';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-imagen.component';
@@ -22,6 +23,7 @@ import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-i
 export class VentaDetailComponent implements OnInit {
   private readonly permisosRuntime = inject(PermisosRuntimeService);
 
+  readonly tipoServicio = TipoInventario.ServicioNoInventariable;
   readonly venta = signal<Venta | null>(null);
   readonly loading = signal(true);
   readonly procesando = signal(false);

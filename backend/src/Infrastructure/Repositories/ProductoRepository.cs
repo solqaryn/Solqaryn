@@ -84,6 +84,7 @@ public class ProductoRepository : IProductoRepository
             if (filters.MarcaId.HasValue) query = query.Where(p => p.Variantes.Any(v => !v.Eliminado && v.MarcaId == filters.MarcaId.Value));
             if (filters.ModeloId.HasValue) query = query.Where(p => p.Variantes.Any(v => !v.Eliminado && v.ModeloId == filters.ModeloId.Value));
             if (filters.Activo.HasValue) query = query.Where(p => p.Activo == filters.Activo.Value);
+            if (filters.TipoInventario.HasValue) query = query.Where(p => p.TipoInventario == filters.TipoInventario.Value);
             if (filters.EsDestacado.HasValue) query = query.Where(p => p.EsDestacado == filters.EsDestacado.Value);
             if (filters.Agotado.HasValue)
             {

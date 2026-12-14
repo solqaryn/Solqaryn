@@ -1,4 +1,5 @@
 import { DescuentoAplicado, ImpuestoAplicado } from './venta.model';
+import { TipoInventario } from './producto.model';
 
 export type FacturaFormatoCodigo = 'a4' | 'carta' | 'legal' | 'oficio' | 'a5' | 'pos58' | 'pos80';
 export type EstadoFactura =
@@ -23,6 +24,7 @@ export interface FacturaFormatoPdf {
 export interface FacturaDetalle {
   productoId: number;
   productoVarianteId?: number;
+  tipoInventarioSnapshot?: TipoInventario | null;
   productoNombre: string;
   productoMarca: string;
   productoModelo: string;

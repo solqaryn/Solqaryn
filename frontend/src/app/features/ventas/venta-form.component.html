@@ -30,7 +30,7 @@
       <mat-form-field appearance="outline"><mat-label>Correo (opcional)</mat-label><input matInput formControlName="clienteCorreo"></mat-form-field>
     </div>
 
-    <h2 class="section-title">Productos</h2>
+    <h2 class="section-title">Productos y servicios</h2>
     <div class="producto-busqueda-remota">
       <mat-form-field appearance="outline" class="full-width">
         <mat-label>Buscar producto por nombre, marca, modelo, color, SKU o código de barras</mat-label>
@@ -64,6 +64,31 @@
       @if (mensajeBusquedaProducto()) { <p class="producto-busqueda-mensaje" role="status"><mat-icon>check_circle</mat-icon>{{ mensajeBusquedaProducto() }}</p> }
     </div>
 
+    @if (puedeBuscarServicios()) {
+      <div class="producto-busqueda-remota">
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-label>Buscar servicio no inventariable</mat-label>
+          <input matInput data-testid="venta-servicio-autocomplete" [formControl]="buscadorServicio"
+            [matAutocomplete]="autoServicio" placeholder="Escribe al menos 2 caracteres" autocomplete="off">
+          @if (buscandoServicio()) { <mat-spinner matSuffix diameter="18"></mat-spinner> }
+          <mat-autocomplete #autoServicio="matAutocomplete" [displayWith]="displayServicio"
+            (optionSelected)="onServicioSeleccionado($event)">
+            @for (p of opcionesServicio(); track p.id) {
+              <mat-option [value]="p"><strong>{{ p.nombre }}</strong>
+                <span class="opcion-detalle">Sin inventario · L. {{ p.precio | number:'1.2-2' }}</span>
+              </mat-option>
+            }
+            @if (!buscandoServicio() && !errorBusquedaServicio() && opcionesServicio().length === 0 && typeof buscadorServicio.value === 'string' && (buscadorServicio.value || '').trim().length >= 2) {
+              <mat-option disabled>No hay servicios disponibles con ese nombre.</mat-option>
+            }
+          </mat-autocomplete>
+          <mat-hint>Consulta privada del catálogo autorizado. Los servicios no consumen stock.</mat-hint>
+        </mat-form-field>
+        @if (errorBusquedaServicio()) { <p class="error" role="alert">{{ errorBusquedaServicio() }}</p> }
+        @if (mensajeServicio()) { <p class="producto-busqueda-mensaje" role="status">{{ mensajeServicio() }}</p> }
+      </div>
+    }
+
     <app-codigo-scanner-input
       [procesando]="procesandoEscaneo()"
       [mensaje]="mensajeEscaneo()"
@@ -86,13 +111,16 @@
             <mat-label>Producto</mat-label>
             <mat-select formControlName="productoId" (selectionChange)="onProductoSeleccionado(i, $event.value)">
               @for (p of productos(); track p.id) {
-                <mat-option [value]="p.id" [disabled]="p.estaAgotado || p.cantidad === 0">
-                  {{ p.nombre }} — {{ p.marca }} {{ p.modelo }} ({{ p.estaAgotado ? 'Agotado' : 'stock: ' + p.cantidad }})
+                <mat-option [value]="p.id" [disabled]="p.tipoInventario === tipoServicio ? !puedeBuscarServicios() : (p.estaAgotado || p.cantidad === 0)">
+                  @if (p.tipoInventario === tipoServicio) { {{ p.nombre }} — Servicio sin inventario }
+                  @else { {{ p.nombre }} — {{ p.marca }} {{ p.modelo }} ({{ p.estaAgotado ? 'Agotado' : 'stock: ' + p.cantidad }}) }
                 </mat-option>
               }
             </mat-select>
           </mat-form-field>
-          @if (variantesDisponibles(grupo).length > 0) {
+          @if (productoSeleccionado(grupo)?.tipoInventario === tipoServicio) {
+            <span class="col-variante">Sin inventario</span>
+          } @else if (variantesDisponibles(grupo).length > 0) {
             <mat-form-field appearance="outline" class="col-variante">
               <mat-label>Color / SKU</mat-label>
               <mat-select formControlName="productoVarianteId" required (selectionChange)="onVarianteSeleccionada(i, $event.value)">

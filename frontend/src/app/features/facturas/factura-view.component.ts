@@ -19,6 +19,7 @@ import {
   HistorialEnvio,
   ResultadoDiagnosticoSmtp
 } from '../../core/models/factura.model';
+import { TipoInventario } from '../../core/models/producto.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ejecutarFacturaWhatsAppHandoff, normalizarTelefonoWhatsApp, WhatsAppShareService, WHATSAPP_AUDIT_FAILURE_MESSAGE } from '../../core/services/whatsapp-share.service';
 import { descargarBlobSeguro } from '../../shared/descarga-segura';
@@ -53,6 +54,7 @@ interface DimensionesPdf {
   styleUrl: './factura-view.component.scss'
 })
 export class FacturaViewComponent implements OnInit {
+  readonly tipoServicio = TipoInventario.ServicioNoInventariable;
   private readonly permisosRuntime = inject(PermisosRuntimeService);
   private readonly whatsappShare = inject(WhatsAppShareService);
 

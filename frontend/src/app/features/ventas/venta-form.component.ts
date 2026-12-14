@@ -1,8 +1,9 @@
-import { Component, OnInit, ViewChild, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, ViewChild, inject, signal, ChangeDetectionStrategy, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, AbstractControl, FormBuilder, FormArray, FormControl, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { of } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounceTime, distinctUntilChanged, switchMap, catchError, finalize } from 'rxjs/operators';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -16,10 +17,12 @@ import { VentaService } from '../../services/venta.service';
 import { ProductoService } from '../../services/producto.service';
 import { ClienteService } from '../../services/cliente.service';
 import { CostoEnvioService } from '../../services/costo-envio.service';
-import { Producto, ProductoEscaneadoVenta, ProductoVariante } from '../../core/models/producto.model';
+import { Producto, ProductoEscaneadoVenta, ProductoVariante, TipoInventario } from '../../core/models/producto.model';
 import { Cliente } from '../../core/models/cliente.model';
 import { CostoEnvio } from '../../core/models/costo-envio.model';
 import { ResultadoCalculo } from '../../core/models/venta.model';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-imagen.component';
 import { CodigoScannerInputComponent } from '../../shared/codigo-scanner-input/codigo-scanner-input.component';
 import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metodo-pago-select.component';
@@ -39,6 +42,11 @@ import { MetodoPagoSelectComponent } from '../../shared/metodo-pago-select/metod
 })
 export class VentaFormComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly permisosRuntime = inject(PermisosRuntimeService);
+  private readonly tenantContext = inject(TenantContextService);
+  private contextoFormulario: TenantContextoVerificado | null = null;
+  private readonly serviciosElegidos = new Set<number>();
   @ViewChild(CodigoScannerInputComponent) private scannerInput?: CodigoScannerInputComponent;
 
   readonly loading = signal(false);
@@ -67,6 +75,17 @@ export class VentaFormComponent implements OnInit {
   readonly errorBusquedaProducto = signal<string | null>(null);
   readonly mensajeBusquedaProducto = signal<string | null>(null);
 
+  readonly tipoServicio = TipoInventario.ServicioNoInventariable;
+  readonly buscadorServicio = new FormControl<string | Producto>('');
+  readonly opcionesServicio = signal<Producto[]>([]);
+  readonly buscandoServicio = signal(false);
+  readonly errorBusquedaServicio = signal<string | null>(null);
+  readonly mensajeServicio = signal<string | null>(null);
+  readonly puedeBuscarServicios = () =>
+    this.contextoFormulario !== null &&
+    this.tenantContext.contextoParaPermisos() === this.contextoFormulario &&
+    this.permisosRuntime.puede('Productos', 'Ver');
+
   form = this.fb.group({
     clienteNombre: ['Cliente final', Validators.required],
     clienteTelefono: [''], clienteIdentidadORTN: [''], clienteCorreo: [''], clienteDireccion: [''],
@@ -87,6 +106,7 @@ export class VentaFormComponent implements OnInit {
   get detalles(): FormArray { return this.form.get('detalles') as FormArray; }
 
   ngOnInit(): void {
+    this.contextoFormulario = this.tenantContext.contextoParaPermisos();
     this.costoEnvioService.getAll().subscribe({
       next: (res) => {
         const activos = res.data.filter((x) => x.activo && x.estaVigente);
@@ -141,6 +161,37 @@ export class VentaFormComponent implements OnInit {
       })
     ).subscribe((res) => this.opcionesProducto.set(res?.data ?? []));
 
+    // Reuse the already authorized private product read. No sales-only grant,
+    // new route or public catalog access is introduced.
+    this.buscadorServicio.valueChanges.pipe(
+      debounceTime(300),
+      switchMap(valor => {
+        const termino = typeof valor === 'string' ? valor.trim() : '';
+        this.opcionesServicio.set([]);
+        this.errorBusquedaServicio.set(null);
+        this.mensajeServicio.set(null);
+        if (termino.length < 2 || !this.puedeBuscarServicios()) {
+          this.buscandoServicio.set(false);
+          return of(null);
+        }
+        this.buscandoServicio.set(true);
+        return this.productoService.getPaged({
+          page: 1, pageSize: 30, search: termino, activo: true,
+          tipoInventario: TipoInventario.ServicioNoInventariable
+        }).pipe(
+          catchError(() => {
+            this.errorBusquedaServicio.set('No se pudo consultar el catálogo privado de servicios. Verifica el acceso e intenta de nuevo.');
+            return of(null);
+          }),
+          finalize(() => this.buscandoServicio.set(false))
+        );
+      }),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(res => {
+      this.opcionesServicio.set(this.puedeBuscarServicios() && res?.success
+        ? res.data.items.filter(p => this.servicioSeleccionable(p)) : []);
+    });
+
     this.form.get('envioExonerado')!.valueChanges.subscribe((exonerado) => {
       const motivo = this.form.get('motivoExoneracionEnvio')!;
       if (exonerado) motivo.addValidators([Validators.required, Validators.maxLength(500)]);
@@ -184,6 +235,50 @@ export class VentaFormComponent implements OnInit {
     this.mensajeBusquedaProducto.set(resultado.ok ? resultado.mensaje : null);
     this.buscadorProducto.setValue('', { emitEvent: false });
     this.opcionesProducto.set([]);
+  }
+
+  displayServicio(item: Producto | string | null): string {
+    return typeof item === 'string' ? item : item?.nombre ?? '';
+  }
+
+  private servicioSeleccionable(p: Producto): boolean {
+    return p.tipoInventario === this.tipoServicio && p.activo && p.cantidad === 0 &&
+      p.precio > 0 && !p.usaVariantes && (p.variantes ?? []).length === 0;
+  }
+
+  onServicioSeleccionado(event: MatAutocompleteSelectedEvent): void {
+    const p = this.opcionesServicio().find(item => item.id === (event.option.value as Producto | undefined)?.id);
+    if (!p || !this.puedeBuscarServicios() || !this.servicioSeleccionable(p)) {
+      this.errorBusquedaServicio.set('El servicio ya no está disponible en el catálogo autorizado.');
+      this.opcionesServicio.set([]);
+      this.buscadorServicio.setValue('', { emitEvent: false });
+      return;
+    }
+    const existentes = this.detalles.controls.filter(g => Number(g.value.productoId) === p.id);
+    if (existentes.some(g => g.value.productoVarianteId != null)) {
+      this.errorBusquedaServicio.set('Retira la variante física antes de agregar este servicio.');
+      return;
+    }
+    this.serviciosElegidos.add(p.id);
+    this.productos.set([...this.productos().filter(item => item.id !== p.id), p]
+      .sort((a, b) => a.nombre.localeCompare(b.nombre)));
+    const fila = existentes[0] ?? this.detalles.controls.find(g => !g.value.productoId);
+    const cantidad = existentes.length ? Number(fila!.value.cantidad || 0) + 1 : 1;
+    if (fila) fila.patchValue({ productoId: p.id, productoVarianteId: null, cantidad, precioUnitario: p.precio });
+    else this.agregarDetalle(p.id, null, 1, p.precio);
+    this.errorBusquedaServicio.set(null);
+    this.mensajeServicio.set(`${p.nombre} agregado a la venta sin reserva de existencias.`);
+    this.buscadorServicio.setValue('', { emitEvent: false });
+    this.opcionesServicio.set([]);
+    this.errorMessage.set(null);
+  }
+
+  private contextoServiciosVigente(): boolean {
+    if (!this.detalles.controls.some(g => this.serviciosElegidos.has(Number(g.value.productoId)))) return true;
+    if (this.contextoFormulario && this.tenantContext.contextoParaPermisos() === this.contextoFormulario) return true;
+    this.resultado.set(null);
+    this.errorMessage.set('Cambió la empresa autorizada. Abre una nueva venta para continuar.');
+    return false;
   }
 
   procesarCodigoEscaner(codigo: string): void {
@@ -340,7 +435,10 @@ export class VentaFormComponent implements OnInit {
           motivoExoneracionEnvio: v.motivoExoneracionEnvio ?? '', notas: v.notas
         });
         this.buscadorCliente.setValue(v.clienteNombre, { emitEvent: false });
-        v.detalles.forEach((d) => this.agregarDetalle(d.productoId, d.productoVarianteId ?? null, d.cantidad, d.precioUnitario));
+        v.detalles.forEach(d => {
+          if (d.tipoInventarioSnapshot === this.tipoServicio) this.serviciosElegidos.add(d.productoId);
+          this.agregarDetalle(d.productoId, d.productoVarianteId ?? null, d.cantidad, d.precioUnitario);
+        });
         this.hidratarProductosReferenciados(v.detalles.map((detalle) => detalle.productoId));
         this.resultado.set({
           importeBruto: v.importeBruto, importeProductos: v.importeProductos, subtotal: v.subtotal,
@@ -381,6 +479,17 @@ export class VentaFormComponent implements OnInit {
   onProductoSeleccionado(index: number, productoId: number): void {
     const producto = this.productos().find((p) => p.id === productoId);
     if (!producto) return;
+    if (producto.tipoInventario === this.tipoServicio) {
+      if (!this.puedeBuscarServicios() || !this.servicioSeleccionable(producto)) {
+        this.detalles.at(index).patchValue({ productoId: null, productoVarianteId: null, precioUnitario: 0 });
+        this.errorMessage.set('No se pudo verificar el servicio en el catálogo autorizado.');
+        return;
+      }
+      this.serviciosElegidos.add(producto.id);
+      this.detalles.at(index).patchValue({ productoVarianteId: null, precioUnitario: producto.precio });
+      this.errorMessage.set(null);
+      return;
+    }
     const activas = (producto.variantes ?? []).filter((v) => v.activo);
     if (activas.length === 1) {
       this.detalles.at(index).patchValue({ productoVarianteId: activas[0].id, precioUnitario: activas[0].precio });
@@ -419,6 +528,7 @@ export class VentaFormComponent implements OnInit {
   subtotalDetalle(group: AbstractControl): number { return (group.value.cantidad || 0) * (group.value.precioUnitario || 0); }
 
   recalcular(): void {
+    if (!this.contextoServiciosVigente()) return;
     const detallesValidos = this.detalles.controls.map((g) => g.value)
       .filter((d) => d.productoId && d.cantidad > 0 && d.precioUnitario >= 0);
     if (detallesValidos.length === 0) { this.resultado.set(null); return; }
@@ -441,6 +551,7 @@ export class VentaFormComponent implements OnInit {
   }
 
   submit(): void {
+    if (!this.contextoServiciosVigente()) return;
     if (this.form.invalid || this.detalles.length === 0 || !this.resultado()) return;
     this.saving.set(true); this.errorMessage.set(null);
     const raw = this.form.getRawValue();

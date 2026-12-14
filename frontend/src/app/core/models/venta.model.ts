@@ -1,7 +1,10 @@
+import { TipoInventario } from './producto.model';
+
 export interface VentaDetalle {
   id: number;
   productoId: number;
   productoVarianteId?: number;
+  tipoInventarioSnapshot?: TipoInventario | null;
   productoNombre: string;
   productoMarca: string;
   productoModelo: string;
