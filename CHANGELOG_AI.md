@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 - DEV06 C14-02.M06.06: identidad original durante retiro de comprobante
+
+- TASK_ID=6af16bbad26881918c283abe06e1f32a; RUN_ID=6eb6463d-9d5c-8331-b515-b41d453cdc85; BASE_HEAD=5f2839ac7082cd5abf0c91d9c34d103fb0617572; V17=2000002089. DeleteAsync comparaba referencias potencialmente aliasadas y podia cambiar el localizador entre INTENCION, concesion y ACK. Copia privada de campos persistidos antes de await, contraste exacto tras relectura y permiso, uso de la identidad original para proveedor, digest, auditoria y confirmacion SQL bajo lock ya existente. Cuatro casos dirigidos: mutacion durante INTENCION, permiso, proveedor, y positivo estable; no cambia contrato, permisos, schema ni proveedor. A0 diff revisado; primera compilacion y pruebas causales en CI pendientes; mocks no acreditan integracion real. Scope Lock base 49413858267 y V5 49413858429 SUCCESS. Sin A5/LISTO; rollback revert ordinario dev.
+
 ## 2026-12-14 - DEV06 C15-04.M05.04: reconciliacion del oraculo MySQL de M10
 
 - TASK_ID=6af16bbad26881918c283abe06e1f32a; RUN_ID=6eb6463d-9d5c-8331-b515-b41d453cdc85; BASE_HEAD=5d5d82bdd3b44d744ef2338135802b908e279063; V17=2000002297; owner DEV02 preservado. M10 49412965993/job152092946994: build Release y bootstrap fresh 142 tablas/pending=0 pasan; gate siguiente conserva cardinalidad de 20 migraciones pese a 22 migraciones canonicas del HEAD. Se conserva verificacion estricta de tabla, historia y FK; se exige cardinalidad 22, ambas migraciones C07-01 y cuatro columnas snapshot int nullable sin default ni extra. No altera migraciones, datos, permisos, producto, ni oraculos Chromium. Cambio exclusivo de infraestructura de prueba M10, no requiere referencia externa de Angular/amenazas/performance. Revision estatica de diff y sintaxis shell; CI nueva requerida como prueba real MySQL/Chromium. Scope Lock base 49412965983 y V5 49412966242 SUCCESS. Sin A5/LISTO ni transferencia de owner; revert ordinario dev.

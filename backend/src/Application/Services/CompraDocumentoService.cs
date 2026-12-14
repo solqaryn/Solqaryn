@@ -432,6 +432,32 @@ public class CompraDocumentoService : ICompraDocumentoService
             documento.CompraId != compraId || documento.Eliminado)
             return false;
 
+        // Capture the original persisted identity before any further await.
+        // Repository results can alias mutable objects; comparing two references
+        // to the same changed object does not protect an irreversible operation.
+        var snapshot = new CompraDocumento
+        {
+            Id = documento.Id, CompraId = documento.CompraId, EmpresaId = documento.EmpresaId,
+            NombreOriginal = documento.NombreOriginal, ContentType = documento.ContentType,
+            SizeBytes = documento.SizeBytes, Url = documento.Url, PublicId = documento.PublicId,
+            ResourceType = documento.ResourceType, Eliminado = documento.Eliminado,
+            FechaCreacion = documento.FechaCreacion, CreadoPorUsuarioId = documento.CreadoPorUsuarioId,
+            CreadoPorNombreUsuario = documento.CreadoPorNombreUsuario,
+            FechaEliminacion = documento.FechaEliminacion,
+            EliminadoPorUsuarioId = documento.EliminadoPorUsuarioId
+        };
+        bool Coincide(CompraDocumento? row) => row is not null && !row.Eliminado &&
+            row.Id == snapshot.Id && row.EmpresaId == snapshot.EmpresaId &&
+            row.CompraId == snapshot.CompraId && row.PublicId == snapshot.PublicId &&
+            row.ResourceType == snapshot.ResourceType && row.Url == snapshot.Url &&
+            row.ContentType == snapshot.ContentType && row.SizeBytes == snapshot.SizeBytes &&
+            row.NombreOriginal == snapshot.NombreOriginal &&
+            row.FechaCreacion == snapshot.FechaCreacion &&
+            row.CreadoPorUsuarioId == snapshot.CreadoPorUsuarioId &&
+            row.CreadoPorNombreUsuario == snapshot.CreadoPorNombreUsuario &&
+            row.FechaEliminacion == snapshot.FechaEliminacion &&
+            row.EliminadoPorUsuarioId == snapshot.EliminadoPorUsuarioId;
+
         // The controller's grant can be revoked during the repository reads.
         // Recheck tenant membership and the live grant before the irreversible call.
         cancellationToken.ThrowIfCancellationRequested();
@@ -451,7 +477,7 @@ public class CompraDocumentoService : ICompraDocumentoService
             System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
             {
                 empresaId = tenant.EmpresaId, compraId, documentoId,
-                documento.Url, documento.PublicId, documento.ResourceType
+                snapshot.Url, snapshot.PublicId, snapshot.ResourceType
             })));
 
         // Correlate each durable fact with the original verified actor and tenant.
@@ -471,7 +497,7 @@ public class CompraDocumentoService : ICompraDocumentoService
             ModuloSistema.Compras,
             AccionPermiso.Editar,
             "Solicitud de retiro de comprobante; retiro no confirmado.",
-            documento.Id,
+            snapshot.Id,
             entidad: "CompraDocumento",
             valoresNuevos: new { compraId, documentoId, operacionId, huellaObjeto, estado = "INTENCION" });
 
@@ -485,10 +511,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         var vigente = await _documentoRepository.GetByIdAsync(compraId, documentoId);
         ExigirContextoRetiro();
         cancellationToken.ThrowIfCancellationRequested();
-        if (vigente is null || vigente.Eliminado || vigente.Id != documento.Id ||
-            vigente.EmpresaId != tenant.EmpresaId || vigente.CompraId != compraId ||
-            vigente.PublicId != documento.PublicId || vigente.ResourceType != documento.ResourceType ||
-            vigente.Url != documento.Url)
+        if (!Coincide(vigente))
             return false;
         if (await ResolverStorageTenantAsync() != tenant)
             throw new ForbiddenAccessException("El contexto de almacenamiento cambió durante el borrado.");
@@ -497,12 +520,13 @@ public class CompraDocumentoService : ICompraDocumentoService
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         ExigirContextoInmutable(tenant, http, empresaVerificada);
         cancellationToken.ThrowIfCancellationRequested();
-        documento = vigente;
+        if (!Coincide(vigente))
+            return false;
         ExigirContextoRetiro();
         await _storage.DeleteConfirmedAsync(
             tenant,
-            new DocumentoAlmacenado(documento.Url, documento.PublicId, documento.ResourceType,
-                documento.ContentType, documento.SizeBytes),
+            new DocumentoAlmacenado(snapshot.Url, snapshot.PublicId, snapshot.ResourceType,
+                snapshot.ContentType, snapshot.SizeBytes),
             cancellationToken);
 
         // An actual provider ACK is a separate durable fact, not proof of a
@@ -513,7 +537,7 @@ public class CompraDocumentoService : ICompraDocumentoService
             ModuloSistema.Compras,
             AccionPermiso.Editar,
             "Proveedor confirmó el retiro del objeto; persistencia local no confirmada.",
-            documento.Id,
+            snapshot.Id,
             entidad: "CompraDocumento",
             valoresNuevos: new { compraId, documentoId, operacionId, huellaObjeto, estado = "ACK_PROVEEDOR" });
 
@@ -522,7 +546,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         // transaction. No provider I/O or request cancellation inside that lock.
         ExigirContextoRetiro();
         var fechaRetiro = DateTime.UtcNow;
-        if (!await _documentoRepository.ConfirmarRetiroAsync(tenant, documento, fechaRetiro,
+        if (!await _documentoRepository.ConfirmarRetiroAsync(tenant, snapshot, fechaRetiro,
             async () =>
             {
                 // The callback is inside the local SQL transaction. A changed
@@ -532,15 +556,15 @@ public class CompraDocumentoService : ICompraDocumentoService
                 await _auditoria.RegistrarEstrictoAsync(
                     ModuloSistema.Compras,
                     AccionPermiso.Editar,
-                    $"Comprobante retirado de la compra {compra.NumeroCompra}: {documento.NombreOriginal}.",
-                    documento.Id,
+                    $"Comprobante retirado de la compra {compra.NumeroCompra}: {snapshot.NombreOriginal}.",
+                    snapshot.Id,
                     entidad: "CompraDocumento",
                     valoresAnteriores: new
                     {
                         compraId,
-                        documento.NombreOriginal,
-                        documento.ContentType,
-                        documento.SizeBytes
+                        snapshot.NombreOriginal,
+                        snapshot.ContentType,
+                        snapshot.SizeBytes
                     },
                     valoresNuevos: new
                     {

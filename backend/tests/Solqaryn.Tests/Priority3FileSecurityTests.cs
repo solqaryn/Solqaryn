@@ -679,6 +679,71 @@ public sealed class Priority3FileSecurityTests
     }
 
     [Theory]
+    [InlineData("intent")]
+    [InlineData("grant")]
+    [InlineData("provider")]
+    [InlineData("stable")]
+    public async Task CompraDocumento_Delete_PreservesOriginalIdentityAcrossMutableRepositoryResults(string phase)
+    {
+        var row = new CompraDocumento
+        {
+            Id = 99, EmpresaId = 3, CompraId = 7, NombreOriginal = "receipt.pdf",
+            ContentType = "application/pdf", PublicId = "receipt-99", ResourceType = "raw",
+            Url = "https://example.invalid/receipt.pdf", SizeBytes = 8
+        };
+        void ReplaceLocator()
+        {
+            row.PublicId = "replacement-99";
+            row.Url = "https://example.invalid/replacement.pdf";
+        }
+        var grants = 0;
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(permissions =>
+            permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
+                .Returns(() =>
+                {
+                    if (++grants == 3 && phase == "grant") ReplaceLocator();
+                    return Task.CompletedTask;
+                }));
+        documents.Setup(x => x.GetByIdAsync(7, 99)).ReturnsAsync(row);
+        var audits = 0;
+        auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(() =>
+        {
+            if (++audits == 1 && phase == "intent") ReplaceLocator();
+            return true;
+        });
+        storage.Setup(x => x.DeleteConfirmedAsync(It.IsAny<StorageTenantContext>(),
+                It.Is<DocumentoAlmacenado>(a => a.PublicId == "receipt-99"), It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                if (phase == "provider") ReplaceLocator();
+            }).Returns(Task.CompletedTask);
+        documents.Setup(x => x.ConfirmarRetiroAsync(It.IsAny<StorageTenantContext>(),
+                It.IsAny<CompraDocumento>(), It.IsAny<DateTime>(), It.IsAny<Func<Task>>()))
+            .Returns(async (StorageTenantContext _, CompraDocumento snapshot, DateTime __, Func<Task> audit) =>
+            {
+                Assert.NotSame(row, snapshot);
+                Assert.Equal("receipt-99", snapshot.PublicId);
+                Assert.Equal("https://example.invalid/receipt.pdf", snapshot.Url);
+                if (phase == "provider") return false; // Persisted replacement does not match the original.
+                await audit();
+                return true;
+            });
+
+        if (phase == "provider")
+            await Assert.ThrowsAsync<ConflictException>(() => service.DeleteAsync(7, 99));
+        else
+            Assert.Equal(phase == "stable", await service.DeleteAsync(7, 99));
+        var crossedProvider = phase is "provider" or "stable";
+        storage.Verify(x => x.DeleteConfirmedAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<DocumentoAlmacenado>(), It.IsAny<CancellationToken>()),
+            crossedProvider ? Times.Once() : Times.Never());
+        documents.Verify(x => x.ConfirmarRetiroAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<CompraDocumento>(), It.IsAny<DateTime>(), It.IsAny<Func<Task>>()),
+            crossedProvider ? Times.Once() : Times.Never());
+        Assert.Equal(phase == "stable" ? 3 : phase == "provider" ? 2 : 1, audits);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task CompraDocumento_Download_RequiresConfirmedAuditBeforeDeliveringBytes(bool confirmed)
