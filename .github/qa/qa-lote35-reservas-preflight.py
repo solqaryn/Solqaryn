@@ -4,7 +4,8 @@ import os
 from pathlib import Path
 import re
 import subprocess
-from qa_lote35_reservas_verify import preflight
+from qa_lote35_reservas_verify import preflight as preflight35
+from qa_lote36_trazabilidad_verify import preflight as preflight36
 
 
 def require(ok, label):
@@ -44,11 +45,16 @@ def main():
     require(sql(identity,'identity').split('\t')==[expected['DB_NAME'],expected['DB_USER']], 'QA database identity mismatch')
     require(sql(version,'version').split('-')[0]=='8.4.11','MySQL version mismatch')
     require(sql(topology,'topology')=='142:121:1','Exact V12 schema mismatch')
-    preflight(sql)
-    require(len(results)==13 and all(results.values()),'Incomplete EXPLAIN results')
-    evidence={'sha':sha,'scope':'qa','read_only':True,'live_certification':False,'explain':results}
-    Path(os.environ['RUNNER_TEMP'],'qa-lote35-reservas-preflight.json').write_text(json.dumps(evidence,indent=2)+'\n',encoding='utf-8')
-    print('QA_LOTE35_SQL_PREFLIGHT=PASS checks=13 read_only=true live_certification=false')
+    for lot,checks,count,filename in (
+        (35,preflight35,13,'qa-lote35-reservas-preflight.json'),
+        (36,preflight36,11,'qa-lote36-trazabilidad-preflight.json'),
+    ):
+        results.clear()
+        checks(sql)
+        require(len(results)==count and all(results.values()),'Incomplete EXPLAIN results for lot '+str(lot))
+        evidence={'sha':sha,'scope':'qa','read_only':True,'live_certification':False,'lot':lot,'explain':results}
+        Path(os.environ['RUNNER_TEMP'],filename).write_text(json.dumps(evidence,indent=2)+'\n',encoding='utf-8')
+        print(f'QA_LOTE{lot}_SQL_PREFLIGHT=PASS checks={count} read_only=true live_certification=false')
 
 
 if __name__=='__main__':

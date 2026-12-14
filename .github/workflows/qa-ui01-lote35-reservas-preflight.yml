@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   preflight:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'b45f5ecf02688ed38375ab3c2880a8790a40b41f'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'd33e1a18eb6b02cb20b175990f5da4dd93f02d16'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: QA
@@ -33,6 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Scope Lock y pruebas de conciliacion sin acceso QA
@@ -40,8 +41,8 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          python3 -m py_compile .github/qa/qa-lote35-reservas-preflight.py .github/qa/qa_lote35_reservas_verify.py .github/qa/test_qa_lote35_reservas_verify.py
-          (cd .github/qa && python3 -m unittest -v test_qa_lote35_reservas_verify)
+          python3 -m py_compile .github/qa/qa-lote35-reservas-preflight.py .github/qa/qa_lote35_reservas_verify.py .github/qa/test_qa_lote35_reservas_verify.py .github/qa/qa_lote36_trazabilidad_verify.py .github/qa/test_qa_lote36_trazabilidad_verify.py
+          (cd .github/qa && python3 -m unittest -v test_qa_lote35_reservas_verify test_qa_lote36_trazabilidad_verify)
       - name: Cliente MySQL 8.4.11 fijado
         env:
           QA_REFERENCE_CONTAINER: ${{ job.services.mysql.id }}
@@ -55,14 +56,16 @@ jobs:
           chmod 700 "$client_dir/mysql"
           [[ "$("$client_dir/mysql" --version)" == *"8.4.11"* ]]
           printf '%s\n' "$client_dir" >> "$GITHUB_PATH"
-      - name: EXPLAIN 13 conciliaciones en MySQL QA sin mutaciones
+      - name: EXPLAIN 24 conciliaciones en MySQL QA sin mutaciones
         env:
           DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
         run: python3 .github/qa/qa-lote35-reservas-preflight.py
       - name: Evidencia SQL sin datos de empresas ni credenciales
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: qa-lote35-reservas-preflight
-          path: ${{ runner.temp }}/qa-lote35-reservas-preflight.json
+          name: qa-lotes35-36-preflight
+          path: |
+            ${{ runner.temp }}/qa-lote35-reservas-preflight.json
+            ${{ runner.temp }}/qa-lote36-trazabilidad-preflight.json
           if-no-files-found: error
           retention-days: 14

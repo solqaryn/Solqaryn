@@ -1,4 +1,4 @@
-"""Read-only reconciliation of four synthetic QA inventory reservations."""
+"""Conciliacion de solo lectura de cuatro reservas sinteticas QA."""
 from dataclasses import dataclass
 from typing import Callable
 

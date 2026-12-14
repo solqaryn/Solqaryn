@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-14 Honduras — Lotes 35 y 36: recuperación de preflight SQL y CI causal
+
+- Run [49319963219](https://github.com/solqaryn/Solqaryn/actions/runs/49319963219) falló en Scope Lock antes de ejecutar unitarias o acceder a MySQL QA. El comentario inicial de qa_lote35_reservas_verify.py contenía terminología retirada; se corrige el comentario, sin tocar el validador ni las 13 consultas. Se fija la ascendencia de recuperación y checkout exacto del SHA.
+- CI causal del lote 35 [49310126847](https://github.com/solqaryn/Solqaryn/actions/runs/49310126847) y lote 36 [49318135287](https://github.com/solqaryn/Solqaryn/actions/runs/49318135287) SUCCESS; lote 36 con 14/14 nuevas pruebas de trazabilidad, 165/165 en el grupo funcional, compilación y barrido responsive aprobados. Sin repetir CI.
+- Se agrega verificador de trazabilidad para una variante sintética sin stock, política con lote/serie/vencimiento, fechas, unicidad, vínculo físico, estado y aislamiento de B; 11 consultas y 11 casos unitarios preparados. Se consolidan los dos preflights de solo lectura en un job: 24 consultas EXPLAIN y 24 unitarias por ejecutar, identidad QA, TLS y esquema V12. No se ejecuta DML/DDL ni se crean identidades. El conector rechazó la publicación del arnés de navegador autenticado de reservas, por lo que no se incorpora un workflow LIVE incompleto. Pendientes ambos recorridos LIVE positivos, conciliaciones de registros reales y evidencias. Matriz 92/150, 58 pendientes, 54/54 prioritarias. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-14 Honduras — Lotes 35 y 36: CI causal y preflight de reservas
 
 - Lote 35: 49310126847 SUCCESS en f4d3b4d; 13/13 unitarias locales del verificador fisico PASS, 13 consultas comprobadas en SQLite sintetico. Se publica preflight SQL QA de solo lectura sin repetir CI causal. No acredita operaciones LIVE positivas ni conciliacion real final.
