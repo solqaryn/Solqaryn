@@ -485,7 +485,8 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
             }
             // Consumidor de ventas: repositorios/UnitOfWork reales, contexto sintético de
             // actor/tenant y cálculo fiscal controlado. No es certificación JWT ni fiscal.
-            VentaService ComposeVentas(AppDbContext db, HttpContextAccessor access, int tenant)
+            VentaService ComposeVentas(AppDbContext db, HttpContextAccessor access, int tenant,
+                Action<List<DetalleCalculoInput>>? observarCalculo = null)
             {
                 var current = new CurrentUserService(access);
                 var scope = new Mock<IUsuarioScopeService>();
@@ -502,6 +503,7 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     .ReturnsAsync((List<DetalleCalculoInput> lines, int? cliente, int? rol, string? promo,
                         int? envio, bool exonerado, string? motivo) =>
                     {
+                        observarCalculo?.Invoke(lines);
                         var total = lines.Sum(l => l.Cantidad * l.PrecioUnitario);
                         return new ResultadoCalculoDto { ImporteBruto = total, ImporteProductos = total, Subtotal = total, Total = total };
                     });
@@ -758,7 +760,23 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                 access = Access(tenant);
                 await using (var ventaDb = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
-                    var controlador = new VentasController(ComposeVentas(ventaDb, access, tenant),
+                    // Simular cambio de categoría después de cargar la entidad rastreada.
+                    var rastreado = await new ProductoRepository(ventaDb).GetByIdAsync(productoId);
+                    Assert.NotNull(rastreado);
+                    int categoriaVigente;
+                    await using (var cambioCategoria = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    {
+                        var categoria = new Categoria { Nombre = "QA categoría servicio " + tenant, Activa = true };
+                        cambioCategoria.Add(categoria);
+                        await cambioCategoria.SaveChangesAsync();
+                        categoriaVigente = categoria.Id;
+                        Assert.NotEqual(rastreado!.CategoriaId, (int?)categoriaVigente);
+                        Assert.Equal(1, await cambioCategoria.Productos.Where(x => x.Id == productoId)
+                            .ExecuteUpdateAsync(s => s.SetProperty(x => x.CategoriaId, (int?)categoriaVigente)));
+                    }
+                    int? categoriaCalculada = null;
+                    var controlador = new VentasController(ComposeVentas(ventaDb, access, tenant,
+                            lines => categoriaCalculada = lines.Single().CategoriaId),
                         new ProductoRepository(ventaDb), Mock.Of<IProductoEscanerService>())
                     {
                         ControllerContext = new ControllerContext { HttpContext = access.HttpContext! }
@@ -778,6 +796,7 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     var venta = Assert.IsType<ApiResponse<VentaDto>>(respuesta.Value).Data!;
                     Assert.NotNull(venta);
                     ventaId = venta.Id;
+                    Assert.Equal((int?)categoriaVigente, categoriaCalculada);
                     Assert.Equal(150m, venta.Total);
                     Assert.Equal(TipoInventario.ServicioNoInventariable, venta.Detalles.Single().TipoInventarioSnapshot);
                     Assert.Null(venta.Detalles.Single().ProductoVarianteId);

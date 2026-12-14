@@ -107,11 +107,11 @@ public class VentaService : IVentaService
 
         await VincularClienteAsync(venta, dto);
         await ArmarDetallesAsync(venta, dto.Detalles, validarStock: false);
-        await CalcularTotalesAsync(venta, dto.CodigoPromocional, dto.CostoEnvioId, dto.EnvioExonerado, dto.MotivoExoneracionEnvio);
-
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            await ValidarServiciosBajoBloqueoAsync(venta, exigirSnapshotActual: true);
+            var catalogoBloqueado = await ValidarServiciosBajoBloqueoAsync(venta, exigirSnapshotActual: true);
+            await CalcularTotalesAsync(venta, dto.CodigoPromocional, dto.CostoEnvioId, dto.EnvioExonerado,
+                dto.MotivoExoneracionEnvio, catalogoBloqueado);
             await _ventaRepository.AddAsync(venta);
             await _ventaRepository.SaveChangesAsync();
 
@@ -172,11 +172,11 @@ public class VentaService : IVentaService
         venta.DescuentosAplicados.Clear();
         venta.ImpuestosAplicados.Clear();
         await ArmarDetallesAsync(venta, dto.Detalles, validarStock: false);
-        await CalcularTotalesAsync(venta, dto.CodigoPromocional, dto.CostoEnvioId, dto.EnvioExonerado, dto.MotivoExoneracionEnvio);
-
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            await ValidarServiciosBajoBloqueoAsync(venta, exigirSnapshotActual: true);
+            var catalogoBloqueado = await ValidarServiciosBajoBloqueoAsync(venta, exigirSnapshotActual: true);
+            await CalcularTotalesAsync(venta, dto.CodigoPromocional, dto.CostoEnvioId, dto.EnvioExonerado,
+                dto.MotivoExoneracionEnvio, catalogoBloqueado);
             _ventaRepository.Update(venta);
             await _ventaRepository.SaveChangesAsync();
         });
@@ -762,10 +762,10 @@ public class VentaService : IVentaService
             throw new BusinessRuleException("Clasificaciones incompatibles para un mismo producto.");
     }
 
-    private async Task ValidarServiciosBajoBloqueoAsync(Venta venta, bool exigirSnapshotActual = false)
+    private async Task<IReadOnlyDictionary<int, Producto>?> ValidarServiciosBajoBloqueoAsync(Venta venta, bool exigirSnapshotActual = false)
     {
         if (!venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable))
-            return;
+            return null;
         // Orden global antes de tomar bloqueos de variantes de la venta mixta.
         var ids = venta.Detalles.Select(d => d.ProductoId).Distinct().OrderBy(id => id).ToArray();
         var productos = (await _productoRepository.GetByIdsForReadLockAsync(ids)).ToDictionary(p => p.Id);
@@ -788,6 +788,7 @@ public class VentaService : IVentaService
             else
                 ValidarProductoVendible(producto);
         }
+        return productos;
     }
 
     private static void ValidarProductoVendible(Producto producto)
@@ -812,7 +813,8 @@ public class VentaService : IVentaService
         return precio;
     }
 
-    private async Task CalcularTotalesAsync(Venta venta, string? codigoPromocional, int? costoEnvioId, bool envioExonerado, string? motivoExoneracionEnvio)
+    private async Task CalcularTotalesAsync(Venta venta, string? codigoPromocional, int? costoEnvioId, bool envioExonerado,
+        string? motivoExoneracionEnvio, IReadOnlyDictionary<int, Producto>? catalogoBloqueado)
     {
         var entradas = venta.Detalles.Select(d => new DetalleCalculoInput
         {
@@ -824,8 +826,11 @@ public class VentaService : IVentaService
 
         foreach (var entrada in entradas)
         {
-            var producto = await _productoRepository.GetByIdAsync(entrada.ProductoId);
-            entrada.CategoriaId = producto?.CategoriaId;
+            // En ventas con servicios, la categoría fiscal también debe provenir
+            // de la lectura vigente bajo el bloqueo de los productos, no del tracker.
+            entrada.CategoriaId = catalogoBloqueado is not null
+                ? catalogoBloqueado[entrada.ProductoId].CategoriaId
+                : (await _productoRepository.GetByIdAsync(entrada.ProductoId))?.CategoriaId;
         }
 
         var resultado = await _calculoService.CalcularVentaAsync(

@@ -151,9 +151,18 @@ public class VentaServiceTests
             await Assert.ThrowsAsync<BusinessRuleException>(() => service.CreateAsync(dto));
         }
         _ventaRepoMock.Verify(r => r.AddAsync(It.IsAny<Venta>()), Times.Never);
+        var productoVigente = new Producto { Id = 18, EmpresaId = 17, Nombre = "Servicio", Activo = true,
+            TipoInventario = TipoInventario.ServicioNoInventariable, Precio = 75m, Costo = 5m, CategoriaId = 23 };
+        _productoRepoMock.Setup(r => r.GetByIdsForReadLockAsync(It.IsAny<IEnumerable<int>>()))
+            .ReturnsAsync(new List<Producto> { productoVigente });
+        var creada = await service.CreateAsync(dto);
+        _calculoMock.Verify(c => c.CalcularVentaAsync(
+            It.Is<List<DetalleCalculoInput>>(lines => lines.Count == 1 && lines[0].CategoriaId == 23),
+            It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<int?>(),
+            It.IsAny<bool>(), It.IsAny<string?>()), Times.Once);
+        // El control histórico de confirmación vuelve a observar el catálogo real.
         _productoRepoMock.Setup(r => r.GetByIdsForReadLockAsync(It.IsAny<IEnumerable<int>>()))
             .ReturnsAsync(new List<Producto> { producto });
-        var creada = await service.CreateAsync(dto);
         Assert.Equal(TipoInventario.ServicioNoInventariable, creada.Detalles.Single().TipoInventarioSnapshot);
         Assert.Equal(75m, creada.Detalles.Single().PrecioUnitario);
         Assert.Null(creada.Detalles.Single().ProductoVarianteId);
