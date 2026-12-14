@@ -1,5 +1,11 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV01 C07-01.M06.06: regresión MySQL historial de variantes legacy
+
+- TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=3bf794aa-2cb8-8323-a102-4801a64cdccf; BASE_HEAD=f1156de95cc7fca3a8f868a355f6be1e6f9f767b. CI 49362721640/job/151914298985: 188/189, fallo causal línea 794 tras sembrar y eliminar lógicamente dos variantes históricas. El oráculo ahora exige exactamente ambos IDs del tenant, eliminados, inactivos y sin stock; conserva aserción inicial de cero variantes y demás negativos. Sin cambios runtime, permisos o esquema.
+- Scope Lock base 49379372813 SUCCESS. Diff/sintaxis revisados sin toolchain; primera compilación y MySQL real pendientes. No LISTO/A5 ni certificación terminal anticipada. Rollback por revert ordinario.
+
+
 ## 2026-12-14 - DEV06 C04-02.M04.02: distinguir estado de módulo no verificable
 
 - La tarjeta mostraba «No incluido» incluso cuando la consulta de entitlement fallaba o no confirmaba disponibilidad. Presenta «No disponible» para el estado NO_DISPONIBLE existente, conserva deshabilitación, mensaje accesible y autoridad del backend; no cambia grants, datos, JWT, RBAC, tenant ni cuarentena. Añade prueba unitaria de éxito, exclusión confirmada, HTTP 503 y respuesta inválida; sin simulación de integración real. SKREF-03/06/10 pins 2149fcce39a90bb409df5f16515f316a76dc6199, 9862685f575c65a8247f90369951df1b3416e3d6, 6808966993bf2b2d455d9b6245e960a59a01b9a9. Revisión textual sin compilador local, primera compilación y CI causal pendientes. Revert ordinario dev. Sin A5/LISTO ni resolución de cuarentena anticipados.

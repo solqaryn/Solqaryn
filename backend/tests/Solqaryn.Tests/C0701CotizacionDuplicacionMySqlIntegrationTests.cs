@@ -791,7 +791,18 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(0, productoPersistido.Cantidad);
                     Assert.Equal(75m, productoPersistido.Precio);
                     Assert.Equal(TipoInventario.ServicioNoInventariable, productoPersistido.TipoInventario);
-                    Assert.False(await verify.ProductoVariantes.AnyAsync(x => x.ProductoId == productoId));
+                    // Las dos variantes legacy conservan historia, nunca inventario vigente.
+                    var variantesHistoricas = await verify.ProductoVariantes.AsNoTracking()
+                        .Where(x => x.ProductoId == productoId).OrderBy(x => x.Id).ToListAsync();
+                    Assert.Equal(new[] { legacyVariantId, legacyTechId }.OrderBy(x => x).ToArray(),
+                        variantesHistoricas.Select(x => x.Id).ToArray());
+                    Assert.All(variantesHistoricas, v =>
+                    {
+                        Assert.Equal(tenant, v.EmpresaId);
+                        Assert.True(v.Eliminado);
+                        Assert.False(v.Activo);
+                        Assert.Equal(0, v.Cantidad);
+                    });
                     Assert.Single(await verify.RegistrosAuditoria.AsNoTracking().Where(x =>
                         x.EmpresaId == tenant && x.Entidad == nameof(Producto) &&
                         x.ReferenciaId == productoId && x.Accion == AccionPermiso.Crear).ToListAsync());
