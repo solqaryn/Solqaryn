@@ -1,5 +1,10 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV05 C04-02.M04.05 - reparación responsive 320
+- V22 49385365975/job 151994859018 falla en `geometry`: Horizontal document overflow al iniciar matriz 320. La regla global min-width:320px en html/body puede superar el scrollport real con scrollbar clásico. En /configuracion, bajo 400px, permitir ancho disponible sin ocultar desbordamiento. Mantener oráculo de desplazamiento horizontal, foco, contraste, A/B y zoom nativo; emitir geometría y etiquetas de elementos desbordados si persiste, sin datos de tenant. Sin cambios de API, JWT/RBAC, permisos ni fixture.
+- R2, SKREF03 pbakaus/impeccable 2149fcce (UX reflow), SKREF10 angular/angular 680896 (Angular). A0 revisión textual, primera compilación y V22 real pendientes; no A5/LISTO anticipado. Autoría de PLAN preservada. BASE 5b5dcd8f773bd47dc25567e46c3f07b48ef61a7a.
+
+
 ## 2026-12-14 - DEV03 C04-02.M04.04 - formulario de suscripción y prevención de doble acción
 
 - Alta B por formulario Angular real, validación de espacios, teclado, mensaje éxito y segundo intento mientras se retiene únicamente la entrega de respuesta de la API real. Se conserva JWT A/B, alta/replay/conflicto y lectura posterior; replay usa clave real emitida por UI. Readback MySQL exige exactamente una fila ledger B con prefijo saas-ui- y una sola fila B total, además de ausencia de ledger cruzado y dos suscripciones. Sin mocks de éxito, cambios de runtime, grants, datos reales ni flags. SKREF-03/10 origen-pin revisados, R2, diff textual; primera ejecución CI pendiente. Reconciliado HEAD DEV04 c42c0eef sin solapar archivos, CHANGELOG íntegro.

@@ -65,7 +65,17 @@ async function geometry(page, target) {
       unobscured:hit===el||el.contains(hit) };
   });
   assert.ok(Math.abs(g.pinch-1)<.02,'Pinch is not browser zoom');
-  assert.ok(g.rootWidth<=g.rootClient+2&&g.bodyWidth<=g.rootClient+2&&g.actualHorizontalTravel===0,'Horizontal document overflow');
+  if (!(g.rootWidth<=g.rootClient+2&&g.bodyWidth<=g.rootClient+2&&g.actualHorizontalTravel===0)) {
+    const offenders=await page.evaluate(()=>{
+      const available=document.documentElement.clientWidth;
+      return [...document.querySelectorAll('body *')].map(el=>{
+        const rect=el.getBoundingClientRect();
+        return {tag:el.localName,left:Math.round(rect.left),right:Math.round(rect.right),width:Math.round(rect.width),scroll:el.scrollWidth,client:el.clientWidth};
+      }).filter(el=>el.width>0&&(el.right>available+2||el.left< -2)).slice(0,20);
+    });
+    console.error('C0402_OVERFLOW_GEOMETRY',JSON.stringify({geometry:g,offenders}));
+  }
+  assert.ok(g.rootWidth<=g.rootClient+2&&g.bodyWidth<=g.rootClient+2&&g.actualHorizontalTravel===0,'Horizontal document overflow: '+JSON.stringify(g));
   assert.ok(g.inViewport&&g.unobscured,'Refresh control inaccessible or obscured');
   return g;
 }

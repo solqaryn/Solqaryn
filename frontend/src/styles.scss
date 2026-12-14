@@ -74,6 +74,17 @@ html:has(#main-content :is(app-dashboard, app-perfil, app-finanzas, app-cargas-m
   }
 }
 
+/* C04-02.M04.05: a classic scrollbar consumes part of a 320px viewport.
+   The configuration route must reflow into the available content width rather
+   than force a 320px document in a narrower scrollport. Keep other routes
+   unchanged; do not conceal horizontal overflow. */
+@media (max-width: 400px) {
+  html:has(app-configuracion),
+  body:has(app-configuracion) {
+    min-width: 0;
+  }
+}
+
 body {
   min-width: 320px;
   min-height: 100%;
