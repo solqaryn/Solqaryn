@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV02 C15-04.M05.04: reparar contraste en formularios y comprobantes
+
+- EVENT_ID=DEV02-C7B4AB06-C1504-CONTRAST-REPAIR; TASK_ID=6af16bb9492c8191b8e8c7d606f11507; RUN_ID=c7b4ab06-bddc-832b-b32e-95d30cc14c33; BASE_SHA=61d11dd851bc8ce3ff9cb9c8dc36e182c936aed3; V17=2000002297. Aceptación 49333444840/job 151808629897: 130/136, fallos de contraste en clasificación, compra, factura y pagos; foco intermitente en pagos todavía por verificar. Corrección SCSS localizada: label de switch bloqueado sin habilitarlo, acción de advertencia, insignia y texto sobre hoja blanca, aviso de seguridad. Se preservan los oráculos E2E y permisos, datos, rutas y acciones; sin cambios API, grants, esquema ni QA/main/PROD. A0-A5 globales pendientes de evidencia; no PASS anticipado. Revert ordinario dev.
+
 ## 2026-12-14 - DEV01 rescate C02-03.M04.05: paginación real y rechazo de respuesta inconsistente
 
 - EVENT_ID=DEV01-74662C9D-C0203-REAL-PAGE-DRIFT; TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=74662c9d-2cb8-8328-b7da-cce69fd9594a; OWNER histórico DEV04=6aeacb7820ac8191b7d768a6f33dfa09; BASE_SHA=5a78466a794310e58cdd1d88c2141c80ba077ee1. CI 49339593290/job 151830811825: 9/10; el caso vacío reescribía pagina=100000 mientras el servicio Angular valida pagina/tamano solicitados. No debilitar la validación. Nuevo caso positivo navega a página 2 real después de retirar exclusivamente 25 empresas de fixture en MySQL 8.4 efímero del job, con guardas de esquema/CI, comprobación de propiedad y limpieza; se conserva el caso manipulado como negativo de rechazo, sin acciones obsoletas. JWT real, reflow, foco, A/B y restantes oráculos intactos; sólo E2E y workflow, sin runtime, grants, datos reales ni cambios de owner/estado. CI nueva pendiente; no A5 ni LISTO. Revert ordinario.

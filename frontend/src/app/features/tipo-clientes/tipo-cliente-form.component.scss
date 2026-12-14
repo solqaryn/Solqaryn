@@ -118,6 +118,11 @@
       gap: 4px;
       margin-top: 8px;
 
+      // Keep the locked classification label legible without enabling its switch.
+      mat-slide-toggle {
+        --mat-slide-toggle-disabled-label-text-color: #595959;
+      }
+
       .toggle-desc {
         font-size: 11px;
         color: #666;

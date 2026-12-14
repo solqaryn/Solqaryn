@@ -37,8 +37,8 @@
       margin-top: 4px;
       padding: 3px 8px;
       border-radius: 999px;
-      background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
-      color: var(--color-primary);
+      background: #e0f2fe;
+      color: #075985;
       font-weight: 700;
       font-size: 10px;
     }
@@ -188,7 +188,7 @@
     min-width: 0;
 
     .empresa-logo { max-width: 96px; max-height: 72px; object-fit: contain; display: block; margin-bottom: 8px; }
-    h1 { margin: 0 0 2px; font-size: 20px; color: var(--color-primary); }
+    h1 { margin: 0 0 2px; font-size: 20px; color: #075985; }
     .eslogan { font-style: italic; color: #475569; margin: 0 0 6px; }
     p { margin: 1px 0; font-size: 12px; color: #475569; overflow-wrap: anywhere; }
   }
@@ -198,7 +198,7 @@
     text-align: right;
 
     h2 { margin: 0; font-size: 16px; letter-spacing: 1px; }
-    .numero { font-size: 18px; font-weight: 700; color: var(--color-primary); margin: 2px 0; }
+    .numero { font-size: 18px; font-weight: 700; color: #075985; margin: 2px 0; }
     p { margin: 1px 0; font-size: 12px; color: #475569; }
     .estado { font-weight: 700; color: #047857; &.anulada { color: #b91c1c; } }
   }
@@ -263,7 +263,7 @@
   text-align: center;
 
   p { margin: 2px 0; color: #475569; font-size: 12px; overflow-wrap: anywhere; }
-  .marca { font-weight: 600; color: var(--color-primary); }
+  .marca { font-weight: 600; color: #075985; }
 }
 
 .factura-sheet[data-formato='a5'] {
@@ -391,4 +391,9 @@
   .factura-sheet { width: 100%; max-width: 100%; min-width: 0 !important; padding: 0; border: 0; box-shadow: none; }
   .tabla-productos { min-width: 0; }
   body { background: white; }
+}
+
+button[mat-button][color='warn']:not(:disabled) {
+  --mdc-text-button-label-text-color: var(--color-danger-text, #b91c1c);
+  color: var(--color-danger-text, #b91c1c);
 }
