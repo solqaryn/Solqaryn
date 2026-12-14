@@ -156,12 +156,15 @@ test('empty authorized SQL page: readable status and no stale company', async ({
   expect(body.data.items).toEqual([]);
   expect(body.data.total).toBeGreaterThanOrEqual(2); // empty page, not an empty database
   expect(rerouted).toBe(true);
-  await expect(page.getByTestId('c0504-empty')).toBeVisible();
+  const card = page.locator('mat-card[aria-label="Directorio de empresas"]');
+  const empty = card.getByText('No hay empresas para mostrar.', {exact:true});
+  await expect(empty).toBeVisible();
+  await expect(card.getByRole('table',{name:'Empresas registradas'})).toHaveCount(0);
   const panel = page.locator('app-plataforma-gestion-mvp');
   await expect(panel.locator('#empresa-gestion option[value="1"]')).toHaveCount(0);
   await expect(panel.locator('#empresa-gestion option[value="2"]')).toHaveCount(0);
   await expect(panel.getByRole('button',{name:'Suspender empresa',exact:true})).toHaveCount(0);
-  await geometry(page.getByTestId('c0504-empty'));
+  await geometry(empty);
   await page.screenshot({path:info.outputPath('empty-actual-sql-page.png'),fullPage:true});
 });
 
@@ -183,20 +186,22 @@ test('transport failure: no stale tenant actions, accessible recovery via actual
     } else await route.continue();
   });
   await page.goto('/plataforma');
-  const error = page.getByTestId('c0504-error');
+  const card = page.locator('mat-card[aria-label="Directorio de empresas"]');
+  const error = card.getByRole('alert');
   await expect(error).toBeVisible();
   expect(injected).toBe(true);
   const panel=page.locator('app-plataforma-gestion-mvp');
   await expect(panel.getByLabel('Empresa',{exact:true})).toBeDisabled();
   await expect(panel.getByRole('button',{name:'Suspender empresa',exact:true})).toHaveCount(0);
-  const retry=page.getByRole('button',{name:'Reintentar directorio',exact:true});
+  const retry=card.getByRole('button',{name:'Reintentar',exact:true});
   await tabTo(page,retry);
   await geometry(retry);
   await page.screenshot({path:info.outputPath('transport-error-focus.png')});
   const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/plataforma/empresas'&&r.request().method()==='GET');
   await page.keyboard.press('Enter');
   expect((await response).status()).toBe(200);
-  await expect(page.getByTestId('c0504-success')).toBeVisible();
+  await expect(error).toHaveCount(0);
+  await expect(card.getByRole('table',{name:'Empresas registradas'})).toBeVisible();
   await expect(panel.locator('#empresa-gestion option[value="1"]')).toHaveCount(1);
   await expect(panel.locator('#empresa-gestion option[value="2"]')).toHaveCount(1);
   expect(mutations).toBe(0);
