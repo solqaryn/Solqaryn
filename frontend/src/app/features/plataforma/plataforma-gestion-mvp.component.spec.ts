@@ -567,11 +567,18 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
     c.actualizarEstadoEmpresa();
     expect(api.cambiarEstadoEmpresa.mock.calls).toEqual([[1, false]]);
     expect(c.empresaId()).toBe(0);
+    f.detectChanges();
+    expect(c.directorioVigente()).toBeNull();
+    expect(f.nativeElement.querySelector('#empresa-gestion').disabled).toBe(true);
     f.componentRef.setInput('directorio', null);
+    f.detectChanges();
     await f.whenStable();
+    expect(c.directorioVigente()).toBeNull();
     expect(f.nativeElement.querySelector('#empresa-gestion').disabled).toBe(true);
     f.componentRef.setInput('directorio', { ...anterior, items: anterior.items.map(e => e.id === 1 ? { ...e, activa: false } : e) });
+    f.detectChanges();
     await f.whenStable();
+    expect(c.directorioVigente()?.items.find(e => e.id === 1)?.activa).toBe(false);
     expect(f.nativeElement.querySelector('#empresa-gestion').disabled).toBe(false);
     c.seleccionarEmpresa('1');
     expect(c.empresaActiva()).toBe(false);
