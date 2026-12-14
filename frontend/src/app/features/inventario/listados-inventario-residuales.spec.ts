@@ -610,6 +610,53 @@ describe('QA — ajustes: identidad del borrador y del detalle', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])('comparte la consulta de existencias sin restaurar una selección obsoleta (%s)', reseleccion => {
+    const pendiente = new Subject<any>();
+    const base = { productoVarianteId: 2, ubicacionAlmacenId: null, stockFisico: 3,
+      stockReservado: 0, stockTransito: 0, stockMinimo: 0, stockDisponible: 3, stockMaximo: null };
+    const servicio = { getById: vi.fn(() => of(ok({ ...ajeno, id: 1, detalles: [
+      { id: 4, productoId: 1, productoVarianteId: 2, almacenId: 3, ubicacionAlmacenId: null, cantidadObjetivo: 4 },
+      { id: 5, productoId: 1, productoVarianteId: 2, almacenId: 6, ubicacionAlmacenId: null, cantidadObjetivo: 5 }
+    ] }))), create: vi.fn(), update: vi.fn() };
+    const productos = { getPaged: vi.fn(() => of(pagina([{
+      id: 1, variantes: [{ id: 2, productoId: 1, activo: true, eliminado: false }]
+    }], 50))) };
+    const existencias = { getPaged: vi.fn(() => pendiente) };
+    const c = TestBed.runInInjectionContext(() => new AjusteFormComponent(new UntypedFormBuilder(),
+      servicio as unknown as AjusteInventarioService, productos as unknown as ProductoService,
+      existencias as unknown as ExistenciaVarianteService, ruta, router));
+    c.ngOnInit();
+    expect(c.detalles.length).toBe(2);
+    expect(existencias.getPaged).toHaveBeenCalledTimes(1);
+    expect(c.cargandoExistenciasVariante(2)).toBe(true);
+    if (reseleccion) c.onVarianteChange(0, 2);
+    expect(existencias.getPaged).toHaveBeenCalledTimes(1);
+    pendiente.next(pagina([{ ...base, id: 7, almacenId: 3 }, { ...base, id: 8, almacenId: 6 }], 200));
+    pendiente.complete();
+    expect(c.cargandoExistenciasVariante(2)).toBe(false);
+    expect(c.detalles.at(0).get('existenciaId')?.value).toBe(reseleccion ? null : 7);
+    expect(c.detalles.at(1).get('existenciaId')?.value).toBe(8);
+    if (reseleccion) {
+      c.guardar();
+      expect(servicio.update).not.toHaveBeenCalled();
+    } else {
+      expect(c.form.valid).toBe(true);
+    }
+  });
+
+  it('muestra error recuperable cuando una lectura del detalle completa sin respuesta', () => {
+    const servicio = { getById: vi.fn().mockReturnValueOnce(EMPTY).mockReturnValueOnce(of(ok({ ...ajeno, id: 1 }))) };
+    const c = TestBed.runInInjectionContext(() => new AjusteDetailComponent(ruta,
+      servicio as unknown as AjusteInventarioService, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    expect(c.loading()).toBe(false);
+    expect(c.ajuste()).toBeNull();
+    expect(c.error()).toContain('verificar');
+    c.cargar();
+    expect(c.ajuste()?.id).toBe(1);
+    expect(c.error()).toBe('');
+  });
+
   it('el detalle rechaza otro ID, recupera el correcto y lo oculta al cambiar de empresa', () => {
     const servicio = { getById: vi.fn().mockReturnValueOnce(of(ok(ajeno))).mockReturnValueOnce(of(ok({ ...ajeno, id: 1 }))) };
     const c = TestBed.runInInjectionContext(() => new AjusteDetailComponent(ruta,

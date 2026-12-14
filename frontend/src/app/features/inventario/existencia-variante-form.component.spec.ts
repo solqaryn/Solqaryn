@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { EMPTY, of, Subject } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { Almacen } from '../../core/models/almacen.model';
 import { ProductoVariante } from '../../core/models/producto.model';
@@ -85,6 +85,49 @@ describe('QA — existencia por variante: selección vigente', () => {
     component.guardar();
     expect(existencia.create).toHaveBeenCalledTimes(1);
   });
+  it.each([false, true])('no repite un guardado que completa sin respuesta (%s)', editar => {
+    component.editando.set(editar);
+    component.id = editar ? 8 : 0;
+    component.productoId = 2;
+    component.productoVarianteId = 22;
+    component.variantes.set([{ id: 22, productoId: 2, activo: true } as ProductoVariante]);
+    ubicaciones.getActivas.mockReturnValue(of({ success: true, data: [] }));
+    component.onAlmacenChange();
+    existencia.create.mockReturnValue(EMPTY);
+    existencia.updateConfiguracion.mockReturnValue(EMPTY);
+    expect(component.puedeGuardar()).toBe(true);
+    component.guardar();
+    expect(component.saving()).toBe(false);
+    expect(component.registroListo()).toBe(false);
+    expect(component.error()).toContain('No se pudo verificar el guardado');
+    expect(router.navigate).not.toHaveBeenCalled();
+    component.guardar();
+    expect(existencia.create).toHaveBeenCalledTimes(editar ? 0 : 1);
+    expect(existencia.updateConfiguracion).toHaveBeenCalledTimes(editar ? 1 : 0);
+  });
+
+  it.each([false, true])('no repite un guardado confirmado durante la navegación (%s)', editar => {
+    component.editando.set(editar);
+    component.id = editar ? 8 : 0;
+    component.productoId = 2;
+    component.productoVarianteId = 22;
+    component.variantes.set([{ id: 22, productoId: 2, activo: true } as ProductoVariante]);
+    ubicaciones.getActivas.mockReturnValue(of({ success: true, data: [] }));
+    component.onAlmacenChange();
+    const respuesta = of({ success: true, data: { id: 8, productoVarianteId: 22, almacenId: 1,
+      ubicacionAlmacenId: null, stockFisico: 0, stockReservado: 0, stockTransito: 0, stockDisponible: 0,
+      stockMinimo: 0, stockMaximo: null } });
+    existencia.create.mockReturnValue(respuesta);
+    existencia.updateConfiguracion.mockReturnValue(respuesta);
+    expect(component.puedeGuardar()).toBe(true);
+    component.guardar();
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+    expect(component.registroListo()).toBe(false);
+    component.guardar();
+    expect(existencia.create).toHaveBeenCalledTimes(editar ? 0 : 1);
+    expect(existencia.updateConfiguracion).toHaveBeenCalledTimes(editar ? 1 : 0);
+  });
+
   it('bloquea una escritura al cambiar de membresía', () => {
     component.productoId = 2;
     component.productoVarianteId = 22;

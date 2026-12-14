@@ -6,7 +6,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { finalize, type Subscription } from 'rxjs';
+import { defaultIfEmpty, finalize, type Subscription } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { AjusteInventario } from '../../core/models/ajuste-inventario.model';
 import { AjusteInventarioService } from '../../services/ajuste-inventario.service';
@@ -170,7 +170,7 @@ export class AjusteDetailComponent implements OnInit {
     }
     this.loading.set(true);
     this.consulta = this.ajusteService.getById(this.ajusteId)
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loading.set(false)))
+      .pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef), finalize(() => this.loading.set(false)))
       .subscribe({
         next: response => {
           if (!this.ctx.vigente()) return;

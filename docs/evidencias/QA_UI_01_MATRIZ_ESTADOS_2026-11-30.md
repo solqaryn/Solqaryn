@@ -1,5 +1,11 @@
 # QA-UI-01 — Matriz de cobertura dirigida de estados internos
 
+## 2026-12-13 Honduras — Lotes 31 y 32: continuidad agrupada de ajustes y existencias
+
+- QA-UI-01: lote 31, alta/detalle/edición de ajuste; lote 32, alta/edición de existencia física. Se conserva íntegro el cierre de lotes 01–30 (81/150, 54/54 prioritarias). Se agrupan dos correctivos independientes, sin nuevas ramas, migraciones, cambios de API, datos, RBAC, proveedores o dependencias.
+- Ajustes: varias filas de una variante podían iniciar lecturas concurrentes, liberar prematuramente el indicador de carga y restaurar una selección persistida de una revisión anterior si se reeligió la misma variante. Consulta compartida por variante y revisión por control, validación antes de cache, y verificación de control/selección vigente; una lectura de detalle o borrador vacía falla cerrada y un guardado confirmado no habilita otro envío antes de navegar. Se agregan regresiones de consulta compartida, reselección y lectura vacía; se amplía el recorrido MySQL existente para crear el borrador desde la ruta real de alta y relectura, conservando edición, detalle, confirmación, anulación y conciliación.
+- Existencias: respuesta vacía de alta/edición dejaba habilitado otro POST/PUT; se trata como resultado incierto mediante defaultIfEmpty(null) y se exige reconciliación. El éxito validado también invalida el botón antes de navegar. Cuatro regresiones parametrizadas (alta/edición sin emisión y éxito durante navegación). Suite incluida en gate QA vigente. CI, barrido y LIVE causal pendientes; no se atribuye certificación nueva hasta evidencia positiva. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-13 Honduras — Lote 30 CERTIFICADO integralmente en QA sin proveedores externos
 
 **Dictamen vigente: 81/150 rutas CERTIFICADAS (54 %), 69 NO CERTIFICADAS; 54/54 prioritarias; lotes 01–30 cerrados.** Se incorpora exclusivamente `/configuracion`. Cero brechas pendientes o bloqueos dentro del alcance autorizado del lote 30. Los 69 estados de ruta restantes pertenecen al alcance general QA-UI-01, no al lote 30.

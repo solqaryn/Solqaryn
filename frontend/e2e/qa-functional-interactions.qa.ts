@@ -5152,9 +5152,29 @@ test('QA-UI-01 lote 10 cierre persistido de ajustes y existencias', async ({ pag
     const existenciaId = stockPage.items[0].id;
     const stockPath = '/existencias-variante/' + existenciaId;
     const original = await data<Stock>(await api.get(stockPath));
-    const nuevo = await closingPost<Ajuste>(api, '/inventario/ajustes', { motivo: tag,
-      observaciones: 'Borrador independiente de QA', detalles: [{ ...identidad, ubicacionAlmacenId: null, cantidadObjetivo: original.stockFisico + 2 }]
-    }, tag);
+    // Crear desde la ruta independiente, no sólo desde la API.
+    await page.goto('/inventario/ajustes/nuevo?productoId=' + identidad.productoId + '&productoVarianteId=' + identidad.productoVarianteId);
+    const altaAjuste = page.locator('app-ajuste-form');
+    await expect(altaAjuste.getByRole('heading', { name: 'Nuevo ajuste', exact: true })).toBeVisible();
+    await altaAjuste.locator('input[formcontrolname="motivo"]').fill(tag);
+    await altaAjuste.locator('textarea[formcontrolname="observaciones"]').fill('Borrador independiente de QA');
+    const selectorExistencia = altaAjuste.locator('mat-select[formcontrolname="existenciaId"]');
+    await expect(selectorExistencia).not.toHaveAttribute('aria-disabled', 'true');
+    await selectorExistencia.click();
+    const opcionExistencia = page.getByRole('option').filter({ hasText: original.almacenCodigo }).filter({ hasText: 'Raíz / sin ubicación' });
+    await expect(opcionExistencia).toHaveCount(1);
+    await opcionExistencia.click();
+    await altaAjuste.locator('input[formcontrolname="cantidadObjetivo"]').fill(String(original.stockFisico + 2));
+    await anchoLote04(page, 'alta de ajuste');
+    const guardarAlta = altaAjuste.getByRole('button', { name: 'Guardar borrador', exact: true });
+    await expect(guardarAlta).toBeEnabled();
+    const alta = responseFor(page, '/inventario/ajustes', {}, 'POST');
+    await guardarAlta.click();
+    const altaRespuesta = await alta;
+    expect(altaRespuesta.status()).toBe(201);
+    const nuevo = await data<Ajuste>(altaRespuesta);
+    await page.waitForURL(url => url.pathname === '/inventario/ajustes');
+    expect(nuevo.motivo).toBe(tag);
     const ajusteId = nuevo.id;
     expect(ajusteId).toBeGreaterThan(0);
     expect(ajusteId).not.toBe(fixtureAjusteId);

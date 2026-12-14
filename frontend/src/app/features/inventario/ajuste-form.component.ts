@@ -17,7 +17,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router } from '@angular/router';
-import { defaultIfEmpty, finalize } from 'rxjs';
+import { defaultIfEmpty, finalize, map, shareReplay, type Observable } from 'rxjs';
 import { AjusteInventarioFormValue } from '../../core/models/ajuste-inventario.model';
 import { ExistenciaVariante } from '../../core/models/existencia-variante.model';
 import { Producto, ProductoVariante } from '../../core/models/producto.model';
@@ -229,6 +229,8 @@ export class AjusteFormComponent implements OnInit {
   readonly productos = signal<Producto[]>([]);
   readonly existenciasPorVariante = signal<Record<number, ExistenciaVariante[]>>({});
   readonly cargandoExistencias = signal<Record<number, boolean>>({});
+  private readonly consultasExistencia = new Map<number, Observable<ExistenciaVariante[]>>();
+  private readonly revisionExistencia = new WeakMap<AbstractControl, object>();
 
   readonly ajusteId: number | null;
   readonly form: UntypedFormGroup;
@@ -281,6 +283,7 @@ export class AjusteFormComponent implements OnInit {
 
   onProductoChange(index: number, productoId: number): void {
     const detalle = this.detalles.at(index);
+    this.revisionExistencia.delete(detalle);
     detalle.patchValue({
       productoVarianteId: null,
       existenciaId: null,
@@ -297,12 +300,14 @@ export class AjusteFormComponent implements OnInit {
 
   onVarianteChange(index: number, varianteId: number | null): void {
     const detalle = this.detalles.at(index);
+    this.revisionExistencia.delete(detalle);
     detalle.patchValue({ existenciaId: null, almacenId: null, ubicacionAlmacenId: null });
     if (varianteId && varianteId > 0) this.cargarExistencias(varianteId, index);
   }
 
   onExistenciaChange(index: number, existenciaId: number | null): void {
     const detalle = this.detalles.at(index);
+    this.revisionExistencia.delete(detalle);
     const varianteId = Number(detalle.get('productoVarianteId')?.value);
     const existencia = this.existenciasVariante(varianteId).find(item => item.id === Number(existenciaId));
     if (!existencia) {
@@ -416,6 +421,7 @@ export class AjusteFormComponent implements OnInit {
               (r.ubicacionAlmacenId ?? null) === (d.ubicacionAlmacenId ?? null) && r.cantidadObjetivo === d.cantidadObjetivo))) {
           this.invalidarGuardado(); return;
         }
+        this.registroListo.set(false);
         void this.router.navigate(['/inventario/ajustes']);
       },
       error: () => this.invalidarGuardado()
@@ -476,7 +482,7 @@ export class AjusteFormComponent implements OnInit {
     this.loading.set(true);
     this.registroListo.set(false);
     this.ajusteService.getById(id)
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loading.set(false)))
+      .pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef), finalize(() => this.loading.set(false)))
       .subscribe({
         next: (response) => {
           if (!this.contextoVigente()) return;
@@ -526,28 +532,46 @@ export class AjusteFormComponent implements OnInit {
   ): void {
     const control = this.detalles.at(detalleIndex);
     if (!control || !this.contextoVigente()) return;
+    const revision = {};
+    this.revisionExistencia.set(control, revision);
+    const vigente = () => this.contextoVigente() && this.detalles.controls.includes(control) &&
+      this.revisionExistencia.get(control) === revision && Number(control.get('productoVarianteId')?.value) === varianteId;
+    const seleccionar = (items: ExistenciaVariante[]) => {
+      if (vigente()) this.seleccionarExistenciaPersistida(control, varianteId, items, almacenPersistido, ubicacionPersistida);
+    };
     const existentes = this.existenciasPorVariante()[varianteId];
     if (existentes) {
-      this.seleccionarExistenciaPersistida(control, varianteId, existentes, almacenPersistido, ubicacionPersistida);
+      seleccionar(existentes);
       return;
     }
 
-    this.cargandoExistencias.update(actual => ({ ...actual, [varianteId]: true }));
-    catalogoPaginadoInventario(page => this.existenciaService.getPaged({
-      page, pageSize: 200, productoVarianteId: varianteId
-    }), 200, () => this.contextoVigente()).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
-      this.cargandoExistencias.update(actual => ({ ...actual, [varianteId]: false }));
-    })).subscribe({
-      next: items => {
-        if (!this.contextoVigente()) return;
-        if (!catalogoInventarioValido(items, e => e.productoVarianteId === varianteId && existenciaInventarioValida(e, e.id))) {
-          this.error.set('No se pudieron verificar las existencias físicas de la variante.'); return;
-        }
-        this.existenciasPorVariante.update(actual => ({ ...actual, [varianteId]: items }));
-        this.seleccionarExistenciaPersistida(control, varianteId, items, almacenPersistido, ubicacionPersistida);
-      },
+    // Una sola lectura por variante; cada detalle conserva su propia identidad.
+    let consulta = this.consultasExistencia.get(varianteId);
+    if (!consulta) {
+      this.cargandoExistencias.update(actual => ({ ...actual, [varianteId]: true }));
+      consulta = catalogoPaginadoInventario(page => this.existenciaService.getPaged({
+        page, pageSize: 200, productoVarianteId: varianteId
+      }), 200, () => this.contextoVigente()).pipe(
+        map(items => {
+          if (!this.contextoVigente() ||
+              !catalogoInventarioValido(items, e => e.productoVarianteId === varianteId && existenciaInventarioValida(e, e.id))) {
+            throw new Error('No se pudieron verificar las existencias físicas de la variante.');
+          }
+          this.existenciasPorVariante.update(actual => ({ ...actual, [varianteId]: items }));
+          return items;
+        }),
+        finalize(() => {
+          this.consultasExistencia.delete(varianteId);
+          this.cargandoExistencias.update(actual => ({ ...actual, [varianteId]: false }));
+        }),
+        shareReplay({ bufferSize: 1, refCount: true })
+      );
+      this.consultasExistencia.set(varianteId, consulta);
+    }
+    consulta.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: seleccionar,
       error: err => {
-        this.error.set(this.extraerError(err, 'No fue posible cargar las existencias físicas de la variante.'));
+        if (vigente()) this.error.set(this.extraerError(err, 'No fue posible cargar las existencias físicas de la variante.'));
       }
     });
   }

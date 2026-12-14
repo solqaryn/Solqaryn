@@ -8,7 +8,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { forkJoin, finalize, Subscription } from 'rxjs';
+import { defaultIfEmpty, forkJoin, finalize, Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { crearContextoListadoInventario, catalogoInventarioValido, catalogoPaginadoInventario, existenciaInventarioValida } from './contexto-listado-inventario';
 import { Almacen } from '../../core/models/almacen.model';
@@ -297,7 +297,7 @@ export class ExistenciaVarianteFormComponent implements OnInit {
           stockMaximo: this.stockMaximo == null ? null : Number(this.stockMaximo)
         });
 
-    request$.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
+    request$.pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
       next: response => {
         if (!this.contextoVigente()) { this.invalidarGuardado(); return; }
         if (response?.success === false) {
@@ -312,6 +312,7 @@ export class ExistenciaVarianteFormComponent implements OnInit {
             (!this.editando() && (e.stockFisico !== esperado.fisico || e.stockReservado !== esperado.reservado || e.stockTransito !== esperado.transito))) {
           this.invalidarGuardado(); return;
         }
+        this.registroListo.set(false);
         void this.router.navigate(['/inventario/existencias']);
       },
       error: () => this.invalidarGuardado()
