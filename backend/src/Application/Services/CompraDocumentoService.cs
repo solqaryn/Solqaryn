@@ -248,7 +248,7 @@ public class CompraDocumentoService : ICompraDocumentoService
                     // The final SQL audit must belong to the same verified actor and tenant.
                     // A changed context rolls back INSERT and audit together; never compensate here.
                     ExigirContextoCarga();
-                    await VerificarEvidenciaAsync(tenant, compraId, cancellationToken);
+                    await VerificarEvidenciaAsync(tenant, compraId, http, empresaVerificada, cancellationToken);
                     ExigirContextoCarga();
                     await _auditoria.RegistrarEstrictoAsync(
                     ModuloSistema.Compras,
@@ -269,7 +269,7 @@ public class CompraDocumentoService : ICompraDocumentoService
                         estado = "CARGA_LOCAL_CONFIRMADA"
                     });
                     ExigirContextoCarga();
-                    await VerificarEvidenciaAsync(tenant, compraId, cancellationToken);
+                    await VerificarEvidenciaAsync(tenant, compraId, http, empresaVerificada, cancellationToken);
                     ExigirContextoCarga();
                 }))
                 throw new BusinessRuleException("No se confirmó la persistencia del comprobante.");
