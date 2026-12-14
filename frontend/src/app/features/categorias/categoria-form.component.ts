@@ -20,6 +20,7 @@ export class CategoriaFormComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly isEdit = signal(false);
   readonly saving = signal(false);
+  readonly loading = signal(false);
   readonly errorMessage = signal<string | null>(null);
   private categoriaId: number | null = null;
 
@@ -36,22 +37,42 @@ export class CategoriaFormComponent implements OnInit {
 
   ngOnInit(): void {
     const idParam = this.route.snapshot.paramMap.get('id');
-    if (idParam) {
-      this.isEdit.set(true);
-      this.categoriaId = Number(idParam);
-      this.categoriaService.getById(this.categoriaId).subscribe((res) => {
-        this.form.patchValue({ nombre: res.data.nombre, descripcion: res.data.descripcion });
-      });
+    if (idParam === null) return;
+
+    this.isEdit.set(true);
+    this.form.disable();
+    const id = Number(idParam);
+    if (!/^\d+$/.test(idParam) || !Number.isSafeInteger(id) || id <= 0 || id > 2147483647) {
+      this.errorMessage.set('La categoría solicitada no es válida.');
+      return;
     }
+
+    this.loading.set(true);
+    this.categoriaService.getById(id).subscribe({
+      next: (res) => {
+        this.loading.set(false);
+        if (!res.data || res.data.id !== id) {
+          this.errorMessage.set('No se pudo cargar la categoría.');
+          return;
+        }
+        this.form.patchValue({ nombre: res.data.nombre, descripcion: res.data.descripcion ?? '' });
+        this.categoriaId = id;
+        this.form.enable();
+      },
+      error: () => {
+        this.loading.set(false);
+        this.errorMessage.set('No se pudo cargar la categoría. Vuelve al listado e inténtalo nuevamente.');
+      }
+    });
   }
 
   submit(): void {
-    if (this.form.invalid) return;
+    if (!this.form.valid || this.loading() || this.saving() || (this.isEdit() && this.categoriaId === null)) return;
 
     this.saving.set(true);
     this.errorMessage.set(null);
 
-    const value = { nombre: this.form.value.nombre!, descripcion: this.form.value.descripcion || undefined, activa: true };
+    const value = { nombre: this.form.value.nombre!, descripcion: this.form.value.descripcion || undefined };
     const request$ = this.isEdit()
       ? this.categoriaService.update(this.categoriaId!, value)
       : this.categoriaService.create(value);

@@ -1,9 +1,9 @@
 <div class="header-row">
-  <a routerLink="/categorias" mat-icon-button><mat-icon>arrow_back</mat-icon></a>
+  <a routerLink="/categorias" mat-icon-button aria-label="Volver a categorías"><mat-icon>arrow_back</mat-icon></a>
   <h1 class="page-title">{{ isEdit() ? 'Editar categoría' : 'Nueva categoría' }}</h1>
 </div>
 
-<form class="card form" [formGroup]="form" (ngSubmit)="submit()">
+<form class="card form" [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="loading() || saving()">
   <mat-form-field appearance="outline">
     <mat-label>Nombre</mat-label>
     <input matInput formControlName="nombre">
@@ -14,12 +14,15 @@
     <textarea matInput formControlName="descripcion" rows="2"></textarea>
   </mat-form-field>
 
+  @if (loading()) {
+    <p role="status">Cargando categoría…</p>
+  }
   @if (errorMessage()) {
-    <p class="error">{{ errorMessage() }}</p>
+    <p class="error" role="alert">{{ errorMessage() }}</p>
   }
 
   <div class="form-actions">
     <a routerLink="/categorias" mat-button type="button">Cancelar</a>
-    <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving()">Guardar</button>
+    <button mat-flat-button color="primary" type="submit" [disabled]="!form.valid || loading() || saving()">Guardar</button>
   </div>
 </form>
