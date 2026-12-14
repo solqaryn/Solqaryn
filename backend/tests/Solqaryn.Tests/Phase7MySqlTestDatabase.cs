@@ -6,8 +6,20 @@ namespace Solqaryn.Tests;
 internal static class Phase7MySqlTestDatabase
 {
     public static async Task InitializeFreshAsync(
-        AppDbContext db, bool applyPendingOracleMigrations = true)
+        AppDbContext db, bool applyPendingOracleMigrations = true, bool historicalRollbackFixture = false)
     {
+        if (historicalRollbackFixture)
+        {
+            var connection = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(db.Database.GetConnectionString());
+            if (!applyPendingOracleMigrations ||
+                connection.Server is not ("127.0.0.1" or "localhost") || connection.Port != 3306 ||
+                !(connection.Database.StartsWith("v44_c0301_down_", StringComparison.Ordinal) ||
+                  connection.Database.StartsWith("v44_c0301_preference_", StringComparison.Ordinal) ||
+                  connection.Database.StartsWith("v44_c0104_store_", StringComparison.Ordinal)))
+                throw new InvalidOperationException("Historical rollback requires a dedicated ephemeral localhost fixture.");
+            if ((await db.Database.CanConnectAsync()))
+                throw new InvalidOperationException("Historical rollback fixture must start with an absent database.");
+        }
         await db.Database.EnsureCreatedAsync();
 
         await db.Database.ExecuteSqlRawAsync("""
@@ -168,10 +180,26 @@ internal static class Phase7MySqlTestDatabase
             if (Convert.ToInt32(await check.ExecuteScalarAsync()) != 2)
                 throw new InvalidOperationException("Fresh bootstrap: commercial snapshot columns missing or incompatible.");
         }
-        await db.Database.ExecuteSqlRawAsync("""
-            INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion)
-            VALUES ('20261214010200_C0701TipoInventarioSnapshot', '10.0.12');
-            """);
+        if (historicalRollbackFixture)
+        {
+            // EnsureCreated uses today's model even for an old migration test.
+            // Remove ONLY the empty fixture's future columns before applying the
+            // historical target. Never invoke the intentionally forbidden Down or
+            // fabricate a receipt for the later snapshot migration.
+            await using var empty = db.Database.GetDbConnection().CreateCommand();
+            empty.CommandText = "SELECT (SELECT COUNT(*) FROM CotizacionDetalles) + (SELECT COUNT(*) FROM PedidoVentaDetalles);";
+            if (Convert.ToInt64(await empty.ExecuteScalarAsync()) != 0)
+                throw new InvalidOperationException("Historical fixture has commercial data; refuse schema preparation.");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE CotizacionDetalles DROP COLUMN TipoInventarioSnapshot;");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE PedidoVentaDetalles DROP COLUMN TipoInventarioSnapshot;");
+        }
+        else
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion)
+                VALUES ('20261214010200_C0701TipoInventarioSnapshot', '10.0.12');
+                """);
+        }
         await db.Database.CloseConnectionAsync();
 
         // El bootstrap EnsureCreated contiene el modelo actual. Aplicar primero
@@ -188,12 +216,22 @@ internal static class Phase7MySqlTestDatabase
             // verification above. Targeting an older migration would ask EF to
             // execute its intentionally unsupported Down. Apply all missing
             // migrations in their normal order without downgrading any receipt.
-            await db.Database.MigrateAsync();
-            if ((await db.Database.GetPendingMigrationsAsync()).Any())
-                throw new InvalidOperationException("Phase 7 test bootstrap left pending Oracle migrations.");
-            if ((await db.Database.GetAppliedMigrationsAsync()).Count(id =>
-                    id == "20261214010200_C0701TipoInventarioSnapshot") != 1)
-                throw new InvalidOperationException("Phase 7 test bootstrap lost the adopted snapshot migration.");
+            if (historicalRollbackFixture)
+            {
+                await db.Database.MigrateAsync("20261207062000_C0301PreferenciaEmpresaUsuario");
+                if (!(await db.Database.GetPendingMigrationsAsync()).Contains("20261214010200_C0701TipoInventarioSnapshot") ||
+                    (await db.Database.GetAppliedMigrationsAsync()).Contains("20261214010200_C0701TipoInventarioSnapshot"))
+                    throw new InvalidOperationException("Historical fixture must leave the commercial snapshot migration pending.");
+            }
+            else
+            {
+                await db.Database.MigrateAsync();
+                if ((await db.Database.GetPendingMigrationsAsync()).Any())
+                    throw new InvalidOperationException("Phase 7 test bootstrap left pending Oracle migrations.");
+                if ((await db.Database.GetAppliedMigrationsAsync()).Count(id =>
+                        id == "20261214010200_C0701TipoInventarioSnapshot") != 1)
+                    throw new InvalidOperationException("Phase 7 test bootstrap lost the adopted snapshot migration.");
+            }
         }
         else
         {

@@ -44,7 +44,7 @@ public sealed class C0301PreferenceMySqlTests
         await using var setup = new AppDbContext(options);
         try
         {
-            await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
+            await Phase7MySqlTestDatabase.InitializeFreshAsync(setup, historicalRollbackFixture: true);
             await setup.Database.MigrateAsync("20261126165100_V44CaseFileOwnershipStore");
             Assert.Contains("20261207062000_C0301PreferenciaEmpresaUsuario", await setup.Database.GetPendingMigrationsAsync());
             await setup.Database.MigrateAsync();

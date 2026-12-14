@@ -70,7 +70,7 @@ public sealed class C0104CaseFileOwnershipStoreMySqlTests
         await using var setup = new AppDbContext(options);
         try
         {
-            await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
+            await Phase7MySqlTestDatabase.InitializeFreshAsync(setup, historicalRollbackFixture: true);
             // Exercise only the additive migration's empty-schema downgrade/reapply.
             await setup.Database.MigrateAsync("20261117215700_V19WhatsAppE164LiteralPlus");
             Assert.Contains("20261126165100_V44CaseFileOwnershipStore",

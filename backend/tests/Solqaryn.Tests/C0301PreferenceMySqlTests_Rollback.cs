@@ -155,7 +155,7 @@ public sealed class C0301PreferenceMySqlTests_Rollback
             var fixture = new Fixture { Db = new AppDbContext(builder.Options), ConnectionString = connection.ConnectionString };
             try
             {
-                await Phase7MySqlTestDatabase.InitializeFreshAsync(fixture.Db);
+                await Phase7MySqlTestDatabase.InitializeFreshAsync(fixture.Db, historicalRollbackFixture: true);
                 await fixture.Db.Database.OpenConnectionAsync();
                 var company = new Empresa("Rollback fixture");
                 fixture.Db.Set<Empresa>().Add(company);
