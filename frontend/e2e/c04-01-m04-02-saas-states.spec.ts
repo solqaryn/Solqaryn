@@ -143,3 +143,56 @@ test('C04-02.M04.02 distingue 403, 404 genérico, 429 y 500 de ausencia real', a
     await page.close();
   }
 });
+
+test('C04-02.M04.02 reflow and keyboard recovery preserve distinct states at five viewport widths', async ({ page }, testInfo) => {
+  const options: Options = {};
+  await statesFixture(page, options);
+  for (const width of [320, 390, 768, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    options.subscriptionStatus = undefined;
+    options.subscriptionMissing = false;
+    await page.goto('/configuracion');
+    const card = page.locator('.saas-card');
+    await expect(card.getByRole('heading', { name: 'Plan Base' })).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Límites del plan' })).toBeVisible();
+    await expect(card.getByText('USUARIOS', { exact: true })).toBeVisible();
+    const overflow = await card.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const selectors = ['.subscription', '.modules-grid', '.module-tile', '.table-wrap', '.filter'];
+      return {
+        cardOutsideViewport: rect.left < -1 || rect.right > window.innerWidth + 1,
+        cardOverflow: element.scrollWidth > element.clientWidth + 1,
+        escaped: Array.from(element.querySelectorAll(selectors.join(','))).filter(child => {
+          const bounds = child.getBoundingClientRect();
+          return bounds.left < rect.left - 1 || bounds.right > rect.right + 1;
+        }).map(child => child.className)
+      };
+    });
+    expect(overflow, 'Only the table may scroll locally; no card or grid overflow at '+width).toEqual({
+      cardOutsideViewport: false, cardOverflow: false, escaped: []
+    });
+    await card.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath('c0402-success-'+width+'.png') });
+    options.subscriptionStatus = 403;
+    await card.getByRole('button', { name: 'Actualizar' }).click();
+    await expect(card.getByRole('alert')).toContainText('No tienes permiso vigente');
+    await expect(card.getByRole('heading', { name: 'Plan Base' })).toHaveCount(0);
+    await expect(card.getByText('Este tenant aún no tiene una suscripción')).toHaveCount(0);
+    await card.getByRole('button', { name: 'Actualizar' }).focus();
+    await page.keyboard.press('Tab');
+    const retry = card.getByRole('button', { name: 'Reintentar' });
+    await expect(retry).toBeFocused();
+    expect(await retry.evaluate(element => {
+      const style = getComputedStyle(element);
+      return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2;
+    })).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('c0402-denied-focus-'+width+'.png') });
+    options.subscriptionStatus = undefined;
+    options.subscriptionMissing = true;
+    await page.keyboard.press('Enter');
+    await expect(card.getByText('Este tenant aún no tiene una suscripción')).toBeVisible();
+    await expect(card.getByRole('alert')).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'Iniciar suscripción' })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('c0402-empty-'+width+'.png') });
+  }
+});

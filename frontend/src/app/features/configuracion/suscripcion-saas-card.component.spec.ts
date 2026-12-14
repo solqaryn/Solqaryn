@@ -145,6 +145,23 @@ describe('C04-02.M04.02 Subscription card state integrity', () => {
     expect(component.puedeVer()).toBe(false);
     http.expectNone(req => req.url.includes('/limites'));
   });
+  it('reconciles a completed onboarding by authorized read if Create is revoked in flight', () => {
+    component.ngOnInit();
+    subscription().flush(missing, missingStatus);
+    component.onboardingForm.controls.planCodigo.setValue('BASE');
+    component.iniciarOnboarding();
+    const post = http.expectOne(req => req.method === 'POST');
+    canCreate.set(false);
+    post.flush(ok(data(99)));
+    expect(component.suscripcion()).toBeNull();
+    expect(component.puedeCrear()).toBe(false);
+    expect(component.loading()).toBe(true);
+    subscription().flush(ok(data(8)));
+    settleDetails();
+    expect(component.suscripcion()?.id).toBe(8);
+    expect(component.loading()).toBe(false);
+    expect(component.onboarding()).toBe(false);
+  });
   it('prevents direct duplicate submits and preserves retry key only in the same verified context', () => {
     component.ngOnInit();
     subscription().flush(missing, missingStatus);

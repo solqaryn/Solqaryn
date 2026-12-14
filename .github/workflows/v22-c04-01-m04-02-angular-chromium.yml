@@ -4,6 +4,8 @@ on:
     branches: [dev]
     paths:
       - 'frontend/e2e/c04-01-m04-02-saas-states.spec.ts'
+      - 'frontend/src/app/features/configuracion/suscripcion-saas-card.component.ts'
+      - 'frontend/src/app/features/configuracion/suscripcion-saas-card.component.spec.ts'
       - '.github/workflows/v22-c04-01-m04-02-angular-chromium.yml'
   workflow_dispatch:
 permissions:
@@ -52,3 +54,10 @@ jobs:
           done
           if [ "$ok" -ne 1 ]; then tail -n 120 /tmp/v22-ng.log; exit 1; fi
           npx playwright test e2e/c04-01-m04-02-saas-states.spec.ts --config=playwright.config.ts --workers=1 --retries=0
+      - name: Preserve viewport state screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c0402-state-viewport-${{ github.sha }}
+          path: frontend/test-results/**/*.png
+          if-no-files-found: warn
