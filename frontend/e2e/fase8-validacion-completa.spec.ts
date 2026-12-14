@@ -511,6 +511,22 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
       '/notas-credito-proveedor/nueva',
       '/evaluaciones-proveedor',
       '/cuentas-por-pagar'
+    ] },
+    { suffix: ' · centro de reportes y finanzas', routes: [
+      '/centro-reportes',
+      '/centro-reportes/financieros',
+      '/centro-reportes/administrativos'
+    ] },
+    { suffix: ' · reportes de inventario', routes: [
+      '/centro-reportes/inventario/valorizacion',
+      '/centro-reportes/inventario/kardex',
+      '/centro-reportes/inventario/stock-health',
+      '/centro-reportes/inventario/reconciliacion'
+    ] },
+    { suffix: ' · reportes comerciales', routes: [
+      '/centro-reportes/ventas',
+      '/centro-reportes/compras',
+      '/centro-reportes/rentabilidad'
     ] }
   ];
   for (const group of routeGroups)
@@ -529,6 +545,19 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
         await expect(main.locator('h1').first()).toBeVisible();
         if (route === '/asientos-contables') {
           await expect(main.getByRole('heading', { level: 1, name: 'Asientos Contables' })).toHaveCount(1);
+        }
+        // A nested route must render the authorized report, not just its shell.
+        if (route === '/centro-reportes' || route.startsWith('/centro-reportes/')) {
+          const reports = main.locator('app-centro-reportes');
+          await expect(reports.getByRole('heading', { name: 'Centro de Reportes', level: 1 })).toBeVisible();
+          const nav = reports.getByRole('navigation', { name: 'Tipos de reportes disponibles' });
+          await expect(nav).toBeVisible();
+          if (route !== '/centro-reportes') {
+            const active = nav.locator('a[aria-current="page"]');
+            await expect(active).toHaveCount(1);
+            await expect(active).toHaveAttribute('href', route);
+            await expect(reports.locator('.centro-reportes__content router-outlet + *')).toBeVisible();
+          }
         }
 
         // Apply the existing platform contrast evaluator to the authenticated ERP matrix.

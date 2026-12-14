@@ -1733,3 +1733,6 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 ## 2026-12-14 — DEV02 / C15-04.M05.04 — matriz UX de rutas importadas ERP
 - Añade 18 rutas estáticas de existencias, ajustes, recepciones, transferencias, conteos, facturas/devoluciones/notas de crédito de proveedor, evaluaciones y cuentas por pagar, en tres grupos con los oráculos autenticados existentes de foco, contraste, geometría y tiempo local, en 320/1366 px. No modifica permisos, runtime ni semántica de C07; no constituye A5 ni cobertura de rutas parametrizadas. CI real requerida. Base 9d83783126e89bc11bc3c257fe869aa57a8477d5; evento DEV02-6F5C64EE-C1504-ERP-IMPORTED-COVERAGE.
+
+## 2026-12-14 — DEV02 / C15-04.M05.04 — UX Centro de Reportes y rutas hijas
+- Amplía diez rutas del centro de reportes: raíz y nueve hijas, con autenticación real y oráculos existentes a 320/1366 px. Acreditación de navegación autorizada, enlace aria-current con href exacto y componente hijo visible para evitar aceptar solamente el shell. No cambia runtime, permisos o semántica C07. CI pendiente; A5 independiente reservada. Base 03e10810678eac01263d50c6fd0fa760f2f2296f; evento DEV02-6F5C64EE-C1504-REPORTS-COVERAGE.
