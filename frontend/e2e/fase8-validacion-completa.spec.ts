@@ -485,6 +485,11 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
       editFixtures: [['categorias', 'Editar categoría'], ['clientes', 'Editar Cliente'], ['proveedores', 'Editar Proveedor']] as const },
     { suffix: ' · edición de clasificaciones, roles e impuestos existentes', routes: [],
       editFixtures: [['tipo-clientes', 'Editar Clasificación'], ['roles', 'Editar rol'], ['impuestos', 'Editar impuesto']] as const },
+    { suffix: ' · edición de descuento existente', routes: [],
+      editFixtures: [['descuentos', 'Editar descuento']] as const },
+    { suffix: ' · detalle y edición del usuario autenticado', routes: [], recordFixtures: 'users' },
+    { suffix: ' · detalle de compra y venta existentes', routes: [], recordFixtures: 'commercial' },
+    { suffix: ' · detalle y pagos de factura existente', routes: [], recordFixtures: 'invoice' },
     { suffix: ' · sucursales, clasificaciones y contabilidad', routes: [
       '/sucursales', '/sucursales/nueva', '/tipo-clientes', '/tipo-clientes/nuevo',
       '/asientos-contables', '/estados-financieros', '/plan-cuentas',
@@ -591,8 +596,54 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
         }
         expect(editFixtures.size).toBe(group.editFixtures.length);
       }
+      const recordFixtures = new Map<string, {
+        heading: string; fields?: Record<string, string>; subheading?: string; invoiceNumber?: string
+      }>();
+      if ('recordFixtures' in group && group.recordFixtures) {
+        const token = await loginApi(request);
+        const headers = { Authorization: `Bearer ${token}` };
+        const readRecord = async (resource: string, field: string, paged = false, preferred?: string) => {
+          const listing = await request.get(`${API_URL}/${resource}${paged ? '?page=1&pageSize=50' : ''}`, { headers });
+          expect(listing.status(), resource + ': real list').toBe(200);
+          const payload = await listing.json();
+          const data = payload.data ?? payload.Data;
+          const items = paged ? data.items : data;
+          expect(Array.isArray(items), resource + ': list shape').toBe(true);
+          const candidate = items.find((item: { id: number } & Record<string, unknown>) =>
+            Number.isSafeInteger(item.id) && item.id > 0 && typeof item[field] === 'string' &&
+            (item[field] as string).trim().length > 0 && (preferred === undefined || item[field] === preferred));
+          if (!candidate) throw new Error('C15: missing persisted fixture for ' + resource);
+          const detail = await request.get(`${API_URL}/${resource}/${candidate.id}`, { headers });
+          expect(detail.status(), resource + ': real detail').toBe(200);
+          const result = await detail.json();
+          const entity = result.data ?? result.Data;
+          expect(entity.id).toBe(candidate.id);
+          expect(entity[field]).toBe(candidate[field]);
+          return entity;
+        };
+        if (group.recordFixtures === 'users') {
+          const entity = await readRecord('usuarios', 'nombreUsuario', false, ADMIN_USERNAME);
+          expect(typeof entity.nombreCompleto).toBe('string');
+          expect(entity.nombreCompleto.trim().length).toBeGreaterThan(0);
+          recordFixtures.set(`/usuarios/${entity.id}`, { heading: 'Detalle de usuario', subheading: entity.nombreCompleto });
+          recordFixtures.set(`/usuarios/${entity.id}/editar`, { heading: 'Editar usuario',
+            fields: { nombreUsuario: entity.nombreUsuario, nombreCompleto: entity.nombreCompleto } });
+        } else if (group.recordFixtures === 'commercial') {
+          for (const [resource, field] of [['compras', 'numeroCompra'], ['ventas', 'numeroVenta']] as const) {
+            const entity = await readRecord(resource, field, true);
+            recordFixtures.set(`/${resource}/${entity.id}`, { heading: entity[field] });
+          }
+        } else if (group.recordFixtures === 'invoice') {
+          const entity = await readRecord('facturas', 'numeroFactura');
+          expect(typeof entity.empresaNombre).toBe('string');
+          expect(entity.empresaNombre.trim().length).toBeGreaterThan(0);
+          recordFixtures.set(`/facturas/${entity.id}`, { heading: entity.empresaNombre, invoiceNumber: entity.numeroFactura });
+          recordFixtures.set(`/facturas/${entity.id}/pagos`, { heading: 'Pagos de ' + entity.numeroFactura });
+        }
+        expect(recordFixtures.size).toBe(2);
+      }
       const resolvedRoutes = fixture ? [`/productos/${fixture.id}`, `/productos/${fixture.id}/editar`,
-        `/productos/${fixture.id}/variantes`] : editFixtures.size > 0 ? [...editFixtures.keys()] : group.routes;
+        `/productos/${fixture.id}/variantes`] : editFixtures.size > 0 ? [...editFixtures.keys()] : recordFixtures.size > 0 ? [...recordFixtures.keys()] : group.routes;
       for (const route of resolvedRoutes) {
         await page.goto(route);
         await expect(page, route).toHaveURL(url => url.pathname === route);
@@ -604,6 +655,19 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
         if (editFixture) {
           await expect(main.getByRole('heading', { level: 1, name: editFixture.heading, exact: true })).toBeVisible();
           await expect(main.locator('input[formcontrolname="nombre"]')).toHaveValue(editFixture.nombre);
+        }
+        const recordFixture = recordFixtures.get(route);
+        if (recordFixture) {
+          await expect(main.getByRole('heading', { level: 1, name: recordFixture.heading, exact: true })).toBeVisible();
+          if (recordFixture.subheading) {
+            await expect(main.getByRole('heading', { level: 2, name: recordFixture.subheading, exact: true })).toBeVisible();
+          }
+          for (const [field, value] of Object.entries(recordFixture.fields ?? {})) {
+            await expect(main.locator('input[formcontrolname="' + field + '"]')).toHaveValue(value);
+          }
+          if (recordFixture.invoiceNumber) {
+            await expect(main.locator('p.numero')).toHaveText(recordFixture.invoiceNumber);
+          }
         }
         // An authenticated parameterized route must render the persisted resource, not just its h1.
         if (fixture) {
