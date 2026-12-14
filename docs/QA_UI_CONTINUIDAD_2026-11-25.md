@@ -1,5 +1,10 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-13 Honduras — Retiro del candidato V13 por orden del propietario
+
+- V13 queda RETIRADA de la operación vigente de QA por instrucción expresa del propietario. El candidato `f64e7e4fafac6e1d16f3b661a12b9159c8e5b6ec` nunca se integró al árbol aplicativo de `qa` ni se aplicó al origen en las ejecuciones acreditadas. Se retiran los dos workflows de ensayo de uso único que lo referenciaban y su verificador específico; permanecen intactos el código aplicativo, las migraciones integradas hasta V12, las pruebas del producto, los arneses LIVE de plataforma y las evidencias históricas.
+- No se autoriza reaplicar, promover, sustituir ni crear otra migración. Las evidencias previas de ensayo se conservan exclusivamente como registro histórico y no constituyen autorización operativa. Persiste el defecto físico E.164 acreditado en V12; `/configuracion` no queda certificada integralmente. 80/150 rutas certificadas sin cambio. No se ejecuta DDL, no se modifica IAM, no se inicia despliegue ni se altera otra rama. MAPA_ARQUITECTURA: SIN_CAMBIO. Trazabilidad preservada por commit de retiro sin reescribir historia.
+
 ## 2026-12-13 Honduras — Lote 30: resultados consolidados acreditados
 
 - Run [49171350572](https://github.com/solqaryn/Solqaryn/actions/runs/49171350572), intento 1, SHA `84a93d43afae90556d19b8bc3080580ff4b40f87`, scope 151262650645, preapply 151262746242 y live 151263946745 SUCCESS. Logs contrastados: QA_V13_INTEGRATED_SQL_MATCH=PASS, QA_V13_BACKUP_ENCRYPTED=PASS, QA_SOURCE_IAM_UNCHANGED=PASS, QA_RESTORE_SNAPSHOT_COUNTS=PASS (142 tablas), QA_V13_RESTORED_BASELINE=PASS (121 migraciones, defecto E164 confirmado), QA_V13_EXACT_REHEARSAL=PASS (122 migraciones, datos históricos e IAM preservados, E164 PASS). QA_V13_SOURCE_DDL=NOT_RUN; no se atribuye aplicación real.
