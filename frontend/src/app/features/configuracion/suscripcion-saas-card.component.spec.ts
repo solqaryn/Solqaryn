@@ -52,6 +52,21 @@ describe('C04-02.M04.02 Subscription card state integrity', () => {
     expect(requests).toHaveLength(4);
     requests.forEach(req => req.flush(ok({ habilitado: true, motivo: 'INCLUIDO' })));
   }
+  const labelCases: Array<[number | string, string]> = [
+    [1, 'Activa'], ['1', 'Activa'], ['ACTIVA', 'Activa'],
+    [2, 'Suspendida'], ['2', 'Suspendida'], ['Suspendida', 'Suspendida'],
+    [3, 'Cancelada'], ['3', 'Cancelada'], ['cancelada', 'Cancelada'],
+    [4, 'Expirada'], ['4', 'Expirada'], ['Expirada', 'Expirada'],
+    [0, 'Estado no reconocido'], [99, 'Estado no reconocido'], ['desconocido', 'Estado no reconocido']
+  ];
+  it.each(labelCases)('renders subscription state %s as %s without changing the backend state', (state, label) => {
+    component.ngOnInit();
+    subscription().flush(ok({ ...data(), estado: state }));
+    settleDetails();
+    expect(component.suscripcion()?.estado).toBe(state);
+    expect(component.estadoLegible(state)).toBe(label);
+    http.expectNone(req => req.method === 'POST');
+  });
   it('does not query or expose onboarding without current read permission', () => {
     canRead.set(false);
     component.ngOnInit();

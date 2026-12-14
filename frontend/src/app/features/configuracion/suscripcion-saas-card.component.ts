@@ -412,10 +412,17 @@ export class SuscripcionSaaSCardComponent implements OnInit {
   }
 
   estadoLegible(estado: number | string): string {
-    if (estado === 1 || String(estado).toLowerCase() === 'activa') return 'Activa';
-    if (estado === 2 || String(estado).toLowerCase() === 'suspendida') return 'Suspendida';
-    if (estado === 3 || String(estado).toLowerCase() === 'cancelada') return 'Cancelada';
-    return String(estado);
+    switch (String(estado).trim().toLowerCase()) {
+      case '1':
+      case 'activa': return 'Activa';
+      case '2':
+      case 'suspendida': return 'Suspendida';
+      case '3':
+      case 'cancelada': return 'Cancelada';
+      case '4':
+      case 'expirada': return 'Expirada';
+      default: return 'Estado no reconocido';
+    }
   }
 
   mensajeModulo(modulo: ModuloSaaSUx): string {
