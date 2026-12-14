@@ -1,0 +1,61 @@
+name: QA - Lote 30 E164 dominio
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - 'backend/src/Domain/Entities/ConfiguracionWhatsAppEmpresa.cs'
+      - 'backend/tests/Solqaryn.Tests/N76BWhatsAppConfigurationDomainTests.cs'
+      - '.github/workflows/qa-ui01-lote30-e164-dominio.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-lote30-e164-dominio
+  cancel-in-progress: false
+
+jobs:
+  domain:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope QA
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = solqaryn/Solqaryn
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Validar E164 y contratos existentes sin base de datos
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~N76BWhatsAppConfigurationDomainTests|FullyQualifiedName~N76CWhatsAppProviderPersistenceTests' --logger 'trx;LogFileName=qa-lote30-e164-domain.trx' --results-directory "$RUNNER_TEMP/qa-lote30-e164"
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          root = ET.parse(os.path.join(os.environ['RUNNER_TEMP'], 'qa-lote30-e164', 'qa-lote30-e164-domain.trx')).getroot()
+          results = [x for x in root.iter() if x.tag.split('}')[-1] == 'UnitTestResult']
+          assert len(results) == 17, len(results)
+          assert all(x.attrib['outcome'] == 'Passed' for x in results)
+          print('QA_LOTE30_E164_DOMAIN=PASS cases=17')
+          PY
+      - name: Conservar resultados
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote30-e164-domain
+          path: ${{ runner.temp }}/qa-lote30-e164/qa-lote30-e164-domain.trx
+          if-no-files-found: error
+          retention-days: 14

@@ -1,5 +1,10 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-13 Honduras — Lote 30: validación E164 de dominio directamente en QA
+
+- Por orden del propietario se continúa únicamente en `qa`, sin nuevas ramas ni migraciones, manteniendo V12 y el candidato V13 retirado. Se corrige `ConfiguracionWhatsAppEmpresa` para aceptar exclusivamente el prefijo `+` y entre 8 y 15 dígitos ASCII después de normalizar espacios exteriores. La validación anterior permitía dígitos Unicode mediante `char.IsDigit`; este defecto de dominio es distinto del defecto físico CHECK de MySQL.
+- Se agregan 12 casos parametrizados al contrato de dominio (límites válidos, prefijo, longitud, letras, espacios internos, dígitos y prefijo Unicode, preservación del estado ante rechazo); CI dirigido sin conexión a una base de datos, con los cinco casos de dominio/persistencia previamente existentes. Resultados causales pendientes de la ejecución del nuevo SHA. No se altera el mapeo EF, snapshot, migraciones, IAM, contratos API, frontend o proveedores externos; no se afirma reparación del CHECK físico ni certificación integral. Lote 30 pendiente, 80/150 rutas certificadas conservadas. MAPA_ARQUITECTURA: SIN_CAMBIO. Reversión de código mediante revert del changeset.
+
 ## 2026-12-13 Honduras — Retiro del candidato V13 por orden del propietario
 
 - V13 queda RETIRADA de la operación vigente de QA por instrucción expresa del propietario. El candidato `f64e7e4fafac6e1d16f3b661a12b9159c8e5b6ec` nunca se integró al árbol aplicativo de `qa` ni se aplicó al origen en las ejecuciones acreditadas. Se retiran los dos workflows de ensayo de uso único que lo referenciaban y su verificador específico; permanecen intactos el código aplicativo, las migraciones integradas hasta V12, las pruebas del producto, los arneses LIVE de plataforma y las evidencias históricas.

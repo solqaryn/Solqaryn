@@ -63,4 +63,46 @@ public sealed class N76BWhatsAppConfigurationDomainTests
         Assert.Equal("vault://tenant-73/whatsapp/webhook-secret-v2", configuracion.WebhookSecretoReferencia);
         Assert.Equal(2, configuracion.Version);
     }
+
+    [Theory]
+    [InlineData("+12345678", "+12345678")]
+    [InlineData("+123456789012345", "+123456789012345")]
+    [InlineData(" +50499990000 ", "+50499990000")]
+    public void Configuracion_AceptaLimitesE164AsciiYNormaliza(string entrada, string esperado)
+    {
+        var creada = new ConfiguracionWhatsAppEmpresa(73, entrada, "vault://token", "vault://webhook");
+        Assert.Equal(esperado, creada.NumeroTelefonoE164);
+
+        var existente = new ConfiguracionWhatsAppEmpresa(73, "+50499991111", "vault://token", "vault://webhook");
+        existente.Reconfigurar(entrada, "vault://token-v2", "vault://webhook-v2");
+        Assert.Equal(esperado, existente.NumeroTelefonoE164);
+        Assert.Equal(73, existente.EmpresaId);
+        Assert.Equal(2L, existente.Version);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("12345678")]
+    [InlineData("+1234567")]
+    [InlineData("+1234567890123456")]
+    [InlineData("+12345678A")]
+    [InlineData("+1234 5678")]
+    [InlineData("+1234567\u0668")]
+    [InlineData("+\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16\uFF17\uFF18")]
+    [InlineData("\uFF0B12345678")]
+    public void Configuracion_RechazaFormatoNoE164SinCambiarEstado(string entrada)
+    {
+        Assert.Throws<ArgumentException>(() =>
+            new ConfiguracionWhatsAppEmpresa(73, entrada, "vault://token", "vault://webhook"));
+
+        var existente = new ConfiguracionWhatsAppEmpresa(73, "+50499990000", "vault://token", "vault://webhook");
+        Assert.Throws<ArgumentException>(() =>
+            existente.Reconfigurar(entrada, "vault://token-v2", "vault://webhook-v2"));
+        Assert.Equal("+50499990000", existente.NumeroTelefonoE164);
+        Assert.Equal("vault://token", existente.TokenSecretoReferencia);
+        Assert.Equal("vault://webhook", existente.WebhookSecretoReferencia);
+        Assert.Equal(73, existente.EmpresaId);
+        Assert.True(existente.Activa);
+        Assert.Equal(1L, existente.Version);
+    }
 }
