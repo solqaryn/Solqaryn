@@ -327,6 +327,7 @@ public class ProductoVarianteService : IProductoVarianteService
         {
             var producto = await _productoRepository.GetByIdForUpdateAsync(productoId);
             if (producto is null) return;
+            RechazarServicioNoInventariable(producto);
             var vigentes = await _repository.GetByProductoIdAsync(productoId, true);
             var comerciales = vigentes.Where(v => !v.EsTecnica).ToList();
             var tecnica = vigentes.SingleOrDefault(v => v.EsTecnica);

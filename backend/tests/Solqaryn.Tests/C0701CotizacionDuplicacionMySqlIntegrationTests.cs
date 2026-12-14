@@ -734,6 +734,35 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                         x.Entidad == "ProductoVariante" && x.ReferenciaId == legacyVariantId &&
                         x.Accion == AccionPermiso.EliminarLogico));
                 }
+                // El sincronizador interno tampoco puede reactivar una variante
+                // técnica legacy ya existente de un servicio activo.
+                int legacyTechId;
+                await using (var seedTech = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var technical = new ProductoVariante
+                    {
+                        EmpresaId = tenant, ProductoId = productoId, Sku = "QA-SERVICIO-TECH-" + tenant,
+                        Cantidad = 0, Costo = 8m, Precio = 12m, Activo = false, EsTecnica = true
+                    };
+                    seedTech.ProductoVariantes.Add(technical);
+                    await seedTech.SaveChangesAsync();
+                    legacyTechId = technical.Id;
+                }
+                await using (var deniedSync = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                        Variantes(deniedSync, access).SincronizarTecnicaConProductoAsync(productoId));
+                    Assert.Contains("no admite variantes físicas", error.Message);
+                }
+                await using (var check = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    Assert.False((await check.ProductoVariantes.AsNoTracking().SingleAsync(v => v.Id == legacyTechId)).Activo);
+                await using (var cleanupTech = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    await Variantes(cleanupTech, access).EliminarTecnicaConProductoAsync(productoId);
+                await using (var check = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    Assert.False(await check.ProductoVariantes.AnyAsync(v => v.Id == legacyTechId && !v.Eliminado));
+                    Assert.Equal(75m, (await check.Productos.AsNoTracking().SingleAsync(p => p.Id == productoId)).Precio);
+                }
                 await using (var confirm = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
                     var confirmado = await ComposePedidos(confirm, access).ConfirmarAsync(pedidoId, new ConfirmarPedidoVentaDto());
