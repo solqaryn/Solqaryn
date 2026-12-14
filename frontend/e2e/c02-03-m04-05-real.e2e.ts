@@ -74,6 +74,13 @@ for (const width of [320, 390, 768, 1280, 1440]) {
     await page.goto('/plataforma');
     expect((await directory).status()).toBe(200);
     const panel = page.locator('app-plataforma-gestion-mvp');
+    await expect(panel).toBeVisible();
+    // A focus that is logically active must not await smooth document scrolling.
+    // Keep the existing real Tab / geometry / hit-test assertions below.
+    await expect.poll(() => page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      return { scroll: root.scrollBehavior, padding: root.scrollPaddingBlockStart };
+    })).toEqual({scroll: 'auto', padding: '80px'});
     const select = panel.getByLabel('Empresa', { exact: true });
     await expect(select).toBeEnabled();
     await expect(select.locator('option[value="1"]')).toHaveText(/Activa/);
