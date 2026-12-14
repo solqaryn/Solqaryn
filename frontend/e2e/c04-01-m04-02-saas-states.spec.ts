@@ -9,6 +9,7 @@ type Options = {
   tenantAllowed?: boolean;
   roleAllowed?: boolean;
   subscriptionMissing?: boolean;
+  subscriptionStatus?: number;
   holdSubscription?: Promise<void>;
   limitsUnavailable?: () => boolean;
 };
@@ -44,7 +45,8 @@ async function statesFixture(page: Page, options: Options = {}) {
       data = {};
     } else if (/\/saas\/tenants\/1\/suscripcion$/.test(path)) {
       if (options.holdSubscription) await options.holdSubscription;
-      if (options.subscriptionMissing) status = 404;
+      if (options.subscriptionStatus) status = options.subscriptionStatus;
+      else if (options.subscriptionMissing) status = 404;
       else data = { id: 7, planCodigo: 'BASE', planNombre: 'Plan Base',
         estado: 'ACTIVA', inicioUtc: '2026-01-01T00:00:00Z', finUtc: null };
     } else if (/\/saas\/tenants\/1\/limites$/.test(path)) {
@@ -62,7 +64,7 @@ async function statesFixture(page: Page, options: Options = {}) {
       status, headers: cors, contentType: 'application/json',
       body: JSON.stringify(status === 200
         ? { success: true, data }
-        : { success: false, message: 'Solicitud de consulta denegada o no disponible.' })
+        : { success: false, message: 'Solicitud de consulta denegada o no disponible.', ...(status === 404 && options.subscriptionMissing && /\/saas\/tenants\/1\/suscripcion$/.test(path) ? { detail: 'SAAS_SUSCRIPCION_NO_ENCONTRADA: el tenant no posee una suscripción vigente.' } : {}) })
     });
   });
 }
@@ -101,7 +103,7 @@ test('C04-01.M04.02 error 503 al consultar límites y recuperación con Reintent
   await statesFixture(page, { limitsUnavailable: () => limitsDown });
   await page.goto('/configuracion');
   const card = page.locator('.saas-card');
-  await expect(card.getByRole('alert')).toContainText('Solicitud de consulta denegada o no disponible.');
+  await expect(card.getByRole('alert')).toContainText('No se pudieron cargar los límites del plan.');
   await expect(card.getByRole('heading', { name: 'Plan Base' })).toHaveCount(0);
   limitsDown = false;
   await card.getByRole('button', { name: 'Reintentar' }).click();
@@ -118,6 +120,26 @@ test('C04-01.M04.02 falta de tenant o rol protege los estados y el plan', async 
     await expect(page).toHaveURL(/\/(?:login|perfil)(?:\?|$)/);
     await expect(page.getByRole('heading', { name: 'Plan Base' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Iniciar suscripción' })).toHaveCount(0);
+    await page.close();
+  }
+});
+
+test('C04-02.M04.02 distingue 403, 404 genérico, 429 y 500 de ausencia real', async ({ context }) => {
+  const cases: Array<[number, string]> = [
+    [403, 'No tienes permiso vigente'],
+    [404, 'No se pudo localizar el recurso asociado.'],
+    [429, 'Se alcanzó el límite de solicitudes.'],
+    [500, 'No se pudo cargar la suscripción del tenant.']
+  ];
+  for (const [status, message] of cases) {
+    const page = await context.newPage();
+    await statesFixture(page, { subscriptionStatus: status });
+    await page.goto('/configuracion');
+    const card = page.locator('.saas-card');
+    await expect(card.getByRole('alert')).toContainText(message);
+    await expect(card.getByText('Este tenant aún no tiene una suscripción')).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'Iniciar suscripción' })).toHaveCount(0);
+    await expect(card.getByRole('heading', { name: 'Plan Base' })).toHaveCount(0);
     await page.close();
   }
 });

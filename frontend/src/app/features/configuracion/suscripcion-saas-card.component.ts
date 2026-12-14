@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, effect, inject, signal, untracked, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -10,7 +11,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { catchError, finalize, forkJoin, map, of } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
-import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { LimiteSuscripcionSaaS, SuscripcionSaaS } from '../../core/models/suscripcion-saas.model';
 import { SuscripcionSaaSService } from '../../services/suscripcion-saas.service';
 
@@ -48,7 +49,7 @@ const MODULOS_SAAS: ReadonlyArray<Pick<ModuloSaaSUx, 'clave' | 'nombre' | 'descr
           <h2 id="saas-title">Plan y suscripción</h2>
           <p class="hint">Consulta el plan, los límites y la disponibilidad de módulos del tenant verificado.</p>
         </div>
-        @if (empresaId()) {
+        @if (empresaId() && puedeVer()) {
           <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading() || onboarding()">
             <mat-icon>refresh</mat-icon> Actualizar
           </button>
@@ -60,7 +61,9 @@ const MODULOS_SAAS: ReadonlyArray<Pick<ModuloSaaSUx, 'clave' | 'nombre' | 'descr
           <mat-icon>domain_disabled</mat-icon>
           <span>Selecciona una empresa autorizada para consultar su suscripción.</span>
         </div>
-      } @else if (loading()) {
+      } @else if (!puedeVer()) {
+        <div class="state warning" role="alert"><mat-icon aria-hidden="true">lock</mat-icon><span>No tienes permiso vigente para consultar la suscripción de esta empresa.</span></div>
+      } @else if (loading() || !contextoVisible()) {
         <div class="state" role="status" aria-live="polite">
           <mat-spinner diameter="32"></mat-spinner><span>Cargando plan y límites…</span>
         </div>
@@ -183,6 +186,14 @@ export class SuscripcionSaaSCardComponent implements OnInit {
   private readonly permisos = inject(PermisosRuntimeService);
   private readonly fb = inject(FormBuilder);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
+  private observedContext: TenantContextoVerificado | null = null;
+  private observedRead = false;
+  private readonly loadedContext = signal<TenantContextoVerificado | null>(null);
+  private limitsGeneration = 0;
+  private modulesGeneration = 0;
+  private mutationGeneration = 0;
+  private pendingContext: TenantContextoVerificado | null = null;
   private initialized = false;
   private loadGeneration = 0;
   private pendingKey: string | null = null;
@@ -198,7 +209,9 @@ export class SuscripcionSaaSCardComponent implements OnInit {
   readonly loadingModulos = signal(false);
   readonly onboarding = signal(false);
   readonly error = signal<string | null>(null);
-  readonly puedeCrear = signal(false);
+  readonly puedeVer = () => this.permisos.puede('Configuracion', 'Ver');
+  readonly puedeCrear = () => this.puedeVer() && this.permisos.puede('Configuracion', 'Crear');
+  readonly contextoVisible = () => this.loadedContext() !== null && this.loadedContext() === this.tenant.contextoParaPermisos();
 
   readonly filtroForm = this.fb.group({ clave: [''] });
   readonly onboardingForm = this.fb.group({
@@ -207,123 +220,177 @@ export class SuscripcionSaaSCardComponent implements OnInit {
   });
 
   private readonly tenantWatcher = effect(() => {
-    this.empresaId();
-    if (this.initialized) this.cargar();
+    const contexto = this.tenant.contextoVerificado();
+    const lectura = this.puedeVer();
+    if (this.initialized && (contexto !== this.observedContext || lectura !== this.observedRead)) {
+      untracked(() => this.cargar());
+    }
   });
 
   ngOnInit(): void {
     this.initialized = true;
-    this.puedeCrear.set(this.permisos.puede('Configuracion', 'Crear'));
     this.cargar();
   }
 
+  private vigente(contexto: TenantContextoVerificado, generation: number): boolean {
+    return generation === this.loadGeneration && this.tenant.contextoParaPermisos() === contexto && this.puedeVer();
+  }
+
   cargar(): void {
-    const empresaId = this.empresaId();
+    const contexto = this.tenant.contextoParaPermisos();
+    const lectura = this.puedeVer();
+    if (this.onboarding() && contexto === this.observedContext && lectura) return;
+    this.observedContext = this.tenant.contextoVerificado();
+    this.observedRead = lectura;
     const generation = ++this.loadGeneration;
+    ++this.limitsGeneration;
+    ++this.modulesGeneration;
+    ++this.mutationGeneration;
+    this.loadedContext.set(contexto);
+    this.loadingLimites.set(false);
+    this.loadingModulos.set(false);
+    this.onboarding.set(false);
+    if (contexto !== this.pendingContext) {
+      this.pendingKey = this.pendingPayload = null;
+      this.pendingContext = contexto;
+    }
     this.error.set(null);
     this.suscripcion.set(null);
     this.limites.set([]);
     this.modulos.set([]);
     this.totalLimites.set(0);
 
-    if (!empresaId) {
+    if (!contexto || !lectura) {
       this.loading.set(false);
       return;
     }
 
     this.loading.set(true);
-    this.service.obtenerActual(empresaId).pipe(finalize(() => {
-      if (generation === this.loadGeneration) this.loading.set(false);
-    })).subscribe({
+    this.service.obtenerActual(contexto.empresaId).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        if (this.vigente(contexto, generation)) this.loading.set(false);
+      })
+    ).subscribe({
       next: res => {
-        if (generation !== this.loadGeneration || empresaId !== this.empresaId()) return;
+        if (!this.vigente(contexto, generation)) return;
+        if (res.success !== true || !res.data || !Number.isSafeInteger(res.data.id) || res.data.id <= 0) {
+          this.error.set('El servidor no confirmó una suscripción válida. Reintenta la consulta.');
+          return;
+        }
         this.suscripcion.set(res.data);
         this.cargarLimites();
         this.cargarModulos();
       },
       error: (err: HttpErrorResponse) => {
-        if (generation !== this.loadGeneration || empresaId !== this.empresaId()) return;
-        if (err.status === 404) return;
+        if (!this.vigente(contexto, generation)) return;
+        // A missing plan or a generic 404 is not evidence of an empty tenant.
+        if (err.status === 404 && typeof err.error?.detail === 'string' &&
+            err.error.detail.startsWith('SAAS_SUSCRIPCION_NO_ENCONTRADA:')) return;
         this.error.set(this.mensajeError(err, 'No se pudo cargar la suscripción del tenant.'));
       }
     });
   }
 
   cargarModulos(): void {
-    const empresaId = this.empresaId();
+    const contexto = this.tenant.contextoParaPermisos();
+    const generation = this.loadGeneration;
     const suscripcionId = this.suscripcion()?.id;
-    if (!empresaId || !suscripcionId) {
-      this.modulos.set([]);
-      return;
-    }
-
+    if (!contexto || !suscripcionId || !this.contextoVisible() || !this.puedeVer()) return;
+    const request = ++this.modulesGeneration;
+    const vigente = () => request === this.modulesGeneration && this.vigente(contexto, generation) &&
+      suscripcionId === this.suscripcion()?.id;
     this.loadingModulos.set(true);
+    this.modulos.set([]);
     const consultas = MODULOS_SAAS.map(def =>
-      this.service.obtenerEntitlementModulo(empresaId, def.clave).pipe(
-        map(res => ({ ...def, habilitado: !!res.data?.habilitado, motivo: res.data?.motivo ?? 'SIN_DECISION' })),
+      this.service.obtenerEntitlementModulo(contexto.empresaId, def.clave).pipe(
+        map(res => ({ ...def, habilitado: res.success === true && res.data?.habilitado === true,
+          motivo: res.success === true && res.data && typeof res.data.habilitado === 'boolean' ? res.data.motivo ?? 'NO_DISPONIBLE' : 'NO_DISPONIBLE' })),
         catchError(() => of({ ...def, habilitado: false, motivo: 'NO_DISPONIBLE' as const }))
       )
     );
-
-    forkJoin(consultas).pipe(finalize(() => this.loadingModulos.set(false))).subscribe(resultados => {
-      if (empresaId !== this.empresaId() || suscripcionId !== this.suscripcion()?.id) return;
-      this.modulos.set(resultados);
-    });
+    forkJoin(consultas).pipe(takeUntilDestroyed(this.destroyRef),
+      finalize(() => { if (vigente()) this.loadingModulos.set(false); })
+    ).subscribe(resultados => { if (vigente()) this.modulos.set(resultados); });
   }
 
   cargarLimites(): void {
-    const empresaId = this.empresaId();
-    if (!empresaId || !this.suscripcion()) return;
-    const expectedSubscriptionId = this.suscripcion()!.id;
+    const contexto = this.tenant.contextoParaPermisos();
+    const generation = this.loadGeneration;
+    const expectedSubscriptionId = this.suscripcion()?.id;
+    if (!contexto || !expectedSubscriptionId || !this.contextoVisible() || !this.puedeVer()) return;
+    const request = ++this.limitsGeneration;
+    const vigente = () => request === this.limitsGeneration && this.vigente(contexto, generation) &&
+      expectedSubscriptionId === this.suscripcion()?.id;
     this.loadingLimites.set(true);
     this.error.set(null);
-    this.service.obtenerLimites(empresaId, this.filtroForm.controls.clave.value ?? undefined)
-      .pipe(finalize(() => this.loadingLimites.set(false)))
+    this.limites.set([]);
+    this.totalLimites.set(0);
+    this.service.obtenerLimites(contexto.empresaId, this.filtroForm.controls.clave.value ?? undefined)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+        if (vigente()) this.loadingLimites.set(false);
+      }))
       .subscribe({
         next: res => {
-          if (empresaId !== this.empresaId() || expectedSubscriptionId !== this.suscripcion()?.id) return;
-          this.limites.set(res.data?.items ?? []);
-          this.totalLimites.set(res.data?.total ?? 0);
+          if (!vigente()) return;
+          if (res.success !== true || !Array.isArray(res.data?.items) || !Number.isSafeInteger(res.data.total)) {
+            this.error.set('El servidor no confirmó los límites del plan. Reintenta la consulta.');
+            return;
+          }
+          this.limites.set(res.data.items);
+          this.totalLimites.set(res.data.total);
         },
-        error: err => {
-          if (empresaId !== this.empresaId()) return;
-          this.limites.set([]);
-          this.totalLimites.set(0);
+        error: (err: HttpErrorResponse) => {
+          if (!vigente()) return;
           this.error.set(this.mensajeError(err, 'No se pudieron cargar los límites del plan.'));
         }
       });
   }
 
   iniciarOnboarding(): void {
-    const empresaId = this.empresaId();
+    const contexto = this.tenant.contextoParaPermisos();
+    const generation = this.loadGeneration;
     const planCodigo = this.onboardingForm.controls.planCodigo.value?.trim().toUpperCase() ?? '';
     const inicioLocal = this.onboardingForm.controls.inicioLocal.value;
-    if (!empresaId || !this.puedeCrear() || !planCodigo || !inicioLocal || this.onboardingForm.invalid) {
+    if (!contexto || !this.contextoVisible() || !this.puedeCrear() || this.onboarding() ||
+        this.loading() || this.error() || this.suscripcion() || !planCodigo || !inicioLocal || this.onboardingForm.invalid) {
       this.onboardingForm.markAllAsTouched();
       return;
     }
-
-    const request = { planCodigo, inicioUtc: new Date(inicioLocal).toISOString() };
+    const inicio = new Date(inicioLocal);
+    if (!Number.isFinite(inicio.getTime())) {
+      this.error.set('La fecha de inicio no es válida.');
+      return;
+    }
+    const request = { planCodigo, inicioUtc: inicio.toISOString() };
     const payload = JSON.stringify(request);
-    if (payload !== this.pendingPayload) {
+    if (contexto !== this.pendingContext || payload !== this.pendingPayload || !this.pendingKey) {
+      this.pendingContext = contexto;
       this.pendingPayload = payload;
       this.pendingKey = this.nuevaIdempotencyKey();
     }
-
+    const mutation = ++this.mutationGeneration;
+    const vigente = () => mutation === this.mutationGeneration && this.vigente(contexto, generation);
     this.onboarding.set(true);
     this.error.set(null);
-    this.service.onboarding(empresaId, request, this.pendingKey!).pipe(finalize(() => this.onboarding.set(false))).subscribe({
+    this.service.onboarding(contexto.empresaId, request, this.pendingKey).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => { if (vigente()) this.onboarding.set(false); })
+    ).subscribe({
       next: res => {
-        if (empresaId !== this.empresaId()) return;
-        this.pendingKey = null;
-        this.pendingPayload = null;
+        if (!vigente() || !this.puedeCrear()) return;
+        if (res.success !== true || !res.data || !Number.isSafeInteger(res.data.id) || res.data.id <= 0) {
+          this.error.set('El servidor no confirmó el alta. Actualiza la consulta antes de reintentar.');
+          return;
+        }
+        this.pendingKey = this.pendingPayload = null;
         this.suscripcion.set(res.data);
         this.snackBar.open('Suscripción iniciada correctamente.', 'Cerrar', { duration: 4000 });
         this.cargarLimites();
         this.cargarModulos();
       },
-      error: err => {
-        if (empresaId !== this.empresaId()) return;
+      error: (err: HttpErrorResponse) => {
+        if (!vigente()) return;
         this.error.set(this.mensajeError(err, 'No se pudo iniciar la suscripción. Puedes reintentar de forma segura.'));
       }
     });
@@ -356,7 +423,12 @@ export class SuscripcionSaaSCardComponent implements OnInit {
   }
 
   private mensajeError(err: HttpErrorResponse, fallback: string): string {
-    return err.error?.detail ?? err.error?.message ?? fallback;
+    if (err.status === 401) return 'La sesión ya no es válida. Vuelve a iniciar sesión.';
+    if (err.status === 403) return 'No tienes permiso vigente para realizar esta consulta u operación.';
+    if (err.status === 404) return 'No se pudo localizar el recurso asociado. Actualiza la consulta o contacta a soporte.';
+    if (err.status === 429) return 'Se alcanzó el límite de solicitudes. Espera un momento y vuelve a intentarlo.';
+    if (err.status >= 500 || err.status === 0) return fallback;
+    return fallback;
   }
 
   private noWhitespaceValidator(control: { value: unknown }): null | { whitespace: true } {

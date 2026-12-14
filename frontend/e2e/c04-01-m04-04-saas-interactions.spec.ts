@@ -84,7 +84,7 @@ async function isolatedSaasFixture(page: Page, options: FixtureOptions = {}) {
     await route.fulfill({ status, headers: cors, contentType: 'application/json',
       body: JSON.stringify(status === 200
         ? { success: true, data }
-        : { success: false, message: 'No se pudo completar la consulta segura.' }) });
+        : { success: false, message: 'No se pudo completar la consulta segura.', ...(status === 404 && !opts.hasSubscription && /\/saas\/tenants\/1\/suscripcion$/.test(path) ? { detail: 'SAAS_SUSCRIPCION_NO_ENCONTRADA: el tenant no posee una suscripción vigente.' } : {}) }) });
   });
 }
 
@@ -110,7 +110,7 @@ test('C04-01.M04.04 fallo HTTP 503 muestra alerta y reintento efectivo sin naveg
   await isolatedSaasFixture(page, { subscriptionUnavailable: () => subscriptionUnavailable });
   await page.goto('/configuracion');
   const card = page.locator('.saas-card');
-  await expect(card.getByRole('alert')).toContainText('No se pudo completar la consulta segura.');
+  await expect(card.getByRole('alert')).toContainText('No se pudo cargar la suscripción del tenant.');
   await expect(card.getByRole('heading', { name: 'Plan Base' })).toHaveCount(0);
   subscriptionUnavailable = false;
   await card.getByRole('button', { name: 'Reintentar' }).click();
