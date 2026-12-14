@@ -46,7 +46,7 @@ import { RecepcionCompraService } from '../../services/recepcion-compra.service'
         <div class="state-panel" role="status"><mat-spinner diameter="36"></mat-spinner><span>Cargando órdenes y almacenes…</span></div>
       } @else {
         <form [formGroup]="form" (ngSubmit)="guardar()" class="form-grid" novalidate>
-          <mat-form-field appearance="outline" class="span-2">
+          <mat-form-field appearance="outline" floatLabel="always" class="span-2">
             <mat-label>Orden de compra aprobada</mat-label>
             <mat-select formControlName="ordenCompraId" data-testid="orden-compra-select" (selectionChange)="seleccionarOrden($event.value)">
               @for (orden of ordenes(); track orden.id) {

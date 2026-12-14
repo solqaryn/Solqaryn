@@ -1793,3 +1793,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 ### 2026-12-14 — C07-01.M06.06 — cotización privada de servicio desde catálogo
 - DEV01: selector identifica servicio no inventariable, excluye selección de insumos administrativos, elimina variante anterior al cambiar producto y rechaza asociaciones físicas incompatibles. Detalle consume snapshot persistido y corrige formato numérico inválido. Prueba componente/HTTP de cotización; servidor conserva precio autorizado, tenant y reglas. CI causal pendiente; no acredita venta/factura ni A5.
+
+
+### 2026-12-14 — DEV02 / C15-04.M05.04 — rebase causal de compras y CxP
+- TASK_ID=6af16bb9492c8191b8e8c7d606f11507; RUN_ID=321e434a-15c0-832a-a23f-537a032b8591; V17=2000002297; R5; base e85257da2ec9a1cb7a43520c8ad92c6c4d950645. Adopta el candidato 7c43d74c: cuatro archivos UI, blobs base iguales en HEAD; conserva historial y cambios concurrentes. Corrige intrínsecos y paginador de devoluciones proveedor, contraste de CxP y etiquetas flotantes de solicitudes/recepción. Aceptación 49237406759 falló; V19 49232711289 aprobado para su SHA anterior, no se atribuye PASS al nuevo. Sin cambios a oráculos, contratos, permisos, datos ni API; CI causal pendiente, A5 DEV06 reservada; rollback git revert dev.

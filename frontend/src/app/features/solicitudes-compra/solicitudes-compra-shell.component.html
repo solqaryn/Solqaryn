@@ -178,7 +178,7 @@
   <section class="card filters-card" aria-labelledby="filtros-title">
     <h2 id="filtros-title" class="sr-only">Filtros de solicitudes</h2>
     <div class="filters-grid">
-      <mat-form-field appearance="outline"><mat-label>Número de solicitud</mat-label><input matInput [(ngModel)]="numero" (keyup.enter)="aplicarFiltros()" autocomplete="off"><mat-icon matSuffix>search</mat-icon></mat-form-field>
+      <mat-form-field appearance="outline" floatLabel="always"><mat-label>Número de solicitud</mat-label><input matInput [(ngModel)]="numero" (keyup.enter)="aplicarFiltros()" autocomplete="off"><mat-icon matSuffix>search</mat-icon></mat-form-field>
       <mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select [(ngModel)]="estado"><mat-option value="">Todos</mat-option>@for (item of estados; track item) { <mat-option [value]="item">{{ item }}</mat-option> }</mat-select></mat-form-field>
       <mat-form-field appearance="outline"><mat-label>Proveedor</mat-label><mat-select [(ngModel)]="proveedorId"><mat-option [value]="null">Todos</mat-option>@for (proveedor of proveedores(); track proveedor.id) { <mat-option [value]="proveedor.id">{{ proveedor.nombre }}</mat-option> }</mat-select></mat-form-field>
       <mat-form-field appearance="outline"><mat-label>Desde</mat-label><input matInput type="date" [(ngModel)]="desde"></mat-form-field>
