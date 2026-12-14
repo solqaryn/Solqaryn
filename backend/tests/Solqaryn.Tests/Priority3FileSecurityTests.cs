@@ -814,6 +814,81 @@ public sealed class Priority3FileSecurityTests
         Assert.Equal(changeAt <= 2, bytes.CanRead);
     }
 
+    [Theory]
+    [InlineData(1, "header")]
+    [InlineData(2, "header")]
+    [InlineData(3, "header")]
+    [InlineData(3, "marker")]
+    [InlineData(3, "marker-removed")]
+    [InlineData(3, "actor")]
+    [InlineData(4, "header")]
+    public async Task CompraDocumento_Upload_DeniesChangedContextDuringSuccessfulEditGrant(int changeAt, string change)
+    {
+        var checks = 0;
+        Action changeContext = () => throw new InvalidOperationException("Missing fixture");
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(permissions =>
+            permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
+                .Returns(() =>
+                {
+                    if (++checks == changeAt) changeContext();
+                    return Task.CompletedTask;
+                }), (http, actor) => changeContext = () => ChangeReceiptContext(http, actor, change));
+        documents.Setup(x => x.CountByCompraIdAsync(7)).ReturnsAsync(0);
+        auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(true);
+        storage.Setup(x => x.PrepararCarga(It.IsAny<StorageTenantContext>(), It.IsAny<string>(), It.IsAny<string>()))
+            .Returns((StorageTenantContext _, string op, string mime) =>
+                new CompraDocumentoReservaCarga(op, CompraDocumentoReservaCarga.TipoRecurso(mime), new string('A', 64)));
+        var bytes = "%PDF-1.7 fixture"u8.ToArray();
+        await using var stream = new MemoryStream(bytes);
+        IFormFile archivo = new FormFile(stream, 0, bytes.Length, "archivo", "comprobante.pdf")
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = "application/pdf"
+        };
+        storage.Setup(x => x.UploadReservedAsync(It.IsAny<StorageTenantContext>(), archivo,
+            It.IsAny<CompraDocumentoReservaCarga>(), CancellationToken.None))
+            .ReturnsAsync(new DocumentoAlmacenado("https://example.invalid/receipt.pdf",
+                "receipt-99", "raw", "application/pdf", bytes.Length));
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.UploadAsync(7, archivo));
+        Assert.Equal(changeAt, checks);
+        storage.Verify(x => x.PrepararCarga(It.IsAny<StorageTenantContext>(), It.IsAny<string>(), It.IsAny<string>()),
+            Times.Exactly(changeAt >= 3 ? 1 : 0));
+        storage.Verify(x => x.UploadReservedAsync(It.IsAny<StorageTenantContext>(), archivo,
+            It.IsAny<CompraDocumentoReservaCarga>(), CancellationToken.None), Times.Exactly(changeAt == 4 ? 1 : 0));
+        storage.Verify(x => x.DeleteAsync(It.IsAny<StorageTenantContext>(), It.IsAny<string>(),
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never());
+        documents.Verify(x => x.AddAsync(It.IsAny<CompraDocumento>()), Times.Never());
+        auditRepo.Verify(x => x.SaveChangesAsync(), Times.Exactly(changeAt < 3 ? 0 : changeAt == 3 ? 1 : 2));
+    }
+
+    [Theory]
+    [InlineData(1, "header")]
+    [InlineData(2, "header")]
+    [InlineData(3, "header")]
+    [InlineData(3, "marker")]
+    [InlineData(3, "marker-removed")]
+    [InlineData(3, "actor")]
+    public async Task CompraDocumento_Delete_DeniesChangedContextDuringSuccessfulEditGrant(int changeAt, string change)
+    {
+        var checks = 0;
+        Action changeContext = () => throw new InvalidOperationException("Missing fixture");
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(permissions =>
+            permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
+                .Returns(() =>
+                {
+                    if (++checks == changeAt) changeContext();
+                    return Task.CompletedTask;
+                }), (http, actor) => changeContext = () => ChangeReceiptContext(http, actor, change));
+        auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(true);
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.DeleteAsync(7, 99));
+        Assert.Equal(changeAt, checks);
+        documents.Verify(x => x.GetByIdAsync(7, 99), Times.Exactly(changeAt == 1 ? 0 : changeAt == 2 ? 1 : 2));
+        storage.VerifyNoOtherCalls();
+        auditRepo.Verify(x => x.SaveChangesAsync(), Times.Exactly(changeAt == 3 ? 1 : 0));
+    }
+
     private static void ChangeReceiptContext(DefaultHttpContext http, Mock<ICurrentUserService> actor, string change)
     {
         switch (change)
