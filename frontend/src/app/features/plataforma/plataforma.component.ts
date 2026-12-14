@@ -9,6 +9,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { PlataformaSesionService } from '../../core/auth/plataforma-sesion.service';
 import { DirectorioPlataforma, PlataformaEmpresasService } from '../../core/auth/plataforma-empresas.service';
 import { PlataformaGestionMvpComponent } from './plataforma-gestion-mvp.component';
+import { feedbackDirectorio } from './plataforma-directorio-feedback';
 import { DesignSystemV5Component } from './design-system-v5.component';
 import { C1404ReleaseBrandingV17Component } from './c14-04-m04-03-release-branding.component';
 
@@ -264,12 +265,12 @@ import { C1404ReleaseBrandingV17Component } from './c14-04-m04-03-release-brandi
           </mat-card-header>
           <mat-card-content>
             @if (cargandoEmpresas()) {
-              <div class="directory-loading"><mat-spinner diameter="24" aria-label="Cargando directorio"></mat-spinner> Consultando empresas…</div>
+              <div class="directory-loading" role="status"><mat-spinner diameter="24" aria-label="Cargando directorio"></mat-spinner> Consultando empresas…</div>
             } @else if (errorEmpresas()) {
               <p role="alert" class="directory-error">{{ errorEmpresas() }}</p>
               <button mat-stroked-button type="button" (click)="cargarEmpresas()">Reintentar</button>
             } @else if (directorio(); as resultado) {
-              <p class="directory-summary">Total de empresas: {{ resultado.total }}</p>
+              <p class="directory-summary" role="status">Total de empresas: {{ resultado.total }}</p>
               @if (!resultado.items.length) {
                 <p>No hay empresas para mostrar.</p>
               } @else {
@@ -481,8 +482,9 @@ export class PlataformaComponent {
         },
         error: (err: unknown) => {
           if (version !== this.versionDirectorio) return;
-          this.directorioSinPermiso.set(err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403));
-          this.errorEmpresas.set('No se pudo consultar el directorio global. No se mostrará información de empresas sin autorización verificada.');
+          const feedback = feedbackDirectorio(err instanceof HttpErrorResponse ? err.status : null);
+          this.directorioSinPermiso.set(feedback.sinPermiso);
+          this.errorEmpresas.set(feedback.mensaje);
         }
       });
   }

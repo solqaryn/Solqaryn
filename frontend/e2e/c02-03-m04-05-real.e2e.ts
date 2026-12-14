@@ -505,3 +505,54 @@ test('C02-03.M04.04 validates form and prevents duplicate real lifecycle action'
     expect(await readPair()).toEqual(initial);
   }
 });
+
+
+// C02-03.M04.02: only delay the actual GET; never supply a synthetic response.
+// A genuine JWT/MySQL read transitions from loading to the authorized A/B list.
+test('C02-03.M04.02 announces pending directory and real success without stale actions', async ({page,request},info) => {
+  const s=await login(request,'c0203_platform_only');
+  await page.setViewportSize({width:390,height:900});
+  await browserSession(page,s);
+  const pattern=/\/plataforma\/empresas(?:\?|$)/;
+  let release!:()=>void;
+  const held=new Promise<void>(resolve=>{release=resolve;});
+  let intercepted=0;
+  let writes=0;
+  page.on('request',r=>{
+    if(new URL(r.url()).pathname.startsWith('/plataforma/gestion/') && !['GET','OPTIONS'].includes(r.method())) writes++;
+  });
+  await page.route(pattern,async route=>{
+    if(route.request().method()==='GET' && intercepted===0){
+      intercepted++;
+      await held;
+    }
+    await route.continue();
+  });
+  try {
+    await page.goto('/plataforma',{waitUntil:'domcontentloaded'});
+    await expect.poll(()=>intercepted).toBe(1);
+    const card=page.locator('mat-card[aria-label="Directorio de empresas"]');
+    const panel=page.locator('app-plataforma-gestion-mvp');
+    await expect(card.getByRole('status')).toContainText('Consultando empresas');
+    await expect(card.getByRole('table',{name:'Empresas registradas'})).toHaveCount(0);
+    await expect(panel.getByLabel('Empresa',{exact:true})).toBeDisabled();
+    await expect(panel.getByRole('button',{name:'Suspender empresa',exact:true})).toHaveCount(0);
+    await page.screenshot({path:info.outputPath('directory-loading-real.png'),fullPage:true});
+    const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/plataforma/empresas' && r.request().method()==='GET');
+    release();
+    const result=await response;
+    expect(result.status()).toBe(200);
+    const data=(await result.json()).data;
+    expect(data.items.map((x:{id:number})=>x.id)).toEqual(expect.arrayContaining([1,2]));
+    await expect(card.getByRole('status')).toContainText('Total de empresas: '+data.total);
+    await expect(card.getByRole('table',{name:'Empresas registradas'})).toBeVisible();
+    await expect(panel.getByLabel('Empresa',{exact:true})).toBeEnabled();
+    await expect(panel.locator('#empresa-gestion option[value="1"]')).toHaveCount(1);
+    await expect(panel.locator('#empresa-gestion option[value="2"]')).toHaveCount(1);
+    expect(writes).toBe(0);
+    await page.screenshot({path:info.outputPath('directory-success-real.png'),fullPage:true});
+  } finally {
+    release();
+    await page.unrouteAll({behavior:'wait'});
+  }
+});
