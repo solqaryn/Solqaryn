@@ -1,0 +1,96 @@
+name: QA - Lote 41 catalogo publico LIVE
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote41-public-live.yml'
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+concurrency:
+  group: qa-lote41-public-readonly
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'f9169ea73b31aa86c428fbe5eecd36a4feada213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Scope Lock y equivalencia de CI aprobado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD^)" = f9169ea73b31aa86c428fbe5eecd36a4feada213
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents render.yaml AGENTS.md docs/PROJECT_SCOPE_LOCK.md
+          gh api repos/solqaryn/Solqaryn/actions/runs/49401860864 | jq -e '.head_sha=="f9169ea73b31aa86c428fbe5eecd36a4feada213" and .head_branch=="qa" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/49401860864/jobs?per_page=100' | jq -e '.total_count==64 and ([.jobs[] | select(.conclusion=="success")]|length)==10 and ([.jobs[] | select(.conclusion!="success" and .conclusion!="skipped")]|length)==0' >/dev/null
+          node --check .github/qa/qa-lote41-public-live.mjs
+          echo QA_LOTE41_CAUSAL_CI=PASS
+      - name: Instalar Chromium desde lockfile
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Acreditar despliegue equivalente y validar catalogo sin escrituras
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: .github/qa
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, subprocess, time
+          from pathlib import Path
+          from qa_catalog_recovery import identity, equivalent, api, GUARDS
+          from qa_ui01_live_identity import require
+          head = os.environ['GITHUB_SHA']
+          def deployed():
+              pair = identity(head)
+              equivalent(pair[1], head, ('frontend', *GUARDS))
+              require(any(s.get('context') == 'Vercel \u2013 solqaryn_qa' and s.get('state') == 'success' for s in api(f'commits/{pair[1]}/status').get('statuses', [])), 'Vercel QA status missing')
+              return pair
+          previous, count = None, 0
+          for attempt in range(30):
+              try:
+                  pair = deployed()
+                  count = count + 1 if pair == previous else 1
+                  previous = pair
+                  if count == 3:
+                      break
+              except (RuntimeError, subprocess.SubprocessError, OSError, ValueError):
+                  previous, count = None, 0
+              time.sleep(10)
+          else:
+              raise RuntimeError('Equivalent stable QA deployment unavailable')
+          print('QA_LOTE41_DEPLOY_IDENTITY=PASS backend='+pair[0]+' frontend='+pair[1], flush=True)
+          subprocess.run(['node','.github/qa/qa-lote41-public-live.mjs'],check=True,timeout=900)
+          require(deployed() == pair, 'Deployment changed during test')
+          path = Path(os.environ['RUNNER_TEMP']) / 'qa-lote41-public-live.json'
+          result = json.loads(path.read_text())
+          require(result.get('result')=='PASS' and result.get('writes')==0,'Incomplete public LIVE result')
+          result.update(backend=pair[0],frontend=pair[1],stable='PASS',causalCi=49401860864)
+          path.write_text(json.dumps(result,indent=2))
+          print('QA_LOTE41_LIVE_STABLE=PASS',flush=True)
+          PY
+      - name: Publicar evidencia sin datos comerciales ni credenciales
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote41-public-live
+          path: ${{ runner.temp }}/qa-lote41-public-live.json
+          if-no-files-found: warn
+          retention-days: 14

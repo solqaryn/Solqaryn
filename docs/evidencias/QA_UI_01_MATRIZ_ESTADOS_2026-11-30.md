@@ -1,5 +1,10 @@
 # QA-UI-01 — Matriz de cobertura dirigida de estados internos
 
+## 2026-12-14 Honduras — Lote 41: CI aprobado, verificación LIVE dirigida
+
+- [CI causal 49401860864](https://github.com/solqaryn/Solqaryn/actions/runs/49401860864) SUCCESS, intento 1, SHA `f9169ea73b31aa86c428fbe5eecd36a4feada213`: 10 jobs activos aprobados, 54 omitidos por plan; Scope Lock, backend, frontend, auditorías, 16 anchos y smoke. Los artefactos 16815576329 y 16814350915 conservan regresión de navegador y backend. Vercel QA status SUCCESS para el SHA causal. El smoke no acredita SHA servido ni operaciones funcionales de las cuatro rutas.
+- Se incorpora `.github/workflows/qa-ui01-lote41-public-live.yml` y arnés de lectura `.github/qa/qa-lote41-public-live.mjs`: equivalencia causal del árbol de aplicación, identidad estable, navegación real, reconciliación UI/API, filtros de ofertas y categoría, búsqueda vacía, 404 real, acceso anónimo rechazado a catálogo privado, 16 anchos, solicitudes no lectoras interceptadas y prohibidas. No usa datos sintéticos publicados, secretos ni operaciones de escritura. Sintaxis JS, YAML y Python comprobada localmente; ejecución LIVE por acreditar en GitHub. Se mantiene 105/150, 54/54 prioritarias y lotes 01–40 certificados; lote 41 EN_VALIDACIÓN, lote 42 en cola sin publicación. Sin cambios en aplicación, arquitectura, esquema, IAM o proveedores. Reversión por revert.
+
 ## 2026-12-14 — Lote 41: catálogo, ofertas y categorías públicas (en validación)
 
 - Alcance: `/tienda/productos`, `/tienda/ofertas`, `/tienda/categorias`, `/tienda/categoria/demo` (patrón dinámico; fixtures locales y slug publicado real en LIVE). Base certificada 105/150 rutas, 54/54 prioritarias, lotes 01–40 intactos. Siguiente lote en cola, sin publicar: portada y detalle público de producto.
