@@ -10,7 +10,7 @@ const spec=JSON.parse(Buffer.concat(chunks).toString('utf8'));
 const origin='https://solqarynqa-nu.vercel.app';
 let stage='scope';
 function check(ok,label){if(!ok)throw Error('QA_ASSERT:'+label);}
-check(process.env.CI==='true'&&process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_REF==='refs/heads/qa'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_WORKFLOW==='QA - Lote 35 reservas LIVE','QA scope');
+check(process.env.CI==='true'&&process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_REF==='refs/heads/qa'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_WORKFLOW==='QA - Cierre LIVE lotes 35-40','QA scope');
 for(const [actor,suffix] of [[spec.a,'A'],[spec.b,'B']]){
   check(new RegExp('^qui'+process.env.GITHUB_RUN_ID+'[a-f0-9]{12}'+suffix+'$').test(actor.user)&&Number.isSafeInteger(actor.tenant)&&actor.tenant>0&&Number.isSafeInteger(actor.id)&&Number.isSafeInteger(actor.role)&&typeof actor.password==='string','fixture identity');
 }
@@ -91,9 +91,9 @@ async function main(){
   check(Array.isArray(variants)&&variants.length===1&&variants[0].productoId===prod.id&&variants[0].sku===sku,'owned exact variant');
   const variant=variants[0];id(variant);
   stage='fixture initial physical stock';
-  const physical=await call(a,'GET',stock+'?page=1&pageSize=25&productoVarianteId='+variant.id);
-  check(physical.totalCount===1&&listPage(physical).length===1,'initial physical stock count');
-  const original=physical.items[0];id(original);
+  const initialPhysical=await call(a,'GET',stock+'?page=1&pageSize=25&productoVarianteId='+variant.id);
+  check(initialPhysical.totalCount===1&&listPage(initialPhysical).length===1,'initial physical stock count');
+  const original=initialPhysical.items[0];id(original);
   check(original.productoVarianteId===variant.id&&original.almacenId===wh[0].id&&original.stockFisico===12&&original.stockDisponible===12&&original.stockReservado===0,'exact original stock');
   await denied(b,'GET',stock+'/'+original.id,undefined,[403,404]);
   await denied(b,'GET','/productos/'+prod.id,undefined,[403,404]);

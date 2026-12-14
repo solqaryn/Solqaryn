@@ -1,5 +1,12 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-14 Honduras — Cierre LIVE agrupado 35–40 (candidato; no certificado)
+
+- Orden del propietario: cerrar todos los pendientes 35–40 en una sola corrida, sin iniciar 41. CI causal 49354722054 SUCCESS (f6672cbebc6b0c66d8c1c7a05a12d22fffc34bcb); Scope Lock de 49356246921 aprobado, 13 unitarias de conciliación aprobadas; su fallo fue una doble declaración JS de physical antes de acceso a MySQL. Se corrige la colisión, se revisa sintaxis de ambos módulos y se mantiene CI causal y alcance exacto.
+- Una corrida, una identidad de despliegue comprobada y dos empresas sintéticas revocables. Lote 35 recorre las reservas y concilia sus 13 controles antes de crear fixtures de los reportes. Lote 36 usa variante sin stock, política, lote y serie por UI, RBAC y 11 conciliaciones existentes. Lote 38 recorre navegación autorizada y denegaciones con A/B. Lote 39 genera conteo sintético de origen, contrasta valorización, Kardex, salud y reconciliación, filtros y censura; verifica fuente física. Lote 40 crea una orden aislada y consulta ventas/rentabilidad positivas con la cuenta QA designada sólo en lectura. Los controles fallidos o no ejecutados no se certifican y se registran por lote.
+- Lote 37: permanece sin cambio de política ni migración; el servicio vigente consume una configuración global, por lo que no existe prueba de propiedad multiempresa. Se comprueba catálogo y columna de propiedad sin alterar datos. No se asignan históricos por inferencia; requiere diseño/migración con respaldo y propiedad explícita. No bloquea la recolección de evidencia independiente de los demás lotes, pero impide declarar cierre 35–40 completo. El resultado agregado debe reflejar esta brecha. No se repiten pruebas causales aprobadas.
+- Conserva 92/150 rutas certificadas, 58 pendientes y 54/54 prioritarias hasta resultado positivo; no cambia esquema, código de aplicación, ni datos comerciales de empresas preexistentes. El usuario designado sólo se consulta. Cero operaciones con proveedores externos, revocación obligatoria, evidencias sin credenciales. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-14 Honduras — Cierre secuencial lote 35 (LIVE, pendiente de resultado)
 
 - Orden del propietario: un lote activo y como máximo uno en cola. No se abre otro lote; se cierra primero el residual LIVE de reservas. El workflow espera el resultado aprobado de 49354722054 (lote 40 ya iniciado) antes de acceder a QA.

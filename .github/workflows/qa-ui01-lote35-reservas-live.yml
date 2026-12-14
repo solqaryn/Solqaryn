@@ -1,4 +1,4 @@
-name: QA - Lote 35 reservas LIVE
+name: QA - Cierre LIVE lotes 35-40
 
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   causal:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'f6672cbebc6b0c66d8c1c7a05a12d22fffc34bcb'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '7e8b7bc630484453234745e8416838fb3a2a9071'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -42,9 +42,9 @@ jobs:
           exit 1
   residual:
     needs: causal
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'f6672cbebc6b0c66d8c1c7a05a12d22fffc34bcb'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '7e8b7bc630484453234745e8416838fb3a2a9071'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     environment: QA
     env:
       DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
@@ -71,9 +71,10 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          python3 -m py_compile .github/qa/qa-lote35-reservas-run.py .github/qa/qa_lote35_reservas_verify.py .github/qa/test_qa_lote35_reservas_verify.py
-          (cd .github/qa && python3 -m unittest -v test_qa_lote35_reservas_verify)
+          python3 -m py_compile .github/qa/qa-lote35-reservas-run.py .github/qa/qa_lote35_reservas_verify.py .github/qa/test_qa_lote35_reservas_verify.py .github/qa/qa_lote36_trazabilidad_verify.py .github/qa/test_qa_lote36_trazabilidad_verify.py
+          (cd .github/qa && python3 -m unittest -v test_qa_lote35_reservas_verify test_qa_lote36_trazabilidad_verify)
           node --check .github/qa/qa-lote35-reservas-live.mjs
+          node --check .github/qa/qa-lotes36-40-live.mjs
       - name: Cliente MySQL 8.4.11 fijado y BCrypt
         env:
           QA_REFERENCE_CONTAINER: ${{ job.services.mysql.id }}
@@ -106,7 +107,8 @@ jobs:
           import ts from 'typescript';
           import { resolve } from 'node:path';
           const file=resolve('../.github/qa/qa-lote35-reservas-live.mjs');
-          const program=ts.createProgram([file],{
+          const residualFile=resolve('../.github/qa/qa-lotes36-40-live.mjs');
+          const program=ts.createProgram([file,residualFile],{
             allowJs:true,checkJs:true,noEmit:true,skipLibCheck:true,
             target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.NodeNext,
             types:['node'],typeRoots:[resolve('node_modules/@types')]
@@ -114,8 +116,10 @@ jobs:
           const source=program.getSourceFile(file);
           if(!source)throw Error('Missing LIVE source');
           const referenceCodes=new Set([2304,2552,18004,2448,2454]);
-          const diagnostics=[...program.getSyntacticDiagnostics(source),
-            ...program.getSemanticDiagnostics(source).filter(d=>referenceCodes.has(d.code))];
+          const residualSource=program.getSourceFile(residualFile);
+          if(!residualSource)throw Error('Missing residual source');
+          const diagnostics=[source,residualSource].flatMap(s=>[...program.getSyntacticDiagnostics(s),
+            ...program.getSemanticDiagnostics(s).filter(d=>referenceCodes.has(d.code))]);
           if(diagnostics.length){
             for(const d of diagnostics){
               const pos=d.start===undefined?null:source.getLineAndCharacterOfPosition(d.start);
@@ -133,11 +137,14 @@ jobs:
             timeout --kill-after=15s 3m ./node_modules/.bin/playwright install-deps chromium
             smoke
           fi
-      - name: Tres rutas de reservas LIVE y conciliacion fisica QA
-        timeout-minutes: 45
+      - name: Cierre coordinado LIVE 35-40 y conciliaciones fisicas
+        timeout-minutes: 85
         env:
           GH_TOKEN: ${{ github.token }}
           DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
         run: python3 .github/qa/qa-lote35-reservas-run.py
       - name: Revocacion independiente de empresas y usuarios de prueba
         if: always()
@@ -151,9 +158,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: qa-lote35-reservas-live
+          name: qa-lotes35-40-cierre-live
           path: |
-            ${{ runner.temp }}/qa-lote35-reservas-result.json
+            ${{ runner.temp }}/qa-lotes35-40-result.json
             ${{ runner.temp }}/qa-lote35-reservas-*.started
             ${{ runner.temp }}/qa-lote35-reservas-*.png
           if-no-files-found: warn
