@@ -170,3 +170,61 @@ test('B real: empty, actual onboarding, replay and conflict, B cannot read A', a
     expect(denied.status(), 'B cannot read A using a route or header selector').toBe(403);
   }
 });
+
+/** C04-02.M04.01: private route is functional, not a static card or alias.
+ * Reuse actual A/B sessions after the existing onboarding and ledger oracles.
+ */
+for (const tenant of [1, 2]) {
+  test(`C0402 route: tenant ${tenant} direct navigation and reload preserve verified context`, async ({ page, request }) => {
+    await session(page, request, tenant === 1 ? 'c0402_admin_a' : 'c0402_admin_b', tenant);
+    const ownCode = tenant === 1 ? 'C0402A' : 'C0402B';
+    const otherCode = tenant === 1 ? 'C0402B' : 'C0402A';
+    const card = page.locator('.saas-card');
+    const mutations: string[] = [];
+    page.on('request', req => {
+      if (req.method() !== 'GET' && /\/saas\/tenants\//.test(new URL(req.url()).pathname)) mutations.push(req.method());
+    });
+    const assertOwn = async (response: Awaited<ReturnType<typeof openSubscription>>) => {
+      expect(response.status()).toBe(200);
+      expect((await response.json()).data.planCodigo).toBe(ownCode);
+      await expect(page).toHaveURL(/\/configuracion(?:[?#].*)?$/);
+      await expect(card.getByRole('heading', { name: tenant === 1 ? 'Plan C0402 A' : 'Plan C0402 B' })).toBeVisible();
+      await expect(card.getByRole('row', { name: tenant === 1 ? 'USUARIOS 7' : 'USUARIOS 19' })).toBeVisible();
+      await expect(card.getByText(otherCode, { exact: true })).toHaveCount(0);
+    };
+    await assertOwn(await openSubscription(page, tenant));
+    const fresh = page.waitForResponse(r => {
+      const url = new URL(r.url());
+      return ['localhost', '127.0.0.1'].includes(url.hostname) && url.protocol === 'http:' &&
+        url.port === '5005' && url.pathname === path(tenant) && r.request().method() === 'GET';
+    });
+    await page.reload();
+    await assertOwn(await fresh);
+    expect(mutations).toEqual([]);
+    await card.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/c0402-route-reload-${tenant}.png` });
+  });
+}
+
+test('C0402 route: unauthenticated browser cannot open private subscription', async ({ page }) => {
+  const reads: string[] = [];
+  page.on('request', req => {
+    if (/\/saas\/tenants\//.test(new URL(req.url()).pathname)) reads.push(req.method());
+  });
+  await page.goto('/configuracion');
+  await expect(page).toHaveURL(/\/login(?:[?#].*)?$/);
+  await expect(page.locator('.saas-card')).toHaveCount(0);
+  expect(reads).toEqual([]);
+});
+
+test('C0402 route: B JWT with foreign A tenant intent fails closed', async ({ page, request }) => {
+  await session(page, request, 'c0402_admin_b', 1);
+  const reads: string[] = [];
+  page.on('request', req => {
+    if (/\/saas\/tenants\//.test(new URL(req.url()).pathname)) reads.push(req.method());
+  });
+  await page.goto('/configuracion');
+  await expect(page).toHaveURL(/\/login(?:[?#].*)?$/);
+  await expect(page.locator('.saas-card')).toHaveCount(0);
+  expect(reads).toEqual([]);
+});
