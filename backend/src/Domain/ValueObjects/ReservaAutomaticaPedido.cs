@@ -65,6 +65,14 @@ public sealed class ReservaAutomaticaPedido
         var requerimientos = new Dictionary<int, int>();
         foreach (var detalle in detallesMaterializados)
         {
+            // Los servicios explícitos conservan cantidad y precio comerciales, pero
+            // nunca generan demanda física. Un snapshot desconocido no es un servicio.
+            if (detalle.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable)
+            {
+                if (detalle.ProductoVarianteId.HasValue || detalle.Cantidad <= 0 || detalle.PrecioUnitario <= 0)
+                    throw new InvalidOperationException("El snapshot del servicio no inventariable no es válido.");
+                continue;
+            }
             if (detalle.TipoInventarioSnapshot is { } tipo && tipo != TipoInventario.MercaderiaVenta)
                 throw new InvalidOperationException("El snapshot comercial no permite reservas físicas.");
             if (detalle.ProductoVarianteId is not int varianteId || varianteId <= 0)
@@ -73,6 +81,9 @@ public sealed class ReservaAutomaticaPedido
             var cantidad = ConvertirCantidadEntera(detalle.Cantidad);
             requerimientos[varianteId] = checked(requerimientos.GetValueOrDefault(varianteId) + cantidad);
         }
+
+        if (requerimientos.Count == 0)
+            throw new InvalidOperationException("Un pedido sin mercadería no admite una reserva física.");
 
         var asignacionesMaterializadas = asignaciones.ToList();
         if (asignacionesMaterializadas.Count == 0)

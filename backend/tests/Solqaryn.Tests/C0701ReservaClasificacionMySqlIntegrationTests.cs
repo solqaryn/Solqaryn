@@ -23,7 +23,7 @@ namespace Solqaryn.Tests;
 [Trait("Category", "Integration")]
 public sealed class C0701ReservaClasificacionMySqlIntegrationTests
 {
-    private sealed record Seed(int OrderId, int WarehouseId, int[] Products, int[] Variants, int[] Stocks, string Suffix);
+    private sealed record Seed(int OrderId, int WarehouseId, int[] Products, int[] Variants, int[] Stocks, string Suffix, int ServiceId);
 
     [Fact]
     public async Task MixedClassification_DeniesWithoutEffects_ThenAuditFailureRollsBack_AndReplayIsIdempotent()
@@ -111,6 +111,15 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                 line.EstablecerValores(i == 0 ? 2m : 1m, 25m);
                 quote.Detalles.Add(line);
             }
+            // Servicio persistente sin variante: su cantidad fraccionaria es comercial.
+            var servicio = new Producto { Nombre = "QA Servicio " + suffix, Precio = 40m,
+                Cantidad = 0, TipoInventario = TipoInventario.ServicioNoInventariable };
+            db.Productos.Add(servicio);
+            await db.SaveChangesAsync();
+            var lineaServicio = new CotizacionDetalle { ProductoId = servicio.Id, Producto = servicio,
+                ProductoNombreSnapshot = servicio.Nombre, TipoInventarioSnapshot = servicio.TipoInventario };
+            lineaServicio.EstablecerValores(1.5m, 40m);
+            quote.Detalles.Add(lineaServicio);
             db.Cotizaciones.Add(quote);
             await db.SaveChangesAsync();
             quote.Enviar(actor, DateTime.UtcNow);
@@ -121,7 +130,7 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
             db.PedidosVenta.Add(order);
             await db.SaveChangesAsync();
             return new Seed(order.Id, warehouse.Id, products.Select(p => p.Id).ToArray(),
-                variants.Select(v => v.Id).ToArray(), stocks.Select(e => e.Id).ToArray(), suffix);
+                variants.Select(v => v.Id).ToArray(), stocks.Select(e => e.Id).ToArray(), suffix, servicio.Id);
         }
 
         static ConfirmarPedidoVentaDto Request(Seed s)
@@ -176,7 +185,16 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
         async Task VerifyAsync(int tenant, Seed s, bool confirmed)
         {
             await using var verify = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant));
-            var order = await verify.PedidosVenta.AsNoTracking().SingleAsync(x => x.Id == s.OrderId);
+            var order = await verify.PedidosVenta.AsNoTracking().Include(x => x.Detalles).SingleAsync(x => x.Id == s.OrderId);
+            Assert.Equal(135m, order.Total);
+            Assert.Equal(3, order.Detalles.Count);
+            var servicio = Assert.Single(order.Detalles.Where(x => x.ProductoId == s.ServiceId));
+            Assert.Equal(TipoInventario.ServicioNoInventariable, servicio.TipoInventarioSnapshot);
+            Assert.Null(servicio.ProductoVarianteId);
+            Assert.Equal(1.5m, servicio.Cantidad);
+            Assert.Equal(40m, servicio.PrecioUnitario);
+            Assert.False(await verify.ProductoVariantes.AnyAsync(x => x.ProductoId == s.ServiceId));
+            Assert.Equal(0, (await verify.Productos.SingleAsync(x => x.Id == s.ServiceId)).Cantidad);
             Assert.Equal(tenant, order.EmpresaId);
             Assert.Equal(confirmed ? EstadoPedidoVenta.Confirmado : EstadoPedidoVenta.Borrador, order.Estado);
             for (int i = 0; i < s.Stocks.Length; i++)
@@ -267,6 +285,32 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                     Assert.Equal(1, await writer.Set<PedidoVentaDetalle>()
                         .Where(x => x.PedidoVentaId == seed.OrderId && x.ProductoId == seed.Products[1])
                         .ExecuteUpdateAsync(s => s.SetProperty(x => x.TipoInventarioSnapshot, (TipoInventario?)TipoInventario.MercaderiaVenta)));
+                }
+            }
+
+            // La reclasificación vigente del servicio debe impedir toda reserva física.
+            foreach (var (tenant, seed) in new[] { (a, sa), (b, sb) })
+            {
+                var access = Access(tenant);
+                await using (var writer = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var servicio = await writer.Productos.SingleAsync(x => x.Id == seed.ServiceId);
+                    servicio.TipoInventario = TipoInventario.InsumoAdministrativo;
+                    await writer.SaveChangesAsync();
+                }
+                await using (var deniedService = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                        Compose(deniedService, access).ConfirmarAsync(seed.OrderId, Request(seed)));
+                    Assert.Contains("no disponibles para reserva comercial", error.Message);
+                }
+                await VerifyAsync(tenant, seed, false);
+                access = Access(tenant);
+                await using (var restore = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var servicio = await restore.Productos.SingleAsync(x => x.Id == seed.ServiceId);
+                    servicio.TipoInventario = TipoInventario.ServicioNoInventariable;
+                    await restore.SaveChangesAsync();
                 }
             }
 

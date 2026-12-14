@@ -202,8 +202,15 @@ public sealed class PedidoVentaService : IPedidoVentaService
             if (reservaExistente is not null)
                 throw new BusinessRuleException("El pedido ya tiene una reserva automática persistida y no puede crear otra.");
 
-            if (pedido.Detalles.Any(x => x.TipoInventarioSnapshot is { } tipo && tipo != TipoInventario.MercaderiaVenta))
+            if (pedido.Detalles.Any(x =>
+                x.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable
+                    ? x.ProductoVarianteId.HasValue || x.PrecioUnitario <= 0
+                    : x.TipoInventarioSnapshot is { } tipo && tipo != TipoInventario.MercaderiaVenta))
                 throw new BusinessRuleException("El snapshot comercial del pedido no permite reservas físicas.");
+
+            var servicios = pedido.Detalles
+                .Where(x => x.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable)
+                .Select(x => x.ProductoId).Distinct().OrderBy(x => x).ToArray();
 
             var plan = pedido.PrepararReservaAutomatica(asignaciones);
             // Bloquear primero los productos, después las variantes y existencias.
@@ -215,9 +222,23 @@ public sealed class PedidoVentaService : IPedidoVentaService
             var productosPersistidos = await productos.GetByIdsForReadLockAsync(productoIds);
             if (productosPersistidos.Count != productoIds.Length ||
                 !productosPersistidos.Select(x => x.Id).ToHashSet().SetEquals(productoIds) ||
-                productosPersistidos.Any(x => !x.Activo || x.Eliminado ||
-                    x.TipoInventario != TipoInventario.MercaderiaVenta))
+                productosPersistidos.Any(x => !x.Activo || x.Eliminado))
                 throw new BusinessRuleException("El pedido contiene productos no disponibles para reserva comercial.");
+
+            var productosPorId = productosPersistidos.ToDictionary(x => x.Id);
+            foreach (var detalle in pedido.Detalles)
+            {
+                var producto = productosPorId[detalle.ProductoId];
+                var servicio = detalle.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable;
+                if (producto.TipoInventario != (servicio
+                    ? TipoInventario.ServicioNoInventariable : TipoInventario.MercaderiaVenta) ||
+                    (servicio && (producto.Cantidad != 0 || producto.Precio <= 0)))
+                    throw new BusinessRuleException("El pedido contiene productos no disponibles para reserva comercial.");
+            }
+
+            foreach (var productoId in servicios)
+                if ((await variantes.GetByProductoIdAsync(productoId, true)).Count != 0)
+                    throw new BusinessRuleException("Un servicio no inventariable no admite variantes físicas.");
 
             var varianteIds = plan.Asignaciones.Select(x => x.ProductoVarianteId).Distinct().OrderBy(x => x).ToArray();
             // El lock SQL no refresca una entidad EF que ya estaba rastreada.
@@ -233,7 +254,8 @@ public sealed class PedidoVentaService : IPedidoVentaService
                     throw new BusinessRuleException($"La variante {variante.Id} no está activa para reservar inventario.");
             }
 
-            if (pedido.Detalles.Any(detalle => detalle.ProductoVarianteId is not int varianteId ||
+            if (pedido.Detalles.Where(detalle => detalle.TipoInventarioSnapshot != TipoInventario.ServicioNoInventariable)
+                .Any(detalle => detalle.ProductoVarianteId is not int varianteId ||
                 !vigentesPorId.TryGetValue(varianteId, out var variante) ||
                 variante.ProductoId != detalle.ProductoId))
                 throw new BusinessRuleException("La variante asignada no corresponde al producto del pedido.");
