@@ -873,6 +873,67 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(TipoInventario.ServicioNoInventariable, persisted.Detalles.Single().TipoInventarioSnapshot);
                     Assert.Single(await verifyDraft.RegistrosAuditoria.Where(x => x.Entidad == "Venta" && x.ReferenciaId == ventaId && x.EmpresaId == tenant && x.Accion == AccionPermiso.Editar).ToListAsync());
                 }
+                // Baja lógica comercial: el recibo y la conservación de las líneas
+                // son parte de la misma transacción, incluso cuando el INSERT falla.
+                int ventaDescartadaId;
+                access = Access(tenant);
+                await using (var draftDb = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var descartada = await ComposeVentas(draftDb, access, tenant).CreateAsync(new CreateVentaDto
+                    {
+                        ClienteId = clienteId, MetodoPago = codigoPago, EstadoPago = "Pagado",
+                        Detalles = [new VentaDetalleInputDto { ProductoId = productoId, Cantidad = 2, PrecioUnitario = 1m }]
+                    });
+                    ventaDescartadaId = descartada.Id;
+                }
+                var contextoAjeno = Access(tenant == a ? b : a);
+                await using (var ajenoDb = new AppDbContext(options, tenantHttpContextAccessor: contextoAjeno))
+                    Assert.False(await ComposeVentas(ajenoDb, contextoAjeno, tenant == a ? b : a).DeleteBorradorAsync(ventaDescartadaId));
+                await using (var ddl = new AppDbContext(options))
+                    await ddl.Database.ExecuteSqlRawAsync("CREATE TRIGGER qa_venta_delete_audit_fail BEFORE INSERT ON RegistrosAuditoria FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'qa-delete-rollback'");
+                try
+                {
+                    await using var failedDb = new AppDbContext(options, tenantHttpContextAccessor: access);
+                    var error = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                        ComposeVentas(failedDb, access, tenant).DeleteBorradorAsync(ventaDescartadaId));
+                    Assert.Contains("qa-delete-rollback", error.ToString());
+                }
+                finally
+                {
+                    await using var ddl = new AppDbContext(options);
+                    await ddl.Database.ExecuteSqlRawAsync("DROP TRIGGER qa_venta_delete_audit_fail");
+                }
+                await using (var verifyRollback = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                {
+                    var borrador = await verifyRollback.Ventas.AsNoTracking().Include(x => x.Detalles)
+                        .SingleAsync(x => x.Id == ventaDescartadaId);
+                    Assert.False(borrador.Eliminado);
+                    Assert.Equal(150m, borrador.Total);
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, borrador.Detalles.Single().TipoInventarioSnapshot);
+                    Assert.False(await verifyRollback.RegistrosAuditoria.AnyAsync(x => x.Entidad == "Venta" &&
+                        x.ReferenciaId == ventaDescartadaId && x.Accion == AccionPermiso.Eliminar));
+                }
+                await using (var deleteDb = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    Assert.True(await ComposeVentas(deleteDb, access, tenant).DeleteBorradorAsync(ventaDescartadaId));
+                await using (var repeatDb = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    Assert.False(await ComposeVentas(repeatDb, access, tenant).DeleteBorradorAsync(ventaDescartadaId));
+                await using (var verifyDelete = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                {
+                    Assert.False(await verifyDelete.Ventas.AnyAsync(x => x.Id == ventaDescartadaId));
+                    // Lectura de evidencia en laboratorio, con predicado explícito de empresa.
+                    var descartada = await verifyDelete.Ventas.IgnoreQueryFilters().AsNoTracking()
+                        .SingleAsync(x => x.Id == ventaDescartadaId && x.EmpresaId == tenant);
+                    Assert.True(descartada.Eliminado);
+                    Assert.Equal(actor, descartada.EliminadoPorUsuarioId);
+                    var detalle = await verifyDelete.VentaDetalles.IgnoreQueryFilters().AsNoTracking()
+                        .SingleAsync(x => x.VentaId == ventaDescartadaId && x.EmpresaId == tenant);
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, detalle.TipoInventarioSnapshot);
+                    Assert.Equal(2m, detalle.Cantidad);
+                    Assert.Equal(75m, detalle.PrecioUnitario);
+                    Assert.Single(await verifyDelete.RegistrosAuditoria.Where(x => x.Entidad == "Venta" &&
+                        x.ReferenciaId == ventaDescartadaId && x.EmpresaId == tenant && x.Accion == AccionPermiso.Eliminar).ToListAsync());
+                    Assert.False(await verifyDelete.Set<MovimientoInventario>().AnyAsync(x => x.ProductoId == productoId));
+                }
                 // La lectura rastreada anterior no puede autorizar un precio ya modificado
                 // por otra transacción. Reutilizar los consumidores reales y comprobar MySQL.
                 access = Access(tenant);

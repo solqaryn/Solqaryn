@@ -541,17 +541,45 @@ public class VentaService : IVentaService
 
     public async Task<bool> DeleteBorradorAsync(int id)
     {
-        var venta = await _ventaRepository.GetByIdAsync(id);
-        if (venta is null) return false;
+        Venta? ventaLegacy = null;
+        var eliminado = false;
+        await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            // Serializar con la confirmación y observar la propiedad vigente antes
+            // de decidir qué tratamiento corresponde al snapshot persistido.
+            var venta = await _ventaRepository.GetByIdForUpdateAsync(id);
+            if (venta is null) return;
+            if (venta.Estado != EstadoDocumento.Borrador)
+                throw new BusinessRuleException("Solo se pueden eliminar ventas en estado Borrador.");
 
-        if (venta.Estado != EstadoDocumento.Borrador)
-            throw new BusinessRuleException("Solo se pueden eliminar ventas en estado Borrador.");
-
-        venta.Detalles.Clear();
-        _ventaRepository.Update(venta);
-        var eliminado = await _ventaRepository.SaveChangesAsync();
-        if (eliminado)
-            await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Eliminar, $"Borrador de venta eliminado: {venta.NumeroVenta}", venta.Id);
+            if (venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable))
+            {
+                ValidarSnapshotsVenta(venta);
+                // Baja lógica de la cabecera rastreada; no vaciar ni reescribir
+                // detalles históricos (tampoco consultar el precio actual).
+                var ahora = DateTime.UtcNow;
+                venta.Eliminado = true;
+                venta.FechaEliminacion = ahora;
+                venta.EliminadoPorUsuarioId = _currentUser.UsuarioId;
+                venta.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
+                venta.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
+                venta.FechaActualizacion = ahora;
+                eliminado = await _ventaRepository.SaveChangesAsync();
+                if (eliminado)
+                    await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Eliminar,
+                        $"Borrador de venta eliminado: {venta.NumeroVenta}", venta.Id, entidad: "Venta");
+            }
+            else
+            {
+                // Conservar el comportamiento histórico del repositorio para mercancía.
+                venta.Detalles.Clear();
+                _ventaRepository.Update(venta);
+                eliminado = await _ventaRepository.SaveChangesAsync();
+                ventaLegacy = venta;
+            }
+        });
+        if (eliminado && ventaLegacy is not null)
+            await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Eliminar, $"Borrador de venta eliminado: {ventaLegacy.NumeroVenta}", ventaLegacy.Id);
         return eliminado;
     }
 

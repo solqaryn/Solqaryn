@@ -190,6 +190,19 @@ public class VentaServiceTests
     }
 
     [Fact]
+    public async Task DeleteBorradorAsync_ServicioSinEmpresaVerificada_NoMutaSnapshot()
+    {
+        var venta = VentaDePrueba();
+        venta.EmpresaId = 17;
+        venta.Detalles.Single().TipoInventarioSnapshot = TipoInventario.ServicioNoInventariable;
+        _ventaRepoMock.Setup(r => r.GetByIdForUpdateAsync(venta.Id)).ReturnsAsync(venta);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.DeleteBorradorAsync(venta.Id));
+        Assert.False(venta.Eliminado);
+        Assert.Single(venta.Detalles);
+        _ventaRepoMock.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
     public async Task CreateAsync_ClienteAutomatico_HeredaTenantRBAC_NoHeader()
     {
         var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
