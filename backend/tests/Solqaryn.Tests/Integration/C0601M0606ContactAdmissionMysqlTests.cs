@@ -199,6 +199,23 @@ public sealed class C0601M0606ContactAdmissionMysqlTests
                 Assert.Equal(7L, await Rows(isolated));
             }
             source.Failure = null;
+
+            // Even a matching source/profile must not read contact input for a
+            // noncanonical revision. The old boundary parsed malformed bodies
+            // and reported 400 before the consent preflight could reject it.
+            var verified = source.Value;
+            foreach (var invalidRevision in new[] { "/invalid", "legal/fixture", new string('a', 81) })
+            {
+                var invalidProfile = profile with { Revision = invalidRevision };
+                source.Value = verified with { Revision = invalidRevision, HttpPolicy = invalidProfile };
+                using var invalidBoundary = new C0601ContactHttpBoundary(invalidProfile, source, clock, worker2);
+                using var invalidHost = await HostFor(invalidBoundary);
+                using var invalidClient = invalidHost.GetTestClient();
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, await Send(invalidClient, "{"));
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, await Send(invalidClient, Body("http0006")));
+                Assert.Equal(7L, await Rows(isolated));
+            }
+            source.Value = verified;
             source.Value = source.Value with { Revoked = true };
             Assert.Equal(HttpStatusCode.ServiceUnavailable, await Send(client2, Body("http0006")));
             Assert.Equal(7L, await Rows(isolated));

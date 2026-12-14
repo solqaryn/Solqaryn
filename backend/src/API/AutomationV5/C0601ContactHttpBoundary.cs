@@ -30,7 +30,7 @@ public sealed class C0601ContactHttpBoundary : IDisposable
         _preflight = new(source, clock);
         // Technical resource ceilings, not approved policy values or defaults.
         if (!profile.SourceVerified || !profile.SecurityApprovalVerified ||
-            string.IsNullOrWhiteSpace(profile.Revision) || profile.ContentSha256 is not { Length: 64 } ||
+            !ValidRevision(profile.Revision) || profile.ContentSha256 is not { Length: 64 } ||
             !profile.ContentSha256.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f') ||
             profile.MaxBodyBytes is < 1 or > 65536 || profile.MaxAttempts is < 1 or > 10000 ||
             profile.MaxConcurrent is < 1 or > 32 ||
@@ -172,6 +172,14 @@ public sealed class C0601ContactHttpBoundary : IDisposable
         payload = new(name, email, message, nonce);
         return true;
     }
+
+    // Match the consent preflight's canonical revision grammar before reading a body.
+    private static bool ValidRevision(string? value) =>
+        value is { Length: >= 1 and <= 80 } && IsAsciiAlphaNumeric(value[0]) &&
+        value.All(c => IsAsciiAlphaNumeric(c) || c is '-' or '_' or '.');
+
+    private static bool IsAsciiAlphaNumeric(char c) =>
+        c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9';
 
     public void Dispose()
     {

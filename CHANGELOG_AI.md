@@ -1830,3 +1830,8 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ## 2026-12-14 - C07-01.M06.06 selección Angular de servicios y snapshot en venta/factura
 
 - DEV01 base `9f481ce65a2b159ef67d90c7e0badbf836adfe4a`: reutiliza GET privado Productos con grant/capacidad existente Productos:Ver y contexto tenant vigente. Filtro SQL por clasificación antes de paginar, no altera catálogo público ni allowlists. El formulario añade servicio a la venta con precio del catálogo, sin variante/stock, rechaza contexto obsoleto y conserva escáner físico. Detalle de venta/factura usa snapshot persistido, no reclasifica historia. Extiende fixture Oracle A/B y prueba dirigida de formulario; CI y Chromium pendientes. Referencias SKREF10 Angular, SKREF03 Impeccable y SKREF06 Humanizer fijadas. Sin nuevas autorizaciones ni A5 propio.
+
+
+### 2026-12-14 — DEV03 — C06-01.M06.06: revision institucional canonica antes de parseo
+
+- TASK_ID=6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID=6dc9835c-f210-832f-9cac-905a17f7866e; BASE=a9867efa03d66d62f1bae477f0e6b6d60bfb5613; V17=2000000901; R5. OP07: el perfil HTTP ahora rechaza revisiones institucionales no canonicas antes de leer el cuerpo, coherente con el preflight de consentimiento; evita tratar la entrada como 400 cuando el perfil del servidor no es utilizable. Tres perfiles sinteticos invalidos, dos negativos HTTP cada uno, y readback MySQL sin nuevas reservas en el Fact existente; conserva positivos, replay, cuotas, revocacion y errores de fuente. No cambia DI, permisos, contratos, esquema, retencion ni habilitacion de captura. A5 ajena y fuente institucional/composicion efectiva pendientes; Scope Lock base 49252549036 y V5 49252548784 SUCCESS. CI causal requerida; revert ordinario dev.
