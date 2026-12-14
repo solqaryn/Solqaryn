@@ -9,6 +9,7 @@ on:
       - 'frontend/playwright.c04-02-m04-02-real.config.ts'
       - 'frontend/src/app/features/configuracion/suscripcion-saas-card.component.ts'
       - 'frontend/src/app/services/suscripcion-saas.service.ts'
+      - 'backend/src/API/Middleware/UnscopedCommercialTenantGuardMiddleware.cs'
       - 'backend/src/API/Controllers/SuscripcionesSaaSController.cs'
       - 'backend/src/Application/Services/SuscripcionesSaaSService.cs'
       - 'backend/src/Infrastructure/Repositories/SuscripcionesSaaSRepository.cs'
@@ -93,11 +94,12 @@ jobs:
         run: |
           set -euo pipefail
           dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build --no-launch-profile
-      - name: Levantar API real local
-        working-directory: backend
+      - name: Levantar API real local con cuarentena intacta
+        working-directory: backend/src/API
         run: |
           set -euo pipefail
-          nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > c0402-api.log 2>&1 &
+          nohup env MultiEmpresa__PrivateSaasSubscriptionDevPilotEnabled=false dotnet bin/Release/net10.0/Solqaryn.API.dll > ../../c0402-api.log 2>&1 &
+          echo $! > ../../c0402-api.pid
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:5005/health >/dev/null && curl --fail --silent http://127.0.0.1:5005/health/ready >/dev/null; then
               echo 'C0402_API_READY'
@@ -105,7 +107,7 @@ jobs:
             fi
             sleep 2
           done
-          cat c0402-api.log >&2
+          cat ../../c0402-api.log >&2
           exit 1
       - name: Sembrar identidades CI con autoridad real en MySQL
         shell: bash
@@ -204,6 +206,34 @@ jobs:
           ledger="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci -Nse "SELECT COUNT(*) FROM SuscripcionSaaSIdempotencia WHERE EmpresaId IN (1,2) AND IdempotencyKey IN ('c0402-quarantine-1','c0402-quarantine-2');")"
           test "$ledger" = '0'
           echo 'C0402_QUARANTINE_SQL_UNCHANGED'
+      - name: Reiniciar únicamente API efímera con piloto SaaS DEV
+        working-directory: backend/src/API
+        run: |
+          set -euo pipefail
+          pid="$(cat ../../c0402-api.pid)"
+          [[ "$pid" =~ ^[0-9]+$ ]]
+          kill "$pid"
+          for attempt in $(seq 1 30); do
+            if ! curl --silent --max-time 2 http://127.0.0.1:5005/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          if curl --silent --max-time 2 http://127.0.0.1:5005/health >/dev/null; then
+            echo 'C0402_PREVIOUS_API_STILL_RUNNING' >&2
+            exit 1
+          fi
+          nohup env MultiEmpresa__PrivateSaasSubscriptionDevPilotEnabled=true dotnet bin/Release/net10.0/Solqaryn.API.dll > ../../c0402-api-pilot.log 2>&1 &
+          echo $! > ../../c0402-api.pid
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:5005/health >/dev/null && curl --fail --silent --max-time 2 http://127.0.0.1:5005/health/ready >/dev/null; then
+              echo 'C0402_DEV_PILOT_API_READY'
+              exit 0
+            fi
+            sleep 2
+          done
+          cat ../../c0402-api-pilot.log >&2
+          exit 1
       - name: Angular real con JWT firmado y denegaciones A/B
         working-directory: frontend
         run: npx playwright test e2e/c04-02-m04-02-real.e2e.ts --config=playwright.c04-02-m04-02-real.config.ts --workers=1 --retries=0 --grep-invert '@quarantine'
@@ -217,6 +247,8 @@ jobs:
           test "$rows" = "$(printf '1:C0402A\n2:C0402B')"
           ledger="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci -Nse "SELECT COUNT(*) FROM SuscripcionSaaSIdempotencia WHERE EmpresaId=2 AND IdempotencyKey='c0402-ci-onboarding-b';")"
           test "$ledger" = '1'
+          cross_ledger="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci -Nse "SELECT COUNT(*) FROM SuscripcionSaaSIdempotencia WHERE IdempotencyKey LIKE 'c0402-cross-%';")"
+          test "$cross_ledger" = '0'
       - name: Preflight zoom nativo y captura X11
         working-directory: frontend
         shell: bash
@@ -234,6 +266,55 @@ jobs:
         working-directory: frontend
         shell: bash
         run: xvfb-run -a -s '-screen 0 1600x1200x24' node e2e/c04-02-m04-02-native-zoom.mjs
+      - name: Revocación real de membresía y grants SaaS en MySQL efímero
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql_container="$(docker ps --filter 'ancestor=mysql:8.4' --format '{{.ID}}' | head -n 1)"
+          test -n "$mysql_container"
+          sql() { docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci -Nse "$1"; }
+          base='http://127.0.0.1:5005'
+          login() {
+            curl --fail --silent --show-error --max-time 15 "$base/auth/login" \
+              -H 'Content-Type: application/json' \
+              --data "$(jq -nc --arg u c0402_admin_b --arg p "$C0402_TEST_PASSWORD" '{nombreUsuario:$u,password:$p}')" \
+              | jq -er '.data.token'
+          }
+          token="$(login)"
+          echo "::add-mask::$token"
+          read_status() {
+            curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer $token" -H 'X-Empresa-Id: 2' \
+              "$base/saas/tenants/2/suscripcion"
+          }
+          write_status() {
+            curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer $token" -H 'X-Empresa-Id: 2' \
+              -H 'Content-Type: application/json' -H 'Idempotency-Key: c0402-denied-grant' \
+              --data '{"planCodigo":"C0402B","inicioUtc":"2026-01-01T00:00:00Z"}' \
+              "$base/saas/tenants/2/onboarding"
+          }
+          role="$(sql "SELECT ue.RolId FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId WHERE u.NombreUsuario='c0402_admin_b' AND ue.EmpresaId=2 AND ue.Activa=TRUE;")"
+          [[ "$role" =~ ^[1-9][0-9]*$ ]]
+          test "$(read_status)" = '200'
+          sql "UPDATE UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId SET ue.Activa=FALSE WHERE u.NombreUsuario='c0402_admin_b' AND ue.EmpresaId=2;"
+          status="$(read_status)"
+          [[ "$status" == '401' || "$status" == '403' ]]
+          sql "UPDATE UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId SET ue.Activa=TRUE WHERE u.NombreUsuario='c0402_admin_b' AND ue.EmpresaId=2;"
+          token="$(login)"
+          echo "::add-mask::$token"
+          test "$(read_status)" = '200'
+          # Configuracion=13, Crear=2, Ver=1, Ambito Empresa=1 (enums del dominio).
+          test "$(sql "SELECT COUNT(*) FROM RolPermisos rp JOIN Permisos p ON p.Id=rp.PermisoId WHERE rp.RolId=$role AND p.Modulo=13 AND p.Accion=2 AND p.Ambito=1;")" = '1'
+          sql "DELETE rp FROM RolPermisos rp JOIN Permisos p ON p.Id=rp.PermisoId WHERE rp.RolId=$role AND p.Modulo=13 AND p.Accion=2 AND p.Ambito=1;"
+          test "$(write_status)" = '403'
+          test "$(read_status)" = '200'
+          test "$(sql "SELECT COUNT(*) FROM RolPermisos rp JOIN Permisos p ON p.Id=rp.PermisoId WHERE rp.RolId=$role AND p.Modulo=13 AND p.Accion=1 AND p.Ambito=1;")" = '1'
+          sql "DELETE rp FROM RolPermisos rp JOIN Permisos p ON p.Id=rp.PermisoId WHERE rp.RolId=$role AND p.Modulo=13 AND p.Accion=1 AND p.Ambito=1;"
+          test "$(read_status)" = '403'
+          test "$(sql "SELECT COUNT(*) FROM SuscripcionSaaSIdempotencia WHERE IdempotencyKey='c0402-denied-grant';")" = '0'
+          test "$(sql "SELECT COUNT(*) FROM Suscripciones WHERE EmpresaId IN (1,2);")" = '2'
+          echo 'C0402_MEMBERSHIP_AND_GRANT_REVOCATION_SQL_VERIFIED'
       - name: Evidencia de fallos y capturas
         if: always()
         uses: actions/upload-artifact@v4

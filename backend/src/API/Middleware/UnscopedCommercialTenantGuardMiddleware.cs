@@ -603,6 +603,10 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
             if (empresas.Length == 2 && await AutorizarLecturaAuditoriaDevAsync(httpContext))
                 return;
 
+            // Explicit DEV-only authorization for existing tenant-bound SaaS actions.
+            if (empresas.Length == 2 && await AutorizarSuscripcionSaaSDevAsync(httpContext))
+                return;
+
             if (empresas.Length == 2 && await AutorizarOperacionPilotoAsync(httpContext, db))
                 return;
 
@@ -656,6 +660,95 @@ public sealed class UnscopedCommercialTenantGuardMiddleware
         TenantPermissionContext.MarkAuthorizedEmpresaId(http, empresaId);
         http.Response.Headers.CacheControl = "private, no-store, max-age=0";
         http.Response.Headers.Remove("ETag");
+        await _next(http);
+        return true;
+    }
+
+    // C04-02: default off; a specific existing MVC action, authenticated
+    // principal, route/selector agreement and current SQL membership/RBAC
+    // must all agree. MVC and the SaaS service independently recheck access.
+    private async Task<bool> AutorizarSuscripcionSaaSDevAsync(HttpContext http)
+    {
+        var services = http.RequestServices;
+        if (services is null ||
+            services.GetService<IHostEnvironment>()?.IsDevelopment() != true ||
+            services.GetService<IConfiguration>()?.GetValue<bool>(
+                "MultiEmpresa:PrivateSaasSubscriptionDevPilotEnabled") != true)
+            return false;
+
+        var action = http.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>();
+        if (action is null ||
+            action.ControllerTypeInfo.AsType() != typeof(Solqaryn.API.Controllers.SuscripcionesSaaSController))
+            return false;
+
+        var parts = http.Request.Path.Value?.Split('/', StringSplitOptions.None);
+        if (parts is null || (parts.Length != 5 && parts.Length != 7) ||
+            parts[0] != string.Empty ||
+            !parts[1].Equals("saas", StringComparison.OrdinalIgnoreCase) ||
+            !parts[2].Equals("tenants", StringComparison.OrdinalIgnoreCase) ||
+            parts[3].Length is < 1 or > 10 ||
+            !parts[3].All(c => c is >= '0' and <= '9') ||
+            !int.TryParse(parts[3], out var empresaId) || empresaId <= 0 ||
+            !http.Request.RouteValues.TryGetValue("empresaId", out var routeId) ||
+            !int.TryParse(routeId?.ToString(), out var routedEmpresaId) ||
+            routedEmpresaId != empresaId)
+            return false;
+
+        var lectura = HttpMethods.IsGet(http.Request.Method) &&
+            ((parts.Length == 5 &&
+              ((parts[4].Equals("suscripcion", StringComparison.OrdinalIgnoreCase) &&
+                action.MethodInfo.Name == nameof(Solqaryn.API.Controllers.SuscripcionesSaaSController.ObtenerActual)) ||
+               (parts[4].Equals("limites", StringComparison.OrdinalIgnoreCase) &&
+                action.MethodInfo.Name == nameof(Solqaryn.API.Controllers.SuscripcionesSaaSController.ObtenerLimites)))) ||
+             (parts.Length == 7 &&
+              parts[4].Equals("modulos", StringComparison.OrdinalIgnoreCase) &&
+              parts[5].Length is > 0 and <= 120 &&
+              parts[6].Equals("entitlement", StringComparison.OrdinalIgnoreCase) &&
+              action.MethodInfo.Name == nameof(Solqaryn.API.Controllers.SuscripcionesSaaSController.EvaluarModulo)));
+        var alta = HttpMethods.IsPost(http.Request.Method) &&
+            parts.Length == 5 &&
+            parts[4].Equals("onboarding", StringComparison.OrdinalIgnoreCase) &&
+            action.MethodInfo.Name == nameof(Solqaryn.API.Controllers.SuscripcionesSaaSController.Onboarding);
+        if (!lectura && !alta)
+            return false;
+
+        http.Response.Headers.CacheControl = "private, no-store, max-age=0";
+        http.Response.Headers.Remove("ETag");
+        http.Response.OnStarting(() =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store, max-age=0";
+            http.Response.Headers.Remove("ETag");
+            return Task.CompletedTask;
+        });
+        if (http.User.Identity?.IsAuthenticated != true)
+        {
+            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return true;
+        }
+
+        var selectedEmpresaId = await TenantPermissionContext.RequireEmpresaIdAsync(
+            http, http.RequestAborted);
+        if (selectedEmpresaId != empresaId)
+            throw new ForbiddenAccessException("Selector de tenant ambiguo o ajeno.");
+
+        var actor = services.GetRequiredService<ICurrentUserService>();
+        var scope = await services.GetRequiredService<IUsuarioScopeService>()
+            .ObtenerActualAsync(empresaId, http.RequestAborted);
+        if (actor.UsuarioId is not > 0 || scope is null ||
+            scope.UsuarioId != actor.UsuarioId || scope.EmpresaId != empresaId)
+            throw new ForbiddenAccessException("Membresía tenant no autorizada.");
+
+        await services.GetRequiredService<IPermisoService>().VerificarPermisoAsync(
+            empresaId, ModuloSistema.Configuracion, alta ? AccionPermiso.Crear : AccionPermiso.Ver);
+
+        if (alta && (http.Request.ContentLength is not > 0 or > 32768 ||
+                     !http.Request.HasJsonContentType()))
+        {
+            http.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return true;
+        }
+
+        TenantPermissionContext.MarkAuthorizedEmpresaId(http, empresaId);
         await _next(http);
         return true;
     }

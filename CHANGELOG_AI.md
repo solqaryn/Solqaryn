@@ -1,5 +1,10 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - C04-02.M04.02: intervención manual autorizada, piloto SaaS DEV con aislamiento verificable
+
+- BASE_HEAD=6e081920aeba1e17bee074a38883af12930304ba; guard comercial P0 devuelve 503 a acciones SaaS con membresía válida. Se conserva cuarentena general y flag independiente OFF por defecto, exclusivamente Development. El piloto exige acción MVC exacta, método/ruta/empresa coincidentes, JWT autenticado, selector válido, membresía SQL vigente, RBAC Configuracion.Ver/Crear y no-store; MVC y servicio revalidan. Sin habilitación general, cobros, PSP, cambios de grants operativos, migraciones, configuración de Tasks, QA/main/PROD ni datos productivos.
+- CI real separa negativos con flag OFF de positivos con flag ON en API MySQL 8.4 efímera; mantiene pruebas previas y agrega límites, entitlement, selectors inválidos, cruces GET/POST, no-store y revocación física de membresía/grants con readback sin escrituras indebidas. Workflow causal incluye guard. SKREF-10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9; frontera JWT/RBAC/tenant revisada conforme SKREF-11 pin 49f948faa9258a0c61caceaf225e179651397431. Revisión estática; primera compilación y pruebas CI pendientes. Autoría y estado de DEV06 preservados, sin TASK_ID/RUN_ID manual ficticio ni LISTO/A5. Rollback: flag OFF y revert ordinario en dev.
+
 ## 2026-12-14 - DEV02 C15-04.M05.04: aceptación de edición de sucursal persistida
 
 - TASK_ID=6af16bb9492c8191b8e8c7d606f11507; RUN_ID=5c259df6-4fe0-8326-95ea-79f5872a8068; BASE_HEAD=8c6eff982f1247d02705c49aa822d43f603a6524. V19 autenticada 49370216925 SUCCESS; la matriz ERP todavía omitía `/sucursales/:id/editar`. Se añade grupo aislado con GET /sucursales/activas y detalle real, nombre persistido y oráculos existentes de contraste, teclado y geometría a 320/1366 px. No cambia runtime, permisos, datos ni contrato; si falta fixture falla explícitamente. Revisión textual de diff, primera ejecución CI pendiente; sin declarar PASS global ni A5/LISTO. Revert ordinario dev.

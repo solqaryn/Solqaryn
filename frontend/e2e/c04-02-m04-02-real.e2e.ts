@@ -97,6 +97,18 @@ test('A real: subscription and limits, B denied with A JWT even when selector st
   const body = await own.json();
   expect(body.success).toBe(true);
   expect(body.data.planCodigo).toBe('C0402A');
+  expect(own.headers()['cache-control']).toContain('no-store');
+  const limits = await request.get(api + '/saas/tenants/1/limites', { headers });
+  expect(limits.status()).toBe(200);
+  expect((await limits.json()).data.items).toEqual([{ clave: 'USUARIOS', valorMaximo: 7 }]);
+  expect(limits.headers()['cache-control']).toContain('no-store');
+  const entitlement = await request.get(api + '/saas/tenants/1/modulos/C0402_NO_EXISTE/entitlement', { headers });
+  expect(entitlement.status()).toBe(200);
+  expect((await entitlement.json()).data).toMatchObject({ planCodigo: 'C0402A', habilitado: false });
+  for (const selector of ['2', 'invalid', '1,2']) {
+    const invalid = await request.get(api + path(1), { headers: { ...headers, 'X-Empresa-Id': selector } });
+    expect(invalid.status()).toBe(403);
+  }
   const card = page.locator('.saas-card');
   await expect(card.getByRole('heading', { name: 'Plan C0402 A' })).toBeVisible();
   await expect(card.getByRole('row', { name: 'USUARIOS 7' })).toBeVisible();
@@ -106,6 +118,17 @@ test('A real: subscription and limits, B denied with A JWT even when selector st
   for (const selector of ['1', '2']) {
     const denied = await request.get(api + path(2), { headers: { ...headers, 'X-Empresa-Id': selector } });
     expect(denied.status(), 'A cannot read B using a route or header selector').toBe(403);
+    for (const suffix of ['limites', 'modulos/C0402_NO_EXISTE/entitlement']) {
+      const other = await request.get(api + '/saas/tenants/2/' + suffix, {
+        headers: { ...headers, 'X-Empresa-Id': selector }
+      });
+      expect(other.status()).toBe(403);
+    }
+    const crossWrite = await request.post(api + '/saas/tenants/2/onboarding', {
+      headers: { ...headers, 'X-Empresa-Id': selector, 'Idempotency-Key': 'c0402-cross-a-' + selector },
+      data: { planCodigo: 'C0402A', inicioUtc: '2026-01-01T00:00:00Z' }
+    });
+    expect(crossWrite.status()).toBe(403);
   }
   const anonymous = await request.get(api + path(1), { headers: { 'X-Empresa-Id': '1' } });
   expect(anonymous.status()).toBe(401);
