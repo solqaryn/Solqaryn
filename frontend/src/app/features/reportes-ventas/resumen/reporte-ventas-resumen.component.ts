@@ -51,7 +51,9 @@ import { ReporteVentasResumenDto } from '../../../core/models/reporte-ventas.mod
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
     `
+      :host { display: block; min-width: 0; max-width: 100%; }
       .summary-card {
+        min-width: 0;
         background: #fff;
         border-radius: 8px;
         padding: 1.5rem;
@@ -60,12 +62,14 @@ import { ReporteVentasResumenDto } from '../../../core/models/reporte-ventas.mod
       }
       .grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
         gap: 1rem;
       }
       .kpi {
         display: flex;
         flex-direction: column;
+        min-width: 0;
+        overflow-wrap: anywhere;
         padding: 1rem;
         background: #f8fafc;
         border-radius: 6px;

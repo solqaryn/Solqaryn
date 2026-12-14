@@ -28,7 +28,8 @@ export type { RentabilidadAgrupacion } from '../../../core/models/reporte-rentab
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
-    .agrupacion-container { display: flex; flex-direction: column; gap: 0.5rem; }
+    :host { display: block; min-width: 0; max-width: 100%; }
+    .agrupacion-container { min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
     .agrupacion-label { font-weight: 500; font-size: 0.875rem; color: #374151; }
     .agrupacion-select {
       padding: 0.5rem;
@@ -37,7 +38,9 @@ export type { RentabilidadAgrupacion } from '../../../core/models/reporte-rentab
       background-color: #fff;
       font-size: 0.875rem;
       color: #1f2937;
-      min-width: 200px;
+      min-width: min(100%, 200px);
+      max-width: 100%;
+      box-sizing: border-box;
     }
     .agrupacion-select:focus { outline: 2px solid #3b82f6; outline-offset: 2px; }
     .agrupacion-select:disabled { background-color: #f3f4f6; cursor: not-allowed; opacity: 0.7; }

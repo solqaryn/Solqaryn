@@ -69,9 +69,10 @@ type RentabilidadSelectorControl =
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
-    `.filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.75rem;align-items:end}`,
-    `.filter-grid label{display:grid;gap:.25rem}`,
-    `.filter-grid input,.filter-grid select,.filter-grid button{min-height:2.5rem;max-width:100%}`,
+    `:host{display:block;min-width:0;max-width:100%}`,
+    `.filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:.75rem;align-items:end}`,
+    `.filter-grid label{display:grid;min-width:0;gap:.25rem}`,
+    `.filter-grid input,.filter-grid select,.filter-grid button{box-sizing:border-box;min-width:0;min-height:2.5rem;max-width:100%;width:100%}`,
     `.status,.error{grid-column:1/-1;margin:0}`,
     `.error{color:#b91c1c}`,
   ],

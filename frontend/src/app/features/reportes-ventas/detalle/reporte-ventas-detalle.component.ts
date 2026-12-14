@@ -88,14 +88,17 @@ import { ReporteVentasDetalleDto } from '../../../core/models/reporte-ventas.mod
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
+    :host { display: block; min-width: 0; max-width: 100%; }
     .detail-card {
+      min-width: 0;
+      box-sizing: border-box;
       background: #fff;
       border: 1px solid #e2e8f0;
       border-radius: 8px;
       padding: 1rem;
     }
     h2 { margin: 0 0 1rem; font-size: 1.125rem; }
-    .table-scroll { overflow-x: auto; max-width: 100%; }
+    .table-scroll { overflow-x: auto; min-width: 0; max-width: 100%; width: 100%; }
     table { width: 100%; border-collapse: collapse; min-width: 1180px; }
     caption { text-align: left; padding: 0 0 .75rem; color: #475569; }
     th, td { padding: .65rem .75rem; border-bottom: 1px solid #e2e8f0; text-align: left; white-space: nowrap; }
@@ -105,7 +108,7 @@ import { ReporteVentasDetalleDto } from '../../../core/models/reporte-ventas.mod
     .status { color: #0369a1; }
     .error { color: #b91c1c; }
     .empty { color: #64748b; }
-    .pagination { display: flex; gap: 1rem; align-items: center; justify-content: flex-end; margin-top: 1rem; }
+    .pagination { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: flex-end; margin-top: 1rem; }
     .pagination button { padding: .5rem .75rem; }
     @media (max-width: 720px) {
       .detail-card { padding: .75rem; }
