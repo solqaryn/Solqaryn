@@ -123,11 +123,18 @@ jobs:
           # ni perder registros históricos de prueba de los módulos P3.
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261018200000_TenantRoleOwnershipDeterministicBackfill';")" = 1
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261029150000_EnforceTenantRoleNameUniqueIndex';")" = 1
-          # Total exacto: las 18 previas más los dos proveedores autorizados actuales.
+          # Historial canónico exacto, incluidas las migraciones C0701 de snapshots.
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261117215700_V19WhatsAppE164LiteralPlus';")" = 1
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261126165100_V44CaseFileOwnershipStore';")" = 1
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261207062000_C0301PreferenciaEmpresaUsuario';")" = 1
-          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory;")" = 20
+          # C0701: both additive snapshot migrations are part of the canonical 22-ID history.
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261006111818_OracleBaseline';")" = 1
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261031140000_P1003ATemporaryPlatformSupportSessions';")" = 1
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261214010200_C0701TipoInventarioSnapshot';")" = 1
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261214090000_C0701VentaFacturaTipoInventarioSnapshot';")" = 1
+          test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory;")" = 22
+          test "$(q "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=database() AND table_name IN ('CotizacionDetalles','PedidoVentaDetalles','VentaDetalles','FacturaDetalles') AND column_name='TipoInventarioSnapshot' AND IS_NULLABLE='YES' AND DATA_TYPE='int';")" = 4
+          history_before="$(q "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId;")"
           test "$(q "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('V5CaseFileOwnerships','V5CaseFileVersions','PreferenciasEmpresaUsuario');")" = 3
           test "$(q "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='FK_V5CaseFileOwnership_Sucursal' AND ((ORDINAL_POSITION=1 AND COLUMN_NAME='EmpresaId' AND REFERENCED_COLUMN_NAME='EmpresaId') OR (ORDINAL_POSITION=2 AND COLUMN_NAME='SucursalId' AND REFERENCED_COLUMN_NAME='Id')) AND REFERENCED_TABLE_NAME='Sucursales';")" = 2
           test "$(q "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261014112000_PublicStoreAccountEmailPerEmpresa';")" = 1
@@ -150,4 +157,5 @@ jobs:
           test "$(q "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Roles' AND INDEX_NAME='UX_Roles_NombreNormalizadoGlobalUnico' AND NON_UNIQUE=0;")" = 1
           dotnet tool run dotnet-ef database update --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
           test "$(q "SELECT COUNT(*) FROM Proveedores WHERE Nombre='SOLQARYN-CI-LEGACY-PRESERVED' AND EmpresaId IS NULL;")" = 1
+          test "$(q "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId;")" = "$history_before"
           echo "TENANT_ROOT_EXPAND=PASS fk=5 indexes=5 null_legacy=YES data_loss=NO idempotent=YES source=A_DISPOSABLE_MYSQL"
