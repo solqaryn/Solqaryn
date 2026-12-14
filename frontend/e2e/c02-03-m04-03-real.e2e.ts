@@ -82,7 +82,7 @@ for (const width of [320, 390, 768, 1280, 1440]) {
     await page.goto('/plataforma');
     expect((await directory).status()).toBe(200);
     const title=page.locator('#plataforma-title');
-    const brand=page.locator('.plataforma .eyebrow');
+    const brand=page.locator('.plataforma > header.heading > .heading__text > span.eyebrow');
     await expect(title).toHaveText('Administración global');
     await expect(brand).toContainText('SOLQARYN');
     await expect(page.locator('.brand span').first()).toHaveText('SOLQARYN');
