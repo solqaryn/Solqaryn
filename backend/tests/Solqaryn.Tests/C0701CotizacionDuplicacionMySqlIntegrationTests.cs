@@ -847,4 +847,159 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
             await cleanup.Database.EnsureDeletedAsync();
         }
     }
+
+    [Fact]
+    public async Task ServiceCatalogRequiresVerifiedOwnerEvenInSingleCompanyLegacyMode()
+    {
+        var raw = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+            ?? throw new InvalidOperationException("Ephemeral MySQL 8.4 connection required.");
+        var origin = new MySqlConnectionStringBuilder(raw);
+        if (origin.Server is not ("127.0.0.1" or "localhost") || origin.Port != 3306)
+            throw new InvalidOperationException("Only isolated MySQL localhost:3306 is allowed.");
+        var isolated = new MySqlConnectionStringBuilder(origin.ConnectionString)
+        {
+            Database = "v44_c0701_owner_" + Guid.NewGuid().ToString("N")
+        };
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(isolated.ConnectionString, x => x.MigrationsAssembly("Solqaryn.Infrastructure.Migrations"))
+            .Options;
+        int tenant = 0, actor = 0;
+        HttpContextAccessor Access(bool verified)
+        {
+            var h = new DefaultHttpContext();
+            h.Request.Headers["X-Empresa-Id"] = tenant.ToString();
+            if (verified)
+                h.Items[VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = tenant;
+            h.TraceIdentifier = "qa-owner-" + Guid.NewGuid().ToString("N");
+            h.User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+            {
+                new Claim("id", actor.ToString()),
+                new Claim("nombreUsuario", "qa-owner"),
+                new Claim("nombreCompleto", "QA Owner")
+            }, "IntegrationFixture"));
+            return new HttpContextAccessor { HttpContext = h };
+        }
+        CotizacionService Quotes(AppDbContext db, HttpContextAccessor access)
+        {
+            var current = new CurrentUserService(access);
+            return new CotizacionService(new CotizacionRepository(db), new ClienteRepository(db),
+                new ProductoRepository(db), new ProductoVarianteRepository(db),
+                new AuditoriaService(new AuditoriaRepository(db), current, access, NullLogger<AuditoriaService>.Instance),
+                current, new UnitOfWork(db));
+        }
+        PedidoVentaService Orders(AppDbContext db, HttpContextAccessor access)
+        {
+            var current = new CurrentUserService(access);
+            return new PedidoVentaService(new PedidoVentaRepository(db), new CotizacionRepository(db),
+                new AuditoriaService(new AuditoriaRepository(db), current, access, NullLogger<AuditoriaService>.Instance),
+                current, new UnitOfWork(db), new ReservaInventarioRepository(db),
+                new ProductoVarianteRepository(db), productos: new ProductoRepository(db));
+        }
+        try
+        {
+            await using (var setup = new AppDbContext(options))
+            {
+                await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
+                var companies = await setup.Set<Empresa>().ToListAsync();
+                if (companies.Count == 0)
+                {
+                    var company = new Empresa("QA Owner");
+                    setup.Set<Empresa>().Add(company);
+                    await setup.SaveChangesAsync();
+                    tenant = company.Id;
+                }
+                else
+                    tenant = Assert.Single(companies).Id;
+                Assert.Equal(1, await setup.Set<Empresa>().CountAsync());
+                var role = new Rol { Nombre = "QA Owner", NombreNormalizado = "QA_OWNER", EsSistema = true, Activo = true };
+                setup.Roles.Add(role);
+                await setup.SaveChangesAsync();
+                var user = new Usuario { NombreUsuario = "qa-owner", NombreCompleto = "QA Owner",
+                    PasswordHash = "fixture-no-login", RolId = role.Id, Activo = true };
+                setup.Usuarios.Add(user);
+                await setup.SaveChangesAsync();
+                actor = user.Id;
+                setup.UsuarioEmpresas.Add(new UsuarioEmpresa(actor, tenant, role.Id));
+                await setup.SaveChangesAsync();
+            }
+            int serviceId, physicalId, clientId;
+            var authorized = Access(true);
+            await using (var seed = new AppDbContext(options, tenantHttpContextAccessor: authorized))
+            {
+                var type = new TipoCliente { Codigo = "QA_OWNER", Nombre = "QA Owner", NombreNormalizado = "QA_OWNER", Activo = true };
+                seed.TipoClientes.Add(type);
+                await seed.SaveChangesAsync();
+                var client = new Cliente { Nombre = "QA Owner", TipoClienteId = type.Id };
+                var service = new Producto { Nombre = "QA Servicio", TipoInventario = TipoInventario.ServicioNoInventariable,
+                    Precio = 50m, Costo = 0m, Cantidad = 0 };
+                var physical = new Producto { Nombre = "QA Mercancia", TipoInventario = TipoInventario.MercaderiaVenta,
+                    Precio = 25m, Costo = 10m, Cantidad = 3 };
+                seed.Clientes.Add(client);
+                seed.Productos.AddRange(service, physical);
+                await seed.SaveChangesAsync();
+                serviceId = service.Id; physicalId = physical.Id; clientId = client.Id;
+                Assert.Equal(tenant, service.EmpresaId);
+            }
+            // El header no crea la marca server-side. La mercancía legacy conserva el contrato;
+            // el servicio no se devuelve ni siquiera en la consulta SQL bloqueante de catálogo.
+            var legacy = Access(false);
+            Assert.Null(VerifiedCommercialTenant.Resolve(legacy.HttpContext));
+            await using (var legacyLock = new AppDbContext(options, tenantHttpContextAccessor: legacy))
+            {
+                await using var tx = await legacyLock.Database.BeginTransactionAsync();
+                var rows = await new ProductoRepository(legacyLock).GetByIdsForReadLockAsync(new[] { serviceId, physicalId });
+                Assert.Equal(physicalId, Assert.Single(rows).Id);
+                await tx.RollbackAsync();
+            }
+            CreateCotizacionDto Request() => new()
+            {
+                ClienteId = clientId,
+                Detalles = [new CreateCotizacionDetalleDto { ProductoId = serviceId, Cantidad = 2m, PrecioUnitario = 1m }]
+            };
+            legacy = Access(false);
+            await using (var legacyQuote = new AppDbContext(options, tenantHttpContextAccessor: legacy))
+            {
+                var error = await Assert.ThrowsAsync<BusinessRuleException>(() => Quotes(legacyQuote, legacy).CrearAsync(Request()));
+                Assert.Contains($"Producto con Id {serviceId} no encontrado", error.Message);
+                Assert.False(await legacyQuote.Cotizaciones.AnyAsync());
+            }
+            int orderId;
+            authorized = Access(true);
+            await using (var own = new AppDbContext(options, tenantHttpContextAccessor: authorized))
+            {
+                var quotes = Quotes(own, authorized);
+                var quote = await quotes.CrearAsync(Request());
+                Assert.Equal(TipoInventario.ServicioNoInventariable, Assert.Single(quote.Detalles).TipoInventarioSnapshot);
+                await quotes.EnviarAsync(quote.Id);
+                await quotes.AceptarAsync(quote.Id);
+                orderId = (await Orders(own, authorized).CrearDesdeCotizacionAsync(
+                    new CreatePedidoVentaDto { CotizacionId = quote.Id }, "qa-owner-servicio")).Id;
+            }
+            legacy = Access(false);
+            await using (var legacyOrder = new AppDbContext(options, tenantHttpContextAccessor: legacy))
+            {
+                var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                    Orders(legacyOrder, legacy).ConfirmarAsync(orderId, new ConfirmarPedidoVentaDto()));
+                Assert.Contains("no disponibles para confirmación comercial", error.Message);
+                Assert.Equal(EstadoPedidoVenta.Borrador,
+                    (await legacyOrder.PedidosVenta.AsNoTracking().SingleAsync(x => x.Id == orderId)).Estado);
+                Assert.False(await legacyOrder.Set<ReservaInventario>().AnyAsync(x => x.PedidoVentaId == orderId));
+            }
+            authorized = Access(true);
+            await using (var own = new AppDbContext(options, tenantHttpContextAccessor: authorized))
+            {
+                var confirmed = await Orders(own, authorized).ConfirmarAsync(orderId, new ConfirmarPedidoVentaDto());
+                Assert.Equal(EstadoPedidoVenta.Confirmado, confirmed.Estado);
+                Assert.Equal(100m, confirmed.Total);
+                Assert.False(await own.Set<ReservaInventario>().AnyAsync(x => x.PedidoVentaId == orderId));
+                Assert.Equal(0, (await own.Productos.AsNoTracking().SingleAsync(x => x.Id == serviceId)).Cantidad);
+            }
+        }
+        finally
+        {
+            await using var cleanup = new AppDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
+    }
+
 }

@@ -1932,3 +1932,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 ### 2026-12-14 — C07-01.M06.06 / DEV01 — reparación causal de compilación
 - TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=5a9d7355-a8f4-8324-a3b9-a91de2a7bd00; BASE=2221f189dd7042482edbecf87c7dbcd7a965a0d1; V17=2000001045; R5. CI 49293247188/job151665867750 falla CS0136 en tres declaraciones locales `denied` añadidas al fixture. Renombrar únicamente esos locales y sus referencias, sin eliminar aserciones ni cambiar runtime. Scope Lock 49293247067 y V5 49293247345 SUCCESS base; nueva CI requerida, no PASS anticipado. Revert ordinario dev; A5 ajena pendiente.
+
+
+### 2026-12-14 — C07-01.M06.06 / DEV01 — owner verificado también con una empresa
+- TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=5a9d7355-a8f4-8324-a3b9-a91de2a7bd00; BASE=03b2c11091091c2a72d2549a0556254b1c61b549; V17=2000001045; R5. El gate legacy 0–1 empresa no autoriza servicios nuevos: el SELECT de catálogo FOR UPDATE usado por cotización/pedido/venta excluye servicios sin marcador RBAC verificado. Conserva mercancía legacy, filtro owner existente y orden de locks. Sin cambiar grants, esquema ni contratos. Fixture MySQL efímero con una empresa: header sin marker denegado en cotización y confirmación, mercancía legacy positiva, owner real positivo con snapshot y cero reserva física. CI causal nueva pendiente; rollback revert dev; sin cierre ni A5 propia.

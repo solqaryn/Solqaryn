@@ -52,8 +52,10 @@ public class ProductoRepository : IProductoRepository
         var result = new List<Producto>();
         foreach (var id in ids.Distinct().OrderBy(x => x))
         {
+            // El fallback de 0-1 empresas mantiene mercancías legacy, no autoriza
+            // el nuevo catálogo de servicios: requiere el owner RBAC dentro del lock.
             var row = await _context.Productos
-                .FromSqlInterpolated($"SELECT p.* FROM Productos p WHERE p.Id = {id} AND p.Eliminado = 0 AND ({tenant} IS NULL OR p.EmpresaId = {tenant}) FOR UPDATE")
+                .FromSqlInterpolated($"SELECT p.* FROM Productos p WHERE p.Id = {id} AND p.Eliminado = 0 AND ({tenant} IS NULL OR p.EmpresaId = {tenant}) AND ({tenant} IS NOT NULL OR p.TipoInventario <> {(int)TipoInventario.ServicioNoInventariable}) FOR UPDATE")
                 .AsNoTracking().FirstOrDefaultAsync();
             if (row is not null) result.Add(row);
         }
