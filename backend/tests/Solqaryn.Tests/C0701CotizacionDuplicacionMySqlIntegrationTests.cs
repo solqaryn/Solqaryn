@@ -668,6 +668,46 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                         x.ReferenciaId == productoId && x.Accion == AccionPermiso.Crear).ToListAsync());
                 }
 
+                // También se facturan unidades comerciales fraccionarias sin
+                // convertirlas en cantidades físicas. Conservar el escenario entero anterior.
+                int pedidoFraccionarioId;
+                access = Access(tenant);
+                await using (var fraccionario = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var cotizaciones = Compose(fraccionario, access);
+                    var cotizacion = await cotizaciones.CrearAsync(new CreateCotizacionDto
+                    {
+                        ClienteId = clienteId,
+                        Detalles = [new CreateCotizacionDetalleDto
+                        {
+                            ProductoId = productoId, Cantidad = 1.5m, PrecioUnitario = 1m
+                        }]
+                    });
+                    Assert.Equal(112.5m, cotizacion.Total);
+                    await cotizaciones.EnviarAsync(cotizacion.Id);
+                    await cotizaciones.AceptarAsync(cotizacion.Id);
+                    var pedidos = ComposePedidos(fraccionario, access);
+                    var pedido = await pedidos.CrearDesdeCotizacionAsync(
+                        new CreatePedidoVentaDto { CotizacionId = cotizacion.Id },
+                        "qa-servicio-fraccionario-" + tenant);
+                    pedidoFraccionarioId = pedido.Id;
+                    var confirmado = await pedidos.ConfirmarAsync(pedido.Id, new ConfirmarPedidoVentaDto());
+                    Assert.Equal(EstadoPedidoVenta.Confirmado, confirmado.Estado);
+                    Assert.Equal(112.5m, confirmado.Total);
+                }
+                await using (var verificarFraccionario = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var pedido = await verificarFraccionario.PedidosVenta.AsNoTracking()
+                        .Include(x => x.Detalles).SingleAsync(x => x.Id == pedidoFraccionarioId);
+                    var linea = Assert.Single(pedido.Detalles);
+                    Assert.Equal(1.5m, linea.Cantidad);
+                    Assert.Equal(75m, linea.PrecioUnitario);
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, linea.TipoInventarioSnapshot);
+                    Assert.Null(linea.ProductoVarianteId);
+                    Assert.False(await verificarFraccionario.Set<ReservaInventario>()
+                        .AnyAsync(x => x.PedidoVentaId == pedidoFraccionarioId));
+                }
+
                 // Crear la venta desde el servicio persistido, no desde una entidad
                 // construida a mano; un precio enviado por cliente nunca es autoridad.
                 int ventaId;
