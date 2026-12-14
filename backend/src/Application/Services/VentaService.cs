@@ -417,8 +417,10 @@ public class VentaService : IVentaService
         });
 
         var actualizada = await _ventaRepository.GetByIdAsync(id);
+        // El commit no autoriza una respuesta si la relectura ya no es visible.
+        if (actualizada is null) return null;
         if (!requiereAuditoriaEstricta)
-            await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Confirmar, $"Venta confirmada: {actualizada!.NumeroVenta}", id);
+            await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Confirmar, $"Venta confirmada: {actualizada.NumeroVenta}", id);
         return ToDto(actualizada);
     }
 
@@ -539,9 +541,11 @@ public class VentaService : IVentaService
         });
 
         var actualizada = await _ventaRepository.GetByIdAsync(id);
+        // El commit no autoriza una respuesta si la relectura ya no es visible.
+        if (actualizada is null) return null;
         if (!requiereAuditoriaEstricta)
             await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Anular,
-            $"Venta anulada: {actualizada!.NumeroVenta}.", id, entidad: "Venta", motivo: motivo);
+            $"Venta anulada: {actualizada.NumeroVenta}.", id, entidad: "Venta", motivo: motivo);
         return ToDto(actualizada);
     }
 

@@ -276,6 +276,31 @@ public class VentaServiceTests
         _movInvRepoMock.Verify(r => r.AddAsync(It.IsAny<MovimientoInventario>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MutacionConfirmada_SinRelecturaVisible_NoDevuelveDtoNiRepiteMovimiento(bool anular)
+    {
+        var producto = ProductoDePrueba(cantidad: anular ? 7 : 10);
+        var venta = VentaDePrueba(cantidadDetalle: 3);
+        if (anular)
+            venta.Estado = EstadoDocumento.Confirmada;
+        PrepararBloqueos(venta, producto);
+        _ventaRepoMock.Setup(r => r.GetByIdAsync(venta.Id)).ReturnsAsync((Venta?)null);
+
+        var resultado = anular
+            ? await _service.AnularAsync(venta.Id, "Relectura no visible")
+            : await _service.ConfirmarAsync(venta.Id);
+
+        Assert.Null(resultado);
+        Assert.Equal(anular ? EstadoDocumento.Anulada : EstadoDocumento.Confirmada, venta.Estado);
+        Assert.Equal(anular ? 10 : 7, producto.Cantidad);
+        _ventaRepoMock.Verify(r => r.GetByIdForUpdateAsync(venta.Id), Times.Once);
+        _ventaRepoMock.Verify(r => r.GetByIdAsync(venta.Id), Times.Once);
+        _movInvRepoMock.Verify(r => r.AddConOrigenTipadoAsync(
+            It.IsAny<MovimientoInventario>(), It.IsAny<OrigenMovimientoInventario>()), Times.Once);
+    }
+
     [Fact]
     public async Task ConfirmarAsync_Variante_Reduce_Stock_Exacto_Y_Consolidado()
     {
