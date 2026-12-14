@@ -90,6 +90,13 @@ public sealed class OutboxRetryProcessor
         _auditoria = auditoria;
     }
 
+    // EF/materialization may bypass the domain factory. Never dispatch a
+    // noncanonical durable key/type, even if the row and tenant are valid.
+    private static bool CanonicalIdentifier(string? value, int maxLength) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length <= maxLength &&
+        string.Equals(value, value.Trim(), StringComparison.Ordinal) &&
+        !value.Any(char.IsControl);
+
     public async Task<OutboxRetryBatchResult> ProcesarLoteAsync(
         int empresaId,
         DateTime ahoraUtc,
@@ -153,7 +160,10 @@ public sealed class OutboxRetryProcessor
 
             if (mensaje.Id <= 0 || !filasReclamadas.Add(mensaje.Id) ||
                 mensaje.EventoId == Guid.Empty ||
-                string.IsNullOrWhiteSpace(mensaje.ClaveIdempotencia) ||
+                !CanonicalIdentifier(mensaje.ClaveIdempotencia, MensajeOutbox.LongitudMaximaClaveIdempotencia) ||
+                !CanonicalIdentifier(mensaje.TipoEvento, MensajeOutbox.LongitudMaximaTipoEvento) ||
+                string.IsNullOrWhiteSpace(mensaje.PayloadJson) ||
+                mensaje.PayloadJson.Length > MensajeOutbox.LongitudMaximaPayload ||
                 !eventosReclamados.Add(mensaje.EventoId) ||
                 !clavesReclamadas.Add(mensaje.ClaveIdempotencia))
             {

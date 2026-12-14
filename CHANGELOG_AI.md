@@ -2024,3 +2024,8 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ### 2026-12-14 — intervención manual DEV C14-02.M06.06 — descarga privada de comprobantes
 - BASE_SHA=1c4f083f8a7fd94885ba422ad6de60a3c2bc4a48. Autorización del propietario para corregir impedimentos de productividad. Actor chat interactivo; no se atribuye RUN_ID nativo. Repara brecha reportada por DEV06: captura de contexto/cancelación original, verificación de tenant/actor antes y después de cada dependencia, propiedad y estado del padre en cuatro lecturas, metadatos inmutables del objeto y disposición del stream ante invalidación. Conserva cuatro comprobaciones Exportar y auditoría estricta previa a entrega; sin cambios de API, DB, grants, proveedor ni entornos.
 - 15 casos nuevos de regresión: cambios de contexto/cancelación en lecturas, padre inesperado/eliminado y mutación de entidad compartida durante I/O. Pruebas xUnit y CI Priority3 exact-SHA pendientes de resultado; no se atribuyen A5, integración real del proveedor, matriz C14 completa ni LISTO. Revert ordinario en dev.
+
+## 2026-12-14 - DEV03 C11-03.M06.06 preflight de envelope persistido
+
+- R2: los dos relays rechazan el lote completo antes del primer efecto si EF/adaptador materializa tipo/clave no canónicos o payload vacío/fuera del límite del dominio. Conserva fencing de tenant, fila, intento, snapshot y liquidación; no modifica dominio, esquema, DI, grants ni proveedor.
+- Se añaden 12 casos adversariales (seis corrupciones por dos relays), preservando control positivo y oráculos; contador CI exacto 58, seis MySQL reales previos se mantienen. Revisión estática, CI nueva pendiente; sin A5/LISTO ni consumidor real acreditado. Revert ordinario dev.

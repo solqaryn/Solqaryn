@@ -23,6 +23,13 @@ public sealed class C1103OutboxIsolatedRelayWorker(
     public sealed record BatchResult(
         int Claimed, int Delivered, int RetryScheduled, int DeadLetter, int Stale);
 
+    // EF/materialization may bypass the domain factory. Never dispatch a
+    // noncanonical durable key/type, even if the row and tenant are valid.
+    private static bool CanonicalIdentifier(string? value, int maxLength) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length <= maxLength &&
+        string.Equals(value, value.Trim(), StringComparison.Ordinal) &&
+        !value.Any(char.IsControl);
+
     public async Task<BatchResult> RunTenantAsync(
         int authorizedTenantId, DateTime nowUtc, int maximumBatch,
         int maximumAttempts, TimeSpan retryDelay, CancellationToken cancellationToken = default)
@@ -68,7 +75,10 @@ public sealed class C1103OutboxIsolatedRelayWorker(
                 throw new InvalidOperationException("OUTBOX_CROSS_TENANT_OR_INVALID_CLAIM");
             if (candidate.Id <= 0 || !seenIds.Add(candidate.Id) ||
                 candidate.EventoId == Guid.Empty || !seenEvents.Add(candidate.EventoId) ||
-                string.IsNullOrWhiteSpace(candidate.ClaveIdempotencia) ||
+                !CanonicalIdentifier(candidate.ClaveIdempotencia, MensajeOutbox.LongitudMaximaClaveIdempotencia) ||
+                !CanonicalIdentifier(candidate.TipoEvento, MensajeOutbox.LongitudMaximaTipoEvento) ||
+                string.IsNullOrWhiteSpace(candidate.PayloadJson) ||
+                candidate.PayloadJson.Length > MensajeOutbox.LongitudMaximaPayload ||
                 !seenKeys.Add(candidate.ClaveIdempotencia))
                 throw new InvalidOperationException("OUTBOX_DUPLICATE_CLAIM");
             snapshots.Add(new ClaimSnapshot(candidate, candidate.Id, candidate.Intentos,
