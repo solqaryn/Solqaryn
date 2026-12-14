@@ -1,5 +1,10 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-14 Honduras — Lotes 35 y 36: CI causal y preflight de reservas
+
+- Lote 35: 49310126847 SUCCESS en f4d3b4d; 13/13 unitarias locales del verificador fisico PASS, 13 consultas comprobadas en SQLite sintetico. Se publica preflight SQL QA de solo lectura sin repetir CI causal. No acredita operaciones LIVE positivas ni conciliacion real final.
+- Lote 36: b45f5ec publicado directamente en qa, 49318135287 en ejecucion al registrar; Scope Lock, higiene y smoke SUCCESS. Se preservan las certificaciones 01–34, matriz 92/150, 58 pendientes, 54/54 prioritarias. Evidencia: docs/evidencias/QA_LOTE35_RESERVAS_PREFLIGHT_2026-12-14.md. Sin migraciones, cambios a IAM, otras ramas ni infraestructura. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-14 Honduras — Lote 34 CERTIFICADO integralmente: conteos físicos de inventario
 
 **Dictamen vigente: 92/150 rutas CERTIFICADAS (61,33 %), 58 NO CERTIFICADAS; 54/54 prioritarias.** Lotes 01–34 cerrados en el alcance QA-UI-01. Se incorporan exclusivamente `/inventario/conteos/nuevo`, `/inventario/conteos/1` y `/inventario/conteos/1/editar`; se preservan las 89 certificaciones anteriores.
