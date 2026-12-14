@@ -146,7 +146,7 @@ interface CuentaRow extends CuentaContable {
     .page-header { margin-bottom: 24px; }
     h1, h2, p { margin-top: 0; }
     h1 { margin-bottom: 6px; } h2 { margin-bottom: 4px; }
-    .eyebrow { color: var(--color-primary, #075985); font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; }
+    .eyebrow { color: var(--color-text, #243040); font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; }
     .subtitle, .muted { color: var(--color-text-muted, #64748b); }
     .card { background: var(--color-surface, #fff); border: 1px solid var(--color-border, #d9e0e8); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
     .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin-top: 18px; }

@@ -116,7 +116,7 @@ interface EventoContableDto {
     .evento-header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
     .evento-header h3 { margin: 0; }
     .evento-header p { margin: .25rem 0 0; color: rgba(0,0,0,.65); }
-    .evento-form { margin-top: 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .75rem 1rem; }
+    .evento-form { margin-top: 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: .75rem 1rem; }
     .referencia { grid-column: 1 / -1; }
     .evento-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: .5rem; }
     .evento-actions button mat-spinner { display: inline-block; margin-right: .5rem; }

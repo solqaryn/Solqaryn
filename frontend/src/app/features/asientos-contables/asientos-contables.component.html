@@ -36,6 +36,7 @@
   }
 
   @if (!mostrarFormulario() && !loading()) {
+    <div class="table-scroll" role="region" aria-label="Listado de asientos contables" tabindex="0">
     <table mat-table [dataSource]="asientos()" class="mat-elevation-z8">
       <ng-container matColumnDef="numero">
         <th mat-header-cell *matHeaderCellDef> Número </th>
@@ -68,6 +69,7 @@
       <tr mat-header-row *matHeaderRowDef="['numero', 'fecha', 'concepto', 'totalDebe', 'totalHaber', 'acciones']"></tr>
       <tr mat-row *matRowDef="let row; columns: ['numero', 'fecha', 'concepto', 'totalDebe', 'totalHaber', 'acciones'];"></tr>
     </table>
+    </div>
     @if (asientos().length === 0) {
       <div style="text-align: center; padding: 2rem; color: gray;">
         No hay asientos contables que coincidan con los filtros.
@@ -83,7 +85,7 @@
           <mat-label>Fecha (Opcional)</mat-label>
           <input matInput type="date" formControlName="fecha">
         </mat-form-field>
-        <mat-form-field appearance="outline" style="flex: 1; min-width: 300px;">
+        <mat-form-field appearance="outline" class="concepto-field">
           <mat-label>Concepto</mat-label>
           <input matInput formControlName="concepto">
           @if (asientoForm.get('concepto')?.hasError('required')) {
@@ -98,7 +100,7 @@
       <h3>Detalles</h3>
       <div formArrayName="detalles">
         @for (detalle of detallesFormArray.controls; track detalle; let i = $index) {
-          <div [formGroupName]="i" style="display: flex; gap: 1rem; align-items: baseline;">
+          <div [formGroupName]="i" class="detalle-row">
             <mat-form-field appearance="outline" style="flex: 2;">
               <mat-label>Cuenta</mat-label>
               <mat-select formControlName="cuentaContableId">
@@ -164,11 +166,12 @@
 
   @if (mostrarFormulario() && asientoSeleccionado()) {
     <h2>Detalles del Asiento</h2>
-    <div style="display: flex; gap: 2rem; margin-bottom: 1rem;">
+    <div class="detalle-summary">
       <div><strong>Número:</strong> {{ asientoSeleccionado()?.numero || 'N/A' }}</div>
       <div><strong>Fecha:</strong> {{ $safeNavigationMigration(asientoSeleccionado()?.fecha) | date:'shortDate' }}</div>
       <div><strong>Concepto:</strong> {{ asientoSeleccionado()?.concepto }}</div>
     </div>
+    <div class="table-scroll" role="region" aria-label="Detalle de asiento contable" tabindex="0">
     <table mat-table [dataSource]="asientoSeleccionado()?.detalles || []" class="mat-elevation-z8">
       <ng-container matColumnDef="cuenta">
         <th mat-header-cell *matHeaderCellDef> Cuenta </th>
@@ -192,6 +195,7 @@
       <tr mat-row *matRowDef="let row; columns: ['cuenta', 'referencia', 'debe', 'haber'];"></tr>
       <tr mat-footer-row *matFooterRowDef="['cuenta', 'referencia', 'debe', 'haber']"></tr>
     </table>
+    </div>
     <div style="margin-top: 2rem;">
       <button mat-button (click)="cancelar()">Volver</button>
     </div>

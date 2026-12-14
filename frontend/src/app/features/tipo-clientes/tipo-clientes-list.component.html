@@ -29,7 +29,7 @@
             <td>{{ t.orden }}</td>
             <td>
               <div class="title-container">
-                <span class="badge-tipo" [style.background-color]="t.colorHex">{{ t.nombre }}</span>
+                <span class="badge-tipo"><span class="badge-color" aria-hidden="true" [style.background-color]="t.colorHex"></span>{{ t.nombre }}</span>
                 <span class="codigo-tecnico">({{ t.codigo }})</span>
                 @if (t.esSistema) {
                   <mat-icon class="lock-icon" title="Clasificación de Sistema (No editable/eliminar)">lock</mat-icon>
@@ -72,7 +72,7 @@
         <div class="item-card">
           <div class="item-card-header">
             <div class="title-container">
-              <span class="badge-tipo" [style.background-color]="t.colorHex">{{ t.nombre }}</span>
+              <span class="badge-tipo"><span class="badge-color" aria-hidden="true" [style.background-color]="t.colorHex"></span>{{ t.nombre }}</span>
               @if (t.esPredeterminado) {
                 <mat-icon class="star-icon-small">star</mat-icon>
               }

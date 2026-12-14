@@ -1,5 +1,22 @@
+:host { display: block; min-width: 0; }
+
 .container {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   padding: 1rem;
+}
+
+.table-scroll { max-width: 100%; min-width: 0; overflow-x: auto; }
+.table-scroll:focus-visible { outline: 2px solid #075985; outline-offset: -2px; }
+.table-scroll table { width: 100%; }
+.concepto-field { flex: 1; min-width: min(100%, 300px); }
+.detalle-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: baseline; }
+.detalle-summary { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin-bottom: 1rem; overflow-wrap: anywhere; }
+
+@media (max-width: 600px) {
+  .actions mat-form-field, form mat-form-field { flex: 1 1 100% !important; min-width: 0; width: 100%; max-width: 100%; }
+  .detalle-row { gap: .5rem; }
 }
 
 .actions {

@@ -50,7 +50,7 @@ import { EmpresaConfiguracionTenantCardComponent } from './empresa-configuracion
     .surface-header { margin-bottom:24px; }
     .verified-brand { display:inline-flex; max-width:100%; min-width:0; padding:5px 12px; margin:4px 0 8px; border:1px solid var(--color-border,#d8e2ec); border-radius:999px; color:var(--color-text,#243040); background:var(--color-surface,#fff); font-size:.875rem; line-height:1.5; font-weight:700; overflow-wrap:anywhere; }
     nav { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:.875rem; color:var(--text-secondary,#52606d); }
-    a { color:var(--color-primary,#185abc); text-underline-offset:3px; }
+    a { color:var(--color-text,#243040); text-decoration:underline; text-underline-offset:3px; }
     a:focus-visible { outline:3px solid currentColor; outline-offset:3px; border-radius:4px; }
     .intro { display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-top:22px; }
     h1 { margin:0; line-height:1.13; font-size:clamp(1.55rem,3.8vw,2.25rem); }
