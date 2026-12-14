@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV02 C15-04.M05.04: aceptación de edición de sucursal persistida
+
+- TASK_ID=6af16bb9492c8191b8e8c7d606f11507; RUN_ID=5c259df6-4fe0-8326-95ea-79f5872a8068; BASE_HEAD=8c6eff982f1247d02705c49aa822d43f603a6524. V19 autenticada 49370216925 SUCCESS; la matriz ERP todavía omitía `/sucursales/:id/editar`. Se añade grupo aislado con GET /sucursales/activas y detalle real, nombre persistido y oráculos existentes de contraste, teclado y geometría a 320/1366 px. No cambia runtime, permisos, datos ni contrato; si falta fixture falla explícitamente. Revisión textual de diff, primera ejecución CI pendiente; sin declarar PASS global ni A5/LISTO. Revert ordinario dev.
+
 ## 2026-12-14 - DEV01 C07-01.M06.06: ordenar servicios por importes propios en catálogo ERP
 
 - TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=3bf794aa-2cb8-8323-a102-4801a64cdccf; BASE_HEAD=755bf5358a9e140fa198736438ac403cfb5ef916. ProductoRepository ordenaba costo/precio sólo mediante variantes físicas; servicios sin variantes quedaban sin orden comercial correcto. Usa importes persistidos propios exclusivamente para ServicioNoInventariable; preserva autoridad de variantes para mercancías, filtros, tenancy y contrato HTTP.

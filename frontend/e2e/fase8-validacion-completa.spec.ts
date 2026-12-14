@@ -487,6 +487,8 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
       editFixtures: [['tipo-clientes', 'Editar Clasificación'], ['roles', 'Editar rol'], ['impuestos', 'Editar impuesto']] as const },
     { suffix: ' · edición de descuento existente', routes: [],
       editFixtures: [['descuentos', 'Editar descuento']] as const },
+    { suffix: ' · edición de sucursal existente', routes: [],
+      editFixtures: [['sucursales', 'Editar sucursal']] as const },
     { suffix: ' · detalle y edición del usuario autenticado', routes: [], recordFixtures: 'users' },
     { suffix: ' · detalle de compra y venta existentes', routes: [], recordFixtures: 'commercial' },
     { suffix: ' · detalle y pagos de factura existente', routes: [], recordFixtures: 'invoice' },
@@ -577,7 +579,9 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
         const token = await loginApi(request);
         const headers = { Authorization: `Bearer ${token}` };
         for (const [resource, heading] of group.editFixtures) {
-          const listing = await request.get(`${API_URL}/${resource}`, { headers });
+          // Sucursales exposes a tenant-scoped active list; its root endpoint is paginated.
+          const listResource = resource === 'sucursales' ? 'sucursales/activas' : resource;
+          const listing = await request.get(`${API_URL}/${listResource}`, { headers });
           expect(listing.status(), resource + ': real list').toBe(200);
           const payload = await listing.json();
           const items = payload.data ?? payload.Data;
