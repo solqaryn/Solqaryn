@@ -889,6 +889,11 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                 var contextoAjeno = Access(tenant == a ? b : a);
                 await using (var ajenoDb = new AppDbContext(options, tenantHttpContextAccessor: contextoAjeno))
                     Assert.False(await ComposeVentas(ajenoDb, contextoAjeno, tenant == a ? b : a).DeleteBorradorAsync(ventaDescartadaId));
+                // HttpContextAccessor comparte el contexto ambiental mediante AsyncLocal.
+                // Restablecer el tenant legítimo tras la negativa cruzada; de otro modo
+                // el repositorio deniega antes del INSERT y nunca alcanza el trigger.
+                access = Access(tenant);
+                Assert.Equal(tenant, access.HttpContext!.Items[VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey]);
                 await using (var ddl = new AppDbContext(options))
                     await ddl.Database.ExecuteSqlRawAsync("CREATE TRIGGER qa_venta_delete_audit_fail BEFORE INSERT ON RegistrosAuditoria FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'qa-delete-rollback'");
                 try

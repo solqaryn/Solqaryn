@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV01 C07-01.M06.06 rollback de baja comercial MySQL
+
+- R2, reparación de fixture causal: CI 49315876173/job 151745948464 registró 188/189 (Assert.Throws sin excepción en línea 897). Tras la negativa tenant B, HttpContextAccessor usa AsyncLocal compartido; se restablece el tenant original y se afirma el contexto verificado antes de activar la baja y el trigger de auditoría. Conserva denegación cruzada, DbUpdateException, rollback de snapshot, auditoría y repetición; no modifica runtime, grants, esquema ni datos productivos. CI real pendiente; no A5 ni LISTO. Revert ordinario dev.
+
 ## 2026-12-14 - AUTONOMIA_DEV_A5_20261214 (orden expresa del propietario)
 
 - BASE_SHA=1d516a9dce85c8c4db5b7def2601e6604ecb2d1a; alcance exclusivo gobierno de seis Tasks Javier en dev. Autoriza SELF_DEV o PEER_DEV para A5 y LISTO con evidencia real, sin reserva obligatoria de auditor. STANDARD y CONFIG sincronizados en el mismo documento/libro; seis prompts actualizados preservando horario/identidad. Corte sujeto a Scope Lock exacto del cambio. A0–A5, CI, exclusividad V17/R5, dependencias, seguridad y BITACORA conservados; no QA/main/PROD ni promoción. Independencia de promoción intacta.
