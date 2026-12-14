@@ -1,0 +1,148 @@
+name: QA - Lote 37 ensayo propiedad costeo
+
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote37-costeo-ownership-rehearsal.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+
+jobs:
+  costeo-restore:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '877a18ca2748fd1b29cdb42a982c5efe4b984e50'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    environment: QA
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -psolqaryn-ci-qa-disposable-only --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope QA y evidencia causal exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '877a18ca2748fd1b29cdb42a982c5efe4b984e50'
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents
+          gh api repos/solqaryn/Solqaryn/actions/runs/49370222932 | jq -e '.head_sha=="877a18ca2748fd1b29cdb42a982c5efe4b984e50" and .head_branch=="qa" and .run_attempt==1 and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16799526062 | jq -e '.workflow_run.id==49370222932 and .expired==false and .digest=="sha256:7bd6e8785aec12d0789642d011d59c9f4d3c9a83fadd7ed37f9820ca944b7cc0"' >/dev/null
+          python3 -m py_compile .github/qa/qa-lote37-costeo-ownership-verify.py
+          python3 .github/qa/qa-checkout-v6-verify.py self-test-dump
+      - name: Cliente MySQL exacto 8.4.11 del servicio descartable
+        env:
+          QA_REFERENCE_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          cid="$QA_REFERENCE_CONTAINER"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+          test "$(docker inspect --format '{{.Config.Image}} {{.State.Running}}' "$cid")" = 'mysql:8.4.11 true'
+          client_dir="$(mktemp -d "$RUNNER_TEMP/qa-mysql-client.XXXXXX")"
+          for cli in mysql mysqldump; do
+            printf '#!/usr/bin/env bash\nset -euo pipefail\nexec docker exec -i --env MYSQL_PWD "%s" "%s" "$@"\n' "$cid" "$cli" > "$client_dir/$cli"
+            chmod 700 "$client_dir/$cli"
+            [[ "$("$client_dir/$cli" --version)" == *"8.4.11"* ]]
+          done
+          printf '%s\n' "$client_dir" >> "$GITHUB_PATH"
+      - name: Respaldo cifrado exclusivamente lectura de QA actual
+        env:
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          BACKUP_PASSPHRASE: ${{ secrets.SOLQARYN_QA_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$DB_HOST" = solqaryn-mysql-solqaryn.h.aivencloud.com
+          test "$DB_PORT" = 14402
+          test "$DB_NAME" = solqaryn_qa
+          test "$DB_USER" = solqaryn_qa_user
+          test -n "$DB_PASSWORD"
+          test "${#BACKUP_PASSPHRASE}" -ge 32
+          export MYSQL_PWD="$DB_PASSWORD"
+          qsource(){ mysql --protocol=TCP --ssl-mode=REQUIRED --init-command='SET SESSION TRANSACTION READ ONLY' -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --batch --raw --skip-column-names "$DB_NAME" -e "$1"; }
+          test "$(qsource 'SELECT DATABASE();')" = "$DB_NAME"
+          test "$(qsource "SELECT SUBSTRING_INDEX(CURRENT_USER(),'@',1);")" = "$DB_USER"
+          case "$(qsource 'SELECT VERSION();')" in 8.4.11|8.4.11-*) ;; *) exit 1;; esac
+          topology_sql="SELECT CONCAT_WS(':',(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'),(SELECT COUNT(*) FROM __EFMigrationsHistory),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11'),(SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'));"
+          test "$(qsource "$topology_sql")" = '142:121:1:1'
+          folder="$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          mkdir -m 700 "$folder"
+          dump="$folder/qa.sql"
+          trap 'rm -f "$dump"' EXIT
+          qsource 'SHOW GRANTS FOR CURRENT_USER();' | LC_ALL=C sort | sha256sum | cut -d' ' -f1 > "$folder/qa-source-grants.sha256"
+          mysqldump --protocol=TCP --ssl-mode=REQUIRED -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF --skip-extended-insert --hex-blob --routines --triggers "$DB_NAME" > "$dump" 2>"$RUNNER_TEMP/qa-costeo-dump-error.log"
+          test -s "$dump"
+          test "$(qsource "$topology_sql")" = '142:121:1:1'
+          test "$(qsource 'SHOW GRANTS FOR CURRENT_USER();' | LC_ALL=C sort | sha256sum | cut -d' ' -f1)" = "$(cat "$folder/qa-source-grants.sha256")"
+          env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD QA_SNAPSHOT_TABLE_COUNT=142 python3 .github/qa/qa-checkout-v6-verify.py dump-manifest "$dump" "$folder/qa-rowcounts.json"
+          sha256sum "$dump" | cut -d' ' -f1 > "$folder/qa-plaintext.sha256"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSPHRASE -in "$dump" -out "$folder/qa.sql.enc"
+          (cd "$folder"; sha256sum qa.sql.enc qa-rowcounts.json qa-source-grants.sha256 qa-plaintext.sha256 > qa-encrypted.sha256)
+          rm -f "$dump"
+          echo QA_COSTEO_BACKUP_ENCRYPTED=PASS
+          echo QA_SOURCE_IAM_UNCHANGED=PASS
+          echo QA_ORIGINAL_DB_WRITES=0
+      - name: Restaurar copia cifrada local sin credenciales de origen
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.SOLQARYN_QA_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          (cd "$folder"; sha256sum -c qa-encrypted.sha256)
+          actual="$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$folder/qa.sql.enc" | sha256sum | cut -d' ' -f1)"
+          test "$actual" = "$(cat "$folder/qa-plaintext.sha256")"
+          export MYSQL_PWD=solqaryn-ci-qa-disposable-only
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root -e 'CREATE DATABASE solqaryn_qa_restore_ephemeral CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE -in "$folder/qa.sql.enc" | mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root solqaryn_qa_restore_ephemeral 2>"$RUNNER_TEMP/qa-costeo-restore-error.log"
+          env -u BACKUP_PASSPHRASE -u MYSQL_PWD LOCAL_MYSQL_PASSWORD=solqaryn-ci-qa-disposable-only QA_SNAPSHOT_TABLE_COUNT=142 python3 .github/qa/qa-checkout-v6-verify.py verify-restore
+          echo QA_COSTEO_BACKUP_RESTORE=PASS
+      - name: Ensayar propiedad y preservar todas las filas de la copia
+        env:
+          LOCAL_MYSQL_PASSWORD: solqaryn-ci-qa-disposable-only
+        run: |
+          set -euo pipefail
+          python3 .github/qa/qa-lote37-costeo-ownership-verify.py rehearse
+      - name: Evidencia y respaldo cifrado sin datos en claro
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote37-costeo-ownership-rehearsal
+          path: |
+            ${{ runner.temp }}/qa-lote37-costeo-ownership-result.json
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa.sql.enc
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-plaintext.sha256
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-encrypted.sha256
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-rowcounts.json
+            ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-source-grants.sha256
+            .github/qa/qa-lote37-costeo-ownership.sql
+          if-no-files-found: error
+          retention-days: 14
+      - name: Limpiar temporales sensibles
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/solqaryn-qa-oracle-backup"
+          rm -f "$RUNNER_TEMP/qa-costeo-dump-error.log" "$RUNNER_TEMP/qa-costeo-restore-error.log"
