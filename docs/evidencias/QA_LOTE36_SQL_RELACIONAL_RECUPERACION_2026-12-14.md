@@ -1,0 +1,7 @@
+# Lote 36 — recuperación relacional SQL (no certificación)
+
+## 2026-12-14 Honduras — Lote 35 SQL aprobado; recuperación relacional lote 36
+
+- Run [49323636503](https://github.com/solqaryn/Solqaryn/actions/runs/49323636503), job 151773403232, SHA 851a02d9d39ed40a2df5b9dcceae09e943ac5f90: Scope Lock PASS, 24/24 unitarias, MySQL 8.4.11 y topología V12 comprobados; marcador exacto QA_LOTE35_SQL_PREFLIGHT=PASS checks=13 read_only=true live_certification=false. Run global FAILURE posterior, sin artefacto; se conserva evidencia del log causal del lote 35 sin repetir sus 13 consultas.
+- Causa raíz del lote 36: error 1054/42S22 en exact_lot. LoteInventario y SerieInventario heredan AuditableEntity/BaseEntity sin EmpresaId; el propietario se deriva mediante ProductoVarianteId -> ProductoVariantes.EmpresaId. Se reparan las siete consultas afectadas y sus aserciones, conservando 11 controles, sin alterar esquema ni aplicación. Cinco nuevas pruebas SQL contra esquema relacional sintético sin columna de empresa en hijos: resultado positivo, aislamiento, vínculo incorrecto, fechas/stock y duplicidad. Se ejecutará únicamente el preflight de trazabilidad con identidad QA y 16 unitarias; ningún DML/DDL sobre QA.
+- La ejecución de EXPLAIN no acredita operaciones LIVE positivas. Matriz 92/150; lotes 35 y 36 pendientes de recorrido autenticado, evidencias y conciliación de registros reales. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert. Sin modificación de otras ramas ni controles.
