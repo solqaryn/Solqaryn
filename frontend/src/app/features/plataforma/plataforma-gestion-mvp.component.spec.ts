@@ -456,6 +456,7 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
       miembros: vi.fn(() => of([])),
       tiendas: vi.fn(() => of([])),
       cambiarEstadoEmpresa: vi.fn(() => estado.asObservable()),
+      cambiarMembresia: vi.fn(() => estado.asObservable()),
       buscarUsuario: vi.fn(() => identidad.asObservable())
     };
     await TestBed.configureTestingModule({
@@ -544,16 +545,73 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
     expect(api.buscarUsuario).toHaveBeenCalledOnce();
   });
 
-  it('no anuncia cambio de estado ante rechazo tardío', async () => {
-    const { c, a, estado } = await montar();
+  it('reconcilia una respuesta ambigua sin repetir el PUT ni confiar en el directorio anterior', async () => {
+    const { f, c, api, a, estado } = await montar();
+    const refrescar = vi.fn();
+    c.actualizarDirectorio.subscribe(refrescar);
+    const anterior = c.directorio()!;
     c.seleccionarEmpresa('1');
     a.next([rol(1)]); a.complete();
     c.pedirConfirmacionEstado();
     c.actualizarEstadoEmpresa();
-    estado.error({ status: 500 });
-    expect(c.empresaActiva()).toBe(true);
+    estado.error(new HttpErrorResponse({ status: 0 }));
+    expect(c.empresaId()).toBe(0);
+    expect(c.empresaSeleccionada()).toBeUndefined();
+    expect(c.roles()).toEqual([]);
     expect(c.exito()).toBeNull();
-    expect(c.error()).toBeTruthy();
+    expect(c.error()).toContain('no se pudo confirmar');
     expect(c.ocupado()).toBe(false);
+    expect(refrescar).toHaveBeenCalledOnce();
+    c.seleccionarEmpresa('1');
+    c.pedirConfirmacionEstado();
+    c.actualizarEstadoEmpresa();
+    expect(api.cambiarEstadoEmpresa.mock.calls).toEqual([[1, false]]);
+    expect(c.empresaId()).toBe(0);
+    f.componentRef.setInput('directorio', null);
+    await f.whenStable();
+    expect(f.nativeElement.querySelector('#empresa-gestion').disabled).toBe(true);
+    f.componentRef.setInput('directorio', { ...anterior, items: anterior.items.map(e => e.id === 1 ? { ...e, activa: false } : e) });
+    await f.whenStable();
+    expect(f.nativeElement.querySelector('#empresa-gestion').disabled).toBe(false);
+    c.seleccionarEmpresa('1');
+    expect(c.empresaActiva()).toBe(false);
+    c.pedirConfirmacionEstado();
+    expect(c.confirmarEstado()).toBe(true);
+    expect(api.cambiarEstadoEmpresa).toHaveBeenCalledOnce();
+  });
+
+  it('descarta el contexto de membresía ante un fallo parcial sin repetir el cambio', async () => {
+    const { c, api, a, estado } = await montar();
+    const refrescar = vi.fn();
+    c.actualizarDirectorio.subscribe(refrescar);
+    c.seleccionarEmpresa('1');
+    a.next([rol(1)]); a.complete();
+    const miembro = { usuarioId: 17, nombreUsuario: 'cuenta', nombreCompleto: 'Cuenta',
+      usuarioActivo: true, rolId: 1, rolNombre: 'Rol 1', esAdministrador: false, activa: true };
+    c.miembros.set([miembro]);
+    c.pedirCambioMembresia(miembro);
+    c.cambiarEstadoMembresia(miembro);
+    estado.error(new HttpErrorResponse({ status: 500 }));
+    expect(c.empresaId()).toBe(0);
+    expect(c.miembros()).toEqual([]);
+    expect(c.confirmarMembresia()).toBeNull();
+    expect(c.exito()).toBeNull();
+    expect(refrescar).toHaveBeenCalledOnce();
+    c.cambiarEstadoMembresia(miembro);
+    expect(api.cambiarMembresia.mock.calls).toEqual([[1, 17, false]]);
+  });
+
+  it('no consulta el directorio tras denegación del PUT empresarial', async () => {
+    const { c, a, estado } = await montar();
+    const refrescar = vi.fn();
+    c.actualizarDirectorio.subscribe(refrescar);
+    c.seleccionarEmpresa('1');
+    a.next([rol(1)]); a.complete();
+    c.pedirConfirmacionEstado();
+    c.actualizarEstadoEmpresa();
+    estado.error(new HttpErrorResponse({ status: 403 }));
+    expect(c.revocada()).toBe(true);
+    expect(c.empresaId()).toBe(0);
+    expect(refrescar).not.toHaveBeenCalled();
   });
 });

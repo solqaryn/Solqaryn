@@ -36,9 +36,9 @@ import {
         <div class="form-grid">
           <div class="field">
             <label for="empresa-gestion">Empresa</label>
-            <select id="empresa-gestion" [value]="empresaId()" [disabled]="ocupado()" (change)="seleccionarEmpresa($any($event.target).value)">
+            <select id="empresa-gestion" [value]="empresaId()" [disabled]="ocupado() || !directorioVigente()" (change)="seleccionarEmpresa($any($event.target).value)">
               <option value="0">Seleccionar empresa</option>
-              @if (directorio(); as datos) {
+              @if (directorioVigente(); as datos) {
                 @for (e of datos.items; track e.id) {
                   <option [value]="e.id">{{ e.nombre }} — {{ e.activa ? 'Activa' : 'Inactiva' }}</option>
                 }
@@ -351,7 +351,12 @@ export class PlataformaGestionMvpComponent {
   readonly actualizarDirectorio = output<void>();
   readonly empresaId = signal(0);
   readonly empresaActiva = signal(false);
-  readonly empresaSeleccionada = computed(() => this.directorio()?.items.find(e => e.id === this.empresaId()));
+  private readonly directorioDescartado = signal<DirectorioPlataforma | null>(null);
+  readonly directorioVigente = computed(() => {
+    const datos = this.directorio();
+    return datos === this.directorioDescartado() ? null : datos;
+  });
+  readonly empresaSeleccionada = computed(() => this.directorioVigente()?.items.find(e => e.id === this.empresaId()));
   private versionRoles = 0;
   private versionTiendas = 0;
   private readonly revocacion$ = new Subject<void>();
@@ -414,6 +419,7 @@ export class PlataformaGestionMvpComponent {
     if (motivo instanceof HttpErrorResponse && (motivo.status === 401 || motivo.status === 403)) {
       if (this.revocada()) return;
       this.revocada.set(true);
+      this.directorioDescartado.set(null);
       this.revocacion$.next();
       ++this.versionRoles;
       ++this.versionTiendas;
@@ -446,27 +452,48 @@ export class PlataformaGestionMvpComponent {
     this.error.set(accion + ' no se completó o dejó de estar autorizado. Verifica la sesión y los datos.');
   }
 
-  seleccionarEmpresa(value: string): void {
-    // Una mutación pendiente pertenece a la empresa que la confirmó.
-    if (this.revocada() || this.ocupado()) return;
+  private reiniciarContextoEmpresa(): void {
     ++this.versionRoles;
     ++this.versionTiendas;
     this.cargandoEmpresa.set(false);
-    const id = Number(value);
-    const empresa = this.directorio()?.items.find(e => e.id === id);
-    this.empresaId.set(empresa?.id ?? 0);
-    this.empresaActiva.set(empresa?.activa ?? false);
-    this.nombreEmpresa.set(empresa?.nombre ?? '');
+    this.empresaId.set(0);
+    this.empresaActiva.set(false);
+    this.nombreEmpresa.set('');
     this.roles.set([]);
     this.miembros.set([]);
     this.cambiosRoles.set({});
     this.rolAsignacion.set(0);
     this.confirmarEstado.set(null);
     this.confirmarMembresia.set(null);
-    this.limpiarMensajes();
     this.tiendasRegistradas.set([]);
     this.nuevaStoreKey.set('');
+  }
+
+  private recuperarEstadoIncierto(accion: string, motivo: unknown): void {
+    if (this.denegacion(motivo)) {
+      this.fallar(accion, motivo);
+      return;
+    }
+    // Un PUT puede persistir aunque falle su respuesta. No repetirlo ni usar
+    // el listado anterior: sólo un directorio nuevo autorizado permite elegir.
+    this.directorioDescartado.set(this.directorio());
+    this.reiniciarContextoEmpresa();
+    this.exito.set(null);
+    this.error.set(accion + ': no se pudo confirmar el resultado. Selecciona la empresa cuando se actualice el directorio.');
+    this.actualizarDirectorio.emit();
+  }
+
+  seleccionarEmpresa(value: string): void {
+    // Una mutación pendiente pertenece a la empresa que la confirmó.
+    if (this.revocada() || this.ocupado() || !this.directorioVigente()) return;
+    const id = Number(value);
+    const empresa = this.directorioVigente()?.items.find(e => e.id === id);
+    this.reiniciarContextoEmpresa();
+    this.limpiarMensajes();
     if (empresa) {
+      this.empresaId.set(empresa.id);
+      this.empresaActiva.set(empresa.activa);
+      this.nombreEmpresa.set(empresa.nombre);
       this.cargarEmpresa();
       this.cargarTiendas(empresa.id);
     }
@@ -746,10 +773,7 @@ export class PlataformaGestionMvpComponent {
             this.confirmarMembresia.set(null);
             this.cargarEmpresa();
           },
-          error: err => {
-            this.confirmarMembresia.set(null);
-            this.fallar('El cambio de membresía', err);
-          }
+          error: err => this.recuperarEstadoIncierto('El cambio de membresía', err)
         })
     );
   }
@@ -789,10 +813,7 @@ export class PlataformaGestionMvpComponent {
             this.exito.set('Estado de empresa actualizado.');
             this.actualizarDirectorio.emit();
           },
-          error: err => {
-            this.confirmarEstado.set(null);
-            this.fallar('El cambio de estado', err);
-          }
+          error: err => this.recuperarEstadoIncierto('El cambio de estado', err)
         })
     );
   }
