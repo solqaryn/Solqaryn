@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-13 Honduras — Lote 30: acreditación causal de E164 en dominio y regresión de QA
+
+- SHA aplicativo `84ac1bc92db544a766d7a31023cbb4ad439d86f9`. Run [49183176215](https://github.com/solqaryn/Solqaryn/actions/runs/49183176215), job 151300648013 SUCCESS: Scope Lock aprobado, `QA_LOTE30_E164_DOMAIN=PASS cases=17`, 17/17 sin fallos ni omisiones. Cierre coordinado [49183176311](https://github.com/solqaryn/Solqaryn/actions/runs/49183176311) SUCCESS: backend Release 2836/2836 sin fallos ni omisiones (job 151300740681), higiene/scope, frontend producción y routing, cuatro grupos de barrido responsive y disponibilidad/aislamiento/smoke aprobados. Los jobs no aplicables que quedaron skipped no se acreditan como pruebas ejecutadas.
+- Oracle EF10 solo lectura [49183176124](https://github.com/solqaryn/Solqaryn/actions/runs/49183176124), job 151300648255 SUCCESS: `QA_BULK_V12_SCHEMA=PASS`, historial 121, baseline preservado. Este resultado general de esquema no acredita reparación específica del CHECK E.164. Render QA, servicio `srv-dc3390c0916s73fi7q30`, repositorio y rama verificados: despliegue automático `dep-dcfjh5nb9u1s73crlh8g` LIVE del SHA aplicativo, finalizado a las 18:33:40 Honduras. No se afirma prueba funcional autenticada posterior a este despliegue.
+- V12 y el retiro del candidato V13 permanecen vigentes. Sin ramas, migraciones, DDL ni alteraciones de IAM adicionales. Certificación de la validación de dominio y regresión técnica acreditada; persisten el defecto físico E.164 y las brechas LIVE de integraciones/logo del lote 30. 80/150 rutas certificadas, `/configuracion` no certificada integralmente. Cambio exclusivamente documental, código y arneses intactos respecto del SHA causal. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback documental mediante revert.
+
 ## 2026-12-13 Honduras — Lote 30: validación E164 de dominio directamente en QA
 
 - Por orden del propietario se continúa únicamente en `qa`, sin nuevas ramas ni migraciones, manteniendo V12 y el candidato V13 retirado. Se corrige `ConfiguracionWhatsAppEmpresa` para aceptar exclusivamente el prefijo `+` y entre 8 y 15 dígitos ASCII después de normalizar espacios exteriores. La validación anterior permitía dígitos Unicode mediante `char.IsDigit`; este defecto de dominio es distinto del defecto físico CHECK de MySQL.
