@@ -1,1 +1,54 @@
-<section class="centro-reportes" aria-labelledby="centro-reportes-title"><header class="centro-reportes__header"><div><p class="centro-reportes__eyebrow">Reportes</p><h1 id="centro-reportes-title">Centro de Reportes</h1><p>Accede a reportes administrativos, financieros y de inventario reutilizando contratos y permisos existentes.</p></div></header>@if(tieneReportesDisponibles()){<nav class="centro-reportes__nav" aria-label="Tipos de reportes disponibles">@if(puedeVerFinancieros()){<a routerLink="financieros" routerLinkActive="active" ariaCurrentWhenActive="page">Estados financieros</a>}@if(puedeVerAdministrativos()){<a routerLink="administrativos" routerLinkActive="active" ariaCurrentWhenActive="page">Reportes administrativos</a>}@if(puedeVerInventario()){<a routerLink="inventario/valorizacion" routerLinkActive="active" ariaCurrentWhenActive="page">Valorización</a>}@if(puedeVerKardex()){<a routerLink="inventario/kardex" routerLinkActive="active" ariaCurrentWhenActive="page">Kardex</a>}@if(puedeVerInventario()){<a routerLink="inventario/stock-health" routerLinkActive="active" ariaCurrentWhenActive="page">Salud de inventario</a><a routerLink="inventario/reconciliacion" routerLinkActive="active" ariaCurrentWhenActive="page">Reconciliación</a>}</nav><div class="centro-reportes__content" tabindex="-1"><router-outlet></router-outlet></div>}@else{<div class="centro-reportes__empty" role="status">No tienes reportes habilitados para tu matriz actual de permisos.</div>}</section>
+<section class="centro-reportes" aria-labelledby="centro-reportes-title">
+  <header class="centro-reportes__header">
+    <div>
+      <p class="centro-reportes__eyebrow">Reportes</p>
+      <h1 id="centro-reportes-title">Centro de Reportes</h1>
+      <p>Consulta los reportes administrativos, financieros, de inventario y comerciales disponibles para tus permisos.</p>
+    </div>
+  </header>
+  @if (!contextoVigente) {
+    <div class="centro-reportes__empty" role="alert">El contexto empresarial cambió. Vuelve a abrir el centro de reportes desde el menú autorizado.</div>
+  } @else if (estado() === 'error') {
+    <div class="centro-reportes__empty centro-reportes__error" role="alert">
+      <span>No se pudieron verificar los permisos de reportes.</span>
+      <button type="button" class="centro-reportes__retry" (click)="recargar()">Reintentar</button>
+    </div>
+  } @else if (!permisosListos) {
+    <div class="centro-reportes__empty" role="status" aria-live="polite">Verificando permisos de reportes…</div>
+  } @else if (tieneReportesDisponibles()) {
+    <nav class="centro-reportes__nav" aria-label="Tipos de reportes disponibles">
+      @if (puedeVerFinancieros()) {
+        <a routerLink="/centro-reportes/financieros" routerLinkActive="active" ariaCurrentWhenActive="page">Estados financieros</a>
+      }
+      @if (puedeVerAdministrativos()) {
+        <a routerLink="/centro-reportes/administrativos" routerLinkActive="active" ariaCurrentWhenActive="page">Reportes administrativos</a>
+      }
+      @if (puedeVerInventario()) {
+        <a routerLink="/centro-reportes/inventario/valorizacion" routerLinkActive="active" ariaCurrentWhenActive="page">Valorización</a>
+      }
+      @if (puedeVerKardex()) {
+        <a routerLink="/centro-reportes/inventario/kardex" routerLinkActive="active" ariaCurrentWhenActive="page">Kardex</a>
+      }
+      @if (puedeVerInventario()) {
+        <a routerLink="/centro-reportes/inventario/stock-health" routerLinkActive="active" ariaCurrentWhenActive="page">Salud de inventario</a>
+        <a routerLink="/centro-reportes/inventario/reconciliacion" routerLinkActive="active" ariaCurrentWhenActive="page">Reconciliación</a>
+      }
+      @if (puedeVerVentas()) {
+        <a routerLink="/centro-reportes/ventas" routerLinkActive="active" ariaCurrentWhenActive="page">Reportes de ventas</a>
+      }
+      @if (puedeVerCompras()) {
+        <a routerLink="/centro-reportes/compras" routerLinkActive="active" ariaCurrentWhenActive="page">Reportes de compras</a>
+      }
+      @if (puedeVerVentas()) {
+        <a routerLink="/centro-reportes/rentabilidad" routerLinkActive="active" ariaCurrentWhenActive="page">Rentabilidad</a>
+      }
+    </nav>
+    @if (rutaActivaPermitida) {
+      <div class="centro-reportes__content" tabindex="-1"><router-outlet></router-outlet></div>
+    } @else {
+      <div class="centro-reportes__empty" role="alert">Ya no tienes permiso para consultar este reporte. Selecciona otro reporte disponible.</div>
+    }
+  } @else {
+    <div class="centro-reportes__empty" role="status">No tienes reportes habilitados para tu matriz actual de permisos.</div>
+  }
+</section>

@@ -1,5 +1,12 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-14 Honduras — Lote 38 Centro de Reportes, navegación y contexto
+
+- Desarrollo independiente sobre 6d328a562dc7bcc9a0d585ffb62ba0187292e154 mientras CI de costeo 49335044483 permanece sin cierre acreditado. Tras finalizar plan, Scope Lock, backend y smoke de ese SHA, quedan únicamente pruebas locales fijadas al commit. El coordinador QA tiene cancel-in-progress=false: la publicación se integra secuencialmente sin cancelar la ejecución anterior; la nueva ejecución puede quedar en cola. Sin nuevas ramas.
+- Se identificaron tres rutas hijas registradas y ausentes del menú: ventas, compras y rentabilidad. Se exponen sólo con los permisos exactos del guard existente; no se altera app.routes, RBAC, API, backend ni esquema. Se verifica membresía vigente, se evita recargar permisos ya verificados por guard, se separan carga, ausencia autorizada, fallo y recuperación, y se retira el outlet cuando se pierde autoridad. Se conserva el permiso independiente de Kardex y el requisito administrativo.
+- Revisión preventiva adicional: cargado() no implica resultado exitoso. La entrada principal del Centro de Reportes vuelve a verificar el resultado explícito; sólo la ruta hija autorizada reutiliza el estado vigente. La revocación parcial retira el contenido activo aunque existan permisos para otros reportes. Se incorporan dos pruebas, incluida navegación real Angular con RouterTestingHarness.
+- Se integra cobertura de permisos por módulo, las nueve rutas canónicas, vacío, error, reintento y cambio de empresa; se mantiene contención responsive y variables de tema. Pendientes CI y LIVE propios. Matriz 92/150, 58 pendientes, sin extender certificación a rutas consumidoras. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-14 Honduras — Lote 36 aislamiento aprobado; lote 37 costeo, recuperación de frontend
 
 - Commit 585e747bd05cea533ac04bec249e27602fb0cefc: [aislamiento 49326024094](https://github.com/solqaryn/Solqaryn/actions/runs/49326024094) SUCCESS, job 151781944655, 2/2 (InMemory y MySQL descartable); artefacto 16774895929 sha256:dff5151ddeca207a5525189c88fc87804033c17a60d62ce0f9008eb87be63846. CI integral [49326024032](https://github.com/solqaryn/Solqaryn/actions/runs/49326024032) SUCCESS, backend 2837/2837, frontend y 16 anchos; propiedad empresarial 49326023661, Oracle EF10 49326023604 y restauración V4 49326023586 SUCCESS. Se conservan evidencias 13/13 EXPLAIN lote 35 y 11/11 lote 36. No acredita LIVE positivo.
