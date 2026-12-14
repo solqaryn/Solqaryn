@@ -95,7 +95,19 @@ public sealed class C0601ContactHttpBoundary : IDisposable
             if (total != length) return 400;
             _ = new UTF8Encoding(false, true).GetCharCount(buffer, 0, total);
             using var json = JsonDocument.Parse(buffer.AsMemory(0, total), new JsonDocumentOptions { MaxDepth = 2 });
-            if (!TryRead(json.RootElement, out var intent, out var payload)) return 400;
+            C0601ContactConsentPreflight.ConsentIntent? intent;
+            C0601ContactConsentPreflight.ContactPayload? payload;
+            try
+            {
+                if (!TryRead(json.RootElement, out intent, out payload)) return 400;
+            }
+            catch (InvalidOperationException)
+            {
+                // JsonDocument can accept the syntax of an escaped lone UTF-16
+                // surrogate and fail only when a property name/value is decoded.
+                // Treat that input as malformed, not as a provider failure.
+                return 400;
+            }
             var decision = await _preflight.ReserveHttpContactAsync(intent, payload, _gate, _profile, token);
             token.ThrowIfCancellationRequested();
             return decision.Code switch

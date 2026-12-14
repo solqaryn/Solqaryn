@@ -168,10 +168,19 @@ public sealed class C0601M0606ContactAdmissionMysqlTests
             Assert.Equal(HttpStatusCode.BadRequest, await Send(client1,
                 Body("http0001").Insert(1, "\"tenantId\":\"synthetic\",")));
             Assert.Equal(HttpStatusCode.BadRequest, await Send(client1, "{"));
+            // Raw JSON escapes reach JsonDocument without replacement by the serializer.
+            Assert.Equal(HttpStatusCode.BadRequest, await Send(client1,
+                Body("http0001").Insert(1, "\"name\":\"\\uD800\",")));
+            Assert.Equal(HttpStatusCode.BadRequest, await Send(client1,
+                Body("http0001").Insert(1, "\"name\":\"\\uDC00\",")));
+            Assert.Equal(HttpStatusCode.BadRequest, await Send(client1,
+                Body("http0001").Insert(1, "\"\\uD800\":\"x\",")));
             Assert.Equal((HttpStatusCode)413, await Send(client1, new string('x', 1025)));
             Assert.Equal(4L, await Rows(isolated));
 
-            var httpReplay = await Task.WhenAll(Send(client1, Body("http0001")),
+            // A valid surrogate pair is still admitted through the same physical path.
+            var httpReplay = await Task.WhenAll(Send(client1,
+                Body("http0001").Insert(1, "\"name\":\"\\uD83D\\uDE00\",")),
                 Send(client2, Body("http0001")));
             Assert.All(httpReplay, status => Assert.Equal(HttpStatusCode.Accepted, status));
             Assert.Equal(5L, await Rows(isolated));
