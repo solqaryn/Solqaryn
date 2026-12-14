@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 - Reparacion CI DEV: proyeccion de permisos SaaS sin RequestServices
+
+- BASE_HEAD: ab3f8a0a9124acdcd0484ccd535690e9fce8f411; run 49391432056/job 152016432893: 7258 PASS, 1 FAIL (ArgumentNullException provider en PermisosController.GetMisPermisosEmpresa). El clasificador 76+38 comprobaciones y Scope Lock pasaron; no es fallo del enrutamiento CI. Se evalua el flag DEV antes de resolver IHostEnvironment y se trata RequestServices ausente como piloto deshabilitado, sin alterar grants, membresia, cuarentena, middleware ni API comercial. Ocho escenarios adicionales de regresion del controlador: proveedor/host ausentes, Production, flags, administrador, grant Crear y positivo Development. Se conserva el test original sin cambiar sus expectativas. Revision textual previa; compilacion y pruebas .NET pendientes de nuevo CI exact-SHA (sin SDK local). No se modifican automatizaciones, matriz, workflows, migraciones ni QA/main/PROD. Revert ordinario dev si corresponde.
+
 ## 2026-12-14 - CI DEV: certificacion por tres niveles de impacto
 
 - BASE_HEAD: aa757cc916474f3188abc0727ec12918c2e08d9c; intervencion manual solicitada por propietario. Nivel rapido conserva clasificador existente; nivel dirigido verifica evidencia exact-SHA de once workflows existentes sobre doce archivos de integracion aislados y dos adaptadores read-only con dependencias verificadas; nivel integral conserva pruebas completas y casos criticos/desconocidos. No se modifica codigo comercial, seguridad del runtime, datos, prompts, horarios ni matriz. Modulo nuevo: 38 comprobaciones locales PASS; CI causal del changeset pendiente de validacion GitHub tras publicacion; no LISTO/A5 anticipado. Revert ordinario dev.
