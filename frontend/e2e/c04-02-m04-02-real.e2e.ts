@@ -1,0 +1,93 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+
+// C04-02.M04.02: isolated GitHub runner, actual signed JWT + HTTP + MySQL 8.4.
+const api = process.env['C0402_API_URL'];
+const password = process.env['C0402_TEST_PASSWORD'];
+if (process.env['CI'] !== 'true' || api !== 'http://127.0.0.1:5005' || !password) {
+  throw new Error('C0402_REQUIRES_ISOLATED_REAL_API');
+}
+
+async function session(page: Page, request: APIRequestContext, username: string, tenant: number) {
+  const login = await request.post(api + '/auth/login', { data: { nombreUsuario: username, password } });
+  expect(login.status()).toBe(200);
+  const json = await login.json();
+  expect(json.success).toBe(true);
+  const s = json.data;
+  expect(typeof s.token).toBe('string');
+  expect(s.token.split('.')).toHaveLength(3);
+  expect(typeof s.expiraEn).toBe('string');
+  expect(s.nombreUsuario).toBe(username);
+  await page.addInitScript((v: { token: string; user: string; role: string; expiry: string; tenant: string }) => {
+    localStorage.setItem('solqaryn_token', v.token);
+    localStorage.setItem('solqaryn_user', v.user);
+    localStorage.setItem('solqaryn_rol', v.role);
+    localStorage.setItem('solqaryn_expira_en', v.expiry);
+    localStorage.setItem('solqaryn_empresa_solicitada_id', v.tenant);
+  }, { token: s.token as string, user: username, role: String(s.rol), expiry: s.expiraEn as string, tenant: String(tenant) });
+  return { Authorization: 'Bearer ' + String(s.token), 'X-Empresa-Id': String(tenant) };
+}
+const path = (tenant: number) => '/saas/tenants/' + tenant + '/suscripcion';
+async function openSubscription(page: Page, tenant: number) {
+  const read = page.waitForResponse(r => new URL(r.url()).origin === api && new URL(r.url()).pathname === path(tenant) && r.request().method() === 'GET');
+  await page.goto('/configuracion');
+  return await read;
+}
+
+test('A real: subscription and limits, B denied with A JWT even when selector stays A', async ({ page, request }) => {
+  const headers = await session(page, request, 'c0402_admin_a', 1);
+  await page.setViewportSize({ width: 390, height: 900 });
+  const own = await openSubscription(page, 1);
+  expect(own.status()).toBe(200);
+  const body = await own.json();
+  expect(body.success).toBe(true);
+  expect(body.data.planCodigo).toBe('C0402A');
+  const card = page.locator('.saas-card');
+  await expect(card.getByRole('heading', { name: 'Plan C0402 A' })).toBeVisible();
+  await expect(card.getByRole('row', { name: 'USUARIOS 7' })).toBeVisible();
+  await expect(card.getByText('C0402B', { exact: true })).toHaveCount(0);
+  await card.getByRole('heading', { name: 'Plan C0402 A' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/c0402-a-real.png' });
+  for (const selector of ['1', '2']) {
+    const denied = await request.get(api + path(2), { headers: { ...headers, 'X-Empresa-Id': selector } });
+    expect(denied.status(), 'A cannot read B using a route or header selector').toBe(403);
+  }
+  const anonymous = await request.get(api + path(1), { headers: { 'X-Empresa-Id': '1' } });
+  expect(anonymous.status()).toBe(401);
+});
+
+test('B real: empty, actual onboarding, replay and conflict, B cannot read A', async ({ page, request }) => {
+  const headers = await session(page, request, 'c0402_admin_b', 2);
+  await page.setViewportSize({ width: 390, height: 900 });
+  const empty = await openSubscription(page, 2);
+  expect(empty.status()).toBe(404);
+  const card = page.locator('.saas-card');
+  await expect(card.getByRole('heading', { name: 'Este tenant aún no tiene una suscripción' })).toBeVisible();
+  await expect(card.getByText('C0402A', { exact: true })).toHaveCount(0);
+  await card.getByRole('heading', { name: 'Este tenant aún no tiene una suscripción' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/c0402-b-empty-real.png' });
+  const endpoint = api + '/saas/tenants/2/onboarding';
+  const keyHeaders = { ...headers, 'Idempotency-Key': 'c0402-ci-onboarding-b' };
+  const data = { planCodigo: 'C0402B', inicioUtc: '2026-01-01T00:00:00Z' };
+  const first = await request.post(endpoint, { headers: keyHeaders, data });
+  expect(first.status()).toBe(200);
+  const firstJson = await first.json();
+  expect(firstJson.data.planCodigo).toBe('C0402B');
+  expect(firstJson.data.id).toBeGreaterThan(0);
+  const replay = await request.post(endpoint, { headers: keyHeaders, data });
+  expect(replay.status()).toBe(200);
+  expect((await replay.json()).data.id).toBe(firstJson.data.id);
+  const conflict = await request.post(endpoint, { headers: keyHeaders, data: { ...data, planCodigo: 'C0402A' } });
+  expect(conflict.status()).toBe(409);
+  const read = await openSubscription(page, 2);
+  expect(read.status()).toBe(200);
+  expect((await read.json()).data.id).toBe(firstJson.data.id);
+  await expect(card.getByRole('heading', { name: 'Plan C0402 B' })).toBeVisible();
+  await expect(card.getByRole('row', { name: 'USUARIOS 19' })).toBeVisible();
+  await expect(card.getByText('C0402A', { exact: true })).toHaveCount(0);
+  await card.getByRole('heading', { name: 'Plan C0402 B' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/c0402-b-real.png' });
+  for (const selector of ['1', '2']) {
+    const denied = await request.get(api + path(1), { headers: { ...headers, 'X-Empresa-Id': selector } });
+    expect(denied.status(), 'B cannot read A using a route or header selector').toBe(403);
+  }
+});
