@@ -1,5 +1,6 @@
 using FluentValidation;
 using Solqaryn.Application.DTOs;
+using Solqaryn.Domain.Enums;
 
 namespace Solqaryn.Application.Validators;
 
@@ -15,7 +16,10 @@ public class UpdateProductoValidator : AbstractValidator<UpdateProductoDto>
         {
             // Compatibilidad temporal para clientes anteriores a ERP-N0.1.
             RuleFor(x => x.Cantidad).GreaterThanOrEqualTo(0).WithMessage("La cantidad no puede ser negativa.");
-            RuleFor(x => x.Costo).GreaterThan(0).WithMessage("El costo debe ser mayor a 0.");
+            When(x => x.TipoInventario == TipoInventario.ServicioNoInventariable, () =>
+                RuleFor(x => x.Costo).GreaterThanOrEqualTo(0).WithMessage("El costo del servicio no puede ser negativo."))
+            .Otherwise(() =>
+                RuleFor(x => x.Costo).GreaterThan(0).WithMessage("El costo debe ser mayor a 0."));
             RuleFor(x => x.Precio).GreaterThan(0).WithMessage("El precio debe ser mayor a 0.");
             RuleFor(x => x.UmbralStockBajo).GreaterThanOrEqualTo(0).WithMessage("El umbral de stock bajo no puede ser negativo.");
         });

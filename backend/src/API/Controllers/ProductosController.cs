@@ -63,14 +63,18 @@ public class ProductosController : ControllerBase
 
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            var (variantes, forzarTecnica) = ResolverVariantesSolicitud(dto);
             creado = await _productoService.CreateAsync(dto);
-            await SincronizarVariantesAsync(creado.Id, variantes, Array.Empty<ProductoVarianteDto>(), forzarTecnica);
+            if (dto.TipoInventario != TipoInventario.ServicioNoInventariable)
+            {
+                var (variantes, forzarTecnica) = ResolverVariantesSolicitud(dto);
+                await SincronizarVariantesAsync(creado.Id, variantes, Array.Empty<ProductoVarianteDto>(), forzarTecnica);
+            }
         });
 
         var resultado = await _productoService.GetByIdAsync(creado!.Id) ?? creado;
         return CreatedAtAction(nameof(GetById), new { id = resultado.Id },
-            ApiResponse<ProductoDto>.Ok(resultado, "Producto y variantes de existencia creados correctamente."));
+            ApiResponse<ProductoDto>.Ok(resultado, resultado.TipoInventario == TipoInventario.ServicioNoInventariable
+                ? "Servicio no inventariable creado correctamente." : "Producto y variantes de existencia creados correctamente."));
     }
 
     [HttpPut("{id:int}")]
@@ -84,8 +88,14 @@ public class ProductosController : ControllerBase
             // Validate ownership of the target product before querying its variants.
             // A foreign tenant's missing product must return 404, not leak a
             // business-rule 400 from the variants service before this guard.
-            if (await _productoService.GetByIdAsync(id) is null)
+            var productoExistente = await _productoService.GetByIdAsync(id);
+            if (productoExistente is null)
                 return;
+            if (productoExistente.TipoInventario == TipoInventario.ServicioNoInventariable)
+            {
+                actualizado = await _productoService.UpdateAsync(id, dto);
+                return;
+            }
 
             var (variantes, forzarTecnica) = ResolverVariantesSolicitud(dto);
             var existentes = await _varianteService.GetByProductoIdAsync(id, incluirInactivas: true);
@@ -112,7 +122,7 @@ public class ProductosController : ControllerBase
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             producto = await _productoService.CambiarEstadoAsync(id, true);
-            if (producto is not null)
+            if (producto is not null && producto.TipoInventario != TipoInventario.ServicioNoInventariable)
                 await _varianteService.SincronizarTecnicaConProductoAsync(id);
         });
         if (producto is null)
@@ -129,7 +139,7 @@ public class ProductosController : ControllerBase
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             producto = await _productoService.CambiarEstadoAsync(id, false);
-            if (producto is not null)
+            if (producto is not null && producto.TipoInventario != TipoInventario.ServicioNoInventariable)
                 await _varianteService.SincronizarTecnicaConProductoAsync(id);
         });
         if (producto is null)

@@ -1,4 +1,9 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
+using Moq;
+using Solqaryn.API.Controllers;
+using Solqaryn.Application.Common;
+using Solqaryn.Application.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -468,8 +473,8 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     }
                 }
             }
-            // El alta del catálogo sigue cerrada: fixture persistente para verificar
-            // consumidores comerciales reales sin crear stock ni variantes.
+            // Alta real por controlador y servicio; la fila persistente alimenta
+            // cotización, duplicado y pedido en ambos tenants.
             PedidoVentaService ComposePedidos(AppDbContext db, HttpContextAccessor access)
             {
                 var current = new CurrentUserService(access);
@@ -485,14 +490,35 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                 await using (var db = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
                     clienteId = (await db.Cotizaciones.AsNoTracking().SingleAsync(x => x.Id == own.QuoteId)).ClienteId;
-                    var producto = new Producto
+                    var catalogoCurrent = new CurrentUserService(access);
+                    var catalogoAuditoria = new AuditoriaService(new AuditoriaRepository(db), catalogoCurrent, access,
+                        NullLogger<AuditoriaService>.Instance);
+                    var catalogoStorage = new Mock<IImageStorageService>(MockBehavior.Strict);
+                    var catalogoVariantes = new Mock<IProductoVarianteService>(MockBehavior.Strict);
+                    var catalogo = new ProductoService(new ProductoRepository(db), new CategoriaRepository(db),
+                        catalogoStorage.Object, catalogoCurrent, catalogoAuditoria, httpContextAccessor: access);
+                    var controller = new ProductosController(catalogo, catalogoVariantes.Object, new UnitOfWork(db),
+                        catalogoStorage.Object, catalogoAuditoria);
+                    var nombre = "QA Servicio " + tenant;
+                    await Assert.ThrowsAsync<BusinessRuleException>(() => controller.Create(new CreateProductoDto
                     {
-                        Nombre = "QA Servicio " + tenant, Precio = 75m, Cantidad = 0,
-                        TipoInventario = TipoInventario.ServicioNoInventariable
-                    };
-                    db.Productos.Add(producto);
-                    await db.SaveChangesAsync();
+                        Nombre = nombre, TipoInventario = TipoInventario.ServicioNoInventariable,
+                        Precio = 75m, Cantidad = 1
+                    }));
+                    Assert.False(await db.Productos.AnyAsync(x => x.Nombre == nombre));
+                    var creado = Assert.IsType<CreatedAtActionResult>(await controller.Create(new CreateProductoDto
+                    {
+                        Nombre = nombre, TipoInventario = TipoInventario.ServicioNoInventariable,
+                        Precio = 75m, Costo = 0m
+                    }));
+                    var producto = Assert.IsType<ApiResponse<ProductoDto>>(creado.Value).Data!;
                     productoId = producto.Id;
+                    Assert.Equal(75m, producto.Precio);
+                    Assert.Equal("No inventariable", producto.EstadoInventario);
+                    Assert.False(producto.EstaAgotado);
+                    Assert.Empty(producto.Variantes);
+                    catalogoVariantes.VerifyNoOtherCalls();
+                    Assert.False(await db.ProductoVariantes.AnyAsync(x => x.ProductoId == productoId));
                     var service = Compose(db, access);
                     var quote = await service.CrearAsync(new CreateCotizacionDto
                     {
@@ -569,8 +595,15 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(TipoInventario.ServicioNoInventariable, line.TipoInventarioSnapshot);
                     Assert.Null(line.ProductoVarianteId);
                     Assert.Equal(75m, line.PrecioUnitario);
-                    Assert.Equal(0, (await verify.Productos.AsNoTracking().SingleAsync(x => x.Id == productoId)).Cantidad);
+                    var productoPersistido = await verify.Productos.AsNoTracking().SingleAsync(x => x.Id == productoId);
+                    Assert.Equal(tenant, productoPersistido.EmpresaId);
+                    Assert.Equal(0, productoPersistido.Cantidad);
+                    Assert.Equal(75m, productoPersistido.Precio);
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, productoPersistido.TipoInventario);
                     Assert.False(await verify.ProductoVariantes.AnyAsync(x => x.ProductoId == productoId));
+                    Assert.Single(await verify.RegistrosAuditoria.AsNoTracking().Where(x =>
+                        x.EmpresaId == tenant && x.Entidad == nameof(Producto) &&
+                        x.ReferenciaId == productoId && x.Accion == AccionPermiso.Crear).ToListAsync());
                 }
             }
         }

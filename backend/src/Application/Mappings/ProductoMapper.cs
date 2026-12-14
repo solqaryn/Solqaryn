@@ -1,5 +1,6 @@
 using Solqaryn.Application.DTOs;
 using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Enums;
 
 namespace Solqaryn.Application.Mappings;
 
@@ -25,6 +26,14 @@ public static class ProductoMapper
         var umbral = variantes.Sum(v => v.UmbralStockBajo);
         var agotado = p.Activo && !p.Eliminado && (activas.Count == 0 || activas.All(v => v.Cantidad <= 0));
         var stockBajo = p.Activo && !p.Eliminado && !agotado && activas.Any(v => v.TieneStockBajo);
+        var esServicio = p.TipoInventario == TipoInventario.ServicioNoInventariable;
+        if (esServicio)
+        {
+            costo = p.Costo;
+            precio = precioMaximo = p.Precio;
+            agotado = stockBajo = false;
+            umbral = 0;
+        }
 
         var soloTecnicaPreBackfill = variantes.Count == 1 && variantes[0].EsTecnica;
         var marcaId = ValorComun(variantes, v => v.MarcaId) ?? (soloTecnicaPreBackfill ? p.MarcaId : null);
@@ -63,7 +72,7 @@ public static class ProductoMapper
             UmbralStockBajo = umbral,
             TieneStockBajo = stockBajo,
             EstaAgotado = agotado,
-            EstadoInventario = agotado ? "Agotado" : stockBajo ? "Stock bajo" : "Disponible",
+            EstadoInventario = esServicio ? "No inventariable" : agotado ? "Agotado" : stockBajo ? "Stock bajo" : "Disponible",
             Activo = p.Activo,
             EsDestacado = p.EsDestacado,
             CategoriaId = p.CategoriaId,

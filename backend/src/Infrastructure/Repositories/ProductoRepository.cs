@@ -86,9 +86,12 @@ public class ProductoRepository : IProductoRepository
             if (filters.Activo.HasValue) query = query.Where(p => p.Activo == filters.Activo.Value);
             if (filters.EsDestacado.HasValue) query = query.Where(p => p.EsDestacado == filters.EsDestacado.Value);
             if (filters.Agotado.HasValue)
+            {
+                query = query.Where(p => p.TipoInventario != TipoInventario.ServicioNoInventariable);
                 query = filters.Agotado.Value
                     ? query.Where(p => !p.Variantes.Any(v => !v.Eliminado && v.Activo && v.Cantidad > 0))
                     : query.Where(p => p.Variantes.Any(v => !v.Eliminado && v.Activo && v.Cantidad > 0));
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(request.Search))
@@ -127,7 +130,8 @@ public class ProductoRepository : IProductoRepository
     }
 
     public Task<List<Producto>> GetStockBajoAsync() => ConIncludes().AsNoTracking()
-        .Where(p => !p.Variantes.Any(v => !v.Eliminado && v.Activo && v.Cantidad > v.UmbralStockBajo))
+        .Where(p => p.TipoInventario != TipoInventario.ServicioNoInventariable &&
+            !p.Variantes.Any(v => !v.Eliminado && v.Activo && v.Cantidad > v.UmbralStockBajo))
         .OrderBy(p => p.Nombre).ToListAsync();
 
     public Task<List<Producto>> GetUltimosAgregadosAsync(int cantidad = 5) => ConIncludes().AsNoTracking()

@@ -88,6 +88,11 @@ public class ProductoService : IProductoService
     public async Task<ProductoDto> CreateAsync(CreateProductoDto dto)
     {
         ValidarTipoInventario(dto.TipoInventario);
+        var esServicio = dto.TipoInventario == TipoInventario.ServicioNoInventariable;
+        if (esServicio)
+            ValidarServicioNoInventariable(dto.Cantidad, dto.Costo, dto.Precio,
+                dto.Variantes.Count, dto.MarcaId, dto.ModeloId, dto.ColorId, dto.TallaId,
+                dto.Marca, dto.Modelo, dto.EsDestacado);
         var imagenes = dto.Imagenes ?? new List<IFormFile>();
         if (imagenes.Count > MaxImagenes)
             throw new BusinessRuleException($"Un producto puede tener máximo {MaxImagenes} fotos generales.");
@@ -101,6 +106,9 @@ public class ProductoService : IProductoService
             Nombre = dto.Nombre.Trim(),
             Descripcion = string.IsNullOrWhiteSpace(dto.Descripcion) ? null : dto.Descripcion.Trim(),
             TipoInventario = dto.TipoInventario,
+            Costo = esServicio ? dto.Costo : 0m,
+            Precio = esServicio ? dto.Precio : 0m,
+            UmbralStockBajo = esServicio ? 0 : 5,
             CategoriaId = dto.CategoriaId,
             EsDestacado = dto.EsDestacado,
             Activo = true,
@@ -174,6 +182,20 @@ public class ProductoService : IProductoService
         if (dto.TipoInventario.HasValue)
             ValidarTipoInventario(dto.TipoInventario.Value);
 
+        var esServicio = producto.TipoInventario == TipoInventario.ServicioNoInventariable;
+        if (dto.TipoInventario.HasValue && (dto.TipoInventario == TipoInventario.ServicioNoInventariable) != esServicio)
+            throw new BusinessRuleException("No se permite convertir productos físicos en servicios ni servicios en productos físicos.");
+        if (esServicio)
+        {
+            if (producto.EmpresaId != VerifiedCommercialTenant.Resolve(_httpContextAccessor?.HttpContext))
+                throw new ForbiddenAccessException("El servicio no pertenece a la empresa autorizada.");
+            if (producto.Cantidad != 0 || producto.Variantes.Any(v => !v.Eliminado))
+                throw new BusinessRuleException("El servicio contiene existencias o variantes físicas y no puede editarse.");
+            ValidarServicioNoInventariable(dto.Cantidad, dto.Costo, dto.Precio,
+                dto.Variantes.Count, dto.MarcaId, dto.ModeloId, dto.ColorId, dto.TallaId,
+                dto.Marca, dto.Modelo, dto.EsDestacado ?? producto.EsDestacado);
+        }
+
         // Reject the entire gallery edit before changing tracked state or calling
         // storage: a database rollback cannot restore a deleted remote image.
         var aEliminar = dto.ImagenesAEliminarIds is { Count: > 0 }
@@ -237,6 +259,12 @@ public class ProductoService : IProductoService
 
         if (dto.TipoInventario.HasValue)
             producto.TipoInventario = dto.TipoInventario.Value;
+        if (esServicio)
+        {
+            producto.Costo = dto.Costo;
+            producto.Precio = dto.Precio;
+            producto.UmbralStockBajo = 0;
+        }
         producto.Nombre = nombreNormalizado;
         producto.Descripcion = descripcionNormalizada;
         producto.CategoriaId = dto.CategoriaId;
@@ -493,9 +521,23 @@ public class ProductoService : IProductoService
 
     private static void ValidarTipoInventario(TipoInventario tipoInventario)
     {
-        // La admisión del catálogo de servicios requiere una operación propia sin variantes.
-        if (tipoInventario is not (TipoInventario.MercaderiaVenta or TipoInventario.InsumoAdministrativo))
+        if (tipoInventario is not (TipoInventario.MercaderiaVenta or TipoInventario.InsumoAdministrativo or TipoInventario.ServicioNoInventariable))
             throw new BusinessRuleException("El tipo de inventario indicado no es válido.");
+    }
+
+    private void ValidarServicioNoInventariable(int cantidad, decimal costo, decimal precio, int variantes,
+        int? marcaId, int? modeloId, int? colorId, int? tallaId, string? marca, string? modelo, bool destacado)
+    {
+        if (VerifiedCommercialTenant.Resolve(_httpContextAccessor?.HttpContext) is not > 0)
+            throw new ForbiddenAccessException("El catálogo de servicios requiere una empresa verificada por RBAC.");
+        if (cantidad != 0 || variantes != 0 || marcaId.HasValue || modeloId.HasValue ||
+            colorId.HasValue || tallaId.HasValue || !string.IsNullOrWhiteSpace(marca) ||
+            !string.IsNullOrWhiteSpace(modelo) || destacado)
+            throw new BusinessRuleException("Un servicio no inventariable no admite existencias, variantes, dimensiones físicas ni destacados.");
+        const decimal maximo = 9999999999999999.99m;
+        if (costo < 0 || costo > maximo || precio <= 0 || precio > maximo ||
+            decimal.Round(costo, 2) != costo || decimal.Round(precio, 2) != precio)
+            throw new BusinessRuleException("El servicio requiere costo no negativo y precio positivo con hasta dos decimales.");
     }
 
     private static void ValidarImagenes(IEnumerable<IFormFile> imagenes)
