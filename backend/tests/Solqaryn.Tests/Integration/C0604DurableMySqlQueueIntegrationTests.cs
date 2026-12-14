@@ -525,6 +525,27 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
                 }
                 await ChangeFixtureAsync($"UPDATE {table} SET {restore} WHERE tenant_id=66");
             }
+            // Exact payload replay must fail closed for corrupt lifecycle metadata.
+            var replayMutations = new (string Damage, string Restore)[]
+            {
+                ("state='pending'", "state='PENDING'"),
+                ("attempts=-1", "attempts=0"),
+                ("attempts=11", "attempts=0"),
+                ("leased_by='unexpected_worker'", "leased_by=NULL"),
+                ("state='LEASED'", "state='PENDING'"),
+                ("state='DONE'", "state='PENDING'")
+            };
+            foreach (var (damage, restore) in replayMutations)
+            {
+                await ChangeFixtureAsync($"UPDATE {table} SET {damage} WHERE tenant_id=66");
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    queue.ReserveAsync(66, "actor_fence", "resource_fence", sync, "fence_0001", 1));
+                Assert.Equal(Queue.Reservation.Conflict,
+                    await queue.ReserveAsync(66, "actor_fence", "other_resource", sync, "fence_0001", 1));
+                await ChangeFixtureAsync($"UPDATE {table} SET {restore} WHERE tenant_id=66");
+                Assert.Equal(Queue.Reservation.Duplicate,
+                    await queue.ReserveAsync(66, "actor_fence", "resource_fence", sync, "fence_0001", 1));
+            }
             var other = await queue.TryLeaseAsync(67, "actor_fence", "worker_fence", now, 1, 2);
             Assert.NotNull(other);
             Assert.True(await queue.SettleAsync(67, "actor_fence", other!.Id, "worker_fence", other.Attempt, now, true, 2));

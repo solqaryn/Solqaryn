@@ -71,7 +71,7 @@ public sealed class C0604IsolatedMySqlDurableQueue
             ("@version", resourceVersion));
         var inserted = await insert.ExecuteNonQueryAsync(cancellationToken);
         await using var read = Command(connection, transaction,
-            $"SELECT idempotency_key, resource_id, operation, resource_version, customer_id FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND operation=@operation AND idempotency_key_digest=@digest FOR UPDATE",
+            $"SELECT idempotency_key, resource_id, operation, resource_version, customer_id, state, attempts, leased_by, lease_until_utc, next_attempt_utc FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND operation=@operation AND idempotency_key_digest=@digest FOR UPDATE",
             ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@operation", operation!), ("@digest", keyDigest));
 
         if (inserted is not (0 or 1)) throw new InvalidOperationException("Ambiguous queue insertion.");
@@ -90,6 +90,25 @@ public sealed class C0604IsolatedMySqlDurableQueue
             // An inserted but altered row must not survive a rejected reservation.
             if (inserted == 1 && !identical)
                 throw new InvalidOperationException("Durable queue inserted a different payload.");
+            // A matching immutable payload does not prove a valid lifecycle.
+            // Only inspect lifecycle for the exact owner/payload; conflicts stay opaque.
+            if (identical)
+            {
+                var state = reader.GetString(5);
+                var attempts = reader.GetInt32(6);
+                var noLease = reader.IsDBNull(7) && reader.IsDBNull(8);
+                var validState = state switch
+                {
+                    "PENDING" => noLease,
+                    "LEASED" => attempts > 0 && !reader.IsDBNull(7) &&
+                        SafeId(reader.GetString(7), 64) && !reader.IsDBNull(8),
+                    "DONE" or "DEAD" => attempts > 0 && noLease && reader.IsDBNull(9),
+                    _ => false
+                };
+                if (attempts is < 0 or > 10 || !validState ||
+                    (inserted == 1 && (state != "PENDING" || attempts != 0 || !reader.IsDBNull(9))))
+                    throw new InvalidOperationException("Invalid durable queue reservation state.");
+            }
             if (await reader.ReadAsync(cancellationToken))
                 throw new InvalidOperationException("Ambiguous durable queue readback.");
             result = !identical ? Reservation.Conflict :
