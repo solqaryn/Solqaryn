@@ -827,8 +827,10 @@ export class PlataformaGestionMvpComponent {
         .subscribe({
           next: () => {
             if (this.empresaId() !== id) return;
-            this.empresaActiva.set(activa);
-            this.confirmarEstado.set(null);
+            // El PUT confirmó el estado, pero el directorio aún puede contener la versión anterior.
+            // Descartarlo también en éxito evita repetir una transición con selección obsoleta.
+            this.directorioDescartado.set(this.directorio());
+            this.reiniciarContextoEmpresa();
             this.exito.set('Estado de empresa actualizado.');
             this.actualizarDirectorio.emit();
           },

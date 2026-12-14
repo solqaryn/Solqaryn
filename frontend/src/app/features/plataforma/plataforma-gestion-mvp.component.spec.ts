@@ -532,6 +532,9 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
 
   it('identifica la empresa en la confirmación y bloquea cambio de contexto y doble envío', async () => {
     const { f, c, api, a, estado } = await montar();
+    const anterior = c.directorio()!;
+    const refrescar = vi.fn();
+    c.actualizarDirectorio.subscribe(refrescar);
     c.seleccionarEmpresa('1');
     a.next([rol(1)]); a.complete();
     c.pedirConfirmacionEstado();
@@ -553,8 +556,54 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
     estado.next({}); estado.complete();
     expect(c.empresaActiva()).toBe(false);
     expect(c.ocupado()).toBe(false);
+    expect(c.exito()).toContain('Estado de empresa actualizado');
+    expect(c.empresaId()).toBe(0);
+    expect(c.roles()).toEqual([]);
+    expect(c.directorioVigente()).toBeNull();
+    expect(refrescar).toHaveBeenCalledOnce();
+    c.seleccionarEmpresa('1');
+    c.pedirConfirmacionEstado();
+    c.actualizarEstadoEmpresa();
+    c.seleccionarEmpresa('2');
+    expect(c.empresaId()).toBe(0);
+    expect(api.cambiarEstadoEmpresa.mock.calls).toEqual([[1, false]]);
+    f.componentRef.setInput('directorio', { ...anterior, items: anterior.items.map(e => e.id === 1 ? { ...e, activa: false } : e) });
+    f.detectChanges();
     c.seleccionarEmpresa('2');
     expect(c.empresaId()).toBe(2);
+    c.seleccionarEmpresa('1');
+    expect(c.empresaActiva()).toBe(false);
+    c.pedirConfirmacionEstado();
+    expect(c.confirmarEstado()).toBe(true);
+    expect(api.cambiarEstadoEmpresa).toHaveBeenCalledOnce();
+  });
+
+  it('exige readback nuevo también después de reactivar una empresa', async () => {
+    const { f, c, api, b, estado } = await montar();
+    const anterior = c.directorio()!;
+    const refrescar = vi.fn();
+    c.actualizarDirectorio.subscribe(refrescar);
+    c.seleccionarEmpresa('2');
+    b.next([rol(2)]); b.complete();
+    c.pedirConfirmacionEstado();
+    expect(c.confirmarEstado()).toBe(true);
+    c.actualizarEstadoEmpresa();
+    estado.next({}); estado.complete();
+    expect(c.exito()).toContain('Estado de empresa actualizado');
+    expect(c.directorioVigente()).toBeNull();
+    expect(c.empresaId()).toBe(0);
+    c.seleccionarEmpresa('2');
+    c.pedirConfirmacionEstado();
+    c.actualizarEstadoEmpresa();
+    expect(api.cambiarEstadoEmpresa.mock.calls).toEqual([[2, true]]);
+    expect(refrescar).toHaveBeenCalledOnce();
+    f.componentRef.setInput('directorio', { ...anterior, items: anterior.items.map(e => e.id === 2 ? { ...e, activa: true } : e) });
+    f.detectChanges();
+    c.seleccionarEmpresa('2');
+    expect(c.empresaActiva()).toBe(true);
+    c.pedirConfirmacionEstado();
+    expect(c.confirmarEstado()).toBe(false);
+    expect(api.cambiarEstadoEmpresa).toHaveBeenCalledOnce();
   });
 
   it('revoca la superficie y descarta una identidad tardía tras 403 de la empresa', async () => {
