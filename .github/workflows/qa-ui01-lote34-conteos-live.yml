@@ -4,7 +4,7 @@ on:
   push:
     branches: [qa]
     paths:
-      - '.github/workflows/qa-ui01-lote33-transferencias-live.yml'
+      - '.github/workflows/qa-ui01-lote34-conteos-live.yml'
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   causal:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'c7bccbda0e1221236060384dc50ca1bf40d6a9aa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '1be1c8b462a1d8eeb9db5b9b4b354cae0400b5af'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -42,7 +42,7 @@ jobs:
           exit 1
   residual:
     needs: causal
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'c7bccbda0e1221236060384dc50ca1bf40d6a9aa'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '1be1c8b462a1d8eeb9db5b9b4b354cae0400b5af'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     environment: QA

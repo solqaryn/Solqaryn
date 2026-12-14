@@ -1,5 +1,10 @@
 # Lote 34 — Conteos físicos de inventario (CANDIDATO)
 
+## 2026-12-14 Honduras — Lote 34: recuperación del filtro de activación LIVE
+
+- El candidato `1be1c8b462a1d8eeb9db5b9b4b354cae0400b5af` no registró ejecuciones porque el filtro push conservaba la ruta del workflow anterior. Se sustituye exclusivamente el filtro por la ruta real del lote 34 y se fija la ascendencia exacta de ambos commits. No se elimina ninguna condición de seguridad ni se reejecuta el CI causal 49294476687.
+- El verificador de doce consultas, diez pruebas, el recorrido de navegador y la revocación permanecen intactos. 89/150 certificadas; cierre LIVE pendiente de resultados reales.
+
 ## 2026-12-14 Honduras — Lote 34: CI causal aprobado y candidato LIVE consolidado
 
 - Run [49294476687](https://github.com/solqaryn/Solqaryn/actions/runs/49294476687), intento 1, SHA `c7bccbda0e1221236060384dc50ca1bf40d6a9aa`, SUCCESS. Plan, higiene/Scope Lock, backend (2836/2836), frontend (45/45 inventario, 138/138 suite agrupada, 105/105 regresion visual), smoke y cuatro grupos responsive de 16 anchos aprobados. Se reutiliza este resultado exacto sin repetir la regresion.

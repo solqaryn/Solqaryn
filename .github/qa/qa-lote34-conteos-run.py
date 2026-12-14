@@ -68,11 +68,15 @@ if sys.argv[1:]==["--cleanup"]:
     sys.exit(0)
 
 BASE="c7bccbda0e1221236060384dc50ca1bf40d6a9aa"
+PARENT="1be1c8b462a1d8eeb9db5b9b4b354cae0400b5af"
+RECOVERY_FILES=[".github/workflows/qa-ui01-lote34-conteos-live.yml",".github/qa/qa-lote34-conteos-run.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE34_CONTEOS_CANDIDATO_2026-12-14.md"]
 FILES=[".github/qa/qa-lote34-conteos-run.py",".github/qa/qa-lote34-conteos-live.mjs",".github/workflows/qa-ui01-lote34-conteos-live.yml",".github/qa/qa_lote34_conteos_verify.py",".github/qa/test_qa_lote34_conteos_verify.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE34_CONTEOS_CANDIDATO_2026-12-14.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
-    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==BASE,"Exact QA count harness ancestry")
+    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==PARENT and git("rev-parse",PARENT+"^")==BASE,"Exact QA count harness ancestry")
     require(set(git("diff","--name-only",BASE,head).splitlines())==set(FILES),"Exact count harness delta")
+    require(set(git("diff","--name-only",BASE,PARENT).splitlines())==set(FILES),"Exact first candidate delta")
+    require(set(git("diff","--name-only",PARENT,head).splitlines())==set(RECOVERY_FILES),"Exact trigger recovery delta")
     subprocess.check_call(["git","diff","--check",BASE,head])
     equivalent(BASE,head,("backend","frontend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
