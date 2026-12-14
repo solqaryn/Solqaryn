@@ -408,6 +408,7 @@ export class PlataformaGestionMvpComponent {
   readonly hostPublico = signal(typeof window !== 'undefined' ? window.location.hostname : '');
 
   readonly confirmarEstado = signal<boolean | null>(null);
+  private contextoConfirmacionEstado: { id: number; nombre: string; activa: boolean } | null = null;
   readonly confirmarMembresia = signal<number | null>(null);
 
   private limpiarMensajes(): void {
@@ -430,6 +431,7 @@ export class PlataformaGestionMvpComponent {
       this.nombreEmpresa.set('');
       this.cargandoEmpresa.set(false);
       this.confirmarEstado.set(null);
+      this.contextoConfirmacionEstado = null;
       this.confirmarMembresia.set(null);
       this.roles.set([]);
       this.miembros.set([]);
@@ -466,6 +468,7 @@ export class PlataformaGestionMvpComponent {
     this.cambiosRoles.set({});
     this.rolAsignacion.set(0);
     this.confirmarEstado.set(null);
+    this.contextoConfirmacionEstado = null;
     this.confirmarMembresia.set(null);
     this.tiendasRegistradas.set([]);
     this.nuevaStoreKey.set('');
@@ -818,14 +821,34 @@ export class PlataformaGestionMvpComponent {
     );
   }
 
+  private invalidarConfirmacionEstado(): void {
+    this.reiniciarContextoEmpresa();
+    this.exito.set(null);
+    this.error.set('La empresa cambió en el directorio. Selecciónala de nuevo para confirmar su estado actual.');
+  }
+
   pedirConfirmacionEstado(): void {
-    if (this.ocupado() || !this.empresaSeleccionada()) return;
-    this.confirmarEstado.set(!this.empresaActiva());
+    if (this.revocada() || this.ocupado() || !this.empresaId()) return;
+    const empresa = this.empresaSeleccionada();
+    if (!empresa || empresa.activa !== this.empresaActiva()) {
+      this.invalidarConfirmacionEstado();
+      return;
+    }
+    this.contextoConfirmacionEstado = { id: empresa.id, nombre: empresa.nombre, activa: empresa.activa };
+    this.confirmarEstado.set(!empresa.activa);
   }
 
   actualizarEstadoEmpresa(): void {
+    if (this.revocada() || this.ocupado()) return;
     const id = this.empresaId(), activa = this.confirmarEstado();
-    if (!id || activa === null || !this.empresaSeleccionada()) return;
+    if (!id || activa === null) return;
+    const empresa = this.empresaSeleccionada(), confirmada = this.contextoConfirmacionEstado;
+    // Un readback concurrente puede cambiar o retirar la fila durante la confirmación.
+    if (!empresa || !confirmada || empresa.id !== confirmada.id || empresa.nombre !== confirmada.nombre ||
+        empresa.activa !== confirmada.activa || empresa.activa !== this.empresaActiva() || activa !== !empresa.activa) {
+      this.invalidarConfirmacionEstado();
+      return;
+    }
     this.ejecutar('Cambiar estado empresarial', () =>
       this.api.cambiarEstadoEmpresa(id, activa)
         .pipe(takeUntil(this.revocacion$), finalize(() => this.ocupado.set(false)))

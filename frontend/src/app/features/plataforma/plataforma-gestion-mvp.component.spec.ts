@@ -618,6 +618,63 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
     expect(api.cambiarEstadoEmpresa).toHaveBeenCalledOnce();
   });
 
+  it('invalida una confirmación si el estado cambia en el directorio antes del PUT', async () => {
+    const { f, c, api, a } = await montar();
+    const anterior = c.directorio()!;
+    c.seleccionarEmpresa('1');
+    a.next([rol(1)]); a.complete();
+    c.pedirConfirmacionEstado();
+    expect(c.confirmarEstado()).toBe(false);
+    f.componentRef.setInput('directorio', { ...anterior, items: anterior.items.map(e => e.id === 1 ? { ...e, activa: false } : e) });
+    f.detectChanges();
+    c.actualizarEstadoEmpresa();
+    expect(api.cambiarEstadoEmpresa).not.toHaveBeenCalled();
+    expect(c.confirmarEstado()).toBeNull();
+    expect(c.empresaId()).toBe(0);
+    expect(c.roles()).toEqual([]);
+    expect(c.error()).toContain('Selecciónala');
+    c.seleccionarEmpresa('1');
+    c.pedirConfirmacionEstado();
+    expect(c.confirmarEstado()).toBe(true);
+    c.actualizarEstadoEmpresa();
+    expect(api.cambiarEstadoEmpresa.mock.calls).toEqual([[1, true]]);
+  });
+
+  it('rechaza la confirmación de una selección cuyo estado ya cambió antes de abrirla', async () => {
+    const { f, c, api, b } = await montar();
+    const anterior = c.directorio()!;
+    c.seleccionarEmpresa('2');
+    b.next([rol(2)]); b.complete();
+    f.componentRef.setInput('directorio', { ...anterior, items: anterior.items.map(e => e.id === 2 ? { ...e, activa: true } : e) });
+    f.detectChanges();
+    c.pedirConfirmacionEstado();
+    c.actualizarEstadoEmpresa();
+    expect(c.confirmarEstado()).toBeNull();
+    expect(c.empresaId()).toBe(0);
+    expect(api.cambiarEstadoEmpresa).not.toHaveBeenCalled();
+    c.seleccionarEmpresa('2');
+    c.pedirConfirmacionEstado();
+    expect(c.confirmarEstado()).toBe(false);
+    c.actualizarEstadoEmpresa();
+    expect(api.cambiarEstadoEmpresa.mock.calls).toEqual([[2, false]]);
+  });
+
+  it('descarta una confirmación si la empresa deja de estar visible en el directorio', async () => {
+    const { f, c, api, a } = await montar();
+    const anterior = c.directorio()!;
+    c.seleccionarEmpresa('1');
+    a.next([rol(1)]); a.complete();
+    c.pedirConfirmacionEstado();
+    f.componentRef.setInput('directorio', { ...anterior, items: anterior.items.filter(e => e.id !== 1) });
+    f.detectChanges();
+    c.actualizarEstadoEmpresa();
+    expect(api.cambiarEstadoEmpresa).not.toHaveBeenCalled();
+    expect(c.empresaId()).toBe(0);
+    expect(c.confirmarEstado()).toBeNull();
+    expect(c.roles()).toEqual([]);
+    expect(c.error()).toContain('directorio');
+  });
+
   it('exige readback nuevo también después de reactivar una empresa', async () => {
     const { f, c, api, b, estado } = await montar();
     const anterior = c.directorio()!;
