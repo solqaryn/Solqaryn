@@ -139,7 +139,7 @@ async function audit(tenant,username) {
     assert.ok(native.viewport<baseline.viewport&&Math.abs(native.dpr/baseline.dpr-2)<.05,'Native zoom did not reflow');
     await tabFocus(page,target,tenant);
     await capture(page,'c0203-brand-native-'+tenant+'-200-focus.png');
-    const brand=page.locator('.plataforma .eyebrow');
+    const brand=page.locator('.plataforma > header.heading > .heading__text > span.eyebrow');
     assert.ok((await brand.innerText()).includes('SOLQARYN'));
     assert.equal(await target.evaluate(el=>el===document.activeElement&&el.matches(':focus-visible')),true);
     const focus=await target.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=-2&&r.bottom<=innerHeight+2&&(hit===el||el.contains(hit));});
