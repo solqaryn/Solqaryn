@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { auditCssTextContrast } from './css-text-contrast';
 
 const cors = {
   'Access-Control-Allow-Origin': 'http://127.0.0.1:4200',
@@ -145,6 +146,9 @@ test('C04-02.M04.02 distingue 403, 404 genérico, 429 y 500 de ausencia real', a
 });
 
 test('C04-02.M04.02 reflow and keyboard recovery preserve distinct states at five viewport widths', async ({ page }, testInfo) => {
+  // Five widths, three states: keep viewport screenshots and capture the complete card.
+  // The extra budget is for physical screenshots and CSS measurement, not relaxed assertions.
+  test.setTimeout(120_000);
   const options: Options = {};
   await statesFixture(page, options);
   for (const width of [320, 390, 768, 1280, 1440]) {
@@ -173,6 +177,11 @@ test('C04-02.M04.02 reflow and keyboard recovery preserve distinct states at fiv
     });
     await card.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath('c0402-success-'+width+'.png') });
+    const cardContrast_success = await auditCssTextContrast(card);
+    console.log('C0402_CONTRAST ' + JSON.stringify({ width, state: 'success', ...cardContrast_success }));
+    expect(cardContrast_success.evaluados, 'No contrast evidence without evaluated text').toBeGreaterThan(0);
+    expect(cardContrast_success.fallos, 'WCAG text contrast at '+width+' success').toEqual([]);
+    await card.screenshot({ path: testInfo.outputPath('c0402-success-full-card-'+width+'.png') });
     options.subscriptionStatus = 403;
     await card.getByRole('button', { name: 'Actualizar' }).click();
     await expect(card.getByRole('alert')).toContainText('No tienes permiso vigente');
@@ -183,10 +192,23 @@ test('C04-02.M04.02 reflow and keyboard recovery preserve distinct states at fiv
     const retry = card.getByRole('button', { name: 'Reintentar' });
     await expect(retry).toBeFocused();
     expect(await retry.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      const x = bounds.left + bounds.width / 2;
+      const y = bounds.top + bounds.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return x >= 0 && x < window.innerWidth && y >= 0 && y < window.innerHeight &&
+        !!hit && (hit === element || element.contains(hit));
+    }), 'Focused retry must be inside the viewport and not obscured').toBe(true);
+    expect(await retry.evaluate(element => {
       const style = getComputedStyle(element);
       return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2;
     })).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('c0402-denied-focus-'+width+'.png') });
+    const cardContrast_denied_focus = await auditCssTextContrast(card);
+    console.log('C0402_CONTRAST ' + JSON.stringify({ width, state: 'denied-focus', ...cardContrast_denied_focus }));
+    expect(cardContrast_denied_focus.evaluados, 'No contrast evidence without evaluated text').toBeGreaterThan(0);
+    expect(cardContrast_denied_focus.fallos, 'WCAG text contrast at '+width+' denied-focus').toEqual([]);
+    await card.screenshot({ path: testInfo.outputPath('c0402-denied-focus-full-card-'+width+'.png') });
     options.subscriptionStatus = undefined;
     options.subscriptionMissing = true;
     await page.keyboard.press('Enter');
@@ -194,5 +216,10 @@ test('C04-02.M04.02 reflow and keyboard recovery preserve distinct states at fiv
     await expect(card.getByRole('alert')).toHaveCount(0);
     await expect(card.getByRole('button', { name: 'Iniciar suscripción' })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('c0402-empty-'+width+'.png') });
+    const cardContrast_empty = await auditCssTextContrast(card);
+    console.log('C0402_CONTRAST ' + JSON.stringify({ width, state: 'empty', ...cardContrast_empty }));
+    expect(cardContrast_empty.evaluados, 'No contrast evidence without evaluated text').toBeGreaterThan(0);
+    expect(cardContrast_empty.fallos, 'WCAG text contrast at '+width+' empty').toEqual([]);
+    await card.screenshot({ path: testInfo.outputPath('c0402-empty-full-card-'+width+'.png') });
   }
 });
