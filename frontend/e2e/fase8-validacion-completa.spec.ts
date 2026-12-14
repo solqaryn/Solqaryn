@@ -502,6 +502,9 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
       '/inventario/conteos',
       '/inventario/conteos/nuevo'
     ] },
+    { suffix: ' · reservas y extensiones sectoriales', routes: [
+      '/inventario/reservas', '/inventario/reservas/nueva', '/extensiones-sectoriales'
+    ] },
     { suffix: ' · proveedores y cuentas por pagar', routes: [
       '/facturas-proveedor',
       '/facturas-proveedor/nueva',
@@ -545,6 +548,15 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
         await expect(main.locator('h1').first()).toBeVisible();
         if (route === '/asientos-contables') {
           await expect(main.getByRole('heading', { level: 1, name: 'Asientos Contables' })).toHaveCount(1);
+        }
+        // Verify actual route-specific content, not merely the shared ERP shell.
+        const additionalHeadings: Record<string, string> = {
+          '/inventario/reservas': 'Reservas de inventario',
+          '/inventario/reservas/nueva': 'Nueva reserva',
+          '/extensiones-sectoriales': 'Capacidades por rubro'
+        };
+        if (additionalHeadings[route]) {
+          await expect(main.getByRole('heading', { level: 1, name: additionalHeadings[route], exact: true })).toBeVisible();
         }
         // A nested route must render the authorized report, not just its shell.
         if (route === '/centro-reportes' || route.startsWith('/centro-reportes/')) {
