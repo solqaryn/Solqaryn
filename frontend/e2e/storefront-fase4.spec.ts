@@ -450,6 +450,90 @@ test.describe('Storefront Fase 4 — detalle público de producto', () => {
     await expect(page.getByText('Laptop Pro 14', { exact: true })).toHaveCount(0);
   });
 
+  test('QA lote 42: respuesta de producto inválida permite recuperar el detalle sin simular un 404', async ({ page }) => {
+    await prepararEmpresa(page);
+    const principal = productoReal(142, 'Producto recuperado', { slug: 'producto-reintento-142' });
+    await mockFuenteReal(page, principal);
+    let consultas = 0;
+    await page.route('http://localhost:5005/tienda/productos/producto-reintento-142', async route => {
+      consultas += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify(consultas === 1
+          ? { success: false, data: null, message: 'Error temporal' }
+          : { success: true, data: principal })
+      });
+    });
+    await page.goto('/tienda/producto/producto-reintento-142');
+    await expect(page.getByRole('heading', { name: 'No encontramos este producto' })).toBeVisible();
+    await activarBaseDatos(page);
+    const alert = page.locator('#detalle-producto .state-card[role="alert"]');
+    await expect(alert).toContainText('No pudimos cargar este producto');
+    await expect(page.getByRole('heading', { name: 'No encontramos este producto' })).toHaveCount(0);
+    await alert.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Producto recuperado' })).toBeVisible();
+    expect(consultas).toBe(2);
+  });
+
+  test('QA lote 42: favorito tardío no modifica un producto de otra fuente', async ({ page }) => {
+    await prepararEmpresa(page);
+    const principal = productoReal(145, 'Producto real favorito', { slug: 'demo-producto-1' });
+    await mockFuenteReal(page, principal);
+    const token = 'qa_favorite_test_session_0123456789abcd';
+    await page.addInitScript(value => sessionStorage.setItem('storefront:cuenta:session:v1', value), token);
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'X-Storefront-Session, Content-Type', 'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS' };
+    const perfil = { id: 12, nombre: 'Cliente de prueba', correo: 'qa@example.invalid' };
+    await page.route('http://localhost:5005/tienda/cuenta', route => route.fulfill({
+      status: 200, contentType: 'application/json', headers,
+      body: JSON.stringify({ success: true, data: perfil })
+    }));
+    await page.route('http://localhost:5005/tienda/cuenta/favoritos', route => route.fulfill({
+      status: 200, contentType: 'application/json', headers,
+      body: JSON.stringify({ success: true, data: [] })
+    }));
+    let liberar!: () => void;
+    let iniciar!: () => void;
+    const espera = new Promise<void>(resolve => { liberar = resolve; });
+    const iniciada = new Promise<void>(resolve => { iniciar = resolve; });
+    let escrituras = 0;
+    await page.route('http://localhost:5005/tienda/cuenta/favoritos/145', async route => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers });
+        return;
+      }
+      expect(route.request().method()).toBe('PUT');
+      expect(route.request().headers()['x-storefront-session']).toBe(token);
+      escrituras += 1;
+      iniciar();
+      await espera;
+      await route.fulfill({ status: 200, contentType: 'application/json', headers, body: JSON.stringify({ success: true, data: {} }) });
+    });
+    try {
+      await page.goto('/tienda/producto/demo-producto-1');
+      await esperarDetalleDemo(page);
+      await activarBaseDatos(page);
+      await expect(page.getByRole('heading', { level: 1, name: 'Producto real favorito' })).toBeVisible();
+      const favorito = page.locator('.favorite-toggle');
+      await expect(favorito).toHaveText('Guardar en favoritos');
+      await expect(favorito).toBeEnabled();
+      await favorito.click();
+      await iniciada;
+      await page.getByRole('group', { name: 'Origen de datos' }).getByRole('button', { name: 'Datos de ejemplo' }).click();
+      await esperarDetalleDemo(page);
+      const respuesta = page.waitForResponse(r => r.url().endsWith('/tienda/cuenta/favoritos/145') && r.request().method() === 'PUT');
+      liberar();
+      await respuesta;
+      await expect(favorito).toBeEnabled();
+      await expect(favorito).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.getByText('Producto guardado en favoritos.', { exact: true })).toHaveCount(0);
+      expect(escrituras).toBe(1);
+    } finally {
+      liberar();
+    }
+  });
+
   test('móvil conserva swipe, CTA fijo, lightbox y no produce overflow desde 320px', async ({ page }) => {
     await prepararEmpresa(page);
     const imagenes = [imagenData('Móvil 1'), imagenData('Móvil 2'), imagenData('Móvil 3')];

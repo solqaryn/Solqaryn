@@ -323,6 +323,59 @@ test.describe('Storefront Fase 7 — home comercial', () => {
     await expect(page.getByRole('button', { name: 'Explorar Computadoras' })).toHaveCount(0);
   });
 
+  test('QA lote 42: bootstrap tardío no sustituye la fuente de portada seleccionada', async ({ page }) => {
+    let liberar!: () => void;
+    let iniciar!: () => void;
+    const demora = new Promise<void>(resolve => { liberar = resolve; });
+    const iniciada = new Promise<void>(resolve => { iniciar = resolve; });
+    const headers = { 'Access-Control-Allow-Origin': '*' };
+    await page.route('http://localhost:5005/tienda/bootstrap', async route => {
+      iniciar();
+      await demora;
+      await route.fulfill({
+        status: 200, contentType: 'application/json', headers,
+        body: JSON.stringify({
+          success: true, data: {
+            identidad: empresaBase,
+            tema: {
+              colorPrimario: '#8b0000', colorSecundario: '#660000', colorAcento: '#b22222',
+              fondoPrincipal: '#ffffff', fondoTarjetas: '#ffffff', menuLateral: '#8b0000', barraSuperior: '#ffffff',
+              encabezados: '#111111', botonesPrincipales: '#8b0000', textoPrincipal: '#111111', textoSecundario: '#555555',
+              colorExito: '#008000', colorAdvertencia: '#a06000', colorError: '#b00020', colorInformacion: '#005ea8'
+            },
+            categorias: [{ id: 77, slug: 'anterior-77', nombre: 'Categoría anterior', totalProductos: null }],
+            destacados: []
+          }
+        })
+      });
+    });
+    await page.route('http://localhost:5005/tienda/categorias', route => route.fulfill({
+      status: 200, contentType: 'application/json', headers,
+      body: JSON.stringify({ success: true, data: [
+        { id: 78, slug: 'vigente-78', nombre: 'Categoría vigente', totalProductos: null }
+      ] })
+    }));
+    await page.route('http://localhost:5005/tienda/productos/destacados?*', route => route.fulfill({
+      status: 200, contentType: 'application/json', headers,
+      body: JSON.stringify({ success: true, data: [] })
+    }));
+    try {
+      await abrirHome(page);
+      await iniciada;
+      await activarBaseDatos(page);
+      await expect(page.getByRole('button', { name: 'Explorar Categoría vigente' })).toBeVisible();
+      const respuesta = page.waitForResponse(r => r.url() === 'http://localhost:5005/tienda/bootstrap');
+      liberar();
+      await respuesta;
+      await expect(page.locator('app-storefront-header .brand strong')).toContainText('Storefront Home Audit');
+      await expect(page.getByRole('button', { name: 'Explorar Categoría vigente' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Explorar Categoría anterior' })).toHaveCount(0);
+      await expect(page.locator('.featured-card')).toHaveCount(0);
+    } finally {
+      liberar();
+    }
+  });
+
   test('carrito ya hidratado conserva continuidad al volver al home y la portada refluye hasta 320px', async ({ page }) => {
     await prepararEmpresa(page);
     await page.setViewportSize({ width: 1366, height: 900 });

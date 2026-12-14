@@ -150,10 +150,10 @@
           <button
             type="button"
             class="text-button favorite-toggle"
-            [disabled]="favoritoProcesando()"
+            [disabled]="favoritoProcesando() || favoritoConsultando()"
             [attr.aria-pressed]="favorito()"
             (click)="alternarFavorito()">
-            {{ favoritoProcesando() ? 'Actualizando…' : favorito() ? 'Quitar de favoritos' : cuentaCliente.autenticado() ? 'Guardar en favoritos' : 'Inicia sesión para guardar' }}
+            {{ favoritoProcesando() ? 'Actualizando…' : favoritoConsultando() ? 'Consultando…' : favorito() ? 'Quitar de favoritos' : cuentaCliente.autenticado() ? 'Guardar en favoritos' : 'Inicia sesión para guardar' }}
           </button>
 
           <div class="price-block" aria-label="Precio del producto">

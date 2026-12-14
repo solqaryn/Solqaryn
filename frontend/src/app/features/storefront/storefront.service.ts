@@ -119,7 +119,7 @@ export class StorefrontService {
     if (!seguro) return throwError(() => new Error('Slug de producto no válido.'));
     return this.http.get<ApiResponse<ProductoCatalogoPublico>>(`${this.urlProductos}/${encodeURIComponent(seguro)}`).pipe(
       map(res => {
-        if (!res.success || !res.data) throw new Error('Producto no encontrado.');
+        if (!res.success || !res.data) throw new Error('Respuesta de producto no válida.');
         return res.data;
       })
     );

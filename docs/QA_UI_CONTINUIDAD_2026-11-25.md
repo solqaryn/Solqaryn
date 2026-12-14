@@ -1,5 +1,12 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-14 Honduras — Lote 42: portada y detalle público (en validación)
+
+- Alcance `/tienda` y `/tienda/producto/demo` (patrón dinámico). Base de certificación: 109/150 rutas, 54/54 prioritarias, lotes 01–41 cerrados. Cierre causal del lote 41: commit `4c5b2b95900c0e419334afa2195d7902a06dfa40`. No se inicia publicación del lote 43 mientras el 42 esté abierto.
+- Portada: el bootstrap tardío conserva la identidad pero no reemplaza categorías ni destacados de la fuente seleccionada después de iniciar la solicitud. Detalle: envelope HTTP 200 fallido/incompleto se diferencia de HTTP 404 real y admite reintento. Favoritos: cancelación de lecturas obsoletas, revisión de producto/fuente/cliente y reconciliación tras respuesta de escritura tardía; no se alterna el favorito de otro producto ni se duplica una escritura en curso.
+- Se incorporan tres regresiones E2E dirigidas, incluida la respuesta demorada de favoritos con sesión de prueba y CORS. El CI coordinado existente ejecuta las fases 2, 3, 4 y 7 completas; las pruebas visuales de 4 y 7 ya incluidas no se repiten en el segundo comando. Conserva controles restantes y Scope Lock. Revisión de anclas y estructura del parche realizada; compilación y navegador real por acreditar en GitHub.
+- Sin cambios en backend, contratos, migraciones, RBAC, esquema, infraestructura o proveedores. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert. Pendiente CI causal y LIVE del mismo árbol/equivalencia demostrada: portada, destacados, detalle real y 404, estados, navegación, seguridad, responsive y ausencia de mutaciones comerciales. Si se requiere fixture temporal, aplicar el guard InnoDB comprobado del lote 41, preservar identidad, registrar huella pre-inserción en evidencia y limpiar sólo filas propias.
+
 ## 2026-12-14 Honduras — Lote 41 CERTIFICADO; cierre integral 01–41
 
 **Dictamen vigente: 109/150 rutas CERTIFICADAS (72,67 %), 41 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–41: 41/41 CERTIFICADOS.**

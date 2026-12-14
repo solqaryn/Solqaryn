@@ -98,6 +98,7 @@ export class StorefrontComponent implements OnInit {
 
   private cargaCategoriasActual?: Subscription;
   private cargaDestacadosActual?: Subscription;
+  private revisionFuente = 0;
 
   ngOnInit(): void {
     const query = this.route.snapshot.queryParamMap;
@@ -119,7 +120,10 @@ export class StorefrontComponent implements OnInit {
       return;
     }
 
+    const revisionFuente = this.revisionFuente;
     this.identidad.cargar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((bootstrap) => {
+      // Una respuesta tardía no reemplaza la fuente seleccionada por el usuario.
+      if (revisionFuente !== this.revisionFuente) return;
       if (!this.utilizarDatosBaseDatos()) {
         this.categoriasTienda.set(crearCategoriasTiendaEjemplo());
         this.destacados.set(
@@ -207,6 +211,7 @@ export class StorefrontComponent implements OnInit {
 
   cambiarFuente(baseDatos: boolean): void {
     if (!this.controlesVistaPrevia || baseDatos === this.utilizarDatosBaseDatos()) return;
+    this.revisionFuente += 1;
     this.utilizarDatosBaseDatos.set(baseDatos);
     this.busqueda.set('');
     this.aviso.set('');

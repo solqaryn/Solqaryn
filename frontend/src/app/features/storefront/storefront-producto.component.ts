@@ -100,6 +100,7 @@ export class StorefrontProductoComponent implements OnInit {
   readonly lightboxAbierto = signal(false);
   readonly favorito = signal(false);
   readonly favoritoProcesando = signal(false);
+  readonly favoritoConsultando = signal(false);
 
   readonly telefono = computed(() => telefonoWhatsapp(this.identidad.config().whatsApp));
   readonly permiteWhatsapp = computed(() => this.config.modoCarrito !== 'tarjeta' && Boolean(this.telefono()));
@@ -189,6 +190,8 @@ export class StorefrontProductoComponent implements OnInit {
   private cargaCatalogo?: Subscription;
   private cargaRelacionados?: Subscription;
   private cargaCategorias?: Subscription;
+  private cargaFavorito?: Subscription;
+  private revisionFavorito = 0;
   private identidadLista = false;
   private readonly retornoCatalogo = this.leerContextoRetorno();
   private inicioSwipe: { x: number; y: number } | null = null;
@@ -252,7 +255,7 @@ export class StorefrontProductoComponent implements OnInit {
   }
   alternarFavorito(): void {
     const producto = this.producto();
-    if (!producto || this.favoritoProcesando()) return;
+    if (!producto || this.favoritoProcesando() || this.favoritoConsultando()) return;
     if (!this.utilizarDatosBaseDatos()) {
       this.aviso.set('Los favoritos de cuenta usan el catálogo real.');
       return;
@@ -263,19 +266,29 @@ export class StorefrontProductoComponent implements OnInit {
       return;
     }
 
+    const revision = this.revisionFavorito;
+    const clienteId = this.cuentaCliente.perfil()?.id;
+    const guardar = !this.favorito();
+    const vigente = () => revision === this.revisionFavorito
+      && this.producto() === producto && this.utilizarDatosBaseDatos()
+      && this.cuentaCliente.perfil()?.id === clienteId;
+    this.cargaFavorito?.unsubscribe();
     this.favoritoProcesando.set(true);
-    const accion = this.favorito()
-      ? this.cuentaCliente.quitarFavorito(producto.id)
-      : this.cuentaCliente.agregarFavorito(producto.id);
+    const accion = guardar
+      ? this.cuentaCliente.agregarFavorito(producto.id)
+      : this.cuentaCliente.quitarFavorito(producto.id);
     accion.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        this.favorito.update(valor => !valor);
         this.favoritoProcesando.set(false);
-        this.aviso.set(this.favorito() ? 'Producto guardado en favoritos.' : 'Producto retirado de favoritos.');
+        // Conciliar el producto vigente, sin alterar otro producto o fuente.
+        if (!vigente()) { this.sincronizarFavorito(); return; }
+        this.favorito.set(guardar);
+        this.aviso.set(guardar ? 'Producto guardado en favoritos.' : 'Producto retirado de favoritos.');
       },
       error: () => {
         this.favoritoProcesando.set(false);
-        this.aviso.set('No pudimos actualizar tus favoritos.');
+        if (vigente()) this.aviso.set('No pudimos actualizar tus favoritos.');
+        this.sincronizarFavorito();
       }
     });
   }
@@ -428,8 +441,11 @@ export class StorefrontProductoComponent implements OnInit {
   private cargarProducto(): void {
     this.cargaProducto?.unsubscribe();
     this.cargaRelacionados?.unsubscribe();
+    this.cargaFavorito?.unsubscribe();
+    this.revisionFavorito += 1;
+    this.favorito.set(false); this.favoritoConsultando.set(false);
     this.catalogoContexto.set([]);
-    this.producto.set(null); this.error.set(''); this.vistaWhatsapp.set(''); this.estado.set('loading');
+    this.producto.set(null); this.error.set(''); this.aviso.set(''); this.vistaWhatsapp.set(''); this.estado.set('loading');
     this.modeloClave.set(''); this.cantidad.set(0); this.imagenActiva.set(0); this.cerrarLightbox(false);
     const slug = this.slugSolicitado();
     if (!slug) {
@@ -489,14 +505,28 @@ export class StorefrontProductoComponent implements OnInit {
     }
   }
   private sincronizarFavorito(): void {
+    this.cargaFavorito?.unsubscribe();
+    const revision = ++this.revisionFavorito;
     const producto = this.producto();
-    if (!producto || !this.cuentaCliente.autenticado() || !this.utilizarDatosBaseDatos()) {
-      this.favorito.set(false);
-      return;
-    }
-    this.cuentaCliente.favoritos().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: ids => this.favorito.set(ids.includes(producto.id)),
-      error: () => this.favorito.set(false)
+    const clienteId = this.cuentaCliente.perfil()?.id;
+    this.favorito.set(false);
+    this.favoritoConsultando.set(false);
+    if (!producto || !clienteId || !this.utilizarDatosBaseDatos() || this.favoritoProcesando()) return;
+    const vigente = () => revision === this.revisionFavorito
+      && this.producto() === producto && this.utilizarDatosBaseDatos()
+      && this.cuentaCliente.perfil()?.id === clienteId;
+    this.favoritoConsultando.set(true);
+    this.cargaFavorito = this.cuentaCliente.favoritos().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ids => {
+        if (revision !== this.revisionFavorito) return;
+        this.favorito.set(vigente() && ids.includes(producto.id));
+        this.favoritoConsultando.set(false);
+      },
+      error: () => {
+        if (revision !== this.revisionFavorito) return;
+        this.favorito.set(false);
+        this.favoritoConsultando.set(false);
+      }
     });
   }
 
@@ -615,6 +645,6 @@ export class StorefrontProductoComponent implements OnInit {
 
   private esNoEncontrado(error: unknown): boolean {
     if (error instanceof HttpErrorResponse) return error.status === 404;
-    return error instanceof Error && ['Producto no encontrado.', 'Slug de producto no válido.'].includes(error.message);
+    return error instanceof Error && error.message === 'Slug de producto no válido.';
   }
 }
