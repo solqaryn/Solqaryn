@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, OnChanges, SimpleChanges, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, Input, OnChanges, SimpleChanges, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -8,7 +9,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { forkJoin, finalize } from 'rxjs';
+import { defaultIfEmpty, forkJoin, finalize, type Subscription } from 'rxjs';
+import { catalogoInventarioValido, catalogoPaginadoInventario, crearContextoListadoInventario } from '../inventario/contexto-listado-inventario';
 import {
   ConfiguracionTrazabilidadVariante,
   CrearLoteInventarioRequest,
@@ -40,7 +42,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
           <h3>Política de lote, serie y vencimiento</h3>
           <p class="subtitle">Activa únicamente las dimensiones que esta variante necesita. La operación diaria mostrará sólo los datos aplicables.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="recargar()" [disabled]="loading() || saving()">
+        <button mat-stroked-button type="button" (click)="recargar()" [disabled]="loading() || ocupado() || !contexto.vigente()">
           <mat-icon>refresh</mat-icon> Actualizar
         </button>
       </header>
@@ -62,8 +64,11 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
         </div>
       }
     
-      @if (!loading()) {
-        <fieldset class="policy" [disabled]="saving()">
+      @if (!contexto.vigente()) {
+        <div class="feedback error" role="alert">El contexto de consulta ya no está disponible.</div>
+      }
+      @if (contexto.vigente() && !loading() && configuracion()) {
+        <fieldset class="policy" [disabled]="ocupado() || !puede('Editar')">
           <legend>Política operativa</legend>
           <div class="checks">
             <mat-checkbox [(ngModel)]="controlaLote" name="controlaLote">Controlar lote</mat-checkbox>
@@ -71,14 +76,14 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
             <mat-checkbox [(ngModel)]="controlaFechaVencimiento" name="controlaFechaVencimiento">Controlar fecha de vencimiento</mat-checkbox>
           </div>
           @if (controlaFechaVencimiento) {
-            <mat-form-field appearance="outline">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Días de alerta de vencimiento</mat-label>
-              <input matInput type="number" min="0" step="1" [(ngModel)]="diasAlertaVencimiento" name="diasAlertaVencimiento" />
+              <input matInput type="number" min="0" max="2147483647" step="1" [(ngModel)]="diasAlertaVencimiento" name="diasAlertaVencimiento" />
               <mat-hint>Opcional. Permite anticipar lotes próximos a vencer.</mat-hint>
             </mat-form-field>
           }
           <div class="policy-actions">
-            <button mat-flat-button color="primary" type="button" (click)="guardarPolitica()" [disabled]="saving() || !politicaValida()">
+            <button mat-flat-button color="primary" type="button" (click)="guardarPolitica()" [disabled]="ocupado() || !puede('Editar') || !politicaValida()">
               @if (saving()) {
                 <mat-spinner diameter="18"></mat-spinner>
               }
@@ -89,31 +94,31 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
             </button>
           </div>
         </fieldset>
-        @if (controlaLote || controlaNumeroSerie) {
+        @if (configuracion()?.controlaLote || configuracion()?.controlaNumeroSerie) {
           <div class="trace-grid">
-            @if (controlaLote) {
+            @if (configuracion()?.controlaLote) {
               <section class="subcard">
                 <header>
                   <div><h4>Lotes</h4><p>Captura el lote y sus fechas sólo cuando esta variante lo requiera.</p></div>
                   <span class="count">{{ lotes().length }}</span>
                 </header>
                 <div class="form-grid">
-                  <mat-form-field appearance="outline">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
                     <mat-label>Código de lote</mat-label>
                     <input matInput [(ngModel)]="nuevoLoteCodigo" name="nuevoLoteCodigo" maxlength="100" />
                   </mat-form-field>
-                  <mat-form-field appearance="outline">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
                     <mat-label>Fabricación</mat-label>
                     <input matInput type="date" [(ngModel)]="nuevoLoteFabricacion" name="nuevoLoteFabricacion" />
                   </mat-form-field>
-                  @if (controlaFechaVencimiento) {
-                    <mat-form-field appearance="outline">
+                  @if (configuracion()?.controlaFechaVencimiento) {
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
                       <mat-label>Vencimiento</mat-label>
                       <input matInput type="date" [(ngModel)]="nuevoLoteVencimiento" name="nuevoLoteVencimiento" />
                     </mat-form-field>
                   }
                 </div>
-                <button mat-stroked-button type="button" (click)="crearLote()" [disabled]="savingLote() || !nuevoLoteCodigo.trim()">
+                <button mat-stroked-button type="button" (click)="crearLote()" [disabled]="ocupado() || !puede('Crear') || !loteValido()">
                   @if (savingLote()) {
                     <mat-spinner diameter="18"></mat-spinner>
                   }
@@ -146,19 +151,19 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
                   }
                 </section>
               }
-              @if (controlaNumeroSerie) {
+              @if (configuracion()?.controlaNumeroSerie) {
                 <section class="subcard">
                   <header>
                     <div><h4>Series</h4><p>Una serie identifica una unidad individual; puede asociarse a un lote activo.</p></div>
                     <span class="count">{{ series().length }}</span>
                   </header>
                   <div class="form-grid">
-                    <mat-form-field appearance="outline">
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
                       <mat-label>Número de serie</mat-label>
-                      <input matInput [(ngModel)]="nuevaSerieNumero" name="nuevaSerieNumero" maxlength="160" />
+                      <input matInput [(ngModel)]="nuevaSerieNumero" name="nuevaSerieNumero" maxlength="120" />
                     </mat-form-field>
-                    @if (controlaLote) {
-                      <mat-form-field appearance="outline">
+                    @if (configuracion()?.controlaLote) {
+                      <mat-form-field appearance="outline" subscriptSizing="dynamic">
                         <mat-label>Lote</mat-label>
                         <mat-select [(ngModel)]="nuevaSerieLoteId" name="nuevaSerieLoteId">
                           <mat-option [value]="null">Sin lote</mat-option>
@@ -169,7 +174,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
                       </mat-form-field>
                     }
                   </div>
-                  <button mat-stroked-button type="button" (click)="crearSerie()" [disabled]="savingSerie() || !nuevaSerieNumero.trim()">
+                  <button mat-stroked-button type="button" (click)="crearSerie()" [disabled]="ocupado() || !puede('Crear') || !serieValida()">
                     @if (savingSerie()) {
                       <mat-spinner diameter="18"></mat-spinner>
                     }
@@ -188,7 +193,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
                               <strong>{{ serie.numeroSerie }}</strong>
                               <p>{{ loteCodigo(serie.loteInventarioId) }}</p>
                             </div>
-                            <span class="status">Estado {{ serie.estado }}</span>
+                            <span class="status">{{ etiquetaEstado(serie.estado) }}</span>
                           </article>
                         }
                       </div>
@@ -197,7 +202,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
                 }
               </div>
             }
-            @if (!controlaLote && !controlaNumeroSerie) {
+            @if (!configuracion()?.controlaLote && !configuracion()?.controlaNumeroSerie) {
               <div class="empty policy-empty">
                 La variante no exige captura de lote ni serie. Activa una política sólo si el negocio necesita esa trazabilidad.
               </div>
@@ -207,12 +212,16 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
-    :host{display:block}.trace-card{border:1px solid rgba(127,127,127,.24);border-radius:16px;padding:20px;background:rgba(127,127,127,.025)}.trace-header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:18px}.eyebrow{margin:0 0 4px;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;opacity:.62}h3,h4{margin:0}.subtitle,.subcard header p,.record p{margin:5px 0 0;opacity:.7}.feedback,.loading{display:flex;align-items:center;gap:9px;padding:12px 14px;border-radius:10px;margin:10px 0}.feedback.error{background:rgba(244,67,54,.08);border:1px solid rgba(244,67,54,.25)}.feedback.success{background:rgba(76,175,80,.08);border:1px solid rgba(76,175,80,.25)}.loading{justify-content:center;min-height:110px}.policy{border:0;padding:0;margin:0}.policy legend{font-weight:700;margin-bottom:10px}.checks{display:flex;flex-wrap:wrap;gap:8px 24px;margin-bottom:14px}.policy mat-form-field{width:min(330px,100%)}.policy-actions{display:flex;justify-content:flex-end}.trace-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}.subcard{border:1px solid rgba(127,127,127,.2);border-radius:12px;padding:16px}.subcard>header{display:flex;justify-content:space-between;gap:12px;margin-bottom:14px}.count{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;border-radius:999px;background:rgba(127,127,127,.12);font-weight:700}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.records{display:grid;gap:8px;margin-top:14px}.record{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:9px;background:rgba(127,127,127,.07)}.record p{font-size:12px}.status{font-size:12px;font-weight:700;white-space:nowrap}.status.off{opacity:.5}.empty{padding:14px;border-radius:9px;background:rgba(127,127,127,.06);opacity:.75;margin-top:14px}.policy-empty{margin-top:20px}@media(max-width:900px){.trace-grid{grid-template-columns:1fr}}@media(max-width:640px){.trace-card{padding:15px}.trace-header{flex-direction:column}.form-grid{grid-template-columns:1fr}.policy-actions button,.subcard>button{width:100%}}
+    :host{display:block;min-width:0}.trace-card{min-width:0;border:1px solid rgba(127,127,127,.24);border-radius:16px;padding:20px;background:rgba(127,127,127,.025)}.trace-header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:18px}.eyebrow{margin:0 0 4px;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;opacity:.62}h3,h4{margin:0}.subtitle,.subcard header p,.record p{margin:5px 0 0;opacity:.7}.feedback,.loading{display:flex;align-items:center;gap:9px;padding:12px 14px;border-radius:10px;margin:10px 0}.feedback.error{background:rgba(244,67,54,.08);border:1px solid rgba(244,67,54,.25)}.feedback.success{background:rgba(76,175,80,.08);border:1px solid rgba(76,175,80,.25)}.loading{justify-content:center;min-height:110px}.policy{border:0;padding:0;margin:0}.policy legend{font-weight:700;margin-bottom:10px}.checks{display:flex;flex-wrap:wrap;gap:8px 24px;margin-bottom:14px}.policy mat-form-field{width:min(330px,100%)}.policy-actions{display:flex;justify-content:flex-end}.trace-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}.subcard{min-width:0;border:1px solid rgba(127,127,127,.2);border-radius:12px;padding:16px}.subcard>header{display:flex;justify-content:space-between;gap:12px;margin-bottom:14px}.count{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;border-radius:999px;background:rgba(127,127,127,.12);font-weight:700}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.records{display:grid;gap:8px;margin-top:14px}.record{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:9px;background:rgba(127,127,127,.07)}.record p{font-size:12px}.record>div,.trace-header>div,.subcard>header>div,.form-grid mat-form-field{min-width:0;overflow-wrap:anywhere}.policy{min-width:0}.status{font-size:12px;font-weight:700;white-space:nowrap}.status.off{opacity:.5}.empty{padding:14px;border-radius:9px;background:rgba(127,127,127,.06);opacity:.75;margin-top:14px}.policy-empty{margin-top:20px}@media(max-width:900px){.trace-grid{grid-template-columns:1fr}}@media(max-width:640px){.trace-card{padding:15px}.trace-header{flex-direction:column}.form-grid{grid-template-columns:1fr}.policy-actions button,.subcard>button{width:100%}}
   `]
 })
 export class TrazabilidadVariantePanelComponent implements OnChanges {
   @Input({ required: true }) productoVarianteId!: number;
 
+  readonly contexto = crearContextoListadoInventario('MovimientosInventario');
+  private readonly destroyRef = inject(DestroyRef);
+  private consulta?: Subscription;
+  private version = 0;
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly savingLote = signal(false);
@@ -236,134 +245,191 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
   constructor(private readonly trazabilidadService: TrazabilidadInventarioService) {}
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['productoVarianteId'] && Number(this.productoVarianteId) > 0) this.recargar();
+    if (changes['productoVarianteId']) this.cargar();
   }
 
   get lotesActivos(): LoteInventario[] { return this.lotes().filter(l => l.activo); }
+  ocupado(): boolean { return this.saving() || this.savingLote() || this.savingSerie(); }
+  puede(accion: string): boolean {
+    return this.contexto.vigente(accion) && this.configuracion()?.productoVarianteId === this.productoVarianteId && !this.loading();
+  }
 
-  recargar(): void {
-    if (!Number(this.productoVarianteId)) return;
+  private vigente(id: number, version: number, accion = 'Ver'): boolean {
+    return this.contexto.vigente(accion) && this.productoVarianteId === id && this.version === version;
+  }
+
+  recargar(): void { if (!this.ocupado()) this.cargar(); }
+
+  private fecha(value?: string | null): string | null {
+    if (typeof value !== 'string' || !value) return null;
+    const date = value.slice(0,10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const parsed = new Date(date + 'T00:00:00Z');
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === date ? date : null;
+  }
+  private alertaValida(value?: number | null): boolean {
+    return value == null || (Number.isSafeInteger(value) && value >= 0 && value <= 2147483647);
+  }
+  private configValida(c: ConfiguracionTrazabilidadVariante | null | undefined, id: number): c is ConfiguracionTrazabilidadVariante {
+    return !!c && c.productoVarianteId === id && typeof c.controlaLote === 'boolean' &&
+      typeof c.controlaNumeroSerie === 'boolean' && typeof c.controlaFechaVencimiento === 'boolean' &&
+      (!c.controlaFechaVencimiento || c.controlaLote) && this.alertaValida(c.diasAlertaVencimiento) &&
+      (c.controlaFechaVencimiento || c.diasAlertaVencimiento == null);
+  }
+  private lotePersistido(l: LoteInventario, id: number): boolean {
+    return l.productoVarianteId === id && typeof l.codigo === 'string' && !!l.codigo.trim() &&
+      typeof l.activo === 'boolean' && (!l.fechaFabricacion || !!this.fecha(l.fechaFabricacion)) &&
+      (!l.fechaVencimiento || !!this.fecha(l.fechaVencimiento));
+  }
+  private seriePersistida(s: SerieInventario, id: number): boolean {
+    return s.productoVarianteId === id && typeof s.numeroSerie === 'string' && !!s.numeroSerie.trim() &&
+      [1,2,3,4,5].includes(s.estado) && (s.loteInventarioId == null ||
+        (Number.isSafeInteger(s.loteInventarioId) && s.loteInventarioId > 0));
+  }
+
+  private invalidar(mensaje: string): void {
+    this.configuracion.set(null);
+    this.lotes.set([]); this.series.set([]);
+    this.success.set(''); this.error.set(mensaje);
+    this.nuevoLoteCodigo = ''; this.nuevoLoteFabricacion = ''; this.nuevoLoteVencimiento = '';
+    this.nuevaSerieNumero = ''; this.nuevaSerieLoteId = null;
+  }
+
+  private cargar(verificar?: (c: ConfiguracionTrazabilidadVariante, l: LoteInventario[], s: SerieInventario[]) => boolean, mensaje = ''): void {
+    const version = ++this.version;
+    this.consulta?.unsubscribe();
+    this.invalidar('');
+    this.loading.set(false);
+    const id = this.productoVarianteId;
+    if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647 || !this.vigente(id,version)) {
+      this.error.set('No se pudo verificar la variante o su contexto.'); return;
+    }
     this.loading.set(true);
-    this.error.set('');
-    this.success.set('');
-    forkJoin({
-      configuracion: this.trazabilidadService.getConfiguracion(this.productoVarianteId),
-      lotes: this.trazabilidadService.getLotes(this.productoVarianteId),
-      series: this.trazabilidadService.getSeries(this.productoVarianteId)
-    }).pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: ({ configuracion, lotes, series }) => {
-        if (!configuracion.success || !configuracion.data) {
-          this.error.set(configuracion.message || 'No fue posible obtener la política de trazabilidad.');
-          return;
+    const vigente = () => this.vigente(id,version);
+    this.consulta = forkJoin({
+      configuracion: this.trazabilidadService.getConfiguracion(id),
+      lotes: catalogoPaginadoInventario(page => this.trazabilidadService.getLotes(id,page),100,vigente),
+      series: catalogoPaginadoInventario(page => this.trazabilidadService.getSeries(id,page),100,vigente)
+    }).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef), finalize(() => {
+      if (this.version === version) this.loading.set(false);
+    })).subscribe({
+      next: resultado => {
+        if (!vigente()) return;
+        if (!resultado || resultado.configuracion?.success !== true ||
+            !this.configValida(resultado.configuracion.data,id) ||
+            !catalogoInventarioValido(resultado.lotes,l => this.lotePersistido(l,id)) ||
+            !catalogoInventarioValido(resultado.series,s => this.seriePersistida(s,id)) ||
+            (verificar && !verificar(resultado.configuracion.data,resultado.lotes,resultado.series))) {
+          this.invalidar('No se pudo verificar la trazabilidad persistida de la variante.'); return;
         }
-        this.aplicarConfiguracion(configuracion.data);
-        this.lotes.set(lotes.success ? (lotes.data?.items ?? []) : []);
-        this.series.set(series.success ? (series.data?.items ?? []) : []);
+        this.aplicarConfiguracion(resultado.configuracion.data);
+        this.lotes.set(resultado.lotes); this.series.set(resultado.series);
+        this.success.set(mensaje);
       },
-      error: err => this.error.set(this.extraerError(err, 'No fue posible cargar la trazabilidad de la variante.'))
+      error: () => { if (vigente()) this.invalidar('No se pudo cargar la trazabilidad de la variante.'); }
     });
   }
 
-  guardarPolitica(): void {
-    if (!this.politicaValida()) return;
-    this.saving.set(true);
-    this.error.set('');
-    this.success.set('');
-    this.trazabilidadService.configurar(this.productoVarianteId, {
-      controlaLote: this.controlaLote,
-      controlaNumeroSerie: this.controlaNumeroSerie,
+  private politica() {
+    return { controlaLote: this.controlaLote, controlaNumeroSerie: this.controlaNumeroSerie,
       controlaFechaVencimiento: this.controlaFechaVencimiento,
-      diasAlertaVencimiento: this.controlaFechaVencimiento && this.diasAlertaVencimiento != null
-        ? Number(this.diasAlertaVencimiento)
-        : null
-    }).pipe(finalize(() => this.saving.set(false))).subscribe({
-      next: response => {
-        if (!response.success || !response.data) {
-          this.error.set(response.message || 'No fue posible guardar la política de trazabilidad.');
-          return;
-        }
-        this.aplicarConfiguracion(response.data);
-        this.success.set('Política de trazabilidad actualizada.');
-      },
-      error: err => this.error.set(this.extraerError(err, 'No fue posible guardar la política de trazabilidad.'))
-    });
+      diasAlertaVencimiento: this.controlaFechaVencimiento ? this.diasAlertaVencimiento : null };
   }
-
-  crearLote(): void {
-    const codigo = this.nuevoLoteCodigo.trim();
-    if (!codigo) return;
-    const request: CrearLoteInventarioRequest = {
-      productoVarianteId: this.productoVarianteId,
-      codigo,
-      fechaFabricacion: this.nuevoLoteFabricacion || null,
-      fechaVencimiento: this.controlaFechaVencimiento ? (this.nuevoLoteVencimiento || null) : null
-    };
-    this.savingLote.set(true);
-    this.error.set('');
-    this.success.set('');
-    this.trazabilidadService.crearLote(request).pipe(finalize(() => this.savingLote.set(false))).subscribe({
-      next: response => {
-        if (!response.success || !response.data) {
-          this.error.set(response.message || 'No fue posible registrar el lote.');
-          return;
-        }
-        this.lotes.update(actuales => [response.data!, ...actuales.filter(l => l.id !== response.data!.id)]);
-        this.nuevoLoteCodigo = '';
-        this.nuevoLoteFabricacion = '';
-        this.nuevoLoteVencimiento = '';
-        this.success.set(`Lote ${response.data.codigo} registrado.`);
-      },
-      error: err => this.error.set(this.extraerError(err, 'No fue posible registrar el lote.'))
-    });
+  private coincidePolitica(c: ConfiguracionTrazabilidadVariante, p: ReturnType<TrazabilidadVariantePanelComponent['politica']>): boolean {
+    return c.controlaLote === p.controlaLote && c.controlaNumeroSerie === p.controlaNumeroSerie &&
+      c.controlaFechaVencimiento === p.controlaFechaVencimiento &&
+      (c.diasAlertaVencimiento ?? null) === p.diasAlertaVencimiento;
   }
-
-  crearSerie(): void {
-    const numeroSerie = this.nuevaSerieNumero.trim();
-    if (!numeroSerie) return;
-    const request: CrearSerieInventarioRequest = {
-      productoVarianteId: this.productoVarianteId,
-      loteInventarioId: this.controlaLote ? this.nuevaSerieLoteId : null,
-      numeroSerie
-    };
-    this.savingSerie.set(true);
-    this.error.set('');
-    this.success.set('');
-    this.trazabilidadService.crearSerie(request).pipe(finalize(() => this.savingSerie.set(false))).subscribe({
-      next: response => {
-        if (!response.success || !response.data) {
-          this.error.set(response.message || 'No fue posible registrar la serie.');
-          return;
-        }
-        this.series.update(actuales => [response.data!, ...actuales.filter(s => s.id !== response.data!.id)]);
-        this.nuevaSerieNumero = '';
-        this.nuevaSerieLoteId = null;
-        this.success.set(`Serie ${response.data.numeroSerie} registrada.`);
-      },
-      error: err => this.error.set(this.extraerError(err, 'No fue posible registrar la serie.'))
-    });
-  }
-
   politicaValida(): boolean {
-    if (!this.controlaFechaVencimiento) return true;
-    return this.diasAlertaVencimiento == null || (Number.isInteger(Number(this.diasAlertaVencimiento)) && Number(this.diasAlertaVencimiento) >= 0);
+    return (!this.controlaFechaVencimiento || this.controlaLote) &&
+      (!this.controlaFechaVencimiento || this.alertaValida(this.diasAlertaVencimiento));
   }
-
+  guardarPolitica(): void {
+    if (this.ocupado() || !this.puede('Editar') || !this.politicaValida()) return;
+    const id = this.productoVarianteId, version = this.version, request = this.politica();
+    this.saving.set(true); this.error.set(''); this.success.set('');
+    this.trazabilidadService.configurar(id,request).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.saving.set(false))).subscribe({
+      next: response => {
+        if (!this.vigente(id,version,'Editar')) return;
+        if (response?.success !== true || !this.configValida(response.data,id) || !this.coincidePolitica(response.data,request)) {
+          this.invalidar('No se pudo verificar el guardado de la política. Actualiza antes de reintentar.'); return;
+        }
+        this.cargar(c => this.coincidePolitica(c,request),'Política de trazabilidad actualizada.');
+      },
+      error: () => { if (this.vigente(id,version)) this.invalidar('No se pudo verificar el guardado de la política. Actualiza antes de reintentar.'); }
+    });
+  }
+  loteValido(): boolean {
+    const c = this.configuracion(), codigo = this.nuevoLoteCodigo.trim();
+    const fab = this.fecha(this.nuevoLoteFabricacion), vence = this.fecha(this.nuevoLoteVencimiento);
+    return !!c && c.controlaLote && this.coincidePolitica(c,this.politica()) && !!codigo && codigo.length <= 100 &&
+      (!this.nuevoLoteFabricacion || fab !== null) &&
+      (!c.controlaFechaVencimiento || (vence !== null && (!fab || vence >= fab)));
+  }
+  crearLote(): void {
+    if (this.ocupado() || !this.puede('Crear') || !this.loteValido()) return;
+    const id = this.productoVarianteId, version = this.version;
+    const request: CrearLoteInventarioRequest = {
+      productoVarianteId: id, codigo: this.nuevoLoteCodigo.trim(),
+      fechaFabricacion: this.nuevoLoteFabricacion || null,
+      fechaVencimiento: this.configuracion()?.controlaFechaVencimiento ? this.nuevoLoteVencimiento : null
+    };
+    const coincide = (l: LoteInventario) => this.lotePersistido(l,id) && l.activo &&
+      l.codigo === request.codigo.toUpperCase() && this.fecha(l.fechaFabricacion) === this.fecha(request.fechaFabricacion) &&
+      this.fecha(l.fechaVencimiento) === this.fecha(request.fechaVencimiento);
+    this.savingLote.set(true); this.error.set(''); this.success.set('');
+    this.trazabilidadService.crearLote(request).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.savingLote.set(false))).subscribe({
+      next: response => {
+        if (!this.vigente(id,version,'Crear')) return;
+        if (response?.success !== true || !catalogoInventarioValido([response.data],coincide)) {
+          this.invalidar('No se pudo verificar el lote registrado. Actualiza antes de reintentar.'); return;
+        }
+        const loteId = response.data.id;
+        this.cargar((_c,lotes) => lotes.some(l => l.id === loteId && coincide(l)), 'Lote registrado.');
+      },
+      error: () => { if (this.vigente(id,version)) this.invalidar('No se pudo verificar el lote registrado. Actualiza antes de reintentar.'); }
+    });
+  }
+  serieValida(): boolean {
+    const c = this.configuracion(), numero = this.nuevaSerieNumero.trim(), loteId = this.nuevaSerieLoteId;
+    return !!c && c.controlaNumeroSerie && this.coincidePolitica(c,this.politica()) && !!numero && numero.length <= 120 &&
+      (!c.controlaLote || loteId == null || this.lotesActivos.some(l => l.id === loteId));
+  }
+  crearSerie(): void {
+    if (this.ocupado() || !this.puede('Crear') || !this.serieValida()) return;
+    const id = this.productoVarianteId, version = this.version;
+    const request: CrearSerieInventarioRequest = { productoVarianteId: id, numeroSerie: this.nuevaSerieNumero.trim(),
+      loteInventarioId: this.configuracion()?.controlaLote ? this.nuevaSerieLoteId : null };
+    const coincide = (s: SerieInventario) => this.seriePersistida(s,id) &&
+      s.numeroSerie === request.numeroSerie.toUpperCase() && (s.loteInventarioId ?? null) === request.loteInventarioId;
+    this.savingSerie.set(true); this.error.set(''); this.success.set('');
+    this.trazabilidadService.crearSerie(request).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.savingSerie.set(false))).subscribe({
+      next: response => {
+        if (!this.vigente(id,version,'Crear')) return;
+        if (response?.success !== true || !catalogoInventarioValido([response.data],coincide)) {
+          this.invalidar('No se pudo verificar la serie registrada. Actualiza antes de reintentar.'); return;
+        }
+        const serieId = response.data.id;
+        this.cargar((_c,_l,series) => series.some(s => s.id === serieId && coincide(s)), 'Serie registrada.');
+      },
+      error: () => { if (this.vigente(id,version)) this.invalidar('No se pudo verificar la serie registrada. Actualiza antes de reintentar.'); }
+    });
+  }
+  etiquetaEstado(estado: number): string {
+    return ({1:'Disponible',2:'Reservada',3:'En tránsito',4:'Vendida',5:'Baja'} as Record<number,string>)[estado] ?? 'No verificado';
+  }
   loteCodigo(loteInventarioId?: number | null): string {
     if (!loteInventarioId) return 'Sin lote asociado';
-    return `Lote ${this.lotes().find(l => l.id === loteInventarioId)?.codigo ?? `#${loteInventarioId}`}`;
+    return 'Lote ' + (this.lotes().find(l => l.id === loteInventarioId)?.codigo ?? ('#' + loteInventarioId));
   }
-
-  private aplicarConfiguracion(configuracion: ConfiguracionTrazabilidadVariante): void {
-    this.configuracion.set(configuracion);
-    this.controlaLote = configuracion.controlaLote;
-    this.controlaNumeroSerie = configuracion.controlaNumeroSerie;
-    this.controlaFechaVencimiento = configuracion.controlaFechaVencimiento;
-    this.diasAlertaVencimiento = configuracion.diasAlertaVencimiento ?? null;
-    if (!this.controlaLote) this.nuevaSerieLoteId = null;
-    if (!this.controlaFechaVencimiento) this.nuevoLoteVencimiento = '';
-  }
-
-  private extraerError(err: any, fallback: string): string {
-    return err?.error?.message || err?.error?.title || err?.message || fallback;
+  private aplicarConfiguracion(c: ConfiguracionTrazabilidadVariante): void {
+    this.configuracion.set(c);
+    this.controlaLote = c.controlaLote;
+    this.controlaNumeroSerie = c.controlaNumeroSerie;
+    this.controlaFechaVencimiento = c.controlaFechaVencimiento;
+    this.diasAlertaVencimiento = c.diasAlertaVencimiento ?? null;
   }
 }

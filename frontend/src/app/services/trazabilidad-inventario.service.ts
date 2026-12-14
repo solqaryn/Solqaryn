@@ -26,8 +26,8 @@ export class TrazabilidadInventarioService {
     return this.http.put<ApiResponse<ConfiguracionTrazabilidadVariante>>(`${this.apiUrl}/variantes/${productoVarianteId}/configuracion`, request);
   }
 
-  getLotes(productoVarianteId: number): Observable<ApiResponse<PagedResult<LoteInventario>>> {
-    const params = new HttpParams().set('page', 1).set('pageSize', 100).set('productoVarianteId', productoVarianteId);
+  getLotes(productoVarianteId: number, page = 1): Observable<ApiResponse<PagedResult<LoteInventario>>> {
+    const params = new HttpParams().set('page', page).set('pageSize', 100).set('productoVarianteId', productoVarianteId);
     return this.http.get<ApiResponse<PagedResult<LoteInventario>>>(`${this.apiUrl}/lotes`, { params });
   }
 
@@ -39,8 +39,8 @@ export class TrazabilidadInventarioService {
     return this.http.post<ApiResponse<LoteInventario>>(`${this.apiUrl}/lotes/${id}/desactivar`, {});
   }
 
-  getSeries(productoVarianteId: number): Observable<ApiResponse<PagedResult<SerieInventario>>> {
-    const params = new HttpParams().set('page', 1).set('pageSize', 100).set('productoVarianteId', productoVarianteId);
+  getSeries(productoVarianteId: number, page = 1): Observable<ApiResponse<PagedResult<SerieInventario>>> {
+    const params = new HttpParams().set('page', page).set('pageSize', 100).set('productoVarianteId', productoVarianteId);
     return this.http.get<ApiResponse<PagedResult<SerieInventario>>>(`${this.apiUrl}/series`, { params });
   }
 

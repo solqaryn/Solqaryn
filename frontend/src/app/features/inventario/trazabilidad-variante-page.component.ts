@@ -1,5 +1,6 @@
 
-import { Component, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -41,17 +42,23 @@ import { TrazabilidadVariantePanelComponent } from '../productos/trazabilidad-va
   `]
 })
 export class TrazabilidadVariantePageComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   readonly productoVarianteId = signal(0);
   readonly error = signal('');
 
   constructor(private readonly route: ActivatedRoute) {}
 
   ngOnInit(): void {
-    const varianteId = Number(this.route.snapshot.paramMap.get('varianteId') ?? 0);
-    if (!Number.isInteger(varianteId) || varianteId <= 0) {
-      this.error.set('La variante indicada no es válida.');
-      return;
-    }
-    this.productoVarianteId.set(varianteId);
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const raw = params.get('varianteId') ?? '';
+      const varianteId = Number(raw);
+      if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(varianteId) || varianteId > 2147483647) {
+        this.productoVarianteId.set(0);
+        this.error.set('La variante indicada no es válida.');
+        return;
+      }
+      this.error.set('');
+      this.productoVarianteId.set(varianteId);
+    });
   }
 }

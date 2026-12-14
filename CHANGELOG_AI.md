@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-14 Honduras — Lote 36 CANDIDATO: trazabilidad de variante
+
+- Alcance: ruta independiente `/inventario/trazabilidad/:varianteId` y su panel compartido. Corrige IDs de ruta fuera de rango, cambio de variante sin destruir la ruta, respuestas tardías o de otra identidad, datos paginados truncados y falsa habilitación tras lecturas incompletas. Consulta todas las páginas con el helper institucional y preserva el contexto empresarial verificado.
+- Las operaciones de política, lote y serie validan RBAC, identidad, payload, fechas y límites de dominio; serializan escrituras, bloquean nuevas operaciones ante resultado incierto y exigen relectura independiente concordante antes del éxito. No se altera autorización backend ni se agregan APIs o integraciones.
+- Responsive: mínimos de grid, ajuste de textos largos, ayudas dinámicas y estados de serie según enum real. Catorce casos nuevos preparados e inclusión expresa en la suite de CI ya existente. El changeset es candidato sin publicar ni certificar mientras el lote 35 completa su validación. Matriz vigente 92/150, 58 pendientes. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert.
+
 ## 2026-12-14 Honduras — Lote 35 CANDIDATO publicado: reservas, relectura y contratos de prueba
 
 - Tras certificar lote 34 en `cbf5707be608083c56b8b73206c8d7889660b57b` (92/150 rutas), se integra el candidato `223cb7964b497002fa3aa8359b95c135f68318b0` sin alterar ninguna de las 92 filas certificadas ni la evidencia previa. Alta/edición: prevención de reenvíos inciertos, venta vinculada inmutable, expiración UTC, claves físicas únicas y reconciliación de cantidades y alcance. Detalle: respuesta de transición y relectura independiente deben conservar identidad, estado, líneas y cantidades; una lectura vacía, obsoleta o alterada invalida la operación.
