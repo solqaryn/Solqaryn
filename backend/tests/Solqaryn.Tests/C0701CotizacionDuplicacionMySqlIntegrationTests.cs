@@ -521,6 +521,11 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     await Assert.ThrowsAsync<ResourceNotFoundException>(() =>
                         ComposePedidos(cross, otro).ConfirmarAsync(pedidoId, new ConfirmarPedidoVentaDto()));
 
+                // HttpContextAccessor comparte AsyncLocal entre instancias. La prueba
+                // cruzada anterior invalida el contexto propio: restablecerlo sin
+                // omitir los filtros reales de tenant ni las aserciones negativas.
+                access = Access(tenant);
+                Assert.Equal(tenant, VerifiedCommercialTenant.Resolve(access.HttpContext));
                 // El snapshot histórico por sí solo no autoriza un catálogo
                 // que haya adquirido stock o cambiado de clasificación.
                 await using (var invalid = new AppDbContext(options, tenantHttpContextAccessor: access))

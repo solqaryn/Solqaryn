@@ -1719,3 +1719,8 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ## 2026-12-13 — DEV06 — C04-02.M04.02: ejecutar regresión nominal de estados SaaS
 
 - TASK_ID=6af16bbad26881918c283abe06e1f32a; RUN_ID=183f36a9-d1e8-8326-b910-4e5a3c5bdcdb; V17=2000000633; R5; base 097bf7d8590a3244609df547e616b32dcbae1b93. CI 49208628711 de Chromium ejecutó estados con API simulada, y DEV 49208628977 compiló frontend pero no ejecutó el spec unitario nominal con cinco regresiones de 1b8efcd7. Añade workflow unitario dirigido con Node24/npm fijados, Scope Lock y concurrencia por SHA sin cancelación; no sustituye JWT/MySQL/Chromium real ni modifica oráculos, producto, API, datos, permisos o arquitectura. Scope Lock 49221480988 y V5 49221480946 SUCCESS base; ejecución nueva pendiente, no A5 ni LISTO. Rollback revert ordinario dev.
+
+
+## 2026-12-14 - C07-01.M06.06: reparar regresión causal de confirmación de servicios [DEV01]
+
+- BASE=81dea5ee99d68d72048ef058e3acc6ff83905d91; RUN=2b3246a4-85f4-8325-8bc8-8806efde8692; V17 2000001045. MySQL real run 49216497628 job 151408287675: 187/188 PASS, fallo Sequence contains no elements después del contexto cruzado en fixture de cotización/pedido. HttpContextAccessor usa AsyncLocal compartido; restablecer contexto propio tras negativa A/B y comprobar identidad comercial explícita antes de revalidar catálogo y confirmación sin reserva. No se elimina ninguna aserción, no se omiten filtros, no se altera código runtime, permisos, migraciones ni entornos. Nueva CI causal pendiente; no atribuir PASS ni LISTO. Preservar reserva A5 independiente sujeta a historial.
