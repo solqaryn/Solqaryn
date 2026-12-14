@@ -107,6 +107,27 @@ public class VentaService : IVentaService
 
         await VincularClienteAsync(venta, dto);
         await ArmarDetallesAsync(venta, dto.Detalles, validarStock: false);
+        var requiereAuditoriaEstricta = venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable);
+        Task RegistrarCreacionAsync(bool estricto)
+        {
+            var valores = new
+            {
+                venta.NumeroVenta,
+                venta.ImporteBruto,
+                venta.Subtotal,
+                venta.Impuesto,
+                venta.Descuento,
+                venta.CostoEnvio,
+                venta.EnvioExonerado,
+                venta.MotivoExoneracionEnvio,
+                venta.Total
+            };
+            return estricto
+                ? _auditoria.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Crear,
+                    $"Venta creada: {venta.NumeroVenta}", venta.Id, entidad: "Venta", valoresNuevos: valores)
+                : _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Crear,
+                    $"Venta creada: {venta.NumeroVenta}", venta.Id, entidad: "Venta", valoresNuevos: valores);
+        }
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var catalogoBloqueado = await ValidarServiciosBajoBloqueoAsync(venta, exigirSnapshotActual: true);
@@ -120,26 +141,12 @@ public class VentaService : IVentaService
             venta.NumeroVenta = $"VEN-{venta.Id:D6}";
             _ventaRepository.Update(venta);
             await _ventaRepository.SaveChangesAsync();
+            if (requiereAuditoriaEstricta)
+                await RegistrarCreacionAsync(true);
         });
 
-        await _auditoria.RegistrarAsync(
-            ModuloSistema.Ventas,
-            AccionPermiso.Crear,
-            $"Venta creada: {venta.NumeroVenta}",
-            venta.Id,
-            entidad: "Venta",
-            valoresNuevos: new
-            {
-                venta.NumeroVenta,
-                venta.ImporteBruto,
-                venta.Subtotal,
-                venta.Impuesto,
-                venta.Descuento,
-                venta.CostoEnvio,
-                venta.EnvioExonerado,
-                venta.MotivoExoneracionEnvio,
-                venta.Total
-            });
+        if (!requiereAuditoriaEstricta)
+            await RegistrarCreacionAsync(false);
 
         return ToDto(venta);
     }
@@ -151,6 +158,11 @@ public class VentaService : IVentaService
 
         if (venta.Estado != EstadoDocumento.Borrador)
             throw new BusinessRuleException("Solo se pueden editar ventas en estado Borrador.");
+
+        // Quitar la última línea de servicio también modifica su snapshot histórico de borrador.
+        var requiereAuditoriaEstricta = venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable);
+        if (requiereAuditoriaEstricta)
+            ValidarSnapshotsVenta(venta);
 
         var metodoPagoCatalogo = await ResolverMetodoPagoAsync(dto.MetodoPago);
         venta.ClienteNombre = string.IsNullOrWhiteSpace(dto.ClienteNombre) ? "Cliente final" : dto.ClienteNombre;
@@ -172,6 +184,7 @@ public class VentaService : IVentaService
         venta.DescuentosAplicados.Clear();
         venta.ImpuestosAplicados.Clear();
         await ArmarDetallesAsync(venta, dto.Detalles, validarStock: false);
+        requiereAuditoriaEstricta |= venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable);
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var catalogoBloqueado = await ValidarServiciosBajoBloqueoAsync(venta, exigirSnapshotActual: true);
@@ -179,8 +192,12 @@ public class VentaService : IVentaService
                 dto.MotivoExoneracionEnvio, catalogoBloqueado);
             _ventaRepository.Update(venta);
             await _ventaRepository.SaveChangesAsync();
+            if (requiereAuditoriaEstricta)
+                await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Editar,
+                    $"Venta actualizada: {venta.NumeroVenta}", venta.Id, entidad: "Venta");
         });
-        await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Editar, $"Venta actualizada: {venta.NumeroVenta}", venta.Id);
+        if (!requiereAuditoriaEstricta)
+            await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Editar, $"Venta actualizada: {venta.NumeroVenta}", venta.Id);
 
         return ToDto(venta);
     }

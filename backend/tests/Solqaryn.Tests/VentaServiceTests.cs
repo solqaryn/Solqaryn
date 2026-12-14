@@ -156,6 +156,8 @@ public class VentaServiceTests
         _productoRepoMock.Setup(r => r.GetByIdsForReadLockAsync(It.IsAny<IEnumerable<int>>()))
             .ReturnsAsync(new List<Producto> { productoVigente });
         var creada = await service.CreateAsync(dto);
+        _auditoriaMock.Verify(a => a.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Crear,
+            It.IsAny<string>(), 99, "Venta", null, It.IsAny<object>(), null, "Exito", null), Times.Once);
         _calculoMock.Verify(c => c.CalcularVentaAsync(
             It.Is<List<DetalleCalculoInput>>(lines => lines.Count == 1 && lines[0].CategoriaId == 23),
             It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<int?>(),

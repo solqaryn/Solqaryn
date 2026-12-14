@@ -757,6 +757,32 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     }
                     codigoPago = pago.Codigo;
                 }
+                int borradoresAntes;
+                await using (var countDb = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                    borradoresAntes = await countDb.Ventas.CountAsync();
+                await using (var ddl = new AppDbContext(options))
+                    await ddl.Database.ExecuteSqlRawAsync("CREATE TRIGGER qa_venta_draft_audit_fail BEFORE INSERT ON RegistrosAuditoria FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'qa-draft-rollback'");
+                try
+                {
+                    access = Access(tenant);
+                    await using var failedDb = new AppDbContext(options, tenantHttpContextAccessor: access);
+                    var error = await Assert.ThrowsAsync<DbUpdateException>(() => ComposeVentas(failedDb, access, tenant).CreateAsync(new CreateVentaDto
+                        {
+                            ClienteId = clienteId, MetodoPago = codigoPago, EstadoPago = "Pagado",
+                            Detalles = [new VentaDetalleInputDto { ProductoId = productoId, Cantidad = 2, PrecioUnitario = 1m }]
+                        }));
+                    Assert.Contains("qa-draft-rollback", error.ToString());
+                }
+                finally
+                {
+                    await using var ddl = new AppDbContext(options);
+                    await ddl.Database.ExecuteSqlRawAsync("DROP TRIGGER qa_venta_draft_audit_fail");
+                }
+                await using (var verifyRollback = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                {
+                    Assert.Equal(borradoresAntes, await verifyRollback.Ventas.CountAsync());
+                    Assert.False(await verifyRollback.Set<MovimientoInventario>().AnyAsync(x => x.ProductoId == productoId));
+                }
                 access = Access(tenant);
                 await using (var ventaDb = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
@@ -800,6 +826,52 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(150m, venta.Total);
                     Assert.Equal(TipoInventario.ServicioNoInventariable, venta.Detalles.Single().TipoInventarioSnapshot);
                     Assert.Null(venta.Detalles.Single().ProductoVarianteId);
+                }
+                await using (var verifyDraft = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                    Assert.Single(await verifyDraft.RegistrosAuditoria.Where(x => x.Entidad == "Venta" && x.ReferenciaId == ventaId && x.EmpresaId == tenant && x.Accion == AccionPermiso.Crear).ToListAsync());
+                await using (var ddl = new AppDbContext(options))
+                    await ddl.Database.ExecuteSqlRawAsync("CREATE TRIGGER qa_venta_draft_audit_fail BEFORE INSERT ON RegistrosAuditoria FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'qa-draft-rollback'");
+                try
+                {
+                    access = Access(tenant);
+                    await using var failedDb = new AppDbContext(options, tenantHttpContextAccessor: access);
+                    var error = await Assert.ThrowsAsync<DbUpdateException>(() => ComposeVentas(failedDb, access, tenant).UpdateAsync(ventaId, new UpdateVentaDto
+                        {
+                            ClienteId = clienteId, MetodoPago = codigoPago, EstadoPago = "Pagado",
+                            Notas = "QA edición rechazada",
+                            Detalles = [new VentaDetalleInputDto { ProductoId = productoId, Cantidad = 3, PrecioUnitario = 1m }]
+                        }));
+                    Assert.Contains("qa-draft-rollback", error.ToString());
+                }
+                finally
+                {
+                    await using var ddl = new AppDbContext(options);
+                    await ddl.Database.ExecuteSqlRawAsync("DROP TRIGGER qa_venta_draft_audit_fail");
+                }
+                await using (var verifyRollback = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                {
+                    var persisted = await verifyRollback.Ventas.AsNoTracking().Include(x => x.Detalles).SingleAsync(x => x.Id == ventaId);
+                    Assert.Equal(EstadoDocumento.Borrador, persisted.Estado);
+                    Assert.Equal(150m, persisted.Total);
+                    Assert.Equal(2m, persisted.Detalles.Single().Cantidad);
+                    Assert.NotEqual("QA edición rechazada", persisted.Notas);
+                    Assert.False(await verifyRollback.RegistrosAuditoria.AnyAsync(x => x.Entidad == "Venta" && x.ReferenciaId == ventaId && x.Accion == AccionPermiso.Editar));
+                }
+                access = Access(tenant);
+                await using (var ventaDb = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    Assert.NotNull(await ComposeVentas(ventaDb, access, tenant).UpdateAsync(ventaId, new UpdateVentaDto
+                        {
+                            ClienteId = clienteId, MetodoPago = codigoPago, EstadoPago = "Pagado",
+                            Notas = "QA edición auditada",
+                            Detalles = [new VentaDetalleInputDto { ProductoId = productoId, Cantidad = 2, PrecioUnitario = 1m }]
+                        }));
+                await using (var verifyDraft = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                {
+                    var persisted = await verifyDraft.Ventas.AsNoTracking().Include(x => x.Detalles).SingleAsync(x => x.Id == ventaId);
+                    Assert.Equal("QA edición auditada", persisted.Notas);
+                    Assert.Equal(150m, persisted.Total);
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, persisted.Detalles.Single().TipoInventarioSnapshot);
+                    Assert.Single(await verifyDraft.RegistrosAuditoria.Where(x => x.Entidad == "Venta" && x.ReferenciaId == ventaId && x.EmpresaId == tenant && x.Accion == AccionPermiso.Editar).ToListAsync());
                 }
                 // La lectura rastreada anterior no puede autorizar un precio ya modificado
                 // por otra transacción. Reutilizar los consumidores reales y comprobar MySQL.
