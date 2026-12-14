@@ -78,6 +78,70 @@ public sealed class PlataformaGestionMvpSecurityTests
             actor, admin, companyA, companyB, grant);
     }
 
+    // C02-03.M04.01: an omitted boolean must never be an implicit suspension.
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"activaEspecificada\":true}")]
+    public async Task EstadoOmitidoNoModificaEmpresaNiMembresia(string json)
+    {
+        var t = await PrepararAsync();
+        await using (t.Db)
+        {
+            var miembro = new UsuarioEmpresa(t.Actor.Id, t.EmpresaB.Id, t.RolEmpresa.Id);
+            t.Db.Set<UsuarioEmpresa>().Add(miembro);
+            await t.Db.SaveChangesAsync();
+            var dto = System.Text.Json.JsonSerializer.Deserialize<CambiarEstadoPlataformaMvpRequest>(
+                json, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+            Assert.False(dto.ActivaEspecificada);
+            Assert.IsType<BadRequestObjectResult>(await t.Controller.CambiarEstadoEmpresa(
+                t.EmpresaB.Id, dto, CancellationToken.None));
+            Assert.IsType<BadRequestObjectResult>(await t.Controller.CambiarEstadoMembresia(
+                t.EmpresaB.Id, t.Actor.Id, dto, CancellationToken.None));
+            t.Db.ChangeTracker.Clear();
+            Assert.True((await t.Db.Set<Empresa>().IgnoreQueryFilters()
+                .SingleAsync(e => e.Id == t.EmpresaB.Id)).Activa);
+            Assert.False((await t.Db.Set<Empresa>().IgnoreQueryFilters()
+                .SingleAsync(e => e.Id == t.EmpresaA.Id)).Activa);
+            Assert.True((await t.Db.Set<UsuarioEmpresa>().IgnoreQueryFilters()
+                .SingleAsync(m => m.EmpresaId == t.EmpresaB.Id && m.UsuarioId == t.Actor.Id)).Activa);
+            Assert.Empty(await t.Db.Set<RegistroAuditoria>().ToListAsync());
+        }
+    }
+
+    [Theory]
+    [InlineData("{\"activa\":false}", false)]
+    [InlineData("{\"activa\":true}", true)]
+    public async Task EstadoExplicitoConservaContratoEmpresa(string json, bool activa)
+    {
+        var t = await PrepararAsync();
+        await using (t.Db)
+        {
+            var dto = System.Text.Json.JsonSerializer.Deserialize<CambiarEstadoPlataformaMvpRequest>(
+                json, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+            Assert.True(dto.ActivaEspecificada);
+            Assert.Equal(activa, dto.Activa);
+            Assert.IsType<OkObjectResult>(await t.Controller.CambiarEstadoEmpresa(
+                t.EmpresaB.Id, dto, CancellationToken.None));
+            t.Db.ChangeTracker.Clear();
+            Assert.Equal(activa, (await t.Db.Set<Empresa>().IgnoreQueryFilters()
+                .SingleAsync(e => e.Id == t.EmpresaB.Id)).Activa);
+            Assert.False((await t.Db.Set<Empresa>().IgnoreQueryFilters()
+                .SingleAsync(e => e.Id == t.EmpresaA.Id)).Activa);
+            Assert.Single(await t.Db.Set<RegistroAuditoria>().ToListAsync());
+        }
+    }
+
+    [Theory]
+    [InlineData("{\"activa\":null}")]
+    [InlineData("{\"activa\":\"false\"}")]
+    [InlineData("{\"activa\":0}")]
+    public void EstadoDeTipoInvalidoNoSeDeserializa(string json)
+    {
+        Assert.Throws<System.Text.Json.JsonException>(() =>
+            System.Text.Json.JsonSerializer.Deserialize<CambiarEstadoPlataformaMvpRequest>(
+                json, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+    }
+
     [Fact]
     public async Task AdministradorEmpresaNuncaActuaComoGlobal()
     {

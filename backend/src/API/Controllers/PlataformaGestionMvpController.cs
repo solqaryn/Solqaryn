@@ -320,7 +320,7 @@ public sealed class PlataformaGestionMvpController : ControllerBase
     {
         var actor = await AutoridadAsync(cancellationToken);
         if (actor is null) return Forbid();
-        if (dto is null || empresaId <= 0 || usuarioId <= 0)
+        if (dto is null || !dto.ActivaEspecificada || empresaId <= 0 || usuarioId <= 0)
             return BadRequest(ApiResponse<object>.Fail("Solicitud inválida."));
         await using var tx = _db.Database.IsRelational()
             ? await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
@@ -389,7 +389,7 @@ public sealed class PlataformaGestionMvpController : ControllerBase
     {
         var actor = await AutoridadAsync(cancellationToken);
         if (actor is null) return Forbid();
-        if (dto is null || empresaId <= 0)
+        if (dto is null || !dto.ActivaEspecificada || empresaId <= 0)
             return BadRequest(ApiResponse<object>.Fail("Solicitud inválida."));
         await using var tx = _db.Database.IsRelational()
             ? await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
@@ -428,7 +428,15 @@ public sealed class CambiarRolPlataformaMvpRequest
 }
 public sealed class CambiarEstadoPlataformaMvpRequest
 {
-    public bool Activa { get; set; }
+    private bool _activa;
+    public bool Activa
+    {
+        get => _activa;
+        set { _activa = value; ActivaEspecificada = true; }
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ActivaEspecificada { get; private set; }
 }
 public sealed class CambiarNombreEmpresaPlataformaMvpRequest
 {
