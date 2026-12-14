@@ -141,13 +141,13 @@ public class ProductoRepository : IProductoRepository
         .OrderByDescending(p => p.FechaCreacion).Take(cantidad).ToListAsync();
 
     public Task<int> GetTotalProductosAsync() => _context.Productos.CountAsync();
-    public async Task<int> GetTotalUnidadesAsync() => await _context.ProductoVariantes.Where(v => !v.Eliminado).SumAsync(v => (int?)v.Cantidad) ?? 0;
-    public async Task<decimal> GetValorTotalCostoAsync() => await _context.ProductoVariantes.Where(v => !v.Eliminado).SumAsync(v => (decimal?)((v.Costo ?? 0m) * v.Cantidad)) ?? 0m;
-    public async Task<decimal> GetValorTotalPrecioAsync() => await _context.ProductoVariantes.Where(v => !v.Eliminado).SumAsync(v => (decimal?)((v.Precio ?? 0m) * v.Cantidad)) ?? 0m;
+    public async Task<int> GetTotalUnidadesAsync() => await _context.ProductoVariantes.Where(v => !v.Eliminado && v.Producto.TipoInventario != TipoInventario.ServicioNoInventariable).SumAsync(v => (int?)v.Cantidad) ?? 0;
+    public async Task<decimal> GetValorTotalCostoAsync() => await _context.ProductoVariantes.Where(v => !v.Eliminado && v.Producto.TipoInventario != TipoInventario.ServicioNoInventariable).SumAsync(v => (decimal?)((v.Costo ?? 0m) * v.Cantidad)) ?? 0m;
+    public async Task<decimal> GetValorTotalPrecioAsync() => await _context.ProductoVariantes.Where(v => !v.Eliminado && v.Producto.TipoInventario != TipoInventario.ServicioNoInventariable).SumAsync(v => (decimal?)((v.Precio ?? 0m) * v.Cantidad)) ?? 0m;
     public Task<int> GetTotalProductosPorTipoAsync(TipoInventario tipoInventario) => _context.Productos.CountAsync(p => p.TipoInventario == tipoInventario);
-    public async Task<int> GetTotalUnidadesPorTipoAsync(TipoInventario tipoInventario) => await _context.ProductoVariantes.Where(v => !v.Eliminado && v.Producto.TipoInventario == tipoInventario).SumAsync(v => (int?)v.Cantidad) ?? 0;
-    public async Task<decimal> GetValorTotalCostoPorTipoAsync(TipoInventario tipoInventario) => await _context.ProductoVariantes.Where(v => !v.Eliminado && v.Producto.TipoInventario == tipoInventario).SumAsync(v => (decimal?)((v.Costo ?? 0m) * v.Cantidad)) ?? 0m;
-    public async Task<decimal> GetValorTotalPrecioPorTipoAsync(TipoInventario tipoInventario) => await _context.ProductoVariantes.Where(v => !v.Eliminado && v.Producto.TipoInventario == tipoInventario).SumAsync(v => (decimal?)((v.Precio ?? 0m) * v.Cantidad)) ?? 0m;
+    public async Task<int> GetTotalUnidadesPorTipoAsync(TipoInventario tipoInventario) => await _context.ProductoVariantes.Where(v => !v.Eliminado && v.Producto.TipoInventario != TipoInventario.ServicioNoInventariable && v.Producto.TipoInventario == tipoInventario).SumAsync(v => (int?)v.Cantidad) ?? 0;
+    public async Task<decimal> GetValorTotalCostoPorTipoAsync(TipoInventario tipoInventario) => await _context.ProductoVariantes.Where(v => !v.Eliminado && v.Producto.TipoInventario != TipoInventario.ServicioNoInventariable && v.Producto.TipoInventario == tipoInventario).SumAsync(v => (decimal?)((v.Costo ?? 0m) * v.Cantidad)) ?? 0m;
+    public async Task<decimal> GetValorTotalPrecioPorTipoAsync(TipoInventario tipoInventario) => await _context.ProductoVariantes.Where(v => !v.Eliminado && v.Producto.TipoInventario != TipoInventario.ServicioNoInventariable && v.Producto.TipoInventario == tipoInventario).SumAsync(v => (decimal?)((v.Precio ?? 0m) * v.Cantidad)) ?? 0m;
 
     public Task AddAsync(Producto producto) => _context.Productos.AddAsync(producto).AsTask();
     public void Update(Producto producto) => _context.Productos.Update(producto);

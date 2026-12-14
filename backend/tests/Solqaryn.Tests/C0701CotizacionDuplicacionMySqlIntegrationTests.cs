@@ -719,14 +719,34 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                 int legacyVariantId;
                 await using (var legacySeed = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
+                    var repo = new ProductoRepository(legacySeed);
+                    var unidades = await repo.GetTotalUnidadesAsync();
+                    var costo = await repo.GetValorTotalCostoAsync();
+                    var precio = await repo.GetValorTotalPrecioAsync();
+                    var mercaderia = await repo.GetTotalUnidadesPorTipoAsync(TipoInventario.MercaderiaVenta);
+                    var mercaderiaCosto = await repo.GetValorTotalCostoPorTipoAsync(TipoInventario.MercaderiaVenta);
+                    var mercaderiaPrecio = await repo.GetValorTotalPrecioPorTipoAsync(TipoInventario.MercaderiaVenta);
                     var legacyVariant = new ProductoVariante
                     {
                         EmpresaId = tenant, ProductoId = productoId, Sku = "QA-SERVICIO-LEGACY-" + tenant,
-                        Cantidad = 0, Costo = 8m, Precio = 12m, Activo = false
+                        Cantidad = 3, Costo = 8m, Precio = 12m, Activo = false
                     };
                     legacySeed.ProductoVariantes.Add(legacyVariant);
                     await legacySeed.SaveChangesAsync();
                     legacyVariantId = legacyVariant.Id;
+                    // Una fila legacy corrupta no representa existencias ni valoración de un servicio.
+                    Assert.Equal(unidades, await repo.GetTotalUnidadesAsync());
+                    Assert.Equal(costo, await repo.GetValorTotalCostoAsync());
+                    Assert.Equal(precio, await repo.GetValorTotalPrecioAsync());
+                    Assert.Equal(mercaderia, await repo.GetTotalUnidadesPorTipoAsync(TipoInventario.MercaderiaVenta));
+                    Assert.Equal(mercaderiaCosto, await repo.GetValorTotalCostoPorTipoAsync(TipoInventario.MercaderiaVenta));
+                    Assert.Equal(mercaderiaPrecio, await repo.GetValorTotalPrecioPorTipoAsync(TipoInventario.MercaderiaVenta));
+                    Assert.Equal(0, await repo.GetTotalUnidadesPorTipoAsync(TipoInventario.ServicioNoInventariable));
+                    Assert.Equal(0m, await repo.GetValorTotalCostoPorTipoAsync(TipoInventario.ServicioNoInventariable));
+                    Assert.Equal(0m, await repo.GetValorTotalPrecioPorTipoAsync(TipoInventario.ServicioNoInventariable));
+                    // Restablecer la variante de cantidad cero para la regresión de baja lógica.
+                    legacyVariant.Cantidad = 0;
+                    await legacySeed.SaveChangesAsync();
                 }
                 await using (var deniedLegacyVariant = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
