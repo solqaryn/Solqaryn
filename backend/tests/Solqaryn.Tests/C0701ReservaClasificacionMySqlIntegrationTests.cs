@@ -257,9 +257,9 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                         .Where(x => x.PedidoVentaId == seed.OrderId && x.ProductoId == seed.Products[1])
                         .ExecuteUpdateAsync(s => s.SetProperty(x => x.TipoInventarioSnapshot, (TipoInventario?)TipoInventario.InsumoAdministrativo)));
                 }
-                await using (var denied = new AppDbContext(options, tenantHttpContextAccessor: access))
+                await using (var deniedSnapshot = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
-                    var error = await Assert.ThrowsAsync<BusinessRuleException>(() => Compose(denied, access).ConfirmarAsync(seed.OrderId, Request(seed)));
+                    var error = await Assert.ThrowsAsync<BusinessRuleException>(() => Compose(deniedSnapshot, access).ConfirmarAsync(seed.OrderId, Request(seed)));
                     Assert.Contains("snapshot comercial", error.Message);
                 }
                 await using (var writer = new AppDbContext(options, tenantHttpContextAccessor: access))
