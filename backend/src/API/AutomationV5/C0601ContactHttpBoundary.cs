@@ -93,14 +93,16 @@ public sealed class C0601ContactHttpBoundary : IDisposable
             }
             token.ThrowIfCancellationRequested();
             if (total != length) return 400;
-            _ = new UTF8Encoding(false, true).GetCharCount(buffer, 0, total);
-            using var json = JsonDocument.Parse(buffer.AsMemory(0, total), new JsonDocumentOptions { MaxDepth = 2 });
             C0601ContactConsentPreflight.ConsentIntent? intent;
             C0601ContactConsentPreflight.ContactPayload? payload;
             try
             {
+                _ = new UTF8Encoding(false, true).GetCharCount(buffer, 0, total);
+                using var json = JsonDocument.Parse(buffer.AsMemory(0, total), new JsonDocumentOptions { MaxDepth = 2 });
                 if (!TryRead(json.RootElement, out intent, out payload)) return 400;
             }
+            catch (JsonException) { return 400; }
+            catch (DecoderFallbackException) { return 400; }
             catch (InvalidOperationException)
             {
                 // JsonDocument can accept the syntax of an escaped lone UTF-16
@@ -121,8 +123,6 @@ public sealed class C0601ContactHttpBoundary : IDisposable
         }
         catch (OperationCanceledException) when (aborted.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested) { return 408; }
-        catch (JsonException) { return 400; }
-        catch (DecoderFallbackException) { return 400; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             aborted.ThrowIfCancellationRequested();

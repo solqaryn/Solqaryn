@@ -190,6 +190,15 @@ public sealed class C0601M0606ContactAdmissionMysqlTests
             Assert.Equal(HttpStatusCode.TooManyRequests, await Send(clientB, Body("http0005")));
             Assert.Equal(7L, await Rows(isolated));
 
+            // Source decoding failures are server-side unavailability, not malformed
+            // client input. A valid request cannot reserve a nonce on either failure.
+            foreach (var failure in new Exception[] { new JsonException(), new DecoderFallbackException() })
+            {
+                source.Failure = failure;
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, await Send(client2, Body("http0006")));
+                Assert.Equal(7L, await Rows(isolated));
+            }
+            source.Failure = null;
             source.Value = source.Value with { Revoked = true };
             Assert.Equal(HttpStatusCode.ServiceUnavailable, await Send(client2, Body("http0006")));
             Assert.Equal(7L, await Rows(isolated));
@@ -210,8 +219,13 @@ public sealed class C0601M0606ContactAdmissionMysqlTests
     private sealed class PolicySource(C0601ContactPolicySnapshot value) : IC0601InstitutionalContactPolicySource
     {
         public C0601ContactPolicySnapshot Value { get; set; } = value;
-        public ValueTask<C0601ContactPolicySnapshot?> ReadCurrentAsync(CancellationToken token) =>
-            ValueTask.FromResult<C0601ContactPolicySnapshot?>(Value);
+        public Exception? Failure { get; set; }
+        public ValueTask<C0601ContactPolicySnapshot?> ReadCurrentAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (Failure is not null) throw Failure;
+            return ValueTask.FromResult<C0601ContactPolicySnapshot?>(Value);
+        }
     }
     private sealed class ContextSource(string? value, Action? onRead = null) : IC0601ContactAbuseContextSource
     {
