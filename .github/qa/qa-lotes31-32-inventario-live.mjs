@@ -134,13 +134,16 @@ async function main(){
     await expect(option).toHaveCount(1);await option.click();
   }
   async function widths(host,name){
+    const previousStage=stage;
     for(const width of [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]){
+      stage=name+' responsive width='+width;
       await page.setViewportSize({width,height:900});
       await expect(host).toBeVisible();
       await expect.poll(()=>page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
       if(width===320||width===1280)await host.screenshot({path:join(process.env.RUNNER_TEMP,'qa-lotes31-32-inventario-'+name+'-'+width+'.png')});
     }
     await page.setViewportSize({width:1280,height:900});
+    stage=previousStage;
     console.log('QA_LOTES31_32_RESPONSIVE=PASS route='+name+' widths=16');
   }
   stage='new physical existence UI';
@@ -177,29 +180,74 @@ async function main(){
   stage='new adjustment UI';
   const d={productoId:prod.id,productoVarianteId:variant.id,almacenId:wh[0].id,ubicacionAlmacenId:null,cantidadObjetivo:14};
   const draft={fechaAjuste:null,motivo:tag,observaciones:'Fixture QA aislada',detalles:[d]};
-  await page.goto(origin+adjust+'/nuevo?productoId='+prod.id+'&productoVarianteId='+variant.id,{waitUntil:'domcontentloaded'});
   const af=page.locator('app-ajuste-form');
-  await expect(af.getByRole('heading',{name:'Nuevo ajuste',exact:true})).toBeVisible();
+  // A select may be enabled before its asynchronously populated options render.
+  // Correlate the browser's own read and then wait for the actual control state.
+  async function openAdjustment(path,phase,heading){
+    stage=phase+' catalog response';
+    const [response]=await Promise.all([
+      page.waitForResponse(r=>{
+        const u=new URL(r.url());
+        return u.origin===origin&&u.pathname==='/api'+stock&&r.request().method()==='GET'&&u.searchParams.get('productoVarianteId')===String(variant.id);
+      },{timeout:60000}),
+      page.goto(origin+path,{waitUntil:'domcontentloaded'})
+    ]);
+    const data=await envelope(response,200),items=listPage(data);
+    check(data.totalCount===2&&items.length===2,'exact adjustment physical catalog count');
+    for(const expected of [original,edited]){
+      const row=items.find(x=>x.id===expected.id);
+      check(row&&row.productoVarianteId===variant.id&&row.almacenId===expected.almacenId&&(row.ubicacionAlmacenId??null)===(expected.ubicacionAlmacenId??null)&&row.stockFisico===expected.stockFisico&&row.stockReservado===expected.stockReservado&&row.stockTransito===expected.stockTransito&&row.stockMinimo===expected.stockMinimo&&(row.stockMaximo??null)===(expected.stockMaximo??null),'exact adjustment physical catalog row');
+    }
+    stage=phase+' product and variant ready';
+    await expect(af.getByRole('heading',{name:heading,exact:true})).toBeVisible();
+    await expect(af.locator('mat-select[formcontrolname="productoId"]')).toContainText(tag);
+    await expect(af.locator('mat-select[formcontrolname="productoVarianteId"]')).toContainText(sku);
+    stage=phase+' physical select ready';
+    const selector=af.locator('mat-select[formcontrolname="existenciaId"]');
+    await expect(selector).toBeVisible();
+    await expect(af.getByText('Cargando existencias físicas…',{exact:true})).toHaveCount(0);
+    await expect(selector).toHaveAttribute('aria-disabled','false');
+    return selector;
+  }
+  const physicalSelector=await openAdjustment(adjust+'/nuevo?productoId='+prod.id+'&productoVarianteId='+variant.id,'adjustment create','Nuevo ajuste');
+  stage='adjustment create draft inputs';
   await af.locator('input[formcontrolname="motivo"]').fill(tag);
   await af.locator('textarea[formcontrolname="observaciones"]').fill(draft.observaciones);
-  await select(af.locator('mat-select[formcontrolname="existenciaId"]'),wh[0].codigo);
+  stage='adjustment create open physical options';
+  await physicalSelector.click();
+  await expect(physicalSelector).toHaveAttribute('aria-expanded','true');
+  const physicalPanel=page.getByRole('listbox');
+  await expect(physicalPanel).toBeVisible();
+  await expect(physicalPanel.getByRole('option')).toHaveCount(2);
+  const target=physicalPanel.getByRole('option').filter({hasText:wh[0].codigo});
+  await expect(target).toHaveCount(1);
+  await expect(physicalPanel.getByRole('option').filter({hasText:wh[1].codigo})).toHaveCount(1);
+  stage='adjustment create select exact warehouse';
+  await target.click();
+  await expect(physicalSelector).toHaveAttribute('aria-expanded','false');
+  await expect(physicalPanel).toHaveCount(0);
+  await expect(physicalSelector).toContainText(wh[0].codigo);
+  stage='adjustment create quantity';
   await af.locator('input[formcontrolname="cantidadObjetivo"]').fill('14');
   await widths(af,'ajuste-alta');
+  stage='adjustment create exact submit';
   const created=await ui('POST',adjust,af.getByRole('button',{name:'Guardar borrador',exact:true}),draft,201);id(created);
+  stage='adjustment create persisted readback';
   await page.waitForURL(u=>u.pathname===adjust);
   const ap=adjust+'/'+created.id;
   const read=await call(a,'GET',ap);
   check(read.id===created.id&&read.estado==='Borrador'&&read.motivo===tag&&read.detalles.length===1&&read.detalles[0].cantidadObjetivo===14,'persisted draft');
-  stage='edit adjustment UI';
-  await page.goto(origin+ap+'/editar',{waitUntil:'domcontentloaded'});
-  await expect(af.getByRole('heading',{name:'Editar borrador',exact:true})).toBeVisible();
+  const editSelector=await openAdjustment(ap+'/editar','adjustment edit','Editar borrador');
+  stage='adjustment edit persisted fields';
   await expect(af.locator('input[formcontrolname="motivo"]')).toHaveValue(tag);
-  await expect(af.locator('mat-select[formcontrolname="existenciaId"]')).toContainText(wh[0].codigo);
+  await expect(editSelector).toContainText(wh[0].codigo);
   await af.locator('input[formcontrolname="motivo"]').fill(tag+'-EDIT');
   await af.locator('input[formcontrolname="cantidadObjetivo"]').fill('13');
   const date=await af.locator('input[formcontrolname="fechaAjuste"]').inputValue();
   await widths(af,'ajuste-edicion');
+  stage='adjustment edit exact submit';
   await ui('PUT',ap,af.getByRole('button',{name:'Guardar borrador',exact:true}),{...draft,fechaAjuste:date?new Date(date).toISOString():null,motivo:tag+'-EDIT',detalles:[{...d,cantidadObjetivo:13}]},200);
+  stage='adjustment edit persisted readback';
   await page.waitForURL(u=>u.pathname===adjust);
   const revised=await call(a,'GET',ap);
   check(revised.id===created.id&&revised.motivo===tag+'-EDIT'&&revised.detalles.length===1&&revised.detalles[0].cantidadObjetivo===13,'persisted edited draft');
@@ -250,6 +298,6 @@ async function main(){
 }
 main().catch(e=>{
   // Assertion labels are authored constants; never emit response bodies or browser traces.
-  const label=typeof e?.message==='string'&&/^QA_ASSERT:[A-Za-z0-9_ /+.-]{1,100}$/.test(e.message)?e.message.slice(10).replaceAll(' ','_'):'assertion_or_transport';
+  const label=typeof e?.message==='string'&&/^QA_ASSERT:[A-Za-z0-9_ /+.-]{1,100}$/.test(e.message)?e.message.slice(10).replaceAll(' ','_'):e?.name==='TimeoutError'?'timeout':e?.matcherResult?'expectation':'assertion_or_transport';
   console.error('QA_LOTES31_32_LIVE=FAIL stage='+stage+' reason='+label);process.exitCode=1;
 });

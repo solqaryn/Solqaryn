@@ -69,13 +69,15 @@ if sys.argv[1:]==["--cleanup"]:
 BASE="0077c848c60e50aa4d19c4c2c5188113fb75ffc6"
 FAILED="2f624233728426fde0cb3d752ac9b790c9b005bb"
 PREVIOUS="431199b04301c86b628dbc778fd1a636d62a7b9a"
+LAST="b203e7e13b950737e77414af1373aa4064376db5"
 FILES=[".github/qa/qa-lotes31-32-inventario-live.mjs",".github/qa/qa-lotes31-32-inventario-run.py",".github/workflows/qa-ui01-lotes31-32-inventario-live.yml","docs/evidencias/QA_LOTES31_32_INVENTARIO_CANDIDATO_2026-12-13.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
-    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==PREVIOUS and git("rev-parse",PREVIOUS+"^")==FAILED and git("rev-parse",FAILED+"^")==BASE,"Exact QA ancestry")
+    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==LAST and git("rev-parse",LAST+"^")==PREVIOUS and git("rev-parse",PREVIOUS+"^")==FAILED and git("rev-parse",FAILED+"^")==BASE,"Exact QA ancestry")
     require(set(git("diff","--name-only",BASE,head).splitlines())==set(FILES),"Exact inventario harness delta")
     require(set(git("diff","--name-only",FAILED,head).splitlines())==set(FILES),"Exact pre-execution recovery delta")
     require(set(git("diff","--name-only",PREVIOUS,head).splitlines())==set(FILES),"Exact second recovery delta")
+    require(set(git("diff","--name-only",LAST,head).splitlines())==set(FILES),"Exact browser recovery delta")
     subprocess.check_call(["git","diff","--check",BASE,head])
     equivalent(BASE,head,("backend","frontend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
@@ -130,6 +132,15 @@ previous_steps={s["name"]:s["conclusion"] for s in job["steps"]}
 require(previous_steps.get("Alcance y sintaxis antes de acceso QA")=="success" and previous_steps.get("Cinco rutas de inventario LIVE y conciliacion fisica QA")=="failure" and previous_steps.get("Revocacion independiente de empresas y usuarios de prueba")=="success","Previous preflight result")
 require(api("actions/runs/49218137441/artifacts?per_page=100")["total_count"]==0,"Unexpected evidence from preflight")
 print("QA_LOTES31_32_SQL_PREFLIGHT_RECOVERY=PASS",flush=True)
+last_run=api("actions/runs/49219654298")
+require(last_run["head_sha"]==LAST and last_run["head_branch"]=="qa" and last_run["path"]==".github/workflows/qa-ui01-lotes31-32-inventario-live.yml" and last_run["event"]=="push" and last_run["run_attempt"]==1 and last_run["status"]=="completed" and last_run["conclusion"]=="failure","Exact previous browser failure")
+last_job=api("actions/jobs/151418211088")
+require(last_job["run_id"]==49219654298 and last_job["conclusion"]=="failure","Exact browser failure job")
+last_steps={s["name"]:s["conclusion"] for s in last_job["steps"]}
+require(last_steps.get("Alcance y sintaxis antes de acceso QA")=="success" and last_steps.get("Cinco rutas de inventario LIVE y conciliacion fisica QA")=="failure" and last_steps.get("Revocacion independiente de empresas y usuarios de prueba")=="success","Previous browser execution and revocation")
+evidence=api("actions/runs/49219654298/artifacts?per_page=100")
+require(evidence["total_count"]==1 and any(a["id"]==16721420276 for a in evidence["artifacts"]),"Exact prior browser evidence")
+print("QA_LOTES31_32_BROWSER_RECOVERY=PASS",flush=True)
 run_info=api("actions/runs/49215073816")
 require(run_info["head_sha"]==BASE and run_info["head_branch"]=="qa" and run_info["event"]=="push" and run_info["path"]==".github/workflows/qa-ui01-cierre-unico.yml" and run_info["run_attempt"]==1 and run_info["status"]=="completed" and run_info["conclusion"]=="success","Causal CI, sweep and smoke not approved")
 jobs=api("actions/runs/49215073816/jobs?per_page=100")

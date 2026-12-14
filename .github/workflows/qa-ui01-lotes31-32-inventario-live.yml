@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   causal:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '431199b04301c86b628dbc778fd1a636d62a7b9a'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'b203e7e13b950737e77414af1373aa4064376db5'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -42,7 +42,7 @@ jobs:
           exit 1
   residual:
     needs: causal
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '431199b04301c86b628dbc778fd1a636d62a7b9a'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'b203e7e13b950737e77414af1373aa4064376db5'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     environment: QA

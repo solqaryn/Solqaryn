@@ -1,5 +1,11 @@
 # QA — Candidato LIVE lotes 31 y 32
 
+## 2026-12-13 Honduras — Lotes 31–32: sincronización del catálogo físico en navegador LIVE
+
+- Run 49219654298 / b203e7e13b950737e77414af1373aa4064376db5, job 151418211088: identidad, preflight SQL, alta y edición de existencias en 16 anchos, conciliación de ambas existencias, aislamiento B y revocación aprobados. Falló alta de ajuste antes de su persistencia. Render registró catálogo de productos HTTP 200 y consulta de existencias de variante; después expiró una espera del navegador. El log no identifica la aserción concreta. Artefacto 16721420276 acredita el resultado parcial, no el cierre.
+- Se corrige la carrera potencial del selector: se correlaciona la lectura del navegador por variante, se validan ambas identidades físicas, se espera producto/variante/selector y opciones reales, y se comprueba la selección y el cierre del panel antes de guardar. Se delimitan las etapas de creación/edición y cada ancho sin exponer datos sensibles. Se conservan autorización de mutaciones, HTTP 201/200, lecturas independientes, anulación, MySQL, aislamiento, revocación y controles de geometría.
+- Sin cambios en código aplicativo, API/esquema, IAM preexistente, proveedores ni ramas. Se conserva CI causal 49215073816 por equivalencia. Nueva ejecución LIVE requerida antes de certificar; no se altera el cierre previo de 81 rutas.
+
 ## 2026-12-13 Honduras — Lotes 31–32: recuperación de preflight de identidad pública
 
 - Run 49218137441 / 431199b04301c86b628dbc778fd1a636d62a7b9a, job 151413294059: Scope Lock y sintaxis aprobados; recuperación causal PASS; identidad LIVE acreditada backend 0077c848c60e50aa4d19c4c2c5188113fb75ffc6 y frontend 431199b04301c86b628dbc778fd1a636d62a7b9a. MySQL QA 8.4.11 / V12 verificado. Falló la consulta de comparación de nombres de empresa/configuración (SQL stage public matched companies), antes del journal, creación de fixtures o navegador. Cero artefactos y revocación independiente finalizada; el código anterior ocultaba el error SQL concreto.
