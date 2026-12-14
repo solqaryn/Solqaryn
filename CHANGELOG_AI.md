@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV05 C15-03.M05.06: corregir lectura de respuesta denegada
+
+- CI V23 run 49372886749 job 151950195324: 12 PASS y 1 FAIL por parseo JSON de respuesta vacia en prueba real A/B. Conserva 200 con empresa propia, 403/404 ajeno, exige JSON sin data si denegacion trae cuerpo, no admite otros estados ni altera backend/JWT/RBAC/cuarentena. Mantiene mediciones reales y recuperacion accesible. Revision de diff sin toolchain local, CI causal nueva pendiente; revert ordinario dev. Sin A5/LISTO anticipado.
+
 ## 2026-12-14 - DEV05 C02-03.M04.04: invalidacion de identidad al editar busqueda
 
 - Corrige seleccion obsoleta en el formulario de gestion: editar o reiniciar la busqueda invalida la identidad anterior y devuelve la confirmacion de alta existente al paso de administrador. Bloquea editar mientras la consulta esta activa. Sin modificar autoridad, contratos HTTP, persistencia ni grants. Regresion Chromium/JWT/MySQL real con dos cuentas del fixture, cambio de consulta y cero mutaciones. SKREF-03 pin 2149fcce39a90bb409df5f16515f316a76dc6199; SKREF-10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. Revision textual; primera compilacion/CI pendientes; revert ordinario dev. Sin PASS ni LISTO anticipado.

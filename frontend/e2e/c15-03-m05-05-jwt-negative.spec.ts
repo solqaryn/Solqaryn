@@ -639,14 +639,16 @@ test('C15-03.M05.06 alternating real A/B reads and accessible denial recovery', 
           const start=performance.now();
           const response=await request.get(api+'/tenant-context/'+target,{headers});
           const status=response.status();
-          const body=await response.json();
+          const raw=await response.text();
           samples.push({tenant:session.tenant,case:kind,ms:performance.now()-start,status});
           if(kind==='own'){
             expect(status).toBe(200);
-            expect(body?.data?.empresaId).toBe(session.tenant);
+            expect(JSON.parse(raw)?.data?.empresaId).toBe(session.tenant);
           }else{
             expect([403,404]).toContain(status);
-            expect(body?.data==null).toBe(true);
+            // Authorization middleware can return an empty denial. A non-empty
+            // response must still be valid JSON without tenant data.
+            if(raw.trim()!=='') expect(JSON.parse(raw)?.data==null).toBe(true);
           }
           await response.dispose();
         }
