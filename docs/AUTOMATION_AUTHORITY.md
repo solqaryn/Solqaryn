@@ -94,7 +94,7 @@ No se importa un reservador de Sheets. Los claims se realizan con lectura actual
 
 ### V5 continuo (contrato posterior 2026-11-13)
 
-Consultar `docs/AUTOMATION_STATUS.md` para el bucle sin cuota rígida, continuidad de CI, rescate seguro entre seis IDs Javier y monitor de último reporte en Dashboard/TAREAS_PROGRAMADAS. Esto NO habilita run_now entre Tasks como ejecución persistente ni instala un dispatcher de eventos. La seguridad y el allowlist original prevalecen.
+Consultar `docs/AUTOMATION_STATUS.md` para el bucle sin cuota rígida, continuidad de CI, rescate seguro entre seis IDs Javier y monitor de último reporte en Dashboard/TAREAS_PROGRAMADAS. Esto NO habilita run_now entre Tasks como ejecución persistente ni instala un dispatcher que despierte Tasks; los recibos GitHub de CI descritos en AUTOMATION_STATUS son sólo evidencia consultiva. La seguridad y el allowlist original prevalecen.
 
 ## Política de calidad V15 vigente (2026-11-15)
 

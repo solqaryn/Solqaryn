@@ -19,3 +19,4 @@
 
 ## C02-04.M05.02 — Contrato QA HTTP por SHA (DEV, 2026-11-16)
 La API privada global añade consulta de metadatos de checks reales de GitHub Actions por SHA canónico. Autoridad JWT + grant de plataforma se verifica por petición desde MySQL; no hay credenciales de GitHub en el cliente ni datos tenant. El servicio devuelve CI_MINIMA_ACREDITADA solo si todos los checks mínimos pertinentes terminaron SUCCESS y mantiene A5 SIN_VERIFICAR. Verificar el job HTTP/JWT/MySQL exact-SHA antes de cierre, sin alterar roles, tareas o producción. Evidencia: docs/v5/c02-04-m05-02-api-dto-global-qa.md y .github/workflows/v19-c02-04-m05-02-qa-http.yml.
+- `scripts/automation-dev-prepublish.mjs` — conciliación conservadora y prepublicación con toolchain local; `.github/workflows/dev-ci-event-receipts.yml` / `scripts/automation-ci-event.mjs` — recibos GitHub de finalización CI en DEV, sin despertar Tasks ni conferir LISTO. Contrato operativo en AUTOMATION_STATUS.

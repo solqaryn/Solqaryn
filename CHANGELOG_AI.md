@@ -1,5 +1,10 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV mejora de continuidad y evidencia por eventos, orden manual del propietario
+
+- Reconciliacion textual conservadora de cambios disjuntos, prepublicacion con HEAD exacto/diff/build aplicable, negativos contra solapamiento y falsa autoridad. Recibos GitHub al completarse CI de dev, validacion de origen/run/attempt/SHA/conclusion y persistencia de metadata publica; no disparan ChatGPT, no escriben Sheets ni certifican. Scope Lock ejecuta self-tests adicionales. Sin cambios producto, datos, permisos, secretos, Tasks o QA/main/PROD. Rutas y contratos documentados; CI pendiente al publicar. Revert ordinario en dev; no force-push.
+
+
 ## 2026-12-14 - DEV05 C02-03.M04.01 - evidencia causal de transiciones existentes
 
 - EVENT_ID=DEV05-4FCB5430-C0203-REAL-TRANSITIONS; TASK_ID=6adc2e55f47c81919f6374e561687076; RUN_ID=4fcb5430-0584-8321-8552-cc0dccd89d12; BASE_SHA=39205274039cdcdcf5e8eb4279cc309a6a8e10d1; V17=2000000380; R2. Causal 45ccc39e 11/11 workflows SUCCESS; suite real 49343561494 11/11 cubre superficie, reflow y denegaciones, pero no confirma PUT real (cancela). Caso nuevo aditivo en fixture existente MySQL 8.4 efimero: JWT real A/B 403, operador global suspende/reactiva A por navegador, reintento autorizado converge, lectura API real preserva B y restaura estado inicial A; dos escrituras de navegador exactas. Sin mocks de transporte, cambios de runtime, grants, datos reales ni modificaciones a pruebas existentes; se reutiliza CI, sin nuevo workflow. Archivado/baja logica, idempotencia durable general y certificacion de fase no acreditados. CI nueva pendiente; no A5/LISTO anticipados. Revert ordinario dev. SKREF03/10: se conserva superficie existente sin cambio Angular/visual; restante no aplica al caso de prueba.

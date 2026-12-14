@@ -1,0 +1,52 @@
+name: SOLQARYN - DEV CI event receipts
+
+# Completion events from the default dev branch; read-only public run metadata.
+on:
+  workflow_run:
+    workflows:
+      - 'SOLQARYN Project Scope Lock'
+      - 'SOLQARYN - CI permanente del ERP'
+      - 'DEV - Compilación y pruebas'
+      - 'SOLQARYN - Calidad y contratos del ERP'
+      - 'Priority 3 - ERP security and isolated restore'
+      - 'SOLQARYN - Prueba comercial dirigida'
+      - 'DEV - aceptación funcional integral'
+      - 'ERP-N0.1 - Certificación ProductoVariante'
+    types: [completed]
+    branches: [dev]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: dev-ci-receipt-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'solqaryn/Solqaryn' && github.event.workflow_run.head_repository.full_name == 'solqaryn/Solqaryn' && github.event.workflow_run.head_branch == 'dev' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout trusted workflow revision, never source PR code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+      - name: Verify fail-closed event contract
+        run: node scripts/automation-ci-event.mjs --self-test
+      - name: Re-read completed run and prepare advisory receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/automation-ci-event.mjs
+      - name: Preserve causal receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: dev-ci-event-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+          path: ci-event-receipt/event.json
+          if-no-files-found: error
+          retention-days: 14
