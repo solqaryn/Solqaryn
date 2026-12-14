@@ -698,9 +698,9 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     await legacySeed.SaveChangesAsync();
                     legacyVariantId = legacyVariant.Id;
                 }
-                await using (var denied = new AppDbContext(options, tenantHttpContextAccessor: access))
+                await using (var deniedLegacyVariant = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
-                    var variants = Variantes(denied, access);
+                    var variants = Variantes(deniedLegacyVariant, access);
                     var edit = await Assert.ThrowsAsync<BusinessRuleException>(() => variants.UpdateAsync(
                         productoId, legacyVariantId, new UpdateProductoVarianteDto { Precio = 99m }));
                     Assert.Contains("no admite variantes físicas", edit.Message);

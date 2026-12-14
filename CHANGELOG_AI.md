@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - Correccion manual autorizada de compilacion DEV C07-01.M06.06
+
+- EVENT_ID=MANUAL-DEV-C0701-CS0136-A0B0A475; base a0b0a4752a819819236dbe9cf3bdc682c234bb27. CI 49359853358/49359853218: CS0136 en fixture C0701CotizacionDuplicacionMySqlIntegrationTests, variable local denied. Renombrar exclusivamente la instancia de contexto para variante heredada y su referencia; conservar todas las aserciones, datos de prueba y controles tenant. No modifica runtime, API, DB, permisos ni estado/owner de microtarea. V17 exclusivo durante intervencion; CI backend y seguridad requeridas en nuevo SHA. Sin declarar PASS o LISTO previo a evidencia; rollback por revert ordinario dev.
+
 ## 2026-12-14 - Consolidacion operativa DEV - intervencion manual autorizada por propietario
 
 - Respaldo privado NO OPERATIVO de seis configuraciones fisicas, STANDARD y Sheet; readbacks verificados. Sin nuevas Tasks, IDs, horarios, ramas, cambios de estado de microtareas, formulas ni BITACORA. Consolidacion de autoridad, contexto e indice: exclusividad V17/R5, seleccion dinamica, A5 DEV SELF/PEER, CI asincrona y continuidad sin cuota artificial. V13 queda como referencia historica.
