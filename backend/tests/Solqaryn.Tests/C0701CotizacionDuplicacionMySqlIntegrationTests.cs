@@ -568,6 +568,36 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     var resultadoPrivado = Assert.IsType<ApiResponse<PagedResult<ProductoDto>>>(privados.Value).Data!;
                     Assert.Equal(productoId, Assert.Single(resultadoPrivado.Items).Id);
                     Assert.Equal(1, resultadoPrivado.TotalCount);
+                    // La ordenación del ERP usa los importes propios persistidos de los servicios,
+                    // no las variantes físicas inexistentes. El mismo filtro separa A/B.
+                    var segundo = Assert.IsType<CreatedAtActionResult>(await controller.Create(new CreateProductoDto
+                    {
+                        Nombre = "QA Servicio orden " + tenant,
+                        TipoInventario = TipoInventario.ServicioNoInventariable,
+                        Precio = 25m, Costo = 10m
+                    }));
+                    var segundoId = Assert.IsType<ApiResponse<ProductoDto>>(segundo.Value).Data!.Id;
+                    foreach (var (campo, direccion, primero, ultimo) in new[]
+                    {
+                        ("precio", "asc", segundoId, productoId),
+                        ("precio", "desc", productoId, segundoId),
+                        ("costo", "asc", productoId, segundoId),
+                        ("costo", "desc", segundoId, productoId)
+                    })
+                    {
+                        foreach (var (pagina, esperado) in new[] { (1, primero), (2, ultimo) })
+                        {
+                            var ordenado = Assert.IsType<OkObjectResult>(await controller.GetPaged(new ProductoPagedRequest
+                            {
+                                Page = pagina, PageSize = 1, Search = "QA Servicio", Activo = true,
+                                TipoInventario = TipoInventario.ServicioNoInventariable,
+                                SortBy = campo, SortDirection = direccion
+                            }));
+                            var resultado = Assert.IsType<ApiResponse<PagedResult<ProductoDto>>>(ordenado.Value).Data!;
+                            Assert.Equal(2, resultado.TotalCount);
+                            Assert.Equal(esperado, Assert.Single(resultado.Items).Id);
+                        }
+                    }
                     // A service created through the private ERP catalog must not enter
                     // the public physical catalog, even in direct ID requests.
                     var publicRepo = new ProductoCatalogoPublicoRepository(db);

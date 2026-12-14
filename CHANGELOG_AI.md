@@ -1,5 +1,10 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV01 C07-01.M06.06: ordenar servicios por importes propios en catálogo ERP
+
+- TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=3bf794aa-2cb8-8323-a102-4801a64cdccf; BASE_HEAD=755bf5358a9e140fa198736438ac403cfb5ef916. ProductoRepository ordenaba costo/precio sólo mediante variantes físicas; servicios sin variantes quedaban sin orden comercial correcto. Usa importes persistidos propios exclusivamente para ServicioNoInventariable; preserva autoridad de variantes para mercancías, filtros, tenancy y contrato HTTP.
+- Regresión dirigida en controlador real ERP y MySQL aislado A/B: dos servicios de precio/costo contrapuestos, orden asc/desc, páginas de un elemento y total propio. No se afirma ejecución local (sin .NET/checkout); primera compilación y CI causal pendientes. Sin cambios de esquema/grants ni A5/LISTO anticipado; revert ordinario dev.
+
 ## 2026-12-14 - DEV01 C07-01.M06.06: regresión MySQL historial de variantes legacy
 
 - TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=3bf794aa-2cb8-8323-a102-4801a64cdccf; BASE_HEAD=f1156de95cc7fca3a8f868a355f6be1e6f9f767b. CI 49362721640/job/151914298985: 188/189, fallo causal línea 794 tras sembrar y eliminar lógicamente dos variantes históricas. El oráculo ahora exige exactamente ambos IDs del tenant, eliminados, inactivos y sin stock; conserva aserción inicial de cero variantes y demás negativos. Sin cambios runtime, permisos o esquema.
