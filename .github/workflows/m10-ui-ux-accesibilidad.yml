@@ -150,7 +150,13 @@ jobs:
             -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PreferenciasEmpresaUsuario' AND ((CONSTRAINT_NAME='PRIMARY' AND COLUMN_NAME='UsuarioId') OR (CONSTRAINT_NAME='FK_PreferenciasEmpresaUsuario_Usuario' AND COLUMN_NAME='UsuarioId' AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='Usuarios' AND REFERENCED_COLUMN_NAME='Id') OR (CONSTRAINT_NAME='FK_PreferenciasEmpresaUsuario_Empresa' AND COLUMN_NAME='EmpresaId' AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='Empresas' AND REFERENCED_COLUMN_NAME='Id'));")" = 3
           test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot \
             solqaryn_m10_e2e --batch --skip-column-names \
-            -e "SELECT COUNT(*) FROM __EFMigrationsHistory;")" = 20
+            -e "SELECT COUNT(*) FROM __EFMigrationsHistory;")" = 22
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot \
+            solqaryn_m10_e2e --batch --skip-column-names \
+            -e "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId IN ('20261214010200_C0701TipoInventarioSnapshot','20261214090000_C0701VentaFacturaTipoInventarioSnapshot');")" = 2
+          test "$(mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot \
+            solqaryn_m10_e2e --batch --skip-column-names \
+            -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('CotizacionDetalles','PedidoVentaDetalles','VentaDetalles','FacturaDetalles') AND COLUMN_NAME='TipoInventarioSnapshot' AND COLUMN_TYPE='int' AND IS_NULLABLE='YES' AND COLUMN_DEFAULT IS NULL AND EXTRA='';")" = 4
           echo "M10_MYSQL_EF10_FRESH_BOOTSTRAP=PASS"
 
       - name: Iniciar API con MySQL descartable
