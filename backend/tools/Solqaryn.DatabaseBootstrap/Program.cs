@@ -23,7 +23,8 @@ var known = db.Database.GetMigrations().ToArray();
 if (!known.Contains("20261016095000_PublicStoreBindingsPersistence", StringComparer.Ordinal) ||
     !known.Contains("20261016200000_PublicStoreProofReplayGuard", StringComparer.Ordinal) ||
     !known.Contains("20261031140000_P1003ATemporaryPlatformSupportSessions", StringComparer.Ordinal) ||
-    !known.Contains("20261207062000_C0301PreferenciaEmpresaUsuario", StringComparer.Ordinal))
+    !known.Contains("20261207062000_C0301PreferenciaEmpresaUsuario", StringComparer.Ordinal) ||
+    !known.Contains("20261214010200_C0701TipoInventarioSnapshot", StringComparer.Ordinal))
     throw new InvalidOperationException("Las migraciones Oracle de tiendas, soporte P1-003 y preferencia C03-01 no están registradas en EF.");
 
 static async Task<long> ScalarLongAsync(AppDbContext db, string sql)
@@ -31,6 +32,25 @@ static async Task<long> ScalarLongAsync(AppDbContext db, string sql)
     await using var command = db.Database.GetDbConnection().CreateCommand();
     command.CommandText = sql;
     return Convert.ToInt64(await command.ExecuteScalarAsync());
+}
+
+static async Task<(long Present, long Exact)> SnapshotColumnsAsync(AppDbContext db)
+{
+    var present = await ScalarLongAsync(db, """
+        SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME IN ('CotizacionDetalles', 'PedidoVentaDetalles')
+          AND COLUMN_NAME = 'TipoInventarioSnapshot';
+        """);
+    var exact = await ScalarLongAsync(db, """
+        SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME IN ('CotizacionDetalles', 'PedidoVentaDetalles')
+          AND COLUMN_NAME = 'TipoInventarioSnapshot'
+          AND COLUMN_TYPE = 'int' AND IS_NULLABLE = 'YES'
+          AND COLUMN_DEFAULT IS NULL AND EXTRA = '';
+        """);
+    return (present, exact);
 }
 
 var applicationTablesBefore = await ScalarLongAsync(
@@ -298,6 +318,15 @@ if (mode == "fresh")
         INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
         VALUES ('20261016095000_PublicStoreBindingsPersistence', '10.0.12');
         """);
+
+    // Fresh EnsureCreated already emits the two nullable snapshot columns.
+    // Record this migration only after verifying both exact physical columns.
+    if (await SnapshotColumnsAsync(db) != (2L, 2L))
+        throw new InvalidOperationException("Fresh bootstrap refused incomplete C07-01 snapshot column contract.");
+    await db.Database.ExecuteSqlRawAsync("""
+        INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
+        VALUES ('20261214010200_C0701TipoInventarioSnapshot', '10.0.12');
+        """);
     await db.Database.CloseConnectionAsync();
 }
 if (mode == "adopt")
@@ -332,6 +361,17 @@ if (mode == "adopt")
     if ((preferenceTableBeforeAdoption == 1) != (preferenceMigrationRecorded == 1))
         throw new InvalidOperationException(
             "Preference table and C03-01 migration marker are inconsistent; refusing implicit adoption.");
+
+    await db.Database.OpenConnectionAsync();
+    var snapshotBefore = await SnapshotColumnsAsync(db);
+    var snapshotMarkerBefore = await ScalarLongAsync(db, """
+        SELECT COUNT(*) FROM __EFMigrationsHistory
+        WHERE MigrationId = '20261214010200_C0701TipoInventarioSnapshot';
+        """);
+    await db.Database.CloseConnectionAsync();
+    if (!((snapshotBefore == (0L, 0L) && snapshotMarkerBefore == 0) ||
+          (snapshotBefore == (2L, 2L) && snapshotMarkerBefore == 1)))
+        throw new InvalidOperationException("C07-01 snapshot columns and migration marker are inconsistent; refusing implicit adoption.");
 }
 else
 {
@@ -405,6 +445,13 @@ var preferenceOwnershipKeys = await ScalarLongAsync(db, """
     """);
 if (preferenceTableAfterAdoption != 1 || preferenceMarker != 1 || preferenceOwnershipKeys != 3)
     throw new InvalidOperationException("C03-01 preference bootstrap table, ownership keys or migration receipt mismatch.");
+
+var snapshotMarker = await ScalarLongAsync(db, """
+    SELECT COUNT(*) FROM __EFMigrationsHistory
+    WHERE MigrationId = '20261214010200_C0701TipoInventarioSnapshot';
+    """);
+if (await SnapshotColumnsAsync(db) != (2L, 2L) || snapshotMarker != 1)
+    throw new InvalidOperationException("C07-01 snapshot physical column contract or migration receipt mismatch.");
 
 var marker = await ScalarLongAsync(
     db,
