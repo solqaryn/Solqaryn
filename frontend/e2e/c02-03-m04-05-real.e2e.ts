@@ -71,10 +71,18 @@ for (const width of [320, 390, 768, 1280, 1440]) {
     await expect(select.locator('option[value="2"]')).toHaveText(/Activa/);
     await tabTo(page, select);
     await geometry(select);
+    const onboarding = panel.getByLabel('Nombre de empresa (2–200 caracteres)', { exact: true });
+    await expect(onboarding).toBeVisible();
+    await geometry(onboarding);
+    for (const control of [select, onboarding]) {
+      expect(await control.evaluate(el => Array.from((el as HTMLInputElement).labels ?? []).some(l => l.textContent?.trim()))).toBe(true);
+    }
     for (const id of ['1','2']) {
       await select.selectOption(id);
       const name = panel.getByLabel('Nombre comercial', { exact: true });
       await expect(name).toBeVisible();
+      await geometry(name);
+      expect(await name.evaluate(el => Array.from((el as HTMLInputElement).labels ?? []).some(l => l.textContent?.trim()))).toBe(true);
       const suspend = panel.getByRole('button', {name:'Suspender empresa',exact:true});
       await tabTo(page, suspend);
       await geometry(suspend);

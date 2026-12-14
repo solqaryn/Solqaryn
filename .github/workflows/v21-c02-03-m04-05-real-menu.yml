@@ -7,6 +7,7 @@ on:
       - 'frontend/e2e/c02-03-m04-05-real.e2e.ts'
       - 'frontend/playwright.c02-03-m04-05-real.config.ts'
       - 'frontend/e2e/css-text-contrast.ts'
+      - 'frontend/e2e/c02-03-m04-05-native-zoom.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -143,9 +144,10 @@ jobs:
           VALUES ('Global CI C0203', 'C0203_GLOBAL_CI', 'Rol efimero para aceptacion real', 1, 1, 2, NULL, 1, 0, UTC_TIMESTAMP(6));
           INSERT INTO Usuarios
             (NombreUsuario, NombreCompleto, PasswordHash, RolId, Activo, Bloqueado, Eliminado, FechaCreacion)
-          SELECT 'c0203_platform_only', 'Plataforma CI', u.PasswordHash, u.RolId,
+          SELECT 'c0203_platform_only', 'Plataforma CI', u.PasswordHash, r.Id,
                  TRUE, FALSE, FALSE, UTC_TIMESTAMP(6)
-          FROM Usuarios u WHERE u.NombreUsuario='c0203_admin_a';
+          FROM Usuarios u CROSS JOIN Roles r WHERE u.NombreUsuario='c0203_admin_a'
+            AND r.NombreNormalizado='C0203_GLOBAL_CI';
           INSERT INTO UsuarioRolesPlataforma (UsuarioId, RolId, Activa, FechaCreacion, FechaActualizacion)
           SELECT u.Id, r.Id, TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
           FROM Usuarios u CROSS JOIN Roles r
@@ -193,6 +195,13 @@ jobs:
       - name: Chromium real - reflow cinco anchos, foco y RBAC
         working-directory: frontend
         run: npx playwright test --config=playwright.c02-03-m04-05-real.config.ts --workers=1 --retries=0
+      - name: Zoom nativo Chromium por extension local de prueba
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb ffmpeg
+          xvfb-run -a -s "-screen 0 1600x1200x24" node e2e/c02-03-m04-05-native-zoom.mjs
       - name: Evidencia CI aislada
         if: always()
         uses: actions/upload-artifact@v4
