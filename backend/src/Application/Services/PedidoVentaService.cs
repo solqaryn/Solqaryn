@@ -169,8 +169,10 @@ public sealed class PedidoVentaService : IPedidoVentaService
         if (id <= 0)
             throw new BusinessRuleException("El identificador del pedido debe ser mayor que cero.");
         ArgumentNullException.ThrowIfNull(dto);
-        if (dto.Asignaciones is null || dto.Asignaciones.Count == 0)
-            throw new BusinessRuleException("La confirmación requiere asignaciones físicas explícitas de inventario.");
+        if (dto.Asignaciones is null)
+            throw new BusinessRuleException("Las asignaciones de confirmación no pueden ser nulas.");
+        if (dto.Asignaciones.Count == 0)
+            return await ConfirmarSoloServiciosAsync(id);
 
         var reservas = _reservaRepository
             ?? throw new InvalidOperationException("IReservaInventarioRepository no está configurado para confirmar pedidos con reserva.");
@@ -353,6 +355,67 @@ public sealed class PedidoVentaService : IPedidoVentaService
                 pedido.Id,
                 nameof(PedidoVenta),
                 valoresNuevos: new { pedido.Estado, ReservaInventarioId = reserva.Id });
+        });
+
+        return await GetByIdAsync(id);
+    }
+
+    // La ausencia de asignaciones no concede una excepción de inventario.
+    // Sólo un pedido íntegramente de servicios, identificado por su snapshot
+    // persistente y corroborado bajo lock de catálogo, puede confirmarse así.
+    private async Task<PedidoVentaDto> ConfirmarSoloServiciosAsync(int id)
+    {
+        var (usuarioId, nombreUsuario) = RequerirUsuario();
+        var reservas = _reservaRepository
+            ?? throw new InvalidOperationException("IReservaInventarioRepository no está configurado para confirmar pedidos.");
+        var productos = _productos
+            ?? throw new InvalidOperationException("IProductoRepository no está configurado para confirmar servicios.");
+        var variantes = _variantes
+            ?? throw new InvalidOperationException("IProductoVarianteRepository no está configurado para confirmar servicios.");
+
+        await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            var pedido = await RequerirForUpdateAsync(id);
+            if (pedido.Detalles.Count == 0 || pedido.Detalles.Any(x =>
+                x.TipoInventarioSnapshot != TipoInventario.ServicioNoInventariable ||
+                x.ProductoVarianteId.HasValue || x.PrecioUnitario <= 0))
+                throw new BusinessRuleException("La confirmación requiere asignaciones físicas explícitas de inventario.");
+
+            var reservaExistente = await reservas.GetByPedidoVentaIdAsync(id, tracking: true);
+            if (reservaExistente is not null)
+                throw new BusinessRuleException("El pedido de servicios no admite una reserva física persistida.");
+
+            // El replay confirma la misma decisión histórica sin generar una
+            // segunda auditoría ni depender de una reclasificación posterior.
+            if (pedido.Estado == EstadoPedidoVenta.Confirmado)
+                return;
+            if (pedido.Estado != EstadoPedidoVenta.Borrador)
+                throw new BusinessRuleException("Solo un pedido en borrador puede confirmarse.");
+
+            var productoIds = pedido.Detalles.Select(x => x.ProductoId).Distinct().OrderBy(x => x).ToArray();
+            var persistidos = await productos.GetByIdsForReadLockAsync(productoIds);
+            if (persistidos.Count != productoIds.Length ||
+                !persistidos.Select(x => x.Id).ToHashSet().SetEquals(productoIds) ||
+                persistidos.Any(x => !x.Activo || x.Eliminado ||
+                    x.TipoInventario != TipoInventario.ServicioNoInventariable ||
+                    x.Cantidad != 0 || x.Precio <= 0))
+                throw new BusinessRuleException("El pedido contiene servicios no disponibles para confirmación comercial.");
+
+            foreach (var productoId in productoIds)
+                if ((await variantes.GetByProductoIdAsync(productoId, true)).Count != 0)
+                    throw new BusinessRuleException("Un servicio no inventariable no admite variantes físicas.");
+
+            pedido.Confirmar(usuarioId, nombreUsuario, DateTime.UtcNow);
+            _repository.Update(pedido);
+            await _repository.SaveChangesAsync();
+
+            await _auditoriaService.RegistrarEstrictoAsync(
+                ModuloSistema.Ventas,
+                AccionPermiso.Confirmar,
+                "Pedido de servicios no inventariables confirmado sin reserva física.",
+                pedido.Id,
+                nameof(PedidoVenta),
+                valoresNuevos: new { pedido.Estado, SinReservaFisica = true });
         });
 
         return await GetByIdAsync(id);

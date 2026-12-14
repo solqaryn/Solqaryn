@@ -470,6 +470,14 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
             }
             // El alta del catálogo sigue cerrada: fixture persistente para verificar
             // consumidores comerciales reales sin crear stock ni variantes.
+            PedidoVentaService ComposePedidos(AppDbContext db, HttpContextAccessor access)
+            {
+                var current = new CurrentUserService(access);
+                return new PedidoVentaService(new PedidoVentaRepository(db), new CotizacionRepository(db),
+                    new AuditoriaService(new AuditoriaRepository(db), current, access, NullLogger<AuditoriaService>.Instance),
+                    current, new UnitOfWork(db), new ReservaInventarioRepository(db),
+                    new ProductoVarianteRepository(db), productos: new ProductoRepository(db));
+            }
             foreach (var (tenant, own) in new[] { (a, sa), (b, sb) })
             {
                 var access = Access(tenant);
@@ -501,17 +509,57 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(TipoInventario.ServicioNoInventariable, copy.Detalles.Single().TipoInventarioSnapshot);
                     await service.EnviarAsync(copy.Id);
                     await service.AceptarAsync(copy.Id);
-                    var current = new CurrentUserService(access);
-                    var pedidos = new PedidoVentaService(new PedidoVentaRepository(db), new CotizacionRepository(db),
-                        new AuditoriaService(new AuditoriaRepository(db), current, access, NullLogger<AuditoriaService>.Instance),
-                        current, new UnitOfWork(db));
+                    var pedidos = ComposePedidos(db, access);
                     var pedido = await pedidos.CrearDesdeCotizacionAsync(new CreatePedidoVentaDto { CotizacionId = copy.Id },
                         "qa-servicio-" + tenant);
                     pedidoId = pedido.Id;
                 }
+                // Un tenant distinto no puede confirmar el pedido aunque
+                // ambos usuarios de prueba tengan acceso a su propia empresa.
+                var otro = Access(tenant == a ? b : a);
+                await using (var cross = new AppDbContext(options, tenantHttpContextAccessor: otro))
+                    await Assert.ThrowsAsync<ResourceNotFoundException>(() =>
+                        ComposePedidos(cross, otro).ConfirmarAsync(pedidoId, new ConfirmarPedidoVentaDto()));
+
+                // El snapshot histórico por sí solo no autoriza un catálogo
+                // que haya adquirido stock o cambiado de clasificación.
+                await using (var invalid = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var producto = await invalid.Productos.SingleAsync(x => x.Id == productoId);
+                    producto.Cantidad = 1;
+                    await invalid.SaveChangesAsync();
+                }
+                await using (var deniedService = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                        ComposePedidos(deniedService, access).ConfirmarAsync(pedidoId, new ConfirmarPedidoVentaDto()));
+                await using (var restore = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var pedido = await restore.PedidosVenta.AsNoTracking().SingleAsync(x => x.Id == pedidoId);
+                    Assert.Equal(EstadoPedidoVenta.Borrador, pedido.Estado);
+                    Assert.False(await restore.Set<ReservaInventario>().AnyAsync(x => x.PedidoVentaId == pedidoId));
+                    var producto = await restore.Productos.SingleAsync(x => x.Id == productoId);
+                    producto.Cantidad = 0;
+                    await restore.SaveChangesAsync();
+                }
+                await using (var confirm = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var confirmado = await ComposePedidos(confirm, access).ConfirmarAsync(pedidoId, new ConfirmarPedidoVentaDto());
+                    Assert.Equal(EstadoPedidoVenta.Confirmado, confirmado.Estado);
+                    Assert.Equal(150m, confirmado.Total);
+                }
+                await using (var replay = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var confirmado = await ComposePedidos(replay, access).ConfirmarAsync(pedidoId, new ConfirmarPedidoVentaDto());
+                    Assert.Equal(EstadoPedidoVenta.Confirmado, confirmado.Estado);
+                }
                 await using (var verify = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
                 {
                     var pedido = await verify.PedidosVenta.AsNoTracking().Include(x => x.Detalles).SingleAsync(x => x.Id == pedidoId);
+                    Assert.Equal(EstadoPedidoVenta.Confirmado, pedido.Estado);
+                    Assert.False(await verify.Set<ReservaInventario>().AnyAsync(x => x.PedidoVentaId == pedidoId));
+                    Assert.Single(await verify.RegistrosAuditoria.AsNoTracking().Where(x =>
+                        x.EmpresaId == tenant && x.Entidad == nameof(PedidoVenta) &&
+                        x.ReferenciaId == pedidoId && x.Accion == AccionPermiso.Confirmar).ToListAsync());
                     var line = pedido.Detalles.Single();
                     Assert.Equal(TipoInventario.ServicioNoInventariable, line.TipoInventarioSnapshot);
                     Assert.Null(line.ProductoVarianteId);

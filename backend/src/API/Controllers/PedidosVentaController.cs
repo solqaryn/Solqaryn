@@ -69,7 +69,12 @@ public sealed class PedidosVentaController : ControllerBase
     public async Task<IActionResult> Confirmar(int id, [FromBody] ConfirmarPedidoVentaDto dto)
     {
         var pedido = await _service.ConfirmarAsync(id, dto);
-        return Ok(ApiResponse<PedidoVentaDto>.Ok(pedido, "Pedido de venta confirmado y reserva de inventario activada correctamente."));
+        var soloServicios = pedido.Detalles.Count > 0 && pedido.Detalles.All(x =>
+            x.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable && !x.ProductoVarianteId.HasValue);
+        var mensaje = soloServicios
+            ? "Pedido de servicios confirmado sin reserva física."
+            : "Pedido de venta confirmado y reserva de inventario activada correctamente.";
+        return Ok(ApiResponse<PedidoVentaDto>.Ok(pedido, mensaje));
     }
 
     [HttpPost("{id:int}/anular")]
