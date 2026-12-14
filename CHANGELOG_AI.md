@@ -1928,3 +1928,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ### 2026-12-14 — C07-01.M06.06 / DEV01 — contrato comercial de servicios coherente
 - Cotización (alta/edición/duplicación), confirmación de pedido puro/mixto y venta comparten la validación del catálogo no inventariable; evita comprometer snapshots comerciales de un servicio legado con dimensiones físicas o costo inválido que la venta rechazaría. No cambia contratos HTTP, permisos, esquema ni reservas de mercancía; se mantienen locks de catálogo y validaciones de variantes/tenant existentes.
 - Regresión MySQL A/B sobre servicio persistido y pedido mixto, denegación antes de reservar/confirmar, restauración de fixture y positivos existentes. CI causal pendiente al publicar; rollback: revert ordinario en dev. No cierre ni A5 propio.
+
+
+### 2026-12-14 — C07-01.M06.06 / DEV01 — reparación causal de compilación
+- TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=5a9d7355-a8f4-8324-a3b9-a91de2a7bd00; BASE=2221f189dd7042482edbecf87c7dbcd7a965a0d1; V17=2000001045; R5. CI 49293247188/job151665867750 falla CS0136 en tres declaraciones locales `denied` añadidas al fixture. Renombrar únicamente esos locales y sus referencias, sin eliminar aserciones ni cambiar runtime. Scope Lock 49293247067 y V5 49293247345 SUCCESS base; nueva CI requerida, no PASS anticipado. Revert ordinario dev; A5 ajena pendiente.

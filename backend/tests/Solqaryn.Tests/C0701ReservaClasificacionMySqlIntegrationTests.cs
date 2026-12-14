@@ -332,10 +332,10 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                     Assert.Equal(1, await writer.Productos.Where(x => x.Id == seed.ServiceId)
                         .ExecuteUpdateAsync(s => s.SetProperty(x => x.Modelo, "QA legado fisico")));
                 }
-                await using (var denied = new AppDbContext(options, tenantHttpContextAccessor: access))
+                await using (var deniedLegacyService = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
                     var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
-                        Compose(denied, access).ConfirmarAsync(seed.OrderId, Request(seed)));
+                        Compose(deniedLegacyService, access).ConfirmarAsync(seed.OrderId, Request(seed)));
                     Assert.Contains("no disponibles para reserva comercial", error.Message);
                 }
                 await VerifyAsync(a, sa, false);

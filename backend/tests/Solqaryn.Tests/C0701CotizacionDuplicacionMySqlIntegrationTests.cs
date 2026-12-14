@@ -640,9 +640,9 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(1, await invalid.Productos.Where(x => x.Id == productoId)
                         .ExecuteUpdateAsync(s => s.SetProperty(x => x.Marca, "QA legado fisico")));
                 }
-                await using (var denied = new AppDbContext(options, tenantHttpContextAccessor: access))
+                await using (var deniedLegacyService = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
-                    await Assert.ThrowsAsync<BusinessRuleException>(() => Compose(denied, access).CrearAsync(
+                    await Assert.ThrowsAsync<BusinessRuleException>(() => Compose(deniedLegacyService, access).CrearAsync(
                         new CreateCotizacionDto
                         {
                             ClienteId = clienteId,
@@ -650,9 +650,9 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                             { ProductoId = productoId, Cantidad = 1m, PrecioUnitario = 1m }]
                         }));
                 }
-                await using (var denied = new AppDbContext(options, tenantHttpContextAccessor: access))
+                await using (var deniedLegacyService = new AppDbContext(options, tenantHttpContextAccessor: access))
                     await Assert.ThrowsAsync<BusinessRuleException>(() =>
-                        ComposePedidos(denied, access).ConfirmarAsync(pedidoId, new ConfirmarPedidoVentaDto()));
+                        ComposePedidos(deniedLegacyService, access).ConfirmarAsync(pedidoId, new ConfirmarPedidoVentaDto()));
                 await using (var restore = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
                     var pedido = await restore.PedidosVenta.AsNoTracking().SingleAsync(x => x.Id == pedidoId);
