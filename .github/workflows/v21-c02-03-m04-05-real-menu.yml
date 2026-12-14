@@ -194,6 +194,8 @@ jobs:
           exit 1
       - name: Chromium real - reflow cinco anchos, foco y RBAC
         working-directory: frontend
+        env:
+          C0203_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
         run: npx playwright test --config=playwright.c02-03-m04-05-real.config.ts --workers=1 --retries=0
       - name: Zoom nativo Chromium por extension local de prueba
         working-directory: frontend

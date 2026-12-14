@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { auditCssTextContrast } from './css-text-contrast';
 
@@ -131,9 +132,96 @@ for (const user of ['c0203_admin_a','c0203_admin_b']) {
 }
 
 
-// Real authenticated HTTP and SQL for the empty page; the browser only changes
-// the pagination query. No fabricated API response or business write.
+// Positive empty page: actual pagination requested by the browser, with the
+// isolated CI database changing between two real HTTP reads. No fabricated response.
 test('empty authorized SQL page: readable status and no stale company', async ({page, request}, info) => {
+  const container = process.env['C0203_MYSQL_CONTAINER'];
+  const schema = 'solqaryn_c0203_real_ci';
+  if (process.env['GITHUB_ACTIONS'] !== 'true' || !container ||
+      !/^[a-f0-9]{12,64}$/.test(container) ||
+      !process.env['ConnectionStrings__DefaultConnection']?.startsWith('Server=127.0.0.1;Port=3306;Database=' + schema + ';'))
+    throw new Error('C0203_EMPTY_PAGE_REQUIRES_EPHEMERAL_MYSQL_SERVICE');
+  const sql = (statement: string) => execFileSync('docker', ['exec', container, 'mysql',
+    '-uroot', '-proot', schema, '-Nse', statement], {encoding:'utf8'}).trim();
+  expect(sql('SELECT DATABASE()')).toBe(schema);
+  const ids = Array.from({length:25}, (_, i) => 700001 + i);
+  const names = ids.map(id => "'ZZZ C0203 temporary page " + id + "'");
+  const owned = 'Id IN (' + ids.join(',') + ') AND Nombre IN (' + names.join(',') + ')';
+  expect(sql('SELECT COUNT(*) FROM Empresas WHERE Id IN (' + ids.join(',') +
+    ') OR Nombre IN (' + names.join(',') + ')')).toBe('0');
+  const s = await login(request, 'c0203_platform_only');
+  const baseline = await request.get(api + '/plataforma/empresas?pagina=1&tamano=25',
+    {headers:{Authorization:'Bearer ' + s.token}});
+  expect(baseline.status()).toBe(200);
+  const before = (await baseline.json()).data;
+  expect(before.pagina).toBe(1);
+  expect(before.tamano).toBe(25);
+  expect(before.total).toBeGreaterThanOrEqual(2);
+  expect(before.total).toBeLessThanOrEqual(25);
+  expect(before.items.map((x: {id:number}) => x.id)).toEqual(expect.arrayContaining([1,2]));
+  let seeded = false;
+  let mutations = 0;
+  page.on('request', req => {
+    if (/\/plataforma\/gestion\//.test(req.url()) && !['GET','OPTIONS'].includes(req.method())) mutations++;
+  });
+  try {
+    const values = ids.map((id,i) => '(' + id + ',' + names[i] + ',TRUE,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))');
+    sql('INSERT INTO Empresas (Id,Nombre,Activa,FechaCreacion,FechaActualizacion) VALUES ' + values.join(','));
+    seeded = true;
+    expect(sql('SELECT COUNT(*) FROM Empresas WHERE ' + owned)).toBe('25');
+    await page.setViewportSize({width:320,height:900});
+    await browserSession(page,s);
+    const first = page.waitForResponse(r => new URL(r.url()).pathname === '/plataforma/empresas' &&
+      new URL(r.url()).searchParams.get('pagina') === '1' && r.request().method() === 'GET');
+    await page.goto('/plataforma');
+    const firstResult = await first;
+    expect(firstResult.status()).toBe(200);
+    const firstBody = (await firstResult.json()).data;
+    expect(firstBody.pagina).toBe(1);
+    expect(firstBody.tamano).toBe(25);
+    expect(firstBody.total).toBe(before.total + 25);
+    expect(firstBody.items).toHaveLength(25);
+    const card = page.locator('mat-card[aria-label="Directorio de empresas"]');
+    await expect(card.getByRole('table',{name:'Empresas registradas'})).toBeVisible();
+    const next = card.getByRole('button',{name:'Siguiente',exact:true});
+    await expect(next).toBeEnabled();
+    // Model concurrent removal before the user requests the next page.
+    // Delete exclusively the 25 rows created by this test in the disposable service.
+    sql('DELETE FROM Empresas WHERE ' + owned);
+    expect(sql('SELECT COUNT(*) FROM Empresas WHERE ' + owned)).toBe('0');
+    seeded = false;
+    const second = page.waitForResponse(r => new URL(r.url()).pathname === '/plataforma/empresas' &&
+      new URL(r.url()).searchParams.get('pagina') === '2' && r.request().method() === 'GET');
+    await next.click();
+    const result = await second;
+    expect(result.status()).toBe(200);
+    const body = await result.json();
+    expect(body.success).toBe(true);
+    expect(body.data.pagina).toBe(2);
+    expect(body.data.tamano).toBe(25);
+    expect(body.data.items).toEqual([]);
+    expect(body.data.total).toBe(before.total);
+    const empty = card.getByText('No hay empresas para mostrar.', {exact:true});
+    await expect(empty).toBeVisible();
+    await expect(card.getByRole('table',{name:'Empresas registradas'})).toHaveCount(0);
+    const panel = page.locator('app-plataforma-gestion-mvp');
+    await expect(panel.locator('#empresa-gestion option[value="1"]')).toHaveCount(0);
+    await expect(panel.locator('#empresa-gestion option[value="2"]')).toHaveCount(0);
+    await expect(panel.getByRole('button',{name:'Suspender empresa',exact:true})).toHaveCount(0);
+    await geometry(empty);
+    expect(mutations).toBe(0);
+    await page.screenshot({path:info.outputPath('empty-actual-sql-page.png'),fullPage:true});
+  } finally {
+    if (seeded) {
+      sql('DELETE FROM Empresas WHERE ' + owned);
+      expect(sql('SELECT COUNT(*) FROM Empresas WHERE ' + owned)).toBe('0');
+    }
+  }
+});
+
+// Negative: a genuine response for a different page must be rejected,
+// not rendered as a successful empty directory. Preserve the original transport injection.
+test('mismatched response page: fail closed and no stale company', async ({page, request}, info) => {
   await page.setViewportSize({width:320,height:900});
   const s = await login(request, 'c0203_platform_only');
   await browserSession(page,s);
@@ -157,15 +245,16 @@ test('empty authorized SQL page: readable status and no stale company', async ({
   expect(body.data.total).toBeGreaterThanOrEqual(2); // empty page, not an empty database
   expect(rerouted).toBe(true);
   const card = page.locator('mat-card[aria-label="Directorio de empresas"]');
-  const empty = card.getByText('No hay empresas para mostrar.', {exact:true});
-  await expect(empty).toBeVisible();
+  expect(body.data.pagina).toBe(100000);
+  const error = card.getByRole('alert');
+  await expect(error).toBeVisible();
   await expect(card.getByRole('table',{name:'Empresas registradas'})).toHaveCount(0);
   const panel = page.locator('app-plataforma-gestion-mvp');
   await expect(panel.locator('#empresa-gestion option[value="1"]')).toHaveCount(0);
   await expect(panel.locator('#empresa-gestion option[value="2"]')).toHaveCount(0);
   await expect(panel.getByRole('button',{name:'Suspender empresa',exact:true})).toHaveCount(0);
-  await geometry(empty);
-  await page.screenshot({path:info.outputPath('empty-actual-sql-page.png'),fullPage:true});
+  await geometry(error);
+  await page.screenshot({path:info.outputPath('mismatched-page-rejected.png'),fullPage:true});
 });
 
 // Failure injected at the browser transport boundary only. Authentication,

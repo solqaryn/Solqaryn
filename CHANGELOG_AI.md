@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV01 rescate C02-03.M04.05: paginación real y rechazo de respuesta inconsistente
+
+- EVENT_ID=DEV01-74662C9D-C0203-REAL-PAGE-DRIFT; TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=74662c9d-2cb8-8328-b7da-cce69fd9594a; OWNER histórico DEV04=6aeacb7820ac8191b7d768a6f33dfa09; BASE_SHA=5a78466a794310e58cdd1d88c2141c80ba077ee1. CI 49339593290/job 151830811825: 9/10; el caso vacío reescribía pagina=100000 mientras el servicio Angular valida pagina/tamano solicitados. No debilitar la validación. Nuevo caso positivo navega a página 2 real después de retirar exclusivamente 25 empresas de fixture en MySQL 8.4 efímero del job, con guardas de esquema/CI, comprobación de propiedad y limpieza; se conserva el caso manipulado como negativo de rechazo, sin acciones obsoletas. JWT real, reflow, foco, A/B y restantes oráculos intactos; sólo E2E y workflow, sin runtime, grants, datos reales ni cambios de owner/estado. CI nueva pendiente; no A5 ni LISTO. Revert ordinario.
+
 ## 2026-12-14 - DEV01 C07-01.M06.06 recibo de baja lógica comercial
 
 - EVENT_ID=DEV01-74662C9D-C0701-DELETE-LOGICAL-AUDIT; TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=74662c9d-2cb8-8328-b7da-cce69fd9594a; BASE_SHA=72379e765f8fd626a99df5447e742ba0b8eb2068. R2: CI MySQL 49330345868/job 151797755736 alcanzó 188/189 y falló en línea 938 por buscar Eliminar, aunque AuditoriaService.RegistrarCoreAsync normaliza ventas/compras a EliminarLogico. Reparación exclusiva del oráculo MySQL: rollback debe dejar cero recibos de ambas acciones; éxito/repetición debe dejar exactamente uno, de tipo EliminarLogico, actor real del fixture y resultado Exito. Se conservan snapshot, aislamiento A/B, trigger, baja, repetición y ausencia de movimientos. Sin cambios runtime, esquema, grants, secretos o datos reales; revert ordinario dev. CI nueva pendiente; no A5 ni LISTO.
