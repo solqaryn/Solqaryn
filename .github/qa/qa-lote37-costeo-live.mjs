@@ -9,7 +9,7 @@ const origin='https://solqarynqa-nu.vercel.app';
 const chunks=[];for await(const chunk of process.stdin)chunks.push(chunk);
 const spec=JSON.parse(Buffer.concat(chunks).toString('utf8'));
 function check(ok,label){if(!ok)throw Error('QA_ASSERT:'+label);}
-check(process.env.CI==='true'&&process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_REF==='refs/heads/qa'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_WORKFLOW==='QA - Lote 37 cierre integral','QA scope');
+check(process.env.CI==='true'&&process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_REF==='refs/heads/qa'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_WORKFLOW==='QA - Lote 37 certificacion LIVE','QA scope');
 for(const [actor,suffix] of [[spec.a,'A'],[spec.b,'B']]){
   check(new RegExp('^qui'+process.env.GITHUB_RUN_ID+'[a-f0-9]{12}'+suffix+'$').test(actor.user)&&Number.isSafeInteger(actor.tenant)&&actor.tenant>0&&Number.isSafeInteger(actor.id)&&actor.id>0&&Number.isSafeInteger(actor.role)&&actor.role>0&&typeof actor.password==='string','fixture identity');
 }
@@ -114,6 +114,8 @@ const path='/costeo-inventario/politica-vigente';
 const history='/costeo-inventario/politicas';
 const route='/inventario/costeo', selector='app-costeo-inventario';
 let ac,bc,a,b;
+let stage='AUTHENTICATE';
+function at(value){stage=value;console.log('QA_COSTEO_STAGE='+stage);}
 function own(p,s,method){check(p?.empresaId===s.tenant&&p.metodo===method&&p.estaVigente===true&&id(p)>0,'owned current policy');}
 async function read(p,actor){return api(p,'GET',path);}
 async function change(p,host,actor,method,label,motive){
@@ -128,38 +130,38 @@ async function change(p,host,actor,method,label,motive){
   return value;
 }
 try{
-  a=await authenticate(spec.a);b=await authenticate(spec.b);
+  at('AUTHENTICATE');a=await authenticate(spec.a);b=await authenticate(spec.b);
   check(['mutate','rbac'].includes(spec.phase),'phase');
   if(spec.phase==='mutate'){
-    check(await read(a,spec.a)===null&&await read(b,spec.b)===null,'fresh empty');
+    at('INITIAL_EMPTY');check(await read(a,spec.a)===null&&await read(b,spec.b)===null,'fresh empty');
     check(pageItems(await api(a,'GET',history)).length===0&&pageItems(await api(b,'GET',history)).length===0,'empty history');
-    ac=await browserContext(spec.a,true);bc=await browserContext(spec.b,true);
-    const hostA=await go(ac.page,route,selector);
+    at('BROWSER_LOGIN');ac=await browserContext(spec.a,true);bc=await browserContext(spec.b,true);
+    at('A_FIRST_POLICY');const hostA=await go(ac.page,route,selector);
     await expect(hostA.getByText('Sin política propia',{exact:true})).toBeVisible();
     const p1=await change(ac.page,hostA,spec.a,1,'Promedio ponderado',spec.tag+'-A1');
     check(await read(b,spec.b)===null,'B remains empty after A');
-    const hostB=await go(bc.page,route,selector);
+    at('B_FIRST_POLICY');const hostB=await go(bc.page,route,selector);
     await expect(hostB.getByText('Sin política propia',{exact:true})).toBeVisible();
     const pB=await change(bc.page,hostB,spec.b,2,'FIFO',spec.tag+'-B1');
-    const p2=await change(ac.page,hostA,spec.a,3,'Estándar',spec.tag+'-A2');
+    at('A_CHANGE_POLICY');const p2=await change(ac.page,hostA,spec.a,3,'Estándar',spec.tag+'-A2');
     check(p1.id!==p2.id&&pB.id!==p1.id&&pB.id!==p2.id,'independent identifiers');
-    const ha=pageItems(await api(a,'GET',history+'?page=1&pageSize=10'));
+    at('HISTORY_READBACK');const ha=pageItems(await api(a,'GET',history+'?page=1&pageSize=10'));
     const hb=pageItems(await api(b,'GET',history+'?page=1&pageSize=10'));
     check(ha.length===2&&ha.every(x=>x.empresaId===spec.a.tenant)&&ha[0].id===p2.id&&ha[1].id===p1.id&&ha[1].estaVigente===false&&Date.parse(ha[1].vigenteHastaUtc)===Date.parse(p2.vigenteDesdeUtc),'A exact history');
     check(hb.length===1&&hb[0].id===pB.id&&hb[0].empresaId===spec.b.tenant,'B independent history');
     check(pageItems(await api(a,'GET',history+'?page=1&pageSize=10&vigente=false')).map(x=>x.id).join(',')===String(p1.id),'history filter');
     const current=await read(a,spec.a);check(current.id===p2.id,'readback');
-    const idem=await api(a,'PUT',path,{metodo:3,motivo:spec.tag+'-idempotent'});check(idem.id===p2.id,'idempotency');
+    at('IDEMPOTENCY');const idem=await api(a,'PUT',path,{metodo:3,motivo:spec.tag+'-idempotent'});check(idem.id===p2.id,'idempotency');
     check(pageItems(await api(a,'GET',history)).length===2,'no extra history');
-    await widthCheck(ac.page,hostA);await widthCheck(bc.page,hostB);
-    const r=await a.get(origin+'/api'+path,{headers:{'X-Empresa-Id':String(spec.b.tenant)},maxRedirects:0});check([401,403].includes(r.status()),'cross tenant header denied');
+    at('RESPONSIVE');await widthCheck(ac.page,hostA);await widthCheck(bc.page,hostB);
+    at('CROSS_TENANT_DENIAL');const r=await a.get(origin+'/api'+path,{headers:{'X-Empresa-Id':String(spec.b.tenant)},maxRedirects:0});check([401,403].includes(r.status()),'cross tenant header denied');
     const rw=await a.put(origin+'/api'+path,{headers:{'X-Empresa-Id':String(spec.b.tenant)},data:{metodo:1,motivo:'QA denied cross tenant'},maxRedirects:0});check([401,403].includes(rw.status()),'cross tenant mutation denied');
     own(await read(b,spec.b),spec.b,2);
     check(blocked===0,'no unexpected browser mutation');
     console.log('QA_COSTEO_A_B_LIVE=PASS');
     console.log('QA_COSTEO_RESPONSIVE=PASS');
   }else{
-    await deny(b,'PUT',path,{metodo:1,motivo:'QA denied reader'},[401,403]);
+    at('READ_ONLY_RBAC');await deny(b,'PUT',path,{metodo:1,motivo:'QA denied reader'},[401,403]);
     bc=await browserContext(spec.b,false);
     const host=await go(bc.page,route,selector);
     await expect(host.getByText('FIFO',{exact:true}).first()).toBeVisible();
@@ -167,5 +169,5 @@ try{
     own(await read(b,spec.b),spec.b,2);
     console.log('QA_COSTEO_RBAC=PASS');
   }
-}catch(e){console.log('QA_COSTEO_LIVE=FAIL');process.exitCode=1;}
+}catch(e){console.log('QA_COSTEO_STAGE='+stage);console.log('QA_COSTEO_LIVE=FAIL');process.exitCode=1;}
 finally{await ac?.context.close();await bc?.context.close();await a?.dispose();await b?.dispose();await anon.dispose();await browser.close();}

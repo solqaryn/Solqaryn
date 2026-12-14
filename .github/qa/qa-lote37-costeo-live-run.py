@@ -27,7 +27,7 @@ def stopped(*_):
 signal.signal(signal.SIGTERM, stopped)
 signal.signal(signal.SIGINT, stopped)
 require(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REPOSITORY") == "solqaryn/Solqaryn" and os.environ.get("GITHUB_REF") == "refs/heads/qa" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "QA scope required")
-require(os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_WORKFLOW")=="QA - Lote 37 cierre integral","Exact QA caller")
+require(os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_WORKFLOW")=="QA - Lote 37 certificacion LIVE","Exact QA caller")
 require(os.environ.get("DB_NAME") == "solqaryn_qa" and os.environ.get("DB_USER") == "solqaryn_qa_user", "QA database identity required")
 require(all(os.environ.get(k) for k in ("DB_HOST","DB_PORT","DB_PASSWORD")), "QA DB connection missing")
 require(os.environ["DB_HOST"] == "solqaryn-mysql-solqaryn.h.aivencloud.com" and os.environ["DB_PORT"] == "14402", "QA database binding mismatch")
@@ -69,12 +69,13 @@ if sys.argv[1:]==["--cleanup"]:
     revoke()
     sys.exit(0)
 
-PARENT="cc76c84ba822cad617aa98e772c4e9f944fd2621"
+PARENT="56d10fd7b2bbeb533b09cbec0ee3056ec23853d9"
 def scope():
     head=os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}",head) is not None and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==PARENT,"Exact QA costeo HEAD")
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
     subprocess.check_call(["git","diff","--check",PARENT,head])
+    equivalent(PARENT,head,("backend","frontend",*GUARDS))
     return head
 def approved(head):
     observed=[]
@@ -89,10 +90,12 @@ def approved(head):
     backend=single(observed[0],"X-Solqaryn-Backend-Commit")
     frontend=single(observed[1],"X-Solqaryn-Frontend-Commit")
     require(all(re.fullmatch(r"[a-f0-9]{40}",x) for x in (backend,frontend)) and single(observed[1],"X-Solqaryn-Backend-Commit")==backend and single(observed[1],"X-Solqaryn-Environment")=="QA","QA layer identity")
-    require(backend==head and frontend==head,"Both layers must serve the exact costeo candidate")
-    # The frontend auto-deploys on pushes; do not start with a previously served revision.
-    # Render uses checksPass, so requiring the backend HEAD before this check completes would deadlock.
-    require(frontend==head,"Await current Vercel QA deployment")
+    # The migrated application is already deployed on Render at PARENT.
+    # This workflow-only commit cannot require its own Render deployment (checksPass).
+    require(backend in (PARENT,head) and frontend==head,"Migrated backend and current Vercel QA deployment")
+    equivalent(PARENT,head,("backend","frontend",*GUARDS))
+    equivalent(backend,head,("backend",*GUARDS))
+    equivalent(frontend,head,("frontend",*GUARDS))
     require(any(s.get("context")=="Vercel – solqaryn_qa" and s.get("state")=="success" for s in api(f"commits/{frontend}/status").get("statuses",[])),"Vercel QA status")
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
     return backend,frontend
@@ -217,7 +220,7 @@ try:
         result=subprocess.run(["node",".github/qa/qa-lote37-costeo-live.mjs"],input=json.dumps(spec),text=True,capture_output=True,env=child_env,timeout=1000)
         # Only publish whitelisted pass labels, never raw request/response or credentials.
         for line in result.stdout.splitlines():
-            if re.fullmatch(r"QA_COSTEO_[A-Z_]+=(PASS|FAIL)",line):print(line,flush=True)
+            if re.fullmatch(r"QA_COSTEO_[A-Z_]+=(PASS|FAIL)",line) or re.fullmatch(r"QA_COSTEO_STAGE=[A-Z0-9_]+",line):print(line,flush=True)
         require(result.returncode==0,"Costeo browser/API phase failed: "+phase)
     execute("mutate")
     require(sql(f"SELECT COUNT(*) FROM PoliticasCosteoInventario WHERE EmpresaId={ea} AND EmpresaConfiguracionId IS NULL;","A versions")=="2","A history")
