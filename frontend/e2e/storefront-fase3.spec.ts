@@ -339,4 +339,81 @@ test.describe('Storefront Fase 3 — catálogo público independiente', () => {
     await expect(page.locator('aside.filters').getByRole('alert')).toContainText('No pudimos cargar las categorías públicas');
     await expect(page.locator('aside.filters').getByRole('button', { name: /Audio/ })).toHaveCount(0);
   });
+
+  test('QA lote 41: cambio de fuente invalida productos previos mientras se resuelven categorias', async ({ page }) => {
+    await prepararEmpresa(page);
+    let liberar!: () => void;
+    const espera = new Promise<void>(resolve => { liberar = resolve; });
+    await page.route('http://localhost:5005/tienda/categorias', async route => {
+      await espera;
+      await route.fulfill({
+        status: 200, contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ success: true, data: [{ id: 21, slug: 'computadoras-21', nombre: 'Computadoras', descripcion: '', totalProductos: 1 }] })
+      });
+    });
+    await page.route('http://localhost:5005/tienda/productos?*', route => route.fulfill({
+      status: 200, contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify({ success: true, data: { items: [productoReal(501, 'Producto publicado')], page: 1, pageSize: 12, totalCount: 1 } })
+    }));
+    await page.goto('/tienda/productos');
+    await esperarDemo(page);
+    try {
+      await activarBaseDatos(page);
+      await expect(page.locator('#catalogo-productos')).toHaveAttribute('aria-busy', 'true');
+      await expect(page.locator('article.product-card')).toHaveCount(0);
+      await expect(page.getByText('Laptop Pro 14', { exact: true })).toHaveCount(0);
+    } finally {
+      liberar();
+    }
+    await expect(page.locator('article.product-card')).toHaveCount(1);
+    await expect(page.locator('article.product-card')).toContainText('Producto publicado');
+    await expect(page.locator('#catalogo-productos')).toHaveAttribute('aria-busy', 'false');
+  });
+
+  test('QA lote 41: recuperar categorias y conservar el filtro obligatorio de ofertas', async ({ page }) => {
+    await prepararEmpresa(page);
+    let consultas = 0;
+    const solicitudes: string[] = [];
+    await page.route('http://localhost:5005/tienda/categorias', async route => {
+      consultas++;
+      await route.fulfill({
+        status: consultas === 1 ? 503 : 200, contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify(consultas === 1 ? { success: false } : {
+          success: true, data: [{ id: 21, slug: 'computadoras-21', nombre: 'Computadoras', descripcion: '', totalProductos: 1 }]
+        })
+      });
+    });
+    await page.route('http://localhost:5005/tienda/productos?*', async route => {
+      solicitudes.push(new URL(route.request().url()).searchParams.get('soloOfertas') || '');
+      await route.fulfill({
+        status: 200, contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ success: true, data: {
+          items: [{ ...productoReal(501, 'Oferta publicada'), precioOferta: 800, ofertaActiva: true }],
+          page: 1, pageSize: 12, totalCount: 1
+        } })
+      });
+    });
+    await page.goto('/tienda/ofertas');
+    await activarBaseDatos(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'Ofertas' })).toBeVisible();
+    await expect(page.locator('article.product-card')).toHaveCount(1);
+    const filtros = page.locator('aside.filters');
+    await expect(filtros.getByRole('alert')).toContainText('No pudimos cargar las categorías públicas');
+    await filtros.getByRole('button', { name: 'Reintentar categorías' }).click();
+    await expect(filtros.getByRole('button', { name: /Computadoras/ })).toBeVisible();
+    await expect(filtros.getByRole('alert')).toHaveCount(0);
+    await expect(page.locator('article.product-card')).toContainText('Oferta publicada');
+    expect(consultas).toBe(2);
+    expect(solicitudes.length).toBeGreaterThanOrEqual(2);
+    expect(solicitudes.every(value => value === 'true')).toBeTruthy();
+    for (const width of [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+    }
+  });
+
 });

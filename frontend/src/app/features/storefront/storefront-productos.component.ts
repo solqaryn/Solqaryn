@@ -165,13 +165,21 @@ export class StorefrontProductosComponent implements OnInit {
       this.pagina.set(this.paginaQuery(params.get('pagina')));
       this.aplicarCategoriaDesdeSlug();
       if (ordenQuery && ordenQuery !== this.orden()) queueMicrotask(() => this.sincronizarUrl());
-      this.normalizarPagina();
+      // The current page is validated against the response for the new query,
+      // never against the total of the previous filters.
       if (!this.cargandoCategorias()) this.cargarCatalogo();
     });
     this.identidad.cargar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.recargar());
   }
 
   recargar(): void {
+    // Invalidate the old catalogue before waiting for the new source/categories.
+    this.cargaCatalogo?.unsubscribe();
+    this.cargaCatalogo = undefined;
+    this.cargando.set(true);
+    this.errorCatalogo.set('');
+    this.productos.set([]);
+    this.totalResultados.set(0);
     this.cargarCategoriasPublicas();
     this.cargarContextoCarrito();
   }

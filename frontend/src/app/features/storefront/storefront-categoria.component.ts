@@ -191,6 +191,11 @@ export class StorefrontCategoriaComponent implements OnInit {
 
   private cargarCategoria(): void {
     this.cargaCategoria?.unsubscribe();
+    this.cargaProductos?.unsubscribe();
+    this.cargaProductos = undefined;
+    this.catalogo.set([]);
+    this.cargandoProductos.set(true);
+    this.errorProductos.set('');
     this.categoria.set(null);
     this.fotoCategoriaSeleccionada.set('');
     this.error.set('');
@@ -242,7 +247,7 @@ export class StorefrontCategoriaComponent implements OnInit {
 
   private esNoEncontrada(error: unknown): boolean {
     if (error instanceof HttpErrorResponse) return error.status === 404;
-    return error instanceof Error && ['Categoría no encontrada.', 'Slug de categoría no válido.'].includes(error.message);
+    return error instanceof Error && error.message === 'Slug de categoría no válido.';
   }
 
   private cargarProductosCategoria(categoria: CategoriaTienda): void {

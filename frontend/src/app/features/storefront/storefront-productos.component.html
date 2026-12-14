@@ -57,6 +57,7 @@
             <p class="filter-note" role="status">Cargando categorías…</p>
           } @else if (errorCategorias()) {
             <p class="filter-note error" role="alert">{{ errorCategorias() }}</p>
+            <button type="button" class="text-link" (click)="recargar()">Reintentar categorías</button>
           } @else {
             @for (categoria of categorias(); track categoria.id) {
               <button type="button" [class.active]="categoriaSlug() === categoria.slug" (click)="seleccionarCategoriaPorSlug(categoria.slug)">

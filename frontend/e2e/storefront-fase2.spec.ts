@@ -347,4 +347,32 @@ test.describe('Storefront Fase 2 — categorías públicas', () => {
     await expect(alert).toContainText('No se sustituyeron los datos reales por ejemplos');
     await expect(alert.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
   });
+
+  test('QA lote 41: envelope de categoria fallido recupera sin simular un 404', async ({ page }) => {
+    await prepararEmpresa(page);
+    await mockCatalogoVacio(page);
+    let consultas = 0;
+    await page.route('http://localhost:5005/tienda/categorias/audio-y-video-21', async route => {
+      consultas++;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify(consultas === 1
+          ? { success: false, data: null, message: 'Error temporal' }
+          : { success: true, data: { id: 21, slug: 'audio-y-video-21', nombre: 'Audio y Vídeo', descripcion: 'Categoría pública', totalProductos: 0 } })
+      });
+    });
+    await page.goto('/tienda/categoria/audio-y-video-21');
+    await activarBaseDatos(page);
+    const state = page.locator('.category-page .state-card');
+    await expect(state.getByRole('heading', { name: 'No pudimos cargar esta categoría' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'No encontramos esta categoría' })).toHaveCount(0);
+    await state.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Audio y Vídeo' })).toBeVisible();
+    await expect(page.locator('.category-products')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('.category-product-card')).toHaveCount(0);
+    expect(consultas).toBe(2);
+  });
+
 });

@@ -146,7 +146,7 @@ export class StorefrontService {
     if (!seguro) return throwError(() => new Error('Slug de categoría no válido.'));
     return this.http.get<ApiResponse<CategoriaCatalogoPublico>>(`${this.urlCategorias}/${encodeURIComponent(seguro)}`).pipe(
       map(res => {
-        if (!res.success || !res.data) throw new Error('Categoría no encontrada.');
+        if (!res.success || !res.data) throw new Error('Respuesta de categoría no válida.');
         return res.data;
       })
     );
