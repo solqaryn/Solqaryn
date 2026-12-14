@@ -973,6 +973,126 @@ public sealed class Priority3FileSecurityTests
     }
 
     [Theory]
+    [InlineData("purchase", 1, "header")]
+    [InlineData("purchase", 2, "marker")]
+    [InlineData("purchase", 3, "actor")]
+    [InlineData("purchase", 4, "cancel")]
+    [InlineData("document", 1, "marker-removed")]
+    [InlineData("document", 1, "cancel")]
+    [InlineData("document", 2, "header")]
+    [InlineData("document", 2, "cancel")]
+    [InlineData("document", 3, "actor")]
+    [InlineData("document", 3, "cancel")]
+    public async Task CompraDocumento_Download_StopsAtInvalidatedReadBoundary(string boundary, int at, string change)
+    {
+        using var cts = new CancellationTokenSource();
+        Action invalidate = () => throw new InvalidOperationException("Missing fixture");
+        var purchaseReads = 0;
+        var documentReads = 0;
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(
+            configureContext: (http, actor) =>
+            {
+                http.RequestAborted = cts.Token;
+                invalidate = () =>
+                {
+                    if (change == "cancel") cts.Cancel();
+                    else ChangeReceiptContext(http, actor, change);
+                };
+            },
+            configurePurchases: purchases => purchases.Setup(x => x.GetByIdAsync(7)).ReturnsAsync(() =>
+            {
+                if (++purchaseReads == at && boundary == "purchase") invalidate();
+                return new Compra { Id = 7, EmpresaId = 3, NumeroCompra = "COM-000007" };
+            }));
+        documents.Setup(x => x.GetByIdAsync(7, 99)).ReturnsAsync(() =>
+        {
+            if (++documentReads == at && boundary == "document") invalidate();
+            return new CompraDocumento
+            {
+                Id = 99, EmpresaId = 3, CompraId = 7, NombreOriginal = "receipt.pdf",
+                ContentType = "application/pdf", PublicId = "receipt-99", ResourceType = "raw",
+                Url = "https://example.invalid/receipt.pdf", SizeBytes = 8
+            };
+        });
+        auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(true);
+        await using var bytes = new MemoryStream("%PDF-1.7"u8.ToArray());
+        storage.Setup(x => x.DownloadConfirmedAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<DocumentoAlmacenado>(), cts.Token))
+            .ReturnsAsync(((Stream Contenido, string ContentType)?)(bytes, "application/pdf"));
+
+        if (change == "cancel")
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.DownloadAsync(7, 99));
+        else
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.DownloadAsync(7, 99));
+
+        var afterProvider = boundary == "purchase" ? at >= 3 : at >= 2;
+        var afterAudit = boundary == "purchase" ? at == 4 : at == 3;
+        Assert.Equal(boundary == "purchase" ? at : (at == 1 ? 1 : at + 1), purchaseReads);
+        Assert.Equal(boundary == "purchase" ? (at <= 2 ? at - 1 : at - 2) : at, documentReads);
+        storage.Verify(x => x.DownloadConfirmedAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<DocumentoAlmacenado>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(afterProvider ? 1 : 0));
+        auditRepo.Verify(x => x.SaveChangesAsync(), Times.Exactly(afterAudit ? 1 : 0));
+        Assert.Equal(!afterProvider, bytes.CanRead);
+    }
+
+    [Theory]
+    [InlineData(1, 8, 3, false)]
+    [InlineData(2, 7, 4, false)]
+    [InlineData(3, 7, 3, true)]
+    [InlineData(4, 8, 3, false)]
+    public async Task CompraDocumento_Download_RejectsUnexpectedParentAtEachRead(
+        int invalidAt, int id, int empresaId, bool eliminado)
+    {
+        var reads = 0;
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(
+            configurePurchases: purchases => purchases.Setup(x => x.GetByIdAsync(7)).ReturnsAsync(() =>
+                ++reads == invalidAt
+                    ? new Compra { Id = id, EmpresaId = empresaId, Eliminado = eliminado, NumeroCompra = "invalid" }
+                    : new Compra { Id = 7, EmpresaId = 3, NumeroCompra = "COM-000007" }));
+        auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(true);
+        await using var bytes = new MemoryStream("%PDF-1.7"u8.ToArray());
+        storage.Setup(x => x.DownloadConfirmedAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<DocumentoAlmacenado>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(((Stream Contenido, string ContentType)?)(bytes, "application/pdf"));
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.DownloadAsync(7, 99));
+        Assert.Equal(invalidAt, reads);
+        documents.Verify(x => x.GetByIdAsync(7, 99),
+            Times.Exactly(invalidAt <= 2 ? invalidAt - 1 : invalidAt - 2));
+        storage.Verify(x => x.DownloadConfirmedAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<DocumentoAlmacenado>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(invalidAt >= 3 ? 1 : 0));
+        auditRepo.Verify(x => x.SaveChangesAsync(), Times.Exactly(invalidAt == 4 ? 1 : 0));
+        Assert.Equal(invalidAt <= 2, bytes.CanRead);
+    }
+
+    [Fact]
+    public async Task CompraDocumento_Download_RejectsMutatedTrackedDocumentAndDisposesStream()
+    {
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture();
+        var row = new CompraDocumento
+        {
+            Id = 99, EmpresaId = 3, CompraId = 7, NombreOriginal = "receipt.pdf",
+            ContentType = "application/pdf", PublicId = "receipt-99", ResourceType = "raw",
+            Url = "https://example.invalid/receipt.pdf", SizeBytes = 8
+        };
+        documents.Setup(x => x.GetByIdAsync(7, 99)).ReturnsAsync(row);
+        await using var bytes = new MemoryStream("%PDF-1.7"u8.ToArray());
+        storage.Setup(x => x.DownloadConfirmedAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<DocumentoAlmacenado>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                row.NombreOriginal = "changed.pdf";
+                return ((Stream Contenido, string ContentType)?)(bytes, "application/pdf");
+            });
+
+        Assert.Null(await service.DownloadAsync(7, 99));
+        Assert.False(bytes.CanRead);
+        auditRepo.Verify(x => x.SaveChangesAsync(), Times.Never());
+    }
+
+    [Theory]
     [InlineData(1, "header")]
     [InlineData(2, "marker")]
     [InlineData(3, "marker-removed")]

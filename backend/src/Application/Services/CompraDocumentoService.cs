@@ -303,88 +303,106 @@ public class CompraDocumentoService : ICompraDocumentoService
         int compraId,
         int documentoId)
     {
-        var tenant = await ResolverStorageTenantAsync();
         var http = _httpContextAccessor?.HttpContext;
         var empresaVerificada = VerifiedCommercialTenant.Resolve(http);
+        var ct = http?.RequestAborted ?? default;
+        ct.ThrowIfCancellationRequested();
+        var tenant = await ResolverStorageTenantAsync();
         ExigirContextoInmutable(tenant, http, empresaVerificada);
         var permisos = _permisoService ?? throw new ForbiddenAccessException("No se puede verificar el permiso de exportación de compras.");
 
-        // The application boundary must also deny direct consumers that lack the
-        // existing Exportar grant; no repository lookup before this check.
+        void VerificarSolicitud()
+        {
+            ExigirContextoInmutable(tenant, http, empresaVerificada);
+            ct.ThrowIfCancellationRequested();
+        }
+
+        async Task VerificarTenantDescargaAsync()
+        {
+            VerificarSolicitud();
+            if (await ResolverStorageTenantAsync() != tenant)
+                throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
+            VerificarSolicitud();
+        }
+
+        async Task<Compra> VerificarCompraDescargaAsync()
+        {
+            VerificarSolicitud();
+            var compraActual = await ObtenerCompraAutorizadaAsync(compraId);
+            VerificarSolicitud();
+            if (compraActual.Id != compraId || compraActual.EmpresaId != tenant.EmpresaId || compraActual.Eliminado)
+                throw new ForbiddenAccessException("No se confirmó la propiedad de la compra.");
+            return compraActual;
+        }
+
         async Task VerificarExportacionAsync()
         {
-            RequestAborted.ThrowIfCancellationRequested();
+            VerificarSolicitud();
             await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Exportar);
-            ExigirContextoInmutable(tenant, http, empresaVerificada);
-            RequestAborted.ThrowIfCancellationRequested();
+            VerificarSolicitud();
         }
 
         await VerificarExportacionAsync();
-        var compra = await ObtenerCompraAutorizadaAsync(compraId);
+        var compra = await VerificarCompraDescargaAsync();
+        var numeroCompra = compra.NumeroCompra;
         var documento = await _documentoRepository.GetByIdAsync(compraId, documentoId);
+        VerificarSolicitud();
         if (documento is null || documento.Id != documentoId ||
             documento.EmpresaId != tenant.EmpresaId || documento.CompraId != compraId || documento.Eliminado)
             return null;
 
+        // Snapshot values, not a mutable tracked entity, before provider I/O.
+        var nombreOriginal = documento.NombreOriginal;
         var asset = new DocumentoAlmacenado(documento.Url, documento.PublicId,
             documento.ResourceType, documento.ContentType, documento.SizeBytes);
-        // The locator lookup is asynchronous; do not initiate provider I/O
-        // using only the grant observed before the repository reads.
-        RequestAborted.ThrowIfCancellationRequested();
-        if (await ResolverStorageTenantAsync() != tenant)
-            throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
-        await ObtenerCompraAutorizadaAsync(compraId);
+        await VerificarTenantDescargaAsync();
+        await VerificarCompraDescargaAsync();
         await VerificarExportacionAsync();
-        var descarga = await _storage.DownloadConfirmedAsync(tenant, asset, RequestAborted);
-        if (descarga is null) return null;
+        var descarga = await _storage.DownloadConfirmedAsync(tenant, asset, ct);
+        if (descarga is null)
+        {
+            VerificarSolicitud();
+            return null;
+        }
 
         async Task<bool> DocumentoVigenteAsync()
         {
+            VerificarSolicitud();
             var vigente = await _documentoRepository.GetByIdAsync(compraId, documentoId);
+            VerificarSolicitud();
             return vigente is not null && vigente.Id == documentoId && vigente.EmpresaId == tenant.EmpresaId
                 && vigente.CompraId == compraId && !vigente.Eliminado
-                && vigente.Url == documento.Url && vigente.PublicId == documento.PublicId
-                && vigente.ResourceType == documento.ResourceType
-                && vigente.NombreOriginal == documento.NombreOriginal
-                && vigente.ContentType == documento.ContentType && vigente.SizeBytes == documento.SizeBytes;
+                && vigente.Url == asset.Url && vigente.PublicId == asset.PublicId
+                && vigente.ResourceType == asset.ResourceType
+                && vigente.NombreOriginal == nombreOriginal
+                && vigente.ContentType == asset.ContentType && vigente.SizeBytes == asset.SizeBytes;
         }
 
         var entregar = false;
         try
         {
-            // El proveedor puede tardar: la autoridad obtenida antes del I/O
-            // no basta para entregar bytes si la membresía fue revocada.
-            RequestAborted.ThrowIfCancellationRequested();
-            if (await ResolverStorageTenantAsync() != tenant)
-                throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
-            await ObtenerCompraAutorizadaAsync(compraId);
+            // Stop before another dependency if any preceding await invalidates authorization.
+            await VerificarTenantDescargaAsync();
+            await VerificarCompraDescargaAsync();
             if (!await DocumentoVigenteAsync())
                 return null;
 
             await VerificarExportacionAsync();
-
-            // La entrega de un comprobante privado requiere evidencia durable de la
-            // solicitud. Ante un fallo SQL, propagar y disponer el stream en finally;
-            // no usar la auditoría tolerante a fallos de operaciones históricas.
             await _auditoria.RegistrarEstrictoAsync(
                 ModuloSistema.Compras,
                 AccionPermiso.Exportar,
-                $"Solicitud de descarga de comprobante de la compra {compra.NumeroCompra}: {documento.NombreOriginal}; entrega no confirmada.",
-                documento.Id,
+                $"Solicitud de descarga de comprobante de la compra {numeroCompra}: {nombreOriginal}; entrega no confirmada.",
+                documentoId,
                 entidad: "CompraDocumento",
-                valoresNuevos: new { compraId, documentoId, documento.NombreOriginal });
+                valoresNuevos: new { compraId, documentoId, NombreOriginal = nombreOriginal });
 
-            // La auditoría también cruza un límite asíncrono: no entregar
-            // bytes si se revocó la membresía o cambió el objeto en ese intervalo.
-            RequestAborted.ThrowIfCancellationRequested();
-            if (await ResolverStorageTenantAsync() != tenant)
-                throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
-            await ObtenerCompraAutorizadaAsync(compraId);
+            await VerificarTenantDescargaAsync();
+            await VerificarCompraDescargaAsync();
             if (!await DocumentoVigenteAsync())
                 return null;
             await VerificarExportacionAsync();
             entregar = true;
-            return (descarga.Value.Contenido, descarga.Value.ContentType, documento.NombreOriginal);
+            return (descarga.Value.Contenido, descarga.Value.ContentType, nombreOriginal);
         }
         finally
         {
