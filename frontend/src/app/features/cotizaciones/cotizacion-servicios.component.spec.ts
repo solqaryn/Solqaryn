@@ -13,21 +13,25 @@ describe('C07-01.M06.06 - cotización comercial desde catálogo de servicios',()
   const snack=vi.fn();
   beforeEach(async()=>{
     snack.mockClear();
-    await TestBed.configureTestingModule({
+    TestBed.configureTestingModule({
       imports:[CotizacionFormComponent],
       providers:[provideRouter([]),provideHttpClient(),provideHttpClientTesting(),
         {provide:ClienteService,useValue:{getActivos:()=>of({data:[{id:1,nombre:'Cliente'}]})}},
         {provide:MatSnackBar,useValue:{open:snack}}]
-    }).compileComponents();
+    });
+    // Override providers imported by the standalone component as well as the test injector.
+    TestBed.overrideProvider(MatSnackBar,{useValue:{open:snack}});
+    await TestBed.compileComponents();
     http=TestBed.inject(HttpTestingController);
   });
   afterEach(()=>http.verify());
   function cargar(){
     const f=TestBed.createComponent(CotizacionFormComponent);
+    expect(f.debugElement.injector.get(MatSnackBar).open).toBe(snack);
     f.detectChanges();
     http.expectOne(q=>q.method==='GET'&&q.url.endsWith('/productos')).flush({data:{items:[
-      {id:10,nombre:'Instalación',tipoInventario:3,cantidad:0,precio:75,activo:true},
-      {id:11,nombre:'Insumo',tipoInventario:2,cantidad:1,precio:10,activo:true}
+      {id:10,nombre:'Instalación',tipoInventario:TipoInventario.ServicioNoInventariable,cantidad:0,precio:75,activo:true},
+      {id:11,nombre:'Insumo',tipoInventario:TipoInventario.InsumoAdministrativo,cantidad:1,precio:10,activo:true}
     ],totalCount:2}});
     f.detectChanges();
     const c=f.componentInstance;
@@ -48,10 +52,16 @@ describe('C07-01.M06.06 - cotización comercial desde catálogo de servicios',()
   it('rechaza insumo y servicio con variante introducida fuera del selector',()=>{
     const c=cargar();
     c.detalles.at(0).patchValue({productoId:11,cantidad:1,precioUnitario:10});
-    c.guardar();
-    c.detalles.at(0).patchValue({productoId:10,productoVarianteId:91,cantidad:1,precioUnitario:75});
+    expect(c.form.valid).toBe(true);
     c.guardar();
     http.expectNone(q=>q.method==='POST');
+    const mensaje='Hay un detalle no habilitado para cotización comercial. Revisa producto o servicio.';
+    expect(snack).toHaveBeenNthCalledWith(1,mensaje,'Cerrar',{duration:5000});
+    c.detalles.at(0).patchValue({productoId:10,productoVarianteId:91,cantidad:1,precioUnitario:75});
+    expect(c.form.valid).toBe(true);
+    c.guardar();
+    http.expectNone(q=>q.method==='POST');
+    expect(snack).toHaveBeenNthCalledWith(2,mensaje,'Cerrar',{duration:5000});
     expect(snack).toHaveBeenCalledTimes(2);
   });
 });
