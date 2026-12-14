@@ -70,15 +70,17 @@ BASE="2e7325e049fb275408ed15964eaddf7248034078"
 PARENT="f56ef7baddc72578255e8bc346625480dfa5ecbc"
 FILES=[".github/qa/qa-lote33-transferencias-live.mjs",".github/qa/qa-lote33-transferencias-run.py",".github/workflows/qa-ui01-lote33-transferencias-live.yml","docs/evidencias/QA_LOTE33_TRANSFERENCIAS_2026-12-14.md","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md"]
 FAILED="c1ccbb7a9a899239136fb79a996c0073b4e5d66d"
+RECOVERY_1="fb99a159f7373b6e0ae24cbf285bb6aedccfed91"
 RECOVERY_FILES=[".github/qa/qa-lote33-transferencias-run.py",".github/workflows/qa-ui01-lote33-transferencias-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE33_TRANSFERENCIAS_2026-12-14.md"]
 DOCUMENTARY_FILES=["CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTES31_32_INVENTARIO_CANDIDATO_2026-12-13.md","docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
-    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==FAILED and git("rev-parse",FAILED+"^")==PARENT and git("rev-parse",PARENT+"^")==BASE,"Exact QA recovery ancestry")
+    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==RECOVERY_1 and git("rev-parse",RECOVERY_1+"^")==FAILED and git("rev-parse",FAILED+"^")==PARENT and git("rev-parse",PARENT+"^")==BASE,"Exact QA recovery ancestry")
     require(set(git("diff","--name-only",BASE,PARENT).splitlines())==set(DOCUMENTARY_FILES),"Exact documentary parent")
     require(set(git("diff","--name-only",PARENT,FAILED).splitlines())==set(FILES),"Exact original transfer harness delta")
-    require(set(git("diff","--name-only",FAILED,head).splitlines())==set(RECOVERY_FILES),"Exact recovery delta")
-    for left,right in ((BASE,PARENT),(PARENT,FAILED),(FAILED,head)):
+    require(set(git("diff","--name-only",FAILED,RECOVERY_1).splitlines())==set(RECOVERY_FILES),"Exact first recovery delta")
+    require(set(git("diff","--name-only",RECOVERY_1,head).splitlines())==set(RECOVERY_FILES),"Exact second recovery delta")
+    for left,right in ((BASE,PARENT),(PARENT,FAILED),(FAILED,RECOVERY_1),(RECOVERY_1,head)):
         subprocess.check_call(["git","diff","--check",left,right])
         equivalent(left,right,("backend","frontend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
@@ -98,6 +100,9 @@ def approved(head):
     require(all(re.fullmatch(r"[a-f0-9]{40}",x) for x in (backend,frontend)) and single(observed[1],"X-Solqaryn-Backend-Commit")==backend and single(observed[1],"X-Solqaryn-Environment")=="QA","QA layer identity")
     equivalent(backend,head,("backend",*GUARDS))
     equivalent(frontend,head,("frontend",*GUARDS))
+    # The frontend auto-deploys on pushes; do not start with a previously served revision.
+    # Render uses checksPass, so requiring the backend HEAD before this check completes would deadlock.
+    require(frontend==head,"Await current Vercel QA deployment")
     require(any(s.get("context")=="Vercel – solqaryn_qa" and s.get("state")=="success" for s in api(f"commits/{frontend}/status").get("statuses",[])),"Vercel QA status")
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")
     return backend,frontend
@@ -211,7 +216,13 @@ try:
     spec={"a":{"user":a,"password":passwords[0],"tenant":ea,"id":ua,"role":ra},"b":{"user":b,"password":passwords[1],"tenant":eb,"id":ub,"role":rb},"tag":prefix}
     child_env={k:v for k,v in os.environ.items() if k not in ("DB_HOST","DB_PORT","DB_NAME","DB_USER","DB_PASSWORD","MYSQL_PWD","GH_TOKEN")}
     child_env["TZ"]="UTC"
-    require(scope()==head and stable(head)==pair,"Identity changed before fixture operation")
+    require(scope()==head,"QA HEAD changed before fixture operation")
+    # Synthetic IAM provisioning is complete; no product, stock or transfer has been mutated.
+    # Establish the immutable operational baseline only now, with the current frontend and a
+    # verified equivalent backend. No rebasing or retry of mutations is allowed after this point.
+    pair=stable(head)
+    require(scope()==head and public_fingerprint()==public_before,"QA identity changed before business operation")
+    print("QA_LOTE33_OPERATION_IDENTITY=PASS backend="+pair[0]+" frontend="+pair[1],flush=True)
     try:
         child=subprocess.run(["node",".github/qa/qa-lote33-transferencias-live.mjs"],input=json.dumps(spec),text=True,capture_output=True,env=child_env,timeout=1400)
         for item in child.stdout.splitlines()+child.stderr.splitlines():

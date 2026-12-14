@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-14 Honduras — Lote 33: estabilización del despliegue antes de mutaciones
+
+- Run 49285227646, SHA `fb99a159f7373b6e0ae24cbf285bb6aedccfed91`: causal 151638030345 SUCCESS, Scope Lock y sintaxis, identidad causal, preflight público y provisión sintética PASS. Backend servido f56ef7baddc72578255e8bc346625480dfa5ecbc y frontend c1ccbb7a9a899239136fb79a996c0073b4e5d66d al primer control. El job 151638125189 falló por cambio de identidad antes de ejecutar el navegador y las mutaciones comerciales. Revocación transaccional e independiente PASS. No se ejecutó alta de producto, stock ni transferencia.
+- Causa: el frontend puede actualizarse automáticamente durante la preparación; una identidad equivalente anterior no acredita estabilidad operativa. Se exige frontend servido igual al HEAD de la ejecución y estado Vercel exitoso; se verifica backend equivalente por ancestro y diff de código y guardas. Render QA tiene autoDeployTrigger checksPass y último deploy LIVE f56ef7b, por lo que no se exige un despliegue del propio workflow antes de que termine. Se fija la pareja de identidades después de provisión sintética y antes de toda operación de negocio, tras nueva comprobación exacta de QA y huella pública. La igualdad de identidades durante las operaciones y al final permanece obligatoria. Sin reintentos de mutaciones ni relajación de aislamiento, conciliaciones o revocación.
+- Se fija la cadena exacta BASE → PARENT → primer candidato → primera recuperación → segunda recuperación. Sin cambios de aplicación, infraestructura, esquema ni empresas preexistentes. 86/150 certificadas, lotes 01–32 intactos. Lote 33 pendiente LIVE. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-14 Honduras — Recuperación lote 33: identidad documental exacta
 
 - Run 49284640231, SHA `c1ccbb7a9a899239136fb79a996c0073b4e5d66d`: causal 151636009661 SUCCESS; 151636060818 FAILURE en preflight de ascendencia documental (`Exact documentary parent`). Se consultó identidad MySQL en lectura, pero la excepción precede a creación del journal, provisión de identidades, navegador y mutaciones; no hay certificación LIVE.
