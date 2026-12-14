@@ -623,7 +623,11 @@ for (const [status, message] of [
     const s = await login(request,'c0203_platform_only');
     await browserSession(page,s);
     const path = '/plataforma/empresas';
+    // Angular dev uses localhost while the CI API readiness URL uses 127.0.0.1.
+    // Accept only these two exact isolated origins, never a remote API.
+    const browserApiOrigins = new Set([api, 'http://localhost:5005']);
     const pattern = /\/plataforma\/empresas(?:\?|$)/;
+    let observedOrigin: string | undefined;
     let gatewayRequests = 0;
     const gateway = status === 404 ? null : createServer((req,res) => {
       res.setHeader('Access-Control-Allow-Origin','http://127.0.0.1:4200');
@@ -653,13 +657,15 @@ for (const [status, message] of [
         const req = route.request();
         if (rewritten || req.method() !== 'GET') { await route.continue(); return; }
         const url = new URL(req.url());
-        if (url.origin !== api || url.pathname !== path) throw new Error('C0203_UNEXPECTED_FAULT_TARGET');
+        if (!browserApiOrigins.has(url.origin) || url.pathname !== path) throw new Error('C0203_UNEXPECTED_FAULT_TARGET');
+        observedOrigin = url.origin;
         rewritten = true;
         if (status === 404) {
           url.pathname = path + '/__c0203_missing_route__';
           await route.continue({url:url.toString()});
         } else {
           if (!address || typeof address === 'string') throw new Error('C0203_FAULT_GATEWAY_BIND');
+          url.hostname = '127.0.0.1';
           url.port = String(address.port);
           // Never send the JWT or cookies to the fault-only server.
           const headers = {...await req.allHeaders()};
@@ -672,6 +678,7 @@ for (const [status, message] of [
       await page.goto('/plataforma');
       expect((await failed).status()).toBe(status);
       expect(rewritten).toBe(true);
+      expect(observedOrigin).toBeDefined();
       if (gateway) expect(gatewayRequests).toBe(1);
       const card=page.locator('mat-card[aria-label="Directorio de empresas"]');
       const panel=page.locator('app-plataforma-gestion-mvp');
@@ -684,7 +691,7 @@ for (const [status, message] of [
       await tabTo(page,retry);
       await geometry(retry);
       await page.screenshot({path:info.outputPath('http-'+status+'-error.png'),fullPage:true});
-      const recovered=page.waitForResponse(r=>new URL(r.url()).origin===api && new URL(r.url()).pathname===path && r.request().method()==='GET');
+      const recovered=page.waitForResponse(r=>new URL(r.url()).origin===observedOrigin && new URL(r.url()).pathname===path && r.request().method()==='GET');
       await page.keyboard.press('Enter');
       const response=await recovered;
       expect(response.status()).toBe(200);
@@ -697,7 +704,7 @@ for (const [status, message] of [
       expect(writes).toBe(0);
       await page.screenshot({path:info.outputPath('http-'+status+'-recovered.png'),fullPage:true});
     } finally {
-      await page.unrouteAll({behavior:'wait'});
+      if (!page.isClosed()) await page.unrouteAll({behavior:'wait'});
       if (gateway?.listening) {
         gateway.closeAllConnections();
         await new Promise<void>((resolve,reject)=>gateway.close(err=>err?reject(err):resolve()));
