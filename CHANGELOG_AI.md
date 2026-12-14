@@ -1,5 +1,10 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - Consolidacion operativa DEV - intervencion manual autorizada por propietario
+
+- Respaldo privado NO OPERATIVO de seis configuraciones fisicas, STANDARD y Sheet; readbacks verificados. Sin nuevas Tasks, IDs, horarios, ramas, cambios de estado de microtareas, formulas ni BITACORA. Consolidacion de autoridad, contexto e indice: exclusividad V17/R5, seleccion dinamica, A5 DEV SELF/PEER, CI asincrona y continuidad sin cuota artificial. V13 queda como referencia historica.
+- Correccion del clasificador y medicion actual: IDs V5, modo DEV explicito, handoff seguro, ventanas de 60 min y 24 h, cierre unico con evidencia A0-A5, SHA/CI y readback, comparacion historica aislada. Pruebas negativas nuevas; no concede permisos ni certifica cierres. Sin alterar revision independiente de promocion ni producto, QA/main/PROD. CI de este cambio pendiente al publicar. Rollback por revert ordinario en dev y restauracion selectiva de respaldos autorizada; no force-push.
+
 ## 2026-12-14 — DEV03 — C02-03.M04.03 (R2)
 
 - CLAIM V17 2000000382; reutiliza marca institucional y separación de configuración tenant existente. Nueva especificación y workflow separados de DEV05 lifecycle y DEV04 M04.05. JWT real/MySQL 8.4, cinco anchos, A/B 403, selección administrativa A/B sin cambio de identidad, rechazo de tokens visuales residuales, contraste y Tab, captura 100/200 nativa. Sin nuevas rutas, permisos, mocks de autoridad ni cambios de runtime. Evidencia causal pendiente, no A5 ni LISTO.

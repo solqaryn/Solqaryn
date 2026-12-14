@@ -1,3 +1,5 @@
+// Historical/PR compatibility only; not operative authority for current V5 DEV claims or LISTO.
+// Current DEV closure: validateProposedRun / validateDevA5 and V17/R5 live readback.
 import {MAX_CONCURRENT_SCOPES,MAX_OWNED_SCOPES_PER_TASK} from './automation-capacity-v13.mjs';
 // Read-only validation of author provenance and stage transition.
 // No persistent reviewer row reservation; one reviewer is selected by deterministic routing.

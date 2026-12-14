@@ -1,3 +1,5 @@
+// Historical/PR compatibility only; not operative authority for current V5 DEV claims or LISTO.
+// Current DEV closure: validateProposedRun / validateDevA5 and V17/R5 live readback.
 import assert from 'node:assert/strict';
 
 // FAST_CLOSE_V8: reviewerFor is a deterministic preference, not an exclusive authorization.

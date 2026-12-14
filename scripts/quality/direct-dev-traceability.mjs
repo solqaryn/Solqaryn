@@ -1,3 +1,5 @@
+// Historical/PR compatibility only; not operative authority for current V5 DEV claims or LISTO.
+// Current DEV closure: validateProposedRun / validateDevA5 and V17/R5 live readback.
 // G0-006.D: advisory traceability of direct-dev releases. This function never
 // authorizes a commit or marks a Sheet row LISTO; it rejects incomplete receipts.
 const SCOPE = /^(?:P\d+|I8|G0)-\d{3}\.[A-Z]$/;
