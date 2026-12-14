@@ -610,7 +610,9 @@ test('C02-03.M04.04 invalidates verified account after query edits', async ({pag
 
 
 // C02-03.M04.02: HTTP failure-boundary regression. 404 is returned by the
-// isolated ASP.NET host for a missing route. 429/500 are deliberate HTTP
+// isolated ASP.NET host for an unmapped GET under its tenant-context namespace.
+// The adjacent directory path must retain its native 503 quarantine.
+// 429/500 are deliberate HTTP
 // responses from a loopback fault gateway, not proof that the API generates
 // them. Authentication, retry and returned company records use real JWT/MySQL.
 for (const [status, message] of [
@@ -623,6 +625,15 @@ for (const [status, message] of [
     const s = await login(request,'c0203_platform_only');
     await browserSession(page,s);
     const path = '/plataforma/empresas';
+    if (status === 404) {
+      // The multi-tenant guard denies unknown adjacent commercial routes.
+      // Preserve that security response rather than changing the guard.
+      const quarantined = await request.get(api + path + '/__c0203_missing_route__', {
+        headers: {Authorization: 'Bearer ' + s.token}, maxRedirects: 0
+      });
+      expect(quarantined.status(), 'native adjacent-route quarantine').toBe(503);
+      expect((await quarantined.json()).code).toBe('TENANT_DATA_ISOLATION_REQUIRED');
+    }
     // Angular dev uses localhost while the CI API readiness URL uses 127.0.0.1.
     // Accept only these two exact isolated origins, never a remote API.
     const browserApiOrigins = new Set([api, 'http://localhost:5005']);
@@ -661,7 +672,10 @@ for (const [status, message] of [
         observedOrigin = url.origin;
         rewritten = true;
         if (status === 404) {
-          url.pathname = path + '/__c0203_missing_route__';
+          // Use an unmapped GET in the security namespace that reaches routing.
+          // The real adjacent directory rejection was asserted above.
+          url.pathname = '/tenant-context/__c0203_missing_route__';
+          url.search = '';
           // Observe a native HTTP response first, without replacing its status or body.
           // Forward that actual response to the original browser request so the
           // response event is associated with the directory URL, not a rewritten path.
