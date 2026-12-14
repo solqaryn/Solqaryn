@@ -115,7 +115,7 @@ import {
               <button mat-flat-button type="button" (click)="avanzarAlta()"
                 [disabled]="ocupado() || !nombreAltaValido()">Continuar al administrador</button>
               <button mat-stroked-button type="button" (click)="crearBorrador()"
-                [disabled]="ocupado() || !nombreAltaValido()">Guardar borrador inactivo</button>
+                [disabled]="ocupado() || !nombreAltaValido() || !directorioVigente()">Guardar borrador inactivo</button>
             </div>
           } @else if (pasoAlta() === 2) {
             <div class="field">
@@ -181,7 +181,9 @@ import {
               </button>
             </div>
           }
-          @if (directorioVigente()?.puedeCrear !== true) {
+          @if (!directorioVigente()) {
+            <p class="warning" role="status">Espera una consulta autorizada del directorio antes de registrar una empresa o guardar un borrador.</p>
+          } @else if (directorioVigente()?.puedeCrear !== true) {
             <p class="warning" role="status">La creación comercial activa está protegida. Puedes guardar un borrador inactivo desde el primer paso; no se publican tiendas automáticamente.</p>
           }
         </section>
@@ -608,9 +610,26 @@ export class PlataformaGestionMvpComponent {
     this.limpiarMensajes();
   }
 
+  private recuperarAltaIncierta(accion: string, motivo: unknown): void {
+    if (motivo instanceof HttpErrorResponse && motivo.status >= 400 && motivo.status < 500 &&
+        motivo.status !== 408 && motivo.status !== 409) {
+      this.fallar(accion, motivo);
+      return;
+    }
+    // Un POST puede haber confirmado su transacción aunque no llegue una respuesta válida.
+    // No conservar una identidad/grant anterior ni volver a enviar la operación automáticamente.
+    this.buscado.set(null);
+    this.busqueda.set('');
+    this.adminEmpresaClaveNueva.set('');
+    this.pasoAlta.set(1);
+    this.recuperarEstadoIncierto(accion, motivo);
+    this.error.set(accion + ': no se pudo confirmar el resultado. Comprueba en el directorio si la empresa existe antes de iniciar otra solicitud.');
+  }
+
   crearBorrador(): void {
     const nombre = this.empresaNueva().trim();
-    if (this.ocupado() || nombre.length < 2 || nombre.length > 200) return;
+    if (this.revocada() || this.ocupado() || !this.directorioVigente() ||
+        nombre.length < 2 || nombre.length > 200) return;
     this.ejecutar('Crear borrador', () =>
       this.api.crearBorradorEmpresa(nombre)
         .pipe(takeUntil(this.revocacion$), finalize(() => this.ocupado.set(false)))
@@ -622,7 +641,7 @@ export class PlataformaGestionMvpComponent {
               '. Asigna un administrador antes de solicitar su activación.');
             this.actualizarDirectorio.emit();
           },
-          error: err => this.fallar('La creación del borrador empresarial', err)
+          error: err => this.recuperarAltaIncierta('La creación del borrador empresarial', err)
         })
     );
   }
@@ -653,7 +672,7 @@ export class PlataformaGestionMvpComponent {
     const nombre = this.empresaNueva().trim();
     const crearNuevo = this.modoAlta() === 'nuevo';
     const cuenta = this.buscado();
-    if (this.ocupado() || this.directorioVigente()?.puedeCrear !== true) return;
+    if (this.revocada() || this.ocupado() || this.directorioVigente()?.puedeCrear !== true) return;
     if (nombre.length < 2 || nombre.length > 200) {
       this.error.set('Indica un nombre válido para la empresa.');
       return;
@@ -705,7 +724,7 @@ export class PlataformaGestionMvpComponent {
             : 'Empresa creada con administrador existente. ID: ' + data.empresaId);
           this.actualizarDirectorio.emit();
         },
-        error: err => this.fallar('El alta empresarial', err)
+        error: err => this.recuperarAltaIncierta('El alta empresarial', err)
       })
     );
   }

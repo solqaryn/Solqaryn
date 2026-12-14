@@ -16,6 +16,7 @@ import { routes } from '../../app.routes';
 describe('P1-014.A — alta guiada empresarial', () => {
   const api = {
     altaControlada: vi.fn(() => of({ empresaId: 82, administradorUsuarioId: 7 })),
+    crearBorradorEmpresa: vi.fn(() => of({ empresaId: 83, activa: false })),
     altaControladaConAdministradorNuevo: vi.fn(() => of({
       empresaId: 82, administradorUsuarioId: 7, operacionComercialHabilitada: false
     }))
@@ -122,8 +123,8 @@ describe('P1-014.A — alta guiada empresarial', () => {
     expect(c.empresaNueva()).toBe('');
   });
 
-  it('P1014D conserva el alta guiada cuando el backend rechaza con HTTP 403', () => {
-    api.altaControlada.mockImplementationOnce(() => throwError(() => ({
+  it('P1014D revoca el alta guiada cuando el backend rechaza con HTTP 403', () => {
+    api.altaControlada.mockImplementationOnce(() => throwError(() => new HttpErrorResponse({
       status: 403, error: { message: 'Operacion no autorizada' }
     })));
     const f = vista(true), c = f.componentInstance;
@@ -139,10 +140,14 @@ describe('P1-014.A — alta guiada empresarial', () => {
     expect(api.altaControlada).toHaveBeenCalledOnce();
     expect(api.altaControlada).toHaveBeenCalledWith('Empresa Rechazada', 7);
     expect(api.altaControladaConAdministradorNuevo).not.toHaveBeenCalled();
-    expect(c.pasoAlta()).toBe(3);
-    expect(c.empresaNueva()).toBe('Empresa Rechazada');
-    expect(c.error()).toBeTruthy();
+    expect(c.revocada()).toBe(true);
+    expect(c.empresaNueva()).toBe('');
+    expect(c.buscado()).toBeNull();
     expect(c.ocupado()).toBe(false);
+    c.crearEmpresa();
+    c.crearBorrador();
+    expect(api.altaControlada).toHaveBeenCalledOnce();
+    expect(api.crearBorradorEmpresa).not.toHaveBeenCalled();
   });
 
   it('P1014E flujo positivo crea empresa y administrador nuevo con una sola confirmación', () => {
@@ -200,16 +205,49 @@ describe('P1-014.A — alta guiada empresarial', () => {
     expect(c.pasoAlta()).toBe(3);
     expect(refrescos).not.toHaveBeenCalled();
 
-    // Simula respuesta tardía de error/rollback del backend, no un COMMIT.
-    respuesta.error({ status: 500, error: { message: 'Transacción no confirmada' } });
+    // Un error 500 no permite concluir que hubo rollback; se exige un readback nuevo.
+    respuesta.error(new HttpErrorResponse({ status: 500, error: { message: 'Transacción no confirmada' } }));
     f.detectChanges();
     expect(c.ocupado()).toBe(false);
     expect(c.exito()).toBeNull();
     expect(c.error()).toBeTruthy();
-    expect(c.pasoAlta()).toBe(3);
+    expect(c.pasoAlta()).toBe(1);
     expect(c.empresaNueva()).toBe('Empresa Commit Pendiente');
-    expect(refrescos).not.toHaveBeenCalled();
+    expect(c.buscado()).toBeNull();
+    expect(c.directorioVigente()).toBeNull();
+    expect(refrescos).toHaveBeenCalledOnce();
+    c.crearEmpresa();
+    c.crearBorrador();
+    expect(api.altaControlada).toHaveBeenCalledOnce();
+    expect(api.crearBorradorEmpresa).not.toHaveBeenCalled();
     suscripcion.unsubscribe();
+  });
+
+  it('C02-03.M04.01 bloquea otro borrador tras una respuesta ambigua hasta un directorio nuevo', () => {
+    const respuesta = new Subject<{ empresaId: number; activa: boolean }>();
+    api.crearBorradorEmpresa.mockReturnValueOnce(respuesta.asObservable());
+    const f = vista(false), c = f.componentInstance;
+    const anterior = c.directorio()!;
+    const refrescos = vi.fn();
+    c.actualizarDirectorio.subscribe(refrescos);
+    c.empresaNueva.set('Borrador pendiente');
+    c.crearBorrador();
+    respuesta.error(new HttpErrorResponse({ status: 0 }));
+    f.detectChanges();
+    expect(c.directorioVigente()).toBeNull();
+    expect(c.exito()).toBeNull();
+    expect(c.error()).toContain('no se pudo confirmar');
+    expect(refrescos).toHaveBeenCalledOnce();
+    const boton = Array.from((f.nativeElement as HTMLElement).querySelectorAll('button'))
+      .find(x => x.textContent?.includes('Guardar borrador inactivo'))!;
+    expect(boton.disabled).toBe(true);
+    c.crearBorrador();
+    expect(api.crearBorradorEmpresa).toHaveBeenCalledOnce();
+    f.componentRef.setInput('directorio', { ...anterior });
+    f.detectChanges();
+    expect(boton.disabled).toBe(false);
+    // No hay reenvío automático tras la lectura.
+    expect(api.crearBorradorEmpresa).toHaveBeenCalledOnce();
   });
 
   it('P1014B emite éxito solo después de respuesta confirmada, exactamente una vez', () => {
