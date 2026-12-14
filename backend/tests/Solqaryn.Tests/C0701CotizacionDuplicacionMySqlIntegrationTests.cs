@@ -782,6 +782,66 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(TipoInventario.ServicioNoInventariable, venta.Detalles.Single().TipoInventarioSnapshot);
                     Assert.Null(venta.Detalles.Single().ProductoVarianteId);
                 }
+                // La lectura rastreada anterior no puede autorizar un precio ya modificado
+                // por otra transacción. Reutilizar los consumidores reales y comprobar MySQL.
+                access = Access(tenant);
+                await using (var desactualizado = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var servicioAnterior = await new ProductoRepository(desactualizado).GetByIdAsync(productoId);
+                    Assert.Equal(75m, servicioAnterior!.Precio);
+                    var ventasAntes = await desactualizado.Ventas.CountAsync();
+                    await using (var cambio = new AppDbContext(options, tenantHttpContextAccessor: access))
+                        Assert.Equal(1, await cambio.Productos.Where(x => x.Id == productoId)
+                            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Precio, 80m)));
+                    try
+                    {
+                        var consumidor = ComposeVentas(desactualizado, access, tenant);
+                        var error = await Assert.ThrowsAsync<BusinessRuleException>(() => consumidor.CreateAsync(new CreateVentaDto
+                        {
+                            ClienteId = clienteId, MetodoPago = codigoPago, EstadoPago = "Pagado",
+                            Detalles = [new VentaDetalleInputDto { ProductoId = productoId, Cantidad = 2, PrecioUnitario = 1m }]
+                        }));
+                        Assert.Contains("catálogo del servicio cambió", error.Message);
+                        await using var verificacion = new AppDbContext(options, tenantHttpContextAccessor: access);
+                        Assert.Equal(ventasAntes, await verificacion.Ventas.CountAsync());
+                        Assert.Equal(80m, await verificacion.Productos.Where(x => x.Id == productoId).Select(x => x.Precio).SingleAsync());
+                    }
+                    finally
+                    {
+                        await using var restaurar = new AppDbContext(options, tenantHttpContextAccessor: access);
+                        Assert.Equal(1, await restaurar.Productos.Where(x => x.Id == productoId)
+                            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Precio, 75m)));
+                    }
+                }
+                await using (var desactualizado = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    Assert.Equal(75m, (await new ProductoRepository(desactualizado).GetByIdAsync(productoId))!.Precio);
+                    await using (var cambio = new AppDbContext(options, tenantHttpContextAccessor: access))
+                        Assert.Equal(1, await cambio.Productos.Where(x => x.Id == productoId)
+                            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Precio, 80m)));
+                    try
+                    {
+                        var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                            ComposeVentas(desactualizado, access, tenant).UpdateAsync(ventaId, new UpdateVentaDto
+                            {
+                                ClienteId = clienteId, MetodoPago = codigoPago, EstadoPago = "Pagado",
+                                Detalles = [new VentaDetalleInputDto { ProductoId = productoId, Cantidad = 3, PrecioUnitario = 1m }]
+                            }));
+                        Assert.Contains("catálogo del servicio cambió", error.Message);
+                        await using var verificacion = new AppDbContext(options, tenantHttpContextAccessor: access);
+                        var sinCambios = await verificacion.Ventas.AsNoTracking().Include(x => x.Detalles).SingleAsync(x => x.Id == ventaId);
+                        Assert.Equal(150m, sinCambios.Total);
+                        Assert.Equal(75m, sinCambios.Detalles.Single().PrecioUnitario);
+                        Assert.Equal(2m, sinCambios.Detalles.Single().Cantidad);
+                        Assert.Equal(TipoInventario.ServicioNoInventariable, sinCambios.Detalles.Single().TipoInventarioSnapshot);
+                    }
+                    finally
+                    {
+                        await using var restaurar = new AppDbContext(options, tenantHttpContextAccessor: access);
+                        Assert.Equal(1, await restaurar.Productos.Where(x => x.Id == productoId)
+                            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Precio, 75m)));
+                    }
+                }
                 // El guard de persistencia debe rechazar la manipulación de un snapshot
                 // aunque se omita VentaService. Se conserva el borrador real de ambos tenants.
                 foreach (var tipoFalso in new TipoInventario?[] { null, TipoInventario.MercaderiaVenta })

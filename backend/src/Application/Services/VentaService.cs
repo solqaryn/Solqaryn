@@ -111,6 +111,7 @@ public class VentaService : IVentaService
 
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            await ValidarServiciosBajoBloqueoAsync(venta, exigirSnapshotActual: true);
             await _ventaRepository.AddAsync(venta);
             await _ventaRepository.SaveChangesAsync();
 
@@ -173,8 +174,12 @@ public class VentaService : IVentaService
         await ArmarDetallesAsync(venta, dto.Detalles, validarStock: false);
         await CalcularTotalesAsync(venta, dto.CodigoPromocional, dto.CostoEnvioId, dto.EnvioExonerado, dto.MotivoExoneracionEnvio);
 
-        _ventaRepository.Update(venta);
-        await _ventaRepository.SaveChangesAsync();
+        await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            await ValidarServiciosBajoBloqueoAsync(venta, exigirSnapshotActual: true);
+            _ventaRepository.Update(venta);
+            await _ventaRepository.SaveChangesAsync();
+        });
         await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Editar, $"Venta actualizada: {venta.NumeroVenta}", venta.Id);
 
         return ToDto(venta);
@@ -757,7 +762,7 @@ public class VentaService : IVentaService
             throw new BusinessRuleException("Clasificaciones incompatibles para un mismo producto.");
     }
 
-    private async Task ValidarServiciosBajoBloqueoAsync(Venta venta)
+    private async Task ValidarServiciosBajoBloqueoAsync(Venta venta, bool exigirSnapshotActual = false)
     {
         if (!venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable))
             return;
@@ -769,7 +774,17 @@ public class VentaService : IVentaService
             if (!productos.TryGetValue(linea.ProductoId, out var producto))
                 throw new BusinessRuleException("El catálogo cambió o no pertenece a la empresa autorizada.");
             if (linea.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable)
+            {
                 await ValidarServicioVendibleAsync(producto, venta.EmpresaId, linea.ProductoVarianteId);
+                // Al guardar un borrador nuevo o editado, el snapshot debe corresponder
+                // al catálogo autorizado bajo el mismo bloqueo que protege la persistencia.
+                // Confirmar un borrador existente conserva su acuerdo comercial histórico.
+                if (exigirSnapshotActual &&
+                    (linea.PrecioUnitario != producto.Precio ||
+                     linea.CostoUnitarioSnapshot != producto.Costo ||
+                     !string.Equals(linea.ProductoNombreSnapshot, producto.Nombre, StringComparison.Ordinal)))
+                    throw new BusinessRuleException("El catálogo del servicio cambió; recargue la venta antes de guardar.");
+            }
             else
                 ValidarProductoVendible(producto);
         }

@@ -136,6 +136,23 @@ public class VentaServiceTests
             _predeterminadoResolverMock.Object, tenantHttpContextAccessor: accessor);
         var dto = new CreateVentaDto { ClienteNombre = "Cliente final", MetodoPago = "Efectivo",
             Detalles = [new VentaDetalleInputDto { ProductoId = 18, Cantidad = 2, PrecioUnitario = 1m }] };
+        foreach (var vigente in new[]
+        {
+            new Producto { Id = 18, EmpresaId = 17, Nombre = "Servicio", Activo = true,
+                TipoInventario = TipoInventario.ServicioNoInventariable, Precio = 80m, Costo = 5m },
+            new Producto { Id = 18, EmpresaId = 17, Nombre = "Servicio", Activo = true,
+                TipoInventario = TipoInventario.ServicioNoInventariable, Precio = 75m, Costo = 6m },
+            new Producto { Id = 18, EmpresaId = 17, Nombre = "Servicio renombrado", Activo = true,
+                TipoInventario = TipoInventario.ServicioNoInventariable, Precio = 75m, Costo = 5m }
+        })
+        {
+            _productoRepoMock.Setup(r => r.GetByIdsForReadLockAsync(It.IsAny<IEnumerable<int>>()))
+                .ReturnsAsync(new List<Producto> { vigente });
+            await Assert.ThrowsAsync<BusinessRuleException>(() => service.CreateAsync(dto));
+        }
+        _ventaRepoMock.Verify(r => r.AddAsync(It.IsAny<Venta>()), Times.Never);
+        _productoRepoMock.Setup(r => r.GetByIdsForReadLockAsync(It.IsAny<IEnumerable<int>>()))
+            .ReturnsAsync(new List<Producto> { producto });
         var creada = await service.CreateAsync(dto);
         Assert.Equal(TipoInventario.ServicioNoInventariable, creada.Detalles.Single().TipoInventarioSnapshot);
         Assert.Equal(75m, creada.Detalles.Single().PrecioUnitario);
@@ -144,10 +161,12 @@ public class VentaServiceTests
         await Assert.ThrowsAsync<BusinessRuleException>(() => service.ConfirmarAsync(99));
         Assert.Null(factura);
         producto.Cantidad = 0;
+        producto.Precio = 90m;
         await service.ConfirmarAsync(99);
         Assert.NotNull(factura);
         Assert.Equal(TipoInventario.ServicioNoInventariable, factura!.Detalles.Single().TipoInventarioSnapshot);
         Assert.Equal(150m, factura.Total);
+        Assert.Equal(75m, factura.Detalles.Single().PrecioUnitario);
         await service.AnularAsync(99, "Reversión comercial");
         Assert.Equal(0, producto.Cantidad);
         _inventarioConcurrencyMock.Verify(c => c.BloquearYValidarInventarioAsync(
