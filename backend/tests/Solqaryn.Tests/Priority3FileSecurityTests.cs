@@ -824,6 +824,97 @@ public sealed class Priority3FileSecurityTests
         await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.GetByCompraAsync(7));
     }
 
+    [Theory]
+    [InlineData("purchase", "header")]
+    [InlineData("purchase", "marker")]
+    [InlineData("purchase", "marker-removed")]
+    [InlineData("purchase", "actor")]
+    [InlineData("purchase", "cancel")]
+    [InlineData("list", "header")]
+    [InlineData("list", "marker")]
+    [InlineData("list", "actor")]
+    [InlineData("list", "cancel")]
+    [InlineData("recheck", "header")]
+    [InlineData("recheck", "cancel")]
+    public async Task CompraDocumento_List_StopsAtInvalidatedReadBoundary(string boundary, string change)
+    {
+        using var cts = new CancellationTokenSource();
+        Action invalidate = () => throw new InvalidOperationException("Missing fixture");
+        var checks = 0;
+        var purchaseReads = 0;
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(
+            permissions => permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Ver))
+                .Returns(() => { checks++; return Task.CompletedTask; }),
+            (http, actor) =>
+            {
+                http.RequestAborted = cts.Token;
+                invalidate = () =>
+                {
+                    if (change == "cancel") cts.Cancel();
+                    else ChangeReceiptContext(http, actor, change);
+                };
+            },
+            purchases => purchases.Setup(x => x.GetByIdAsync(7)).ReturnsAsync(() =>
+            {
+                purchaseReads++;
+                if ((boundary == "purchase" && purchaseReads == 1) ||
+                    (boundary == "recheck" && purchaseReads == 2)) invalidate();
+                return new Compra { Id = 7, EmpresaId = 3, NumeroCompra = "COM-000007" };
+            }));
+        documents.Setup(x => x.GetByCompraIdAsync(7)).ReturnsAsync(() =>
+        {
+            if (boundary == "list") invalidate();
+            return new List<CompraDocumento>
+            {
+                new() { Id = 99, EmpresaId = 3, CompraId = 7, NombreOriginal = "own.pdf", ContentType = "application/pdf" }
+            };
+        });
+
+        if (change == "cancel")
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.GetByCompraAsync(7));
+        else
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.GetByCompraAsync(7));
+
+        Assert.Equal(1, checks);
+        Assert.Equal(boundary == "recheck" ? 2 : 1, purchaseReads);
+        documents.Verify(x => x.GetByCompraIdAsync(7), Times.Exactly(boundary == "purchase" ? 0 : 1));
+        storage.VerifyNoOtherCalls();
+        auditRepo.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(1, 4, 7, false)]
+    [InlineData(1, 3, 8, false)]
+    [InlineData(1, 3, 7, true)]
+    [InlineData(2, 4, 7, false)]
+    [InlineData(2, 3, 8, false)]
+    [InlineData(2, 3, 7, true)]
+    public async Task CompraDocumento_List_RejectsInvalidParentAtEachRead(int invalidAt, int empresa, int id, bool deleted)
+    {
+        var reads = 0;
+        var checks = 0;
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(
+            permissions => permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Ver))
+                .Returns(() => { checks++; return Task.CompletedTask; }),
+            configurePurchases: purchases => purchases.Setup(x => x.GetByIdAsync(7)).ReturnsAsync(() =>
+            {
+                if (++reads == invalidAt)
+                    return new Compra { Id = id, EmpresaId = empresa, Eliminado = deleted, NumeroCompra = "COM-000007" };
+                return new Compra { Id = 7, EmpresaId = 3, NumeroCompra = "COM-000007" };
+            }));
+        documents.Setup(x => x.GetByCompraIdAsync(7)).ReturnsAsync(new List<CompraDocumento>
+        {
+            new() { Id = 99, EmpresaId = 3, CompraId = 7, NombreOriginal = "own.pdf", ContentType = "application/pdf" }
+        });
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.GetByCompraAsync(7));
+        Assert.Equal(invalidAt, reads);
+        Assert.Equal(1, checks);
+        documents.Verify(x => x.GetByCompraIdAsync(7), Times.Exactly(invalidAt == 1 ? 0 : 1));
+        storage.VerifyNoOtherCalls();
+        auditRepo.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task CompraDocumento_Upload_RevokedDuringCountNeverCreatesRemoteObject()
     {

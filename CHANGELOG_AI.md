@@ -1981,3 +1981,9 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 ### 2026-12-14 — DEV01 C07-01.M06.06 — edición de venta serializada con confirmación y baja
 - TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=041bb531-5fcc-832f-a1ca-2d74888edfe6; BASE=43eda43112d59959f64424dfd209fc299a8cc9dd; V17=2000001045; R5. Scope Lock 49313010937/V5 49313011043 SUCCESS exactos. UpdateAsync obtiene cabecera bajo GetByIdForUpdateAsync dentro de UnitOfWork antes de leer estado y mutar cliente/detalles, preservando auditoría estricta de servicios y tolerante legacy. Regresión unitaria de lectura previa obsoleta versus estado bloqueado y Oracle EF/MySQL A/B de edición/baja posterior a confirmación, sin alterar factura ni snapshot. No certifica carrera concurrente completa ni JWT/fiscal integral; CI causal y A5 pendientes. Sin nuevos grants, esquemas ni API; revert ordinario dev.
+
+
+### 2026-12-14 — DEV06 — C14-02.M06.06 — listado privado de comprobantes
+- Base dev 86ae627fb1768f99cadf89b77d5680f99eff82cd; Scope Lock 49313539903 y V5 49313539965 SUCCESS. V17 2000002089, RUN b1049525-8da4-8327-86ed-d23b01670bd8.
+- GetByCompraAsync conserva contexto y cancelación originales, valida ID/empresa/estado del padre en ambas lecturas y corta accesos posteriores ante invalidación. 17 regresiones xUnit añadidas; ejecución pendiente de CI exacta. Sin cambios de grants, API, esquema ni proveedor.
+- Evidencia causal previa 5ff042c4: N6.8 236/236, Priority3 152/152 y restauración sintética PASS; no prueba proveedor real, retención ni matriz E2089 integral. A5 ajena y LISTO pendientes; reserva C15 intacta.

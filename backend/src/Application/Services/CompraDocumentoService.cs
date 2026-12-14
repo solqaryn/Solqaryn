@@ -68,29 +68,42 @@ public class CompraDocumentoService : ICompraDocumentoService
 
     public async Task<List<CompraDocumentoDto>> GetByCompraAsync(int compraId)
     {
-        var tenant = await ResolverStorageTenantAsync();
         var http = _httpContextAccessor?.HttpContext;
         var empresaVerificada = VerifiedCommercialTenant.Resolve(http);
+        var ct = http?.RequestAborted ?? default;
+        ct.ThrowIfCancellationRequested();
+        var tenant = await ResolverStorageTenantAsync();
         ExigirContextoInmutable(tenant, http, empresaVerificada);
         var permisos = _permisoService ?? throw new ForbiddenAccessException("No se puede verificar el permiso de lectura de compras.");
-        RequestAborted.ThrowIfCancellationRequested();
+        ct.ThrowIfCancellationRequested();
+
+        async Task VerificarCompraListaAsync()
+        {
+            ExigirContextoInmutable(tenant, http, empresaVerificada);
+            ct.ThrowIfCancellationRequested();
+            var compra = await ObtenerCompraAutorizadaAsync(compraId);
+            ExigirContextoInmutable(tenant, http, empresaVerificada);
+            ct.ThrowIfCancellationRequested();
+            if (compra.Id != compraId || compra.EmpresaId != tenant.EmpresaId || compra.Eliminado)
+                throw new ForbiddenAccessException("No se confirmó la propiedad de la compra.");
+        }
+
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Ver);
-        ExigirContextoInmutable(tenant, http, empresaVerificada);
-        RequestAborted.ThrowIfCancellationRequested();
-        await ObtenerCompraAutorizadaAsync(compraId);
+        await VerificarCompraListaAsync();
         var documentos = await _documentoRepository.GetByCompraIdAsync(compraId);
 
-        // Filenames and creator names are private metadata. The initial MVC
-        // grant is not authority to release them after a membership/grant change.
-        RequestAborted.ThrowIfCancellationRequested();
+        // Filenames and creator names are private metadata. Neither a stale
+        // request nor an unrelated parent may authorize the next lookup or release.
+        ExigirContextoInmutable(tenant, http, empresaVerificada);
+        ct.ThrowIfCancellationRequested();
         if (await ResolverStorageTenantAsync() != tenant)
             throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
-        await ObtenerCompraAutorizadaAsync(compraId);
+        await VerificarCompraListaAsync();
         if (documentos.Any(d => d.EmpresaId != tenant.EmpresaId || d.CompraId != compraId || d.Eliminado))
             throw new ForbiddenAccessException("No se confirmó la propiedad de los comprobantes.");
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Ver);
         ExigirContextoInmutable(tenant, http, empresaVerificada);
-        RequestAborted.ThrowIfCancellationRequested();
+        ct.ThrowIfCancellationRequested();
         return documentos.Select(ToDto).ToList();
     }
 
