@@ -1,5 +1,18 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-14 Honduras — Lote 37 CERTIFICADO; cierre integral de lotes 01–40
+
+**Dictamen vigente: 105/150 rutas CERTIFICADAS (70 %), 45 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–40: 40/40 CERTIFICADOS.**
+
+- Ruta certificada: `/inventario/costeo`, alcance QA-UI-01 del lote 37. CI [49388328920](https://github.com/solqaryn/Solqaryn/actions/runs/49388328920) SUCCESS, 2839/2839 backend y 105/105 visuales, Scope Lock y smoke; se conserva por equivalencia causal. Migración EF [49393088699](https://github.com/solqaryn/Solqaryn/actions/runs/49393088699) SUCCESS, job 152022278496, 142 tablas preservadas, 122 migraciones, datos e IAM previos intactos; respaldo descargado, verificado y ensayado. Artefacto 16808049599, digest sha256:af7586587d692ec21de6c48fad47853890adb882787bae970c546a3941b5c2c9.
+- LIVE [49398146298](https://github.com/solqaryn/Solqaryn/actions/runs/49398146298) SUCCESS, intento 1, SHA `d79efb7c18c25161ea156c27475427b598a5f20b`, causal 152040263208 y live 152040340365 SUCCESS. Identidad servida acreditada: backend `56d10fd7b2bbeb533b09cbec0ee3056ec23853d9` y frontend `d79efb7c18c25161ea156c27475427b598a5f20b`; equivalencia exacta de aplicación. QA_COSTEO_CAUSAL_MIGRATION, QA_COSTEO_STATIC_REFERENCE, QA_LOTE37_DEPLOY_IDENTITY, QA_LOTE37_PUBLIC_GUARD, QA_LOTE37_OPERATION_IDENTITY, QA_COSTEO_A_B_LIVE, QA_COSTEO_RESPONSIVE, QA_COSTEO_RBAC, QA_LOTE37_DB_RECONCILIATION, QA_LOTE37_REVOKE (doble) y QA_CIERRE_LOTE37: PASS.
+- Primera política explícita de A y B, cambio de A con cierre temporal exacto, historial, filtro, idempotencia sin duplicado, separación de propietarios, rechazo de lectura/escritura cruzadas y edición revocada en B, relectura API y MySQL, 16 anchos por empresa (32 controles) y revocación de las identidades sintéticas. Se conservaron políticas preexistentes y configuración pública; no se reasignó el legado global ni se operaron proveedores externos. Las filas sintéticas de auditoría permanecen con accesos revocados.
+- [Artefacto LIVE 16811838007](https://github.com/solqaryn/Solqaryn/actions/runs/49398146298/artifacts/16811838007), 632 bytes, digest declarado sha256:2eb296265c027ecadc3ededa85041a0a0ee56abba0b4c5258eca7e8ac0907081; dictamen por logs y metadatos, no se afirma descarga del ZIP LIVE en este cierre.
+- Se cierra la última brecha del lote 37 y el alcance 01–40; no se certifican por inferencia las 45 rutas restantes ni otros consumidores, métodos de valoración transaccional o procesos de QA ajenos a este lote. No se inicia 41. Se preservan los certificados anteriores. Cierre exclusivamente documental, sin cambios de aplicación, IAM, esquema o configuración; no repetir DDL, CI o LIVE. MAPA_ARQUITECTURA: SIN_CAMBIO. Reversión documental por revert.
+
+Los apartados anteriores son históricos y no sustituyen este dictamen vigente.
+
+
 ## 2026-12-14 — Lote 37: migración efectiva V13 aprobada
 - [Run 49393088699](https://github.com/solqaryn/Solqaryn/actions/runs/49393088699), SHA `56d10fd7b2bbeb533b09cbec0ee3056ec23853d9`, job 152022278496 SUCCESS, intento 1. CI causal 49388328920 PASS, EF sin cambios pendientes, artefacto previo 16809607170 descargado y verificado, origen exacto al respaldo antes de DDL. Migración aplicada una sola vez: QA_COSTEO_SOURCE_AFTER=PASS tables=142 history=122 historical_data=preserved iam=unchanged; QA_COSTEO_MIGRATION=PASS. [Evidencia 16808049599](https://github.com/solqaryn/Solqaryn/actions/runs/49393088699/artifacts/16808049599), digest sha256:af7586587d692ec21de6c48fad47853890adb882787bae970c546a3941b5c2c9.
 - Render QA despliegue dep-dcg5o3favr4c73c8sth0 LIVE del mismo SHA; Vercel QA estado success. Se habilita exclusivamente la validación LIVE autenticada de dos empresas sintéticas, primera política, cambio temporal, historial, idempotencia, denegación cruzada, RBAC lectura, 16 anchos por empresa y reconciliación MySQL, revocación de identidades. El backend previamente desplegado se acredita por SHA/equivalencia de código; no se exige desplegar un commit cuyo único cambio sea el propio workflow antes de completar sus checks. No repetir DDL ni CI aprobado.
@@ -29,7 +42,7 @@
 
 ## 2026-12-14 Honduras — Certificación integral de los lotes 36 y 39
 
-**Dictamen vigente: 104/150 rutas CERTIFICADAS (69,33 %), 46 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–36 y 38–40 certificados; sólo lote 37 abierto hasta el 40.**
+**Dictamen histórico al cierre de los lotes 36 y 39: 104/150 rutas CERTIFICADAS (69,33 %), 46 NO CERTIFICADAS; 54/54 prioritarias. Lote 37 aún abierto en esa intervención.**
 
 - Run [49375501138](https://github.com/solqaryn/Solqaryn/actions/runs/49375501138), SHA `549553bc45fd4127a77bb631c11c64305e08a5f7`, causal 151959572169 SUCCESS y residual 151959655338 SUCCESS. Scope Lock, 29 unitarias, comprobaciones estáticas, identidad QA y equivalencia causal, guard público, aislamiento y doble revocación PASS. Artefacto [16801188303](https://github.com/solqaryn/Solqaryn/actions/runs/49375501138/artifacts/16801188303), 1811 bytes, digest declarado sha256:d55550958b016b9dfbf0c3e7f630ebd2b0026b92a8c8f64209420fb90e0451c9; dictamen por logs y metadatos, no se afirma descarga ni inspección del ZIP en esta intervención.
 - Lote 36: alta de política, lote y serie por UI con relectura, RBAC, aislamiento A/B, 16 anchos y 11/11 conciliaciones físicas PASS. Se certifica /inventario/trazabilidad/1.

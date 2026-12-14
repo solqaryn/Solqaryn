@@ -1,5 +1,18 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## 2026-12-14 Honduras — Lote 37 CERTIFICADO; cierre integral de lotes 01–40
+
+**Dictamen vigente: 105/150 rutas CERTIFICADAS (70 %), 45 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–40: 40/40 CERTIFICADOS.**
+
+- Ruta certificada: `/inventario/costeo`, alcance QA-UI-01 del lote 37. CI [49388328920](https://github.com/solqaryn/Solqaryn/actions/runs/49388328920) SUCCESS, 2839/2839 backend y 105/105 visuales, Scope Lock y smoke; se conserva por equivalencia causal. Migración EF [49393088699](https://github.com/solqaryn/Solqaryn/actions/runs/49393088699) SUCCESS, job 152022278496, 142 tablas preservadas, 122 migraciones, datos e IAM previos intactos; respaldo descargado, verificado y ensayado. Artefacto 16808049599, digest sha256:af7586587d692ec21de6c48fad47853890adb882787bae970c546a3941b5c2c9.
+- LIVE [49398146298](https://github.com/solqaryn/Solqaryn/actions/runs/49398146298) SUCCESS, intento 1, SHA `d79efb7c18c25161ea156c27475427b598a5f20b`, causal 152040263208 y live 152040340365 SUCCESS. Identidad servida acreditada: backend `56d10fd7b2bbeb533b09cbec0ee3056ec23853d9` y frontend `d79efb7c18c25161ea156c27475427b598a5f20b`; equivalencia exacta de aplicación. QA_COSTEO_CAUSAL_MIGRATION, QA_COSTEO_STATIC_REFERENCE, QA_LOTE37_DEPLOY_IDENTITY, QA_LOTE37_PUBLIC_GUARD, QA_LOTE37_OPERATION_IDENTITY, QA_COSTEO_A_B_LIVE, QA_COSTEO_RESPONSIVE, QA_COSTEO_RBAC, QA_LOTE37_DB_RECONCILIATION, QA_LOTE37_REVOKE (doble) y QA_CIERRE_LOTE37: PASS.
+- Primera política explícita de A y B, cambio de A con cierre temporal exacto, historial, filtro, idempotencia sin duplicado, separación de propietarios, rechazo de lectura/escritura cruzadas y edición revocada en B, relectura API y MySQL, 16 anchos por empresa (32 controles) y revocación de las identidades sintéticas. Se conservaron políticas preexistentes y configuración pública; no se reasignó el legado global ni se operaron proveedores externos. Las filas sintéticas de auditoría permanecen con accesos revocados.
+- [Artefacto LIVE 16811838007](https://github.com/solqaryn/Solqaryn/actions/runs/49398146298/artifacts/16811838007), 632 bytes, digest declarado sha256:2eb296265c027ecadc3ededa85041a0a0ee56abba0b4c5258eca7e8ac0907081; dictamen por logs y metadatos, no se afirma descarga del ZIP LIVE en este cierre.
+- Se cierra la última brecha del lote 37 y el alcance 01–40; no se certifican por inferencia las 45 rutas restantes ni otros consumidores, métodos de valoración transaccional o procesos de QA ajenos a este lote. No se inicia 41. Se preservan los certificados anteriores. Cierre exclusivamente documental, sin cambios de aplicación, IAM, esquema o configuración; no repetir DDL, CI o LIVE. MAPA_ARQUITECTURA: SIN_CAMBIO. Reversión documental por revert.
+
+Los apartados anteriores son históricos y no sustituyen este dictamen vigente.
+
+
 ### 2026-12-14 — QA, lote 37: candidato integral de aislamiento de costeo y migración V13
 - Propiedad explícita `EmpresaId` de la política; el legado global `EmpresaConfiguracionId` permanece histórico y sin reasignación. El controlador y servicio exigen tenant autorizado y membresía; lectura, mutación, auditoría y cierre temporal se limitan al propietario. Primera política propia explícita; no se adopta la política global. Cierre anterior y alta nueva transaccionales, serializados por empresa.
 - EF Core: filtro y guard de escritura, mapeo/snapshot, FK e índice único de vigencia, DDL aditivo `20261214140000_QaCosteoOwnership` idéntico al ensayo 49372784364 (salvo timeout acotado); bootstrap físico y arranque QA condicionados al esquema. Frontend valida propietario, admite vacío y verifica persistencia; pruebas de aislamiento y flujo inicial/temporal. Sin cambios a las demás certificaciones ni a IAM, DEV o PROD.
