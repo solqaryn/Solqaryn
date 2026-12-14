@@ -1,4 +1,6 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TenantContextService, type TenantContextoVerificado } from '../../../core/auth/tenant-context.service';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { PermisosRuntimeService } from '../../../core/auth/permisos-runtime.service';
@@ -8,6 +10,7 @@ import { ValorizacionComponent } from './valorizacion.component';
 describe('ValorizacionComponent N5.2.G', () => {
   const permisos = { puede: vi.fn() } as unknown as PermisosRuntimeService;
   const service = { getResumen: vi.fn() } as unknown as ReporteInventarioValorizacionService;
+  const contexto=signal<TenantContextoVerificado|null>({usuarioId:1,empresaId:1,rolId:1,rolNombre:'Operador',esAdministrador:false});
 
   beforeEach(async () => {
     vi.mocked(permisos.puede).mockReset();
@@ -15,6 +18,7 @@ describe('ValorizacionComponent N5.2.G', () => {
     await TestBed.configureTestingModule({
       imports: [ValorizacionComponent],
       providers: [
+        { provide: TenantContextService, useValue: {contextoVerificado:contexto} },
         { provide: PermisosRuntimeService, useValue: permisos },
         { provide: ReporteInventarioValorizacionService, useValue: service }
       ]
@@ -22,7 +26,7 @@ describe('ValorizacionComponent N5.2.G', () => {
   });
 
   it('expone heading accesible y censura importes cuando Finanzas.Ver no está permitido', () => {
-    vi.mocked(permisos.puede).mockReturnValue(false);
+    vi.mocked(permisos.puede).mockImplementation((modulo,accion)=>modulo==='Inventario'&&accion==='Ver');
     vi.mocked(service.getResumen).mockReturnValue(of({
       success: true,
       data: {
