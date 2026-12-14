@@ -1,5 +1,14 @@
 # CHANGELOG_AI
 
+## 2026-12-14 Honduras — Certificación integral de los lotes 36 y 39
+
+**Dictamen vigente: 104/150 rutas CERTIFICADAS (69,33 %), 46 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–36 y 38–40 certificados; sólo lote 37 abierto hasta el 40.**
+
+- Run [49375501138](https://github.com/solqaryn/Solqaryn/actions/runs/49375501138), SHA `549553bc45fd4127a77bb631c11c64305e08a5f7`, causal 151959572169 SUCCESS y residual 151959655338 SUCCESS. Scope Lock, 29 unitarias, comprobaciones estáticas, identidad QA y equivalencia causal, guard público, aislamiento y doble revocación PASS. Artefacto [16801188303](https://github.com/solqaryn/Solqaryn/actions/runs/49375501138/artifacts/16801188303), 1811 bytes, digest declarado sha256:d55550958b016b9dfbf0c3e7f630ebd2b0026b92a8c8f64209420fb90e0451c9; dictamen por logs y metadatos, no se afirma descarga ni inspección del ZIP en esta intervención.
+- Lote 36: alta de política, lote y serie por UI con relectura, RBAC, aislamiento A/B, 16 anchos y 11/11 conciliaciones físicas PASS. Se certifica /inventario/trazabilidad/1.
+- Lote 39: valorización positiva del lector autorizado y censura financiera, Kardex con ajuste formal 11 a 12 y origen tipado, salud y reconciliación con conteo 12/9; filtros, rechazo, recuperación, aislamiento A/B, 80 verificaciones de ancho y tres controles físicos PASS por cierre obligatorio. Se certifican las cuatro rutas de reportes de inventario.
+- Se conservan certificados de 35, 38 y 40 por evidencia previa y digest. Lote 37 conserva ensayo 49372784364 SUCCESS, 142 tablas preservadas; el cierre agregado explícitamente sigue BLOCKED_LOTE37 por ausencia de propiedad empresarial en el runtime. No se reasignan históricos ni se aplica migración. No se inicia 41. MAPA_ARQUITECTURA: SIN_CAMBIO. Reversión documental por revert.
+
 ## 2026-12-14 Honduras — Recuperación dirigida 36 y 39; ensayo 37 aprobado
 
 **Dictamen vigente: 99/150 rutas CERTIFICADAS (66 %), 51 NO CERTIFICADAS; 54/54 prioritarias.** Los lotes 01–35, 38 y 40 conservan su certificación; no se ejecuta nuevamente ninguna operación de esos lotes. Alcance máximo: lote 40.
