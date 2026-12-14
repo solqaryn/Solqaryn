@@ -1,5 +1,5 @@
 <div class="container">
-  <h2>Asientos Contables</h2>
+  <h1>Asientos Contables</h1>
 
   @if (!mostrarFormulario()) {
     <div class="actions">
@@ -76,7 +76,7 @@
   }
 
   @if (mostrarFormulario() && !asientoSeleccionado()) {
-    <h3>Crear Asiento Contable</h3>
+    <h2>Crear Asiento Contable</h2>
     <form [formGroup]="asientoForm" (ngSubmit)="guardarAsiento()">
       <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
         <mat-form-field appearance="outline">
@@ -95,7 +95,7 @@
           <input matInput formControlName="numero">
         </mat-form-field>
       </div>
-      <h4>Detalles</h4>
+      <h3>Detalles</h3>
       <div formArrayName="detalles">
         @for (detalle of detallesFormArray.controls; track detalle; let i = $index) {
           <div [formGroupName]="i" style="display: flex; gap: 1rem; align-items: baseline;">
@@ -163,7 +163,7 @@
   }
 
   @if (mostrarFormulario() && asientoSeleccionado()) {
-    <h3>Detalles del Asiento</h3>
+    <h2>Detalles del Asiento</h2>
     <div style="display: flex; gap: 2rem; margin-bottom: 1rem;">
       <div><strong>Número:</strong> {{ asientoSeleccionado()?.numero || 'N/A' }}</div>
       <div><strong>Fecha:</strong> {{ $safeNavigationMigration(asientoSeleccionado()?.fecha) | date:'shortDate' }}</div>

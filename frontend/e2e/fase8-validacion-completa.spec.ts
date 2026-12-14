@@ -476,19 +476,33 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
     await expect(from).toBeFocused();
   });
 
+  // Separate the uncovered administrative and accounting screens so their failures
+  // cannot prevent the existing acceptance matrix from completing.
+  const routeGroups = [
+    { suffix: '', routes },
+    { suffix: ' · sucursales, clasificaciones y contabilidad', routes: [
+      '/sucursales', '/sucursales/nueva', '/tipo-clientes', '/tipo-clientes/nuevo',
+      '/asientos-contables', '/estados-financieros', '/plan-cuentas',
+      '/inventario/costeo', '/configuracion/dinamica-v5', '/periodos-contables'
+    ] }
+  ];
+  for (const group of routeGroups)
   for (const viewport of [{ width: 320, height: 568 }, { width: 1366, height: 768 }]) {
-    test('Tab y retroceso en ERP a ' + viewport.width + ' px', async ({ page }, testInfo) => {
+    test('Tab y retroceso en ERP a ' + viewport.width + ' px' + group.suffix, async ({ page }, testInfo) => {
       await installLocalInteractionTiming(page);
       test.setTimeout(240_000);
       await page.setViewportSize(viewport);
       await login(page);
-      for (const route of routes) {
+      for (const route of group.routes) {
         await page.goto(route);
         await expect(page, route).toHaveURL(url => url.pathname === route);
         const main = page.locator('main#main-content');
         await expect(main).toHaveCount(1);
         await expect(main).toBeVisible();
         await expect(main.locator('h1').first()).toBeVisible();
+        if (route === '/asientos-contables') {
+          await expect(main.getByRole('heading', { level: 1, name: 'Asientos Contables' })).toHaveCount(1);
+        }
 
         // Apply the existing platform contrast evaluator to the authenticated ERP matrix.
         await page.evaluate(() => document.fonts.ready);
