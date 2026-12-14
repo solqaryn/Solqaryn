@@ -15,6 +15,81 @@ namespace Solqaryn.Tests;
 public sealed class Priority3FileSecurityTests
 {
     [Theory]
+    [InlineData("stable")]
+    [InlineData("legacy-stable")]
+    [InlineData("duplicate-at-entry")]
+    [InlineData("conflict-at-entry")]
+    [InlineData("tenant-switch")]
+    [InlineData("duplicate-after-read")]
+    [InlineData("marker-switch")]
+    [InlineData("marker-removed")]
+    [InlineData("marker-added")]
+    [InlineData("principal-switch")]
+    [InlineData("request-switch")]
+    [InlineData("cancelled-at-entry")]
+    [InlineData("cancelled-after-read")]
+    public async Task StorageTenantResolver_RequiresUnambiguousStableRequestAcrossScopeRead(string scenario)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var context = new DefaultHttpContext();
+        var accessor = new HttpContextAccessor { HttpContext = context };
+        const string header = StorageTenantContextResolver.EmpresaHeader;
+        const string marker = Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey;
+        context.Request.Headers[header] = "3";
+        if (scenario is not ("legacy-stable" or "marker-added"))
+            context.Items[marker] = 3;
+        if (scenario == "duplicate-at-entry")
+            context.Request.Headers[header] = new Microsoft.Extensions.Primitives.StringValues(new[] { "3", "3" });
+        if (scenario == "conflict-at-entry")
+            context.Request.Headers[header] = new Microsoft.Extensions.Primitives.StringValues(new[] { "3", "4" });
+        if (scenario == "cancelled-at-entry")
+            cancellation.Cancel();
+
+        var scopes = new Mock<IUsuarioScopeService>(MockBehavior.Strict);
+        scopes.Setup(x => x.ObtenerActualAsync(3, cancellation.Token))
+            .ReturnsAsync(() =>
+            {
+                switch (scenario)
+                {
+                    case "tenant-switch": context.Request.Headers[header] = "4"; break;
+                    case "duplicate-after-read":
+                        context.Request.Headers[header] = new Microsoft.Extensions.Primitives.StringValues(new[] { "3", "3" }); break;
+                    case "marker-switch": context.Items[marker] = 4; break;
+                    case "marker-removed": context.Items.Remove(marker); break;
+                    case "marker-added": context.Items[marker] = 3; break;
+                    case "principal-switch": context.User = new System.Security.Claims.ClaimsPrincipal(); break;
+                    case "request-switch": accessor.HttpContext = new DefaultHttpContext(); break;
+                    case "cancelled-after-read": cancellation.Cancel(); break;
+                }
+                return new UsuarioTenantScopeActual(5, 3, 1, "CI", false);
+            });
+
+        try
+        {
+            if (scenario is "stable" or "legacy-stable")
+            {
+                var result = await StorageTenantContextResolver.ResolverRequeridoAsync(accessor, scopes.Object, cancellation.Token);
+                Assert.Equal(3, result.EmpresaId);
+                Assert.Equal(5, result.UsuarioId);
+            }
+            else if (scenario.StartsWith("cancelled-", StringComparison.Ordinal))
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    StorageTenantContextResolver.ResolverRequeridoAsync(accessor, scopes.Object, cancellation.Token));
+            else
+                await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+                    StorageTenantContextResolver.ResolverRequeridoAsync(accessor, scopes.Object, cancellation.Token));
+
+            scopes.Verify(x => x.ObtenerActualAsync(3, cancellation.Token),
+                scenario is "duplicate-at-entry" or "conflict-at-entry" or "cancelled-at-entry" ? Times.Never() : Times.Once());
+            scopes.VerifyNoOtherCalls();
+        }
+        finally
+        {
+            accessor.HttpContext = null;
+        }
+    }
+
+    [Theory]
     [InlineData(false, "stable")]
     [InlineData(true, "stable")]
     [InlineData(false, "header")]

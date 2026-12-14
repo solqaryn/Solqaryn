@@ -145,8 +145,10 @@ public static class StorageTenantContextResolver
                 "La operación de almacenamiento requiere un contexto tenant verificado por el servidor.");
         }
 
-        var rawEmpresaId = httpContext.Request.Headers[EmpresaHeader].FirstOrDefault();
-        if (!int.TryParse(rawEmpresaId, out var empresaId) || empresaId <= 0)
+        cancellationToken.ThrowIfCancellationRequested();
+        var principal = httpContext.User;
+        var selector = httpContext.Request.Headers[EmpresaHeader];
+        if (selector.Count != 1 || !int.TryParse(selector[0], out var empresaId) || empresaId <= 0)
         {
             throw new ForbiddenAccessException(
                 "La operación de almacenamiento requiere un EmpresaId de contexto válido.");
@@ -163,6 +165,22 @@ public static class StorageTenantContextResolver
         }
 
         var scope = await usuarioScopeService.ObtenerActualAsync(empresaId, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // La autorización obtenida durante el await solo corresponde a la
+        // petición, actor y selección originales. No reutilizarla si cambian.
+        var selectorActual = httpContext.Request.Headers[EmpresaHeader];
+        if (!ReferenceEquals(httpContextAccessor?.HttpContext, httpContext) ||
+            !ReferenceEquals(httpContext.User, principal) ||
+            selectorActual.Count != 1 ||
+            !int.TryParse(selectorActual[0], out var empresaActual) ||
+            empresaActual != empresaId ||
+            VerifiedCommercialTenant.Resolve(httpContext) != empresaRbac)
+        {
+            throw new ForbiddenAccessException(
+                "El contexto tenant cambió durante la verificación de almacenamiento.");
+        }
+
         if (scope is null || scope.EmpresaId != empresaId)
         {
             throw new ForbiddenAccessException(
