@@ -258,6 +258,17 @@ jobs:
             assert(Number.isFinite(m.cls) && m.cls >= 0 && m.cls <= 0.1);
             assert(Number.isFinite(m.sampleUntilMs) && m.sampleUntilMs >= m.lcpMs);
             assert(Number.isInteger(m.layoutShiftCount) && m.layoutShiftCount >= 0);
+            const input = JSON.parse(readUnique(`c05-input-${width}.json`).toString('utf8'));
+            assert.equal(input.scope, 'laboratorio-local-primera-entrada-no-inp-campo');
+            assert.equal(input.event, 'keydown');
+            for (const key of ['startTimeMs', 'processingStartMs', 'processingEndMs', 'inputDelayMs', 'durationMs']) {
+              assert(Number.isFinite(input[key]) && input[key] >= 0);
+            }
+            assert(input.startTimeMs >= m.sampleUntilMs);
+            assert(input.processingStartMs >= input.startTimeMs);
+            assert(input.processingEndMs >= input.processingStartMs);
+            assert.equal(input.inputDelayMs, input.processingStartMs - input.startTimeMs);
+            console.log(`C05 ${width}: first-input local ${input.inputDelayMs} ms (no INP de campo)`);
             const png = readUnique(`c05-layout-${width}.png`);
             assert(png.length > 33 && png.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')));
             assert.equal(png.toString('ascii', 12, 16), 'IHDR');

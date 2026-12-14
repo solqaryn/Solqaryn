@@ -127,6 +127,49 @@ function verificarCargaLocal(metrics: Awaited<ReturnType<typeof medirCargaLocal>
 }
 
 
+// Primera entrada real de teclado, mediante Event Timing nativo. No es INP
+// de campo ni un sustituto de la prueba sobre hardware movil.
+async function medirPrimeraEntradaLocal(page: Page) {
+  return page.evaluate(async () => {
+    if (!PerformanceObserver.supportedEntryTypes.includes('first-input')) {
+      throw Error('Chromium no expone first-input');
+    }
+    type Entrada = PerformanceEntry & { processingStart: number; processingEnd: number };
+    return new Promise<{
+      scope: string; event: string; startTimeMs: number;
+      processingStartMs: number; processingEndMs: number;
+      inputDelayMs: number; durationMs: number;
+    }>((resolve, reject) => {
+      const observer = new PerformanceObserver(list => {
+        const first = list.getEntries()[0] as Entrada | undefined;
+        if (!first) return;
+        window.clearTimeout(timer);
+        observer.disconnect();
+        resolve({
+          scope: 'laboratorio-local-primera-entrada-no-inp-campo',
+          event: first.name,
+          startTimeMs: first.startTime,
+          processingStartMs: first.processingStart,
+          processingEndMs: first.processingEnd,
+          inputDelayMs: first.processingStart - first.startTime,
+          durationMs: first.duration
+        });
+      });
+      const timer = window.setTimeout(() => {
+        observer.disconnect();
+        reject(Error('Sin evidencia nativa de primera entrada'));
+      }, 3000);
+      try {
+        observer.observe({ type: 'first-input', buffered: true });
+      } catch (error) {
+        window.clearTimeout(timer);
+        observer.disconnect();
+        reject(error);
+      }
+    });
+  });
+}
+
 function esDirectorio(url: string) {
   const u = new URL(url);
   return u.port === '5005' && u.pathname === '/plataforma/empresas';
@@ -189,6 +232,18 @@ for (const width of [320, 375, 768, 1280]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
     expect(gets).toBe(1);
     expect(writes).toEqual([]);
+    const input = await medirPrimeraEntradaLocal(page);
+    expect(input.event).toBe('keydown');
+    expect(input.startTimeMs).toBeGreaterThanOrEqual(metrics.sampleUntilMs);
+    for (const value of [input.startTimeMs, input.processingStartMs, input.processingEndMs, input.inputDelayMs, input.durationMs]) {
+      expect(Number.isFinite(value)).toBe(true);
+      expect(value).toBeGreaterThanOrEqual(0);
+    }
+    expect(input.processingStartMs).toBeGreaterThanOrEqual(input.startTimeMs);
+    expect(input.processingEndMs).toBeGreaterThanOrEqual(input.processingStartMs);
+    const inputPath = info.outputPath(`c05-input-${width}.json`);
+    await writeFile(inputPath, JSON.stringify(input, null, 2), 'utf8');
+    await info.attach('first-input-' + width, { path: inputPath, contentType: 'application/json' });
     if(width === 1280){
       const [second] = await Promise.all([page.waitForResponse(r=>esDirectorio(r.url()) && r.request().method()==='GET'),page.getByRole('button',{name:'Siguiente',exact:true}).click()]);
       expect(second.status()).toBe(200);
