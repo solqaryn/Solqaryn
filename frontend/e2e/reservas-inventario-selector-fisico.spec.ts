@@ -62,7 +62,7 @@ test.describe('Reservas de inventario - selector físico', () => {
             }],
             page: 1,
             pageSize: 200,
-            totalItems: 1,
+            totalCount: 1,
             totalPages: 1
           }
         })
@@ -76,7 +76,7 @@ test.describe('Reservas de inventario - selector físico', () => {
       await route.fulfill({
         status: 201,
         contentType: 'application/json',
-        body: JSON.stringify({ success: true, message: 'Creada', data: { id: 701 } })
+        body: JSON.stringify({ success: true, message: 'Creada', data: { id: 701, numero: 'RES-E2E-701', estado: 'Borrador', ventaId: null, fechaExpiracion: null, detalles: [{ id: 1, productoVarianteId: 101, almacenId: 11, ubicacionAlmacenId: 31, cantidadReservada: 4, cantidadConsumida: 0 }] } })
       });
     });
 
@@ -134,7 +134,7 @@ test.describe('Reservas de inventario - selector físico', () => {
             }],
             page: 1,
             pageSize: 200,
-            totalItems: 1,
+            totalCount: 1,
             totalPages: 1
           }
         })

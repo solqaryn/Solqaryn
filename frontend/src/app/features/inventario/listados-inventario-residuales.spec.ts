@@ -491,6 +491,62 @@ describe('QA — operaciones de documentos: identidad y estado confirmados', () 
     expect(servicio.generarAjuste).toHaveBeenCalledTimes(1);
   });
 
+
+  it('Reserva no conserva una lectura vacía ni repite una activación sin emisión', async () => {
+    const documento = { id: 1, numero: 'RS-QA', estado: 'Borrador', detalles: [] };
+    const servicio = { getById: vi.fn().mockReturnValueOnce(EMPTY).mockReturnValueOnce(of(ok(documento))),
+      activar: vi.fn(() => EMPTY) };
+    const c = TestBed.runInInjectionContext(() => new ReservaInventarioDetailComponent(route, router,
+      servicio as unknown as ReservaInventarioService, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    expect(c.loading).toBe(false);
+    expect(c.error).toContain('verificar');
+    c.cargar();
+    expect(c.reserva?.estado).toBe('Borrador');
+    await c.activar();
+    expect(c.reserva).toBeNull();
+    expect(c.mensaje).toBe('');
+    await c.activar();
+    expect(servicio.activar).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])('Reserva exige conservar la línea física al activar (%s)', async alterado => {
+    const linea = { id: 8, productoVarianteId: 2, almacenId: 3, ubicacionAlmacenId: null, cantidadReservada: 2, cantidadConsumida: 0 };
+    const documento = { id: 1, numero: 'RS-QA', estado: 'Borrador', detalles: [linea] };
+    const activo = { ...documento, estado: 'Activa' };
+    const servicio = { getById: vi.fn().mockReturnValueOnce(of(ok(documento))).mockReturnValue(of(ok(activo))),
+      activar: vi.fn(() => of(ok({ ...activo,
+        detalles: [{ ...linea, cantidadReservada: alterado ? 3 : 2 }] }))) };
+    const c = TestBed.runInInjectionContext(() => new ReservaInventarioDetailComponent(route, router,
+      servicio as unknown as ReservaInventarioService, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    await c.activar();
+    if (alterado) { expect(c.reserva).toBeNull(); expect(c.mensaje).toBe(''); }
+    else { expect(c.reserva?.estado).toBe('Activa'); expect(c.mensaje).toBe('Reserva activada.'); }
+    await c.activar();
+    expect(servicio.activar).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['empty', 'stale', 'altered'])('Reserva invalida una relectura no concordante (%s)', async modo => {
+    const linea = { id: 8, productoVarianteId: 2, almacenId: 3, ubicacionAlmacenId: null, cantidadReservada: 2, cantidadConsumida: 0 };
+    const documento = { id: 1, numero: 'RS-QA', estado: 'Borrador', detalles: [linea] };
+    const activo = { ...documento, estado: 'Activa' };
+    const lectura = modo === 'empty' ? EMPTY : of(ok(modo === 'stale' ? documento :
+      { ...activo, detalles: [{ ...linea, cantidadReservada: 3 }] }));
+    const servicio = { getById: vi.fn().mockReturnValueOnce(of(ok(documento))).mockReturnValueOnce(lectura),
+      activar: vi.fn(() => of(ok(activo))) };
+    const c = TestBed.runInInjectionContext(() => new ReservaInventarioDetailComponent(route, router,
+      servicio as unknown as ReservaInventarioService, permisos as unknown as PermisosRuntimeService));
+    c.ngOnInit();
+    await c.activar();
+    expect(servicio.getById).toHaveBeenCalledTimes(2);
+    expect(c.reserva).toBeNull();
+    expect(c.mensaje).toBe('');
+    expect(c.procesando).toBe(false);
+    await c.activar();
+    expect(servicio.activar).toHaveBeenCalledTimes(1);
+  });
+
   it('Reserva descarta una respuesta tardía tras cambiar de empresa y no anuncia éxito', async () => {
     const documento = { id: 1, numero: 'RS-QA', estado: 'Borrador', detalles: [] };
     const respuesta = new Subject<unknown>();

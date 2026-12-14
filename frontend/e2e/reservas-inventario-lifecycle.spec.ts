@@ -33,14 +33,19 @@ test.describe('Reservas de inventario - UX y lifecycle', () => {
     await login(page);
 
     await page.route('**/reservas-inventario?page=1&pageSize=20', async route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: '', data: { items: [borrador], totalCount: 1, page: 1, pageSize: 20 } }) }));
+    let activada = false;
+    const activa = { ...borrador, estado: 'Activa', fechaActivacion: '2026-08-17T10:15:00Z' };
     await page.route('**/reservas-inventario/801', async route => {
       if (route.request().method() === 'GET') {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: '', data: borrador }) });
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: '', data: activada ? activa : borrador }) });
         return;
       }
       await route.continue();
     });
-    await page.route('**/reservas-inventario/801/activar', async route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: 'Reserva activada correctamente.', data: { ...borrador, estado: 'Activa', fechaActivacion: '2026-08-17T10:15:00Z' } }) }));
+    await page.route('**/reservas-inventario/801/activar', async route => {
+      activada = true;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: 'Reserva activada correctamente.', data: activa }) });
+    });
 
     await page.goto('/inventario/reservas');
     await expect(page.getByRole('heading', { name: 'Reservas de inventario' })).toBeVisible();

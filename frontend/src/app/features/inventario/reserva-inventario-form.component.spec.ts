@@ -8,6 +8,7 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 import { ReservaInventarioService } from '../../services/reserva-inventario.service';
 import { ExistenciaVarianteService } from '../../services/existencia-variante.service';
 import { ReservaInventarioFormComponent } from './reserva-inventario-form.component';
+import { AppAlertService } from '../../shared/alerts/app-alert.service';
 
 describe('QA reserva: recuperación de catálogo y borrador verificado', () => {
   const inicial: TenantContextoVerificado = { usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'Operador', esAdministrador: false };
@@ -16,7 +17,7 @@ describe('QA reserva: recuperación de catálogo y borrador verificado', () => {
   const stock = { id: 7, productoVarianteId: 2, almacenId: 3, ubicacionAlmacenId: null, stockDisponible: 5 };
   const page = (totalCount = 1) => ({ success: true, data: { items: [stock], page: 1, pageSize: 200, totalCount, totalPages: 1 } });
   const draft = { success: true, data: { id: 9, numero: 'RES-9', estado: 'Borrador', ventaId: null,
-    fechaExpiracion: null, detalles: [{ id: 1, productoVarianteId: 2, almacenId: 3, ubicacionAlmacenId: null, cantidadReservada: 1 }] } };
+    fechaExpiracion: null, detalles: [{ id: 1, productoVarianteId: 2, almacenId: 3, ubicacionAlmacenId: null, cantidadReservada: 1, cantidadConsumida: 0 }] } };
   const existencias = { getPaged: vi.fn() };
   const reservas = { getById: vi.fn(), create: vi.fn(), update: vi.fn() };
   const router = { navigate: vi.fn() };
@@ -28,7 +29,8 @@ describe('QA reserva: recuperación de catálogo y borrador verificado', () => {
     reservas.getById.mockReturnValue(of(draft));
     TestBed.configureTestingModule({ providers: [
       { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
-      { provide: PermisosRuntimeService, useValue: permisos }
+      { provide: PermisosRuntimeService, useValue: permisos },
+      { provide: AppAlertService, useValue: { confirmar: async () => true } }
     ] });
   });
   function create(id: string | null = '9') {
@@ -94,5 +96,76 @@ describe('QA reserva: recuperación de catálogo y borrador verificado', () => {
     expect(nuevo.catalogosValidos).toBe(false);
     await nuevo.guardar();
     expect(reservas.create).not.toHaveBeenCalled();
+  });
+
+  function seleccionar(c: ReservaInventarioFormComponent): void {
+    c.detalles.at(0).patchValue({ existenciaVarianteId: 7, cantidad: 1 });
+    c.onExistenciaChange(0);
+  }
+
+  it.each([null, '9'])('no reenvía ni recarga un guardado sin respuesta (%s)', async id => {
+    reservas.create.mockReturnValue(EMPTY);
+    reservas.update.mockReturnValue(EMPTY);
+    const c = create(id);
+    if (!id) seleccionar(c);
+    await c.guardar();
+    expect(c.guardadoFinalizado).toBe(true);
+    expect(c.registroListo).toBe(false);
+    expect(c.error).toContain('verificar el guardado');
+    c.recargar();
+    await c.guardar();
+    expect(existencias.getPaged).toHaveBeenCalledTimes(1);
+    expect(id ? reservas.update : reservas.create).toHaveBeenCalledTimes(1);
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('comprueba alcance físico y evita reenvío (%s)', async alterado => {
+    reservas.create.mockReturnValue(of({ ...draft, data: { ...draft.data, detalles: [
+      { ...draft.data.detalles[0], cantidadReservada: alterado ? 2 : 1 }
+    ] } }));
+    const c = create(null);
+    seleccionar(c);
+    await c.guardar();
+    expect(c.guardadoFinalizado).toBe(true);
+    expect(c.registroListo).toBe(false);
+    if (alterado) {
+      expect(c.error).toContain('verificar');
+      expect(router.navigate).not.toHaveBeenCalled();
+    } else {
+      expect(router.navigate).toHaveBeenCalledWith(['/inventario/reservas', 9]);
+    }
+    c.recargar();
+    await c.guardar();
+    expect(reservas.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('rechaza editar la venta que el contrato no permite modificar', async () => {
+    const c = create();
+    c.form.patchValue({ ventaId: 99 });
+    await c.guardar();
+    expect(c.error).toContain('venta vinculada');
+    expect(reservas.update).not.toHaveBeenCalled();
+  });
+
+  it('rechaza dos IDs para una misma clave física', () => {
+    existencias.getPaged.mockReturnValue(of({ success: true, data: {
+      items: [stock, { ...stock, id: 8 }], page: 1, pageSize: 200, totalCount: 2, totalPages: 1
+    } }));
+    const c = create(null);
+    expect(c.catalogosValidos).toBe(false);
+    expect(c.registroListo).toBe(false);
+  });
+
+  it('reconcilia una expiración UTC persistida sin sufijo', async () => {
+    const c = create(null);
+    seleccionar(c);
+    const fecha = new Date(Date.now() + 3600000);
+    const local = new Date(fecha.getTime() - fecha.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+    c.form.patchValue({ fechaExpiracion: local });
+    reservas.create.mockReturnValue(of({ ...draft, data: { ...draft.data,
+      fechaExpiracion: new Date(local).toISOString().slice(0,-1)
+    } }));
+    await c.guardar();
+    expect(router.navigate).toHaveBeenCalledWith(['/inventario/reservas', 9]);
   });
 });

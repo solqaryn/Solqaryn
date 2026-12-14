@@ -49,7 +49,7 @@ test('rechaza dos líneas de la misma existencia física antes de llamar al API'
           }],
           page: 1,
           pageSize: 200,
-          totalItems: 1,
+          totalCount: 1,
           totalPages: 1
         }
       })

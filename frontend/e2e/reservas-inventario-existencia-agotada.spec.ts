@@ -24,7 +24,7 @@ test('deshabilita en el selector una existencia sin stock disponible', async ({ 
         items: [{ id: 999, productoVarianteId: 199, productoNombre: 'Agotado', varianteSku: 'AG-0', almacenId: 11, almacenCodigo: 'ALM-01', almacenNombre: 'Principal', ubicacionAlmacenId: null, ubicacionCodigo: null, ubicacionNombre: null, stockFisico: 5, stockReservado: 5, stockDisponible: 0, stockTransito: 0, stockMinimo: 1, stockMaximo: null, tieneStockBajo: true, estaAgotada: true, fechaCreacion: '2026-08-17T00:00:00Z', fechaActualizacion: '2026-08-17T00:00:00Z' }],
         page: 1,
         pageSize: 200,
-        totalItems: 1,
+        totalCount: 1,
         totalPages: 1
       }
     })

@@ -47,7 +47,7 @@ test.describe('Reservas de inventario - formulario', () => {
             }],
             page: 1,
             pageSize: 200,
-            totalItems: 1,
+            totalCount: 1,
             totalPages: 1
           }
         })

@@ -7,7 +7,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { finalize, map, takeWhile, timer, type Subscription } from 'rxjs';
+import { defaultIfEmpty, finalize, map, switchMap, takeWhile, timer, type Subscription } from 'rxjs';
 import { documentoInventarioValido } from './contexto-listado-inventario';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { ReservaInventario } from '../../core/models/reserva-inventario.model';
@@ -80,7 +80,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
     </div>
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  styles: [`.modal-page{padding:0;min-width:0}.page{padding:24px;display:grid;gap:20px}.header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.header h1{margin:4px 0}.eyebrow{margin:12px 0 0;text-transform:uppercase;letter-spacing:.08em;font-size:.72rem;font-weight:700;color:var(--primary,#3f51b5)}.actions{display:flex;flex-wrap:wrap;gap:8px}.actions mat-icon{margin-right:5px}.state{min-height:180px;display:flex;align-items:center;justify-content:center;gap:12px;border:1px dashed #d0d5dd;border-radius:12px}.state.error{color:#b42318}.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.summary div,.audit{padding:14px;border:1px solid #e4e7ec;border-radius:12px;background:#fff}.summary span{display:block;color:#667085;font-size:.78rem;margin-bottom:4px}.message{padding:12px;border-radius:10px;background:#ecfdf3;color:#027a48}.table-wrap{overflow:auto;border:1px solid #e4e7ec;border-radius:12px}table{width:100%;border-collapse:collapse;min-width:780px}th,td{padding:14px 16px;text-align:left;border-bottom:1px solid #eaecf0}th{font-size:.78rem;text-transform:uppercase;color:#667085;background:#f9fafb}td small{display:block;color:#667085;margin-top:3px}.audit p{margin:6px 0 0;color:#475467}@media(max-width:800px){.page{padding:16px}.header{flex-direction:column}.summary{grid-template-columns:1fr 1fr}}@media(max-width:520px){.summary{grid-template-columns:1fr}}`]
+  styles: [`.modal-page{padding:0;min-width:0}.page{padding:24px;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:20px}.header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.header h1{margin:4px 0}.eyebrow{margin:12px 0 0;text-transform:uppercase;letter-spacing:.08em;font-size:.72rem;font-weight:700;color:var(--primary,#3f51b5)}.actions{display:flex;flex-wrap:wrap;gap:8px}.actions mat-icon{margin-right:5px}.state{min-height:180px;display:flex;align-items:center;justify-content:center;gap:12px;border:1px dashed #d0d5dd;border-radius:12px}.state.error{color:#b42318}.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.summary div,.audit{min-width:0;overflow-wrap:anywhere;padding:14px;border:1px solid #e4e7ec;border-radius:12px;background:#fff}.summary span{display:block;color:#667085;font-size:.78rem;margin-bottom:4px}.message{padding:12px;border-radius:10px;background:#ecfdf3;color:#027a48}.table-wrap{overflow:auto;border:1px solid #e4e7ec;border-radius:12px}table{width:100%;border-collapse:collapse;min-width:780px}th,td{padding:14px 16px;text-align:left;border-bottom:1px solid #eaecf0}th{font-size:.78rem;text-transform:uppercase;color:#667085;background:#f9fafb}td small{display:block;color:#667085;margin-top:3px}.audit p{margin:6px 0 0;color:#475467}@media(max-width:800px){.page{padding:16px}.header{flex-direction:column}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.summary{grid-template-columns:1fr}}`]
 })
 export class ReservaInventarioDetailComponent implements OnInit {
   readonly editor = crearEditorInstitucional('MovimientosInventario');
@@ -109,7 +109,7 @@ export class ReservaInventarioDetailComponent implements OnInit {
   get puedeCambiarEstado(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'CambiarEstado'); }
   get reservaPuedeExpirar(): boolean {
     if (this.reserva?.estado !== 'Activa' || !this.reserva.fechaExpiracion) return false;
-    const expiracion = Date.parse(this.reserva.fechaExpiracion);
+    const expiracion = this.instantePersistido(this.reserva.fechaExpiracion);
     return Number.isFinite(expiracion) && expiracion <= Math.max(this.ahora(), Date.now());
   }
 
@@ -123,7 +123,7 @@ export class ReservaInventarioDetailComponent implements OnInit {
       this.loading = false; this.error = 'Registro no autorizado o inválido.'; return;
     }
     this.loading = true;
-    this.consulta = this.service.getById(this.id).pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
+    this.consulta = this.service.getById(this.id).pipe(defaultIfEmpty(null), takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.loading = false)).subscribe({
       next: r => {
         if (!this.editor.valido('Ver')) return;
         if (r?.success !== true || !documentoInventarioValido(r.data, this.id, this.estadosValidos)) {
@@ -198,14 +198,25 @@ export class ReservaInventarioDetailComponent implements OnInit {
   volver(): void { if (this.procesando || this.editor.pendiente()) return; if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/inventario/reservas']); }
   descripcionProducto(d: ReservaInventario['detalles'][number]): string { return [d.productoMarca, d.productoModelo, d.productoColor, d.productoTalla].filter(Boolean).join(' · '); }
   private ejecutar(factory: () => ReturnType<ReservaInventarioService['activar']>, ok: string, estado: string, permiso: string): void {
-    if (this.procesando || this.loading || this.editor.pendiente() || !this.reserva || !this.editor.valido(permiso)) return;
+    const anterior = this.reserva;
+    if (this.procesando || this.loading || this.editor.pendiente() || !anterior || !this.editor.valido(permiso)) return;
     this.procesando = true;
     this.error = '';
     this.mensaje = '';
-    factory().pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.procesando = false)).subscribe({
+    const vigente = () => this.editor.valido('Ver') && this.editor.valido(permiso);
+    factory().pipe(
+      switchMap(r => {
+        if (!vigente() || r?.success !== true || !documentoInventarioValido(r.data, this.id, [estado]) ||
+            !this.alcanceCoincide(anterior, r.data, estado)) throw new Error('Resultado de reserva no verificable.');
+        return this.service.getById(this.id);
+      }),
+      defaultIfEmpty(null),
+      takeUntilDestroyed(this.editor.destroyRef),
+      finalize(() => this.procesando = false)
+    ).subscribe({
       next: r => {
-        if (!this.editor.valido('Ver') || !this.editor.valido(permiso) || r?.success !== true ||
-            !documentoInventarioValido(r.data, this.id, [estado])) {
+        if (!vigente() || r?.success !== true || !documentoInventarioValido(r.data, this.id, [estado]) ||
+            !this.alcanceCoincide(anterior, r.data, estado)) {
           this.invalidarOperacion(); return;
         }
         this.mostrarReserva(r.data);
@@ -215,12 +226,27 @@ export class ReservaInventarioDetailComponent implements OnInit {
     });
   }
 
+  private alcanceCoincide(anterior: ReservaInventario, actual: ReservaInventario, estado: string): boolean {
+    return actual.numero === anterior.numero && (actual.ventaId ?? null) === (anterior.ventaId ?? null) &&
+      (actual.fechaExpiracion == null ? null : this.instantePersistido(actual.fechaExpiracion)) ===
+        (anterior.fechaExpiracion == null ? null : this.instantePersistido(anterior.fechaExpiracion)) &&
+      actual.detalles.length === anterior.detalles.length && anterior.detalles.every(linea =>
+        actual.detalles.some(d => d.id === linea.id && d.productoVarianteId === linea.productoVarianteId &&
+          d.almacenId === linea.almacenId && (d.ubicacionAlmacenId ?? null) === (linea.ubicacionAlmacenId ?? null) &&
+          d.cantidadReservada === linea.cantidadReservada &&
+          d.cantidadConsumida === (estado === 'Consumida' ? linea.cantidadReservada : linea.cantidadConsumida)));
+  }
+
+  private instantePersistido(value: string): number {
+    return Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : value + 'Z');
+  }
+
   private mostrarReserva(reserva: ReservaInventario | null): void {
     this.expiracion?.unsubscribe();
     this._reserva = reserva;
     const ahora = Date.now();
     this.ahora.set(ahora);
-    const vencimiento = reserva?.fechaExpiracion ? Date.parse(reserva.fechaExpiracion) : NaN;
+    const vencimiento = reserva?.fechaExpiracion ? this.instantePersistido(reserva.fechaExpiracion) : NaN;
     if (reserva?.estado === 'Activa' && Number.isFinite(vencimiento) && vencimiento > ahora) {
       this.expiracion = timer(1000, 1000).pipe(
         map(() => Date.now()),

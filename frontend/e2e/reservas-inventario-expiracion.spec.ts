@@ -46,7 +46,7 @@ test('rechaza expiración pasada antes de enviar la reserva al backend', async (
           }],
           page: 1,
           pageSize: 200,
-          totalItems: 1,
+          totalCount: 1,
           totalPages: 1
         }
       })

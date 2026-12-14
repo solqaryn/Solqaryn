@@ -58,10 +58,10 @@ test('carga todas las páginas de existencias antes de habilitar el selector fí
         success: true,
         message: 'OK',
         data: {
-          items: pageNumber === 1 ? [existencia(1, 'Primera página')] : [existencia(2, 'Segunda página')],
+          items: pageNumber === 1 ? Array.from({ length: 200 }, (_, i) => existencia(i + 1, 'Primera página ' + (i + 1))) : [existencia(201, 'Segunda página')],
           page: pageNumber,
           pageSize: 200,
-          totalItems: 2,
+          totalCount: 201,
           totalPages: 2
         }
       })
@@ -73,6 +73,6 @@ test('carga todas las páginas de existencias antes de habilitar el selector fí
   await expect(selector).toBeVisible();
   await selector.focus();
   await selector.press('Enter');
-  await expect(page.getByRole('option', { name: /Segunda página.*SKU-2/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Segunda página.*SKU-201/ })).toBeVisible();
   expect(paginas).toEqual([1, 2]);
 });
