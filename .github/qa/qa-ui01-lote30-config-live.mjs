@@ -298,6 +298,8 @@ async function configuration(page,grants){
   const body=tf.locator('textarea[formcontrolname="cuerpo"]');
   const getButton=(card,label)=>card.getByRole('button',{name:label,exact:true});
   const go=()=>page.goto(FRONT+path,{waitUntil:'domcontentloaded'});
+  const capabilitiesPath='/empresa-configuracion/plataforma/capacidades';
+  let capabilities;
   const matches=url=>apiMatch(url,listPath);
   let failures=0;
   const fail=async route=>{
@@ -308,7 +310,15 @@ async function configuration(page,grants){
   stage='tenant configuration load recovery';
   await page.route(matches,fail);
   try{
-    await go();
+    // The shell renders the global automation card only after a verified
+    // platform read grant. Tenant administrator status is not that grant.
+    stage='authenticated platform capabilities';
+    const [capabilityResponse]=await Promise.all([waitGet(page,capabilitiesPath,{},null,90000),go()]);
+    console.log('QA_LOTE30_LIVE_PLATFORM_CAPABILITIES_HTTP='+capabilityResponse.status());
+    capabilities=await envelope(capabilityResponse,capabilitiesPath);
+    check(['ver','editar','crear','activar','desactivar'].every(key=>typeof capabilities?.[key]==='boolean'),'platform capabilities contract');
+    console.log('QA_LOTE30_LIVE_PLATFORM_VIEW='+String(capabilities.ver));
+    stage='tenant configuration load recovery';
     await expect(config.getByRole('alert')).toBeVisible();
     await expect(templates.getByRole('alert')).toBeVisible();
     await expect(cf).toHaveCount(0);
@@ -353,27 +363,42 @@ async function configuration(page,grants){
     }
     throw Error('QA_LOTE30_LIVE_NO_GO:tenant read recovery exhausted');
   };
-  stage='tenant cards real reads';
+  stage='tenant config real read';
   const before=await reload(config,'Reintentar');
+  stage='tenant templates real read';
   const templateBefore=await reload(templates,'Reintentar');
   check(equalData(before,templateBefore),'both cards have same verified configuration');
+  stage='tenant config form visible';
   await expect(cf).toBeVisible();
+  stage='tenant templates form visible';
   await expect(tf).toBeVisible();
+  stage='tenant config fields readback';
   check(await name.inputValue()===before.nombre,'company name equals verified data');
   check(await cf.locator('input[formcontrolname="moneda"]').inputValue()===before.moneda,'company currency equals verified data');
   check(await cf.locator('input[formcontrolname="zonaHoraria"]').inputValue()===before.zonaHoraria,'company timezone equals verified data');
   check(await tax.inputValue()===(before.impuestosJson||'{}'),'company tax policy equals verified data');
   check(await cf.locator('textarea[formcontrolname="emisionJson"]').inputValue()===(before.emisionJson||'{}'),'company emission policy equals verified data');
+  stage='tenant templates list count';
   await expect(templates.locator('button.template-item')).toHaveCount(before.plantillasCorreo.length);
+  stage='tenant templates empty state';
   if(!before.plantillasCorreo.length)await expect(templates.getByText('No hay plantillas configuradas.',{exact:true})).toBeVisible();
-  // Presence only for adjacent cards; their mutations are outside this evidence.
-  for(const selector of ['app-whatsapp-business-card','app-email-empresarial-card','app-suscripcion-saas-card','app-secuencia-documento-card','app-automatizacion-configuracion-card']){
-    await expect(host.locator(selector)).toBeAttached();
+  // Four tenant cards are unconditional. Platform automation is mandatory
+  // only for a verified platform read grant; otherwise it MUST be absent.
+  for(const selector of ['app-whatsapp-business-card','app-email-empresarial-card','app-suscripcion-saas-card','app-secuencia-documento-card']){
+    stage='adjacent tenant card '+selector;
+    await expect(host.locator(selector)).toHaveCount(1);
   }
+  stage='platform automation card authorization';
+  const platformAutomation=host.locator('app-automatizacion-configuracion-card');
+  await expect(platformAutomation).toHaveCount(capabilities.ver?1:0);
+  const platformAutomationPresent=(await platformAutomation.count())===1;
+  check(platformAutomationPresent===capabilities.ver,'platform automation visibility matches verified grant');
+  console.log('QA_LOTE30_LIVE_ADJACENT=PASS tenant=4 platformView='+String(capabilities.ver)+' platformCard='+String(platformAutomationPresent));
   await geometry(page,'company configuration',name);
   await geometry(page,'mail templates',type);
   const result={path,recovery:true,configWidths:16,templateWidths:16,populated:before.plantillasCorreo.length>0,
-    editable,invalidJsonRejected:false,draftDiscarded:false,templateDraftDiscarded:false,templateReadback:false,unchanged:false,adjacentCards:5};
+    editable,invalidJsonRejected:false,draftDiscarded:false,templateDraftDiscarded:false,templateReadback:false,unchanged:false,
+    adjacentCards:4+Number(platformAutomationPresent),platformView:capabilities.ver,platformAutomationPresent};
   stage='tenant drafts without persistence';
   if(editable){
     await expect(name).toBeEditable();
@@ -469,7 +494,7 @@ async function run(){
       stage='final identity and evidence';
       const end=await identity(ctx);
       check(start.back===end.back&&start.front===end.front,'stable served identity');
-      check(businessWrites===0&&route.unchanged&&route.recovery&&(!route.editable||(route.invalidJsonRejected&&route.draftDiscarded&&route.templateDraftDiscarded))&&(!route.populated||route.templateReadback),'read-only completeness');
+      check(businessWrites===0&&route.unchanged&&route.recovery&&(!route.editable||(route.invalidJsonRejected&&route.draftDiscarded&&route.templateDraftDiscarded))&&(!route.populated||route.templateReadback)&&typeof route.platformView==='boolean'&&route.platformAutomationPresent===route.platformView&&route.adjacentCards===4+Number(route.platformView),'read-only completeness');
       const report={repository:'solqaryn/Solqaryn',branch:'qa',head:process.env.GITHUB_SHA,start,end,
         authenticated:true,anonymousGuard:true,tenantVerified:true,route,businessWrites};
       writeFileSync('qa-ui01-lote30-config-live.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});
