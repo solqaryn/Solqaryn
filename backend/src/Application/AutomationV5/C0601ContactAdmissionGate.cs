@@ -54,7 +54,7 @@ public sealed class C0601ContactAdmissionGate
 
     internal async ValueTask<C0601ContactConsentPreflight.Decision> ReserveAsync(
         C0601ContactPolicySnapshot snapshot, string nonce, TimeProvider clock,
-        CancellationToken cancellationToken)
+        IC0601InstitutionalContactPolicySource policySource, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var limits = snapshot.AdmissionPolicy;
@@ -71,9 +71,15 @@ public sealed class C0601ContactAdmissionGate
             if (!IsDigest(partition))
                 return new("CONTACT_ADMISSION_UNAVAILABLE", false);
 
-            // The consent snapshot was checked before obtaining this context.
-            // Recheck its time bounds immediately before the reservation.
-            // Any future capture must separately revalidate current consent.
+            // Do not inherit stale consent, input limits or quotas across the context await.
+            // Reject changed snapshots rather than mixing revisions. This is not an
+            // atomic policy/store transaction; any future capture must revalidate.
+            var current = await policySource.ReadCurrentAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (current is null || current != snapshot ||
+                current.ValidFromUtc.Offset != TimeSpan.Zero ||
+                current.ValidUntilUtc.Offset != TimeSpan.Zero)
+                return new("CONTACT_POLICY_UNAVAILABLE", false);
             var now = clock.GetUtcNow();
             if (now.Offset != TimeSpan.Zero || now < snapshot.ValidFromUtc ||
                 now >= snapshot.ValidUntilUtc)

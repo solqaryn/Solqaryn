@@ -98,6 +98,22 @@ public sealed class C0601M0606ContactAdmissionMysqlTests
             Assert.True((await Attempt("nonce0006", worker2)).IsCandidateForFurtherAdmission);
             Assert.Equal("CONTACT_NONCE_ALREADY_USED", (await Attempt("nonce0001", worker1)).Code);
             var original = source.Value;
+            // A policy change while obtaining the trusted partition must not consume a nonce.
+            foreach (var changed in new[]
+            {
+                original with { Revoked = true },
+                original with { Revision = "changed-fixture" },
+                original with { AdmissionPolicy = original.AdmissionPolicy! with { MaxGlobal = 4 } }
+            })
+            {
+                source.Value = original;
+                var racing = Gate(new ContextSource(new string('b', 64), () => source.Value = changed));
+                var denied = await Attempt("race0001", racing);
+                Assert.Equal("CONTACT_POLICY_UNAVAILABLE", denied.Code);
+                Assert.False(denied.IsCandidateForFurtherAdmission);
+                Assert.Equal(4L, await Rows(isolated));
+            }
+            source.Value = original;
             source.Value = original with { AdmissionPolicy = null };
             Assert.Equal("CONTACT_ADMISSION_POLICY_UNAVAILABLE", (await Attempt("nonce0007", worker1)).Code);
             source.Value = original with { Revoked = true };
@@ -188,9 +204,18 @@ public sealed class C0601M0606ContactAdmissionMysqlTests
         public ValueTask<C0601ContactPolicySnapshot?> ReadCurrentAsync(CancellationToken token) =>
             ValueTask.FromResult<C0601ContactPolicySnapshot?>(Value);
     }
-    private sealed class ContextSource(string? value) : IC0601ContactAbuseContextSource
+    private sealed class ContextSource(string? value, Action? onRead = null) : IC0601ContactAbuseContextSource
     {
-        public ValueTask<string?> ReadVerifiedPartitionAsync(CancellationToken token) => ValueTask.FromResult(value);
+        public async ValueTask<string?> ReadVerifiedPartitionAsync(CancellationToken token)
+        {
+            if (onRead is not null)
+            {
+                await Task.Yield();
+                token.ThrowIfCancellationRequested();
+                onRead();
+            }
+            return value;
+        }
     }
     private static async Task Sql(string connection, string statement)
     {

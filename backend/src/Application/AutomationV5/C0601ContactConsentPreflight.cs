@@ -172,7 +172,7 @@ public sealed class C0601ContactConsentPreflight(
                 return Deny("CONTACT_PAYLOAD_INVALID");
 
             if (gate is not null)
-                return await gate.ReserveAsync(policy, payload!.Nonce!, _clock, cancellationToken);
+                return await gate.ReserveAsync(policy, payload!.Nonce!, _clock, _policy, cancellationToken);
 
             // Nonce shape is not replay protection. The caller must still
             // enforce durable idempotency, rate limits and consent at admission.
