@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-14 Honduras — Lote 34: recuperación del recorrido de alta LIVE
+
+- Run [49305121774](https://github.com/solqaryn/Solqaryn/actions/runs/49305121774), SHA `b095b1245ad516d2f5ca84391d2a901a1aef6792`: causal SUCCESS, residual FAILURE en `count create UI`, motivo expectation. Scope Lock, referencias semánticas, diez pruebas del verificador, EXPLAIN 12/12, identidad QA, huella pública, tres sondas RBAC de fixture y revocación doble PASS. No se acredita alta ni conciliación del conteo: las doce conciliaciones finales no se ejecutaron porque faltó la prueba de IDs completa; su resultado se conserva como FAIL, no como un fallo demostrado de SQL o de inventario.
+- Causa del diagnóstico incompleto: el arnés agrupaba varias aserciones de navegación, opciones y disponibilidad del formulario bajo una sola etapa. Se alinea la interacción con la prueba E2E de conteos: combobox por nombre accesible, foco/Enter, opción exacta y cierre de overlay; diálogo institucional por rol y nombre exacto. Se añaden verificaciones independientes de catálogos por API y subetapas de navegación, control, selección, alerta, disponibilidad y confirmación. No se relaja ninguna condición de autorización, escritura, persistencia, responsive o conciliación; no se presume que el error de aplicación esté resuelto sin evidencia LIVE.
+- El nuevo workflow conserva el CI causal 49294476687, la cadena exacta de ascendencia y la revocación independiente. Sin cambios aplicativo/backend, esquema, permisos, otras ramas ni matriz de certificación; 89/150 certificadas, 61 pendientes. MAPA_ARQUITECTURA: SIN_CAMBIO. Reversión mediante revert del changeset.
+
 ## 2026-12-14 Honduras — Lote 34: recuperación del filtro de activación LIVE
 
 - El candidato `1be1c8b462a1d8eeb9db5b9b4b354cae0400b5af` no registró ejecuciones porque el filtro push conservaba la ruta del workflow anterior. Se sustituye exclusivamente el filtro por la ruta real del lote 34 y se fija la ascendencia exacta de ambos commits. No se elimina ninguna condición de seguridad ni se reejecuta el CI causal 49294476687.

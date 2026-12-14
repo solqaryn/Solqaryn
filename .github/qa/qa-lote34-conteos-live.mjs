@@ -133,12 +133,6 @@ async function main(){
     check(permit===null,'exact UI request consumed');
     return envelope(response,status);
   }
-  async function select(selector,matcher){
-    await expect(selector).not.toHaveAttribute('aria-disabled','true');
-    await selector.click();
-    const option=page.getByRole('option').filter({hasText:matcher});
-    await expect(option).toHaveCount(1);await option.click();
-  }
   async function widths(host,name){
     const previousStage=stage;
     for(const width of [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]){
@@ -155,22 +149,45 @@ async function main(){
   const f=page.locator('app-conteo-inventario-form'),detail=page.locator('app-conteo-inventario-detail');
   const draft={tipo:5,almacenId:wh[0].id,ubicacionAlmacenId:null,categoriaId:null,esCiego:true,observaciones:tag,productoVarianteIds:[variant.id]};
   const revised={...draft,observaciones:tag+'-EDIT'};
-  async function choose(label,matcher){
-    const selector=f.locator('mat-form-field').filter({has:page.locator('mat-label').filter({hasText:new RegExp('^'+label+'$')})}).locator('mat-select');
-    await expect(selector).toHaveCount(1);await select(selector,matcher);
-    await expect(selector).toHaveAttribute('aria-expanded','false');await expect(page.getByRole('listbox')).toHaveCount(0);
-    await expect(selector).toContainText(matcher);
+  async function choose(label,name,optionName){
+    const previous=stage;
+    const selector=f.getByRole('combobox',{name:label,exact:true});
+    stage=previous+' '+name+' control';
+    await expect(selector).toHaveCount(1);await expect(selector).toBeVisible();await expect(selector).toBeEnabled();
+    stage=previous+' '+name+' open';
+    await selector.focus();await selector.press('Enter');
+    await expect(selector).toHaveAttribute('aria-expanded','true');
+    stage=previous+' '+name+' option';
+    const option=page.getByRole('option',{name:optionName,exact:true});
+    await expect(option).toHaveCount(1);await expect(option).toBeVisible();await option.click();
+    stage=previous+' '+name+' selected';
+    await expect(selector).toHaveAttribute('aria-expanded','false');
+    await expect(page.locator('.cdk-overlay-backdrop')).toHaveCount(0);
+    await expect(selector).toContainText(optionName);
+    stage=previous;
   }
   async function openForm(path,heading){
+    const previous=stage;
+    stage=previous+' navigation';
     await page.goto(origin+path,{waitUntil:'domcontentloaded'});
+    await page.waitForURL(u=>u.origin===origin&&u.pathname===path);
+    stage=previous+' heading';
     await expect(f.getByRole('heading',{name:heading,exact:true})).toBeVisible();
+    stage=previous+' form';
     await expect(f.locator('form')).toBeVisible();
+    stage=previous;
   }
   async function confirmedUi(method,path,button,confirmText,body,status){
+    const previous=stage;
+    stage=previous+' open confirmation';
     await expect(button).toBeEnabled();await button.click();
-    const confirm=page.locator('.app-alert__confirm').filter({hasText:confirmText});
+    stage=previous+' confirmation button';
+    const confirm=page.locator('.solqaryn-modal--s').getByRole('button',{name:confirmText,exact:true});
     await expect(confirm).toHaveCount(1);await expect(confirm).toBeVisible();
-    return ui(method,path,confirm,body,status);
+    stage=previous+' authorized request';
+    const result=await ui(method,path,confirm,body,status);
+    stage=previous;
+    return result;
   }
   function verified(x,state,expected,expectedCapture=null){
     id(x);check(x.tipo===5&&x.estado===state&&x.almacenId===draft.almacenId&&x.esCiego===true&&(x.ubicacionAlmacenId??null)===null&&(x.categoriaId??null)===null&&x.observaciones===expected.observaciones&&x.cantidadLineas===1&&x.detalles.length===1,'count identity and scope');
@@ -184,14 +201,28 @@ async function main(){
     const src=await call(a,'GET',stock+'/'+original.id);
     check(src.id===original.id&&src.productoVarianteId===variant.id&&src.almacenId===wh[0].id&&src.stockFisico===12&&src.stockDisponible===12&&src.stockReservado===0&&src.stockTransito===0,'physical stock unchanged');
   }
+  stage='count catalog warehouses';
+  const warehouses=await call(a,'GET','/almacenes/activos');
+  check(Array.isArray(warehouses)&&warehouses.length===1&&warehouses[0].id===wh[0].id&&warehouses[0].codigo===wh[0].codigo&&warehouses[0].nombre===wh[0].nombre,'warehouse catalog');
+  stage='count catalog categories';
+  const categories=await call(a,'GET','/categorias/activas');
+  check(Array.isArray(categories)&&categories.every(c=>Number.isSafeInteger(c.id)&&typeof c.nombre==='string'),'category catalog');
+  stage='count catalog locations';
+  const locations=await call(a,'GET','/ubicaciones-almacen/activas?almacenId='+wh[0].id);
+  check(Array.isArray(locations)&&locations.every(u=>Number.isSafeInteger(u.id)&&u.almacenId===wh[0].id),'location catalog');
+  console.log('QA_LOTE34_CATALOGS=PASS');
   stage='count create UI';
   await openForm(countRoute+'/nuevo','Nuevo conteo');
-  await choose('Tipo','Ciego');
-  await choose('Almacén',wh[0].codigo);
+  await choose('Tipo','type','Ciego');
+  await choose('Almacén','warehouse',wh[0].codigo+' · '+wh[0].nombre);
+  stage='count create UI variant input';
   await f.locator('input[name="variantes"]').fill(String(variant.id));
+  stage='count create UI observation input';
   await f.locator('textarea[name="observaciones"]').fill(tag);
-  await expect(f.getByRole('button',{name:'Crear conteo',exact:true})).toBeEnabled();
+  stage='count create UI catalog errors';
   await expect(f.locator('[role="alert"]')).toHaveCount(0);
+  stage='count create UI save ready';
+  await expect(f.getByRole('button',{name:'Crear conteo',exact:true})).toBeEnabled();
   await widths(f,'conteo-alta');
   const created=verified(await confirmedUi('POST',counts,f.getByRole('button',{name:'Crear conteo',exact:true}),'Guardar',draft,201),1,draft);
   const path=counts+'/'+created.id,route=countRoute+'/'+created.id;
