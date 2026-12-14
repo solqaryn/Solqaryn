@@ -66,6 +66,15 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                 new ProductoRepository(db));
         }
 
+        PreparacionPedidoVentaService ComposePreparacion(AppDbContext db, HttpContextAccessor access)
+        {
+            var current = new CurrentUserService(access);
+            return new PreparacionPedidoVentaService(new PreparacionPedidoVentaRepository(db),
+                new PedidoVentaRepository(db), new ReservaInventarioRepository(db),
+                new AuditoriaService(new AuditoriaRepository(db), current, access, NullLogger<AuditoriaService>.Instance),
+                current, new UnitOfWork(db));
+        }
+
         async Task<Seed> AddOrderAsync(int tenant, string suffix)
         {
             await using var db = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant));
@@ -488,6 +497,41 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                 }
                 await VerifyAsync(a, sa, true);
                 await VerifyAsync(b, sb, true);
+            }
+
+            // Actual mixed-order logistics consumer, A/B and idempotent replay.
+            foreach (var (tenant, seed, foreign) in new[] { (a, sa, sb), (b, sb, sa) })
+            {
+                var access = Access(tenant);
+                await using (var deniedPreparation = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    await Assert.ThrowsAsync<ResourceNotFoundException>(() =>
+                        ComposePreparacion(deniedPreparation, access).IniciarAsync(foreign.OrderId));
+
+                int preparationId;
+                await using (var create = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var result = await ComposePreparacion(create, access).IniciarAsync(seed.OrderId);
+                    preparationId = result.Id;
+                    Assert.Equal(2, result.Detalles.Count());
+                    Assert.Equal(2, result.Detalles.Single(x => x.ProductoVarianteId == seed.Variants[0]).CantidadPreparar);
+                    Assert.Equal(1, result.Detalles.Single(x => x.ProductoVarianteId == seed.Variants[1]).CantidadPreparar);
+                }
+
+                var replayAccess = Access(tenant);
+                await using (var replay = new AppDbContext(options, tenantHttpContextAccessor: replayAccess))
+                {
+                    var result = await ComposePreparacion(replay, replayAccess).IniciarAsync(seed.OrderId);
+                    Assert.Equal(preparationId, result.Id);
+                    var persisted = await replay.Set<PreparacionPedidoVenta>().AsNoTracking()
+                        .Include(x => x.Detalles).SingleAsync(x => x.PedidoVentaId == seed.OrderId);
+                    Assert.Equal(preparationId, persisted.Id);
+                    Assert.Equal(2, persisted.Detalles.Count);
+                    Assert.All(persisted.Detalles, x => Assert.Contains(x.ProductoVarianteId, seed.Variants));
+                    Assert.Equal(1, await replay.RegistrosAuditoria.CountAsync(x =>
+                        x.EmpresaId == tenant && x.Accion == AccionPermiso.Crear &&
+                        x.Entidad == nameof(PreparacionPedidoVenta) && x.ReferenciaId == preparationId));
+                }
+                await VerifyAsync(tenant, seed, true);
             }
         }
         finally

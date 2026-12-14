@@ -128,12 +128,27 @@ public class PreparacionPedidoVenta : AuditableEntity
 
     private static void ValidarConsistenciaPedidoReserva(PedidoVenta pedido, ReservaInventario reserva)
     {
+        // La logística consume la clasificación histórica, no el catálogo vigente.
+        foreach (var linea in pedido.Detalles)
+        {
+            if (linea.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable)
+            {
+                if (linea.ProductoVarianteId is not null || linea.Cantidad <= 0 || linea.PrecioUnitario <= 0)
+                    throw new InvalidOperationException("El servicio no inventariable tiene un snapshot comercial inválido.");
+                continue;
+            }
+            if (linea.TipoInventarioSnapshot is not (null or TipoInventario.MercaderiaVenta) ||
+                linea.ProductoVarianteId is not > 0 || linea.Cantidad <= 0)
+                throw new InvalidOperationException("La preparación logística requiere variantes físicas comerciales explícitas.");
+        }
+
         var requeridas = pedido.Detalles
-            .GroupBy(x => x.ProductoVarianteId ?? 0)
+            .Where(x => x.TipoInventarioSnapshot != TipoInventario.ServicioNoInventariable)
+            .GroupBy(x => x.ProductoVarianteId!.Value)
             .ToDictionary(x => x.Key, x => x.Sum(y => y.Cantidad));
 
-        if (requeridas.Keys.Any(x => x <= 0))
-            throw new InvalidOperationException("La preparación logística requiere variantes físicas explícitas en todas las líneas del pedido.");
+        if (requeridas.Count == 0)
+            throw new InvalidOperationException("Un pedido de servicios sin líneas físicas no requiere preparación logística.");
 
         var reservadas = reserva.Detalles
             .GroupBy(x => x.ProductoVarianteId)

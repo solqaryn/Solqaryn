@@ -1853,3 +1853,8 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ## 2026-12-14 — DEV01 — C14-02.M06.06 — reparación de compilación causal
 
 - RUN ba0a1261-0efc-832b-af1b-5109fde0871a; V17 2000002089; base 207f08c530d965b480ce16ea8e07700e5908b222; Scope Lock 49258284695 y V5 49258284733 SUCCESS. DEV 49258284742/job 151545456617 falla CS7036 en las dos llamadas de confirmación de carga SQL: la firma exige el contexto HTTP y la marca de empresa capturados antes del I/O. Pasar ambos valores originales en las dos verificaciones dentro de ConfirmarCargaAsync, sin refrescar contexto ni relajar permisos, cancelación, auditoría o rollback. Conserva las cinco regresiones de la entrega anterior; CI causal nueva requerida. C07 WIP propio preservado; no A5 ni LISTO. Revert ordinario dev si procede.
+
+
+## 2026-12-14 — DEV01 — C07-01.M06.06 — preparación logística mixta
+
+- RUN ba0a1261-0efc-832b-af1b-5109fde0871a; V17 2000001045; base 82638bef296bba6a6cb148c24e5bf839d8b4977c; Scope 49259940602 y V5 49259941018 SUCCESS. Consumidor logístico real usa snapshot persistido y excluye solo servicios válidos de la cobertura física; conserva reserva exacta y legado físico, niega tipos no comerciales. Oracle MySQL A/B amplía flujo existente con preparación real, replay, auditoría única y stock/total intactos. CI causal pendiente, sin nuevos grants ni migraciones, WIP/A5 independiente DEV02 preservados.
