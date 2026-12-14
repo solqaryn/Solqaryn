@@ -169,7 +169,10 @@ for (const viewport of viewports) {
       vigenteDesdeUtc:'2026-10-02T12:00:00Z', vigenteHastaUtc:null, estaVigente:true,
       motivo:original, fechaCreacion:'2026-10-02T12:00:00Z', fechaActualizacion:'2026-10-02T12:00:00Z'
     };
-    const historica = {...politica, id:2, estaVigente:false, vigenteHastaUtc:'2026-10-02T12:00:00Z', motivo:motivoEmpresa};
+    // Una versión histórica debe iniciar antes de su cierre, como exige el dominio.
+    const historica = {...politica, id:2, metodo:2, metodoNombre:'FIFO', estaVigente:false,
+      vigenteDesdeUtc:'2026-09-02T12:00:00Z', fechaCreacion:'2026-09-02T12:00:00Z',
+      vigenteHastaUtc:politica.vigenteDesdeUtc, fechaActualizacion:politica.vigenteDesdeUtc, motivo:motivoEmpresa};
     await page.route(API+'/costeo-inventario/politica-vigente', r=>r.fulfill({json:ok(politica)}));
     await page.route(API+'/costeo-inventario/metodos', r=>r.fulfill({json:ok([{id:1,nombre:'Promedio Ponderado'},{id:2,nombre:'FIFO'},{id:3,nombre:'Estándar'}])}));
     await page.route(url=>url.origin===API && url.pathname==='/costeo-inventario/politicas', r=>r.fulfill({json:ok({items:[politica,historica],totalCount:2,page:1,pageSize:20,totalPages:1})}));

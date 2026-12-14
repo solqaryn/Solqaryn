@@ -70,6 +70,16 @@ describe('QA lote 37: costeo, contexto, historial y relectura', () => {
     expect(c.historial).toEqual([]); expect(c.totalCount).toBe(0);
     expect(c.historyError).toBeTruthy();
   });
+  it('acepta historia cerrada con intervalo positivo y rechaza cierre igual al inicio', () => {
+    const historica = {...cerrada,id:10,vigenteDesdeUtc:'2026-12-12T10:00:00Z',
+      vigenteHastaUtc:inicio,fechaCreacion:'2026-12-12T10:00:00Z',fechaActualizacion:inicio};
+    service.getHistorial.mockReturnValueOnce(of(pagina([anterior,historica])));
+    c.recargar();
+    expect(c.historial).toEqual([anterior,historica]);
+    service.getHistorial.mockReturnValueOnce(of(pagina([anterior,{...historica,vigenteDesdeUtc:inicio}])));
+    c.cargarHistorial();
+    expect(c.historial).toEqual([]); expect(c.historyError).toBeTruthy();
+  });
   it('cancela la petición anterior y no reemplaza la página más reciente', () => {
     c.recargar();
     const antigua=new Subject<unknown>();

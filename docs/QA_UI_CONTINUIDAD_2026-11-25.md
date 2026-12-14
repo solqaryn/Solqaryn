@@ -1,5 +1,10 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-14 Honduras — Recuperación causal conjunta de los lotes 37 y 38
+
+- Runs 49335044483 y 49337275967: ocho jobs técnicos aprobados en cada uno (plan, backend, Scope Lock, smoke y cuatro grupos de barrido); frontend falló exclusivamente en 13 casos de costeo de superficies-institucionales.spec.ts, 92/105 visuales aprobados en cada ejecución. Se comprobó que el fixture anterior copiaba inicio y cierre idénticos, contrario a PoliticaCosteoInventario.Cerrar, que exige cierre estrictamente posterior. Se corrige la versión histórica a un intervalo anterior válido, método distinto y cierre exacto en inicio de la nueva versión; se añade caso positivo y negativo explícito sin retirar ninguna aserción. No se modifica código productivo ni se relajan invariantes.
+- Se conserva la evidencia aprobada de ambos SHA sin contabilizar rutas nuevas. Pendientes revalidación visual causal y LIVE, además de propiedad física del costeo. 92/150, 58 pendientes, 54/54 prioritarias. MAPA_ARQUITECTURA: SIN_CAMBIO; revert de este changeset como rollback.
+
 ## 2026-12-14 Honduras — Lote 38 Centro de Reportes, navegación y contexto
 
 - Desarrollo independiente sobre 6d328a562dc7bcc9a0d585ffb62ba0187292e154 mientras CI de costeo 49335044483 permanece sin cierre acreditado. Tras finalizar plan, Scope Lock, backend y smoke de ese SHA, quedan únicamente pruebas locales fijadas al commit. El coordinador QA tiene cancel-in-progress=false: la publicación se integra secuencialmente sin cancelar la ejecución anterior; la nueva ejecución puede quedar en cola. Sin nuevas ramas.
