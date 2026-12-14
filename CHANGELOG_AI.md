@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 - DEV02 C15-04.M05.04: fixture persistido de sucursal en aceptación aislada
+
+- BASE_HEAD: ffd665f549b8e38cd633c21f9eb8e126639892f8; evidencia causal 49382150075/job 151983415325 (136 PASS, 2 FAIL por ausencia de sucursal activa persistida a 320/1366). La aceptación conserva los oráculos de teclado, reflow y detalle: solo si falta una sucursal, en GitHub Actions con API explícita loopback y usuario de prueba, crea mediante POST autenticado real, exige 201/ID/nombre/activa, relee la lista y detalle por el mismo ID. Fuera del entorno aislado sigue fallando ante fixture ausente. No cambia producto, permisos ni contrato de datos. SKREF-03/10 originales fijados; revisión textual, primera compilación y CI real pendientes; no A5 ni LISTO anticipados. V17 2000002297; reversión normal del commit.
+
 ## 2026-12-14 - Reparacion CI DEV: proyeccion de permisos SaaS sin RequestServices
 
 - BASE_HEAD: ab3f8a0a9124acdcd0484ccd535690e9fce8f411; run 49391432056/job 152016432893: 7258 PASS, 1 FAIL (ArgumentNullException provider en PermisosController.GetMisPermisosEmpresa). El clasificador 76+38 comprobaciones y Scope Lock pasaron; no es fallo del enrutamiento CI. Se evalua el flag DEV antes de resolver IHostEnvironment y se trata RequestServices ausente como piloto deshabilitado, sin alterar grants, membresia, cuarentena, middleware ni API comercial. Ocho escenarios adicionales de regresion del controlador: proveedor/host ausentes, Production, flags, administrador, grant Crear y positivo Development. Se conserva el test original sin cambiar sus expectativas. Revision textual previa; compilacion y pruebas .NET pendientes de nuevo CI exact-SHA (sin SDK local). No se modifican automatizaciones, matriz, workflows, migraciones ni QA/main/PROD. Revert ordinario dev si corresponde.

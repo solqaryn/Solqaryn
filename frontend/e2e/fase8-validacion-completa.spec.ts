@@ -586,9 +586,36 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
           const payload = await listing.json();
           const items = payload.data ?? payload.Data;
           expect(Array.isArray(items), resource + ': array').toBe(true);
-          const candidate = items.find((item: { id: number; nombre: string }) =>
-            Number.isSafeInteger(item.id) && item.id > 0 &&
-            typeof item.nombre === 'string' && item.nombre.trim().length > 0);
+          const findCandidate = (entries: Array<{ id: number; nombre: string }>) =>
+            entries.find(item => Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.nombre === 'string' && item.nombre.trim().length > 0);
+          let candidate = findCandidate(items);
+          // The isolated acceptance database may have no active branches yet.
+          // Seed via the actual authenticated API, never against an external environment.
+          if (!candidate && resource === 'sucursales' &&
+              process.env['GITHUB_ACTIONS'] === 'true' &&
+              process.env['PHASE7_API_URL'] === 'http://127.0.0.1:5005' &&
+              ADMIN_USERNAME === 'e2e_admin') {
+            const codigo = 'C15UX' + viewport.width;
+            const nombre = 'Sucursal UX C15 ' + viewport.width;
+            const created = await request.post(`${API_URL}/sucursales`, {
+              headers, maxRedirects: 0,
+              data: { codigo, nombre, zonaHoraria: 'America/Tegucigalpa' }
+            });
+            expect(created.status(), 'sucursales: real fixture creation').toBe(201);
+            const createdPayload = await created.json();
+            const seeded = createdPayload.data ?? createdPayload.Data;
+            expect(Number.isSafeInteger(seeded.id) && seeded.id > 0).toBe(true);
+            expect(seeded.nombre).toBe(nombre);
+            expect(seeded.activa).toBe(true);
+            const persisted = await request.get(`${API_URL}/sucursales/activas`, { headers });
+            expect(persisted.status(), 'sucursales: persisted active fixture list').toBe(200);
+            const persistedPayload = await persisted.json();
+            const persistedItems = persistedPayload.data ?? persistedPayload.Data;
+            expect(Array.isArray(persistedItems)).toBe(true);
+            candidate = findCandidate(persistedItems.filter((item: { id: number }) => item.id === seeded.id));
+            expect(candidate?.nombre).toBe(nombre);
+          }
           if (!candidate) throw new Error('C15: missing persisted fixture for ' + resource);
           const detail = await request.get(`${API_URL}/${resource}/${candidate.id}`, { headers });
           expect(detail.status(), resource + ': real detail').toBe(200);
