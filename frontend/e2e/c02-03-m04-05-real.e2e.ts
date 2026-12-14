@@ -303,3 +303,87 @@ test('anonymous real HTTP denied and no lifecycle surface', async ({page,request
   await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
   await expect(page.locator('app-plataforma-gestion-mvp')).toHaveCount(0);
 });
+
+
+// C02-03.M04.01: prove the existing functional surface actually persists the
+// supported state transitions. No route interception, new permissions or
+// archive/delete semantics. Only the disposable CI database and seeded A/B.
+test('C02-03.M04.01 real browser suspension and reactivation preserve tenant B', async ({page,request},info) => {
+  if (process.env['GITHUB_ACTIONS'] !== 'true' ||
+      !process.env['C0203_MYSQL_CONTAINER'] ||
+      !process.env['ConnectionStrings__DefaultConnection']?.startsWith(
+        'Server=127.0.0.1;Port=3306;Database=solqaryn_c0203_real_ci;'))
+    throw new Error('C0203_LIFECYCLE_REQUIRES_EPHEMERAL_MYSQL_SERVICE');
+  const s = await login(request,'c0203_platform_only');
+  const headers = {Authorization:'Bearer '+s.token};
+  const statePath = '/plataforma/gestion/empresas/1/estado';
+  const directoryPath = '/plataforma/empresas';
+  type Company = {id:number; nombre:string; activa:boolean};
+  async function readPair() {
+    const result = await request.get(api+directoryPath+'?pagina=1&tamano=25',{headers});
+    expect(result.status()).toBe(200);
+    const body = await result.json();
+    expect(body.success).toBe(true);
+    const items = body.data.items as Company[];
+    const a = items.find(x=>x.id===1), b = items.find(x=>x.id===2);
+    expect(a).toBeDefined();
+    expect(b).toBeDefined();
+    return {a:a!, b:b!};
+  }
+  const initial = await readPair();
+  expect(initial.a.activa).toBe(true);
+  expect(initial.b.activa).toBe(true);
+  for (const username of ['c0203_admin_a','c0203_admin_b']) {
+    const actor = await login(request,username);
+    const denied = await request.put(api+statePath,{
+      headers:{Authorization:'Bearer '+actor.token},data:{activa:false}
+    });
+    expect(denied.status()).toBe(403);
+    expect(await readPair()).toEqual(initial);
+  }
+  await page.setViewportSize({width:1280,height:900});
+  await browserSession(page,s);
+  const writes: {path:string; activa:unknown}[] = [];
+  page.on('request',r=>{
+    const p = new URL(r.url()).pathname;
+    if(r.method()==='PUT' && p.startsWith('/plataforma/gestion/empresas/') && p.endsWith('/estado'))
+      writes.push({path:p,activa:r.postDataJSON()?.activa});
+  });
+  const first=page.waitForResponse(r=>new URL(r.url()).pathname===directoryPath && r.request().method()==='GET');
+  await page.goto('/plataforma');
+  expect((await first).status()).toBe(200);
+  const panel=page.locator('app-plataforma-gestion-mvp');
+  const select=panel.getByLabel('Empresa',{exact:true});
+  async function transition(active:boolean) {
+    await expect(select).toBeEnabled();
+    await select.selectOption('1');
+    const action=panel.getByRole('button',{name:active?'Reactivar empresa':'Suspender empresa',exact:true});
+    await expect(action).toBeVisible();
+    await action.click();
+    const group=panel.getByRole('group',{name:'Confirmación de estado empresarial'});
+    const confirm=group.getByRole('button',{name:active?'Confirmar reactivación':'Confirmar suspensión',exact:true});
+    await expect(confirm).toBeEnabled();
+    const put=page.waitForResponse(r=>new URL(r.url()).pathname===statePath && r.request().method()==='PUT');
+    const fresh=page.waitForResponse(r=>new URL(r.url()).pathname===directoryPath && r.request().method()==='GET');
+    await confirm.click();
+    const response=await put;
+    expect(response.status()).toBe(200);
+    expect((await response.json()).data).toMatchObject({id:1,activa:active});
+    expect((await fresh).status()).toBe(200);
+    await expect(group).toHaveCount(0);
+    await expect(select.locator('option[value="1"]')).toHaveText(active?/Activa/:/Inactiva|Suspendida/);
+    const current=await readPair();
+    expect(current.a).toMatchObject({...initial.a,activa:active});
+    expect(current.b).toEqual(initial.b);
+    await page.screenshot({path:info.outputPath(active?'reactivada.png':'suspendida.png'),fullPage:true});
+  }
+  await transition(false);
+  // Repeated authorized request must converge without changing the other tenant.
+  const repeated=await request.put(api+statePath,{headers,data:{activa:false}});
+  expect(repeated.status()).toBe(200);
+  expect((await repeated.json()).data).toMatchObject({id:1,activa:false});
+  expect((await readPair()).b).toEqual(initial.b);
+  await transition(true);
+  expect(await readPair()).toEqual(initial);
+  expect(writes).toEqual([{path:statePath,activa:false},{path:statePath,activa:true}]);
+});

@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV05 C02-03.M04.01 - evidencia causal de transiciones existentes
+
+- EVENT_ID=DEV05-4FCB5430-C0203-REAL-TRANSITIONS; TASK_ID=6adc2e55f47c81919f6374e561687076; RUN_ID=4fcb5430-0584-8321-8552-cc0dccd89d12; BASE_SHA=39205274039cdcdcf5e8eb4279cc309a6a8e10d1; V17=2000000380; R2. Causal 45ccc39e 11/11 workflows SUCCESS; suite real 49343561494 11/11 cubre superficie, reflow y denegaciones, pero no confirma PUT real (cancela). Caso nuevo aditivo en fixture existente MySQL 8.4 efimero: JWT real A/B 403, operador global suspende/reactiva A por navegador, reintento autorizado converge, lectura API real preserva B y restaura estado inicial A; dos escrituras de navegador exactas. Sin mocks de transporte, cambios de runtime, grants, datos reales ni modificaciones a pruebas existentes; se reutiliza CI, sin nuevo workflow. Archivado/baja logica, idempotencia durable general y certificacion de fase no acreditados. CI nueva pendiente; no A5/LISTO anticipados. Revert ordinario dev. SKREF03/10: se conserva superficie existente sin cambio Angular/visual; restante no aplica al caso de prueba.
+
 ## 2026-12-14 - Correccion manual autorizada de compilacion DEV C07-01.M06.06
 
 - EVENT_ID=MANUAL-DEV-C0701-CS0136-A0B0A475; base a0b0a4752a819819236dbe9cf3bdc682c234bb27. CI 49359853358/49359853218: CS0136 en fixture C0701CotizacionDuplicacionMySqlIntegrationTests, variable local denied. Renombrar exclusivamente la instancia de contexto para variante heredada y su referencia; conservar todas las aserciones, datos de prueba y controles tenant. No modifica runtime, API, DB, permisos ni estado/owner de microtarea. V17 exclusivo durante intervencion; CI backend y seguridad requeridas en nuevo SHA. Sin declarar PASS o LISTO previo a evidencia; rollback por revert ordinario dev.
