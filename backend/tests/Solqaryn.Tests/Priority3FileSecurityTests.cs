@@ -990,6 +990,49 @@ public sealed class Priority3FileSecurityTests
         auditRepo.Verify(x => x.SaveChangesAsync(), Times.Exactly(changeAt == 3 ? 1 : 0));
     }
 
+    [Theory]
+    [InlineData("intent", "header")]
+    [InlineData("intent", "marker")]
+    [InlineData("intent", "marker-removed")]
+    [InlineData("intent", "actor")]
+    [InlineData("reread", "header")]
+    [InlineData("reread", "marker")]
+    [InlineData("reread", "marker-removed")]
+    [InlineData("reread", "actor")]
+    public async Task CompraDocumento_Delete_StopsBeforeNextDependencyAfterIntentOrReread(string boundary, string change)
+    {
+        Action invalidate = () => throw new InvalidOperationException("Missing fixture");
+        var checks = 0;
+        var reads = 0;
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(permissions =>
+            permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
+                .Returns(() => { checks++; return Task.CompletedTask; }),
+            (http, actor) => invalidate = () => ChangeReceiptContext(http, actor, change));
+        documents.Setup(x => x.GetByIdAsync(7, 99)).ReturnsAsync(() =>
+        {
+            if (++reads == 2 && boundary == "reread") invalidate();
+            return new CompraDocumento
+            {
+                Id = 99, CompraId = 7, EmpresaId = 3, NombreOriginal = "receipt.pdf",
+                Url = "https://example.invalid/receipt.pdf", PublicId = "receipt-99",
+                ResourceType = "raw", ContentType = "application/pdf", SizeBytes = 8
+            };
+        });
+        auditRepo.Setup(x => x.SaveChangesAsync()).ReturnsAsync(() =>
+        {
+            if (boundary == "intent") invalidate();
+            return true;
+        });
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.DeleteAsync(7, 99));
+        Assert.Equal(2, checks);
+        Assert.Equal(boundary == "intent" ? 1 : 2, reads);
+        auditRepo.Verify(x => x.SaveChangesAsync(), Times.Once());
+        storage.VerifyNoOtherCalls();
+        documents.Verify(x => x.ConfirmarRetiroAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<CompraDocumento>(), It.IsAny<DateTime>(), It.IsAny<Func<Task>>()), Times.Never());
+    }
+
     private static void ChangeReceiptContext(DefaultHttpContext http, Mock<ICurrentUserService> actor, string change)
     {
         switch (change)

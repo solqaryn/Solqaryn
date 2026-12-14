@@ -439,9 +439,14 @@ public class CompraDocumentoService : ICompraDocumentoService
 
         // The audit is an asynchronous boundary too. Re-read the document and
         // revalidate live authority before acting on its persisted locator.
+        ExigirContextoRetiro();
         cancellationToken.ThrowIfCancellationRequested();
         await ObtenerCompraAutorizadaAsync(compraId);
+        ExigirContextoRetiro();
+        cancellationToken.ThrowIfCancellationRequested();
         var vigente = await _documentoRepository.GetByIdAsync(compraId, documentoId);
+        ExigirContextoRetiro();
+        cancellationToken.ThrowIfCancellationRequested();
         if (vigente is null || vigente.Eliminado || vigente.Id != documento.Id ||
             vigente.EmpresaId != tenant.EmpresaId || vigente.CompraId != compraId ||
             vigente.PublicId != documento.PublicId || vigente.ResourceType != documento.ResourceType ||
@@ -449,6 +454,8 @@ public class CompraDocumentoService : ICompraDocumentoService
             return false;
         if (await ResolverStorageTenantAsync() != tenant)
             throw new ForbiddenAccessException("El contexto de almacenamiento cambió durante el borrado.");
+        ExigirContextoRetiro();
+        cancellationToken.ThrowIfCancellationRequested();
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         ExigirContextoInmutable(tenant, http, empresaVerificada);
         cancellationToken.ThrowIfCancellationRequested();
