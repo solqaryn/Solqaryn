@@ -390,8 +390,13 @@ public class CompraDocumentoService : ICompraDocumentoService
         var permisos = _permisoService ?? throw new ForbiddenAccessException("No se puede verificar el permiso de edición de compras.");
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         ExigirContextoInmutable(tenant, http, empresaVerificada);
+        cancellationToken.ThrowIfCancellationRequested();
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
+        ExigirContextoInmutable(tenant, http, empresaVerificada);
+        cancellationToken.ThrowIfCancellationRequested();
         var documento = await _documentoRepository.GetByIdAsync(compraId, documentoId);
+        ExigirContextoInmutable(tenant, http, empresaVerificada);
+        cancellationToken.ThrowIfCancellationRequested();
         if (documento is null || documento.Id != documentoId || documento.EmpresaId != tenant.EmpresaId ||
             documento.CompraId != compraId || documento.Eliminado)
             return false;
@@ -401,6 +406,8 @@ public class CompraDocumentoService : ICompraDocumentoService
         cancellationToken.ThrowIfCancellationRequested();
         if (await ResolverStorageTenantAsync() != tenant)
             throw new ForbiddenAccessException("El contexto de almacenamiento cambió durante el borrado.");
+        ExigirContextoInmutable(tenant, http, empresaVerificada);
+        cancellationToken.ThrowIfCancellationRequested();
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         ExigirContextoInmutable(tenant, http, empresaVerificada);
         cancellationToken.ThrowIfCancellationRequested();

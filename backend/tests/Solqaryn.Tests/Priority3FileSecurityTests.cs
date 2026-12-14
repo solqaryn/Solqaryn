@@ -1033,6 +1033,63 @@ public sealed class Priority3FileSecurityTests
             It.IsAny<CompraDocumento>(), It.IsAny<DateTime>(), It.IsAny<Func<Task>>()), Times.Never());
     }
 
+    [Theory]
+    [InlineData("purchase", "header")]
+    [InlineData("purchase", "marker")]
+    [InlineData("purchase", "marker-removed")]
+    [InlineData("purchase", "actor")]
+    [InlineData("purchase", "cancel")]
+    [InlineData("document", "header")]
+    [InlineData("document", "marker")]
+    [InlineData("document", "marker-removed")]
+    [InlineData("document", "actor")]
+    [InlineData("document", "cancel")]
+    public async Task CompraDocumento_Delete_StopsBeforeNextDependencyAfterInitialReads(string boundary, string change)
+    {
+        using var cts = new CancellationTokenSource();
+        Action invalidate = () => throw new InvalidOperationException("Missing fixture");
+        var checks = 0;
+        var (service, documents, storage, auditRepo) = CreateReceiptAuditFixture(
+            permissions => permissions.Setup(x => x.VerificarPermisoAsync(3, ModuloSistema.Compras, AccionPermiso.Editar))
+                .Returns(() => { checks++; return Task.CompletedTask; }),
+            (http, actor) =>
+            {
+                http.RequestAborted = cts.Token;
+                invalidate = () =>
+                {
+                    if (change == "cancel") cts.Cancel();
+                    else ChangeReceiptContext(http, actor, change);
+                };
+            },
+            purchases => purchases.Setup(x => x.GetByIdAsync(7)).ReturnsAsync(() =>
+            {
+                if (boundary == "purchase") invalidate();
+                return new Compra { Id = 7, EmpresaId = 3, NumeroCompra = "COM-000007" };
+            }));
+        documents.Setup(x => x.GetByIdAsync(7, 99)).ReturnsAsync(() =>
+        {
+            if (boundary == "document") invalidate();
+            return new CompraDocumento
+            {
+                Id = 99, CompraId = 7, EmpresaId = 3, NombreOriginal = "receipt.pdf",
+                Url = "https://example.invalid/receipt.pdf", PublicId = "receipt-99",
+                ResourceType = "raw", ContentType = "application/pdf", SizeBytes = 8
+            };
+        });
+
+        if (change == "cancel")
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.DeleteAsync(7, 99));
+        else
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.DeleteAsync(7, 99));
+
+        Assert.Equal(1, checks);
+        documents.Verify(x => x.GetByIdAsync(7, 99), Times.Exactly(boundary == "purchase" ? 0 : 1));
+        storage.VerifyNoOtherCalls();
+        auditRepo.VerifyNoOtherCalls();
+        documents.Verify(x => x.ConfirmarRetiroAsync(It.IsAny<StorageTenantContext>(),
+            It.IsAny<CompraDocumento>(), It.IsAny<DateTime>(), It.IsAny<Func<Task>>()), Times.Never());
+    }
+
     private static void ChangeReceiptContext(DefaultHttpContext http, Mock<ICurrentUserService> actor, string change)
     {
         switch (change)
@@ -1057,11 +1114,13 @@ public sealed class Priority3FileSecurityTests
     private static (CompraDocumentoService Service, Mock<ICompraDocumentoRepository> Documents,
         Mock<ICompraDocumentoStorageService> Storage, Mock<IAuditoriaRepository> AuditRepo) CreateReceiptAuditFixture(
         Action<Mock<IPermisoService>>? configurePermissions = null,
-        Action<DefaultHttpContext, Mock<ICurrentUserService>>? configureContext = null)
+        Action<DefaultHttpContext, Mock<ICurrentUserService>>? configureContext = null,
+        Action<Mock<ICompraRepository>>? configurePurchases = null)
     {
         var purchases = new Mock<ICompraRepository>();
         purchases.Setup(x => x.GetByIdAsync(7))
             .ReturnsAsync(new Compra { Id = 7, EmpresaId = 3, NumeroCompra = "COM-000007" });
+        configurePurchases?.Invoke(purchases);
         var documents = new Mock<ICompraDocumentoRepository>();
         documents.Setup(x => x.GetByIdAsync(7, 99)).ReturnsAsync(new CompraDocumento
         {
