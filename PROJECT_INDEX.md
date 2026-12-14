@@ -1,5 +1,14 @@
 # PROJECT_INDEX — Solqaryn
 
+## 2026-12-14 Honduras — Lote 41 CERTIFICADO; cierre integral 01–41
+
+**Dictamen vigente: 109/150 rutas CERTIFICADAS (72,67 %), 41 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–41: 41/41 CERTIFICADOS.**
+
+- Se cierran exclusivamente `/tienda/productos`, `/tienda/ofertas`, `/tienda/categorias` y `/tienda/categoria/demo` (patrón dinámico con slug publicado real), conservando las 105 rutas anteriores.
+- Evidencia causal: [CI 49401860864](https://github.com/solqaryn/Solqaryn/actions/runs/49401860864) SUCCESS sobre `f9169ea73b31aa86c428fbe5eecd36a4feada213`, 10 jobs activos aprobados; LIVE [49415943252](https://github.com/solqaryn/Solqaryn/actions/runs/49415943252) parcial de vacío/404 y seguridad; [49420791632](https://github.com/solqaryn/Solqaryn/actions/runs/49420791632) PASS funcional y visual poblado (fallo global de limpieza MEMORY); [49423480568](https://github.com/solqaryn/Solqaryn/actions/runs/49423480568) SUCCESS, intento 1, job 152129660380, SHA `4de05fd802676bafd073bd54dcf16e2b3b01deab`. Scope Lock y equivalencia, guard InnoDB, seis filas sintéticas eliminadas, huella de datos no-fixture preservada durante recuperación, ausencia física y pública, despliegue estable. [Artefacto 16825254822](https://github.com/solqaryn/Solqaryn/actions/runs/49423480568/artifacts/16825254822), sha256:fd1bf497bdb6e4235d482c23349a5275cc407189cd2e423adc6cddd552884386.
+- Se acredita catálogo/ofertas, búsqueda, filtro, navegación, estados poblado/vacío/404, recuperación, 16 anchos, rechazo de API privada anónima, identidad empresarial y cero escrituras del navegador. No se declara comparación de huella anterior a la primera inserción: no quedó persistida; el último run demuestra preservación de filas ajenas durante la limpieza. No se ejecutaron compras ni proveedores. MAPA_ARQUITECTURA: SIN_CAMBIO.
+- Siguiente lote autorizado: 42, portada y detalle de producto. No se extiende este cierre a carrito, checkout, cuenta ni pedido.
+
 ## 2026-12-14 Honduras — Lote 37 CERTIFICADO; cierre integral de lotes 01–40
 
 **Dictamen vigente: 105/150 rutas CERTIFICADAS (70 %), 45 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–40: 40/40 CERTIFICADOS.**
