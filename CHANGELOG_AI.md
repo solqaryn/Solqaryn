@@ -1814,3 +1814,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ## 2026-12-14 — C07-01.M06.06 — DEV01 — venta y factura de servicios
 
 - Snapshot nullable persistente de clasificación en VentaDetalles y FacturaDetalles, migración aditiva Oracle; no se reinterpreta historia. Alta/vista previa desde catálogo privado verificado, precio de servidor, confirmación con lectura vigente bloqueada y anulación sin demanda física del servicio; venta mixta conserva demanda de mercancía. Rechazo de devolución física de servicio hasta contrato comercial de reembolso. Prueba del consumidor VentaService y bootstrap/recuperación de migración. CI causal pendiente de ejecución, no certificación A5 ni LISTO. DEV02 conserva reserva independiente. Base 32a2c218b6c5a75c3f005a42879a3a842fcdbfea.
+
+## 2026-12-14 — DEV01 — C07-01.M06.06 prueba causal Oracle MySQL de venta/factura
+
+- Extiende la integración existente de catálogo privado, cotización y pedido A/B con VentaService, repositorios EF y UnitOfWork reales sobre esquema MySQL efímero. Comprueba precio servidor, snapshot persistido de venta/factura, rechazo de confirmación cruzada, movimiento financiero y anulación sin Kardex/existencias. Contexto actor/tenant y cálculo fiscal controlados: no acredita JWT ni motor fiscal. CI del incremento anterior en curso; nuevo resultado pendiente, no A5. Base 4fc48aa0c916c0b47079d43d96d295bb63f81134.

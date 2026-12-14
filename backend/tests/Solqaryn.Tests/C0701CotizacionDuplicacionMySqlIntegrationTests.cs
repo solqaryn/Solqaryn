@@ -483,6 +483,39 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     current, new UnitOfWork(db), new ReservaInventarioRepository(db),
                     new ProductoVarianteRepository(db), productos: new ProductoRepository(db));
             }
+            // Consumidor de ventas: repositorios/UnitOfWork reales, contexto sintético de
+            // actor/tenant y cálculo fiscal controlado. No es certificación JWT ni fiscal.
+            VentaService ComposeVentas(AppDbContext db, HttpContextAccessor access, int tenant)
+            {
+                var current = new CurrentUserService(access);
+                var scope = new Mock<IUsuarioScopeService>();
+                scope.Setup(s => s.ObtenerActualAsync()).ReturnsAsync(new UsuarioScopeActual(actor, 1, "Fixture", false));
+                scope.Setup(s => s.ObtenerActualAsync(tenant, It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(new UsuarioTenantScopeActual(actor, tenant, 1, "Fixture", false));
+                var config = new Mock<IEmpresaConfiguracionService>();
+                config.Setup(s => s.GetTenantAsync(tenant, It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(new ConfigEmpresaTenantDto { EmpresaId = tenant, Nombre = "QA Venta " + tenant });
+                var calculo = new Mock<ICalculoService>();
+                calculo.Setup(s => s.CalcularVentaAsync(It.IsAny<List<DetalleCalculoInput>>(),
+                    It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<int?>(),
+                    It.IsAny<bool>(), It.IsAny<string?>()))
+                    .ReturnsAsync((List<DetalleCalculoInput> lines, int? cliente, int? rol, string? promo,
+                        int? envio, bool exonerado, string? motivo) =>
+                    {
+                        var total = lines.Sum(l => l.Cantidad * l.PrecioUnitario);
+                        return new ResultadoCalculoDto { ImporteBruto = total, ImporteProductos = total, Subtotal = total, Total = total };
+                    });
+                var productos = new ProductoRepository(db);
+                var variantes = new ProductoVarianteRepository(db);
+                return new VentaService(new VentaRepository(db, current, scope.Object), new ClienteRepository(db),
+                    productos, variantes, new InventarioConcurrencyService(db, productos, variantes),
+                    new FacturaRepository(db, scope.Object, access), new MovimientoInventarioRepository(db, scope.Object),
+                    new MovimientoFinancieroRepository(db, scope.Object), config.Object, calculo.Object, current,
+                    new UnitOfWork(db), new AuditoriaService(new AuditoriaRepository(db), current, access,
+                        NullLogger<AuditoriaService>.Instance), Mock.Of<ITipoClientePredeterminadoResolver>(),
+                    tenantHttpContextAccessor: access);
+            }
+
             foreach (var (tenant, own) in new[] { (a, sa), (b, sb) })
             {
                 var access = Access(tenant);
@@ -625,6 +658,74 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Single(await verify.RegistrosAuditoria.AsNoTracking().Where(x =>
                         x.EmpresaId == tenant && x.Entidad == nameof(Producto) &&
                         x.ReferenciaId == productoId && x.Accion == AccionPermiso.Crear).ToListAsync());
+                }
+
+                // Crear la venta desde el servicio persistido, no desde una entidad
+                // construida a mano; un precio enviado por cliente nunca es autoridad.
+                int ventaId;
+                string codigoPago;
+                await using (var ventaDb = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                {
+                    var pago = await ventaDb.Set<Solqaryn.Domain.Entities.Catalogos.MetodoPago>()
+                        .FirstOrDefaultAsync(x => x.Codigo == "QA_C0701" && x.Activo);
+                    if (pago is null)
+                    {
+                        pago = new Solqaryn.Domain.Entities.Catalogos.MetodoPago
+                        { Codigo = "QA_C0701", Nombre = "QA C0701", Tipo = "Efectivo", Activo = true };
+                        ventaDb.Add(pago);
+                        await ventaDb.SaveChangesAsync();
+                    }
+                    codigoPago = pago.Codigo;
+                }
+                access = Access(tenant);
+                await using (var ventaDb = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var venta = await ComposeVentas(ventaDb, access, tenant).CreateAsync(new CreateVentaDto
+                    {
+                        ClienteId = clienteId, MetodoPago = codigoPago, EstadoPago = "Pagado",
+                        Detalles = [new VentaDetalleInputDto { ProductoId = productoId, Cantidad = 2, PrecioUnitario = 1m }]
+                    });
+                    ventaId = venta.Id;
+                    Assert.Equal(150m, venta.Total);
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, venta.Detalles.Single().TipoInventarioSnapshot);
+                    Assert.Null(venta.Detalles.Single().ProductoVarianteId);
+                }
+                otro = Access(tenant == a ? b : a);
+                await using (var ventaAjena = new AppDbContext(options, tenantHttpContextAccessor: otro))
+                    await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+                        ComposeVentas(ventaAjena, otro, tenant == a ? b : a).ConfirmarAsync(ventaId));
+                access = Access(tenant);
+                await using (var ventaDb = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var venta = await ComposeVentas(ventaDb, access, tenant).ConfirmarAsync(ventaId);
+                    Assert.Equal("Confirmada", venta!.Estado);
+                }
+                await using (var verifyVenta = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                {
+                    var venta = await verifyVenta.Ventas.AsNoTracking().Include(x => x.Detalles).SingleAsync(x => x.Id == ventaId);
+                    var factura = await verifyVenta.Facturas.AsNoTracking().Include(x => x.Detalles).SingleAsync(x => x.VentaId == ventaId);
+                    Assert.Equal(tenant, venta.EmpresaId);
+                    Assert.Equal(tenant, factura.EmpresaId);
+                    Assert.Equal(150m, factura.Total);
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, venta.Detalles.Single().TipoInventarioSnapshot);
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, factura.Detalles.Single().TipoInventarioSnapshot);
+                    Assert.Null(factura.Detalles.Single().ProductoVarianteId);
+                    Assert.False(await verifyVenta.Set<MovimientoInventario>().AnyAsync(x => x.ProductoId == productoId));
+                    Assert.Single(await verifyVenta.MovimientosFinancieros.Where(x => x.VentaId == ventaId &&
+                        x.Tipo == TipoMovimientoFinanciero.Ingreso && x.Monto == 150m).ToListAsync());
+                }
+                access = Access(tenant);
+                await using (var ventaDb = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    Assert.Equal("Anulada", (await ComposeVentas(ventaDb, access, tenant).AnularAsync(ventaId, "QA reversión"))!.Estado);
+                await using (var verifyVenta = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                {
+                    var factura = await verifyVenta.Facturas.AsNoTracking().Include(x => x.Detalles).SingleAsync(x => x.VentaId == ventaId);
+                    Assert.Equal(EstadoFactura.Anulada, factura.Estado);
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, factura.Detalles.Single().TipoInventarioSnapshot);
+                    Assert.Equal(0, (await verifyVenta.Productos.AsNoTracking().SingleAsync(x => x.Id == productoId)).Cantidad);
+                    Assert.False(await verifyVenta.Set<MovimientoInventario>().AnyAsync(x => x.ProductoId == productoId));
+                    Assert.Single(await verifyVenta.MovimientosFinancieros.Where(x => x.VentaId == ventaId &&
+                        x.Tipo == TipoMovimientoFinanciero.Egreso && x.Monto == 150m).ToListAsync());
                 }
             }
         }
