@@ -362,3 +362,59 @@ for (const [fault, message] of [
     await page.screenshot({ path: `test-results/c0402-transport-${fault}-recovered.png` });
   });
 }
+
+
+/** C04-02.M04.03: consume the institutional token contract and the existing
+ * tenant-first allowlisted identity; no new theming endpoint or client grant. */
+for (const tenant of [1, 2]) {
+  test(`C0402 branding: tenant ${tenant} verified identity and institutional card tokens`, async ({ page, request }) => {
+    const headers = await session(page, request, tenant === 1 ? 'c0402_admin_a' : 'c0402_admin_b', tenant);
+    const ownName = tenant === 1 ? 'Empresa A efimera C04' : 'Empresa B efimera C04';
+    const other = tenant === 1 ? 2 : 1;
+    const foreignName = other === 1 ? 'Empresa A efimera C04' : 'Empresa B efimera C04';
+    const endpoint = api + '/empresa-configuracion/tenant/';
+    const identity = await request.get(endpoint + tenant, { headers });
+    expect(identity.status()).toBe(200);
+    const dto = await identity.json();
+    expect(dto.success).toBe(true);
+    expect(dto.data.empresaId).toBe(tenant);
+    expect(dto.data.nombre).toBe(ownName);
+    const denied = await request.get(endpoint + other, { headers });
+    expect(denied.status()).toBe(403);
+    expect(await denied.text()).not.toContain(foreignName);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    expect((await openSubscription(page, tenant)).status()).toBe(200);
+    const brand = page.locator('#main-sidebar .brand');
+    await expect(brand.locator('span').first()).toHaveText(ownName);
+    await expect(brand.locator('img.brand-logo')).toHaveAttribute('alt', ownName);
+    await expect(brand).not.toContainText(foreignName);
+    const card = page.locator('.saas-card');
+    await expect(card.getByRole('heading', { name: 'Plan y suscripción' })).toBeVisible();
+    await expect(card.getByRole('heading', { name: tenant === 1 ? 'Plan C0402 A' : 'Plan C0402 B' })).toBeVisible();
+    await expect.poll(async () => await card.evaluate(el => {
+      const root = getComputedStyle(document.documentElement);
+      const probe = document.createElement('span');
+      el.appendChild(probe);
+      try {
+        const normalized = (token: string) => {
+          const value = root.getPropertyValue(token).trim();
+          if (!value) throw new Error('Missing institutional token: ' + token);
+          probe.style.color = value;
+          return getComputedStyle(probe).color;
+        };
+        const cardStyle = getComputedStyle(el);
+        const heading = el.querySelector('h2');
+        const plan = el.querySelector('.subscription');
+        if (!heading || !plan) throw new Error('Missing verified SaaS surface');
+        return [
+          cardStyle.color === normalized('--color-text'),
+          cardStyle.backgroundColor === normalized('--color-surface'),
+          getComputedStyle(heading).color === normalized('--color-heading'),
+          getComputedStyle(plan).borderTopColor === normalized('--color-border')
+        ];
+      } finally { probe.remove(); }
+    })).toEqual([true, true, true, true]);
+    await card.getByRole('heading', { name: 'Plan y suscripción' }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/c0402-branding-${tenant}.png` });
+  });
+}

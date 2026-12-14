@@ -118,10 +118,10 @@ jobs:
           docker exec -i "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci <<'SQL'
           INSERT INTO Empresas (Id, Nombre, Activa, FechaCreacion, FechaActualizacion)
           VALUES (1, 'Empresa A efimera C04', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-          ON DUPLICATE KEY UPDATE Activa=TRUE, FechaActualizacion=UTC_TIMESTAMP(6);
+          ON DUPLICATE KEY UPDATE Nombre=VALUES(Nombre), Activa=TRUE, FechaActualizacion=UTC_TIMESTAMP(6);
           INSERT INTO Empresas (Id, Nombre, Activa, FechaCreacion, FechaActualizacion)
           VALUES (2, 'Empresa B efimera C04', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-          ON DUPLICATE KEY UPDATE Activa=TRUE, FechaActualizacion=UTC_TIMESTAMP(6);
+          ON DUPLICATE KEY UPDATE Nombre=VALUES(Nombre), Activa=TRUE, FechaActualizacion=UTC_TIMESTAMP(6);
           INSERT INTO UsuarioEmpresas (UsuarioId, EmpresaId, RolId, Activa, FechaCreacion, FechaActualizacion)
           SELECT u.Id, 1, u.RolId, TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
           FROM Usuarios u WHERE u.NombreUsuario='c0402_admin_a'
