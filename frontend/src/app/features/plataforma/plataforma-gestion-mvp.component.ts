@@ -176,12 +176,12 @@ import {
             <div class="alta-acciones">
               <button mat-stroked-button type="button" (click)="retrocederAlta()" [disabled]="ocupado()">Volver al administrador</button>
               <button mat-flat-button type="button" (click)="crearEmpresa()"
-                [disabled]="ocupado() || !nombreAltaValido() || !administradorAltaValido() || directorio()?.puedeCrear !== true">
+                [disabled]="ocupado() || !nombreAltaValido() || !administradorAltaValido() || directorioVigente()?.puedeCrear !== true">
                 {{ ocupado() ? 'Procesando alta…' : 'Confirmar alta empresarial' }}
               </button>
             </div>
           }
-          @if (directorio()?.puedeCrear !== true) {
+          @if (directorioVigente()?.puedeCrear !== true) {
             <p class="warning" role="status">La creación comercial activa está protegida. Puedes guardar un borrador inactivo desde el primer paso; no se publican tiendas automáticamente.</p>
           }
         </section>
@@ -653,7 +653,7 @@ export class PlataformaGestionMvpComponent {
     const nombre = this.empresaNueva().trim();
     const crearNuevo = this.modoAlta() === 'nuevo';
     const cuenta = this.buscado();
-    if (this.ocupado() || this.directorio()?.puedeCrear !== true) return;
+    if (this.ocupado() || this.directorioVigente()?.puedeCrear !== true) return;
     if (nombre.length < 2 || nombre.length > 200) {
       this.error.set('Indica un nombre válido para la empresa.');
       return;

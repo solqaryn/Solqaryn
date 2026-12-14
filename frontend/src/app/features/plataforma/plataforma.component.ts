@@ -298,7 +298,7 @@ import { C1404ReleaseBrandingV17Component } from './c14-04-m04-03-release-brandi
             }
           </mat-card-content>
         </mat-card>
-        <app-plataforma-gestion-mvp [directorio]="directorio()" (actualizarDirectorio)="cargarEmpresas()"></app-plataforma-gestion-mvp>
+        <app-plataforma-gestion-mvp [directorio]="directorio()" (actualizarDirectorio)="refrescarDirectorioTrasMutacion()"></app-plataforma-gestion-mvp>
         }
       } @else if (!validando() && !vistaCoberturaV5) {
         <mat-card class="denied">
@@ -454,21 +454,33 @@ export class PlataformaComponent {
   readonly cargandoEmpresas = signal(false);
   readonly errorEmpresas = signal<string | null>(null);
   readonly directorioSinPermiso = signal(false);
+  private versionDirectorio = 0;
 
   constructor() {
     if (!this.vistaFlujoV5 && !this.vistaCoberturaV5) this.cargarEmpresas();
   }
 
-  cargarEmpresas(pagina = 1): void {
-    if (this.cargandoEmpresas()) return;
+  refrescarDirectorioTrasMutacion(): void {
+    // Una lectura iniciada antes de la mutación no confirma su resultado.
+    this.cargarEmpresas(1, true);
+  }
+
+  cargarEmpresas(pagina = 1, reemplazarPendiente = false): void {
+    if (this.cargandoEmpresas() && !reemplazarPendiente) return;
+    const version = ++this.versionDirectorio;
     this.cargandoEmpresas.set(true);
     this.errorEmpresas.set(null);
     this.directorioSinPermiso.set(false);
     this.directorio.set(null);
-    this.empresasApi.listar(pagina).pipe(finalize(() => this.cargandoEmpresas.set(false)))
+    this.empresasApi.listar(pagina).pipe(finalize(() => {
+      if (version === this.versionDirectorio) this.cargandoEmpresas.set(false);
+    }))
       .subscribe({
-        next: respuesta => this.directorio.set(respuesta),
+        next: respuesta => {
+          if (version === this.versionDirectorio) this.directorio.set(respuesta);
+        },
         error: (err: unknown) => {
+          if (version !== this.versionDirectorio) return;
           this.directorioSinPermiso.set(err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403));
           this.errorEmpresas.set('No se pudo consultar el directorio global. No se mostrará información de empresas sin autorización verificada.');
         }

@@ -9,7 +9,7 @@ import { PlataformaGestionMvpService, RolEmpresaMvp, UsuarioIdentidadMvp } from 
 import { PlataformaSesionService } from '../../core/auth/plataforma-sesion.service';
 import { PlataformaGestionMvpComponent } from './plataforma-gestion-mvp.component';
 import { PlataformaComponent } from './plataforma.component';
-import { PlataformaEmpresasService } from '../../core/auth/plataforma-empresas.service';
+import { DirectorioPlataforma, PlataformaEmpresasService } from '../../core/auth/plataforma-empresas.service';
 import { plataformaGuard } from '../../core/guards/plataforma.guard';
 import { routes } from '../../app.routes';
 
@@ -457,6 +457,7 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
       tiendas: vi.fn(() => of([])),
       cambiarEstadoEmpresa: vi.fn(() => estado.asObservable()),
       cambiarMembresia: vi.fn(() => estado.asObservable()),
+      altaControlada: vi.fn(() => of({ empresaId: 82, administradorUsuarioId: 7 })),
       buscarUsuario: vi.fn(() => identidad.asObservable())
     };
     await TestBed.configureTestingModule({
@@ -587,6 +588,31 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
     expect(api.cambiarEstadoEmpresa).toHaveBeenCalledOnce();
   });
 
+  it('bloquea el alta usando un grant de directorio descartado hasta recibir un listado nuevo', async () => {
+    const { f, c, api, a, estado } = await montar();
+    const anterior = { ...c.directorio()!, puedeCrear: true };
+    f.componentRef.setInput('directorio', anterior);
+    f.detectChanges();
+    c.seleccionarEmpresa('1');
+    a.next([rol(1)]); a.complete();
+    c.pedirConfirmacionEstado();
+    c.actualizarEstadoEmpresa();
+    estado.error(new HttpErrorResponse({ status: 0 }));
+    c.empresaNueva.set('Empresa nueva');
+    c.buscado.set({ id: 7, nombreUsuario: 'admin', nombreCompleto: 'Admin',
+      activo: true, bloqueado: false, pendienteAsignacion: false });
+    c.crearEmpresa();
+    expect(api.altaControlada).not.toHaveBeenCalled();
+    f.componentRef.setInput('directorio', { ...anterior, puedeCrear: false });
+    f.detectChanges();
+    c.crearEmpresa();
+    expect(api.altaControlada).not.toHaveBeenCalled();
+    f.componentRef.setInput('directorio', { ...anterior });
+    f.detectChanges();
+    c.crearEmpresa();
+    expect(api.altaControlada).toHaveBeenCalledExactlyOnceWith('Empresa nueva', 7);
+  });
+
   it('descarta el contexto de membresía ante un fallo parcial sin repetir el cambio', async () => {
     const { c, api, a, estado } = await montar();
     const refrescar = vi.fn();
@@ -620,5 +646,58 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
     expect(c.revocada()).toBe(true);
     expect(c.empresaId()).toBe(0);
     expect(refrescar).not.toHaveBeenCalled();
+  });
+});
+
+describe('C02-03.M04.01 — readback posterior a una mutación', () => {
+  const listado = (activa: boolean): DirectorioPlataforma => ({
+    items: [{ id: 1, nombre: 'Empresa A', activa, usuariosActivos: 1 }],
+    pagina: 1, tamano: 25, total: 1, puedeCrear: false
+  });
+
+  async function montar() {
+    const anterior = new Subject<DirectorioPlataforma>();
+    const posterior = new Subject<DirectorioPlataforma>();
+    const listar = vi.fn()
+      .mockReturnValueOnce(anterior.asObservable())
+      .mockReturnValueOnce(posterior.asObservable());
+    await TestBed.configureTestingModule({
+      imports: [PlataformaComponent, NoopAnimationsModule],
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { routeConfig: { path: 'plataforma' } } } },
+        { provide: PlataformaSesionService, useValue: { sesion: signal(null), obtener: vi.fn() } },
+        { provide: PlataformaEmpresasService, useValue: { listar } },
+        { provide: Router, useValue: { navigate: vi.fn() } }
+      ]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(PlataformaComponent);
+    return { c: fixture.componentInstance, anterior, posterior, listar };
+  }
+
+  it('no pierde el readback posterior ni publica una respuesta anterior a la mutación', async () => {
+    const { c, anterior, posterior, listar } = await montar();
+    expect(c.cargandoEmpresas()).toBe(true);
+    c.cargarEmpresas();
+    expect(listar).toHaveBeenCalledTimes(1);
+    c.refrescarDirectorioTrasMutacion();
+    expect(listar.mock.calls).toEqual([[1], [1]]);
+    anterior.next(listado(true)); anterior.complete();
+    expect(c.directorio()).toBeNull();
+    expect(c.cargandoEmpresas()).toBe(true);
+    posterior.next(listado(false)); posterior.complete();
+    expect(c.directorio()?.items[0].activa).toBe(false);
+    expect(c.cargandoEmpresas()).toBe(false);
+    expect(c.errorEmpresas()).toBeNull();
+  });
+
+  it('mantiene la denegación del readback aunque llegue después una respuesta vieja exitosa', async () => {
+    const { c, anterior, posterior } = await montar();
+    c.refrescarDirectorioTrasMutacion();
+    posterior.error(new HttpErrorResponse({ status: 403 }));
+    anterior.next(listado(true)); anterior.complete();
+    expect(c.directorio()).toBeNull();
+    expect(c.directorioSinPermiso()).toBe(true);
+    expect(c.errorEmpresas()).toBeTruthy();
+    expect(c.cargandoEmpresas()).toBe(false);
   });
 });
