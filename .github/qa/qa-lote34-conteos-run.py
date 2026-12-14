@@ -73,13 +73,16 @@ RECOVERY_FILES=[".github/workflows/qa-ui01-lote34-conteos-live.yml",".github/qa/
 FILES=[".github/qa/qa-lote34-conteos-run.py",".github/qa/qa-lote34-conteos-live.mjs",".github/workflows/qa-ui01-lote34-conteos-live.yml",".github/qa/qa_lote34_conteos_verify.py",".github/qa/test_qa_lote34_conteos_verify.py","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE34_CONTEOS_CANDIDATO_2026-12-14.md"]
 PREVIOUS="b095b1245ad516d2f5ca84391d2a901a1aef6792"
 UI_RECOVERY_FILES=[".github/workflows/qa-ui01-lote34-conteos-live.yml",".github/qa/qa-lote34-conteos-run.py",".github/qa/qa-lote34-conteos-live.mjs","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE34_CONTEOS_CANDIDATO_2026-12-14.md"]
+LAST_FAILED="f4c775f33c773ef79c769ddc442d27a1152b5ff6"
+BROWSER_RECOVERY_FILES=[".github/qa/qa-lote34-conteos-live.mjs",".github/qa/qa-lote34-conteos-run.py",".github/workflows/qa-ui01-lote34-conteos-live.yml","CHANGELOG_AI.md","docs/QA_UI_CONTINUIDAD_2026-11-25.md","docs/evidencias/QA_LOTE34_CONTEOS_CANDIDATO_2026-12-14.md"]
 def scope():
     head=os.environ["GITHUB_SHA"]
-    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==PREVIOUS and git("rev-parse",PREVIOUS+"^")==PARENT and git("rev-parse",PARENT+"^")==BASE,"Exact QA count harness ancestry")
+    require(re.fullmatch(r"[a-f0-9]{40}",head) and git("rev-parse","HEAD")==head and git("rev-parse","HEAD^")==LAST_FAILED and git("rev-parse",LAST_FAILED+"^")==PREVIOUS and git("rev-parse",PREVIOUS+"^")==PARENT and git("rev-parse",PARENT+"^")==BASE,"Exact QA count harness ancestry")
     require(set(git("diff","--name-only",BASE,head).splitlines())==set(FILES),"Exact count harness delta")
     require(set(git("diff","--name-only",BASE,PARENT).splitlines())==set(FILES),"Exact first candidate delta")
     require(set(git("diff","--name-only",PARENT,PREVIOUS).splitlines())==set(RECOVERY_FILES),"Exact trigger recovery delta")
-    require(set(git("diff","--name-only",PREVIOUS,head).splitlines())==set(UI_RECOVERY_FILES),"Exact UI recovery delta")
+    require(set(git("diff","--name-only",PREVIOUS,LAST_FAILED).splitlines())==set(UI_RECOVERY_FILES),"Exact UI recovery delta")
+    require(set(git("diff","--name-only",LAST_FAILED,head).splitlines())==set(BROWSER_RECOVERY_FILES),"Exact browser recovery delta")
     subprocess.check_call(["git","diff","--check",BASE,head])
     equivalent(BASE,head,("backend","frontend",*GUARDS))
     require(api("branches/qa")["commit"]["sha"]==head,"Current QA HEAD")

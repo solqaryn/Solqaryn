@@ -1,5 +1,11 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-14 Honduras — Lote 34: sincronización real de catálogos en navegador
+
+- Run [49306740194](https://github.com/solqaryn/Solqaryn/actions/runs/49306740194), SHA `f4c775f33c773ef79c769ddc442d27a1152b5ff6`: causal SUCCESS; residual FAILURE en `count create UI warehouse open`. Scope Lock, diez pruebas del verificador, EXPLAIN 12/12 en MySQL QA, identidad y huella pública, RBAC de fixtures, catálogos API y doble revocación PASS. No se acreditaron alta ni conciliaciones finales.
+- La lectura directa de catálogos no acreditaba que el navegador hubiese terminado sus propias peticiones y actualizado las opciones Angular. El selector de almacén estaba presente y habilitado, pero no abrió. Se elimina esa carrera potencial mediante espera y validación de respuestas reales QA del navegador, selección por puntero con espera acotada sólo para apertura no mutante, overlay cerrado, opción exacta y comprobación de ubicación del almacén. Se comprueba también el checkbox de conteo ciego. La causa exacta del fallo de apertura requiere confirmación LIVE. No se modifican aplicación, RBAC, datos, reglas de mutación ni criterios de aprobación.
+- Se conserva el CI causal 49294476687 aprobado y el Scope Lock del SHA anterior; nueva ejecución residual necesaria. Matriz 89/150 sin alteraciones; rollback por revert, MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-14 Honduras — Lote 34: recuperación del recorrido de alta LIVE
 
 - Run [49305121774](https://github.com/solqaryn/Solqaryn/actions/runs/49305121774), SHA `b095b1245ad516d2f5ca84391d2a901a1aef6792`: causal SUCCESS, residual FAILURE en `count create UI`, motivo expectation. Scope Lock, referencias semánticas, diez pruebas del verificador, EXPLAIN 12/12, identidad QA, huella pública, tres sondas RBAC de fixture y revocación doble PASS. No se acredita alta ni conciliación del conteo: las doce conciliaciones finales no se ejecutaron porque faltó la prueba de IDs completa; su resultado se conserva como FAIL, no como un fallo demostrado de SQL o de inventario.

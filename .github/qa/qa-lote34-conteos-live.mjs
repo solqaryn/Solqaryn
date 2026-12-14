@@ -155,8 +155,16 @@ async function main(){
     stage=previous+' '+name+' control';
     await expect(selector).toHaveCount(1);await expect(selector).toBeVisible();await expect(selector).toBeEnabled();
     stage=previous+' '+name+' open';
-    await selector.focus();await selector.press('Enter');
-    await expect(selector).toHaveAttribute('aria-expanded','true');
+    // Opening is a read-only action; allow the real asynchronous Material
+    // option list to settle before requiring the expanded panel.
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(page.locator('.cdk-overlay-backdrop')).toHaveCount(0);
+    await selector.scrollIntoViewIfNeeded();
+    await expect(async()=>{
+      if(await selector.getAttribute('aria-expanded')!=='true')await selector.click({timeout:5000});
+      await expect(selector).toHaveAttribute('aria-expanded','true',{timeout:1500});
+    }).toPass({timeout:30000,intervals:[250,500,1000]});
+    await expect(page.getByRole('listbox')).toBeVisible();
     stage=previous+' '+name+' option';
     const option=page.getByRole('option',{name:optionName,exact:true});
     await expect(option).toHaveCount(1);await expect(option).toBeVisible();await option.click();
@@ -168,8 +176,17 @@ async function main(){
   }
   async function openForm(path,heading){
     const previous=stage;
+    stage=previous+' browser catalogs';
+    const [wr,cr]=await Promise.all([
+      reply(page,'GET','/almacenes/activos'),
+      reply(page,'GET','/categorias/activas'),
+      page.goto(origin+path,{waitUntil:'domcontentloaded'})
+    ]);
+    const actualWarehouses=await envelope(wr,200),actualCategories=await envelope(cr,200);
+    check(Array.isArray(actualWarehouses)&&actualWarehouses.length===1&&actualWarehouses[0].id===wh[0].id&&actualWarehouses[0].codigo===wh[0].codigo&&actualWarehouses[0].nombre===wh[0].nombre,'browser warehouse catalog');
+    check(Array.isArray(actualCategories)&&actualCategories.every(c=>Number.isSafeInteger(c.id)&&typeof c.nombre==='string'),'browser category catalog');
+    console.log('QA_LOTE34_BROWSER_CATALOGS=PASS');
     stage=previous+' navigation';
-    await page.goto(origin+path,{waitUntil:'domcontentloaded'});
     await page.waitForURL(u=>u.origin===origin&&u.pathname===path);
     stage=previous+' heading';
     await expect(f.getByRole('heading',{name:heading,exact:true})).toBeVisible();
@@ -214,7 +231,16 @@ async function main(){
   stage='count create UI';
   await openForm(countRoute+'/nuevo','Nuevo conteo');
   await choose('Tipo','type','Ciego');
-  await choose('Almacén','warehouse',wh[0].codigo+' · '+wh[0].nombre);
+  await expect(f.getByRole('checkbox',{name:'Ocultar stock esperado durante la captura (conteo ciego)',exact:true})).toBeChecked();
+  const [locationResponse]=await Promise.all([
+    reply(page,'GET','/ubicaciones-almacen/activas'),
+    choose('Almacén','warehouse',wh[0].codigo+' · '+wh[0].nombre)
+  ]);
+  stage='count create UI browser locations';
+  check(new URL(locationResponse.url()).searchParams.get('almacenId')===String(wh[0].id),'browser location scope');
+  const actualLocations=await envelope(locationResponse,200);
+  check(Array.isArray(actualLocations)&&actualLocations.every(u=>Number.isSafeInteger(u.id)&&u.almacenId===wh[0].id),'browser location catalog');
+  console.log('QA_LOTE34_BROWSER_LOCATIONS=PASS');
   stage='count create UI variant input';
   await f.locator('input[name="variantes"]').fill(String(variant.id));
   stage='count create UI observation input';
