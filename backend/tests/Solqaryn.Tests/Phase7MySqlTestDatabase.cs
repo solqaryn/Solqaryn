@@ -184,10 +184,16 @@ internal static class Phase7MySqlTestDatabase
             // la migración pendiente la cree y certifique su DDL real.
             await db.Database.ExecuteSqlRawAsync(
                 "DROP TABLE IF EXISTS PlataformaSesionesSoporte;");
-            await db.Database.MigrateAsync("20261029150000_EnforceTenantRoleNameUniqueIndex");
+            // The newer snapshot migration is already adopted after physical
+            // verification above. Targeting an older migration would ask EF to
+            // execute its intentionally unsupported Down. Apply all missing
+            // migrations in their normal order without downgrading any receipt.
             await db.Database.MigrateAsync();
             if ((await db.Database.GetPendingMigrationsAsync()).Any())
                 throw new InvalidOperationException("Phase 7 test bootstrap left pending Oracle migrations.");
+            if ((await db.Database.GetAppliedMigrationsAsync()).Count(id =>
+                    id == "20261214010200_C0701TipoInventarioSnapshot") != 1)
+                throw new InvalidOperationException("Phase 7 test bootstrap lost the adopted snapshot migration.");
         }
         else
         {
