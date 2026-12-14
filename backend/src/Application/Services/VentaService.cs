@@ -731,10 +731,7 @@ public class VentaService : IVentaService
         var autorizada = VerifiedCommercialTenant.Resolve(_tenantHttpContextAccessor?.HttpContext);
         if (autorizada is not > 0 || autorizada != empresaId || producto.EmpresaId != autorizada)
             throw new ForbiddenAccessException("El servicio requiere propiedad de la empresa autorizada.");
-        if (!producto.Activo || producto.Eliminado || producto.TipoInventario != TipoInventario.ServicioNoInventariable ||
-            producto.Cantidad != 0 || producto.Precio <= 0 || producto.Costo < 0 ||
-            producto.MarcaId.HasValue || producto.ModeloId.HasValue || producto.ColorId.HasValue || producto.TallaId.HasValue ||
-            !string.IsNullOrWhiteSpace(producto.Marca) || !string.IsNullOrWhiteSpace(producto.Modelo) ||
+        if (!ServicioComercialCatalogo.EsCompatible(producto) ||
             producto.Variantes.Count != 0 ||
             (await _productoVarianteRepository.GetByProductoIdAsync(producto.Id, true)).Count != 0)
             throw new BusinessRuleException("El catálogo no permite vender este servicio no inventariable.");

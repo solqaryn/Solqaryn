@@ -447,8 +447,7 @@ public sealed class CotizacionService : ICotizacionService
 
     private static bool EsCotizable(Producto producto, bool tieneVariante) =>
         producto.TipoInventario == TipoInventario.MercaderiaVenta ||
-        (producto.TipoInventario == TipoInventario.ServicioNoInventariable &&
-         !tieneVariante && producto.Cantidad == 0 && producto.Precio > 0);
+        (!tieneVariante && ServicioComercialCatalogo.EsCompatible(producto));
 
     private async Task ValidarProductoCotizableAsync(Producto producto, bool tieneVariante)
     {

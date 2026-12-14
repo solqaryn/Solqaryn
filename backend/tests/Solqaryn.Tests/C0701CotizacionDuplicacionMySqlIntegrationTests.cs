@@ -634,6 +634,36 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     producto.Cantidad = 0;
                     await restore.SaveChangesAsync();
                 }
+                // Un servicio legado con atributos físicos no es comercialmente compatible.
+                await using (var invalid = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    Assert.Equal(1, await invalid.Productos.Where(x => x.Id == productoId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.Marca, "QA legado fisico")));
+                }
+                await using (var denied = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    await Assert.ThrowsAsync<BusinessRuleException>(() => Compose(denied, access).CrearAsync(
+                        new CreateCotizacionDto
+                        {
+                            ClienteId = clienteId,
+                            Detalles = [new CreateCotizacionDetalleDto
+                            { ProductoId = productoId, Cantidad = 1m, PrecioUnitario = 1m }]
+                        }));
+                }
+                await using (var denied = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                        ComposePedidos(denied, access).ConfirmarAsync(pedidoId, new ConfirmarPedidoVentaDto()));
+                await using (var restore = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var pedido = await restore.PedidosVenta.AsNoTracking().SingleAsync(x => x.Id == pedidoId);
+                    Assert.Equal(EstadoPedidoVenta.Borrador, pedido.Estado);
+                    Assert.False(await restore.Set<ReservaInventario>().AnyAsync(x => x.PedidoVentaId == pedidoId));
+                    Assert.False(await restore.RegistrosAuditoria.AnyAsync(x =>
+                        x.EmpresaId == tenant && x.Entidad == nameof(PedidoVenta) &&
+                        x.ReferenciaId == pedidoId && x.Accion == AccionPermiso.Confirmar));
+                    Assert.Equal(1, await restore.Productos.Where(x => x.Id == productoId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.Marca, string.Empty)));
+                }
                 await using (var confirm = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
                     var confirmado = await ComposePedidos(confirm, access).ConfirmarAsync(pedidoId, new ConfirmarPedidoVentaDto());

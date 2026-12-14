@@ -323,6 +323,29 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                 }
             }
 
+            // Un servicio legado incompatible tampoco permite reservar la mercancía de un pedido mixto.
+            foreach (var (tenant, seed) in new[] { (a, sa), (b, sb) })
+            {
+                var access = Access(tenant);
+                await using (var writer = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    Assert.Equal(1, await writer.Productos.Where(x => x.Id == seed.ServiceId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.Modelo, "QA legado fisico")));
+                }
+                await using (var denied = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                        Compose(denied, access).ConfirmarAsync(seed.OrderId, Request(seed)));
+                    Assert.Contains("no disponibles para reserva comercial", error.Message);
+                }
+                await VerifyAsync(a, sa, false);
+                await VerifyAsync(b, sb, false);
+                access = Access(tenant);
+                await using (var restore = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    Assert.Equal(1, await restore.Productos.Where(x => x.Id == seed.ServiceId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.Modelo, string.Empty)));
+            }
+
             // A stale tracked product must not override the SQL row acquired under lock.
             // Prove both tenant directions before the existing fresh-context cases.
             foreach (var (tenant, seed) in new[] { (a, sa), (b, sb) })

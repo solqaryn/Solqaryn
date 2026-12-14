@@ -232,7 +232,7 @@ public sealed class PedidoVentaService : IPedidoVentaService
                 var servicio = detalle.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable;
                 if (producto.TipoInventario != (servicio
                     ? TipoInventario.ServicioNoInventariable : TipoInventario.MercaderiaVenta) ||
-                    (servicio && (producto.Cantidad != 0 || producto.Precio <= 0)))
+                    (servicio && !ServicioComercialCatalogo.EsCompatible(producto)))
                     throw new BusinessRuleException("El pedido contiene productos no disponibles para reserva comercial.");
             }
 
@@ -418,9 +418,7 @@ public sealed class PedidoVentaService : IPedidoVentaService
             var persistidos = await productos.GetByIdsForReadLockAsync(productoIds);
             if (persistidos.Count != productoIds.Length ||
                 !persistidos.Select(x => x.Id).ToHashSet().SetEquals(productoIds) ||
-                persistidos.Any(x => !x.Activo || x.Eliminado ||
-                    x.TipoInventario != TipoInventario.ServicioNoInventariable ||
-                    x.Cantidad != 0 || x.Precio <= 0))
+                persistidos.Any(x => !ServicioComercialCatalogo.EsCompatible(x)))
                 throw new BusinessRuleException("El pedido contiene servicios no disponibles para confirmación comercial.");
 
             foreach (var productoId in productoIds)
