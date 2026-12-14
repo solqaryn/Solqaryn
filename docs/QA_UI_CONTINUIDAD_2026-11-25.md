@@ -1,5 +1,11 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-13 Honduras — Lote 30: recuperación dirigida de lecturas LIVE de configuración
+
+- Run [49201501335](https://github.com/solqaryn/Solqaryn/actions/runs/49201501335), intento 1, SHA `9e7ca37377debacbc21307e0ba7955ba13d24ec1`, job 151359906124: alcance y CI causal SUCCESS; identidad LIVE, login HTTP 200 y contexto tenant PASS. Fallo a los 45 s en `tenant cards real reads`; el arnés filtraba únicamente HTTP 200, ocultando respuestas no exitosas. No se acredita la causa del eventual error HTTP/upstream, ni se atribuye a E.164 o al esquema. El paso de evidencia quedó skipped.
+- Se corrige el arnés de solo lectura para observar el estado HTTP real y distinguir ausencia de respuesta/acción de UI mediante contadores, sin registrar payloads, datos o credenciales. Recuperación única por la UI ante 502/503/504 explícitos; no se reintenta 401/403/404/429/500 ni una respuesta ausente. Se conservan la comprobación 200, sobre, identidad tenant, RBAC, datos iguales, geometría, recuperación y cero escrituras. Política de recuperación contrastada en 12 escenarios simulados locales; CI del arnés completo y LIVE pendientes. Se fija SHA padre, blob nuevo y equivalencia de árboles aplicativos respecto de los tres CI causales aprobados; no se repiten esas suites.
+- No se cambia código aplicativo, V12, snapshot, esquema, permisos ni integraciones. CHECK E.164 físico/alineación EF y operaciones positivas de WhatsApp/logo permanecen pendientes. 80/150 rutas certificadas, lotes 01–29 conservados; lote 30 abierto hasta evidencia integral. MAPA_ARQUITECTURA: SIN_CAMBIO; rollback por revert. No se crean ramas ni migraciones ni se intervienen otros entornos.
+
 ## 2026-12-13 Honduras — Lote 30: revalidación autenticada posterior al despliegue E164 de dominio
 
 - Se conserva el código acreditado `84ac1bc92db544a766d7a31023cbb4ad439d86f9` y se revalida la ruta `/configuracion` en el entorno QA mediante el arnés preexistente de solo lectura, comprobando equivalencia de los árboles y los tres resultados CI causales 49183176215, 49183176124 y 49183176311. No se modifica el arnés, se amplían permisos ni se realizan escrituras de negocio. No se repiten las suites aprobadas.

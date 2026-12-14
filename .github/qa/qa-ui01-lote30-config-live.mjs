@@ -317,9 +317,41 @@ async function configuration(page,grants){
     await expect(getButton(templates,'Reintentar')).toBeEnabled();
     check(failures>=2,'both tenant reads failed safely');
   }finally{await page.unroute(matches,fail);}
+  // A status-filtered waiter obscured HTTP failures behind a 45s timeout.
+  // Observe every real GET response, preserve the same contract and recover
+  // once only from explicit transient upstream errors through the visible UI.
   const reload=async(card,label)=> {
-    const [response]=await Promise.all([waitGet(page,listPath,{},200),getButton(card,label).click()]);
-    return readConfig(response);
+    const cardName=card===config?'config':'templates';
+    let action=label;
+    for(let attempt=1;attempt<=2;attempt++){
+      let response;
+      let requests=0, failed=0;
+      const matchesRead=r=>r.method()==='GET'&&matches(new URL(r.url()));
+      const onRequest=r=>{if(matchesRead(r))requests++;};
+      const onFailed=r=>{if(matchesRead(r))failed++;};
+      page.on('request',onRequest);
+      page.on('requestfailed',onFailed);
+      try {
+        [response]=await Promise.all([waitGet(page,listPath,{},null),getButton(card,action).click()]);
+      } catch {
+        throw Error('QA_LOTE30_LIVE_NO_GO:tenant read absent or UI action failed card='+cardName+' attempt='+attempt+' requests='+requests+' failed='+failed);
+      } finally {
+        page.off('request',onRequest);
+        page.off('requestfailed',onFailed);
+      }
+      const status=response.status();
+      console.log('QA_LOTE30_LIVE_TENANT_READ card='+cardName+' attempt='+attempt+' HTTP_'+status);
+      if(status===200)return readConfig(response);
+      if(attempt===1&&[502,503,504].includes(status)){
+        check(businessWrites===0,'no writes during transient recovery');
+        await expect(card.getByRole('alert')).toBeVisible();
+        action='Reintentar';
+        await expect(getButton(card,action)).toBeEnabled();
+        continue;
+      }
+      throw Error('QA_LOTE30_LIVE_NO_GO:tenant read HTTP '+status+' card='+cardName+' attempt='+attempt);
+    }
+    throw Error('QA_LOTE30_LIVE_NO_GO:tenant read recovery exhausted');
   };
   stage='tenant cards real reads';
   const before=await reload(config,'Reintentar');
