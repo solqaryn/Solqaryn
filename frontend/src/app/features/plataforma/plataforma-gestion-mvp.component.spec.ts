@@ -535,6 +535,7 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
       tiendas: vi.fn(() => of([])),
       cambiarEstadoEmpresa: vi.fn(() => estado.asObservable()),
       cambiarMembresia: vi.fn(() => estado.asObservable()),
+      cambiarNombreEmpresa: vi.fn(() => estado.asObservable()),
       altaControlada: vi.fn(() => of({ empresaId: 82, administradorUsuarioId: 7 })),
       buscarUsuario: vi.fn(() => identidad.asObservable())
     };
@@ -616,6 +617,94 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
     c.pedirConfirmacionEstado();
     expect(c.confirmarEstado()).toBe(true);
     expect(api.cambiarEstadoEmpresa).toHaveBeenCalledOnce();
+  });
+
+  it('descarta la identidad y la confirmación previa al confirmar un nuevo nombre', async () => {
+    const { f, c, api, a, estado } = await montar();
+    const anterior = c.directorio()!;
+    const refrescar = vi.fn();
+    c.actualizarDirectorio.subscribe(refrescar);
+    c.seleccionarEmpresa('1');
+    a.next([rol(1)]); a.complete();
+    c.pedirConfirmacionEstado();
+    c.nombreEmpresa.set('Empresa A actualizada');
+    c.renombrarEmpresa();
+    c.renombrarEmpresa();
+    expect(api.cambiarNombreEmpresa.mock.calls).toEqual([[1, 'Empresa A actualizada']]);
+    expect(c.exito()).toBeNull();
+    estado.next({}); estado.complete();
+    expect(c.directorioVigente()).toBeNull();
+    expect(c.empresaId()).toBe(0);
+    expect(c.confirmarEstado()).toBeNull();
+    expect(c.roles()).toEqual([]);
+    expect(refrescar).toHaveBeenCalledOnce();
+    c.seleccionarEmpresa('1');
+    c.actualizarEstadoEmpresa();
+    expect(api.cambiarEstadoEmpresa).not.toHaveBeenCalled();
+    f.componentRef.setInput('directorio', { ...anterior, items: anterior.items.map(e => e.id === 1 ? { ...e, nombre: 'Empresa A actualizada' } : e) });
+    await f.whenStable();
+    c.seleccionarEmpresa('1');
+    c.pedirConfirmacionEstado();
+    expect(c.confirmarEstado()).toBe(false);
+    expect(c.nombreEmpresa()).toBe('Empresa A actualizada');
+  });
+
+  it('reconcilia el nombre ambiguo sin repetir la escritura ni conservar una confirmación obsoleta', async () => {
+    const { f, c, api, a, estado } = await montar();
+    const anterior = c.directorio()!;
+    const refrescar = vi.fn();
+    c.actualizarDirectorio.subscribe(refrescar);
+    c.seleccionarEmpresa('1');
+    a.next([rol(1)]); a.complete();
+    c.pedirConfirmacionEstado();
+    c.nombreEmpresa.set('Empresa A recuperada');
+    c.renombrarEmpresa();
+    estado.error(new HttpErrorResponse({ status: 503 }));
+    expect(c.error()).toContain('no se pudo confirmar el resultado');
+    expect(c.exito()).toBeNull();
+    expect(c.directorioVigente()).toBeNull();
+    expect(c.confirmarEstado()).toBeNull();
+    c.seleccionarEmpresa('1');
+    c.renombrarEmpresa();
+    c.actualizarEstadoEmpresa();
+    expect(api.cambiarNombreEmpresa.mock.calls).toEqual([[1, 'Empresa A recuperada']]);
+    expect(api.cambiarEstadoEmpresa).not.toHaveBeenCalled();
+    expect(refrescar).toHaveBeenCalledOnce();
+    f.componentRef.setInput('directorio', { ...anterior, items: anterior.items.map(e => e.id === 1 ? { ...e, nombre: 'Empresa A recuperada' } : e) });
+    await f.whenStable();
+    c.seleccionarEmpresa('1');
+    c.renombrarEmpresa(); // mismo nombre confirmado: no repetir la mutación
+    expect(api.cambiarNombreEmpresa).toHaveBeenCalledOnce();
+  });
+
+  it('no renombra una empresa retirada del directorio concurrente', async () => {
+    const { f, c, api, a } = await montar();
+    const anterior = c.directorio()!;
+    c.seleccionarEmpresa('1');
+    a.next([rol(1)]); a.complete();
+    c.nombreEmpresa.set('Nombre no autorizado');
+    f.componentRef.setInput('directorio', { ...anterior, items: anterior.items.filter(e => e.id !== 1) });
+    await f.whenStable();
+    c.renombrarEmpresa();
+    expect(api.cambiarNombreEmpresa).not.toHaveBeenCalled();
+    expect(c.empresaId()).toBe(0);
+    expect(c.roles()).toEqual([]);
+  });
+
+  it('revoca la sesión si el backend deniega el cambio de nombre y no intenta readback', async () => {
+    const { c, api, a, estado } = await montar();
+    const refrescar = vi.fn();
+    c.actualizarDirectorio.subscribe(refrescar);
+    c.seleccionarEmpresa('1');
+    a.next([rol(1)]); a.complete();
+    c.nombreEmpresa.set('Nombre denegado');
+    c.renombrarEmpresa();
+    estado.error(new HttpErrorResponse({ status: 403 }));
+    expect(api.cambiarNombreEmpresa).toHaveBeenCalledOnce();
+    expect(c.revocada()).toBe(true);
+    expect(c.empresaId()).toBe(0);
+    expect(c.roles()).toEqual([]);
+    expect(refrescar).not.toHaveBeenCalled();
   });
 
   it('invalida una confirmación si el estado cambia en el directorio antes del PUT', async () => {

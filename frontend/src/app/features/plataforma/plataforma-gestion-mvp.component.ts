@@ -807,16 +807,26 @@ export class PlataformaGestionMvpComponent {
 
   renombrarEmpresa(): void {
     const id = this.empresaId(), nombre = this.nombreEmpresa().trim();
-    if (!id || nombre.length < 2) return;
+    if (this.revocada() || this.ocupado() || !id || nombre.length < 2 || nombre.length > 200) return;
+    const empresa = this.empresaSeleccionada();
+    if (!empresa || empresa.activa !== this.empresaActiva()) {
+      this.invalidarConfirmacionEstado();
+      return;
+    }
+    if (nombre === empresa.nombre) return;
     this.ejecutar('Actualizar nombre', () =>
       this.api.cambiarNombreEmpresa(id, nombre)
         .pipe(takeUntil(this.revocacion$), finalize(() => this.ocupado.set(false)))
         .subscribe({
           next: () => {
+            // La confirmación anterior quedó vinculada a la identidad previa.
+            // Sólo una consulta autorizada nueva puede habilitar otra mutación.
+            this.directorioDescartado.set(this.directorio());
+            this.reiniciarContextoEmpresa();
             this.exito.set('Nombre empresarial actualizado.');
             this.actualizarDirectorio.emit();
           },
-          error: err => this.fallar('La edición empresarial', err)
+          error: err => this.recuperarEstadoIncierto('La edición empresarial', err)
         })
     );
   }
