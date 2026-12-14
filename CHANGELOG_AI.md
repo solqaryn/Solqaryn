@@ -1,5 +1,14 @@
 # CHANGELOG_AI
 
+## 2026-12-14 Honduras — Lotes 01–32 CERTIFICADOS; revalidación visual de existencias cerrada
+
+**Dictamen vigente: 86/150 rutas CERTIFICADAS (57,33 %), 64 NO CERTIFICADAS; 54/54 prioritarias.** Lote 32 recupera íntegramente sus dos certificaciones; lotes 01–31 preservados. Sin brechas activas en el alcance de los lotes 01–32.
+
+- Run [49228912514](https://github.com/solqaryn/Solqaryn/actions/runs/49228912514), intento 1, SHA `2e7325e049fb275408ed15964eaddf7248034078`, SUCCESS: plan 151447938815, higiene/Scope Lock 151448053233, backend 151448053164 (2836/2836), frontend 151448053154 (34/34 inventario, 127/127 suite agrupada, 105/105 visuales), smoke 151448053117 y cuatro grupos responsive 151448053263, 151448053360, 151448053376, 151448053443 SUCCESS.
+- Verificación independiente de los cuatro ZIP descargados, con CRC íntegros y SHA-256 coincidentes con los metadatos: 16725276245 (89ec9c464f060b36ed2387282aed098cd9d284815f06ac0f254af50174673f1c), 16725196410 (bd1620c6fa23dbb079238044d5593a6e01fe078fa63cdb9e3123925e5bfce11e), 16724692471 (4de4218950774eee616835de0e9abd7a4f6e17a12972bc4c91be98d30090b3d6), 16724338291 (be54bb2f582790a2e6c968c6608a46ae2a4c1b286bd7fce2c02a94a727fe96fe). Dieciséis JSON del SHA exacto, 150 rutas únicas por ancho, 2400/2400 PASS. Existencias alta y edición 32/32 PASS, incluidos ambos controles que fallaban a 1024 px. Ajustes 48/48 y transferencias 48/48 PASS.
+- Lote 32: cierre por composición del LIVE 49222888926 (alta 201, edición 200, relectura y conciliación MySQL, aislamiento y revocación) con la regresión causal del correctivo exclusivamente visual. Se conserva la evidencia funcional anterior, sin atribuir una nueva mutación LIVE a este SHA. Vercel QA del SHA causal SUCCESS y smoke aprobado; no se afirma una nueva comprobación independiente de cabeceras del SHA servido. No cambian API, persistencia, reglas de guardado ni backend respecto al alcance LIVE. Lote 31 conserva cierre previo.
+- Lote 33 mantiene 48/48 filas y regresiones aprobadas; falta su ciclo positivo autenticado LIVE, aislamiento y conciliación física independiente, por lo que no se certifica todavía. Cierre exclusivamente documental; sin cambios de aplicación, pruebas, infraestructura, esquema, empresas, IAM, proveedores ni otras ramas. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback documental por revert.
+
 ## 2026-12-14 Honduras — Ajustes: cierre por composición causal; recuperación visual de existencias a 1024 px
 
 - Run [49224334953](https://github.com/solqaryn/Solqaryn/actions/runs/49224334953), intento 1, SHA `f0d4ee0a68b48b215980be4fe55e76c0d4d09c86`: higiene/Scope Lock 151433119338, backend 151433119533, frontend 151433119573 (34 unitarias de inventario, 127 de la suite agrupada y 105 visuales), smoke 151433119621 SUCCESS. Tres grupos responsive completos SUCCESS; grupo 151433119136 FAILURE exclusivamente por dos filas a 1024 px. No se atribuye éxito al workflow global.
