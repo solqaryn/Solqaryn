@@ -22,21 +22,31 @@ public sealed class Priority3FileSecurityTests
     [InlineData(false, "header-conflict")]
     [InlineData(false, "marker")]
     [InlineData(false, "marker-removed")]
+    [InlineData(false, "marker-removed-during-read")]
+    [InlineData(false, "marker-added-during-read")]
     public async Task CompraDocumento_EvidenceReadRequiresCurrentActorAndGrant(bool revokedAfterRead, string contextChange)
     {
         const string operation = "01b34567890123456789012345678901";
         var purchase = new Mock<ICompraRepository>(MockBehavior.Strict);
         purchase.Setup(x => x.GetByIdAsync(7)).ReturnsAsync(new Compra { Id = 7, EmpresaId = 3 });
         var repository = new Mock<ICompraDocumentoRepository>(MockBehavior.Strict);
-        repository.Setup(x => x.LeerEvidenciaOperacionAsync(
-            It.Is<StorageTenantContext>(t => t.EmpresaId == 3 && t.UsuarioId == 5),
-            7, operation, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada);
         var actor = new Mock<ICurrentUserService>();
         actor.SetupGet(x => x.UsuarioId).Returns(5);
         var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
         http.HttpContext.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "3";
-        if (contextChange != "stable") http.HttpContext.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 3;
+        if (contextChange is not ("stable" or "marker-added-during-read"))
+            http.HttpContext.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 3;
+        repository.Setup(x => x.LeerEvidenciaOperacionAsync(
+            It.Is<StorageTenantContext>(t => t.EmpresaId == 3 && t.UsuarioId == 5),
+            7, operation, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                if (contextChange == "marker-removed-during-read")
+                    http.HttpContext!.Items.Remove(Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey);
+                if (contextChange == "marker-added-during-read")
+                    http.HttpContext!.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 3;
+                return CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada;
+            });
         var scopes = new Mock<IUsuarioScopeService>();
         scopes.Setup(x => x.ObtenerActualAsync(3, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new UsuarioTenantScopeActual(5, 3, 1, "CI", false));
@@ -63,7 +73,7 @@ public sealed class Priority3FileSecurityTests
         else
             Assert.Equal(CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada,
                 await service.LeerEvidenciaOperacionAsync(7, operation));
-        Assert.Equal(2, checks);
+        Assert.Equal(contextChange.EndsWith("-during-read", StringComparison.Ordinal) ? 1 : 2, checks);
         repository.VerifyAll();
         storage.VerifyNoOtherCalls();
         auditoria.VerifyNoOtherCalls();
@@ -84,6 +94,9 @@ public sealed class Priority3FileSecurityTests
     [InlineData("duplicate-header-before-provider")]
     [InlineData("conflicting-header-before-return")]
     [InlineData("tenant-switch-before-return")]
+    [InlineData("marker-removed-during-first-read")]
+    [InlineData("marker-removed-during-provider")]
+    [InlineData("marker-removed-during-second-read")]
     public async Task CompraDocumento_ObservationRequiresStableDurableReservationAndCurrentGrant(string phase)
     {
         const string operation = "01b34567890123456789012345678901";
@@ -102,18 +115,26 @@ public sealed class Priority3FileSecurityTests
                 CompraDocumentoObservacionLocal.NoConsultada);
         var repository = new Mock<ICompraDocumentoRepository>(MockBehavior.Strict);
         var reads = 0;
-        repository.Setup(x => x.LeerEvidenciaCargaOperacionAsync(
-            It.Is<StorageTenantContext>(t => t.EmpresaId == 3 && t.UsuarioId == 5),
-            7, operation, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => ++reads == 2 && phase == "changed"
-                ? evidence with { Etapa = CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada,
-                    HuellaObjeto = new string('B', 64) } : evidence);
         var actor = new Mock<ICurrentUserService>();
         actor.SetupGet(x => x.UsuarioId).Returns(5);
         var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
         http.HttpContext.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "3";
-        if (phase.StartsWith("tenant-switch-", StringComparison.Ordinal))
+        if (phase.StartsWith("tenant-switch-", StringComparison.Ordinal) ||
+            phase.StartsWith("marker-removed-", StringComparison.Ordinal))
             http.HttpContext.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 3;
+        repository.Setup(x => x.LeerEvidenciaCargaOperacionAsync(
+            It.Is<StorageTenantContext>(t => t.EmpresaId == 3 && t.UsuarioId == 5),
+            7, operation, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                ++reads;
+                if ((reads == 1 && phase == "marker-removed-during-first-read") ||
+                    (reads == 2 && phase == "marker-removed-during-second-read"))
+                    http.HttpContext!.Items.Remove(Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey);
+                return reads == 2 && phase == "changed"
+                    ? evidence with { Etapa = CompraDocumentoEvidenciaSql.ConfirmacionProveedorRegistrada,
+                        HuellaObjeto = new string('B', 64) } : evidence;
+            });
         var scopes = new Mock<IUsuarioScopeService>();
         scopes.Setup(x => x.ObtenerActualAsync(3, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new UsuarioTenantScopeActual(5, 3, 1, "CI", false));
@@ -137,18 +158,24 @@ public sealed class Priority3FileSecurityTests
         storage.Setup(x => x.ObservarReservaCargaAsync(
             It.Is<StorageTenantContext>(t => t.EmpresaId == 3 && t.UsuarioId == 5), 7, reserva,
             evidence.HuellaObjeto, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(phase switch
+            .ReturnsAsync(() =>
             {
+                if (phase == "marker-removed-during-provider")
+                    http.HttpContext!.Items.Remove(Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey);
+                return phase switch
+                {
                 "inconclusive" => CompraDocumentoObservacionProveedor.NoConcluyente,
                 "ack-match" or "local-match" => CompraDocumentoObservacionProveedor.LocalizadorCoincideAck,
                 "ack-mismatch" => CompraDocumentoObservacionProveedor.DestinoObservadoAckDistinto,
-                _ => CompraDocumentoObservacionProveedor.DestinoObservado
+                    _ => CompraDocumentoObservacionProveedor.DestinoObservado
+                };
             });
         var auditoria = new Mock<IAuditoriaService>(MockBehavior.Strict);
         var service = new CompraDocumentoService(purchase.Object, repository.Object, storage.Object,
             actor.Object, auditoria.Object, http, scopes.Object, permisos.Object);
 
-        if (phase is "revoked" or "tenant-switch-before-provider" or "tenant-switch-before-return" or "duplicate-header-before-provider" or "conflicting-header-before-return")
+        if (phase is "revoked" or "tenant-switch-before-provider" or "tenant-switch-before-return" or "duplicate-header-before-provider" or "conflicting-header-before-return" ||
+            phase.StartsWith("marker-removed-", StringComparison.Ordinal))
             await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.ObservarCargaAsync(7, operation));
         else
         {
@@ -165,10 +192,17 @@ public sealed class Priority3FileSecurityTests
             Assert.Equal(phase == "changed" ? CompraDocumentoObservacionLocal.NoConcluyente : evidence.Local, result.Local);
         }
         var noQuery = phase is "legacy" or "wrong-operation" or "invalid-ack" or "tenant-switch-before-provider" or "duplicate-header-before-provider";
-        Assert.Equal(noQuery || phase == "revoked" ? 1 : 2, reads);
-        Assert.Equal(noQuery ? 2 : phase == "revoked" ? 3 : 4, checks);
+        Assert.Equal(noQuery || phase is "revoked" or "marker-removed-during-first-read" or "marker-removed-during-provider" ? 1 : 2, reads);
+        Assert.Equal(phase switch
+        {
+            "marker-removed-during-first-read" => 1,
+            "marker-removed-during-provider" => 2,
+            "marker-removed-during-second-read" => 3,
+            _ => noQuery ? 2 : phase == "revoked" ? 3 : 4
+        }, checks);
         storage.Verify(x => x.ObservarReservaCargaAsync(It.IsAny<StorageTenantContext>(), 7, reserva,
-            evidence.HuellaObjeto, It.IsAny<CancellationToken>()), noQuery ? Times.Never() : Times.Once());
+            evidence.HuellaObjeto, It.IsAny<CancellationToken>()),
+            noQuery || phase == "marker-removed-during-first-read" ? Times.Never() : Times.Once());
         storage.VerifyNoOtherCalls();
         auditoria.VerifyNoOtherCalls();
     }

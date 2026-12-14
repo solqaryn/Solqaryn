@@ -513,22 +513,26 @@ public class CompraDocumentoService : ICompraDocumentoService
     public async Task<CompraDocumentoEvidenciaSql> LeerEvidenciaOperacionAsync(
         int compraId, string operacionId)
     {
+        var http = _httpContextAccessor?.HttpContext;
+        var empresaVerificada = VerifiedCommercialTenant.Resolve(http);
         var tenant = await ResolverStorageTenantAsync();
         var ct = RequestAborted;
-        await VerificarEvidenciaAsync(tenant, compraId, ct);
+        await VerificarEvidenciaAsync(tenant, compraId, http, empresaVerificada, ct);
         var evidencia = await _documentoRepository.LeerEvidenciaOperacionAsync(tenant, compraId, operacionId, ct);
-        await VerificarEvidenciaAsync(tenant, compraId, ct);
+        await VerificarEvidenciaAsync(tenant, compraId, http, empresaVerificada, ct);
         return evidencia;
     }
 
     public async Task<CompraDocumentoObservacionCarga> ObservarCargaAsync(
         int compraId, string operacionId)
     {
+        var http = _httpContextAccessor?.HttpContext;
+        var empresaVerificada = VerifiedCommercialTenant.Resolve(http);
         var tenant = await ResolverStorageTenantAsync();
         var ct = RequestAborted;
-        await VerificarEvidenciaAsync(tenant, compraId, ct);
+        await VerificarEvidenciaAsync(tenant, compraId, http, empresaVerificada, ct);
         var evidencia = await _documentoRepository.LeerEvidenciaCargaOperacionAsync(tenant, compraId, operacionId, ct);
-        await VerificarEvidenciaAsync(tenant, compraId, ct);
+        await VerificarEvidenciaAsync(tenant, compraId, http, empresaVerificada, ct);
         var reserva = evidencia.Reserva;
         var formaValida = evidencia.Etapa switch
         {
@@ -553,9 +557,9 @@ public class CompraDocumentoService : ICompraDocumentoService
 
         // No remote I/O without a committed reservation and current authorization.
         var observado = await _storage.ObservarReservaCargaAsync(tenant, compraId, reserva, evidencia.HuellaObjeto, ct);
-        await VerificarEvidenciaAsync(tenant, compraId, ct);
+        await VerificarEvidenciaAsync(tenant, compraId, http, empresaVerificada, ct);
         var vigente = await _documentoRepository.LeerEvidenciaCargaOperacionAsync(tenant, compraId, operacionId, ct);
-        await VerificarEvidenciaAsync(tenant, compraId, ct);
+        await VerificarEvidenciaAsync(tenant, compraId, http, empresaVerificada, ct);
         if (vigente != evidencia)
             return new(CompraDocumentoEvidenciaSql.Inconsistente, CompraDocumentoObservacionProveedor.NoConcluyente,
                 CompraDocumentoObservacionLocal.NoConcluyente);
@@ -571,12 +575,13 @@ public class CompraDocumentoService : ICompraDocumentoService
         return new(evidencia.Etapa, proveedor, evidencia.Local);
     }
 
-    private async Task VerificarEvidenciaAsync(StorageTenantContext tenant, int compraId, CancellationToken ct)
+    private async Task VerificarEvidenciaAsync(StorageTenantContext tenant, int compraId,
+        HttpContext? http, int? empresaVerificada, CancellationToken ct)
     {
         var permisos = _permisoService ?? throw new ForbiddenAccessException("No se puede verificar el permiso de compras.");
         ct.ThrowIfCancellationRequested();
-        var http = _httpContextAccessor?.HttpContext;
-        var empresaVerificada = VerifiedCommercialTenant.Resolve(http);
+        // Compare with the operation's original request, not a snapshot refreshed after I/O.
+        ExigirContextoInmutable(tenant, http, empresaVerificada);
         if (await ResolverStorageTenantAsync() != tenant || _currentUser.UsuarioId != tenant.UsuarioId)
             throw new ForbiddenAccessException("El contexto de almacenamiento ya no es válido.");
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
@@ -585,13 +590,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         await permisos.VerificarPermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
         // A successful grant for A is not evidence of a still-current request for A.
         // Check both the selected tenant and the server-verified marker after the await.
-        if (http is null || !ReferenceEquals(http, _httpContextAccessor?.HttpContext) ||
-            VerifiedCommercialTenant.Resolve(http) != empresaVerificada ||
-            (empresaVerificada is int verificada && verificada != tenant.EmpresaId) ||
-            !http.Request.Headers.TryGetValue(StorageTenantContextResolver.EmpresaHeader, out var selector) ||
-            selector.Count != 1 || !int.TryParse(selector[0], out var empresaActual) ||
-            empresaActual != tenant.EmpresaId || _currentUser.UsuarioId != tenant.UsuarioId)
-            throw new ForbiddenAccessException("El contexto de almacenamiento cambió durante la verificación.");
+        ExigirContextoInmutable(tenant, http, empresaVerificada);
         ct.ThrowIfCancellationRequested();
     }
 
