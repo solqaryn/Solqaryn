@@ -66,12 +66,27 @@ before={t:fingerprint(t,oldcols[t]) for t in tables}
 legacy_count=before[TABLE][0]
 require(legacy_count>0,"Expected historical policy rows")
 # All writes below target the isolated restored database, never the QA source.
-run(DDL.read_text(encoding="utf8"),"exact ownership DDL")
+marker="20261214140000_QaCosteoOwnership"
+manifest={"tables":tables,"columns":oldcols,"data":before}
+pathlib.Path(os.environ["RUNNER_TEMP"],"qa-costeo-before.json").write_text(json.dumps(manifest),encoding="utf8")
+efsql=pathlib.Path(os.environ["RUNNER_TEMP"],"qa-costeo-exact.sql")
+canonical=DDL.read_text(encoding="utf8")
+canonical="\n".join(line for line in canonical.splitlines() if not line.startswith("--")).strip()
+def normalize(s): return " ".join(s.split())
+require(normalize(canonical) in normalize(efsql.read_text(encoding="utf8")),"EF SQL differs from rehearsed DDL")
+connection="Server=127.0.0.1;Port=3306;Database="+db+";User=root;Password="+password+";SslMode=Required;"
+efenv=dict(env,ConnectionStrings__DefaultConnection=connection,Database__ServerVersion="8.4.11")
+cmd=["dotnet","ef","database","update",marker,"--project","src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj","--startup-project","src/API/Solqaryn.API.csproj","--context","AppDbContext","--configuration","Release","--no-build"]
+p=subprocess.run(cmd,cwd="backend",env=efenv,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=180)
+require(p.returncode==0,"Exact EF migration failed on restored copy")
+require(scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='"+marker+"'","new marker")=="1","EF marker")
+require(scalar("SELECT COUNT(*) FROM __EFMigrationsHistory","updated history")=="122","EF history count")
+print("QA_COSTEO_EXACT_EF_REHEARSAL=PASS",flush=True)
 require(names()==tables,"Unexpected new tables")
 require(set(columns(TABLE))-set(oldcols[TABLE])=={"EmpresaId","EmpresaVigenteId"},"Unexpected new columns")
 for t in tables:
     require([x for x in columns(t) if t!=TABLE or x not in ("EmpresaId","EmpresaVigenteId")]==oldcols[t],"Existing column set changed "+t)
-    require(fingerprint(t,oldcols[t])==before[t],"Historical data changed "+t)
+    require(fingerprint(t,oldcols[t],"WHERE MigrationId<>\'"+marker+"\'" if t=="__EFMigrationsHistory" else "")==before[t],"Historical data changed "+t)
 require(scalar("SELECT COUNT(*) FROM PoliticasCosteoInventario WHERE EmpresaId IS NOT NULL OR EmpresaVigenteId IS NOT NULL","legacy owners")=="0","Historical owner assigned")
 require(scalar("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PoliticasCosteoInventario' AND COLUMN_NAME IN ('EmpresaId','EmpresaConfiguracionId','EmpresaVigenteId') AND IS_NULLABLE='YES' AND DATA_TYPE='int'","ownership columns")=="3","Owner column contract")
 require(run("SELECT CONCAT(SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PoliticasCosteoInventario' AND INDEX_NAME='UX_PoliticasCosteo_EmpresaId_Vigente' ORDER BY SEQ_IN_INDEX","active unique")==["1:EmpresaVigenteId:0"],"Unique current owner")
@@ -115,8 +130,8 @@ run(setup+ins("NULL")+"ROLLBACK;","missing both identities",expected=(3819,))
 run(setup+"SET @cfg=(SELECT EmpresaConfiguracionId FROM PoliticasCosteoInventario WHERE EmpresaId IS NULL LIMIT 1);\n"+ins("@a","@cfg")+"ROLLBACK;","mixed owner identities",expected=(3819,))
 run(setup+"SET @missing=(SELECT MAX(Id)+1 FROM Empresas);\n"+ins("@missing")+"ROLLBACK;","nonexistent owner",expected=(1452,))
 for t in tables:
-    require(fingerprint(t,oldcols[t])==before[t],"Historical data or IAM changed after rollback "+t)
+    require(fingerprint(t,oldcols[t],"WHERE MigrationId<>\'"+marker+"\'" if t=="__EFMigrationsHistory" else "")==before[t],"Historical data or IAM changed after rollback "+t)
 print("QA_COSTEO_A_B_PHYSICAL=PASS independent_current=2 history=PASS negative=4",flush=True)
 print("QA_COSTEO_REHEARSAL=PASS source_writes=0 historical_assignments=0",flush=True)
-result={"sha":os.environ["GITHUB_SHA"],"environment":"QA","mode":"RESTORED_COPY_ONLY","ddlSha256":hashlib.sha256(DDL.read_bytes()).hexdigest(),"tablesPreserved":len(tables),"legacyRowsPreserved":legacy_count,"historicalOwnersAssigned":0,"sourceWrites":0,"independentCurrentPolicies":2,"negativeConstraints":4,"physical":"PASS","application":"PENDING","live":"NOT_RUN"}
+result={"sha":os.environ["GITHUB_SHA"],"environment":"QA","mode":"RESTORED_COPY_ONLY","ddlSha256":hashlib.sha256(DDL.read_bytes()).hexdigest(),"tablesPreserved":len(tables),"legacyRowsPreserved":legacy_count,"historicalOwnersAssigned":0,"sourceWrites":0,"independentCurrentPolicies":2,"negativeConstraints":4,"physical":"PASS","efMigration":marker,"efHistory":122,"application":"CI_SEPARATE","live":"NOT_RUN"}
 pathlib.Path(os.environ["RUNNER_TEMP"],"qa-lote37-costeo-ownership-result.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf8")

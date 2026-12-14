@@ -29,6 +29,9 @@ public sealed class N110CosteoPersistenciaModelTests
             fk.PrincipalEntityType.GetTableName() == "EmpresaConfiguraciones");
         Assert.Contains(politica.GetIndexes(), i =>
             i.IsUnique && i.Properties.Any(p => p.Name == "EmpresaConfiguracionVigenteId"));
+        Assert.Contains(politica.GetForeignKeys(), fk => fk.PrincipalEntityType.ClrType == typeof(Empresa) && fk.Properties.Single().Name == "EmpresaId");
+        Assert.Contains(politica.GetIndexes(), i => i.IsUnique && i.Properties.Count == 1 && i.Properties[0].Name == "EmpresaVigenteId");
+        Assert.True(politica.FindProperty("EmpresaConfiguracionId")!.IsNullable);
 
         var estandar = model.FindEntityType(typeof(CostoEstandarInventario));
         Assert.NotNull(estandar);

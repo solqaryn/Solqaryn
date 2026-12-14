@@ -10,11 +10,13 @@ public sealed class PoliticaCosteoInventarioConfiguration : IEntityTypeConfigura
     {
         builder.ToTable("PoliticasCosteoInventario", t =>
         {
+            t.HasCheckConstraint("CK_PoliticasCosteo_Ambito", QaCosteoOwnership.AmbitoCheck);
             t.HasCheckConstraint("CK_PoliticasCosteo_Metodo", "`Metodo` IN (1,2,3)");
             t.HasCheckConstraint("CK_PoliticasCosteo_Vigencia", "`VigenteHastaUtc` IS NULL OR `VigenteHastaUtc` > `VigenteDesdeUtc`");
         });
         builder.HasKey(x => x.Id);
-        builder.Property(x => x.EmpresaConfiguracionId).IsRequired();
+        builder.Property(x => x.EmpresaConfiguracionId).IsRequired(false);
+        builder.Property(x => x.EmpresaId).IsRequired(false);
         builder.Property(x => x.Metodo).HasConversion<int>().IsRequired();
         builder.Property(x => x.VigenteDesdeUtc).IsRequired();
         builder.Property(x => x.VigenteHastaUtc);
@@ -30,6 +32,14 @@ public sealed class PoliticaCosteoInventarioConfiguration : IEntityTypeConfigura
             .HasDatabaseName("UX_PoliticasCosteo_Empresa_Vigente");
         builder.HasIndex(x => new { x.EmpresaConfiguracionId, x.VigenteDesdeUtc })
             .HasDatabaseName("IX_PoliticasCosteo_Empresa_Vigencia");
+
+        builder.Property<int?>("EmpresaVigenteId")
+            .HasComputedColumnSql(QaCosteoOwnership.VigenteExpression, stored: true);
+        builder.HasIndex("EmpresaVigenteId").IsUnique().HasDatabaseName("UX_PoliticasCosteo_EmpresaId_Vigente");
+        builder.HasIndex(x => new { x.EmpresaId, x.Id }).IsUnique().HasDatabaseName("UX_QACT_PoliticasCosteoInventario_OwnerId");
+        builder.HasIndex(x => new { x.EmpresaId, x.VigenteDesdeUtc }).HasDatabaseName("IX_PoliticasCosteo_EmpresaId_Vigencia");
+        builder.HasOne<Empresa>().WithMany().HasForeignKey(x => x.EmpresaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_QACT_PoliticasCosteoInventario_Empresa");
 
         builder.HasOne<EmpresaConfiguracion>()
             .WithMany()

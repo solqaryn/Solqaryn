@@ -1,4 +1,4 @@
-name: QA - Lote 37 ensayo propiedad costeo
+name: QA - Lote 37 cierre integral
 
 on:
   push:
@@ -16,9 +16,9 @@ concurrency:
 
 jobs:
   costeo-restore:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == '877a18ca2748fd1b29cdb42a982c5efe4b984e50'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'cc76c84ba822cad617aa98e772c4e9f944fd2621'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     environment: QA
     services:
       mysql:
@@ -43,13 +43,15 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '877a18ca2748fd1b29cdb42a982c5efe4b984e50'
+          test "$(git rev-parse HEAD^)" = 'cc76c84ba822cad617aa98e772c4e9f944fd2621'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
-          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents
-          gh api repos/solqaryn/Solqaryn/actions/runs/49370222932 | jq -e '.head_sha=="877a18ca2748fd1b29cdb42a982c5efe4b984e50" and .head_branch=="qa" and .run_attempt==1 and .status=="completed" and .conclusion=="failure"' >/dev/null
-          gh api repos/solqaryn/Solqaryn/actions/artifacts/16799526062 | jq -e '.workflow_run.id==49370222932 and .expired==false and .digest=="sha256:7bd6e8785aec12d0789642d011d59c9f4d3c9a83fadd7ed37f9820ca944b7cc0"' >/dev/null
-          python3 -m py_compile .github/qa/qa-lote37-costeo-ownership-verify.py
+          git diff --quiet HEAD^ HEAD -- .agents scripts/verify-project-scope.mjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/49372784364 | jq -e '.head_sha=="928672ef95ca77a4c49fc82d1f89e45861f10855" and .head_branch=="qa" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16800527594 | jq -e '.workflow_run.id==49372784364 and .expired==false and .digest=="sha256:9e40c2b917324dbb346c26f3e706e74a37fd327697cdea887d4872662089754d"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/49375501138 | jq -e '.head_sha=="549553bc45fd4127a77bb631c11c64305e08a5f7" and .head_branch=="qa" and .status=="completed" and .conclusion=="success"' >/dev/null
+          python3 -m py_compile .github/qa/qa-lote37-costeo-ownership-verify.py .github/qa/qa-lote37-costeo-source.py .github/qa/qa-lote37-costeo-live-run.py
+          node --check .github/qa/qa-lote37-costeo-live.mjs
           python3 .github/qa/qa-checkout-v6-verify.py self-test-dump
       - name: Cliente MySQL exacto 8.4.11 del servicio descartable
         env:
@@ -66,6 +68,44 @@ jobs:
             [[ "$("$client_dir/$cli" --version)" == *"8.4.11"* ]]
           done
           printf '%s\n' "$client_dir" >> "$GITHUB_PATH"
+      - name: Acreditar CI integral exacto antes de tocar el origen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 120); do
+            run="$(gh api "repos/solqaryn/Solqaryn/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=50" | jq -c --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.path==".github/workflows/qa-ui01-cierre-unico.yml" and .head_sha==$sha and .head_branch=="qa" and .run_attempt==1)] | first // empty')"
+            if test -n "$run"; then
+              if test "$(jq -r '.status' <<<"$run")" = completed; then
+                jq -e '.conclusion=="success"' <<<"$run" >/dev/null
+                id="$(jq -r '.id' <<<"$run")"
+                gh api "repos/solqaryn/Solqaryn/actions/runs/$id/jobs?per_page=100" | jq -e '.total_count>0 and ([.jobs[] | select(.conclusion!="success" and .conclusion!="skipped")] | length)==0 and ([.jobs[] | select(.name | test("Backend";"i")) | select(.conclusion=="success")] | length)>0 and ([.jobs[] | select(.name | test("Frontend";"i")) | select(.conclusion=="success")] | length)>0' >/dev/null
+                echo "QA_COSTEO_CAUSAL_CI=PASS run=$id"
+                exit 0
+              fi
+            fi
+            sleep 30
+          done
+          echo 'CI causal no concluido; origen intacto' >&2
+          exit 1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compilar candidato EF y verificar snapshot y SQL exactos
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_restore_ephemeral;User=root;Password=solqaryn-ci-qa-disposable-only;SslMode=Disabled;AllowPublicKeyRetrieval=True;'
+          Database__ServerVersion: '8.4.11'
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet restore src/API/Solqaryn.API.csproj
+          dotnet restore src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj
+          dotnet build src/API/Solqaryn.API.csproj --configuration Release --no-restore
+          dotnet build src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --configuration Release --no-restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          dotnet ef migrations script 20261213140000_QaCargaMasivaOwnershipV12 20261214140000_QaCosteoOwnership --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --output "$RUNNER_TEMP/qa-costeo-exact.sql"
+          test -s "$RUNNER_TEMP/qa-costeo-exact.sql"
       - name: Respaldo cifrado exclusivamente lectura de QA actual
         env:
           DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
@@ -128,9 +168,10 @@ jobs:
           set -euo pipefail
           python3 .github/qa/qa-lote37-costeo-ownership-verify.py rehearse
       - name: Evidencia y respaldo cifrado sin datos en claro
+        id: backup_evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: qa-lote37-costeo-ownership-rehearsal
+          name: qa-lote37-pre-migration-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/qa-lote37-costeo-ownership-result.json
             ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa.sql.enc
@@ -138,11 +179,72 @@ jobs:
             ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-encrypted.sha256
             ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-rowcounts.json
             ${{ runner.temp }}/solqaryn-qa-oracle-backup/qa-source-grants.sha256
+            ${{ runner.temp }}/qa-costeo-exact.sql
+            ${{ runner.temp }}/qa-costeo-before.json
             .github/qa/qa-lote37-costeo-ownership.sql
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verificar respaldo recuperable desde GitHub antes de aplicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.backup_evidence.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.backup_evidence.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          digest="${ARTIFACT_DIGEST#sha256:}"
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+          gh api "repos/solqaryn/Solqaryn/actions/artifacts/$ARTIFACT_ID" | jq -e --arg id "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg digest "sha256:$digest" '.expired==false and (.workflow_run.id|tostring)==$id and .workflow_run.head_sha==$sha and .digest==$digest' >/dev/null
+          gh api "repos/solqaryn/Solqaryn/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/qa-costeo-published.zip"
+          printf '%s  %s\n' "$digest" "$RUNNER_TEMP/qa-costeo-published.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import hashlib, os, pathlib, zipfile
+          temp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(temp/"qa-costeo-published.zip") as z:
+              assert z.testzip() is None
+              files=[temp/"qa-costeo-exact.sql",temp/"qa-costeo-before.json",temp/"qa-lote37-costeo-ownership-result.json",temp/"solqaryn-qa-oracle-backup"/"qa.sql.enc",temp/"solqaryn-qa-oracle-backup"/"qa-source-grants.sha256",temp/"solqaryn-qa-oracle-backup"/"qa-encrypted.sha256",temp/"solqaryn-qa-oracle-backup"/"qa-plaintext.sha256",temp/"solqaryn-qa-oracle-backup"/"qa-rowcounts.json"]
+              for p in files:
+                  hits=[n for n in z.namelist() if pathlib.PurePosixPath(n).name==p.name]
+                  assert len(hits)==1, p.name
+                  assert hashlib.sha256(z.read(hits[0])).digest()==hashlib.sha256(p.read_bytes()).digest(),p.name
+          print("QA_COSTEO_RECOVERY_ARTIFACT=PASS")
+          PY
+      - name: Aplicar una sola vez V13 en QA y verificar origen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+          DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+          DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+          DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+          Database__ServerVersion: '8.4.11'
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api repos/solqaryn/Solqaryn/git/ref/heads/qa --jq .object.sha)" = "$GITHUB_SHA"
+          python3 .github/qa/qa-lote37-costeo-source.py before
+          export ConnectionStrings__DefaultConnection="$(python3 -c 'import os; p=os.environ["DB_PASSWORD"]; assert "\n" not in p and "\r" not in p; print("Server=solqaryn-mysql-solqaryn.h.aivencloud.com;Port=14402;Database=solqaryn_qa;User=solqaryn_qa_user;Password=\""+p.replace("\"","\"\"")+"\";SslMode=Required;")')"
+          printf '::add-mask::%s\n' "$ConnectionStrings__DefaultConnection"
+          echo QA_COSTEO_SOURCE_DDL_STARTED
+          if ! (cd backend; dotnet ef database update 20261214140000_QaCosteoOwnership --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build) >"$RUNNER_TEMP/qa-costeo-apply-private.log" 2>&1; then
+            echo 'QA_COSTEO_SOURCE_DDL_FAILED_NO_RETRY' >&2
+            exit 1
+          fi
+          unset ConnectionStrings__DefaultConnection
+          python3 .github/qa/qa-lote37-costeo-source.py after
+          test "$(gh api repos/solqaryn/Solqaryn/git/ref/heads/qa --jq .object.sha)" = "$GITHUB_SHA"
+          echo QA_COSTEO_MIGRATION=PASS
+      - name: Evidencia verificada de la migracion aplicada
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote37-source-${{ github.run_id }}
+          path: ${{ runner.temp }}/qa-costeo-source-result.json
           if-no-files-found: error
           retention-days: 14
       - name: Limpiar temporales sensibles
         if: always()
         run: |
           rm -rf "$RUNNER_TEMP/solqaryn-qa-oracle-backup"
-          rm -f "$RUNNER_TEMP/qa-costeo-dump-error.log" "$RUNNER_TEMP/qa-costeo-restore-error.log"
+          rm -f "$RUNNER_TEMP/qa-costeo-dump-error.log" "$RUNNER_TEMP/qa-costeo-restore-error.log" "$RUNNER_TEMP/qa-costeo-apply-private.log" "$RUNNER_TEMP/qa-costeo-published.zip"

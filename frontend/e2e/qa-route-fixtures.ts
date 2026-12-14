@@ -453,18 +453,16 @@ export async function prepareRouteFixtures(): Promise<void> {
         bind('/notas-credito-proveedor/1/editar', '/notas-credito-proveedor/' + id + '/editar');
       });
     });
-    // The existing legacy costing policy requires the active invoice configuration.
+    // Initialize the independent company policy through its authorized API.
     // Initialize it via its canonical API in the disposable database rather than
     // implicitly depending on successful confirmation of a previous sale.
     await family(families.costeo, async () => {
-      const configuracion = await call('/empresa-configuracion/publica');
-      const configuracionId = idOf(configuracion);
       const politica = await call('/costeo-inventario/politica-vigente', 'PUT', {
         metodo: 1, motivo: 'Política representativa de QA aislado'
       });
       const vigente = await call('/costeo-inventario/politica-vigente');
       if (idOf(vigente) !== idOf(politica) || vigente.estaVigente !== true ||
-          Number(vigente.empresaConfiguracionId) !== configuracionId ||
+          Number(vigente.empresaId) !== Number(auth['X-Empresa-Id']) ||
           (vigente.metodo !== 1 && vigente.metodo !== 'PromedioPonderado')) {
         throw new Error('Política de costeo no acreditada');
       }

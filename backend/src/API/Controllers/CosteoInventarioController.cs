@@ -24,15 +24,15 @@ public sealed class CosteoInventarioController : ControllerBase
     [RequierePermiso(ModuloSistema.MovimientosInventario, AccionPermiso.Ver)]
     public async Task<IActionResult> GetVigente()
     {
-        var politica = await _service.GetVigenteAsync();
-        return Ok(ApiResponse<PoliticaCosteoInventarioDto>.Ok(politica));
+        var politica = await _service.GetVigenteAsync(TenantPermissionContext.GetAuthorizedEmpresaId(HttpContext));
+        return Ok(ApiResponse<PoliticaCosteoInventarioDto?>.Ok(politica));
     }
 
     [HttpGet("politicas")]
     [RequierePermiso(ModuloSistema.MovimientosInventario, AccionPermiso.Ver)]
     public async Task<IActionResult> GetHistorial([FromQuery] PoliticaCosteoInventarioQueryDto query)
     {
-        var pagina = await _service.GetHistorialAsync(query);
+        var pagina = await _service.GetHistorialAsync(TenantPermissionContext.GetAuthorizedEmpresaId(HttpContext), query);
         return Ok(ApiResponse<PagedResult<PoliticaCosteoInventarioDto>>.Ok(pagina));
     }
 
@@ -40,6 +40,7 @@ public sealed class CosteoInventarioController : ControllerBase
     [RequierePermiso(ModuloSistema.MovimientosInventario, AccionPermiso.Ver)]
     public async Task<IActionResult> GetMetodos()
     {
+        _ = TenantPermissionContext.GetAuthorizedEmpresaId(HttpContext);
         var metodos = await _service.GetMetodosAsync();
         return Ok(ApiResponse<IReadOnlyList<MetodoCosteoInventarioDto>>.Ok(metodos));
     }
@@ -48,7 +49,7 @@ public sealed class CosteoInventarioController : ControllerBase
     [RequierePermiso(ModuloSistema.MovimientosInventario, AccionPermiso.Editar)]
     public async Task<IActionResult> Cambiar([FromBody] CambiarPoliticaCosteoInventarioDto dto)
     {
-        var politica = await _service.CambiarAsync(dto);
+        var politica = await _service.CambiarAsync(TenantPermissionContext.GetAuthorizedEmpresaId(HttpContext), dto);
         return Ok(ApiResponse<PoliticaCosteoInventarioDto>.Ok(
             politica,
             "Política de costeo actualizada correctamente."));

@@ -1,5 +1,13 @@
 # QA-UI-01 — Matriz de cobertura dirigida de estados internos
 
+### 2026-12-14 — QA, lote 37: candidato integral de aislamiento de costeo y migración V13
+- Propiedad explícita `EmpresaId` de la política; el legado global `EmpresaConfiguracionId` permanece histórico y sin reasignación. El controlador y servicio exigen tenant autorizado y membresía; lectura, mutación, auditoría y cierre temporal se limitan al propietario. Primera política propia explícita; no se adopta la política global. Cierre anterior y alta nueva transaccionales, serializados por empresa.
+- EF Core: filtro y guard de escritura, mapeo/snapshot, FK e índice único de vigencia, DDL aditivo `20261214140000_QaCosteoOwnership` idéntico al ensayo 49372784364 (salvo timeout acotado); bootstrap físico y arranque QA condicionados al esquema. Frontend valida propietario, admite vacío y verifica persistencia; pruebas de aislamiento y flujo inicial/temporal. Sin cambios a las demás certificaciones ni a IAM, DEV o PROD.
+- Propietario autoriza migración QA. Workflow de una sola ejecución: CI causal exacto, generación EF/snapshot, respaldo cifrado fresco, restauración de 142 tablas, ensayo exacto y comprobación de huellas de todas las filas, publicación y verificación del respaldo, aplicación acotada sin reintento automático, verificación de origen. V13 sólo pasa de 121 a 122 migraciones si las comprobaciones son satisfactorias. No se ha declarado aplicada al publicar este candidato.
+- Render QA observado con autoDeploy checksPass: LIVE se habilita después de terminar CI/migración y acreditar el despliegue, para evitar dependencia circular. Arnés LIVE preparado: A/B, RBAC, persistencia, responsive, reversión de accesos sintéticos y protección del legado. Recuperación: respaldo cifrado comprobado; no ejecutar rollback destructivo.
+- Estado conservado: 104/150 rutas, 69.33%, 39/40 lotes, 54/54 prioritarias. Lote 37 pendiente de CI, aplicación y LIVE; ningún lote 41. MAPA_ARQUITECTURA: ACTUALIZADO.
+
+
 ## 2026-12-14 Honduras — Certificación integral de los lotes 36 y 39
 
 **Dictamen vigente: 104/150 rutas CERTIFICADAS (69,33 %), 46 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–36 y 38–40 certificados; sólo lote 37 abierto hasta el 40.**

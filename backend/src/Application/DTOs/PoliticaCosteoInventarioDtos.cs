@@ -26,7 +26,7 @@ public sealed class CambiarPoliticaCosteoInventarioDto
 public sealed class PoliticaCosteoInventarioDto
 {
     public int Id { get; set; }
-    public int EmpresaConfiguracionId { get; set; }
+    public int EmpresaId { get; set; }
     public MetodoCosteoInventario Metodo { get; set; }
     public string MetodoNombre { get; set; } = string.Empty;
     public DateTime VigenteDesdeUtc { get; set; }

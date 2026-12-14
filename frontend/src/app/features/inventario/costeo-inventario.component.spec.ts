@@ -14,7 +14,7 @@ describe('QA lote 37: costeo, contexto, historial y relectura', () => {
   const metodos = [{id:Metodo.PromedioPonderado,nombre:'Promedio ponderado'},
     {id:Metodo.FIFO,nombre:'FIFO'},{id:Metodo.Estandar,nombre:'Estándar'}];
   const inicio='2026-12-13T10:00:00Z', cambio='2026-12-14T10:00:00Z';
-  const anterior: PoliticaCosteoInventario = {id:11,empresaConfiguracionId:101,metodo:Metodo.PromedioPonderado,
+  const anterior: PoliticaCosteoInventario = {id:11,empresaId:7,metodo:Metodo.PromedioPonderado,
     metodoNombre:'Promedio ponderado',motivo:'Inicial',vigenteDesdeUtc:inicio,vigenteHastaUtc:null,
     estaVigente:true,fechaCreacion:inicio,fechaActualizacion:inicio};
   const nueva: PoliticaCosteoInventario = {...anterior,id:12,metodo:Metodo.FIFO,metodoNombre:'FIFO',
@@ -45,6 +45,14 @@ describe('QA lote 37: costeo, contexto, historial y relectura', () => {
     service.getPoliticaVigente.mockReturnValue(of(ok(nueva)));
     service.getHistorial.mockImplementation((q: PoliticaCosteoInventarioQuery) => of(pagina(registros,q)));
   }
+  it('permite crear la primera política propia sin adoptar datos globales', () => {
+    service.getPoliticaVigente.mockReturnValue(of(ok(null)));
+    c.recargar(); expect(c.politicaCargada).toBe(true); expect(c.vigente).toBeNull();
+    c.metodoSeleccionado=Metodo.FIFO; c.motivo='Motivo QA';
+    persistir([nueva]); c.cambiarPolitica();
+    expect(c.vigente).toEqual(nueva); expect(c.changeSuccess).toContain('verificada');
+    expect(c.historial).toEqual([nueva]);
+  });
   it('verifica catálogo, política y página inicial', () => {
     c.recargar();
     expect(c.vigente).toEqual(anterior);
@@ -52,9 +60,10 @@ describe('QA lote 37: costeo, contexto, historial y relectura', () => {
     expect(c.loading).toBe(false);
     expect(c.historyLoading).toBe(false);
   });
-  it.each(['vacia','identidad','catalogo','vigencia'])('rechaza lectura inicial incoherente: %s', caso => {
+  it.each(['vacia','identidad','ajena','catalogo','vigencia'])('rechaza lectura inicial incoherente: %s', caso => {
     if(caso==='vacia') service.getPoliticaVigente.mockReturnValue(EMPTY);
-    if(caso==='identidad') service.getPoliticaVigente.mockReturnValue(of(ok({...anterior,empresaConfiguracionId:0})));
+    if(caso==='identidad') service.getPoliticaVigente.mockReturnValue(of(ok({...anterior,empresaId:0})));
+    if(caso==='ajena') service.getPoliticaVigente.mockReturnValue(of(ok({...anterior,empresaId:8})));
     if(caso==='catalogo') service.getMetodos.mockReturnValue(of(ok([metodos[0],metodos[1],metodos[1]])));
     if(caso==='vigencia') service.getPoliticaVigente.mockReturnValue(of(ok(cerrada)));
     c.recargar();
@@ -62,7 +71,7 @@ describe('QA lote 37: costeo, contexto, historial y relectura', () => {
     expect(c.loading).toBe(false); expect(service.getHistorial).not.toHaveBeenCalled();
   });
   it.each(['otra configuración','paginación','ausencia vigente','estado incoherente'])('no muestra historial incorrecto: %s', caso => {
-    if(caso==='otra configuración') service.getHistorial.mockReturnValue(of(pagina([{...anterior,empresaConfiguracionId:202}])));
+    if(caso==='otra configuración') service.getHistorial.mockReturnValue(of(pagina([{...anterior,empresaId:202}])));
     if(caso==='paginación') service.getHistorial.mockReturnValue(of(pagina([],{},1)));
     if(caso==='ausencia vigente') service.getHistorial.mockReturnValue(of(pagina([])));
     if(caso==='estado incoherente') service.getHistorial.mockReturnValue(of(pagina([{...anterior,vigenteHastaUtc:cambio}])));
@@ -129,7 +138,7 @@ describe('QA lote 37: costeo, contexto, historial y relectura', () => {
   it.each(['vacia','ajena','método','sin relectura','cierre faltante','fecha cierre','red'])('no confirma ni reintenta un cambio ambiguo: %s', caso => {
     preparar(); persistir();
     if(caso==='vacia') service.cambiarPolitica.mockReturnValue(EMPTY);
-    if(caso==='ajena') service.cambiarPolitica.mockReturnValue(of(ok({...nueva,empresaConfiguracionId:202})));
+    if(caso==='ajena') service.cambiarPolitica.mockReturnValue(of(ok({...nueva,empresaId:202})));
     if(caso==='método') service.cambiarPolitica.mockReturnValue(of(ok({...nueva,metodo:Metodo.Estandar})));
     if(caso==='sin relectura') service.getPoliticaVigente.mockReturnValue(of(ok(anterior)));
     if(caso==='cierre faltante') persistir([nueva]);

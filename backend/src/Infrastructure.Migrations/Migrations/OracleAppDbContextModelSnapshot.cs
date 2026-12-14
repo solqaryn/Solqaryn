@@ -7972,13 +7972,21 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("CreadoPorUsuarioId")
                         .HasColumnType("int");
 
-                    b.Property<int>("EmpresaConfiguracionId")
+                    b.Property<int?>("EmpresaConfiguracionId")
                         .HasColumnType("int");
 
                     b.Property<int?>("EmpresaConfiguracionVigenteId")
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("int")
                         .HasComputedColumnSql("CASE WHEN `VigenteHastaUtc` IS NULL THEN `EmpresaConfiguracionId` ELSE NULL END", true);
+
+                    b.Property<int?>("EmpresaId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("EmpresaVigenteId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("int")
+                        .HasComputedColumnSql("CASE WHEN `VigenteHastaUtc` IS NULL THEN `EmpresaId` ELSE NULL END", true);
 
                     b.Property<DateTime>("FechaActualizacion")
                         .HasColumnType("datetime(6)");
@@ -8006,11 +8014,24 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .IsUnique()
                         .HasDatabaseName("UX_PoliticasCosteo_Empresa_Vigente");
 
+                    b.HasIndex("EmpresaVigenteId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PoliticasCosteo_EmpresaId_Vigente");
+
+                    b.HasIndex("EmpresaId", "Id")
+                        .IsUnique()
+                        .HasDatabaseName("UX_QACT_PoliticasCosteoInventario_OwnerId");
+
+                    b.HasIndex("EmpresaId", "VigenteDesdeUtc")
+                        .HasDatabaseName("IX_PoliticasCosteo_EmpresaId_Vigencia");
+
                     b.HasIndex("EmpresaConfiguracionId", "VigenteDesdeUtc")
                         .HasDatabaseName("IX_PoliticasCosteo_Empresa_Vigencia");
 
                     b.ToTable("PoliticasCosteoInventario", null, t =>
                         {
+                            t.HasCheckConstraint("CK_PoliticasCosteo_Ambito", "(`EmpresaId` IS NULL AND `EmpresaConfiguracionId` IS NOT NULL) OR (`EmpresaId` IS NOT NULL AND `EmpresaConfiguracionId` IS NULL)");
+
                             t.HasCheckConstraint("CK_PoliticasCosteo_Metodo", "`Metodo` IN (1,2,3)");
 
                             t.HasCheckConstraint("CK_PoliticasCosteo_Vigencia", "`VigenteHastaUtc` IS NULL OR `VigenteHastaUtc` > `VigenteDesdeUtc`");
@@ -13057,8 +13078,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .WithMany()
                         .HasForeignKey("EmpresaConfiguracionId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("FK_PoliticasCosteo_EmpresaConfiguracion");
+
+                    b.HasOne("Solqaryn.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_QACT_PoliticasCosteoInventario_Empresa");
                 });
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.PreparacionPedidoVenta", b =>

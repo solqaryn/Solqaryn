@@ -21,7 +21,7 @@ public sealed class N110PoliticaCosteoInventarioApplicationTests
             "Política inicial");
         var (service, repository, _, auditoria) = CrearServicio(vigente);
 
-        var result = await service.CambiarAsync(new CambiarPoliticaCosteoInventarioDto
+        var result = await service.CambiarAsync(1, new CambiarPoliticaCosteoInventarioDto
         {
             Metodo = MetodoCosteoInventario.PromedioPonderado,
             Motivo = "Solicitud repetida"
@@ -54,7 +54,7 @@ public sealed class N110PoliticaCosteoInventarioApplicationTests
             "Política inicial");
         var (service, repository, capturada, auditoria) = CrearServicio(vigente);
 
-        var result = await service.CambiarAsync(new CambiarPoliticaCosteoInventarioDto
+        var result = await service.CambiarAsync(1, new CambiarPoliticaCosteoInventarioDto
         {
             Metodo = MetodoCosteoInventario.FIFO,
             Motivo = "Adopción FIFO empresarial"
@@ -66,7 +66,7 @@ public sealed class N110PoliticaCosteoInventarioApplicationTests
         Assert.Equal("Adopción FIFO empresarial", capturada.Value!.Motivo);
         Assert.True(capturada.Value.EstaVigente);
         repository.Verify(x => x.AddAsync(It.IsAny<PoliticaCosteoInventario>()), Times.Once);
-        repository.Verify(x => x.SaveChangesAsync(), Times.Once);
+        repository.Verify(x => x.SaveChangesAsync(), Times.Exactly(2));
         auditoria.Verify(x => x.RegistrarEstrictoAsync(
             ModuloSistema.MovimientosInventario,
             AccionPermiso.Editar,
@@ -85,7 +85,7 @@ public sealed class N110PoliticaCosteoInventarioApplicationTests
     {
         var (service, repository, _, _) = CrearServicio(null);
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() => service.GetHistorialAsync(
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.GetHistorialAsync(1,
             new PoliticaCosteoInventarioQueryDto
             {
                 DesdeUtc = DateTime.UtcNow,
@@ -102,7 +102,7 @@ public sealed class N110PoliticaCosteoInventarioApplicationTests
     {
         var (service, repository, _, _) = CrearServicio(null);
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() => service.GetHistorialAsync(
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.GetHistorialAsync(1,
             new PoliticaCosteoInventarioQueryDto
             {
                 DesdeUtc = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Local)
@@ -117,8 +117,8 @@ public sealed class N110PoliticaCosteoInventarioApplicationTests
     public async Task Sin_empresa_activa_falla_cerrado_antes_de_leer_politica()
     {
         var repository = new Mock<IPoliticaCosteoInventarioRepository>();
-        var empresas = new Mock<IEmpresaConfiguracionRepository>();
-        empresas.Setup(x => x.GetActivaAsync()).ReturnsAsync((EmpresaConfiguracion?)null);
+        var empresas = new Mock<IUsuarioScopeService>();
+        empresas.Setup(x => x.ObtenerActualAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync((UsuarioTenantScopeActual?)null);
         var currentUser = new Mock<ICurrentUserService>();
         var unitOfWork = new Mock<IUnitOfWork>();
         var auditoria = CrearAuditoria();
@@ -129,8 +129,25 @@ public sealed class N110PoliticaCosteoInventarioApplicationTests
             unitOfWork.Object,
             auditoria.Object);
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() => service.GetVigenteAsync());
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.GetVigenteAsync(1));
         repository.Verify(x => x.GetVigenteAsync(It.IsAny<int>(), It.IsAny<bool>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Empresa_sin_politica_no_adopta_historico_y_puede_crear_la_suya()
+    {
+        var (service, repository, capturada, _) = CrearServicio(null);
+        Assert.Null(await service.GetVigenteAsync(1));
+        var result = await service.CambiarAsync(1, new CambiarPoliticaCosteoInventarioDto
+        {
+            Metodo = MetodoCosteoInventario.Estandar, Motivo = "Inicio propio"
+        });
+        Assert.Equal(1, result.EmpresaId);
+        Assert.Equal(1, capturada.Value!.EmpresaId);
+        Assert.Null(capturada.Value.EmpresaConfiguracionId);
+        repository.Verify(x => x.SaveChangesAsync(), Times.Once);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.GetVigenteAsync(2));
+        repository.Verify(x => x.GetVigenteAsync(2, It.IsAny<bool>()), Times.Never);
     }
 
     [Fact]
@@ -163,8 +180,8 @@ public sealed class N110PoliticaCosteoInventarioApplicationTests
             .Returns(Task.CompletedTask);
         repository.Setup(x => x.SaveChangesAsync()).Returns(Task.CompletedTask);
 
-        var empresas = new Mock<IEmpresaConfiguracionRepository>();
-        empresas.Setup(x => x.GetActivaAsync()).ReturnsAsync(new EmpresaConfiguracion { Id = 1, Activa = true });
+        var empresas = new Mock<IUsuarioScopeService>();
+        empresas.Setup(x => x.ObtenerActualAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(new UsuarioTenantScopeActual(7, 1, 2, "Operador", false));
 
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(x => x.UsuarioId).Returns(7);

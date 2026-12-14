@@ -10,7 +10,7 @@ namespace Solqaryn.Application.Interfaces;
 public interface ICosteoInventarioRepository
 {
     Task<PoliticaCosteoInventario?> GetPoliticaVigenteAsync(
-        int empresaConfiguracionId,
+        int empresaId,
         bool forUpdate = false,
         CancellationToken cancellationToken = default);
 

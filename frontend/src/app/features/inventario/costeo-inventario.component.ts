@@ -17,6 +17,7 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { defaultIfEmpty, finalize, forkJoin, map, switchMap, type Subscription } from 'rxjs';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { CosteoInventarioService } from '../../services/costeo-inventario.service';
 import {
@@ -71,8 +72,9 @@ import {
         </div>
       }
     
-      @if (vigente) {
+      @if (politicaCargada) {
         <div class="summary-grid">
+          @if (vigente) {
           <mat-card>
             <mat-card-header><mat-card-title>Política vigente</mat-card-title></mat-card-header>
             <mat-card-content>
@@ -87,9 +89,14 @@ import {
               </dl>
             </mat-card-content>
           </mat-card>
+          } @else {
+            <mat-card><mat-card-header><mat-card-title>Sin política propia</mat-card-title></mat-card-header>
+              <mat-card-content><p>Esta empresa aún no tiene una política de costeo. Un usuario autorizado debe establecerla; no se adoptan políticas históricas globales.</p></mat-card-content>
+            </mat-card>
+          }
           @if (puedeEditar) {
             <mat-card>
-              <mat-card-header><mat-card-title>Cambiar política</mat-card-title></mat-card-header>
+              <mat-card-header><mat-card-title>{{ vigente ? 'Cambiar política' : 'Establecer política inicial' }}</mat-card-title></mat-card-header>
               <mat-card-content>
                 <form class="change-form" (ngSubmit)="cambiarPolitica()">
                   <mat-form-field appearance="outline">
@@ -100,7 +107,7 @@ import {
                       }
                     </mat-select>
                   </mat-form-field>
-                  @if (metodoSeleccionado !== vigente.metodo) {
+                  @if (metodoSeleccionado !== vigente?.metodo) {
                     @if (descripcionMetodo(metodoSeleccionado); as descripcionSeleccionada) {
                       <p class="method-description" aria-live="polite">{{ descripcionSeleccionada }}</p>
                     }
@@ -250,6 +257,8 @@ import {
 })
 export class CosteoInventarioComponent implements OnInit {
   private readonly contexto = crearContextoListadoInventario('MovimientosInventario');
+  private readonly tenant = inject(TenantContextService);
+  politicaCargada = false;
   private readonly destroyRef = inject(DestroyRef);
   private carga: Subscription | null = null;
   private consultaHistorial: Subscription | null = null;
@@ -288,9 +297,9 @@ export class CosteoInventarioComponent implements OnInit {
     return this.contexto.vigente('Editar') && this.permisos.puede('MovimientosInventario', 'Editar');
   }
   get cambioValido(): boolean {
-    return this.puedeEditar && !this.loading && !this.saving && !!this.vigente
+    return this.puedeEditar && !this.loading && !this.saving && this.politicaCargada
       && this.metodos.some(m => m.id === this.metodoSeleccionado)
-      && this.metodoSeleccionado !== this.vigente.metodo
+      && this.metodoSeleccionado !== this.vigente?.metodo
       && this.motivo.trim().length >= 3
       && this.motivo.trim().length <= 500;
   }
@@ -313,23 +322,24 @@ export class CosteoInventarioComponent implements OnInit {
       .subscribe({
         next: ({ vigente, metodos }) => {
           if (!this.contextoVigente || vigente?.success !== true || metodos?.success !== true ||
-              !this.politicaValida(vigente.data) || !vigente.data.estaVigente ||
               !this.metodosValidos(metodos.data) ||
-              !metodos.data.some(m => m.id === vigente.data.metodo && m.nombre === vigente.data.metodoNombre)) {
+              (vigente.data !== null && (!this.politicaValida(vigente.data) || !vigente.data.estaVigente ||
+                !metodos.data.some(m => m.id === vigente.data!.metodo && m.nombre === vigente.data!.metodoNombre)))) {
             this.error = 'No se pudo verificar la política de costeo y sus métodos.';
             return;
           }
           this.vigente = vigente.data;
           this.metodos = metodos.data;
-          this.metodoSeleccionado = vigente.data.metodo;
-          this.cargarHistorial();
+          this.politicaCargada = true;
+          this.metodoSeleccionado = vigente.data?.metodo ?? null;
+          if (this.vigente) this.cargarHistorial();
         },
         error: () => this.error = 'No se pudo cargar la política de costeo.'
       });
   }
 
   cambiarPolitica(): void {
-    if (!this.puedeEditar || this.saving || !this.vigente || this.loading) return;
+    if (!this.puedeEditar || this.saving || !this.politicaCargada || this.loading) return;
     this.changeError = '';
     this.changeSuccess = '';
     const motivo = this.motivo.trim();
@@ -339,7 +349,8 @@ export class CosteoInventarioComponent implements OnInit {
       return;
     }
     const anterior = this.vigente;
-    const empresa = anterior.empresaConfiguracionId;
+    const empresa = this.tenant.contextoVerificado()?.empresaId;
+    if (empresa == null) return;
     this.cancelarHistorial();
     this.saving = true;
     this.service.cambiarPolitica({ metodo, motivo }).pipe(
@@ -347,9 +358,9 @@ export class CosteoInventarioComponent implements OnInit {
       switchMap(respuesta => {
         if (!this.contexto.vigente('Editar') || respuesta?.success !== true ||
             !this.politicaValida(respuesta.data, empresa) || !respuesta.data.estaVigente ||
-            respuesta.data.id === anterior.id || respuesta.data.metodo !== metodo ||
+            respuesta.data.id === anterior?.id || respuesta.data.metodo !== metodo ||
             respuesta.data.motivo !== motivo ||
-            this.instante(respuesta.data.vigenteDesdeUtc) <= this.instante(anterior.vigenteDesdeUtc) ||
+            (anterior !== null && this.instante(respuesta.data.vigenteDesdeUtc) <= this.instante(anterior.vigenteDesdeUtc)) ||
             !this.metodos.some(m => m.id === metodo && m.nombre === respuesta.data.metodoNombre))
           throw new Error('El cambio de política no pudo verificarse.');
         const nueva = respuesta.data;
@@ -363,6 +374,10 @@ export class CosteoInventarioComponent implements OnInit {
               !historia.data.items.every(p => this.politicaValida(p, empresa)) ||
               !historia.data.items.some(p => this.coincide(p, nueva)))
             throw new Error('La relectura no confirmó la política vigente.');
+          if (anterior === null) {
+            if (historia.data.totalCount !== 1) throw new Error('La primera política no pudo verificarse.');
+            return actual.data;
+          }
           const cerrada = historia.data.items.find(p => p.id === anterior.id);
           if (!cerrada || cerrada.estaVigente || cerrada.metodo !== anterior.metodo ||
               cerrada.motivo !== anterior.motivo ||
@@ -377,6 +392,7 @@ export class CosteoInventarioComponent implements OnInit {
     ).subscribe({
       next: actual => {
         this.vigente = actual;
+        this.politicaCargada = true;
         this.metodoSeleccionado = actual.metodo;
         this.motivo = '';
         this.changeSuccess = 'Política actualizada y vigencia verificada.';
@@ -463,7 +479,7 @@ export class CosteoInventarioComponent implements OnInit {
       (!query.desdeUtc || this.instante(p.vigenteDesdeUtc) >= this.instante(query.desdeUtc)) &&
       (!query.hastaUtc || this.instante(p.vigenteDesdeUtc) <= this.instante(query.hastaUtc));
     const items = respuesta.data.items;
-    return items.every(p => this.politicaValida(p, actual.empresaConfiguracionId) &&
+    return items.every(p => this.politicaValida(p, actual.empresaId) &&
       coincideFiltro(p) && (!p.estaVigente || this.coincide(p, actual))) &&
       (query.page !== 1 || !coincideFiltro(actual) || items.some(p => this.coincide(p, actual)));
   }
@@ -494,6 +510,7 @@ export class CosteoInventarioComponent implements OnInit {
   }
 
   private invalidarVista(): void {
+    this.politicaCargada = false;
     this.vigente = null;
     this.metodos = [];
     this.metodoSeleccionado = null;
@@ -512,8 +529,9 @@ export class CosteoInventarioComponent implements OnInit {
 
   private politicaValida(p: PoliticaCosteoInventario | null | undefined, empresa?: number): p is PoliticaCosteoInventario {
     const idValido = (id: number) => Number.isSafeInteger(id) && id > 0 && id <= 2147483647;
-    return !!p && idValido(p.id) && idValido(p.empresaConfiguracionId) &&
-      (empresa === undefined || p.empresaConfiguracionId === empresa) &&
+    return !!p && idValido(p.id) && idValido(p.empresaId) &&
+      p.empresaId === this.tenant.contextoVerificado()?.empresaId &&
+      (empresa === undefined || p.empresaId === empresa) &&
       this.metodoValido(p.metodo) && typeof p.metodoNombre === 'string' && !!p.metodoNombre.trim() &&
       typeof p.motivo === 'string' && p.motivo.length <= 500 &&
       Number.isFinite(this.instante(p.vigenteDesdeUtc)) &&
@@ -523,7 +541,7 @@ export class CosteoInventarioComponent implements OnInit {
   }
 
   private coincide(a: PoliticaCosteoInventario, b: PoliticaCosteoInventario): boolean {
-    return a.id === b.id && a.empresaConfiguracionId === b.empresaConfiguracionId &&
+    return a.id === b.id && a.empresaId === b.empresaId &&
       a.metodo === b.metodo && a.metodoNombre === b.metodoNombre && a.motivo === b.motivo &&
       a.estaVigente === b.estaVigente && this.instante(a.vigenteDesdeUtc) === this.instante(b.vigenteDesdeUtc) &&
       (a.vigenteHastaUtc == null && b.vigenteHastaUtc == null ||

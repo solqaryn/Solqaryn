@@ -25,7 +25,7 @@ async function mockCosteoLectura(page: Page): Promise<void> {
     contentType: 'application/json',
     body: JSON.stringify({ success: true, message: '', errors: [], data: {
       id: 1,
-      empresaConfiguracionId: 1,
+      empresaId: 1,
       metodo: 1,
       metodoNombre: 'Promedio Ponderado',
       vigenteDesdeUtc: '2026-08-18T09:00:00Z',
@@ -36,8 +36,8 @@ async function mockCosteoLectura(page: Page): Promise<void> {
       fechaActualizacion: '2026-08-18T09:00:00Z'
     } })
   }));
-  await page.route('**/costeo-inventario/metodos', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: '', errors: [], data: [{ id: 1, nombre: 'Promedio Ponderado' }, { id: 2, nombre: 'FIFO' }] }) }));
-  await page.route('**/costeo-inventario/politicas**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: '', errors: [], data: { items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 } }) }));
+  await page.route('**/costeo-inventario/metodos', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: '', errors: [], data: [{ id: 1, nombre: 'Promedio Ponderado' }, { id: 2, nombre: 'FIFO' }, { id: 3, nombre: 'Estándar' }] }) }));
+  await page.route('**/costeo-inventario/politicas**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: '', errors: [], data: { items: [{ id: 1, empresaId: 1, metodo: 1, metodoNombre: 'Promedio Ponderado', vigenteDesdeUtc: '2026-08-18T09:00:00Z', vigenteHastaUtc: null, estaVigente: true, motivo: 'Política inicial', fechaCreacion: '2026-08-18T09:00:00Z', fechaActualizacion: '2026-08-18T09:00:00Z' }], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 } }) }));
 }
 
 test.describe('Costeo de inventario - acceso', () => {

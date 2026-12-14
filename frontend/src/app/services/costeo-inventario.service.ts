@@ -16,8 +16,8 @@ export class CosteoInventarioService {
 
   constructor(private readonly http: HttpClient) {}
 
-  getPoliticaVigente(): Observable<ApiResponse<PoliticaCosteoInventario>> {
-    return this.http.get<ApiResponse<PoliticaCosteoInventario>>(`${this.apiUrl}/politica-vigente`);
+  getPoliticaVigente(): Observable<ApiResponse<PoliticaCosteoInventario | null>> {
+    return this.http.get<ApiResponse<PoliticaCosteoInventario | null>>(`${this.apiUrl}/politica-vigente`);
   }
 
   getHistorial(query: PoliticaCosteoInventarioQuery = {}): Observable<ApiResponse<PagedResult<PoliticaCosteoInventario>>> {

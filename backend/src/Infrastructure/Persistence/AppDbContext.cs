@@ -193,7 +193,7 @@ public class AppDbContext : DbContext
     {
         ExigirEscriturasGaleriaPorRepositorio();
         if (CommercialRequestRequiresTenant && ChangeTracker.Entries().Any(e =>
-            (e.Entity is CentroCosto or CreditoCliente or CategoriaGaleria or Almacen or UbicacionAlmacen or CargaMasivaError || ContabilidadAlcanceEstandar.Afecta(e.Entity) || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
+            (e.Entity is PoliticaCosteoInventario or CentroCosto or CreditoCliente or CategoriaGaleria or Almacen or UbicacionAlmacen or CargaMasivaError || ContabilidadAlcanceEstandar.Afecta(e.Entity) || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
             e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Las escrituras comerciales HTTP requieren SaveChangesAsync.");
         return base.SaveChanges(acceptAllChangesOnSuccess);
@@ -208,6 +208,7 @@ public class AppDbContext : DbContext
         await ContabilidadAlcanceEstandar.ValidateWritesAsync(this, cancellationToken);
         await ValidateCentroCostoWritesAsync(cancellationToken);
         await ValidateCreditoClienteWritesAsync(cancellationToken);
+        await QaCosteoOwnership.ValidateWritesAsync(this, cancellationToken);
         await QaCommercialOwnershipModel.ValidateWritesAsync(this, cancellationToken);
         var cacheSegments = DetectarInvalidacionesStorefront();
 
@@ -600,6 +601,8 @@ public class AppDbContext : DbContext
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         QaCommercialOwnershipModel.Configure(modelBuilder, this);
+        modelBuilder.Entity<PoliticaCosteoInventario>().HasQueryFilter("PrivateCosteoTenant", p =>
+            !CommercialRequestRequiresTenant || (AuthorizedEmpresaId.HasValue && p.EmpresaId == AuthorizedEmpresaId && p.EmpresaConfiguracionId == null));
         ContabilidadAlcanceEstandar.Configure(modelBuilder, this);
         ConfigurePrivatePurchaseDocumentScope(modelBuilder);
         modelBuilder.Entity<CreditoCliente>().HasQueryFilter("PrivateCreditTenant", c =>

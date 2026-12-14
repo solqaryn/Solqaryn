@@ -26,11 +26,11 @@ async function loginConPermisosCosteo(page: Page): Promise<void> {
 function politica(metodo = 1, nombre = 'Promedio Ponderado') {
   return {
     id: metodo,
-    empresaConfiguracionId: 1,
+    empresaId: 1,
     metodo,
     metodoNombre: nombre,
     vigenteDesdeUtc: '2026-08-18T09:00:00Z',
-    vigenteHastaUtc: null,
+    vigenteHastaUtc: null as string | null,
     estaVigente: true,
     motivo: 'Política inicial',
     fechaCreacion: '2026-08-18T09:00:00Z',
@@ -39,9 +39,20 @@ function politica(metodo = 1, nombre = 'Promedio Ponderado') {
 }
 
 async function mockLecturas(page: Page): Promise<void> {
+  let vigente = politica();
+  let historial = [vigente];
   await page.route('**/costeo-inventario/politica-vigente', async route => {
     if (route.request().method() === 'GET') {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: '', errors: [], data: politica() }) });
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: '', errors: [], data: vigente }) });
+      return;
+    }
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON();
+      const fecha = '2026-08-19T09:00:00Z';
+      const anterior = { ...vigente, estaVigente: false, vigenteHastaUtc: fecha, fechaActualizacion: fecha };
+      vigente = { ...politica(body.metodo, 'FIFO'), motivo: body.motivo, vigenteDesdeUtc: fecha, fechaCreacion: fecha, fechaActualizacion: fecha };
+      historial = [vigente, anterior];
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: '', errors: [], data: vigente }) });
       return;
     }
     await route.continue();
@@ -56,7 +67,7 @@ async function mockLecturas(page: Page): Promise<void> {
   await page.route('**/costeo-inventario/politicas**', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ success: true, message: '', errors: [], data: { items: [politica()], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 } })
+    body: JSON.stringify({ success: true, message: '', errors: [], data: { items: historial, page: 1, pageSize: Number(new URL(route.request().url()).searchParams.get('pageSize') ?? 20), totalCount: historial.length, totalPages: 1 } })
   }));
 }
 
@@ -72,11 +83,7 @@ test.describe('Costeo de inventario - política empresarial', () => {
         return;
       }
       payload = route.request().postDataJSON();
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ success: true, message: 'Política de costeo actualizada correctamente.', errors: [], data: politica(2, 'FIFO') })
-      });
+      await route.fallback();
     });
 
     await page.goto('/inventario/costeo');
@@ -91,7 +98,7 @@ test.describe('Costeo de inventario - política empresarial', () => {
     await cambio.getByRole('button', { name: 'Aplicar política' }).click();
 
     await expect.poll(() => payload).toEqual({ metodo: 2, motivo: 'Cambio aprobado por cierre contable' });
-    await expect(page.getByText('Política de costeo actualizada correctamente.')).toBeVisible();
+    await expect(page.getByText('Política actualizada y vigencia verificada.')).toBeVisible();
     await expect(page.getByText('FIFO', { exact: true }).first()).toBeVisible();
   });
 

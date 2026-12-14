@@ -11,7 +11,7 @@ export interface MetodoCosteoInventarioOption {
 
 export interface PoliticaCosteoInventario {
   id: number;
-  empresaConfiguracionId: number;
+  empresaId: number;
   metodo: MetodoCosteoInventario;
   metodoNombre: string;
   vigenteDesdeUtc: string;

@@ -5,12 +5,13 @@ namespace Solqaryn.Domain.Entities;
 
 /// <summary>
 /// Versión temporal de la política de costeo para el ámbito empresarial activo.
-/// En N1.10 se vincula a EmpresaConfiguracion; ERP-N6 podrá tenantizar el ámbito
-/// sin reinterpretar versiones históricas.
+/// EmpresaId es la autoridad para nuevas versiones; EmpresaConfiguracionId
+/// conserva exclusivamente las versiones históricas sin propietario acreditado.
 /// </summary>
 public sealed class PoliticaCosteoInventario : AuditableEntity
 {
-    public int EmpresaConfiguracionId { get; private set; }
+    public int? EmpresaConfiguracionId { get; private set; }
+    public int? EmpresaId { get; private set; }
     public MetodoCosteoInventario Metodo { get; private set; } = MetodoCosteoInventario.PromedioPonderado;
     public DateTime VigenteDesdeUtc { get; private set; }
     public DateTime? VigenteHastaUtc { get; private set; }
@@ -23,13 +24,13 @@ public sealed class PoliticaCosteoInventario : AuditableEntity
     }
 
     public static PoliticaCosteoInventario Crear(
-        int empresaConfiguracionId,
+        int empresaId,
         MetodoCosteoInventario metodo,
         DateTime vigenteDesdeUtc,
         string motivo)
     {
-        if (empresaConfiguracionId <= 0)
-            throw new ArgumentOutOfRangeException(nameof(empresaConfiguracionId), "La configuración empresarial debe ser válida.");
+        if (empresaId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(empresaId), "La empresa debe ser válida.");
         if (!Enum.IsDefined(typeof(MetodoCosteoInventario), metodo))
             throw new ArgumentOutOfRangeException(nameof(metodo), "El método de costeo no es válido.");
         if (vigenteDesdeUtc.Kind != DateTimeKind.Utc)
@@ -39,7 +40,7 @@ public sealed class PoliticaCosteoInventario : AuditableEntity
 
         return new PoliticaCosteoInventario
         {
-            EmpresaConfiguracionId = empresaConfiguracionId,
+            EmpresaId = empresaId,
             Metodo = metodo,
             VigenteDesdeUtc = vigenteDesdeUtc,
             Motivo = motivo.Trim()

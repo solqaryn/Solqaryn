@@ -5,8 +5,8 @@ namespace Solqaryn.Application.Interfaces;
 
 public interface IPoliticaCosteoInventarioService
 {
-    Task<PoliticaCosteoInventarioDto> GetVigenteAsync();
-    Task<PagedResult<PoliticaCosteoInventarioDto>> GetHistorialAsync(PoliticaCosteoInventarioQueryDto query);
+    Task<PoliticaCosteoInventarioDto?> GetVigenteAsync(int empresaId);
+    Task<PagedResult<PoliticaCosteoInventarioDto>> GetHistorialAsync(int empresaId, PoliticaCosteoInventarioQueryDto query);
     Task<IReadOnlyList<MetodoCosteoInventarioDto>> GetMetodosAsync();
-    Task<PoliticaCosteoInventarioDto> CambiarAsync(CambiarPoliticaCosteoInventarioDto dto);
+    Task<PoliticaCosteoInventarioDto> CambiarAsync(int empresaId, CambiarPoliticaCosteoInventarioDto dto);
 }

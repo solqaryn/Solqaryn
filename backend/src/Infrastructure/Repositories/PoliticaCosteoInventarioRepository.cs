@@ -1,4 +1,5 @@
 using Solqaryn.Application.DTOs;
+using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Infrastructure.Persistence;
@@ -16,34 +17,38 @@ public sealed class PoliticaCosteoInventarioRepository : IPoliticaCosteoInventar
         _context = context ?? throw new ArgumentNullException(nameof(context));
     }
 
-    public async Task<PoliticaCosteoInventario?> GetVigenteAsync(int empresaConfiguracionId, bool tracking = false)
+    public async Task<PoliticaCosteoInventario?> GetVigenteAsync(int empresaId, bool tracking = false)
     {
-        if (empresaConfiguracionId <= 0)
-            return null;
+        ExigirEmpresa(empresaId);
 
         if (tracking && _context.Database.IsRelational())
         {
-            // La columna computada forma parte del índice UNIQUE de la política vigente.
-            // Bloquear esa clave serializa cambios concurrentes y evita que la API dependa
-            // de una colisión de índice como mecanismo normal de concurrencia.
+            // Bloquear primero la empresa existente también serializa la primera política.
+            if (_context.Database.CurrentTransaction is null)
+                throw new InvalidOperationException("La política requiere una transacción activa.");
+            var owners = await _context.Set<Empresa>()
+                .FromSqlInterpolated($"SELECT * FROM `Empresas` WHERE `Id` = {empresaId} AND `Activa` = 1 FOR UPDATE")
+                .IgnoreQueryFilters().AsNoTracking().ToListAsync();
+            if (owners.Count != 1) throw new ForbiddenAccessException("Empresa no autorizada o inactiva.");
             var bloqueadas = await Politicas
-                .FromSqlInterpolated($"SELECT * FROM `PoliticasCosteoInventario` WHERE `EmpresaConfiguracionVigenteId` = {empresaConfiguracionId} FOR UPDATE")
-                .AsTracking()
+                .FromSqlInterpolated($"SELECT * FROM `PoliticasCosteoInventario` WHERE `EmpresaVigenteId` = {empresaId} AND `EmpresaId` = {empresaId} FOR UPDATE")
+                .IgnoreQueryFilters().AsTracking()
                 .ToListAsync();
             return bloqueadas.SingleOrDefault();
         }
 
         var query = tracking ? Politicas.AsTracking() : Politicas.AsNoTracking();
         return await query.SingleOrDefaultAsync(x =>
-            x.EmpresaConfiguracionId == empresaConfiguracionId && x.VigenteHastaUtc == null);
+            x.EmpresaId == empresaId && x.VigenteHastaUtc == null);
     }
 
     public async Task<(IReadOnlyList<PoliticaCosteoInventario> Items, int Total)> GetHistorialAsync(
-        int empresaConfiguracionId,
+        int empresaId,
         PoliticaCosteoInventarioQueryDto filtro)
     {
+        ExigirEmpresa(empresaId);
         ArgumentNullException.ThrowIfNull(filtro);
-        var query = Politicas.AsNoTracking().Where(x => x.EmpresaConfiguracionId == empresaConfiguracionId);
+        var query = Politicas.AsNoTracking().Where(x => x.EmpresaId == empresaId);
 
         if (filtro.Metodo.HasValue)
             query = query.Where(x => x.Metodo == filtro.Metodo.Value);
@@ -68,6 +73,18 @@ public sealed class PoliticaCosteoInventarioRepository : IPoliticaCosteoInventar
         return (items, total);
     }
 
-    public Task AddAsync(PoliticaCosteoInventario politica) => Politicas.AddAsync(politica).AsTask();
+    public Task AddAsync(PoliticaCosteoInventario politica)
+    {
+        ExigirEmpresa(politica.EmpresaId ?? 0);
+        if (politica.EmpresaConfiguracionId is not null)
+            throw new ForbiddenAccessException("No se permite crear una política global histórica.");
+        return Politicas.AddAsync(politica).AsTask();
+    }
+
+    private void ExigirEmpresa(int empresaId)
+    {
+        if (empresaId <= 0 || (_context.CommercialRequestRequiresTenant && _context.AuthorizedEmpresaId != empresaId))
+            throw new ForbiddenAccessException("La política requiere la empresa autorizada.");
+    }
     public Task SaveChangesAsync() => _context.SaveChangesAsync();
 }

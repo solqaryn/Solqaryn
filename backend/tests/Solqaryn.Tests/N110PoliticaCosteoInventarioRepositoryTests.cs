@@ -4,6 +4,8 @@ using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using Solqaryn.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
+using Solqaryn.Application.Exceptions;
 using Xunit;
 
 namespace Solqaryn.Tests;
@@ -60,6 +62,34 @@ public sealed class N110PoliticaCosteoInventarioRepositoryTests
         Assert.Equal(1, totalCerradas);
         Assert.Equal(MetodoCosteoInventario.PromedioPonderado, cerradas[0].Metodo);
         Assert.False(cerradas[0].EstaVigente);
+    }
+
+    [Fact]
+    public async Task Contexto_HTTP_impide_lectura_y_escritura_cruzadas_y_cierre_historico()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"qa-costeo-{Guid.NewGuid():N}").Options;
+        await using (var seed = new AppDbContext(options))
+        {
+            seed.Set<PoliticaCosteoInventario>().AddRange(
+                PoliticaCosteoInventario.Crear(7, MetodoCosteoInventario.PromedioPonderado, DateTime.UtcNow.AddDays(-1), "A"),
+                PoliticaCosteoInventario.Crear(8, MetodoCosteoInventario.FIFO, DateTime.UtcNow.AddDays(-1), "B"));
+            await seed.SaveChangesAsync();
+        }
+        var accessor = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        accessor.HttpContext.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = 7;
+        await using var db = new AppDbContext(options, httpContextAccessor: accessor);
+        var repository = new PoliticaCosteoInventarioRepository(db);
+        Assert.Equal(7, (await repository.GetVigenteAsync(7))!.EmpresaId);
+        Assert.Single(await db.Set<PoliticaCosteoInventario>().ToListAsync());
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => repository.GetVigenteAsync(8));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => repository.GetHistorialAsync(8, new()));
+        db.Add(PoliticaCosteoInventario.Crear(8, MetodoCosteoInventario.Estandar, DateTime.UtcNow, "Cruce"));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => db.SaveChangesAsync());
+        db.ChangeTracker.Clear();
+        accessor.HttpContext.Items.Clear();
+        Assert.Empty(await db.Set<PoliticaCosteoInventario>().ToListAsync());
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => repository.GetVigenteAsync(7));
     }
 
     private static AppDbContext CrearContexto()

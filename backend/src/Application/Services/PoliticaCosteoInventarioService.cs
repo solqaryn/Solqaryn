@@ -15,34 +15,33 @@ namespace Solqaryn.Application.Services;
 public sealed class PoliticaCosteoInventarioService : IPoliticaCosteoInventarioService
 {
     private readonly IPoliticaCosteoInventarioRepository _repository;
-    private readonly IEmpresaConfiguracionRepository _empresas;
+    private readonly IUsuarioScopeService _scope;
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditoriaService _auditoria;
 
     public PoliticaCosteoInventarioService(
         IPoliticaCosteoInventarioRepository repository,
-        IEmpresaConfiguracionRepository empresas,
+        IUsuarioScopeService scope,
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
         IAuditoriaService auditoria)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
-        _empresas = empresas ?? throw new ArgumentNullException(nameof(empresas));
+        _scope = scope ?? throw new ArgumentNullException(nameof(scope));
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _auditoria = auditoria ?? throw new ArgumentNullException(nameof(auditoria));
     }
 
-    public async Task<PoliticaCosteoInventarioDto> GetVigenteAsync()
+    public async Task<PoliticaCosteoInventarioDto?> GetVigenteAsync(int empresaId)
     {
-        var empresa = await ObtenerEmpresaActivaAsync();
-        var politica = await _repository.GetVigenteAsync(empresa.Id)
-            ?? throw new BusinessRuleException("No existe una política de costeo vigente para la empresa activa.");
-        return Map(politica);
+        await ExigirEmpresaAsync(empresaId);
+        var politica = await _repository.GetVigenteAsync(empresaId);
+        return politica is null ? null : Map(politica, empresaId);
     }
 
-    public async Task<PagedResult<PoliticaCosteoInventarioDto>> GetHistorialAsync(PoliticaCosteoInventarioQueryDto query)
+    public async Task<PagedResult<PoliticaCosteoInventarioDto>> GetHistorialAsync(int empresaId, PoliticaCosteoInventarioQueryDto query)
     {
         ArgumentNullException.ThrowIfNull(query);
         ValidarUtcOpcional(query.DesdeUtc, nameof(query.DesdeUtc));
@@ -52,11 +51,11 @@ public sealed class PoliticaCosteoInventarioService : IPoliticaCosteoInventarioS
         if (query.Metodo.HasValue && !Enum.IsDefined(typeof(MetodoCosteoInventario), query.Metodo.Value))
             throw new BusinessRuleException("El método de costeo indicado no es válido.");
 
-        var empresa = await ObtenerEmpresaActivaAsync();
-        var (items, total) = await _repository.GetHistorialAsync(empresa.Id, query);
+        await ExigirEmpresaAsync(empresaId);
+        var (items, total) = await _repository.GetHistorialAsync(empresaId, query);
         return new PagedResult<PoliticaCosteoInventarioDto>
         {
-            Items = items.Select(Map).ToList(),
+            Items = items.Select(p => Map(p, empresaId)).ToList(),
             Page = Math.Max(1, query.Page),
             PageSize = Math.Clamp(query.PageSize, 1, 100),
             TotalCount = total
@@ -72,7 +71,7 @@ public sealed class PoliticaCosteoInventarioService : IPoliticaCosteoInventarioS
         return Task.FromResult(metodos);
     }
 
-    public async Task<PoliticaCosteoInventarioDto> CambiarAsync(CambiarPoliticaCosteoInventarioDto dto)
+    public async Task<PoliticaCosteoInventarioDto> CambiarAsync(int empresaId, CambiarPoliticaCosteoInventarioDto dto)
     {
         ArgumentNullException.ThrowIfNull(dto);
         if (!Enum.IsDefined(typeof(MetodoCosteoInventario), dto.Metodo))
@@ -85,8 +84,10 @@ public sealed class PoliticaCosteoInventarioService : IPoliticaCosteoInventarioS
         PoliticaCosteoInventario? resultado = null;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            var empresa = await ObtenerEmpresaActivaAsync();
-            var vigente = await _repository.GetVigenteAsync(empresa.Id, tracking: true);
+            await ExigirEmpresaAsync(empresaId);
+            var vigente = await _repository.GetVigenteAsync(empresaId, tracking: true);
+            if (vigente is not null && (vigente.EmpresaId != empresaId || vigente.EmpresaConfiguracionId is not null))
+                throw new ForbiddenAccessException("La política no pertenece a la empresa autorizada.");
 
             // Idempotencia semántica: solicitar de nuevo el método ya vigente no crea
             // una versión histórica artificial ni genera auditoría duplicada.
@@ -115,9 +116,11 @@ public sealed class PoliticaCosteoInventarioService : IPoliticaCosteoInventarioS
                 vigente.Cerrar(ahora);
                 vigente.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
                 vigente.ActualizadoPorNombreUsuario = _currentUser.NombreUsuario;
+                // Liberar el índice UNIQUE antes de insertar la nueva versión, dentro de la misma transacción.
+                await _repository.SaveChangesAsync();
             }
 
-            var nueva = PoliticaCosteoInventario.Crear(empresa.Id, dto.Metodo, ahora, motivo);
+            var nueva = PoliticaCosteoInventario.Crear(empresaId, dto.Metodo, ahora, motivo);
             nueva.CreadoPorUsuarioId = _currentUser.UsuarioId;
             nueva.CreadoPorNombreUsuario = _currentUser.NombreUsuario;
             nueva.ActualizadoPorUsuarioId = _currentUser.UsuarioId;
@@ -136,6 +139,7 @@ public sealed class PoliticaCosteoInventarioService : IPoliticaCosteoInventarioS
                 valoresNuevos: new
                 {
                     nueva.Id,
+                    nueva.EmpresaId,
                     nueva.Metodo,
                     nueva.VigenteDesdeUtc,
                     nueva.EstaVigente
@@ -143,12 +147,15 @@ public sealed class PoliticaCosteoInventarioService : IPoliticaCosteoInventarioS
                 motivo: motivo);
         });
 
-        return Map(resultado ?? throw new BusinessRuleException("No fue posible materializar la política de costeo."));
+        return Map(resultado ?? throw new BusinessRuleException("No fue posible materializar la política de costeo."), empresaId);
     }
 
-    private async Task<EmpresaConfiguracion> ObtenerEmpresaActivaAsync() =>
-        await _empresas.GetActivaAsync()
-        ?? throw new BusinessRuleException("No existe una configuración empresarial activa.");
+    private async Task ExigirEmpresaAsync(int empresaId)
+    {
+        var scope = empresaId > 0 ? await _scope.ObtenerActualAsync(empresaId) : null;
+        if (scope is null || scope.EmpresaId != empresaId || scope.UsuarioId != _currentUser.UsuarioId)
+            throw new ForbiddenAccessException("No existe autoridad empresarial para consultar o modificar la política de costeo.");
+    }
 
     private static void ValidarUtcOpcional(DateTime? valor, string campo)
     {
@@ -156,10 +163,14 @@ public sealed class PoliticaCosteoInventarioService : IPoliticaCosteoInventarioS
             throw new BusinessRuleException($"{campo} debe expresarse en UTC.");
     }
 
-    private static PoliticaCosteoInventarioDto Map(PoliticaCosteoInventario politica) => new()
+    private static PoliticaCosteoInventarioDto Map(PoliticaCosteoInventario politica, int empresaId)
     {
+        if (politica.EmpresaId != empresaId || politica.EmpresaConfiguracionId is not null)
+            throw new ForbiddenAccessException("La política no pertenece a la empresa autorizada.");
+        return new()
+        {
         Id = politica.Id,
-        EmpresaConfiguracionId = politica.EmpresaConfiguracionId,
+        EmpresaId = empresaId,
         Metodo = politica.Metodo,
         MetodoNombre = NombreMetodo(politica.Metodo),
         VigenteDesdeUtc = politica.VigenteDesdeUtc,
@@ -168,7 +179,8 @@ public sealed class PoliticaCosteoInventarioService : IPoliticaCosteoInventarioS
         Motivo = politica.Motivo,
         FechaCreacion = politica.FechaCreacion,
         FechaActualizacion = politica.FechaActualizacion
-    };
+        };
+    }
 
     private static string NombreMetodo(MetodoCosteoInventario metodo) => metodo switch
     {

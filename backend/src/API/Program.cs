@@ -369,6 +369,9 @@ if (isRender && app.Environment.IsStaging())
     if (!applied.Contains(QaAccountingOwnershipV11.MigrationId))
         throw new InvalidOperationException("V11 requires the authorized QA schema application before deployment.");
     await QaAccountingOwnershipV11.VerifyPhysicalAsync(db);
+    if (!applied.Contains(QaCosteoOwnership.MigrationId))
+        throw new InvalidOperationException("Costeo requires the authorized QA schema application before deployment.");
+    await QaCosteoOwnership.VerifyPhysicalAsync(db);
 }
 if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
 {
@@ -378,6 +381,8 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
         throw new InvalidOperationException("V10 requires the authorized QA backup and migration rehearsal before deployment.");
     if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains(QaAccountingOwnershipV11.MigrationId))
         throw new InvalidOperationException("V11 cannot be applied automatically on QA startup.");
+    if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains(QaCosteoOwnership.MigrationId))
+        throw new InvalidOperationException("Costeo cannot be applied automatically on QA startup.");
     await db.Database.MigrateAsync();
     var repairService = new ProductionDataRepairService(db);
     var repairResult = await repairService.RepairAsync();

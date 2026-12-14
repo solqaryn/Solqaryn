@@ -123,6 +123,8 @@ if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(
     throw new InvalidOperationException("V11 requires the authorized exact QA migration path; generic adoption is refused.");
 
 await db.Database.CloseConnectionAsync();
+if (mode == "adopt" && (await db.Database.GetPendingMigrationsAsync()).Contains(QaCosteoOwnership.MigrationId))
+    throw new InvalidOperationException("Costeo requires the authorized exact QA migration path; generic adoption is refused.");
 await db.Database.MigrateAsync();
 await db.Database.OpenConnectionAsync();
 
