@@ -514,6 +514,43 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
           await assertCurrentSession();
           expect((await request.get(api + '/tenant-context/sesion/sucursal', { headers })).status()).toBe(200);
           expect(await readPermissions()).toEqual(beforeGrants);
+
+          // Account lifecycle is an independent live authority condition: a
+          // valid signature and active membership must not resurrect a blocked
+          // or disabled actor. Change only the original disposable CI user.
+          const actorTarget = " WHERE NombreUsuario='" + f.user +
+            "' AND Id=(SELECT UsuarioId FROM UsuarioEmpresas WHERE Id=" + membershipId + ")";
+          expect(sql("SELECT CONCAT_WS(':',Activo,Bloqueado,Eliminado) FROM Usuarios" + actorTarget)).toBe('1:0:0');
+          for (const state of [
+            { column: 'Bloqueado', previous: 0, denied: 1, expected: '1:1:0' },
+            { column: 'Activo', previous: 1, denied: 0, expected: '0:0:0' }
+          ] as const) {
+            try {
+              expect(sql("UPDATE Usuarios SET " + state.column + "=" + state.denied +
+                actorTarget + " AND " + state.column + "=" + state.previous + "; SELECT ROW_COUNT();")).toBe('1');
+              expect(sql("SELECT CONCAT_WS(':',Activo,Bloqueado,Eliminado) FROM Usuarios" + actorTarget)).toBe(state.expected);
+              expect(sql("SELECT ue.Activa" + membership)).toBe('1');
+              for (const url of [sessionUrl, api + '/tenant-context/sesion/sucursal', permissionsUrl]) {
+                const denied = await request.get(url, { headers });
+                expect([401, 403], 'live actor state rejects existing scoped credential: ' + state.column).toContain(denied.status());
+              }
+              for (const url of [api + '/tenant-context/empresas', api + '/tenant-context/' + f.tenant,
+                api + '/tenant-context/sesion/sucursales/' + f.tenant]) {
+                const denied = await request.get(url, { headers: baseHeaders });
+                expect([401, 403], 'live actor state rejects existing base credential: ' + state.column).toContain(denied.status());
+              }
+            } finally {
+              sql("UPDATE Usuarios SET " + state.column + "=" + state.previous +
+                actorTarget + " AND " + state.column + "=" + state.denied);
+              expect(sql("SELECT CONCAT_WS(':',Activo,Bloqueado,Eliminado) FROM Usuarios" + actorTarget)).toBe('1:0:0');
+            }
+            await assertCurrentSession();
+            expect(await readPermissions()).toEqual(beforeGrants);
+            const restoredCatalog = await request.get(api + '/tenant-context/sesion/sucursales/' + f.tenant,
+              { headers: baseHeaders });
+            expect(restoredCatalog.status()).toBe(200);
+            expect((await restoredCatalog.json())?.data).toEqual(choices);
+          }
         } finally {
           await context.close();
         }
