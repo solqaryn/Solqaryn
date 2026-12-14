@@ -177,6 +177,10 @@ public class VentaServiceTests
         Assert.Equal(150m, factura.Total);
         Assert.Equal(75m, factura.Detalles.Single().PrecioUnitario);
         await service.AnularAsync(99, "Reversión comercial");
+        _auditoriaMock.Verify(a => a.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Confirmar,
+            It.IsAny<string>(), 99, "Venta", null, null, null, "Exito", null), Times.Once);
+        _auditoriaMock.Verify(a => a.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Anular,
+            It.IsAny<string>(), 99, "Venta", null, null, "Reversión comercial", "Exito", null), Times.Once);
         Assert.Equal(0, producto.Cantidad);
         _inventarioConcurrencyMock.Verify(c => c.BloquearYValidarInventarioAsync(
             It.IsAny<IEnumerable<InventarioDemanda>>(), It.IsAny<bool>()), Times.Never);

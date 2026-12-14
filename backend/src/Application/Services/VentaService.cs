@@ -203,6 +203,7 @@ public class VentaService : IVentaService
             (empresaTenant is null || empresaTenant.EmpresaId != empresaAutorizadaId.Value))
             throw new ForbiddenAccessException("No se pudo verificar la identidad fiscal de la empresa.");
 
+        var requiereAuditoriaEstricta = false;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var venta = await _ventaRepository.GetByIdForUpdateAsync(id);
@@ -218,6 +219,7 @@ public class VentaService : IVentaService
                 throw new BusinessRuleException("La venta debe tener al menos un producto para confirmarse.");
 
             ValidarSnapshotsVenta(venta);
+            requiereAuditoriaEstricta = venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable);
             await ValidarServiciosBajoBloqueoAsync(venta);
             var demanda = venta.Detalles
                 .Where(d => d.TipoInventarioSnapshot != TipoInventario.ServicioNoInventariable)
@@ -385,10 +387,15 @@ public class VentaService : IVentaService
                 venta.ImpuestosAplicados.ToList());
 
             await _ventaRepository.SaveChangesAsync();
+            // El documento comercial de servicios y su evidencia deben confirmarse juntos.
+            if (requiereAuditoriaEstricta)
+                await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Confirmar,
+                    $"Venta confirmada: {venta.NumeroVenta}", id, entidad: "Venta");
         });
 
         var actualizada = await _ventaRepository.GetByIdAsync(id);
-        await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Confirmar, $"Venta confirmada: {actualizada!.NumeroVenta}", id);
+        if (!requiereAuditoriaEstricta)
+            await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Confirmar, $"Venta confirmada: {actualizada!.NumeroVenta}", id);
         return ToDto(actualizada);
     }
 
@@ -397,6 +404,7 @@ public class VentaService : IVentaService
         if (string.IsNullOrWhiteSpace(motivo))
             throw new BusinessRuleException("El motivo de anulación es obligatorio.");
 
+        var requiereAuditoriaEstricta = false;
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             var venta = await _ventaRepository.GetByIdForUpdateAsync(id);
@@ -407,6 +415,7 @@ public class VentaService : IVentaService
                 throw new BusinessRuleException("Solo se pueden anular ventas confirmadas.");
 
             ValidarSnapshotsVenta(venta);
+            requiereAuditoriaEstricta = venta.Detalles.Any(d => d.TipoInventarioSnapshot == TipoInventario.ServicioNoInventariable);
             var demanda = venta.Detalles
                 .Where(d => d.TipoInventarioSnapshot != TipoInventario.ServicioNoInventariable)
                 .Select(d => new InventarioDemanda(d.ProductoId, d.ProductoVarianteId, d.Cantidad))
@@ -500,10 +509,15 @@ public class VentaService : IVentaService
             }
 
             await _ventaRepository.SaveChangesAsync();
+            // El documento comercial de servicios y su evidencia deben confirmarse juntos.
+            if (requiereAuditoriaEstricta)
+                await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Ventas, AccionPermiso.Anular,
+                    $"Venta anulada: {venta.NumeroVenta}.", id, entidad: "Venta", motivo: motivo);
         });
 
         var actualizada = await _ventaRepository.GetByIdAsync(id);
-        await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Anular,
+        if (!requiereAuditoriaEstricta)
+            await _auditoria.RegistrarAsync(ModuloSistema.Ventas, AccionPermiso.Anular,
             $"Venta anulada: {actualizada!.NumeroVenta}.", id, entidad: "Venta", motivo: motivo);
         return ToDto(actualizada);
     }

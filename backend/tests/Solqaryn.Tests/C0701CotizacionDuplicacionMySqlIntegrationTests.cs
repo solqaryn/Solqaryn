@@ -879,6 +879,29 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                 await using (var ventaAjena = new AppDbContext(options, tenantHttpContextAccessor: otro))
                     await Assert.ThrowsAsync<KeyNotFoundException>(() =>
                         ComposeVentas(ventaAjena, otro, tenant == a ? b : a).ConfirmarAsync(ventaId));
+                await using (var ddl = new AppDbContext(options))
+                    await ddl.Database.ExecuteSqlRawAsync("CREATE TRIGGER qa_venta_audit_fail BEFORE INSERT ON RegistrosAuditoria FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'qa-venta-rollback'");
+                try
+                {
+                    access = Access(tenant);
+                    await using var failedDb = new AppDbContext(options, tenantHttpContextAccessor: access);
+                    var error = await Assert.ThrowsAsync<DbUpdateException>(() => ComposeVentas(failedDb, access, tenant).ConfirmarAsync(ventaId));
+                    Assert.Contains("qa-venta-rollback", error.ToString());
+                }
+                finally
+                {
+                    await using var ddl = new AppDbContext(options);
+                    await ddl.Database.ExecuteSqlRawAsync("DROP TRIGGER qa_venta_audit_fail");
+                }
+                await using (var verifyRollback = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                {
+                    var persisted = await verifyRollback.Ventas.AsNoTracking().SingleAsync(x => x.Id == ventaId);
+                    Assert.Equal(EstadoDocumento.Borrador, persisted.Estado);
+                    Assert.False(await verifyRollback.Facturas.AnyAsync(x => x.VentaId == ventaId));
+                    Assert.False(await verifyRollback.MovimientosFinancieros.AnyAsync(x => x.VentaId == ventaId));
+                    Assert.False(await verifyRollback.RegistrosAuditoria.AnyAsync(x => x.Entidad == "Venta" && x.ReferenciaId == ventaId && x.Accion == AccionPermiso.Confirmar));
+                    Assert.False(await verifyRollback.Set<MovimientoInventario>().AnyAsync(x => x.ProductoId == productoId));
+                }
                 access = Access(tenant);
                 await using (var ventaDb = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
@@ -904,6 +927,31 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.False(await verifyVenta.Set<MovimientoInventario>().AnyAsync(x => x.ProductoId == productoId));
                     Assert.Single(await verifyVenta.MovimientosFinancieros.Where(x => x.VentaId == ventaId &&
                         x.Tipo == TipoMovimientoFinanciero.Ingreso && x.Monto == 150m).ToListAsync());
+                    Assert.Single(await verifyVenta.RegistrosAuditoria.Where(x => x.Entidad == "Venta" && x.ReferenciaId == ventaId && x.EmpresaId == tenant && x.Accion == AccionPermiso.Confirmar).ToListAsync());
+                }
+                await using (var ddl = new AppDbContext(options))
+                    await ddl.Database.ExecuteSqlRawAsync("CREATE TRIGGER qa_venta_audit_fail BEFORE INSERT ON RegistrosAuditoria FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'qa-venta-rollback'");
+                try
+                {
+                    access = Access(tenant);
+                    await using var failedDb = new AppDbContext(options, tenantHttpContextAccessor: access);
+                    var error = await Assert.ThrowsAsync<DbUpdateException>(() => ComposeVentas(failedDb, access, tenant).AnularAsync(ventaId, "QA reversión"));
+                    Assert.Contains("qa-venta-rollback", error.ToString());
+                }
+                finally
+                {
+                    await using var ddl = new AppDbContext(options);
+                    await ddl.Database.ExecuteSqlRawAsync("DROP TRIGGER qa_venta_audit_fail");
+                }
+                await using (var verifyRollback = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                {
+                    var persisted = await verifyRollback.Ventas.AsNoTracking().SingleAsync(x => x.Id == ventaId);
+                    Assert.Equal(EstadoDocumento.Confirmada, persisted.Estado);
+                    Assert.Equal(EstadoFactura.Emitida, (await verifyRollback.Facturas.AsNoTracking().SingleAsync(x => x.VentaId == ventaId)).Estado);
+                    Assert.Single(await verifyRollback.MovimientosFinancieros.Where(x => x.VentaId == ventaId && x.Tipo == TipoMovimientoFinanciero.Ingreso).ToListAsync());
+                    Assert.False(await verifyRollback.MovimientosFinancieros.AnyAsync(x => x.VentaId == ventaId && x.Tipo == TipoMovimientoFinanciero.Egreso));
+                    Assert.False(await verifyRollback.RegistrosAuditoria.AnyAsync(x => x.Entidad == "Venta" && x.ReferenciaId == ventaId && x.Accion == AccionPermiso.Anular));
+                    Assert.False(await verifyRollback.Set<MovimientoInventario>().AnyAsync(x => x.ProductoId == productoId));
                 }
                 access = Access(tenant);
                 await using (var ventaDb = new AppDbContext(options, tenantHttpContextAccessor: access))
@@ -917,6 +965,8 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.False(await verifyVenta.Set<MovimientoInventario>().AnyAsync(x => x.ProductoId == productoId));
                     Assert.Single(await verifyVenta.MovimientosFinancieros.Where(x => x.VentaId == ventaId &&
                         x.Tipo == TipoMovimientoFinanciero.Egreso && x.Monto == 150m).ToListAsync());
+                    var recibo = Assert.Single(await verifyVenta.RegistrosAuditoria.Where(x => x.Entidad == "Venta" && x.ReferenciaId == ventaId && x.EmpresaId == tenant && x.Accion == AccionPermiso.Anular).ToListAsync());
+                    Assert.Equal("QA reversión", recibo.Motivo);
                 }
             }
         }
