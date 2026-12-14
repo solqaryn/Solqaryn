@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { auditCssTextContrast } from './css-text-contrast';
 
@@ -606,3 +607,101 @@ test('C02-03.M04.04 invalidates verified account after query edits', async ({pag
   await page.screenshot({path:info.outputPath('identity-invalidated.png'),fullPage:true});
   expect(writes).toEqual([]);
 });
+
+
+// C02-03.M04.02: HTTP failure-boundary regression. 404 is returned by the
+// isolated ASP.NET host for a missing route. 429/500 are deliberate HTTP
+// responses from a loopback fault gateway, not proof that the API generates
+// them. Authentication, retry and returned company records use real JWT/MySQL.
+for (const [status, message] of [
+  [404, 'El directorio no está disponible en este momento. Reintenta la consulta.'],
+  [429, 'Se alcanzó el límite de consultas. Espera un momento antes de reintentar.'],
+  [500, 'El servicio del directorio no está disponible temporalmente. Reintenta más tarde.']
+] as const) {
+  test('C02-03.M04.02 HTTP ' + status + ' hides stale actions and recovers', async ({page,request},info) => {
+    await page.setViewportSize({width:320,height:900});
+    const s = await login(request,'c0203_platform_only');
+    await browserSession(page,s);
+    const path = '/plataforma/empresas';
+    const pattern = /\/plataforma\/empresas(?:\?|$)/;
+    let gatewayRequests = 0;
+    const gateway = status === 404 ? null : createServer((req,res) => {
+      res.setHeader('Access-Control-Allow-Origin','http://127.0.0.1:4200');
+      res.setHeader('Access-Control-Allow-Methods','GET, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers','authorization, content-type');
+      res.setHeader('Cache-Control','no-store');
+      if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
+      if (req.method !== 'GET' || new URL(req.url ?? '/', 'http://127.0.0.1').pathname !== path || req.headers.authorization || req.headers.cookie) {
+        res.writeHead(400).end(); return;
+      }
+      gatewayRequests++;
+      res.writeHead(status,{'Content-Type':'application/json'}).end('{"success":false,"message":"CI fault gateway"}');
+    });
+    let rewritten = false;
+    let writes = 0;
+    page.on('request',r=>{
+      if (/\/plataforma\/gestion\//.test(r.url()) && !['GET','OPTIONS'].includes(r.method())) writes++;
+    });
+    try {
+      if (gateway) await new Promise<void>((resolve,reject)=>{
+        gateway.once('error',reject);
+        gateway.listen(0,'127.0.0.1',()=>resolve());
+      });
+      const address = gateway?.address();
+      if (gateway && (!address || typeof address === 'string')) throw new Error('C0203_FAULT_GATEWAY_BIND');
+      await page.route(pattern,async route=>{
+        const req = route.request();
+        if (rewritten || req.method() !== 'GET') { await route.continue(); return; }
+        const url = new URL(req.url());
+        if (url.origin !== api || url.pathname !== path) throw new Error('C0203_UNEXPECTED_FAULT_TARGET');
+        rewritten = true;
+        if (status === 404) {
+          url.pathname = path + '/__c0203_missing_route__';
+          await route.continue({url:url.toString()});
+        } else {
+          if (!address || typeof address === 'string') throw new Error('C0203_FAULT_GATEWAY_BIND');
+          url.port = String(address.port);
+          // Never send the JWT or cookies to the fault-only server.
+          const headers = {...await req.allHeaders()};
+          delete headers.authorization;
+          delete headers.cookie;
+          await route.continue({url:url.toString(),headers});
+        }
+      });
+      const failed = page.waitForResponse(r=>r.request().method()==='GET' && r.status()===status && new URL(r.url()).pathname.startsWith(path));
+      await page.goto('/plataforma');
+      expect((await failed).status()).toBe(status);
+      expect(rewritten).toBe(true);
+      if (gateway) expect(gatewayRequests).toBe(1);
+      const card=page.locator('mat-card[aria-label="Directorio de empresas"]');
+      const panel=page.locator('app-plataforma-gestion-mvp');
+      const alert=card.getByRole('alert');
+      await expect(alert).toHaveText(message);
+      await expect(card.getByRole('table',{name:'Empresas registradas'})).toHaveCount(0);
+      await expect(panel.getByLabel('Empresa',{exact:true})).toBeDisabled();
+      await expect(panel.getByRole('button',{name:'Suspender empresa',exact:true})).toHaveCount(0);
+      const retry=card.getByRole('button',{name:'Reintentar',exact:true});
+      await tabTo(page,retry);
+      await geometry(retry);
+      await page.screenshot({path:info.outputPath('http-'+status+'-error.png'),fullPage:true});
+      const recovered=page.waitForResponse(r=>new URL(r.url()).origin===api && new URL(r.url()).pathname===path && r.request().method()==='GET');
+      await page.keyboard.press('Enter');
+      const response=await recovered;
+      expect(response.status()).toBe(200);
+      const body=(await response.json()).data;
+      expect(body.items.map((x:{id:number})=>x.id)).toEqual(expect.arrayContaining([1,2]));
+      await expect(alert).toHaveCount(0);
+      await expect(card.getByRole('table',{name:'Empresas registradas'})).toBeVisible();
+      await expect(panel.locator('#empresa-gestion option[value="1"]')).toHaveCount(1);
+      await expect(panel.locator('#empresa-gestion option[value="2"]')).toHaveCount(1);
+      expect(writes).toBe(0);
+      await page.screenshot({path:info.outputPath('http-'+status+'-recovered.png'),fullPage:true});
+    } finally {
+      await page.unrouteAll({behavior:'wait'});
+      if (gateway?.listening) {
+        gateway.closeAllConnections();
+        await new Promise<void>((resolve,reject)=>gateway.close(err=>err?reject(err):resolve()));
+      }
+    }
+  });
+}

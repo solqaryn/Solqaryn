@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV04 C02-03.M04.02: CI causal de estados HTTP y recuperación
+
+- TASK_ID=6aeacb7820ac8191b7d768a6f33dfa09; RUN_ID=f9fdca95-ec70-832d-8028-ced48f528546; BASE_HEAD=a133516461cf86cc04f3c3877629dc9f71ff36e1; V17 2000000381. Revisión V21 49373451371: 14/14 JWT/MySQL/Chromium real y zoom nativo A/B 100/200, artefacto 16798964310 inspeccionado. Helper exacto blob 09abb637a0615793b89f477e6d7626f17849045b: 10/10 aserciones locales Node22/TS5.8; no equivale a Vitest oficial. Se corrige omisión de spec/paths en V5 y se añaden tres escenarios HTTP: 404 del host aislado, 429/500 de gateway loopback explícito sin credenciales; recuperación GET genuina con JWT y datos MySQL A/B, foco, ausencia de acciones obsoletas y mutaciones, captura antes/después. No se afirma que API origine 429/500. Sin cambios backend, grants, rutas productivas ni seguridad. SKREF-03 pin 2149fcce39a90bb409df5f16515f316a76dc6199; SKREF-10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. Sin checkout/toolchain completo: revisión sintáctica/diff, CI primera compilación pendiente. Scope base 49386162525 SUCCESS. No A5/LISTO anticipado.
+
 ## 2026-12-14 - DEV03 C04-02.M04.01 - acceso real a superficie privada de suscripciones
 
 - Se reutiliza `/configuracion` con authGuard y permisoGuard; prueba JWT/MySQL A/B de acceso directo y recarga completa, límites propios, ausencia de datos ajenos y cero mutaciones de navegador. Negativos de sesión anónima e intención de empresa A con JWT de B; deben redirigir a login sin solicitar suscripciones. No cambia ruta, guard, runtime, grants ni oráculos previos. SKREF-03 Impeccable y SKREF-10 Angular origen/pin acreditados en revisión DEV03; CI real pendiente, sin PASS anticipado.
