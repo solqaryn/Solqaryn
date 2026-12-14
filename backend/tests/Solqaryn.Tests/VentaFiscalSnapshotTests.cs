@@ -102,7 +102,7 @@ public class VentaFiscalSnapshotTests
             "CalcularTotalesAsync",
             BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new InvalidOperationException("No se encontró CalcularTotalesAsync.");
-        var tarea = calcular.Invoke(service, [venta, null, null, false, null]) as Task
+        var tarea = calcular.Invoke(service, [venta, null, null, false, null, null]) as Task
             ?? throw new InvalidOperationException("CalcularTotalesAsync no devolvió Task.");
         await tarea;
 
