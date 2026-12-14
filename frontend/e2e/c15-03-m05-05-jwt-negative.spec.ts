@@ -400,6 +400,34 @@ test.describe('C15-03.M05.05 — negativa JWT y tenancy HTTP real', () => {
             data: { empresaId: f.tenant, sucursalId: other }
           });
           expect(badIssue.status()).toBe(403);
+          // The catalogue accepts only a canonical tenant selector and no branch
+          // selector; issuance must validate headers against the body even when
+          // the body itself identifies an authorized branch.
+          for (const invalid of [
+            { 'X-Empresa-Id': '0' + f.tenant },
+            { 'X-Empresa-Id': String(f.tenant) + ',' + String(foreign) },
+            { 'X-Sucursal-Id': String(own) }
+          ]) {
+            const rejected = await request.get(api + '/tenant-context/sesion/sucursales/' + f.tenant,
+              { headers: { ...baseHeaders, ...invalid } });
+            expect(rejected.status(), 'catalogue rejects ambiguous or branch selector').toBe(403);
+          }
+          for (const invalid of [
+            { 'X-Empresa-Id': String(foreign), 'X-Sucursal-Id': String(own) },
+            { 'X-Empresa-Id': String(f.tenant), 'X-Sucursal-Id': '0' + own },
+            { 'X-Empresa-Id': String(f.tenant), 'X-Sucursal-Id': String(own) + ',' + String(other) }
+          ]) {
+            const rejected = await request.post(api + '/tenant-context/sesion', {
+              headers: { ...baseHeaders, ...invalid },
+              data: { empresaId: f.tenant, sucursalId: own }
+            });
+            expect(rejected.status(), 'authorized body cannot override invalid selector').toBe(403);
+          }
+          const afterInvalidSelectors = await request.get(api + '/tenant-context/sesion/sucursales/' + f.tenant,
+            { headers: baseHeaders });
+          expect(afterInvalidSelectors.status()).toBe(200);
+          expect((await afterInvalidSelectors.json())?.data).toEqual(choices);
+          await assertCurrentSession();
           // Base JWT cannot substitute a scoped credential; scoped JWT cannot reissue
           // itself, enumerate base-session catalogues or escalate to the global console.
           expect((await request.get(api + '/tenant-context/sesion/sucursal',
