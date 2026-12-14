@@ -165,7 +165,7 @@ for (const viewport of viewports) {
     const comercial = 'Se adoptó el promedio ponderado como política inicial de valoración de existencias.';
     const motivoEmpresa = 'Cambio autorizado por cierre contable: ' + 'referencia-comercial-'.repeat(8);
     const politica = {
-      id:1, empresaConfiguracionId:1, metodo:1, metodoNombre:'Promedio Ponderado',
+      id:1, empresaId:1, metodo:1, metodoNombre:'Promedio Ponderado',
       vigenteDesdeUtc:'2026-10-02T12:00:00Z', vigenteHastaUtc:null, estaVigente:true,
       motivo:original, fechaCreacion:'2026-10-02T12:00:00Z', fechaActualizacion:'2026-10-02T12:00:00Z'
     };

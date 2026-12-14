@@ -74,7 +74,7 @@ canonical=DDL.read_text(encoding="utf8")
 canonical="\n".join(line for line in canonical.splitlines() if not line.startswith("--")).strip()
 def normalize(s): return " ".join(s.split())
 require(normalize(canonical) in normalize(efsql.read_text(encoding="utf8")),"EF SQL differs from rehearsed DDL")
-connection="Server=127.0.0.1;Port=3306;Database="+db+";User=root;Password="+password+";SslMode=Required;"
+connection="Server=127.0.0.1;Port=3306;Database="+db+";User=root;Password="+password+";SslMode=Disabled;AllowPublicKeyRetrieval=True;"
 efenv=dict(env,ConnectionStrings__DefaultConnection=connection,Database__ServerVersion="8.4.11")
 cmd=["dotnet","ef","database","update",marker,"--project","src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj","--startup-project","src/API/Solqaryn.API.csproj","--context","AppDbContext","--configuration","Release","--no-build"]
 p=subprocess.run(cmd,cwd="backend",env=efenv,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=180)

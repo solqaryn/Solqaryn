@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   costeo-restore:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'cc76c84ba822cad617aa98e772c4e9f944fd2621'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1 && github.event.before == 'a7b251e528fd4f72d37e5727991249a063a9c812'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     environment: QA
@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'cc76c84ba822cad617aa98e772c4e9f944fd2621'
+          test "$(git rev-parse HEAD^)" = 'a7b251e528fd4f72d37e5727991249a063a9c812'
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           git diff --quiet HEAD^ HEAD -- .agents scripts/verify-project-scope.mjs
@@ -90,7 +90,7 @@ jobs:
           exit 1
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.401'
       - name: Compilar candidato EF y verificar snapshot y SQL exactos
         working-directory: backend
         env:
