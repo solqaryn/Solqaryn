@@ -118,6 +118,7 @@ public class ProductoVarianteService : IProductoVarianteService
                 variante = null;
                 return;
             }
+            RechazarServicioNoInventariable(producto);
             if (variante.EsTecnica)
                 throw new BusinessRuleException("La variante técnica no puede editarse manualmente. Actualiza el producto simple.");
 
@@ -171,6 +172,7 @@ public class ProductoVarianteService : IProductoVarianteService
             }
             if (variante.EsTecnica)
                 throw new BusinessRuleException("La variante técnica hereda el estado del producto y no puede activarse o desactivarse manualmente.");
+            if (activo) RechazarServicioNoInventariable(producto);
             if (variante.Activo == activo) return;
 
             variante.Activo = activo;
@@ -467,6 +469,9 @@ public class ProductoVarianteService : IProductoVarianteService
     // Compatibilidad transitoria N0.3: Producto conserva un espejo DERIVADO, nunca autoridad operativa.
     private async Task SincronizarProyeccionCompatibilidadAsync(Producto producto)
     {
+        // La baja de una variante legacy inválida no debe convertir el precio/costo
+        // comercial del servicio en una proyección de inventario físico.
+        if (producto.TipoInventario == TipoInventario.ServicioNoInventariable) return;
         var variantes = await _repository.GetByProductoIdAsync(producto.Id, true);
         var activas = variantes.Where(v => v.Activo).ToList();
         var total = variantes.Sum(v => v.Cantidad);

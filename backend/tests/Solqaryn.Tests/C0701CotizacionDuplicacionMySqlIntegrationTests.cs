@@ -666,6 +666,68 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(1, await restore.Productos.Where(x => x.Id == productoId)
                         .ExecuteUpdateAsync(s => s.SetProperty(x => x.Marca, string.Empty)));
                 }
+                // Una variante física heredada no puede editarse ni reactivarse
+                // por la ruta directa. La baja lógica autorizada conserva el precio
+                // del servicio, en lugar de recalcularlo desde inventario legacy.
+                ProductoVarianteService Variantes(AppDbContext db, HttpContextAccessor ctx)
+                {
+                    var current = new CurrentUserService(ctx);
+                    var audit = new AuditoriaService(new AuditoriaRepository(db), current, ctx,
+                        NullLogger<AuditoriaService>.Instance);
+                    var uow = new UnitOfWork(db);
+                    return new ProductoVarianteService(new ProductoVarianteRepository(db),
+                        new ProductoRepository(db),
+                        new CatalogoProductoService(new CatalogoProductoRepository(db), current, audit, uow),
+                        current, uow, audit);
+                }
+                int legacyVariantId;
+                await using (var legacySeed = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var legacyVariant = new ProductoVariante
+                    {
+                        EmpresaId = tenant, ProductoId = productoId, Sku = "QA-SERVICIO-LEGACY-" + tenant,
+                        Cantidad = 0, Costo = 8m, Precio = 12m, Activo = false
+                    };
+                    legacySeed.ProductoVariantes.Add(legacyVariant);
+                    await legacySeed.SaveChangesAsync();
+                    legacyVariantId = legacyVariant.Id;
+                }
+                await using (var denied = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var variants = Variantes(denied, access);
+                    var edit = await Assert.ThrowsAsync<BusinessRuleException>(() => variants.UpdateAsync(
+                        productoId, legacyVariantId, new UpdateProductoVarianteDto { Precio = 99m }));
+                    Assert.Contains("no admite variantes físicas", edit.Message);
+                    var activate = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                        variants.CambiarEstadoAsync(productoId, legacyVariantId, true));
+                    Assert.Contains("no admite variantes físicas", activate.Message);
+                }
+                var crossAccess = Access(tenant == a ? b : a);
+                await using (var cross = new AppDbContext(options, tenantHttpContextAccessor: crossAccess))
+                    Assert.Null(await Variantes(cross, crossAccess).CambiarEstadoAsync(productoId, legacyVariantId, true));
+                access = Access(tenant);
+                await using (var check = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var legacy = await check.ProductoVariantes.AsNoTracking().SingleAsync(v => v.Id == legacyVariantId);
+                    Assert.False(legacy.Activo);
+                    Assert.False(legacy.Eliminado);
+                    Assert.Equal(12m, legacy.Precio);
+                    Assert.False(await check.RegistrosAuditoria.AnyAsync(x => x.EmpresaId == tenant &&
+                        x.Entidad == "ProductoVariante" && x.ReferenciaId == legacyVariantId));
+                }
+                await using (var cleanupVariant = new AppDbContext(options, tenantHttpContextAccessor: access))
+                    Assert.True(await Variantes(cleanupVariant, access).DeleteAsync(productoId, legacyVariantId));
+                await using (var check = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var catalogItem = await check.Productos.AsNoTracking().SingleAsync(p => p.Id == productoId);
+                    Assert.Equal(75m, catalogItem.Precio);
+                    Assert.Equal(0m, catalogItem.Costo);
+                    Assert.Equal(0, catalogItem.Cantidad);
+                    Assert.False(await check.ProductoVariantes.AnyAsync(v => v.Id == legacyVariantId && !v.Eliminado));
+                    Assert.True(await check.RegistrosAuditoria.AnyAsync(x => x.EmpresaId == tenant &&
+                        x.Entidad == "ProductoVariante" && x.ReferenciaId == legacyVariantId &&
+                        x.Accion == AccionPermiso.EliminarLogico));
+                }
                 await using (var confirm = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
                     var confirmado = await ComposePedidos(confirm, access).ConfirmarAsync(pedidoId, new ConfirmarPedidoVentaDto());
