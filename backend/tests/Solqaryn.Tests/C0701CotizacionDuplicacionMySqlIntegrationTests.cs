@@ -521,7 +521,7 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
             foreach (var (tenant, own) in new[] { (a, sa), (b, sb) })
             {
                 var access = Access(tenant);
-                int productoId, clienteId, pedidoId;
+                int productoId, clienteId, pedidoId, segundoId;
                 await using (var db = new AppDbContext(options, tenantHttpContextAccessor: access))
                 {
                     clienteId = (await db.Cotizaciones.AsNoTracking().SingleAsync(x => x.Id == own.QuoteId)).ClienteId;
@@ -576,7 +576,7 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                         TipoInventario = TipoInventario.ServicioNoInventariable,
                         Precio = 25m, Costo = 10m
                     }));
-                    var segundoId = Assert.IsType<ApiResponse<ProductoDto>>(segundo.Value).Data!.Id;
+                    segundoId = Assert.IsType<ApiResponse<ProductoDto>>(segundo.Value).Data!.Id;
                     foreach (var (campo, direccion, primero, ultimo) in new[]
                     {
                         ("precio", "asc", segundoId, productoId),
@@ -744,6 +744,30 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(0, await repo.GetTotalUnidadesPorTipoAsync(TipoInventario.ServicioNoInventariable));
                     Assert.Equal(0m, await repo.GetValorTotalCostoPorTipoAsync(TipoInventario.ServicioNoInventariable));
                     Assert.Equal(0m, await repo.GetValorTotalPrecioPorTipoAsync(TipoInventario.ServicioNoInventariable));
+                    // El mismo stock legacy tampoco puede contaminar el DTO ni el orden/paginación ERP.
+                    // El detalle se mantiene disponible para la baja lógica autorizada.
+                    var mappedLegacy = Solqaryn.Application.Mappings.ProductoMapper.ToDto(
+                        Assert.IsType<Producto>(await repo.GetByIdAsync(productoId)));
+                    Assert.Equal(0, mappedLegacy.Cantidad);
+                    Assert.Equal(75m, mappedLegacy.Precio);
+                    Assert.Equal("No inventariable", mappedLegacy.EstadoInventario);
+                    Assert.Contains(mappedLegacy.Variantes, v => v.Id == legacyVariantId && v.Cantidad == 3);
+                    foreach (var direccion in new[] { "asc", "desc" })
+                    {
+                        foreach (var (pagina, esperado) in new[] { (1, productoId), (2, segundoId) })
+                        {
+                            var (items, total) = await repo.GetPagedAsync(new ProductoPagedRequest
+                            {
+                                Page = pagina, PageSize = 1, Search = "QA Servicio", Activo = true,
+                                TipoInventario = TipoInventario.ServicioNoInventariable,
+                                SortBy = "cantidad", SortDirection = direccion
+                            });
+                            Assert.Equal(2, total);
+                            var item = Assert.Single(items);
+                            Assert.Equal(esperado, item.Id);
+                            Assert.Equal(0, Solqaryn.Application.Mappings.ProductoMapper.ToDto(item).Cantidad);
+                        }
+                    }
                     // Restablecer la variante de cantidad cero para la regresión de baja lógica.
                     legacyVariant.Cantidad = 0;
                     await legacySeed.SaveChangesAsync();

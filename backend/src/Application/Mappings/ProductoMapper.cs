@@ -29,6 +29,9 @@ public static class ProductoMapper
         var esServicio = p.TipoInventario == TipoInventario.ServicioNoInventariable;
         if (esServicio)
         {
+            // Una variante legacy de servicio puede requerir saneamiento, pero no es stock.
+            // Se conserva su detalle para la baja autorizada y no se modifica la entidad.
+            stockTotal = 0;
             costo = p.Costo;
             precio = precioMaximo = p.Precio;
             agotado = stockBajo = false;
