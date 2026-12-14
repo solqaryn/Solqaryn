@@ -1617,3 +1617,8 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 - Base ede4e6529c96c38f2bceddde7429821b9ec68421, Scope Lock 49181628898, V5 49181628986, N6.8 49181628872, P3 49181628885 y DEV 49181628848 SUCCESS. Relevo DEV04 BIT12961; V17 2000002089, reserva BIT12963; A5 ajena preservada.
 - UploadAsync/DeleteAsync revalidan actor, HttpContext, cabecera y marca server-side original después de cada grant Editar, antes de crear o retirar objetos y en las fronteras de auditoría/SQL. Si el contexto cambia tras ACK remoto, conservar evidencia durable y no compensar bajo otro contexto. No cambia API/DTO, grants, proveedor ni esquema.
 - Trece casos xUnit de regresión cubren cambio durante grants exitosos antes de I/O y antes de staging, sin liberar oráculos existentes; CI causal nueva pendiente, A0 localizado, A1-A4 globales y A5 no acreditadas. Revert ordinario dev.
+
+## 2026-12-13 - DEV06 C14-02.M06.06: correccion causal de fixture PDF
+
+- N6.8 exact SHA d746988f9986f3eec56f216b8999676cf2cd6810, run 49188071170/job 151316417862: 204 PASS, 1 FAIL, 0 SKIP. El fixture de PDF falsificado carecia de actor y marca tenant coherentes; la nueva barrera denego correctamente antes de la validacion de formato. Se establece actor 5, empresa 3 en compra y marca verificada del contexto. Se conserva el oraculo BusinessRuleException, contenido real y cero UploadReservedAsync; sin alterar runtime ni controles.
+- V17 2000002089, owner DEV06, A5 independiente pendiente. Nueva CI exact SHA requerida; no declarar PASS anticipado ni LISTO. Scope Lock/V5 de base SUCCESS. Solo dev.

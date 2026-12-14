@@ -168,16 +168,18 @@ public sealed class Priority3FileSecurityTests
     {
         var compraRepository = new Mock<ICompraRepository>();
         compraRepository.Setup(x => x.GetByIdAsync(7))
-            .ReturnsAsync(new Compra { Id = 7, NumeroCompra = "COM-000007" });
+            .ReturnsAsync(new Compra { Id = 7, EmpresaId = 3, NumeroCompra = "COM-000007" });
         var documentoRepository = new Mock<ICompraDocumentoRepository>();
         var storage = new Mock<ICompraDocumentoStorageService>();
         var currentUser = new Mock<ICurrentUserService>();
+        currentUser.SetupGet(x => x.UsuarioId).Returns(5);
         var auditoria = new Mock<IAuditoriaService>();
         var httpContextAccessor = new HttpContextAccessor
         {
             HttpContext = new DefaultHttpContext()
         };
         httpContextAccessor.HttpContext.Request.Headers[StorageTenantContextResolver.EmpresaHeader] = "3";
+        httpContextAccessor.HttpContext.Items[Solqaryn.Application.Security.VerifiedCommercialTenant.AuthorizedEmpresaIdItemKey] = 3;
         var usuarioScope = new Mock<IUsuarioScopeService>();
         usuarioScope
             .Setup(x => x.ObtenerActualAsync(3, It.IsAny<CancellationToken>()))
