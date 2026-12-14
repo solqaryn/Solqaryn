@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - Reparacion causal regresion de metricas historicas G0-006.C
+
+- DEV 49362721640/job 151913961067: compilacion superada; test xUnit Node G0-006.C esperaba contar recibos historicos en modo V5 actual. Mantener politica estricta: pruebas historicas pasan opciones historical=true explicitas y se comprueba adicionalmente que el modo V5 rechaza esos recibos. Se conservan los tres casos, todos los negativos, la prueba real Node/xUnit y la deduplicacion. Sin reactivar plan G0, alterar certificaciones ni tocar runtime/seguridad. Prueba CI nueva pendiente al publicar; revert ordinario dev.
+
 ## 2026-12-14 - DEV mejora de continuidad y evidencia por eventos, orden manual del propietario
 
 - Reconciliacion textual conservadora de cambios disjuntos, prepublicacion con HEAD exacto/diff/build aplicable, negativos contra solapamiento y falsa autoridad. Recibos GitHub al completarse CI de dev, validacion de origen/run/attempt/SHA/conclusion y persistencia de metadata publica; no disparan ChatGPT, no escriben Sheets ni certifican. Scope Lock ejecuta self-tests adicionales. Sin cambios producto, datos, permisos, secretos, Tasks o QA/main/PROD. Rutas y contratos documentados; CI pendiente al publicar. Revert ordinario en dev; no force-push.
