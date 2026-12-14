@@ -1,5 +1,10 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - AUTONOMIA_DEV_A5_20261214 (orden expresa del propietario)
+
+- BASE_SHA=1d516a9dce85c8c4db5b7def2601e6604ecb2d1a; alcance exclusivo gobierno de seis Tasks Javier en dev. Autoriza SELF_DEV o PEER_DEV para A5 y LISTO con evidencia real, sin reserva obligatoria de auditor. STANDARD y CONFIG sincronizados en el mismo documento/libro; seis prompts actualizados preservando horario/identidad. Corte sujeto a Scope Lock exacto del cambio. A0–A5, CI, exclusividad V17/R5, dependencias, seguridad y BITACORA conservados; no QA/main/PROD ni promoción. Independencia de promoción intacta.
+- Validadores: prueba positiva autor=revisor y par autorizado; negativas identidad, SHA, evidencia, CI, candado, dependencias y P0/P1. Se preservan negativos de promoción. No se declaran LISTO ni PASS de CI por configuración. Sin cambios de producto, API, DB, secretos, permisos o infraestructura. Rollback por revert normal y restauración coordinada desde respaldo no operativo 13sVdgV6CNHliyAxiUlT-fqfHYndg7VkfD5dSYvBhY98.
+
 El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72427b](docs/historial/CHANGELOG_AI_hasta_6c72427b.md), blob Git `e7491cb40d54323a31888594245953fef70431be`. Esta segmentacion documental no sustituye el STANDARD ni cambia autoridad. El verificador V5 sigue leyendo y auditando el contenido historico completo, con las mismas diez anclas y criterios.
 
 ## 2026-12-07 - Evidencia MySQL dirigida sin repetir las 70 pruebas verdes

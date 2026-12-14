@@ -35,6 +35,7 @@ export function validateAuthority(input) {
     need(body, 'REPOSITORY', 'solqaryn/Solqaryn', label);
     need(body, 'BRANCH', 'dev', label);
     need(body, 'AUTO_CERTIFICATION_MODE', 'DIRECT_DEV_FOUR_AUDITS', label);
+    need(body, 'A5_DEV_REVIEW_POLICY', 'SELF_OR_AUTHORIZED_PEER_WITH_EVIDENCE', label);
     need(body, 'QUALITY_PROTOCOL_VERSION', 'V13_A0_A5', label);
     need(body, 'ACTIVE_RISK_AUDIT_POLICY', 'V15_RISK_ADAPTIVE_A0_A5', label);
     need(body, 'ACTIVE_DEV_OWNED_LIMIT_PER_TASK', '1', label);
@@ -104,6 +105,8 @@ if (errors.length) {
     ['duplicate ID',{status:source.status.replace(/^(REGISTERED_TASK_IDS=)(.*)$/m,(_,p,ids)=>p+ids+','+ids.split(',')[0])}],
     ['missing scope',{scope:source.scope.replace('PROJECT_SCOPE_LOCK=STRICT','PROJECT_SCOPE_LOCK=OFF')}],
     ['fake audit',{authority:source.authority.replace('AUTO_CERTIFICATION_MODE=DIRECT_DEV_FOUR_AUDITS','AUTO_CERTIFICATION_MODE=DISABLED')}],
+    ['autonomy without evidence',{authority:source.authority.replace('A5_DEV_REVIEW_POLICY=SELF_OR_AUTHORIZED_PEER_WITH_EVIDENCE','A5_DEV_REVIEW_POLICY=SELF_WITHOUT_EVIDENCE')}],
+    ['autonomy absent',{status:source.status.replace('A5_DEV_REVIEW_POLICY=SELF_OR_AUTHORIZED_PEER_WITH_EVIDENCE','')}],
     ['remove A0 A5',{agents:source.agents.replace('QUALITY_PROTOCOL_VERSION=V13_A0_A5','QUALITY_PROTOCOL_VERSION=DISABLED')}],
     ['premature stop after 3',{status:source.status.replace('GOAL_MAX_LISTO_PER_RUN=NONE_WITHIN_PROVIDER_RUN','GOAL_MAX_LISTO_PER_RUN=3')}],
     ['three closures as a target ceiling',{status:source.status.replace('GOAL_TARGET_LISTO_PER_RUN=UNBOUNDED_WITHIN_PROVIDER_RUN','GOAL_TARGET_LISTO_PER_RUN=3')}],

@@ -6,6 +6,7 @@ import { validateAuthority } from './validate-automation-authority.mjs';
 const read = p => readFileSync(join(process.cwd(),p),'utf8');
 const sources={authority:read('docs/AUTOMATION_AUTHORITY.md'),agents:read('AGENTS.md'),status:read('docs/AUTOMATION_STATUS.md'),scope:read('docs/PROJECT_SCOPE_LOCK.md')};
 const ID=/^[a-f0-9]{32}$/i;
+const SHA=/^[a-f0-9]{40}$/i;
 const SCOPE=/^C\d{2}-\d{2}\.M\d{2}\.\d{2}$/; // V5 FINAL; rechaza identificadores V13 retirados
 const own = (txt,key) => txt.match(new RegExp('^'+key+'=([^\\r\\n]+)$','m'))?.[1];
 const authorized = own(sources.authority,'AUTHORIZED_COMMERCIAL_TASK_IDS')?.split(',')||[];
@@ -74,6 +75,17 @@ export function selectWork(tasks,status,account,activeReviewIds=new Set(),taskId
     commitMode:'DIRECT_DEV_FAST_FORWARD',auditCount:4,qualityControls:['A0','A1','A2','A3','A4','A5'],targetListoPerRun:null,noFixedClosureCap:true,continueWhileEligible:true}:
     {action:'NO_ELIGIBLE',reason:work.length?'NO_VERIFIABLE_CAPABILITY_IN_ELIGIBLE_SET':'NO_FREE_ELIGIBLE_SCOPE',inspected:work.length,missingCapabilities:triage.map(x=>({id:x.task.id,reason:x.feasibility.reason}))};
 }
+// DEV certification accepts the same authorized author/reviewer, but never an unsupported PASS.
+export function validateDevA5(p) {
+  return p?.a5StatusRecorded===true && p.a5DevAuditPassed===true &&
+    p.a5EvidenceVerified===true && p.highSeverityFindingsOpen===false &&
+    authorized.includes(p.authorTaskId) && authorized.includes(p.reviewerTaskId) &&
+    p.actorTaskId===p.reviewerTaskId &&
+    p.a5Mode===(p.authorTaskId===p.reviewerTaskId?'SELF_DEV':'PEER_DEV') &&
+    SHA.test(p.publishedSha||'') && p.a5ReviewedSha===p.publishedSha &&
+    p.requiredCiVerified===true && p.exclusiveLockVerified===true &&
+    p.dependenciesVerified===true;
+}
 export function validateProposedRun(p) {
   const issues=[];
   if (!p||p.repo!=='solqaryn/Solqaryn'||p.branch!=='dev'||p.environment!=='dev'||
@@ -90,17 +102,17 @@ export function validateProposedRun(p) {
     p.activeEditorConflictOnTarget===true||p.conflictingClaim===true||
     p.branchName&&p.branchName!=='dev'||p.forcePush===true))
     issues.push('UNSAFE_DIRECT_DEV_WRITE');
-  if(p.operation==='CLOSE' && (p.commitOnDevVerified!==true||p.staticCodeAuditPassed!==true||p.staticCodeEvidenceVerified!==true||p.a5StatusRecorded!==true||p.functionalAuditPassed!==true||
+  if(p.operation==='CLOSE' && (p.commitOnDevVerified!==true||p.staticCodeAuditPassed!==true||p.staticCodeEvidenceVerified!==true||!validateDevA5(p)||p.functionalAuditPassed!==true||
     p.securityAuditPassed!==true||p.integrationAuditPassed!==true||
     p.postIntegrationAuditPassed!==true||p.sheetReadbackVerified!==true||
     p.ledgerReadbackVerified!==true||p.dependentsRecalculated!==true))
-    issues.push('A0_A4_A5_PENDING_AND_READBACK_REQUIRED');
+    issues.push('A0_A5_DEV_EVIDENCE_AND_READBACK_REQUIRED');
   if(p.operation==='REVIEW'&&(p.reviewMode==='TECHNICAL_CROSS_TASK'&&
     (p.technicalEvidenceVerified!==true||p.formalGithubApprovalRequested===true)))
     issues.push('REVIEW_EVIDENCE');
   return issues;
 }
-// A5 is a separate independent post-dev readiness gate, not a new blocker of dev LISTO.
+// Independent promotion review remains separate; DEV SELF_DEV is not promotion evidence.
 export function validatePromotionReadiness(p) {
   if (!p || p.repo!=='solqaryn/Solqaryn' || p.sourceBranch!=='dev' ||
       !['qa','main'].includes(p.targetBranch) || p.ownerAuthorized!==true ||
@@ -145,8 +157,16 @@ else if(process.argv.includes('--self-test')) {
     exactHeadVerified:true,actorNativeOccurrenceVerified:true,dispatchReadbackVerified:true,
     commitOnDevVerified:true,staticCodeAuditPassed:true,staticCodeEvidenceVerified:true,a5StatusRecorded:true,functionalAuditPassed:true,securityAuditPassed:true,
     integrationAuditPassed:true,postIntegrationAuditPassed:true,sheetReadbackVerified:true,
-    ledgerReadbackVerified:true,dependentsRecalculated:true};
-  if(validateProposedRun(base).length)throw Error('valid closure rejected');
+    ledgerReadbackVerified:true,dependentsRecalculated:true,
+    authorTaskId:task,reviewerTaskId:task,a5Mode:'SELF_DEV',a5DevAuditPassed:true,
+    a5EvidenceVerified:true,highSeverityFindingsOpen:false,publishedSha:'a'.repeat(40),
+    a5ReviewedSha:'a'.repeat(40),requiredCiVerified:true,exclusiveLockVerified:true,dependenciesVerified:true};
+  if(validateProposedRun(base).length)throw Error('valid autonomous DEV closure rejected');
+  if(validateProposedRun({...base,authorTaskId:authorized[1],a5Mode:'PEER_DEV'}).length)throw Error('valid peer DEV closure rejected');
+  for(const bad of [{...base,a5DevAuditPassed:false},{...base,a5EvidenceVerified:false},{...base,a5Mode:'PEER_DEV'},
+    {...base,a5ReviewedSha:'b'.repeat(40)},{...base,reviewerTaskId:'f'.repeat(32)},
+    {...base,highSeverityFindingsOpen:true},{...base,requiredCiVerified:false},{...base,exclusiveLockVerified:false},
+    {...base,dependenciesVerified:false}]) if(!validateProposedRun(bad).length)throw Error('unsafe autonomous closure accepted');
   const evidence={taskId:task,promptTaskId:task,account:'JAVIER_CHATGPT',
     nativePeek:{id:task,is_enabled:true,schedule:'FREQ=HOURLY;BYMINUTE=0;BYSECOND=0',default_timezone:'America/Tegucigalpa',is_self_owned_automation:false},
     definitionGet404:true,githubActor:['jmejia','31'].join(''),githubRepository:'solqaryn/Solqaryn',
@@ -170,5 +190,5 @@ else if(process.argv.includes('--self-test')) {
   for(const bad of [{...promotion,a5IndependentAuditPassed:false},
     {...promotion,reviewerTaskId:authorized[0]},{...promotion,ownerAuthorized:false}])
     if(!validatePromotionReadiness(bad).length)throw Error('invalid promotion accepted');
-  console.log('V13 DIRECT DEV A0-A5 evidence gates and independent review PASS');
+  console.log('DEV SELF/PEER A0-A5 evidence gates and independent promotion review PASS');
 }
