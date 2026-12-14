@@ -231,6 +231,31 @@ public sealed class C0604IsolatedMySqlDurableQueue
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await RequireTransactionalStorageAsync(connection, transaction, includeQuota: false, cancellationToken);
+        // An ACK/NACK must not legitimize a corrupted durable envelope.
+        // Lock the exact live lease, using the same ordinal fences as settlement.
+        // A missing/stale/cross-scope lease stays an opaque false; no payload is read
+        // for a different tenant, customer, worker or attempt.
+        await using (var current = Command(connection, transaction,
+            $"SELECT resource_id, operation, idempotency_key, resource_version, idempotency_key_digest FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND CAST(customer_id AS BINARY)=CAST(@customer AS BINARY) AND id=@id AND CAST(state AS BINARY)='LEASED' AND CAST(leased_by AS BINARY)=CAST(@worker AS BINARY) AND attempts=@attempt AND lease_until_utc>@now FOR UPDATE",
+            ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@id", workId),
+            ("@worker", workerId!), ("@attempt", expectedAttempt), ("@now", nowUtc)))
+        await using (var reader = await current.ExecuteReaderAsync(cancellationToken))
+        {
+            if (!await reader.ReadAsync(cancellationToken)) return false;
+            var resource = reader.GetString(0);
+            var operation = reader.GetString(1);
+            var key = reader.GetString(2);
+            var version = reader.GetInt64(3);
+            var digest = reader.GetFieldValue<byte[]>(4);
+            if (!SafeId(resource, 128) ||
+                operation is not ("customer-preference-sync" or "customer-reservation-confirmation") ||
+                !SafeId(key, 64) || key.Length < 8 || version <= 0 ||
+                !digest.SequenceEqual(SHA256.HashData(Encoding.ASCII.GetBytes(key.ToUpperInvariant()))) ||
+                await reader.ReadAsync(cancellationToken))
+                throw new InvalidOperationException("Invalid durable queue settlement contract.");
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+
         await using var update = connection.CreateCommand();
         update.Transaction = transaction;
         update.CommandText = $"UPDATE {Table} SET state=CASE WHEN @ack=1 THEN 'DONE' WHEN attempts>=@max THEN 'DEAD' ELSE 'PENDING' END, leased_by=NULL, lease_until_utc=NULL, next_attempt_utc=CASE WHEN @ack=1 OR attempts>=@max THEN NULL ELSE @retryAt END WHERE tenant_id=@tenant AND customer_id=@customer AND CAST(customer_id AS BINARY)=CAST(@customer AS BINARY) AND id=@id AND CAST(state AS BINARY)='LEASED' AND CAST(leased_by AS BINARY)=CAST(@worker AS BINARY) AND attempts=@attempt AND lease_until_utc>@now";

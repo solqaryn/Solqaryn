@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-14 - DEV03 C06-04.M03.05: validación de envelope en settlement durable
+
+- TASK_ID=6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID=8a26acbe-7b74-832d-b839-199de7d846f7; BASE_HEAD=b7ad967c2c0a634c6089fdc724fbd14538e89af8; V17=2000000990; R5. Rescate compatible, owner DEV01 preservado. R2: SettleAsync podía confirmar o reencolar una fila cuyo envelope persistido se había corrompido tras el lease. Relectura FOR UPDATE con el mismo fence tenant/customer/worker/intento/expiración, validación de operación/recurso/versión/clave/digest antes de ACK/NACK, sin efecto para lease ajeno/obsoleto. Cinco corrupciones x ACK/NACK, estado durable sin mutación, negativo A/B y positivo tras restaurar en fixture MySQL 8.4. No se cambia API, schema, DI, permisos, proveedor ni datos externos; no acredita consumidor CUSTOMER real ni cierre de E990. A0 revisión estática; primera compilación y CI dirigida pendientes por falta de checkout/.NET local. Scope Lock base 49416228238 y V5 49416228392 SUCCESS. Rollback revert ordinario dev; no A5/LISTO.
+
+
 ## 2026-12-14 - DEV01 C07-01.M06.06: cantidad ERP coherente para servicios legacy
 
 - TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=e1c519c9-7b90-8330-b049-788a6ca695ea; BASE_HEAD=962657eb3892d10ad5cddec869eccafbe3203192; V17 2000001045. Causa: ProductoMapper y orden cantidad usaban la suma de variantes físicas aun para servicios no inventariables. DTO muestra cero; orden SQL por cantidad asigna cero al servicio y desempata por Id para paginación estable asc/desc. Conserva detalle legacy para baja lógica autorizada, precio/costo propios, filtros tenant, restricciones de operaciones y datos persistidos sin cambios. Extiende fixture MySQL real A/B ya existente con stock legacy 3, lectura DTO, dos páginas y ambos sentidos; aserciones de limpieza y mercadería intactas. R2: Application/Infrastructure, sin cambio API/roles/esquema/arquitectura ni nuevas referencias externas. Scope Lock base 49414543096/V5 49414543081 SUCCESS. DNS sin checkout y sin .NET local: diff/sintaxis y blobs fuente verificados; primera compilación/CI causal pendiente, no PASS anticipado ni A5/LISTO. Reversión normal del commit.

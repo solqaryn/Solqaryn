@@ -552,6 +552,32 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
             var valid = await queue.TryLeaseAsync(66, "actor_fence", "worker_fence", now, 1, 2);
             Assert.NotNull(valid);
             Assert.Equal(1, valid!.Attempt);
+            // A corrupt envelope must not become DONE or retryable via a live ACK/NACK.
+            // Both results and the isolated persistent lease are checked before restoration.
+            var settleMutations = new (string Damage, string Restore)[]
+            {
+                ("operation='transfer-funds'", "operation='customer-preference-sync'"),
+                ("resource_id='invalid space'", "resource_id='resource_fence'"),
+                ("resource_version=0", "resource_version=1"),
+                ("idempotency_key='short'", "idempotency_key='fence_0001'"),
+                ("idempotency_key_digest=UNHEX(REPEAT('00',32))",
+                    "idempotency_key_digest=UNHEX(SHA2('FENCE_0001',256))")
+            };
+            foreach (var (damage, restore) in settleMutations)
+            {
+                await ChangeFixtureAsync($"UPDATE {table} SET {damage} WHERE tenant_id=66");
+                Assert.False(await queue.SettleAsync(67, "actor_fence", valid.Id,
+                    "worker_fence", valid.Attempt, now, true, 2));
+                foreach (var ack in new[] { true, false })
+                {
+                    await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                        queue.SettleAsync(66, "actor_fence", valid.Id, "worker_fence", valid.Attempt, now, ack, 2));
+                    await using var unchangedLease = admin.CreateCommand();
+                    unchangedLease.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=66 AND CAST(state AS BINARY)='LEASED' AND attempts=1 AND CAST(leased_by AS BINARY)='worker_fence' AND lease_until_utc IS NOT NULL";
+                    Assert.Equal(1L, Convert.ToInt64(await unchangedLease.ExecuteScalarAsync()));
+                }
+                await ChangeFixtureAsync($"UPDATE {table} SET {restore} WHERE tenant_id=66");
+            }
             await ChangeFixtureAsync($"UPDATE {table} SET state='leased' WHERE tenant_id=66");
             Assert.False(await queue.SettleAsync(66, "actor_fence", valid.Id, "worker_fence", valid.Attempt, now, true, 2));
             await ChangeFixtureAsync($"UPDATE {table} SET state='LEASED' WHERE tenant_id=66");
