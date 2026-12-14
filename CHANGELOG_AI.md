@@ -2029,3 +2029,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 - R2: los dos relays rechazan el lote completo antes del primer efecto si EF/adaptador materializa tipo/clave no canónicos o payload vacío/fuera del límite del dominio. Conserva fencing de tenant, fila, intento, snapshot y liquidación; no modifica dominio, esquema, DI, grants ni proveedor.
 - Se añaden 12 casos adversariales (seis corrupciones por dos relays), preservando control positivo y oráculos; contador CI exacto 58, seis MySQL reales previos se mantienen. Revisión estática, CI nueva pendiente; sin A5/LISTO ni consumidor real acreditado. Revert ordinario dev.
+
+
+### 2026-12-14 — DEV04 C02-03.M04.05 — especificación independiente de accesibilidad real
+- TASK_ID=6aeacb7820ac8191b7d768a6f33dfa09; RUN_ID=582e3f89-e3d8-8327-a1bd-3a406b05a9bd; BASE=122a79e9ee32492238f03fba169065f8cc27bde2; V17=2000000384; R5. Scope Lock 49334821526, V5 49334821824 SUCCESS base. R2: archivos de prueba nuevos, sin tocar componente/contratos de DEV05 ni C04. Cinco anchos 320/390/768/1280/1440, foco por Tab real, geometría, contraste WCAG medido, cancelar sin mutación, JWT global positivo y administradores A/B negativos en MySQL 8.4 aislado. SKREF03/10 originales en pins autorizados. No mocks ni cambios de permisos de runtime, ni datos productivos. CI pendiente, zoom nativo y evidencia visual antes/después aún por completar; no A5/LISTO. Revert ordinario dev.
