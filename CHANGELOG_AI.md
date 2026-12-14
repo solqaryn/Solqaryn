@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV01 C07-01.M06.06 recibo de baja lógica comercial
+
+- EVENT_ID=DEV01-74662C9D-C0701-DELETE-LOGICAL-AUDIT; TASK_ID=6adbb9fff1548191a1bd5b30d9e9984a; RUN_ID=74662c9d-2cb8-8328-b7da-cce69fd9594a; BASE_SHA=72379e765f8fd626a99df5447e742ba0b8eb2068. R2: CI MySQL 49330345868/job 151797755736 alcanzó 188/189 y falló en línea 938 por buscar Eliminar, aunque AuditoriaService.RegistrarCoreAsync normaliza ventas/compras a EliminarLogico. Reparación exclusiva del oráculo MySQL: rollback debe dejar cero recibos de ambas acciones; éxito/repetición debe dejar exactamente uno, de tipo EliminarLogico, actor real del fixture y resultado Exito. Se conservan snapshot, aislamiento A/B, trigger, baja, repetición y ausencia de movimientos. Sin cambios runtime, esquema, grants, secretos o datos reales; revert ordinario dev. CI nueva pendiente; no A5 ni LISTO.
+
 ## 2026-12-14 - DEV01 C07-01.M06.06 rollback de baja comercial MySQL
 
 - R2, reparación de fixture causal: CI 49315876173/job 151745948464 registró 188/189 (Assert.Throws sin excepción en línea 897). Tras la negativa tenant B, HttpContextAccessor usa AsyncLocal compartido; se restablece el tenant original y se afirma el contexto verificado antes de activar la baja y el trigger de auditoría. Conserva denegación cruzada, DbUpdateException, rollback de snapshot, auditoría y repetición; no modifica runtime, grants, esquema ni datos productivos. CI real pendiente; no A5 ni LISTO. Revert ordinario dev.

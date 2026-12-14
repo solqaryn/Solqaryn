@@ -916,7 +916,8 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(150m, borrador.Total);
                     Assert.Equal(TipoInventario.ServicioNoInventariable, borrador.Detalles.Single().TipoInventarioSnapshot);
                     Assert.False(await verifyRollback.RegistrosAuditoria.AnyAsync(x => x.Entidad == "Venta" &&
-                        x.ReferenciaId == ventaDescartadaId && x.Accion == AccionPermiso.Eliminar));
+                        x.ReferenciaId == ventaDescartadaId && x.EmpresaId == tenant &&
+                        (x.Accion == AccionPermiso.EliminarLogico || x.Accion == AccionPermiso.Eliminar)));
                 }
                 await using (var deleteDb = new AppDbContext(options, tenantHttpContextAccessor: access))
                     Assert.True(await ComposeVentas(deleteDb, access, tenant).DeleteBorradorAsync(ventaDescartadaId));
@@ -935,8 +936,13 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(TipoInventario.ServicioNoInventariable, detalle.TipoInventarioSnapshot);
                     Assert.Equal(2m, detalle.Cantidad);
                     Assert.Equal(75m, detalle.PrecioUnitario);
-                    Assert.Single(await verifyDelete.RegistrosAuditoria.Where(x => x.Entidad == "Venta" &&
-                        x.ReferenciaId == ventaDescartadaId && x.EmpresaId == tenant && x.Accion == AccionPermiso.Eliminar).ToListAsync());
+                    // AuditoriaService normaliza Eliminar de Ventas a EliminarLogico.
+                    var reciboBaja = Assert.Single(await verifyDelete.RegistrosAuditoria.Where(x => x.Entidad == "Venta" &&
+                        x.ReferenciaId == ventaDescartadaId && x.EmpresaId == tenant &&
+                        (x.Accion == AccionPermiso.EliminarLogico || x.Accion == AccionPermiso.Eliminar)).ToListAsync());
+                    Assert.Equal(AccionPermiso.EliminarLogico, reciboBaja.Accion);
+                    Assert.Equal(actor, reciboBaja.UsuarioId);
+                    Assert.Equal("Exito", reciboBaja.Resultado);
                     Assert.False(await verifyDelete.Set<MovimientoInventario>().AnyAsync(x => x.ProductoId == productoId));
                 }
                 // La lectura rastreada anterior no puede autorizar un precio ya modificado
