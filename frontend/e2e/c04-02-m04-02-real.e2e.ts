@@ -28,7 +28,7 @@ async function session(page: Page, request: APIRequestContext, username: string,
 }
 const path = (tenant: number) => '/saas/tenants/' + tenant + '/suscripcion';
 async function openSubscription(page: Page, tenant: number) {
-  const read = page.waitForResponse(r => new URL(r.url()).origin === api && new URL(r.url()).pathname === path(tenant) && r.request().method() === 'GET');
+  const read = page.waitForResponse(r => ['localhost', '127.0.0.1'].includes(new URL(r.url()).hostname) && new URL(r.url()).protocol === 'http:' && new URL(r.url()).port === '5005' && new URL(r.url()).pathname === path(tenant) && r.request().method() === 'GET');
   await page.goto('/configuracion');
   return await read;
 }

@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/v22-c04-02-m04-02-real-jwt-mysql84.yml'
       - 'frontend/e2e/c04-02-m04-02-real.e2e.ts'
+      - 'frontend/e2e/c04-02-m04-02-native-zoom.mjs'
       - 'frontend/playwright.c04-02-m04-02-real.config.ts'
       - 'frontend/src/app/features/configuracion/suscripcion-saas-card.component.ts'
       - 'frontend/src/app/services/suscripcion-saas.service.ts'
@@ -202,6 +203,23 @@ jobs:
           test "$rows" = "$(printf '1:C0402A\n2:C0402B')"
           ledger="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c0402_real_ci -Nse "SELECT COUNT(*) FROM SuscripcionSaaSIdempotencia WHERE EmpresaId=2 AND IdempotencyKey='c0402-ci-onboarding-b';")"
           test "$ledger" = '1'
+      - name: Preflight zoom nativo y captura X11
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check e2e/c04-02-m04-02-native-zoom.mjs
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg
+          command -v xvfb-run
+          ffmpeg -hide_banner -devices 2>&1 | grep -w x11grab
+      - name: Zoom nativo Chromium 100 y 200 con JWT real A/B
+        working-directory: frontend
+        shell: bash
+        run: xvfb-run -a -s '-screen 0 1600x1200x24' node e2e/c04-02-m04-02-native-zoom.mjs
       - name: Evidencia de fallos y capturas
         if: always()
         uses: actions/upload-artifact@v4
@@ -210,5 +228,6 @@ jobs:
           path: |
             frontend/test-results/**/*.png
             frontend/test-results/c0402-real.xml
+            frontend/test-results/c0402-native-zoom.json
           if-no-files-found: warn
           retention-days: 14
