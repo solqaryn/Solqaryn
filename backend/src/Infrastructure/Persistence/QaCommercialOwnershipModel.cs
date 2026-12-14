@@ -104,6 +104,16 @@ internal static class QaCommercialOwnershipModel
         Scope<PreparacionPedidoVentaDetalle>(model, db);
         Scope<Producto>(model, db);
         Scope<ProductoVariante>(model, db);
+        // Trace identities inherit the persisted variant owner. These records
+        // are private ERP data; storefront/read-only authority cannot mutate them.
+        model.Entity<LoteInventario>().HasQueryFilter(QaCommercialOwnershipV1.TenantFilter,
+            row => !db.CommercialRequestRequiresTenant ||
+                (db.AuthorizedEmpresaId.HasValue &&
+                 EF.Property<int?>(row.ProductoVariante, "EmpresaId") == db.AuthorizedEmpresaId));
+        model.Entity<SerieInventario>().HasQueryFilter(QaCommercialOwnershipV1.TenantFilter,
+            row => !db.CommercialRequestRequiresTenant ||
+                (db.AuthorizedEmpresaId.HasValue &&
+                 EF.Property<int?>(row.ProductoVariante, "EmpresaId") == db.AuthorizedEmpresaId));
         Scope<ProductoImagen>(model, db);
         Scope<Cliente>(model, db);
         Scope<Proveedor>(model, db);
@@ -190,6 +200,7 @@ internal static class QaCommercialOwnershipModel
     {
         if (!db.CommercialRequestRequiresTenant) return;
         await ValidatePhysicalWritesAsync(db, ct);
+        await ValidateTraceabilityWritesAsync(db, ct);
         await ValidateGalleryWritesAsync(db, ct);
         // Persisted validation errors are immutable. New errors are created only
         // as part of a new private parent graph, never attached to a foreign row.
@@ -277,6 +288,45 @@ internal static class QaCommercialOwnershipModel
                 if (!await db.Set<Almacen>().AnyAsync(a => a.Id == almacenId && a.Sucursal.EmpresaId == tenant, ct))
                     throw new ForbiddenAccessException("El almacén no pertenece a la empresa autorizada.");
             }
+        }
+    }
+
+    private static async Task ValidateTraceabilityWritesAsync(AppDbContext db, CancellationToken ct)
+    {
+        var entries = db.ChangeTracker.Entries().Where(e =>
+            (e.Entity is LoteInventario or SerieInventario) &&
+            e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray();
+        if (entries.Length == 0) return;
+        var tenant = db.AuthorizedEmpresaId;
+        if (tenant is not > 0)
+            throw new ForbiddenAccessException("La trazabilidad requiere autoridad empresarial privada.");
+
+        async Task RequireOwnedVariantAsync(object? value)
+        {
+            if (value is not int variantId || variantId <= 0 ||
+                !await db.Set<ProductoVariante>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(v => v.Id == variantId && EF.Property<int?>(v, "EmpresaId") == tenant, ct))
+                throw new ForbiddenAccessException("La variante no pertenece a la empresa autorizada.");
+        }
+
+        foreach (var entry in entries)
+        {
+            var variant = entry.Property(nameof(LoteInventario.ProductoVarianteId)).CurrentValue;
+            if (entry.State != EntityState.Added)
+            {
+                // A detached object cannot claim a different original parent.
+                var persisted = await entry.GetDatabaseValuesAsync(ct);
+                if (persisted is null ||
+                    !Equals(persisted[nameof(LoteInventario.ProductoVarianteId)], variant))
+                    throw new ForbiddenAccessException("La identidad trazable no pertenece a la variante indicada.");
+                await RequireOwnedVariantAsync(persisted[nameof(LoteInventario.ProductoVarianteId)]);
+            }
+            if (entry.State == EntityState.Deleted) continue;
+            await RequireOwnedVariantAsync(variant);
+            if (entry.Entity is SerieInventario serie && serie.LoteInventarioId is int lotId &&
+                !await db.Set<LoteInventario>().IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(l => l.Id == lotId && l.ProductoVarianteId == serie.ProductoVarianteId, ct))
+                throw new ForbiddenAccessException("El lote no pertenece a la variante autorizada.");
         }
     }
 

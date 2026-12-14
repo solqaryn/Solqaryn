@@ -64,6 +64,17 @@ public sealed class TrazabilidadInventarioRepository : ITrazabilidadInventarioRe
     {
         if (_context.Database.CurrentTransaction is not null)
         {
+            // Put the verified owner predicate inside the locking statement:
+            // an out-of-scope ID must never acquire a foreign row lock.
+            if (_context.CommercialRequestRequiresTenant)
+            {
+                if (_context.AuthorizedEmpresaId is not int owner || owner <= 0)
+                    return Task.FromResult<LoteInventario?>(null);
+                return Lotes
+                    .FromSqlInterpolated($"SELECT li.* FROM LotesInventario li WHERE li.Id = {id} AND EXISTS (SELECT 1 FROM ProductoVariantes pv WHERE pv.Id = li.ProductoVarianteId AND pv.EmpresaId = {owner}) FOR UPDATE")
+                    .AsTracking()
+                    .FirstOrDefaultAsync();
+            }
             return Lotes
                 .FromSqlInterpolated($"SELECT li.* FROM LotesInventario li WHERE li.Id = {id} FOR UPDATE")
                 .AsTracking()
@@ -129,6 +140,17 @@ public sealed class TrazabilidadInventarioRepository : ITrazabilidadInventarioRe
     {
         if (_context.Database.CurrentTransaction is not null)
         {
+            // Put the verified owner predicate inside the locking statement:
+            // an out-of-scope ID must never acquire a foreign row lock.
+            if (_context.CommercialRequestRequiresTenant)
+            {
+                if (_context.AuthorizedEmpresaId is not int owner || owner <= 0)
+                    return Task.FromResult<SerieInventario?>(null);
+                return Series
+                    .FromSqlInterpolated($"SELECT si.* FROM SeriesInventario si WHERE si.Id = {id} AND EXISTS (SELECT 1 FROM ProductoVariantes pv WHERE pv.Id = si.ProductoVarianteId AND pv.EmpresaId = {owner}) FOR UPDATE")
+                    .AsTracking()
+                    .FirstOrDefaultAsync();
+            }
             return Series
                 .FromSqlInterpolated($"SELECT si.* FROM SeriesInventario si WHERE si.Id = {id} FOR UPDATE")
                 .AsTracking()
