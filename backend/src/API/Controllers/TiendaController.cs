@@ -2,6 +2,7 @@ using Solqaryn.API.Filters;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -171,7 +172,8 @@ public sealed class TiendaController : ControllerBase
         foreach (var solicitud in agrupadas)
         {
             var producto = await _productoService.GetByIdAsync(solicitud.ProductoId);
-            if (producto is null || !producto.Activo)
+            if (producto is null || !producto.Activo ||
+                producto.TipoInventario == TipoInventario.ServicioNoInventariable)
                 return Conflict(ApiResponse<CheckoutTiendaValidadoDto>.Fail("Uno de los productos ya no está disponible. Actualiza el carrito antes de continuar."));
 
             var variantesActivas = producto.Variantes.Where(variante => variante.Activo).ToList();

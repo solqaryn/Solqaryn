@@ -2,6 +2,7 @@ using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -146,7 +147,8 @@ public sealed class ProductoCatalogoPublicoRepository : IProductoCatalogoPublico
     }
 
     private IQueryable<Producto> BaseQuery() =>
-        _context.Productos.AsNoTracking().Where(producto => !producto.Eliminado);
+        _context.Productos.AsNoTracking().Where(producto => !producto.Eliminado &&
+            producto.TipoInventario != TipoInventario.ServicioNoInventariable);
 
     private IQueryable<Producto> AplicarFiltros(IQueryable<Producto> query, ProductoPagedRequest request)
     {
@@ -247,9 +249,8 @@ public sealed class ProductoCatalogoPublicoRepository : IProductoCatalogoPublico
         if (ids.Count == 0)
             return new List<ProductoCatalogoReadModel>();
 
-        var productos = await _context.Productos
-            .AsNoTracking()
-            .Where(p => ids.Contains(p.Id) && !p.Eliminado)
+        var productos = await BaseQuery()
+            .Where(p => ids.Contains(p.Id))
             .Select(p => new ProductoCatalogoReadModel
             {
                 Id = p.Id,
@@ -273,9 +274,13 @@ public sealed class ProductoCatalogoPublicoRepository : IProductoCatalogoPublico
             })
             .ToListAsync(cancellationToken);
 
+        // Do not load child rows for products denied by the public projection.
+        if (productos.Count == 0)
+            return productos;
+        var idsPublicos = productos.Select(p => p.Id).ToArray();
         var variantes = await _context.ProductoVariantes
             .AsNoTracking()
-            .Where(v => ids.Contains(v.ProductoId) && !v.Eliminado && v.Activo)
+            .Where(v => idsPublicos.Contains(v.ProductoId) && !v.Eliminado && v.Activo)
             .Select(v => new ProductoVarianteCatalogoReadModel
             {
                 Id = v.Id,
@@ -308,7 +313,7 @@ public sealed class ProductoCatalogoPublicoRepository : IProductoCatalogoPublico
         {
             var imagenes = await _context.ProductoImagenes
                 .AsNoTracking()
-                .Where(i => ids.Contains(i.ProductoId) && !string.IsNullOrEmpty(i.Url))
+                .Where(i => idsPublicos.Contains(i.ProductoId) && !string.IsNullOrEmpty(i.Url))
                 .OrderBy(i => i.ProductoId)
                 .ThenBy(i => i.ProductoVarianteId)
                 .ThenBy(i => i.Orden)

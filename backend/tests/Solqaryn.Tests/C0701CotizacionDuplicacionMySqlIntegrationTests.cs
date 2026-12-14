@@ -519,6 +519,27 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Empty(producto.Variantes);
                     catalogoVariantes.VerifyNoOtherCalls();
                     Assert.False(await db.ProductoVariantes.AnyAsync(x => x.ProductoId == productoId));
+                    // A service created through the private ERP catalog must not enter
+                    // the public physical catalog, even in direct ID requests.
+                    var publicRepo = new ProductoCatalogoPublicoRepository(db);
+                    var physicalId = await db.Productos.Where(p => p.TipoInventario == TipoInventario.MercaderiaVenta)
+                        .Select(p => p.Id).FirstAsync();
+                    var filter = new ProductoPagedRequest { Page = 1, PageSize = 100, Activo = true };
+                    Assert.Null(await publicRepo.GetByIdAsync(productoId, includeGalleries: true));
+                    Assert.NotNull(await publicRepo.GetByIdAsync(physicalId, includeGalleries: true));
+                    Assert.Equal(physicalId, Assert.Single(await publicRepo.GetByIdsAsync(
+                        new[] { physicalId, productoId }, includeGalleries: true)).Id);
+                    Assert.Equal(physicalId, Assert.Single(await publicRepo.GetSummariesByIdsAsync(
+                        new[] { physicalId, productoId })).Id);
+                    var idsPublicos = await publicRepo.GetOrderedIdsAsync(filter);
+                    Assert.Contains(physicalId, idsPublicos);
+                    Assert.DoesNotContain(productoId, idsPublicos);
+                    var resumen = await publicRepo.GetPagedSummaryAsync(filter);
+                    Assert.Contains(resumen.Items, p => p.Id == physicalId);
+                    Assert.DoesNotContain(resumen.Items, p => p.Id == productoId);
+                    var listado = await publicRepo.GetPagedAsync(filter);
+                    Assert.Contains(listado.Items, p => p.Id == physicalId);
+                    Assert.DoesNotContain(listado.Items, p => p.Id == productoId);
                     var service = Compose(db, access);
                     var quote = await service.CrearAsync(new CreateCotizacionDto
                     {

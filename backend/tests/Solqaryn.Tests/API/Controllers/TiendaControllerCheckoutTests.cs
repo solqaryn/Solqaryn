@@ -3,6 +3,7 @@ using Solqaryn.API.Controllers;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
@@ -290,6 +291,34 @@ public sealed class TiendaControllerCheckoutTests
         });
 
         Assert.IsType<ConflictObjectResult>(result);
+        productos.Verify(service => service.GetByIdAsync(12), Times.Once);
+        productos.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    public async Task ValidarCheckout_NoExponeServicioPrivadoAunqueTengaStockInvalido(int stock)
+    {
+        var productos = new Mock<IProductoService>(MockBehavior.Strict);
+        productos.Setup(service => service.GetByIdAsync(12)).ReturnsAsync(new ProductoDto
+        {
+            Id = 12, Nombre = "Servicio privado", Activo = true,
+            TipoInventario = TipoInventario.ServicioNoInventariable,
+            Precio = 75m, PrecioMinimo = 75m, Cantidad = stock
+        });
+        var controller = CrearController(productos);
+
+        var result = await controller.ValidarCheckout(new ValidarCheckoutTiendaDto
+        {
+            Items = { new CheckoutTiendaItemRequestDto { ProductoId = 12, Unidades = 1 } }
+        });
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result);
+        var response = Assert.IsType<ApiResponse<CheckoutTiendaValidadoDto>>(conflict.Value);
+        Assert.False(response.Success);
+        Assert.Null(response.Data);
+        Assert.DoesNotContain("Servicio privado", response.Message);
         productos.Verify(service => service.GetByIdAsync(12), Times.Once);
         productos.VerifyNoOtherCalls();
     }
