@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV03 C02-03.M04.04: formulario y accion unica real
+
+- Prueba dirigida aditiva sobre el fixture Chromium/JWT/MySQL 8.4 ya autorizado: nombre invalido, navegacion contextual ida/vuelta, cancelacion sin escritura, bloqueo de doble accion mientras se retiene exclusivamente el transporte PUT real, mensaje de exito y lectura A/B con restauracion. Sin modificar runtime, permisos, rutas ni workflow. SKREF-03 pin 2149fcce39a90bb409df5f16515f316a76dc6199; SKREF-10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. Revision textual; sin checkout/toolchain completo: primera compilacion y ejecucion CI pendientes, no PASS ni LISTO. Revert ordinario dev.
+
 ## 2026-12-14 - DEV02 C15-04.M05.04: recuperacion causal de V19
 
 - V19 JWT 49357592818 fallo en compilacion por CS0136 del fixture C07; reparacion 39205274039cdcdcf5e8eb4279cc309a6a8e10d1 y aceptacion real 49363800677 (136/136) verificadas. El filtro de V19 omitio ese input de su build de solucion. Se incorpora exclusivamente la ruta causal del fixture para recuperar la prueba sobre dev corregido; sin alterar pruebas, permisos, secretos, ramas, concurrencia ni runtime. Revision textual del diff; compilacion/ejecucion CI pendientes, sin declarar PASS o LISTO. Revert ordinario dev.

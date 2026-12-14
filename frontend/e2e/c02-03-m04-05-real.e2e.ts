@@ -387,3 +387,121 @@ test('C02-03.M04.01 real browser suspension and reactivation preserve tenant B',
   expect(await readPair()).toEqual(initial);
   expect(writes).toEqual([{path:statePath,activa:false},{path:statePath,activa:true}]);
 });
+
+
+// C02-03.M04.04: real form navigation and single action while the genuine
+// lifecycle request is pending. Only the timing is controlled; no response
+// or authorization is fabricated.
+test('C02-03.M04.04 validates form and prevents duplicate real lifecycle action', async ({page,request},info) => {
+  if (process.env['GITHUB_ACTIONS'] !== 'true' ||
+      !process.env['C0203_MYSQL_CONTAINER'] ||
+      !process.env['ConnectionStrings__DefaultConnection']?.startsWith(
+        'Server=127.0.0.1;Port=3306;Database=solqaryn_c0203_real_ci;'))
+    throw new Error('C0203_LIFECYCLE_REQUIRES_EPHEMERAL_MYSQL_SERVICE');
+  const s=await login(request,'c0203_platform_only');
+  const headers={Authorization:'Bearer '+s.token};
+  const statePath='/plataforma/gestion/empresas/1/estado';
+  const directoryPath='/plataforma/empresas';
+  type Company={id:number;nombre:string;activa:boolean};
+  async function readPair() {
+    const response=await request.get(api+directoryPath+'?pagina=1&tamano=25',{headers});
+    expect(response.status()).toBe(200);
+    const body=await response.json();
+    expect(body.success).toBe(true);
+    const items=body.data.items as Company[];
+    const a=items.find(x=>x.id===1), b=items.find(x=>x.id===2);
+    expect(a).toBeDefined();
+    expect(b).toBeDefined();
+    return {a:a!,b:b!};
+  }
+  const initial=await readPair();
+  expect(initial.a.activa).toBe(true);
+  expect(initial.b.activa).toBe(true);
+  await page.setViewportSize({width:1280,height:900});
+  await browserSession(page,s);
+  const writes:{path:string;activa:unknown}[]=[];
+  page.on('request',r=>{
+    const p=new URL(r.url()).pathname;
+    if(p.startsWith('/plataforma/gestion/') && !['GET','OPTIONS'].includes(r.method()))
+      writes.push({path:p,activa:r.postDataJSON()?.activa});
+  });
+  const first=page.waitForResponse(r=>new URL(r.url()).pathname===directoryPath && r.request().method()==='GET');
+  await page.goto('/plataforma');
+  expect((await first).status()).toBe(200);
+  const panel=page.locator('app-plataforma-gestion-mvp');
+  const name=panel.getByLabel('Nombre de empresa (2–200 caracteres)',{exact:true});
+  const next=panel.getByRole('button',{name:'Continuar al administrador',exact:true});
+  await name.fill('x');
+  await expect(name).toHaveAttribute('aria-invalid','true');
+  await expect(next).toBeDisabled();
+  await page.screenshot({path:info.outputPath('invalid-company-form.png'),fullPage:true});
+  await name.fill('Empresa de prueba no enviada');
+  await expect(next).toBeEnabled();
+  await next.click();
+  await expect(panel.getByLabel('Administrador inicial',{exact:true})).toBeVisible();
+  await panel.getByRole('button',{name:'Volver a empresa',exact:true}).click();
+  await expect(name).toHaveValue('Empresa de prueba no enviada');
+  expect(writes).toEqual([]);
+  const select=panel.getByLabel('Empresa',{exact:true});
+  await select.selectOption('1');
+  const action=panel.getByRole('button',{name:'Suspender empresa',exact:true});
+  const group=panel.getByRole('group',{name:'Confirmación de estado empresarial'});
+  await action.click();
+  await expect(group).toContainText(initial.a.nombre);
+  await group.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(group).toHaveCount(0);
+  expect(writes).toEqual([]);
+  expect(await readPair()).toEqual(initial);
+  await action.click();
+  const confirm=group.getByRole('button',{name:'Confirmar suspensión',exact:true});
+  await geometry(confirm);
+  let release!:()=>void;
+  const held=new Promise<void>(resolve=>{release=resolve;});
+  const pattern=/\/plataforma\/gestion\/empresas\/1\/estado(?:\?|$)/;
+  let intercepted=0;
+  let sent=false;
+  let actual:ReturnType<Page['waitForResponse']>|undefined;
+  await page.route(pattern,async route=>{
+    if(route.request().method()==='PUT'){
+      intercepted++;
+      await held;
+    }
+    await route.continue();
+  });
+  try {
+    await confirm.click();
+    sent=true;
+    await expect.poll(()=>intercepted).toBe(1);
+    await expect(confirm).toBeDisabled();
+    await expect(select).toBeDisabled();
+    const rect=await confirm.boundingBox();
+    expect(rect).not.toBeNull();
+    await page.mouse.click(rect!.x+rect!.width/2,rect!.y+rect!.height/2);
+    await expect(confirm).toBeDisabled();
+    expect(writes).toEqual([{path:statePath,activa:false}]);
+    await page.screenshot({path:info.outputPath('single-action-pending.png'),fullPage:true});
+    actual=page.waitForResponse(r=>new URL(r.url()).pathname===statePath && r.request().method()==='PUT');
+    const fresh=page.waitForResponse(r=>new URL(r.url()).pathname===directoryPath && r.request().method()==='GET');
+    release();
+    const response=await actual;
+    expect(response.status()).toBe(200);
+    expect((await response.json()).data).toMatchObject({id:1,activa:false});
+    expect((await fresh).status()).toBe(200);
+    await expect(group).toHaveCount(0);
+    await expect(panel.getByText('Estado de empresa actualizado.',{exact:true})).toBeVisible();
+    expect(intercepted).toBe(1);
+    expect(writes).toEqual([{path:statePath,activa:false}]);
+    const current=await readPair();
+    expect(current.a).toMatchObject({...initial.a,activa:false});
+    expect(current.b).toEqual(initial.b);
+    await page.screenshot({path:info.outputPath('single-action-success.png'),fullPage:true});
+  } finally {
+    if(sent && !actual) actual=page.waitForResponse(r=>new URL(r.url()).pathname===statePath && r.request().method()==='PUT');
+    release();
+    if(actual) await actual.catch(()=>undefined);
+    await page.unrouteAll({behavior:'wait'});
+    const restore=await request.put(api+statePath,{headers,data:{activa:initial.a.activa}});
+    expect(restore.status()).toBe(200);
+    expect(await readPair()).toEqual(initial);
+  }
+});
