@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV03 C04-02.M04.05: evidencia de reflow, teclado y contraste SaaS A/B
+
+- TASK_ID=6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID=a6efd42b-81e4-8320-b6e8-f5a09e858fe4; BASE_HEAD=35f521c5669c785932a940d5c738a25fec8cc02b; V17 2000000636. El script nativo verificaba sólo Actualizar a 100/200; se amplía en el mismo runner efímero con 320/390/768/1280/1440 para ambos tenants, nombres accesibles, foco Tab real y geometría sin solapamiento, contraste WCAG AA con colores calculados y evidencia PNG/JSON. A 320, filtro mediante teclado y GET real de límites de su tenant, sin mutaciones; se conservan negativos, prueba nativa original, cuarentena y revocación del workflow V22. No se modifica runtime Angular, API, DB, permisos, flag, workflow ni fixture de DEV06. SKREF-03 original pbakaus/impeccable pin 2149fcce39a90bb409df5f16515f316a76dc6199 y SKREF-10 angular/angular pin 6808966993bf2b2d455d9b6245e960a59a01b9a9 consultados; R2. Revisión textual de sintaxis/diff, primera ejecución CI y A0–A5 completas pendientes; no PASS ni LISTO. Revert ordinario de dev.
+
 ## 2026-12-14 - C04-02.M04.02: intervención manual autorizada, piloto SaaS DEV con aislamiento verificable
 
 - BASE_HEAD=6e081920aeba1e17bee074a38883af12930304ba; guard comercial P0 devuelve 503 a acciones SaaS con membresía válida. Se conserva cuarentena general y flag independiente OFF por defecto, exclusivamente Development. El piloto exige acción MVC exacta, método/ruta/empresa coincidentes, JWT autenticado, selector válido, membresía SQL vigente, RBAC Configuracion.Ver/Crear y no-store; MVC y servicio revalidan. Sin habilitación general, cobros, PSP, cambios de grants operativos, migraciones, configuración de Tasks, QA/main/PROD ni datos productivos.
