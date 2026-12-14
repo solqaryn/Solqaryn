@@ -292,7 +292,13 @@ public sealed class CotizacionService : ICotizacionService
                     throw new BusinessRuleException("La variante no está disponible para cotización comercial.");
             }
 
+            if (original.Detalles.Any(x => x.TipoInventarioSnapshot is { } tipo && tipo != productos[x.ProductoId].TipoInventario))
+                throw new BusinessRuleException("La clasificación comercial de la cotización ya no es válida.");
+
             var copia = original.DuplicarComoBorrador();
+            // Only the new copy receives current, locked classification; the source stays intact.
+            foreach (var linea in copia.Detalles)
+                linea.TipoInventarioSnapshot = productos[linea.ProductoId].TipoInventario;
             copia.CreadoPorUsuarioId = usuarioId;
 
             await _repository.AddAsync(copia);
@@ -473,6 +479,7 @@ public sealed class CotizacionService : ICotizacionService
         {
             ProductoId = producto.Id,
             ProductoVarianteId = variante?.Id,
+            TipoInventarioSnapshot = producto.TipoInventario,
             ProductoSkuSnapshot = variante?.Sku,
             ProductoNombreSnapshot = producto.Nombre,
             ProductoMarcaSnapshot = variante?.Marca?.Nombre ?? producto.Marca,
@@ -496,6 +503,7 @@ public sealed class CotizacionService : ICotizacionService
     {
         destino.ProductoId = origen.ProductoId;
         destino.ProductoVarianteId = origen.ProductoVarianteId;
+        destino.TipoInventarioSnapshot = origen.TipoInventarioSnapshot;
         destino.ProductoSkuSnapshot = origen.ProductoSkuSnapshot;
         destino.ProductoNombreSnapshot = origen.ProductoNombreSnapshot;
         destino.ProductoMarcaSnapshot = origen.ProductoMarcaSnapshot;
@@ -534,6 +542,7 @@ public sealed class CotizacionService : ICotizacionService
             Id = d.Id,
             ProductoId = d.ProductoId,
             ProductoVarianteId = d.ProductoVarianteId,
+            TipoInventarioSnapshot = d.TipoInventarioSnapshot,
             ProductoSkuSnapshot = d.ProductoSkuSnapshot,
             ProductoNombreSnapshot = d.ProductoNombreSnapshot,
             ProductoMarcaSnapshot = d.ProductoMarcaSnapshot,

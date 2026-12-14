@@ -350,6 +350,7 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                 });
                 Assert.Equal(80m, freshQuote.Detalles.Single().PrecioUnitario);
                 var freshLine = freshQuote.Detalles.Single();
+                Assert.Equal(TipoInventario.MercaderiaVenta, freshLine.TipoInventarioSnapshot);
                 Assert.Equal(currentLabels, (freshLine.ProductoMarcaSnapshot, freshLine.ProductoModeloSnapshot,
                     freshLine.ProductoColorSnapshot, freshLine.ProductoTallaSnapshot));
                 Assert.Equal(oldLabels, (cachedVariant.Marca!.Nombre, cachedVariant.Modelo!.Nombre,
@@ -360,6 +361,7 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     { Id = lineId, ProductoId = productId, ProductoVarianteId = variantId, Cantidad = 1m, PrecioUnitario = 25m }]
                 });
                 var editedLine = edited.Detalles.Single();
+                Assert.Equal(TipoInventario.MercaderiaVenta, editedLine.TipoInventarioSnapshot);
                 Assert.Equal(80m, editedLine.PrecioUnitario);
                 Assert.Equal(currentLabels, (editedLine.ProductoMarcaSnapshot, editedLine.ProductoModeloSnapshot,
                     editedLine.ProductoColorSnapshot, editedLine.ProductoTallaSnapshot));
@@ -371,6 +373,7 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     var persistedEdit = await verify.Cotizaciones.AsNoTracking().Include(x => x.Detalles).SingleAsync(x => x.Id == draftId);
                     foreach (var line in new[] { persisted.Detalles.Single(), persistedEdit.Detalles.Single() })
                     {
+                        Assert.Equal(TipoInventario.MercaderiaVenta, line.TipoInventarioSnapshot);
                         Assert.Equal(currentLabels, (line.ProductoMarcaSnapshot, line.ProductoModeloSnapshot,
                             line.ProductoColorSnapshot, line.ProductoTallaSnapshot));
                     }

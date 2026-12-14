@@ -200,6 +200,9 @@ public sealed class PedidoVentaService : IPedidoVentaService
             if (reservaExistente is not null)
                 throw new BusinessRuleException("El pedido ya tiene una reserva automática persistida y no puede crear otra.");
 
+            if (pedido.Detalles.Any(x => x.TipoInventarioSnapshot is { } tipo && tipo != TipoInventario.MercaderiaVenta))
+                throw new BusinessRuleException("El snapshot comercial del pedido no permite reservas físicas.");
+
             var plan = pedido.PrepararReservaAutomatica(asignaciones);
             // Bloquear primero los productos, después las variantes y existencias.
             // Un borrador puede preceder una reclasificación comercial.
@@ -525,6 +528,7 @@ public sealed class PedidoVentaService : IPedidoVentaService
             Id = x.Id,
             ProductoId = x.ProductoId,
             ProductoVarianteId = x.ProductoVarianteId,
+            TipoInventarioSnapshot = x.TipoInventarioSnapshot,
             ProductoSkuSnapshot = x.ProductoSkuSnapshot,
             ProductoNombreSnapshot = x.ProductoNombreSnapshot,
             ProductoMarcaSnapshot = x.ProductoMarcaSnapshot,

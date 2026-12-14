@@ -26,6 +26,7 @@ public class CotizacionDetalleConfiguration : IEntityTypeConfiguration<Cotizacio
 
         builder.Property(d => d.Cantidad).HasPrecision(18, 4);
         builder.Property(d => d.PrecioUnitario).HasPrecision(18, 4);
+        builder.Property(d => d.TipoInventarioSnapshot).HasConversion<int>().HasColumnType("int");
         builder.Property(d => d.ProductoSkuSnapshot).HasMaxLength(80);
         builder.Property(d => d.ProductoNombreSnapshot).HasMaxLength(150);
         builder.Property(d => d.ProductoMarcaSnapshot).HasMaxLength(100);

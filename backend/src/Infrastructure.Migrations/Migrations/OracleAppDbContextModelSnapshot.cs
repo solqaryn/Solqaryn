@@ -3113,6 +3113,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("ProductoVarianteId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("TipoInventarioSnapshot")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ProductoId")
@@ -6922,6 +6925,9 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                         .HasColumnType("varchar(100)");
 
                     b.Property<int?>("ProductoVarianteId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TipoInventarioSnapshot")
                         .HasColumnType("int");
 
                     b.HasKey("Id");

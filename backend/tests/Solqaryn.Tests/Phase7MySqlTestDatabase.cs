@@ -154,6 +154,26 @@ internal static class Phase7MySqlTestDatabase
             """);
         await db.Database.CloseConnectionAsync();
 
+        // Adopt only the exact new migration after verifying the physical fresh model.
+        await db.Database.OpenConnectionAsync();
+        await using (var check = db.Database.GetDbConnection().CreateCommand())
+        {
+            check.CommandText = """
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME IN ('CotizacionDetalles','PedidoVentaDetalles')
+                  AND COLUMN_NAME = 'TipoInventarioSnapshot'
+                  AND DATA_TYPE = 'int' AND IS_NULLABLE = 'YES' AND COLUMN_DEFAULT IS NULL
+                """;
+            if (Convert.ToInt32(await check.ExecuteScalarAsync()) != 2)
+                throw new InvalidOperationException("Fresh bootstrap: commercial snapshot columns missing or incompatible.");
+        }
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion)
+            VALUES ('20261214010200_C0701TipoInventarioSnapshot', '10.0.12');
+            """);
+        await db.Database.CloseConnectionAsync();
+
         // El bootstrap EnsureCreated contiene el modelo actual. Aplicar primero
         // todas las migraciones previas a P1-003.A y luego dejar que la migración
         // nueva cree su tabla real; no se adopta una tabla creada por EnsureCreated.

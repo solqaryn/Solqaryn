@@ -109,6 +109,7 @@ public class Cotizacion : AuditableEntity
             {
                 ProductoId = detalle.ProductoId,
                 ProductoVarianteId = detalle.ProductoVarianteId,
+                TipoInventarioSnapshot = detalle.TipoInventarioSnapshot,
                 ProductoSkuSnapshot = detalle.ProductoSkuSnapshot,
                 ProductoNombreSnapshot = detalle.ProductoNombreSnapshot,
                 ProductoMarcaSnapshot = detalle.ProductoMarcaSnapshot,

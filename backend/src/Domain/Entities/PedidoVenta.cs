@@ -207,6 +207,7 @@ public class PedidoVentaDetalle : AuditableEntity
     public int? ProductoVarianteId { get; private set; }
     public ProductoVariante? ProductoVariante { get; private set; }
 
+    public TipoInventario? TipoInventarioSnapshot { get; private set; }
     public string? ProductoSkuSnapshot { get; private set; }
     public string? ProductoNombreSnapshot { get; private set; }
     public string? ProductoMarcaSnapshot { get; private set; }
@@ -229,6 +230,7 @@ public class PedidoVentaDetalle : AuditableEntity
             Producto = detalle.Producto,
             ProductoVarianteId = detalle.ProductoVarianteId,
             ProductoVariante = detalle.ProductoVariante,
+            TipoInventarioSnapshot = detalle.TipoInventarioSnapshot,
             ProductoSkuSnapshot = detalle.ProductoSkuSnapshot,
             ProductoNombreSnapshot = detalle.ProductoNombreSnapshot,
             ProductoMarcaSnapshot = detalle.ProductoMarcaSnapshot,

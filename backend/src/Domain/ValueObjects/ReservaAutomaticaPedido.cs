@@ -1,4 +1,5 @@
 using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Enums;
 
 namespace Solqaryn.Domain.ValueObjects;
 
@@ -64,6 +65,8 @@ public sealed class ReservaAutomaticaPedido
         var requerimientos = new Dictionary<int, int>();
         foreach (var detalle in detallesMaterializados)
         {
+            if (detalle.TipoInventarioSnapshot is { } tipo && tipo != TipoInventario.MercaderiaVenta)
+                throw new InvalidOperationException("El snapshot comercial no permite reservas físicas.");
             if (detalle.ProductoVarianteId is not int varianteId || varianteId <= 0)
                 throw new InvalidOperationException("Todos los detalles del pedido deben tener una variante válida para reservar inventario.");
 

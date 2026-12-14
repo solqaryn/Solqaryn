@@ -1,4 +1,5 @@
 using Solqaryn.Domain.Common;
+using Solqaryn.Domain.Enums;
 
 namespace Solqaryn.Domain.Entities;
 
@@ -15,6 +16,8 @@ public class CotizacionDetalle : AuditableEntity
     public int? ProductoVarianteId { get; set; }
     public ProductoVariante? ProductoVariante { get; set; }
 
+    // Null denotes a legacy document; never infer historical classification.
+    public TipoInventario? TipoInventarioSnapshot { get; set; }
     public string? ProductoSkuSnapshot { get; set; }
     public string? ProductoNombreSnapshot { get; set; }
     public string? ProductoMarcaSnapshot { get; set; }

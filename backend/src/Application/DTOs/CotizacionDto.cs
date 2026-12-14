@@ -35,6 +35,7 @@ public class CotizacionDetalleDto
     public int Id { get; set; }
     public int ProductoId { get; set; }
     public int? ProductoVarianteId { get; set; }
+    public TipoInventario? TipoInventarioSnapshot { get; set; }
     public string? ProductoSkuSnapshot { get; set; }
     public string? ProductoNombreSnapshot { get; set; }
     public string? ProductoMarcaSnapshot { get; set; }

@@ -107,7 +107,7 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
             {
                 var line = new CotizacionDetalle { ProductoId = products[i].Id, Producto = products[i],
                     ProductoVarianteId = variants[i].Id, ProductoSkuSnapshot = variants[i].Sku,
-                    ProductoNombreSnapshot = products[i].Nombre };
+                    ProductoNombreSnapshot = products[i].Nombre, TipoInventarioSnapshot = products[i].TipoInventario };
                 line.EstablecerValores(i == 0 ? 2m : 1m, 25m);
                 quote.Detalles.Add(line);
             }
@@ -246,6 +246,29 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
             var cross = Access(a);
             await using (var db = new AppDbContext(options, tenantHttpContextAccessor: cross))
                 await Assert.ThrowsAsync<ResourceNotFoundException>(() => Compose(db, cross).ConfirmarAsync(sb.OrderId, Request(sb)));
+
+            // A historical non-commercial line must not reserve even if the current catalog is merchandise.
+            foreach (var (tenant, seed) in new[] { (a, sa), (b, sb) })
+            {
+                var access = Access(tenant);
+                await using (var writer = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    Assert.Equal(1, await writer.Set<PedidoVentaDetalle>()
+                        .Where(x => x.PedidoVentaId == seed.OrderId && x.ProductoId == seed.Products[1])
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.TipoInventarioSnapshot, (TipoInventario?)TipoInventario.InsumoAdministrativo)));
+                }
+                await using (var denied = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    var error = await Assert.ThrowsAsync<BusinessRuleException>(() => Compose(denied, access).ConfirmarAsync(seed.OrderId, Request(seed)));
+                    Assert.Contains("snapshot comercial", error.Message);
+                }
+                await using (var writer = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    Assert.Equal(1, await writer.Set<PedidoVentaDetalle>()
+                        .Where(x => x.PedidoVentaId == seed.OrderId && x.ProductoId == seed.Products[1])
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.TipoInventarioSnapshot, (TipoInventario?)TipoInventario.MercaderiaVenta)));
+                }
+            }
 
             // A stale tracked product must not override the SQL row acquired under lock.
             // Prove both tenant directions before the existing fresh-context cases.

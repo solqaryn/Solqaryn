@@ -192,6 +192,7 @@ public sealed class N31CotizacionApplicationTests
         });
 
         var line = Assert.Single(result.Detalles);
+        Assert.Equal(TipoInventario.MercaderiaVenta, line.TipoInventarioSnapshot);
         Assert.Equal(80m, line.PrecioUnitario);
         Assert.Equal("Marca vigente", line.ProductoMarcaSnapshot);
         Assert.Equal("Modelo vigente", line.ProductoModeloSnapshot);

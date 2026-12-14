@@ -30,6 +30,8 @@ public class N32PedidoVentaDomainTests
         var detallePedido = Assert.Single(pedido.Detalles);
         Assert.Equal(detalleOrigen.ProductoId, detallePedido.ProductoId);
         Assert.Equal(detalleOrigen.ProductoVarianteId, detallePedido.ProductoVarianteId);
+        Assert.Equal(TipoInventario.MercaderiaVenta, detallePedido.TipoInventarioSnapshot);
+        Assert.Equal(detalleOrigen.TipoInventarioSnapshot, detallePedido.TipoInventarioSnapshot);
         Assert.Equal(detalleOrigen.ProductoSkuSnapshot, detallePedido.ProductoSkuSnapshot);
         Assert.Equal(detalleOrigen.ProductoNombreSnapshot, detallePedido.ProductoNombreSnapshot);
         Assert.Equal(detalleOrigen.ProductoMarcaSnapshot, detallePedido.ProductoMarcaSnapshot);
@@ -228,6 +230,7 @@ public class N32PedidoVentaDomainTests
         {
             ProductoId = 11,
             ProductoVarianteId = 21,
+            TipoInventarioSnapshot = TipoInventario.MercaderiaVenta,
             ProductoSkuSnapshot = "SKU-001",
             ProductoNombreSnapshot = "Producto",
             ProductoMarcaSnapshot = "Marca",
