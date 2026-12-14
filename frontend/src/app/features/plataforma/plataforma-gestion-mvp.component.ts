@@ -49,7 +49,7 @@ import {
             <label for="usuario-buscar">Buscar cuenta existente (nombre exacto)</label>
             <div class="inline-input">
               <input id="usuario-buscar" type="text" maxlength="50" autocomplete="off"
-                [value]="busqueda()" (input)="busqueda.set($any($event.target).value)" />
+                [value]="busqueda()" (input)="cambiarBusqueda($any($event.target).value)" [disabled]="ocupado()" />
               <button mat-stroked-button type="button" (click)="buscar()" [disabled]="ocupado()">Buscar</button>
             </div>
           </div>
@@ -551,9 +551,22 @@ export class PlataformaGestionMvpComponent {
     operacion();
   }
 
+  private invalidarCuentaBuscada(): void {
+    this.buscado.set(null);
+    this.limpiarMensajes();
+    if (this.modoAlta() === 'existente' && this.pasoAlta() === 3) this.pasoAlta.set(2);
+  }
+
+  cambiarBusqueda(valor: string): void {
+    if (this.revocada() || this.ocupado() || valor === this.busqueda()) return;
+    this.busqueda.set(valor);
+    this.invalidarCuentaBuscada();
+  }
+
   buscar(): void {
     const nombre = this.busqueda().trim();
-    if (this.ocupado() || !nombre) return;
+    if (this.revocada() || this.ocupado() || !nombre) return;
+    this.invalidarCuentaBuscada();
     this.ejecutar('Buscar cuenta', () =>
       this.api.buscarUsuario(nombre).pipe(takeUntil(this.revocacion$), finalize(() => this.ocupado.set(false)))
         .subscribe({

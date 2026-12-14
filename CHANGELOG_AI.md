@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV05 C02-03.M04.04: invalidacion de identidad al editar busqueda
+
+- Corrige seleccion obsoleta en el formulario de gestion: editar o reiniciar la busqueda invalida la identidad anterior y devuelve la confirmacion de alta existente al paso de administrador. Bloquea editar mientras la consulta esta activa. Sin modificar autoridad, contratos HTTP, persistencia ni grants. Regresion Chromium/JWT/MySQL real con dos cuentas del fixture, cambio de consulta y cero mutaciones. SKREF-03 pin 2149fcce39a90bb409df5f16515f316a76dc6199; SKREF-10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. Revision textual; primera compilacion/CI pendientes; revert ordinario dev. Sin PASS ni LISTO anticipado.
+
 ## 2026-12-14 - DEV04 C02-03.M04.02: feedback de directorio y anuncio de lectura
 
 - Corrige una brecha de producto observada en plataforma.component.ts: el directorio no distinguia 401/403, 404, 429 y 5xx, y la carga no tenia rol de estado. Mensajes locales fijos sin reflejar payload remoto; se conservan limpieza de datos, version de solicitud, guardas, RBAC y contrato HTTP. Unidad de presentacion para codigos de error (no prueba de servidor), y caso Chromium/JWT/MySQL de carga reteniendo exclusivamente el GET genuino, exito A/B, ausencia de acciones obsoletas y cero escrituras. Los negativos reales 401/403, vacio SQL y recuperacion de transporte previos no se sustituyen. SKREF-03 2149fcce39a90bb409df5f16515f316a76dc6199; SKREF-10 6808966993bf2b2d455d9b6245e960a59a01b9a9. Revision de diff sin toolchain local; primera compilacion/CI y evidencia visual pendientes. Revert ordinario dev; sin A5/LISTO anticipado.

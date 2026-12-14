@@ -556,3 +556,53 @@ test('C02-03.M04.02 announces pending directory and real success without stale a
     await page.unrouteAll({behavior:'wait'});
   }
 });
+
+ 
+// C02-03.M04.04: editing the exact-account lookup must invalidate the
+// previous verified identity and any onboarding confirmation based on it.
+test('C02-03.M04.04 invalidates verified account after query edits', async ({page,request},info) => {
+  const s=await login(request,'c0203_platform_only');
+  await page.setViewportSize({width:1280,height:900});
+  await browserSession(page,s);
+  const writes:string[]=[];
+  page.on('request',r=>{
+    if(new URL(r.url()).pathname.startsWith('/plataforma/gestion/') && !['GET','OPTIONS'].includes(r.method())) writes.push(r.method());
+  });
+  const first=page.waitForResponse(r=>new URL(r.url()).pathname==='/plataforma/empresas' && r.request().method()==='GET');
+  await page.goto('/plataforma');
+  expect((await first).status()).toBe(200);
+  const panel=page.locator('app-plataforma-gestion-mvp');
+  const query=panel.getByLabel('Buscar cuenta existente (nombre exacto)',{exact:true});
+  const search=panel.getByRole('button',{name:'Buscar',exact:true});
+  const verified=panel.getByLabel('Cuenta administradora verificada',{exact:true});
+  const review=panel.getByRole('button',{name:'Revisar alta',exact:true});
+  await panel.getByLabel('Nombre de empresa (2–200 caracteres)',{exact:true}).fill('Empresa de prueba no enviada');
+  await panel.getByRole('button',{name:'Continuar al administrador',exact:true}).click();
+  async function lookup(name:string){
+    await query.fill(name);
+    const pending=page.waitForResponse(r=>new URL(r.url()).pathname==='/plataforma/gestion/usuarios/buscar' && r.request().method()==='GET');
+    await search.click();
+    const response=await pending;
+    expect(response.status()).toBe(200);
+    return (await response.json()).data;
+  }
+  const a=await lookup('c0203_admin_a');
+  expect(a.nombreUsuario).toBe('c0203_admin_a');
+  await expect(verified).toHaveValue('c0203_admin_a');
+  await expect(review).toBeEnabled();
+  await review.click();
+  await expect(panel.getByText('c0203_admin_a',{exact:true}).last()).toBeVisible();
+  await query.fill('c0203_admin_b');
+  await expect(verified).toHaveValue('Sin seleccionar');
+  await expect(review).toBeDisabled();
+  const b=await lookup('c0203_admin_b');
+  expect(b.nombreUsuario).toBe('c0203_admin_b');
+  await expect(verified).toHaveValue('c0203_admin_b');
+  await expect(review).toBeEnabled();
+  await query.fill('c0203_missing_search_qa_8801');
+  await expect(verified).toHaveValue('Sin seleccionar');
+  await expect(review).toBeDisabled();
+  await expect(panel.getByText('Cuenta localizada.',{exact:true})).toHaveCount(0);
+  await page.screenshot({path:info.outputPath('identity-invalidated.png'),fullPage:true});
+  expect(writes).toEqual([]);
+});
