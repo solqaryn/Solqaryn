@@ -1785,3 +1785,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ### 2026-12-14 — C07-01.M06.06 — consumidor ERP de snapshot comercial
 - DEV01: detalle de pedido consume TipoInventarioSnapshot persistido, permite confirmación de servicios sin asignaciones y reserva únicamente variantes físicas en pedido mixto. Clasificación ausente sin variante, insumo y servicio con variante se rechazan; servidor conserva autorización y validación. Protección contra confirmación concurrente y permiso revocado durante diálogo.
 - Regresión Angular real componente/HTTP y ejecución dirigida incorporada en DEV CI. Pendiente CI causal; no certifica venta/factura, A5 ni LISTO. Sin cambios a API, datos o grants.
+
+
+### 2026-12-14 — C07-01.M06.06 — alta privada de servicios desde catálogo ERP
+- DEV01: formulario real permite alta/edición de servicio con costo/precio de cabecera; no transmite stock, variantes físicas ni destacado. No permite conversión entre servicio y producto físico en edición. Conserva validación y borrador físico al cambiar el tipo en alta. Regresión del componente con ProductoService y FormData; CI exacta pendiente. No habilita venta/factura ni storefront.

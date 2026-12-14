@@ -15,7 +15,7 @@ import { CategoriaService } from '../../services/categoria.service';
 import { CatalogoProductoService } from '../../services/catalogo-producto.service';
 import { Categoria } from '../../core/models/categoria.model';
 import { CatalogoProducto } from '../../core/models/catalogo-producto.model';
-import { ProductoImagen, ProductoVariante, ProductoVarianteFormValue, TipoInventario } from '../../core/models/producto.model';
+import { ProductoImagen, ProductoVariante, ProductoVarianteFormValue, ProductoFormValue, TipoInventario } from '../../core/models/producto.model';
 import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-imagen.component';
 import { ProductoCombinationGeneratorComponent } from './producto-combination-generator.component';
 
@@ -66,11 +66,13 @@ export class ProductoFormComponent implements OnInit {
   readonly TipoInventario = TipoInventario;
   readonly tiposInventario = [
     { value: TipoInventario.MercaderiaVenta, label: 'Mercadería para venta' },
-    { value: TipoInventario.InsumoAdministrativo, label: 'Insumo administrativo' }
+    { value: TipoInventario.InsumoAdministrativo, label: 'Insumo administrativo' },
+    { value: TipoInventario.ServicioNoInventariable, label: 'Servicio no inventariable' }
   ];
 
   productoId: number | null = null;
   private imagenesAEliminarIds: number[] = [];
+  private tipoOriginal: TipoInventario | null = null;
 
   form = this.fb.group({
     nombre: ['', Validators.required],
@@ -80,6 +82,8 @@ export class ProductoFormComponent implements OnInit {
     descripcion: [''],
     categoriaId: [null as number | null],
     esDestacado: [false],
+    costoServicio: [{value: 0, disabled: true}, [Validators.required, Validators.min(0)]],
+    precioServicio: [{value: 0, disabled: true}, [Validators.required, Validators.min(0.01)]],
     variantes: this.fb.array<any>([])
   });
 
@@ -91,6 +95,27 @@ export class ProductoFormComponent implements OnInit {
     private router: Router
   ) {}
 
+  get esServicio(): boolean { return this.form.controls.tipoInventario.value === TipoInventario.ServicioNoInventariable; }
+  get tiposDisponibles() { return this.tipoOriginal === null ? this.tiposInventario : this.tiposInventario.filter(t => (t.value === TipoInventario.ServicioNoInventariable) === (this.tipoOriginal === TipoInventario.ServicioNoInventariable)); }
+  private sincronizarTipo(): void {
+    const c = this.form.controls;
+    if (this.esServicio) {
+      c.variantes.disable({emitEvent:false});
+      c.marcaId.disable({emitEvent:false});
+      c.modeloId.disable({emitEvent:false});
+      c.esDestacado.disable({emitEvent:false});
+      c.costoServicio.enable({emitEvent:false});
+      c.precioServicio.enable({emitEvent:false});
+    } else {
+      c.costoServicio.disable({emitEvent:false});
+      c.precioServicio.disable({emitEvent:false});
+      c.marcaId.enable({emitEvent:false});
+      c.modeloId.enable({emitEvent:false});
+      c.esDestacado.enable({emitEvent:false});
+      c.variantes.enable({emitEvent:false});
+      if (this.isEdit()) this.variantes.controls.forEach(v=>v.disable({emitEvent:false}));
+    }
+  }
   get variantes(): FormArray { return this.form.controls.variantes; }
   get stockTotal(): number { return this.variantes.getRawValue().reduce((total, variante) => total + Number(variante.cantidad ?? 0), 0); }
   get umbralTotal(): number { return this.variantes.getRawValue().reduce((total, variante) => total + Number(variante.umbralStockBajo ?? 0), 0); }
@@ -126,6 +151,7 @@ export class ProductoFormComponent implements OnInit {
       }
     });
 
+    this.form.controls.tipoInventario.valueChanges.subscribe(() => this.sincronizarTipo());
     this.form.controls.marcaId.valueChanges.subscribe((marcaId) => {
       this.form.controls.modeloId.setValue(null, { emitEvent: false });
       this.actualizarModelosCabecera(marcaId);
@@ -172,6 +198,7 @@ export class ProductoFormComponent implements OnInit {
   }
 
   agregarVariante(): void {
+    if (this.esServicio) return;
     const primera = this.variantes.length > 0 ? this.variantes.at(0).getRawValue() : null;
     const marcaPredeterminada = this.form.controls.marcaId.value ?? primera?.marcaId ?? null;
     const modeloPredeterminado = this.form.controls.modeloId.value ?? primera?.modeloId ?? null;
@@ -197,7 +224,7 @@ export class ProductoFormComponent implements OnInit {
   }
 
   agregarCombinacionesGeneradas(generadas: ProductoVarianteFormValue[]): void {
-    if (generadas.length === 0) return;
+    if (this.esServicio || generadas.length === 0) return;
 
     const inicial = this.variantes.length === 1 ? this.variantes.at(0).getRawValue() : null;
     const esFilaInicialVacia = inicial && !inicial.id &&
@@ -274,6 +301,7 @@ export class ProductoFormComponent implements OnInit {
     this.productoService.getById(id).subscribe({
       next: (res) => {
         const p = res.data;
+        this.tipoOriginal = p.tipoInventario ?? TipoInventario.MercaderiaVenta;
         const marcaId = p.marcaId ?? null;
         this.actualizarModelosCabecera(marcaId);
         const modeloId = p.modeloId && this.modelos().some(m => m.id === p.modeloId) ? p.modeloId : null;
@@ -284,11 +312,15 @@ export class ProductoFormComponent implements OnInit {
           modeloId,
           descripcion: p.descripcion,
           categoriaId: p.categoriaId ?? null,
-          esDestacado: p.esDestacado === true
+          esDestacado: p.esDestacado === true,
+          costoServicio: p.costo,
+          precioServicio: p.precio
         }, { emitEvent: false });
 
         this.variantes.clear();
-        if ((p.variantes ?? []).some(variante => !variante.esTecnica)) {
+        if (this.esServicio) {
+          // El servicio conserva su precio/costo de cabecera; no se sintetiza una variante.
+        } else if ((p.variantes ?? []).some(variante => !variante.esTecnica)) {
           p.variantes
             .filter(variante => !variante.esTecnica)
             .forEach((variante: ProductoVariante) => this.variantes.push(this.crearVarianteGroup({
@@ -319,7 +351,7 @@ export class ProductoFormComponent implements OnInit {
           }));
         }
 
-        if (this.isEdit()) this.variantes.controls.forEach((control) => control.disable({ emitEvent: false }));
+        this.sincronizarTipo();
         this.imagenes.set((p.imagenes ?? []).filter(img => img.productoVarianteId == null).map((img: ProductoImagen) => ({ id: img.id, url: img.url, esPrincipal: img.esPrincipal })));
         this.auditoria.set({ creadoPor: p.creadoPorNombreUsuario, actualizadoPor: p.actualizadoPorNombreUsuario });
         this.loading.set(false);
@@ -369,6 +401,11 @@ export class ProductoFormComponent implements OnInit {
     // A disabled submit button is not an authorization or reentrancy barrier:
     // ngSubmit and programmatic events can arrive while the first POST is pending.
     if (this.saving()) return;
+    if (this.tipoOriginal !== null && (this.tipoOriginal === TipoInventario.ServicioNoInventariable) !== this.esServicio) {
+      this.errorMessage.set('No se puede cambiar entre servicio y producto físico.');
+      return;
+    }
+    if (this.esServicio) { this.guardarServicio(); return; }
     if (this.form.invalid || this.variantes.length === 0) {
       this.form.markAllAsTouched();
       this.errorMessage.set('Completa los datos obligatorios y agrega al menos una variante física.');
@@ -467,6 +504,30 @@ export class ProductoFormComponent implements OnInit {
         this.errorMessage.set(err.error?.message ?? 'No se pudo guardar el producto y sus variantes.');
       }
     });
+  }
+
+  private guardarServicio(): void {
+    const raw = this.form.getRawValue();
+    const costo = raw.costoServicio;
+    const precio = raw.precioServicio;
+    if (this.form.invalid || !raw.nombre?.trim() || costo === null || precio === null || !Number.isFinite(costo) || !Number.isFinite(precio) || costo < 0 || precio <= 0 || (this.isEdit() && !this.productoId)) {
+      this.form.markAllAsTouched();
+      this.errorMessage.set('Completa nombre, costo no negativo y precio positivo del servicio.');
+      return;
+    }
+    const value: ProductoFormValue = {
+      nombre: raw.nombre.trim(), tipoInventario: TipoInventario.ServicioNoInventariable,
+      marca: '', modelo: '', descripcion: raw.descripcion || undefined,
+      cantidad: 0, umbralStockBajo: 0, costo, precio, esDestacado: false,
+      categoriaId: raw.categoriaId, variantes: [],
+      imagenesNuevas: this.imagenes().filter(img=>img.archivo).map(img=>img.archivo!),
+      imagenesAEliminarIds: this.imagenesAEliminarIds,
+      imagenPrincipalId: this.imagenes().find(img=>img.esPrincipal)?.id ?? null
+    };
+    this.saving.set(true);
+    this.errorMessage.set(null);
+    const request$ = this.isEdit() ? this.productoService.update(this.productoId!, value) : this.productoService.create(value);
+    request$.subscribe({next:()=>{this.saving.set(false); void this.router.navigate(['/productos']);},error:err=>{this.saving.set(false); this.errorMessage.set(err.error?.message ?? 'No se pudo guardar el servicio.');}});
   }
 
   private normalizarId(valor: unknown): number | null {

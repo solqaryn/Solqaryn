@@ -1,8 +1,8 @@
 <div class="header-row">
   <a routerLink="/productos" mat-icon-button aria-label="Volver a productos" title="Volver a productos"><mat-icon>arrow_back</mat-icon></a>
   <div class="header-copy">
-    <h1 id="producto-form-title" class="page-title">{{ isEdit() ? 'Editar producto' : 'Nuevo producto' }}</h1>
-    <p class="page-subtitle">Configura cada combinación física de Marca, Modelo, Color y Talla. El inventario se controla por variante exacta.</p>
+    <h1 id="producto-form-title" class="page-title">{{ esServicio ? (isEdit() ? 'Editar servicio' : 'Nuevo servicio') : (isEdit() ? 'Editar producto' : 'Nuevo producto') }}</h1>
+    <p class="page-subtitle">{{ esServicio ? 'Configura el servicio comercial sin existencias ni variantes físicas.' : 'Configura cada combinación física de Marca, Modelo, Color y Talla. El inventario se controla por variante exacta.' }}</p>
   </div>
 </div>
 @if (isEdit() && auditoria(); as a) {
@@ -44,12 +44,13 @@
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Tipo de inventario</mat-label>
         <mat-select formControlName="tipoInventario">
-          @for (tipo of tiposInventario; track tipo.value) { <mat-option [value]="tipo.value">{{ tipo.label }}</mat-option> }
+          @for (tipo of tiposDisponibles; track tipo.value) { <mat-option [value]="tipo.value">{{ tipo.label }}</mat-option> }
         </mat-select>
         @if (form.controls.tipoInventario.value === TipoInventario.InsumoAdministrativo) {
           <mat-hint>No aparecerá en ventas ni facturación; se controla mediante consumos internos.</mat-hint>
-        } @else { <mat-hint>Disponible para ventas y facturación comercial.</mat-hint> }
+        } @else if (esServicio) { <mat-hint>Sin inventario físico; disponible para cotización y pedido privado.</mat-hint> } @else { <mat-hint>Disponible para ventas y facturación comercial.</mat-hint> }
       </mat-form-field>
+      @if (!esServicio) {
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Marca predeterminada (opcional)</mat-label>
         <mat-select formControlName="marcaId"><mat-option [value]="null">Sin predeterminar</mat-option>@for (marca of marcas(); track marca.id) { <mat-option [value]="marca.id">{{ marca.nombre }}</mat-option> }</mat-select>
@@ -60,12 +61,22 @@
         <mat-select formControlName="modeloId" [disabled]="!form.controls.marcaId.value"><mat-option [value]="null">Sin predeterminar</mat-option>@for (modelo of modelos(); track modelo.id) { <mat-option [value]="modelo.id">{{ modelo.nombre }}</mat-option> }</mat-select>
         @if (!form.controls.marcaId.value) { <mat-hint>Selecciona una marca si deseas predeterminar el modelo.</mat-hint> } @else { <mat-hint>Solo afecta nuevas variantes.</mat-hint> }
       </mat-form-field>
+      }
       <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Categoría (opcional)</mat-label><mat-select formControlName="categoriaId"><mat-option [value]="null">Sin categoría</mat-option>@for (c of categorias(); track c.id) { <mat-option [value]="c.id">{{ c.nombre }}</mat-option> }</mat-select></mat-form-field>
-      <mat-checkbox class="full-width" formControlName="esDestacado">Destacar este producto en la portada de la tienda</mat-checkbox>
+      @if (!esServicio) { <mat-checkbox class="full-width" formControlName="esDestacado">Destacar este producto en la portada de la tienda</mat-checkbox> }
       <mat-form-field appearance="outline" class="full-width" subscriptSizing="dynamic"><mat-label>Descripción (opcional)</mat-label><textarea matInput formControlName="descripcion" rows="3"></textarea><mat-hint>Incluye características comunes a toda la familia del producto.</mat-hint></mat-form-field>
     </div>
   </section>
 
+  @if (esServicio) {
+    <section class="data-section" aria-labelledby="servicio-precios-title">
+      <div class="section-heading"><h2 id="servicio-precios-title">Precio y costo del servicio</h2><p>El servicio se guarda sin stock, variantes físicas ni publicación en tienda. Las variantes de un borrador no se incluyen al guardar como servicio.</p></div>
+      <div class="fields-grid">
+        <mat-form-field appearance="outline"><mat-label>Costo unitario (L.)</mat-label><input matInput type="number" min="0" step="0.01" formControlName="costoServicio"><mat-error>Introduce un costo no negativo.</mat-error></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Precio unitario (L.)</mat-label><input matInput type="number" min="0.01" step="0.01" formControlName="precioServicio"><mat-error>Introduce un precio positivo.</mat-error></mat-form-field>
+      </div>
+    </section>
+  } @else {
   <section class="variants-section" aria-labelledby="producto-variantes-title">
     <div class="variants-heading"><div><h2 id="producto-variantes-title">Variantes y existencias</h2>@if (isEdit()) { <p>La identidad exacta es Producto + Marca + Modelo + Color + Talla. Usa el mantenimiento especializado para editar o ajustar stock.</p> } @else { <p>Agrega una fila por cada combinación física existente. No es obligatorio utilizar dimensiones que no apliquen al producto.</p> }</div>
       @if (isEdit() && productoId) { <a mat-stroked-button color="primary" [routerLink]="['/productos', productoId, 'variantes']"><mat-icon>tune</mat-icon>Administrar variantes</a> } @else { <button mat-stroked-button color="primary" type="button" (click)="agregarVariante()"><mat-icon>add</mat-icon>Agregar variante</button> }
@@ -115,7 +126,8 @@
     </div>
     @if (!isEdit()) { <button class="add-color-bottom" mat-stroked-button color="primary" type="button" (click)="agregarVariante()"><mat-icon>add_circle</mat-icon>Agregar variante</button> }
   </section>
+  }
   @if (errorMessage()) { <p class="message error" role="alert">{{ errorMessage() }}</p> }
-  <div class="form-actions"><a routerLink="/productos" mat-button type="button">Cancelar</a><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || variantes.length === 0">@if (saving()) { <mat-spinner diameter="20"></mat-spinner><span>Guardando producto y variantes...</span> } @else { <ng-container><mat-icon>save</mat-icon><span>Guardar producto</span></ng-container> }</button></div>
+  <div class="form-actions"><a routerLink="/productos" mat-button type="button">Cancelar</a><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving() || (!esServicio && variantes.length === 0)">@if (saving()) { <mat-spinner diameter="20"></mat-spinner><span>{{ esServicio ? 'Guardando servicio...' : 'Guardando producto y variantes...' }}</span> } @else { <ng-container><mat-icon>save</mat-icon><span>{{ esServicio ? 'Guardar servicio' : 'Guardar producto' }}</span></ng-container> }</button></div>
 </form>
 }
