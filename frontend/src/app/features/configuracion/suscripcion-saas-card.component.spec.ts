@@ -151,6 +151,26 @@ describe('C04-02.M04.02 Subscription card state integrity', () => {
     expect(component.loadingModulos()).toBe(false);
     expect(component.modulos().every(item => !item.habilitado && item.motivo === 'NO_DISPONIBLE')).toBe(true);
   });
+  it('distinguishes unavailable entitlement from a confirmed exclusion without enabling either', () => {
+    component.ngOnInit();
+    subscription().flush(ok(data()));
+    limits().flush(ok({ items: [], total: 0 }));
+    const requests = modules();
+    expect(requests).toHaveLength(4);
+    requests[0].flush(ok({ habilitado: true, motivo: 'INCLUIDO' }));
+    requests[1].flush(ok({ habilitado: false, motivo: 'NO_INCLUIDO' }));
+    requests[2].flush({ detail: 'PRIVATE_DIAGNOSTIC' }, { status: 503, statusText: 'Unavailable' });
+    requests[3].flush({ success: false, data: { habilitado: true } });
+    expect(component.loadingModulos()).toBe(false);
+    const results = component.modulos();
+    expect(results.map(item => component.etiquetaModulo(item))).toEqual([
+      'Incluido', 'No incluido', 'No disponible', 'No disponible'
+    ]);
+    expect(results.map(item => item.habilitado)).toEqual([true, false, false, false]);
+    expect(component.mensajeModulo(results[2])).not.toContain('PRIVATE_DIAGNOSTIC');
+    expect(component.mensajeModulo(results[2])).toContain('no pudo validarse');
+    http.expectNone(req => req.method === 'POST');
+  });
   it('suppresses a stale response after live read permission is revoked', () => {
     component.ngOnInit();
     const request = subscription();

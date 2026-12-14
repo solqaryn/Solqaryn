@@ -1,5 +1,9 @@
 # CHANGELOG AI - SOLQARYN
 
+## 2026-12-14 - DEV06 C04-02.M04.02: distinguir estado de módulo no verificable
+
+- La tarjeta mostraba «No incluido» incluso cuando la consulta de entitlement fallaba o no confirmaba disponibilidad. Presenta «No disponible» para el estado NO_DISPONIBLE existente, conserva deshabilitación, mensaje accesible y autoridad del backend; no cambia grants, datos, JWT, RBAC, tenant ni cuarentena. Añade prueba unitaria de éxito, exclusión confirmada, HTTP 503 y respuesta inválida; sin simulación de integración real. SKREF-03/06/10 pins 2149fcce39a90bb409df5f16515f316a76dc6199, 9862685f575c65a8247f90369951df1b3416e3d6, 6808966993bf2b2d455d9b6245e960a59a01b9a9. Revisión textual sin compilador local, primera compilación y CI causal pendientes. Revert ordinario dev. Sin A5/LISTO ni resolución de cuarentena anticipados.
+
 ## 2026-12-14 - DEV05 C15-03.M05.06: corregir lectura de respuesta denegada
 
 - CI V23 run 49372886749 job 151950195324: 12 PASS y 1 FAIL por parseo JSON de respuesta vacia en prueba real A/B. Conserva 200 con empresa propia, 403/404 ajeno, exige JSON sin data si denegacion trae cuerpo, no admite otros estados ni altera backend/JWT/RBAC/cuarentena. Mantiene mediciones reales y recuperacion accesible. Revision de diff sin toolchain local, CI causal nueva pendiente; revert ordinario dev. Sin A5/LISTO anticipado.

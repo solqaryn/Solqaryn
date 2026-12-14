@@ -106,7 +106,7 @@ const MODULOS_SAAS: ReadonlyArray<Pick<ModuloSaaSUx, 'clave' | 'nombre' | 'descr
                   <div><strong>{{ modulo.nombre }}</strong><p>{{ modulo.descripcion }}</p></div>
                 </div>
                 <button mat-stroked-button type="button" [disabled]="!modulo.habilitado" [attr.aria-label]="mensajeModulo(modulo)">
-                  {{ modulo.habilitado ? 'Incluido' : 'No incluido' }}
+                  {{ etiquetaModulo(modulo) }}
                 </button>
                 @if (!modulo.habilitado) {
                   <small role="status">{{ mensajeModulo(modulo) }}</small>
@@ -423,6 +423,11 @@ export class SuscripcionSaaSCardComponent implements OnInit {
       case 'expirada': return 'Expirada';
       default: return 'Estado no reconocido';
     }
+  }
+
+  etiquetaModulo(modulo: ModuloSaaSUx): string {
+    if (modulo.habilitado) return 'Incluido';
+    return String(modulo.motivo).toUpperCase() === 'NO_DISPONIBLE' ? 'No disponible' : 'No incluido';
   }
 
   mensajeModulo(modulo: ModuloSaaSUx): string {
