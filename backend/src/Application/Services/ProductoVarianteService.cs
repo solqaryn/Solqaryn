@@ -54,6 +54,7 @@ public class ProductoVarianteService : IProductoVarianteService
             producto = await _productoRepository.GetByIdForUpdateAsync(productoId)
                 ?? throw new BusinessRuleException("El producto no existe o fue eliminado.");
 
+            RechazarServicioNoInventariable(producto);
             var tecnicaExistente = await _repository.GetTecnicaByProductoIdAsync(productoId);
             if (tecnicaExistente is not null)
                 throw new BusinessRuleException("El producto es simple. Convierte primero su variante técnica desde el mantenimiento del producto.");
@@ -265,6 +266,7 @@ public class ProductoVarianteService : IProductoVarianteService
         {
             var producto = await _productoRepository.GetByIdForUpdateAsync(productoId)
                 ?? throw new BusinessRuleException("El producto no existe o fue eliminado.");
+            RechazarServicioNoInventariable(producto);
             if (!string.IsNullOrWhiteSpace(dto.Sku) || !string.IsNullOrWhiteSpace(dto.CodigoBarras))
                 throw new BusinessRuleException("La variante técnica utiliza un SKU interno y no admite código de barras manual.");
             if (dto.ModeloId.HasValue && !dto.MarcaId.HasValue)
@@ -357,8 +359,15 @@ public class ProductoVarianteService : IProductoVarianteService
         });
     }
 
+    private static void RechazarServicioNoInventariable(Producto producto)
+    {
+        if (producto.TipoInventario == TipoInventario.ServicioNoInventariable)
+            throw new BusinessRuleException("Un servicio no inventariable no admite variantes físicas.");
+    }
+
     private async Task<ProductoVariante> AsegurarTecnicaBajoLockAsync(Producto producto)
     {
+        RechazarServicioNoInventariable(producto);
         var vigentes = await _repository.GetByProductoIdAsync(producto.Id, true);
         if (vigentes.Any(v => !v.EsTecnica))
             throw new BusinessRuleException("No se puede crear una variante técnica porque el producto tiene variantes comerciales.");

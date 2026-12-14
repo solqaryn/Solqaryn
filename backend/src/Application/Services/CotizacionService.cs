@@ -278,8 +278,12 @@ public sealed class CotizacionService : ICotizacionService
             var productoIds = original.Detalles.Select(x => x.ProductoId).Distinct().OrderBy(x => x).ToArray();
             var productos = (await _productoRepository.GetByIdsForReadLockAsync(productoIds)).ToDictionary(x => x.Id);
             if (productoIds.Any(productoId => !productos.TryGetValue(productoId, out var p) ||
-                !p.Activo || p.Eliminado || p.TipoInventario != TipoInventario.MercaderiaVenta))
+                !p.Activo || p.Eliminado))
                 throw new BusinessRuleException("El producto no está habilitado para cotización comercial.");
+
+            foreach (var productoId in productoIds)
+                await ValidarProductoCotizableAsync(productos[productoId],
+                    original.Detalles.Any(x => x.ProductoId == productoId && x.ProductoVarianteId.HasValue));
 
             var varianteIds = original.Detalles.Where(x => x.ProductoVarianteId.HasValue)
                 .Select(x => x.ProductoVarianteId!.Value).Distinct().OrderBy(x => x).ToArray();
@@ -421,8 +425,8 @@ public sealed class CotizacionService : ICotizacionService
                 throw new BusinessRuleException($"Producto con Id {id} no encontrado.");
             if (!p.Activo || p.Eliminado)
                 throw new BusinessRuleException("El producto no está disponible.");
-            if (p.TipoInventario != TipoInventario.MercaderiaVenta)
-                throw new BusinessRuleException("El producto no está habilitado para cotización comercial.");
+            await ValidarProductoCotizableAsync(p,
+                lineas.Any(x => x.ProductoId == id && x.ProductoVarianteId.HasValue));
         }
         var varianteIds = lineas.Where(x => x.ProductoVarianteId.HasValue)
             .Select(x => x.ProductoVarianteId!.Value).Distinct().OrderBy(x => x).ToArray();
@@ -441,6 +445,23 @@ public sealed class CotizacionService : ICotizacionService
         return (productos, variantes);
     }
 
+    private static bool EsCotizable(Producto producto, bool tieneVariante) =>
+        producto.TipoInventario == TipoInventario.MercaderiaVenta ||
+        (producto.TipoInventario == TipoInventario.ServicioNoInventariable &&
+         !tieneVariante && producto.Cantidad == 0 && producto.Precio > 0);
+
+    private async Task ValidarProductoCotizableAsync(Producto producto, bool tieneVariante)
+    {
+        if (!EsCotizable(producto, tieneVariante))
+            throw new BusinessRuleException("El producto no está habilitado para cotización comercial.");
+
+        // El padre está bloqueado por la transacción; ninguna variante vigente
+        // puede asociarse a un servicio no inventariable.
+        if (producto.TipoInventario == TipoInventario.ServicioNoInventariable &&
+            (await _varianteRepository.GetByProductoIdAsync(producto.Id, true)).Count != 0)
+            throw new BusinessRuleException("El producto no está habilitado para cotización comercial.");
+    }
+
     private static CotizacionDetalle CrearDetalleDesdeDto(
         (Dictionary<int, Producto> Productos, Dictionary<int, ProductoVariante> Variantes) catalogo,
         int productoId,
@@ -454,9 +475,8 @@ public sealed class CotizacionService : ICotizacionService
         if (!producto.Activo || producto.Eliminado)
             throw new BusinessRuleException($"El producto {producto.Nombre} no está disponible.");
 
-        // Mantener la misma política comercial que VentaService. La incorporación
-        // de servicios requiere su contrato de inventario y reversión completo.
-        if (producto.TipoInventario != TipoInventario.MercaderiaVenta)
+        // Cotizar no habilita la confirmación, la reserva ni la facturación.
+        if (!EsCotizable(producto, varianteId.HasValue))
             throw new BusinessRuleException("El producto no está habilitado para cotización comercial.");
 
         ProductoVariante? variante = null;

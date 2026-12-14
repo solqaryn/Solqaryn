@@ -493,7 +493,8 @@ public class ProductoService : IProductoService
 
     private static void ValidarTipoInventario(TipoInventario tipoInventario)
     {
-        if (!Enum.IsDefined(tipoInventario))
+        // La admisión del catálogo de servicios requiere una operación propia sin variantes.
+        if (tipoInventario is not (TipoInventario.MercaderiaVenta or TipoInventario.InsumoAdministrativo))
             throw new BusinessRuleException("El tipo de inventario indicado no es válido.");
     }
 

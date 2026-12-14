@@ -468,6 +468,58 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     }
                 }
             }
+            // El alta del catálogo sigue cerrada: fixture persistente para verificar
+            // consumidores comerciales reales sin crear stock ni variantes.
+            foreach (var (tenant, own) in new[] { (a, sa), (b, sb) })
+            {
+                var access = Access(tenant);
+                int productoId, clienteId, pedidoId;
+                await using (var db = new AppDbContext(options, tenantHttpContextAccessor: access))
+                {
+                    clienteId = (await db.Cotizaciones.AsNoTracking().SingleAsync(x => x.Id == own.QuoteId)).ClienteId;
+                    var producto = new Producto
+                    {
+                        Nombre = "QA Servicio " + tenant, Precio = 75m, Cantidad = 0,
+                        TipoInventario = TipoInventario.ServicioNoInventariable
+                    };
+                    db.Productos.Add(producto);
+                    await db.SaveChangesAsync();
+                    productoId = producto.Id;
+                    var service = Compose(db, access);
+                    var quote = await service.CrearAsync(new CreateCotizacionDto
+                    {
+                        ClienteId = clienteId,
+                        Detalles = [new CreateCotizacionDetalleDto
+                        {
+                            ProductoId = productoId, Cantidad = 2m, PrecioUnitario = 1m
+                        }]
+                    });
+                    Assert.Equal(75m, quote.Detalles.Single().PrecioUnitario);
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, quote.Detalles.Single().TipoInventarioSnapshot);
+                    Assert.Null(quote.Detalles.Single().ProductoVarianteId);
+                    var copy = await service.DuplicarComoBorradorAsync(quote.Id);
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, copy.Detalles.Single().TipoInventarioSnapshot);
+                    await service.EnviarAsync(copy.Id);
+                    await service.AceptarAsync(copy.Id);
+                    var current = new CurrentUserService(access);
+                    var pedidos = new PedidoVentaService(new PedidoVentaRepository(db), new CotizacionRepository(db),
+                        new AuditoriaService(new AuditoriaRepository(db), current, access, NullLogger<AuditoriaService>.Instance),
+                        current, new UnitOfWork(db));
+                    var pedido = await pedidos.CrearDesdeCotizacionAsync(new CreatePedidoVentaDto { CotizacionId = copy.Id },
+                        "qa-servicio-" + tenant);
+                    pedidoId = pedido.Id;
+                }
+                await using (var verify = new AppDbContext(options, tenantHttpContextAccessor: Access(tenant)))
+                {
+                    var pedido = await verify.PedidosVenta.AsNoTracking().Include(x => x.Detalles).SingleAsync(x => x.Id == pedidoId);
+                    var line = pedido.Detalles.Single();
+                    Assert.Equal(TipoInventario.ServicioNoInventariable, line.TipoInventarioSnapshot);
+                    Assert.Null(line.ProductoVarianteId);
+                    Assert.Equal(75m, line.PrecioUnitario);
+                    Assert.Equal(0, (await verify.Productos.AsNoTracking().SingleAsync(x => x.Id == productoId)).Cantidad);
+                    Assert.False(await verify.ProductoVariantes.AnyAsync(x => x.ProductoId == productoId));
+                }
+            }
         }
         finally
         {
