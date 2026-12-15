@@ -1,3 +1,6 @@
+## 2026-12-15 — DEV01 C07-01.M06.06: regresión MySQL de sincronización técnica
+- EVENT_ID=DEV01-E8213550-C0701-SYNC-REGRESSION; V17=2000001045. Completa evidencia D03 del segundo camino SincronizarTecnicaAsync: rechazo de colisión propia vigente/histórica sin filas parciales, creación con mismo SKU ocupado únicamente en B y restauración de la misma fila A tras baja lógica, con readback A/B. Conserva pruebas de AsegurarTecnicaAsync y fixtures aislados previos; sin cambio de runtime, permisos, esquema ni política comercial. A0 revisión estática de diff; primera compilación/CI MySQL real pendiente, sin A5/LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV05 C15-04.M05.04: reparar validador transversal V24
 - EVENT_ID: DEV05-751C9F1F-V24-TRX. Run 49573654156/job 152645675068: ambas pruebas MySQL reales pasaron, pero el validador exigía 1. Selección exacta de los dos casos originales (HTTP JWT/RBAC A/B y commit/rollback aislado), cardinalidad 2/2, nombres únicos y outcomes Passed; falla ante faltantes, duplicados, extras, fallos u omisiones. A0 revisión estática y validador sintético 1 positivo/5 negativos; primera CI causal pendiente. Sin cambios de permisos, runtime, entorno ni reapertura C01-03.M03.06; owner DEV02 preservado y no A5/LISTO. Revert ordinario dev.
 
