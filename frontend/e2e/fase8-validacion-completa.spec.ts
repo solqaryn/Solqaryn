@@ -471,6 +471,36 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
     expect(detailRequests).toEqual([]);
   });
 
+  test('orden de compra: edición inválida o inexistente nunca ofrece crear ni guardar', async ({ page, request }) => {
+    await login(page);
+    const token = await loginApi(request);
+    const missing = 2147483647;
+    const response = await request.get(`${API_URL}/ordenes-compra/${missing}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    expect(response.status()).toBe(404);
+    const invalidRequests: string[] = [];
+    page.on('request', req => {
+      if (['xhr', 'fetch'].includes(req.resourceType()) &&
+          /\/ordenes-compra\/(?:0|no-valido|9007199254740992)$/.test(new URL(req.url()).pathname)) {
+        invalidRequests.push(req.url());
+      }
+    });
+    for (const width of [320, 1366]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const id of ['0', 'no-valido', '9007199254740992', String(missing)]) {
+        await page.goto('/ordenes-compra/' + id + '/editar');
+        await expect(page.getByRole('heading', { name: 'Editar orden de compra' })).toBeVisible();
+        const message = id === String(missing) ? 'No fue posible cargar la orden de compra.' :
+          'El identificador de la orden de compra no es válido.';
+        await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
+        await expect(page.locator('app-orden-compra-form form')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Volver', exact: true })).toBeVisible();
+      }
+    }
+    expect(invalidRequests).toEqual([]);
+  });
+
   test('oráculo de foco distingue pintura real, transparente y ausente', async ({ page }) => {
     await page.setContent(`<style>
       button { outline: none; box-shadow: none; border: 1px solid black; }
@@ -528,6 +558,7 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
       editFixtures: [['sucursales', 'Editar sucursal']] as const },
     { suffix: ' · detalle y edición del usuario autenticado', routes: [], recordFixtures: 'users' },
     { suffix: ' · detalle de compra y venta existentes', routes: [], recordFixtures: 'commercial' },
+    { suffix: ' · edición de orden de compra persistida', routes: [], recordFixtures: 'order' },
     { suffix: ' · detalle y pagos de factura existente', routes: [], recordFixtures: 'invoice' },
     { suffix: ' · sucursales, clasificaciones y contabilidad', routes: [
       '/sucursales', '/sucursales/nueva', '/tipo-clientes', '/tipo-clientes/nuevo',
@@ -712,6 +743,52 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
             const entity = await readRecord(resource, field, true);
             recordFixtures.set(`/${resource}/${entity.id}`, { heading: entity[field] });
           }
+        } else if (group.recordFixtures === 'order') {
+          const listing = await request.get(`${API_URL}/ordenes-compra?page=1&pageSize=50&estado=Borrador`, { headers });
+          expect(listing.status()).toBe(200);
+          const payload = await listing.json();
+          const items = (payload.data ?? payload.Data).items;
+          expect(Array.isArray(items)).toBe(true);
+          let entity = items.find((item: { id: number; estado: number | string }) =>
+            Number.isSafeInteger(item.id) && item.id > 0 &&
+            (item.estado === 1 || item.estado === 'Borrador'));
+          if (!entity) {
+            // Only the disposable CI database may be seeded.
+            expect(process.env['GITHUB_ACTIONS']).toBe('true');
+            expect(process.env['PHASE7_API_URL']).toBe('http://127.0.0.1:5005');
+            expect(ADMIN_USERNAME).toBe('e2e_admin');
+            const suppliers = await request.get(`${API_URL}/proveedores/activos`, { headers });
+            expect(suppliers.status()).toBe(200);
+            const supplierPayload = await suppliers.json();
+            const supplier = (supplierPayload.data ?? supplierPayload.Data).find((item: { id: number }) =>
+              Number.isSafeInteger(item.id) && item.id > 0);
+            const merchandise = await request.get(`${API_URL}/productos?page=1&pageSize=50&activo=true`, { headers });
+            expect(merchandise.status()).toBe(200);
+            const productPayload = await merchandise.json();
+            const product = (productPayload.data ?? productPayload.Data).items.find((item: { id: number; activo: boolean }) =>
+              Number.isSafeInteger(item.id) && item.id > 0 && item.activo);
+            expect(supplier, 'active supplier').toBeTruthy();
+            expect(product, 'active product').toBeTruthy();
+            const created = await request.post(`${API_URL}/ordenes-compra`, {
+              headers: { ...headers, 'Idempotency-Key': 'c15-orden-ux-' + viewport.width }, maxRedirects: 0,
+              data: { proveedorId: supplier.id, moneda: 'HNL', observaciones: 'C15 UX orden',
+                detalles: [{ productoId: product.id, cantidadOrdenada: 2, precioUnitario: 10, descuento: 0, impuesto: 0 }] }
+            });
+            expect(created.status()).toBe(201);
+            const createdPayload = await created.json();
+            entity = createdPayload.data ?? createdPayload.Data;
+          }
+          expect(Number.isSafeInteger(entity.id) && entity.id > 0).toBe(true);
+          const detail = await request.get(`${API_URL}/ordenes-compra/${entity.id}`, { headers });
+          expect(detail.status()).toBe(200);
+          const detailPayload = await detail.json();
+          const persisted = detailPayload.data ?? detailPayload.Data;
+          expect(persisted.id).toBe(entity.id);
+          expect([1, 'Borrador']).toContain(persisted.estado);
+          expect(persisted.detalles.length).toBeGreaterThan(0);
+          recordFixtures.set(`/ordenes-compra/${persisted.id}/editar`, {
+            heading: 'Editar orden de compra', fields: { moneda: persisted.moneda }
+          });
         } else if (group.recordFixtures === 'invoice') {
           const entity = await readRecord('facturas', 'numeroFactura');
           expect(typeof entity.empresaNombre).toBe('string');
@@ -719,7 +796,7 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
           recordFixtures.set(`/facturas/${entity.id}`, { heading: entity.empresaNombre, invoiceNumber: entity.numeroFactura });
           recordFixtures.set(`/facturas/${entity.id}/pagos`, { heading: 'Pagos de ' + entity.numeroFactura });
         }
-        expect(recordFixtures.size).toBe(2);
+        expect(recordFixtures.size).toBe(group.recordFixtures === 'order' ? 1 : 2);
       }
       const resolvedRoutes = fixture ? [`/productos/${fixture.id}`, `/productos/${fixture.id}/editar`,
         `/productos/${fixture.id}/variantes`] : editFixtures.size > 0 ? [...editFixtures.keys()] : recordFixtures.size > 0 ? [...recordFixtures.keys()] : group.routes;

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -45,6 +45,8 @@ type LineaForm = FormGroup<{
 
       @if (loading()) {
         <div class="state" role="status"><mat-spinner diameter="36"></mat-spinner><span>Cargando editor…</span></div>
+      } @else if (loadError(); as message) {
+        <div class="error" role="alert">{{ message }}</div>
       } @else {
         @if (error()) { <div class="error" role="alert">{{ error() }}</div> }
         <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
@@ -181,12 +183,14 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
+  readonly loadError = signal<string | null>(null);
+  private readyForSave = false;
   readonly proveedores = signal<Proveedor[]>([]);
   readonly solicitudes = signal<SolicitudCompra[]>([]);
   readonly productos = signal<Producto[]>([]);
   readonly variantesPorLinea = signal<ProductoVariante[][]>([]);
   readonly ordenId = signal<number | null>(null);
-  readonly editando = computed(() => this.ordenId() !== null);
+  readonly editando = signal(false);
 
   private readonly fb = inject(FormBuilder);
 
@@ -215,8 +219,17 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   get detalles(): FormArray<LineaForm> { return this.form.controls.detalles; }
 
   ngOnInit(): void {
-    const rawId = Number(this.route.snapshot.paramMap.get('id'));
-    this.ordenId.set(Number.isInteger(rawId) && rawId > 0 ? rawId : null);
+    const rawId = this.route.snapshot.paramMap.get('id');
+    this.editando.set(rawId !== null);
+    if (rawId !== null) {
+      const id = Number(rawId);
+      if (!/^[1-9]\d*$/.test(rawId) || !Number.isSafeInteger(id) || id > 2147483647) {
+        this.loadError.set('El identificador de la orden de compra no es válido.');
+        this.loading.set(false);
+        return;
+      }
+      this.ordenId.set(id);
+    }
     this.agregarLinea();
 
     const catalogos$ = forkJoin({
@@ -230,10 +243,11 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
         this.proveedores.set(proveedores.success ? (proveedores.data ?? []) : []);
         this.solicitudes.set(solicitudes.success ? (solicitudes.data?.items ?? []) : []);
         this.productos.set(productos.success ? (productos.data?.items ?? []) : []);
-        if (this.editando()) this.cargarOrden(this.ordenId()!); else this.loading.set(false);
+        if (this.editando()) this.cargarOrden(this.ordenId()!);
+        else { this.readyForSave = true; this.loading.set(false); }
       },
       error: () => {
-        this.error.set('No fue posible cargar los catálogos necesarios para editar la orden.');
+        this.loadError.set('No fue posible cargar los catálogos necesarios para la orden.');
         this.loading.set(false);
       }
     }));
@@ -297,6 +311,8 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   total(): number { return this.subtotal() - this.descuentoTotal() + this.impuestoTotal(); }
 
   guardar(): void {
+    if (this.loading() || this.saving() || this.loadError() || !this.readyForSave ||
+        (this.editando() && this.ordenId() === null)) return;
     this.error.set(null);
     if (this.form.invalid || this.detalles.length === 0) {
       this.form.markAllAsTouched();
@@ -326,13 +342,15 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   private cargarOrden(id: number): void {
     this.subscriptions.add(this.ordenService.getById(id).pipe(finalize(() => this.loading.set(false))).subscribe({
       next: response => {
-        if (!response.success || !response.data) {
-          this.error.set(response.message || 'No fue posible cargar la orden.');
+        if (!response.success || !response.data || response.data.id !== id ||
+            (response.data.estado !== 'Borrador' && response.data.estado !== 1)) {
+          this.loadError.set('No fue posible cargar una orden de compra editable.');
           return;
         }
         this.hidratar(response.data);
+        this.readyForSave = true;
       },
-      error: () => this.error.set('No fue posible cargar la orden de compra.')
+      error: () => this.loadError.set('No fue posible cargar la orden de compra.')
     }));
   }
 

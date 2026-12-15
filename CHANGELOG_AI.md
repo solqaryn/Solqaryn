@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 DEV02 C15-04.M05.04 - edición de orden de compra segura
+
+- EVENT=DEV02-047F6326-C1504-ORDEN-FF; V17=2000002297. R2: distinguir edición de creación aun con ID inválido; bloquear formulario/guardado hasta carga de borrador válido y coincidente, impedir doble envío. Aceptación Chromium autenticada: IDs inválidos/inexistente y ruta de borrador persistido con teclado/contraste/responsive 320/1366; seed sólo MySQL aislado de CI. SKREF-03/10 consultadas, sin cambio API/RBAC/esquema; diff estático, primera compilación y CI pendientes, revert normal; no A5/LISTO anticipados.
+
 ## 2026-12-14 DEV01 C07-01.M06.06 - relación de categoría ajena con autorización vigente
 
 - R2: prueba JWT/RBAC HTTP real MySQL 8.4 de POST A y PUT sobre producto propio A/B con categoría del otro tenant, antes de revocar permisos. Exige 400 de categoría no existente y readback físico de productos, variantes y recibos sin mutación. Positivos existentes intactos, sin ampliar pilotos, permisos ni esquema; primera CI causal pendiente. Base 5f16a151, V17 2000001045, revert normal, no A5/LISTO anticipados.
