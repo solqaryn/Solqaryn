@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-14 - DEV03 C11-03.M06.06: JSON persistido inválido no sale del lote
+
+- TASK_ID=6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID=23be3818-5dcc-8322-b539-3f244195f24e; BASE_HEAD=036bc2a2e8db38cdddd8d3626b75ef97e0a3838b; V17=2000001693; R5. Rescate compatible de VALIDANDO, owner DEV05 preservado. R2: ambos procesadores aceptaban un payload no vacío pero sintácticamente inválido; validar JSON completo y acotado antes de cualquier efecto, no alterar payload ni imponer tipo de raíz. Sin rutas, grants, esquema, DI o transporte nuevo.
+- Cuatro casos adversariales nuevos (JSON malformado y documentos concatenados, ambos caminos), preservados positivos, 58 pruebas previas y 6 MySQL reales. CI dirigida exige 62 adversariales; no checkout/.NET local, primera compilación nueva pendiente. No A5/LISTO: falta consumidor/destino autorizado y deduplicación de negocio E1693. Revert ordinario dev.
+
 ## 2026-12-14 - DEV02 C15-04.M05.04: edición de proveedor fail-closed hasta lectura válida
 
 - TASK_ID=6af16bb9492c8191b8e8c7d606f11507; RUN_ID=6c2b114e-30f8-8328-bfac-ba36c2f28a53; BASE_HEAD=49b067e7c7ba8d7a471438392027775e693580d7; V17=2000002297; R5. R2: formulario Proveedor permitía submit con nombre ingresado mientras GET pendiente/fallido, ID inválido o respuesta discordante; repetición de submit durante guardado. Se bloquea edición hasta GET del ID exacto, se presenta estado de carga y error accesible y se elimina activo del payload (backend separa permisos Activar/Desactivar). Once casos unitarios positivos/negativos y ejecución dirigida DEV CI; no cambios de API, datos, permisos, esquema ni arquitectura. SKREF03/10 origen/pin consultados. Sin checkout/Angular toolchain acreditado: revisión estática y primera compilación/pruebas pendientes; mocks no acreditan JWT/MySQL/Chromium real. Scope Lock base 49426372415/V5 49426372386 SUCCESS. C15 global aún no acreditado; no A5/LISTO. Revert ordinario dev.

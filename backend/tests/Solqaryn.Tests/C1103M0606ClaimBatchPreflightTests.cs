@@ -271,6 +271,10 @@ public sealed class C1103M0606ClaimBatchPreflightTests
     [InlineData(false, 10)]
     [InlineData(false, 11)]
     [InlineData(false, 12)]
+    [InlineData(true, 13)]
+    [InlineData(true, 14)]
+    [InlineData(false, 13)]
+    [InlineData(false, 14)]
     public async Task InvalidDurableIdentityRejectsEntireBatchBeforeAnyEffect(
         bool applicationProcessor, int scenario)
     {
@@ -299,6 +303,10 @@ public sealed class C1103M0606ClaimBatchPreflightTests
         if (scenario is 11 or 12)
             typeof(MensajeOutbox).GetProperty(nameof(MensajeOutbox.ClaveIdempotencia))!
                 .SetValue(second, scenario == 11 ? "identity-second " : "identity-\nsecond");
+
+        if (scenario is 13 or 14)
+            typeof(MensajeOutbox).GetProperty(nameof(MensajeOutbox.PayloadJson))!
+                .SetValue(second, scenario == 13 ? "{]" : "{} {}");
 
         var repo = new Mock<IMensajeOutboxRepository>(MockBehavior.Strict);
         var effect = new Mock<IOutboxEffectDispatcher>(MockBehavior.Strict);

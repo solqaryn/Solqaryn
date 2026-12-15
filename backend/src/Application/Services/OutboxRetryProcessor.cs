@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
@@ -97,6 +98,26 @@ public sealed class OutboxRetryProcessor
         string.Equals(value, value.Trim(), StringComparison.Ordinal) &&
         !value.Any(char.IsControl);
 
+    // Materialization can bypass producer-side validation. Reject malformed JSON
+    // before the first external effect; preserve all valid JSON value types.
+    private static bool ValidPayload(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > MensajeOutbox.LongitudMaximaPayload)
+            return false;
+        try
+        {
+            using var document = JsonDocument.Parse(value, new JsonDocumentOptions
+            {
+                MaxDepth = MensajeOutbox.LongitudMaximaPayload
+            });
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     public async Task<OutboxRetryBatchResult> ProcesarLoteAsync(
         int empresaId,
         DateTime ahoraUtc,
@@ -162,8 +183,7 @@ public sealed class OutboxRetryProcessor
                 mensaje.EventoId == Guid.Empty ||
                 !CanonicalIdentifier(mensaje.ClaveIdempotencia, MensajeOutbox.LongitudMaximaClaveIdempotencia) ||
                 !CanonicalIdentifier(mensaje.TipoEvento, MensajeOutbox.LongitudMaximaTipoEvento) ||
-                string.IsNullOrWhiteSpace(mensaje.PayloadJson) ||
-                mensaje.PayloadJson.Length > MensajeOutbox.LongitudMaximaPayload ||
+                !ValidPayload(mensaje.PayloadJson) ||
                 !eventosReclamados.Add(mensaje.EventoId) ||
                 !clavesReclamadas.Add(mensaje.ClaveIdempotencia))
             {
