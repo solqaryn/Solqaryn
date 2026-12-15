@@ -1,0 +1,172 @@
+name: QA - Lote 48 cobertura poblada LIVE
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote48-banking-populated.yml'
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '1273d0facb828f6ddd3f9eeba54342d8e01ba324' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: QA
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+      QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -psolqaryn-ci-qa-disposable-only --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Scope Lock y CI causal del lote 48
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD^)" = 1273d0facb828f6ddd3f9eeba54342d8e01ba324
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          git diff --quiet 12fc34a2f0073cf3024c4b6ecc53360d55ea9af1 HEAD -- backend frontend scripts .agents render.yaml Dockerfile .dockerignore AGENTS.md docs/PROJECT_SCOPE_LOCK.md .github/workflows/qa-ci.yml .github/workflows/qa-ui01-cierre-unico.yml
+          git diff --quiet HEAD^ HEAD -- docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md
+          gh api repos/solqaryn/Solqaryn/actions/runs/49608052982 | jq -e '.head_sha=="77bc5bb954b30b049bfb114e133daef76f464d30" and .head_branch=="qa" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/152769389074 | jq -e '.conclusion=="success" and .head_sha=="77bc5bb954b30b049bfb114e133daef76f464d30"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/49598472814 | jq -e '.head_sha=="12fc34a2f0073cf3024c4b6ecc53360d55ea9af1" and .head_branch=="qa" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/49598472814/jobs?per_page=100' | jq -e '[.jobs[] | select(.id==152734877629 or .id==152735082564 or .id==152735082653 or .id==152735082655 or .id==152735082659 or .id==152735082733 or .id==152735082959 or .id==152735083112 or .id==152735083121 or .id==152757294745)] | length==10 and all(.[]; .conclusion=="success")' >/dev/null
+          node --check .github/qa/qa-lote48-banking-populated.mjs
+          node .github/qa/qa-lote48-banking-populated.mjs --self-test
+          python3 -m py_compile .github/qa/qa-lote48-populated-fixture.py
+          python3 .github/qa/qa-lote48-populated-fixture.py --self-test
+          echo QA48_CAUSAL_EQUIVALENCE=PASS
+      - name: Cliente MySQL fijado
+        env:
+          QA_REFERENCE_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          cid="$QA_REFERENCE_CONTAINER"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+          test "$(docker inspect --format '{{.Config.Image}} {{.State.Running}}' "$cid")" = 'mysql:8.4.11 true'
+          client_dir="$(mktemp -d "$RUNNER_TEMP/qa-mysql-client.XXXXXX")"
+          printf '#!/usr/bin/env bash\nset -euo pipefail\nexec docker exec -i --env MYSQL_PWD "%s" mysql "$@"\n' "$cid" > "$client_dir/mysql"
+          chmod 700 "$client_dir/mysql"
+          [[ "$("$client_dir/mysql" --version)" == *"8.4.11"* ]]
+          printf '%s\n' "$client_dir" >> "$GITHUB_PATH"
+      - name: Chromium desde lockfile
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Identidad QA antes de autenticar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os, subprocess, time
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          head=os.environ['GITHUB_SHA']
+          previous=None; stable=0
+          for _ in range(36):
+              try:
+                  pair=identity(head)
+                  stable=(stable+1 if pair==previous else 1) if pair[1]==head else 0
+                  previous=pair
+                  if stable==3:
+                      Path(os.environ['RUNNER_TEMP'],'qa48-identity.json').write_text(json.dumps({'head':head,'back':pair[0],'front':pair[1]}))
+                      print('QA48_IDENTITY=PASS'); break
+              except (RuntimeError,subprocess.SubprocessError,OSError,ValueError):
+                  previous=None; stable=0
+              time.sleep(10)
+          else:
+              raise SystemExit('QA48 stable deployment unavailable')
+          PY
+      - name: Preparar datos sinteticos de saldo cero
+        id: fixture
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-lote48-populated-fixture.py
+      - name: Navegador LIVE cobertura poblada
+        id: browser
+        timeout-minutes: 15
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+        run: node .github/qa/qa-lote48-banking-populated.mjs
+      - name: Retirar exclusivamente los registros sinteticos y verificar auditoria
+        id: cleanup
+        if: always() && (steps.fixture.outcome == 'success' || steps.fixture.outcome == 'failure')
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-lote48-populated-fixture.py --cleanup
+      - name: Acreditar identidad final y cobertura poblada
+        if: always() && (steps.browser.outcome == 'success' || steps.browser.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA48_CLEANUP_OUTCOME: ${{ steps.cleanup.outcome }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          p=Path(os.environ['RUNNER_TEMP']); head=os.environ['GITHUB_SHA']
+          pair=json.loads((p/'qa48-identity.json').read_text()); e=json.loads((p/'qa48-populated-evidence.json').read_text()); j=json.loads((p/'qa48-populated-journal.json').read_text())
+          if identity(head)!=(pair['back'],pair['front']) or pair['head']!=head or pair['front']!=head:
+              raise SystemExit('QA48 deployed identity changed')
+          checks=['TENANT_AUTHORITY','SYNTHETIC_ACCOUNTS','POPULATED_LIST','DETAIL','EDIT_PERSISTED','RECONCILIATION_FORMS','POPULATED_PAGINATION','POPULATED_RESPONSIVE','LOGOUT']
+          if e.get('head')!=head or e.get('backend')!=pair['back'] or e.get('frontend')!=head or e.get('checks')!=checks or e.get('widths')!=16 or e.get('unexpectedWrites')!=0 or e.get('result')!='PASS' or e.get('created')!=11 or e.get('edited')!=1:
+              raise SystemExit('QA48 incomplete populated browser evidence')
+          if os.environ['QA48_CLEANUP_OUTCOME']!='success' or j.get('head')!=head or j.get('run')!=os.environ['GITHUB_RUN_ID'] or j.get('cleaned') is not True or j.get('removed')!=11 or j.get('creationAudits')!=11 or j.get('auditComplete') is not True or j.get('editAudit')!=1 or j.get('auditPreserved') is not True or j.get('preexistingPreserved') is not True:
+              raise SystemExit('QA48 fixture cleanup/audit not proven')
+          summary={k:j[k] for k in ('head','run','bankMode','cleaned','removed','creationAudits','auditComplete','editAudit','auditPreserved','preexistingPreserved')}
+          (p/'qa48-populated-cleanup.json').write_text(json.dumps(summary))
+          print('QA48_POPULATED_LIVE_CERTIFICATION=PASS')
+          PY
+      - name: Publicar evidencia sin secretos
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote48-banking-populated
+          path: |
+            ${{ runner.temp }}/qa48-populated-evidence.json
+            ${{ runner.temp }}/qa48-populated-cleanup.json
+            ${{ runner.temp }}/qa48-identity.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Conservar diario de recuperacion solo ante fallo de limpieza
+        if: always() && steps.cleanup.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote48-fixture-recovery
+          path: ${{ runner.temp }}/qa48-populated-journal.json
+          if-no-files-found: warn
+          retention-days: 14

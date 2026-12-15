@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 48: cobertura poblada residual
+
+- Se preservan íntegros CI 49598472814 y LIVE 49608052982 SUCCESS, árbol aplicativo y matriz vigente; no se repiten controles aprobados ni se modifica el coordinador. El alcance residual es listado poblado, detalle, edición real, formularios de conciliación, segunda página y responsive poblado.
+- Una sola ejecución QA con once cuentas sintéticas de saldo cero, alta autenticada por API, edición desde UI con correlación de auditoría, navegación 10+1 y retorno; conciliación se verifica en la UI sin importación ni asiento real. Autoridad empresarial y despliegue exacto obligatorios. Se utiliza un banco elegible existente; únicamente si el catálogo QA está vacío de bancos elegibles, se prepara un banco sintético identificado por la ejecución. No se alteran registros preexistentes. Retiro exacto de datos sintéticos condicionado a diario, identidad, saldo cero, referencias y guard transaccional; conservación de auditoría y verificación de ausencia de residuos. No se deshabilitan FKs ni controles. Si falla el retiro, queda el diario para reconciliación controlada y no hay certificado.
+- Preflight local Node/Python (sintaxis, seis casos de contrato y pruebas negativas de identidad/identificadores), YAML/Bash/Python embebido PASS; los tres blobs coinciden con los archivos validados. Las pruebas DB/navegador reales quedan en GitHub. Matriz 119/150 hasta acreditación de cobertura residual. MAPA_ARQUITECTURA: SIN_CAMBIO. Sin cambios a backend, frontend, otros workflows, permisos, schema, infraestructura o automatizaciones.
+
 ## 2026-12-15 Honduras — Lote 48: CI y LIVE de lectura aprobados
 
 - CI [49598472814](https://github.com/solqaryn/Solqaryn/actions/runs/49598472814), SHA `12fc34a2f0073cf3024c4b6ecc53360d55ea9af1`: SUCCESS, 10/10 jobs efectivos, 53/53 regresiones bancarias, 72 E2E, 99 visuales. Artefactos 16910880299, 16909846165, 16909744389 y 16909247529 verificados por SHA-256 y SHA causal: 2400/2400 resultados responsive, 16/16 para cuentas bancarias.
