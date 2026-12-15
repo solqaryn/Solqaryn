@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 46: redirección raíz publicada para LIVE
+
+- Cierre 45 acreditado en `433eae1c54524e466caa3067f4ae6135f5b1ba18`; matriz 116/150, 45 lotes certificados. Se integra candidato `9cf0b06454c43b0481e09b9f6df1addd61840c7d` con blob de navegador intacto, workflow de ejecución única reanclado al cierre documental real. CI causal 49465592668 y LIVE 45 49536320598 deben seguir SUCCESS; guard exige 150 filas, 116 certificadas, `/login` CERTIFICADA y `/` NO CERTIFICADA. Prueba dirigida de raíz: acceso anónimo, responsive 16 anchos, login desde raíz, fallo y reintento de revalidación empresarial, retorno a la ruta habilitada, reentrada autenticada y logout; sin escrituras comerciales. No modifica runtime ni seguridad, esquema, IAM, infraestructura, coordinación o automatizaciones existentes. No se declara certificación hasta evidencia LIVE. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 45 CERTIFICADO; cierre integral 01–45
 
 **Dictamen vigente: 116/150 rutas CERTIFICADAS (77,33 %), 34 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–45: 45/45 CERTIFICADOS.**
