@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV05 C02-03.M04.06: renderizado acotado de membresías
+- EVENT=DEV05-46466988-C0203-PAGINATION-FF; V17=2000000385. Paginación local de 20 filas con controles accesibles, reinicio al cambiar contexto y límite sin nuevas solicitudes. Mantiene forkJoin, verificación de roles y revocación; no altera autorización ni paginación del servidor. Regresión unitaria de 45 filas y cambio A/B; A0 estática, primera compilación/CI pendiente. Contraste dinámico, zoom nativo y carga progresiva de red no acreditados; no LISTO.
+
 ## 2026-12-15 — DEV02 C15-04.M05.04: selección de cliente en venta
 - EVENT=DEV02-65148A7B-C1504-CLIENTE-FF; V17=2000002297. Invalida inmediatamente selección y cálculo al cambiar búsqueda, limpia datos del cliente anterior, cancela búsquedas obsoletas y distingue objeto Material de texto. Dos regresiones unitarias dirigidas; A0 revisión estática; CI primera compilación/prueba pendiente. No cambia autorización ni certifica UX global; no LISTO.
 

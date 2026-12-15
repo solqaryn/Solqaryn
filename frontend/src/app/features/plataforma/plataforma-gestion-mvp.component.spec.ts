@@ -5,7 +5,7 @@ import { signal } from '@angular/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { PlataformaGestionMvpService, RolEmpresaMvp, UsuarioIdentidadMvp } from '../../core/auth/plataforma-gestion-mvp.service';
+import { PlataformaGestionMvpService, MembresiaEmpresaMvp, RolEmpresaMvp, UsuarioIdentidadMvp } from '../../core/auth/plataforma-gestion-mvp.service';
 import { PlataformaSesionService } from '../../core/auth/plataforma-sesion.service';
 import { PlataformaGestionMvpComponent } from './plataforma-gestion-mvp.component';
 import { PlataformaComponent } from './plataforma.component';
@@ -531,7 +531,7 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
     const identidad = new Subject<UsuarioIdentidadMvp | null>();
     const api = {
       roles: vi.fn((id: number) => id === 1 ? a.asObservable() : b.asObservable()),
-      miembros: vi.fn(() => of([])),
+      miembros: vi.fn((_id: number) => of<MembresiaEmpresaMvp[]>([])),
       tiendas: vi.fn(() => of([])),
       cambiarEstadoEmpresa: vi.fn(() => estado.asObservable()),
       cambiarMembresia: vi.fn(() => estado.asObservable()),
@@ -556,6 +556,39 @@ describe('C02-03.M04.01 — contexto de empresa en superficie operativa real', (
     await f.whenStable();
     return { f, c: f.componentInstance, api, a, b, estado, identidad };
   }
+
+  it('C02-03.M04.06 limita filas visibles y reinicia la página al cambiar empresa', async () => {
+    const { f, c, api, a, b } = await montar();
+    const lote = (empresa: number): MembresiaEmpresaMvp[] => Array.from({ length: 45 }, (_, i) => ({
+      usuarioId: empresa * 100 + i + 1, nombreUsuario: 'cuenta-' + empresa + '-' + i,
+      nombreCompleto: 'Cuenta ' + i, usuarioActivo: true, rolId: empresa,
+      rolNombre: 'Rol ' + empresa, esAdministrador: false, activa: true
+    }));
+    api.miembros.mockImplementation(id => of(lote(id)));
+    c.seleccionarEmpresa('1');
+    a.next([rol(1)]); a.complete();
+    f.detectChanges();
+    const filas = () => f.nativeElement.querySelectorAll('.table-scroll tbody tr');
+    expect(filas().length).toBe(20);
+    expect(c.miembrosVisibles()[0].usuarioId).toBe(101);
+    c.cambiarPaginaMembresias(1);
+    f.detectChanges();
+    expect(c.miembrosVisibles()[0].usuarioId).toBe(121);
+    c.cambiarPaginaMembresias(1);
+    f.detectChanges();
+    expect(filas().length).toBe(5);
+    c.cambiarPaginaMembresias(1);
+    expect(c.paginaMembresiasActual()).toBe(2);
+    expect(api.miembros.mock.calls).toEqual([[1]]);
+    c.seleccionarEmpresa('2');
+    expect(c.miembrosVisibles()).toEqual([]);
+    b.next([rol(2)]); b.complete();
+    f.detectChanges();
+    expect(c.paginaMembresiasActual()).toBe(0);
+    expect(filas().length).toBe(20);
+    expect(c.miembrosVisibles()[0].usuarioId).toBe(201);
+    expect(api.miembros.mock.calls).toEqual([[1], [2]]);
+  });
 
   it('consulta B aunque A esté pendiente e ignora el resultado tardío de A', async () => {
     const { c, api, a, b } = await montar();

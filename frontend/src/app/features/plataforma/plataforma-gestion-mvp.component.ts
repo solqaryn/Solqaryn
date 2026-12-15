@@ -266,7 +266,7 @@ import {
                 <table aria-label="Membresías por empresa">
                   <thead><tr><th scope="col">Cuenta</th><th scope="col">Estado</th><th scope="col">Rol</th><th scope="col">Acciones</th></tr></thead>
                   <tbody>
-                    @for (m of miembros(); track m.usuarioId) {
+                    @for (m of miembrosVisibles(); track m.usuarioId) {
                       <tr>
                         <td><strong>{{ m.nombreUsuario }}</strong><span class="secondary">{{ m.nombreCompleto }}</span></td>
                         <td>{{ m.activa && m.usuarioActivo ? 'Vigente' : 'Sin acceso' }}</td>
@@ -298,6 +298,13 @@ import {
                   </tbody>
                 </table>
               </div>
+              @if (totalPaginasMembresias() > 1) {
+                <div class="membership-pagination" role="group" aria-label="Paginación de membresías">
+                  <span role="status">Página {{ paginaMembresiasActual() + 1 }} de {{ totalPaginasMembresias() }} · {{ miembros().length }} membresías</span>
+                  <button mat-stroked-button type="button" [disabled]="ocupado() || confirmarMembresia() !== null || paginaMembresiasActual() === 0" (click)="cambiarPaginaMembresias(-1)">Anterior</button>
+                  <button mat-stroked-button type="button" [disabled]="ocupado() || confirmarMembresia() !== null || paginaMembresiasActual() + 1 >= totalPaginasMembresias()" (click)="cambiarPaginaMembresias(1)">Siguiente</button>
+                </div>
+              }
             }
           </section>
         }
@@ -335,6 +342,8 @@ import {
     .success, .success-text { color: #256340; }
     .success { border-left: 3px solid #256340; padding-left: 12px; }
     .warning { color: #945500; }
+    .membership-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-start: 8px; }
+    .membership-pagination button { min-block-size: 44px; }
     .table-scroll { max-inline-size: 100%; min-inline-size: 0; max-block-size: min(28rem, 60vh); overflow: auto; }
     .table-scroll:focus-visible { outline: 2px solid var(--color-text, #182435); outline-offset: -2px; }
     table { width: 100%; border-collapse: collapse; }
@@ -367,6 +376,22 @@ export class PlataformaGestionMvpComponent {
   readonly nombreEmpresa = signal('');
   readonly roles = signal<RolEmpresaMvp[]>([]);
   readonly miembros = signal<MembresiaEmpresaMvp[]>([]);
+  private readonly tamanoPaginaMembresias = 20;
+  private readonly paginaMembresias = signal(0);
+  readonly totalPaginasMembresias = computed(() => Math.max(1, Math.ceil(this.miembros().length / this.tamanoPaginaMembresias)));
+  readonly paginaMembresiasActual = computed(() => Math.min(this.paginaMembresias(), this.totalPaginasMembresias() - 1));
+  readonly miembrosVisibles = computed(() => {
+    const inicio = this.paginaMembresiasActual() * this.tamanoPaginaMembresias;
+    return this.miembros().slice(inicio, inicio + this.tamanoPaginaMembresias);
+  });
+
+  cambiarPaginaMembresias(delta: -1 | 1): void {
+    if (this.revocada() || this.cargandoEmpresa() || this.ocupado() || this.confirmarMembresia() !== null) return;
+    const siguiente = this.paginaMembresiasActual() + delta;
+    if (siguiente >= 0 && siguiente < this.totalPaginasMembresias()) {
+      this.paginaMembresias.set(siguiente);
+    }
+  }
   readonly cambiosRoles = signal<Record<number, number>>({});
   readonly cargandoEmpresa = signal(false);
   readonly ocupado = signal(false);
@@ -435,6 +460,7 @@ export class PlataformaGestionMvpComponent {
       this.contextoConfirmacionEstado = null;
       this.confirmarMembresia.set(null);
       this.roles.set([]);
+      this.paginaMembresias.set(0);
       this.miembros.set([]);
       this.tiendasRegistradas.set([]);
       this.buscado.set(null);
@@ -465,6 +491,7 @@ export class PlataformaGestionMvpComponent {
     this.empresaActiva.set(false);
     this.nombreEmpresa.set('');
     this.roles.set([]);
+    this.paginaMembresias.set(0);
     this.miembros.set([]);
     this.cambiosRoles.set({});
     this.rolAsignacion.set(0);
@@ -512,6 +539,7 @@ export class PlataformaGestionMvpComponent {
     const vigente = () => this.empresaId() === id && this.versionRoles === version;
     this.cargandoEmpresa.set(true);
     this.roles.set([]);
+    this.paginaMembresias.set(0);
     this.miembros.set([]);
     forkJoin({ roles: this.api.roles(id), miembros: this.api.miembros(id) })
       .pipe(takeUntil(this.revocacion$), finalize(() => { if (vigente()) this.cargandoEmpresa.set(false); }))
