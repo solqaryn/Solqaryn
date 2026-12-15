@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 45: recuperación de higiene documental
+
+- Run [49536130806](https://github.com/solqaryn/Solqaryn/actions/runs/49536130806), job 152512767065: Scope Lock aprobado; `git diff --check` rechazó una línea vacía al final de la evidencia. El navegador, la autenticación y la preparación Chromium no se ejecutaron. Se elimina la línea vacía y se rearma el único intento QA con padre exacto, preservando equivalencia de runtime respecto de `6ccee4c93046c40b6b4a64e3ca1b3509618e1034`, CI 49465592668 aprobado y arnés original intacto. Se exige diff limpio del changeset acumulado; sin modificación de aplicación, seguridad, base de datos ni automatizaciones. Matriz 115/150, sin certificación nueva hasta evidencia LIVE.
+
 ## 2026-12-15 Honduras — Lote 45: CI acreditado y validación LIVE dirigida
 
 - CI causal [49465592668](https://github.com/solqaryn/Solqaryn/actions/runs/49465592668) SUCCESS, intento 1, SHA `6ccee4c93046c40b6b4a64e3ca1b3509618e1034`, nueve jobs activos aprobados, incluido Scope Lock. Se incorpora arnés LIVE de ejecución única en QA: identidad exacta del despliegue y equivalencia de backend antes/después, usuario QA designado, guard anónimo, 16 anchos, rechazo de credenciales sintéticas inválidas, fallo de red controlado y recuperación, autenticación real, membresía y permisos, expiración local controlada, cierre de sesión y evidencia JSON sin credenciales. Bloqueo de escrituras no-auth; no modifica aplicación, esquema, IAM, datos comerciales, infraestructura ni automatizaciones existentes. No repite CI causal ni certifica LIVE por anticipado. Se conservan 115/150 rutas y 44 lotes certificados. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
