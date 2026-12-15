@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using MySql.Data.MySqlClient;
 using MySql.EntityFrameworkCore.Extensions;
@@ -69,8 +70,25 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                 forged ? ForgedKey : Key, SecurityAlgorithms.HmacSha256)));
     }
 
+    // TestServer-only recording logger; neither HTTP responses nor membership data are mocked.
+    private sealed class SourceAuditCapture : ILogger<C0803IsolatedGymMembershipSource>
+    {
+        public sealed record Entry(int EventId, bool HasException, Dictionary<string, object?> Values);
+        public System.Collections.Concurrent.ConcurrentQueue<Entry> Entries { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel level, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            var values = state is IEnumerable<KeyValuePair<string, object?>> fields
+                ? fields.ToDictionary(p => p.Key, p => p.Value)
+                : new Dictionary<string, object?>();
+            Entries.Enqueue(new Entry(eventId.Id, exception is not null, values));
+        }
+    }
+
     private static async Task<IHost> StartAsync(string connection, bool enableProbe = true,
-        string? membershipConnection = null)
+        string? membershipConnection = null, SourceAuditCapture? sourceAudit = null)
     {
         var settings = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
@@ -96,6 +114,8 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                     services.AddScoped(_ => new C0803IsolatedGymMembershipStore(
                         () => new MySqlConnection(membershipConnection)));
                     services.AddScoped<IC0803VerifiedGymMembershipSource, C0803IsolatedGymMembershipSource>();
+                    if (sourceAudit is not null)
+                        services.AddSingleton<ILogger<C0803IsolatedGymMembershipSource>>(sourceAudit);
                 }
                 services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     .AddJwtBearer(options =>
@@ -301,7 +321,9 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                 insert.Parameters.AddWithValue("@bb", branchB.Id);
                 await insert.ExecuteNonQueryAsync();
             }
-            using var host = await StartAsync(scoped, membershipConnection: membershipConnection);
+            var sourceAudit = new SourceAuditCapture();
+            using var host = await StartAsync(scoped, membershipConnection: membershipConnection,
+                sourceAudit: sourceAudit);
             using var client = host.GetTestClient();
             var jwt = Token(actor.Id);
             using (var anonymous = await ReadAsync(
@@ -395,8 +417,12 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
             await AssertGymGrantAsync("NO_GYM_PREFLIGHT");
             using (var noGrant = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 1, jwt))
                 Assert.Equal(HttpStatusCode.Forbidden, noGrant.StatusCode);
+            var firstAudit = Assert.Single(sourceAudit.Entries);
+            Assert.Equal("Denied", firstAudit.Values["Outcome"]);
+            Assert.Equal("ACTOR_NOT_VERIFIED", firstAudit.Values["ReasonCode"]);
             using (var noJwt = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 1, null))
                 Assert.Equal(HttpStatusCode.Unauthorized, noJwt.StatusCode);
+            Assert.Single(sourceAudit.Entries); // authentication rejects before the source
 
             var gymGrant = new RolPermiso { RolId = roleA.Id, PermisoId = gymPermission.Id };
             db.RolPermisos.Add(gymGrant);
@@ -427,6 +453,13 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                 Assert.Equal(HttpStatusCode.OK, ownB.StatusCode);
                 Assert.Equal("ISOLATED_READ_NO_ERP:4", await ownB.Content.ReadAsStringAsync());
             }
+            var positiveAudits = sourceAudit.Entries.ToArray();
+            Assert.Equal(3, positiveAudits.Length); // initial denial plus separate A/B reads
+            Assert.All(positiveAudits.Skip(1), entry =>
+            {
+                Assert.Equal("ReadOnly", entry.Values["Outcome"]);
+                Assert.Equal("ERP_PROOF_NOT_AVAILABLE", entry.Values["ReasonCode"]);
+            });
             using (var crossA = await ReadSourceAsync(client, tenantB.Id, branchB.Id, 1, jwt))
                 Assert.Equal(HttpStatusCode.Forbidden, crossA.StatusCode);
             using (var crossB = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 1, jwtB))
@@ -435,8 +468,13 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                 Assert.Equal(HttpStatusCode.Forbidden, wrongBranchSource.StatusCode);
             using (var missing = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 999, jwt))
                 Assert.Equal(HttpStatusCode.Forbidden, missing.StatusCode);
+            var beforeForgedAudit = sourceAudit.Entries.Count;
+            Assert.Equal(7, beforeForgedAudit); // A/B crossed, wrong branch and missing resource
+            Assert.All(sourceAudit.Entries.ToArray().Skip(3), entry =>
+                Assert.Equal("Denied", entry.Values["Outcome"]));
             using (var forgedSource = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 1, Token(actor.Id, forged: true)))
                 Assert.Equal(HttpStatusCode.Unauthorized, forgedSource.StatusCode);
+            Assert.Equal(beforeForgedAudit, sourceAudit.Entries.Count);
             using (var wrongTenant = await ReadAsync(client, tenantB.Id, branchB.Id, jwt, true))
                 Assert.Equal(HttpStatusCode.Forbidden, wrongTenant.StatusCode);
             using (var wrongBranch = await ReadAsync(client, tenantA.Id, branchB.Id, jwt, true))
@@ -458,6 +496,28 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                 Assert.Equal(HttpStatusCode.Forbidden, revokedSource.StatusCode);
             using (var unaffectedB = await ReadSourceAsync(client, tenantB.Id, branchB.Id, 1, jwtB))
                 Assert.Equal(HttpStatusCode.OK, unaffectedB.StatusCode);
+            var events = sourceAudit.Entries.ToArray();
+            Assert.Equal(10, events.Length);
+            Assert.Equal(3, events.Count(e => Equals(e.Values["Outcome"], "ReadOnly")));
+            Assert.Equal(7, events.Count(e => Equals(e.Values["Outcome"], "Denied")));
+            Assert.Equal("ReadOnly", events[^1].Values["Outcome"]);
+            Assert.Equal("ERP_PROOF_NOT_AVAILABLE", events[^1].Values["ReasonCode"]);
+            Assert.All(events, entry =>
+            {
+                Assert.Equal(80307, entry.EventId);
+                Assert.False(entry.HasException);
+                Assert.Equal(new[] { "AuditAttempt", "Outcome", "ReasonCode", "{OriginalFormat}" },
+                    entry.Values.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+                Assert.NotEqual(Guid.Empty, Assert.IsType<Guid>(entry.Values["AuditAttempt"]));
+                Assert.Contains(Assert.IsType<string>(entry.Values["ReasonCode"]), new[]
+                {
+                    "INVALID_SCOPE", "ACTOR_NOT_VERIFIED", "SNAPSHOT_UNAVAILABLE_OR_REJECTED",
+                    "AUTHORITY_CHANGED", "ERP_PROOF_NOT_AVAILABLE", "SOURCE_UNAVAILABLE"
+                });
+                Assert.Equal("Gym isolated membership read {AuditAttempt} {Outcome} {ReasonCode}",
+                    entry.Values["{OriginalFormat}"]);
+            });
+            Assert.Equal(events.Length, events.Select(e => e.Values["AuditAttempt"]).Distinct().Count());
             await using (var sql = new MySqlConnection(scoped))
             {
                 await sql.OpenAsync();

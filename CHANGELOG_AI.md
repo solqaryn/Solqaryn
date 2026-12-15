@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV04 C08-03.M03.06 evidencia de auditoría HTTP aislada
+- EVENT=DEV04-4D285E32-C0803-AUDIT-HTTP; V17=2000001243. Extiende prueba TestServer JWT/RBAC y MySQL real A/B existente con logger de captura sólo DI de test: resultados de lectura propia, denegaciones cruzadas/revocación, ausencia de ejecución del proveedor ante JWT ausente/falso, esquema de eventos fijo sin PII ni excepciones y correlaciones opacas únicas. No cambia código productivo, rutas, esquema, permisos ni hardware. A0 revisión estática; primera compilación/CI pendiente; no demuestra logger obligatorio ni retención productiva, no A5/LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV03 C08-03.M03.06 auditoría de membresías aisladas
 - EVENT=DEV03-32BB1B07-C0803M0306-FF; V17=2000001243. Eventos estructurados de resultado/código fijo y correlación opaca por intento en Application y proveedor aislado; no IDs privados, payload, JWT ni excepciones crudas. Fallo de logger deniega sin exposición. Extensión del ensayo MySQL A/B con captura estructurada y negativos; no ERP, puerta, grants, DI productiva ni esquema nuevo. A0 revisión estática, CI primera compilación y pruebas pendientes; no A5/LISTO. Revert ordinario dev.
 
