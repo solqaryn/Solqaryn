@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 DEV03 C14-02.M06.06 - fixture host/cache y UoW real
+
+- EVENT=DEV03-3ABF6E5F-C1402-UOW-FF; V17=2000002089. Corrige la composición del TestServer HTTP/MySQL al registrar el mismo IUnitOfWork scoped real que Program.cs exige desde da1fde4a. Fallo observado en job 152182118620 (188/189): CategoriaService no resolvía IUnitOfWork; se mantienen todas las aserciones, aislamiento, repositorios y pruebas originales. Solo fixture y CHANGELOG; no cambio runtime, autorización, datos ni esquema. Revisión estática, primera CI correctiva pendiente; no A5/LISTO terminal. Revert ordinario dev.
+
 ## 2026-12-14 DEV02 C15-04.M05.04 - edición de compras fail-closed
 
 - EVENT=DEV02-DA6BB46B-C1504-COMPRA-FF; V17=2000002297. Se valida el identificador antes de consultar, se exige coincidencia de la lectura y se bloquea formulario/guardado ante fallo de carga. Regresión autenticada en aceptación ERP para identificadores inválidos a 320/1366 px. Sin cambios de API, RBAC o esquema. Revisión estática; compilación y CI real pendientes, no A5/LISTO ni cobertura UX global acreditada.

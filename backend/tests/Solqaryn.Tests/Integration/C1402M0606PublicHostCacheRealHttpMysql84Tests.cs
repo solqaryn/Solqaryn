@@ -112,6 +112,7 @@ public sealed class C1402M0606PublicHostCacheRealHttpMysql84Tests
                         services.AddScoped<IEmpresaConfiguracionRepository, EmpresaConfiguracionRepository>();
                         services.AddScoped<IPublicStoreTenantKeyProvider, PublicStoreTenantKeyProvider>();
                         services.AddScoped<ICategoriaRepository, CategoriaRepository>();
+                        services.AddScoped<IUnitOfWork, UnitOfWork>();
                         services.AddScoped<ICategoriaService, CategoriaService>();
                         services.AddScoped<ITiendaBootstrapService, TiendaBootstrapService>();
                         services.AddSingleton(Mock.Of<ICurrentUserService>());
