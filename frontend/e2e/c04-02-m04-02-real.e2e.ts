@@ -418,3 +418,102 @@ for (const tenant of [1, 2]) {
     await page.screenshot({ path: `test-results/c0402-branding-${tenant}.png` });
   });
 }
+
+
+/** C04-02.M04.06: independent progressive disclosure of actual responses.
+ * Delays are deliberately controlled at the browser boundary, not a latency
+ * benchmark. Every response body comes from the real isolated JWT/MySQL API.
+ */
+for (const tenant of [1, 2]) {
+  test('C0402 progressive loading and local table scroll, tenant ' + tenant, async ({ page, request }) => {
+    await session(page, request, tenant === 1 ? 'c0402_admin_a' : 'c0402_admin_b', tenant);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 900 });
+    const card = page.locator('.saas-card');
+    const plan = card.getByRole('heading', { name: tenant === 1 ? 'Plan C0402 A' : 'Plan C0402 B' });
+    const ownRow = card.getByRole('row', { name: tenant === 1 ? 'USUARIOS 7' : 'USUARIOS 19' });
+    const foreignCode = tenant === 1 ? 'C0402B' : 'C0402A';
+    expect((await openSubscription(page, tenant)).status()).toBe(200);
+    await expect(plan).toBeVisible();
+    await expect(ownRow).toBeVisible();
+    await expect(card.locator('.module-tile')).toHaveCount(4);
+    await plan.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: 'test-results/c0402-progress-' + tenant + '-before.png', fullPage: true });
+
+    const prefix = '/saas/tenants/' + tenant + '/';
+    const isChild = (url: URL) => ['localhost', '127.0.0.1'].includes(url.hostname) &&
+      url.protocol === 'http:' && url.port === '5005' &&
+      (url.pathname === prefix + 'limites' ||
+       (url.pathname.startsWith(prefix + 'modulos/') && url.pathname.endsWith('/entitlement')));
+    let releaseLimits!: () => void;
+    let releaseModules!: () => void;
+    const holdLimits = new Promise<void>(resolve => { releaseLimits = resolve; });
+    const holdModules = new Promise<void>(resolve => { releaseModules = resolve; });
+    const observed = { limits: 0, modules: 0 };
+    const mutations: string[] = [];
+    page.on('request', req => {
+      if (req.method() !== 'GET' && /\/saas\/tenants\//.test(new URL(req.url()).pathname)) mutations.push(req.method());
+    });
+    await page.route(isChild, async route => {
+      if (route.request().method() !== 'GET') { await route.continue(); return; }
+      const limits = new URL(route.request().url()).pathname === prefix + 'limites';
+      const real = await route.fetch();
+      expect(real.status()).toBe(200);
+      expect((await real.json()).success).toBe(true);
+      if (limits) { observed.limits++; await holdLimits; }
+      else { observed.modules++; await holdModules; }
+      await route.fulfill({ response: real });
+    });
+    const refresh = card.getByRole('button', { name: 'Actualizar' });
+    const limitsState = card.getByRole('status').filter({ hasText: 'Cargando límites' });
+    const modulesState = card.getByRole('status').filter({ hasText: 'Verificando módulos del plan' });
+    try {
+      await refresh.press('Enter');
+      await expect.poll(() => observed).toEqual({ limits: 1, modules: 4 });
+      await expect(plan).toBeVisible();
+      await expect(limitsState).toBeVisible();
+      await expect(modulesState).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Filtrar' })).toBeDisabled();
+      await expect(card.locator('.module-tile, .table-wrap')).toHaveCount(0);
+      await expect(card.getByText(foreignCode, { exact: true })).toHaveCount(0);
+      await page.screenshot({ path: 'test-results/c0402-progress-' + tenant + '-held.png', fullPage: true });
+      releaseLimits();
+      await expect(ownRow).toBeVisible();
+      await expect(modulesState).toBeVisible();
+      await expect(plan).toBeVisible();
+      await expect(card.locator('.module-tile')).toHaveCount(0);
+      await page.screenshot({ path: 'test-results/c0402-progress-' + tenant + '-limits.png', fullPage: true });
+      releaseModules();
+      await expect(card.locator('.module-tile')).toHaveCount(4);
+      await expect(modulesState).toHaveCount(0);
+      await expect(limitsState).toHaveCount(0);
+    } finally {
+      releaseLimits();
+      releaseModules();
+      await page.unroute(isChild);
+    }
+    expect(mutations).toEqual([]);
+    for (const width of [320, 390, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(plan).toBeVisible();
+      await expect(ownRow).toBeVisible();
+      await expect(card.getByText(foreignCode, { exact: true })).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() =>
+        document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+      const table = card.locator('.table-wrap');
+      await expect(table).toBeVisible();
+      if (width === 320) {
+        const local = await table.evaluate(el => {
+          const original = el.scrollLeft;
+          el.scrollLeft = el.scrollWidth;
+          const moved = el.scrollLeft;
+          el.scrollLeft = original;
+          return { moved, overflow: getComputedStyle(el).overflowX };
+        });
+        expect(local.moved).toBeGreaterThan(0);
+        expect(['auto', 'scroll']).toContain(local.overflow);
+      }
+      await page.screenshot({ path: 'test-results/c0402-progress-' + tenant + '-' + width + '.png', fullPage: true });
+    }
+  });
+}

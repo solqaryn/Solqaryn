@@ -1,3 +1,6 @@
+## 2026-12-15 — DEV03 C04-02.M04.06: verificación de carga progresiva A/B
+- EVENT_ID=DEV03-8B6CDBDA-C0402M0406-FF; V17=2000000637. Extiende Playwright real Angular/JWT/MySQL 8.4 con retención controlada de respuestas auténticas de límites y módulos; plan visible, controles de carga, entrega independiente, sin mutación ni datos cruzados, scroll local y 5 anchos con movimiento reducido, capturas antes/durante/después. SKREF-03 2149fcce y SKREF-10 68089669 (orígenes/pins leídos, sin instalar/ejecutar scripts externos). No cambio runtime, autorización, workflow ni entorno. No benchmark ni cierre terminal; revisión estática, primera CI causal pendiente, sin A5/LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV03 C02-01.M06.06: regresión causal JWT ambiguo
 - EVENT_ID=DEV03-8B6CDBDA-C0201M0606-FF; V17=2000000325. Amplía el Fact adversarial HTTP JWT firmado/MySQL 8.4 A/B con identidad y rol duplicados iguales y conflictivos, 401 y ausencia de nombres tenant en selector/listado. Conserva revocación, host falso y aislamiento anteriores. Solo prueba, sin cambiar runtime, autorización, workflows ni entorno; revisión estática, primera CI causal pendiente, no A5/LISTO ni certificación global UX. Revert ordinario dev.
 
