@@ -1,5 +1,13 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## 2026-12-14 Honduras — Lote 42 CERTIFICADO; cierre integral 01–42
+
+**Dictamen vigente: 111/150 rutas CERTIFICADAS (74 %), 39 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–42: 42/42 CERTIFICADOS.**
+
+- Se cierran exclusivamente `/tienda` y `/tienda/producto/demo` (patrón dinámico), conservando las 109 rutas anteriores. CI [49424791584](https://github.com/solqaryn/Solqaryn/actions/runs/49424791584) SUCCESS, intento 1, SHA `9d8e20f5d49f01ae2eda6f0e469efd84a6339051`: Scope Lock, backend, frontend (46 E2E storefront, tres regresiones nuevas, 102 visuales restantes), barrido en cuatro grupos y smoke aprobados.
+- LIVE [49429153813](https://github.com/solqaryn/Solqaryn/actions/runs/49429153813), [job 152149422130](https://github.com/solqaryn/Solqaryn/actions/runs/49429153813/job/152149422130), SHA `4bcf41207036f69bb36d26abbd52c1ce9b48e548`, intento 1 SUCCESS. Todos los pasos aprobados; marcadores QA_LOTE42_FIXTURE_SCOPE_SELFTEST, QA_LOTE42_CAUSAL_EQUIVALENCE, QA_LOTE42_INNODB_GUARD, QA_LOTE42_FIXTURE_CREATED, QA_LOTE42_PUBLIC_POPULATED_BROWSER, QA_LOTE42_FIXTURE_DB_CLEANUP, QA_LOTE42_PUBLIC_CLEANUP y QA_LOTE42_LIVE_CERTIFICATION = PASS. Portada poblada, navegación, detalle, 404 real, recuperación de transporte, aislamiento, 16 anchos, identidad causal estable, preservación de datos preexistentes y retirada exclusiva de fixtures acreditados por el arnés. Limpieza independiente SUCCESS. [Artefacto 16827604296](https://github.com/solqaryn/Solqaryn/actions/runs/49429153813/artifacts/16827604296), digest declarado sha256:ab29130ad9cd81c9f775bbd7e733d6a2314b907728669080b4e140505bd253fb; se verificaron logs y metadatos, no se recalculó el ZIP.
+- Favoritos autenticados y concurrencia acreditados en CI, no como mutación LIVE. No se efectuaron compras, escrituras HTTP comerciales ni conexiones a proveedores. Cierre documental exclusivamente, equivalente al árbol probado; sin cambio de runtime, workflows, esquema, IAM ni infraestructura. MAPA_ARQUITECTURA: SIN_CAMBIO. Revert documental como rollback. Siguiente lote 43: carrito y checkout, sujeto a validaciones de su alcance; no se certifican aquí.
+
 ## 2026-12-14 Honduras — Lote 41 CERTIFICADO; cierre integral 01–41
 
 **Dictamen vigente: 109/150 rutas CERTIFICADAS (72,67 %), 41 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–41: 41/41 CERTIFICADOS.**
