@@ -42,14 +42,15 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   }
   // A shared-storage logout or replacement login must not dispatch a request
   // using this tab's stale in-memory identity. Never adopt storage as authority.
+  // Login is the only anonymous credential exchange. It must not inherit an
+  // expired or otherwise obsolete base/tenant credential, even after reload.
+  const loginUrl = environment.apiUrl.replace(/\/$/, '') + '/auth/login';
+  if (req.method === 'POST' && req.urlWithParams === loginUrl) {
+    return next(req.clone({
+      headers: req.headers.delete('Authorization').delete(TENANT_HEADER).delete('X-Sucursal-Id')
+    }));
+  }
   if (token && tokenPersistido !== token) {
-    const apiBase = environment.apiUrl.replace(/\/$/, '');
-    // An explicit login is the recovery path; it must be unauthenticated.
-    if (req.method === 'POST' && req.url === `${apiBase}/auth/login`) {
-      return next(req.clone({
-        headers: req.headers.delete('Authorization').delete(TENANT_HEADER)
-      }));
-    }
     return throwError(() => ({ status: 401, message: 'La sesión cambió. Inicia sesión nuevamente.' }));
   }
   if (token && authService.isTokenExpired()) {

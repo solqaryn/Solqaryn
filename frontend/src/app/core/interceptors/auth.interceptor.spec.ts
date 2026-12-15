@@ -12,11 +12,13 @@ describe('Auth interceptor - identidad plataforma y tenant aislados', () => {
   let testing: HttpTestingController;
   let token: string | null;
   let revision: number;
+  let expired: boolean;
   let cerrarPor401: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     token = 'signed-test-only';
     revision = 0;
+    expired = false;
     cerrarPor401 = vi.fn();
     localStorage.setItem('solqaryn_token', token);
     localStorage.setItem('solqaryn_empresa_solicitada_id', '1');
@@ -24,7 +26,7 @@ describe('Auth interceptor - identidad plataforma y tenant aislados', () => {
       providers: [
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
-        { provide: AuthService, useValue: { getToken: () => token, getSessionRevision: () => revision, isTokenExpired: () => false } },
+        { provide: AuthService, useValue: { getToken: () => token, getSessionRevision: () => revision, isTokenExpired: () => expired } },
         { provide: SessionActivityService, useValue: { cerrarPor401 } }
       ]
     });
@@ -168,5 +170,40 @@ describe('Auth interceptor - identidad plataforma y tenant aislados', () => {
     expect(req.request.headers.has('X-Empresa-Id')).toBe(false);
     req.flush({ success: true, data: {} });
     expect(cerrarPor401).not.toHaveBeenCalled();
+  });
+
+  it('permite un nuevo login con JWT expirado sin enviar credenciales anteriores', () => {
+    expired = true;
+    const url = environment.apiUrl.replace(/\/$/, '') + '/auth/login';
+    http.post(url, {}, { headers: { Authorization: 'Bearer old', 'X-Empresa-Id': '1', 'X-Sucursal-Id': '5' } }).subscribe();
+    const req = testing.expectOne(url);
+    expect(req.request.headers.has('Authorization')).toBe(false);
+    expect(req.request.headers.has('X-Empresa-Id')).toBe(false);
+    expect(req.request.headers.has('X-Sucursal-Id')).toBe(false);
+    req.flush({ success: true, data: {} });
+    expect(cerrarPor401).not.toHaveBeenCalled();
+  });
+
+  it('no usa el JWT vigente ni cierra la sesión por credenciales de login inválidas', () => {
+    const url = environment.apiUrl.replace(/\/$/, '') + '/auth/login';
+    let status = 0;
+    http.post(url, {}).subscribe({ error: e => { status = e.status; } });
+    const req = testing.expectOne(url);
+    expect(req.request.headers.has('Authorization')).toBe(false);
+    req.flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(status).toBe(401);
+    expect(cerrarPor401).not.toHaveBeenCalled();
+  });
+
+  it('mantiene bloqueo de JWT expirado en rutas protegidas y no amplía la excepción a query strings', () => {
+    expired = true;
+    const url = environment.apiUrl.replace(/\/$/, '') + '/auth/login?extra=1';
+    let rejected = 0;
+    http.post(url, {}).subscribe({ error: e => { if (e.status === 401) rejected++; } });
+    testing.expectNone(url);
+    const protectedUrl = environment.apiUrl + '/tenant-context/1';
+    http.get(protectedUrl).subscribe({ error: e => { if (e.status === 401) rejected++; } });
+    testing.expectNone(protectedUrl);
+    expect(rejected).toBe(2);
   });
 });

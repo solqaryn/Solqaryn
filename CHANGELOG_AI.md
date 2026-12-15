@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV03 C03-01.M03.05: recuperación de inicio de sesión expirado
+- EVENT=DEV03-930C0943-C0301-LOGIN-RECOVERY; V17=2000000450. El POST exacto de login es anónimo y no hereda JWT/tenant/sucursal anterior, incluso si expiró; 401 de credenciales no invalida otra sesión desde este intercambio. Rutas protegidas y credencial contextual mantienen sus controles. Tres regresiones dirigidas positivas/negativas; sin cambio de API, roles, esquema ni proveedor. A0 diff estático; primera compilación y CI causal pendientes, no A5/LISTO anticipado. Revert ordinario dev.
+
 ## 2026-12-15 — DEV02 C07-01.M06.06 — reparación de fixture histórico A/B
 - CI 49535195297/job 152509518364 falló en la aserción histórica de SKU de A: el fixture construía B antes de consultar A usando HttpContextAccessor ambiente. Separar las consultas por tenant, comprobar el tenant efectivo y conservar las negativas históricas, añadiendo positivas activas de B. Solo prueba dirigida, sin cambios runtime/RBAC/índice/esquema; primera compilación y ejecución MySQL/JWT en CI pendientes. Owner DEV01 y H/I intactos; no A5 ni LISTO anticipados. EVENT_ID DEV02-32702AAD-C0701-FIXTURE-FF. Revert ordinario dev.
 
