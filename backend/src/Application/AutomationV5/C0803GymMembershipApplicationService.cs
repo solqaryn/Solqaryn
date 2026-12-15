@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Rules = global::Solqaryn.Domain.AutomationV5.C0803GymMembershipDomainRules;
 
 namespace Solqaryn.Application.AutomationV5;
@@ -31,15 +32,18 @@ public sealed class C0803GymMembershipApplicationService
     private readonly IC0803VerifiedGymActorSource _actors;
     private readonly IC0803VerifiedGymMembershipSource _memberships;
     private readonly TimeProvider _clock;
+    private readonly ILogger<C0803GymMembershipApplicationService>? _audit;
 
     public C0803GymMembershipApplicationService(
         IC0803VerifiedGymActorSource actors,
         IC0803VerifiedGymMembershipSource memberships,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ILogger<C0803GymMembershipApplicationService>? audit = null)
     {
         _actors = actors ?? throw new ArgumentNullException(nameof(actors));
         _memberships = memberships ?? throw new ArgumentNullException(nameof(memberships));
         _clock = clock ?? TimeProvider.System;
+        _audit = audit;
     }
 
     public sealed record ClientIntent(
@@ -70,18 +74,37 @@ public sealed class C0803GymMembershipApplicationService
         ClientIntent? intent, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var attempt = Guid.NewGuid();
+        Preparation Finish(string code, bool candidate = false)
+        {
+            // Reason codes are selected exclusively by server rules, never by client text.
+            // Do not log actor, tenant, member, request values or exception details.
+            try
+            {
+                _audit?.LogInformation(new EventId(80306, "GymMembershipPreparation"),
+                    "Gym membership preparation {AuditAttempt} {Outcome} {ReasonCode}",
+                    attempt, candidate ? "CandidateForRecheck" : "Denied", code);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+            {
+                // A logging failure is not a reason to expose the original exception or grant access.
+                return new Preparation("GYM_AUDIT_UNAVAILABLE");
+            }
+            return new Preparation(code);
+        }
+
         if (intent is null || intent.MemberId <= 0 || intent.PlanId <= 0 ||
             intent.BranchId <= 0 || intent.ExpectedVersion <= 0)
-            return Deny("INVALID_MEMBER_PLAN_BRANCH_OR_VERSION");
+            return Finish("INVALID_MEMBER_PLAN_BRANCH_OR_VERSION");
         if (intent.ClientTenantOverride || intent.ClaimsPaymentConfirmed ||
             intent.RequestsOfflineAccess || intent.RequestsDoorOpening)
-            return Deny("UNTRUSTED_CLIENT_ACCESS_PAYMENT_OR_TENANT_REQUEST");
+            return Finish("UNTRUSTED_CLIENT_ACCESS_PAYMENT_OR_TENANT_REQUEST");
 
         AuthenticatedContext? context;
         try { context = await _actors.ReadCurrentAsync(cancellationToken); }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { return Deny("TRUSTED_GYM_ACTOR_SOURCE_UNAVAILABLE"); }
+        { return Finish("TRUSTED_GYM_ACTOR_SOURCE_UNAVAILABLE"); }
         cancellationToken.ThrowIfCancellationRequested();
 
         var actor = context?.Actor;
@@ -91,11 +114,11 @@ public sealed class C0803GymMembershipApplicationService
             !context.CurrentTenantResolved || !actor.JwtVerified ||
             !actor.SaaSMembershipActive || !actor.GymPermissionGrantedByServer ||
             actor.PermissionRevoked)
-            return Deny("SIGNED_JWT_CURRENT_TENANT_AND_RBAC_REQUIRED");
+            return Finish("SIGNED_JWT_CURRENT_TENANT_AND_RBAC_REQUIRED");
 
         // Prevent cross-branch probing before touching a private record.
         if (actor.AuthorizedBranchId != intent.BranchId)
-            return Deny("CROSS_BRANCH_ACCESS_DENIED");
+            return Finish("CROSS_BRANCH_ACCESS_DENIED");
 
         VerifiedMembership? trusted;
         try
@@ -105,13 +128,13 @@ public sealed class C0803GymMembershipApplicationService
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { return Deny("TRUSTED_GYM_MEMBERSHIP_SOURCE_UNAVAILABLE"); }
+        { return Finish("TRUSTED_GYM_MEMBERSHIP_SOURCE_UNAVAILABLE"); }
         cancellationToken.ThrowIfCancellationRequested();
 
         var member = trusted?.Snapshot;
         if (member is null || !trusted!.FromTrustedTenantScopedStore ||
             !trusted.CurrentVersionRead || !trusted.CurrentErpReconciliationVerified)
-            return Deny("FRESH_TENANT_SCOPED_MEMBER_AND_ERP_PROOF_REQUIRED");
+            return Finish("FRESH_TENANT_SCOPED_MEMBER_AND_ERP_PROOF_REQUIRED");
 
         // Never use a client clock, paid assertion or tenant header as authority.
         var request = new Rules.AccessRequest(
@@ -120,9 +143,7 @@ public sealed class C0803GymMembershipApplicationService
             DeviceOffline: false, ClientClaimsPaid: false);
         var decision = Rules.Evaluate(actor, member, request);
         return decision.CandidateForBackendRevalidation
-            ? new Preparation("GYM_MEMBERSHIP_CANDIDATE_REQUIRES_LIVE_BACKEND_GATE")
-            : Deny(decision.Code);
+            ? Finish("GYM_MEMBERSHIP_CANDIDATE_REQUIRES_LIVE_BACKEND_GATE", true)
+            : Finish(decision.Code);
     }
-
-    private static Preparation Deny(string code) => new(code);
 }

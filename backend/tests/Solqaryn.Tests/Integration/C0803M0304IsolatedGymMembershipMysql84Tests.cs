@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using MySqlConnector;
 using Xunit;
 using Solqaryn.Application.AutomationV5;
@@ -70,7 +71,9 @@ public sealed class C0803M0304IsolatedGymMembershipMysql84Tests
             // M03.05: real isolated SQL through the application provider contract.
             // The actor is a fixture, not a JWT/permission grant in a live tenant.
             var actors = new FixtureActorSource(10, 7);
-            var source = new C0803IsolatedGymMembershipSource(actors, store);
+            var sourceAudit = new AuditCapture<C0803IsolatedGymMembershipSource>();
+            var preparationAudit = new AuditCapture<Service>();
+            var source = new C0803IsolatedGymMembershipSource(actors, store, sourceAudit);
             var verified = Assert.IsType<Service.VerifiedMembership>(
                 await source.ReadCurrentAsync(10, 1, CancellationToken.None));
             Assert.Equal(3, verified.Snapshot!.PlanId);
@@ -108,12 +111,40 @@ public sealed class C0803M0304IsolatedGymMembershipMysql84Tests
                 .ReadCurrentAsync(10, 1, CancellationToken.None));
             Assert.Equal(0, deniedReads);
             actors.Context = FixtureActorSource.Create(10, 7);
-            var app = new Service(actors, source);
+            var app = new Service(actors, source, audit: preparationAudit);
             var preparation = await app.PrepareAsync(new Service.ClientIntent(1, 3, 7, 1));
             Assert.Equal("FRESH_TENANT_SCOPED_MEMBER_AND_ERP_PROOF_REQUIRED", preparation.Code);
             Assert.False(preparation.RequiresAtomicAuthenticatedBackendRecheck);
             Assert.False(preparation.AuthorizesDoorOrHardware);
             Assert.False(preparation.AuthorizesJwtRbacOrPayments);
+            // Real MySQL A/B reads and rejection paths emit only opaque and
+            // fixed structured audit values. An ERP-unverified read is not an access grant.
+            Assert.Contains(sourceAudit.Entries, e => Equals(e["Outcome"], "ReadOnly") &&
+                Equals(e["ReasonCode"], "ERP_PROOF_NOT_AVAILABLE"));
+            Assert.Contains(sourceAudit.Entries, e => Equals(e["ReasonCode"], "ACTOR_NOT_VERIFIED"));
+            Assert.Contains(sourceAudit.Entries, e => Equals(e["ReasonCode"], "SNAPSHOT_UNAVAILABLE_OR_REJECTED"));
+            var entry = Assert.Single(preparationAudit.Entries);
+            Assert.Equal("Denied", entry["Outcome"]);
+            Assert.Equal("FRESH_TENANT_SCOPED_MEMBER_AND_ERP_PROOF_REQUIRED", entry["ReasonCode"]);
+            var attempts = sourceAudit.Entries.Concat(preparationAudit.Entries).ToArray();
+            Assert.All(attempts, e =>
+            {
+                Assert.Equal(new[] { "AuditAttempt", "Outcome", "ReasonCode", "{OriginalFormat}" },
+                    e.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+                Assert.NotEqual(Guid.Empty, Assert.IsType<Guid>(e["AuditAttempt"]));
+            });
+            Assert.Equal(attempts.Length, attempts.Select(e => e["AuditAttempt"]).Distinct().Count());
+
+            // Logging failures must not expose private snapshots or exception details.
+            var unavailableAuditSource = new C0803IsolatedGymMembershipSource(actors, store,
+                new AuditCapture<C0803IsolatedGymMembershipSource> { Fail = true });
+            Assert.Null(await unavailableAuditSource.ReadCurrentAsync(10, 1, CancellationToken.None));
+            var unavailableAuditApp = new Service(actors, source,
+                audit: new AuditCapture<Service> { Fail = true });
+            var safeFailure = await unavailableAuditApp.PrepareAsync(new Service.ClientIntent(1, 3, 7, 1));
+            Assert.Equal("GYM_AUDIT_UNAVAILABLE", safeFailure.Code);
+            Assert.False(safeFailure.RequiresAtomicAuthenticatedBackendRecheck);
+            Assert.False(safeFailure.AuthorizesDoorOrHardware);
             using (var cancelled = new CancellationTokenSource())
             {
                 cancelled.Cancel();
@@ -152,6 +183,23 @@ public sealed class C0803M0304IsolatedGymMembershipMysql84Tests
             await using var drop = admin.CreateCommand();
             drop.CommandText = "DROP DATABASE " + schema;
             await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private sealed class AuditCapture<T> : ILogger<T>
+    {
+        public List<Dictionary<string, object?>> Entries { get; } = new();
+        public bool Fail { get; init; }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel level, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (Fail) throw new InvalidOperationException("synthetic audit failure");
+            Assert.Null(exception);
+            Assert.True(eventId.Id is 80306 or 80307);
+            Entries.Add(Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(state)
+                .ToDictionary(p => p.Key, p => p.Value));
         }
     }
 

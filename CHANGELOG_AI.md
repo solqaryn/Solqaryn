@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV03 C08-03.M03.06 auditoría de membresías aisladas
+- EVENT=DEV03-32BB1B07-C0803M0306-FF; V17=2000001243. Eventos estructurados de resultado/código fijo y correlación opaca por intento en Application y proveedor aislado; no IDs privados, payload, JWT ni excepciones crudas. Fallo de logger deniega sin exposición. Extensión del ensayo MySQL A/B con captura estructurada y negativos; no ERP, puerta, grants, DI productiva ni esquema nuevo. A0 revisión estática, CI primera compilación y pruebas pendientes; no A5/LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV03 C03-01.M03.05: recuperación de inicio de sesión expirado
 - EVENT=DEV03-930C0943-C0301-LOGIN-RECOVERY; V17=2000000450. El POST exacto de login es anónimo y no hereda JWT/tenant/sucursal anterior, incluso si expiró; 401 de credenciales no invalida otra sesión desde este intercambio. Rutas protegidas y credencial contextual mantienen sus controles. Tres regresiones dirigidas positivas/negativas; sin cambio de API, roles, esquema ni proveedor. A0 diff estático; primera compilación y CI causal pendientes, no A5/LISTO anticipado. Revert ordinario dev.
 

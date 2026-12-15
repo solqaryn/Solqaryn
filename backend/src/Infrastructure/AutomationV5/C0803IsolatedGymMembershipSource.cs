@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Solqaryn.Application.AutomationV5;
 using Service = Solqaryn.Application.AutomationV5.C0803GymMembershipApplicationService;
 
@@ -10,7 +11,8 @@ namespace Solqaryn.Infrastructure.AutomationV5;
 /// </summary>
 public sealed class C0803IsolatedGymMembershipSource(
     IC0803VerifiedGymActorSource actors,
-    C0803IsolatedGymMembershipStore store) : IC0803VerifiedGymMembershipSource
+    C0803IsolatedGymMembershipStore store,
+    ILogger<C0803IsolatedGymMembershipSource>? audit = null) : IC0803VerifiedGymMembershipSource
 {
     private static bool Valid(Service.AuthenticatedContext? context, int tenantId) =>
         context is { FromTrustedServer: true, SignedJwtValidated: true,
@@ -24,30 +26,53 @@ public sealed class C0803IsolatedGymMembershipSource(
         int tenantId, int memberId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (tenantId <= 0 || memberId <= 0) return null;
+        var attempt = Guid.NewGuid();
+        bool TryAudit(string outcome, string reason)
+        {
+            try
+            {
+                audit?.LogInformation(new EventId(80307, "GymMembershipSource"),
+                    "Gym isolated membership read {AuditAttempt} {Outcome} {ReasonCode}",
+                    attempt, outcome, reason);
+                return true;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+            {
+                // Do not log raw exceptions or return private data on a logger failure.
+                return false;
+            }
+        }
+        Service.VerifiedMembership? Reject(string reason)
+        {
+            TryAudit("Denied", reason);
+            return null;
+        }
+        if (tenantId <= 0 || memberId <= 0) return Reject("INVALID_SCOPE");
         try
         {
             var before = await actors.ReadCurrentAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (!Valid(before, tenantId)) return null;
+            if (!Valid(before, tenantId)) return Reject("ACTOR_NOT_VERIFIED");
             var actor = before!.Actor!;
             var snapshot = await store.ReadAsync(actor.TenantEmpresaId, memberId,
                 actor.AuthorizedBranchId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (snapshot is null || snapshot.TenantEmpresaId != actor.TenantEmpresaId ||
                 snapshot.BranchId != actor.AuthorizedBranchId || snapshot.MemberId != memberId ||
-                snapshot.Version <= 0 || snapshot.ErpPaymentReconciled) return null;
+                snapshot.Version <= 0 || snapshot.ErpPaymentReconciled)
+                return Reject("SNAPSHOT_UNAVAILABLE_OR_REJECTED");
             var after = await actors.ReadCurrentAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (!Valid(after, tenantId) || after != before) return null;
+            if (!Valid(after, tenantId) || after != before) return Reject("AUTHORITY_CHANGED");
 
             // Only the isolated membership snapshot and version were read.
             // No authoritative ERP source exists in this adapter; the
             // application service must deny the eligibility candidate.
+            if (!TryAudit("ReadOnly", "ERP_PROOF_NOT_AVAILABLE")) return null;
             return new Service.VerifiedMembership(snapshot, true, true, false);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { return null; }
+        { return Reject("SOURCE_UNAVAILABLE"); }
     }
 }
