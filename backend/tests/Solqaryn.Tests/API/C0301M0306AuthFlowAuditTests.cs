@@ -53,7 +53,7 @@ public sealed class C0301M0306AuthFlowAuditTests
     [InlineData(typeof(AuthController), nameof(AuthController.Login), 401, "LOGIN", "REJECTED")]
     [InlineData(typeof(AuthController), nameof(AuthController.Login), 429, "LOGIN", "REJECTED")]
     [InlineData(typeof(AuthController), nameof(AuthController.Renovar), 401, "REFRESH", "REJECTED")]
-    [InlineData(typeof(TenantContextController), nameof(TenantContextController.ResolverLoginSoloDev), 200, "TENANT_RESOLUTION", "SUCCESS")]
+    [InlineData(typeof(TenantContextController), nameof(TenantContextController.ResolverLoginSoloDev), 200, "TENANT_RESOLUTION", "RESOLUTION_UNCLASSIFIED")]
     [InlineData(typeof(TenantContextController), nameof(TenantContextController.ResolverLoginSoloDev), 404, "TENANT_RESOLUTION", "REJECTED")]
     [InlineData(typeof(TenantSessionController), nameof(TenantSessionController.Emitir), 403, "CONTEXT_ISSUE", "REJECTED")]
     [InlineData(typeof(TenantSessionController), nameof(TenantSessionController.Emitir), 503, "CONTEXT_ISSUE", "FAILED")]
@@ -83,20 +83,49 @@ public sealed class C0301M0306AuthFlowAuditTests
         Assert.Equal(status, context.Response.StatusCode);
     }
 
-    [Fact]
-    public async Task ExceptionIsNotLoggedOrReturnedAndIsNotSuccess()
+    [Theory]
+    [InlineData(false, 400)]
+    [InlineData(true, 403)]
+    public async Task ExceptionIsNotLoggedOrReturnedAndIsNotSuccess(bool forbidden, int status)
     {
         var context = Context(typeof(AuthController), nameof(AuthController.Login));
         using var body = new MemoryStream();
         context.Response.Body = body;
         var capture = new AuthFlowAuditCapture();
-        var audit = new AuthFlowAuditMiddleware(_ => throw new BusinessRuleException("sensitive-client-marker"), capture);
+        var audit = new AuthFlowAuditMiddleware(_ => throw (forbidden
+            ? (Exception)new ForbiddenAccessException("sensitive-client-marker")
+            : new BusinessRuleException("sensitive-client-marker")), capture);
         var handler = new ExceptionHandlingMiddleware(audit.InvokeAsync, NullLogger<ExceptionHandlingMiddleware>.Instance);
         await new CorrelationIdMiddleware(handler.InvokeAsync,
             NullLogger<CorrelationIdMiddleware>.Instance).InvokeAsync(context);
-        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Equal(status, context.Response.StatusCode);
         Assert.DoesNotContain("sensitive-client-marker", System.Text.Encoding.UTF8.GetString(body.ToArray()));
-        Assert.Equal(new[] { "ATTEMPT", "FAILED" }, capture.Events.Select(x => x.Outcome).ToArray());
+        Assert.Equal(new[] { "ATTEMPT", "REJECTED" }, capture.Events.Select(x => x.Outcome).ToArray());
+        Assert.Equal(status, capture.Events.Last().Status);
+    }
+
+    [Theory]
+    [InlineData("ONE_TENANT_REISSUE_REQUIRED", "ONE_TENANT_REISSUE_REQUIRED")]
+    [InlineData("SELECT_VERIFIED_TENANT", "SELECT_VERIFIED_TENANT")]
+    [InlineData("NO_AUTHORIZED_ENTERPRISE", "NO_AUTHORIZED_ENTERPRISE")]
+    [InlineData("CURRENT_AUTHORITY_STORE_UNAVAILABLE", "CURRENT_AUTHORITY_STORE_UNAVAILABLE")]
+    [InlineData("sensitive-client-marker", "RESOLUTION_UNCLASSIFIED")]
+    public async Task ResolutionUsesOnlyFixedDecisionCodes(string code, string outcome)
+    {
+        var context = Context(typeof(TenantContextController), nameof(TenantContextController.ResolverLoginSoloDev));
+        var capture = new AuthFlowAuditCapture();
+        var audit = new AuthFlowAuditMiddleware(http =>
+        {
+            AuthFlowAuditMiddleware.RecordTenantResolutionDecision(http, code);
+            http.Response.StatusCode = 200;
+            return Task.CompletedTask;
+        }, capture);
+        await new CorrelationIdMiddleware(audit.InvokeAsync,
+            NullLogger<CorrelationIdMiddleware>.Instance).InvokeAsync(context);
+        var events = capture.Events.ToArray();
+        Assert.Equal(2, events.Length);
+        Assert.Equal(new AuthFlowAuditCapture.Entry("TENANT_RESOLUTION", outcome, events[0].Correlation, 200), events[1]);
+        Assert.DoesNotContain("sensitive-client-marker", string.Join("|", events.Select(x => x.ToString())));
     }
 
     [Fact]

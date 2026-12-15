@@ -1,4 +1,5 @@
 using System.Globalization;
+using Solqaryn.API.Middleware;
 using Solqaryn.Application.Common;
 using Solqaryn.Application.AutomationV5;
 using Solqaryn.Application.Interfaces;
@@ -95,6 +96,9 @@ public sealed class TenantContextController : ControllerBase
             !TryCanonicalJwtAuthority(out var currentActor, out var currentRole) ||
             currentActor != actorId || currentRole != roleId)
             return Forbid();
+
+        if (ControllerContext?.HttpContext is { } http)
+            AuthFlowAuditMiddleware.RecordTenantResolutionDecision(http, decision.Code);
 
         return Ok(new
         {

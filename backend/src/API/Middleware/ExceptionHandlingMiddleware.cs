@@ -40,15 +40,7 @@ public class ExceptionHandlingMiddleware
         {
             // Authentication failures may carry credentials, personal or foreign
             // tenant data. Never pass their exception objects/messages to logs or HTTP.
-            var status = ex switch
-            {
-                ValidationException or BusinessRuleException or ArgumentException => HttpStatusCode.BadRequest,
-                ForbiddenAccessException => HttpStatusCode.Forbidden,
-                ResourceNotFoundException => HttpStatusCode.NotFound,
-                ConflictException or UniqueConstraintViolationException or DbUpdateConcurrencyException => HttpStatusCode.Conflict,
-                DbUpdateException => HttpStatusCode.ServiceUnavailable,
-                _ => HttpStatusCode.InternalServerError
-            };
+            var status = MapAuthExceptionStatus(ex);
             _logger.LogWarning("AUTH_FLOW_EXCEPTION {StatusCode}", (int)status);
             if (context.Response.HasStarted)
             {
@@ -151,6 +143,16 @@ public class ExceptionHandlingMiddleware
                 ApiResponse<object>.Fail($"Ocurrió un error interno. Intenta nuevamente más tarde. Referencia: {referencia}."));
         }
     }
+
+    internal static HttpStatusCode MapAuthExceptionStatus(Exception ex) => ex switch
+    {
+        ValidationException or BusinessRuleException or ArgumentException => HttpStatusCode.BadRequest,
+        ForbiddenAccessException => HttpStatusCode.Forbidden,
+        ResourceNotFoundException => HttpStatusCode.NotFound,
+        ConflictException or UniqueConstraintViolationException or DbUpdateConcurrencyException => HttpStatusCode.Conflict,
+        DbUpdateException => HttpStatusCode.ServiceUnavailable,
+        _ => HttpStatusCode.InternalServerError
+    };
 
     private static async Task EscribirProblemaAsync(
         HttpContext context,

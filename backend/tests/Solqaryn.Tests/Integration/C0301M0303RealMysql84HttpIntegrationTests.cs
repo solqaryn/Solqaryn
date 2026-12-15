@@ -96,7 +96,7 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
     }
 
     private static async Task<IHost> StartAsync(string connection, bool enableProbe = true,
-        DbCommandInterceptor? selectorInterceptor = null, AuthFlowAuditCapture? auditCapture = null)
+        DbCommandInterceptor? selectorInterceptor = null, AuthFlowAuditCapture? auditCapture = null, bool enableResolver = false)
     {
         var settings = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
@@ -106,7 +106,7 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
                 ["Jwt:Issuer"] = Issuer,
                 ["Jwt:Audience"] = Audience
             }).Build();
-        return await new HostBuilder().ConfigureWebHost(web => web.UseTestServer()
+        return await new HostBuilder().ConfigureWebHost(web => web.UseEnvironment(enableResolver ? Environments.Development : Environments.Production).UseTestServer()
             .ConfigureServices(services =>
             {
                 services.AddSingleton<IConfiguration>(settings);
@@ -139,6 +139,8 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
                 });
                 services.AddScoped<ICurrentUserService, CurrentUserService>();
                 services.AddScoped<IUsuarioScopeService, UsuarioScopeService>();
+                if (enableResolver)
+                    services.AddScoped<ITrustedTenantLoginAuthorityReader, Solqaryn.Infrastructure.AutomationV5.C0201M0504CurrentMembershipSqlReader>();
                 services.AddScoped<IC0301VerifiedLoginActorSource,
                     C0301LoginVerifiedActorSource>();
                 services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -356,7 +358,7 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
             await AssertTokenGateAsync(true);
 
             var auditCapture = new AuthFlowAuditCapture();
-            using var host = await StartAsync(scoped, auditCapture: auditCapture);
+            using var host = await StartAsync(scoped, auditCapture: auditCapture, enableResolver: true);
             using var client = host.GetTestClient();
             var jwt = Token(actor.Id);
             string productToken;
@@ -540,6 +542,35 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
                 Assert.Equal(HttpStatusCode.Forbidden, crossBranch.StatusCode);
             using (var noMembership = await IssueContextAsync(productToken, tenantB.Id, branchB.Id))
                 Assert.Equal(HttpStatusCode.Forbidden, noMembership.StatusCode);
+            async Task AssertResolutionAsync(string token, HttpStatusCode expected, string outcome,
+                int? proposedTenant = null, params int[] choiceIds)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "/tenant-context/resolver-login");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                request.Headers.Add("X-Empresa-Id", tenantB.Id.ToString());
+                request.Headers.Add("X-Correlation-ID", "sensitive-client-marker");
+                using var response = await client.SendAsync(request);
+                Assert.Equal(expected, response.StatusCode);
+                var correlation = Assert.Single(response.Headers.GetValues("X-Correlation-ID"));
+                Assert.True(Guid.TryParseExact(correlation, "N", out _));
+                var pair = auditCapture.Events.Where(e => e.Correlation == correlation).ToArray();
+                Assert.Equal(2, pair.Length);
+                Assert.Equal(new AuthFlowAuditCapture.Entry("TENANT_RESOLUTION", "ATTEMPT", correlation, 0), pair[0]);
+                Assert.Equal(new AuthFlowAuditCapture.Entry("TENANT_RESOLUTION", outcome, correlation, (int)expected), pair[1]);
+                if (expected != HttpStatusCode.OK) return;
+                using var document = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                var root = document.RootElement;
+                Assert.Equal(outcome, root.GetProperty("code").GetString());
+                var proposed = root.GetProperty("proposedTenantId");
+                if (proposedTenant.HasValue) Assert.Equal(proposedTenant.Value, proposed.GetInt32());
+                else Assert.Equal(System.Text.Json.JsonValueKind.Null, proposed.ValueKind);
+                Assert.Equal(choiceIds.OrderBy(x => x).ToArray(), root.GetProperty("choices").EnumerateArray()
+                    .Select(x => x.GetProperty("tenantId").GetInt32()).OrderBy(x => x).ToArray());
+                Assert.False(root.GetProperty("issuesJwt").GetBoolean());
+                Assert.False(root.GetProperty("authorizesResourceAccess").GetBoolean());
+                Assert.False(root.GetProperty("installsTenantContext").GetBoolean());
+            }
+
             async Task AssertContextAsync(HttpStatusCode expected)
             {
                 using var response = await ContextAsync($"/tenant-context/{tenantA.Id}", productToken);
@@ -554,6 +585,7 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
                 }
             }
             await AssertContextAsync(HttpStatusCode.OK);
+            await AssertResolutionAsync(productToken, HttpStatusCode.OK, "ONE_TENANT_REISSUE_REQUIRED", tenantA.Id);
             using (var foreignContext = await ContextAsync($"/tenant-context/{tenantB.Id}", productToken))
                 Assert.Equal(HttpStatusCode.Forbidden, foreignContext.StatusCode);
 
@@ -585,6 +617,7 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
             var restrictedB = await RequireIssuedAsync(tenantB.Id, branchB.Id, roleB.Id);
             await AssertPermissionsAsync(restrictedB, roleB.Nombre, false);
             await AssertBranchAsync(restrictedB, tenantB.Id, branchB);
+            await AssertResolutionAsync(productToken, HttpStatusCode.OK, "SELECT_VERIFIED_TENANT", null, tenantA.Id, tenantB.Id);
             using (var crossA = await ReadBranchAsync(restrictedB, tenantA.Id, branchA.Id))
                 Assert.Equal(HttpStatusCode.Forbidden, crossA.StatusCode);
             // Revocar B después de ejecutar la primera consulta del selector,
@@ -641,6 +674,8 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
             await AssertContextAsync(HttpStatusCode.OK);
             using (var missingRoleContext = await ContextAsync("/tenant-context/empresas", jwt))
                 Assert.Equal(HttpStatusCode.Unauthorized, missingRoleContext.StatusCode);
+            await AssertResolutionAsync(productToken, HttpStatusCode.OK, "ONE_TENANT_REISSUE_REQUIRED", tenantA.Id);
+            await AssertResolutionAsync(Token(actor.Id, forged: true), HttpStatusCode.Unauthorized, "REJECTED");
             using (var renewed = await RefreshAsync(productToken))
                 Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
             using (var missingRole = await RefreshAsync(jwt))

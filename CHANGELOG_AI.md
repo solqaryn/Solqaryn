@@ -1,3 +1,6 @@
+## 2026-12-15 — C03-01.M03.06 DEV03 reparación causal pre-A5
+- La auditoría distingue decisiones de resolución HTTP 200 mediante códigos fijos de servidor, sin tratar propuestas/denegaciones como autorización. Excepciones 400/403 y 5xx usan la misma clasificación del manejador saneado. Prueba real JWT/MySQL para una empresa, selección A/B, revocación y firma inválida; sin cambio de autoridad, DTO o entorno. CI exacta pendiente; no A5/LISTO.
+
 ## 2026-12-15 — DEV03 C04-02.M05.02: contrato HTTP y errores seguros
 - EVENT_ID=DEV03-3AC78E4F-C0402-API-CONTRACT-FF; V17=2000000639. Pruebas API SaaS real, DTO permitidos, A/B y 400/403, 500 por fallo físico reversible exclusivamente en MySQL efímero CI con readback; 429 de política AuthLogin real compartida en proceso aislado, no se afirma throttling propio de SaaS. Sin cambios de runtime, UI, IAM, permisos, esquema persistente ni proveedores. A0 estática; primera CI causal pendiente. Sin A5/LISTO; revert ordinario dev.
 

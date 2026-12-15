@@ -11,6 +11,29 @@ namespace Solqaryn.API.Middleware;
 /// </summary>
 public sealed class AuthFlowAuditMiddleware(RequestDelegate next, ILogger<AuthFlowAuditMiddleware> logger)
 {
+    private static readonly object ResolutionDecisionKey = new();
+
+    // Only fixed, server-generated decision codes are retained; never the DTO.
+    public static void RecordTenantResolutionDecision(HttpContext context, string code)
+    {
+        if (GetOperation(context) != "TENANT_RESOLUTION") return;
+        context.Items[ResolutionDecisionKey] = code switch
+        {
+            "CLIENT_OR_MISSING_AUTHORITY_DENIED" or "INVALID_SELECTED_TENANT" or
+            "EXPLICIT_SWITCH_TARGET_REQUIRED" or "CURRENT_AUTHORITY_STORE_UNAVAILABLE" or
+            "AUTHENTICATED_CURRENT_MEMBERSHIPS_REQUIRED" or "MEMBERSHIP_SNAPSHOT_CAPACITY_INVALID" or
+            "CROSS_ACTOR_MEMBERSHIP_SNAPSHOT_DENIED" or "AMBIGUOUS_OR_INVALID_ACTIVE_MEMBERSHIP" or
+            "MEMBERSHIP_SNAPSHOT_COUNT_MISMATCH" or "STALE_OR_REVOKED_SESSION_DENIED" or
+            "ACTIVE_SESSION_REQUIRED_TO_SWITCH" or "GLOBAL_CONSOLE_AUTHENTICATED_ADAPTER_REQUIRED" or
+            "NO_AUTHORIZED_ENTERPRISE" or "FOREIGN_OR_REVOKED_TENANT_DENIED" or
+            "EXPLICIT_SWITCH_REQUIRED" or "SWITCH_REISSUE_REQUIRED" or
+            "CURRENT_SESSION_BACKEND_CHECK_REQUIRED" or "CHOICE_REISSUE_REQUIRED" or
+            "ONE_TENANT_REISSUE_REQUIRED" or "PREFERENCE_REISSUE_REQUIRED" or
+            "SELECT_VERIFIED_TENANT" => code,
+            _ => "RESOLUTION_UNCLASSIFIED"
+        };
+    }
+
     public static string? GetOperation(HttpContext context)
     {
         var action = context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>();
@@ -64,13 +87,9 @@ public sealed class AuthFlowAuditMiddleware(RequestDelegate next, ILogger<AuthFl
         {
             await next(context);
             var status = context.Response.StatusCode;
-            var outcome = status switch
-            {
-                >= 200 and < 300 => "SUCCESS",
-                >= 400 and < 500 => "REJECTED",
-                >= 500 => "FAILED",
-                _ => "OTHER"
-            };
+            var outcome = operation == "TENANT_RESOLUTION" && status is >= 200 and < 300
+                ? context.Items[ResolutionDecisionKey] as string ?? "RESOLUTION_UNCLASSIFIED"
+                : OutcomeForStatus(status);
             Emit(operation, outcome, correlation, status);
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
@@ -78,14 +97,23 @@ public sealed class AuthFlowAuditMiddleware(RequestDelegate next, ILogger<AuthFl
             Emit(operation, "CANCELLED", correlation, 0);
             throw;
         }
-        catch
+        catch (Exception ex)
         {
-            // The outer exception handler returns a sanitized error. Never
-            // log the exception payload or mislabel an incomplete response 200.
-            Emit(operation, "FAILED", correlation, 0);
+            // Match the sanitized outer handler, not an incomplete response.
+            var status = context.Response.HasStarted ? 0 :
+                (int)ExceptionHandlingMiddleware.MapAuthExceptionStatus(ex);
+            Emit(operation, status == 0 ? "FAILED" : OutcomeForStatus(status), correlation, status);
             throw;
         }
     }
+
+    private static string OutcomeForStatus(int status) => status switch
+    {
+        >= 200 and < 300 => "SUCCESS",
+        >= 400 and < 500 => "REJECTED",
+        >= 500 => "FAILED",
+        _ => "OTHER"
+    };
 
     private void Emit(string operation, string outcome, string correlation, int status)
         => logger.LogInformation("AUTH_FLOW {Operation} {Outcome} {Correlation} {Status}",
