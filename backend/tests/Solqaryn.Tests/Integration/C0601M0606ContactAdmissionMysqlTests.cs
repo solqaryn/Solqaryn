@@ -263,6 +263,12 @@ public sealed class C0601M0606ContactAdmissionMysqlTests
             await Sql(isolated, "UPDATE ContactAdmissionNonce SET NonceDigest=LOWER(NonceDigest)");
             Assert.Equal("CONTACT_NONCE_ALREADY_USED", (await Attempt("nonce0001", worker1)).Code);
             Assert.Equal(9L, await Rows(isolated));
+            await Sql(isolated, "UPDATE ContactAdmissionNonce SET ExpiresUtc=CreatedUtc");
+            Assert.Equal("CONTACT_ADMISSION_UNAVAILABLE", (await Attempt("corrupt004", worker1)).Code);
+            Assert.Equal(9L, await Rows(isolated));
+            await Sql(isolated, "UPDATE ContactAdmissionNonce SET ExpiresUtc=DATE_ADD(CreatedUtc, INTERVAL 20 MINUTE)");
+            Assert.Equal("CONTACT_NONCE_ALREADY_USED", (await Attempt("nonce0001", worker1)).Code);
+            Assert.Equal(9L, await Rows(isolated));
             source.Value = verified with { Revoked = true };
             Assert.Equal(HttpStatusCode.ServiceUnavailable, await Send(client2, Body("http0006")));
             Assert.Equal(9L, await Rows(isolated));

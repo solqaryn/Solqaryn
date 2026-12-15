@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 DEV03 C06-01.M06.06 - correccion de construccion literal
+
+- Reparacion causal inmediata de ba7df2ad: la sustitucion de texto interpreto el dolar final de REGEXP_LIKE como marcador de reemplazo y duplico el sufijo C#. Reconstruccion por corte literal desde da1fde4a, comprobacion de un solo helper Utc, preservacion exacta del resto del archivo y lectura integral de los blobs del candidato antes de FF. Se agrega regresion fisica de intervalo invalido y restauracion del fixture. Sin cambios de esquema, DI, autoridad institucional o entornos; CI nueva pendiente, no A5/LISTO. Scope base 49438296266/V5 49438296297 SUCCESS; V17 2000000901.
+
 ## 2026-12-14 DEV03 C06-01.M06.06 - integridad de admision durable
 
 - R2: bajo el guard InnoDB, rechazar historial con digest no canonico o intervalo invalido antes de cuotas/replay; no corregir ni purgar filas automaticamente. Regresion MySQL aislada: particion en mayusculas no evade cuota; nonce historico en mayusculas no reabre replay; restauracion explicita de fixture y conteo exacto. Sin cambios de esquema, DI, fuente legal, rutas, permisos ni entorno. Scope base 49436677360/V5 49436677255 SUCCESS; V17 2000000901; primera compilacion y ejecucion nueva pendientes; no A5/LISTO. Revert ordinario dev. V44 previo 49433580665 job152164632995 1/1 SUCCESS exacto 70bd5a77.
