@@ -12,6 +12,8 @@ need(env.QA_LIVE_USERNAME&&env.QA_LIVE_PASSWORD&&/^[1-9]\d{0,9}$/.test(env.QA_LI
 const tenant=env.QA_LIVE_TENANT;
 const pair=JSON.parse(readFileSync(resolve(env.RUNNER_TEMP,'qa47-pair.json'),'utf8'));
 need(pair.head===env.GITHUB_SHA&&pair.front===pair.head&&/^[a-f0-9]{40}$/.test(pair.back));
+const fixture=JSON.parse(readFileSync(resolve(env.RUNNER_TEMP,'qa47-period.json'),'utf8'));
+need(fixture.head===pair.head&&fixture.run===env.GITHUB_RUN_ID&&fixture.tenant===Number(tenant)&&['existing','fixture'].includes(fixture.mode));
 const evidence={head:pair.head,backend:pair.back,frontend:pair.front,checks:[],routes:0,reports:0,periodReports:0,widths:0,writes:0,result:'FAIL'};
 const mark=key=>{evidence.checks.push(key);console.log('QA_LOTE47_'+key+'=PASS');};
 const routes=['/estados-financieros','/centro-reportes/financieros'];
@@ -89,10 +91,11 @@ try{
  need((paged.totalCount===0)===(paged.items.length===0));
  stage='period-discovery-contract';
  need(paged.items.every(x=>validId(x?.id)&&validDate(x.fechaInicio)&&validDate(x.fechaFin)&&Date.parse(x.fechaInicio)<=Date.parse(x.fechaFin)));
- const period=paged.items[0]??null;
+ const period=fixture.mode==='fixture'?paged.items.find(x=>x.id===fixture.id)??null:paged.items[0]??null;
+ if(fixture.mode==='fixture')need(period!==null&&period.estado===2&&period.fechaInicio.slice(0,10)==='1901-01-01'&&period.fechaFin.slice(0,10)==='1901-01-01');
  console.log('QA_LOTE47_PERIOD_DISCOVERY='+(period?'AVAILABLE':'NO_RECORDS'));
  // El rango explicito no depende de la existencia de periodos.
- const desde=period?.fechaInicio.slice(0,10)??'2026-01-01',hasta=period?.fechaFin.slice(0,10)??'2026-01-31';
+ const desde='2026-01-01',hasta='2026-01-31';
  const view=page.locator('app-estados-financieros');
  const tipo=view.locator('select[formControlName="tipo"]'),submit=view.locator('button[type="submit"]');
  const alert=view.locator('.status.error'),result=view.locator('article.result');
@@ -119,6 +122,7 @@ try{
    const body=await response.json(),d=body.data;
    need(body.success===true&&d?.nombre===names[k-1]&&validDate(d.fechaInicio)&&validDate(d.fechaFin)&&d.fechaInicio.slice(0,10)===start&&d.fechaFin.slice(0,10)===end);
    if(filter.fechaDesde!=null)need(utcLimit(d.fechaInicio)===utcLimit(filter.fechaDesde)&&utcLimit(d.fechaFin)===utcLimit(filter.fechaHasta));
+   if(filter.periodoContableId!=null)need(period&&filter.periodoContableId===period.id&&utcLimit(d.fechaInicio)===utcLimit(period.fechaInicio)&&utcLimit(d.fechaFin)===utcLimit(period.fechaFin));
    need(Array.isArray(d.lineas)&&d.lineas.every(l=>!!l&&Number.isSafeInteger(l.cuentaContableId)&&l.cuentaContableId>=0&&Number.isFinite(l.saldo)&&typeof l.esRaiz==='boolean')&&Array.isArray(d.totales)&&d.totales.every(t=>typeof t?.etiqueta==='string'&&Number.isFinite(t.valor)));
    await expect(result.locator('h2')).toHaveText(d.nombre);
    await expect(result.locator('tbody tr')).toHaveCount(d.lineas.length);
@@ -157,7 +161,7 @@ try{
    if(period){
      await view.locator('input[type="radio"][value="periodo"]').check();await idInput.fill(String(period.id));
      stage='existing-period-report';
-     await generate(1,{periodoContableId:period.id},desde,hasta);evidence.periodReports++;
+     await generate(1,{periodoContableId:period.id},period.fechaInicio.slice(0,10),period.fechaFin.slice(0,10));evidence.periodReports++;
    }else{
      stage='absent-period-report';
      // Solo cuando la consulta autenticada acredita cero periodos.

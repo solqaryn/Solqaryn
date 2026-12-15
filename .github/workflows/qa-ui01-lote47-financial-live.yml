@@ -13,10 +13,26 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '849794d7411a196f6331baab9267d05df1f615f1' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a0a31e12b45af4daf2adda7e45ccea2ed2bb55f1' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+      QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -psolqaryn-ci-qa-disposable-only --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -34,7 +50,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 849794d7411a196f6331baab9267d05df1f615f1
+          test "$(git rev-parse HEAD^)" = a0a31e12b45af4daf2adda7e45ccea2ed2bb55f1
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --quiet e484c6a6e0d8715205fa13a06f2ce4af4ff3cb0b HEAD -- backend frontend scripts .agents render.yaml Dockerfile .dockerignore AGENTS.md docs/PROJECT_SCOPE_LOCK.md
           git diff --quiet HEAD^ HEAD -- docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md
@@ -49,8 +65,23 @@ jobs:
               assert any(x.startswith("| `"+route+"` |") and x.endswith("| NO CERTIFICADA |") for x in rows), "QA47 route status mismatch"
           PY
           git diff --quiet e484c6a6e0d8715205fa13a06f2ce4af4ff3cb0b HEAD -- docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md
+          python3 -m py_compile .github/qa/qa-lote47-period-fixture.py
+          python3 .github/qa/qa-lote47-period-fixture.py --self-test
           node --check .github/qa/qa-lote47-financial-live.mjs
           echo QA_LOTE47_CAUSAL_EQUIVALENCE=PASS
+      - name: Cliente MySQL fijado
+        env:
+          QA_REFERENCE_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          cid="$QA_REFERENCE_CONTAINER"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+          test "$(docker inspect --format '{{.Config.Image}} {{.State.Running}}' "$cid")" = 'mysql:8.4.11 true'
+          client_dir="$(mktemp -d "$RUNNER_TEMP/qa-mysql-client.XXXXXX")"
+          printf '#!/usr/bin/env bash\nset -euo pipefail\nexec docker exec -i --env MYSQL_PWD "%s" mysql "$@"\n' "$cid" > "$client_dir/mysql"
+          chmod 700 "$client_dir/mysql"
+          [[ "$("$client_dir/mysql" --version)" == *"8.4.11"* ]]
+          printf '%s\n' "$client_dir" >> "$GITHUB_PATH"
       - name: Chromium desde lockfile
         working-directory: frontend
         run: |
@@ -81,6 +112,13 @@ jobs:
           else:
               raise SystemExit('QA47 stable deployment unavailable')
           PY
+      - name: Preparar periodo historico exclusivo de QA
+        id: fixture
+        timeout-minutes: 4
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-lote47-period-fixture.py
       - name: Navegador LIVE informes financieros y revalidacion empresarial
         id: browser
         timeout-minutes: 28
@@ -89,6 +127,13 @@ jobs:
           QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
           QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
         run: node .github/qa/qa-lote47-financial-live.mjs
+      - name: Retirar periodo sintetico y comprobar preservacion
+        id: cleanup
+        if: always() && (steps.fixture.outcome == 'success' || steps.fixture.outcome == 'failure')
+        timeout-minutes: 4
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-lote47-period-fixture.py --cleanup
       - name: Verificar estabilidad final y evidencia completa
         if: always() && (steps.browser.outcome == 'success' || steps.browser.outcome == 'failure')
         env:
@@ -103,6 +148,9 @@ jobs:
           if identity(head)!=(pair['back'],pair['front']) or pair['head']!=head or pair['front']!=head:
               raise SystemExit('QA47 deployed identity changed')
           print('QA_LOTE47_FINAL_IDENTITY=PASS')
+          fixture=json.loads((path/'qa47-period.json').read_text())
+          if fixture.get('cleaned') is not True or fixture.get('head')!=head or fixture.get('run')!=os.environ['GITHUB_RUN_ID']:
+              raise SystemExit('QA47 fixture cleanup not proven')
           if evidence!={'head':head,'backend':pair['back'],'frontend':pair['front'],'checks':['ANONYMOUS','TENANT_PERMISSION','RANGE_REPORTS','RESPONSIVE','PERIOD_REPORTS','TRANSPORT_RECOVERY','STALE_CANCEL','LOGOUT'],'routes':2,'reports':12,'periodReports':2,'widths':32,'writes':0,'result':'PASS'}:
               raise SystemExit('QA47 incomplete browser evidence')
           print('QA_LOTE47_LIVE_CERTIFICATION=PASS')
@@ -112,6 +160,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: qa-lote47-financial-live
-          path: ${{ runner.temp }}/qa47-evidence.json
+          path: |
+            ${{ runner.temp }}/qa47-evidence.json
+            ${{ runner.temp }}/qa47-period.json
           if-no-files-found: warn
           retention-days: 14
