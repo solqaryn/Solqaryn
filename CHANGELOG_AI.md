@@ -1,15 +1,9 @@
 # CHANGELOG_AI
 
-## 2026-12-15 Honduras — Lote 48: recuperación del arnés LIVE
+## 2026-12-15 Honduras — Lote 48: reversión del intento LIVE
 
-- LIVE [49585610918](https://github.com/solqaryn/Solqaryn/actions/runs/49585610918), job [152688626414](https://github.com/solqaryn/Solqaryn/actions/runs/49585610918/job/152688626414), SHA `605d3a29a9e762559d31c3067d1d3f5b7173787a`: FAILURE en la etapa compuesta list, después de Scope Lock, equivalencia causal, Chromium, identidad QA estable, ANONYMOUS y TENANT_PERMISSION aprobados. Artefacto [16900689514](https://github.com/solqaryn/Solqaryn/actions/runs/49585610918/artifacts/16900689514), ZIP verificado SHA-256 `19bfd691e98384b69e9b157f12599f16d6b8d6a9b3f5da7361dcd9ac1142b5f2`: reads=1, writes=0, result=FAIL. No permite determinar cuál aserción interna falló.
-- Se corrigen selectores de filas/estado vacío derivados de la plantilla, se espera renderizado coherente y se desagregan las aserciones de HTTP, contrato, vista, carga, error, filas y paginador para localizar cualquier causa residual sin revelar datos. No se eliminan aserciones ni se altera el runtime. Preflight Node/YAML/Bash/Python PASS; se mantiene CI causal 49567165871, verificación de identidad exacta y matriz 119/150. No se certifica la ruta ni se modifica otro entorno. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
-
-## 2026-12-15 Honduras — Lote 48: CI causal aprobado y prueba LIVE dirigida
-
-- CI [49567165871](https://github.com/solqaryn/Solqaryn/actions/runs/49567165871), intento 1, SHA `be0ed408f6b72ef6383ebaa6fb351d176a8f4abe`: SUCCESS; diez jobs activos aprobados, incluido Scope Lock, lint, regresión bancaria y de conciliación, backend, cuatro barridos y smoke. No se repite CI sobre el árbol aplicativo equivalente.
-- Se incorpora un arnés LIVE QA de ejecución única: autoridad autenticada y empresarial, contrato paginado, formularios sin guardado, filtros, recuperación de transporte, 16 anchos y salida. Registra separadamente cobertura de registros existentes, edición, conciliación y página siguiente. No realiza escrituras comerciales ni fabrica datos poblados. Los escenarios sin registros se conservan como NOT_RUN; no constituyen cierre integral.
-- Preflight: sintaxis Node, YAML y bloques Bash/Python verificada; se exige identidad exacta y estable del despliegue QA, equivalencia del árbol, CI causal y artefacto sin secretos. No se cambian runtime, API, datos, RBAC, IAM, esquema, infraestructura, coordinador QA ni automatizaciones. Matriz: 119/150 y 47 lotes certificados; lote 48 pendiente de evidencia LIVE integral. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+- Por orden del propietario se retiran los dos cambios LIVE fallidos `605d3a29` y `196b371`, incluidas sus incorporaciones de arnés y workflow. Evidencia histórica conservada en GitHub: runs 49585610918 y 49586987286. No se elimina historial.
+- Se conserva íntegro el árbol aplicativo y las pruebas del CI causal `be0ed408` (run 49567165871 SUCCESS), sin cambios en API, datos, permisos, coordinador QA ni otras ramas. Matriz vigente: 119/150 rutas y 47 lotes certificados. Lote 48 pendiente de nueva implementación LIVE y certificación; no se reutiliza el candidato fallido. MAPA_ARQUITECTURA: SIN_CAMBIO.
 
 ## 2026-12-15 Honduras — Lote 48: corrección de política Angular
 
