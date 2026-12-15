@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV01 / C07-01.M06.06 — D03 evidencia de unicidad fisica
+- EVENT=DEV01-4771ADBC-C0701-SKU; V17=2000001045. Amplia Fact MySQL aislado: mismo SKU/codigo de barras A/B permitido, colision por campo en misma empresa rechazada (1062), readback sin insercion parcial, retencion tras baja logica y B intacto. Caracteriza indices existentes, no decide politica comercial ni altera runtime, permisos, esquema o cuarentena. A0 revision estatica; primera compilacion y CI causal pendientes, sin A5 ni LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV04 / C03-03.M04.02 — denegación HTTP 403 real
 - EVENT=DEV04-158BCD74-C0303M0402-NATIVE403; V17=2000000525. Añade oráculo Chromium sobre API y JWT reales: selector tenant explícitamente inválido como entrada negativa, sin simular la respuesta, sin modificar permisos ni configuración, verifica 403, alerta segura, limpieza, captura y recuperación 200 al retirar la entrada inválida. No acredita revocación adicional ni selección positiva Angular A/B; conserva cuarentena y distingue 404/429 controlados. A0 revisión estática; primera compilación/CI causal pendiente, sin A5 ni LISTO. Revert ordinario dev.
 

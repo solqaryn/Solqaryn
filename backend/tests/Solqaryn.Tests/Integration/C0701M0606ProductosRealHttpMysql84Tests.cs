@@ -2812,6 +2812,78 @@ public sealed class C0701M0606ProductosRealHttpMysql84Tests
             await db.SaveChangesAsync();
             Assert.Equal(HttpStatusCode.ServiceUnavailable, await ReadStatusAsync(client, a.Id, jwtA));
             Assert.Equal(HttpStatusCode.OK, await ReadStatusAsync(client, b.Id, jwtB));
+
+            // D03: characterize the existing physical tenant-scoped unique indexes.
+            // Isolated persistence only; no commercial policy or HTTP permission change.
+            var skuFenceKey = "C0701SKU" + Guid.NewGuid().ToString("N")[..12];
+            var barcodeFenceKey = "C0701BAR" + Guid.NewGuid().ToString("N")[..12];
+            var skuProductA = await SeedOwnedProductAsync(a.Id, "C0701SkuFenceA");
+            var skuProductB = await SeedOwnedProductAsync(b.Id, "C0701SkuFenceB");
+            var skuProductConflict = await SeedOwnedProductAsync(a.Id, "C0701SkuFenceConflict");
+
+            AppDbContext SkuFenceContext(int tenant)
+            {
+                var request = new DefaultHttpContext();
+                request.Items[Solqaryn.Application.Security.VerifiedCommercialTenant
+                    .AuthorizedEmpresaIdItemKey] = tenant;
+                return new AppDbContext(options,
+                    tenantHttpContextAccessor: new HttpContextAccessor { HttpContext = request });
+            }
+
+            async Task<int> InsertSkuFenceAsync(int tenant, int product, string sku, string barcode)
+            {
+                await using var context = SkuFenceContext(tenant);
+                var variant = new ProductoVariante
+                {
+                    EmpresaId = tenant, ProductoId = product, Sku = sku,
+                    CodigoBarras = barcode, Cantidad = 0, Precio = 21m, Costo = 11m,
+                    EsTecnica = false, Activo = true, Eliminado = false
+                };
+                context.ProductoVariantes.Add(variant);
+                await context.SaveChangesAsync();
+                return variant.Id;
+            }
+
+            var skuVariantA = await InsertSkuFenceAsync(a.Id, skuProductA, skuFenceKey, barcodeFenceKey);
+            var skuVariantB = await InsertSkuFenceAsync(b.Id, skuProductB, skuFenceKey, barcodeFenceKey);
+            Assert.NotEqual(skuVariantA, skuVariantB);
+
+            async Task AssertSkuFenceConflictAsync(string sku, string barcode)
+            {
+                var error = await Assert.ThrowsAsync<DbUpdateException>(async () =>
+                {
+                    await InsertSkuFenceAsync(a.Id, skuProductConflict, sku, barcode);
+                });
+                var duplicate = Assert.IsType<MySqlException>(error.InnerException);
+                Assert.Equal(1062, duplicate.Number);
+                await using var readback = SkuFenceContext(a.Id);
+                Assert.False(await readback.ProductoVariantes.IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(v => v.ProductoId == skuProductConflict && v.EmpresaId == a.Id));
+            }
+
+            await AssertSkuFenceConflictAsync(skuFenceKey, barcodeFenceKey + "X");
+            await AssertSkuFenceConflictAsync(skuFenceKey + "X", barcodeFenceKey);
+            await using (var deleteFence = SkuFenceContext(a.Id))
+            {
+                var variant = await deleteFence.ProductoVariantes.SingleAsync(v => v.Id == skuVariantA);
+                variant.Activo = false;
+                variant.Eliminado = true;
+                await deleteFence.SaveChangesAsync();
+            }
+            // The current index retains the historical code even after logical deletion.
+            await AssertSkuFenceConflictAsync(skuFenceKey, barcodeFenceKey + "Y");
+            await AssertSkuFenceConflictAsync(skuFenceKey + "Y", barcodeFenceKey);
+
+            await using (var skuReadback = new AppDbContext(options))
+            {
+                var retained = await skuReadback.ProductoVariantes.IgnoreQueryFilters().AsNoTracking()
+                    .Where(v => v.Id == skuVariantA || v.Id == skuVariantB).ToArrayAsync();
+                Assert.Equal(2, retained.Length);
+                Assert.Contains(retained, v => v.Id == skuVariantA && v.EmpresaId == a.Id
+                    && v.Sku == skuFenceKey && v.CodigoBarras == barcodeFenceKey && v.Eliminado);
+                Assert.Contains(retained, v => v.Id == skuVariantB && v.EmpresaId == b.Id
+                    && v.Sku == skuFenceKey && v.CodigoBarras == barcodeFenceKey && !v.Eliminado && v.Activo);
+            }
         }
         finally
         {
