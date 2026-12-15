@@ -224,7 +224,7 @@ try {
       await page.evaluate(id=>localStorage.setItem('solqaryn_empresa_solicitada_id',String(id)),tenant);
       const browserRead=historical?null:page.waitForResponse(r=> {
         const u=new URL(r.url());
-        return u.hostname==='127.0.0.1'&&u.port==='5005'&&u.pathname==='/empresa-configuracion/tenant/'+tenant&&r.request().method()==='GET'&&r.status()===200;
+        return u.origin==='http://localhost:5005'&&u.pathname==='/empresa-configuracion/tenant/'+tenant&&r.request().method()==='GET'&&r.status()===200;
       });
       await page.goto(base+'/configuracion/dinamica-v5');
       const brand=page.getByTestId('c0103-verified-brand');

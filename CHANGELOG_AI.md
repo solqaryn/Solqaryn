@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 — DEV03 C01-03.M04.03 reparación causal de evidencia Chromium
+- EVENT=DEV03-DEA439BE-C0103M0403-HOST-REPAIR; V17=2000000238. El job 152218147154 expiró esperando la lectura autenticada; Angular dev usa http://localhost:5005 y el filtro exigía 127.0.0.1. Se ajusta únicamente el origen exacto de la respuesta observada, manteniendo GET/ruta/tenant/200 y todas las aserciones JWT, contraste, zoom y foco. API directa loopback y reconstrucción histórica intactas. A0 revisión de diff, sin checkout/toolchain local; CI causal pendiente, no A5 ni cierre anticipado. Rollback: revert ordinario dev.
+
 ## 2026-12-14 DEV03 C02-01.M06.04 - ensayo reversible de membresía tenant
 
 - EVENT=DEV03-B181EA8E-C0201M0604-CLAIM; V17=2000000323. R2 fixture separado: JWT firmado, HTTP TestServer con controlador real y Oracle EF/MySQL 8.4 aislado; desactivación B, A vigente, denegación B, restauración de la misma fila e IDs/roles/cantidad conservados; actor ajeno y JWT alterado rechazados. Sin cambios runtime, UI, RBAC, esquema, grants ni entornos. A0 revisión estática; primera compilación e integración CI pendientes; SKREF externas NO_APLICA por fixture backend sin cambio de arquitectura/amenaza nueva; revert ordinario dev. No A5/LISTO anticipados.
