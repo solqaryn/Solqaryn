@@ -73,6 +73,7 @@ try{
  need(m.success===true&&String(m.data?.empresaId)===tenant&&mh.authorization?.startsWith('Bearer '));
  need(g.success===true&&typeof g.data?.esAdministrador==='boolean'&&Array.isArray(g.data?.permisos)&&gh.authorization?.startsWith('Bearer ')&&gh['x-empresa-id']===tenant);
  need(g.data.esAdministrador||g.data.permisos.includes('Finanzas:Ver'));
+ need(g.data.esAdministrador||g.data.permisos.includes('Configuracion:Ver'));
  await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');
  need(loginPosts===1);mark('TENANT_PERMISSION');
  stage='period-discovery';
@@ -81,7 +82,8 @@ try{
  qa(p);const periods=await p.json();
  need(periods.success===true&&Array.isArray(periods.data?.items));
  const period=periods.data.items.find(x=>validId(x?.id)&&validDate(x.fechaInicio)&&validDate(x.fechaFin)&&Date.parse(x.fechaInicio)<=Date.parse(x.fechaFin));
- const desde=period?period.fechaInicio.slice(0,10):'2026-01-01',hasta=period?period.fechaFin.slice(0,10):'2026-01-31';
+ need(!!period);
+ const desde=period.fechaInicio.slice(0,10),hasta=period.fechaFin.slice(0,10);
  const view=page.locator('app-estados-financieros');
  const tipo=view.locator('select[formControlName="tipo"]'),submit=view.locator('button[type="submit"]');
  const alert=view.locator('.status.error'),result=view.locator('article.result');
