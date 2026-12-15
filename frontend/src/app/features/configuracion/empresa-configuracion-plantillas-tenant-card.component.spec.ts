@@ -67,7 +67,11 @@ describe('C01-03: plantillas del contexto verificado', () => {
       ]
     }).compileComponents();
     fixture = TestBed.createComponent(EmpresaConfiguracionPlantillasTenantCardComponent);
+    // La aplicación conserva Zone.js; la detección automática inicia ngOnInit
+    // y permite estabilizar la vista antes de consumir el primer GET simulado.
+    fixture.autoDetectChanges();
     await stable();
+    expect(loads.map(request => request.empresaId)).toEqual([11]);
   });
 
   it('oculta lista y editor anteriores si el nuevo tenant falla o no coincide', async () => {
