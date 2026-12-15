@@ -1,3 +1,6 @@
+## 2026-12-15 — DEV03 C02-01.M06.06: regresión causal JWT ambiguo
+- EVENT_ID=DEV03-8B6CDBDA-C0201M0606-FF; V17=2000000325. Amplía el Fact adversarial HTTP JWT firmado/MySQL 8.4 A/B con identidad y rol duplicados iguales y conflictivos, 401 y ausencia de nombres tenant en selector/listado. Conserva revocación, host falso y aislamiento anteriores. Solo prueba, sin cambiar runtime, autorización, workflows ni entorno; revisión estática, primera CI causal pendiente, no A5/LISTO ni certificación global UX. Revert ordinario dev.
+
 ## 2026-12-15 — DEV02 C15-04.M05.04: aceptación sectorial responsive y retorno por teclado
 - EVENT_ID=DEV02-6011073B-C15-SECTOR-ACCEPT; V17=2000002297. Amplía el caso positivo JWT/MySQL real de empresas A/B en extensiones sectoriales de 2 a 5 anchos (320,390,768,1280,1440), mantiene contraste, foco y negativos y exige que Enter navegue al dashboard y desmonte la vista. Sin cambio de runtime, datos, permisos, workflows ni entorno. Revisión estática del diff; primera CI causal pendiente, sin A5/LISTO. Revert ordinario dev.
 

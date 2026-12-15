@@ -164,6 +164,27 @@ public sealed class C0201M0505SignedJwtMysqlNegativeTests
             using (var forgedJwt = await client.GetAsync("/tenant-context/" + a.Id))
                 Assert.Equal(HttpStatusCode.Unauthorized, forgedJwt.StatusCode);
 
+            // Even a valid signature cannot make ambiguous identity/role claims authoritative.
+            foreach (var extraClaim in new[]
+            {
+                new Claim("id", user.Id.ToString()),
+                new Claim("id", (user.Id + 100000).ToString()),
+                new Claim("rolId", roleA.Id.ToString()),
+                new Claim("rolId", roleB.Id.ToString())
+            })
+            {
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+                    "Bearer", Sign(user.Id, roleA.Id, extraClaim));
+                foreach (var path in new[] { "/tenant-context/" + a.Id, "/tenant-context/empresas" })
+                {
+                    using var ambiguous = await client.GetAsync(path);
+                    Assert.Equal(HttpStatusCode.Unauthorized, ambiguous.StatusCode);
+                    var body = await ambiguous.Content.ReadAsStringAsync();
+                    Assert.DoesNotContain(a.Nombre, body, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain(b.Nombre, body, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+
             // A correctly signed token with an invalid base role must still
             // fail closed; the selected tenant's role is not the actor's base role.
             foreach (var invalidRoleId in new[] { 999999, roleB.Id })
@@ -255,16 +276,16 @@ public sealed class C0201M0505SignedJwtMysqlNegativeTests
         }
     }
 
-    private static string Sign(int id, int baseRoleId)
+    private static string Sign(int id, int baseRoleId, params Claim[] extraClaims)
     {
         var jwt = new JwtSecurityToken(
             issuer: Issuer, audience: Audience,
-            claims:
-            [
+            claims: new[]
+            {
                 new Claim("id", id.ToString()),
                 new Claim("rolId", baseRoleId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 new Claim("esAdministrador", "true")
-            ],
+            }.Concat(extraClaims),
             notBefore: DateTime.UtcNow.AddMinutes(-1),
             expires: DateTime.UtcNow.AddMinutes(15),
             signingCredentials: new SigningCredentials(Key,
