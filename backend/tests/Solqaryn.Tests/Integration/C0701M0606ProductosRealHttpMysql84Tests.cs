@@ -2910,9 +2910,16 @@ public sealed class C0701M0606ProductosRealHttpMysql84Tests
             var techTargetFreeA = await SeedOwnedProductAsync(a.Id, "C0701TechFreeA");
             var techSkuA = $"TEC-{techTargetA:D10}";
             var techSkuFreeA = $"TEC-{techTargetFreeA:D10}";
-            var techHolderA = await InsertSkuFenceAsync(a.Id, skuProductA, techSkuA,
+            // Each active variant without attributes must have its own product identity.
+            // Reusing skuProductB would hit UX_ProductoVariantes_IdentidadActiva before
+            // the intended tenant-scoped technical SKU assertions are reached.
+            var techHolderProductA = await SeedOwnedProductAsync(a.Id, "C0701TechHolderA");
+            var techHolderProductB = await SeedOwnedProductAsync(b.Id, "C0701TechHolderB");
+            Assert.NotEqual(skuProductA, techHolderProductA);
+            Assert.NotEqual(skuProductB, techHolderProductB);
+            var techHolderA = await InsertSkuFenceAsync(a.Id, techHolderProductA, techSkuA,
                 barcodeFenceKey + "TA");
-            var techHolderB = await InsertSkuFenceAsync(b.Id, skuProductB, techSkuFreeA,
+            var techHolderB = await InsertSkuFenceAsync(b.Id, techHolderProductB, techSkuFreeA,
                 barcodeFenceKey + "TB");
 
             ProductoVarianteService TechService(AppDbContext context)

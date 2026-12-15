@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV02 C07-01.M06.06 — reparar fixture de identidad activa D03
+- EVENT=DEV02-BC949F94-C0701-TECH-FIXTURE; V17=2000001045. V22 run 49571190380/job 152636873071 falló por 1062 UX_ProductoVariantes_IdentidadActiva al reutilizar producto activo sin atributos. Sembrar productos propios distintos para ambos holders de SKU técnico; aserciones de identidad separada, mantener pruebas de colisión histórica/activa A y positivo cross-tenant B, sin modificar índice, autorización, esquema ni runtime. A0 diff estático; primera compilación y regresión MySQL aislada en CI pendientes; owner DEV01 y WIP DEV02 preservados; no A5/LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV01 C07-01.M06.06 validación de SKU técnico nuevo
 - EVENT=DEV01-11B4D659-C0701-TEC-SKU; V17=2000001045. Ambos caminos de alta técnica comprueban SKU determinista vigente e histórico propio antes de persistir; conservan restauración de variante existente e índice único físico como defensa de concurrencia. Cuatro casos unitarios, positivo existente reforzado y regresión MySQL aislado A/B con colisión vigente/eliminada y positivo cross-tenant. Sin política comercial nueva, permisos, esquema o UI. A0 diff estático sin checkout/.NET; compilación y CI causal pendientes; no A5/LISTO ni cierre D03 completo. Revert ordinario DEV.
 
