@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 — DEV05 C08-03.M03.04 persistencia aislada de membresía
+- EVENT=DEV05-23FC7D35-C0803M0304-FF; V17=2000001241; R2. Adaptador descartable Oracle MySQL 8.4 con identidad tenant/miembro/sucursal, esquema InnoDB, revisión CAS y suspensión concurrente; convergencia no equivale a recibo idempotente durable. Prueba física A/B, versión obsoleta, fallo transaccional y recuperación, con fixture de loopback y limpieza. No DI, HTTP, JWT, RBAC, ERP real ni autorización de acceso; reconciliación ERP siempre falsa. A0 revisión estática; sin checkout/.NET local, primera compilación y pruebas físicas CI pendientes. Sin A5/LISTO anticipado; revert ordinario dev, sin QA/main/PROD.
+
 ## 2026-12-14 — DEV04 C03-03.M04.02 evidencia nativa y reconstrucción histórica
 - EVENT=DEV04-5BDA838F-C0303M0402-NATIVE; V17=2000000525. Habilita únicamente oráculos CI: contraste CSS real, teclado, zoom de pestaña Chromium 100/200 con captura X11, y reconstrucción del padre inmutable cdf3e6e con fixture sintético (no captura contemporánea). No modifica fuente histórica ni autoridad runtime. HTTP 500 controlado demuestra estado anterior y posterior; JWT y consulta real preceden inyección. Mantener alcance browser single-company y A/B físico MVC; UI multiempresa bloqueada por diseño vigente. CI y evidencia pendientes, no A5/LISTO.
 
