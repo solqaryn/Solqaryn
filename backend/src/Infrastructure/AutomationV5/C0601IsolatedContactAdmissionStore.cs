@@ -97,6 +97,197 @@ public sealed class C0601IsolatedContactAdmissionStore(Func<DbConnection> connec
                 "SELECT GuardId FROM ContactAdmissionGuard WHERE GuardId=1 FOR UPDATE", cancellationToken);
             if (Count(guard) != 1) return C0601ContactReservationResult.Unavailable;
 
+            // A malformed persisted digest would evade the binary partition or
+            // nonce lookup. Reject the entire isolated admission history before
+            // counting quotas or accepting a replay; never normalize stored rows.
+            var malformed = await Scalar(db, tx, """
+                SELECT COUNT(*) FROM ContactAdmissionNonce
+                WHERE NOT REGEXP_LIKE(NonceDigest, '^[0-9a-f]{64}
+                cancellationToken);
+            if (latest is DateTime last && last.Ticks > request.CreatedUtc.Ticks)
+                return C0601ContactReservationResult.Unavailable;
+            if (latest is not null && latest is not DBNull && latest is not DateTime)
+                return C0601ContactReservationResult.Unavailable;
+
+            var duplicate = await Scalar(db, tx,
+                "SELECT COUNT(*) FROM ContactAdmissionNonce WHERE NonceDigest=@nonce",
+                cancellationToken, ("@nonce", request.NonceDigest));
+            if (Count(duplicate) != 0) return C0601ContactReservationResult.Duplicate;
+
+            var global = await Scalar(db, tx,
+                "SELECT COUNT(*) FROM ContactAdmissionNonce WHERE CreatedUtc>@start",
+                cancellationToken, ("@start", request.WindowStartUtc));
+            var partition = await Scalar(db, tx,
+                "SELECT COUNT(*) FROM ContactAdmissionNonce WHERE CreatedUtc>@start AND PartitionDigest=@partition",
+                cancellationToken, ("@start", request.WindowStartUtc), ("@partition", request.PartitionDigest));
+            if (Count(global) < 0 || Count(partition) < 0)
+                return C0601ContactReservationResult.Unavailable;
+            if (Count(global) >= request.MaxGlobal || Count(partition) >= request.MaxPerPartition)
+                return C0601ContactReservationResult.RateLimited;
+
+            await using (var insert = Command(db, tx, """
+                INSERT INTO ContactAdmissionNonce (NonceDigest,PartitionDigest,CreatedUtc,ExpiresUtc)
+                VALUES (@nonce,@partition,@now,@expiry)
+                """, ("@nonce", request.NonceDigest), ("@partition", request.PartitionDigest),
+                ("@now", request.CreatedUtc), ("@expiry", request.ExpiresUtc)))
+            {
+                if (await insert.ExecuteNonQueryAsync(cancellationToken) != 1)
+                    return C0601ContactReservationResult.Unavailable;
+            }
+            // Confirm exact durable representation before acknowledging the transaction.
+            await using (var verify = Command(db, tx, """
+                SELECT NonceDigest,PartitionDigest,CreatedUtc,ExpiresUtc
+                FROM ContactAdmissionNonce WHERE NonceDigest=@nonce
+                """, ("@nonce", request.NonceDigest)))
+            await using (var row = await verify.ExecuteReaderAsync(cancellationToken))
+            {
+                if (!await row.ReadAsync(cancellationToken) ||
+                    !string.Equals(row.GetString(0), request.NonceDigest, StringComparison.Ordinal) ||
+                    !string.Equals(row.GetString(1), request.PartitionDigest, StringComparison.Ordinal) ||
+                    row.GetDateTime(2).Ticks != request.CreatedUtc.Ticks ||
+                    row.GetDateTime(3).Ticks != request.ExpiresUtc.Ticks ||
+                    await row.ReadAsync(cancellationToken))
+                    return C0601ContactReservationResult.Unavailable;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            await tx.CommitAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return C0601ContactReservationResult.Reserved;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return C0601ContactReservationResult.Unavailable;
+        }
+    }
+
+    private static bool Utc(DateTime value) => value.Kind == DateTimeKind.Utc &&
+        value.Year >= 1000 && value.Ticks % 10 == 0;
+    private static bool Digest(string? value) => value is { Length: 64 } &&
+        value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+    private static long Count(object? value) => value is null or DBNull ? -1 : Convert.ToInt64(value);
+    private static DbCommand Command(DbConnection db, DbTransaction tx, string sql,
+        params (string Name, object Value)[] parameters)
+    {
+        var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            var p = cmd.CreateParameter();
+            p.ParameterName = name;
+            p.Value = value;
+            cmd.Parameters.Add(p);
+        }
+        return cmd;
+    }
+    private static async Task<object?> Scalar(DbConnection db, DbTransaction tx, string sql,
+        CancellationToken token, params (string Name, object Value)[] parameters)
+    {
+        await using var cmd = Command(db, tx, sql, parameters);
+        return await cmd.ExecuteScalarAsync(token);
+    }
+}
+, 'c')
+                   OR NOT REGEXP_LIKE(PartitionDigest, '^[0-9a-f]{64}
+                cancellationToken);
+            if (latest is DateTime last && last.Ticks > request.CreatedUtc.Ticks)
+                return C0601ContactReservationResult.Unavailable;
+            if (latest is not null && latest is not DBNull && latest is not DateTime)
+                return C0601ContactReservationResult.Unavailable;
+
+            var duplicate = await Scalar(db, tx,
+                "SELECT COUNT(*) FROM ContactAdmissionNonce WHERE NonceDigest=@nonce",
+                cancellationToken, ("@nonce", request.NonceDigest));
+            if (Count(duplicate) != 0) return C0601ContactReservationResult.Duplicate;
+
+            var global = await Scalar(db, tx,
+                "SELECT COUNT(*) FROM ContactAdmissionNonce WHERE CreatedUtc>@start",
+                cancellationToken, ("@start", request.WindowStartUtc));
+            var partition = await Scalar(db, tx,
+                "SELECT COUNT(*) FROM ContactAdmissionNonce WHERE CreatedUtc>@start AND PartitionDigest=@partition",
+                cancellationToken, ("@start", request.WindowStartUtc), ("@partition", request.PartitionDigest));
+            if (Count(global) < 0 || Count(partition) < 0)
+                return C0601ContactReservationResult.Unavailable;
+            if (Count(global) >= request.MaxGlobal || Count(partition) >= request.MaxPerPartition)
+                return C0601ContactReservationResult.RateLimited;
+
+            await using (var insert = Command(db, tx, """
+                INSERT INTO ContactAdmissionNonce (NonceDigest,PartitionDigest,CreatedUtc,ExpiresUtc)
+                VALUES (@nonce,@partition,@now,@expiry)
+                """, ("@nonce", request.NonceDigest), ("@partition", request.PartitionDigest),
+                ("@now", request.CreatedUtc), ("@expiry", request.ExpiresUtc)))
+            {
+                if (await insert.ExecuteNonQueryAsync(cancellationToken) != 1)
+                    return C0601ContactReservationResult.Unavailable;
+            }
+            // Confirm exact durable representation before acknowledging the transaction.
+            await using (var verify = Command(db, tx, """
+                SELECT NonceDigest,PartitionDigest,CreatedUtc,ExpiresUtc
+                FROM ContactAdmissionNonce WHERE NonceDigest=@nonce
+                """, ("@nonce", request.NonceDigest)))
+            await using (var row = await verify.ExecuteReaderAsync(cancellationToken))
+            {
+                if (!await row.ReadAsync(cancellationToken) ||
+                    !string.Equals(row.GetString(0), request.NonceDigest, StringComparison.Ordinal) ||
+                    !string.Equals(row.GetString(1), request.PartitionDigest, StringComparison.Ordinal) ||
+                    row.GetDateTime(2).Ticks != request.CreatedUtc.Ticks ||
+                    row.GetDateTime(3).Ticks != request.ExpiresUtc.Ticks ||
+                    await row.ReadAsync(cancellationToken))
+                    return C0601ContactReservationResult.Unavailable;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            await tx.CommitAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return C0601ContactReservationResult.Reserved;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return C0601ContactReservationResult.Unavailable;
+        }
+    }
+
+    private static bool Utc(DateTime value) => value.Kind == DateTimeKind.Utc &&
+        value.Year >= 1000 && value.Ticks % 10 == 0;
+    private static bool Digest(string? value) => value is { Length: 64 } &&
+        value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+    private static long Count(object? value) => value is null or DBNull ? -1 : Convert.ToInt64(value);
+    private static DbCommand Command(DbConnection db, DbTransaction tx, string sql,
+        params (string Name, object Value)[] parameters)
+    {
+        var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            var p = cmd.CreateParameter();
+            p.ParameterName = name;
+            p.Value = value;
+            cmd.Parameters.Add(p);
+        }
+        return cmd;
+    }
+    private static async Task<object?> Scalar(DbConnection db, DbTransaction tx, string sql,
+        CancellationToken token, params (string Name, object Value)[] parameters)
+    {
+        await using var cmd = Command(db, tx, sql, parameters);
+        return await cmd.ExecuteScalarAsync(token);
+    }
+}
+, 'c')
+                   OR CreatedUtc >= ExpiresUtc
+                """, cancellationToken);
+            if (Count(malformed) != 0) return C0601ContactReservationResult.Unavailable;
+
             var latest = await Scalar(db, tx, "SELECT MAX(CreatedUtc) FROM ContactAdmissionNonce",
                 cancellationToken);
             if (latest is DateTime last && last.Ticks > request.CreatedUtc.Ticks)

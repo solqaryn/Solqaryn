@@ -241,9 +241,31 @@ public sealed class C0601M0606ContactAdmissionMysqlTests
                 Assert.Equal(7L, await Rows(isolated));
             }
             source.Value = verified;
-            source.Value = source.Value with { Revoked = true };
+            // An uppercase persisted digest under ascii_bin is not equivalent:
+            // without validation it disappears from the partition count. Use
+            // a new window and two legitimate A attempts before corrupting it.
+            clock.Now = clock.Now.AddMinutes(5);
+            Assert.True((await Attempt("corrupt001", worker1)).IsCandidateForFurtherAdmission);
+            Assert.True((await Attempt("corrupt002", worker2)).IsCandidateForFurtherAdmission);
+            Assert.Equal(9L, await Rows(isolated));
+            await Sql(isolated, "UPDATE ContactAdmissionNonce SET PartitionDigest=UPPER(PartitionDigest)");
+            Assert.Equal("CONTACT_ADMISSION_UNAVAILABLE", (await Attempt("corrupt003", worker1)).Code);
+            Assert.Equal(9L, await Rows(isolated));
+            await Sql(isolated, "UPDATE ContactAdmissionNonce SET PartitionDigest=LOWER(PartitionDigest)");
+            Assert.Equal("CONTACT_RATE_LIMITED", (await Attempt("corrupt003", worker1)).Code);
+            Assert.Equal(9L, await Rows(isolated));
+            // Historical nonce corruption must not reopen replay even after
+            // the rate window expires; no row may be rewritten by the store.
+            clock.Now = clock.Now.AddMinutes(5);
+            await Sql(isolated, "UPDATE ContactAdmissionNonce SET NonceDigest=UPPER(NonceDigest)");
+            Assert.Equal("CONTACT_ADMISSION_UNAVAILABLE", (await Attempt("nonce0001", worker1)).Code);
+            Assert.Equal(9L, await Rows(isolated));
+            await Sql(isolated, "UPDATE ContactAdmissionNonce SET NonceDigest=LOWER(NonceDigest)");
+            Assert.Equal("CONTACT_NONCE_ALREADY_USED", (await Attempt("nonce0001", worker1)).Code);
+            Assert.Equal(9L, await Rows(isolated));
+            source.Value = verified with { Revoked = true };
             Assert.Equal(HttpStatusCode.ServiceUnavailable, await Send(client2, Body("http0006")));
-            Assert.Equal(7L, await Rows(isolated));
+            Assert.Equal(9L, await Rows(isolated));
         }
         finally
         {

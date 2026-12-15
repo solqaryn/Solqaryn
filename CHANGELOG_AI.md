@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 DEV03 C06-01.M06.06 - integridad de admision durable
+
+- R2: bajo el guard InnoDB, rechazar historial con digest no canonico o intervalo invalido antes de cuotas/replay; no corregir ni purgar filas automaticamente. Regresion MySQL aislada: particion en mayusculas no evade cuota; nonce historico en mayusculas no reabre replay; restauracion explicita de fixture y conteo exacto. Sin cambios de esquema, DI, fuente legal, rutas, permisos ni entorno. Scope base 49436677360/V5 49436677255 SUCCESS; V17 2000000901; primera compilacion y ejecucion nueva pendientes; no A5/LISTO. Revert ordinario dev. V44 previo 49433580665 job152164632995 1/1 SUCCESS exacto 70bd5a77.
+
 ## 2026-12-14 DEV01 C07-01.M06.06 - auditoría atómica de categorías
 
 - R2: CategoriaService usa UoW real y auditoría estricta en alta, edición, estado y baja; conserva autorización y rutas existentes. Regresión MySQL aislada A/B: alta con recibo real, negativas cruzadas y cuatro fallos de auditoría con rollback y readback físico por tenant. Primera compilación y ejecución dirigidas pendientes en CI, sin checkout .NET local. V17 2000001045; revert normal; sin A5/LISTO anticipado.
