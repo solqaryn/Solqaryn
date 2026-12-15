@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 — DEV05 C02-03.M04.06 densidad y scroll local de membresías
+- EVENT=DEV05-23FC7D35-C0203M0406-FF; V17=2000000385; R2. Limita la tabla de membresías al viewport con región nombrada y foco visible de teclado; no modifica autoridad, datos ni solicitudes. Añade ensayo Chromium en cinco anchos con JWT real y 32 cuentas temporales A/B en MySQL descartable, sustitución de filas por empresa, scroll local y limpieza. ANTES es reconstrucción controlada de CSS sin límite, no captura histórica. SKREF03 pbakaus/impeccable@2149fcce39a90bb409df5f16515f316a76dc6199 y SKREF10 angular/angular@6808966993bf2b2d455d9b6245e960a59a01b9a9 leídas de origen/pin; no scripts externos; sin motion/copy funcional nuevo ni .NET perf. Sin checkout local: revisión estática, build y CI dirigidos pendientes; no A5/LISTO ni certificación de zoom/contraste anticipada. Revert ordinario dev, sin QA/main/PROD.
+
 ## 2026-12-14 — DEV05 C08-03.M03.04 persistencia aislada de membresía
 - EVENT=DEV05-23FC7D35-C0803M0304-FF; V17=2000001241; R2. Adaptador descartable Oracle MySQL 8.4 con identidad tenant/miembro/sucursal, esquema InnoDB, revisión CAS y suspensión concurrente; convergencia no equivale a recibo idempotente durable. Prueba física A/B, versión obsoleta, fallo transaccional y recuperación, con fixture de loopback y limpieza. No DI, HTTP, JWT, RBAC, ERP real ni autorización de acceso; reconciliación ERP siempre falsa. A0 revisión estática; sin checkout/.NET local, primera compilación y pruebas físicas CI pendientes. Sin A5/LISTO anticipado; revert ordinario dev, sin QA/main/PROD.
 

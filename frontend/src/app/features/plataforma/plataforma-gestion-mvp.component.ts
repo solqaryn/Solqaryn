@@ -262,7 +262,7 @@ import {
             } @else if (miembros().length === 0) {
               <p>No hay membresías registradas o todavía no se pudieron consultar.</p>
             } @else {
-              <div class="table-scroll">
+              <div class="table-scroll" role="region" aria-label="Desplazamiento de membresías" tabindex="0">
                 <table aria-label="Membresías por empresa">
                   <thead><tr><th scope="col">Cuenta</th><th scope="col">Estado</th><th scope="col">Rol</th><th scope="col">Acciones</th></tr></thead>
                   <tbody>
@@ -335,7 +335,8 @@ import {
     .success, .success-text { color: #256340; }
     .success { border-left: 3px solid #256340; padding-left: 12px; }
     .warning { color: #945500; }
-    .table-scroll { max-width: 100%; overflow-x: auto; }
+    .table-scroll { max-inline-size: 100%; min-inline-size: 0; max-block-size: min(28rem, 60vh); overflow: auto; }
+    .table-scroll:focus-visible { outline: 2px solid var(--color-text, #182435); outline-offset: -2px; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; border-bottom: 1px solid #dce3ed; padding: 11px 9px; vertical-align: middle; }
     .table-actions { display: flex; gap: 8px; flex-wrap: wrap; }

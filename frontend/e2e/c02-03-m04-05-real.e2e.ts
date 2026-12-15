@@ -738,3 +738,84 @@ for (const [status, message] of [
     }
   });
 }
+
+
+// Dense, real SQL memberships: tenant switching must replace the table, not
+// extend the document indefinitely. Baseline is a controlled reconstruction
+// of the prior unbounded CSS on the same real fixture, not a historical capture.
+test('C02-03.M04.06 local scroll and progressive real membership reads', async ({page,request},info) => {
+  test.setTimeout(180_000);
+  const container = process.env['C0203_MYSQL_CONTAINER'];
+  const schema = 'solqaryn_c0203_real_ci';
+  if (process.env['GITHUB_ACTIONS'] !== 'true' || !container ||
+      !/^[a-f0-9]{12,64}$/.test(container) ||
+      !process.env['ConnectionStrings__DefaultConnection']?.startsWith('Server=127.0.0.1;Port=3306;Database=' + schema + ';'))
+    throw new Error('C0203_DENSITY_REQUIRES_EPHEMERAL_MYSQL_SERVICE');
+  const sql = (statement:string) => execFileSync('docker',['exec',container,'mysql',
+    '-uroot','-proot',schema,'-Nse',statement],{encoding:'utf8'}).trim();
+  expect(sql('SELECT DATABASE()')).toBe(schema);
+  const namesA = Array.from({length:16},(_,i) => 'c0203_density_a_' + i);
+  const namesB = Array.from({length:16},(_,i) => 'c0203_density_b_' + i);
+  const names = [...namesA,...namesB];
+  const literals = (values:string[]) => values.map(v => "'" + v + "'").join(',');
+  const owned = 'NombreUsuario IN (' + literals(names) + ')';
+  expect(sql('SELECT COUNT(*) FROM Usuarios WHERE ' + owned)).toBe('0');
+  let mutations = 0;
+  page.on('request',r => {
+    if (/\/plataforma\/gestion\//.test(r.url()) && !['GET','OPTIONS'].includes(r.method())) mutations++;
+  });
+  try {
+    for (const [group,template,tenant] of [[namesA,'c0203_admin_a','1'],[namesB,'c0203_admin_b','2']] as const) {
+      const rows = group.map(n => "SELECT '" + n + "' AS NombreUsuario").join(' UNION ALL ');
+      sql('INSERT INTO Usuarios (NombreUsuario,NombreCompleto,PasswordHash,RolId,Activo,Bloqueado,Eliminado,FechaCreacion) ' +
+        'SELECT n.NombreUsuario,n.NombreUsuario,u.PasswordHash,u.RolId,TRUE,FALSE,FALSE,UTC_TIMESTAMP(6) ' +
+        'FROM Usuarios u CROSS JOIN (' + rows + ") n WHERE u.NombreUsuario='" + template + "'");
+      sql('INSERT INTO UsuarioEmpresas (UsuarioId,EmpresaId,RolId,Activa,FechaCreacion,FechaActualizacion) ' +
+        'SELECT Id,' + tenant + ',RolId,TRUE,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) FROM Usuarios WHERE NombreUsuario IN (' + literals(group) + ')');
+    }
+    expect(sql('SELECT COUNT(*) FROM Usuarios WHERE ' + owned)).toBe('32');
+    const session = await login(request,'c0203_platform_only');
+    await browserSession(page,session);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    for (const width of [320,390,768,1280,1440]) {
+      await page.setViewportSize({width,height:900});
+      await page.goto('/plataforma');
+      const panel = page.locator('app-plataforma-gestion-mvp');
+      const select = panel.getByLabel('Empresa',{exact:true});
+      await expect(select).toBeEnabled();
+      for (const [tenant,own,other] of [['1',namesA,namesB],['2',namesB,namesA]] as const) {
+        await select.selectOption(tenant);
+        const table = panel.getByRole('table',{name:'Membresías por empresa'});
+        await expect(table.getByText(own[0],{exact:true}).first()).toBeVisible();
+        await expect(table.getByText(own[15],{exact:true}).first()).toBeAttached();
+        await expect(table.getByText(other[0],{exact:true})).toHaveCount(0);
+        const region = panel.getByRole('region',{name:'Desplazamiento de membresías'});
+        // Measure only the previous CSS constraint, using the same live rows.
+        const baseline = await page.addStyleTag({content:
+          'app-plataforma-gestion-mvp .table-scroll {max-block-size:none!important;}'});
+        const before = await region.evaluate(el => ({height:el.clientHeight,content:el.scrollHeight}));
+        await region.scrollIntoViewIfNeeded();
+        await page.screenshot({path:info.outputPath('before-css-reconstruction-'+width+'-'+tenant+'.png'),fullPage:true});
+        await baseline.evaluate(el => el.remove());
+        const after = await region.evaluate(el => ({height:el.clientHeight,content:el.scrollHeight,
+          overflow:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth}));
+        expect(after.height).toBeLessThan(before.height);
+        expect(after.content).toBeGreaterThan(after.height);
+        expect(after.overflow).toBeLessThanOrEqual(2);
+        await region.scrollIntoViewIfNeeded();
+        await region.evaluate(el => {el.scrollTop=0;});
+        await tabTo(page,region);
+        await page.keyboard.press('PageDown');
+        await expect.poll(() => region.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+        await expect(region).toBeFocused();
+        await page.screenshot({path:info.outputPath('after-local-scroll-'+width+'-'+tenant+'.png')});
+        await info.attach('density-'+width+'-'+tenant,{body:JSON.stringify({before,after}),contentType:'application/json'});
+      }
+    }
+    expect(mutations).toBe(0);
+  } finally {
+    sql('DELETE ue FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId WHERE u.NombreUsuario IN (' + literals(names) + ')');
+    sql('DELETE FROM Usuarios WHERE ' + owned);
+    expect(sql('SELECT COUNT(*) FROM Usuarios WHERE ' + owned)).toBe('0');
+  }
+});
