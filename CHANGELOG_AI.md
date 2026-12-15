@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV01 C07-01.M06.06 actualización causal de matriz E1045
+- EVENT=DEV01-EE374706-C0701-MATRIX-FF; V17=2000001045. Contrasta correcciones reales de categorías y reservas, código exacto, 192/192 MySQL y recibo nominal de cotización; separa agregado de prueba individual y preserva D01–D08 pendientes. Dos archivos documentales, sin runtime, permisos ni esquema; A0 estático, Scope Lock/V5 del nuevo SHA pendientes, sin A5/LISTO; revert normal dev.
+
 ## 2026-12-15 — DEV02 C15-04.M05.04 edición segura de ventas
 - EVENT=DEV02-E5612BD7-C1504-VENTA-FF; V17=2000002297. Valida ID entero positivo dentro del contrato int32 antes de consultar; no presenta formulario si la lectura falla o no corresponde al ID, no aplica envío predeterminado a una edición, y evita cálculo/guardado antes de cargar y doble envío. Prueba Chromium autenticada en CI descartable, dos anchos, ID inválido y 404 real; no modifica backend, IAM ni permisos. SKREF-10 Angular original 6808966993bf2b2d455d9b6245e960a59a01b9a9. A0 revisión estática; sin checkout/toolchain, primera compilación y CI pendientes, no A5 ni LISTO; revert ordinario dev.
 
