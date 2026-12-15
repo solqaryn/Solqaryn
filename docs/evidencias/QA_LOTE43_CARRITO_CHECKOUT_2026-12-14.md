@@ -1,5 +1,13 @@
 # QA-UI-01 — Lote 43: carrito y checkout
 
+## 2026-12-14 Honduras — Lote 43 CERTIFICADO; cierre integral 01–43
+
+**Dictamen vigente: 113/150 rutas CERTIFICADAS (75,33 %), 37 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–43: 43/43 CERTIFICADOS.**
+
+- Se cierran exclusivamente `/tienda/carrito` y `/tienda/checkout`, preservando las 111 rutas anteriores. CI [49432071419](https://github.com/solqaryn/Solqaryn/actions/runs/49432071419) SUCCESS, intento 1, SHA `e49a3cff88367869d3d3bc7999f33486e8d18878`: backend 2839/2839, 65 E2E storefront y 99 visuales adicionales, 16 anchos, smoke, higiene y Scope Lock. Regresiones de 101 referencias y 51 líneas aprobadas.
+- LIVE [49443400086](https://github.com/solqaryn/Solqaryn/actions/runs/49443400086), [job 152198255284](https://github.com/solqaryn/Solqaryn/actions/runs/49443400086/job/152198255284), SHA `90311a012fd558e1a1583a6acf7a932888bcdc6e`, intento 1 SUCCESS; todos los pasos aprobados. Marcadores QA_LOTE43_FIXTURE_SCOPE_SELFTEST, QA_LOTE43_CAUSAL_EQUIVALENCE, QA_LOTE43_INNODB_GUARD, QA_LOTE43_FIXTURE_CREATED, QA_LOTE43_API_LIMITS_AND_ISOLATION, QA_LOTE43_PUBLIC_IDENTITY_AND_EMPTY, QA_LOTE43_CART_RECOVERY, QA_LOTE43_CART_CHECKOUT_BROWSER, QA_LOTE43_STOCK_PRESERVED, QA_LOTE43_FIXTURE_DB_CLEANUP, QA_LOTE43_PUBLIC_CLEANUP, QA_LOTE43_LIVE_CERTIFICATION = PASS. Contrato público, estado vacío, fallo/reintento de contexto y cotización, referencias conservadas, precios/stock autoritativos, límites 100/50, aislamiento, desglose fiscal y responsive en 16 anchos con cero escrituras comerciales del navegador. Guard InnoDB, preservación de stock y datos ajenos, limpieza física y pública exclusiva e independiente SUCCESS. [Artefacto 16833444279](https://github.com/solqaryn/Solqaryn/actions/runs/49443400086/artifacts/16833444279), digest declarado sha256:adf429f2af95e78461a9f209ba2d1dcfd4f11d7513de784988d4043912184225; logs y metadatos verificados, ZIP no rehash.
+- No se realizaron pedidos, reservas, pagos ni conexiones a proveedores LIVE; estos controles no se presentan como compras positivas LIVE. CI causal y equivalencia del árbol funcional acreditados. Cierre documental sin cambios de runtime, seguridad, esquema, IAM, workflows ni infraestructura. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert documental. Siguiente lote 44: cuenta y detalle de pedido, pendientes de su CI y LIVE.
+
 ## 2026-12-14 Honduras — Lote 43: carrito y checkout (en validación)
 
 - Alcance `/tienda/carrito` y `/tienda/checkout`, después de cierre 42 en `6c6e3a8e25f8fea5ccaf8d7a6a56578a05a5ea81`. Se conserva 111/150 (74 %), 54/54 prioritarias y 42 lotes certificados. No se certifican las dos rutas hasta CI y LIVE.
