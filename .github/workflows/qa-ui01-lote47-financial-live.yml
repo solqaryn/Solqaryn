@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'a0a31e12b45af4daf2adda7e45ccea2ed2bb55f1' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'aa3b31cb8f0466c44013ca2689c1ea3f69cfc8fd' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = a0a31e12b45af4daf2adda7e45ccea2ed2bb55f1
+          test "$(git rev-parse HEAD^)" = aa3b31cb8f0466c44013ca2689c1ea3f69cfc8fd
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --quiet e484c6a6e0d8715205fa13a06f2ce4af4ff3cb0b HEAD -- backend frontend scripts .agents render.yaml Dockerfile .dockerignore AGENTS.md docs/PROJECT_SCOPE_LOCK.md
           git diff --quiet HEAD^ HEAD -- docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md

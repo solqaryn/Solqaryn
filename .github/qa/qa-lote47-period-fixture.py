@@ -101,6 +101,8 @@ COMMIT;
 SELECT @fixture;""",'create one closed historical QA period')
     require(raw.isdigit() and 0<int(raw)<=2147483647,'QA47 fixture ID missing')
     j['id']=int(raw)
+    j['fechaInicio']=START.replace(' ','T')
+    j['fechaFin']=END.replace(' ','T')
     marker,pred=predicate(j)
     require(number(f'SELECT COUNT(*) FROM PeriodosContables WHERE {pred};','fixture readback')==1,'QA47 fixture readback')
     write_journal(path,j)

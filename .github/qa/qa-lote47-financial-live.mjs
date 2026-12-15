@@ -26,6 +26,16 @@ const loginPath=u=>u.origin===base&&u.pathname==='/login';
 const memberPath='/api/tenant-context/'+tenant,grantsPath='/api/permisos/mis-permisos/empresa/'+tenant;
 const validDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}/.test(x)&&Number.isFinite(Date.parse(x));
 const validId=x=>Number.isSafeInteger(x)&&x>0&&x<=2147483647;
+const utcLimit=s=>s.replace(/(?:Z|\+00:00)$/i,'').replace(/(\.\d*?[1-9])0+$/,'$1').replace(/\.0+$/,'');
+const validPeriod=x=>!!x&&validId(x.id)&&validDate(x.fechaInicio)&&validDate(x.fechaFin)&&Date.parse(x.fechaInicio)<=Date.parse(x.fechaFin)&&
+  (x.estado===1?x.cerradoEnUtc===null:x.estado===2&&validDate(x.cerradoEnUtc));
+const sameLimit=(actual,expected)=>validDate(actual)&&utcLimit(actual)===utcLimit(expected);
+function compareFixture(actual,expected){
+  return {id:actual?.id===expected.id,start:sameLimit(actual?.fechaInicio,expected.fechaInicio),
+    end:sameLimit(actual?.fechaFin,expected.fechaFin),state:actual?.estado===2,closed:validDate(actual?.cerradoEnUtc)};
+}
+if(fixture.mode==='fixture')need(validId(fixture.id)&&fixture.fechaInicio==='1901-01-01T00:00:00.000000'&&fixture.fechaFin==='1901-01-01T23:59:59.999999');
+let fixtureDetailOk=fixture.mode==='existing';
 let stage='browser',reads=0,loginPosts=0,abortReport=false,aborted=0,holdNext=false,held=false,holdDone=false,release;
 const browser=await chromium.launch({headless:true});
 try{
@@ -78,21 +88,38 @@ try{
  need(g.data.esAdministrador||g.data.permisos.includes('Configuracion:Ver'));
  await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');
  need(loginPosts===1);mark('TENANT_PERMISSION');
- stage='period-discovery-http';
+ stage='period-discovery';
  const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
- const p=await ctx.request.get(base+'/api/api/periodos-contables?page=1&pageSize=25',{headers,maxRedirects:0,timeout:45000});
- console.log('QA_LOTE47_PERIOD_HTTP='+p.status()+' QA_BINDING='+(p.headers()['x-solqaryn-environment']==='QA'));
- qa(p);
- stage='period-discovery-envelope';
- const periods=await p.json(),paged=periods?.data;
- need(periods?.success===true&&Array.isArray(paged?.items));
- stage='period-discovery-pagination';
- need(paged.page===1&&paged.pageSize===25&&Number.isSafeInteger(paged.totalCount)&&paged.totalCount>=paged.items.length&&paged.items.length<=25);
- need((paged.totalCount===0)===(paged.items.length===0));
- stage='period-discovery-contract';
- need(paged.items.every(x=>validId(x?.id)&&validDate(x.fechaInicio)&&validDate(x.fechaFin)&&Date.parse(x.fechaInicio)<=Date.parse(x.fechaFin)));
- const period=fixture.mode==='fixture'?paged.items.find(x=>x.id===fixture.id)??null:paged.items[0]??null;
- if(fixture.mode==='fixture')need(period!==null&&period.estado===2&&period.fechaInicio.slice(0,10)==='1901-01-01'&&period.fechaFin.slice(0,10)==='1901-01-01');
+ let period;
+ if(fixture.mode==='fixture'){
+   // La identidad y el rango provienen del readback exacto de la fila SQL de este run.
+   // La consulta de detalle es la fuente HTTP adecuada cuando el ID ya es conocido.
+   period={id:fixture.id,fechaInicio:fixture.fechaInicio,fechaFin:fixture.fechaFin,estado:2};
+   stage='period-detail-contract';
+   try{
+     const detail=await ctx.request.get(base+'/api/api/periodos-contables/'+period.id,{headers,maxRedirects:0,timeout:45000});
+     console.log('QA_LOTE47_PERIOD_DETAIL_HTTP='+detail.status()+' QA_BINDING='+(detail.headers()['x-solqaryn-environment']==='QA'));
+     qa(detail);
+     const body=await detail.json(),checks=compareFixture(body?.data,period);
+     fixtureDetailOk=body?.success===true&&validPeriod(body.data)&&Object.values(checks).every(Boolean);
+     console.log('QA_LOTE47_PERIOD_DETAIL_CHECKS='+JSON.stringify(checks)+' ENVELOPE='+(body?.success===true)+' RESULT='+(fixtureDetailOk?'PASS':'FAIL'));
+   }catch{console.log('QA_LOTE47_PERIOD_DETAIL_CONTRACT=FAIL');}
+   // No interrumpir los informes independientes si falla el detalle.
+   // La certificacion final exige tanto el detalle como los dos informes positivos.
+ }else{
+   stage='period-discovery-http';
+   const p=await ctx.request.get(base+'/api/api/periodos-contables?page=1&pageSize=25',{headers,maxRedirects:0,timeout:45000});
+   qa(p);
+   stage='period-discovery-envelope';
+   const periods=await p.json(),paged=periods?.data;
+   need(periods?.success===true&&Array.isArray(paged?.items));
+   stage='period-discovery-pagination';
+   need(paged.page===1&&paged.pageSize===25&&Number.isSafeInteger(paged.totalCount)&&paged.totalCount>=paged.items.length&&paged.items.length<=25);
+   need((paged.totalCount===0)===(paged.items.length===0));
+   stage='period-discovery-contract';
+   need(paged.items.every(validPeriod));
+   period=paged.items[0]??null;
+ }
  console.log('QA_LOTE47_PERIOD_DISCOVERY='+(period?'AVAILABLE':'NO_RECORDS'));
  // El rango explicito no depende de la existencia de periodos.
  const desde='2026-01-01',hasta='2026-01-31';
@@ -112,7 +139,6 @@ try{
  }
  const normalized=x=>String(x).trim().replace(/\s+/g,' ');
  const rangeFilter=(a,b)=>({fechaDesde:a+'T00:00:00Z',fechaHasta:b+'T23:59:59.999999Z'});
- const utcLimit=s=>s.replace(/(?:Z|\+00:00)$/i,'').replace(/(\.\d*?[1-9])0+$/,'$1').replace(/\.0+$/,'');
  async function generate(k,filter,start,end){
    await tipo.selectOption({index:k-1});
    const [response]=await Promise.all([page.waitForResponse(r=>api(r,'/api/estados-financieros/'+k),{timeout:90000}),submit.click()]);
@@ -122,7 +148,12 @@ try{
    const body=await response.json(),d=body.data;
    need(body.success===true&&d?.nombre===names[k-1]&&validDate(d.fechaInicio)&&validDate(d.fechaFin)&&d.fechaInicio.slice(0,10)===start&&d.fechaFin.slice(0,10)===end);
    if(filter.fechaDesde!=null)need(utcLimit(d.fechaInicio)===utcLimit(filter.fechaDesde)&&utcLimit(d.fechaFin)===utcLimit(filter.fechaHasta));
-   if(filter.periodoContableId!=null)need(period&&filter.periodoContableId===period.id&&utcLimit(d.fechaInicio)===utcLimit(period.fechaInicio)&&utcLimit(d.fechaFin)===utcLimit(period.fechaFin));
+   if(filter.periodoContableId!=null){
+     const checks={id:!!period&&filter.periodoContableId===period.id,
+       start:!!period&&sameLimit(d.fechaInicio,period.fechaInicio),end:!!period&&sameLimit(d.fechaFin,period.fechaFin)};
+     console.log('QA_LOTE47_POSITIVE_PERIOD_LIMITS='+JSON.stringify(checks));
+     need(Object.values(checks).every(Boolean));
+   }
    need(Array.isArray(d.lineas)&&d.lineas.every(l=>!!l&&Number.isSafeInteger(l.cuentaContableId)&&l.cuentaContableId>=0&&Number.isFinite(l.saldo)&&typeof l.esRaiz==='boolean')&&Array.isArray(d.totales)&&d.totales.every(t=>typeof t?.etiqueta==='string'&&Number.isFinite(t.valor)));
    await expect(result.locator('h2')).toHaveText(d.nombre);
    await expect(result.locator('tbody tr')).toHaveCount(d.lineas.length);
@@ -202,6 +233,7 @@ try{
  mark('LOGOUT');await ctx.close();
  stage='coverage';need(evidence.writes===0&&evidence.routes===2&&evidence.reports===12&&evidence.widths===32&&loginPosts===1);
  stage='period-positive-coverage';need(evidence.periodReports===2);
+ stage='period-detail-coverage';need(fixtureDetailOk);
  evidence.result='PASS';
 }catch{console.error('QA_LOTE47_STAGE_FAIL='+stage);process.exitCode=1;}
 finally{release?.();await browser.close();writeFileSync(resolve(env.RUNNER_TEMP,'qa47-evidence.json'),JSON.stringify(evidence)+'\n');}
