@@ -1,4 +1,8 @@
 # CHANGELOG_AI
+## 2026-12-14 DEV04 C02-01.M06.01 - auditoria de cobertura M05
+
+- EVENT=DEV04-CDE38302-C0201M0601-CLAIM; TASK_ID=6aeacb7820ac8191b7d768a6f33dfa09; V17 2000000320. R0 documental: matriz de seis evidencias por SHA/job, distingue EF InMemory, TestServer con doble, Oracle MySQL 8.4.13 real, JWT/HTTP y Chromium reales; limites de preferencia sintetica y no equivalencia global; no repetir verdes ni cambiar producto. Base Scope 49438600362/V5 49438600303 SUCCESS; CI de este changeset documental pendiente. Rollback revert ordinario dev; sin QA/main/PROD.
+
 
 ## 2026-12-14 DEV03 C06-01.M06.06 - correccion de construccion literal
 
