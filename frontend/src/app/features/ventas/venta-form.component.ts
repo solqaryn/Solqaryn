@@ -2,9 +2,9 @@ import { Component, OnInit, ViewChild, inject, signal, ChangeDetectionStrategy, 
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, AbstractControl, FormBuilder, FormArray, FormControl, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { debounceTime, distinctUntilChanged, switchMap, catchError, finalize } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, switchMap, catchError, finalize, tap } from 'rxjs/operators';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -56,6 +56,7 @@ export class VentaFormComponent implements OnInit {
   readonly isEdit = signal(false);
   readonly editLoadError = signal<string | null>(null);
   private editLoaded = false;
+  private calculoActual?: Subscription;
   readonly productos = signal<Producto[]>([]);
   readonly costosEnvio = signal<CostoEnvio[]>([]);
   readonly resultado = signal<ResultadoCalculo | null>(null);
@@ -210,7 +211,8 @@ export class VentaFormComponent implements OnInit {
     });
 
     this.form.valueChanges.pipe(
-      debounceTime(500), distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b))
+      tap(() => this.invalidarCalculo()),
+      debounceTime(500), takeUntilDestroyed(this.destroyRef)
     ).subscribe(() => this.recalcular());
   }
 
@@ -551,11 +553,20 @@ export class VentaFormComponent implements OnInit {
     return this.productos().find((producto) => producto.id === productoId);
   }
 
-  quitarDetalle(index: number): void { this.detalles.removeAt(index); this.recalcular(); }
+  quitarDetalle(index: number): void { this.detalles.removeAt(index); }
   subtotalDetalle(group: AbstractControl): number { return (group.value.cantidad || 0) * (group.value.precioUnitario || 0); }
 
+  private invalidarCalculo(): void {
+    this.calculoActual?.unsubscribe();
+    this.calculoActual = undefined;
+    this.resultado.set(null);
+    this.calculando.set(false);
+  }
+
   recalcular(): void {
-    if (this.loading() || (this.isEdit() && !this.editLoaded) || !this.contextoServiciosVigente()) return;
+    if (this.loading() || (this.isEdit() && !this.editLoaded)) return;
+    this.invalidarCalculo();
+    if (!this.contextoServiciosVigente()) return;
     const detallesValidos = this.detalles.controls.map((g) => g.value)
       .filter((d) => d.productoId && d.cantidad > 0 && d.precioUnitario >= 0);
     if (detallesValidos.length === 0) { this.resultado.set(null); return; }
@@ -568,17 +579,17 @@ export class VentaFormComponent implements OnInit {
     if (exonerado && !motivo?.trim()) { this.resultado.set(null); return; }
 
     this.calculando.set(true);
-    this.ventaService.calcular(
+    this.calculoActual = this.ventaService.calcular(
       this.clienteId, this.form.value.codigoPromocional || null, detallesValidos,
       this.form.value.costoEnvioId, exonerado, motivo
-    ).subscribe({
+    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => { this.resultado.set(res.data); this.calculando.set(false); this.errorMessage.set(null); },
       error: (err) => { this.calculando.set(false); this.resultado.set(null); this.errorMessage.set(err.error?.message ?? 'No se pudo calcular el total de la venta.'); }
     });
   }
 
   submit(): void {
-    if (this.loading() || this.saving() ||
+    if (this.loading() || this.saving() || this.calculando() ||
         (this.isEdit() && (!this.editLoaded || this.ventaId === null)) ||
         !this.contextoServiciosVigente()) return;
     if (this.form.invalid || this.detalles.length === 0 || !this.resultado()) return;

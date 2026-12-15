@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV02 C15-04.M05.04 invalidación causal de cálculo de venta
+- EVENT=DEV02-17445B5E-C1504-CALC-FF; V17=2000002297. Invalida el total al editar, cancela la consulta previa, impide guardar mientras se calcula y evita que una respuesta obsoleta habilite el borrador. Pruebas unitarias de edición, respuesta tardía, fallo y recuperación; incluidas en CI DEV. Sin cambios de API, permisos, persistencia ni arquitectura. A0 revisión estática; compilación y CI causal pendientes. No certifica UX global ni A5/LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV01 / C07-01.M06.06 — D03 evidencia de unicidad fisica
 - EVENT=DEV01-4771ADBC-C0701-SKU; V17=2000001045. Amplia Fact MySQL aislado: mismo SKU/codigo de barras A/B permitido, colision por campo en misma empresa rechazada (1062), readback sin insercion parcial, retencion tras baja logica y B intacto. Caracteriza indices existentes, no decide politica comercial ni altera runtime, permisos, esquema o cuarentena. A0 revision estatica; primera compilacion y CI causal pendientes, sin A5 ni LISTO. Revert ordinario dev.
 

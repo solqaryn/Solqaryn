@@ -180,6 +180,6 @@
     </div>
 
     @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
-    <div class="form-actions"><a routerLink="/ventas" mat-button type="button">Cancelar</a><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || detalles.length === 0 || !resultado() || saving()">Guardar borrador</button></div>
+    <div class="form-actions"><a routerLink="/ventas" mat-button type="button">Cancelar</a><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || detalles.length === 0 || !resultado() || saving() || calculando()">Guardar borrador</button></div>
   </form>
 }
