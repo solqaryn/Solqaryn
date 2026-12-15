@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 48: CI reconstruido aprobado y verificación LIVE
+
+- CI [49598472814](https://github.com/solqaryn/Solqaryn/actions/runs/49598472814), SHA `12fc34a2f0073cf3024c4b6ecc53360d55ea9af1`, intento 1: SUCCESS, 10/10 jobs efectivos, Scope Lock, 53/53 regresiones bancarias/conciliación, 72 E2E, 99 visuales, cuatro grupos responsive y cierre aprobados. Se preserva el árbol aplicativo exacto y no se repite el CI integral.
+- Se incorpora verificación LIVE única, restringida a QA y a su CI causal aprobado: login y membresía, contrato HTTP y renderizado, paginador 50/25/50 mediante puntero y teclado, filtros, recuperación de transporte, 16 resoluciones y salida. Las operaciones comerciales de escritura están bloqueadas por el propio arnés. No se fabrican cuentas ni se manipulan datos existentes; la cobertura poblada, edición, conciliación y segunda página se registran separadamente según los datos y permisos reales. Un resultado de solo lectura no acredita por sí mismo escenarios poblados ausentes.
+- Preflight local: Node syntax, seis casos del contrato, YAML/Bash/Python PASS; hashes de ambos archivos coinciden con los validados. No se modifica ningún workflow existente ni coordinador, runtime, API, RBAC, datos, esquema, infraestructura o seis automatizaciones. Matriz permanece 119/150, pendiente LIVE y reconciliación integral; MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-15 Honduras — Lote 48: reconstrucción de la regresión del paginador
 
 - Base QA 88c06593, reversión de los intentos LIVE previos. CI causal 49567165871 SUCCESS; LIVE 49586987286 falló antes de emitir la segunda consulta bancaria. La causa de puntero no quedó demostrada por ese log. Se detectó que el selector de tamaño bancario no estaba cubierto por la protección institucional existente ni por el barrido de interacción.
