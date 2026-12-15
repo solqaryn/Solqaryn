@@ -1,6 +1,6 @@
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync,writeFileSync,renameSync} from 'node:fs';
 const require=createRequire(resolve('frontend/package.json'));
 const {chromium}=require('playwright');
 const {expect:baseExpect}=require('@playwright/test');
@@ -12,9 +12,11 @@ need(env.QA_LIVE_USERNAME&&env.QA_LIVE_PASSWORD&&/^[1-9]\d{0,9}$/.test(env.QA_LI
 const tenant=env.QA_LIVE_TENANT;
 const pair=JSON.parse(readFileSync(resolve(env.RUNNER_TEMP,'qa47-pair.json'),'utf8'));
 need(pair.head===env.GITHUB_SHA&&pair.front===pair.head&&/^[a-f0-9]{40}$/.test(pair.back));
-const fixture=JSON.parse(readFileSync(resolve(env.RUNNER_TEMP,'qa47-period.json'),'utf8'));
+const fixturePath=resolve(env.RUNNER_TEMP,'qa47-period.json');
+const fixture=JSON.parse(readFileSync(fixturePath,'utf8'));
+const saveFixture=()=>{writeFileSync(fixturePath+'.tmp',JSON.stringify(fixture));renameSync(fixturePath+'.tmp',fixturePath);};
 need(fixture.head===pair.head&&fixture.run===env.GITHUB_RUN_ID&&fixture.tenant===Number(tenant)&&['existing','fixture'].includes(fixture.mode));
-const evidence={head:pair.head,backend:pair.back,frontend:pair.front,checks:[],routes:0,reports:0,periodReports:0,widths:0,writes:0,result:'FAIL'};
+const evidence={head:pair.head,backend:pair.back,frontend:pair.front,checks:[],routes:0,reports:0,periodReports:0,widths:0,writes:0,fixtureWrites:0,result:'FAIL'};
 const mark=key=>{evidence.checks.push(key);console.log('QA_LOTE47_'+key+'=PASS');};
 const routes=['/estados-financieros','/centro-reportes/financieros'];
 const names=['Balance General','Estado de Resultados','Balance de Comprobaci\u00f3n','Libro Diario','Libro Mayor','Flujo de Efectivo'];
@@ -30,11 +32,6 @@ const utcLimit=s=>s.replace(/(?:Z|\+00:00)$/i,'').replace(/(\.\d*?[1-9])0+$/,'$1
 const validPeriod=x=>!!x&&validId(x.id)&&validDate(x.fechaInicio)&&validDate(x.fechaFin)&&Date.parse(x.fechaInicio)<=Date.parse(x.fechaFin)&&
   (x.estado===1?x.cerradoEnUtc===null:x.estado===2&&validDate(x.cerradoEnUtc));
 const sameLimit=(actual,expected)=>validDate(actual)&&utcLimit(actual)===utcLimit(expected);
-function compareFixture(actual,expected){
-  return {id:actual?.id===expected.id,start:sameLimit(actual?.fechaInicio,expected.fechaInicio),
-    end:sameLimit(actual?.fechaFin,expected.fechaFin),state:actual?.estado===2,closed:validDate(actual?.cerradoEnUtc)};
-}
-if(fixture.mode==='fixture')need(validId(fixture.id)&&fixture.fechaInicio==='1901-01-01T00:00:00.000000'&&fixture.fechaFin==='1901-01-01T23:59:59.999999');
 let fixtureDetailOk=fixture.mode==='existing';
 let stage='browser',reads=0,loginPosts=0,abortReport=false,aborted=0,holdNext=false,held=false,holdDone=false,release;
 const browser=await chromium.launch({headless:true});
@@ -88,27 +85,12 @@ try{
  need(g.data.esAdministrador||g.data.permisos.includes('Configuracion:Ver'));
  await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');
  need(loginPosts===1);mark('TENANT_PERMISSION');
- stage='period-discovery';
  const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
- let period;
- if(fixture.mode==='fixture'){
-   // La identidad y el rango provienen del readback exacto de la fila SQL de este run.
-   // La consulta de detalle es la fuente HTTP adecuada cuando el ID ya es conocido.
-   period={id:fixture.id,fechaInicio:fixture.fechaInicio,fechaFin:fixture.fechaFin,estado:2};
-   stage='period-detail-contract';
-   try{
-     const detail=await ctx.request.get(base+'/api/api/periodos-contables/'+period.id,{headers,maxRedirects:0,timeout:45000});
-     console.log('QA_LOTE47_PERIOD_DETAIL_HTTP='+detail.status()+' QA_BINDING='+(detail.headers()['x-solqaryn-environment']==='QA'));
-     qa(detail);
-     const body=await detail.json(),checks=compareFixture(body?.data,period);
-     fixtureDetailOk=body?.success===true&&validPeriod(body.data)&&Object.values(checks).every(Boolean);
-     console.log('QA_LOTE47_PERIOD_DETAIL_CHECKS='+JSON.stringify(checks)+' ENVELOPE='+(body?.success===true)+' RESULT='+(fixtureDetailOk?'PASS':'FAIL'));
-   }catch{console.log('QA_LOTE47_PERIOD_DETAIL_CONTRACT=FAIL');}
-   // No interrumpir los informes independientes si falla el detalle.
-   // La certificacion final exige tanto el detalle como los dos informes positivos.
- }else{
+ const periodEndpoint=base+'/api/api/periodos-contables';
+ async function discover(){
    stage='period-discovery-http';
-   const p=await ctx.request.get(base+'/api/api/periodos-contables?page=1&pageSize=25',{headers,maxRedirects:0,timeout:45000});
+   const p=await ctx.request.get(periodEndpoint+'?page=1&pageSize=25',{headers,maxRedirects:0,timeout:45000});
+   console.log('QA_LOTE47_PERIOD_HTTP='+p.status()+' QA_BINDING='+(p.headers()['x-solqaryn-environment']==='QA'));
    qa(p);
    stage='period-discovery-envelope';
    const periods=await p.json(),paged=periods?.data;
@@ -116,10 +98,46 @@ try{
    stage='period-discovery-pagination';
    need(paged.page===1&&paged.pageSize===25&&Number.isSafeInteger(paged.totalCount)&&paged.totalCount>=paged.items.length&&paged.items.length<=25);
    need((paged.totalCount===0)===(paged.items.length===0));
-   stage='period-discovery-contract';
-   need(paged.items.every(validPeriod));
-   period=paged.items[0]??null;
+   stage='period-discovery-contract';need(paged.items.every(validPeriod));
+   return paged;
  }
+ let paged=await discover();
+ const fixtureStart='1901-01-01T00:00:00Z',fixtureEnd='1901-01-01T23:59:59.999999Z';
+ const exactFixture=x=>validPeriod(x)&&sameLimit(x.fechaInicio,fixtureStart)&&sameLimit(x.fechaFin,fixtureEnd);
+ if(fixture.mode==='fixture'){
+   stage='fixture-api-authority';
+   need(paged.totalCount===0&&validId(m.data?.usuarioId)&&
+     (g.data.esAdministrador||g.data.permisos.includes('Configuracion:Crear'))&&
+     (g.data.esAdministrador||g.data.permisos.includes('Configuracion:Cerrar')));
+   need(new RegExp('^QA47TEST'+env.GITHUB_RUN_ID+'[a-f0-9]{24}$').test(fixture.marker)&&
+     fixture.createCorrelation===fixture.marker+'-create'&&fixture.closeCorrelation===fixture.marker+'-close');
+   fixture.actor=m.data.usuarioId;fixture.createAttempted=true;saveFixture();
+   stage='fixture-api-create';
+   evidence.fixtureWrites++;
+   const created=await ctx.request.post(periodEndpoint,{headers:{...headers,'X-Correlation-ID':fixture.createCorrelation},
+     data:{fechaInicio:fixtureStart,fechaFin:fixtureEnd},maxRedirects:0,maxRetries:0,timeout:45000});
+   console.log('QA_LOTE47_FIXTURE_CREATE_HTTP='+created.status());
+   qa(created,201);need(created.headers()['x-correlation-id']===fixture.createCorrelation);
+   const createdBody=await created.json(),p=createdBody?.data;
+   need(createdBody?.success===true&&exactFixture(p)&&p.estado===1);
+   fixture.id=p.id;fixture.closeAttempted=true;saveFixture();
+   stage='fixture-api-close';
+   evidence.fixtureWrites++;
+   const closed=await ctx.request.post(periodEndpoint+'/'+p.id+'/cerrar',{headers:{...headers,'X-Correlation-ID':fixture.closeCorrelation},
+     maxRedirects:0,maxRetries:0,timeout:45000});
+   console.log('QA_LOTE47_FIXTURE_CLOSE_HTTP='+closed.status());
+   qa(closed);need(closed.headers()['x-correlation-id']===fixture.closeCorrelation&&(await closed.json())?.success===true);
+   stage='fixture-api-readback';
+   const detail=await ctx.request.get(periodEndpoint+'/'+p.id,{headers,maxRedirects:0,timeout:45000});qa(detail);
+   const detailBody=await detail.json(),confirmed=detailBody?.data;
+   need(detailBody?.success===true&&exactFixture(confirmed)&&confirmed.id===p.id&&confirmed.estado===2);
+   fixtureDetailOk=true;fixture.closedConfirmed=true;saveFixture();
+   console.log('QA_LOTE47_FIXTURE_API_AUDITED=PASS');
+   paged=await discover();
+ }
+ stage='period-selection';
+ const period=fixture.mode==='fixture'?paged.items.find(x=>x.id===fixture.id)??null:paged.items[0]??null;
+ if(fixture.mode==='fixture')need(exactFixture(period)&&period.estado===2&&fixture.closedConfirmed===true);
  console.log('QA_LOTE47_PERIOD_DISCOVERY='+(period?'AVAILABLE':'NO_RECORDS'));
  // El rango explicito no depende de la existencia de periodos.
  const desde='2026-01-01',hasta='2026-01-31';
@@ -231,7 +249,7 @@ try{
  await page.getByRole('button',{name:'Cerrar sesi\u00f3n',exact:true}).click();await page.waitForURL(loginPath);await expect(form).toBeVisible();
  for(const path of routes){await page.goto(base+path,{waitUntil:'domcontentloaded'});await page.waitForURL(loginPath);await expect(form).toBeVisible();}
  mark('LOGOUT');await ctx.close();
- stage='coverage';need(evidence.writes===0&&evidence.routes===2&&evidence.reports===12&&evidence.widths===32&&loginPosts===1);
+ stage='coverage';need(evidence.writes===0&&evidence.fixtureWrites===(fixture.mode==='fixture'?2:0)&&evidence.routes===2&&evidence.reports===12&&evidence.widths===32&&loginPosts===1);
  stage='period-positive-coverage';need(evidence.periodReports===2);
  stage='period-detail-coverage';need(fixtureDetailOk);
  evidence.result='PASS';

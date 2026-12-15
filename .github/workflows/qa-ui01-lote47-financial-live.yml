@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'aa3b31cb8f0466c44013ca2689c1ea3f69cfc8fd' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '0c58647e3b4240f10faa07db6f27b4072c31b5d7' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = aa3b31cb8f0466c44013ca2689c1ea3f69cfc8fd
+          test "$(git rev-parse HEAD^)" = 0c58647e3b4240f10faa07db6f27b4072c31b5d7
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --quiet e484c6a6e0d8715205fa13a06f2ce4af4ff3cb0b HEAD -- backend frontend scripts .agents render.yaml Dockerfile .dockerignore AGENTS.md docs/PROJECT_SCOPE_LOCK.md
           git diff --quiet HEAD^ HEAD -- docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md
@@ -112,7 +112,7 @@ jobs:
           else:
               raise SystemExit('QA47 stable deployment unavailable')
           PY
-      - name: Preparar periodo historico exclusivo de QA
+      - name: Preparar diario y verificar datos QA sin mutacion
         id: fixture
         timeout-minutes: 4
         env:
@@ -138,6 +138,7 @@ jobs:
         if: always() && (steps.browser.outcome == 'success' || steps.browser.outcome == 'failure')
         env:
           GH_TOKEN: ${{ github.token }}
+          QA47_CLEANUP_OUTCOME: ${{ steps.cleanup.outcome }}
         run: |
           PYTHONPATH=.github/qa python3 - <<'PY'
           import json, os
@@ -149,9 +150,13 @@ jobs:
               raise SystemExit('QA47 deployed identity changed')
           print('QA_LOTE47_FINAL_IDENTITY=PASS')
           fixture=json.loads((path/'qa47-period.json').read_text())
-          if fixture.get('cleaned') is not True or fixture.get('head')!=head or fixture.get('run')!=os.environ['GITHUB_RUN_ID']:
+          if os.environ['QA47_CLEANUP_OUTCOME']!='success' or fixture.get('cleaned') is not True or fixture.get('auditPreserved') is not True or fixture.get('head')!=head or fixture.get('run')!=os.environ['GITHUB_RUN_ID']:
               raise SystemExit('QA47 fixture cleanup not proven')
-          if evidence!={'head':head,'backend':pair['back'],'frontend':pair['front'],'checks':['ANONYMOUS','TENANT_PERMISSION','RANGE_REPORTS','RESPONSIVE','PERIOD_REPORTS','TRANSPORT_RECOVERY','STALE_CANCEL','LOGOUT'],'routes':2,'reports':12,'periodReports':2,'widths':32,'writes':0,'result':'PASS'}:
+          if fixture.get('mode') not in ('existing','fixture'):
+              raise SystemExit('QA47 fixture mode not proven')
+          if fixture['mode']=='fixture' and (fixture.get('createAudit')!=1 or fixture.get('closeAudit')!=1 or fixture.get('closedConfirmed') is not True):
+              raise SystemExit('QA47 authentic period audit not proven')
+          if evidence!={'head':head,'backend':pair['back'],'frontend':pair['front'],'checks':['ANONYMOUS','TENANT_PERMISSION','RANGE_REPORTS','RESPONSIVE','PERIOD_REPORTS','TRANSPORT_RECOVERY','STALE_CANCEL','LOGOUT'],'routes':2,'reports':12,'periodReports':2,'widths':32,'writes':0,'fixtureWrites':2 if fixture['mode']=='fixture' else 0,'result':'PASS'}:
               raise SystemExit('QA47 incomplete browser evidence')
           print('QA_LOTE47_LIVE_CERTIFICATION=PASS')
           PY
