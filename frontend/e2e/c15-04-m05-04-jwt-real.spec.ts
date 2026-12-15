@@ -4203,7 +4203,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
           writes.push(req.method() + ' ' + new URL(req.url()).pathname);
         }
       });
-      for (const width of [320, 1280]) {
+      for (const width of [320, 390, 768, 1280, 1440]) {
         await page.setViewportSize({ width, height: 840 });
         const context = page.waitForResponse(r =>
           new URL(r.url()).pathname === '/tenant-context/' + actor.id && r.request().method() === 'GET');
@@ -4249,6 +4249,13 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
           contentType: 'application/json'
         });
         await page.screenshot({ path: 'test-results/c1504-sector-' + actor.id + '-' + width + '.png', fullPage: true });
+        // Exercise the real keyboard action, not only focus or href.
+        await expect(link).toHaveAttribute('href', '/dashboard');
+        if (width === 1440) {
+          await page.keyboard.press('Enter');
+          await expect(page).toHaveURL(url => url.pathname === '/dashboard');
+          await expect(sector).toHaveCount(0);
+        }
       }
       expect(writes).toEqual([]);
     });
