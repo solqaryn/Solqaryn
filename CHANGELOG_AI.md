@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 50: continuidad del contrato de respaldo V13
+
+- La actualización del auditor V13 en `bbb870e` activó también el ensayo de respaldo/restauración 49641197638. Se identificó preventivamente que su admisión de snapshot terminaba en 121 migraciones. Se agrega exclusivamente la tupla 142:122:1:1:1:1:1:1:1, con marcador exacto de costeo tanto en origen como en copia restaurada, conservación de las tuplas históricas con V13 ausente, y pruebas negativas de predecesor, conteo, marcador y tabla.
+- El ensayo mantiene origen de solo lectura, respaldo cifrado, restauración en MySQL descartable y verificación del contrato físico. No se autoriza ni ejecuta DDL sobre la fuente QA. Se recuperó selectivamente el CI cancelado 49635419502 (intento 2) conservando el backend aprobado; este changeset no altera código aplicativo ni las pruebas frontend. Sin cambios de matriz (122/150), IAM, arquitectura, datos ni automatizaciones externas. Rollback por revert.
+
 ## 2026-12-15 Honduras — Recuperación del lote 50: reconciliación del auditor físico V13
 
 - Run 49635418769, job 152867616060, FAIL: auditor general sólo reconocía hasta V12 (121 migraciones); la V13 de costeo fue aplicada y acreditada en run 49393088699, job 152022278496, con 122 migraciones, 142 tablas preservadas y QA_COSTEO_SOURCE_AFTER=PASS. No se reaplica ninguna migración ni se altera la fuente.

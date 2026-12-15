@@ -62,6 +62,7 @@ jobs:
           test "$GITHUB_REF_NAME" = "qa"
           python3 -m py_compile .github/qa/qa-checkout-v6-verify.py .github/qa/qa-commercial-v4-ef-verify.py .github/qa/qa-commercial-schema-v4.py
           python3 .github/qa/qa-checkout-v6-verify.py self-test-dump
+          python3 .github/qa/qa-commercial-schema-v4.py --self-test
           node scripts/verify-project-scope.mjs
           test "$DB_HOST" = "solqaryn-mysql-solqaryn.h.aivencloud.com"
           test "$DB_PORT" = "14402"
@@ -83,7 +84,7 @@ jobs:
           import sys
 
           # Reuse the unchanged historical validator's table/history contract, without
-          # importing its database entrypoint. Fields six to eight record V10, V11 and V12.
+          # importing its database entrypoint. Fields six to nine record V10 through V13.
           source = pathlib.Path('.github/qa/qa-checkout-v6-verify.py').read_text()
           tree = ast.parse(source)
           assignments = [node for node in tree.body if isinstance(node, ast.Assign)
@@ -101,10 +102,10 @@ jobs:
           def table_count(value):
               # Exact metadata admission only. Physical columns, indexes, FKs and generated
               # expression are still mandatory in the existing restored-schema verifier.
-              if value in ('142:119:1:1:1:1:0:0', '142:120:1:1:1:1:1:0', '142:121:1:1:1:1:1:1'):
+              if value in ('142:119:1:1:1:1:0:0:0', '142:120:1:1:1:1:1:0:0', '142:121:1:1:1:1:1:1:0', '142:122:1:1:1:1:1:1:1'):
                   return 142
               fields = value.split(':')
-              if len(fields) == 8 and fields[-3:] == ['0','0','0'] and ':'.join(fields[:-3]) in historical:
+              if len(fields) == 9 and fields[-4:] == ['0','0','0','0'] and ':'.join(fields[:-4]) in historical:
                   return int(fields[0])
               raise RuntimeError('Unsupported snapshot topology or migration marker')
 
@@ -112,10 +113,10 @@ jobs:
           if sys.argv[1:] == ['--self-test']:
               cases = 0
               for previous in sorted(historical):
-                  if table_count(previous + ':0:0:0') != int(previous.split(':')[0]):
+                  if table_count(previous + ':0:0:0:0') != int(previous.split(':')[0]):
                       raise RuntimeError('Historical snapshot regression')
                   cases += 1
-              for valid in ('142:119:1:1:1:1:0:0','142:120:1:1:1:1:1:0','142:121:1:1:1:1:1:1'):
+              for valid in ('142:119:1:1:1:1:0:0:0','142:120:1:1:1:1:1:0:0','142:121:1:1:1:1:1:1:0','142:122:1:1:1:1:1:1:1'):
                   if table_count(valid) != 142:
                       raise RuntimeError('Applied ownership snapshot rejected')
                   cases += 1
@@ -127,6 +128,10 @@ jobs:
                               '142:121:1:1:1:1:1', '142:120:0:1:1:1:1', '143:120:1:1:1:1:1',
                               '142:121:1:1:1:1:1:0', '142:120:1:1:1:1:1:1', '142:121:1:1:1:1:0:1',
                               '142:121:1:1:1:1:1:2', '143:121:1:1:1:1:1:1', '142:121:0:1:1:1:1:1',
+                              '142:122:1:1:1:1:1:1:0', '142:122:1:1:1:1:1:0:1', '142:121:1:1:1:1:1:1:1',
+                              '142:123:1:1:1:1:1:1:1', '143:122:1:1:1:1:1:1:1', '142:122:0:1:1:1:1:1:1',
+                              '142:122:1:0:1:1:1:1:1', '142:122:1:1:0:1:1:1:1', '142:122:1:1:1:0:1:1:1',
+                              '142:122:1:1:1:1:0:1:1', '142:122:1:1:1:1:1:1:2',
                               '', '142:119:1:1:1:1\n', '142:118:1:1:1', '138:114:1:0:0:1'):
                   try:
                       table_count(invalid)
@@ -244,7 +249,8 @@ jobs:
               (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261129200500_QaRegistroGaleriaV9'),
               (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261201124500_QaCentroCostoOwnershipV10'),
               (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11'),
-              (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'));"
+              (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'),
+              (SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261214140000_QaCosteoOwnership'));"
           topology="$(qsource "$topology_sql")"
           snapshot_tables="$(env -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 "$RUNNER_TEMP/qa-snapshot-topology.py" "$topology")"
           printf '%s\n' "$topology" > "$folder/qa-topology.txt"
@@ -305,7 +311,8 @@ jobs:
           ownership_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261201124500_QaCentroCostoOwnershipV10';")"
           accounting_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261210190000_QaAccountingOwnershipV11';")"
           bulk_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12';")"
-          restored="$count:$history:$v4_marker:$v8_marker:$v9_marker:$ownership_marker:$accounting_marker:$bulk_marker"
+          costeo_marker="$(qlocal "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261214140000_QaCosteoOwnership';")"
+          restored="$count:$history:$v4_marker:$v8_marker:$v9_marker:$ownership_marker:$accounting_marker:$bulk_marker:$costeo_marker"
           test "$restored" = "$topology"
           test "$(env -u DB_HOST -u DB_PORT -u DB_NAME -u DB_USER -u DB_PASSWORD -u BACKUP_PASSPHRASE -u MYSQL_PWD python3 "$RUNNER_TEMP/qa-snapshot-topology.py" "$restored")" = "$count"
           if [ "$v4_marker" = "0" ]; then
