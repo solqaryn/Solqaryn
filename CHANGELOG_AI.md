@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV03 C08-03.M03.05 proveedor aislado de membresía
+- EVENT=DEV03-B73C4C1F-C0803M0305-FF; V17=2000001242. Integra contrato Application con lectura Oracle MySQL descartable, deriva tenant/sucursal del actor verificado y relee autoridad tras consulta; rechaza revocación y datos ajenos, nunca acredita ERP ni acceso físico. Extiende fixture MySQL A/B real con actor simulado explícito, cancelación, denegación y preflight. Sin DI productiva, grants, esquema compartido ni UI. A0 revisión estática sin toolchain; primera compilación y CI causal pendientes, no A5/LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV01 C07-01.M06.06 actualización causal de matriz E1045
 - EVENT=DEV01-EE374706-C0701-MATRIX-FF; V17=2000001045. Contrasta correcciones reales de categorías y reservas, código exacto, 192/192 MySQL y recibo nominal de cotización; separa agregado de prueba individual y preserva D01–D08 pendientes. Dos archivos documentales, sin runtime, permisos ni esquema; A0 estático, Scope Lock/V5 del nuevo SHA pendientes, sin A5/LISTO; revert normal dev.
 

@@ -1,5 +1,9 @@
 using MySqlConnector;
 using Xunit;
+using Solqaryn.Application.AutomationV5;
+using Solqaryn.Infrastructure.AutomationV5;
+using Service = Solqaryn.Application.AutomationV5.C0803GymMembershipApplicationService;
+using Rules = Solqaryn.Domain.AutomationV5.C0803GymMembershipDomainRules;
 using OracleConnection = MySql.Data.MySqlClient.MySqlConnection;
 using Store = Solqaryn.Infrastructure.AutomationV5.C0803IsolatedGymMembershipStore;
 
@@ -63,6 +67,62 @@ public sealed class C0803M0304IsolatedGymMembershipMysql84Tests
             Assert.Null(await store.ReadAsync(30,1,7));
             Assert.Null(await new Store(() => new OracleConnection(raw)).ReadAsync(10,1,7));
 
+            // M03.05: real isolated SQL through the application provider contract.
+            // The actor is a fixture, not a JWT/permission grant in a live tenant.
+            var actors = new FixtureActorSource(10, 7);
+            var source = new C0803IsolatedGymMembershipSource(actors, store);
+            var verified = Assert.IsType<Service.VerifiedMembership>(
+                await source.ReadCurrentAsync(10, 1, CancellationToken.None));
+            Assert.Equal(3, verified.Snapshot!.PlanId);
+            Assert.True(verified.FromTrustedTenantScopedStore);
+            Assert.True(verified.CurrentVersionRead);
+            Assert.False(verified.CurrentErpReconciliationVerified);
+            Assert.Null(await source.ReadCurrentAsync(20, 1, CancellationToken.None));
+            actors.Context = FixtureActorSource.Create(20, 7);
+            var verifiedB = Assert.IsType<Service.VerifiedMembership>(
+                await source.ReadCurrentAsync(20, 1, CancellationToken.None));
+            Assert.Equal(4, verifiedB.Snapshot!.PlanId);
+            Assert.Null(await source.ReadCurrentAsync(10, 1, CancellationToken.None));
+            actors.Context = FixtureActorSource.Create(10, 8);
+            Assert.Null(await source.ReadCurrentAsync(10, 1, CancellationToken.None));
+            actors.Context = FixtureActorSource.Create(10, 7);
+            var revoked = actors.Context with
+            {
+                Actor = actors.Context.Actor! with { PermissionRevoked = true }
+            };
+            var changingStore = new Store(() =>
+            {
+                actors.Context = revoked;
+                return new OracleConnection(native);
+            });
+            var changingSource = new C0803IsolatedGymMembershipSource(actors, changingStore);
+            Assert.Null(await changingSource.ReadCurrentAsync(10, 1, CancellationToken.None));
+            // A denied actor must not even reach the connection factory.
+            var deniedReads = 0;
+            var noRead = new Store(() =>
+            {
+                deniedReads++;
+                return new OracleConnection(native);
+            });
+            Assert.Null(await new C0803IsolatedGymMembershipSource(actors, noRead)
+                .ReadCurrentAsync(10, 1, CancellationToken.None));
+            Assert.Equal(0, deniedReads);
+            actors.Context = FixtureActorSource.Create(10, 7);
+            var app = new Service(actors, source);
+            var preparation = await app.PrepareAsync(new Service.ClientIntent(1, 3, 7, 1));
+            Assert.Equal("FRESH_TENANT_SCOPED_MEMBER_AND_ERP_PROOF_REQUIRED", preparation.Code);
+            Assert.False(preparation.RequiresAtomicAuthenticatedBackendRecheck);
+            Assert.False(preparation.AuthorizesDoorOrHardware);
+            Assert.False(preparation.AuthorizesJwtRbacOrPayments);
+            using (var cancelled = new CancellationTokenSource())
+            {
+                cancelled.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                {
+                    await source.ReadCurrentAsync(10, 1, cancelled.Token);
+                });
+            }
+
             Assert.Equal(Store.Status.Denied,(await store.SetSuspensionAsync(0,1,7,1,true)).Code);
             Assert.Equal(Store.Status.Missing,(await store.SetSuspensionAsync(10,1,8,1,true)).Code);
             var results = await Task.WhenAll(store.SetSuspensionAsync(10,1,7,1,true),
@@ -92,6 +152,19 @@ public sealed class C0803M0304IsolatedGymMembershipMysql84Tests
             await using var drop = admin.CreateCommand();
             drop.CommandText = "DROP DATABASE " + schema;
             await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private sealed class FixtureActorSource(int tenant, int branch) : IC0803VerifiedGymActorSource
+    {
+        public Service.AuthenticatedContext Context { get; set; } = Create(tenant, branch);
+        public static Service.AuthenticatedContext Create(int tenant, int branch) =>
+            new(new Rules.VerifiedActor(1, tenant, branch, true, true, true, false),
+                true, true, true, true);
+        public ValueTask<Service.AuthenticatedContext?> ReadCurrentAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return ValueTask.FromResult<Service.AuthenticatedContext?>(Context);
         }
     }
 }
