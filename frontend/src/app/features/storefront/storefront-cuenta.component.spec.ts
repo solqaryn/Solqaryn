@@ -54,7 +54,8 @@ describe('QA — limpieza de cuenta al cerrar sesión', () => {
     const pedido: TiendaPedidoCuenta = { id: 22, estado: 'Borrador', total: 100,
       fechaUtc: new Date().toISOString(), lineas: [{ productoId: 22, productoVarianteId: 220,
         nombre: 'Producto 22', cantidad: 1, precioUnitario: 100, total: 100 }] };
-    const cuenta = { perfil, autenticado: computed(() => perfil() !== null) };
+    const cuenta = { perfil, autenticado: computed(() => perfil() !== null),
+      logout: vi.fn(() => { perfil.set(null); return of(undefined); }) };
     const carrito = { productoIdsPersistidos: vi.fn(() => [11]), hidratar: vi.fn(), agregar: vi.fn(() => 1),
       items: vi.fn((): unknown[] => []), unidadesDe: vi.fn(() => 0) };
     const tienda = { obtenerProductosContexto: vi.fn(() => respuesta) };
@@ -95,6 +96,25 @@ describe('QA — limpieza de cuenta al cerrar sesión', () => {
     ambiguo.next([producto(11), duplicado]); ambiguo.complete();
     expect(carrito.hidratar).not.toHaveBeenCalled();
     expect(carrito.agregar).not.toHaveBeenCalled();
+    // Una variante histórica identificada nunca puede sustituirse por otra.
+    const inexistente = nuevaConsulta();
+    component.recompra({ ...pedido, lineas: [{ ...pedido.lineas[0], productoVarianteId: 9999, modelo: 'Modelo QA' }] });
+    inexistente.next([producto(11), producto(22)]); inexistente.complete();
+    expect(carrito.hidratar).not.toHaveBeenCalled();
+    expect(carrito.agregar).not.toHaveBeenCalled();
+
+    // Sin variante ni nombre histórico se admite únicamente un modelo actual.
+    const sinIdentidad = { ...pedido, lineas: [{ ...pedido.lineas[0], productoVarianteId: null, modelo: null }] };
+    const varios = nuevaConsulta();
+    component.recompra(sinIdentidad);
+    varios.next([producto(11), duplicado]); varios.complete();
+    expect(carrito.hidratar).not.toHaveBeenCalled();
+    expect(carrito.agregar).not.toHaveBeenCalled();
+    const unico = nuevaConsulta();
+    component.recompra(sinIdentidad);
+    unico.next([producto(11), producto(22)]); unico.complete();
+    expect(carrito.agregar).toHaveBeenCalledWith(expect.objectContaining({ id: 22 }), expect.objectContaining({ productoVarianteId: 220 }), 1);
+
     const llena = nuevaConsulta();
     carrito.items.mockReturnValue(Array.from({ length: 500 }, () => ({})));
     component.recompra(pedido);
@@ -116,6 +136,17 @@ describe('QA — limpieza de cuenta al cerrar sesión', () => {
     expect(component.error()).toContain('Tu carrito cambió');
     expect(carrito.hidratar).not.toHaveBeenCalled();
     expect(carrito.agregar).not.toHaveBeenCalled();
+
+    carrito.productoIdsPersistidos.mockReturnValue([11]);
+    const cerrada = nuevaConsulta();
+    component.recompra(pedido);
+    component.cerrarSesion();
+    cerrada.next([producto(11), producto(22)]); cerrada.complete();
+    expect(cuenta.logout).toHaveBeenCalledTimes(1);
+    expect(component.procesando()).toBe(false);
+    expect(carrito.hidratar).not.toHaveBeenCalled();
+    expect(carrito.agregar).not.toHaveBeenCalled();
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
   });
 
   it('carga historial extenso desde snapshots y consulta solamente favoritos', () => {

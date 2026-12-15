@@ -1,6 +1,6 @@
 import { expect, Page, Route, test } from '@playwright/test';
 
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, X-Empresa-Id, X-Storefront-Session, X-Storefront-Order-Key, Authorization' };
 
 async function rutaCuenta(page: Page, url: string, handler: (route: Route) => Promise<void>): Promise<void> {
@@ -159,7 +159,7 @@ async function prepararBase(page: Page): Promise<void> {
 async function prepararCuentaAutenticada(
   page: Page,
   registrarCabeceras?: (ok: boolean) => void,
-  pedidosMock: typeof pedido[] = [pedido]
+  pedidosMock: Array<typeof pedido | typeof pedidoSinVariante> = [pedido]
 ): Promise<void> {
   await page.addInitScript(token => {
     sessionStorage.setItem('storefront:cuenta:session:v1', token);

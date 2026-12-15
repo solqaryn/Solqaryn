@@ -231,12 +231,16 @@ export class StorefrontCuentaComponent implements OnInit {
     }
     const seleccion = pedido.lineas.map(linea => {
       const producto = productos.find(item => item.id === linea.productoId);
-      const modelos = producto?.modelos.filter(item => (linea.productoVarianteId != null
-        ? item.productoVarianteId === linea.productoVarianteId
-        : linea.modelo?.trim() ? item.nombre.trim() === linea.modelo?.trim() : true)) ?? [];
+      if (!producto) return null;
+      // Prioridad de identidad: variante exacta, snapshot inequívoco o única opción sin snapshot.
+      const modelos = linea.productoVarianteId != null
+        ? producto.modelos.filter(item => item.productoVarianteId === linea.productoVarianteId)
+        : linea.modelo?.trim()
+          ? producto.modelos.filter(item => item.nombre.trim() === linea.modelo!.trim())
+          : producto.modelos.length === 1 ? producto.modelos : [];
       const modelo = modelos.length === 1 ? modelos[0] : undefined;
       const unidades = linea.cantidad;
-      return producto && modelo?.disponible && Number.isSafeInteger(unidades) && unidades > 0
+      return modelo?.disponible && Number.isSafeInteger(unidades) && unidades > 0
         ? { producto, modelo, unidades } : null;
     });
     if (!seleccion.some(item => item !== null)) {

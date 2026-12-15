@@ -1,5 +1,9 @@
 # QA — Registro activo de pendientes visuales y funcionales
 
+## 2026-12-14 Honduras — Recuperación del lint del lote 44
+
+CI [49447462804](https://github.com/solqaryn/Solqaryn/actions/runs/49447462804), SHA `5de419c47e925b3fce68e4dca2d295b2468e7ca4`, job frontend [152212343703](https://github.com/solqaryn/Solqaryn/actions/runs/49447462804/job/152212343703): TypeScript, calidad estática y fases 1–11 aprobados. Fase 12 falló porque el selector refactorizado de variantes no expresaba de manera literal los dos invariantes comprobados por el validador existente (snapshot y única opción). Se conserva el validador intacto; selección explícita por ID de variante exacto, snapshot de nombre único o única opción cuando falta snapshot, sin fallback ambiguo. Se amplían pruebas para variante inexistente, modelo histórico ausente con uno o varios modelos actuales y cancelación por logout; se corrige tipado del mock de pedidos históricos y CORS de PUT. Scope Lock, smoke y backend anteriores aprobados. Barridos anteriores todavía en curso al preparar la recuperación; no se atribuyen al nuevo SHA sin prueba. CI coordinado ordinario del mismo lote al publicar; no se crea otra rama ni se cambia su configuración. Lote 44 sigue no certificado hasta CI y LIVE. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-14 Honduras — Lote 44: cuenta de cliente y referencia de pedido (en validación)
 
 - Alcance `/tienda/cuenta` y `/tienda/pedido/1` (patrón dinámico). Base certificada 113/150 (75,33 %), 54/54 prioritarias, lotes 01–43 cerrados en `79ebec4ad55464c0a53333f29b7eddfcab22b098`. Preservar sus certificaciones.
