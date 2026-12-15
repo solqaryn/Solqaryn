@@ -1,6 +1,15 @@
 # QA lote 47 — Estados financieros
 
-Estado: CANDIDATO, NO CERTIFICADO. Base QA: ab110aa0d729bf94366b14820a3919ce5c981169.
+## 2026-12-15 Honduras — Lote 47 CERTIFICADO; cierre integral 01–47
+
+**Dictamen vigente: 119/150 rutas CERTIFICADAS (79,33 %), 31 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–47: 47/47 CERTIFICADOS.**
+
+- Se certifican exclusivamente `/estados-financieros` y `/centro-reportes/financieros`; se preservan las 117 rutas previamente certificadas. CI causal [49543408167](https://github.com/solqaryn/Solqaryn/actions/runs/49543408167), SHA `e484c6a6e0d8715205fa13a06f2ce4af4ff3cb0b`: SUCCESS, regresión financiera 16/16, backend 2839/2839, E2E 72, visuales 99, responsive 612/612. Equivalencia causal del árbol aplicativo y Scope Lock comprobados por LIVE.
+- LIVE [49564113527](https://github.com/solqaryn/Solqaryn/actions/runs/49564113527), [job 152611503865](https://github.com/solqaryn/Solqaryn/actions/runs/49564113527/job/152611503865): SUCCESS, SHA `1999487318976380f96a9687f00c01c550ce8f02`; backend causal `e484c6a6e0d8715205fa13a06f2ce4af4ff3cb0b`, frontend `1999487318976380f96a9687f00c01c550ce8f02`. ANONYMOUS, TENANT_PERMISSION, RANGE_REPORTS, RESPONSIVE, PERIOD_REPORTS, TRANSPORT_RECOVERY, STALE_CANCEL, LOGOUT, identidad inicial/final y LIVE_CERTIFICATION: PASS. Doce informes por rango, dos por período, 32 comprobaciones responsive, cero escrituras comerciales.
+- Artefacto [16890564166](https://github.com/solqaryn/Solqaryn/actions/runs/49564113527/artifacts/16890564166) descargado y verificado: SHA-256 `c69ad8114ea7209e205d19357f03f2e2673c11805589392599d40c107cf6afb4`; JSON PASS, fixtureWrites=2, createAudit=1, closeAudit=1, closedConfirmed=true, cleaned=true, auditPreserved=true. El período sintético fue creado/cerrado mediante API contable autenticada; se retiró exclusivamente su fila sintética, conservando auditoría genuina y huella de períodos preexistentes. No se relajaron filtros de titularidad ni permisos.
+- Causa raíz de fallos previos: el filtro contable exige evidencia de creación auténtica vinculada a la empresa y autoridad de membresía; una fila SQL por sí sola no era suficiente. Se preservó la corrección concurrente aprobada y no se repitió CI causal equivalente. Cierre documental sin cambios aplicativos, de esquema, IAM, infraestructura o automatizaciones. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback documental por revert. Siguiente: lote 48, pendiente de su propia validación.
+
+Estado inicial histórico: CANDIDATO, NO CERTIFICADO. Base QA: ab110aa0d729bf94366b14820a3919ce5c981169.
 
 Rutas pendientes: `/estados-financieros` y `/centro-reportes/financieros` (componente común, permiso Finanzas/Ver). Brechas confirmadas por inspección: respuestas tardías de filtros anteriores, falta de revalidación de contexto en la vista, identificadores duplicados legítimos del diario y flujo de efectivo, validación insuficiente de filtros y respuestas. Corrección limitada al componente, su plantilla y ocho pruebas unitarias dirigidas. Sintaxis TypeScript comprobada localmente; ejecución Angular, compilación, regresión, responsive y LIVE aún pendientes. No cambia API, permisos, persistencia, rutas, workflows existentes ni certificaciones anteriores. Integrar sólo después del cierre verificable del lote 46 y reconciliar su alcance con el CI de QA.
 
