@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 - DEV04 C15-03.M06.04 rollback y desactivación no destructiva
+- EVENT=DEV04-2CDAC381-C1503M0604-CLAIM; V17=2000002267. Consolida ensayo real MySQL 8.4.13 causal 55ba21c2 (3/3): rollback grant cruzado, A desactivada sin borrar fila, B/autoridad legítima preservadas; dos rechazos de conexión. R0 documental, no nueva ejecución, no cambio runtime/datos/permisos, A4/A5 pendientes; revert ordinario dev.
+
 ## 2026-12-14 - DEV04 C15-03.M06.03 riesgos y decisiones
 - EVENT=DEV04-2CDAC381-C1503M0603-CLAIM; V17=2000002266. R0 documental: seis límites trazables y condiciones de resolución (jobs, archivos, rutas, equivalencia, artefactos, retención/promoción). No cambia runtime, permisos, datos ni DAG; A0-A3 proporcional, A4/A5 pendientes, revert ordinario dev.
 
