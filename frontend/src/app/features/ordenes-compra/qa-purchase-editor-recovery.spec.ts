@@ -81,6 +81,43 @@ describe('QA: recuperación de carga de editores de compra', () => {
     expect(orders.create).not.toHaveBeenCalled();
   });
 
+  it('orden: protege el intento pendiente y recupera el editor sin perder la clave',()=>{
+    oc.ngOnInit();
+    oc.form.controls.proveedorId.setValue(provider.id);
+    oc.detalles.at(0).controls.productoId.setValue(product.id);
+    oc.productoCambiado(0);
+    oc.agregarLinea();
+    oc.detalles.at(1).controls.productoId.setValue(product.id);
+    oc.productoCambiado(1);
+    const before=oc.form.getRawValue();
+    const pending=new Subject<ReturnType<typeof rejected>>();
+    orders.create.mockReturnValueOnce(pending).mockReturnValueOnce(of(rejected(null)));
+    oc.guardar();
+    expect(oc.saving()).toBe(true);
+    expect(orders.create).toHaveBeenCalledTimes(1);
+    const [payload,key]=orders.create.mock.calls[0];
+    expect(key).toBeTruthy();
+    oc.agregarLinea();oc.eliminarLinea(0);oc.productoCambiado(0);
+    oc.reintentarVariantes(0);oc.recargarEditor();oc.volver();oc.guardar();
+    expect(oc.form.getRawValue()).toEqual(before);
+    expect(oc.detalles.length).toBe(2);
+    expect(products.getVariantes).toHaveBeenCalledTimes(2);
+    expect(products.getPaged).toHaveBeenCalledTimes(1);
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(orders.create).toHaveBeenCalledTimes(1);
+    pending.next(rejected(null));pending.complete();
+    expect(oc.saving()).toBe(false);
+    expect(oc.error()).toBeTruthy();
+    oc.guardar();
+    expect(orders.create).toHaveBeenCalledTimes(2);
+    expect(orders.create.mock.calls[1]).toEqual([payload,key]);
+    expect(oc.saving()).toBe(false);
+    oc.eliminarLinea(1);
+    expect(oc.detalles.length).toBe(1);
+    oc.volver();
+    expect(router.navigate).toHaveBeenCalledWith(['/ordenes-compra']);
+  });
+
   it('orden: un identificador inválido no abre ni guarda un documento nuevo',()=>{
     route.snapshot.paramMap=convertToParamMap({id:'abc'});
     oc.ngOnInit();

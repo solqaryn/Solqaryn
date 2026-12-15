@@ -1,0 +1,15 @@
+name: QA - Lote 49 editores de orden de compra
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote49-purchase-editor.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qa-lote49-purchase-editor-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  editor:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e0efd589753550a3607a84945ff70559f45d7be9'
+    uses: ./.github/workflows/qa-ui01-purchase-editor.yml

@@ -1,5 +1,12 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 49: protección del guardado de órdenes de compra
+
+- Alcance candidato: `/ordenes-compra/nueva` y `/ordenes-compra/:id/editar`. Durante un guardado pendiente se inmovilizan los campos generales y las líneas (incluidos los controles Material), se deshabilitan Volver/Cancelar y se protegen los manejadores de alta, eliminación, cambio/reintento de variante y navegación explícita. Se conserva la clave idempotente y el borrador ante rechazo; el éxito mantiene la navegación previamente establecida.
+- Se amplía la prueba unitaria existente y el ensayo Chromium con respuesta retenida, bloqueo de edición/navegación, rechazo, reactivación, misma clave y persistencia local posterior. El workflow QA dedicado invoca el arnés local existente con MySQL descartable; no usa credenciales de negocio ni modifica el coordinador. El cambio de frontend activa CI coordinado habitual.
+- Scope Lock: gobierno canónico coincide con el paquete instalado; el paso de alcance del run 49611892496 fue exitoso y el HEAD anterior es un cierre exclusivamente documental. Preflight estático parcial de fragmentos TS y YAML aprobado; compilación, ejecución unitaria/E2E y LIVE del nuevo SHA pendientes de evidencia. Matriz 120/150 y lotes 01–48 conservados; no se declara certificación anticipada ni escritura LIVE.
+- Impacto acotado al editor Angular; sin cambios de API/DTO, backend, esquema, RBAC, tenancy, integraciones, secretos, datos persistentes o dependencias. MAPA_ARQUITECTURA: SIN_CAMBIO. Reversión por revert del changeset. Pendiente verificar catálogos poblados y equivalencia LIVE antes de cerrar estas dos rutas.
+
 ## 2026-12-15 Honduras — Lote 48 CERTIFICADO; cierre integral 01–48
 
 **Dictamen vigente: 120/150 rutas CERTIFICADAS (80 %), 30 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–48: 48/48 CERTIFICADOS.**

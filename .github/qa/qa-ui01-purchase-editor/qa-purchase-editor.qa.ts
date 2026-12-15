@@ -258,15 +258,38 @@ async function editorRecovery(page:Page,width:number){
       await quantity.fill('2');await cost.fill('100');
       if(order)await expect(host.locator('aside.totals .grand strong')).toHaveText('200.00');
       const postKeys:string[]=[];
+      let releaseRejected:()=>void=()=>{};
+      const rejectedGate=new Promise<void>(resolve=>{releaseRejected=resolve;});
       const documentPath=(u:URL)=>local(u)&&u.pathname===path;
       await page.route(documentPath,async route=>{
         if(route.request().method()!=='POST')return route.continue();
         postKeys.push(route.request().headers()['idempotency-key']||'');
-        if(postKeys.length===1)return route.fulfill({status:200,json:{success:false,message:'QA guardado rechazado',errors:[],data:null}});
+        if(postKeys.length===1){
+          if(order)await rejectedGate;
+          return route.fulfill({status:200,json:{success:false,message:'QA guardado rechazado',errors:[],data:null}});
+        }
         await route.continue();
       });
       await save.click();
+      try{
+        if(order){
+          await expect(host.locator('form')).toHaveAttribute('aria-busy','true');
+          await expect(host.locator('fieldset')).toHaveAttribute('inert','');
+          await expect(host.locator('section.lines')).toHaveAttribute('inert','');
+          await expect(host.getByRole('button',{name:'Volver',exact:true})).toBeDisabled();
+          await expect(host.getByRole('button',{name:'Cancelar',exact:true})).toBeDisabled();
+          await expect(save).toBeDisabled();
+          expect(postKeys).toHaveLength(1);
+        }
+      }finally{releaseRejected();}
       await expect(host.getByRole('alert')).toContainText('QA guardado rechazado');
+      if(order){
+        await expect(host.locator('form')).toHaveAttribute('aria-busy','false');
+        await expect(host.locator('fieldset')).not.toHaveAttribute('inert','');
+        await expect(host.locator('section.lines')).not.toHaveAttribute('inert','');
+        await expect(host.getByRole('button',{name:'Volver',exact:true})).toBeEnabled();
+        await expect(save).toBeEnabled();
+      }
       await expect(quantity).toHaveValue('2');
       await expect(variant).toContainText(optionLabel);
       expect((await listReal()).totalCount).toBe(0);

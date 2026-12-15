@@ -40,7 +40,7 @@ type LineaForm = FormGroup<{
           <h1 id="orden-form-title">{{ editando() ? 'Editar orden de compra' : 'Nueva orden de compra' }}</h1>
           <p>Documento comercial sin afectación de inventario hasta la recepción autorizada.</p>
         </div>
-        <button mat-stroked-button type="button" (click)="volver()"><mat-icon>arrow_back</mat-icon> Volver</button>
+        <button mat-stroked-button type="button" (click)="volver()" [disabled]="saving()"><mat-icon>arrow_back</mat-icon> Volver</button>
       </header>
 
       @if (loading()) {
@@ -52,8 +52,8 @@ type LineaForm = FormGroup<{
         }
       } @else {
         @if (error()) { <div class="error" role="alert">{{ error() }}</div> }
-        <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
-          <fieldset [disabled]="saving()">
+        <form [formGroup]="form" (ngSubmit)="guardar()" [attr.aria-busy]="saving()" novalidate>
+          <fieldset [disabled]="saving()" [attr.inert]="saving() ? '' : null">
             <legend>Datos generales</legend>
             <div class="grid">
               <mat-form-field appearance="outline">
@@ -96,10 +96,10 @@ type LineaForm = FormGroup<{
             </div>
           </fieldset>
 
-          <section class="lines" aria-labelledby="lineas-title">
+          <section class="lines" aria-labelledby="lineas-title" [attr.inert]="saving() ? '' : null">
             <div class="section-heading">
               <div><h2 id="lineas-title">Líneas</h2><p>Producto, variante, cantidad y componentes de precio.</p></div>
-              <button mat-stroked-button type="button" (click)="agregarLinea()"><mat-icon>add</mat-icon> Agregar línea</button>
+              <button mat-stroked-button type="button" (click)="agregarLinea()" [disabled]="saving()"><mat-icon>add</mat-icon> Agregar línea</button>
             </div>
 
             <div formArrayName="detalles" class="line-list">
@@ -134,7 +134,7 @@ type LineaForm = FormGroup<{
                     <mat-form-field appearance="outline" class="wide"><mat-label>Observación de línea</mat-label><input matInput formControlName="observacion" maxlength="500"></mat-form-field>
                   </div>
                   <div class="line-total" aria-label="Total de la línea">{{ totalLinea(i) | number:'1.2-2' }}</div>
-                  <button mat-icon-button type="button" (click)="eliminarLinea(i)" [disabled]="detalles.length === 1" [attr.aria-label]="'Eliminar línea ' + (i + 1)"><mat-icon>delete</mat-icon></button>
+                  <button mat-icon-button type="button" (click)="eliminarLinea(i)" [disabled]="saving() || detalles.length === 1" [attr.aria-label]="'Eliminar línea ' + (i + 1)"><mat-icon>delete</mat-icon></button>
                 </article>
               }
             </div>
@@ -293,6 +293,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   }
 
   agregarLinea(valor?: Partial<OrdenCompraDetalleInput>): void {
+    if (this.saving()) return;
     this.detalles.push(this.fb.group({
       productoId: this.fb.control<number | null>(valor?.productoId ?? null, Validators.required),
       productoVarianteId: this.fb.control<number | null>({ value: valor?.productoVarianteId ?? null, disabled: true }),
@@ -306,7 +307,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   }
 
   eliminarLinea(index: number): void {
-    if (this.detalles.length <= 1) return;
+    if (this.saving() || this.detalles.length <= 1) return;
     const linea = this.detalles.at(index);
     this.cancelarVariantes(linea);
     this.detalles.removeAt(index);
@@ -314,6 +315,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   }
 
   productoCambiado(index: number): void {
+    if (this.saving()) return;
     const linea = this.detalles.at(index);
     if (!linea) return;
     linea.controls.productoVarianteId.setValue(null);
@@ -330,6 +332,7 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
   cargaFallidaVariantes(linea: LineaForm): boolean { return this.fallosVariantes().has(linea); }
 
   reintentarVariantes(index: number): void {
+    if (this.saving()) return;
     const linea = this.detalles.at(index);
     if (!linea || !this.cargaFallidaVariantes(linea)) return;
     this.error.set(null);
@@ -464,7 +467,10 @@ export class OrdenCompraFormComponent implements OnInit, OnDestroy {
     }));
   }
 
-  volver(): void { void this.router.navigate(['/ordenes-compra']); }
+  volver(): void {
+    if (this.saving()) return;
+    void this.router.navigate(['/ordenes-compra']);
+  }
 
   private hidratar(orden: OrdenCompra): void {
     this.form.patchValue({
