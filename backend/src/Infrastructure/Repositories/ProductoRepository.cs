@@ -132,10 +132,10 @@ public class ProductoRepository : IProductoRepository
             "cantidad" => desc
                 ? query.OrderByDescending(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? 0 : p.Variantes.Where(v => !v.Eliminado).Sum(v => v.Cantidad)).ThenBy(p => p.Id)
                 : query.OrderBy(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? 0 : p.Variantes.Where(v => !v.Eliminado).Sum(v => v.Cantidad)).ThenBy(p => p.Id),
-            "costo" => desc ? query.OrderByDescending(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? p.Costo : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Costo ?? 0m).FirstOrDefault()) : query.OrderBy(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? p.Costo : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Costo ?? 0m).FirstOrDefault()),
-            "precio" => desc ? query.OrderByDescending(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? p.Precio : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Precio ?? 0m).FirstOrDefault()) : query.OrderBy(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? p.Precio : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Precio ?? 0m).FirstOrDefault()),
-            "fechacreacion" => desc ? query.OrderByDescending(p => p.FechaCreacion) : query.OrderBy(p => p.FechaCreacion),
-            _ => desc ? query.OrderByDescending(p => p.Nombre) : query.OrderBy(p => p.Nombre)
+            "costo" => desc ? query.OrderByDescending(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? p.Costo : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Costo ?? 0m).FirstOrDefault()).ThenBy(p => p.Id) : query.OrderBy(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? p.Costo : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Costo ?? 0m).FirstOrDefault()).ThenBy(p => p.Id),
+            "precio" => desc ? query.OrderByDescending(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? p.Precio : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Precio ?? 0m).FirstOrDefault()).ThenBy(p => p.Id) : query.OrderBy(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? p.Precio : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Precio ?? 0m).FirstOrDefault()).ThenBy(p => p.Id),
+            "fechacreacion" => desc ? query.OrderByDescending(p => p.FechaCreacion).ThenBy(p => p.Id) : query.OrderBy(p => p.FechaCreacion).ThenBy(p => p.Id),
+            _ => desc ? query.OrderByDescending(p => p.Nombre).ThenBy(p => p.Id) : query.OrderBy(p => p.Nombre).ThenBy(p => p.Id)
         };
 
         var items = await query.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize).ToListAsync();

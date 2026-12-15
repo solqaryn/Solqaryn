@@ -3030,6 +3030,49 @@ public sealed class C0701M0606ProductosRealHttpMysql84Tests
                 Assert.Contains(retained, v => v.Id == skuVariantB && v.EmpresaId == b.Id
                     && v.Sku == skuFenceKey && v.CodigoBarras == barcodeFenceKey && !v.Eliminado && v.Activo);
             }
+
+            // D03: total ordering on equal prices/costs, with real tenant-filtered
+            // Oracle MySQL split queries. No JWT or browser claim for this subcase.
+            var pageA1 = await SeedOwnedProductAsync(a.Id, "C0701StablePageA1");
+            var pageB1 = await SeedOwnedProductAsync(b.Id, "C0701StablePageB1");
+            var pageA2 = await SeedOwnedProductAsync(a.Id, "C0701StablePageA2");
+            await InsertSkuFenceAsync(a.Id, pageA1, "C0701PageSkuA1", "C0701PageBarA1");
+            await InsertSkuFenceAsync(b.Id, pageB1, "C0701PageSkuB1", "C0701PageBarB1");
+            await InsertSkuFenceAsync(a.Id, pageA2, "C0701PageSkuA2", "C0701PageBarA2");
+            async Task AssertStablePagesAsync(int tenant, int[] expectedIds)
+            {
+                await using var context = SkuFenceContext(tenant);
+                Assert.Equal<int?>(tenant, context.AuthorizedReadEmpresaId);
+                var repository = new ProductoRepository(context);
+                foreach (var sort in new[] { "costo", "precio" })
+                foreach (var direction in new[] { "asc", "desc" })
+                {
+                    for (var index = 0; index < expectedIds.Length; index++)
+                    {
+                        var result = await repository.GetPagedAsync(
+                            new Solqaryn.Application.Common.PagedRequest
+                            {
+                                Search = "C0701StablePage", Page = index + 1,
+                                PageSize = 1, SortBy = sort, SortDirection = direction
+                            });
+                        Assert.Equal(expectedIds.Length, result.TotalCount);
+                        var item = Assert.Single(result.Items);
+                        Assert.Equal(expectedIds[index], item.Id);
+                        Assert.Equal<int?>(tenant, item.EmpresaId);
+                        Assert.Single(item.Variantes);
+                    }
+                    var exhausted = await repository.GetPagedAsync(
+                        new Solqaryn.Application.Common.PagedRequest
+                        {
+                            Search = "C0701StablePage", Page = expectedIds.Length + 1,
+                            PageSize = 1, SortBy = sort, SortDirection = direction
+                        });
+                    Assert.Empty(exhausted.Items);
+                    Assert.Equal(expectedIds.Length, exhausted.TotalCount);
+                }
+            }
+            await AssertStablePagesAsync(a.Id, new[] { pageA1, pageA2 }.OrderBy(id => id).ToArray());
+            await AssertStablePagesAsync(b.Id, new[] { pageB1 });
         }
         finally
         {
