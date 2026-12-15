@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Recuperación del lote 50: reconciliación del auditor físico V13
+
+- Run 49635418769, job 152867616060, FAIL: auditor general sólo reconocía hasta V12 (121 migraciones); la V13 de costeo fue aplicada y acreditada en run 49393088699, job 152022278496, con 122 migraciones, 142 tablas preservadas y QA_COSTEO_SOURCE_AFTER=PASS. No se reaplica ninguna migración ni se altera la fuente.
+- El auditor ahora incorpora el marcador exacto 20261214140000_QaCosteoOwnership, exige predecesor V12, comprueba el delta físico (columnas, expresión generada, CHECK, FK local y tres índices), valores calculados y propiedad, y normaliza exclusivamente los objetos autorizados antes de comparar la topología histórica. Incluye casos positivos y negativos de regresión. Las demás comprobaciones permanecen intactas.
+- Run 49635419431 SUCCESS, 7/7 unitarias; run 49635419502 cancelado por propietario tras backend y scope aprobados; smoke falló HTTP 502 durante transición de instancia de Render. Recuperar sólo controles fallidos/cancelados y exigir evidencia causal y LIVE posterior; no se declara resuelto el smoke por inferencia ni se modifica el aplicativo, infraestructura, datos, IAM o automatizaciones. Dictamen 122/150 sin incremento. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert del changeset.
+
 ## 2026-12-15 Honduras — Lote 50: inicio de recuperación y cálculo de compras
 
 - Se publica el alcance independiente de alta y edición de compras sobre el cierre certificado 01–49 (`aedf89e`), con cancelación/versionado del cálculo al modificar líneas, conservación de proveedorId entre vista previa y persistencia, payload explícito, respuesta rechazada sin falsa navegación, reintento de carga del borrador con identidad validada, selección de método vigente y guardado protegido. El endpoint de cálculo no muta datos y admite permiso Crear o Editar; POST/PUT de negocio conservan permisos específicos.

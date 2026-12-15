@@ -160,14 +160,131 @@ def self_test_cost_center_schema():
     print(f"QA_COST_CENTER_SCHEMA_SELF_TEST=PASS cases={cases + 2}")
 
 
+
+COSTEO_MIGRATION = "20261214140000_QaCosteoOwnership"
+COSTEO_TABLE = "PoliticasCosteoInventario"
+COSTEO_FK = "FK_QACT_PoliticasCosteoInventario_Empresa"
+COSTEO_INDEXES = ("IX_PoliticasCosteo_EmpresaId_Vigencia", "UX_PoliticasCosteo_EmpresaId_Vigente", "UX_QACT_PoliticasCosteoInventario_OwnerId")
+
+
+def costeo_history(previous, applied, predecessor):
+    require(applied in ("0", "1"), "Unexpected costeo V13 marker")
+    require(applied == "0" or predecessor == "1", "Costeo V13 predecessor missing")
+    return previous + int(applied)
+
+
+def unwrap_outer(text):
+    while text.startswith("(") and text.endswith(")"):
+        depth = 0
+        encloses_all = True
+        for i, c in enumerate(text):
+            depth += (c == "(") - (c == ")")
+            if depth == 0 and i < len(text) - 1:
+                encloses_all = False
+                break
+        if not encloses_all or depth != 0:
+            break
+        text = text[1:-1]
+    return text
+
+
+def normalize_costeo_check(value):
+    # Preserve boolean grouping. Remove only redundant wrapping of known atoms.
+    value = re.sub(r"[\s`]", "", value).lower()
+    for atom in ("empresaidisnull", "empresaidisnotnull", "empresaconfiguracionidisnull", "empresaconfiguracionidisnotnull"):
+        value = value.replace("(" + atom + ")", atom)
+    return unwrap_outer(value)
+
+
+def verify_costeo_schema(query, scalar, applied):
+    require(applied in ("0", "1"), "Unexpected costeo V13 marker")
+    columns = query("SELECT /*costeo:columns*/ CONCAT(COLUMN_NAME,':',COLUMN_TYPE,':',IS_NULLABLE,':',EXTRA) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PoliticasCosteoInventario' AND COLUMN_NAME IN ('EmpresaConfiguracionId','EmpresaId','EmpresaVigenteId') ORDER BY COLUMN_NAME")
+    indexes = query("SELECT /*costeo:indexes*/ CONCAT(INDEX_NAME,':',SEQ_IN_INDEX,':',COLUMN_NAME,':',NON_UNIQUE,':',INDEX_TYPE,':',COALESCE(CAST(SUB_PART AS CHAR),'FULL'),':',IS_VISIBLE) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PoliticasCosteoInventario' AND INDEX_NAME IN ('IX_PoliticasCosteo_EmpresaId_Vigencia','UX_PoliticasCosteo_EmpresaId_Vigente','UX_QACT_PoliticasCosteoInventario_OwnerId') ORDER BY INDEX_NAME,SEQ_IN_INDEX")
+    fks = query("SELECT /*costeo:fks*/ CONCAT(k.CONSTRAINT_NAME,':',k.ORDINAL_POSITION,':',k.COLUMN_NAME,':',k.REFERENCED_TABLE_NAME,':',k.REFERENCED_COLUMN_NAME,':',r.DELETE_RULE,':',r.UPDATE_RULE,':',IF(k.REFERENCED_TABLE_SCHEMA=DATABASE(),'LOCAL','FOREIGN')) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND r.TABLE_NAME=k.TABLE_NAME AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME='PoliticasCosteoInventario' AND k.CONSTRAINT_NAME='FK_QACT_PoliticasCosteoInventario_Empresa' ORDER BY k.ORDINAL_POSITION")
+    checks = query("SELECT /*costeo:checks*/ CONCAT(t.ENFORCED,':',c.CHECK_CLAUSE) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA=t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME=t.CONSTRAINT_NAME WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME='PoliticasCosteoInventario' AND t.CONSTRAINT_TYPE='CHECK' AND t.CONSTRAINT_NAME='CK_PoliticasCosteo_Ambito'")
+    if applied == "0":
+        require(not any(row.startswith(("EmpresaId:", "EmpresaVigenteId:")) for row in columns) and not indexes and not fks and not checks,
+                "Unrecorded costeo V13 objects")
+        return
+    require(columns == ["EmpresaConfiguracionId:int:YES:", "EmpresaId:int:YES:", "EmpresaVigenteId:int:YES:STORED GENERATED"], "Costeo V13 columns mismatch")
+    require(indexes == [
+        "IX_PoliticasCosteo_EmpresaId_Vigencia:1:EmpresaId:1:BTREE:FULL:YES",
+        "IX_PoliticasCosteo_EmpresaId_Vigencia:2:VigenteDesdeUtc:1:BTREE:FULL:YES",
+        "UX_PoliticasCosteo_EmpresaId_Vigente:1:EmpresaVigenteId:0:BTREE:FULL:YES",
+        "UX_QACT_PoliticasCosteoInventario_OwnerId:1:EmpresaId:0:BTREE:FULL:YES",
+        "UX_QACT_PoliticasCosteoInventario_OwnerId:2:Id:0:BTREE:FULL:YES",
+    ], "Costeo V13 indexes mismatch")
+    require([x.replace(":NO ACTION", ":RESTRICT") for x in fks] ==
+            ["FK_QACT_PoliticasCosteoInventario_Empresa:1:EmpresaId:Empresas:Id:RESTRICT:RESTRICT:LOCAL"], "Costeo V13 FK mismatch")
+    require(len(checks)==1 and checks[0].startswith("YES:"), "Costeo V13 enforced CHECK missing")
+    require(normalize_costeo_check(checks[0][4:]) in (
+        "(empresaidisnullandempresaconfiguracionidisnotnull)or(empresaidisnotnullandempresaconfiguracionidisnull)",
+        "empresaidisnullandempresaconfiguracionidisnotnullorempresaidisnotnullandempresaconfiguracionidisnull"),
+        "Costeo V13 CHECK expression mismatch")
+    expression=scalar("SELECT /*costeo:expression*/ GENERATION_EXPRESSION FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='PoliticasCosteoInventario' AND COLUMN_NAME='EmpresaVigenteId' AND EXTRA='STORED GENERATED'")
+    require(unwrap_outer(re.sub(r"[\s`]", "", expression).lower()).replace("(vigentehastautcisnull)", "vigentehastautcisnull") ==
+            "casewhenvigentehastautcisnullthenempresaidelsenullend", "Costeo V13 generated expression mismatch")
+    require(scalar("SELECT /*costeo:values*/ COUNT(*) FROM PoliticasCosteoInventario WHERE NOT(EmpresaVigenteId <=> CASE WHEN VigenteHastaUtc IS NULL THEN EmpresaId ELSE NULL END)")=="0", "Costeo V13 generated values mismatch")
+    require(scalar("SELECT /*costeo:owners*/ COUNT(*) FROM PoliticasCosteoInventario p LEFT JOIN Empresas e ON e.Id=p.EmpresaId WHERE p.EmpresaId IS NOT NULL AND e.Id IS NULL")=="0", "Costeo V13 orphan owner")
+    require(scalar("SELECT /*costeo:scope*/ COUNT(*) FROM PoliticasCosteoInventario WHERE (EmpresaId IS NULL AND EmpresaConfiguracionId IS NULL) OR (EmpresaId IS NOT NULL AND EmpresaConfiguracionId IS NOT NULL)")=="0", "Costeo V13 owner scope mismatch")
+
+
+def self_test_costeo_schema():
+    valid = {
+        "columns": ["EmpresaConfiguracionId:int:YES:", "EmpresaId:int:YES:", "EmpresaVigenteId:int:YES:STORED GENERATED"],
+        "indexes": ["IX_PoliticasCosteo_EmpresaId_Vigencia:1:EmpresaId:1:BTREE:FULL:YES", "IX_PoliticasCosteo_EmpresaId_Vigencia:2:VigenteDesdeUtc:1:BTREE:FULL:YES", "UX_PoliticasCosteo_EmpresaId_Vigente:1:EmpresaVigenteId:0:BTREE:FULL:YES", "UX_QACT_PoliticasCosteoInventario_OwnerId:1:EmpresaId:0:BTREE:FULL:YES", "UX_QACT_PoliticasCosteoInventario_OwnerId:2:Id:0:BTREE:FULL:YES"],
+        "fks": ["FK_QACT_PoliticasCosteoInventario_Empresa:1:EmpresaId:Empresas:Id:RESTRICT:RESTRICT:LOCAL"],
+        "checks": ["YES:(((EmpresaId IS NULL) AND (EmpresaConfiguracionId IS NOT NULL)) OR ((EmpresaId IS NOT NULL) AND (EmpresaConfiguracionId IS NULL)))"],
+        "expression": ["case when (VigenteHastaUtc is null) then EmpresaId else NULL end"],
+        "values": ["0"], "owners": ["0"], "scope": ["0"],
+    }
+    cases=0
+    def check(data, applied="1", expected=True):
+        nonlocal cases
+        def read(sql):
+            require(sql.startswith("SELECT "), "Non-read-only statement")
+            tag=re.search(r"/\*costeo:([a-z]+)\*/",sql)
+            require(tag is not None, "Unmapped costeo metadata query")
+            return data[tag.group(1)]
+        def one(sql):
+            rows=read(sql)
+            require(len(rows)==1,"Expected one costeo metadata row")
+            return rows[0]
+        try:
+            verify_costeo_schema(read,one,applied)
+        except RuntimeError:
+            require(not expected, "Valid costeo metadata rejected")
+        else:
+            require(expected, "Corrupt costeo metadata accepted")
+        cases+=1
+    check(valid)
+    check({"columns":["EmpresaConfiguracionId:int:NO:"],"indexes":[],"fks":[],"checks":[]},"0")
+    check(valid,"0",False)
+    for key in valid:
+        check(dict(valid,**{key:[]}),expected=False)
+    for key in ("values","owners","scope"):
+        check(dict(valid,**{key:["1"]}),expected=False)
+    check(dict(valid,checks=["YES:(EmpresaId IS NULL AND (EmpresaConfiguracionId IS NOT NULL OR EmpresaId IS NOT NULL) AND EmpresaConfiguracionId IS NULL)"]),expected=False)
+    check(dict(valid,expression=["case when (VigenteHastaUtc is not null) then EmpresaId else NULL end"]),expected=False)
+    check(dict(valid,fks=[valid["fks"][0].replace(":LOCAL",":FOREIGN")]),expected=False)
+    require(costeo_history(121,"1","1")==122 and costeo_history(121,"0","1")==121,"Costeo V13 history regression")
+    for marker, predecessor in (("1","0"),("2","1")):
+        try: costeo_history(121,marker,predecessor)
+        except RuntimeError: cases+=1
+        else: raise RuntimeError("Invalid costeo history accepted")
+    print(f"QA_COSTEO_V13_SCHEMA_SELF_TEST=PASS cases={cases+2}")
+
+
 if sys.argv[1:] == ["--self-test"]:
     self_test_cost_center_schema()
+    self_test_costeo_schema()
     sys.exit(0)
 
 from qa_v9_schema import verify as verify_v9, MARKER as V9_MARKER
 
 
 self_test_cost_center_schema()
+self_test_costeo_schema()
 require(os.environ.get("GITHUB_REPOSITORY") == "solqaryn/Solqaryn", "Repository identity mismatch")
 require(os.environ.get("CI") == "true" and os.environ.get("GITHUB_REF") == "refs/heads/qa", "QA only")
 require(len(sys.argv) == 2 and sys.argv[1] in ("--live", "--local"), "Explicit read-only target required")
@@ -239,6 +356,12 @@ history += int(accounting_marker)
 bulk_marker = scalar("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='20261213140000_QaCargaMasivaOwnershipV12'")
 require(bulk_marker in ("0","1") and (bulk_marker=="0" or accounting_marker=="1"), "Unexpected V12 marker or missing V11 predecessor")
 history += int(bulk_marker)
+costeo_marker = scalar(f"SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId='{COSTEO_MIGRATION}'")
+history = costeo_history(history, costeo_marker, bulk_marker)
+costeo_source = pathlib.Path("backend/src/Infrastructure/Persistence/QaCosteoOwnership.cs").read_text()
+require(f'MigrationId = "{COSTEO_MIGRATION}"' in costeo_source and all(name in costeo_source for name in (*COSTEO_INDEXES, COSTEO_FK, "CK_PoliticasCosteo_Ambito")), "Costeo V13 source manifest mismatch")
+verify_costeo_schema(query, scalar, costeo_marker)
+print("QA_COSTEO_V13_SCHEMA=" + ("PASS" if costeo_marker == "1" else "PENDING"))
 if bulk_marker=="0":
     require(scalar("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CargasMasivas' AND COLUMN_NAME IN ('EmpresaId','EmpresaUnicidad')")=="0", "Unrecorded V12 columns")
 # Exact descriptors are pinned to the applied migration, not inferred from the live schema.
@@ -376,6 +499,10 @@ if bulk_marker=="1":
     require("CargasMasivas" not in tables+v3_tables+v4_tables+v11_tables, "V12 ownership overlap")
     new_fks.add(("CargasMasivas","FK_QACT_CargasMasivas_Empresa"))
     new_indexes.add(("CargasMasivas","UX_QACT_CargasMasivas_OwnerId"))
+if costeo_marker=="1":
+    require(COSTEO_TABLE not in tables+v3_tables+v4_tables+v11_tables, "Costeo V13 ownership overlap")
+    new_fks.add((COSTEO_TABLE,COSTEO_FK))
+    new_indexes |= {(COSTEO_TABLE,name) for name in COSTEO_INDEXES}
 fk_rows = query("SELECT CONCAT(TABLE_NAME,'|',CONSTRAINT_NAME,'|',REFERENCED_TABLE_NAME,'|',UNIQUE_CONSTRAINT_NAME) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('CategoriasGalerias','SucursalesGalerias','AlmacenesGalerias','UbicacionesAlmacenGalerias','ProveedoresGalerias') ORDER BY TABLE_NAME,CONSTRAINT_NAME")
 filtered_fks = [r for r in fk_rows if tuple(r.split("|")[:2]) not in new_fks]
 require(digest(filtered_fks) == expected_fks, "Unapproved FK topology delta")
