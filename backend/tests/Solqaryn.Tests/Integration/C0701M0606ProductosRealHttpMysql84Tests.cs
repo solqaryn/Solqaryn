@@ -2871,19 +2871,26 @@ public sealed class C0701M0606ProductosRealHttpMysql84Tests
                 await deleteFence.SaveChangesAsync();
             }
             // D03: historical precheck must match the physical index without returning deleted entities.
+            // HttpContextAccessor uses an ambient context; finish A before establishing B.
             await using (var histA = SkuFenceContext(a.Id))
-            await using (var histB = SkuFenceContext(b.Id))
             {
+                Assert.Equal<int?>(a.Id, histA.AuthorizedReadEmpresaId);
                 var repoA = new ProductoVarianteRepository(histA);
-                var repoB = new ProductoVarianteRepository(histB);
                 Assert.True(await repoA.ExisteSkuHistoricoAsync(skuFenceKey));
                 Assert.True(await repoA.ExisteCodigoBarrasHistoricoAsync(barcodeFenceKey));
-                Assert.False(await repoB.ExisteSkuHistoricoAsync(skuFenceKey));
-                Assert.False(await repoB.ExisteCodigoBarrasHistoricoAsync(barcodeFenceKey));
                 Assert.Null(await repoA.GetBySkuAsync(skuFenceKey));
                 Assert.Null(await repoA.GetByCodigoBarrasAsync(barcodeFenceKey));
                 Assert.False(await repoA.ExisteSkuHistoricoAsync(skuFenceKey + "Z"));
                 Assert.False(await repoA.ExisteCodigoBarrasHistoricoAsync(barcodeFenceKey + "Z"));
+            }
+            await using (var histB = SkuFenceContext(b.Id))
+            {
+                Assert.Equal<int?>(b.Id, histB.AuthorizedReadEmpresaId);
+                var repoB = new ProductoVarianteRepository(histB);
+                Assert.False(await repoB.ExisteSkuHistoricoAsync(skuFenceKey));
+                Assert.False(await repoB.ExisteCodigoBarrasHistoricoAsync(barcodeFenceKey));
+                Assert.NotNull(await repoB.GetBySkuAsync(skuFenceKey));
+                Assert.NotNull(await repoB.GetByCodigoBarrasAsync(barcodeFenceKey));
             }
             await using (var unverifiedHistory = new AppDbContext(options))
             {

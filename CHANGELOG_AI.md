@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV02 C07-01.M06.06 — reparación de fixture histórico A/B
+- CI 49535195297/job 152509518364 falló en la aserción histórica de SKU de A: el fixture construía B antes de consultar A usando HttpContextAccessor ambiente. Separar las consultas por tenant, comprobar el tenant efectivo y conservar las negativas históricas, añadiendo positivas activas de B. Solo prueba dirigida, sin cambios runtime/RBAC/índice/esquema; primera compilación y ejecución MySQL/JWT en CI pendientes. Owner DEV01 y H/I intactos; no A5 ni LISTO anticipados. EVENT_ID DEV02-32702AAD-C0701-FIXTURE-FF. Revert ordinario dev.
+
 ## 2026-12-15 — DEV01 C07-01.M06.06: D03 prevalidación de códigos históricos
 - EVENT=DEV01-ABFFDA50-C0701-HISTORICAL-CODE; V17=2000001045. Mantiene búsquedas operativas y política del índice físico; la validación de SKU/código de barras histórico consulta únicamente existencia de baja lógica de empresa autorizada, falla cerrada sin contexto en multiempresa y conserva legado de 0–1 empresa. Rechazo temprano antes de persistir, sin exponer entidad histórica; índice físico sigue siendo autoridad ante carrera. Dos casos unitarios y ampliación Oracle MySQL A/B y negativo sin contexto; sin cambiar esquema, roles, política de inventario ni cuarentena. A0 estática; primera compilación/CI causal pendiente; no acredita D01–D08 ni LISTO. Revert ordinario dev.
 
