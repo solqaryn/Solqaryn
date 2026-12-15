@@ -1,3 +1,6 @@
+## 2026-12-15 — DEV06 C01-03.M04.06: activar regresión causal de plantillas tenant
+- EVENT_ID=DEV06-BF1A78BA-C0103-REGRESSION-ROUTING; V17=2000000241. El FF 75cd54e5 compiló y diez workflows push finalizaron SUCCESS, pero el job DEV seleccionó otros siete specs y V24 no se disparó por la ruta plantillas. Añade rutas exactas del componente y su spec y un paso Vitest dirigido sin sustituir pruebas existentes; conserva JWT/MySQL/Chromium, permisos, concurrencia y runtime. A0 diff estático; sin toolchain/checkout compatible, primera CI causal pendiente. Densidad/scroll aún no acreditados; no A5/LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV02 C15-04.M05.04: aceptación del retorno sectorial en todos los anchos
 - EVENT_ID=DEV02-F48F8907-C15-KEYBOARD; V17=2000002297. Extiende Enter real hacia la ruta Productos autorizada por proyección JWT/RBAC A/B de 1440 a los cinco anchos existentes (320/390/768/1280/1440); comprueba desmontaje, main visible, reflujo del destino y adjunta evidencia por viewport. Conserva negativos, contraste, teclado, ausencia de mutaciones, fixture MySQL y guard. Solo prueba Playwright, sin cambios de Angular runtime, API, DTO, datos, permisos, dependencias o entorno; A0 revisión estática, sin checkout/toolchain compatible, primera CI causal pendiente. No A5/LISTO ni cobertura global acreditada. Revert ordinario dev.
 
