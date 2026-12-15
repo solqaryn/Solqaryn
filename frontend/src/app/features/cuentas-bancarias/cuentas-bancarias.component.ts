@@ -73,7 +73,7 @@ interface RegistrarMatchesDto {
     MatProgressSpinnerModule,
     MatPaginatorModule
   ],
-  providers: [PAGINADOR_ESPANOL_PROVIDER],
+  viewProviders: [PAGINADOR_ESPANOL_PROVIDER],
   templateUrl: './cuentas-bancarias.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./cuentas-bancarias.component.scss']

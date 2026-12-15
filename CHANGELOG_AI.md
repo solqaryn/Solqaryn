@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 48: corrección de política Angular
+
+- CI [49566673448](https://github.com/solqaryn/Solqaryn/actions/runs/49566673448), job frontend 152620970242: FAIL por proveedor de paginación declarado en providers en lugar de viewProviders. Se adopta el alcance local exacto exigido por la política institucional; no se altera el validador ni se desactivan pruebas. Revisión preventiva del predicado de política: PASS. Certificación pendiente de CI y LIVE propios.
+
 ## 2026-12-15 Honduras — Lote 48 / cuentas bancarias: candidato técnico
 
 - Alcance exclusivo QA: `/cuentas-bancarias`. Se corrigen paginación real de servidor y consistencia del contrato, recuperación de página desplazada, revocación de contexto empresarial, permisos vigentes por acción, cancelación de consultas y exclusión de operaciones concurrentes. Se impide operar con cuentas ajenas a la consulta vigente y se limpian estados de conciliación obsoletos.
