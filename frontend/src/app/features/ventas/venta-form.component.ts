@@ -443,6 +443,10 @@ export class VentaFormComponent implements OnInit {
           this.failEditLoad();
           return;
         }
+        if (v.estado !== 'Borrador') {
+          this.failEditLoad('Solo las ventas en borrador se pueden editar.');
+          return;
+        }
         this.form.patchValue({
           clienteNombre: v.clienteNombre, clienteTelefono: v.clienteTelefono,
           clienteIdentidadORTN: v.clienteIdentidadORTN, clienteCorreo: v.clienteCorreo,
@@ -472,9 +476,9 @@ export class VentaFormComponent implements OnInit {
     });
   }
 
-  private failEditLoad(): void {
+  private failEditLoad(message = 'No se pudo cargar la venta para editar. Regresa al listado e inténtalo de nuevo.'): void {
     this.editLoaded = false;
-    this.editLoadError.set('No se pudo cargar la venta para editar. Regresa al listado e inténtalo de nuevo.');
+    this.editLoadError.set(message);
     this.loading.set(false);
   }
 

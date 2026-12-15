@@ -502,6 +502,76 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
     expect(invalidRequests).toEqual([]);
   });
 
+  test('venta: solo borrador permite edición, estados controlados sin mutaciones', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await login(page);
+    const token = await loginApi(request);
+    const headers = { Authorization: `Bearer ${token}` };
+    const listing = await request.get(`${API_URL}/ventas?page=1&pageSize=50`, { headers });
+    expect(listing.status()).toBe(200);
+    const payload = await listing.json();
+    const items = (payload.data ?? payload.Data).items;
+    expect(Array.isArray(items)).toBe(true);
+    const candidate = items.find((item: { id: number }) => Number.isSafeInteger(item.id) && item.id > 0);
+    if (!candidate) throw new Error('C15: missing persisted sale fixture');
+    const id: number = candidate.id;
+    const realDetail = await request.get(`${API_URL}/ventas/${id}`, { headers });
+    expect(realDetail.status()).toBe(200);
+    const realPayload = await realDetail.json();
+    const realEntity = realPayload.data ?? realPayload.Data;
+    expect(realEntity.id).toBe(id);
+    expect(['Borrador', 'Confirmada', 'Anulada']).toContain(realEntity.estado);
+    const writes: string[] = [];
+    page.on('request', req => {
+      const path = new URL(req.url()).pathname;
+      if ((req.method() === 'POST' && path.endsWith('/ventas')) ||
+          (req.method() === 'PUT' && path.endsWith('/ventas/' + id))) writes.push(req.method());
+    });
+    // First assert the persisted status via the genuine authenticated HTTP response.
+    await page.goto('/ventas/' + id + '/editar');
+    if (realEntity.estado === 'Borrador') {
+      await expect(page.locator('form.card')).toBeVisible();
+    } else {
+      await expect(page.getByRole('alert').filter({ hasText: 'Solo las ventas en borrador se pueden editar.' })).toBeVisible();
+      await expect(page.locator('form.card')).toHaveCount(0);
+    }
+    // Controlled browser cases: change only the returned status, never the database.
+    // These assert UI behavior and do not certify backend status transitions.
+    const match = (url: URL) => url.pathname.endsWith('/ventas/' + id);
+    for (const width of [320, 1366]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const state of ['Confirmada', 'Anulada', 'Desconocida', 'Borrador']) {
+        await page.route(match, async route => {
+          if (route.request().method() !== 'GET') { await route.continue(); return; }
+          const response = await route.fetch();
+          expect(response.status()).toBe(200);
+          const body = await response.json();
+          const entity = body.data ?? body.Data;
+          expect(entity.id).toBe(id);
+          entity.estado = state;
+          await route.fulfill({ response, json: body });
+        });
+        try {
+          await page.goto('/ventas/' + id + '/editar');
+          if (state === 'Borrador') {
+            await expect(page.locator('form.card')).toBeVisible();
+          } else {
+            await expect(page.getByRole('alert').filter({ hasText: 'Solo las ventas en borrador se pueden editar.' })).toBeVisible();
+            await expect(page.locator('form.card')).toHaveCount(0);
+            await expect(page.getByRole('link', { name: 'Volver a ventas' }).last()).toBeVisible();
+          }
+        } finally {
+          await page.unroute(match);
+        }
+      }
+    }
+    expect(writes).toEqual([]);
+    const after = await request.get(`${API_URL}/ventas/${id}`, { headers });
+    expect(after.status()).toBe(200);
+    const afterPayload = await after.json();
+    expect((afterPayload.data ?? afterPayload.Data).estado).toBe(realEntity.estado);
+  });
+
   test('orden de compra: edición inválida o inexistente nunca ofrece crear ni guardar', async ({ page, request }) => {
     await login(page);
     const token = await loginApi(request);

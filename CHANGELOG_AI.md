@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV02 C15-04.M05.04 edición de venta sólo en borrador
+- EVENT=DEV02-AACB00F1-C1504-VENTA-ESTADO-FF; V17=2000002297. El acceso directo a editar una venta confirmada/anulada/desconocida ya no hidrata ni presenta formulario; mantiene autorización backend intacta. Regresión Chromium: lectura autenticada del estado persistido y variantes de respuesta controladas a 320/1366 px, cero POST/PUT, readback de estado; no equipara respuestas controladas a transiciones reales MySQL. SKREF-10 angular/angular pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. A0 revisión estática, sin checkout/toolchain; primera compilación CI y pruebas pendientes. Auditoría UX global incompleta, no A5/LISTO; revert ordinario dev.
+
 ## 2026-12-15 — DEV01 C07-01.M06.06 evidencia nominal de catálogo y reservas
 - EVENT=DEV01-F60504D8-C0701-NOMINAL-FF; V17=2000001045. Amplía exclusivamente el recibo sanitizado del TRX MySQL existente con dos Facts exactos de catálogo HTTP y clasificación/reservas, exige definición, ID y resultado Passed únicos por Fact, conserva SHA/RUN/attempt y contadores, sin exportar TRX, fixtures ni datos privados. No cambia pruebas, permisos, runtime ni BD; A0 revisión estática, primera CI del nuevo recibo pendiente. No acredita D01-D08 ni A5/LISTO. Revert ordinario dev.
 
