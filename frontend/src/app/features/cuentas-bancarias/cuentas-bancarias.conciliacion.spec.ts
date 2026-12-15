@@ -4,6 +4,8 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ActivatedRoute } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@angular/core';
+import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { CuentaBancaria, EstadoCuentaBancaria } from '../../core/models/cuenta-bancaria';
 import { ListNavigationStateService } from '../../core/navigation/list-navigation-state.service';
@@ -13,6 +15,7 @@ import { CuentasBancariasComponent } from './cuentas-bancarias.component';
 describe('CuentasBancariasComponent conciliación N4.3.E', () => {
   let fixture: ComponentFixture<CuentasBancariasComponent>;
   let component: CuentasBancariasComponent;
+  const contexto = signal<TenantContextoVerificado | null>(null);
   let httpPost: ReturnType<typeof vi.fn>;
   let puede: ReturnType<typeof vi.fn>;
 
@@ -27,8 +30,9 @@ describe('CuentasBancariasComponent conciliación N4.3.E', () => {
   };
 
   beforeEach(async () => {
+    contexto.set({ usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'QA', esAdministrador: false });
     httpPost = vi.fn();
-    puede = vi.fn((_modulo: string, accion: string) => accion === 'Importar' || accion === 'Crear');
+    puede = vi.fn((_modulo: string, accion: string) => accion === 'Ver' || accion === 'Importar' || accion === 'Crear');
 
     const cuentaService = {
       getAll: vi.fn().mockReturnValue(of({
@@ -55,6 +59,7 @@ describe('CuentasBancariasComponent conciliación N4.3.E', () => {
       providers: [
         { provide: HttpClient, useValue: { post: httpPost } },
         { provide: CuentaBancariaService, useValue: cuentaService },
+        { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
         { provide: PermisosRuntimeService, useValue: { puede } },
         { provide: ListNavigationStateService, useValue: navigationState },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } }
@@ -121,7 +126,7 @@ describe('CuentasBancariasComponent conciliación N4.3.E', () => {
   });
 
   it('bloquea la importación cuando Finanzas:Importar no está concedido', () => {
-    component.puedeImportar.set(false);
+    puede.mockImplementation((_modulo: string, accion: string) => accion === 'Ver');
 
     component.importarEstadoCuenta('denied', []);
 

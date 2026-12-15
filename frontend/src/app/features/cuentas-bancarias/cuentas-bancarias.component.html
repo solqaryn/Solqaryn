@@ -1,19 +1,21 @@
+@if (contextoVigente()) {
 <div class="cuentas-bancarias-container">
   @if (errorMessage()) {
     <div class="error-alert" role="alert" aria-live="assertive">
       {{ errorMessage() }}
+      <button mat-button type="button" [disabled]="loading() || ocupado()" (click)="cargarCuentas()">Reintentar consulta</button>
     </div>
   }
 
   <div class="header-section">
     <div><h1>Cuentas bancarias</h1><p class="page-subtitle">Administra las cuentas bancarias y consulta su conciliación.</p></div>
     @if (puedeCrear() && !cuentaEnEdicion()) {
-      <button mat-raised-button color="primary" type="button" (click)="mostrarFormulario.set(!mostrarFormulario())" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta">
+      <button mat-raised-button color="primary" type="button" [disabled]="ocupado()" (click)="mostrarFormulario.set(!mostrarFormulario())" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta">
         {{ mostrarFormulario() ? 'Cancelar' : 'Nueva Cuenta' }}
       </button>
     }
     @if (cuentaEnEdicion()) {
-      <button mat-button type="button" (click)="mostrarFormulario.set(false)" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta">
+      <button mat-button type="button" [disabled]="ocupado()" (click)="mostrarFormulario.set(false)" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta">
         Cancelar edición
       </button>
     }
@@ -66,7 +68,7 @@
             }
           </mat-form-field>
         </div>
-        <button mat-raised-button color="primary" type="submit" [disabled]="formulario.invalid || submitting()">
+        <button mat-raised-button color="primary" type="submit" [disabled]="formulario.invalid || ocupado()">
           {{ cuentaEnEdicion() ? 'Guardar cambios' : 'Guardar Cuenta' }}
         </button>
       </form>
@@ -77,17 +79,17 @@
   <div class="filters-section app-table-filters" role="search" aria-label="Filtros de búsqueda">
     <mat-form-field>
       <mat-label>Buscar</mat-label>
-      <input matInput [(ngModel)]="search" (ngModelChange)="onSearchChange($event)" aria-label="Buscar cuentas por texto" />
+      <input matInput [disabled]="ocupado()" [(ngModel)]="search" (ngModelChange)="onSearchChange($event)" aria-label="Buscar cuentas por texto" />
     </mat-form-field>
     <mat-form-field>
       <mat-label>Estado</mat-label>
-      <mat-select [(ngModel)]="estadoFilter" (ngModelChange)="aplicarFiltros()" aria-label="Filtrar por estado">
+      <mat-select [disabled]="ocupado()" [(ngModel)]="estadoFilter" (ngModelChange)="aplicarFiltros()" aria-label="Filtrar por estado">
         <mat-option [value]="null">Todos</mat-option>
         <mat-option [value]="1">Activa</mat-option>
         <mat-option [value]="2">Inactiva</mat-option>
       </mat-select>
     </mat-form-field>
-    <button mat-button type="button" (click)="limpiarFiltros()" aria-label="Limpiar filtros">Limpiar Filtros</button>
+    <button mat-button type="button" [disabled]="ocupado()" (click)="limpiarFiltros()" aria-label="Limpiar filtros">Limpiar Filtros</button>
   </div>
 
   <div class="table-container app-table-shell" role="region" tabindex="0" aria-label="Tabla de cuentas bancarias" aria-live="polite">
@@ -106,27 +108,29 @@
         <td mat-cell *matCellDef="let element" class="acciones-cell">
           <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver cuenta ' + element.nombre" [appConsultaRegistro]="{ titulo: 'Cuenta bancaria: ' + element.nombre, campos: { 'Nombre': element.nombre, 'Banco (ID)': element.bancoId, 'Número de cuenta': element.numeroCuenta, 'Moneda': element.moneda, 'Saldo inicial': element.saldoInicial, 'Estado': element.estado === 1 ? 'Activa' : 'Inactiva' } }"><mat-icon>visibility</mat-icon></button>
           @if (puedeEditar()) {
-            <button class="action-edit" mat-icon-button type="button" title="Editar" (click)="editar(element)" [attr.aria-label]="'Editar cuenta ' + element.nombre"><mat-icon>edit</mat-icon></button>
+            <button class="action-edit" mat-icon-button type="button" title="Editar" [disabled]="ocupado()" (click)="editar(element)" [attr.aria-label]="'Editar cuenta ' + element.nombre"><mat-icon>edit</mat-icon></button>
           }
           @if (puedeActivar() && element.estado === 2) {
-            <button mat-button type="button" color="primary" (click)="activar(element)" [attr.aria-label]="'Activar cuenta ' + element.nombre">Activar</button>
+            <button mat-button type="button" color="primary" [disabled]="ocupado() || mostrarFormulario()" (click)="activar(element)" [attr.aria-label]="'Activar cuenta ' + element.nombre">Activar</button>
           }
           @if (puedeDesactivar() && element.estado === 1) {
-            <button mat-button type="button" color="warn" (click)="desactivar(element)" [attr.aria-label]="'Desactivar cuenta ' + element.nombre">Desactivar</button>
+            <button mat-button type="button" color="warn" [disabled]="ocupado() || mostrarFormulario()" (click)="desactivar(element)" [attr.aria-label]="'Desactivar cuenta ' + element.nombre">Desactivar</button>
           }
           @if (puedeImportar() || puedeCrear()) {
-            <button mat-button type="button" [disabled]="reconSubmitting()" (click)="seleccionarCuentaParaConciliacion(element)" [attr.aria-label]="'Conciliar cuenta ' + element.nombre">Conciliar</button>
+            <button mat-button type="button" [disabled]="ocupado() || mostrarFormulario()" (click)="seleccionarCuentaParaConciliacion(element)" [attr.aria-label]="'Conciliar cuenta ' + element.nombre">Conciliar</button>
           }
         </td>
       </ng-container>
       <tr mat-header-row *matHeaderRowDef="columnasMostradas"></tr>
       <tr mat-row *matRowDef="let row; columns: columnasMostradas"></tr>
-      <tr class="mat-row" *matNoDataRow><td class="mat-cell empty-cell" [attr.colspan]="columnasMostradas.length">@if (!loading()) {
+      <tr class="mat-row" *matNoDataRow><td class="mat-cell empty-cell" [attr.colspan]="columnasMostradas.length">@if (!loading() && !errorMessage()) {
         <div role="status" aria-live="polite">No se encontraron cuentas bancarias.</div>
       }</td></tr>
     </table>
   </div>
-
+  <mat-paginator [length]="total()" [pageIndex]="page() - 1" [pageSize]="pageSize()"
+    [pageSizeOptions]="[10, 25, 50, 100]" [disabled]="loading() || ocupado()"
+    (page)="cambiarPagina($event)" aria-label="Paginación de cuentas bancarias"></mat-paginator>
   </div>
 
   @if (reconSelectedAccount(); as cuenta) {
@@ -136,7 +140,7 @@
           <h2 id="conciliacion-title">Conciliación bancaria</h2>
           <p>Cuenta seleccionada: <strong>{{ cuenta.nombre }}</strong> · {{ cuenta.numeroCuenta }}</p>
         </div>
-        <button mat-button type="button" (click)="reconSelectedAccount.set(null)" aria-label="Cerrar conciliación">Cerrar</button>
+        <button mat-button type="button" [disabled]="ocupado()" (click)="cerrarConciliacion()" aria-label="Cerrar conciliación">Cerrar</button>
       </div>
       @if (reconError()) {
         <div class="error-alert" role="alert" aria-live="assertive">{{ reconError() }}</div>
@@ -160,7 +164,7 @@
           <mat-form-field><mat-label>Referencia externa</mat-label><input matInput #importReferencia required aria-label="Referencia externa del movimiento" /></mat-form-field>
           <mat-form-field><mat-label>Descripción</mat-label><input matInput #importDescripcion aria-label="Descripción del movimiento" /></mat-form-field>
           <mat-form-field><mat-label>Identificador externo</mat-label><input matInput #importIdentificador required aria-label="Identificador externo de transacción" /></mat-form-field>
-          <button mat-raised-button color="primary" type="submit" [disabled]="reconSubmitting()">Importar estado de cuenta</button>
+          <button mat-raised-button color="primary" type="submit" [disabled]="ocupado()">Importar estado de cuenta</button>
         </form>
       }
       @if (puedeCrear()) {
@@ -168,7 +172,7 @@
           <mat-form-field><mat-label>Clave de idempotencia</mat-label><input matInput #matchKey required aria-label="Clave de idempotencia de coincidencia" /></mat-form-field>
           <mat-form-field><mat-label>Movimiento interno</mat-label><input matInput #matchMovimientoId type="number" required aria-label="ID de movimiento interno" /></mat-form-field>
           <mat-form-field><mat-label>Identificador externo</mat-label><input matInput #matchIdentificador required aria-label="Identificador externo para coincidencia" /></mat-form-field>
-          <button mat-raised-button color="primary" type="submit" [disabled]="reconSubmitting()">Registrar coincidencia</button>
+          <button mat-raised-button color="primary" type="submit" [disabled]="ocupado()">Registrar coincidencia</button>
         </form>
       }
       @if (reconMovementRows().length > 0) {
@@ -190,3 +194,7 @@
     </section>
   }
 </div>
+
+} @else {
+  <p role="status">El contexto empresarial o permiso de consulta ya no está vigente.</p>
+}

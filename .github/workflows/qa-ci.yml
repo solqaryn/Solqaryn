@@ -412,6 +412,9 @@ jobs:
       - name: Regresión dirigida de estados financieros
         working-directory: frontend
         run: npm run test:unit -- --include=src/app/features/estados-financieros/estados-financieros.component.spec.ts --include=src/app/services/estado-financiero.service.spec.ts --include=src/app/services/estado-financiero.redaction.spec.ts --include=src/app/services/estado-financiero.forbidden.spec.ts
+      - name: Regresión dirigida de cuentas bancarias y conciliación
+        working-directory: frontend
+        run: npm run test:unit -- --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts --include=src/app/features/cuentas-bancarias/cuentas-bancarias.conciliacion.spec.ts --include=src/app/core/services/cuenta-bancaria.service.spec.ts
       - name: Regresión de alcance comercial en descuentos e impuestos
         run: npm run test:unit -- --include=src/app/shared/validacion/alcance-comercial.spec.ts --include=src/app/features/descuentos/formularios-comerciales.spec.ts
       - name: Regresión dirigida de cargas masivas

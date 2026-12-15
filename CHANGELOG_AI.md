@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 48 / cuentas bancarias: candidato técnico
+
+- Alcance exclusivo QA: `/cuentas-bancarias`. Se corrigen paginación real de servidor y consistencia del contrato, recuperación de página desplazada, revocación de contexto empresarial, permisos vigentes por acción, cancelación de consultas y exclusión de operaciones concurrentes. Se impide operar con cuentas ajenas a la consulta vigente y se limpian estados de conciliación obsoletos.
+- Se agregan pruebas dirigidas para paginación, contrato incoherente, concurrencia, revocación y cambio de empresa; se incluyen las suites bancarias y de conciliación en CI QA. Se mantienen contratos HTTP, backend, esquema, IAM y demás rutas.
+- Estado: PENDIENTE CI/LIVE propios. La matriz conserva 119/150 y lotes 01–47 certificados; no se declara certificación anticipada. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-15 Honduras — Lote 47 CERTIFICADO; cierre integral 01–47
 
 **Dictamen vigente: 119/150 rutas CERTIFICADAS (79,33 %), 31 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–47: 47/47 CERTIFICADOS.**

@@ -3,6 +3,8 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ActivatedRoute } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
+import { signal } from '@angular/core';
+import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import {
   CuentaBancaria,
@@ -45,6 +47,7 @@ function createNavigationStateMock() {
 
 describe('CuentasBancariasComponent', () => {
   let component: CuentasBancariasComponent;
+  const contexto = signal<TenantContextoVerificado | null>(null);
   let fixture: ComponentFixture<CuentasBancariasComponent>;
   let cuentaService: CuentaServiceMock;
   let permisos: PermisosMock;
@@ -78,6 +81,7 @@ describe('CuentasBancariasComponent', () => {
   };
 
   beforeEach(async () => {
+    contexto.set({ usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'QA', esAdministrador: false });
     cuentaService = {
       getAll: vi.fn<CuentaBancariaService['getAll']>().mockReturnValue(of(cuentasPage)),
       create: vi.fn<CuentaBancariaService['create']>(),
@@ -87,7 +91,7 @@ describe('CuentasBancariasComponent', () => {
     };
 
     permisos = {
-      puede: vi.fn<PermisosRuntimeService['puede']>().mockReturnValue(false)
+      puede: vi.fn<PermisosRuntimeService['puede']>().mockImplementation((_modulo, accion) => accion === 'Ver')
     };
 
     navigationState = createNavigationStateMock();
@@ -96,6 +100,7 @@ describe('CuentasBancariasComponent', () => {
       imports: [CuentasBancariasComponent, NoopAnimationsModule],
       providers: [
         { provide: CuentaBancariaService, useValue: cuentaService },
+        { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
         { provide: PermisosRuntimeService, useValue: permisos },
         { provide: ListNavigationStateService, useValue: navigationState },
         {
@@ -125,14 +130,12 @@ describe('CuentasBancariasComponent', () => {
 
   it('inicializa RBAC usando permisos Finanzas exactos', () => {
     permisos.puede.mockImplementation(
-      (_modulo: string, accion: string) => accion === 'Crear' || accion === 'Activar'
+      (_modulo: string, accion: string) => accion === 'Ver' || accion === 'Crear' || accion === 'Activar'
     );
 
     fixture.detectChanges();
 
     expect(permisos.puede).toHaveBeenCalledWith('Finanzas', 'Crear');
-    expect(permisos.puede).toHaveBeenCalledWith('Finanzas', 'Activar');
-    expect(permisos.puede).toHaveBeenCalledWith('Finanzas', 'Desactivar');
     expect(component.puedeCrear()).toBe(true);
     expect(component.puedeActivar()).toBe(true);
     expect(component.puedeDesactivar()).toBe(false);
@@ -185,7 +188,7 @@ describe('CuentasBancariasComponent', () => {
   });
 
   it('no permite envíos duplicados mientras la creación está pendiente', () => {
-    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Crear');
+    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Crear');
     fixture.detectChanges();
     component.mostrarFormulario.set(true);
     cuentaService.getAll.mockClear();
@@ -213,7 +216,7 @@ describe('CuentasBancariasComponent', () => {
   });
 
   it('restablece el estado submitting al completar la creación con éxito', () => {
-    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Crear');
+    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Crear');
     fixture.detectChanges();
     component.mostrarFormulario.set(true);
 
@@ -233,7 +236,7 @@ describe('CuentasBancariasComponent', () => {
   });
 
   it('restablece el estado submitting cuando la creación falla', () => {
-    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Crear');
+    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Crear');
     fixture.detectChanges();
     component.mostrarFormulario.set(true);
 
@@ -258,7 +261,7 @@ describe('CuentasBancariasComponent', () => {
   });
 
   it('crea una cuenta válida, resetea el formulario y recarga', () => {
-    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Crear');
+    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Crear');
     fixture.detectChanges();
     component.mostrarFormulario.set(true);
     cuentaService.getAll.mockClear();
@@ -298,7 +301,6 @@ describe('CuentasBancariasComponent', () => {
     component.guardarCuenta();
     expect(cuentaService.create).not.toHaveBeenCalled();
     permisos.puede.mockReturnValue(true);
-    component.puedeCrear.set(true);
     component.mostrarFormulario.set(false);
     component.guardarCuenta();
     expect(cuentaService.create).not.toHaveBeenCalled();
@@ -340,10 +342,10 @@ describe('CuentasBancariasComponent', () => {
     cuentaService.desactivar.mockReturnValue(of(undefined));
     const cuenta = cuentasPage.items[0];
 
-    component.activar(cuenta);
+    component.activar(cuentasPage.items[1]);
     component.desactivar(cuenta);
 
-    expect(cuentaService.activar).toHaveBeenCalledWith(cuenta.id);
+    expect(cuentaService.activar).toHaveBeenCalledWith(cuentasPage.items[1].id);
     expect(cuentaService.desactivar).toHaveBeenCalledWith(cuenta.id);
     expect(cuentaService.getAll).toHaveBeenCalledTimes(2);
   });
@@ -391,7 +393,7 @@ describe('CuentasBancariasComponent', () => {
   });
 
   it('abre el modo de edición y rellena el formulario si tiene permiso Editar', () => {
-    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Editar');
+    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Editar');
     fixture.detectChanges();
     const cuenta = cuentasPage.items[0];
 
@@ -410,7 +412,7 @@ describe('CuentasBancariasComponent', () => {
   });
 
   it('rechaza abrir el modo de edición si no tiene permiso Editar', () => {
-    permisos.puede.mockReturnValue(false);
+    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver');
     fixture.detectChanges();
     const cuenta = cuentasPage.items[0];
 
@@ -421,7 +423,7 @@ describe('CuentasBancariasComponent', () => {
   });
 
   it('actualiza una cuenta, resetea el formulario y cierra el modo de edición', () => {
-    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Editar');
+    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Editar');
     fixture.detectChanges();
     cuentaService.getAll.mockClear();
     const cuenta = cuentasPage.items[0];
@@ -448,7 +450,7 @@ describe('CuentasBancariasComponent', () => {
   });
 
   it('limpia el estado de edición al cerrar o resetear el formulario (ocultar formulario)', () => {
-    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Editar');
+    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver' || accion === 'Editar');
     fixture.detectChanges();
     const cuenta = cuentasPage.items[0];
 
@@ -466,5 +468,70 @@ describe('CuentasBancariasComponent', () => {
       moneda: 'HNL',
       saldoInicial: 0
     });
+  });
+
+  it('pagina en servidor y reinicia la página al filtrar', () => {
+    const items = Array.from({ length: 50 }, (_, index) => ({ ...cuentasPage.items[0], id: index + 1 }));
+    cuentaService.getAll.mockReturnValueOnce(of({ ...cuentasPage, items, totalCount: 51, totalPages: 2 }));
+    fixture.detectChanges();
+    cuentaService.getAll.mockReturnValueOnce(of({ ...cuentasPage, items: [{ ...cuentasPage.items[0], id: 51 }], page: 2, totalCount: 51, totalPages: 2 }));
+    component.cambiarPagina({ pageIndex: 1, pageSize: 50, length: 51 });
+    expect(cuentaService.getAll).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, pageSize: 50 }));
+    expect(component.cuentas().map(c => c.id)).toEqual([51]);
+    component.aplicarFiltros();
+    expect(cuentaService.getAll).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+  });
+
+  it('rechaza páginas incoherentes y no muestra registros anteriores', () => {
+    fixture.detectChanges();
+    cuentaService.getAll.mockReturnValueOnce(of({ ...cuentasPage, page: 2 }));
+    component.cargarCuentas();
+    expect(component.cuentas()).toEqual([]);
+    expect(component.errorMessage()).toContain('página solicitada');
+    expect(component.loading()).toBe(false);
+  });
+
+  it('rechaza operaciones simultáneas y permisos revocados', () => {
+    permisos.puede.mockReturnValue(true);
+    fixture.detectChanges();
+    const respuesta = new Subject<void>();
+    cuentaService.activar.mockReturnValue(respuesta);
+    component.activar(cuentasPage.items[1]);
+    component.activar(cuentasPage.items[1]);
+    component.desactivar(cuentasPage.items[0]);
+    expect(cuentaService.activar).toHaveBeenCalledTimes(1);
+    expect(cuentaService.desactivar).not.toHaveBeenCalled();
+    respuesta.complete();
+    permisos.puede.mockImplementation((_modulo, accion) => accion === 'Ver');
+    component.activar(cuentasPage.items[1]);
+    expect(cuentaService.activar).toHaveBeenCalledTimes(1);
+    expect(component.submitting()).toBe(false);
+  });
+
+  it('descarta una respuesta pendiente al cambiar el contexto empresarial', () => {
+    fixture.detectChanges();
+    const pendiente = new Subject<CuentaBancariaPage<CuentaBancaria>>();
+    cuentaService.getAll.mockReturnValueOnce(pendiente);
+    component.cargarCuentas();
+    contexto.set({ usuarioId: 1, empresaId: 2, rolId: 1, rolNombre: 'QA', esAdministrador: false });
+    pendiente.next(cuentasPage);
+    fixture.detectChanges();
+    expect(component.contextoVigente()).toBe(false);
+    expect(component.cuentas()).toEqual([]);
+    expect(component.loading()).toBe(false);
+    expect(fixture.nativeElement.textContent).not.toContain('Cuenta HNL');
+  });
+
+  it('recupera la primera página si la página solicitada dejó de existir', () => {
+    const items = Array.from({ length: 50 }, (_, index) => ({ ...cuentasPage.items[0], id: index + 1 }));
+    cuentaService.getAll.mockReturnValueOnce(of({ ...cuentasPage, items, totalCount: 51, totalPages: 2 }));
+    fixture.detectChanges();
+    cuentaService.getAll.mockReturnValueOnce(of({ ...cuentasPage, items: [], page: 2 }))
+      .mockReturnValueOnce(of(cuentasPage));
+    component.cambiarPagina({ pageIndex: 1, pageSize: 50, length: 51 });
+    expect(cuentaService.getAll).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+    expect(component.page()).toBe(1);
+    expect(component.cuentas()).toEqual(cuentasPage.items);
+    expect(component.loading()).toBe(false);
   });
 });

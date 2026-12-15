@@ -5,6 +5,8 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@angular/core';
+import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { CuentaBancaria, EstadoCuentaBancaria } from '../../core/models/cuenta-bancaria';
 import { ListNavigationStateService } from '../../core/navigation/list-navigation-state.service';
@@ -14,6 +16,7 @@ import { CuentasBancariasComponent } from './cuentas-bancarias.component';
 describe('CuentasBancariasComponent N4.3.E conciliacion', () => {
   let fixture: ComponentFixture<CuentasBancariasComponent>;
   let component: CuentasBancariasComponent;
+  const contexto = signal<TenantContextoVerificado | null>(null);
   let httpMock: HttpTestingController;
   let permisos: { puede: ReturnType<typeof vi.fn> };
 
@@ -28,8 +31,9 @@ describe('CuentasBancariasComponent N4.3.E conciliacion', () => {
   };
 
   beforeEach(async () => {
+    contexto.set({ usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'QA', esAdministrador: false });
     permisos = {
-      puede: vi.fn((_modulo: string, accion: string) => accion === 'Importar' || accion === 'Crear')
+      puede: vi.fn((_modulo: string, accion: string) => accion === 'Ver' || accion === 'Importar' || accion === 'Crear')
     };
 
     const cuentaService = {
@@ -58,6 +62,7 @@ describe('CuentasBancariasComponent N4.3.E conciliacion', () => {
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: CuentaBancariaService, useValue: cuentaService },
+        { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
         { provide: PermisosRuntimeService, useValue: permisos },
         { provide: ListNavigationStateService, useValue: navigationState },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } }
@@ -150,8 +155,7 @@ describe('CuentasBancariasComponent N4.3.E conciliacion', () => {
   });
 
   it('bloquea importación y matches cuando RBAC no autoriza las acciones', () => {
-    component.puedeImportar.set(false);
-    component.puedeCrear.set(false);
+    permisos.puede.mockImplementation((_modulo: string, accion: string) => accion === 'Ver');
 
     component.importarEstadoCuenta('blocked-import', []);
     component.registrarMatches('blocked-match', []);
