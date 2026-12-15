@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV03 C02-03.M05.02 contrato HTTP de membresías y errores
+- EVENT=DEV03-32A4E4AA-C0203M0502-FF; V17=2000000387; R2. Prueba dirigida del controlador real de gestión, JWT firmado, autoridad global viva y MySQL Oracle efímero 8.4 A/B: DTO acotado, denegación de JWT falso y administrador empresarial, revocación, error de consulta real 500 sanitizado y recuperación. 429 generado por middleware ASP.NET Core con política sólo de host de prueba; la política productiva AuthLogin no se atribuye a gestión. Sin cambios de código runtime, IAM, permisos, UI ni migraciones. A0 revisión estática del diff; sin checkout/.NET local, primera compilación e integración CI pendientes. No A5 ni LISTO anticipado; revert ordinario dev.
+
 ## 2026-12-15 — DEV02 C15-04.M05.04 edición y alcance de descuentos
 - EVENT=DEV02-334C779D-C1504-DESCUENTO-FF; V17=2000002297. Impide mutación antes de cargar y verificar ID y alcance, evita reenvíos y no descarta IDs inválidos convirtiendo accidentalmente un descuento restringido en global. Estados accesibles de carga y error; conserva alcance global explícitamente vacío. Pruebas unitarias dirigidas de carga, error, alcance y envío; primera compilación y ejecución CI pendientes, sin certificar JWT/MySQL/Chromium ni cierre UX global.
 
