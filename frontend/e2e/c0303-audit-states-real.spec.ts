@@ -1,0 +1,89 @@
+import { expect, test } from '@playwright/test';
+
+const api = process.env['C1504_API_URL'];
+const clave = process.env['C1504_TEST_PASSWORD'];
+if (process.env['CI'] !== 'true' || api !== 'http://127.0.0.1:5005' || !clave) {
+  throw new Error('Requiere API local y MySQL descartable de CI.');
+}
+const esLectura = (url: string | URL) => {
+  const u = new URL(url);
+  return ['http://localhost:5005', 'http://127.0.0.1:5005'].includes(u.origin) && u.pathname === '/auditoria';
+};
+test('JWT y MySQL reales: datos, vacío, errores controlados y recuperación de la bitácora', async ({ page }, info) => {
+  await page.goto('/login');
+  await page.getByRole('textbox', { name: 'Nombre de usuario' }).fill('c1504_admin_a');
+  await page.locator('input[formcontrolname="password"]').fill(clave!);
+  const login = page.waitForResponse(r => r.url().endsWith('/auth/login') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: /Ingresar al sistema/ }).click();
+  expect((await login).status()).toBe(200);
+  await expect(page).not.toHaveURL(/\/login(?:\?|$)/, { timeout: 30_000 });
+  const lectura = page.waitForResponse(r => esLectura(r.url()) && r.request().method() === 'GET');
+  await page.goto('/auditoria');
+  expect((await lectura).status()).toBe(200);
+  await expect(page).toHaveURL(/\/auditoria$/);
+  const tarjeta = page.locator('.audit-results-card');
+  await expect(tarjeta).toHaveAttribute('aria-busy', 'false');
+  const filtro = page.locator('input[placeholder="Texto libre..."]');
+  const buscar = async (texto: string) => {
+    const respuesta = page.waitForResponse(r => esLectura(r.url()) && r.request().method() === 'GET' && new URL(r.url()).searchParams.get('texto') === texto);
+    await filtro.fill(texto);
+    const r = await respuesta;
+    expect(r.status()).toBe(200);
+    await expect(tarjeta).toHaveAttribute('aria-busy', 'false');
+    return r;
+  };
+  const fixture = 'C0303_AUDIT_FIXTURE_A_20261214';
+  const positiva = await buscar(fixture);
+  expect((await positiva.json()).data.items.map((x: { descripcion: string }) => x.descripcion)).toContain(fixture);
+  await expect(tarjeta.getByText(fixture, { exact: true }).first()).toBeVisible();
+  const vacia = await buscar('C0303_SIN_RESULTADOS_20261214');
+  expect((await vacia.json()).data.totalCount).toBe(0);
+  await expect(tarjeta.getByText('No hay registros de auditoría con estos filtros.').first()).toBeVisible();
+  await buscar(fixture);
+
+  // Inyección de códigos de transporte sólo para el oráculo visual: el JWT,
+  // el login y la consulta positiva/vacía anteriores sí llegan al backend real.
+  // Las denegaciones A/B reales se ejecutan en el job físico xUnit independiente.
+  for (const status of [403, 404, 429, 500]) {
+    let resolver!: () => void;
+    const listo = new Promise<void>(resolve => { resolver = resolve; });
+    const handler = async (route: import('@playwright/test').Route) => {
+      if (route.request().method() !== 'GET') { await route.continue(); return; }
+      await listo;
+      await route.fulfill({ status, contentType: 'application/json', headers: {
+        'access-control-allow-origin': 'http://127.0.0.1:4200'
+      }, body: JSON.stringify({ message: 'PAYLOAD_PRIVADO_CONTROLADO' }) });
+    };
+    await page.route(esLectura, handler);
+    const consulta = page.waitForRequest(r => esLectura(r.url()) && r.method() === 'GET');
+    try {
+      await page.getByRole('button', { name: 'Aplicar búsqueda' }).click();
+      await consulta;
+      await expect(tarjeta).toHaveAttribute('aria-busy', 'true');
+      await expect(tarjeta.getByText(fixture, { exact: true })).toHaveCount(0);
+      resolver();
+      await expect(tarjeta.getByRole('alert')).toBeVisible();
+      await expect(tarjeta).not.toContainText('PAYLOAD_PRIVADO_CONTROLADO');
+      await expect(tarjeta.getByText(fixture, { exact: true })).toHaveCount(0);
+      for (const width of [320, 390, 768, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const reintento = tarjeta.getByRole('button', { name: 'Volver a consultar' });
+        await expect(reintento).toBeVisible();
+        // Ejercicio de navegación por teclado, no un foco programático del botón.
+        await filtro.focus();
+        for (let i = 0; i < 12 && !(await reintento.evaluate(el => document.activeElement === el)); i++) {
+          await page.keyboard.press('Tab');
+        }
+        await expect(reintento).toBeFocused();
+        await tarjeta.screenshot({ path: info.outputPath('estado-controlado-' + status + '-' + width + '.png') });
+      }
+    } finally {
+      resolver();
+      await page.unroute(esLectura, handler);
+    }
+    const recuperada = page.waitForResponse(r => esLectura(r.url()) && r.request().method() === 'GET');
+    await tarjeta.getByRole('button', { name: 'Volver a consultar' }).press('Enter');
+    expect((await recuperada).status()).toBe(200);
+    await expect(tarjeta.getByText(fixture, { exact: true }).first()).toBeVisible();
+  }
+});

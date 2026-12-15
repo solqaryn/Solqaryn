@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 — DEV04 C03-03.M04.02 oráculos causales de estados
+- EVENT=DEV04-5BDA838F-C0303M0402-CI; V17=2000000525. Workflow propio sin cancelar CI ajena: Angular dirigido, Chromium con login JWT y MySQL descartable de una empresa, lectura/empty reales, 403/404/429/500 inyectados etiquetados y recuperación real; capturas de estados 320/390/768/1280/1440. Job físico A/B de contrato MVC reutiliza suite de autorización sin alterar permisos o flags runtime. En modo multiempresa la proyección CommercialTenantUiCapabilities no habilita auditoría Angular: no se abre ni se certifica acceso positivo A/B por browser. Evidencia antes y zoom nativo pendientes. Sin QA/main/PROD, A5/LISTO no anticipados.
+
 ## 2026-12-14 — DEV04 C03-03.M04.02 estados seguros de bitácora
 - EVENT=DEV04-5BDA838F-C0303M0402-FF; V17=2000000525. R2: separa carga, vacío, error y permisos; cancela lecturas obsoletas, oculta filas y detalle al invalidar contexto verificado, no muestra payload de error, permite reconsulta. Regresiones unitarias de respuestas tardías A/B, 401/403/404/429/500/red y recuperación. UI existente y API/RBAC intactas; SKREF-03/10 consultadas. A0 diff estático, sin checkout Node 24/Angular local; CI compilación, unitarias, Chromium y evidencia causal JWT/MySQL pendientes. No A5/LISTO anticipados. Revert ordinario dev.
 
