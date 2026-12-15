@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 — DEV04 C01-03.M04.03 reparación evidencia A5
+- Añade captura física Chromium nativa 100/200, contraste y foco Tab con JWT/MySQL A/B; workflow separado reconstruye el padre exacto 39322f00 sin alterar fuentes históricas. Es reconstrucción, no captura contemporánea. A5_FAIL histórico permanece hasta CI/evidencia visual y cierre de brechas; no cambia runtime, datos de negocio ni permisos. Primera ejecución CI pendiente.
+
 ## 2026-12-14 - DEV04 C15-03.M06.04 rollback y desactivación no destructiva
 - EVENT=DEV04-2CDAC381-C1503M0604-CLAIM; V17=2000002267. Consolida ensayo real MySQL 8.4.13 causal 55ba21c2 (3/3): rollback grant cruzado, A desactivada sin borrar fila, B/autoridad legítima preservadas; dos rechazos de conexión. R0 documental, no nueva ejecución, no cambio runtime/datos/permisos, A4/A5 pendientes; revert ordinario dev.
 
