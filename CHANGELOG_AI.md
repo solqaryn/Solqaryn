@@ -2325,3 +2325,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 ## 2026-12-14 | DEV02 | C15-04.M05.04 | foco visible login y pagos
 - V19 49346203769 (212/213) y aceptación 49346203762: fallos de foco no visible en login 320 y /facturas/8/pagos. Artefactos originales 16787868684 y 16790665836 verificados SHA256/CRC. Desplazamiento suave global deja controles fuera de viewport al medir Tab; se aplica scroll inmediato al login y se incorpora app-factura-pagos a la regla ERP existente, incluida cabecera compacta. Reproducción Chromium aislada antes/después confirma mecanismo; no equivale a integración completa. Oráculos existentes intactos; sin modificación API/JWT/RBAC/tenant ni MySQL. Base Scope Lock 49356565177 y V5 49356565356 SUCCESS; CI causal nueva y cobertura global aún necesarias. SKREF-10 Angular original pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. V17 2000002297; reversión normal de commit. No A5/LISTO anticipado.
+
+## 2026-12-14 DEV04 — C02-01.M06.02 manifest de reproducción
+
+- R0 documental: versiones SHA40, diffs de seis pruebas M05, runs/jobs y cuatro metadatos de artefactos con SHA-256 publicado; sin nuevas ejecuciones ni cambio runtime. V17 2000000321. Evidencia causal previa no equivale a certificación global.
