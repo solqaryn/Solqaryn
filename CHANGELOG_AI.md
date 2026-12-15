@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 45: CI acreditado y validación LIVE dirigida
+
+- CI causal [49465592668](https://github.com/solqaryn/Solqaryn/actions/runs/49465592668) SUCCESS, intento 1, SHA `6ccee4c93046c40b6b4a64e3ca1b3509618e1034`, nueve jobs activos aprobados, incluido Scope Lock. Se incorpora arnés LIVE de ejecución única en QA: identidad exacta del despliegue y equivalencia de backend antes/después, usuario QA designado, guard anónimo, 16 anchos, rechazo de credenciales sintéticas inválidas, fallo de red controlado y recuperación, autenticación real, membresía y permisos, expiración local controlada, cierre de sesión y evidencia JSON sin credenciales. Bloqueo de escrituras no-auth; no modifica aplicación, esquema, IAM, datos comerciales, infraestructura ni automatizaciones existentes. No repite CI causal ni certifica LIVE por anticipado. Se conservan 115/150 rutas y 44 lotes certificados. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-14 Honduras — Lote 45: autenticación ERP (publicado para validación)
 
 - Alcance `/login`. Se integra el candidato revisado `11430d2c6181d1a6837c2b921663821d1244e543` sobre el cierre documental del lote 44 `528aec2f7cff6e6e5b74f451b71d45fff01ed8fb`, sin divergencias en los cuatro blobs de código y pruebas. Validación de respuesta y expiración, recuperación del formulario, protección frente a respuestas obsoletas, revalidación de expiración antes de navegar tras cargar permisos, revocación del contexto empresarial mediante mecanismos existentes. No modifica backend, API, esquema, autorización efectiva, dependencias, workflows ni infraestructura. Matriz 115/150, 35 pendientes; no certificar lote 45 hasta CI y LIVE. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
