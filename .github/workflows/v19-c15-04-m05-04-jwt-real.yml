@@ -118,6 +118,13 @@ on:
       - 'frontend/src/app/services/empresa-configuracion.service.ts'
       - 'backend/src/API/Controllers/EmpresaConfiguracionController.cs'
       - 'backend/src/Application/Services/EmpresaConfiguracionService.cs'
+      # El zoom privado real prueba listado, filtrado y CRUD de clientes A/B.
+      - 'frontend/src/app/features/clientes/clientes-list.component.*'
+      - 'frontend/src/app/services/cliente.service.ts'
+      - 'frontend/src/app/core/models/cliente.model.ts'
+      - 'backend/src/API/Controllers/ClientesController.cs'
+      - 'backend/src/Application/Services/ClienteService.cs'
+      - 'backend/src/Infrastructure/Repositories/ClienteRepository.cs'
       - 'frontend/src/app/features/clientes/cliente-form.component.*'
       - 'frontend/src/app/features/clientes/credito-cliente.service.ts'
   workflow_dispatch:
