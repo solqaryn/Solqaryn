@@ -1,6 +1,11 @@
 # CHANGELOG_AI
 
 
+## Recuperación de contrato público y persistencia — 2026-12-14 Honduras
+
+Run [49440001337](https://github.com/solqaryn/Solqaryn/actions/runs/49440001337), job 152186695753, SHA `d7b81bc9920a9fb86ac4cafade87a31fa0b81ab9`: Scope Lock, equivalencia causal, guard InnoDB y fixture físico aprobados. Fallo exclusivo del arnés en línea 54: esperaba `identidad.id > 0`, campo inexistente en `TiendaIdentidadPublicaDto` y `TiendaIdentidadPublica`. El servicio Angular conserva `id: 0` de su configuración neutra al aplicar el bootstrap; el carrito utiliza dicha clave local, sin autoridad comercial del cliente. La recuperación acredita el contrato público sin exponer IDs, observa la clave realmente creada por el carrito vacío, verifica el estado inicial y conserva todas las aserciones de contexto, precios, stock, cotización, responsive, aislamiento y no escritura. Se añaden marcadores parciales para evitar diagnósticos ambiguos. Limpieza física y pública anterior PASS, huella de preservación anterior PASS, artefacto 16834280238 digest declarado sha256:6f6f31e439a9cb8461d01d407d226ce9134ea38ff099637e4c86d940b3834ac6 (metadatos y logs verificados, ZIP no rehash). Se repite sólo LIVE no acreditado; CI anterior permanece vigente. Árbol funcional, seguridad, migraciones e infraestructura sin cambios. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
+
 ## Recuperación del preflight LIVE — 2026-12-14 Honduras
 
 Run [49439778394](https://github.com/solqaryn/Solqaryn/actions/runs/49439778394), job 152185931542, SHA `50e603f775c193f1049718ec6a42d808f9440882`: fallo antes de ejecutar LIVE por un término inglés coincidente con identidad retirada dentro de un comentario de Python. Scope Lock actuó correctamente; no se instalaron clientes de prueba, no se crearon fixtures, no hubo operaciones LIVE ni residuos. Se sustituye el comentario por terminología de stock, se comprueba ausencia de patrones retirados en los archivos editados, se conserva el gate intacto y se encadena recuperación exacta al padre fallido y CI causal aprobado `e49a3cff88367869d3d3bc7999f33486e8d18878`. No se repite CI integral ni se alteran aserciones o aplicación. Se admite despliegue equivalente del padre sólo tras comprobar identidad y éxito Vercel. El lote sigue NO CERTIFICADO hasta LIVE exitoso. MAPA_ARQUITECTURA: SIN_CAMBIO.

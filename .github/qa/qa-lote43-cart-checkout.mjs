@@ -51,8 +51,12 @@ try{
   assert.equal(boot.status(),200);assert.equal(boot.headers()['x-solqaryn-environment'],'QA');
   const b=await boot.json();assert.equal(b.success,true);
   const cfg=b.data.identidad;
-  assert.ok(Number.isSafeInteger(cfg.id)&&cfg.id>0);
-  const key='storefront:carrito:v2:'+cfg.id+':bd';
+  // The public identity DTO intentionally has no id. The Angular identity
+  // service retains its neutral id=0 for the public bootstrap. Read the key
+  // actually created by the empty cart, never guess a tenant identifier.
+  assert.ok(cfg&&typeof cfg.nombreComercial==='string'&&!Object.hasOwn(cfg,'id'));
+  assert.equal(typeof cfg.moneda,'string');
+  let key;
   const name=prefix+' Producto',ref={productoId:pid,modeloClave:'variante:'+vid,unidades:2};
   const item={productoId:pid,productoVarianteId:vid,unidades:2};
   const body={items:[item]};
@@ -79,7 +83,7 @@ try{
   await api(proxy,'/tienda/checkout/validar',{items:Array.from({length:51},()=>item)},400);
   await api(proxy,'/tienda/checkout/validar',{items:[]},400);
   await api(proxy,'/tienda/checkout/validar',{items:[{...item,unidades:4}]},409);
-  ev.checks.apiBoundsAndIsolation='PASS';
+  ev.checks.apiBoundsAndIsolation='PASS';console.log('QA_LOTE43_API_LIMITS_AND_ISOLATION=PASS');
   const page=await ctx.newPage();
   const geometry=async selector=>{
     for(const width of widths){
@@ -99,7 +103,13 @@ try{
   await ready('#carrito-principal');await expect(page.locator('.empty-cart')).toBeVisible();await geometry('#carrito-principal');
   await page.goto(origin+'/tienda/checkout',{waitUntil:'domcontentloaded'});
   await ready('#checkout-principal');await expect(page.getByRole('heading',{name:'Tu carrito está vacío'})).toBeVisible();await geometry('#checkout-principal');
-  ev.checks.empty='PASS';
+  const keys=await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('storefront:carrito:v2:')&&k.endsWith(':bd')));
+  assert.deepEqual(keys,['storefront:carrito:v2:0:bd']);
+  key=keys[0];
+  assert.deepEqual(await stored(),[]);
+  assert.deepEqual(requests,[]);
+  ev.checks.publicIdentityAndPersistence='PASS';ev.checks.empty='PASS';
+  console.log('QA_LOTE43_PUBLIC_IDENTITY_AND_EMPTY=PASS');
   const initial=[...missing.map(productoId=>({productoId,modeloClave:'base',unidades:1})),{...ref,precio:1,stock:999}];
   await page.evaluate(({key,initial})=>localStorage.setItem(key,JSON.stringify(initial)),{key,initial});
   failContext=true;
@@ -126,7 +136,7 @@ try{
   await cart.getByRole('button',{name:'Disminuir cantidad de '+name}).click();
   await expect(qty).toHaveValue('2');await expect.poll(stored).toEqual([ref]);
   await geometry('#carrito-principal');
-  ev.checks.atomicContextAndStock='PASS';
+  ev.checks.atomicContextAndStock='PASS';console.log('QA_LOTE43_CART_RECOVERY=PASS');
   failQuote=true;
   await Promise.all([page.waitForURL(origin+'/tienda/checkout'),page.getByRole('link',{name:'Continuar al checkout'}).click()]);
   await expect(page.getByRole('heading',{name:'No podemos continuar todavía'})).toBeVisible({timeout:30000});

@@ -16,7 +16,8 @@ from qa_lote43_transport import post_context
 # Reuse exact previously certified DB identity, transport and owner resolvers.
 from qa_lote43_transport import public, sql, read, number, db_identity, owner_id, products, await_categories
 
-PARENT = '50e603f775c193f1049718ec6a42d808f9440882'
+PARENT = 'd7b81bc9920a9fb86ac4cafade87a31fa0b81ab9'
+FIRST_LIVE = '50e603f775c193f1049718ec6a42d808f9440882'
 SOURCE = 'e49a3cff88367869d3d3bc7999f33486e8d18878'
 WORKFLOW = 'QA - Lote 43 carrito y checkout LIVE'
 TABLES = ('ExistenciasVariante','ProductoVariantes','Productos','Almacenes','Sucursales','Categorias')
@@ -67,7 +68,7 @@ def stable(head):
     for _ in range(24):
         try:
             pair = deployed(head)
-            count = (count+1 if pair == prev else 1) if pair[1] in (head,PARENT,SOURCE) else 0
+            count = (count+1 if pair == prev else 1) if pair[1] in (head,PARENT,FIRST_LIVE,SOURCE) else 0
             prev = pair
             if count == 3:
                 return pair
