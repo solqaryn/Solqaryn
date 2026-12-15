@@ -2,9 +2,9 @@ import { Component, OnInit, ViewChild, inject, signal, ChangeDetectionStrategy, 
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, AbstractControl, FormBuilder, FormArray, FormControl, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { of, Subscription } from 'rxjs';
+import { of, Subscription, timer } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { debounceTime, distinctUntilChanged, switchMap, catchError, finalize, tap } from 'rxjs/operators';
+import { debounceTime, switchMap, catchError, finalize, tap } from 'rxjs/operators';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -65,7 +65,7 @@ export class VentaFormComponent implements OnInit {
   readonly errorEscaneo = signal(false);
   private ventaId: number | null = null;
 
-  readonly buscadorCliente = new FormControl('');
+  readonly buscadorCliente = new FormControl<string | Cliente>('');
   readonly opcionesCliente = signal<Cliente[]>([]);
   readonly buscandoCliente = signal(false);
   readonly clienteSeleccionado = signal<Cliente | null>(null);
@@ -136,18 +136,37 @@ export class VentaFormComponent implements OnInit {
     else this.agregarDetalle();
 
     this.buscadorCliente.valueChanges.pipe(
-      debounceTime(350), distinctUntilChanged(),
-      switchMap((termino) => {
-        if (this.clienteSeleccionado() && termino !== this.clienteSeleccionado()!.nombre) {
-          this.clienteSeleccionado.set(null); this.clienteId = null;
+      switchMap(valor => {
+        const cliente = this.clienteSeleccionado();
+        if ((typeof valor === 'string' || valor === null) && cliente && valor !== cliente.nombre) {
+          this.clienteSeleccionado.set(null);
+          this.clienteId = null;
+          this.form.patchValue({
+            clienteNombre: 'Cliente final', clienteTelefono: '', clienteIdentidadORTN: '',
+            clienteCorreo: '', clienteDireccion: ''
+          });
         }
-        if (!termino || termino.trim().length < 2) { this.opcionesCliente.set([]); return of(null); }
-        this.buscandoCliente.set(true); this.errorBusquedaCliente.set(null);
-        return this.clienteService.buscar(termino).pipe(catchError(() => {
-          this.errorBusquedaCliente.set('No se pudo buscar clientes. Intenta de nuevo.'); return of(null);
-        }));
-      })
-    ).subscribe((res) => { this.buscandoCliente.set(false); if (res) this.opcionesCliente.set(res.data); });
+        this.opcionesCliente.set([]);
+        this.errorBusquedaCliente.set(null);
+        const termino = typeof valor === 'string' ? valor.trim() : '';
+        if (termino.length < 2) {
+          this.buscandoCliente.set(false);
+          return of(null);
+        }
+        this.buscandoCliente.set(true);
+        return timer(350).pipe(
+          switchMap(() => this.clienteService.buscar(termino)),
+          catchError(() => {
+            this.errorBusquedaCliente.set('No se pudo buscar clientes. Intenta de nuevo.');
+            return of(null);
+          })
+        );
+      }),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(res => {
+      this.buscandoCliente.set(false);
+      this.opcionesCliente.set(res?.data ?? []);
+    });
 
     this.buscadorProducto.valueChanges.pipe(
       debounceTime(300),
@@ -232,7 +251,7 @@ export class VentaFormComponent implements OnInit {
     this.form.patchValue({ clienteNombre: 'Cliente final', clienteTelefono: '', clienteIdentidadORTN: '', clienteCorreo: '', clienteDireccion: '' });
   }
 
-  displayCliente(cliente: Cliente): string { return cliente?.nombre ?? ''; }
+  displayCliente(cliente: Cliente | string | null): string { return typeof cliente === 'string' ? cliente : cliente?.nombre ?? ''; }
 
   displayProductoOperacion(item: ProductoEscaneadoVenta | string | null): string {
     if (!item || typeof item === 'string') return typeof item === 'string' ? item : '';

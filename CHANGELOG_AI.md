@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV02 C15-04.M05.04: selección de cliente en venta
+- EVENT=DEV02-65148A7B-C1504-CLIENTE-FF; V17=2000002297. Invalida inmediatamente selección y cálculo al cambiar búsqueda, limpia datos del cliente anterior, cancela búsquedas obsoletas y distingue objeto Material de texto. Dos regresiones unitarias dirigidas; A0 revisión estática; CI primera compilación/prueba pendiente. No cambia autorización ni certifica UX global; no LISTO.
+
 ## 2026-12-15 — DEV03 C03-01.M03.05: revisión causal de login
 - EVENT=DEV03-30C84E21-C0301-LOGIN-FENCE; V17=2000000450. Bloquea POST concurrente y respuesta obsoleta de login tras logout/cambio de sesión; reintento explícito tras fallo. Cuatro regresiones dirigidas. A0 revisión estática; sin toolchain local, primera compilación y prueba CI pendientes. No certifica recuperación externa ni MFA; no LISTO.
 

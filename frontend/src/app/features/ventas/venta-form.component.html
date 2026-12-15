@@ -21,7 +21,7 @@
         @else if (clienteSeleccionado()) { <button matSuffix mat-icon-button type="button" title="Quitar selección" aria-label="Quitar cliente seleccionado" (click)="limpiarClienteSeleccionado()"><mat-icon>close</mat-icon></button> }
         <mat-autocomplete #autoCliente="matAutocomplete" [displayWith]="displayCliente" (optionSelected)="onClienteSeleccionado($event)">
           @for (c of opcionesCliente(); track c.id) { <mat-option [value]="c"><strong>{{ c.nombre }}</strong><span class="opcion-detalle">{{ c.identidadORTN || c.telefono || c.correo || '' }}</span></mat-option> }
-          @if (opcionesCliente().length === 0 && buscadorCliente.value && buscadorCliente.value.length >= 2 && !buscandoCliente()) { <mat-option disabled>Sin resultados — se creará un cliente nuevo con los datos de abajo.</mat-option> }
+          @if (opcionesCliente().length === 0 && typeof buscadorCliente.value === 'string' && buscadorCliente.value.trim().length >= 2 && !buscandoCliente()) { <mat-option disabled>Sin resultados — se creará un cliente nuevo con los datos de abajo.</mat-option> }
         </mat-autocomplete>
         @if (errorBusquedaCliente()) { <mat-error>{{ errorBusquedaCliente() }}</mat-error> }
       </mat-form-field>
