@@ -7,7 +7,7 @@
     </a>
   </div>
 
-  @if (!saving()) {
+  @if (!loading() && !saving()) {
     <div class="form-container">
       <form [formGroup]="form" (ngSubmit)="submit()">
         <mat-form-field appearance="outline">
@@ -32,12 +32,12 @@
           <input matInput formControlName="direccion">
         </mat-form-field>
         @if (errorMessage()) {
-          <div class="error-message">
+          <div class="error-message" role="alert">
             {{ errorMessage() }}
           </div>
         }
         <div class="actions">
-          <button type="submit" mat-raised-button color="primary" [disabled]="form.invalid">
+          <button type="submit" mat-raised-button color="primary" [disabled]="!form.valid || loading() || saving()">
             {{ isEdit() ? 'Actualizar' : 'Crear' }}
           </button>
           <a routerLink="/proveedores" mat-button>Cancelar</a>
@@ -45,9 +45,9 @@
       </form>
     </div>
   } @else {
-    <div class="loading-container">
-      <mat-spinner></mat-spinner>
-      <p>Guardando...</p>
+    <div class="loading-container" role="status">
+      <mat-spinner aria-label="Procesando proveedor"></mat-spinner>
+      <p>{{ loading() ? 'Cargando proveedor...' : 'Guardando...' }}</p>
     </div>
   }
 
