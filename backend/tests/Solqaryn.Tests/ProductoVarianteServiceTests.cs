@@ -265,6 +265,34 @@ public class ProductoVarianteServiceTests
         Assert.Equal(230, _producto.Precio);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task VarianteTecnicaNueva_RechazaSkuOcupado_AntesDePersistir(bool sincronizar, bool historico)
+    {
+        const string sku = "TEC-0000000001";
+        if (historico)
+            _repository.Setup(r => r.ExisteSkuHistoricoAsync(sku)).ReturnsAsync(true);
+        else
+            _repository.Setup(r => r.GetBySkuAsync(sku))
+                .ReturnsAsync(new ProductoVariante { Id = 99, ProductoId = 2, Sku = sku });
+
+        var error = await Assert.ThrowsAsync<BusinessRuleException>(async () =>
+        {
+            if (sincronizar)
+                await _service.SincronizarTecnicaAsync(1,
+                    new ProductoVarianteFormularioDto { Cantidad = 0, Costo = 10, Precio = 20 });
+            else
+                await _service.AsegurarTecnicaAsync(1);
+        });
+
+        Assert.Equal("No fue posible asignar el SKU interno de la variante técnica.", error.Message);
+        _repository.Verify(r => r.AddAsync(It.IsAny<ProductoVariante>()), Times.Never);
+        _repository.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
     [Fact]
     public async Task AsegurarTecnicaAsync_Deja_Todas_Las_Dimensiones_Null()
     {
@@ -281,6 +309,7 @@ public class ProductoVarianteServiceTests
         var resultado = await _service.AsegurarTecnicaAsync(1);
 
         Assert.True(resultado.EsTecnica);
+        Assert.Equal("TEC-0000000001", resultado.Sku);
         Assert.Null(resultado.MarcaId);
         Assert.Null(resultado.ModeloId);
         Assert.Null(resultado.ColorId);

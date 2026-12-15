@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV01 C07-01.M06.06 validación de SKU técnico nuevo
+- EVENT=DEV01-11B4D659-C0701-TEC-SKU; V17=2000001045. Ambos caminos de alta técnica comprueban SKU determinista vigente e histórico propio antes de persistir; conservan restauración de variante existente e índice único físico como defensa de concurrencia. Cuatro casos unitarios, positivo existente reforzado y regresión MySQL aislado A/B con colisión vigente/eliminada y positivo cross-tenant. Sin política comercial nueva, permisos, esquema o UI. A0 diff estático sin checkout/.NET; compilación y CI causal pendientes; no A5/LISTO ni cierre D03 completo. Revert ordinario DEV.
+
 ## 2026-12-15 — DEV04 C03-03.M04.02 prueba HTTP positiva A/B y revocación
 - EVENT=DEV04-854B9C40-C0303-AB-HTTP; V17=2000000525. Amplía el ensayo MySQL 8.4 aislado existente para conceder y revocar exclusivamente el grant de la empresa B sintética, comprobar HTTP 200 de ambos tenants, sentinelas cruzados ausentes y no-store con el mismo JWT; preserva negativas originales y cuarentena. Sin cambio de runtime, roles reales ni configuración. A0 revisión estática; compilación y CI causal pendientes; no acredita Angular B, A5 ni LISTO. Revert ordinario DEV.
 

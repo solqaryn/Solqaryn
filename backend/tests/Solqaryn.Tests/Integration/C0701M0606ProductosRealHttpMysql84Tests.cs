@@ -2904,6 +2904,64 @@ public sealed class C0701M0606ProductosRealHttpMysql84Tests
             await AssertSkuFenceConflictAsync(skuFenceKey, barcodeFenceKey + "Y");
             await AssertSkuFenceConflictAsync(skuFenceKey + "Y", barcodeFenceKey);
 
+            // D03: deterministic technical SKU must respect the same tenant index.
+            // Service-level persistence only; no HTTP grant or pilot change.
+            var techTargetA = await SeedOwnedProductAsync(a.Id, "C0701TechTargetA");
+            var techTargetFreeA = await SeedOwnedProductAsync(a.Id, "C0701TechFreeA");
+            var techSkuA = $"TEC-{techTargetA:D10}";
+            var techSkuFreeA = $"TEC-{techTargetFreeA:D10}";
+            var techHolderA = await InsertSkuFenceAsync(a.Id, skuProductA, techSkuA,
+                barcodeFenceKey + "TA");
+            var techHolderB = await InsertSkuFenceAsync(b.Id, skuProductB, techSkuFreeA,
+                barcodeFenceKey + "TB");
+
+            ProductoVarianteService TechService(AppDbContext context)
+            {
+                var actor = new Mock<ICurrentUserService>();
+                actor.SetupGet(x => x.UsuarioId).Returns(userA.Id);
+                actor.SetupGet(x => x.NombreUsuario).Returns(userA.NombreUsuario);
+                return new ProductoVarianteService(
+                    new ProductoVarianteRepository(context), new ProductoRepository(context),
+                    Mock.Of<ICatalogoProductoService>(), actor.Object,
+                    new UnitOfWork(context), Mock.Of<IAuditoriaService>());
+            }
+
+            async Task AssertTechCollisionAsync()
+            {
+                await using var context = SkuFenceContext(a.Id);
+                Assert.Equal<int?>(a.Id, context.AuthorizedReadEmpresaId);
+                var error = await Assert.ThrowsAsync<Solqaryn.Application.Exceptions.BusinessRuleException>(
+                    () => TechService(context).AsegurarTecnicaAsync(techTargetA));
+                Assert.Equal("No fue posible asignar el SKU interno de la variante técnica.", error.Message);
+                Assert.False(await context.ProductoVariantes.IgnoreQueryFilters().AsNoTracking()
+                    .AnyAsync(v => v.ProductoId == techTargetA && v.EmpresaId == a.Id));
+            }
+
+            await AssertTechCollisionAsync();
+            await using (var context = SkuFenceContext(a.Id))
+            {
+                var holder = await context.ProductoVariantes.SingleAsync(v => v.Id == techHolderA);
+                holder.Activo = false;
+                holder.Eliminado = true;
+                await context.SaveChangesAsync();
+            }
+            await AssertTechCollisionAsync();
+            await using (var context = SkuFenceContext(a.Id))
+            {
+                var created = await TechService(context).AsegurarTecnicaAsync(techTargetFreeA);
+                Assert.True(created.EsTecnica);
+                Assert.Equal(techSkuFreeA, created.Sku);
+                Assert.Equal(techTargetFreeA, created.ProductoId);
+            }
+            await using (var context = new AppDbContext(options))
+            {
+                var rows = await context.ProductoVariantes.IgnoreQueryFilters().AsNoTracking()
+                    .Where(v => v.Sku == techSkuFreeA).ToListAsync();
+                Assert.Equal(2, rows.Count);
+                Assert.Contains(rows, v => v.EmpresaId == a.Id && v.ProductoId == techTargetFreeA && v.EsTecnica);
+                Assert.Contains(rows, v => v.EmpresaId == b.Id && v.Id == techHolderB && !v.EsTecnica);
+            }
+
             await using (var skuReadback = new AppDbContext(options))
             {
                 var retained = await skuReadback.ProductoVariantes.IgnoreQueryFilters().AsNoTracking()

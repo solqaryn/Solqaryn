@@ -288,7 +288,7 @@ public class ProductoVarianteService : IProductoVarianteService
                 tecnica = new ProductoVariante
                 {
                     ProductoId = productoId,
-                    Sku = CrearSkuTecnico(productoId),
+                    Sku = await ResolverSkuTecnicoNuevoAsync(productoId),
                     EsTecnica = true,
                     CreadoPorUsuarioId = _currentUser.UsuarioId,
                     CreadoPorNombreUsuario = _currentUser.NombreUsuario
@@ -382,7 +382,7 @@ public class ProductoVarianteService : IProductoVarianteService
             tecnica = new ProductoVariante
             {
                 ProductoId = producto.Id,
-                Sku = CrearSkuTecnico(producto.Id),
+                Sku = await ResolverSkuTecnicoNuevoAsync(producto.Id),
                 EsTecnica = true,
                 CreadoPorUsuarioId = _currentUser.UsuarioId,
                 CreadoPorNombreUsuario = _currentUser.NombreUsuario
@@ -530,7 +530,15 @@ public class ProductoVarianteService : IProductoVarianteService
         MarcarActualizacion(tecnica);
     }
 
-    private static string CrearSkuTecnico(int productoId) => $"TEC-{productoId:D10}";
+    private async Task<string> ResolverSkuTecnicoNuevoAsync(int productoId)
+    {
+        var sku = $"TEC-{productoId:D10}";
+        if (await _repository.GetBySkuAsync(sku) is not null ||
+            await _repository.ExisteSkuHistoricoAsync(sku))
+            throw new BusinessRuleException("No fue posible asignar el SKU interno de la variante técnica.");
+        // El índice único físico conserva la protección frente a carreras concurrentes.
+        return sku;
+    }
     private static string NormalizarSku(string sku) => sku.Trim().ToUpperInvariant();
     private static string? NormalizarOpcional(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
 
