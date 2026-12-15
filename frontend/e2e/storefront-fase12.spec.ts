@@ -159,7 +159,8 @@ async function prepararBase(page: Page): Promise<void> {
 async function prepararCuentaAutenticada(
   page: Page,
   registrarCabeceras?: (ok: boolean) => void,
-  pedidosMock: Array<typeof pedido | typeof pedidoSinVariante> = [pedido]
+  pedidosMock: Array<typeof pedido | typeof pedidoSinVariante> = [pedido],
+  perfilMock = { id: 12, nombre: 'Cliente Fase 12', correo: 'cliente@example.com' }
 ): Promise<void> {
   await page.addInitScript(token => {
     sessionStorage.setItem('storefront:cuenta:session:v1', token);
@@ -176,7 +177,7 @@ async function prepararCuentaAutenticada(
     return responderCuenta(route, {
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: { id: 12, nombre: 'Cliente Fase 12', correo: 'cliente@example.com' } })
+      body: JSON.stringify({ success: true, data: perfilMock })
     });
   });
 
@@ -285,6 +286,31 @@ test.describe('Storefront Fase 12 — cuenta de cliente y evolución', () => {
     await expect(page.getByText('Pedido #7001', { exact: true })).toBeVisible();
     expect(cabeceras.length).toBeGreaterThanOrEqual(5);
     expect(cabeceras.every(Boolean)).toBe(true);
+  });
+
+  test('cuenta autenticada con nombre, correo e historial extensos no desborda en 16 anchos', async ({ page }) => {
+    await prepararBase(page);
+    const marca = 'QA44TEST12345678901abcdef123456';
+    const nombre = marca + ' A';
+    const correo = marca.toLowerCase() + 'a@example.invalid';
+    const historico = marca + ' historico';
+    const largo = { ...pedido, lineas: [{ ...pedido.lineas[0], nombre: historico }] };
+    await prepararCuentaAutenticada(page, undefined, [largo], { id: 12, nombre, correo });
+    await page.goto('/tienda/cuenta');
+    await expect(page.locator('.account-main')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('.account-summary h2')).toHaveText(nombre);
+    await expect(page.locator('.account-summary p').last()).toHaveText(correo);
+    const detalle = page.locator('.orders-list details');
+    await expect(detalle).toHaveCount(1);
+    await detalle.locator('summary').click();
+    await expect(detalle.locator('.order-lines')).toContainText(historico);
+    for (const width of [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(page.locator('.account-summary')).toBeVisible();
+      await expect(detalle.locator('.order-lines')).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2);
+      await expect.poll(() => page.locator('.account-summary').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
+    }
   });
 
   test('recompra histórica sin variante usa snapshot de modelo y no el primer modelo actual', async ({ page }) => {

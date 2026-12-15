@@ -297,6 +297,12 @@ SELECT @c,@s,@w,@p,@v,@e,@ca,@cb,@aa,@ab,@o,@d;""",'create isolated checkout fix
             call(base,'/tienda/cuenta',401)
             require(call(base,'/tienda/cuenta',200,ta)['id']==aa,'A profile')
             require(call(base,'/tienda/cuenta',200,tb)['id']==ab,'B profile')
+            for route in ('direcciones','favoritos'):
+                for token in (ta,tb):
+                    require(call(base,'/tienda/cuenta/'+route,200,token)==[],'Synthetic account panel list')
+            notifications=call(base,'/tienda/cuenta/notificaciones',200,ta)
+            require(len(notifications)==1 and notifications[0]['pedidoId']==oid,'A notification history')
+            require(call(base,'/tienda/cuenta/notificaciones',200,tb)==[],'B notifications isolation')
             history=call(base,'/tienda/cuenta/pedidos',200,ta)
             require(len(history)==1 and history[0]['id']==oid and history[0]['lineas'][0]['nombre']==prefix+' historico','Historical order')
             require(call(base,'/tienda/cuenta/pedidos',200,tb)==[],'Cross-account history')

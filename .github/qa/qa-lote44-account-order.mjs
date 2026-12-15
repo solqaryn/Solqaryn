@@ -40,6 +40,7 @@ try {
     for(const width of widths){
       await page.setViewportSize({width,height:900});
       await expect(page.locator(selector)).toBeVisible();
+      ev.lastWidth=width;
       await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(2);
     }
     await page.setViewportSize({width:1280,height:900});
@@ -58,13 +59,19 @@ try {
   await expect(page.locator('.confirmation-card')).toHaveCount(0);
   await geometry(page,'#pedido-principal');
   ev.checks.anonymous='PASS';
-  ev.stage='account history';
+  ev.stage='account restore';
   await seed(page,tokenA);
+  ev.stage='account profile';
   await expect(page.locator('.account-summary h2')).toHaveText(prefix+' A');
+  ev.stage='account history list';
   await expect(page.locator('.orders-list details')).toHaveCount(1);
-  await page.getByText('Pedido #'+oid,{exact:true}).click();
+  ev.stage='account history detail';
+  await page.locator('.orders-list details summary').filter({hasText:'Pedido #'+oid}).click();
   await expect(page.locator('.order-lines')).toContainText(prefix+' historico');
+  ev.stage='account history geometry';
   await geometry(page,'.account-main');
+  ev.checks.accountHistory='PASS';
+  console.log('QA_LOTE44_ACCOUNT_HISTORY=PASS widths=16');
   ev.stage='receipt retry';fail=true;
   await page.goto(order,{waitUntil:'domcontentloaded'});
   await expect(page.getByRole('heading',{name:'No pudimos cargar tu referencia'})).toBeVisible({timeout:30000});
@@ -82,7 +89,7 @@ try {
   ev.checks.receipt='PASS';
   ev.stage='reorder';
   await page.goto(account,{waitUntil:'domcontentloaded'});await ready(page,'.account-main');
-  await page.getByText('Pedido #'+oid,{exact:true}).click();
+  await page.locator('.orders-list details summary').filter({hasText:'Pedido #'+oid}).click();
   await Promise.all([page.waitForURL(origin+'/tienda/carrito'),page.getByRole('button',{name:'Recomprar con stock y precio actuales'}).click()]);
   await ready(page,'#carrito-principal');
   const cart=page.locator('.cart-item');
@@ -99,6 +106,7 @@ try {
   ev.stage='cross account';
   const b=await context(tokenB),other=await b.newPage();
   await seed(other,tokenB);
+  ev.stage='cross account profile';
   await expect(other.locator('.account-summary h2')).toHaveText(prefix+' B');
   await expect(other.locator('.orders-list details')).toHaveCount(0);
   await other.goto(order,{waitUntil:'domcontentloaded'});
