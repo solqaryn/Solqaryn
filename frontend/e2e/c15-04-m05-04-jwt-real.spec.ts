@@ -4287,6 +4287,62 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
     });
   }
 
+  // A0.101: el orden debe funcionar fuera de la tabla oculta en móvil y
+  // mantener el foco durante la recarga real, sin alterar permisos ni datos.
+  for (const actor of [{ id: 1, user: 'c1504_admin_a' }, { id: 2, user: 'c1504_admin_b' }]) {
+    test('A0.101 - orden de productos por teclado A/B ' + actor.id, async ({ page, request }) => {
+      test.setTimeout(120_000);
+      const jwt = await ingresarConJwtRealParaGuard(page, request, actor.user);
+      const headers = { Authorization: 'Bearer ' + jwt };
+      const own = await request.get(api + '/tenant-context/' + actor.id, { headers });
+      expect(own.status()).toBe(200);
+      expect((await own.json()).data.empresaId).toBe(actor.id);
+      const foreign = await request.get(api + '/tenant-context/' + (3 - actor.id), { headers });
+      expect([403, 404]).toContain(foreign.status());
+      const writes: string[] = [];
+      page.on('request', req => {
+        if (new URL(req.url()).port === '5005' && /^(POST|PUT|PATCH|DELETE)$/.test(req.method())) {
+          writes.push(req.method() + ' ' + new URL(req.url()).pathname);
+        }
+      });
+      const sorted = (field: string, direction: string) => page.waitForResponse(r => {
+        const url = new URL(r.url());
+        return url.port === '5005' && url.pathname === '/productos' &&
+          r.request().method() === 'GET' && url.searchParams.get('sortBy') === field &&
+          url.searchParams.get('sortDirection') === direction;
+      });
+      await page.setViewportSize({ width: 390, height: 840 });
+      const initial = sorted('Nombre', 'asc');
+      await page.goto('/productos');
+      expect((await initial).status()).toBe(200);
+      const main = page.locator('main#main-content');
+      const ready = main.getByText(/Catálogo cargado:/);
+      await expect(ready).toBeVisible();
+      const field = main.getByRole('combobox', { name: 'Ordenar por' });
+      for (const [width, value, label] of [[390, 'Precio', 'Precio'], [1440, 'Nombre', 'Nombre']] as const) {
+        await page.setViewportSize({ width, height: 840 });
+        await expect(field).toBeVisible();
+        const chosen = sorted(value, 'asc');
+        await field.selectOption(value);
+        expect((await chosen).status()).toBe(200);
+        await expect(ready).toBeVisible();
+        await field.focus();
+        await page.keyboard.press('Tab');
+        const direction = main.getByRole('button', { name: 'Orden: ascendente', exact: true });
+        await expect(direction).toBeFocused();
+        const reversed = sorted(value, 'desc');
+        await page.keyboard.press('Enter');
+        expect((await reversed).status()).toBe(200);
+        await expect(ready).toBeVisible();
+        await expect(main.getByRole('button', { name: 'Orden: descendente', exact: true })).toBeFocused();
+        if (width === 1440) {
+          await expect(main.getByRole('columnheader', { name: label, exact: true })).toHaveAttribute('aria-sort', 'descending');
+        }
+      }
+      expect(writes).toEqual([]);
+    });
+  }
+
   test('A0.100 - sector privado no se monta sin JWT', async ({ page, request }) => {
     const denied = await request.get(api + '/tenant-context/1');
     expect(denied.status()).toBe(401);

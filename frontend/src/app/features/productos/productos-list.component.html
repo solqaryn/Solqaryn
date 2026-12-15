@@ -88,7 +88,21 @@
           <mat-option value="disponibles">Con existencia</mat-option>
         </mat-select>
       </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Ordenar por</mat-label>
+        <select matNativeControl [ngModel]="sortBy" (ngModelChange)="ordenarPor($event)">
+          <option value="Nombre">Nombre</option>
+          <option value="Marca">Marca / modelo</option>
+          <option value="Cantidad">Stock</option>
+          <option value="Costo">Costo</option>
+          <option value="Precio">Precio</option>
+        </select>
+      </mat-form-field>
     </div>
+
+    <button mat-stroked-button type="button" class="clear-filters" (click)="ordenarPor(sortBy)">
+      <span>Orden: {{ sortDirection === 'asc' ? 'ascendente' : 'descendente' }}</span>
+    </button>
 
     <button mat-stroked-button type="button" class="clear-filters" (click)="limpiarFiltros()">
       <mat-icon>filter_alt_off</mat-icon>
@@ -116,13 +130,13 @@
         <thead>
           <tr>
             <th scope="col" class="image-column"><span class="visually-hidden">Imagen</span></th>
-            <th scope="col" (click)="ordenarPor('Nombre')" class="sortable">Nombre</th>
-            <th scope="col" (click)="ordenarPor('Marca')" class="sortable">Marca / modelo</th>
+            <th scope="col" (click)="ordenarPor('Nombre')" class="sortable" [attr.aria-sort]="sortBy === 'Nombre' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null">Nombre</th>
+            <th scope="col" (click)="ordenarPor('Marca')" class="sortable" [attr.aria-sort]="sortBy === 'Marca' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null">Marca / modelo</th>
             <th scope="col">Color / talla</th>
             <th scope="col">Categoría</th>
-            <th scope="col" (click)="ordenarPor('Cantidad')" class="sortable">Stock</th>
-            <th scope="col" (click)="ordenarPor('Costo')" class="sortable">Costo</th>
-            <th scope="col" (click)="ordenarPor('Precio')" class="sortable">Precio</th>
+            <th scope="col" (click)="ordenarPor('Cantidad')" class="sortable" [attr.aria-sort]="sortBy === 'Cantidad' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null">Stock</th>
+            <th scope="col" (click)="ordenarPor('Costo')" class="sortable" [attr.aria-sort]="sortBy === 'Costo' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null">Costo</th>
+            <th scope="col" (click)="ordenarPor('Precio')" class="sortable" [attr.aria-sort]="sortBy === 'Precio' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null">Precio</th>
             <th scope="col">Estado</th>
             <th scope="col" class="actions-column">Acciones</th>
           </tr>
