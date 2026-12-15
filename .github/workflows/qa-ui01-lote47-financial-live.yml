@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e484c6a6e0d8715205fa13a06f2ce4af4ff3cb0b' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '849794d7411a196f6331baab9267d05df1f615f1' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: QA
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = e484c6a6e0d8715205fa13a06f2ce4af4ff3cb0b
+          test "$(git rev-parse HEAD^)" = 849794d7411a196f6331baab9267d05df1f615f1
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
           git diff --quiet e484c6a6e0d8715205fa13a06f2ce4af4ff3cb0b HEAD -- backend frontend scripts .agents render.yaml Dockerfile .dockerignore AGENTS.md docs/PROJECT_SCOPE_LOCK.md
           git diff --quiet HEAD^ HEAD -- docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md
@@ -48,6 +48,7 @@ jobs:
           for route in ("/estados-financieros","/centro-reportes/financieros"):
               assert any(x.startswith("| `"+route+"` |") and x.endswith("| NO CERTIFICADA |") for x in rows), "QA47 route status mismatch"
           PY
+          git diff --quiet e484c6a6e0d8715205fa13a06f2ce4af4ff3cb0b HEAD -- docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md
           node --check .github/qa/qa-lote47-financial-live.mjs
           echo QA_LOTE47_CAUSAL_EQUIVALENCE=PASS
       - name: Chromium desde lockfile
@@ -81,6 +82,7 @@ jobs:
               raise SystemExit('QA47 stable deployment unavailable')
           PY
       - name: Navegador LIVE informes financieros y revalidacion empresarial
+        id: browser
         timeout-minutes: 28
         env:
           QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
@@ -88,6 +90,7 @@ jobs:
           QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
         run: node .github/qa/qa-lote47-financial-live.mjs
       - name: Verificar estabilidad final y evidencia completa
+        if: always() && (steps.browser.outcome == 'success' || steps.browser.outcome == 'failure')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -99,6 +102,7 @@ jobs:
           pair=json.loads((path/'qa47-pair.json').read_text()); evidence=json.loads((path/'qa47-evidence.json').read_text())
           if identity(head)!=(pair['back'],pair['front']) or pair['head']!=head or pair['front']!=head:
               raise SystemExit('QA47 deployed identity changed')
+          print('QA_LOTE47_FINAL_IDENTITY=PASS')
           if evidence!={'head':head,'backend':pair['back'],'frontend':pair['front'],'checks':['ANONYMOUS','TENANT_PERMISSION','RANGE_REPORTS','RESPONSIVE','PERIOD_REPORTS','TRANSPORT_RECOVERY','STALE_CANCEL','LOGOUT'],'routes':2,'reports':12,'periodReports':2,'widths':32,'writes':0,'result':'PASS'}:
               raise SystemExit('QA47 incomplete browser evidence')
           print('QA_LOTE47_LIVE_CERTIFICATION=PASS')

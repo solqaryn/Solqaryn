@@ -76,14 +76,23 @@ try{
  need(g.data.esAdministrador||g.data.permisos.includes('Configuracion:Ver'));
  await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');
  need(loginPosts===1);mark('TENANT_PERMISSION');
- stage='period-discovery';
+ stage='period-discovery-http';
  const headers={Authorization:'Bearer '+auth.data.token,'X-Empresa-Id':tenant,'Cache-Control':'no-cache'};
  const p=await ctx.request.get(base+'/api/api/periodos-contables?page=1&pageSize=25',{headers,maxRedirects:0,timeout:45000});
- qa(p);const periods=await p.json();
- need(periods.success===true&&Array.isArray(periods.data?.items));
- const period=periods.data.items.find(x=>validId(x?.id)&&validDate(x.fechaInicio)&&validDate(x.fechaFin)&&Date.parse(x.fechaInicio)<=Date.parse(x.fechaFin));
- need(!!period);
- const desde=period.fechaInicio.slice(0,10),hasta=period.fechaFin.slice(0,10);
+ console.log('QA_LOTE47_PERIOD_HTTP='+p.status()+' QA_BINDING='+(p.headers()['x-solqaryn-environment']==='QA'));
+ qa(p);
+ stage='period-discovery-envelope';
+ const periods=await p.json(),paged=periods?.data;
+ need(periods?.success===true&&Array.isArray(paged?.items));
+ stage='period-discovery-pagination';
+ need(paged.page===1&&paged.pageSize===25&&Number.isSafeInteger(paged.totalCount)&&paged.totalCount>=paged.items.length&&paged.items.length<=25);
+ need((paged.totalCount===0)===(paged.items.length===0));
+ stage='period-discovery-contract';
+ need(paged.items.every(x=>validId(x?.id)&&validDate(x.fechaInicio)&&validDate(x.fechaFin)&&Date.parse(x.fechaInicio)<=Date.parse(x.fechaFin)));
+ const period=paged.items[0]??null;
+ console.log('QA_LOTE47_PERIOD_DISCOVERY='+(period?'AVAILABLE':'NO_RECORDS'));
+ // El rango explicito no depende de la existencia de periodos.
+ const desde=period?.fechaInicio.slice(0,10)??'2026-01-01',hasta=period?.fechaFin.slice(0,10)??'2026-01-31';
  const view=page.locator('app-estados-financieros');
  const tipo=view.locator('select[formControlName="tipo"]'),submit=view.locator('button[type="submit"]');
  const alert=view.locator('.status.error'),result=view.locator('article.result');
@@ -126,12 +135,18 @@ try{
  }
  stage='routes-and-reports';
  for(const path of routes){
+   stage='route-open-'+String(routes.indexOf(path)+1);
    await open(path);
+   stage='invalid-filters-'+String(routes.indexOf(path)+1);
    const before=reads;await submit.click();await expect(alert).toBeVisible();need(reads===before);
    await idInput.fill('1.5');await submit.click();await expect(alert).toBeVisible();need(reads===before);
    await range('2026-02-01','2026-01-01');await submit.click();await expect(alert).toBeVisible();need(reads===before);
    await range();
-   for(let k=1;k<=6;k++){await generate(k,rangeFilter(desde,hasta),desde,hasta);evidence.reports++;}
+   for(let k=1;k<=6;k++){
+     stage='range-report-'+String(routes.indexOf(path)+1)+'-'+String(k);
+     await generate(k,rangeFilter(desde,hasta),desde,hasta);evidence.reports++;
+   }
+   stage='responsive-'+String(routes.indexOf(path)+1);
    for(const width of widths){
      await page.setViewportSize({width,height:900});
      await expect(tipo).toBeVisible();await expect(submit).toBeVisible();await expect(result).toBeVisible();
@@ -141,12 +156,31 @@ try{
    await page.setViewportSize({width:390,height:900});
    if(period){
      await view.locator('input[type="radio"][value="periodo"]').check();await idInput.fill(String(period.id));
+     stage='existing-period-report';
      await generate(1,{periodoContableId:period.id},desde,hasta);evidence.periodReports++;
+   }else{
+     stage='absent-period-report';
+     // Solo cuando la consulta autenticada acredita cero periodos.
+     await view.locator('input[type="radio"][value="periodo"]').check();
+     const absentId='2147483647';
+     await idInput.fill(absentId);await tipo.selectOption({index:0});
+     const [missing]=await Promise.all([page.waitForResponse(r=>api(r,'/api/estados-financieros/1'),{timeout:90000}),submit.click()]);
+     qa(missing,404);
+     const missingUrl=new URL(missing.url()),missingHeaders=await missing.request().allHeaders();
+     need([...missingUrl.searchParams.keys()].join(',')==='periodoContableId'&&missingUrl.searchParams.get('periodoContableId')===absentId);
+     need(missingHeaders.authorization?.startsWith('Bearer ')&&missingHeaders['x-empresa-id']===tenant);
+     await expect(alert).toHaveText('No fue posible generar el estado financiero. Intente nuevamente.');
+     await expect(result).toHaveCount(0);await expect(submit).toBeEnabled();
+     console.log('QA_LOTE47_ABSENT_PERIOD=PASS');
    }
    evidence.routes++;
  }
  mark('RANGE_REPORTS');mark('RESPONSIVE');
  if(period&&evidence.periodReports===2)mark('PERIOD_REPORTS');
+ else if(!period&&evidence.routes===2){
+   mark('ABSENT_PERIOD_REPORTS');
+   console.log('QA_LOTE47_PERIOD_REPORTS=NOT_RUN_NO_RECORDS');
+ }
  stage='transport';
  await range();await tipo.selectOption({index:0});abortReport=true;
  await submit.click();await expect(alert).toHaveText('No fue posible generar el estado financiero. Intente nuevamente.');await expect(result).toHaveCount(0);await expect(submit).toBeEnabled();need(aborted===1);
@@ -162,7 +196,8 @@ try{
  await page.getByRole('button',{name:'Cerrar sesi\u00f3n',exact:true}).click();await page.waitForURL(loginPath);await expect(form).toBeVisible();
  for(const path of routes){await page.goto(base+path,{waitUntil:'domcontentloaded'});await page.waitForURL(loginPath);await expect(form).toBeVisible();}
  mark('LOGOUT');await ctx.close();
- stage='coverage';need(evidence.writes===0&&evidence.routes===2&&evidence.reports===12&&evidence.widths===32&&evidence.periodReports===2&&loginPosts===1);
+ stage='coverage';need(evidence.writes===0&&evidence.routes===2&&evidence.reports===12&&evidence.widths===32&&loginPosts===1);
+ stage='period-positive-coverage';need(evidence.periodReports===2);
  evidence.result='PASS';
 }catch{console.error('QA_LOTE47_STAGE_FAIL='+stage);process.exitCode=1;}
 finally{release?.();await browser.close();writeFileSync(resolve(env.RUNNER_TEMP,'qa47-evidence.json'),JSON.stringify(evidence)+'\n');}

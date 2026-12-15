@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 47: recuperacion de descubrimiento de periodos LIVE
+
+- LIVE [49554202580](https://github.com/solqaryn/Solqaryn/actions/runs/49554202580), SHA `849794d7411a196f6331baab9267d05df1f615f1`, job [152576264994](https://github.com/solqaryn/Solqaryn/actions/runs/49554202580/job/152576264994), FAILURE en period-discovery. Scope Lock, equivalencia CI, identidad QA, acceso anonimo y permisos PASS. Registros de Render QA del 15 de diciembre a las 13:46:33 UTC acreditan GET PeriodosContablesController.GetAll HTTP 200 (3736,9 ms); el fallo ocurre al validar la respuesta y no se ha acreditado aun si no hay periodos o existe otra discrepancia de contrato. No se cambia la URL canonica del proxy.
+- Recuperacion limitada al arnes LIVE: diagnostico separado de HTTP, envoltorio, paginacion y filas; si el listado autentico confirma cero periodos, se ejecutan igualmente los doce informes por rango explicito, 32 anchos, recuperacion, cancelacion, logout y rechazo de periodo inexistente en ambas rutas. No se crean periodos ni se simulan respuestas positivas. Se conservan la exigencia de dos informes por periodo existente, el resultado FAIL si faltan, la comprobacion final estricta y el CI causal 49543408167. Se verifica identidad final aun si falla el navegador y se actualiza exclusivamente el padre esperado del workflow LIVE propio. Matriz 117/150 y 46 lotes certificados intactos; no se modifica runtime, API, esquema, IAM, datos, infraestructura ni coordinacion de otros entornos. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 47: CI causal aprobado e inicio de LIVE
 
 - CI [49543408167](https://github.com/solqaryn/Solqaryn/actions/runs/49543408167), intento 1, SHA `e484c6a6e0d8715205fa13a06f2ce4af4ff3cb0b`: SUCCESS. Scope Lock e higiene aprobados; frontend 16/16 pruebas financieras (nueve del componente y siete de contrato, cuatro archivos), 72 E2E, 99 visuales; backend 2839/2839, cero fallos u omitidas; cuatro barridos 153/153 (612/612), incluido el grupo movil anteriormente fallido. LIVE no ejecutado en ese run. Se conserva el CI causal sin repetirlo.
