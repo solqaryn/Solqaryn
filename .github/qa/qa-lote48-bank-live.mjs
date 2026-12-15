@@ -55,26 +55,32 @@ try{
  need(g.success===true&&typeof g.data?.esAdministrador==='boolean'&&Array.isArray(g.data?.permisos)&&gh.authorization?.startsWith('Bearer ')&&gh['x-empresa-id']===tenant);
  const can=a=>g.data.esAdministrador||g.data.permisos.includes('Finanzas:'+a);
  need(can('Ver'));await page.waitForURL(u=>u.origin===base&&u.pathname!=='/login');mark('TENANT_PERMISSION');
- const view=page.locator('app-cuentas-bancarias'),table=view.getByRole('table',{name:'Tabla de cuentas bancarias',exact:true});
- const rows=table.locator('tr.mat-mdc-row'),paginator=view.locator('mat-paginator'),search=view.getByRole('textbox',{name:'Buscar cuentas por texto'}),filter=view.getByRole('combobox',{name:'Filtrar por estado'});
+ const view=page.locator('app-cuentas-bancarias'),table=view.locator('table[aria-label="Tabla de cuentas bancarias"]');
+ const rows=table.locator('tr').filter({has:page.locator('button.action-view')}),paginator=view.locator('mat-paginator'),search=view.getByRole('textbox',{name:'Buscar cuentas por texto'}),filter=view.getByRole('combobox',{name:'Filtrar por estado'});
  const normalized=x=>String(x).trim().replace(/\s+/g,' ');
  async function list(action,number,size,params={}){
+   const flow=stage;stage=flow+'-request';
    const [r]=await Promise.all([page.waitForResponse(r=>api(r,endpoint)&&new URL(r.url()).searchParams.get('page')===String(number)&&new URL(r.url()).searchParams.get('pageSize')===String(size)&&Object.entries(params).every(([k,v])=>new URL(r.url()).searchParams.get(k)===String(v)),{timeout:90000}),action()]);
-   qa(r);const h=await r.request().allHeaders(),u=new URL(r.url()),d=await r.json();
+   stage=flow+'-http';qa(r);const h=await r.request().allHeaders(),u=new URL(r.url()),d=await r.json();
+   stage=flow+'-contract';
    need(h.authorization?.startsWith('Bearer ')&&h['x-empresa-id']===tenant);
    need([...u.searchParams.keys()].sort().join(',')===['page','pageSize',...Object.keys(params)].sort().join(','));
    need(d.page===number&&d.pageSize===size&&Number.isSafeInteger(d.totalCount)&&d.totalCount>=0&&d.totalPages===Math.ceil(d.totalCount/size)&&Array.isArray(d.items)&&d.items.length===Math.max(0,Math.min(size,d.totalCount-(number-1)*size)));
    need(new Set(d.items.map(x=>x.id)).size===d.items.length&&d.items.every(x=>Number.isSafeInteger(x.id)&&x.id>0&&Number.isSafeInteger(x.bancoId)&&x.bancoId>0&&typeof x.nombre==='string'&&typeof x.numeroCuenta==='string'&&typeof x.moneda==='string'&&Number.isFinite(x.saldoInicial)&&[1,2].includes(x.estado)));
-   await expect(view.locator('mat-spinner')).toHaveCount(0);await expect(view.locator('.error-alert')).toHaveCount(0);await expect(rows).toHaveCount(d.items.length);
-   if(!d.items.length)await expect(table.getByRole('status')).toHaveText('No se encontraron cuentas bancarias.');
+   stage=flow+'-view';await page.waitForURL(u=>u.origin===base&&u.pathname===path);await expect(view.getByRole('heading',{name:'Cuentas bancarias',exact:true})).toBeVisible();await expect(table).toBeVisible();
+   stage=flow+'-loading';await expect(view.locator('.loading-shade')).toHaveCount(0);
+   stage=flow+'-error';await expect(view.locator('.error-alert')).toHaveCount(0);
+   stage=flow+'-rows';await expect(rows).toHaveCount(d.items.length);
+   if(!d.items.length){stage=flow+'-empty';await expect(table.locator('.empty-cell [role="status"]')).toHaveText('No se encontraron cuentas bancarias.');}
    else{
-     const rendered=await rows.evaluateAll(rs=>rs.map(r=>Array.from(r.querySelectorAll('td')).slice(0,4).map(c=>c.textContent)));
-     need(rendered.every((r,i)=>r.length===4&&r.map(normalized).join('\u001f')===[d.items[i].nombre,d.items[i].numeroCuenta,d.items[i].moneda,d.items[i].estado===1?'Activa':'Inactiva'].map(normalized).join('\u001f')));
+     stage=flow+'-rendered';
+     const expected=d.items.map(x=>[x.nombre,x.numeroCuenta,x.moneda,x.estado===1?'Activa':'Inactiva'].map(normalized));
+     await expect.poll(()=>rows.evaluateAll(rs=>rs.map(r=>Array.from(r.querySelectorAll('td')).slice(0,4).map(c=>(c.textContent||'').trim().replace(/\s+/g,' '))))).toEqual(expected);
    }
-   await expect(paginator).toContainText('Registros por página');
+   stage=flow+'-paginator-label';await expect(paginator.locator('.mat-mdc-paginator-page-size-label')).toHaveText('Registros por página');
    const range=d.totalCount===0?'0 de 0':String((number-1)*size+1)+'–'+String(Math.min(number*size,d.totalCount))+' de '+String(d.totalCount);
-   await expect(paginator.locator('.mat-mdc-paginator-range-label')).toHaveText(range);
-   return d;
+   stage=flow+'-paginator-range';await expect(paginator.locator('.mat-mdc-paginator-range-label')).toHaveText(range);
+   stage=flow;return d;
  }
  stage='list';
  let d=await list(()=>page.goto(base+path,{waitUntil:'domcontentloaded'}),1,50);
@@ -132,5 +138,5 @@ try{
  const reads=evidence.reads;await page.goto(base+path,{waitUntil:'domcontentloaded'});await page.waitForURL(loginPath);await expect(form).toBeVisible();need(reads===evidence.reads);mark('LOGOUT');
  need(evidence.writes===0&&evidence.widths===16&&loginPosts===1);
  evidence.result='PASS';await ctx.close();
-}catch{console.error('QA_LOTE48_STAGE_FAIL='+stage);process.exitCode=1;}
+}catch{evidence.failureStage=stage;console.error('QA_LOTE48_STAGE_FAIL='+stage);process.exitCode=1;}
 finally{await browser.close();writeFileSync(resolve(env.RUNNER_TEMP,'qa48-evidence.json'),JSON.stringify(evidence)+'\n');}

@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 48: recuperación del arnés LIVE
+
+- LIVE [49585610918](https://github.com/solqaryn/Solqaryn/actions/runs/49585610918), job [152688626414](https://github.com/solqaryn/Solqaryn/actions/runs/49585610918/job/152688626414), SHA `605d3a29a9e762559d31c3067d1d3f5b7173787a`: FAILURE en la etapa compuesta list, después de Scope Lock, equivalencia causal, Chromium, identidad QA estable, ANONYMOUS y TENANT_PERMISSION aprobados. Artefacto [16900689514](https://github.com/solqaryn/Solqaryn/actions/runs/49585610918/artifacts/16900689514), ZIP verificado SHA-256 `19bfd691e98384b69e9b157f12599f16d6b8d6a9b3f5da7361dcd9ac1142b5f2`: reads=1, writes=0, result=FAIL. No permite determinar cuál aserción interna falló.
+- Se corrigen selectores de filas/estado vacío derivados de la plantilla, se espera renderizado coherente y se desagregan las aserciones de HTTP, contrato, vista, carga, error, filas y paginador para localizar cualquier causa residual sin revelar datos. No se eliminan aserciones ni se altera el runtime. Preflight Node/YAML/Bash/Python PASS; se mantiene CI causal 49567165871, verificación de identidad exacta y matriz 119/150. No se certifica la ruta ni se modifica otro entorno. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 48: CI causal aprobado y prueba LIVE dirigida
 
 - CI [49567165871](https://github.com/solqaryn/Solqaryn/actions/runs/49567165871), intento 1, SHA `be0ed408f6b72ef6383ebaa6fb351d176a8f4abe`: SUCCESS; diez jobs activos aprobados, incluido Scope Lock, lint, regresión bancaria y de conciliación, backend, cuatro barridos y smoke. No se repite CI sobre el árbol aplicativo equivalente.
