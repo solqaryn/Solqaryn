@@ -81,10 +81,10 @@ public class ProductoRepository : IProductoRepository
         if (request is ProductoPagedRequest filters)
         {
             if (filters.CategoriaId.HasValue) query = query.Where(p => p.CategoriaId == filters.CategoriaId.Value);
-            if (filters.ColorId.HasValue) query = query.Where(p => p.Variantes.Any(v => !v.Eliminado && v.ColorId == filters.ColorId.Value));
-            if (filters.TallaId.HasValue) query = query.Where(p => p.Variantes.Any(v => !v.Eliminado && v.TallaId == filters.TallaId.Value));
-            if (filters.MarcaId.HasValue) query = query.Where(p => p.Variantes.Any(v => !v.Eliminado && v.MarcaId == filters.MarcaId.Value));
-            if (filters.ModeloId.HasValue) query = query.Where(p => p.Variantes.Any(v => !v.Eliminado && v.ModeloId == filters.ModeloId.Value));
+            if (filters.ColorId.HasValue) query = query.Where(p => p.TipoInventario != TipoInventario.ServicioNoInventariable && p.Variantes.Any(v => !v.Eliminado && v.ColorId == filters.ColorId.Value));
+            if (filters.TallaId.HasValue) query = query.Where(p => p.TipoInventario != TipoInventario.ServicioNoInventariable && p.Variantes.Any(v => !v.Eliminado && v.TallaId == filters.TallaId.Value));
+            if (filters.MarcaId.HasValue) query = query.Where(p => p.TipoInventario != TipoInventario.ServicioNoInventariable && p.Variantes.Any(v => !v.Eliminado && v.MarcaId == filters.MarcaId.Value));
+            if (filters.ModeloId.HasValue) query = query.Where(p => p.TipoInventario != TipoInventario.ServicioNoInventariable && p.Variantes.Any(v => !v.Eliminado && v.ModeloId == filters.ModeloId.Value));
             if (filters.Activo.HasValue) query = query.Where(p => p.Activo == filters.Activo.Value);
             if (filters.TipoInventario.HasValue) query = query.Where(p => p.TipoInventario == filters.TipoInventario.Value);
             if (filters.EsDestacado.HasValue) query = query.Where(p => p.EsDestacado == filters.EsDestacado.Value);
@@ -117,10 +117,18 @@ public class ProductoRepository : IProductoRepository
         var desc = string.Equals(request.SortDirection, "desc", StringComparison.OrdinalIgnoreCase);
         query = request.SortBy?.ToLower() switch
         {
-            "marca" => desc ? query.OrderByDescending(p => p.Variantes.Where(v => !v.Eliminado).Select(v => v.Marca != null ? v.Marca.Nombre : string.Empty).FirstOrDefault()) : query.OrderBy(p => p.Variantes.Where(v => !v.Eliminado).Select(v => v.Marca != null ? v.Marca.Nombre : string.Empty).FirstOrDefault()),
-            "modelo" => desc ? query.OrderByDescending(p => p.Variantes.Where(v => !v.Eliminado).Select(v => v.Modelo != null ? v.Modelo.Nombre : string.Empty).FirstOrDefault()) : query.OrderBy(p => p.Variantes.Where(v => !v.Eliminado).Select(v => v.Modelo != null ? v.Modelo.Nombre : string.Empty).FirstOrDefault()),
-            "color" => desc ? query.OrderByDescending(p => p.Variantes.Where(v => !v.Eliminado).Select(v => v.Color != null ? v.Color.Nombre : string.Empty).FirstOrDefault()) : query.OrderBy(p => p.Variantes.Where(v => !v.Eliminado).Select(v => v.Color != null ? v.Color.Nombre : string.Empty).FirstOrDefault()),
-            "talla" => desc ? query.OrderByDescending(p => p.Variantes.Where(v => !v.Eliminado).Select(v => v.Talla != null ? v.Talla.Nombre : string.Empty).FirstOrDefault()) : query.OrderBy(p => p.Variantes.Where(v => !v.Eliminado).Select(v => v.Talla != null ? v.Talla.Nombre : string.Empty).FirstOrDefault()),
+            "marca" => desc
+                ? query.OrderByDescending(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? string.Empty : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Marca != null ? v.Marca.Nombre : string.Empty).FirstOrDefault()).ThenBy(p => p.Id)
+                : query.OrderBy(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? string.Empty : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Marca != null ? v.Marca.Nombre : string.Empty).FirstOrDefault()).ThenBy(p => p.Id),
+            "modelo" => desc
+                ? query.OrderByDescending(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? string.Empty : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Modelo != null ? v.Modelo.Nombre : string.Empty).FirstOrDefault()).ThenBy(p => p.Id)
+                : query.OrderBy(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? string.Empty : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Modelo != null ? v.Modelo.Nombre : string.Empty).FirstOrDefault()).ThenBy(p => p.Id),
+            "color" => desc
+                ? query.OrderByDescending(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? string.Empty : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Color != null ? v.Color.Nombre : string.Empty).FirstOrDefault()).ThenBy(p => p.Id)
+                : query.OrderBy(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? string.Empty : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Color != null ? v.Color.Nombre : string.Empty).FirstOrDefault()).ThenBy(p => p.Id),
+            "talla" => desc
+                ? query.OrderByDescending(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? string.Empty : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Talla != null ? v.Talla.Nombre : string.Empty).FirstOrDefault()).ThenBy(p => p.Id)
+                : query.OrderBy(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? string.Empty : p.Variantes.Where(v => !v.Eliminado).Select(v => v.Talla != null ? v.Talla.Nombre : string.Empty).FirstOrDefault()).ThenBy(p => p.Id),
             "cantidad" => desc
                 ? query.OrderByDescending(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? 0 : p.Variantes.Where(v => !v.Eliminado).Sum(v => v.Cantidad)).ThenBy(p => p.Id)
                 : query.OrderBy(p => p.TipoInventario == TipoInventario.ServicioNoInventariable ? 0 : p.Variantes.Where(v => !v.Eliminado).Sum(v => v.Cantidad)).ThenBy(p => p.Id),

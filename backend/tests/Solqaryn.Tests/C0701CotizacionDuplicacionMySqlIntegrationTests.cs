@@ -726,9 +726,16 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     var mercaderia = await repo.GetTotalUnidadesPorTipoAsync(TipoInventario.MercaderiaVenta);
                     var mercaderiaCosto = await repo.GetValorTotalCostoPorTipoAsync(TipoInventario.MercaderiaVenta);
                     var mercaderiaPrecio = await repo.GetValorTotalPrecioPorTipoAsync(TipoInventario.MercaderiaVenta);
+                    var physical = await legacySeed.ProductoVariantes.AsNoTracking()
+                        .Where(v => v.EmpresaId == tenant && !v.Eliminado &&
+                            v.Producto.TipoInventario == TipoInventario.MercaderiaVenta &&
+                            v.MarcaId.HasValue && v.ModeloId.HasValue && v.ColorId.HasValue && v.TallaId.HasValue)
+                        .OrderBy(v => v.Id).FirstAsync();
                     var legacyVariant = new ProductoVariante
                     {
                         EmpresaId = tenant, ProductoId = productoId, Sku = "QA-SERVICIO-LEGACY-" + tenant,
+                        MarcaId = physical.MarcaId, ModeloId = physical.ModeloId,
+                        ColorId = physical.ColorId, TallaId = physical.TallaId,
                         Cantidad = 3, Costo = 8m, Precio = 12m, Activo = false
                     };
                     legacySeed.ProductoVariantes.Add(legacyVariant);
@@ -751,7 +758,42 @@ public sealed class C0701CotizacionDuplicacionMySqlIntegrationTests
                     Assert.Equal(0, mappedLegacy.Cantidad);
                     Assert.Equal(75m, mappedLegacy.Precio);
                     Assert.Equal("No inventariable", mappedLegacy.EstadoInventario);
-                    Assert.Contains(mappedLegacy.Variantes, v => v.Id == legacyVariantId && v.Cantidad == 3);
+                    Assert.Contains(mappedLegacy.Variantes, v => v.Id == legacyVariantId && v.Cantidad == 3 &&
+                        v.MarcaId == physical.MarcaId && v.ModeloId == physical.ModeloId &&
+                        v.ColorId == physical.ColorId && v.TallaId == physical.TallaId);
+                    Assert.Null(mappedLegacy.MarcaId);
+                    Assert.Null(mappedLegacy.ModeloId);
+                    Assert.Null(mappedLegacy.ColorId);
+                    Assert.Null(mappedLegacy.TallaId);
+                    Assert.Empty(mappedLegacy.Marca);
+                    Assert.Empty(mappedLegacy.Modelo);
+                    // Cada dimensión continúa encontrando mercancía real, pero no el servicio legacy.
+                    foreach (var request in new[]
+                    {
+                        new ProductoPagedRequest { Page = 1, PageSize = 100, MarcaId = physical.MarcaId },
+                        new ProductoPagedRequest { Page = 1, PageSize = 100, ModeloId = physical.ModeloId },
+                        new ProductoPagedRequest { Page = 1, PageSize = 100, ColorId = physical.ColorId },
+                        new ProductoPagedRequest { Page = 1, PageSize = 100, TallaId = physical.TallaId }
+                    })
+                    {
+                        var (matches, _) = await repo.GetPagedAsync(request);
+                        Assert.Contains(matches, p => p.Id == physical.ProductoId);
+                        Assert.DoesNotContain(matches, p => p.TipoInventario == TipoInventario.ServicioNoInventariable);
+                        Assert.All(matches, p => Assert.Equal(tenant, p.EmpresaId));
+                    }
+                    foreach (var campo in new[] { "marca", "modelo", "color", "talla" })
+                    foreach (var direccion in new[] { "asc", "desc" })
+                    foreach (var (pagina, esperado) in new[] { (1, productoId), (2, segundoId) })
+                    {
+                        var (items, total) = await repo.GetPagedAsync(new ProductoPagedRequest
+                        {
+                            Page = pagina, PageSize = 1, Search = "QA Servicio", Activo = true,
+                            TipoInventario = TipoInventario.ServicioNoInventariable,
+                            SortBy = campo, SortDirection = direccion
+                        });
+                        Assert.Equal(2, total);
+                        Assert.Equal(esperado, Assert.Single(items).Id);
+                    }
                     foreach (var direccion in new[] { "asc", "desc" })
                     {
                         foreach (var (pagina, esperado) in new[] { (1, productoId), (2, segundoId) })

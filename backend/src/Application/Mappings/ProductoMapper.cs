@@ -38,21 +38,24 @@ public static class ProductoMapper
             umbral = 0;
         }
 
-        var soloTecnicaPreBackfill = variantes.Count == 1 && variantes[0].EsTecnica;
-        var marcaId = ValorComun(variantes, v => v.MarcaId) ?? (soloTecnicaPreBackfill ? p.MarcaId : null);
-        var modeloId = ValorComun(variantes, v => v.ModeloId) ?? (soloTecnicaPreBackfill ? p.ModeloId : null);
-        var colorId = ValorComun(variantes, v => v.ColorId) ?? (soloTecnicaPreBackfill ? p.ColorId : null);
-        var tallaId = ValorComun(variantes, v => v.TallaId) ?? (soloTecnicaPreBackfill ? p.TallaId : null);
+        // Las dimensiones fisicas de variantes heredadas son detalle de saneamiento,
+        // no atributos comerciales del servicio.
+        IReadOnlyList<ProductoVariante> dimensiones = esServicio ? Array.Empty<ProductoVariante>() : variantes;
+        var soloTecnicaPreBackfill = dimensiones.Count == 1 && dimensiones[0].EsTecnica;
+        var marcaId = ValorComun(dimensiones, v => v.MarcaId) ?? (soloTecnicaPreBackfill ? p.MarcaId : null);
+        var modeloId = ValorComun(dimensiones, v => v.ModeloId) ?? (soloTecnicaPreBackfill ? p.ModeloId : null);
+        var colorId = ValorComun(dimensiones, v => v.ColorId) ?? (soloTecnicaPreBackfill ? p.ColorId : null);
+        var tallaId = ValorComun(dimensiones, v => v.TallaId) ?? (soloTecnicaPreBackfill ? p.TallaId : null);
 
-        var marcaNombres = variantes.Select(v => v.Marca?.Nombre).Where(NoVacio).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var modeloNombres = variantes.Select(v => v.Modelo?.Nombre).Where(NoVacio).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var marcaNombres = dimensiones.Select(v => v.Marca?.Nombre).Where(NoVacio).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var modeloNombres = dimensiones.Select(v => v.Modelo?.Nombre).Where(NoVacio).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var marca = marcaNombres.Count > 0 ? string.Join(" / ", marcaNombres!) : (soloTecnicaPreBackfill ? p.MarcaCatalogo?.Nombre ?? p.Marca : string.Empty);
         var modelo = modeloNombres.Count > 0 ? string.Join(" / ", modeloNombres!) : (soloTecnicaPreBackfill ? p.ModeloCatalogo?.Nombre ?? p.Modelo : string.Empty);
 
-        var color = colorId.HasValue ? variantes.FirstOrDefault(v => v.ColorId == colorId)?.Color ?? (soloTecnicaPreBackfill ? p.ColorCatalogo : null) : null;
-        var talla = tallaId.HasValue ? variantes.FirstOrDefault(v => v.TallaId == tallaId)?.Talla ?? (soloTecnicaPreBackfill ? p.TallaCatalogo : null) : null;
-        var marcaEntidad = marcaId.HasValue ? variantes.FirstOrDefault(v => v.MarcaId == marcaId)?.Marca ?? (soloTecnicaPreBackfill ? p.MarcaCatalogo : null) : null;
-        var modeloEntidad = modeloId.HasValue ? variantes.FirstOrDefault(v => v.ModeloId == modeloId)?.Modelo ?? (soloTecnicaPreBackfill ? p.ModeloCatalogo : null) : null;
+        var color = colorId.HasValue ? dimensiones.FirstOrDefault(v => v.ColorId == colorId)?.Color ?? (soloTecnicaPreBackfill ? p.ColorCatalogo : null) : null;
+        var talla = tallaId.HasValue ? dimensiones.FirstOrDefault(v => v.TallaId == tallaId)?.Talla ?? (soloTecnicaPreBackfill ? p.TallaCatalogo : null) : null;
+        var marcaEntidad = marcaId.HasValue ? dimensiones.FirstOrDefault(v => v.MarcaId == marcaId)?.Marca ?? (soloTecnicaPreBackfill ? p.MarcaCatalogo : null) : null;
+        var modeloEntidad = modeloId.HasValue ? dimensiones.FirstOrDefault(v => v.ModeloId == modeloId)?.Modelo ?? (soloTecnicaPreBackfill ? p.ModeloCatalogo : null) : null;
 
         var imagenesGenerales = p.Imagenes
             .Where(i => i.ProductoVarianteId == null)
