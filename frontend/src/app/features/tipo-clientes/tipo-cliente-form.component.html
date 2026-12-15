@@ -7,7 +7,7 @@
     </a>
   </div>
 
-  @if (!saving()) {
+  @if (!loading() && !saving() && form.enabled) {
     <div class="form-container">
       <form [formGroup]="form" (ngSubmit)="submit()">
         @if (isEdit() && esSistema()) {
@@ -55,23 +55,25 @@
           </div>
         }
         @if (errorMessage()) {
-          <div class="error-message">
+          <div class="error-message" role="alert">
             {{ errorMessage() }}
           </div>
         }
         <div class="actions">
-          <button type="submit" mat-raised-button color="primary" [disabled]="form.invalid">
+          <button type="submit" mat-raised-button color="primary" [disabled]="!form.valid || loading() || saving()">
             {{ isEdit() ? 'Actualizar' : 'Crear' }}
           </button>
           <a routerLink="/tipo-clientes" mat-button>Cancelar</a>
         </div>
       </form>
     </div>
-  } @else {
-    <div class="loading-container">
-      <mat-spinner></mat-spinner>
-      <p>Guardando...</p>
+  } @else if (loading() || saving()) {
+    <div class="loading-container" role="status">
+      <mat-spinner aria-hidden="true"></mat-spinner>
+      <p>{{ loading() ? 'Cargando clasificación...' : 'Guardando...' }}</p>
     </div>
+  } @else {
+    <div class="error-message" role="alert">{{ errorMessage() }}</div>
   }
 
 </div>

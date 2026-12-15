@@ -124,7 +124,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npm run test:unit -- --include src/app/features/pedidos-venta/pedido-venta-servicios.component.spec.ts --include src/app/features/productos/producto-servicio-form.component.spec.ts --include src/app/features/cotizaciones/cotizacion-servicios.component.spec.ts --include src/app/features/proveedores/proveedor-form.component.spec.ts
+      - run: npm run test:unit -- --include src/app/features/pedidos-venta/pedido-venta-servicios.component.spec.ts --include src/app/features/productos/producto-servicio-form.component.spec.ts --include src/app/features/cotizaciones/cotizacion-servicios.component.spec.ts --include src/app/features/proveedores/proveedor-form.component.spec.ts --include src/app/features/tipo-clientes/tipo-cliente-form.component.spec.ts
       - run: npm run build:prod
 
   directed-integration:

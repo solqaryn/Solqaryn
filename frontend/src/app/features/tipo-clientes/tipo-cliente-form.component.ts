@@ -9,7 +9,6 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { TipoClienteService } from '../../services/tipo-cliente.service';
-import { TipoCliente } from '../../core/models/tipo-cliente.model';
 
 @Component({
   selector: 'app-tipo-cliente-form',
@@ -31,6 +30,7 @@ import { TipoCliente } from '../../core/models/tipo-cliente.model';
 export class TipoClienteFormComponent implements OnInit {
   readonly isEdit = signal(false);
   readonly saving = signal(false);
+  readonly loading = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly esSistema = signal(false);
   readonly codigo = signal<string | null>(null);
@@ -56,17 +56,39 @@ export class TipoClienteFormComponent implements OnInit {
     });
 
     const idParam = this.route.snapshot.paramMap.get('id');
-    if (idParam) {
+    if (idParam !== null) {
       this.isEdit.set(true);
-      this.tipoId = Number(idParam);
-      this.tipoClienteService.getById(this.tipoId).subscribe((res) => {
-        this.form.patchValue(res.data);
-        this.esSistema.set(res.data.esSistema);
-        this.codigo.set(res.data.codigo);
+      this.form.disable();
+      const id = Number(idParam);
+      if (!/^\d+$/.test(idParam) || !Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
+        this.errorMessage.set('La clasificación solicitada no es válida.');
+        return;
+      }
 
-        if (res.data.codigo === 'SIN_CLASIFICAR') {
-          this.form.get('activo')?.disable();
-          this.form.get('esPredeterminado')?.disable();
+      this.loading.set(true);
+      this.tipoClienteService.getById(id).subscribe({
+        next: (res) => {
+          const data = res?.data;
+          if (!data || data.id !== id) {
+            this.loading.set(false);
+            this.errorMessage.set('No se pudo cargar la clasificación solicitada.');
+            return;
+          }
+
+          this.form.patchValue(data);
+          this.esSistema.set(data.esSistema);
+          this.codigo.set(data.codigo);
+          this.tipoId = id;
+          this.form.enable();
+          if (data.codigo === 'SIN_CLASIFICAR') {
+            this.form.get('activo')?.disable();
+            this.form.get('esPredeterminado')?.disable();
+          }
+          this.loading.set(false);
+        },
+        error: () => {
+          this.loading.set(false);
+          this.errorMessage.set('No se pudo cargar la clasificación solicitada. Vuelva al listado e inténtelo de nuevo.');
         }
       });
     }
@@ -91,7 +113,7 @@ export class TipoClienteFormComponent implements OnInit {
   }
 
   submit(): void {
-    if (this.form.invalid) return;
+    if (!this.form.valid || this.loading() || this.saving() || (this.isEdit() && this.tipoId === null)) return;
 
     this.saving.set(true);
     this.errorMessage.set(null);

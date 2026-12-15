@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 DEV02 C15-04.M05.04 - fail-closed edición clasificación de clientes
+
+- R2: edición no habilita controles ni PUT hasta lectura exitosa del ID exacto; rechaza ID inválido, respuesta discordante y errores HTTP, mantiene controles del sistema protegidos y evita envío duplicado. Estado de carga/error accesible. 13 casos unitarios dirigidos añadidos a DEV CI. Sin cambio API/RBAC/DB; primera compilación y pruebas causales en CI pendientes por falta de checkout/toolchain local. SKREF-03 y SKREF-10 originales revisados. V17 2000002297; reversión normal de commit. A5/LISTO no anticipados.
+
 ## 2026-12-14 DEV03 C06-01.M06.06 - OP07 fail-closed before PII read
 
 - R2: deny 503 before body read when input/admission policy is absent, unverified or invalid; reuse existing validators, no new authority or active capture route.
