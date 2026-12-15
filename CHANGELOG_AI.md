@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV02 C15-04.M05.04 edición y alcance de descuentos
+- EVENT=DEV02-334C779D-C1504-DESCUENTO-FF; V17=2000002297. Impide mutación antes de cargar y verificar ID y alcance, evita reenvíos y no descarta IDs inválidos convirtiendo accidentalmente un descuento restringido en global. Estados accesibles de carga y error; conserva alcance global explícitamente vacío. Pruebas unitarias dirigidas de carga, error, alcance y envío; primera compilación y ejecución CI pendientes, sin certificar JWT/MySQL/Chromium ni cierre UX global.
+
 ## 2026-12-15 — DEV01 C07-01.M06.06 reparación fixture de reserva directa
 - EVENT=DEV01-A09DAA57-C0701-FIXTURE-FF; V17=2000001045. CI 49467555831 job 152279784670: 190/191, fallo C0701ReservaClasificacionMySqlIntegrationTests línea 605 por contexto de usuario ausente tras reclasificación desde segundo DbContext. HttpContextAccessor comparte holder AsyncLocal; reestablecer contexto de prueba en llamador tras cada escritor asíncrono, comprobar actor autenticado antes de exigir rechazo por clasificación; conservar comprobación de caché obsoleta, A/B, saldo, auditoría y reversión. Sólo prueba, sin cambio de runtime, autorización, permisos ni esquema. A0 revisión estática, sin checkout/.NET local; CI causal pendiente. A5/LISTO no acreditados. Revert ordinario dev.
 

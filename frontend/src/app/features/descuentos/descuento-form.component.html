@@ -3,6 +3,11 @@
   <h1 class="page-title">{{ isEdit() ? 'Editar descuento' : 'Nuevo descuento' }}</h1>
 </div>
 
+@if (loading()) {
+  <p role="status">Cargando descuento...</p>
+} @else if (loadError(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+} @else {
 <form [formGroup]="form" (ngSubmit)="submit()" class="card form-card">
   <div class="grid-2">
     <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput formControlName="nombre" /></mat-form-field>
@@ -58,7 +63,7 @@
     <mat-form-field appearance="outline"><mat-label>IDs de rol</mat-label><input matInput formControlName="rolIdsTexto" /></mat-form-field>
   </div>
 
-  @if (errorMessage()) { <p class="error">{{ errorMessage() }}</p> }
+  @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
 
   <div class="form-actions">
     <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || saving()">
@@ -67,3 +72,4 @@
     <a routerLink="/descuentos" mat-button>Cancelar</a>
   </div>
 </form>
+}
