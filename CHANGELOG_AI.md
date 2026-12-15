@@ -2386,3 +2386,8 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ## 2026-12-14 DEV05 C15-03.M06.02 — manifest reproducible
 
 - EVENT=DEV05-0D68C002-C1503M0602-CLAIM; V17 2000002265. R0 documental: siete SHA40/diffs/jobs, tres digests de artefactos publicados y límites de disponibilidad; recetas de reproducción aislada. Sin nueva ejecución ni cambio runtime. A4/A5 pendientes; revert ordinario dev.
+
+
+## 2026-12-14 DEV04 C01-03.M04.03 — oracle de respuesta obsoleta tras logout
+
+- EVENT=DEV04-EDE50045-C0103M0403-LOGOUT-ORACLE; V17 2000000238; R2 prueba exclusivamente. V44 actual/antes SUCCESS en eb9d7f1a, artefactos 16842894730 y 16843244024 (ZIP SHA/CRC y 10 PNG SHA revisados); reconstruccion historica del padre, no captura contemporanea. La suite de siete casos y componente actual difieren de 3e53abad; el caso logout A→B verificaba B inmediatamente al liberar A, pudiendo aprobar antes de entrega/cancelacion. Cuenta handlers genuinos finalizados, espera networkidle y todos los A retenidos, exige JWT B distinto, libera barrera en finally; conserva RBAC real, MySQL aislado, casos previos y no toca runtime. A0 revision diff; sin toolchain local, compilacion y nueva CI dirigida requeridas. A5_FAIL historico preservado; no LISTO anticipado. Revert ordinario dev, sin QA/main/PROD.

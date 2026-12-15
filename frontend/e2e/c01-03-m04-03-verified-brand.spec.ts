@@ -80,36 +80,50 @@ test.describe('C01-03.M04.03 verified tenant branding actual server',()=>{
     let releaseA!:()=>void;
     const pendingA=new Promise<void>(resolve=>{releaseA=resolve;});
     let capturedA=0;
+    let settledA=0;
     await page.route(/\/empresa-configuracion\/tenant\/1(?:\?|$)/,async route=>{
       const response=await route.fetch();
       if(response.status()!==200)throw new Error('Real A read must succeed before race');
       capturedA++;
       announceA();
-      await pendingA;
       try{
-        await route.fulfill({response});
-      }catch{
-        // Angular may cancel the obsolete A HTTP request on navigation/logout.
-        // Cancellation is safer than delivery and must not resurrect A identity.
+        await pendingA;
+        try{
+          await route.fulfill({response});
+        }catch{
+          // Angular may cancel the obsolete A HTTP request on navigation/logout.
+          // Cancellation is safer than delivery and must not resurrect A identity.
+        }
+      }finally{
+        settledA++;
       }
     });
 
-    await page.goto('/configuracion/dinamica-v5',{waitUntil:'domcontentloaded'});
-    await sawA;
-    await page.getByRole('button',{name:'Cerrar sesión'}).click();
-    await expect(page).toHaveURL(/\/login(?:\?|$)/);
-    const jwtB=await login(page,'c1504_admin_b');
-    const membershipB=await page.request.get(api+'/tenant-context/2',{headers:{Authorization:'Bearer '+jwtB}});
-    expect(membershipB.status()).toBe(200);
-    await page.evaluate(()=>localStorage.setItem('solqaryn_empresa_solicitada_id','2'));
-    await page.goto('/configuracion/dinamica-v5');
-    const brand=page.getByTestId('c0103-verified-brand');
-    await expect(brand).toHaveText('Empresa B efimera C15');
-    releaseA();
-    await expect(brand).toHaveText('Empresa B efimera C15');
-    await expect(page.getByText('Empresa A efimera C15',{exact:true})).toHaveCount(0);
-    expect(capturedA).toBeGreaterThan(0);
-    await page.screenshot({path:'test-results/c0103-m0403-B-after-delayed-A.png',fullPage:true});
+    try{
+      await page.goto('/configuracion/dinamica-v5',{waitUntil:'domcontentloaded'});
+      await sawA;
+      await page.getByRole('button',{name:'Cerrar sesión'}).click();
+      await expect(page).toHaveURL(/\/login(?:\?|$)/);
+      const jwtB=await login(page,'c1504_admin_b');
+      expect(jwtB,'different authenticated session after logout').not.toBe(jwtA);
+      const membershipB=await page.request.get(api+'/tenant-context/2',{headers:{Authorization:'Bearer '+jwtB}});
+      expect(membershipB.status()).toBe(200);
+      await page.evaluate(()=>localStorage.setItem('solqaryn_empresa_solicitada_id','2'));
+      await page.goto('/configuracion/dinamica-v5');
+      const brand=page.getByTestId('c0103-verified-brand');
+      await expect(brand).toHaveText('Empresa B efimera C15');
+      releaseA();
+      // The assertion must run after all withheld real A responses have settled.
+      // An immediate expect can pass while the obsolete response is still pending.
+      await page.waitForLoadState('networkidle',{timeout:15_000});
+      await expect.poll(()=>settledA,{timeout:10_000}).toBe(capturedA);
+      expect(capturedA,'at least one genuine A read was withheld').toBeGreaterThan(0);
+      await expect(brand).toHaveText('Empresa B efimera C15');
+      await expect(page.getByText('Empresa A efimera C15',{exact:true})).toHaveCount(0);
+      await page.screenshot({path:'test-results/c0103-m0403-B-after-delayed-A.png',fullPage:true});
+    }finally{
+      releaseA();
+    }
   });
 
   test('same signed JWT A to B switch rejects a delayed A brand response',async({page})=>{
