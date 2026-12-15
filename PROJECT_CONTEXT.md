@@ -1,5 +1,14 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## 2026-12-15 Honduras — Lote 46 CERTIFICADO; cierre integral 01–46
+
+**Dictamen vigente: 117/150 rutas CERTIFICADAS (78 %), 33 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–46: 46/46 CERTIFICADOS.**
+
+- Se cierra exclusivamente `/`, preservando las 116 rutas ya certificadas. CI causal [49465592668](https://github.com/solqaryn/Solqaryn/actions/runs/49465592668) SUCCESS y LIVE 45 [49536320598](https://github.com/solqaryn/Solqaryn/actions/runs/49536320598) SUCCESS; equivalencia exacta del árbol aplicativo, Scope Lock y cierre previo acreditados. No se repiten suites equivalentes.
+- LIVE [49537355342](https://github.com/solqaryn/Solqaryn/actions/runs/49537355342), [job 152517062178](https://github.com/solqaryn/Solqaryn/actions/runs/49537355342/job/152517062178), SUCCESS, SHA `ab110aa0d729bf94366b14820a3919ce5c981169`. Identidad QA estable backend `433eae1c54524e466caa3067f4ae6135f5b1ba18`, frontend `ab110aa0d729bf94366b14820a3919ce5c981169`. QA_LOTE46_CAUSAL_EQUIVALENCE, QA_LOTE46_IDENTITY, ANONYMOUS_REDIRECT, RESPONSIVE, ROOT_LOGIN, REVALIDATION_FAIL_CLOSED, REVALIDATION_RECOVERY, AUTHENTICATED_REDIRECT, LOGOUT_ROOT y LIVE_CERTIFICATION: PASS. Siete controles de navegador, 16 anchos, cero escrituras comerciales.
+- Artefacto [16878900784](https://github.com/solqaryn/Solqaryn/actions/runs/49537355342/artifacts/16878900784) descargado y verificado: SHA-256 `c34917e4e60c755ccd98feddef5b347b740e0da74ae806f9825c0ee0406ee00e`, JSON coincidente, resultado PASS. Revalidación de membresía/permiso, fallo cerrado y recuperación, redirección autenticada y logout desde raíz comprobados; no se afirma revocación JWT server-side ni escritura LIVE.
+- Cierre exclusivamente documental. Sin cambio de runtime, API, IAM, esquema, datos, infraestructura ni coordinación DEV. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert. QA-UI-01 integral continúa NO CERTIFICADO; QA-UI-02 sin iniciar.
+
 ## 2026-12-15 Honduras — Lote 45 CERTIFICADO; cierre integral 01–45
 
 **Dictamen vigente: 116/150 rutas CERTIFICADAS (77,33 %), 34 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–45: 45/45 CERTIFICADOS.**
