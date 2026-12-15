@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 47: recuperacion preventiva del Scope Lock
+
+- CI [49543192789](https://github.com/solqaryn/Solqaryn/actions/runs/49543192789), SHA `4af5be34a8a61d7c513111bee95d0409559cbe37`, FAILURE en plan, job 152537512838; ningún job de compilación o prueba funcional se ejecutó. Causa confirmada: el comentario nuevo del workflow de responsive contenía una palabra inglesa que coincide con la expresión de identidad retirada del validador. Se sustituye únicamente el comentario por su equivalente en español; comportamiento de ejecución intacto. Se comprueban las expresiones de identidad retirada sobre todos los archivos modificados desde el SHA anterior. Se mantiene el Scope Lock canónico sin cambios; no hay excepciones ni bypass. El siguiente CI debe ejecutar el gate real. Matriz y certificaciones previas intactas.
+
 ## 2026-12-15 Honduras — Lote 47: recuperacion de CI y refinamiento causal
 
 - CI [49538278303](https://github.com/solqaryn/Solqaryn/actions/runs/49538278303), intento 1, SHA `05e2f9d5d735109f0a4481a3e9fed213e6d505e0`: FAILURE global. Plan, Scope Lock/higiene, frontend, backend (2839/2839), smoke y tres grupos responsive SUCCESS (153/153 cada uno). Grupo 412,414,430,480 [job 152520497712](https://github.com/solqaryn/Solqaryn/actions/runs/49538278303/job/152520497712): 152 PASS, un timeout de 300 s en `page.setViewportSize` de la fase final Kardex del escenario histórico de transferencias/conteos/reservas del lote 10, línea 5742. No hubo aserción de geometría fallida en ese caso; el resto del escenario y su duración habitual de 49,2–53,7 s en los otros grupos no prueban la causa interna del bloqueo del navegador.
