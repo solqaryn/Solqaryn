@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Observable, from, map, of, switchMap } from 'rxjs';
+import { Observable, from, map, of, switchMap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { StorefrontIdentidadService } from './storefront-identidad.service';
 import { construirEnlaceWhatsApp } from '../../core/services/whatsapp-share.service';
@@ -345,6 +345,10 @@ export class StorefrontCheckoutComponent implements OnInit {
       }
       this.carrito.hidratar(productos, this.identidad.config().id, this.utilizarDatosBaseDatos());
       if (this.carrito.vacio()) return of(null);
+      // El backend mantiene un límite de 50 líneas por checkout, no por contexto de catálogo.
+      if (this.utilizarDatosBaseDatos() && this.carrito.items().length > 50) {
+        return throwError(() => new Error('Tu carrito conserva todos los productos. El checkout admite hasta 50 líneas por pedido; revisa el carrito antes de continuar.'));
+      }
       return this.utilizarDatosBaseDatos()
         ? this.servicio.validarCheckout(this.referenciasCheckout(), this.datosEnvio())
         : of(this.validacionDemo());

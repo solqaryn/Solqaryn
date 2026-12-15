@@ -262,6 +262,72 @@ test.describe('Storefront Fase 5 — carrito global y persistente', () => {
     expect(persistido[0].unidades).toBe(3);
   });
 
+  test('rehidratación conserva 101 referencias y rechaza respuestas parciales, ajenas o duplicadas', async ({ page }) => {
+    await prepararEmpresa(page);
+    await mockCatalogoReal(page);
+    const productos = Array.from({ length: 101 }, (_, indice) => {
+      const id = 501 + indice;
+      const base = productoReal(100, 3);
+      return {
+        ...base, id, slug: 'producto-contexto-' + id, nombre: 'Producto Contexto ' + id,
+        sku: 'SKU-' + id,
+        modelos: [{ ...base.modelos[0], modeloId: id * 10, sku: 'SKU-' + id + '-A' }]
+      };
+    });
+    const referencias = productos.map(producto => ({
+      productoId: producto.id,
+      modeloClave: JSON.stringify([producto.modelos[0].modeloId, 'Modelo auditoría', 'Marca real']),
+      unidades: 1
+    }));
+    const solicitudes: number[][] = [];
+    let modo: 'fallo' | 'ajeno' | 'duplicado' | 'correcto' = 'fallo';
+    await page.route('http://localhost:5005/tienda/productos/contexto', async route => {
+      const headers = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type'
+      };
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers });
+        return;
+      }
+      const { productoIds } = route.request().postDataJSON() as { productoIds: number[] };
+      solicitudes.push(productoIds);
+      const segundo = productoIds.includes(601);
+      const error = segundo && modo === 'fallo';
+      const data = productos.filter(producto => productoIds.includes(producto.id));
+      if (segundo && modo === 'ajeno') data.push({ ...productos[0], id: 999 });
+      if (segundo && modo === 'duplicado') data.push(data[0]);
+      await route.fulfill({
+        status: error ? 503 : 200,
+        contentType: 'application/json', headers,
+        body: JSON.stringify(error ? { success: false, message: 'Fallo temporal' } : { success: true, data })
+      });
+    });
+    await page.goto('/tienda/carrito');
+    await page.evaluate(referencias => {
+      localStorage.setItem('storefront:carrito:v2:905:bd', JSON.stringify(referencias));
+    }, referencias);
+    await page.getByRole('group', { name: 'Origen de datos' }).getByRole('button', { name: 'Base de datos' }).click();
+    const reintentar = page.getByRole('button', { name: 'Intentar de nuevo', exact: true });
+    const leerPersistencia = () => page.evaluate(() => JSON.parse(localStorage.getItem('storefront:carrito:v2:905:bd') || '[]'));
+    const esperado = [productos.slice(0, 100).map(producto => producto.id), [601]];
+    await expect(reintentar).toBeVisible();
+    expect(solicitudes).toEqual(esperado);
+    for (const [indice, siguiente] of (['ajeno', 'duplicado', 'correcto'] as const).entries()) {
+      await expect(page.locator('.cart-item')).toHaveCount(0);
+      expect(await leerPersistencia()).toEqual(referencias);
+      modo = siguiente;
+      await reintentar.click();
+      await expect.poll(() => solicitudes.length).toBe((indice + 2) * 2);
+      if (siguiente !== 'correcto') await expect(reintentar).toBeVisible();
+    }
+    await expect(page.locator('.cart-item')).toHaveCount(101);
+    await expect(page.locator('.cart-item').filter({ hasText: 'Producto Contexto 601' })).toBeVisible();
+    expect(await leerPersistencia()).toEqual(referencias);
+    expect(solicitudes).toEqual([...esperado, ...esperado, ...esperado, ...esperado]);
+  });
+
   test('carrito es usable sin overflow en móvil estrecho', async ({ page }) => {
     await prepararEmpresa(page);
     await page.setViewportSize({ width: 320, height: 760 });

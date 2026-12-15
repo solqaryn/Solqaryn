@@ -535,6 +535,44 @@ test.describe('Storefront Fase 6 — checkout y pedido', () => {
     expect(carrito).toEqual([{ productoId: 501, modeloClave: `variante:${productoVarianteReal}`, unidades: 2 }]);
   });
 
+  test('checkout de 51 líneas conserva todas las referencias y bloquea el envío al servidor', async ({ page }) => {
+    await prepararEmpresa(page);
+    await mockCatalogoReal(page);
+    const productos = Array.from({ length: 51 }, (_, indice) => {
+      const id = 501 + indice;
+      const base = productoReal(100, 3);
+      return { ...base, id, slug: 'checkout-limite-' + id, nombre: 'Checkout límite ' + id,
+        sku: 'SKU-' + id, modelos: [{ ...base.modelos[0], productoVarianteId: 95010 + indice }] };
+    });
+    const referencias = productos.map(producto => ({
+      productoId: producto.id, modeloClave: 'variante:' + producto.modelos[0].productoVarianteId, unidades: 1
+    }));
+    await page.addInitScript(referencias => {
+      localStorage.setItem('storefront:carrito:v2:905:bd', JSON.stringify(referencias));
+    }, referencias);
+    let validaciones = 0;
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
+    await page.route('http://localhost:5005/tienda/productos/contexto', async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      const { productoIds } = route.request().postDataJSON() as { productoIds: number[] };
+      return route.fulfill({ status: 200, headers, contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: productos.filter(producto => productoIds.includes(producto.id)) }) });
+    });
+    await page.route('http://localhost:5005/tienda/checkout/validar', async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      validaciones++;
+      return route.fulfill({ status: 400, headers, contentType: 'application/json', body: JSON.stringify({ success: false }) });
+    });
+    await page.goto('/tienda/checkout?fuente=bd');
+    await expect(page.getByRole('heading', { name: 'No podemos continuar todavía' })).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('hasta 50 líneas por pedido');
+    await expect(page.getByRole('link', { name: 'Revisar carrito' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Preparar pedido por WhatsApp' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Ir al pago seguro' })).toHaveCount(0);
+    expect(validaciones).toBe(0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('storefront:carrito:v2:905:bd') || '[]'))).toEqual(referencias);
+  });
+
   test('demo valida formulario y finaliza en recibo efímero sin datos personales', async ({ page }) => {
     await prepararEmpresa(page);
     await sembrarCarrito(page, 'demo', modeloClaveDemo, 1, 1);

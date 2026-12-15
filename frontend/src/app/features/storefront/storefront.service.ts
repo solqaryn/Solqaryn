@@ -1,7 +1,7 @@
 import { fiscalCheckoutValido } from './storefront-checkout.rules';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map, of, shareReplay, tap, throwError } from 'rxjs';
+import { Observable, concatMap, from, map, of, shareReplay, tap, throwError, toArray } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse, PagedResult } from '../../core/models/api-response.model';
 import {
@@ -94,15 +94,36 @@ export class StorefrontService {
   }
 
   obtenerProductosContexto(productoIds: number[]): Observable<ProductoCatalogoPublico[]> {
-    const ids = [...new Set(productoIds.filter(id => Number.isSafeInteger(id) && id > 0))].slice(0, 100);
+    const ids = [...new Set(productoIds.filter(id => Number.isSafeInteger(id) && id > 0))];
     if (!ids.length) return of([]);
-    return this.http.post<ApiResponse<ProductoCatalogoPublico[]>>(
-      `${this.urlProductos}/contexto`,
-      { productoIds: ids }
-    ).pipe(map(res => {
-      if (!res.success || !Array.isArray(res.data)) throw new Error('Respuesta de contexto de productos no válida.');
-      return res.data;
-    }));
+    if (ids.length > 500) {
+      return throwError(() => new Error('El contexto supera el límite de referencias del carrito.'));
+    }
+    // El API admite 100 IDs por solicitud; la persistencia admite hasta 500 referencias.
+    const lotes: number[][] = [];
+    for (let inicio = 0; inicio < ids.length; inicio += 100) {
+      lotes.push(ids.slice(inicio, inicio + 100));
+    }
+    // Emitir una sola vez, únicamente después de validar todos los lotes.
+    return from(lotes).pipe(
+      concatMap(lote => this.http.post<ApiResponse<ProductoCatalogoPublico[]>>(
+        `${this.urlProductos}/contexto`,
+        { productoIds: lote }
+      ).pipe(map(res => {
+        if (!res.success || !Array.isArray(res.data)) throw new Error('Respuesta de contexto de productos no válida.');
+        const solicitados = new Set(lote);
+        const recibidos = new Set<number>();
+        for (const producto of res.data) {
+          if (!producto || !solicitados.has(producto.id) || recibidos.has(producto.id)) {
+            throw new Error('Respuesta de contexto de productos no válida.');
+          }
+          recibidos.add(producto.id);
+        }
+        return res.data;
+      }))),
+      toArray(),
+      map(resultados => resultados.flat())
+    );
   }
 
   obtenerDestacados(limite = 4): Observable<ProductoCatalogoResumenPublico[]> {
