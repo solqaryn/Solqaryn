@@ -1,5 +1,6 @@
 import { Component, DestroyRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { defaultIfEmpty } from 'rxjs';
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
@@ -81,28 +82,39 @@ export class LoginComponent {
     this.errorMessage.set(null);
 
     const valor = this.form.getRawValue();
+    let emitido = false;
     this.authService.login({
       nombreUsuario: valor.nombreUsuario!.trim(),
       password: valor.password!
     }).subscribe({
       next: () => {
+        emitido = true;
         if (this.destroyRef.destroyed) return;
         const empresaSolicitada = this.tenantContext.empresaSolicitadaId();
         this.sessionActivity.limpiarMensajePendiente();
         this.sessionActivity.iniciar();
         this.permisosRuntime.limpiar();
+        // La actividad puede cerrar una sesión caducada antes de la selección.
+        if (!this.authService.isAuthenticated() || this.authService.isTokenExpired()) {
+          this.loading.set(false);
+          return;
+        }
 
         // Una empresa persistida sigue siendo sólo una solicitud. Tras autenticar,
         // la revalidamos contra UsuarioEmpresa antes de navegar. Esto conserva la
         // continuidad del tenant sin convertir localStorage en autoridad.
         if (empresaSolicitada) {
+          let seleccionEmitida = false;
           this.tenantContext.seleccionarEmpresa(empresaSolicitada).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-            next: () => this.redirigirSegunPermisos(),
+            next: () => { seleccionEmitida = true; this.redirigirSegunPermisos(); },
             error: () => {
               this.loading.set(false);
               // TenantContextService ya revocó la solicitud/contexto inválido.
               // La sesión permanece autenticada y el usuario puede seleccionar
               // manualmente otra empresa autorizada desde el gate.
+            },
+            complete: () => {
+              if (!seleccionEmitida && !this.destroyRef.destroyed && !this.contextoRedireccion) this.loading.set(false);
             }
           });
           return;
@@ -117,6 +129,10 @@ export class LoginComponent {
         if (this.destroyRef.destroyed) return;
         this.loading.set(false);
         this.errorMessage.set(this.obtenerMensajeLogin(err));
+      },
+      complete: () => {
+        // Una respuesta obsoleta puede completar sin emitir tras otro login/logout.
+        if (!emitido && !this.destroyRef.destroyed) this.loading.set(false);
       }
     });
   }
@@ -173,11 +189,19 @@ export class LoginComponent {
         this.loading.set(false);
         return;
       }
+      if (this.authService.isTokenExpired()) {
+        this.contextoRedireccion = null;
+        this.loading.set(false);
+        this.tenantContext.limpiar();
+        this.permisosRuntime.limpiar();
+        this.sessionActivity.cerrarPor401();
+        return;
+      }
       this.loading.set(false);
       const ruta = autorizado ? this.permisosRuntime.rutaInicialPermitida() ?? '/perfil' : '/perfil';
       void this.router.navigateByUrl(ruta, { replaceUrl: true });
     };
-    this.permisosRuntime.cargar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.permisosRuntime.cargar().pipe(defaultIfEmpty(false), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: completar,
       error: () => completar(false)
     });

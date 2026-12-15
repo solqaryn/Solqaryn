@@ -37,7 +37,8 @@ describe('QA login: una redirección por membresía verificada', () => {
         { provide: Router, useValue: { navigateByUrl: navegar } },
         { provide: EmpresaIdentidadService, useValue: { usarPlataforma: vi.fn() } },
         { provide: SessionActivityService, useValue: {
-          iniciar: vi.fn(), limpiarMensajePendiente: vi.fn(), tomarMensajePendiente: () => null
+          iniciar: vi.fn(), limpiarMensajePendiente: vi.fn(), tomarMensajePendiente: () => null,
+          cerrarPor401: vi.fn()
         } }
       ]
     });
@@ -46,7 +47,7 @@ describe('QA login: una redirección por membresía verificada', () => {
     auth = TestBed.inject(AuthService);
     runtime = TestBed.inject(PermisosRuntimeService);
   });
-  afterEach(() => { http.verify(); localStorage.clear(); });
+  afterEach(() => { http.verify(); localStorage.clear(); vi.restoreAllMocks(); });
   function verificar(id = 7): void {
     tenant.seleccionarEmpresa(id).subscribe();
     http.expectOne(base + '/tenant-context/' + id).flush(contexto(id));
@@ -80,6 +81,47 @@ describe('QA login: una redirección por membresía verificada', () => {
     expect(login.loading()).toBe(false);
   });
 
+  it('una respuesta de login inválida libera el formulario y permite reintentar', () => {
+    auth.logout();
+    const login = componente();
+    login.form.setValue({ nombreUsuario: 'operador-qa', password: 'fixture-only' });
+    login.submit();
+    http.expectOne(base + '/auth/login').flush({ success: true, data: null, message: '', errors: [] });
+    expect(login.loading()).toBe(false);
+    expect(login.errorMessage()).toBeTruthy();
+    expect(auth.isAuthenticated()).toBe(false);
+    http.expectNone(base + '/tenant-context/7');
+    expect(navegar).not.toHaveBeenCalled();
+
+    login.submit();
+    http.expectOne(base + '/auth/login').flush(respuesta({
+      token: 'fixture-new', nombreUsuario: 'operador-qa', nombreCompleto: 'QA',
+      rol: 'Operador', expiraEn: new Date(Date.now() + 3600000).toISOString()
+    }));
+    http.expectOne(base + '/tenant-context/7').flush(contexto(7));
+    http.expectOne(url(7)).flush(permisos(['Dashboard:Ver']));
+    expect(navegar).toHaveBeenCalledTimes(1);
+    expect(login.errorMessage()).toBeNull();
+    expect(login.loading()).toBe(false);
+  });
+
+  it('una respuesta obsoleta tras logout no deja el formulario ocupado', () => {
+    auth.logout();
+    const login = componente();
+    login.form.setValue({ nombreUsuario: 'operador-qa', password: 'fixture-only' });
+    login.submit();
+    const anterior = http.expectOne(base + '/auth/login');
+    auth.logout();
+    anterior.flush(respuesta({
+      token: 'fixture-old', nombreUsuario: 'operador-qa', nombreCompleto: 'QA',
+      rol: 'Operador', expiraEn: new Date(Date.now() + 3600000).toISOString()
+    }));
+    expect(login.loading()).toBe(false);
+    expect(auth.isAuthenticated()).toBe(false);
+    http.expectNone(base + '/tenant-context/7');
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
   it('la selección manual conserva el acceso y no duplica consultas', () => {
     const login = componente();
     verificar();
@@ -104,6 +146,21 @@ describe('QA login: una redirección por membresía verificada', () => {
     expect(navegar).toHaveBeenCalledTimes(1);
     expect(navegar).toHaveBeenCalledWith('/productos', { replaceUrl: true });
     expect(runtime.puede('Colores', 'Ver')).toBe(false);
+  });
+
+  it('la expiración durante la consulta revoca contexto y permisos sin navegar', () => {
+    verificar();
+    const login = componente();
+    const pendiente = http.expectOne(url(7));
+    const cierre = TestBed.inject(SessionActivityService).cerrarPor401;
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(auth.expiraEn()!) + 1);
+    pendiente.flush(permisos(['Dashboard:Ver']));
+    expect(navegar).not.toHaveBeenCalled();
+    expect(tenant.contextoVerificado()).toBeNull();
+    expect(runtime.puede('Dashboard', 'Ver')).toBe(false);
+    expect(runtime.esAdministrador()).toBe(false);
+    expect(cierre).toHaveBeenCalledTimes(1);
+    expect(login.loading()).toBe(false);
   });
 
   it('un rechazo de permisos mantiene la salida segura', () => {

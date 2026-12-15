@@ -1,6 +1,6 @@
 import { Injectable, signal, computed } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { EMPTY, Observable, catchError, defer, filter, tap, throwError } from 'rxjs';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { EMPTY, Observable, catchError, defaultIfEmpty, defer, filter, map, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
 import { LoginRequest, LoginResponse } from '../models/auth.model';
@@ -25,7 +25,7 @@ export class AuthService {
   private readonly _fotoPerfilUrl = signal<string | null>(localStorage.getItem(FOTO_PERFIL_KEY));
   private readonly _expiraEn = signal<string | null>(localStorage.getItem(EXPIRA_KEY));
 
-  readonly isAuthenticated = computed(() => !!this._token() && !this.isTokenExpired());
+  readonly isAuthenticated = computed(() => !!this._token()?.trim() && !this.isTokenExpired());
   readonly nombreUsuario = computed(() => this._nombreUsuario());
   readonly nombreCompleto = computed(() => this._nombreCompleto());
   readonly rol = computed(() => this._rol());
@@ -41,8 +41,10 @@ export class AuthService {
       const version = this.generacionSesion();
       const vigente = () => version === this.generacionSesion();
       return this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/login`, request).pipe(
+        defaultIfEmpty(null),
         filter(vigente),
-        tap(res => { if (res.success === true) this.aplicarSesion(res.data); }),
+        map(res => this.validarRespuesta(res)),
+        tap(res => this.aplicarSesion(res.data)),
         catchError(error => vigente() ? throwError(() => error) : EMPTY)
       );
     });
@@ -55,8 +57,10 @@ export class AuthService {
       if (!token) return EMPTY;
       const vigente = () => version === this.generacionSesion() && token === this.getToken();
       return this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/renovar`, {}).pipe(
+        defaultIfEmpty(null),
         filter(vigente),
-        tap(res => { if (res.success === true) this.aplicarSesion(res.data); }),
+        map(res => this.validarRespuesta(res)),
+        tap(res => this.aplicarSesion(res.data)),
         catchError(error => vigente() ? throwError(() => error) : EMPTY)
       );
     });
@@ -91,9 +95,27 @@ export class AuthService {
 
   isTokenExpired(): boolean {
     const expiraEn = this._expiraEn();
-    if (!expiraEn) return false;
+    if (!this._token()?.trim() || !expiraEn) return true;
     const expira = Date.parse(expiraEn);
-    return Number.isFinite(expira) && Date.now() >= expira;
+    return !Number.isFinite(expira) || Date.now() >= expira;
+  }
+
+  private validarRespuesta(res: ApiResponse<LoginResponse> | null): ApiResponse<LoginResponse> {
+    if (res?.success === false) {
+      throw new HttpErrorResponse({ status: 401, statusText: 'Unauthorized' });
+    }
+    const data = res?.data;
+    const expira = typeof data?.expiraEn === 'string' ? Date.parse(data.expiraEn) : NaN;
+    if (res?.success !== true || !data ||
+        typeof data.token !== 'string' || !data.token.trim() ||
+        typeof data.nombreUsuario !== 'string' || !data.nombreUsuario.trim() ||
+        typeof data.nombreCompleto !== 'string' ||
+        typeof data.rol !== 'string' || !data.rol.trim() ||
+        (data.fotoPerfilUrl != null && typeof data.fotoPerfilUrl !== 'string') ||
+        !Number.isFinite(expira) || expira <= Date.now()) {
+      throw new HttpErrorResponse({ status: 502, statusText: 'Invalid authentication response' });
+    }
+    return res;
   }
 
   private aplicarSesion(data: LoginResponse): void {

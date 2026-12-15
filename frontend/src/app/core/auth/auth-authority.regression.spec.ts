@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpRequest } from '@angular/common/http';
+import { HttpClient, HttpRequest } from '@angular/common/http';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { Subject, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -99,11 +99,61 @@ describe('QA session, tenant and permissions: current authority only', () => {
 
   it('a rejected login never inherits old tenant authority', () => {
     verify(); load([], true);
-    auth.login({ nombreUsuario: 'new', password: 'fixture-only' }).subscribe();
+    const error = vi.fn();
+    auth.login({ nombreUsuario: 'new', password: 'fixture-only' }).subscribe({ error });
     expect(tenant.contextoVerificado()).toBeNull();
     http.expectOne(`${base}/auth/login`).flush({ success: false, data: null, message: 'Rejected', errors: [] });
     expect(auth.getToken()).toBeNull();
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({ status: 401 }));
     expect(permissions.esAdministrador()).toBe(false);
+  });
+
+  it.each([
+    { token: '' }, { nombreUsuario: ' ' }, { rol: null }, { nombreCompleto: 1 },
+    { fotoPerfilUrl: 1 }, { expiraEn: '' }, { expiraEn: 'invalid' }, { expiraEn: '2000-01-01T00:00:00Z' }
+  ])('rejects a malformed login without persisting identity: %s', change => {
+    const error = vi.fn(); const next = vi.fn();
+    auth.login({ nombreUsuario: 'new', password: 'fixture-only' }).subscribe({ next, error });
+    const response = session('new');
+    http.expectOne(`${base}/auth/login`).flush({ ...response, data: { ...response.data, ...change } });
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({ status: 502 }));
+    expect(next).not.toHaveBeenCalled();
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(localStorage.getItem('solqaryn_token')).toBeNull();
+    expect(localStorage.getItem('solqaryn_rol')).toBeNull();
+  });
+
+  it.each([null, { success: 'true', data: null }, { success: true, data: null }])('rejects an invalid login envelope: %s', response => {
+    const error = vi.fn();
+    auth.login({ nombreUsuario: 'new', password: 'fixture-only' }).subscribe({ error });
+    http.expectOne(`${base}/auth/login`).flush(response);
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({ status: 502 }));
+    expect(auth.getToken()).toBeNull();
+  });
+
+  it.each([null, '', 'invalid', '2000-01-01T00:00:00Z'])('rejects a persisted token without valid future expiry: %s', expiry => {
+    if (expiry === null) localStorage.removeItem('solqaryn_expira_en');
+    else localStorage.setItem('solqaryn_expira_en', expiry);
+    const restored = new AuthService(TestBed.inject(HttpClient));
+    expect(restored.isAuthenticated()).toBe(false);
+    expect(restored.isTokenExpired()).toBe(true);
+  });
+
+  it('accepts a persisted token with a valid future expiry as a session candidate', () => {
+    const restored = new AuthService(TestBed.inject(HttpClient));
+    expect(restored.isAuthenticated()).toBe(true);
+    expect(restored.isTokenExpired()).toBe(false);
+  });
+
+  it('a malformed renewal cannot overwrite the existing valid session', () => {
+    const error = vi.fn();
+    const originalExpiry = auth.expiraEn();
+    auth.renovarSesion().subscribe({ error });
+    const response = session('renewed');
+    http.expectOne(`${base}/auth/renovar`).flush({ ...response, data: { ...response.data, expiraEn: 'invalid' } });
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({ status: 502 }));
+    expect(auth.getToken()).toBe('initial');
+    expect(auth.expiraEn()).toBe(originalExpiry);
   });
 
   it('does not make a renewal request without a token', () => {

@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 Honduras — Lote 45: autenticación ERP (publicado para validación)
+
+- Alcance `/login`. Se integra el candidato revisado `11430d2c6181d1a6837c2b921663821d1244e543` sobre el cierre documental del lote 44 `528aec2f7cff6e6e5b74f451b71d45fff01ed8fb`, sin divergencias en los cuatro blobs de código y pruebas. Validación de respuesta y expiración, recuperación del formulario, protección frente a respuestas obsoletas, revalidación de expiración antes de navegar tras cargar permisos, revocación del contexto empresarial mediante mecanismos existentes. No modifica backend, API, esquema, autorización efectiva, dependencias, workflows ni infraestructura. Matriz 115/150, 35 pendientes; no certificar lote 45 hasta CI y LIVE. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-14 Honduras — Lote 44 CERTIFICADO; cierre integral 01–44
 
 **Dictamen vigente: 115/150 rutas CERTIFICADAS (76,67 %), 35 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–44: 44/44 CERTIFICADOS.**
