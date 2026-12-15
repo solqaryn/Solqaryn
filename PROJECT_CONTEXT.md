@@ -1,5 +1,13 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## 2026-12-15 Honduras — Lote 49: CI y persistencia local aprobados; LIVE residual
+
+**Dictamen sin incremento: 120/150 rutas CERTIFICADAS, 30 NO CERTIFICADAS. Lotes 01–48 conservados; 49 pendiente de evidencia LIVE.**
+
+- SHA `3cedd1300463669d6f9c249f6ce98fa3753f1d83`: [49615317639](https://github.com/solqaryn/Solqaryn/actions/runs/49615317639) SUCCESS (29/29 unitarias, 4/4 Chromium con API y MySQL descartables, JUnit 16915592629 SHA-256 4de3dc417436c49c8137f4f87c703820106a21a448fefa1eb95148e88d840d69); [49615318013](https://github.com/solqaryn/Solqaryn/actions/runs/49615318013) SUCCESS, 10/10 jobs efectivos, Scope Lock, CI, sweep y smoke. Se preserva la validación causal sin repetirla.
+- Se añade únicamente un workflow puntual de LIVE para alta y edición de órdenes, con identidad efectiva por capa antes/después, autenticación y autoridad de empresa designada, catálogos reales y recuperación, 404 auténtico, inventario de borradores y lectura de un borrador real si existe. Los casos poblados controlados de navegador, variantes, totales, bloqueo/rechazo de guardado y reintento, idempotencia, no borrador y 16 anchos por ruta se ejercitan contra el frontend desplegado con respuestas sintéticas exclusivamente interceptadas. No se permite enviar POST/PUT comerciales; no se confunden esas respuestas con persistencia LIVE. La escritura real se acredita únicamente por el E2E local causal. Si no existe borrador real, el artefacto distingue esa ausencia; no se declara escritura ni población auténtica por inferencia.
+- Sin cambio de código aplicativo, schema, IAM, infraestructura, CI coordinado, datos de negocio o automatizaciones DEV. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert. La matriz conserva sus estados hasta comprobar la evidencia nueva.
+
 ## 2026-12-15 Honduras — Lote 48 CERTIFICADO; cierre integral 01–48
 
 **Dictamen vigente: 120/150 rutas CERTIFICADAS (80 %), 30 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–48: 48/48 CERTIFICADOS.**

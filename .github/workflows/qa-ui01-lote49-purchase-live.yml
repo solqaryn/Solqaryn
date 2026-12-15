@@ -1,0 +1,122 @@
+name: QA - Lote 49 editores LIVE
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote49-purchase-live.yml'
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3cedd1300463669d6f9c249f6ce98fa3753f1d83' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: QA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Scope Lock y evidencia causal sin repetir CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD^)" = 3cedd1300463669d6f9c249f6ce98fa3753f1d83
+          test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
+          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents render.yaml Dockerfile .dockerignore AGENTS.md docs/PROJECT_SCOPE_LOCK.md .github/workflows/qa-ci.yml .github/workflows/qa-ui01-cierre-unico.yml
+          for rid in 49615317639 49615318013; do
+            gh api "repos/solqaryn/Solqaryn/actions/runs/$rid" | jq -e '.head_sha=="3cedd1300463669d6f9c249f6ce98fa3753f1d83" and .head_branch=="qa" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          done
+          gh api 'repos/solqaryn/Solqaryn/actions/runs/49615318013/jobs?per_page=100' | jq -e '[.jobs[] | select(.conclusion!="skipped")] | length==10 and all(.[]; .conclusion=="success")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/152795535000 | jq -e '.head_sha=="3cedd1300463669d6f9c249f6ce98fa3753f1d83" and .conclusion=="success" and ([.steps[] | select(.name=="Scope y credenciales desechables" or .name=="Ejecutar cuatro casos nuevos de recuperacion y persistencia" or .name=="Publicar evidencia individual de cierre")] | length==3 and all(.[]; .conclusion=="success"))' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16915592629 | jq -e '.expired==false and .digest=="sha256:4de3dc417436c49c8137f4f87c703820106a21a448fefa1eb95148e88d840d69" and .workflow_run.id==49615317639 and .workflow_run.head_sha=="3cedd1300463669d6f9c249f6ce98fa3753f1d83"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/16915592629/zip > "$RUNNER_TEMP/qa49-local.zip"
+          echo '4de3dc417436c49c8137f4f87c703820106a21a448fefa1eb95148e88d840d69  '"$RUNNER_TEMP/qa49-local.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import os, zipfile, xml.etree.ElementTree as E
+          from pathlib import Path
+          with zipfile.ZipFile(Path(os.environ['RUNNER_TEMP'],'qa49-local.zip')) as z:
+              assert z.namelist()==['qa-purchase-editor-results.xml']
+              cases=list(E.fromstring(z.read(z.namelist()[0])).iter('testcase'))
+          assert len(cases)==4 and {c.attrib['name'] for c in cases}=={f'purchase-editor {w} recuperacion y persistencia de ambos editores' for w in (320,412,768,1920)}
+          assert all(c.find(t) is None for c in cases for t in ('failure','error','skipped'))
+          print('QA49_CAUSAL_JUNIT=PASS')
+          PY
+          node --check .github/qa/qa-lote49-purchase-live.mjs
+          node .github/qa/qa-lote49-purchase-live.mjs --self-test
+      - name: Chromium desde lockfile
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Identidad QA antes de autenticar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os, subprocess, time
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          head=os.environ['GITHUB_SHA']; previous=None; stable=0
+          for _ in range(36):
+              try:
+                  pair=identity(head)
+                  stable=(stable+1 if pair==previous else 1) if pair[1]==head else 0
+                  previous=pair
+                  if stable==3:
+                      Path(os.environ['RUNNER_TEMP'],'qa49-identity.json').write_text(json.dumps({'head':head,'back':pair[0],'front':pair[1]}))
+                      print('QA49_IDENTITY=PASS'); break
+              except (RuntimeError,subprocess.SubprocessError,OSError,ValueError):
+                  previous=None; stable=0
+              time.sleep(10)
+          else:
+              raise SystemExit('QA49 stable deployment unavailable')
+          PY
+      - name: LIVE autenticado y escenarios controlados sin escrituras
+        timeout-minutes: 20
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-lote49-purchase-live.mjs
+      - name: Identidad final y cobertura exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=.github/qa python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from qa_catalog_recovery import identity
+          p=Path(os.environ['RUNNER_TEMP']); head=os.environ['GITHUB_SHA']
+          pair=json.loads((p/'qa49-identity.json').read_text()); e=json.loads((p/'qa49-evidence.json').read_text())
+          assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
+          checks=['ANONYMOUS','TENANT_AUTHORITY','AUTHENTIC_CATALOG_RECOVERY','REAL_404_INVALID_ID','AUTHENTIC_POPULATION_INVENTORY','CREATE_VALIDATION_VARIANTS_TOTALS','CREATE_RESPONSIVE','CREATE_PENDING_REJECTION_IDEMPOTENCY','EDIT_HYDRATION_TOTALS','EDIT_RESPONSIVE','EDIT_PENDING_REJECTION','NON_DRAFT_DENIED','NO_BUSINESS_WRITES','LOGOUT']
+          assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head and e['checks']==checks
+          assert e['createWidths']==16 and e['editWidths']==16 and e['unexpectedWrites']==0 and e['simulatedSaves']==3 and e['authenticReads']>=7 and e['result']=='PASS'
+          assert type(e['authenticDraft']) is bool and e['populationMode']==('authentic-draft-plus-browser-fixtures' if e['authenticDraft'] else 'browser-fixtures-only')
+          print('QA49_LIVE_COMPLEMENT=PASS')
+          PY
+      - name: Publicar evidencia sin secretos
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote49-editor-live
+          path: |
+            ${{ runner.temp }}/qa49-evidence.json
+            ${{ runner.temp }}/qa49-identity.json
+          if-no-files-found: warn
+          retention-days: 14
