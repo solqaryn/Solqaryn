@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 DEV03 C02-01.M06.04 - ensayo reversible de membresía tenant
+
+- EVENT=DEV03-B181EA8E-C0201M0604-CLAIM; V17=2000000323. R2 fixture separado: JWT firmado, HTTP TestServer con controlador real y Oracle EF/MySQL 8.4 aislado; desactivación B, A vigente, denegación B, restauración de la misma fila e IDs/roles/cantidad conservados; actor ajeno y JWT alterado rechazados. Sin cambios runtime, UI, RBAC, esquema, grants ni entornos. A0 revisión estática; primera compilación e integración CI pendientes; SKREF externas NO_APLICA por fixture backend sin cambio de arquitectura/amenaza nueva; revert ordinario dev. No A5/LISTO anticipados.
+
 ## 2026-12-14 DEV02 C15-04.M05.04 - edición de orden de compra segura
 
 - EVENT=DEV02-047F6326-C1504-ORDEN-FF; V17=2000002297. R2: distinguir edición de creación aun con ID inválido; bloquear formulario/guardado hasta carga de borrador válido y coincidente, impedir doble envío. Aceptación Chromium autenticada: IDs inválidos/inexistente y ruta de borrador persistido con teclado/contraste/responsive 320/1366; seed sólo MySQL aislado de CI. SKREF-03/10 consultadas, sin cambio API/RBAC/esquema; diff estático, primera compilación y CI pendientes, revert normal; no A5/LISTO anticipados.
