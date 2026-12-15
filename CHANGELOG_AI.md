@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV03 C08-03.M03.05 integración real del proveedor aislado
+- EVENT=DEV03-5474239C-C0803M0305-HTTP-FF; V17=2000001242. Cierra brecha de evidencia entre fuente real JWT/RBAC y proveedor aislado: composición DI sólo TestServer, JWT firmado y permisos explícitos en Oracle EF MySQL, dos tenants y mismo miembro sintético con planes distintos; positivos A/B, negativos cruzados, sin JWT, firma falsa, sucursal, inexistente, permiso desactivado/revocado, B no afectado. Conserva guardia loopback y esquema descartable, sin cambiar código productivo, rutas, grants reales, hardware ni ERP. A0 revisión estática; primera CI causal pendiente, no A5/LISTO; rollback revert ordinario dev.
+
 ## 2026-12-15 — DEV02 C15-04.M05.04 edición de venta sólo en borrador
 - EVENT=DEV02-AACB00F1-C1504-VENTA-ESTADO-FF; V17=2000002297. El acceso directo a editar una venta confirmada/anulada/desconocida ya no hidrata ni presenta formulario; mantiene autorización backend intacta. Regresión Chromium: lectura autenticada del estado persistido y variantes de respuesta controladas a 320/1366 px, cero POST/PUT, readback de estado; no equipara respuestas controladas a transiciones reales MySQL. SKREF-10 angular/angular pin 6808966993bf2b2d455d9b6245e960a59a01b9a9. A0 revisión estática, sin checkout/toolchain; primera compilación CI y pruebas pendientes. Auditoría UX global incompleta, no A5/LISTO; revert ordinario dev.
 

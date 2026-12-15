@@ -20,6 +20,7 @@ using Solqaryn.Application.AutomationV5;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
+using Solqaryn.Infrastructure.AutomationV5;
 using Solqaryn.Infrastructure.Persistence;
 using Solqaryn.Infrastructure.Services;
 using Xunit;
@@ -68,7 +69,8 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                 forged ? ForgedKey : Key, SecurityAlgorithms.HmacSha256)));
     }
 
-    private static async Task<IHost> StartAsync(string connection, bool enableProbe = true)
+    private static async Task<IHost> StartAsync(string connection, bool enableProbe = true,
+        string? membershipConnection = null)
     {
         var settings = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
@@ -88,6 +90,13 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                 services.AddScoped<IUsuarioScopeService, UsuarioScopeService>();
                 services.AddScoped<IC0803VerifiedGymActorSource,
                     C0803GymVerifiedActorSource>();
+                // M03.05: compose only in the isolated TestServer; production DI is unchanged.
+                if (membershipConnection is not null)
+                {
+                    services.AddScoped(_ => new C0803IsolatedGymMembershipStore(
+                        () => new MySqlConnection(membershipConnection)));
+                    services.AddScoped<IC0803VerifiedGymMembershipSource, C0803IsolatedGymMembershipSource>();
+                }
                 services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     .AddJwtBearer(options =>
                     {
@@ -122,6 +131,21 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                                 return Results.Text(actor.GymPermissionGrantedByServer
                                     ? "EXPLICIT_GYM_PREFLIGHT" : "NO_GYM_PREFLIGHT");
                             }).RequireAuthorization();
+                        if (membershipConnection is not null)
+                        {
+                            endpoints.MapGet("/__test/gym-source/{tenantId:int}/{branchId:int}/{memberId:int}",
+                                async (int tenantId, int memberId, IC0803VerifiedGymMembershipSource source,
+                                    CancellationToken ct) =>
+                                {
+                                    var result = await source.ReadCurrentAsync(tenantId, memberId, ct);
+                                    if (result?.Snapshot is not { } snapshot ||
+                                        !result.FromTrustedTenantScopedStore || !result.CurrentVersionRead ||
+                                        result.CurrentErpReconciliationVerified || snapshot.ErpPaymentReconciled)
+                                        return (IResult)Results.StatusCode(403);
+                                    // Only synthetic plan identifiers from the disposable fixture.
+                                    return Results.Text($"ISOLATED_READ_NO_ERP:{snapshot.PlanId}");
+                                }).RequireAuthorization();
+                        }
                     }
                 });
             })).StartAsync();
@@ -138,6 +162,17 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                 "Bearer", jwt);
         request.Headers.Add("X-Empresa-Id", "999999");
         request.Headers.Add("X-Rol-Id", "999999");
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> ReadSourceAsync(HttpClient client,
+        int tenant, int branch, int member, string? jwt)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            $"/__test/gym-source/{tenant}/{branch}/{member}");
+        if (jwt is not null)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
+        request.Headers.Add("X-Empresa-Id", "999999");
         return await client.SendAsync(request);
     }
 
@@ -160,6 +195,11 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
         if (scoped == original)
             throw new InvalidOperationException("ISOLATED_SCHEMA_REQUIRED");
 
+        // Keep the store's existing strict loopback/schema guard; no runtime bypass.
+        var membershipSchema = "c0803_m0304_" + Guid.NewGuid().ToString("N");
+        var membershipConnection = new MySqlConnectionStringBuilder(original)
+            { Database = membershipSchema, Pooling = false }.ConnectionString;
+        var membershipSchemaCreated = false;
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseMySQL(scoped, mysql => mysql.MigrationsAssembly(
                 "Solqaryn.Infrastructure.Migrations")).Options;
@@ -235,7 +275,33 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
 
-            using var host = await StartAsync(scoped);
+            await using (var admin = new MySqlConnection(original))
+            {
+                await admin.OpenAsync();
+                await using var create = admin.CreateCommand();
+                create.CommandText = "CREATE DATABASE " + membershipSchema;
+                await create.ExecuteNonQueryAsync();
+                membershipSchemaCreated = true;
+            }
+            await using (var sql = new MySqlConnection(membershipConnection))
+            {
+                await sql.OpenAsync();
+                await using var create = sql.CreateCommand();
+                create.CommandText = C0803IsolatedGymMembershipStore.SchemaSql;
+                await create.ExecuteNonQueryAsync();
+                await using var insert = sql.CreateCommand();
+                insert.CommandText = """
+                    INSERT INTO V44C0803GymMembership VALUES
+                    (@a,1,3,@ba,3,1,'2026-01-01','2027-01-01',1,0,0),
+                    (@b,1,4,@bb,3,1,'2026-01-01','2027-01-01',1,0,0)
+                    """;
+                insert.Parameters.AddWithValue("@a", tenantA.Id);
+                insert.Parameters.AddWithValue("@b", tenantB.Id);
+                insert.Parameters.AddWithValue("@ba", branchA.Id);
+                insert.Parameters.AddWithValue("@bb", branchB.Id);
+                await insert.ExecuteNonQueryAsync();
+            }
+            using var host = await StartAsync(scoped, membershipConnection: membershipConnection);
             using var client = host.GetTestClient();
             var jwt = Token(actor.Id);
             using (var anonymous = await ReadAsync(
@@ -327,11 +393,50 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
                 Assert.Equal(expected, await response.Content.ReadAsStringAsync());
             }
             await AssertGymGrantAsync("NO_GYM_PREFLIGHT");
+            using (var noGrant = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 1, jwt))
+                Assert.Equal(HttpStatusCode.Forbidden, noGrant.StatusCode);
+            using (var noJwt = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 1, null))
+                Assert.Equal(HttpStatusCode.Unauthorized, noJwt.StatusCode);
 
             var gymGrant = new RolPermiso { RolId = roleA.Id, PermisoId = gymPermission.Id };
             db.RolPermisos.Add(gymGrant);
             await db.SaveChangesAsync();
             await AssertGymGrantAsync("EXPLICIT_GYM_PREFLIGHT");
+            // M03.05 real signed JWT + relational grant + isolated store through DI.
+            var roleB = new Rol { Nombre = "C0803 gym reader B", NombreNormalizado = "C0803_GYM_B",
+                Ambito = AmbitoAutorizacion.Empresa, EmpresaId = tenantB.Id, Activo = true };
+            db.Roles.Add(roleB);
+            await db.SaveChangesAsync();
+            var actorB = new Usuario { NombreUsuario = "gym_b_" + Guid.NewGuid().ToString("N")[..12],
+                NombreCompleto = "Gym test actor B", PasswordHash = "never-used-test-only",
+                RolId = roleB.Id, Activo = true };
+            db.Usuarios.Add(actorB);
+            await db.SaveChangesAsync();
+            db.UsuarioEmpresas.Add(new UsuarioEmpresa(actorB.Id, tenantB.Id, roleB.Id));
+            db.RolPermisos.AddRange(new RolPermiso { RolId = roleB.Id, PermisoId = permission.Id },
+                new RolPermiso { RolId = roleB.Id, PermisoId = gymPermission.Id });
+            await db.SaveChangesAsync();
+            var jwtB = Token(actorB.Id);
+            using (var ownA = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 1, jwt))
+            {
+                Assert.Equal(HttpStatusCode.OK, ownA.StatusCode);
+                Assert.Equal("ISOLATED_READ_NO_ERP:3", await ownA.Content.ReadAsStringAsync());
+            }
+            using (var ownB = await ReadSourceAsync(client, tenantB.Id, branchB.Id, 1, jwtB))
+            {
+                Assert.Equal(HttpStatusCode.OK, ownB.StatusCode);
+                Assert.Equal("ISOLATED_READ_NO_ERP:4", await ownB.Content.ReadAsStringAsync());
+            }
+            using (var crossA = await ReadSourceAsync(client, tenantB.Id, branchB.Id, 1, jwt))
+                Assert.Equal(HttpStatusCode.Forbidden, crossA.StatusCode);
+            using (var crossB = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 1, jwtB))
+                Assert.Equal(HttpStatusCode.Forbidden, crossB.StatusCode);
+            using (var wrongBranchSource = await ReadSourceAsync(client, tenantA.Id, branchB.Id, 1, jwt))
+                Assert.Equal(HttpStatusCode.Forbidden, wrongBranchSource.StatusCode);
+            using (var missing = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 999, jwt))
+                Assert.Equal(HttpStatusCode.Forbidden, missing.StatusCode);
+            using (var forgedSource = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 1, Token(actor.Id, forged: true)))
+                Assert.Equal(HttpStatusCode.Unauthorized, forgedSource.StatusCode);
             using (var wrongTenant = await ReadAsync(client, tenantB.Id, branchB.Id, jwt, true))
                 Assert.Equal(HttpStatusCode.Forbidden, wrongTenant.StatusCode);
             using (var wrongBranch = await ReadAsync(client, tenantA.Id, branchB.Id, jwt, true))
@@ -343,10 +448,16 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
             gymPermission.Activo = false;
             await db.SaveChangesAsync();
             await AssertGymGrantAsync("NO_GYM_PREFLIGHT");
+            using (var disabled = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 1, jwt))
+                Assert.Equal(HttpStatusCode.Forbidden, disabled.StatusCode);
             gymPermission.Activo = true;
             db.RolPermisos.Remove(gymGrant);
             await db.SaveChangesAsync();
             await AssertGymGrantAsync("NO_GYM_PREFLIGHT");
+            using (var revokedSource = await ReadSourceAsync(client, tenantA.Id, branchA.Id, 1, jwt))
+                Assert.Equal(HttpStatusCode.Forbidden, revokedSource.StatusCode);
+            using (var unaffectedB = await ReadSourceAsync(client, tenantB.Id, branchB.Id, 1, jwtB))
+                Assert.Equal(HttpStatusCode.OK, unaffectedB.StatusCode);
             await using (var sql = new MySqlConnection(scoped))
             {
                 await sql.OpenAsync();
@@ -428,6 +539,15 @@ public sealed class C0803M0303RealMysql84HttpIntegrationTests
         }
         finally
         {
+            // Both schemas are generated locally from random GUIDs and disposable.
+            if (membershipSchemaCreated)
+            {
+                await using var admin = new MySqlConnection(original);
+                await admin.OpenAsync();
+                await using var drop = admin.CreateCommand();
+                drop.CommandText = "DROP DATABASE " + membershipSchema;
+                await drop.ExecuteNonQueryAsync();
+            }
             // Only this random, ephemeral CI database is ever dropped.
             await using var cleanup = new AppDbContext(options);
             await cleanup.Database.EnsureDeletedAsync();
