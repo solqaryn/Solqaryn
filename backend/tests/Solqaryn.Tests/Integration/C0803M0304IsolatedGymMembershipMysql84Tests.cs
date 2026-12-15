@@ -98,7 +98,7 @@ public sealed class C0803M0304IsolatedGymMembershipMysql84Tests
                 actors.Context = revoked;
                 return new OracleConnection(native);
             });
-            var changingSource = new C0803IsolatedGymMembershipSource(actors, changingStore);
+            var changingSource = new C0803IsolatedGymMembershipSource(actors, changingStore, sourceAudit);
             Assert.Null(await changingSource.ReadCurrentAsync(10, 1, CancellationToken.None));
             // A denied actor must not even reach the connection factory.
             var deniedReads = 0;
@@ -107,7 +107,7 @@ public sealed class C0803M0304IsolatedGymMembershipMysql84Tests
                 deniedReads++;
                 return new OracleConnection(native);
             });
-            Assert.Null(await new C0803IsolatedGymMembershipSource(actors, noRead)
+            Assert.Null(await new C0803IsolatedGymMembershipSource(actors, noRead, sourceAudit)
                 .ReadCurrentAsync(10, 1, CancellationToken.None));
             Assert.Equal(0, deniedReads);
             actors.Context = FixtureActorSource.Create(10, 7);
@@ -134,6 +134,19 @@ public sealed class C0803M0304IsolatedGymMembershipMysql84Tests
                 Assert.NotEqual(Guid.Empty, Assert.IsType<Guid>(e["AuditAttempt"]));
             });
             Assert.Equal(attempts.Length, attempts.Select(e => e["AuditAttempt"]).Distinct().Count());
+
+            // An unavailable audit sink must deny even a verified actor before opening MySQL.
+            var unavailableReads = 0;
+            var unavailableStore = new Store(() =>
+            {
+                unavailableReads++;
+                return new OracleConnection(native);
+            });
+            foreach (var audit in new ILogger<C0803IsolatedGymMembershipSource>?[]
+                { null, new AuditCapture<C0803IsolatedGymMembershipSource> { Enabled = false } })
+                Assert.Null(await new C0803IsolatedGymMembershipSource(actors, unavailableStore, audit)
+                    .ReadCurrentAsync(10, 1, CancellationToken.None));
+            Assert.Equal(0, unavailableReads);
 
             // Logging failures must not expose private snapshots or exception details.
             var unavailableAuditSource = new C0803IsolatedGymMembershipSource(actors, store,
@@ -191,7 +204,8 @@ public sealed class C0803M0304IsolatedGymMembershipMysql84Tests
         public List<Dictionary<string, object?>> Entries { get; } = new();
         public bool Fail { get; init; }
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
+        public bool Enabled { get; init; } = true;
+        public bool IsEnabled(LogLevel logLevel) => Enabled;
         public void Log<TState>(LogLevel level, EventId eventId, TState state,
             Exception? exception, Func<TState, Exception?, string> formatter)
         {

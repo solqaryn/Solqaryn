@@ -74,6 +74,13 @@ public sealed class C0803GymMembershipApplicationService
         ClientIntent? intent, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        bool AuditAvailable()
+        {
+            try { return _audit is not null && _audit.IsEnabled(LogLevel.Information); }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+            { return false; }
+        }
+        if (!AuditAvailable()) return new Preparation("GYM_AUDIT_UNAVAILABLE");
         var attempt = Guid.NewGuid();
         Preparation Finish(string code, bool candidate = false)
         {
@@ -81,7 +88,8 @@ public sealed class C0803GymMembershipApplicationService
             // Do not log actor, tenant, member, request values or exception details.
             try
             {
-                _audit?.LogInformation(new EventId(80306, "GymMembershipPreparation"),
+                if (!AuditAvailable()) return new Preparation("GYM_AUDIT_UNAVAILABLE");
+                _audit!.LogInformation(new EventId(80306, "GymMembershipPreparation"),
                     "Gym membership preparation {AuditAttempt} {Outcome} {ReasonCode}",
                     attempt, candidate ? "CandidateForRecheck" : "Denied", code);
             }

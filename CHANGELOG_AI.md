@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV02 C08-03.M03.06 cierre seguro de auditoría ausente
+- EVENT=DEV02-2BE17E01-C0803-AUDIT-FF; V17=2000001243. Deniega preparación y lectura aislada si el logger falta, está deshabilitado o falla al consultar disponibilidad; comprueba nuevamente antes de devolver resultado. Regresiones unitarias positivas/negativas, pérdida de disponibilidad durante lectura y MySQL aislado sin abrir conexión ante auditoría no disponible. Conserva negativas previas, owner DEV03 y ausencia de grant/DI productiva. A0 revisión estática; primera compilación/CI pendiente, no A5/LISTO ni prueba de persistencia durable del log. Revert ordinario dev.
+
 ## 2026-12-15 — DEV01 C08-03.M03.06 evidencia nominal MySQL aislada
 - EVENT=DEV01-83CB1957-C0803-NOMINAL-FF; V17=2000001243. Añade a V25 existente ensayo dirigido exacto C0803M0304 con comprobación TRX de un único resultado Passed e identidad de clase/método; emite únicamente SHA/run/attempt/nombre/resultado. Conserva ensayo HTTP JWT/RBAC A/B, MySQL efímero, permisos y concurrencia. A0 revisión estática sin checkout; primera ejecución CI pendiente, no A5/LISTO anticipado. Owner original DEV03 preservado; revert ordinario dev.
 

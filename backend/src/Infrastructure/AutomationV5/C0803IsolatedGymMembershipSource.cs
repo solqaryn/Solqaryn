@@ -26,12 +26,20 @@ public sealed class C0803IsolatedGymMembershipSource(
         int tenantId, int memberId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        bool AuditAvailable()
+        {
+            try { return audit is not null && audit.IsEnabled(LogLevel.Information); }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+            { return false; }
+        }
+        if (!AuditAvailable()) return null;
         var attempt = Guid.NewGuid();
         bool TryAudit(string outcome, string reason)
         {
             try
             {
-                audit?.LogInformation(new EventId(80307, "GymMembershipSource"),
+                if (!AuditAvailable()) return false;
+                audit!.LogInformation(new EventId(80307, "GymMembershipSource"),
                     "Gym isolated membership read {AuditAttempt} {Outcome} {ReasonCode}",
                     attempt, outcome, reason);
                 return true;

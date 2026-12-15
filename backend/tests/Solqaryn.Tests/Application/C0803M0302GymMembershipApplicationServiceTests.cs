@@ -1,4 +1,5 @@
 using Xunit;
+using Microsoft.Extensions.Logging;
 using Rules = global::Solqaryn.Domain.AutomationV5.C0803GymMembershipDomainRules;
 using Service = global::Solqaryn.Application.AutomationV5.C0803GymMembershipApplicationService;
 using global::Solqaryn.Application.AutomationV5;
@@ -57,14 +58,58 @@ public sealed class C0803M0302GymMembershipApplicationServiceTests
         }
     }
 
+    private sealed class Audit : ILogger<Service>
+    {
+        public bool Enabled { get; set; } = true;
+        public int Events { get; private set; }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel level) => Enabled && level == LogLevel.Information;
+        public void Log<TState>(LogLevel level, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Assert.True(IsEnabled(level));
+            Assert.Equal(80306, eventId.Id);
+            Assert.Null(exception);
+            Events++;
+        }
+    }
     private static Service Create(ActorSource actor, MemberSource member) =>
-        new(actor, member, new Clock());
+        new(actor, member, new Clock(), new Audit());
+
+    [Fact]
+    public async Task MissingOrDisabledAuditDeniesBeforeReadingPrivateSources()
+    {
+        foreach (var audit in new ILogger<Service>?[] { null, new Audit { Enabled = false } })
+        {
+            var a = new ActorSource(); var m = new MemberSource();
+            var result = await new Service(a, m, new Clock(), audit).PrepareAsync(Intent());
+            Assert.Equal("GYM_AUDIT_UNAVAILABLE", result.Code);
+            Assert.False(result.RequiresAtomicAuthenticatedBackendRecheck);
+            Assert.Equal(0, a.Calls);
+            Assert.Equal(0, m.Calls);
+        }
+    }
+
+    [Fact]
+    public async Task AuditDisabledDuringReadCannotReleaseCandidate()
+    {
+        var audit = new Audit();
+        var a = new ActorSource();
+        var m = new MemberSource { AfterRead = () => audit.Enabled = false };
+        var result = await new Service(a, m, new Clock(), audit).PrepareAsync(Intent());
+        Assert.Equal("GYM_AUDIT_UNAVAILABLE", result.Code);
+        Assert.False(result.RequiresAtomicAuthenticatedBackendRecheck);
+        Assert.Equal(1, m.Calls);
+        Assert.Equal(0, audit.Events);
+    }
 
     [Fact]
     public async Task ValidTrustedServerEligibilityIsOnlyNonGrantCandidate()
     {
         var a = new ActorSource(); var m = new MemberSource();
-        var result = await Create(a, m).PrepareAsync(Intent());
+        var audit = new Audit();
+        var result = await new Service(a, m, new Clock(), audit).PrepareAsync(Intent());
+        Assert.Equal(1, audit.Events);
         Assert.Equal("GYM_MEMBERSHIP_CANDIDATE_REQUIRES_LIVE_BACKEND_GATE", result.Code);
         Assert.True(result.RequiresAtomicAuthenticatedBackendRecheck);
         Assert.False(result.AuthorizesDoorOrHardware);
