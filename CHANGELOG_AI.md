@@ -1,3 +1,6 @@
+## 2026-12-15 — DEV03 C04-02.M05.02: contrato HTTP y errores seguros
+- EVENT_ID=DEV03-3AC78E4F-C0402-API-CONTRACT-FF; V17=2000000639. Pruebas API SaaS real, DTO permitidos, A/B y 400/403, 500 por fallo físico reversible exclusivamente en MySQL efímero CI con readback; 429 de política AuthLogin real compartida en proceso aislado, no se afirma throttling propio de SaaS. Sin cambios de runtime, UI, IAM, permisos, esquema persistente ni proveedores. A0 estática; primera CI causal pendiente. Sin A5/LISTO; revert ordinario dev.
+
 ## 2026-12-15 — DEV02 C15-04.M05.04: cubrir dependencias causales de clientes en V19
 - EVENT_ID=DEV02-EBB51361-C15-V19-CLIENTES-TRIGGER; V17=2000002297. El zoom privado real ejecuta listado/filtrado y GET/POST/PUT clientes A/B; el filtro push omitía el listado, servicio, modelo, controlador, aplicación y repositorio. Añadir exclusivamente esas seis rutas para que cambios futuros no omitan la validación JWT/MySQL/Chromium existente. Sin cambio de permisos, jobs, aserciones, entorno ni cancelaciones. A0 revisión estática; primera CI exacta pendiente. Sin A5/LISTO; revert ordinario dev.
 

@@ -4,6 +4,7 @@ on:
     branches: [dev]
     paths:
       - '.github/workflows/v22-c04-02-m04-02-real-jwt-mysql84.yml'
+      - 'scripts/verify-c0402-m0502-api-contract.sh'
       - 'frontend/e2e/c04-02-m04-02-real.e2e.ts'
       - 'frontend/e2e/c04-02-m04-02-native-zoom.mjs'
       - 'frontend/playwright.c04-02-m04-02-real.config.ts'
@@ -268,6 +269,12 @@ jobs:
         working-directory: frontend
         shell: bash
         run: xvfb-run -a -s '-screen 0 1600x1200x24' node e2e/c04-02-m04-02-native-zoom.mjs
+      - name: C04-02.M05.02 - contrato HTTP DTO real A/B y fallo SQL reversible
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/verify-c0402-m0502-api-contract.sh
+          bash scripts/verify-c0402-m0502-api-contract.sh contract
       - name: Revocación real de membresía y grants SaaS en MySQL efímero
         shell: bash
         run: |
@@ -317,6 +324,34 @@ jobs:
           test "$(sql "SELECT COUNT(*) FROM SuscripcionSaaSIdempotencia WHERE IdempotencyKey='c0402-denied-grant';")" = '0'
           test "$(sql "SELECT COUNT(*) FROM Suscripciones WHERE EmpresaId IN (1,2);")" = '2'
           echo 'C0402_MEMBERSHIP_AND_GRANT_REVOCATION_SQL_VERIFIED'
+      - name: C04-02.M05.02 - política real AuthLogin 429 aislada
+        working-directory: backend/src/API
+        shell: bash
+        run: |
+          set -euo pipefail
+          pid="$(cat ../../c0402-api.pid)"
+          [[ "$pid" =~ ^[0-9]+$ ]]
+          kill "$pid"
+          for attempt in $(seq 1 30); do
+            if ! curl --silent --max-time 2 http://127.0.0.1:5005/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          if curl --silent --max-time 2 http://127.0.0.1:5005/health >/dev/null; then
+            echo 'C0402_PREVIOUS_API_STILL_RUNNING' >&2
+            exit 1
+          fi
+          nohup env MultiEmpresa__PrivateSaasSubscriptionDevPilotEnabled=true Security__LoginRateLimitPerMinute=5 dotnet bin/Release/net10.0/Solqaryn.API.dll > ../../c0402-api-rate-limit.log 2>&1 &
+          echo $! > ../../c0402-api.pid
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:5005/health >/dev/null && curl --fail --silent --max-time 2 http://127.0.0.1:5005/health/ready >/dev/null; then
+              bash ../../../scripts/verify-c0402-m0502-api-contract.sh rate-limit
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
       - name: Evidencia de fallos y capturas
         if: always()
         uses: actions/upload-artifact@v4
