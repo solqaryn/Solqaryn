@@ -11,5 +11,5 @@ concurrency:
   cancel-in-progress: false
 jobs:
   editor:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e0efd589753550a3607a84945ff70559f45d7be9'
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '229b6ff841a88efd84df107d8001cfac33ac4edf'
     uses: ./.github/workflows/qa-ui01-purchase-editor.yml

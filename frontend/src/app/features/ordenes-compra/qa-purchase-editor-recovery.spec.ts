@@ -146,7 +146,7 @@ describe('QA: recuperación de carga de editores de compra', () => {
   });
 
   it('solicitud: recuperación del detalle conserva la intención de editar y verifica el id',()=>{
-    const solicitud={id:77,estado:'Borrador',detalles:[],notas:'Original'};
+    const solicitud={id:77,numeroSolicitud:'SC-QA-77',estado:'Borrador',detalles:[],notas:'Original'};
     requests.getById.mockReturnValueOnce(of(ok({...solicitud,id:78}))).mockReturnValueOnce(of(ok(solicitud)));
     route.queryParamMap.next(convertToParamMap({detalle:'77',modo:'editar'}));
     sc.ngOnInit();

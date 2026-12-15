@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 49: corrección de fixture de regresión y reintento dirigido
+
+- Run [49614262248](https://github.com/solqaryn/Solqaryn/actions/runs/49614262248), job [152791704368](https://github.com/solqaryn/Solqaryn/actions/runs/49614262248/job/152791704368): fallo unitario previo a Chromium. La solicitud de prueba carecía de numeroSolicitud, requerido por solicitudValida; el fixture incumplía el contrato y se rechazaba también al recuperar el ID correcto. Se completa el identificador documental sintético sin modificar validación productiva ni relajar aserciones de ID, estado, edición y notas.
+- Se reancla el disparador exacto del workflow dirigido al SHA 229b6ff841a88efd84df107d8001cfac33ac4edf para ejecutar la corrección. Sin cambios de lógica aplicativa respecto de ese SHA. Se conserva el dictamen 120/150 y la evidencia previa; las pruebas afectadas y LIVE continúan pendientes.
+
 ## 2026-12-15 Honduras — Lote 49: protección del guardado de órdenes de compra
 
 - Alcance candidato: `/ordenes-compra/nueva` y `/ordenes-compra/:id/editar`. Durante un guardado pendiente se inmovilizan los campos generales y las líneas (incluidos los controles Material), se deshabilitan Volver/Cancelar y se protegen los manejadores de alta, eliminación, cambio/reintento de variante y navegación explícita. Se conserva la clave idempotente y el borrador ante rechazo; el éxito mantiene la navegación previamente establecida.
