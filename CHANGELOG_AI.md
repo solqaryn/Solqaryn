@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 47: estados financieros, corrección causal publicada
+
+- Base de cierre 46 `44e3755a815e5a63908bc775c21fd00c6645a113`, matriz 117/150, 46 lotes certificados. Candidato `a2b1fdacb0963d9ec31f129cc9f53f0188852ee4` reconciliado sin alterar los tres blobs de componente, HTML y pruebas. Se seleccionan `/estados-financieros` y `/centro-reportes/financieros` por componente compartido y contrato GET de Finanzas/Ver; ambas pendientes.
+- Cancelación de consultas al editar filtros, descarte de respuestas tardías y de contexto/permiso no vigente, validación de período, fechas y forma de respuesta, errores seguros y recuperación, filas repetidas legítimas del libro diario y filas sintéticas del flujo efectivo. Sin cambio de contrato API, permiso, esquema, dependencias, datos o infraestructura. Ocho pruebas dirigidas nuevas; sintaxis TypeScript y hashes de los blobs verificados localmente. Se agrega el componente y los tres archivos de contrato del servicio a la etapa de reportes del CI QA ya existente; no se crea otro workflow de CI ni se modifica ninguna automatización DEV. Ejecución Angular, compilación, regresión y LIVE pendientes. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert. No se certifican rutas anticipadamente.
+
 ## 2026-12-15 Honduras — Lote 46 CERTIFICADO; cierre integral 01–46
 
 **Dictamen vigente: 117/150 rutas CERTIFICADAS (78 %), 33 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–46: 46/46 CERTIFICADOS.**

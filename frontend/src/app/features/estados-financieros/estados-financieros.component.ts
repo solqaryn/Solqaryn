@@ -1,9 +1,13 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy, DestroyRef, effect } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { finalize } from 'rxjs';
+import { defaultIfEmpty, defer, finalize, type Subscription } from 'rxjs';
+import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import {
   EstadoFinanciero,
+  EstadoFinancieroFiltro,
   TipoEstadoFinanciero,
 } from '../../core/models/estado-financiero.model';
 import { EstadoFinancieroService } from '../../services/estado-financiero.service';
@@ -19,7 +23,16 @@ import { EstadoFinancieroService } from '../../services/estado-financiero.servic
 export class EstadosFinancierosComponent {
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(EstadoFinancieroService);
+  private readonly tenant = inject(TenantContextService);
+  private readonly permisos = inject(PermisosRuntimeService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly contextoInicial = this.tenant.contextoVerificado();
   private readonly genericGenerationError = 'No fue posible generar el estado financiero. Intente nuevamente.';
+  private pendiente: Subscription | null = null;
+  private generacion = 0;
+  private cargando = false;
+  private mensaje = '';
+  private datos: EstadoFinanciero | null = null;
 
   readonly tipos = [
     [TipoEstadoFinanciero.BalanceGeneral, 'Balance general'],
@@ -38,13 +51,32 @@ export class EstadosFinancierosComponent {
     fechaHasta: [''],
   });
 
-  loading = false;
-  error = '';
-  resultado: EstadoFinanciero | null = null;
+  constructor() {
+    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.limpiar());
+    effect(() => { if (!this.contextoVigente) this.limpiar(); });
+  }
+
+  get contextoVigente(): boolean {
+    return !this.destroyRef.destroyed && !!this.contextoInicial &&
+      this.contextoInicial === this.tenant.contextoVerificado() && this.permisos.puede('Finanzas', 'Ver');
+  }
+  get loading(): boolean { return this.contextoVigente && this.cargando; }
+  get resultado(): EstadoFinanciero | null { return this.contextoVigente ? this.datos : null; }
+  get error(): string {
+    return this.contextoVigente ? this.mensaje : 'El contexto o permiso del reporte ya no está vigente.';
+  }
+
+  private limpiar(): void {
+    ++this.generacion;
+    this.pendiente?.unsubscribe();
+    this.pendiente = null;
+    this.cargando = false;
+    this.mensaje = '';
+    this.datos = null;
+  }
 
   cambiarModo(): void {
-    this.error = '';
-    this.resultado = null;
+    this.limpiar();
     if (this.form.controls.modo.value === 'periodo') {
       this.form.patchValue({ fechaDesde: '', fechaHasta: '' });
     } else {
@@ -53,52 +85,79 @@ export class EstadosFinancierosComponent {
   }
 
   generar(): void {
-    if (this.loading) {
+    if (this.loading) return;
+    this.limpiar();
+    if (!this.contextoVigente) return;
+    const value = this.form.getRawValue();
+    const tipo = value.tipo;
+    if (tipo == null || !this.tipos.some(item => item[0] === tipo)) {
+      this.mensaje = 'Seleccione un estado financiero válido.';
       return;
     }
-
-    this.error = '';
-    this.resultado = null;
-    const value = this.form.getRawValue();
-
+    let filtro: EstadoFinancieroFiltro;
     if (value.modo === 'periodo') {
-      if (!value.periodoContableId || value.periodoContableId <= 0) {
-        this.error = 'Seleccione un período contable válido.';
+      const id = value.periodoContableId;
+      if (id == null || !Number.isSafeInteger(id) || id <= 0 || id > 2147483647) {
+        this.mensaje = 'Seleccione un período contable válido.';
         return;
       }
+      filtro = { periodoContableId: id };
+    } else if (value.modo === 'rango') {
+      const desde = value.fechaDesde;
+      const hasta = value.fechaHasta;
+      if (!fechaValida(desde) || !fechaValida(hasta)) {
+        this.mensaje = 'Indique el rango completo de fechas.';
+        return;
+      }
+      if (desde > hasta) {
+        this.mensaje = 'La fecha final no puede ser anterior a la inicial.';
+        return;
+      }
+      filtro = { fechaDesde: desde, fechaHasta: hasta };
     } else {
-      if (!value.fechaDesde || !value.fechaHasta) {
-        this.error = 'Indique el rango completo de fechas.';
-        return;
-      }
-      if (value.fechaDesde > value.fechaHasta) {
-        this.error = 'La fecha final no puede ser anterior a la inicial.';
-        return;
-      }
+      this.mensaje = 'Seleccione un filtro válido.';
+      return;
     }
-
-    this.loading = true;
-    this.service.generar(value.tipo!, value.modo === 'periodo'
-      ? { periodoContableId: value.periodoContableId! }
-      : { fechaDesde: value.fechaDesde!, fechaHasta: value.fechaHasta! })
-      .pipe(finalize(() => (this.loading = false)))
-      .subscribe({
-        next: response => {
-          if (!response.success || !response.data) {
-            // Security boundary: API messages may contain internal validation,
-            // exception or infrastructure details. Never render them directly.
-            this.error = this.genericGenerationError;
-            return;
-          }
-          this.resultado = response.data;
-        },
-        error: () => {
-          this.error = this.genericGenerationError;
-        },
-      });
+    const generacion = this.generacion;
+    const vigente = () => generacion === this.generacion && this.contextoVigente;
+    this.cargando = true;
+    this.pendiente = defer(() => this.service.generar(tipo, filtro)).pipe(
+      defaultIfEmpty(null), takeUntilDestroyed(this.destroyRef),
+      finalize(() => { if (generacion === this.generacion) this.cargando = false; }),
+    ).subscribe({
+      next: response => {
+        if (!vigente()) return;
+        if (response?.success !== true || !resultadoValido(response.data, filtro)) {
+          this.mensaje = this.genericGenerationError;
+          return;
+        }
+        this.datos = response.data;
+      },
+      error: () => { if (vigente()) this.mensaje = this.genericGenerationError; },
+    });
   }
+}
 
-  trackLinea(_: number, linea: { cuentaContableId: number }): number {
-    return linea.cuentaContableId;
-  }
+function fechaValida(valor: unknown): valor is string {
+  if (typeof valor !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(valor) || valor.startsWith('0000')) return false;
+  const fecha = new Date(valor + 'T00:00:00Z');
+  return Number.isFinite(fecha.getTime()) && fecha.toISOString().slice(0, 10) === valor;
+}
+
+function resultadoValido(r: EstadoFinanciero | null | undefined, filtro: EstadoFinancieroFiltro): r is EstadoFinanciero {
+  if (!r || typeof r.nombre !== 'string' || !r.nombre.trim() ||
+      typeof r.fechaInicio !== 'string' || typeof r.fechaFin !== 'string' ||
+      !fechaValida(r.fechaInicio.slice(0, 10)) || !fechaValida(r.fechaFin.slice(0, 10)) ||
+      !Number.isFinite(Date.parse(r.fechaInicio)) || !Number.isFinite(Date.parse(r.fechaFin)) ||
+      Date.parse(r.fechaInicio) > Date.parse(r.fechaFin) ||
+      (filtro.fechaDesde != null && r.fechaInicio.slice(0, 10) !== filtro.fechaDesde) ||
+      (filtro.fechaHasta != null && r.fechaFin.slice(0, 10) !== filtro.fechaHasta)) return false;
+  // The journal legitimately repeats account IDs; cash-flow rows use synthetic ID 0.
+  return Array.isArray(r.lineas) && r.lineas.every(l => !!l &&
+    Number.isSafeInteger(l.cuentaContableId) && l.cuentaContableId >= 0 &&
+    (l.cuentaCodigo == null || typeof l.cuentaCodigo === 'string') &&
+    (l.cuentaNombre == null || typeof l.cuentaNombre === 'string') &&
+    typeof l.saldo === 'number' && Number.isFinite(l.saldo) && typeof l.esRaiz === 'boolean') &&
+    Array.isArray(r.totales) && r.totales.every(t => !!t && typeof t.etiqueta === 'string' &&
+      !!t.etiqueta.trim() && typeof t.valor === 'number' && Number.isFinite(t.valor));
 }

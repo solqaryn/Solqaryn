@@ -35,7 +35,7 @@
       </div>
     }
 
-    <button type="submit" [disabled]="loading">
+    <button type="submit" [disabled]="loading || !contextoVigente">
       {{ loading ? 'Generando…' : 'Generar estado financiero' }}
     </button>
   </form>
@@ -62,7 +62,7 @@
             <caption class="sr-only">Detalle de {{ r.nombre }}</caption>
             <thead><tr><th scope="col">Código</th><th scope="col">Cuenta</th><th scope="col" class="amount app-col-number">Saldo</th></tr></thead>
             <tbody>
-              @for (linea of r.lineas; track trackLinea($index, linea)) {
+              @for (linea of r.lineas; track $index) {
                 <tr [class.root]="linea.esRaiz">
                   <td>{{ linea.cuentaCodigo || '—' }}</td>
                   <td>{{ linea.cuentaNombre || 'Sin nombre' }}</td>

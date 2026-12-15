@@ -1,0 +1,10 @@
+# QA lote 47 — Estados financieros
+
+Estado: CANDIDATO, NO CERTIFICADO. Base QA: ab110aa0d729bf94366b14820a3919ce5c981169.
+
+Rutas pendientes: `/estados-financieros` y `/centro-reportes/financieros` (componente común, permiso Finanzas/Ver). Brechas confirmadas por inspección: respuestas tardías de filtros anteriores, falta de revalidación de contexto en la vista, identificadores duplicados legítimos del diario y flujo de efectivo, validación insuficiente de filtros y respuestas. Corrección limitada al componente, su plantilla y ocho pruebas unitarias dirigidas. Sintaxis TypeScript comprobada localmente; ejecución Angular, compilación, regresión, responsive y LIVE aún pendientes. No cambia API, permisos, persistencia, rutas, workflows existentes ni certificaciones anteriores. Integrar sólo después del cierre verificable del lote 46 y reconciliar su alcance con el CI de QA.
+
+## 2026-12-15 Honduras — Lote 47: estados financieros, corrección causal publicada
+
+- Base de cierre 46 `44e3755a815e5a63908bc775c21fd00c6645a113`, matriz 117/150, 46 lotes certificados. Candidato `a2b1fdacb0963d9ec31f129cc9f53f0188852ee4` reconciliado sin alterar los tres blobs de componente, HTML y pruebas. Se seleccionan `/estados-financieros` y `/centro-reportes/financieros` por componente compartido y contrato GET de Finanzas/Ver; ambas pendientes.
+- Cancelación de consultas al editar filtros, descarte de respuestas tardías y de contexto/permiso no vigente, validación de período, fechas y forma de respuesta, errores seguros y recuperación, filas repetidas legítimas del libro diario y filas sintéticas del flujo efectivo. Sin cambio de contrato API, permiso, esquema, dependencias, datos o infraestructura. Ocho pruebas dirigidas nuevas; sintaxis TypeScript y hashes de los blobs verificados localmente. Se agrega el componente y los tres archivos de contrato del servicio a la etapa de reportes del CI QA ya existente; no se crea otro workflow de CI ni se modifica ninguna automatización DEV. Ejecución Angular, compilación, regresión y LIVE pendientes. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert. No se certifican rutas anticipadamente.
