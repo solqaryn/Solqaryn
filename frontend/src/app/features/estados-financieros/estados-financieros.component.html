@@ -54,7 +54,7 @@
           
           <h2>{{ r.nombre }}</h2>
         </div>
-        <span>{{ r.fechaInicio | date:'mediumDate' }} — {{ r.fechaFin | date:'mediumDate' }}</span>
+        <span>{{ r.fechaInicio.slice(0, 10) | date:'mediumDate' }} — {{ r.fechaFin.slice(0, 10) | date:'mediumDate' }}</span>
       </header>
       @if (r.lineas.length) {
         <div class="table-wrap app-table-shell" role="region" aria-label="Tabla de estado financiero" tabindex="0">

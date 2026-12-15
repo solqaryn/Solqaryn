@@ -15,7 +15,7 @@ describe('QA lote 47: estados financieros, contexto y filtros', () => {
   const service = { generar: vi.fn() };
   const linea = { cuentaContableId: 3, cuentaCodigo: 'QA', cuentaNombre: 'Cuenta', saldo: 5, esRaiz: false };
   const reporte: EstadoFinanciero = { nombre: 'Balance General', fechaInicio: '2026-01-01T00:00:00',
-    fechaFin: '2026-01-31T00:00:00', lineas: [linea], totales: [{ etiqueta: 'Total', valor: 5 }] };
+    fechaFin: '2026-01-31T23:59:59.999999', lineas: [linea], totales: [{ etiqueta: 'Total', valor: 5 }] };
   const ok = (data: unknown) => ({ success: true, data, message: '', errors: [] });
   beforeEach(() => {
     vi.resetAllMocks(); contexto.set(inicial); permiso.set(true);
@@ -44,7 +44,21 @@ describe('QA lote 47: estados financieros, contexto y filtros', () => {
     c.cambiarModo(); expect(c.loading).toBe(false); c.generar();
     anterior.next(ok({ ...reporte, nombre: 'Anterior' })); anterior.complete();
     expect(c.resultado).toEqual(reporte); expect(c.loading).toBe(false);
-    expect(service.generar).toHaveBeenLastCalledWith(TipoEstadoFinanciero.BalanceGeneral, { fechaDesde: '2026-01-01', fechaHasta: '2026-01-31' });
+    expect(service.generar).toHaveBeenLastCalledWith(TipoEstadoFinanciero.BalanceGeneral, { fechaDesde: '2026-01-01T00:00:00Z', fechaHasta: '2026-01-31T23:59:59.999999Z' });
+  });
+  it('incluye el dia final completo incluso en un rango de un solo dia y rechaza limites recortados', () => {
+    const c = crear().componentInstance;
+    c.form.patchValue({ modo: 'rango', fechaDesde: '2026-01-31', fechaHasta: '2026-01-31' });
+    const unDia = { ...reporte, fechaInicio: '2026-01-31T00:00:00Z', fechaFin: '2026-01-31T23:59:59.999999Z' };
+    for (const fechaFin of ['2026-01-31T00:00:00Z', '2026-01-31T23:59:59.999998Z', '2026-02-01T00:00:00Z']) {
+      service.generar.mockReturnValueOnce(of(ok({ ...unDia, fechaFin })));
+      c.generar(); expect(c.resultado).toBeNull(); expect(c.error).toBeTruthy();
+    }
+    service.generar.mockReturnValueOnce(of(ok(unDia))); c.generar();
+    expect(service.generar).toHaveBeenLastCalledWith(TipoEstadoFinanciero.BalanceGeneral, {
+      fechaDesde: '2026-01-31T00:00:00Z', fechaHasta: '2026-01-31T23:59:59.999999Z',
+    });
+    expect(c.resultado).toEqual(unDia); expect(c.error).toBe('');
   });
   it('rechaza periodos fraccionarios, desbordados y fechas inexistentes sin llamadas', () => {
     const c = crear().componentInstance;

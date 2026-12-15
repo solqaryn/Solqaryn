@@ -113,7 +113,8 @@ export class EstadosFinancierosComponent {
         this.mensaje = 'La fecha final no puede ser anterior a la inicial.';
         return;
       }
-      filtro = { fechaDesde: desde, fechaHasta: hasta };
+      // Las fechas del selector representan dias contables UTC completos.
+      filtro = { fechaDesde: desde + 'T00:00:00Z', fechaHasta: hasta + 'T23:59:59.999999Z' };
     } else {
       this.mensaje = 'Seleccione un filtro válido.';
       return;
@@ -144,14 +145,19 @@ function fechaValida(valor: unknown): valor is string {
   return Number.isFinite(fecha.getTime()) && fecha.toISOString().slice(0, 10) === valor;
 }
 
+// DateTime puede serializar UTC sin sufijo o con Z/+00:00. Conservamos la precision decimal.
+function normalizarLimiteUtc(valor: string): string {
+  return valor.replace(/(?:Z|\+00:00)$/i, '').replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
+}
+
 function resultadoValido(r: EstadoFinanciero | null | undefined, filtro: EstadoFinancieroFiltro): r is EstadoFinanciero {
   if (!r || typeof r.nombre !== 'string' || !r.nombre.trim() ||
       typeof r.fechaInicio !== 'string' || typeof r.fechaFin !== 'string' ||
       !fechaValida(r.fechaInicio.slice(0, 10)) || !fechaValida(r.fechaFin.slice(0, 10)) ||
       !Number.isFinite(Date.parse(r.fechaInicio)) || !Number.isFinite(Date.parse(r.fechaFin)) ||
       Date.parse(r.fechaInicio) > Date.parse(r.fechaFin) ||
-      (filtro.fechaDesde != null && r.fechaInicio.slice(0, 10) !== filtro.fechaDesde) ||
-      (filtro.fechaHasta != null && r.fechaFin.slice(0, 10) !== filtro.fechaHasta)) return false;
+      (filtro.fechaDesde != null && normalizarLimiteUtc(r.fechaInicio) !== normalizarLimiteUtc(filtro.fechaDesde)) ||
+      (filtro.fechaHasta != null && normalizarLimiteUtc(r.fechaFin) !== normalizarLimiteUtc(filtro.fechaHasta))) return false;
   // The journal legitimately repeats account IDs; cash-flow rows use synthetic ID 0.
   return Array.isArray(r.lineas) && r.lineas.every(l => !!l &&
     Number.isSafeInteger(l.cuentaContableId) && l.cuentaContableId >= 0 &&
