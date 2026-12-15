@@ -4,6 +4,7 @@ on:
     branches: [dev]
     paths:
       - 'backend/tests/Solqaryn.Tests/Integration/C0803M0303RealMysql84HttpIntegrationTests.cs'
+      - 'backend/tests/Solqaryn.Tests/Integration/C0803M0304IsolatedGymMembershipMysql84Tests.cs'
       - 'backend/src/API/Security/C0803GymVerifiedActorSource.cs'
       - 'backend/src/API/Security/C0803GymReadOnlyProbeEndpoint.cs'
       - 'backend/src/API/Program.cs'
@@ -50,3 +51,24 @@ jobs:
           set -euo pipefail
           dotnet restore tests/Solqaryn.Tests/Solqaryn.Tests.csproj
           dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-restore --filter 'FullyQualifiedName~C0803M0303RealMysql84HttpIntegrationTests' --logger 'trx;LogFileName=C0803M0303Mysql84.trx' --verbosity normal
+      - name: Nominal isolated MySQL 8.4 audit and rollback C08-03.M03.06
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-restore --filter 'FullyQualifiedName=Solqaryn.Tests.Integration.C0803M0304IsolatedGymMembershipMysql84Tests.TenantBranchRevisionConcurrencyAndRollbackRemainIsolated' --logger 'trx;LogFileName=C0803M0304Mysql84.trx' --verbosity normal
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          files = list(Path('tests/Solqaryn.Tests/TestResults').rglob('C0803M0304Mysql84.trx'))
+          assert len(files) == 1, 'Expected exactly one nominal TRX'
+          root = ET.parse(files[0]).getroot()
+          results = root.findall('.//{*}UnitTestResult')
+          definitions = root.findall('.//{*}UnitTest')
+          assert len(results) == 1 and results[0].get('outcome') == 'Passed', 'Nominal test missing or not passed'
+          matches = [d for d in definitions if d.get('id') == results[0].get('testId')]
+          assert len(matches) == 1, 'Nominal definition missing or ambiguous'
+          method = matches[0].find('{*}TestMethod')
+          assert method is not None and method.get('className') == 'Solqaryn.Tests.Integration.C0803M0304IsolatedGymMembershipMysql84Tests' and method.get('name') == 'TenantBranchRevisionConcurrencyAndRollbackRemainIsolated', 'Unexpected nominal test identity'
+          print(json.dumps({'sha': os.environ['GITHUB_SHA'], 'run': os.environ['GITHUB_RUN_ID'], 'attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'test': 'Solqaryn.Tests.Integration.C0803M0304IsolatedGymMembershipMysql84Tests.TenantBranchRevisionConcurrencyAndRollbackRemainIsolated', 'outcome': 'Passed', 'count': 1}, sort_keys=True))
+          PY

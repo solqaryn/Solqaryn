@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV01 C08-03.M03.06 evidencia nominal MySQL aislada
+- EVENT=DEV01-83CB1957-C0803-NOMINAL-FF; V17=2000001243. Añade a V25 existente ensayo dirigido exacto C0803M0304 con comprobación TRX de un único resultado Passed e identidad de clase/método; emite únicamente SHA/run/attempt/nombre/resultado. Conserva ensayo HTTP JWT/RBAC A/B, MySQL efímero, permisos y concurrencia. A0 revisión estática sin checkout; primera ejecución CI pendiente, no A5/LISTO anticipado. Owner original DEV03 preservado; revert ordinario dev.
+
 ## 2026-12-15 — DEV04 C08-03.M03.06 evidencia de auditoría HTTP aislada
 - EVENT=DEV04-4D285E32-C0803-AUDIT-HTTP; V17=2000001243. Extiende prueba TestServer JWT/RBAC y MySQL real A/B existente con logger de captura sólo DI de test: resultados de lectura propia, denegaciones cruzadas/revocación, ausencia de ejecución del proveedor ante JWT ausente/falso, esquema de eventos fijo sin PII ni excepciones y correlaciones opacas únicas. No cambia código productivo, rutas, esquema, permisos ni hardware. A0 revisión estática; primera compilación/CI pendiente; no demuestra logger obligatorio ni retención productiva, no A5/LISTO. Revert ordinario dev.
 
