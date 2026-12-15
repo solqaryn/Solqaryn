@@ -175,6 +175,60 @@ async function navigateWithPaymentCatalogs(page: Page, route: string, paymentMet
   return navigation;
 }
 
+async function auditBankPagination(page: Page): Promise<void> {
+  const host = page.locator('app-cuentas-bancarias');
+  const paginator = host.locator('mat-paginator');
+  const select = paginator.getByRole('combobox');
+  await expect(paginator).toHaveCount(1);
+  await expect(select).toHaveCount(1);
+  await expect(select).toHaveAttribute('aria-disabled', 'false');
+  await expect(select.locator('.mat-mdc-select-value-text')).toHaveText('50');
+
+  // Exercise pointer and keyboard without force-clicking or invoking Angular internals.
+  for (const size of [25, 50]) {
+    if (size === 25) {
+      await select.locator('.mat-mdc-select-trigger').click();
+    } else {
+      await select.focus();
+      await expect(select).toBeFocused();
+      await select.press('Enter');
+    }
+    await expect(select).toHaveAttribute('aria-expanded', 'true');
+    const panelId = await select.getAttribute('aria-controls');
+    if (!panelId) throw new Error('Paginador bancario sin panel accesible.');
+    const panel = page.getByRole('listbox').and(page.locator('.mat-mdc-select-panel'));
+    await expect(panel).toHaveCount(1);
+    await expect(panel).toHaveAttribute('id', panelId);
+    const option = panel.getByRole('option', { name: String(size), exact: true });
+    await expect(option).toBeVisible();
+    const [response] = await Promise.all([
+      page.waitForResponse(r => {
+        const url = new URL(r.url());
+        return ['http://localhost:5005', 'http://127.0.0.1:5005'].includes(url.origin) &&
+          url.pathname === '/cuentas-bancarias' && r.request().method() === 'GET' &&
+          url.searchParams.get('page') === '1' && url.searchParams.get('pageSize') === String(size);
+      }),
+      option.click()
+    ]);
+    expect(response.ok()).toBe(true);
+    const result = await response.json();
+    expect(result.page).toBe(1);
+    expect(result.pageSize).toBe(size);
+    expect(Number.isSafeInteger(result.totalCount) && result.totalCount >= 0).toBe(true);
+    expect(result.totalPages).toBe(Math.ceil(result.totalCount / size));
+    expect(Array.isArray(result.items)).toBe(true);
+    expect(result.items.length).toBe(Math.min(size, result.totalCount));
+    await expect(panel).toBeHidden();
+    await expect(host.locator('.loading-shade')).toHaveCount(0);
+    await expect(host.locator('.error-alert')).toHaveCount(0);
+    await expect(host.locator('table tr').filter({ has: page.locator('button.action-view') })).toHaveCount(result.items.length);
+    await expect(select.locator('.mat-mdc-select-value-text')).toHaveText(String(size));
+    const range = result.totalCount === 0 ? '0 de 0' : '1–' + Math.min(size, result.totalCount) + ' de ' + result.totalCount;
+    await expect(paginator.locator('.mat-mdc-paginator-range-label')).toHaveText(range);
+    await expect.poll(() => bodyOverflow(page)).toBeLessThanOrEqual(2);
+  }
+}
+
 async function auditFirstSelectOverlay(page: Page, route: string, paymentMethod?: PaymentMethodFixture): Promise<void> {
   const invoicePayment = /^\/facturas\/\d+\/pagos$/.test(route);
   const locationEdit = /^\/ubicaciones-almacen\/\d+\/editar$/.test(route);
@@ -448,6 +502,7 @@ async function certifyRoute(page: Page, route: string, mobile: boolean, errors: 
       assertNoRouteErrors(route, errors);
     }
     await auditFirstSelectOverlay(page, route, paymentMethod);
+    if (route === '/cuentas-bancarias' && process.env.QA_RESPONSIVE_WIDTHS) await auditBankPagination(page);
     if (route === '/ventas/nueva') {
       const priceInputs = page.locator('main input[formcontrolname="precioUnitario"]');
       await expect(priceInputs.first(), 'Debe existir un precio unitario de catálogo').toBeVisible();

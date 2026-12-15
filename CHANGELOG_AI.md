@@ -1,5 +1,11 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 48: reconstrucción de la regresión del paginador
+
+- Base QA 88c06593, reversión de los intentos LIVE previos. CI causal 49567165871 SUCCESS; LIVE 49586987286 falló antes de emitir la segunda consulta bancaria. La causa de puntero no quedó demostrada por ese log. Se detectó que el selector de tamaño bancario no estaba cubierto por la protección institucional existente ni por el barrido de interacción.
+- Se amplía exclusivamente a cuentas bancarias el selector de protección del paginador y el bloque responsive de finanzas ya existente. Se conserva el estilo de los demás consumidores. Se añade al barrido actual un recorrido puntero/teclado 50→25→50 con HTTP real, contrato de página, filas, rango y recuperación del estado inicial. No se agrega ni cambia workflow, coordinador, backend, permisos, API, datos, esquema ni infraestructura.
+- Preflight: sintaxis TypeScript y análisis CSS/aislamiento de selectores aprobados; navegador local no ejecutó el archivo de prueba por restricción de acceso. Pendientes CI nuevo y LIVE autenticado integral. No se certifica por anticipado. Matriz 119/150; lote 48 abierto. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert.
+
 ## 2026-12-15 Honduras — Lote 48: reversión del intento LIVE
 
 - Por orden del propietario se retiran los dos cambios LIVE fallidos `605d3a29` y `196b371`, incluidas sus incorporaciones de arnés y workflow. Evidencia histórica conservada en GitHub: runs 49585610918 y 49586987286. No se elimina historial.
