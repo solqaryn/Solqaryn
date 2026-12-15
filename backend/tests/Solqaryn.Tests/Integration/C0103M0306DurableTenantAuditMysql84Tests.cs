@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
+using Solqaryn.API.Middleware;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -182,14 +184,8 @@ public sealed class C0103M0306DurableTenantAuditMysql84Tests
                         services.AddAuthorization();
                     })
                     .Configure(app=>{
-                        // The actual production MVC filter throws a typed forbidden error;
-                        // emulate only the HTTP error translation in this disposable host.
-                        app.Use(async (ctx,next)=>{
-                            try { await next(); }
-                            catch (ForbiddenAccessException) {
-                                ctx.Response.StatusCode=StatusCodes.Status403Forbidden;
-                            }
-                        });
+                        // Exercise the production error envelope instead of a test-only 403.
+                        app.UseMiddleware<ExceptionHandlingMiddleware>();
                         app.UseRouting();app.UseAuthentication();app.UseAuthorization();
                         app.UseEndpoints(routes=>{
                             routes.MapControllers();
@@ -231,6 +227,49 @@ public sealed class C0103M0306DurableTenantAuditMysql84Tests
                     req.Headers.Authorization=new AuthenticationHeaderValue(
                         "Bearer",token);
                 using var response=await http.SendAsync(req);
+                var body=await response.Content.ReadAsStringAsync();
+                if(response.StatusCode==HttpStatusCode.OK)
+                {
+                    using var document=JsonDocument.Parse(body);
+                    var envelope=document.RootElement;
+                    Assert.True(envelope.GetProperty("success").GetBoolean());
+                    var data=envelope.GetProperty("data");
+                    Assert.Equal(tenant,data.GetProperty("empresaId").GetInt32());
+                    Assert.Equal(tenant==tenantA?"C0103 Tenant A":"C0103 Tenant B",
+                        data.GetProperty("nombre").GetString());
+                    Assert.Equal(1L,data.GetProperty("version").GetInt64());
+                    var expected=new[] {"empresaId","nombre","rtn","direccion","logoUrl",
+                        "moneda","zonaHoraria","impuestosJson","emisionJson","correoRemitente",
+                        "correoNombreRemitente","correoConfigurado","version","plantillasCorreo"};
+                    Assert.Equal(expected.OrderBy(x=>x),data.EnumerateObject()
+                        .Select(x=>x.Name).OrderBy(x=>x));
+                    Assert.False(data.GetProperty("correoConfigurado").GetBoolean());
+                }
+                else if(response.StatusCode==HttpStatusCode.Forbidden ||
+                    response.StatusCode==HttpStatusCode.InternalServerError)
+                {
+                    using var document=JsonDocument.Parse(body);
+                    var envelope=document.RootElement;
+                    Assert.False(envelope.GetProperty("success").GetBoolean());
+                    Assert.Equal(JsonValueKind.Null,envelope.GetProperty("data").ValueKind);
+                    Assert.Empty(envelope.GetProperty("errors").EnumerateArray());
+                    var message=envelope.GetProperty("message").GetString();
+                    Assert.False(string.IsNullOrWhiteSpace(message));
+                    if(response.StatusCode==HttpStatusCode.InternalServerError)
+                        Assert.StartsWith("Ocurrió un error interno.",message);
+                    Assert.DoesNotContain("C0103 Tenant",body,StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain("Exception",body,StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain("ConfigEmpresa",body,StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain("password",body,StringComparison.OrdinalIgnoreCase);
+                    if(token is not null) Assert.DoesNotContain(token,body);
+                }
+                else if(response.StatusCode==HttpStatusCode.ServiceUnavailable)
+                {
+                    using var document=JsonDocument.Parse(body);
+                    Assert.Equal("CONFIG_AUDIT_NOT_DURABLE",
+                        document.RootElement.GetProperty("code").GetString());
+                    Assert.Single(document.RootElement.EnumerateObject());
+                }
                 return response.StatusCode;
             }
 
@@ -247,6 +286,8 @@ public sealed class C0103M0306DurableTenantAuditMysql84Tests
                 await ProbeActualMvc(tenantB,SignedToken(actorA),tenantB));
             Assert.Equal(HttpStatusCode.Forbidden,
                 await ProbeActualMvc(tenantA,SignedToken(actorA),tenantB));
+            Assert.Equal(HttpStatusCode.Forbidden,
+                await ProbeActualMvc(tenantA,SignedToken(actorB),tenantA));
             Assert.Equal(4,logger.Emitted);
             await using (var db=new AppDbContext(options))
             {
@@ -281,6 +322,16 @@ public sealed class C0103M0306DurableTenantAuditMysql84Tests
             }
             Assert.Equal(HttpStatusCode.ServiceUnavailable,await Probe(tenantA,SignedToken(actorA)));
             Assert.Equal(HttpStatusCode.ServiceUnavailable,
+                await ProbeActualMvc(tenantA,SignedToken(actorA),tenantA));
+            // Force an actual read failure only in this disposable schema, after
+            // all prior durable audit assertions. The real middleware must sanitize it.
+            await using (var db=new AppDbContext(options))
+            {
+                var table=db.Model.FindEntityType(typeof(PlantillaCorreoEmpresa))!.GetTableName()!;
+                Assert.Matches("^[A-Za-z0-9_]+$",table);
+                await db.Database.ExecuteSqlRawAsync("DROP TABLE "+(char)96+table+(char)96);
+            }
+            Assert.Equal(HttpStatusCode.InternalServerError,
                 await ProbeActualMvc(tenantA,SignedToken(actorA),tenantA));
             Assert.Equal(4,logger.Emitted);
         }

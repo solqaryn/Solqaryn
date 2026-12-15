@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 - DEV03 C01-03.M05.02 contrato HTTP/DTO y errores seguros
+- Extiende fixture JWT/Oracle MySQL aislado con middleware de producción, DTO allowlist A/B, 403 bidireccional, 503 audit fail-closed y 500 por fallo SQL en esquema descartable; conserva comprobaciones de auditoría y revocación. 429 no aplica a GET tenant: Program limita AuthLogin, sin política global. No cambia runtime, UI, esquema productivo ni permisos. A0 revisión estática; primera compilación e integración CI pendientes. Rollback por revert ordinario en dev.
+
 ## 2026-12-14 DEV03 C14-02.M06.06 - fixture host/cache y UoW real
 
 - EVENT=DEV03-3ABF6E5F-C1402-UOW-FF; V17=2000002089. Corrige la composición del TestServer HTTP/MySQL al registrar el mismo IUnitOfWork scoped real que Program.cs exige desde da1fde4a. Fallo observado en job 152182118620 (188/189): CategoriaService no resolvía IUnitOfWork; se mantienen todas las aserciones, aislamiento, repositorios y pruebas originales. Solo fixture y CHANGELOG; no cambio runtime, autorización, datos ni esquema. Revisión estática, primera CI correctiva pendiente; no A5/LISTO terminal. Revert ordinario dev.
