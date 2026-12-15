@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { auditCssTextContrast } from './css-text-contrast';
 import { expect, test } from '@playwright/test';
 
@@ -90,4 +91,52 @@ test('JWT y MySQL reales: datos, vacío, errores controlados y recuperación de 
     expect((await recuperada).status()).toBe(200);
     await expect(tarjeta.getByText(fixture, { exact: true }).first()).toBeVisible();
   }
+
+  // Native 500: only the disposable, single-company GitHub-hosted fixture.
+  // No route interception, runtime configuration, permission or tenant changes.
+  expect(process.env['GITHUB_ACTIONS']).toBe('true');
+  expect(process.env['GITHUB_REPOSITORY']?.toLowerCase()).toBe('solqaryn/solqaryn');
+  expect(process.env['GITHUB_REF']).toBe('refs/heads/dev');
+  expect(process.env['RUNNER_ENVIRONMENT']).toBe('github-hosted');
+  expect(process.env['ConnectionStrings__DefaultConnection']).toBe(
+    'Server=127.0.0.1;Port=3306;Database=solqaryn_c1504_real_ci;User=root;Password=root;SslMode=Disabled;AllowPublicKeyRetrieval=True;'
+  );
+  const containers = execFileSync('docker', ['ps', '--filter', 'ancestor=mysql:8.4', '--format', '{{.ID}}'],
+    { encoding: 'utf8', timeout: 10000 }).trim().split(/\s+/);
+  expect(containers).toHaveLength(1);
+  const container = containers[0]!;
+  expect(container).toMatch(/^[0-9a-f]{12,64}$/);
+  const sql = (statement: string) => execFileSync('docker', [
+    'exec', container, 'mysql', '-uroot', '-proot', 'solqaryn_c1504_real_ci', '-Nse', statement
+  ], { encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  expect(sql('SELECT DATABASE()')).toBe('solqaryn_c1504_real_ci');
+  expect(sql('SELECT COUNT(*) FROM Empresas')).toBe('1');
+  expect(sql("SELECT COUNT(*) FROM RegistrosAuditoria WHERE EmpresaId=1 AND Descripcion='C0303_AUDIT_FIXTURE_A_20261214'")).toBe('1');
+  const tables = () => sql("SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('RegistrosAuditoria','C0303NativeFaultFixture') ORDER BY TABLE_NAME");
+  expect(tables()).toBe('RegistrosAuditoria');
+  try {
+    // Reversible metadata fault on the ephemeral fixture only; never delete data.
+    sql('RENAME TABLE RegistrosAuditoria TO C0303NativeFaultFixture');
+    expect(tables()).toBe('C0303NativeFaultFixture');
+    const native = page.waitForResponse(r => esLectura(r.url()) && r.request().method() === 'GET');
+    await page.getByRole('button', { name: 'Aplicar búsqueda' }).click();
+    const response = await native;
+    expect(response.status()).toBe(500);
+    const body = await response.text();
+    expect(body).not.toMatch(/RegistrosAuditoria|C0303NativeFaultFixture|MySqlException|StackTrace/i);
+    await expect(tarjeta.getByRole('alert')).toBeVisible();
+    await expect(tarjeta.getByText(fixture, { exact: true })).toHaveCount(0);
+    await tarjeta.screenshot({ path: info.outputPath('C0303_NATIVE_500.png') });
+  } finally {
+    // Reconcile actual metadata before restoring, including uncertain command results.
+    if (tables() === 'C0303NativeFaultFixture') {
+      sql('RENAME TABLE C0303NativeFaultFixture TO RegistrosAuditoria');
+    }
+    expect(tables()).toBe('RegistrosAuditoria');
+  }
+  const restaurada = page.waitForResponse(r => esLectura(r.url()) && r.request().method() === 'GET');
+  await tarjeta.getByRole('button', { name: 'Volver a consultar' }).press('Enter');
+  expect((await restaurada).status()).toBe(200);
+  await expect(tarjeta.getByText(fixture, { exact: true }).first()).toBeVisible();
+  await expect(tarjeta.getByRole('alert')).toHaveCount(0);
 });

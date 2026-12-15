@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV04 / C03-03.M04.02 — HTTP 500 nativo (CI descartable)
+- DEV04-9F3B6E96: añade prueba Chromium del error real del backend y recuperación, con fallo reversible de metadatos únicamente en MySQL fixture aislado GitHub-hosted, guardas de rama/repositorio/servidor/esquema/contenedor/empresa y restauración verificada en finally. No se altera runtime, RBAC ni cuarentena multiempresa. A0 revisión estática; compilación/CI exacta pendientes, sin A5 ni LISTO. Las pruebas anteriores con route.fulfill siguen siendo controladas; no se equiparan al error nativo.
+
 ## 2026-12-15 — DEV03 C02-03.M05.02 contrato HTTP de membresías y errores
 - EVENT=DEV03-32A4E4AA-C0203M0502-FF; V17=2000000387; R2. Prueba dirigida del controlador real de gestión, JWT firmado, autoridad global viva y MySQL Oracle efímero 8.4 A/B: DTO acotado, denegación de JWT falso y administrador empresarial, revocación, error de consulta real 500 sanitizado y recuperación. 429 generado por middleware ASP.NET Core con política sólo de host de prueba; la política productiva AuthLogin no se atribuye a gestión. Sin cambios de código runtime, IAM, permisos, UI ni migraciones. A0 revisión estática del diff; sin checkout/.NET local, primera compilación e integración CI pendientes. No A5 ni LISTO anticipado; revert ordinario dev.
 
