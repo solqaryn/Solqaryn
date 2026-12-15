@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 - DEV03 C01-03.M05.03 persistencia y rollback aislado
+- Fixture separado real EF/Oracle MySQL: dos configuraciones A/B, rollback tras SaveChanges por UnitOfWork real y lectura desde contexto nuevo; commit positivo A con B intacto, versiones y cardinalidad. No sustituye JWT/RBAC HTTP de fixture M03.06/M05.02. Sin cambios runtime, datos compartidos, UI ni proveedor externo. Primera compilación/CI pendientes; revert ordinario en dev.
+
 ## 2026-12-14 - DEV03 C01-03.M05.02 contrato HTTP/DTO y errores seguros
 - Extiende fixture JWT/Oracle MySQL aislado con middleware de producción, DTO allowlist A/B, 403 bidireccional, 503 audit fail-closed y 500 por fallo SQL en esquema descartable; conserva comprobaciones de auditoría y revocación. 429 no aplica a GET tenant: Program limita AuthLogin, sin política global. No cambia runtime, UI, esquema productivo ni permisos. A0 revisión estática; primera compilación e integración CI pendientes. Rollback por revert ordinario en dev.
 
