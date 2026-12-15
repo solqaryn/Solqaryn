@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4e14fe01d2693d5d88140afed8b6e58f9beb5968' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '59350a6320f5f216a03cd745cc2c422fc53214d0' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 42
     environment: QA
@@ -49,9 +49,9 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 4e14fe01d2693d5d88140afed8b6e58f9beb5968
-          git diff --quiet 4e14fe01d2693d5d88140afed8b6e58f9beb5968 HEAD -- backend frontend scripts .agents render.yaml AGENTS.md docs/PROJECT_SCOPE_LOCK.md
-          gh api repos/solqaryn/Solqaryn/actions/runs/49448535097 | jq -e '.head_sha=="4e14fe01d2693d5d88140afed8b6e58f9beb5968" and .head_branch=="qa" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          test "$(git rev-parse HEAD^)" = 59350a6320f5f216a03cd745cc2c422fc53214d0
+          git diff --quiet 59350a6320f5f216a03cd745cc2c422fc53214d0 HEAD -- backend frontend scripts .agents render.yaml AGENTS.md docs/PROJECT_SCOPE_LOCK.md
+          gh api repos/solqaryn/Solqaryn/actions/runs/49460687925 | jq -e '.head_sha=="59350a6320f5f216a03cd745cc2c422fc53214d0" and .head_branch=="qa" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
           python3 -m py_compile .github/qa/qa-lote44-account-order.py
           python3 .github/qa/qa-lote44-account-order.py --self-test
           node --check .github/qa/qa-lote44-account-order.mjs

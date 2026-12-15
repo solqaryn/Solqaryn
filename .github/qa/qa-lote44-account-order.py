@@ -18,9 +18,9 @@ from qa_lote43_transport import post_context
 # Reuse exact previously certified DB identity, transport and owner resolvers.
 from qa_lote43_transport import public, sql, read, number, db_identity, owner_id, products, await_categories
 
-PARENT = '4e14fe01d2693d5d88140afed8b6e58f9beb5968'
-FIRST_LIVE = '4e14fe01d2693d5d88140afed8b6e58f9beb5968'
-SOURCE = '4e14fe01d2693d5d88140afed8b6e58f9beb5968'
+PARENT = '59350a6320f5f216a03cd745cc2c422fc53214d0'
+FIRST_LIVE = '59350a6320f5f216a03cd745cc2c422fc53214d0'
+SOURCE = '59350a6320f5f216a03cd745cc2c422fc53214d0'
 WORKFLOW = 'QA - Lote 44 cuenta y pedido LIVE'
 TABLES = ('TiendaSesionesCliente','PedidoVentaDetalles','PedidosVenta','TiendaCuentasCliente','Clientes','ExistenciasVariante','ProductoVariantes','Productos','Almacenes','Sucursales','Categorias')
 
@@ -331,7 +331,7 @@ SELECT @c,@s,@w,@p,@v,@e,@ca,@cb,@aa,@ab,@o,@d;""",'create isolated checkout fix
     path=Path(os.environ['RUNNER_TEMP'])/'qa44-residual.json'
     ev=json.loads(path.read_text())
     require(ev.get('browser')=='PASS' and ev.get('writes')==0 and ev.get('widths')==16,'Browser evidence incomplete')
-    ev.update(result='PASS',backend=pair[0],frontend=pair[1],cleanup='PASS',causalCi=49448535097,preInsertFingerprint=j['baseline'],nonFixturePreservation='PASS')
+    ev.update(result='PASS',backend=pair[0],frontend=pair[1],cleanup='PASS',causalCi=49460687925,preInsertFingerprint=j['baseline'],nonFixturePreservation='PASS')
     path.write_text(json.dumps(ev,indent=2))
     print('QA_LOTE44_LIVE_CERTIFICATION=PASS',flush=True)
 
