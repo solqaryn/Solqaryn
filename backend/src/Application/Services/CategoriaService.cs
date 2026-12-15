@@ -11,12 +11,14 @@ public class CategoriaService : ICategoriaService
     private readonly ICategoriaRepository _repository;
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditoriaService _auditoria;
+    private readonly IUnitOfWork _unitOfWork;
 
-    public CategoriaService(ICategoriaRepository repository, ICurrentUserService currentUser, IAuditoriaService auditoria)
+    public CategoriaService(ICategoriaRepository repository, ICurrentUserService currentUser, IAuditoriaService auditoria, IUnitOfWork unitOfWork)
     {
         _repository = repository;
         _currentUser = currentUser;
         _auditoria = auditoria;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<List<CategoriaDto>> GetAllAsync()
@@ -37,7 +39,10 @@ public class CategoriaService : ICategoriaService
         return categoria is null ? null : ToDto(categoria);
     }
 
-    public async Task<CategoriaDto> CreateAsync(CreateCategoriaDto dto)
+    public Task<CategoriaDto> CreateAsync(CreateCategoriaDto dto) =>
+        ExecuteMutationAsync(() => CreateCoreAsync(dto));
+
+    private async Task<CategoriaDto> CreateCoreAsync(CreateCategoriaDto dto)
     {
         if (await _repository.ExisteNombreAsync(dto.Nombre))
             throw new BusinessRuleException($"Ya existe una categoría con el nombre '{dto.Nombre}'.");
@@ -54,12 +59,15 @@ public class CategoriaService : ICategoriaService
 
         await _repository.AddAsync(categoria);
         await _repository.SaveChangesAsync();
-        await _auditoria.RegistrarAsync(ModuloSistema.Categorias, AccionPermiso.Crear, $"Categoría creada: {categoria.Nombre}", categoria.Id);
+        await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Categorias, AccionPermiso.Crear, $"Categoría creada: {categoria.Nombre}", categoria.Id, entidad: nameof(Categoria));
 
         return ToDto(categoria);
     }
 
-    public async Task<CategoriaDto?> UpdateAsync(int id, UpdateCategoriaDto dto)
+    public Task<CategoriaDto?> UpdateAsync(int id, UpdateCategoriaDto dto) =>
+        ExecuteMutationAsync(() => UpdateCoreAsync(id, dto));
+
+    private async Task<CategoriaDto?> UpdateCoreAsync(int id, UpdateCategoriaDto dto)
     {
         var categoria = await _repository.GetByIdAsync(id);
         if (categoria is null) return null;
@@ -77,12 +85,15 @@ public class CategoriaService : ICategoriaService
 
         _repository.Update(categoria);
         await _repository.SaveChangesAsync();
-        await _auditoria.RegistrarAsync(ModuloSistema.Categorias, AccionPermiso.Editar, $"Categoría actualizada: {categoria.Nombre}", categoria.Id);
+        await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Categorias, AccionPermiso.Editar, $"Categoría actualizada: {categoria.Nombre}", categoria.Id, entidad: nameof(Categoria));
 
         return ToDto(categoria);
     }
 
-    public async Task<CategoriaDto?> CambiarEstadoAsync(int id, bool activa)
+    public Task<CategoriaDto?> CambiarEstadoAsync(int id, bool activa) =>
+        ExecuteMutationAsync(() => CambiarEstadoCoreAsync(id, activa));
+
+    private async Task<CategoriaDto?> CambiarEstadoCoreAsync(int id, bool activa)
     {
         var categoria = await _repository.GetByIdAsync(id);
         if (categoria is null) return null;
@@ -95,16 +106,19 @@ public class CategoriaService : ICategoriaService
 
         _repository.Update(categoria);
         await _repository.SaveChangesAsync();
-        await _auditoria.RegistrarAsync(
+        await _auditoria.RegistrarEstrictoAsync(
             ModuloSistema.Categorias,
             activa ? AccionPermiso.Activar : AccionPermiso.Desactivar,
             $"Categoría {(activa ? "activada" : "desactivada")}: {categoria.Nombre}",
-            categoria.Id);
+            categoria.Id, entidad: nameof(Categoria));
 
         return ToDto(categoria);
     }
 
-    public async Task<bool> DeleteAsync(int id)
+    public Task<bool> DeleteAsync(int id) =>
+        ExecuteMutationAsync(() => DeleteCoreAsync(id));
+
+    private async Task<bool> DeleteCoreAsync(int id)
     {
         var categoria = await _repository.GetByIdConProductosAsync(id);
         if (categoria is null) return false;
@@ -120,8 +134,18 @@ public class CategoriaService : ICategoriaService
         _repository.Update(categoria);
         var eliminado = await _repository.SaveChangesAsync();
         if (eliminado)
-            await _auditoria.RegistrarAsync(ModuloSistema.Categorias, AccionPermiso.EliminarLogico, $"Categoría eliminada lógicamente: {categoria.Nombre}", categoria.Id);
+            await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Categorias, AccionPermiso.EliminarLogico, $"Categoría eliminada lógicamente: {categoria.Nombre}", categoria.Id, entidad: nameof(Categoria));
         return eliminado;
+    }
+
+    private async Task<T> ExecuteMutationAsync<T>(Func<Task<T>> operation)
+    {
+        T result = default!;
+        await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            result = await operation();
+        });
+        return result;
     }
 
     private static CategoriaDto ToDto(Categoria c, bool incluirConteo = true) => new()

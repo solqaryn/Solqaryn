@@ -19,7 +19,7 @@ public class CategoriaServiceTests
     {
         _currentUserMock.Setup(c => c.UsuarioId).Returns(1);
         _currentUserMock.Setup(c => c.NombreUsuario).Returns("admin");
-        _service = new CategoriaService(_repoMock.Object, _currentUserMock.Object, _auditoriaMock.Object);
+        _service = new CategoriaService(_repoMock.Object, _currentUserMock.Object, _auditoriaMock.Object, new FakeUnitOfWork());
     }
 
     [Fact]

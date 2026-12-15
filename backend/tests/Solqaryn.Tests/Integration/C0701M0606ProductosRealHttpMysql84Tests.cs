@@ -1553,6 +1553,89 @@ public sealed class C0701M0606ProductosRealHttpMysql84Tests
                 Assert.Equal(HttpStatusCode.ServiceUnavailable, defaultOff.StatusCode);
             pilotConfig["MultiEmpresa:PrivateReadPilotEnabled"] = "true";
 
+            // C07-01.M06.06: category mutations and strict audit share the real
+            // MySQL transaction. No HTTP write pilot is enabled by this proof.
+            foreach (var (categoryTenant, categoryActorId, categoryActorName, categoryForeignId) in new[]
+            {
+                (a.Id, userA.Id, userA.NombreUsuario, pilotCategoryBId),
+                (b.Id, userB.Id, userB.NombreUsuario, pilotCategoryAId)
+            })
+            {
+                var catContext = new DefaultHttpContext();
+                catContext.Items[Solqaryn.Application.Security.VerifiedCommercialTenant
+                    .AuthorizedEmpresaIdItemKey] = categoryTenant;
+                var catAccessor = new HttpContextAccessor { HttpContext = catContext };
+                var catActor = new Mock<ICurrentUserService>();
+                catActor.SetupGet(x => x.UsuarioId).Returns(categoryActorId);
+                catActor.SetupGet(x => x.NombreUsuario).Returns(categoryActorName);
+                var catName = "C0701CategoryAtomic" + Guid.NewGuid().ToString("N");
+                int catId;
+                await using (var catDb = new AppDbContext(options,
+                    tenantHttpContextAccessor: catAccessor))
+                {
+                    var audit = new AuditoriaService(new AuditoriaRepository(catDb),
+                        catActor.Object, catAccessor,
+                        Microsoft.Extensions.Logging.Abstractions.NullLogger<AuditoriaService>.Instance);
+                    var service = new CategoriaService(new CategoriaRepository(catDb),
+                        catActor.Object, audit, new UnitOfWork(catDb));
+                    catId = (await service.CreateAsync(new CreateCategoriaDto
+                    {
+                        Nombre = catName
+                    })).Id;
+                    Assert.True(catId > 0);
+                    Assert.Null(await service.UpdateAsync(categoryForeignId,
+                        new UpdateCategoriaDto { Nombre = catName + "foreign" }));
+                    Assert.Null(await service.CambiarEstadoAsync(categoryForeignId, false));
+                    Assert.False(await service.DeleteAsync(categoryForeignId));
+                }
+
+                var catFailedAudit = new Mock<IAuditoriaService>();
+                catFailedAudit.Setup(x => x.RegistrarEstrictoAsync(
+                        It.IsAny<ModuloSistema>(), It.IsAny<AccionPermiso>(),
+                        It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(),
+                        It.IsAny<object?>(), It.IsAny<object?>(), It.IsAny<string?>(),
+                        It.IsAny<string>(), It.IsAny<string?>()))
+                    .ThrowsAsync(new InvalidOperationException("CATEGORY_AUDIT_SINK_UNAVAILABLE"));
+                var failedName = catName + "failed";
+                foreach (var mutation in new Func<CategoriaService, Task>[]
+                {
+                    svc => svc.CreateAsync(new CreateCategoriaDto { Nombre = failedName }),
+                    svc => svc.UpdateAsync(catId, new UpdateCategoriaDto { Nombre = failedName }),
+                    svc => svc.CambiarEstadoAsync(catId, false),
+                    svc => svc.DeleteAsync(catId)
+                })
+                {
+                    await using var catFailureDb = new AppDbContext(options,
+                        tenantHttpContextAccessor: catAccessor);
+                    var service = new CategoriaService(new CategoriaRepository(catFailureDb),
+                        catActor.Object, catFailedAudit.Object, new UnitOfWork(catFailureDb));
+                    var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => mutation(service));
+                    Assert.Equal("CATEGORY_AUDIT_SINK_UNAVAILABLE", failure.Message);
+                    await using var catRollbackReadback = new AppDbContext(options);
+                    var stored = await catRollbackReadback.Categorias.IgnoreQueryFilters().AsNoTracking()
+                        .Where(x => x.Id == catId)
+                        .Select(x => new { x.Nombre, x.Activa, x.Eliminada,
+                            Owner = EF.Property<int?>(x, "EmpresaId") }).SingleAsync();
+                    Assert.Equal(catName, stored.Nombre);
+                    Assert.True(stored.Activa);
+                    Assert.False(stored.Eliminada);
+                    Assert.Equal(categoryTenant, stored.Owner);
+                    Assert.False(await catRollbackReadback.Categorias.IgnoreQueryFilters()
+                        .AnyAsync(x => x.Nombre == failedName));
+                    var receipt = await catRollbackReadback.RegistrosAuditoria.IgnoreQueryFilters()
+                        .AsNoTracking().SingleAsync(x => x.Modulo == ModuloSistema.Categorias
+                            && x.ReferenciaId == catId && x.Entidad == nameof(Categoria));
+                    Assert.Equal(AccionPermiso.Crear, receipt.Accion);
+                    Assert.Equal(categoryTenant, receipt.EmpresaId);
+                    Assert.Equal(categoryActorId, receipt.UsuarioId);
+                }
+                catFailedAudit.Verify(x => x.RegistrarEstrictoAsync(
+                    ModuloSistema.Categorias, It.IsAny<AccionPermiso>(),
+                    It.IsAny<string>(), It.IsAny<int?>(), nameof(Categoria),
+                    It.IsAny<object?>(), It.IsAny<object?>(), It.IsAny<string?>(),
+                    It.IsAny<string>(), It.IsAny<string?>()), Times.Exactly(4));
+            }
+
             // V31: existing normalized color master with physical shadow ownership.
             // No generic attribute, sharing or stock semantics are assumed.
             var colorPermission = await db.Permisos.IgnoreQueryFilters()

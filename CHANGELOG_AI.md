@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 DEV01 C07-01.M06.06 - auditoría atómica de categorías
+
+- R2: CategoriaService usa UoW real y auditoría estricta en alta, edición, estado y baja; conserva autorización y rutas existentes. Regresión MySQL aislada A/B: alta con recibo real, negativas cruzadas y cuatro fallos de auditoría con rollback y readback físico por tenant. Primera compilación y ejecución dirigidas pendientes en CI, sin checkout .NET local. V17 2000001045; revert normal; sin A5/LISTO anticipado.
+
 ## 2026-12-14 DEV01 C07-01.M06.06 - matriz terminal ownership y compatibilidad ERP
 
 - E1045: matriz de siete áreas con autoridad, consumidor ERP, evidencia causal MySQL 189/189 exacta y límites; identifica brecha de atomicidad de auditoría en categorías. R0 documental, sin cambios runtime/RBAC/DB. V17 2000001045; A4 nuevo SHA pendiente, A5/LISTO no anticipados.
