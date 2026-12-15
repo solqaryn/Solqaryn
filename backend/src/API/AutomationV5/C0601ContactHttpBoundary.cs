@@ -77,6 +77,7 @@ public sealed class C0601ContactHttpBoundary : IDisposable
             if (current is null || !current.SourceVersionVerified || !current.InstitutionalScope ||
                 !current.LegalApprovalVerified || !current.RetentionApprovalVerified ||
                 !current.ContactEnabled || current.Revoked || current.HttpPolicy != _profile ||
+                !C0601ContactConsentPreflight.HasVerifiedContactPolicies(current) ||
                 !string.Equals(current.Revision, _profile.Revision, StringComparison.Ordinal) ||
                 !string.Equals(current.ContentSha256, _profile.ContentSha256, StringComparison.Ordinal) ||
                 now.Offset != TimeSpan.Zero || current.ValidFromUtc.Offset != TimeSpan.Zero ||

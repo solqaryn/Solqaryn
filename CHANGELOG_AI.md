@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-14 DEV03 C06-01.M06.06 - OP07 fail-closed before PII read
+
+- R2: deny 503 before body read when input/admission policy is absent, unverified or invalid; reuse existing validators, no new authority or active capture route.
+- Extend isolated MySQL 8.4 regression with six policy cases, zero body stream position and unchanged durable rows. Prior positive/negative scenarios preserved. First compilation and causal integration pending CI; local .NET toolchain unavailable. Institutional source, retention and authorized composition remain unproven; no A5/LISTO claim.
+
 ## 2026-12-14 - DEV04 C06-04.M03.05: detectar alias de estados agotados
 
 - TASK_ID=6aeacb7820ac8191b7d768a6f33dfa09; RUN_ID=0258e07c-75bc-832f-990c-941221d28f5c; BASE_HEAD=410ffdeacdb0c9f26ba01fbb26457e04315f7205; V17=2000000990; R5. R2: con collation insensible a mayusculas, la busqueda de trabajos agotados con CAST binario omitia aliases pending/leased y dejaba filas activas fuera de ambos selectores. Buscar candidatos con la misma collation del selector normal, conservar validacion ordinal y fence binario de UPDATE; no normalizar ni despachar filas corruptas. Regresion MySQL aislado para ambos estados, readback exacto y casos restaurados, preserva tenant/cliente. Sin cambios API, esquema, permisos, DI ni proveedor. Revision estatica, sin checkout/.NET; primera compilacion y CI causal pendientes. Scope base 49431799807/V5 49431800247 SUCCESS; rollback revert ordinario dev. No acredita consumidor CUSTOMER ni A5/LISTO.

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Hosting;
 using Solqaryn.API.AutomationV5;
@@ -213,6 +214,30 @@ public sealed class C0601M0606ContactAdmissionMysqlTests
                 using var invalidClient = invalidHost.GetTestClient();
                 Assert.Equal(HttpStatusCode.ServiceUnavailable, await Send(invalidClient, "{"));
                 Assert.Equal(HttpStatusCode.ServiceUnavailable, await Send(invalidClient, Body("http0006")));
+                Assert.Equal(7L, await Rows(isolated));
+            }
+            // Unapproved D04/OPT09 policy must deny before allocating or
+            // reading contact bytes, even when HTTP policy and consent match.
+            foreach (var unavailable in new[]
+            {
+                verified with { InputLimits = null },
+                verified with { InputLimits = (verified.InputLimits!) with { SecurityApprovalVerified = false } },
+                verified with { InputLimits = (verified.InputLimits!) with { MaxMessageLength = 0 } },
+                verified with { AdmissionPolicy = null },
+                verified with { AdmissionPolicy = (verified.AdmissionPolicy!) with { SourceVerified = false } },
+                verified with { AdmissionPolicy = (verified.AdmissionPolicy!) with { MaxGlobal = 1 } }
+            })
+            {
+                source.Value = unavailable;
+                using var deniedBoundary = new C0601ContactHttpBoundary(profile, source, clock, worker2);
+                using var bodyStream = new System.IO.MemoryStream(Encoding.UTF8.GetBytes("{"));
+                var context = new DefaultHttpContext();
+                context.Request.Method = HttpMethods.Post;
+                context.Request.ContentType = "application/json";
+                context.Request.ContentLength = bodyStream.Length;
+                context.Request.Body = bodyStream;
+                Assert.Equal(503, await deniedBoundary.HandleAsync(context.Request));
+                Assert.Equal(0L, bodyStream.Position);
                 Assert.Equal(7L, await Rows(isolated));
             }
             source.Value = verified;

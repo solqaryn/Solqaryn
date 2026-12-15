@@ -58,10 +58,7 @@ public sealed class C0601ContactAdmissionGate
     {
         cancellationToken.ThrowIfCancellationRequested();
         var limits = snapshot.AdmissionPolicy;
-        if (limits is null || !limits.SourceVerified || !limits.SecurityApprovalVerified ||
-            limits.MaxPerPartition <= 0 || limits.MaxGlobal < limits.MaxPerPartition ||
-            limits.RateWindow <= TimeSpan.Zero || limits.ReplayWindow <= TimeSpan.Zero ||
-            limits.RateWindow.Ticks % 10 != 0 || limits.ReplayWindow.Ticks % 10 != 0)
+        if (limits is null || !HasVerifiedAdmissionPolicy(limits))
             return new("CONTACT_ADMISSION_POLICY_UNAVAILABLE", false);
 
         try
@@ -118,6 +115,12 @@ public sealed class C0601ContactAdmissionGate
             return new("CONTACT_ADMISSION_UNAVAILABLE", false);
         }
     }
+
+    internal static bool HasVerifiedAdmissionPolicy(C0601ContactAdmissionPolicy? limits) =>
+        limits is not null && limits.SourceVerified && limits.SecurityApprovalVerified &&
+        limits.MaxPerPartition > 0 && limits.MaxGlobal >= limits.MaxPerPartition &&
+        limits.RateWindow > TimeSpan.Zero && limits.ReplayWindow > TimeSpan.Zero &&
+        limits.RateWindow.Ticks % 10 == 0 && limits.ReplayWindow.Ticks % 10 == 0;
 
     private string Digest(string domain, string value) => Convert.ToHexString(
         HMACSHA256.HashData(_digestKey, Encoding.UTF8.GetBytes(domain + value))).ToLowerInvariant();

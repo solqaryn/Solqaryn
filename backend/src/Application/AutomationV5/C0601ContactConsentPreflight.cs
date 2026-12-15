@@ -160,10 +160,7 @@ public sealed class C0601ContactConsentPreflight(
         if (validatePayload)
         {
             var limits = policy.InputLimits;
-            if (limits is null || !limits.SourceVerified || !limits.SecurityApprovalVerified ||
-                limits.MaxNameLength < 0 || limits.MaxEmailLength <= 0 ||
-                limits.MaxMessageLength <= 0 || limits.MinNonceLength <= 0 ||
-                limits.MaxNonceLength < limits.MinNonceLength)
+            if (limits is null || !HasVerifiedInputLimits(limits))
                 return Deny("CONTACT_INPUT_POLICY_UNAVAILABLE");
 
             var valid = ValidPayload(payload, limits);
@@ -182,6 +179,18 @@ public sealed class C0601ContactConsentPreflight(
         // No capture or admission grant. No SMTP or event is sent.
         return new("CONTACT_CONSENT_CANDIDATE_ONLY", true);
     }
+
+    // Readiness only: no capture or admission authority. Share the same
+    // validators with the HTTP boundary so unapproved policy cannot read PII.
+    public static bool HasVerifiedContactPolicies(C0601ContactPolicySnapshot snapshot) =>
+        HasVerifiedInputLimits(snapshot.InputLimits) &&
+        C0601ContactAdmissionGate.HasVerifiedAdmissionPolicy(snapshot.AdmissionPolicy);
+
+    private static bool HasVerifiedInputLimits(C0601ContactInputLimits? limits) =>
+        limits is not null && limits.SourceVerified && limits.SecurityApprovalVerified &&
+        limits.MaxNameLength >= 0 && limits.MaxEmailLength > 0 &&
+        limits.MaxMessageLength > 0 && limits.MinNonceLength > 0 &&
+        limits.MaxNonceLength >= limits.MinNonceLength;
 
     private static bool ValidPayload(ContactPayload? payload, C0601ContactInputLimits limits)
     {
