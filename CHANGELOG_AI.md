@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV04 / C03-03.M04.02 — denegación HTTP 403 real
+- EVENT=DEV04-158BCD74-C0303M0402-NATIVE403; V17=2000000525. Añade oráculo Chromium sobre API y JWT reales: selector tenant explícitamente inválido como entrada negativa, sin simular la respuesta, sin modificar permisos ni configuración, verifica 403, alerta segura, limpieza, captura y recuperación 200 al retirar la entrada inválida. No acredita revocación adicional ni selección positiva Angular A/B; conserva cuarentena y distingue 404/429 controlados. A0 revisión estática; primera compilación/CI causal pendiente, sin A5 ni LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV03 C08-03.M03.05 integración real del proveedor aislado
 - EVENT=DEV03-5474239C-C0803M0305-HTTP-FF; V17=2000001242. Cierra brecha de evidencia entre fuente real JWT/RBAC y proveedor aislado: composición DI sólo TestServer, JWT firmado y permisos explícitos en Oracle EF MySQL, dos tenants y mismo miembro sintético con planes distintos; positivos A/B, negativos cruzados, sin JWT, firma falsa, sucursal, inexistente, permiso desactivado/revocado, B no afectado. Conserva guardia loopback y esquema descartable, sin cambiar código productivo, rutas, grants reales, hardware ni ERP. A0 revisión estática; primera CI causal pendiente, no A5/LISTO; rollback revert ordinario dev.
 

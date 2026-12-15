@@ -139,4 +139,33 @@ test('JWT y MySQL reales: datos, vacío, errores controlados y recuperación de 
   expect((await restaurada).status()).toBe(200);
   await expect(tarjeta.getByText(fixture, { exact: true }).first()).toBeVisible();
   await expect(tarjeta.getByRole('alert')).toHaveCount(0);
+
+  // Native 403: send an explicitly invalid tenant selector to the real API.
+  // The original authenticated request is preserved except for that selector.
+  // This is a negative transport input, not an intercepted response or a grant.
+  const invalidSelector = async (route: import('@playwright/test').Route) => {
+    if (route.request().method() !== 'GET') { await route.continue(); return; }
+    const headers = await route.request().allHeaders();
+    expect(/^Bearer \S+$/.test(headers.authorization ?? '')).toBe(true);
+    await route.continue({ headers: { ...headers, 'x-empresa-id': '0' } });
+  };
+  await page.route(esLectura, invalidSelector);
+  try {
+    const denied = page.waitForResponse(r => esLectura(r.url()) && r.request().method() === 'GET');
+    await page.getByRole('button', { name: 'Aplicar búsqueda' }).click();
+    const response = await denied;
+    expect(response.status()).toBe(403);
+    expect(await response.text()).not.toContain(fixture);
+    await expect(tarjeta.getByRole('alert')).toContainText('No tienes permiso para consultar esta bitácora.');
+    await expect(tarjeta.getByText(fixture, { exact: true })).toHaveCount(0);
+    await expect(tarjeta).toHaveAttribute('aria-busy', 'false');
+    await tarjeta.screenshot({ path: info.outputPath('C0303_NATIVE_403_INVALID_SELECTOR.png') });
+  } finally {
+    await page.unroute(esLectura, invalidSelector);
+  }
+  const authorizedAgain = page.waitForResponse(r => esLectura(r.url()) && r.request().method() === 'GET');
+  await tarjeta.getByRole('button', { name: 'Volver a consultar' }).press('Enter');
+  expect((await authorizedAgain).status()).toBe(200);
+  await expect(tarjeta.getByText(fixture, { exact: true }).first()).toBeVisible();
+  await expect(tarjeta.getByRole('alert')).toHaveCount(0);
 });
