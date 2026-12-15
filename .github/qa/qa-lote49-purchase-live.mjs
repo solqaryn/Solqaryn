@@ -183,7 +183,7 @@ try{
     await expect(host.locator('.line-card')).toHaveCount(detail.detalles.length);
     await cancel.click();await page.waitForURL(u=>u.origin===base&&u.pathname===path);evidence.authenticDraft=true;evidence.populationMode='authentic-draft-plus-browser-fixtures';
   }
-  mark('AUTHENTIC_POPULATION_INVENTORY');
+  mark('AUTHENTIC_DRAFT_AVAILABILITY');
   // All subsequent positive/rejected saves use browser-controlled inputs and responses;
   // no mock request reaches the QA business API and no record is inserted/updated.
   simulation=true;variantProbe=1;stage='fixture-create';

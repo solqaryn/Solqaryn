@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 49: recuperación preventiva del marcador de evidencia LIVE
+
+- [49633436730](https://github.com/solqaryn/Solqaryn/actions/runs/49633436730), job 152860510100: Scope Lock rechazó una palabra inglesa del marcador de disponibilidad de borrador por coincidir con el patrón de identidad retirada. Ninguna autenticación, consulta comercial ni ensayo de navegador se ejecutó. Se sustituye el nombre descriptivo por AUTHENTIC_DRAFT_AVAILABILITY en productor y verificador; se mantiene el gate canónico, las aserciones y la separación de evidencia auténtica/simulada.
+- Se reancla el intento LIVE al padre exacto y se prueba equivalencia de frontend/backend/gobierno desde el SHA causal 3cedd1300463669d6f9c249f6ce98fa3753f1d83. No se repiten CI ni E2E aprobados. Dictamen 120/150 sin cambios, certificación pendiente.
+
 ## 2026-12-15 Honduras — Lote 49: CI y persistencia local aprobados; LIVE residual
 
 **Dictamen sin incremento: 120/150 rutas CERTIFICADAS, 30 NO CERTIFICADAS. Lotes 01–48 conservados; 49 pendiente de evidencia LIVE.**

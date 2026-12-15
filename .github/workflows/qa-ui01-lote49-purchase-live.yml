@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '3cedd1300463669d6f9c249f6ce98fa3753f1d83' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'fed789ad18b7bcaefb348cc460ec11d06944ce03' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: QA
@@ -34,9 +34,10 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 3cedd1300463669d6f9c249f6ce98fa3753f1d83
+          test "$(git rev-parse HEAD^)" = fed789ad18b7bcaefb348cc460ec11d06944ce03
+          test "$(git rev-parse HEAD^^)" = 3cedd1300463669d6f9c249f6ce98fa3753f1d83
           test "$(gh api repos/solqaryn/Solqaryn/branches/qa --jq '.commit.sha')" = "$GITHUB_SHA"
-          git diff --quiet HEAD^ HEAD -- backend frontend scripts .agents render.yaml Dockerfile .dockerignore AGENTS.md docs/PROJECT_SCOPE_LOCK.md .github/workflows/qa-ci.yml .github/workflows/qa-ui01-cierre-unico.yml
+          git diff --quiet 3cedd1300463669d6f9c249f6ce98fa3753f1d83 HEAD -- backend frontend scripts .agents render.yaml Dockerfile .dockerignore AGENTS.md docs/PROJECT_SCOPE_LOCK.md .github/workflows/qa-ci.yml .github/workflows/qa-ui01-cierre-unico.yml
           for rid in 49615317639 49615318013; do
             gh api "repos/solqaryn/Solqaryn/actions/runs/$rid" | jq -e '.head_sha=="3cedd1300463669d6f9c249f6ce98fa3753f1d83" and .head_branch=="qa" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
           done
@@ -104,7 +105,7 @@ jobs:
           p=Path(os.environ['RUNNER_TEMP']); head=os.environ['GITHUB_SHA']
           pair=json.loads((p/'qa49-identity.json').read_text()); e=json.loads((p/'qa49-evidence.json').read_text())
           assert identity(head)==(pair['back'],pair['front']) and pair['head']==head and pair['front']==head
-          checks=['ANONYMOUS','TENANT_AUTHORITY','AUTHENTIC_CATALOG_RECOVERY','REAL_404_INVALID_ID','AUTHENTIC_POPULATION_INVENTORY','CREATE_VALIDATION_VARIANTS_TOTALS','CREATE_RESPONSIVE','CREATE_PENDING_REJECTION_IDEMPOTENCY','EDIT_HYDRATION_TOTALS','EDIT_RESPONSIVE','EDIT_PENDING_REJECTION','NON_DRAFT_DENIED','NO_BUSINESS_WRITES','LOGOUT']
+          checks=['ANONYMOUS','TENANT_AUTHORITY','AUTHENTIC_CATALOG_RECOVERY','REAL_404_INVALID_ID','AUTHENTIC_DRAFT_AVAILABILITY','CREATE_VALIDATION_VARIANTS_TOTALS','CREATE_RESPONSIVE','CREATE_PENDING_REJECTION_IDEMPOTENCY','EDIT_HYDRATION_TOTALS','EDIT_RESPONSIVE','EDIT_PENDING_REJECTION','NON_DRAFT_DENIED','NO_BUSINESS_WRITES','LOGOUT']
           assert e['head']==head and e['backend']==pair['back'] and e['frontend']==head and e['checks']==checks
           assert e['createWidths']==16 and e['editWidths']==16 and e['unexpectedWrites']==0 and e['simulatedSaves']==3 and e['authenticReads']>=7 and e['result']=='PASS'
           assert type(e['authenticDraft']) is bool and e['populationMode']==('authentic-draft-plus-browser-fixtures' if e['authenticDraft'] else 'browser-fixtures-only')
