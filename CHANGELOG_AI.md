@@ -12,6 +12,9 @@
 
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV03 C03-01.M03.06: auditoría estructurada de acceso y contexto
+- EVENT_ID=DEV03-3AC78E4F-C0301-AUTH-AUDIT-FF; V17=2000000451. R2: resultados de login, refresh, resolución y selección de contexto real con códigos fijos y correlación opaca generada por servidor; sin payload, credenciales, usuario, tenant, sucursal o excepción en el nuevo evento. Excepciones de esos endpoints saneadas y auditoría histórica de login conservada sin interpolar usuario en descripción. No modifica grants, JWT, DTO, esquema, proveedor ni UI; telemetría operativa no equivale a retención durable. A0 estática, primeras pruebas y compilación CI pendientes: negativos/positivos middleware, HTTP JWT/MySQL A/B en workflow V26, Scope Lock/V5 y regresión pertinente. Revert ordinario dev.
+
 ## 2026-12-15 — DEV02 C07-01.M06.06 — reparar fixture de identidad activa D03
 - EVENT=DEV02-BC949F94-C0701-TECH-FIXTURE; V17=2000001045. V22 run 49571190380/job 152636873071 falló por 1062 UX_ProductoVariantes_IdentidadActiva al reutilizar producto activo sin atributos. Sembrar productos propios distintos para ambos holders de SKU técnico; aserciones de identidad separada, mantener pruebas de colisión histórica/activa A y positivo cross-tenant B, sin modificar índice, autorización, esquema ni runtime. A0 diff estático; primera compilación y regresión MySQL aislada en CI pendientes; owner DEV01 y WIP DEV02 preservados; no A5/LISTO. Revert ordinario dev.
 

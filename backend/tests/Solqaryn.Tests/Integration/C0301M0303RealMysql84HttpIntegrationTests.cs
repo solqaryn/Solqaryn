@@ -14,6 +14,9 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Solqaryn.API.Middleware;
+using Solqaryn.Tests.API;
 using Microsoft.IdentityModel.Tokens;
 using MySql.Data.MySqlClient;
 using MySql.EntityFrameworkCore.Extensions;
@@ -93,7 +96,7 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
     }
 
     private static async Task<IHost> StartAsync(string connection, bool enableProbe = true,
-        DbCommandInterceptor? selectorInterceptor = null)
+        DbCommandInterceptor? selectorInterceptor = null, AuthFlowAuditCapture? auditCapture = null)
     {
         var settings = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
@@ -107,6 +110,8 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
             .ConfigureServices(services =>
             {
                 services.AddSingleton<IConfiguration>(settings);
+                if (auditCapture is not null)
+                    services.AddSingleton<ILogger<AuthFlowAuditMiddleware>>(auditCapture);
                 services.AddRouting();
                 services.AddControllers().AddApplicationPart(
                     typeof(Solqaryn.API.Controllers.AuthController).Assembly);
@@ -154,6 +159,12 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
             }).Configure(app =>
             {
                 app.UseRouting();
+                if (auditCapture is not null)
+                {
+                    app.UseMiddleware<CorrelationIdMiddleware>();
+                    app.UseMiddleware<ExceptionHandlingMiddleware>();
+                    app.UseMiddleware<AuthFlowAuditMiddleware>();
+                }
                 app.UseAuthentication();
                 app.UseAuthorization();
                 app.UseEndpoints(endpoints =>
@@ -344,7 +355,8 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
             await db.SaveChangesAsync();
             await AssertTokenGateAsync(true);
 
-            using var host = await StartAsync(scoped);
+            var auditCapture = new AuthFlowAuditCapture();
+            using var host = await StartAsync(scoped, auditCapture: auditCapture);
             using var client = host.GetTestClient();
             var jwt = Token(actor.Id);
             string productToken;
@@ -356,6 +368,27 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
                     { NombreUsuario = actor.NombreUsuario, Password = "isolated-login-password" });
                 Assert.NotNull(login);
                 productToken = login.Token;
+            }
+            // Actual MVC login using the same isolated MySQL fixture, including
+            // a hostile correlation header and an invalid credential.
+            foreach (var valid in new[] { true, false })
+            {
+                using var loginRequest = new HttpRequestMessage(HttpMethod.Post, "/auth/login");
+                loginRequest.Headers.Add("X-Correlation-ID", "sensitive-client-marker");
+                loginRequest.Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    nombreUsuario = valid ? actor.NombreUsuario : "sensitive-client-marker",
+                    password = valid ? "isolated-login-password" : "invalid-marker"
+                }), Encoding.UTF8, "application/json");
+                using var loginResponse = await client.SendAsync(loginRequest);
+                Assert.Equal(valid ? HttpStatusCode.OK : HttpStatusCode.Unauthorized, loginResponse.StatusCode);
+                var correlation = Assert.Single(loginResponse.Headers.GetValues("X-Correlation-ID"));
+                Assert.True(Guid.TryParseExact(correlation, "N", out _));
+                var pair = auditCapture.Events.Where(e => e.Correlation == correlation).ToArray();
+                Assert.Equal(2, pair.Length);
+                Assert.Equal("LOGIN", pair[0].Operation);
+                Assert.Equal("ATTEMPT", pair[0].Outcome);
+                Assert.Equal(valid ? "SUCCESS" : "REJECTED", pair[1].Outcome);
             }
             async Task<HttpResponseMessage> RefreshAsync(string token)
             {
@@ -752,6 +785,22 @@ public sealed class C0301M0303RealMysql84HttpIntegrationTests
             using (var movedBranch = await ReadAsync(
                 client, tenantA.Id, branchA.Id, productToken))
                 Assert.Equal(HttpStatusCode.Forbidden, movedBranch.StatusCode);
+
+            var events = auditCapture.Events.ToArray();
+            foreach (var operation in new[] { "LOGIN", "REFRESH", "TENANT_VALIDATE", "CONTEXT_ISSUE" })
+            {
+                Assert.Contains(events, e => e.Operation == operation && e.Outcome == "SUCCESS");
+                Assert.Contains(events, e => e.Operation == operation && e.Outcome == "REJECTED");
+            }
+            foreach (var pair in events.GroupBy(e => e.Correlation))
+            {
+                Assert.True(Guid.TryParseExact(pair.Key, "N", out _));
+                Assert.Equal(2, pair.Count());
+                Assert.Single(pair, e => e.Outcome == "ATTEMPT");
+                Assert.Single(pair, e => e.Outcome != "ATTEMPT");
+            }
+            Assert.DoesNotContain(productToken, string.Join("|", events.Select(e => e.ToString())));
+            Assert.DoesNotContain(actor.NombreUsuario, string.Join("|", events.Select(e => e.ToString())));
         }
         finally
         {

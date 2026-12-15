@@ -47,7 +47,7 @@ public class AuthController : ControllerBase
         await _auditoria.RegistrarAsync(
             ModuloSistema.Usuarios,
             AccionPermiso.ConsultarHistorial,
-            $"Inicio de sesion exitoso para '{resultado.NombreUsuario}'.",
+            "Inicio de sesion exitoso.",
             entidad: "Sesion",
             resultado: "Exito");
 

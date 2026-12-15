@@ -36,6 +36,28 @@ public class ExceptionHandlingMiddleware
                 "Petición cancelada por el cliente. Referencia {Referencia}",
                 context.TraceIdentifier);
         }
+        catch (Exception ex) when (AuthFlowAuditMiddleware.GetOperation(context) is not null)
+        {
+            // Authentication failures may carry credentials, personal or foreign
+            // tenant data. Never pass their exception objects/messages to logs or HTTP.
+            var status = ex switch
+            {
+                ValidationException or BusinessRuleException or ArgumentException => HttpStatusCode.BadRequest,
+                ForbiddenAccessException => HttpStatusCode.Forbidden,
+                ResourceNotFoundException => HttpStatusCode.NotFound,
+                ConflictException or UniqueConstraintViolationException or DbUpdateConcurrencyException => HttpStatusCode.Conflict,
+                DbUpdateException => HttpStatusCode.ServiceUnavailable,
+                _ => HttpStatusCode.InternalServerError
+            };
+            _logger.LogWarning("AUTH_FLOW_EXCEPTION {StatusCode}", (int)status);
+            if (context.Response.HasStarted)
+            {
+                context.Abort();
+                return;
+            }
+            await EscribirAsync(context, status, ApiResponse<object>.Fail(
+                "No fue posible completar la solicitud de acceso. Verifica tus datos o intenta nuevamente."));
+        }
         catch (ValidationException ex)
         {
             _logger.LogWarning(ex, "Error de validación");

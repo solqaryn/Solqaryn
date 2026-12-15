@@ -13,6 +13,10 @@ on:
       - 'backend/src/Infrastructure/Services/JwtService.cs'
       - 'backend/src/API/Middleware/UnscopedCommercialTenantGuardMiddleware.cs'
       - 'backend/src/API/Controllers/AuthController.cs'
+      - 'backend/src/API/Middleware/AuthFlowAuditMiddleware.cs'
+      - 'backend/src/API/Middleware/CorrelationIdMiddleware.cs'
+      - 'backend/src/API/Middleware/ExceptionHandlingMiddleware.cs'
+      - 'backend/tests/Solqaryn.Tests/API/C0301M0306AuthFlowAuditTests.cs'
       - 'backend/src/API/Controllers/TenantContextController.cs'
       - 'backend/src/Application/Interfaces/IPermisoService.cs'
       - 'backend/src/Application/Services/PermisoService.cs'
@@ -72,7 +76,7 @@ jobs:
         run: |
           set -euo pipefail
           dotnet restore tests/Solqaryn.Tests/Solqaryn.Tests.csproj
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-restore --filter 'FullyQualifiedName~C0301M0303RealMysql84HttpIntegrationTests|FullyQualifiedName~C0301M0303LoginVerifiedActorSourceTests|FullyQualifiedName~C0301M0303AuthRenewCanonicalIdentityTests' --logger 'trx;LogFileName=C0301M0303Mysql84.trx' --verbosity normal
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-restore --filter 'FullyQualifiedName~C0301M0303RealMysql84HttpIntegrationTests|FullyQualifiedName~C0301M0303LoginVerifiedActorSourceTests|FullyQualifiedName~C0301M0303AuthRenewCanonicalIdentityTests|FullyQualifiedName~C0301M0306AuthFlowAuditTests' --logger 'trx;LogFileName=C0301M0303Mysql84.trx' --verbosity normal
   angular-session-rejection:
     name: C03-01.M03.03 - Angular session rejection race
     runs-on: ubuntu-latest

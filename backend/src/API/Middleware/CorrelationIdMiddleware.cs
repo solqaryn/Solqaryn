@@ -22,8 +22,12 @@ public sealed class CorrelationIdMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var correlationId = ResolverCorrelationId(context.Request.Headers[HeaderName].FirstOrDefault());
-        var traceId = Activity.Current?.TraceId.ToString();
+        // Authentication and tenant-selection telemetry must not inherit arbitrary
+        // client-provided correlation values (even syntactically valid identifiers).
+        var sensitive = AuthFlowAuditMiddleware.GetOperation(context) is not null;
+        var correlationId = sensitive ? Guid.NewGuid().ToString("N")
+            : ResolverCorrelationId(context.Request.Headers[HeaderName].FirstOrDefault());
+        var traceId = sensitive ? correlationId : Activity.Current?.TraceId.ToString();
         if (string.IsNullOrWhiteSpace(traceId))
             traceId = correlationId;
 
