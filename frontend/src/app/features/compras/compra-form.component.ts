@@ -43,6 +43,8 @@ export class CompraFormComponent implements OnInit {
   readonly calculando = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly isEdit = signal(false);
+  readonly editLoadError = signal<string | null>(null);
+  private editLoaded = false;
   readonly productos = signal<Producto[]>([]);
   readonly resultado = signal<ResultadoCalculo | null>(null);
   readonly procesandoEscaneo = signal(false);
@@ -87,8 +89,16 @@ export class CompraFormComponent implements OnInit {
     this.cargarMetodosPagoActivos();
 
     const idParam = this.route.snapshot.paramMap.get('id');
-    if (idParam) { this.isEdit.set(true); this.compraId = Number(idParam); this.cargarCompra(this.compraId); }
-    else this.agregarDetalle();
+    if (idParam !== null) {
+      this.isEdit.set(true);
+      const id = Number(idParam);
+      if (!/^[1-9]\d*$/.test(idParam) || !Number.isSafeInteger(id) || id > 2147483647) {
+        this.editLoadError.set('El identificador de la compra no es válido.');
+      } else {
+        this.compraId = id;
+        this.cargarCompra(id);
+      }
+    } else this.agregarDetalle();
 
     this.buscadorProveedor.valueChanges.pipe(
       debounceTime(350), distinctUntilChanged(),
@@ -346,10 +356,16 @@ export class CompraFormComponent implements OnInit {
   }
 
   private cargarCompra(id: number): void {
+    this.editLoaded = false;
+    this.editLoadError.set(null);
     this.loading.set(true);
     this.compraService.getById(id).subscribe({
       next: (res) => {
         const c = res.data;
+        if (!c || c.id !== id) {
+          this.failEditLoad();
+          return;
+        }
         this.buscadorProveedor.setValue(c.proveedorNombre, { emitEvent: false });
         this.form.patchValue({
           proveedorNombre: c.proveedorNombre, proveedorTelefono: c.proveedorTelefono,
@@ -371,10 +387,17 @@ export class CompraFormComponent implements OnInit {
           totalDescuento: c.descuento, impuestosAplicados: impuestos, totalImpuesto: c.impuesto,
           impuestoIncluido, impuestoAdicional, total: c.total
         });
+        this.editLoaded = true;
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: () => this.failEditLoad()
     });
+  }
+
+  private failEditLoad(): void {
+    this.editLoaded = false;
+    this.editLoadError.set('No se pudo cargar la compra para editar. Regresa al listado e inténtalo de nuevo.');
+    this.loading.set(false);
   }
 
   private hidratarProductosReferenciados(productoIds: number[]): void {
@@ -460,6 +483,9 @@ export class CompraFormComponent implements OnInit {
 
   submit(): void {
     if (
+      this.loading() ||
+      !!this.editLoadError() ||
+      (this.isEdit() && (!this.editLoaded || this.compraId === null)) ||
       this.form.invalid ||
       this.detalles.length === 0 ||
       !this.resultado() ||

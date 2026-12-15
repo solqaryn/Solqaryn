@@ -449,6 +449,28 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
     '/roles/nuevo', '/descuentos/nuevo', '/impuestos/nuevo',
     '/metodos-pago', '/ordenes-compra', '/cuentas-bancarias'];
 
+  test('compras: identificador inválido no abre formulario ni consulta detalle', async ({ page }) => {
+    await login(page);
+    const detailRequests: string[] = [];
+    page.on('request', req => {
+      if (['xhr', 'fetch'].includes(req.resourceType()) &&
+          /\/compras\/(?:0|no-valido|9007199254740992)$/.test(new URL(req.url()).pathname)) {
+        detailRequests.push(req.url());
+      }
+    });
+    for (const width of [320, 1366]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const id of ['0', 'no-valido', '9007199254740992']) {
+        await page.goto('/compras/' + id + '/editar');
+        await expect(page.getByRole('heading', { name: 'Editar compra (Borrador)' })).toBeVisible();
+        await expect(page.getByRole('alert').filter({ hasText: 'El identificador de la compra no es válido.' })).toBeVisible();
+        await expect(page.locator('form.card')).toHaveCount(0);
+        await expect(page.getByRole('link', { name: 'Volver a compras' }).last()).toBeVisible();
+      }
+    }
+    expect(detailRequests).toEqual([]);
+  });
+
   test('oráculo de foco distingue pintura real, transparente y ausente', async ({ page }) => {
     await page.setContent(`<style>
       button { outline: none; box-shadow: none; border: 1px solid black; }
