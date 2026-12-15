@@ -5,6 +5,7 @@ on:
     paths:
       - 'frontend/src/app/features/auditoria/**'
       - 'frontend/e2e/c0303-audit-states-real.spec.ts'
+      - 'frontend/e2e/c0303-audit-native.mjs'
       - '.github/workflows/c0303-audit-states-real.yml'
       - 'backend/src/API/Controllers/AuditoriaController.cs'
       - 'backend/src/Infrastructure/Repositories/AuditoriaRepository.cs'
@@ -162,6 +163,28 @@ jobs:
       - name: Chromium estados bitacora con login JWT real
         working-directory: frontend
         run: npx playwright test e2e/c0303-audit-states-real.spec.ts --config=playwright.c15-04-m05-04-real.config.ts --workers=1 --retries=0 --output=test-results-c0303
+      - name: Native zoom 100 and 200 X11
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check e2e/c0303-audit-native.mjs
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v xvfb-run
+          ffmpeg -hide_banner -devices 2>&1 | grep -w x11grab
+          xvfb-run -a -s '-screen 0 1600x1200x24' node e2e/c0303-audit-native.mjs
+          cd test-results-c0303-native
+          sha256sum -- *.png > SHA256SUMS.txt
+      - name: Native after evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c0303-native-after-${{ github.sha }}
+          path: frontend/test-results-c0303-native
+          if-no-files-found: warn
       - name: Evidencia Chromium y diagnostico
         if: always()
         uses: actions/upload-artifact@v4
@@ -212,3 +235,180 @@ jobs:
           name: c0303-real-mysql84-tenant-read-${{ github.sha }}
           path: backend/tests/Solqaryn.Tests/TestResults/**/*.trx
           if-no-files-found: warn
+
+  historical-browser:
+    name: Reconstruccion historica del padre exacto (no captura contemporanea)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: solqaryn_c1504_real_ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      CI: 'true'
+      ASPNETCORE_ENVIRONMENT: Development
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_c1504_real_ci;User=root;Password=root;SslMode=Disabled;AllowPublicKeyRetrieval=True;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      SeedAdmin__Username: 'c1504_admin_a'
+      Security__LoginRateLimitPerMinute: '300'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      C1504_API_URL: 'http://127.0.0.1:5005'
+      Cloudinary__CloudName: 'c0303-ci-unused'
+      Cloudinary__ApiKey: 'c0303-ci-unused'
+      Cloudinary__ApiSecret: 'c0303-ci-unused'
+    steps:
+      - name: Checkout evidence harness SHA
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preserve evidence-only script
+        run: cp frontend/e2e/c0303-audit-native.mjs "$RUNNER_TEMP/c0303-audit-native.mjs"
+      - name: Checkout immutable parent
+        uses: actions/checkout@v4
+        with:
+          ref: cdf3e6e1273abc25d6c72cbf64b68bb5fe12d84f
+          persist-credentials: false
+      - name: Verify parent and copy test harness only
+        run: |
+          test "$(git rev-parse HEAD)" = 'cdf3e6e1273abc25d6c72cbf64b68bb5fe12d84f'
+          git diff --exit-code
+          cp "$RUNNER_TEMP/c0303-audit-native.mjs" frontend/e2e/c0303-audit-native.mjs
+      - name: Crear claves aleatorias solo en CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          pass="$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 40)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          {
+            echo "SeedAdmin__Password=$pass"
+            echo "C1504_TEST_PASSWORD=$pass"
+            echo "Jwt__Secret=$jwt"
+          } >> "$GITHUB_ENV"
+      - name: Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar toolchain exacta del padre
+        working-directory: frontend
+        run: |
+          npm install --global npm@11.19.0
+          npm ci
+      - name: SDK .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Compilar API Release
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+      - name: Crear baseline MySQL 8.4 aislado
+        working-directory: backend
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+        run: |
+          set -euo pipefail
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build --no-launch-profile
+      - name: Levantar API real local
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > c1504-api.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:5005/health >/dev/null && curl --fail --silent http://127.0.0.1:5005/health/ready >/dev/null; then
+              echo 'C1504_API_READY'
+              exit 0
+            fi
+            sleep 2
+          done
+          cat c1504-api.log >&2
+          exit 1
+      - name: Sembrar una empresa y registro de auditoria sintetico
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql_container="$(docker ps --filter 'ancestor=mysql:8.4' --format '{{.ID}}' | head -n 1)"
+          test -n "$mysql_container"
+          docker exec -i "$mysql_container" mysql -uroot -proot solqaryn_c1504_real_ci <<'SQL'
+          INSERT INTO Empresas (Id, Nombre, Activa, FechaCreacion, FechaActualizacion)
+          VALUES (1, 'Empresa A efimera C15', TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+          ON DUPLICATE KEY UPDATE Activa=TRUE, FechaActualizacion=UTC_TIMESTAMP(6);
+          INSERT INTO UsuarioEmpresas (UsuarioId, EmpresaId, RolId, Activa, FechaCreacion, FechaActualizacion)
+          SELECT u.Id, 1, u.RolId, TRUE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+          FROM Usuarios u WHERE u.NombreUsuario='c1504_admin_a'
+            AND NOT EXISTS (SELECT 1 FROM UsuarioEmpresas ue WHERE ue.UsuarioId=u.Id AND ue.EmpresaId=1);
+          INSERT INTO RegistrosAuditoria (Fecha, EmpresaId, NombreUsuario, Modulo, Accion, Descripcion, Resultado)
+          VALUES (UTC_TIMESTAMP(6), 1, 'fixture CI auditoria', 'Auditoria', 'Ver', 'C0303_AUDIT_FIXTURE_A_20261214', 'Exito');
+          SQL
+          companies="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c1504_real_ci -Nse "SELECT COUNT(*) FROM Empresas;")"
+          member="$(docker exec "$mysql_container" mysql -uroot -proot solqaryn_c1504_real_ci -Nse "SELECT COUNT(*) FROM UsuarioEmpresas ue JOIN Usuarios u ON u.Id=ue.UsuarioId WHERE u.NombreUsuario='c1504_admin_a' AND ue.EmpresaId=1 AND ue.Activa=TRUE;")"
+          test "$companies" = '1'
+          test "$member" = '1'
+      - name: Instalar Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Levantar Angular local
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          PORT=4200 nohup npm start -- --host 127.0.0.1 --port 4200 > c1504-angular.log 2>&1 &
+          for attempt in $(seq 1 70); do
+            if curl --fail --silent http://127.0.0.1:4200/login >/dev/null; then
+              echo 'C1504_ANGULAR_READY'
+              exit 0
+            fi
+            sleep 2
+          done
+          cat c1504-angular.log >&2
+          exit 1
+      - name: Historical native zoom 100 and 200 X11
+        env:
+          C0303_BASELINE: historical
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check e2e/c0303-audit-native.mjs
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v xvfb-run
+          ffmpeg -hide_banner -devices 2>&1 | grep -w x11grab
+          xvfb-run -a -s '-screen 0 1600x1200x24' node e2e/c0303-audit-native.mjs
+          cd test-results-c0303-native
+          sha256sum -- *.png > SHA256SUMS.txt
+      - name: Historical before evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c0303-native-before-cdf3e6e-${{ github.sha }}
+          path: frontend/test-results-c0303-native
+          if-no-files-found: warn
+      - name: Verify historical tracked sources unchanged
+        if: always()
+        run: |
+          test "$(git rev-parse HEAD)" = 'cdf3e6e1273abc25d6c72cbf64b68bb5fe12d84f'
+          git diff --exit-code

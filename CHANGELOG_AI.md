@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 — DEV04 C03-03.M04.02 evidencia nativa y reconstrucción histórica
+- EVENT=DEV04-5BDA838F-C0303M0402-NATIVE; V17=2000000525. Habilita únicamente oráculos CI: contraste CSS real, teclado, zoom de pestaña Chromium 100/200 con captura X11, y reconstrucción del padre inmutable cdf3e6e con fixture sintético (no captura contemporánea). No modifica fuente histórica ni autoridad runtime. HTTP 500 controlado demuestra estado anterior y posterior; JWT y consulta real preceden inyección. Mantener alcance browser single-company y A/B físico MVC; UI multiempresa bloqueada por diseño vigente. CI y evidencia pendientes, no A5/LISTO.
+
 ## 2026-12-14 — DEV04 C03-03.M04.02 oráculos causales de estados
 - EVENT=DEV04-5BDA838F-C0303M0402-CI; V17=2000000525. Workflow propio sin cancelar CI ajena: Angular dirigido, Chromium con login JWT y MySQL descartable de una empresa, lectura/empty reales, 403/404/429/500 inyectados etiquetados y recuperación real; capturas de estados 320/390/768/1280/1440. Job físico A/B de contrato MVC reutiliza suite de autorización sin alterar permisos o flags runtime. En modo multiempresa la proyección CommercialTenantUiCapabilities no habilita auditoría Angular: no se abre ni se certifica acceso positivo A/B por browser. Evidencia antes y zoom nativo pendientes. Sin QA/main/PROD, A5/LISTO no anticipados.
 

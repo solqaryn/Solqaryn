@@ -1,3 +1,4 @@
+import { auditCssTextContrast } from './css-text-contrast';
 import { expect, test } from '@playwright/test';
 
 const api = process.env['C1504_API_URL'];
@@ -64,6 +65,9 @@ test('JWT y MySQL reales: datos, vacío, errores controlados y recuperación de 
       resolver();
       await expect(tarjeta.getByRole('alert')).toBeVisible();
       await expect(tarjeta).not.toContainText('PAYLOAD_PRIVADO_CONTROLADO');
+      const contrast = await auditCssTextContrast(tarjeta);
+      expect(contrast.fallos).toHaveLength(0);
+      expect(contrast.evaluados).toBeGreaterThan(0);
       await expect(tarjeta.getByText(fixture, { exact: true })).toHaveCount(0);
       for (const width of [320, 390, 768, 1280, 1440]) {
         await page.setViewportSize({ width, height: 900 });
