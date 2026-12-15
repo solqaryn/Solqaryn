@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV01 C07-01.M06.06 evidencia nominal de catálogo y reservas
+- EVENT=DEV01-F60504D8-C0701-NOMINAL-FF; V17=2000001045. Amplía exclusivamente el recibo sanitizado del TRX MySQL existente con dos Facts exactos de catálogo HTTP y clasificación/reservas, exige definición, ID y resultado Passed únicos por Fact, conserva SHA/RUN/attempt y contadores, sin exportar TRX, fixtures ni datos privados. No cambia pruebas, permisos, runtime ni BD; A0 revisión estática, primera CI del nuevo recibo pendiente. No acredita D01-D08 ni A5/LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV03 C03-01.M03.05 integración de renovación y navegación
 - EVENT=DEV03-B73C4C1F-C0301M0305-FF; V17=2000000450. Comparte un único POST de renovación por JWT/revisión y rechaza una suscripción obsoleta antes del envío; protege navegación de confirmación duplicada/respuesta de permisos de contexto reemplazado y destrucción. Incluye pruebas Angular dirigidas en workflow existente, sin cambios backend, grants, esquema, MFA/proveedores externos ni presentación. SKREF10 angular/angular 6808966993bf2b2d455d9b6245e960a59a01b9a9 HTTP/routing. A0 estático; compilación y CI pendientes, sin A5/LISTO; revert ordinario dev.
 
