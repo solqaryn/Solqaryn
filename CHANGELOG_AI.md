@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 Honduras — Lote 43 CI aprobado; LIVE dirigido
+- [CI 49432071419](https://github.com/solqaryn/Solqaryn/actions/runs/49432071419) SUCCESS, intento 1, SHA `e49a3cff88367869d3d3bc7999f33486e8d18878`: plan 152159476817, higiene 152159642268, backend 152159642338 (2839/2839, cero omitidas), frontend 152159642385 (65 E2E storefront, 99 visuales adicionales; regresiones 101 referencias y 51 líneas PASS), smoke 152159641923 y cuatro grupos de 16 anchos. No repetir CI aprobado.
+- LIVE único sobre árbol funcional equivalente: variante física de 3 unidades y precio 100, sucursal/almacén/categoría/producto sintéticos de QA, sin modificar filas existentes. Preflight de propietario, guard InnoDB, journal, 100 IDs ausentes comprobados + 1 producto real, fallo local de transporte y recuperación íntegra, API real directa/proxy, 51 líneas y stock excedente rechazados, cotización fiscal real, 16 anchos en estados vacío/error/poblado, sin órdenes, reservas, pagos ni proveedores. Huella pre-inserción y posterior de tablas relevantes, rechazo de dependencias FK no propias y retirada física y pública. No se acredita LIVE hasta completar el run. MAPA_ARQUITECTURA: SIN_CAMBIO. Rollback por revert del arnés; nunca restaurar fixture retirado.
+
 ## 2026-12-14 Honduras — Lote 43: carrito y checkout (en validación)
 
 - Alcance `/tienda/carrito` y `/tienda/checkout`, después de cierre 42 en `6c6e3a8e25f8fea5ccaf8d7a6a56578a05a5ea81`. Se conserva 111/150 (74 %), 54/54 prioritarias y 42 lotes certificados. No se certifican las dos rutas hasta CI y LIVE.
