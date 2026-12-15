@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV02 C15-04.M05.04 edición segura de ventas
+- EVENT=DEV02-E5612BD7-C1504-VENTA-FF; V17=2000002297. Valida ID entero positivo dentro del contrato int32 antes de consultar; no presenta formulario si la lectura falla o no corresponde al ID, no aplica envío predeterminado a una edición, y evita cálculo/guardado antes de cargar y doble envío. Prueba Chromium autenticada en CI descartable, dos anchos, ID inválido y 404 real; no modifica backend, IAM ni permisos. SKREF-10 Angular original 6808966993bf2b2d455d9b6245e960a59a01b9a9. A0 revisión estática; sin checkout/toolchain, primera compilación y CI pendientes, no A5 ni LISTO; revert ordinario dev.
+
 ## 2026-12-15 — DEV04 / C03-03.M04.02 — HTTP 500 nativo (CI descartable)
 - DEV04-9F3B6E96: añade prueba Chromium del error real del backend y recuperación, con fallo reversible de metadatos únicamente en MySQL fixture aislado GitHub-hosted, guardas de rama/repositorio/servidor/esquema/contenedor/empresa y restauración verificada en finally. No se altera runtime, RBAC ni cuarentena multiempresa. A0 revisión estática; compilación/CI exacta pendientes, sin A5 ni LISTO. Las pruebas anteriores con route.fulfill siguen siendo controladas; no se equiparan al error nativo.
 

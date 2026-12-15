@@ -4,7 +4,12 @@
 </div>
 
 @if (loading()) {
-  <div class="loading"><mat-spinner></mat-spinner></div>
+  <div class="loading" role="status" aria-label="Cargando venta"><mat-spinner></mat-spinner></div>
+} @else if (editLoadError()) {
+  <div class="card">
+    <p class="error" role="alert">{{ editLoadError() }}</p>
+    <a routerLink="/ventas" mat-button>Volver a ventas</a>
+  </div>
 } @else {
   <form class="card form" [formGroup]="form" (ngSubmit)="submit()">
     <h2 class="section-title">Datos del cliente</h2>

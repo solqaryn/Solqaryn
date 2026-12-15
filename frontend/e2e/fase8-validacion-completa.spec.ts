@@ -471,6 +471,37 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
     expect(detailRequests).toEqual([]);
   });
 
+  test('venta: edición inválida o inexistente no abre formulario', async ({ page, request }) => {
+    await login(page);
+    const token = await loginApi(request);
+    const missing = 2147483647;
+    const response = await request.get(`${API_URL}/ventas/${missing}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    expect(response.status()).toBe(404);
+    const invalidRequests: string[] = [];
+    page.on('request', req => {
+      if (['xhr', 'fetch'].includes(req.resourceType()) &&
+          /\/ventas\/(?:0|no-valido|9007199254740992|2147483648)$/.test(new URL(req.url()).pathname)) {
+        invalidRequests.push(req.url());
+      }
+    });
+    for (const width of [320, 1366]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const id of ['0', 'no-valido', '9007199254740992', '2147483648', String(missing)]) {
+        await page.goto('/ventas/' + id + '/editar');
+        await expect(page.getByRole('heading', { name: 'Editar venta (Borrador)' })).toBeVisible();
+        const message = id === String(missing)
+          ? 'No se pudo cargar la venta para editar.'
+          : 'El identificador de la venta no es válido.';
+        await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
+        await expect(page.locator('form.card')).toHaveCount(0);
+        await expect(page.getByRole('link', { name: 'Volver a ventas' }).last()).toBeVisible();
+      }
+    }
+    expect(invalidRequests).toEqual([]);
+  });
+
   test('orden de compra: edición inválida o inexistente nunca ofrece crear ni guardar', async ({ page, request }) => {
     await login(page);
     const token = await loginApi(request);

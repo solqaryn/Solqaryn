@@ -54,6 +54,8 @@ export class VentaFormComponent implements OnInit {
   readonly calculando = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly isEdit = signal(false);
+  readonly editLoadError = signal<string | null>(null);
+  private editLoaded = false;
   readonly productos = signal<Producto[]>([]);
   readonly costosEnvio = signal<CostoEnvio[]>([]);
   readonly resultado = signal<ResultadoCalculo | null>(null);
@@ -107,11 +109,21 @@ export class VentaFormComponent implements OnInit {
 
   ngOnInit(): void {
     this.contextoFormulario = this.tenantContext.contextoParaPermisos();
+    const idParam = this.route.snapshot.paramMap.get('id');
+    if (idParam !== null) {
+      this.isEdit.set(true);
+      const id = Number(idParam);
+      if (!/^[1-9]\d*$/.test(idParam) || !Number.isSafeInteger(id) || id > 2147483647) {
+        this.editLoadError.set('El identificador de la venta no es válido.');
+        return;
+      }
+      this.ventaId = id;
+    }
     this.costoEnvioService.getAll().subscribe({
       next: (res) => {
         const activos = res.data.filter((x) => x.activo && x.estaVigente);
         this.costosEnvio.set(activos);
-        if (!this.form.value.costoEnvioId) {
+        if (!this.isEdit() && !this.form.value.costoEnvioId) {
           const predeterminado = activos.find((x) => x.esPredeterminado);
           if (predeterminado) this.form.patchValue({ costoEnvioId: predeterminado.id });
         }
@@ -119,10 +131,8 @@ export class VentaFormComponent implements OnInit {
       error: () => this.errorMessage.set('No se pudieron cargar los costos de envío vigentes.')
     });
 
-    const idParam = this.route.snapshot.paramMap.get('id');
-    if (idParam) {
-      this.isEdit.set(true); this.ventaId = Number(idParam); this.cargarVenta(this.ventaId);
-    } else this.agregarDetalle();
+    if (this.ventaId !== null) this.cargarVenta(this.ventaId);
+    else this.agregarDetalle();
 
     this.buscadorCliente.valueChanges.pipe(
       debounceTime(350), distinctUntilChanged(),
@@ -423,10 +433,16 @@ export class VentaFormComponent implements OnInit {
   }
 
   private cargarVenta(id: number): void {
+    this.editLoaded = false;
+    this.editLoadError.set(null);
     this.loading.set(true);
     this.ventaService.getById(id).subscribe({
       next: (res) => {
         const v = res.data;
+        if (!v || v.id !== id) {
+          this.failEditLoad();
+          return;
+        }
         this.form.patchValue({
           clienteNombre: v.clienteNombre, clienteTelefono: v.clienteTelefono,
           clienteIdentidadORTN: v.clienteIdentidadORTN, clienteCorreo: v.clienteCorreo,
@@ -449,10 +465,17 @@ export class VentaFormComponent implements OnInit {
           costoEnvioId: v.costoEnvioId, costoEnvioNombre: v.costoEnvioNombre, costoEnvio: v.costoEnvio,
           envioExonerado: v.envioExonerado, motivoExoneracionEnvio: v.motivoExoneracionEnvio, total: v.total
         });
+        this.editLoaded = true;
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: () => this.failEditLoad()
     });
+  }
+
+  private failEditLoad(): void {
+    this.editLoaded = false;
+    this.editLoadError.set('No se pudo cargar la venta para editar. Regresa al listado e inténtalo de nuevo.');
+    this.loading.set(false);
   }
 
   private hidratarProductosReferenciados(productoIds: number[]): void {
@@ -528,7 +551,7 @@ export class VentaFormComponent implements OnInit {
   subtotalDetalle(group: AbstractControl): number { return (group.value.cantidad || 0) * (group.value.precioUnitario || 0); }
 
   recalcular(): void {
-    if (!this.contextoServiciosVigente()) return;
+    if (this.loading() || (this.isEdit() && !this.editLoaded) || !this.contextoServiciosVigente()) return;
     const detallesValidos = this.detalles.controls.map((g) => g.value)
       .filter((d) => d.productoId && d.cantidad > 0 && d.precioUnitario >= 0);
     if (detallesValidos.length === 0) { this.resultado.set(null); return; }
@@ -551,7 +574,9 @@ export class VentaFormComponent implements OnInit {
   }
 
   submit(): void {
-    if (!this.contextoServiciosVigente()) return;
+    if (this.loading() || this.saving() ||
+        (this.isEdit() && (!this.editLoaded || this.ventaId === null)) ||
+        !this.contextoServiciosVigente()) return;
     if (this.form.invalid || this.detalles.length === 0 || !this.resultado()) return;
     this.saving.set(true); this.errorMessage.set(null);
     const raw = this.form.getRawValue();
