@@ -606,6 +606,17 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
                 }
                 await ChangeFixtureAsync($"UPDATE {table} SET {restore} WHERE tenant_id=68");
             }
+            // The case-insensitive storage collation must not hide an exhausted
+            // lowercase state from validation or normalize it into DEAD.
+            await ChangeFixtureAsync($"UPDATE {table} SET state='pending' WHERE tenant_id=68");
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                queue.TryLeaseAsync(68, "actor_fence", "worker_fence", now.AddMinutes(2), 1, 1));
+            await using (var alias = admin.CreateCommand())
+            {
+                alias.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=68 AND CAST(state AS BINARY)='pending' AND attempts=1 AND leased_by IS NULL AND lease_until_utc IS NULL";
+                Assert.Equal(1L, Convert.ToInt64(await alias.ExecuteScalarAsync()));
+            }
+            await ChangeFixtureAsync($"UPDATE {table} SET state='PENDING' WHERE tenant_id=68");
             Assert.Null(await queue.TryLeaseAsync(68, "actor_fence", "worker_fence", now.AddMinutes(2), 1, 1));
             await using (var dead = admin.CreateCommand())
             {
@@ -619,6 +630,13 @@ public sealed class C0604DurableMySqlQueueIntegrationTests
             }
             await ChangeFixtureAsync($"UPDATE {table} SET state='leased' WHERE tenant_id=66");
             Assert.False(await queue.SettleAsync(66, "actor_fence", valid.Id, "worker_fence", valid.Attempt, now, true, 2));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                queue.TryLeaseAsync(66, "actor_fence", "worker_fence", now.AddMinutes(2), 1, 1));
+            await using (var alias = admin.CreateCommand())
+            {
+                alias.CommandText = $"SELECT COUNT(*) FROM {table} WHERE tenant_id=66 AND CAST(state AS BINARY)='leased' AND attempts=1 AND CAST(leased_by AS BINARY)='worker_fence' AND lease_until_utc IS NOT NULL";
+                Assert.Equal(1L, Convert.ToInt64(await alias.ExecuteScalarAsync()));
+            }
             await ChangeFixtureAsync($"UPDATE {table} SET state='LEASED' WHERE tenant_id=66");
             Assert.True(await queue.SettleAsync(66, "actor_fence", valid.Id, "worker_fence", valid.Attempt, now, true, 2));
             Assert.Equal(Queue.Reservation.Duplicate,

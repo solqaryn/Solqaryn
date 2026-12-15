@@ -159,9 +159,11 @@ public sealed class C0604IsolatedMySqlDurableQueue
         // Exhaustion is also a durable state transition. Validate the exact
         // locked candidates before classifying them as terminal, rather than
         // silently legitimizing corrupt envelopes or lifecycle metadata.
+        // Discover collation aliases too, just as the non-exhausted selector does.
+        // The ordinal validation below rejects them; the UPDATE retains its binary fence.
         var exhaustedIds = new List<long>();
         await using (var exhausted = Command(connection, transaction,
-            $"SELECT id, resource_id, operation, idempotency_key, resource_version, idempotency_key_digest, state, attempts, leased_by, lease_until_utc FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND CAST(customer_id AS BINARY)=CAST(@customer AS BINARY) AND attempts>=@max AND (CAST(state AS BINARY)='PENDING' OR (CAST(state AS BINARY)='LEASED' AND lease_until_utc<=@now)) ORDER BY id FOR UPDATE",
+            $"SELECT id, resource_id, operation, idempotency_key, resource_version, idempotency_key_digest, state, attempts, leased_by, lease_until_utc FROM {Table} WHERE tenant_id=@tenant AND customer_id=@customer AND CAST(customer_id AS BINARY)=CAST(@customer AS BINARY) AND attempts>=@max AND (state='PENDING' OR (state='LEASED' AND lease_until_utc<=@now)) ORDER BY id FOR UPDATE",
             ("@tenant", trustedTenantId), ("@customer", trustedCustomerId!), ("@max", maxAttempts), ("@now", nowUtc)))
         await using (var reader = await exhausted.ExecuteReaderAsync(cancellationToken))
         {
