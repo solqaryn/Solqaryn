@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == 'e49a3cff88367869d3d3bc7999f33486e8d18878' && github.run_attempt == 1
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '50e603f775c193f1049718ec6a42d808f9440882' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 34
     environment: QA
@@ -49,9 +49,12 @@ jobs:
           set -euo pipefail
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = e49a3cff88367869d3d3bc7999f33486e8d18878
+          test "$(git rev-parse HEAD^)" = 50e603f775c193f1049718ec6a42d808f9440882
+          test "$(git rev-parse HEAD^^)" = e49a3cff88367869d3d3bc7999f33486e8d18878
           git diff --quiet e49a3cff88367869d3d3bc7999f33486e8d18878 HEAD -- backend frontend scripts .agents render.yaml AGENTS.md docs/PROJECT_SCOPE_LOCK.md
           gh api repos/solqaryn/Solqaryn/actions/runs/49432071419 | jq -e '.head_sha=="e49a3cff88367869d3d3bc7999f33486e8d18878" and .head_branch=="qa" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/49439778394 | jq -e '.head_sha=="50e603f775c193f1049718ec6a42d808f9440882" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/152185931542 | jq -e '([.steps[] | select(.name=="Scope Lock y CI causal del lote 43" and .conclusion=="failure")]|length)==1 and ([.steps[] | select(.name=="LIVE carrito, checkout, aislamiento y limpieza QA" and .conclusion=="skipped")]|length)==1' >/dev/null
           python3 -m py_compile .github/qa/qa-lote43-cart-checkout.py .github/qa/qa_lote43_transport.py
           python3 .github/qa/qa-lote43-cart-checkout.py --self-test
           node --check .github/qa/qa-lote43-cart-checkout.mjs

@@ -16,8 +16,8 @@ from qa_lote43_transport import post_context
 # Reuse exact previously certified DB identity, transport and owner resolvers.
 from qa_lote43_transport import public, sql, read, number, db_identity, owner_id, products, await_categories
 
-PARENT = 'e49a3cff88367869d3d3bc7999f33486e8d18878'
-SOURCE = PARENT
+PARENT = '50e603f775c193f1049718ec6a42d808f9440882'
+SOURCE = 'e49a3cff88367869d3d3bc7999f33486e8d18878'
 WORKFLOW = 'QA - Lote 43 carrito y checkout LIVE'
 TABLES = ('ExistenciasVariante','ProductoVariantes','Productos','Almacenes','Sucursales','Categorias')
 
@@ -67,7 +67,7 @@ def stable(head):
     for _ in range(24):
         try:
             pair = deployed(head)
-            count = (count+1 if pair == prev else 1) if pair[1] in (head,SOURCE) else 0
+            count = (count+1 if pair == prev else 1) if pair[1] in (head,PARENT,SOURCE) else 0
             prev = pair
             if count == 3:
                 return pair
@@ -92,7 +92,7 @@ def guard_preflight():
 
 
 def snapshot():
-    # Only catalogue, inventory and location rows; commercial tables counted without reading personal data.
+    # Only catalogue, stock and location rows; commercial tables counted without reading personal data.
     statements = ['START TRANSACTION WITH CONSISTENT SNAPSHOT;',
         'SELECT Id,HEX(Nombre),Activa FROM Empresas ORDER BY Id;',
         'SELECT Id,HEX(NombreComercial),HEX(NombreVisibleSistema),Activa FROM EmpresaConfiguraciones ORDER BY Id;']
