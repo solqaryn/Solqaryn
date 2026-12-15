@@ -2336,3 +2336,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 
 ## 2026-12-14 DEV05 C01-03.M05.01
 - Pruebas xUnit de fronteras y aislamiento simetrico A/B de reglas de configuracion dinamica; sin cambio runtime. A4/A5 pendientes de CI causal.
+
+## 2026-12-14 DEV05 C15-03.M06.01 — auditoría de cobertura causal
+
+- EVENT=DEV05-0D68C002-C1503M0601-CLAIM; V17 2000002264. R0 documental: siete jobs fuente, resultados y límites de pruebas aisladas, Oracle MySQL/JWT/Chromium; jobs/proveedor y enumeración universal no acreditados, cuarentenas no habilitan capacidades. Sin cambios runtime, permisos o datos; A4/A5 pendientes, revert ordinario dev.
