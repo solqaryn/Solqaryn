@@ -1,0 +1,103 @@
+name: QA - Lote 44 cuenta y pedido LIVE
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-ui01-lote44-account-order-live.yml'
+permissions:
+  contents: read
+  actions: read
+  statuses: read
+concurrency:
+  group: qa-fn-05-live-admin
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.event.before == '4e14fe01d2693d5d88140afed8b6e58f9beb5968' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 42
+    environment: QA
+    env:
+      DB_HOST: ${{ vars.SOLQARYN_QA_DB_HOST }}
+      DB_PORT: ${{ vars.SOLQARYN_QA_DB_PORT }}
+      DB_NAME: ${{ vars.SOLQARYN_QA_DB_NAME }}
+      DB_USER: ${{ vars.SOLQARYN_QA_DB_USER }}
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_ROOT_PASSWORD: solqaryn-ci-qa-disposable-only
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -psolqaryn-ci-qa-disposable-only --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Scope Lock y CI causal del lote 44
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD^)" = 4e14fe01d2693d5d88140afed8b6e58f9beb5968
+          git diff --quiet 4e14fe01d2693d5d88140afed8b6e58f9beb5968 HEAD -- backend frontend scripts .agents render.yaml AGENTS.md docs/PROJECT_SCOPE_LOCK.md
+          gh api repos/solqaryn/Solqaryn/actions/runs/49448535097 | jq -e '.head_sha=="4e14fe01d2693d5d88140afed8b6e58f9beb5968" and .head_branch=="qa" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          python3 -m py_compile .github/qa/qa-lote44-account-order.py
+          python3 .github/qa/qa-lote44-account-order.py --self-test
+          node --check .github/qa/qa-lote44-account-order.mjs
+          echo QA_LOTE44_CAUSAL_EQUIVALENCE=PASS
+      - name: Cliente MySQL fijado
+        env:
+          QA_REFERENCE_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          cid="$QA_REFERENCE_CONTAINER"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+          test "$(docker inspect --format '{{.Config.Image}} {{.State.Running}}' "$cid")" = 'mysql:8.4.11 true'
+          client_dir="$(mktemp -d "$RUNNER_TEMP/qa-mysql-client.XXXXXX")"
+          printf '#!/usr/bin/env bash\nset -euo pipefail\nexec docker exec -i --env MYSQL_PWD "%s" mysql "$@"\n' "$cid" > "$client_dir/mysql"
+          chmod 700 "$client_dir/mysql"
+          [[ "$("$client_dir/mysql" --version)" == *"8.4.11"* ]]
+          printf '%s\n' "$client_dir" >> "$GITHUB_PATH"
+      - name: BCrypt de cuentas sinteticas
+        run: command -v htpasswd >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y apache2-utils; }
+      - name: Chromium desde lockfile
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: LIVE cuenta, pedido, recompra, aislamiento y limpieza QA
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: python3 .github/qa/qa-lote44-account-order.py
+      - name: Limpieza independiente de fixtures exclusivos del run
+        if: always()
+        env:
+          DB_PASSWORD: ${{ secrets.SOLQARYN_QA_DB_PASSWORD }}
+        run: |
+          if test -f "$RUNNER_TEMP/qa44-$GITHUB_RUN_ID.started.json"; then
+            python3 .github/qa/qa-lote44-account-order.py --cleanup
+          fi
+      - name: Publicar evidencia LIVE sin credenciales
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-lote44-account-order
+          path: |
+            ${{ runner.temp }}/qa44-residual.json
+            ${{ runner.temp }}/qa44-*.started.json
+          if-no-files-found: warn
+          retention-days: 14
