@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 - Reparacion manual C15-04.M05.04: foco visible en reservas de inventario
+
+- BASE_HEAD=063a4da8b3bc5bdb4586a78c1e25e788821deb05; autorizado por propietario, owner DEV02 preservado. Evidencia: run 49423800473/job 152130775314 fallo dos veces en Tab a 1366px, siguiente control oculto en /inventario/reservas. Descendientes 49b067e7 y 036bc2a2 aprobaron 143/143 cada uno (grupos reservas 320/1366 incluidos), sin cambio causal del componente; defecto intermitente. Se corrigen dos condiciones presentes en fuente: etiqueta flotante transitoria del buscador y ausencia de reservas en la politica existente de scroll inmediato para teclado, incluyendo cabecera sticky a viewport corto. No se afirma reproduccion local ni causa exclusiva; se conserva orden Tab/Shift+Tab, indicador CSS, hit-testing y resto de oraculos. Se anaden aserciones de etiqueta estable, geometria y scroll sin animacion en ambos viewports. SKREF-10 pin 6808966993bf2b2d455d9b6245e960a59a01b9a9 consultado. Sin cambios de API, RBAC, datos, workflow, Tasks ni criterios A5. Revision estatica; build Angular y Playwright causal pendientes de CI. Rollback revert ordinario dev; no LISTO/A5 anticipado.
+
 ## 2026-12-14 - DEV03 C11-03.M06.06: JSON persistido inválido no sale del lote
 
 - TASK_ID=6adc2e4bd8a48191ac7d8641ed95a1a3; RUN_ID=23be3818-5dcc-8322-b539-3f244195f24e; BASE_HEAD=036bc2a2e8db38cdddd8d3626b75ef97e0a3838b; V17=2000001693; R5. Rescate compatible de VALIDANDO, owner DEV05 preservado. R2: ambos procesadores aceptaban un payload no vacío pero sintácticamente inválido; validar JSON completo y acotado antes de cualquier efecto, no alterar payload ni imponer tipo de raíz. Sin rutas, grants, esquema, DI o transporte nuevo.

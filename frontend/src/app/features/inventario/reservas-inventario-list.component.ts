@@ -30,7 +30,7 @@ import { ReservaInventarioService } from '../../services/reserva-inventario.serv
       </header>
     
       <form class="filters" (ngSubmit)="aplicarFiltros()">
-        <mat-form-field appearance="outline"><mat-label>Buscar</mat-label><input matInput name="busqueda" [(ngModel)]="busqueda" placeholder="Número de reserva" /></mat-form-field>
+        <mat-form-field appearance="outline" floatLabel="always"><mat-label>Buscar</mat-label><input matInput name="busqueda" [(ngModel)]="busqueda" placeholder="Número de reserva" /></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Estado</mat-label><mat-select name="estado" [(ngModel)]="estado"><mat-option [value]="null">Todos</mat-option>@for (item of estados; track item) {
         <mat-option [value]="item">{{ item }}</mat-option>
       }</mat-select></mat-form-field>

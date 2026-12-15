@@ -790,6 +790,27 @@ test.describe('C15 - teclado real en rutas ERP habilitadas', () => {
           });
           expect.soft(separated, 'Usuarios: etiqueta fuera del área editable antes de Tab').toBe(true);
         }
+        if (route === '/inventario/reservas') {
+          // The desktop keyboard regression intermittently hit an obscured next
+          // control. The search label must be outside the editable area before
+          // any Tab, and the real scrollport must not animate keyboard scrolling.
+          const search = main.locator('app-reservas-inventario-list mat-form-field').filter({
+            has: page.locator('input[name="busqueda"]')
+          });
+          const input = search.locator('input[name="busqueda"]');
+          const label = search.locator('label');
+          await expect(search).toHaveCount(1);
+          await expect(input).toBeVisible();
+          await expect(input).not.toBeFocused();
+          await expect(label).toHaveClass(/mdc-floating-label--float-above/);
+          const separated = await input.evaluate(el => {
+            const caption = el.closest('mat-form-field')?.querySelector('label');
+            return !!caption && caption.getBoundingClientRect().bottom <= el.getBoundingClientRect().top;
+          });
+          expect.soft(separated, 'Reservas: etiqueta fuera del buscador antes de Tab').toBe(true);
+          expect.soft(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior),
+            'Reservas: scroll inmediato sin animacion antes de Tab').toBe('auto');
+        }
         if (route === '/cargas-masivas') {
           const hero = main.locator('.page-hero');
           await expect(hero).toBeVisible();
