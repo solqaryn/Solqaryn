@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV03 C03-01.M03.05: revisión causal de login
+- EVENT=DEV03-30C84E21-C0301-LOGIN-FENCE; V17=2000000450. Bloquea POST concurrente y respuesta obsoleta de login tras logout/cambio de sesión; reintento explícito tras fallo. Cuatro regresiones dirigidas. A0 revisión estática; sin toolchain local, primera compilación y prueba CI pendientes. No certifica recuperación externa ni MFA; no LISTO.
+
 ## 2026-12-15 — DEV02 C15-04.M05.04 invalidación causal de cálculo de venta
 - EVENT=DEV02-17445B5E-C1504-CALC-FF; V17=2000002297. Invalida el total al editar, cancela la consulta previa, impide guardar mientras se calcula y evita que una respuesta obsoleta habilite el borrador. Pruebas unitarias de edición, respuesta tardía, fallo y recuperación; incluidas en CI DEV. Sin cambios de API, permisos, persistencia ni arquitectura. A0 revisión estática; compilación y CI causal pendientes. No certifica UX global ni A5/LISTO. Revert ordinario dev.
 

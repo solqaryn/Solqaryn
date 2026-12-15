@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, defer, finalize, shareReplay, switchMap, tap, throwError } from 'rxjs';
+import { Observable, defer, finalize, shareReplay, switchMap, take, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
 import { LoginRequest, LoginResponse } from '../models/auth.model';
@@ -34,6 +34,7 @@ export class AuthService {
 
   // Track observed session transitions, not merely the current token value.
   private sessionRevision = 0;
+  private loginEnCurso: { revision: number } | null = null;
   private renewalInFlight: { token: string; revision: number; request: Observable<ApiResponse<LoginResponse>> } | null = null;
 
   constructor(private http: HttpClient, private readonly apiAvailability: ApiAvailabilityService, destroyRef: DestroyRef) {
@@ -48,13 +49,33 @@ export class AuthService {
   }
 
   login(request: LoginRequest): Observable<ApiResponse<LoginResponse>> {
-    // La sonda GET puede reintentarse ante un cold start; el POST de login se emite una sola vez.
-    return this.apiAvailability.esperarAntesDeAutenticar().pipe(
-      switchMap(() => this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/login`, request)),
-      tap((res) => {
-        if (res.success) this.aplicarSesion(res.data);
-      })
-    );
+    const revision = this.sessionRevision;
+    const token = this._token();
+    const persistido = localStorage.getItem(TOKEN_KEY);
+    const vigente = () => this.sessionRevision === revision &&
+      this._token() === token && localStorage.getItem(TOKEN_KEY) === persistido;
+
+    return defer(() => {
+      if (!vigente() || this.loginEnCurso?.revision === revision) {
+        return throwError(() => new Error('El inicio de sesión ya no está vigente.'));
+      }
+      const intento = { revision };
+      this.loginEnCurso = intento;
+      const activo = () => this.loginEnCurso === intento && vigente();
+      return this.apiAvailability.esperarAntesDeAutenticar().pipe(
+        take(1),
+        switchMap(() => activo()
+          ? this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/login`, request)
+          : throwError(() => new Error('El inicio de sesión ya no está vigente.'))),
+        tap(res => {
+          if (!activo()) throw new Error('El inicio de sesión ya no está vigente.');
+          if (res.success) this.aplicarSesion(res.data);
+        }),
+        finalize(() => {
+          if (this.loginEnCurso === intento) this.loginEnCurso = null;
+        })
+      );
+    });
   }
 
   renovarSesion(): Observable<ApiResponse<LoginResponse>> {

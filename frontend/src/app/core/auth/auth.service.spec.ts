@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiAvailabilityService } from './api-availability.service';
 import { AuthService } from './auth.service';
@@ -8,6 +8,7 @@ import { AuthService } from './auth.service';
 describe('C02-01.M05.04: JWT renewal cannot revive an obsolete session', () => {
   let auth: AuthService;
   let http: HttpTestingController;
+  let disponibilidad: ApiAvailabilityService;
 
   const sesion = (token: string, nombreUsuario: string) => ({
     token,
@@ -29,11 +30,67 @@ describe('C02-01.M05.04: JWT renewal cannot revive an obsolete session', () => {
     });
     auth = TestBed.inject(AuthService);
     http = TestBed.inject(HttpTestingController);
+    disponibilidad = TestBed.inject(ApiAvailabilityService);
   });
 
   afterEach(() => {
     http.verify();
     localStorage.clear();
+  });
+
+
+  it('rejects duplicate login subscriptions and competing attempts', () => {
+    const login = auth.login({ nombreUsuario: 'actorB', password: 'fixture' });
+    let rejected = 0;
+    login.subscribe();
+    login.subscribe({ error: () => { rejected++; } });
+    auth.login({ nombreUsuario: 'actorC', password: 'fixture' }).subscribe({ error: () => { rejected++; } });
+    const req = http.expectOne(`${environment.apiUrl}/auth/login`);
+    expect(rejected).toBe(2);
+    req.flush({ success: true, data: sesion('jwt-B', 'actorB') });
+    login.subscribe({ error: () => { rejected++; } });
+    expect(rejected).toBe(3);
+    http.expectNone(`${environment.apiUrl}/auth/login`);
+    expect(auth.getToken()).toBe('jwt-B');
+  });
+
+  it('does not send a pending login after logout during readiness', () => {
+    const ready = new Subject<void>();
+    disponibilidad.esperarAntesDeAutenticar = () => ready;
+    let rejected = false;
+    auth.login({ nombreUsuario: 'actorA', password: 'fixture' }).subscribe({ error: () => { rejected = true; } });
+    auth.logout();
+    ready.next();
+    ready.complete();
+    expect(rejected).toBe(true);
+    http.expectNone(`${environment.apiUrl}/auth/login`);
+    expect(auth.getToken()).toBeNull();
+  });
+
+  it('rejects a late login after logout without releasing the newer attempt', () => {
+    let rejected = 0;
+    auth.login({ nombreUsuario: 'actorA', password: 'fixture' }).subscribe({ error: () => { rejected++; } });
+    const old = http.expectOne(`${environment.apiUrl}/auth/login`);
+    auth.logout();
+    auth.login({ nombreUsuario: 'actorB', password: 'fixture' }).subscribe();
+    const current = http.expectOne(`${environment.apiUrl}/auth/login`);
+    old.flush({ success: true, data: sesion('jwt-A-late', 'actorA') });
+    expect(auth.getToken()).toBeNull();
+    auth.login({ nombreUsuario: 'actorC', password: 'fixture' }).subscribe({ error: () => { rejected++; } });
+    expect(rejected).toBe(2);
+    http.expectNone(`${environment.apiUrl}/auth/login`);
+    current.flush({ success: true, data: sesion('jwt-B', 'actorB') });
+    expect(auth.getToken()).toBe('jwt-B');
+  });
+
+  it('allows an explicit new login after an HTTP failure', () => {
+    let rejected = false;
+    auth.login({ nombreUsuario: 'actorA', password: 'fixture' }).subscribe({ error: () => { rejected = true; } });
+    http.expectOne(`${environment.apiUrl}/auth/login`).flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(rejected).toBe(true);
+    auth.login({ nombreUsuario: 'actorB', password: 'fixture' }).subscribe();
+    http.expectOne(`${environment.apiUrl}/auth/login`).flush({ success: true, data: sesion('jwt-B', 'actorB') });
+    expect(auth.getToken()).toBe('jwt-B');
   });
 
   it('accepts a renewed JWT only while the original session remains current', () => {
