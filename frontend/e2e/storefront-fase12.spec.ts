@@ -1,4 +1,16 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, Route, test } from '@playwright/test';
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Empresa-Id, X-Storefront-Session, X-Storefront-Order-Key, Authorization' };
+
+async function rutaCuenta(page: Page, url: string, handler: (route: Route) => Promise<void>): Promise<void> {
+  await page.route(url, route => route.request().method() === 'OPTIONS'
+    ? route.fulfill({ status: 204, headers: cors }) : handler(route));
+}
+
+function responderCuenta(route: Route, options: Parameters<Route['fulfill']>[0]): Promise<void> {
+  return route.fulfill({ ...options, headers: { ...cors, ...options?.headers } });
+}
 
 const TOKEN = 'fase12_cliente_token_seguro_0123456789ABCDEF';
 const empresa = {
@@ -93,17 +105,24 @@ const pedido = {
 };
 
 async function prepararBase(page: Page): Promise<void> {
+  // Fallback explícito del entorno local; LIVE acredita el bootstrap real.
+  await page.route('http://localhost:5005/tienda/bootstrap', route => route.fulfill({
+    status: 503, contentType: 'application/json', headers: cors, body: JSON.stringify({ success: false })
+  }));
+  await page.route('http://localhost:5005/whatsapp/publico', route => route.fulfill({
+    status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ disponible: false, numeroTelefonoE164: null })
+  }));
   await page.route('http://localhost:5005/empresa-configuracion/publica', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    headers: { 'Access-Control-Allow-Origin': '*' },
+    headers: cors,
     body: JSON.stringify({ success: true, data: empresa })
   }));
 
   await page.route('http://localhost:5005/tienda/productos?*', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    headers: { 'Access-Control-Allow-Origin': '*' },
+    headers: cors,
     body: JSON.stringify({
       success: true,
       data: { items: [producto], page: 1, pageSize: 96, totalCount: 1 }
@@ -113,17 +132,18 @@ async function prepararBase(page: Page): Promise<void> {
   await page.route('http://localhost:5005/tienda/productos/destacados*', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    headers: { 'Access-Control-Allow-Origin': '*' },
+    headers: cors,
     body: JSON.stringify({ success: true, data: [producto] })
   }));
 
   await page.route('http://localhost:5005/tienda/productos/contexto', route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     const body = route.request().postDataJSON() as { productoIds?: number[] } | null;
     const ids = new Set(Array.isArray(body?.productoIds) ? body!.productoIds : []);
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
-      headers: { 'Access-Control-Allow-Origin': '*' },
+      headers: cors,
       body: JSON.stringify({ success: true, data: ids.has(producto.id) ? [producto] : [] })
     });
   });
@@ -131,7 +151,7 @@ async function prepararBase(page: Page): Promise<void> {
   await page.route('http://localhost:5005/tienda/categorias', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    headers: { 'Access-Control-Allow-Origin': '*' },
+    headers: cors,
     body: JSON.stringify({ success: true, data: [] })
   }));
 }
@@ -151,18 +171,18 @@ async function prepararCuentaAutenticada(
     return ok;
   };
 
-  await page.route('http://localhost:5005/tienda/cuenta', route => {
-    if (!autorizado(route.request())) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'No autorizado' }) });
-    return route.fulfill({
+  await rutaCuenta(page, 'http://localhost:5005/tienda/cuenta', route => {
+    if (!autorizado(route.request())) return responderCuenta(route, { status: 401, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'No autorizado' }) });
+    return responderCuenta(route, {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({ success: true, data: { id: 12, nombre: 'Cliente Fase 12', correo: 'cliente@example.com' } })
     });
   });
 
-  await page.route('http://localhost:5005/tienda/cuenta/direcciones', route => {
-    if (!autorizado(route.request())) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ success: false }) });
-    return route.fulfill({
+  await rutaCuenta(page, 'http://localhost:5005/tienda/cuenta/direcciones', route => {
+    if (!autorizado(route.request())) return responderCuenta(route, { status: 401, contentType: 'application/json', body: JSON.stringify({ success: false }) });
+    return responderCuenta(route, {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
@@ -172,19 +192,19 @@ async function prepararCuentaAutenticada(
     });
   });
 
-  await page.route('http://localhost:5005/tienda/cuenta/favoritos', route => {
-    if (!autorizado(route.request())) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ success: false }) });
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [11] }) });
+  await rutaCuenta(page, 'http://localhost:5005/tienda/cuenta/favoritos', route => {
+    if (!autorizado(route.request())) return responderCuenta(route, { status: 401, contentType: 'application/json', body: JSON.stringify({ success: false }) });
+    return responderCuenta(route, { status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [11] }) });
   });
 
-  await page.route('http://localhost:5005/tienda/cuenta/pedidos', route => {
-    if (!autorizado(route.request())) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ success: false }) });
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: pedidosMock }) });
+  await rutaCuenta(page, 'http://localhost:5005/tienda/cuenta/pedidos', route => {
+    if (!autorizado(route.request())) return responderCuenta(route, { status: 401, contentType: 'application/json', body: JSON.stringify({ success: false }) });
+    return responderCuenta(route, { status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: pedidosMock }) });
   });
 
-  await page.route('http://localhost:5005/tienda/cuenta/notificaciones', route => {
-    if (!autorizado(route.request())) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ success: false }) });
-    return route.fulfill({
+  await rutaCuenta(page, 'http://localhost:5005/tienda/cuenta/notificaciones', route => {
+    if (!autorizado(route.request())) return responderCuenta(route, { status: 401, contentType: 'application/json', body: JSON.stringify({ success: false }) });
+    return responderCuenta(route, {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({ success: true, data: [{ pedidoId: 7001, estado: 'Confirmado', mensaje: 'Pedido #7001 confirmado.', fechaUtc: '2026-09-18T17:00:00Z' }] })
@@ -198,9 +218,9 @@ test.describe('Storefront Fase 12 — cuenta de cliente y evolución', () => {
   test('checkout y catálogo siguen disponibles sin cuenta', async ({ page }) => {
     await prepararBase(page);
     let llamadasCuenta = 0;
-    await page.route('http://localhost:5005/tienda/cuenta**', route => {
+    await rutaCuenta(page, 'http://localhost:5005/tienda/cuenta**', route => {
       llamadasCuenta += 1;
-      return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+      return responderCuenta(route, { status: 500, contentType: 'application/json', body: '{}' });
     });
 
     await page.goto('/tienda/productos');
@@ -217,22 +237,22 @@ test.describe('Storefront Fase 12 — cuenta de cliente y evolución', () => {
   test('crear cuenta es opcional y guarda la sesión solo en sessionStorage', async ({ page }) => {
     await prepararBase(page);
 
-    await page.route('http://localhost:5005/tienda/cuenta/registrar', route => route.fulfill({
+    await rutaCuenta(page, 'http://localhost:5005/tienda/cuenta/registrar', route => responderCuenta(route, {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
         success: true,
         data: {
           token: TOKEN,
-          expiraUtc: '2026-09-19T12:00:00Z',
+          expiraUtc: new Date(Date.now() + 60000).toISOString(),
           perfil: { id: 12, nombre: 'Cliente Nuevo', correo: 'nuevo@example.com' }
         }
       })
     }));
-    await page.route('http://localhost:5005/tienda/cuenta/direcciones', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) }));
-    await page.route('http://localhost:5005/tienda/cuenta/favoritos', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) }));
-    await page.route('http://localhost:5005/tienda/cuenta/pedidos', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) }));
-    await page.route('http://localhost:5005/tienda/cuenta/notificaciones', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) }));
+    await rutaCuenta(page, 'http://localhost:5005/tienda/cuenta/direcciones', route => responderCuenta(route, { status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) }));
+    await rutaCuenta(page, 'http://localhost:5005/tienda/cuenta/favoritos', route => responderCuenta(route, { status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) }));
+    await rutaCuenta(page, 'http://localhost:5005/tienda/cuenta/pedidos', route => responderCuenta(route, { status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) }));
+    await rutaCuenta(page, 'http://localhost:5005/tienda/cuenta/notificaciones', route => responderCuenta(route, { status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) }));
 
     await page.goto('/tienda/cuenta');
     await expect(page.getByText('La cuenta es opcional.', { exact: false })).toBeVisible();
@@ -302,5 +322,34 @@ test.describe('Storefront Fase 12 — cuenta de cliente y evolución', () => {
     expect(referencias).toEqual([{ productoId: 11, modeloClave: 'variante:111', unidades: 2 }]);
     expect(carrito.raw).not.toContain('precio');
     expect(carrito.raw).not.toContain('100');
+  });
+
+  test('recompra conserva una variante del carrito que no pertenece al historial', async ({ page }) => {
+    await prepararBase(page);
+    await prepararCuentaAutenticada(page);
+    const ajeno = { ...producto, id: 22, slug: 'producto-cuenta-22', nombre: 'Producto adicional QA',
+      modelos: [{ ...producto.modelos[0], productoVarianteId: 221, modeloId: 61, sku: 'QA-221' }] };
+    const solicitudes: number[][] = [];
+    await page.route('http://localhost:5005/tienda/productos/contexto', route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const { productoIds } = route.request().postDataJSON() as { productoIds: number[] };
+      solicitudes.push(productoIds);
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors,
+        body: JSON.stringify({ success: true, data: [producto, ajeno].filter(p => productoIds.includes(p.id)) }) });
+    });
+    await page.goto('/tienda/cuenta');
+    await expect(page.getByRole('heading', { level: 2, name: 'Cliente Fase 12' })).toBeVisible();
+    const key = 'storefront:carrito:v2:1200:bd';
+    const previa = { productoId: 22, modeloClave: 'variante:221', unidades: 1 };
+    await page.evaluate(({ key, previa }) => localStorage.setItem(key, JSON.stringify([previa])), { key, previa });
+    await page.locator('details summary').filter({ hasText: 'Pedido #7001' }).click();
+    await page.getByRole('button', { name: 'Recomprar con stock y precio actuales' }).click();
+    await expect(page).toHaveURL(/\/tienda\/carrito/);
+    expect(solicitudes).toContainEqual([22, 11]);
+    const refs = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '[]'), key);
+    expect(refs).toEqual([previa, { productoId: 11, modeloClave: 'variante:111', unidades: 2 }]);
+    await page.getByRole('group', { name: 'Origen de datos' }).getByRole('button', { name: 'Base de datos' }).click();
+    await expect(page.locator('.cart-item')).toHaveCount(2);
+    await expect(page.getByRole('heading', { name: 'Producto adicional QA', exact: true })).toBeVisible();
   });
 });

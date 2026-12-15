@@ -2,6 +2,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
+import { EMPTY, Subject, catchError, combineLatest, map, of, startWith, switchMap } from 'rxjs';
 import { StorefrontIdentidadService } from './storefront-identidad.service';
 import { StorefrontCarritoService } from './storefront-carrito.service';
 import { StorefrontHeaderComponent } from './storefront-header.component';
@@ -32,6 +33,7 @@ export class StorefrontPedidoComponent implements OnInit {
   private readonly pedidos = inject(StorefrontPedidoService);
   private readonly cuenta = inject(StorefrontCuentaService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly recarga$ = new Subject<void>();
 
   readonly identidad = inject(StorefrontIdentidadService);
   readonly carrito = inject(StorefrontCarritoService);
@@ -49,33 +51,38 @@ export class StorefrontPedidoComponent implements OnInit {
   } as const;
 
   ngOnInit(): void {
-    this.identidad.cargar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        const referencia = this.route.snapshot.paramMap.get('id') || '';
-        const real = /^erp-([1-9][0-9]{0,9})$/.exec(referencia);
-        if (real) {
-          const id = Number(real[1]);
-          this.cuenta.pedidoCheckout(id, this.pedidos.accesoPedido(id)).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-            next: pedido => {
-              this.recibo.set(this.mapPedido(pedido));
-              this.estado.set('success');
-            },
-            error: () => {
-              this.error.set('No pudimos verificar este pedido. Si lo hiciste con tu cuenta, inicia sesión; si fue como invitado, vuelve a la sesión donde lo registraste.');
-              this.estado.set('error');
-            }
-          });
-          return;
-        }
-        const recibo = this.pedidos.obtener(referencia);
-        this.recibo.set(recibo);
-        this.estado.set(recibo ? 'success' : 'not-found');
-      },
-      error: () => {
-        this.error.set('No pudimos cargar la confirmación en este momento. Intenta nuevamente.');
-        this.estado.set('error');
-      }
+    combineLatest([this.route.paramMap, this.recarga$.pipe(startWith(undefined))]).pipe(
+      switchMap(([params]) => {
+        this.recibo.set(null);
+        this.error.set('');
+        this.estado.set('loading');
+        const referencia = params.get('id') || '';
+        return this.identidad.cargar().pipe(
+          switchMap(() => {
+            const real = /^erp-([1-9][0-9]{0,9})$/.exec(referencia);
+            if (!real) return of(this.pedidos.obtener(referencia));
+            const id = Number(real[1]);
+            if (id > 2147483647) return of(null);
+            return this.cuenta.pedidoCheckout(id, this.pedidos.accesoPedido(id)).pipe(
+              map(pedido => this.mapPedido(pedido))
+            );
+          }),
+          catchError(() => {
+            this.error.set('No pudimos verificar este pedido. Si lo hiciste con tu cuenta, inicia sesión; si fue como invitado, vuelve a la sesión donde lo registraste.');
+            this.estado.set('error');
+            return EMPTY;
+          })
+        );
+      }),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(recibo => {
+      this.recibo.set(recibo);
+      this.estado.set(recibo ? 'success' : 'not-found');
     });
+  }
+
+  reintentar(): void {
+    if (this.estado() === 'error') this.recarga$.next();
   }
 
   abrirCarrito(): void {

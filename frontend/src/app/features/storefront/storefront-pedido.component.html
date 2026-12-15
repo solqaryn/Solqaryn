@@ -24,7 +24,8 @@
         <h1>No pudimos cargar tu referencia</h1>
         <p>{{ error() }}</p>
         <div class="actions">
-          <a class="button primary" [href]="enlaces.carrito">Volver al carrito</a>
+          <button type="button" class="button primary" (click)="reintentar()">Reintentar consulta</button>
+          <a class="button ghost" [href]="enlaces.carrito">Volver al carrito</a>
           <a class="button ghost" [href]="enlaces.productos">Ver productos</a>
         </div>
       </section>

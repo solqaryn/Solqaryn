@@ -134,7 +134,7 @@ export class StorefrontCuentaService {
   pedido(id: number): Observable<TiendaPedidoCuenta> {
     return this.http.get<ApiResponse<TiendaPedidoCuenta>>(`${this.baseUrl}/pedidos/${id}`, { headers: this.headers() }).pipe(
       map(res => {
-        if (!res.success || !res.data) throw new Error(res.message || 'Pedido no encontrado.');
+        if (!res.success || !res.data || res.data.id !== id) throw new Error('No se pudo verificar el pedido solicitado.');
         return res.data;
       })
     );
@@ -149,17 +149,26 @@ export class StorefrontCuentaService {
   pedidoCheckout(id: number, clave?: string): Observable<TiendaPedidoCuenta> {
     const headers = clave ? this.headers().set('X-Storefront-Order-Key', clave) : this.headers();
     return this.http.get<ApiResponse<TiendaPedidoCuenta>>(`${this.baseUrl}/pedidos/checkout/${id}`, { headers })
-      .pipe(map(res => this.validarPedidoCheckout(res)));
+      .pipe(map(res => this.validarPedidoCheckout(res, id)));
   }
 
-  private validarPedidoCheckout(res: ApiResponse<TiendaPedidoCuenta>): TiendaPedidoCuenta {
+  private validarPedidoCheckout(res: ApiResponse<TiendaPedidoCuenta>, esperado?: number): TiendaPedidoCuenta {
     const data = res.data;
     if (!res.success || !data || !Number.isSafeInteger(data.id) || data.id <= 0 ||
-        !Number.isFinite(data.total) || typeof data.subtotal !== 'number' || !Number.isFinite(data.subtotal) ||
+        (esperado !== undefined && data.id !== esperado) ||
+        typeof data.estado !== 'string' || !data.estado.trim() ||
+        !Number.isFinite(data.total) || data.total < 0 || typeof data.subtotal !== 'number' || !Number.isFinite(data.subtotal) || data.subtotal < 0 ||
         typeof data.costoEnvio !== 'number' || !Number.isFinite(data.costoEnvio) || data.costoEnvio < 0 ||
         !fiscalCheckoutValido(data.fiscal, data.subtotal, data.costoEnvio, data.total) ||
         !data.moneda || !/^[A-Z]{3}$/.test(data.moneda) ||
         !Array.isArray(data.lineas) || !data.lineas.length ||
+        !data.lineas.every(linea => linea && Number.isSafeInteger(linea.productoId) && linea.productoId > 0
+          && (linea.productoVarianteId == null || (Number.isSafeInteger(linea.productoVarianteId) && linea.productoVarianteId > 0))
+          && typeof linea.nombre === 'string' && Boolean(linea.nombre.trim())
+          && (linea.modelo == null || typeof linea.modelo === 'string')
+          && Number.isFinite(linea.cantidad) && linea.cantidad > 0
+          && Number.isFinite(linea.precioUnitario) && linea.precioUnitario >= 0
+          && Number.isFinite(linea.total) && linea.total >= 0) ||
         !Number.isFinite(Date.parse(data.fechaUtc))) {
       throw new Error('No se pudo verificar el pedido registrado.');
     }

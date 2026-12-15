@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Subject, forkJoin, map, switchMap, takeUntil } from 'rxjs';
+import { Subject, concatMap, forkJoin, from, map, switchMap, takeUntil, toArray } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StorefrontIdentidadService } from './storefront-identidad.service';
 import { mapearProducto } from './storefront.catalog';
@@ -184,44 +184,85 @@ export class StorefrontCuentaComponent implements OnInit {
   }
 
   recompra(pedido: TiendaPedidoCuenta): void {
-    if (!this.cuenta.autenticado()) return;
-    const productos = this.catalogo();
+    const perfil = this.cuenta.perfil();
+    if (!perfil?.id || this.procesando()) return;
+    const empresaId = this.identidad.config().id;
+    const ids = [...new Set([
+      ...this.carrito.productoIdsPersistidos(empresaId, true),
+      ...pedido.lineas.map(linea => linea.productoId)
+    ])];
+    const consultados = new Set(ids);
+    this.procesando.set(true);
+    this.error.set('');
+    this.aviso.set('');
+    // El historial no es el catálogo del carrito: consultar la unión vigente antes de hidratar.
+    this.obtenerContextoCuenta(ids).pipe(takeUntil(this.finSesion$), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: catalogo => {
+        this.procesando.set(false);
+        if (this.cuenta.perfil() !== perfil || this.identidad.config().id !== empresaId) return;
+        if (this.carrito.productoIdsPersistidos(empresaId, true).some(id => !consultados.has(id))) {
+          this.error.set('Tu carrito cambió durante la consulta. Vuelve a intentar la recompra.');
+          return;
+        }
+        this.agregarRecompra(pedido, catalogo.map(mapearProducto), empresaId);
+      },
+      error: error => {
+        this.procesando.set(false);
+        if (this.cuenta.perfil() === perfil && this.identidad.config().id === empresaId) this.fallar(error);
+      }
+    });
+  }
+
+  private obtenerContextoCuenta(productoIds: number[]) {
+    const ids = [...new Set(productoIds.filter(id => Number.isSafeInteger(id) && id > 0))];
+    const grupos: number[][] = [];
+    for (let i = 0; i < ids.length; i += 500) grupos.push(ids.slice(i, i + 500));
+    return from(grupos).pipe(
+      concatMap(grupo => this.tienda.obtenerProductosContexto(grupo)),
+      toArray(),
+      map(resultados => resultados.flat())
+    );
+  }
+
+  private agregarRecompra(pedido: TiendaPedidoCuenta, productos: ProductoTienda[], empresaId: number): void {
     if (!productos.length) {
       this.error.set('No pudimos cargar el catálogo vigente para la recompra.');
       return;
     }
-
-    this.carrito.hidratar(productos, this.identidad.config().id, true);
-    let agregadas = 0;
-    let omitidas = 0;
-    for (const linea of pedido.lineas) {
+    const seleccion = pedido.lineas.map(linea => {
       const producto = productos.find(item => item.id === linea.productoId);
-      if (!producto) {
-        omitidas += 1;
-        continue;
-      }
-      const modelo = linea.productoVarianteId
-        ? producto.modelos.find(item => item.productoVarianteId === linea.productoVarianteId)
-        : linea.modelo?.trim()
-          ? producto.modelos.find(item => item.nombre.trim() === linea.modelo!.trim())
-          : producto.modelos.length === 1
-            ? producto.modelos[0]
-            : undefined;
-      const unidades = Math.max(1, Math.floor(Number(linea.cantidad) || 1));
-      if (!modelo || !modelo.disponible) {
-        omitidas += 1;
-        continue;
-      }
-      const agregadasLinea = this.carrito.agregar(producto, modelo, unidades);
-      agregadas += agregadasLinea;
-      if (agregadasLinea < unidades) omitidas += 1;
-    }
-
-    if (agregadas === 0) {
+      const modelos = producto?.modelos.filter(item => (linea.productoVarianteId != null
+        ? item.productoVarianteId === linea.productoVarianteId
+        : linea.modelo?.trim() ? item.nombre.trim() === linea.modelo?.trim() : true)) ?? [];
+      const modelo = modelos.length === 1 ? modelos[0] : undefined;
+      const unidades = linea.cantidad;
+      return producto && modelo?.disponible && Number.isSafeInteger(unidades) && unidades > 0
+        ? { producto, modelo, unidades } : null;
+    });
+    if (!seleccion.some(item => item !== null)) {
       this.error.set('Los productos de ese pedido ya no están disponibles para recompra.');
       return;
     }
-
+    this.carrito.hidratar(productos, empresaId, true);
+    let agregadas = 0;
+    let omitidas = 0;
+    let limite = false;
+    for (const item of seleccion) {
+      if (!item) { omitidas += 1; continue; }
+      const actuales = this.carrito.unidadesDe(item.producto.id, item.modelo.clave);
+      if (actuales === 0 && this.carrito.items().length >= 500) { omitidas += 1; limite = true; continue; }
+      const disponibles = Math.max(0, 999 - actuales);
+      if (item.unidades > disponibles) limite = true;
+      const agregadasLinea = disponibles > 0
+        ? this.carrito.agregar(item.producto, item.modelo, Math.min(item.unidades, disponibles)) : 0;
+      agregadas += agregadasLinea;
+      if (agregadasLinea < item.unidades) omitidas += 1;
+    }
+    if (agregadas === 0) {
+      this.error.set(limite ? 'Tu carrito alcanzó el límite de referencias o unidades. Revisa tu selección antes de recomprar.'
+        : 'Los productos de ese pedido ya no están disponibles para recompra.');
+      return;
+    }
     this.aviso.set(omitidas > 0
       ? 'Agregamos lo disponible al carrito. Algunos productos o cantidades cambiaron.'
       : 'Pedido agregado al carrito con precios y existencias vigentes.');
@@ -249,11 +290,8 @@ export class StorefrontCuentaComponent implements OnInit {
       notificaciones: this.cuenta.notificaciones()
     }).pipe(
       switchMap(data => {
-        const productoIds = [
-          ...data.favoritos,
-          ...data.pedidos.flatMap(pedido => pedido.lineas.map(linea => linea.productoId))
-        ];
-        return this.tienda.obtenerProductosContexto(productoIds).pipe(
+        // El historial usa sus snapshots; solo favoritos requiere catálogo vigente.
+        return this.obtenerContextoCuenta(data.favoritos).pipe(
           map(catalogo => ({ ...data, catalogo }))
         );
       }),

@@ -63,4 +63,27 @@ describe('QA — aislamiento de sesión de cuenta Storefront', () => {
     expect(service.perfil()).toEqual(perfilNuevo);
     expect(sessionStorage.getItem(key)).toBe(nueva);
   });
+
+  it('rechaza referencias ajenas y líneas malformadas de un pedido checkout', () => {
+    const error = vi.fn();
+    const resultado = vi.fn();
+    const pedido = { id: 22, estado: 'Borrador', total: 100, subtotal: 100, costoEnvio: 0, moneda: 'HNL',
+      fechaUtc: new Date().toISOString(), lineas: [{ productoId: 1, nombre: 'Prueba QA', cantidad: 1, precioUnitario: 100, total: 100 }] };
+    service.pedidoCheckout(21, 'a'.repeat(64)).subscribe({ next: resultado, error });
+    http.expectOne(base + '/pedidos/checkout/21').flush(respuesta(pedido));
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(resultado).not.toHaveBeenCalled();
+    service.pedidoCheckout(21, 'a'.repeat(64)).subscribe(resultado);
+    http.expectOne(base + '/pedidos/checkout/21').flush(respuesta({ ...pedido, id: 21 }));
+    expect(resultado).toHaveBeenCalledWith({ ...pedido, id: 21 });
+    const malformado = vi.fn();
+    service.pedidoCheckout(21, 'a'.repeat(64)).subscribe({ next: resultado, error: malformado });
+    http.expectOne(base + '/pedidos/checkout/21').flush(respuesta({ ...pedido, id: 21, lineas: [null] }));
+    expect(malformado).toHaveBeenCalledTimes(1);
+    const otro = vi.fn();
+    service.pedido(21).subscribe({ next: resultado, error: otro });
+    http.expectOne(base + '/pedidos/21').flush(respuesta(pedido));
+    expect(otro).toHaveBeenCalledTimes(1);
+    expect(resultado).toHaveBeenCalledTimes(1);
+  });
 });

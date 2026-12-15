@@ -153,7 +153,7 @@
                     <div><span>{{ linea.nombre }} @if (linea.modelo) { · {{ linea.modelo }} }</span><strong>{{ linea.cantidad }} × {{ moneda(linea.precioUnitario) }}</strong></div>
                   }
                 </div>
-                <button type="button" class="primary-button" (click)="recompra(pedido)">Recomprar con stock y precio actuales</button>
+                <button type="button" class="primary-button" [disabled]="procesando()" (click)="recompra(pedido)">Recomprar con stock y precio actuales</button>
               </details>
             }
           </div>

@@ -437,7 +437,7 @@ jobs:
           retention-days: 14
       - run: node scripts/validate-environment-routing.mjs
       - name: Regresión de portadas y componentes compartidos de Storefront
-        run: npm run test:unit -- --include=src/app/features/storefront/storefront-categorias.catalog.spec.ts --include=src/app/features/storefront/storefront-catalog-chrome.spec.ts --include=src/app/features/storefront/storefront-cuenta.service.spec.ts --include=src/app/features/storefront/storefront-cuenta.component.spec.ts
+        run: npm run test:unit -- --include=src/app/features/storefront/storefront-categorias.catalog.spec.ts --include=src/app/features/storefront/storefront-catalog-chrome.spec.ts --include=src/app/features/storefront/storefront-cuenta.service.spec.ts --include=src/app/features/storefront/storefront-cuenta.component.spec.ts --include=src/app/features/storefront/storefront-pedido.component.spec.ts
       - name: Instalar Chromium para regresión dirigida de Storefront
         shell: bash
         timeout-minutes: 20
@@ -451,7 +451,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4200/tienda > /dev/null; then
-              npx playwright test e2e/storefront-fase2.spec.ts e2e/storefront-fase3.spec.ts e2e/storefront-fase4.spec.ts e2e/storefront-fase5.spec.ts e2e/storefront-fase6.spec.ts e2e/storefront-fase7.spec.ts --retries=0 --fail-on-flaky-tests
+              npx playwright test e2e/storefront-fase2.spec.ts e2e/storefront-fase3.spec.ts e2e/storefront-fase4.spec.ts e2e/storefront-fase5.spec.ts e2e/storefront-fase6.spec.ts e2e/storefront-fase7.spec.ts e2e/storefront-fase12.spec.ts --retries=0 --fail-on-flaky-tests
               npx playwright test e2e/storefront-fase10.spec.ts e2e/modales-institucionales.spec.ts e2e/modales-operativos.spec.ts e2e/modales-inventario.spec.ts e2e/modales-costos-envio.spec.ts e2e/superficies-institucionales.spec.ts e2e/sucursales-galeria.spec.ts e2e/registros-galeria.spec.ts e2e/historial-comercial.spec.ts e2e/galerias-restantes.spec.ts e2e/catalogos-navegacion.spec.ts --grep 'QA visual:' --fail-on-flaky-tests
               exit 0
             fi
