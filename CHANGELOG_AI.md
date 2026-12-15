@@ -2329,3 +2329,7 @@ El historial anterior se conserva integro, byte a byte, en [historial hasta 6c72
 ## 2026-12-14 DEV04 — C02-01.M06.02 manifest de reproducción
 
 - R0 documental: versiones SHA40, diffs de seis pruebas M05, runs/jobs y cuatro metadatos de artefactos con SHA-256 publicado; sin nuevas ejecuciones ni cambio runtime. V17 2000000321. Evidencia causal previa no equivale a certificación global.
+
+## 2026-12-14 DEV05 C02-01.M06.03 - registro de riesgos y decisiones
+
+- EVENT=DEV05-0D68C002-C0201M0603-CLAIM; V17 2000000322. R0 documental: cinco riesgos/límites T01-T05 con fuentes causales y condiciones de resolución; distingue host real, mocks, persistencia, preferencia, carrera de sesión y equivalencia de SHA. No cambios runtime, grants, datos ni arquitectura; no P0/P1 nuevo documental ni certificación global. CI nueva pendiente; revert ordinario dev. Sin QA/main/PROD.
