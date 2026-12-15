@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV01 C07-01.M06.06 reparación fixture de reserva directa
+- EVENT=DEV01-A09DAA57-C0701-FIXTURE-FF; V17=2000001045. CI 49467555831 job 152279784670: 190/191, fallo C0701ReservaClasificacionMySqlIntegrationTests línea 605 por contexto de usuario ausente tras reclasificación desde segundo DbContext. HttpContextAccessor comparte holder AsyncLocal; reestablecer contexto de prueba en llamador tras cada escritor asíncrono, comprobar actor autenticado antes de exigir rechazo por clasificación; conservar comprobación de caché obsoleta, A/B, saldo, auditoría y reversión. Sólo prueba, sin cambio de runtime, autorización, permisos ni esquema. A0 revisión estática, sin checkout/.NET local; CI causal pendiente. A5/LISTO no acreditados. Revert ordinario dev.
+
 ## 2026-12-14 — DEV05 C02-03.M04.06 densidad y scroll local de membresías
 - EVENT=DEV05-23FC7D35-C0203M0406-FF; V17=2000000385; R2. Limita la tabla de membresías al viewport con región nombrada y foco visible de teclado; no modifica autoridad, datos ni solicitudes. Añade ensayo Chromium en cinco anchos con JWT real y 32 cuentas temporales A/B en MySQL descartable, sustitución de filas por empresa, scroll local y limpieza. ANTES es reconstrucción controlada de CSS sin límite, no captura histórica. SKREF03 pbakaus/impeccable@2149fcce39a90bb409df5f16515f316a76dc6199 y SKREF10 angular/angular@6808966993bf2b2d455d9b6245e960a59a01b9a9 leídas de origen/pin; no scripts externos; sin motion/copy funcional nuevo ni .NET perf. Sin checkout local: revisión estática, build y CI dirigidos pendientes; no A5/LISTO ni certificación de zoom/contraste anticipada. Revert ordinario dev, sin QA/main/PROD.
 

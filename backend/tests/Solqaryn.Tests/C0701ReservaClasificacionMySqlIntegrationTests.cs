@@ -599,6 +599,13 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                     var cached = await stale.Productos.SingleAsync(x => x.Id == seed.Products[0]);
                     Assert.Equal(TipoInventario.MercaderiaVenta, cached.TipoInventario);
                     await ReclasificarAsync(TipoInventario.ServicioNoInventariable);
+                    // HttpContextAccessor shares an AsyncLocal holder: the writer's
+                    // new fixture context clears the caller's old holder. Rebind
+                    // in this execution context, not inside the async writer.
+                    access = Access(tenant);
+                    var authenticated = new CurrentUserService(access);
+                    Assert.True(authenticated.EstaAutenticado);
+                    Assert.Equal(actor, authenticated.UsuarioId);
                     Assert.Equal(TipoInventario.MercaderiaVenta, cached.TipoInventario);
                     var error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
                         ComposeReserva(stale, access).ActivarAsync(reservaId));
@@ -628,6 +635,7 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                 }
 
                 await ReclasificarAsync(TipoInventario.MercaderiaVenta);
+                access = Access(tenant);
                 await using (var activate = new AppDbContext(options, tenantHttpContextAccessor: access))
                     Assert.Equal(EstadoReservaInventario.Activa.ToString(),
                         (await ComposeReserva(activate, access).ActivarAsync(reservaId)).Estado);
@@ -636,10 +644,12 @@ public sealed class C0701ReservaClasificacionMySqlIntegrationTests
                         .Select(x => x.StockReservado).SingleAsync());
                 // A historic reservation remains releasable after reclassification.
                 await ReclasificarAsync(TipoInventario.ServicioNoInventariable);
+                access = Access(tenant);
                 await using (var release = new AppDbContext(options, tenantHttpContextAccessor: access))
                     Assert.Equal(EstadoReservaInventario.Liberada.ToString(),
                         (await ComposeReserva(release, access).LiberarAsync(reservaId, new() { Motivo = "QA rollback" })).Estado);
                 await ReclasificarAsync(TipoInventario.MercaderiaVenta);
+                access = Access(tenant);
                 await using (var read = new AppDbContext(options, tenantHttpContextAccessor: access))
                     Assert.Equal(stockInicial, await read.ExistenciasVariante.Where(x => x.Id == seed.Stocks[0])
                         .Select(x => x.StockReservado).SingleAsync());
