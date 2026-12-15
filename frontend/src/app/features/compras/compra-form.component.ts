@@ -5,8 +5,8 @@ import { Component, OnInit, ViewChild, inject, signal, ChangeDetectionStrategy }
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, AbstractControl, FormBuilder, FormArray, FormControl, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { of } from 'rxjs';
-import { debounceTime, distinctUntilChanged, switchMap, catchError, finalize } from 'rxjs/operators';
+import { of, Subject, Subscription, forkJoin, throwError } from 'rxjs';
+import { debounceTime, distinctUntilChanged, switchMap, catchError, finalize, tap, map } from 'rxjs/operators';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -20,7 +20,7 @@ import { ProveedorService } from '../../services/proveedor.service';
 import { MetodoPagoService } from '../../services/metodo-pago.service';
 import { Producto, ProductoEscaneadoCompra, ProductoVariante } from '../../core/models/producto.model';
 import { Proveedor } from '../../core/models/proveedor.model';
-import { ResultadoCalculo } from '../../core/models/compra.model';
+import { CompraFormValue, ResultadoCalculo } from '../../core/models/compra.model';
 import { MetodoPago } from '../../core/models/metodo-pago.model';
 import { ProductoImagenComponent } from '../../shared/producto-imagen/producto-imagen.component';
 import { CodigoScannerInputComponent } from '../../shared/codigo-scanner-input/codigo-scanner-input.component';
@@ -47,6 +47,7 @@ export class CompraFormComponent implements OnInit {
   readonly saving = signal(false);
   readonly calculando = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly errorCarga = signal<string | null>(null);
   readonly isEdit = signal(false);
   readonly productos = signal<Producto[]>([]);
   readonly resultado = signal<ResultadoCalculo | null>(null);
@@ -57,11 +58,14 @@ export class CompraFormComponent implements OnInit {
   readonly cargandoMetodosPago = signal(false);
   readonly errorMetodosPago = signal<string | null>(null);
   private compraId: number | null = null;
+  private readonly cambiosCalculo = new Subject<void>();
+  private calculoEnCurso?: Subscription;
+  private versionCalculo = 0;
 
-  readonly buscadorProveedor = new FormControl('');
+  readonly buscadorProveedor = new FormControl<string | Proveedor>('');
   readonly opcionesProveedor = signal<Proveedor[]>([]);
   readonly buscandoProveedor = signal(false);
-  readonly proveedorSeleccionado = signal<Proveedor | null>(null);
+  readonly proveedorSeleccionado = signal<Pick<Proveedor, 'id' | 'nombre' | 'telefono' | 'documento'> | null>(null);
   readonly errorBusquedaProveedor = signal<string | null>(null);
   private proveedorId: number | null = null;
 
@@ -90,21 +94,36 @@ export class CompraFormComponent implements OnInit {
 
   ngOnInit(): void {
     const idParam = this.editor.ref ? this.editor.id : this.route.snapshot.paramMap.get('id');
-    if (!this.editor.valido(idParam ? 'Editar' : 'Crear') || (idParam && (!Number.isInteger(Number(idParam)) || Number(idParam) <= 0))) {
+    if (!this.editor.valido(idParam ? 'Editar' : 'Crear') || (idParam && (!Number.isSafeInteger(Number(idParam)) || Number(idParam) <= 0))) {
       this.form.disable(); this.editor.cerrar(false); this.errorMessage.set('No tienes autorización para este borrador.'); return;
     }
+    this.cambiosCalculo.pipe(
+      debounceTime(500), takeUntilDestroyed(this.editor.destroyRef)
+    ).subscribe(() => this.recalcular());
+    this.form.valueChanges.pipe(
+      takeUntilDestroyed(this.editor.destroyRef)
+    ).subscribe(() => this.programarCalculo());
+
+    this.form.controls.metodoPago.valueChanges.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe(() => {
+      if (this.metodoPagoVigente()) this.errorMetodosPago.set(null);
+    });
     this.cargarMetodosPagoActivos();
 
     if (idParam) { this.isEdit.set(true); this.compraId = Number(idParam); this.cargarCompra(this.compraId); }
     else this.agregarDetalle();
 
     this.buscadorProveedor.valueChanges.pipe(
-      debounceTime(350), distinctUntilChanged(),
-      switchMap((termino) => {
-        if (this.proveedorSeleccionado() && termino !== this.proveedorSeleccionado()!.nombre) {
+      tap((valor) => {
+        if ((typeof valor === 'string' || valor === null) &&
+            this.proveedorSeleccionado() && valor !== this.proveedorSeleccionado()!.nombre) {
           this.proveedorSeleccionado.set(null); this.proveedorId = null;
+          this.programarCalculo();
         }
-        if (!termino || termino.trim().length < 2) { this.opcionesProveedor.set([]); return of(null); }
+      }),
+      debounceTime(350), distinctUntilChanged(),
+      switchMap((valor) => {
+        const termino = typeof valor === 'string' ? valor.trim() : '';
+        if (termino.length < 2) { this.opcionesProveedor.set([]); return of(null); }
         this.buscandoProveedor.set(true); this.errorBusquedaProveedor.set(null);
         return this.proveedorService.buscar(termino).pipe(catchError(() => {
           this.errorBusquedaProveedor.set('No se pudo buscar proveedores. Intenta de nuevo.'); return of(null);
@@ -135,24 +154,24 @@ export class CompraFormComponent implements OnInit {
       })
     ).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe((res) => this.opcionesProducto.set(res?.data ?? []));
 
-    this.form.valueChanges.pipe(
-      debounceTime(500), distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b))
-    ).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe(() => this.recalcular());
   }
 
   onProveedorSeleccionado(event: MatAutocompleteSelectedEvent): void {
+    if (this.saving()) return;
     const proveedor: Proveedor = event.option.value;
+    if (!proveedor?.activo || !Number.isSafeInteger(proveedor.id) || proveedor.id <= 0) return;
     this.proveedorSeleccionado.set(proveedor); this.proveedorId = proveedor.id;
     this.buscadorProveedor.setValue(proveedor.nombre, { emitEvent: false });
     this.form.patchValue({ proveedorNombre: proveedor.nombre, proveedorTelefono: proveedor.telefono, proveedorDocumento: proveedor.documento });
   }
 
   limpiarProveedorSeleccionado(): void {
+    if (this.saving()) return;
     this.proveedorSeleccionado.set(null); this.proveedorId = null; this.buscadorProveedor.setValue('');
     this.form.patchValue({ proveedorNombre: '', proveedorTelefono: '', proveedorDocumento: '' });
   }
 
-  displayProveedor(proveedor: Proveedor): string { return proveedor?.nombre ?? ''; }
+  displayProveedor(proveedor: Pick<Proveedor, 'nombre'> | string | null): string { return typeof proveedor === 'string' ? proveedor : proveedor?.nombre ?? ''; }
 
   displayProductoOperacion(item: ProductoEscaneadoCompra | string | null): string {
     if (!item || typeof item === 'string') return typeof item === 'string' ? item : '';
@@ -161,6 +180,7 @@ export class CompraFormComponent implements OnInit {
   }
 
   onProductoBuscadoSeleccionado(event: MatAutocompleteSelectedEvent): void {
+    if (this.saving()) return;
     const item = event.option.value as ProductoEscaneadoCompra;
     const mensaje = this.aplicarProductoOperacion(item);
     this.errorBusquedaProducto.set(null);
@@ -170,7 +190,7 @@ export class CompraFormComponent implements OnInit {
   }
 
   procesarCodigoEscaner(codigo: string): void {
-    if (this.procesandoEscaneo()) return;
+    if (this.procesandoEscaneo() || this.saving()) return;
     this.procesandoEscaneo.set(true);
     this.mensajeEscaneo.set(null);
     this.errorEscaneo.set(false);
@@ -299,6 +319,7 @@ export class CompraFormComponent implements OnInit {
   }
 
   cargarMetodosPagoActivos(): void {
+    if (this.cargandoMetodosPago() || this.saving()) return;
     this.cargandoMetodosPago.set(true);
     this.errorMetodosPago.set(null);
 
@@ -306,6 +327,12 @@ export class CompraFormComponent implements OnInit {
       finalize(() => this.cargandoMetodosPago.set(false))
     ).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
       next: (res) => {
+        if (!res?.success || !Array.isArray(res.data) || res.data.some(m => !m.activo || !m.codigo?.trim() || !m.nombre?.trim())) {
+          this.metodosPago.set([]);
+          this.form.controls.metodoPago.setValue('', { emitEvent: false });
+          this.errorMetodosPago.set('No se pudieron cargar los métodos de pago activos.');
+          return;
+        }
         this.metodosPago.set([...res.data].sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre)));
         this.reconciliarMetodoPagoActivo();
       },
@@ -317,6 +344,10 @@ export class CompraFormComponent implements OnInit {
         this.errorMetodosPago.set('No se pudieron cargar los métodos de pago activos.');
       }
     });
+  }
+
+  metodoPagoVigente(): boolean {
+    return this.metodosPago().some(m => m.activo && m.codigo === this.form.controls.metodoPago.value);
   }
 
   private reconciliarMetodoPagoActivo(): void {
@@ -353,52 +384,68 @@ export class CompraFormComponent implements OnInit {
     this.errorMetodosPago.set(null);
   }
 
+  reintentarCarga(): void {
+    if (this.compraId && this.editor.valido('Editar') && !this.loading() && !this.saving()) this.cargarCompra(this.compraId);
+  }
+
   private cargarCompra(id: number): void {
+    if (this.loading() || !this.editor.valido('Editar')) return;
     this.loading.set(true);
-    this.compraService.getById(id).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (res) => {
-        const c = res.data;
-        if (c.estado !== 'Borrador') { this.form.disable(); this.loading.set(false); this.errorMessage.set('Solo se pueden editar borradores.'); return; }
+    this.errorCarga.set(null);
+    this.errorMessage.set(null);
+    this.invalidarCalculo();
+    this.form.disable({ emitEvent: false });
+    this.compraService.getById(id).pipe(
+      switchMap(res => {
+        const compra = res?.data;
+        if (!res?.success || !compra || compra.id !== id || !Array.isArray(compra.detalles) || !compra.detalles.length)
+          return throwError(() => new Error('No se pudo consultar el borrador de compra.'));
+        if (compra.estado !== 'Borrador') return throwError(() => new Error('Solo se pueden editar borradores.'));
+        const ids = [...new Set(compra.detalles.map(d => d.productoId))];
+        if (ids.some(p => !Number.isSafeInteger(p) || p <= 0))
+          return throwError(() => new Error('El borrador contiene productos inválidos.'));
+        return forkJoin(ids.map(productoId => this.productoService.getById(productoId).pipe(
+          map(p => {
+            if (!p?.success || p.data?.id !== productoId)
+              throw new Error('No se pudo cargar la información actual de los productos del borrador.');
+            return p.data;
+          })
+        ))).pipe(map(productos => ({ compra, productos })));
+      }),
+      takeUntilDestroyed(this.editor.destroyRef),
+      finalize(() => this.loading.set(false))
+    ).subscribe({
+      next: ({ compra: c, productos }) => {
+        if (!this.editor.valido('Editar')) return;
+        this.detalles.clear({ emitEvent: false });
+        this.productos.set([...productos].sort((a, b) => a.nombre.localeCompare(b.nombre)));
+        this.proveedorId = c.proveedorId ?? null;
+        this.proveedorSeleccionado.set(this.proveedorId ? {
+          id: this.proveedorId, nombre: c.proveedorNombre, telefono: c.proveedorTelefono, documento: c.proveedorDocumento
+        } : null);
         this.buscadorProveedor.setValue(c.proveedorNombre, { emitEvent: false });
+        this.form.enable({ emitEvent: false });
         this.form.patchValue({
           proveedorNombre: c.proveedorNombre, proveedorTelefono: c.proveedorTelefono,
           proveedorDocumento: c.proveedorDocumento, documentoReferencia: c.documentoReferencia,
           metodoPago: c.metodoPago, estadoPago: c.estadoPago, notas: c.notas
-        });
+        }, { emitEvent: false });
         if (!this.cargandoMetodosPago()) this.reconciliarMetodoPagoActivo();
-        c.detalles.forEach((d) => this.agregarDetalle(d.productoId, d.productoVarianteId ?? null, d.cantidad, d.costoUnitario));
-        this.hidratarProductosReferenciados(c.detalles.map((detalle) => detalle.productoId));
-
-        const importeBruto = c.detalles.reduce((total, detalle) => total + detalle.subtotal, 0);
-        const totalDespuesDescuento = Math.max(0, importeBruto - c.descuento);
-        const asumirIncluidos = Math.abs(c.total - totalDespuesDescuento) <= 0.01;
-        const impuestos = c.impuestosAplicados.map((impuesto) => ({ ...impuesto, incluidoEnPrecio: impuesto.incluidoEnPrecio || asumirIncluidos }));
-        const impuestoIncluido = impuestos.filter((i) => i.incluidoEnPrecio).reduce((total, i) => total + i.monto, 0);
-        const impuestoAdicional = impuestos.filter((i) => !i.incluidoEnPrecio).reduce((total, i) => total + i.monto, 0);
-        this.resultado.set({
-          importeBruto, subtotal: c.subtotal, subtotalNeto: c.subtotal, descuentosAplicados: [],
-          totalDescuento: c.descuento, impuestosAplicados: impuestos, totalImpuesto: c.impuesto,
-          impuestoIncluido, impuestoAdicional, total: c.total
-        });
-        this.loading.set(false);
+        c.detalles.forEach(d => this.agregarDetalle(d.productoId, d.productoVarianteId ?? null, d.cantidad, d.costoUnitario));
+        this.programarCalculo();
       },
-      error: () => { this.loading.set(false); this.form.disable(); this.errorMessage.set('No se pudo cargar el borrador.'); }
-    });
-  }
-
-  private hidratarProductosReferenciados(productoIds: number[]): void {
-    [...new Set(productoIds)].forEach((productoId) => {
-      this.productoService.getById(productoId).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-        next: (res) => {
-          const actuales = this.productos().filter((producto) => producto.id !== productoId);
-          this.productos.set([...actuales, res.data].sort((a, b) => a.nombre.localeCompare(b.nombre)));
-        },
-        error: () => this.errorMessage.set('No se pudo cargar la información actual de uno de los productos del borrador.')
-      });
+      error: err => {
+        this.errorCarga.set(err instanceof Error && [
+          'No se pudo consultar el borrador de compra.', 'Solo se pueden editar borradores.',
+          'El borrador contiene productos inválidos.',
+          'No se pudo cargar la información actual de los productos del borrador.'
+        ].includes(err.message) ? err.message : 'No se pudo cargar el borrador.');
+      }
     });
   }
 
   agregarDetalle(productoId: number | null = null, productoVarianteId: number | null = null, cantidad = 1, costoUnitario = 0): void {
+    if (this.saving()) return;
     this.detalles.push(this.fb.group({
       productoId: [productoId, Validators.required],
       productoVarianteId: [productoVarianteId],
@@ -408,6 +455,7 @@ export class CompraFormComponent implements OnInit {
   }
 
   onProductoSeleccionado(index: number, productoId: number): void {
+    if (this.saving()) return;
     const producto = this.productos().find((p) => p.id === productoId);
     if (!producto) return;
     const activas = (producto.variantes ?? []).filter((v) => v.activo);
@@ -423,6 +471,7 @@ export class CompraFormComponent implements OnInit {
   }
 
   onVarianteSeleccionada(index: number, varianteId: number): void {
+    if (this.saving()) return;
     const grupo = this.detalles.at(index);
     const variante = this.variantesDisponibles(grupo).find((v) => v.id === varianteId);
     if (variante) {
@@ -436,19 +485,35 @@ export class CompraFormComponent implements OnInit {
   }
 
   variantesDisponibles(group: AbstractControl): ProductoVariante[] {
-    return (this.productoSeleccionado(group)?.variantes ?? []).filter((v) => v.activo);
+    return (this.productoSeleccionado(group)?.variantes ?? []).filter(v => v.activo && !v.eliminado);
   }
 
   productoSeleccionado(group: AbstractControl): Producto | undefined {
     return this.productos().find((producto) => producto.id === Number(group.value.productoId));
   }
 
-  quitarDetalle(index: number): void { this.detalles.removeAt(index); this.recalcular(); }
+  quitarDetalle(index: number): void { if (!this.saving()) this.detalles.removeAt(index); }
   subtotalDetalle(group: AbstractControl): number { return (group.value.cantidad || 0) * (group.value.costoUnitario || 0); }
 
+  private invalidarCalculo(): number {
+    const version = ++this.versionCalculo;
+    this.calculoEnCurso?.unsubscribe();
+    this.calculoEnCurso = undefined;
+    this.resultado.set(null);
+    this.calculando.set(false);
+    return version;
+  }
+
+  private programarCalculo(): void {
+    this.invalidarCalculo();
+    this.cambiosCalculo.next();
+  }
+
   recalcular(): void {
+    const version = this.invalidarCalculo();
+    if (this.loading() || this.form.disabled || this.detalles.invalid) return;
     const detallesValidos = this.detalles.controls.map((g) => g.value)
-      .filter((d) => d.productoId && d.cantidad > 0 && d.costoUnitario >= 0)
+      .filter(d => Number.isSafeInteger(d.productoId) && d.productoId > 0 && Number.isSafeInteger(d.cantidad) && d.cantidad > 0 && Number.isFinite(d.costoUnitario) && d.costoUnitario > 0)
       .map((d) => ({
         productoId: d.productoId,
         productoVarianteId: d.productoVarianteId,
@@ -456,15 +521,61 @@ export class CompraFormComponent implements OnInit {
         precioUnitario: d.costoUnitario
       }));
 
-    if (detallesValidos.length === 0 || this.detalles.controls.some((g) => this.requiereVariante(g) && !g.value.productoVarianteId)) {
-      this.resultado.set(null); return;
+    if (detallesValidos.length === 0 || detallesValidos.length !== this.detalles.length) return;
+    if (this.detalles.controls.some(g => {
+      const p = this.productoSeleccionado(g);
+      if (!p || !p.activo) return true;
+      const id = g.value.productoVarianteId;
+      return id == null ? p.usaVariantes || this.requiereVariante(g) :
+        !this.variantesDisponibles(g).some(v => v.id === id && v.productoId === p.id);
+    })) {
+      this.errorMessage.set('Revisa los productos activos y las variantes seleccionadas.');
+      return;
     }
 
     this.calculando.set(true);
-    this.compraService.calcular(this.proveedorId, detallesValidos).pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (res) => { this.resultado.set(res.data); this.calculando.set(false); this.errorMessage.set(null); },
-      error: (err) => { this.calculando.set(false); this.resultado.set(null); this.errorMessage.set(err.error?.message ?? 'No se pudo calcular la compra.'); }
+    this.calculoEnCurso = this.compraService.calcular(this.proveedorId, detallesValidos).pipe(
+      takeUntilDestroyed(this.editor.destroyRef),
+      finalize(() => { if (version === this.versionCalculo) this.calculando.set(false); })
+    ).subscribe({
+      next: (res) => {
+        if (version !== this.versionCalculo) return;
+        if (!res?.success || !res.data || !Number.isFinite(res.data.total) || !Array.isArray(res.data.impuestosAplicados)) {
+          this.resultado.set(null);
+          this.errorMessage.set(res?.message || 'No se pudo calcular la compra.');
+          return;
+        }
+        this.resultado.set(res.data);
+        this.errorMessage.set(null);
+      },
+      error: (err) => {
+        if (version !== this.versionCalculo) return;
+        this.resultado.set(null);
+        this.errorMessage.set(err.error?.message ?? 'No se pudo calcular la compra.');
+      }
     });
+  }
+
+  private payloadCompra(): CompraFormValue {
+    const raw = this.form.getRawValue();
+    return {
+      proveedorId: this.proveedorId,
+      proveedorNombre: raw.proveedorNombre ?? '',
+      proveedorTelefono: raw.proveedorTelefono ?? undefined,
+      proveedorDocumento: raw.proveedorDocumento ?? undefined,
+      documentoReferencia: raw.documentoReferencia ?? undefined,
+      metodoPago: raw.metodoPago ?? '',
+      estadoPago: raw.estadoPago ?? '',
+      notas: raw.notas ?? undefined,
+      descuento: 0,
+      impuesto: 0,
+      detalles: this.detalles.controls.map(g => ({
+        productoId: g.value.productoId,
+        productoVarianteId: g.value.productoVarianteId,
+        cantidad: g.value.cantidad,
+        costoUnitario: g.value.costoUnitario
+      }))
+    };
   }
 
   async submit(): Promise<void> {
@@ -472,22 +583,39 @@ export class CompraFormComponent implements OnInit {
       this.form.invalid || this.form.disabled || this.loading() || this.calculando() ||
       this.detalles.length === 0 ||
       !this.resultado() ||
-      this.saving() ||
+      this.saving() || this.procesandoEscaneo() ||
       this.cargandoMetodosPago() ||
-      this.metodosPago().length === 0 ||
+      !this.metodoPagoVigente() ||
       !!this.errorMetodosPago()
     ) return;
 
     this.saving.set(true); this.errorMessage.set(null);
-    const value = { ...this.form.getRawValue(), descuento: 0, impuesto: 0 } as any;
+    const versionCalculo = this.versionCalculo;
+    const value = this.payloadCompra();
     const accion = this.isEdit() ? 'Editar' : 'Crear';
     if (!await this.editor.confirmar(accion, { titulo: 'Guardar borrador de compra', mensaje: '¿Deseas guardar los datos y las líneas de este borrador?', confirmarTexto: 'Guardar' })) {
       this.saving.set(false); return;
     }
+    if (versionCalculo !== this.versionCalculo || !this.resultado() || this.calculando() ||
+        this.form.invalid || this.form.disabled || this.cargandoMetodosPago() || !this.metodoPagoVigente() || !!this.errorMetodosPago() ||
+        JSON.stringify(value) !== JSON.stringify(this.payloadCompra())) {
+      this.saving.set(false);
+      this.errorMessage.set('Los datos cambiaron durante la confirmación. Revisa el cálculo y vuelve a guardar.');
+      return;
+    }
     const request$ = this.isEdit() ? this.compraService.update(this.compraId!, value) : this.compraService.create(value);
-    request$.pipe(takeUntilDestroyed(this.editor.destroyRef)).subscribe({
-      next: (res) => { this.saving.set(false); if (this.editor.ref) this.editor.cerrar(true); else void this.router.navigate(['/compras', res.data.id]); },
-      error: (err) => { this.saving.set(false); this.errorMessage.set(err.error?.message ?? 'No se pudo guardar la compra.'); }
+    request$.pipe(takeUntilDestroyed(this.editor.destroyRef), finalize(() => this.saving.set(false))).subscribe({
+      next: res => {
+        if (!this.editor.valido(accion)) return;
+        if (!res?.success || !Number.isSafeInteger(res.data?.id) || res.data.id <= 0 ||
+            (this.isEdit() && res.data.id !== this.compraId)) {
+          this.errorMessage.set(res?.message || 'No se pudo guardar la compra.');
+          return;
+        }
+        if (this.editor.ref) this.editor.cerrar(true);
+        else void this.router.navigate(['/compras', res.data.id]);
+      },
+      error: err => this.errorMessage.set(err.error?.message ?? 'No se pudo guardar la compra.')
     });
   }
 }

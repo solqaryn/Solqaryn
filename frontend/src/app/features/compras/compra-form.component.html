@@ -1,12 +1,16 @@
 <div [class.app-dialog-layout]="!!editor.ref">
 @if (editor.ref) { <h2 mat-dialog-title>{{ isEdit() ? 'Editar compra (Borrador)' : 'Nueva compra' }}</h2> }
-<div [class.app-dialog-layout__body]="!!editor.ref">
+<div [class.app-dialog-layout__body]="!!editor.ref" [attr.inert]="saving() ? '' : null">
 @if (!editor.ref) {
 <div class="header-row"><a routerLink="/compras" mat-icon-button aria-label="Volver a compras"><mat-icon>arrow_back</mat-icon></a><h1 class="page-title">{{ isEdit() ? 'Editar compra (Borrador)' : 'Nueva compra' }}</h1></div>
 }
 
-@if (loading()) { <div class="loading"><mat-spinner></mat-spinner></div> } @else {
-<form id="compra-borrador-institucional" class="card form" [formGroup]="form" (ngSubmit)="submit()">
+@if (loading()) { <div class="loading"><mat-spinner></mat-spinner></div> }
+@else if (errorCarga()) {
+  <p class="error" role="alert">{{ errorCarga() }}</p>
+  <button mat-stroked-button type="button" (click)="reintentarCarga()">Reintentar carga del borrador</button>
+} @else {
+<form id="compra-borrador-institucional" class="card form" [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="saving()">
   <h2 class="section-title">Datos del proveedor</h2>
   <div class="fields-grid">
     <mat-form-field appearance="outline" class="full-width">
@@ -20,9 +24,9 @@
     </mat-form-field>
     @if (proveedorSeleccionado()) { <p class="proveedor-modo proveedor-existente full-width"><mat-icon>check_circle</mat-icon> Proveedor existente: <strong>{{ proveedorSeleccionado()!.nombre }}</strong></p> }
     @else { <p class="proveedor-modo proveedor-nuevo full-width"><mat-icon>person_add</mat-icon> Se registrará un proveedor nuevo.</p> }
-    <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput formControlName="proveedorNombre"></mat-form-field>
-    <mat-form-field appearance="outline"><mat-label>Teléfono</mat-label><input matInput formControlName="proveedorTelefono"></mat-form-field>
-    <mat-form-field appearance="outline"><mat-label>Documento/RTN</mat-label><input matInput formControlName="proveedorDocumento"></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput formControlName="proveedorNombre" [readonly]="!!proveedorSeleccionado()"></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Teléfono</mat-label><input matInput formControlName="proveedorTelefono" [readonly]="!!proveedorSeleccionado()"></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Documento/RTN</mat-label><input matInput formControlName="proveedorDocumento" [readonly]="!!proveedorSeleccionado()"></mat-form-field>
     <mat-form-field appearance="outline"><mat-label>Factura o referencia</mat-label><input matInput formControlName="documentoReferencia"></mat-form-field>
   </div>
 
@@ -124,12 +128,12 @@
   </div>
   @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
   @if (!editor.ref) {
-<div class="form-actions"><a routerLink="/compras" mat-button>Cancelar</a><button mat-flat-button color="primary" type="submit" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || cargandoMetodosPago() || metodosPago().length === 0 || !!errorMetodosPago()">Guardar borrador</button></div>
+<div class="form-actions"><a routerLink="/compras" mat-button>Cancelar</a><button mat-flat-button color="primary" type="submit" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || procesandoEscaneo() || cargandoMetodosPago() || !metodoPagoVigente() || !!errorMetodosPago()">Guardar borrador</button></div>
 }
 </form>
 }
 </div>
 @if (editor.ref) {
-<mat-dialog-actions align="end"><button mat-button type="button" (click)="cancelarModal()" [disabled]="saving()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="compra-borrador-institucional" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || cargandoMetodosPago() || metodosPago().length === 0 || !!errorMetodosPago()">{{ saving() ? 'Guardando…' : 'Guardar borrador' }}</button></mat-dialog-actions>
+<mat-dialog-actions align="end"><button mat-button type="button" (click)="cancelarModal()" [disabled]="saving()">Cancelar</button><button mat-flat-button color="primary" type="submit" form="compra-borrador-institucional" [disabled]="form.disabled || loading() || calculando() || form.invalid || detalles.length === 0 || !resultado() || saving() || procesandoEscaneo() || cargandoMetodosPago() || !metodoPagoVigente() || !!errorMetodosPago()">{{ saving() ? 'Guardando…' : 'Guardar borrador' }}</button></mat-dialog-actions>
 }
 </div>

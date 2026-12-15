@@ -85,7 +85,7 @@ public class ComprasController : ControllerBase
     }
 
     [HttpPost("calcular")]
-    [RequierePermiso(ModuloSistema.Compras, AccionPermiso.Crear)]
+    [RequiereAlgunoPermiso(ModuloSistema.Compras, AccionPermiso.Crear, AccionPermiso.Editar)]
     public async Task<IActionResult> Calcular([FromBody] CalcularCompraRequest request)
     {
         await ValidarProductosActivosAsync(request.Detalles.Select(d => d.ProductoId));

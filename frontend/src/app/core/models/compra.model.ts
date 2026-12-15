@@ -31,6 +31,7 @@ export interface Compra {
   id: number;
   numeroCompra: string;
   fecha: string;
+  proveedorId?: number | null;
   proveedorNombre: string;
   proveedorTelefono?: string;
   proveedorDocumento?: string;
@@ -62,6 +63,7 @@ export interface CompraDetalleInput {
 }
 
 export interface CompraFormValue {
+  proveedorId?: number | null;
   proveedorNombre: string;
   proveedorTelefono?: string;
   proveedorDocumento?: string;

@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-15 Honduras — Lote 50: inicio de recuperación y cálculo de compras
+
+- Se publica el alcance independiente de alta y edición de compras sobre el cierre certificado 01–49 (`aedf89e`), con cancelación/versionado del cálculo al modificar líneas, conservación de proveedorId entre vista previa y persistencia, payload explícito, respuesta rechazada sin falsa navegación, reintento de carga del borrador con identidad validada, selección de método vigente y guardado protegido. El endpoint de cálculo no muta datos y admite permiso Crear o Editar; POST/PUT de negocio conservan permisos específicos.
+- Siete regresiones frontend y contrato backend; CI coordinado cubrirá backend y responsive, workflow puntual ejecutará el spec nuevo. Impacto: formulario/modelos Angular, atributo RBAC de cálculo ASP.NET Core, pruebas y trazabilidad. MAPA_ARQUITECTURA: SIN_CAMBIO. Sin cambios de esquema, datos, infraestructura, automatizaciones ni ramas ajenas. Rollback por revert. Dictamen 122/150 intacto; lote 50 pendiente de pruebas y LIVE.
+
 ## 2026-12-15 Honduras — Lote 49 CERTIFICADO; cierre integral 01–49
 
 **Dictamen vigente: 122/150 rutas CERTIFICADAS (81,33 %), 28 NO CERTIFICADAS; 54/54 prioritarias. Lotes 01–49: 49/49 CERTIFICADOS.**
