@@ -1,3 +1,6 @@
+## 2026-12-15 — DEV05 C15-04.M05.04: reparar validador transversal V24
+- EVENT_ID: DEV05-751C9F1F-V24-TRX. Run 49573654156/job 152645675068: ambas pruebas MySQL reales pasaron, pero el validador exigía 1. Selección exacta de los dos casos originales (HTTP JWT/RBAC A/B y commit/rollback aislado), cardinalidad 2/2, nombres únicos y outcomes Passed; falla ante faltantes, duplicados, extras, fallos u omisiones. A0 revisión estática y validador sintético 1 positivo/5 negativos; primera CI causal pendiente. Sin cambios de permisos, runtime, entorno ni reapertura C01-03.M03.06; owner DEV02 preservado y no A5/LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV02 C15-04.M05.04: reparación causal EF1003
 - EVENT_ID: DEV02-BC949F94-C15-EF1003. El fixture de auditoría durable, incluido en el build de V19, verifica el mapeo exacto PlantillasCorreoEmpresa y usa SQL literal para provocar el fallo de lectura en MySQL descartable; conserva las aserciones de seguridad y evita concatenación SQL. No reabre C01-03.M03.06. CI exacta pendiente; no certificación A5/LISTO.
 

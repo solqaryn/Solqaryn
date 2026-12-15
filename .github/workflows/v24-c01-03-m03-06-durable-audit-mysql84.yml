@@ -58,15 +58,21 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           dotnet restore tests/Solqaryn.Tests/Solqaryn.Tests.csproj
-          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-restore --filter 'Category=Integration&FullyQualifiedName~C0103M0306DurableTenantAuditMysql84Tests' --logger 'trx;LogFileName=C0103M0306Mysql84.trx' --verbosity normal
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-restore --filter 'Category=Integration&(FullyQualifiedName=Solqaryn.Tests.Integration.C0103M0306DurableTenantAuditMysql84Tests.SignedJwtTenantABMembershipRevocationAndDurableMysqlReadback|FullyQualifiedName=Solqaryn.Tests.Integration.C0103M0306DurableTenantAuditMysql84TestsPersistence.ConfigurationCommitAndRollbackAreIsolatedByTenant)' --logger 'trx;LogFileName=C0103M0306Mysql84.trx' --verbosity normal
           python3 - <<'PY'
           from pathlib import Path
+          from collections import Counter
           import xml.etree.ElementTree as ET
           found=list(Path('tests/Solqaryn.Tests').rglob('C0103M0306Mysql84.trx'))
           if len(found)!=1: raise SystemExit('NO_TRX')
-          counters=ET.parse(found[0]).getroot().find('.//{*}Counters')
+          root=ET.parse(found[0]).getroot()
+          counters=root.find('.//{*}Counters')
           if counters is None: raise SystemExit('NO_COUNTS')
           result={k:int(counters.attrib.get(k,-1)) for k in ('total','passed','failed','notExecuted')}
           print('DIRECTED_REAL_MYSQL84_JWT',result)
-          if result!=dict(total=1,passed=1,failed=0,notExecuted=0): raise SystemExit('NO_PASS')
+          expected={'Solqaryn.Tests.Integration.C0103M0306DurableTenantAuditMysql84Tests.SignedJwtTenantABMembershipRevocationAndDurableMysqlReadback', 'Solqaryn.Tests.Integration.C0103M0306DurableTenantAuditMysql84TestsPersistence.ConfigurationCommitAndRollbackAreIsolatedByTenant'}
+          results=root.findall('.//{*}UnitTestResult')
+          names=Counter(r.attrib.get('testName') for r in results)
+          if result!=dict(total=2,passed=2,failed=0,notExecuted=0): raise SystemExit('NO_PASS')
+          if names!=Counter(expected) or any(r.attrib.get('outcome')!='Passed' for r in results): raise SystemExit('UNEXPECTED_TEST_RESULTS')
           PY
