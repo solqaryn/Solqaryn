@@ -4267,11 +4267,21 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         await page.screenshot({ path: 'test-results/c1504-sector-' + actor.id + '-' + width + '.png', fullPage: true });
         // Exercise the real keyboard action, not only focus or href.
         await expect(link).toHaveAttribute('href', '/dashboard');
-        if (width === 1440) {
-          await page.keyboard.press('Enter');
-          await expect(page).toHaveURL(url => url.pathname === '/productos');
-          await expect(sector).toHaveCount(0);
-        }
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(url => url.pathname === '/productos');
+        await expect(sector).toHaveCount(0);
+        await expect(main).toBeVisible();
+        const destination = await page.evaluate(() => ({
+          path: window.location.pathname,
+          width: document.documentElement.clientWidth,
+          scroll: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)
+        }));
+        expect(destination.path).toBe('/productos');
+        expect(destination.scroll - destination.width).toBeLessThanOrEqual(2);
+        await testInfo.attach('sector-return-' + actor.id + '-' + width, {
+          body: JSON.stringify({ tenantFixture: actor.id, requestedWidth: width, destination }),
+          contentType: 'application/json'
+        });
       }
       expect(writes).toEqual([]);
     });
