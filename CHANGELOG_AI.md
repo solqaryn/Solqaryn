@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 — DEV04 C15-03.M06.05 revisión crítica DEV del lote
+- Contrasta siete fuentes causales y diez cierres M05/M06; delimita el veredicto de revisión DEV, riesgos R01–R06 y evidencia E terminal aún exigible. Sin cambios de runtime, permisos, datos ni promoción. CI documental pendiente; A5 SELF_DEV posterior, no independiente.
+
 ## 2026-12-14 — DEV04 C01-03.M04.03 reparación evidencia A5
 - Añade captura física Chromium nativa 100/200, contraste y foco Tab con JWT/MySQL A/B; workflow separado reconstruye el padre exacto 39322f00 sin alterar fuentes históricas. Es reconstrucción, no captura contemporánea. A5_FAIL histórico permanece hasta CI/evidencia visual y cierre de brechas; no cambia runtime, datos de negocio ni permisos. Primera ejecución CI pendiente.
 
