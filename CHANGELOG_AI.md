@@ -1,5 +1,9 @@
 # CHANGELOG_AI
 
+## 2026-12-14 DEV01 C07-01.M06.06 - matriz terminal ownership y compatibilidad ERP
+
+- E1045: matriz de siete áreas con autoridad, consumidor ERP, evidencia causal MySQL 189/189 exacta y límites; identifica brecha de atomicidad de auditoría en categorías. R0 documental, sin cambios runtime/RBAC/DB. V17 2000001045; A4 nuevo SHA pendiente, A5/LISTO no anticipados.
+
 ## 2026-12-14 DEV02 C15-04.M05.04 - fail-closed edición clasificación de clientes
 
 - R2: edición no habilita controles ni PUT hasta lectura exitosa del ID exacto; rechaza ID inválido, respuesta discordante y errores HTTP, mantiene controles del sistema protegidos y evita envío duplicado. Estado de carga/error accesible. 13 casos unitarios dirigidos añadidos a DEV CI. Sin cambio API/RBAC/DB; primera compilación y pruebas causales en CI pendientes por falta de checkout/toolchain local. SKREF-03 y SKREF-10 originales revisados. V17 2000002297; reversión normal de commit. A5/LISTO no anticipados.
