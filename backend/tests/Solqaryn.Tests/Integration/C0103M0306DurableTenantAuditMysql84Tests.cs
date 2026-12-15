@@ -328,8 +328,8 @@ public sealed class C0103M0306DurableTenantAuditMysql84Tests
             await using (var db=new AppDbContext(options))
             {
                 var table=db.Model.FindEntityType(typeof(PlantillaCorreoEmpresa))!.GetTableName()!;
-                Assert.Matches("^[A-Za-z0-9_]+$",table);
-                await db.Database.ExecuteSqlRawAsync("DROP TABLE "+(char)96+table+(char)96);
+                Assert.Equal("PlantillasCorreoEmpresa",table);
+                await db.Database.ExecuteSqlRawAsync("DROP TABLE `PlantillasCorreoEmpresa`");
             }
             Assert.Equal(HttpStatusCode.InternalServerError,
                 await ProbeActualMvc(tenantA,SignedToken(actorA),tenantA));

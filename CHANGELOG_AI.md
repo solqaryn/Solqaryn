@@ -1,3 +1,6 @@
+## 2026-12-15 — DEV02 C15-04.M05.04: reparación causal EF1003
+- EVENT_ID: DEV02-BC949F94-C15-EF1003. El fixture de auditoría durable, incluido en el build de V19, verifica el mapeo exacto PlantillasCorreoEmpresa y usa SQL literal para provocar el fallo de lectura en MySQL descartable; conserva las aserciones de seguridad y evita concatenación SQL. No reabre C01-03.M03.06. CI exacta pendiente; no certificación A5/LISTO.
+
 # CHANGELOG_AI
 
 ## 2026-12-15 — DEV02 C07-01.M06.06 — reparar fixture de identidad activa D03
