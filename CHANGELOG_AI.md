@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-14 - DEV04 C15-03.M06.03 riesgos y decisiones
+- EVENT=DEV04-2CDAC381-C1503M0603-CLAIM; V17=2000002266. R0 documental: seis límites trazables y condiciones de resolución (jobs, archivos, rutas, equivalencia, artefactos, retención/promoción). No cambia runtime, permisos, datos ni DAG; A0-A3 proporcional, A4/A5 pendientes, revert ordinario dev.
+
 ## 2026-12-14 - DEV03 C01-03.M05.03 persistencia y rollback aislado
 - Fixture separado real EF/Oracle MySQL: dos configuraciones A/B, rollback tras SaveChanges por UnitOfWork real y lectura desde contexto nuevo; commit positivo A con B intacto, versiones y cardinalidad. No sustituye JWT/RBAC HTTP de fixture M03.06/M05.02. Sin cambios runtime, datos compartidos, UI ni proveedor externo. Primera compilación/CI pendientes; revert ordinario en dev.
 
