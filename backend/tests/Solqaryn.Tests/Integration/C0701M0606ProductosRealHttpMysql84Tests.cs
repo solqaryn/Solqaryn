@@ -1009,8 +1009,8 @@ public sealed class C0701M0606ProductosRealHttpMysql84Tests
             // The production PrivateDraftPilotEnabled remains false and unchanged.
             pilotConfig["MultiEmpresa:PrivateDraftPilotEnabled"] = "true";
             var writtenName = "C0701HttpSignedWrite" + Guid.NewGuid().ToString("N");
-            // Categoria has no EmpresaId: the verified tenant-bound Producto owns CategoriaId.
-            // Select through persisted Producto/EmpresaId; never invent a category tenant column.
+            // Categoria ownership is persisted as an EF shadow EmpresaId.
+            // Use the existing tenant-bound Producto/Category relationship for fixture IDs.
             var categoryAId = await db.Productos.IgnoreQueryFilters().AsNoTracking()
                 .Where(p => p.Id == productAId && p.EmpresaId == a.Id)
                 .Select(p => p.CategoriaId).SingleAsync()
@@ -1130,6 +1130,62 @@ public sealed class C0701M0606ProductosRealHttpMysql84Tests
                 Assert.Equal(a.Id, receipt.EmpresaId);
                 Assert.Equal(userA.Id, receipt.UsuarioId);
                 Assert.Equal("Exito", receipt.Resultado);
+            }
+
+            // The resource is owned by the caller and the relevant grant is still
+            // active. Reject the foreign category relationship itself, not IDOR.
+            var foreignCategoryCreateName = "C0701ForeignCategory" + Guid.NewGuid().ToString("N");
+            var categoryLinkBefore = await db.Productos.IgnoreQueryFilters().AsNoTracking()
+                .Where(p => p.Id == httpProductId || p.Id == productBId)
+                .OrderBy(p => p.Id)
+                .Select(p => new { p.Id, p.EmpresaId, p.CategoriaId, p.Nombre, p.Costo, p.Precio, p.Cantidad })
+                .ToArrayAsync();
+            var categoryLinkVariantsBefore = await db.ProductoVariantes.IgnoreQueryFilters().AsNoTracking()
+                .Where(v => v.ProductoId == httpProductId || v.ProductoId == productBId)
+                .OrderBy(v => v.Id)
+                .Select(v => new { v.Id, v.EmpresaId, v.ProductoId, v.Precio, v.Costo, v.Cantidad, v.Eliminado })
+                .ToArrayAsync();
+            var categoryLinkAuditBefore = await db.RegistrosAuditoria.IgnoreQueryFilters()
+                .CountAsync(x => x.Modulo == ModuloSistema.Productos && x.Resultado == "Exito");
+            foreach (var (method, path, signed, tenant, foreign, name) in new[]
+            {
+                (HttpMethod.Post, "/productos", jwtA, a.Id, categoryBId, foreignCategoryCreateName),
+                (HttpMethod.Put, $"/productos/{httpProductId}", jwtA, a.Id, categoryBId, foreignCategoryCreateName + "A"),
+                (HttpMethod.Put, $"/productos/{productBId}", Sign(userB.Id, roleB.Id), b.Id, categoryAId, foreignCategoryCreateName + "B")
+            })
+            {
+                using var foreignLink = new HttpRequestMessage(method, path);
+                foreignLink.Headers.Authorization = new AuthenticationHeaderValue("Bearer", signed);
+                foreignLink.Headers.TryAddWithoutValidation("X-Empresa-Id", tenant.ToString());
+                foreignLink.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["Nombre"] = name,
+                    ["CategoriaId"] = foreign.ToString(),
+                    ["Cantidad"] = "0",
+                    ["Costo"] = "64",
+                    ["Precio"] = "139"
+                });
+                using var deniedLink = await client.SendAsync(foreignLink);
+                Assert.Equal(HttpStatusCode.BadRequest, deniedLink.StatusCode);
+                Assert.Contains("seleccionada no existe", await deniedLink.Content.ReadAsStringAsync(),
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            await using (var categoryLinkReadback = new AppDbContext(options))
+            {
+                Assert.Equal(categoryLinkBefore, await categoryLinkReadback.Productos.IgnoreQueryFilters()
+                    .AsNoTracking().Where(p => p.Id == httpProductId || p.Id == productBId)
+                    .OrderBy(p => p.Id)
+                    .Select(p => new { p.Id, p.EmpresaId, p.CategoriaId, p.Nombre, p.Costo, p.Precio, p.Cantidad })
+                    .ToArrayAsync());
+                Assert.Equal(categoryLinkVariantsBefore, await categoryLinkReadback.ProductoVariantes.IgnoreQueryFilters()
+                    .AsNoTracking().Where(v => v.ProductoId == httpProductId || v.ProductoId == productBId)
+                    .OrderBy(v => v.Id)
+                    .Select(v => new { v.Id, v.EmpresaId, v.ProductoId, v.Precio, v.Costo, v.Cantidad, v.Eliminado })
+                    .ToArrayAsync());
+                Assert.False(await categoryLinkReadback.Productos.IgnoreQueryFilters()
+                    .AnyAsync(p => p.Nombre.StartsWith(foreignCategoryCreateName)));
+                Assert.Equal(categoryLinkAuditBefore, await categoryLinkReadback.RegistrosAuditoria.IgnoreQueryFilters()
+                    .CountAsync(x => x.Modulo == ModuloSistema.Productos && x.Resultado == "Exito"));
             }
 
             // A valid tenant B JWT has Editar on B, not authorization over A.

@@ -1,5 +1,10 @@
 # CHANGELOG_AI
 
+## 2026-12-14 DEV01 C07-01.M06.06 - relación de categoría ajena con autorización vigente
+
+- R2: prueba JWT/RBAC HTTP real MySQL 8.4 de POST A y PUT sobre producto propio A/B con categoría del otro tenant, antes de revocar permisos. Exige 400 de categoría no existente y readback físico de productos, variantes y recibos sin mutación. Positivos existentes intactos, sin ampliar pilotos, permisos ni esquema; primera CI causal pendiente. Base 5f16a151, V17 2000001045, revert normal, no A5/LISTO anticipados.
+
+
 ## 2026-12-14 — DEV04 C15-03.M06.05 revisión crítica DEV del lote
 - Contrasta siete fuentes causales y diez cierres M05/M06; delimita el veredicto de revisión DEV, riesgos R01–R06 y evidencia E terminal aún exigible. Sin cambios de runtime, permisos, datos ni promoción. CI documental pendiente; A5 SELF_DEV posterior, no independiente.
 
