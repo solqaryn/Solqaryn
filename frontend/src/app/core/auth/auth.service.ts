@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, switchMap, tap, throwError } from 'rxjs';
+import { Observable, defer, finalize, shareReplay, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
 import { LoginRequest, LoginResponse } from '../models/auth.model';
@@ -34,6 +34,7 @@ export class AuthService {
 
   // Track observed session transitions, not merely the current token value.
   private sessionRevision = 0;
+  private renewalInFlight: { token: string; revision: number; request: Observable<ApiResponse<LoginResponse>> } | null = null;
 
   constructor(private http: HttpClient, private readonly apiAvailability: ApiAvailabilityService, destroyRef: DestroyRef) {
     const onStorage = (event: StorageEvent) => {
@@ -57,24 +58,37 @@ export class AuthService {
   }
 
   renovarSesion(): Observable<ApiResponse<LoginResponse>> {
-    // A renewal is only valid for the precise session that initiated it.
-    // A late HTTP response must never resurrect a logged-out user or replace
-    // a newer login (including a switch observed through another browser tab).
+    // Capture the session at invocation and validate again at subscription.
+    // Cold HttpClient requests must share one in-flight POST for this session.
     const tokenOrigen = this._token();
     const revisionOrigen = this.sessionRevision;
-    if (!tokenOrigen || localStorage.getItem(TOKEN_KEY) !== tokenOrigen) {
-      return throwError(() => new Error('La sesión cambió antes de su renovación.'));
-    }
+    const vigente = () => !!tokenOrigen && this.sessionRevision === revisionOrigen &&
+      this._token() === tokenOrigen && localStorage.getItem(TOKEN_KEY) === tokenOrigen;
 
-    return this.http.post<ApiResponse<LoginResponse>>(`${this.apiUrl}/renovar`, {}).pipe(
-      tap(res => {
-        if (this.sessionRevision !== revisionOrigen || this._token() !== tokenOrigen ||
-            localStorage.getItem(TOKEN_KEY) !== tokenOrigen) {
-          throw new Error('La sesión cambió durante la renovación.');
-        }
-        if (res.success) this.aplicarSesion(res.data);
-      })
-    );
+    return defer(() => {
+      if (!tokenOrigen || !vigente()) {
+        return throwError(() => new Error('La sesión cambió antes de su renovación.'));
+      }
+      const actual = this.renewalInFlight;
+      if (actual?.token === tokenOrigen && actual.revision === revisionOrigen) {
+        return actual.request;
+      }
+
+      const request: Observable<ApiResponse<LoginResponse>> = this.http
+        .post<ApiResponse<LoginResponse>>(`${this.apiUrl}/renovar`, {}).pipe(
+          tap(res => {
+            if (!vigente()) throw new Error('La sesión cambió durante la renovación.');
+            if (res.success) this.aplicarSesion(res.data);
+          }),
+          finalize(() => {
+            // Completion of A must not erase a newer in-flight request for B.
+            if (this.renewalInFlight?.request === request) this.renewalInFlight = null;
+          }),
+          shareReplay({ bufferSize: 1, refCount: true })
+        );
+      this.renewalInFlight = { token: tokenOrigen, revision: revisionOrigen, request };
+      return request;
+    });
   }
 
   actualizarIdentidad(datos: {

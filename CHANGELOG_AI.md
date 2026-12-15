@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV03 C03-01.M03.05 integración de renovación y navegación
+- EVENT=DEV03-B73C4C1F-C0301M0305-FF; V17=2000000450. Comparte un único POST de renovación por JWT/revisión y rechaza una suscripción obsoleta antes del envío; protege navegación de confirmación duplicada/respuesta de permisos de contexto reemplazado y destrucción. Incluye pruebas Angular dirigidas en workflow existente, sin cambios backend, grants, esquema, MFA/proveedores externos ni presentación. SKREF10 angular/angular 6808966993bf2b2d455d9b6245e960a59a01b9a9 HTTP/routing. A0 estático; compilación y CI pendientes, sin A5/LISTO; revert ordinario dev.
+
 ## 2026-12-15 — DEV03 C08-03.M03.05 proveedor aislado de membresía
 - EVENT=DEV03-B73C4C1F-C0803M0305-FF; V17=2000001242. Integra contrato Application con lectura Oracle MySQL descartable, deriva tenant/sucursal del actor verificado y relee autoridad tras consulta; rechaza revocación y datos ajenos, nunca acredita ERP ni acceso físico. Extiende fixture MySQL A/B real con actor simulado explícito, cancelación, denegación y preflight. Sin DI productiva, grants, esquema compartido ni UI. A0 revisión estática sin toolchain; primera compilación y CI causal pendientes, no A5/LISTO. Revert ordinario dev.
 

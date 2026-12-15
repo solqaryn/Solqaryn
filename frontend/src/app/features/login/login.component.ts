@@ -1,4 +1,5 @@
-import { Component, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
@@ -11,7 +12,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { AuthService } from '../../core/auth/auth.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { SessionActivityService } from '../../core/auth/session-activity.service';
-import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ApiAvailabilityService } from '../../core/auth/api-availability.service';
 import { TenantSelectorComponent } from '../../core/auth/tenant-selector.component';
 import { EmpresaIdentidadService } from '../../services/empresa-identidad.service';
@@ -42,6 +43,8 @@ export class LoginComponent {
   readonly identidad = inject(EmpresaIdentidadService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+  private contextoNavegacion: TenantContextoVerificado | null = null;
 
   readonly loading = signal(false);
   // Keep the selector mounted while the confirmed company's preference is saved.
@@ -177,23 +180,36 @@ export class LoginComponent {
   }
 
   private redirigirSegunPermisos(): void {
-    if (!this.tenantContext.tieneContextoVerificado()) {
+    const contexto = this.tenantContext.contextoParaPermisos();
+    if (!contexto) {
+      this.contextoNavegacion = null;
       this.loading.set(false);
       this.permisosRuntime.limpiar();
       return;
     }
-
+    // A repeated confirmation must not start a second route transition.
+    if (this.contextoNavegacion === contexto) return;
+    this.contextoNavegacion = contexto;
     this.loading.set(true);
-    this.permisosRuntime.cargar().subscribe({
-      next: () => {
-        this.loading.set(false);
-        const ruta = this.permisosRuntime.rutaInicialPermitida() ?? '/perfil';
-        this.router.navigateByUrl(ruta, { replaceUrl: true });
-      },
-      error: () => {
-        this.loading.set(false);
-        this.router.navigateByUrl('/perfil', { replaceUrl: true });
+
+    const navegar = (ruta: string) => {
+      if (this.contextoNavegacion !== contexto) return;
+      this.loading.set(false);
+      if (this.tenantContext.contextoParaPermisos() !== contexto || this.errorPlataforma()) {
+        this.contextoNavegacion = null;
+        return;
       }
+      // A failure to navigate permits an explicit retry for the same context.
+      const liberar = () => {
+        if (this.contextoNavegacion === contexto) this.contextoNavegacion = null;
+      };
+      void this.router.navigateByUrl(ruta, { replaceUrl: true })
+        .then(ok => { if (!ok) liberar(); }, liberar);
+    };
+
+    this.permisosRuntime.cargar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => navegar(this.permisosRuntime.rutaInicialPermitida() ?? '/perfil'),
+      error: () => navegar('/perfil')
     });
   }
 }

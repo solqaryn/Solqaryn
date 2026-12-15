@@ -47,6 +47,47 @@ describe('C02-01.M05.04: JWT renewal cannot revive an obsolete session', () => {
     expect(localStorage.getItem('solqaryn_token')).toBe('jwt-A-renewed');
   });
 
+  it('shares one POST across concurrent calls and subscriptions for one session', () => {
+    const replies: string[] = [];
+    const renewal = auth.renovarSesion();
+    renewal.subscribe(res => replies.push(res.data.token));
+    renewal.subscribe(res => replies.push(res.data.token));
+    auth.renovarSesion().subscribe(res => replies.push(res.data.token));
+    const req = http.expectOne(`${environment.apiUrl}/auth/renovar`);
+    req.flush({ success: true, data: sesion('jwt-A-renewed', 'actorA') });
+    expect(replies).toEqual(['jwt-A-renewed', 'jwt-A-renewed', 'jwt-A-renewed']);
+    expect(auth.getToken()).toBe('jwt-A-renewed');
+    let staleRejected = false;
+    renewal.subscribe({ error: () => { staleRejected = true; } });
+    expect(staleRejected).toBe(true);
+    http.expectNone(`${environment.apiUrl}/auth/renovar`);
+  });
+
+  it('does not cancel the shared POST when only one observer leaves', () => {
+    const first = auth.renovarSesion().subscribe();
+    let accepted = false;
+    auth.renovarSesion().subscribe(() => { accepted = true; });
+    const req = http.expectOne(`${environment.apiUrl}/auth/renovar`);
+    first.unsubscribe();
+    expect(req.cancelled).toBe(false);
+    req.flush({ success: true, data: sesion('jwt-fresh', 'actorA') });
+    expect(accepted).toBe(true);
+    expect(auth.getToken()).toBe('jwt-fresh');
+  });
+
+  it('does not send an obsolete cold renewal after a replacement login', () => {
+    const renewal = auth.renovarSesion();
+    auth.login({ nombreUsuario: 'actorB', password: 'fixture' }).subscribe();
+    http.expectOne(`${environment.apiUrl}/auth/login`).flush({
+      success: true, data: sesion('jwt-B', 'actorB')
+    });
+    let rejected = false;
+    renewal.subscribe({ error: () => { rejected = true; } });
+    expect(rejected).toBe(true);
+    http.expectNone(`${environment.apiUrl}/auth/renovar`);
+    expect(auth.getToken()).toBe('jwt-B');
+  });
+
   it('never restores an old actor after logout while POST /renovar is pending', () => {
     let failed = false;
     auth.renovarSesion().subscribe({ error: () => { failed = true; } });
