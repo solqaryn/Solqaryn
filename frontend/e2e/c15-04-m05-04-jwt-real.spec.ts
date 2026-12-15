@@ -4195,6 +4195,22 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
       expect((await own.json()).data.empresaId).toBe(actor.id);
       const foreign = await request.get(api + '/tenant-context/' + (3 - actor.id), { headers });
       expect([403, 404]).toContain(foreign.status());
+      // The fixture is quarantined: the dashboard link must not bypass the server's
+      // projected permissions. Verify the exact permitted fallback before pressing Enter.
+      const permissionResponse = await request.get(api + '/permisos/mis-permisos/empresa/' + actor.id, {
+        headers: { ...headers, 'X-Empresa-Id': String(actor.id) }
+      });
+      expect(permissionResponse.status()).toBe(200);
+      const permissionBody = await permissionResponse.json();
+      expect(permissionBody.success).toBe(true);
+      const projection = permissionBody.data;
+      expect(projection.operacionMultiEmpresaRestringida).toBe(true);
+      const allows = (permission: string, route: string) =>
+        projection.permisos.includes(permission) &&
+        projection.capacidadesHabilitadas.includes(permission) &&
+        projection.rutasHabilitadas.includes(route);
+      expect(allows('Dashboard:Ver', 'dashboard'), 'dashboard is not authorized in this restricted fixture').toBe(false);
+      expect(allows('Productos:Ver', 'productos'), 'fallback is authorized by the actual projection').toBe(true);
       const writes: string[] = [];
       page.on('request', req => {
         if (new URL(req.url()).hostname === 'localhost' &&
@@ -4253,7 +4269,7 @@ test.describe('C15 UX R2 - JWT firmado en MySQL 8.4 descartable', () => {
         await expect(link).toHaveAttribute('href', '/dashboard');
         if (width === 1440) {
           await page.keyboard.press('Enter');
-          await expect(page).toHaveURL(url => url.pathname === '/dashboard');
+          await expect(page).toHaveURL(url => url.pathname === '/productos');
           await expect(sector).toHaveCount(0);
         }
       }

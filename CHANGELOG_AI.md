@@ -1,3 +1,6 @@
+## 2026-12-15 — DEV04 C15-04.M05.04: retorno sectorial bajo cuarentena
+- EVENT_ID=DEV04-BF0AD292-C15-RETURN-RBAC; V17=2000002297; reparación asistida de prueba DEV02, autoría preservada. V19 49599152735 falló 2/213 por asumir dashboard autorizado. Comprueba proyección HTTP real de cada tenant: dashboard no permitido y Productos:Ver con ruta habilitada, Enter real navega a la alternativa autorizada y desmonta la región. Mantiene cinco anchos, contraste, foco, negativos A/B y ausencia de escrituras. Sin cambios a runtime, guard, permisos, cuarentena, dependencias ni entorno. A0 revisión estática, primera CI causal pendiente; no A5/LISTO. Revert ordinario dev.
+
 ## 2026-12-15 — DEV03 C04-02.M04.06: verificación de carga progresiva A/B
 - EVENT_ID=DEV03-8B6CDBDA-C0402M0406-FF; V17=2000000637. Extiende Playwright real Angular/JWT/MySQL 8.4 con retención controlada de respuestas auténticas de límites y módulos; plan visible, controles de carga, entrega independiente, sin mutación ni datos cruzados, scroll local y 5 anchos con movimiento reducido, capturas antes/durante/después. SKREF-03 2149fcce y SKREF-10 68089669 (orígenes/pins leídos, sin instalar/ejecutar scripts externos). No cambio runtime, autorización, workflow ni entorno. No benchmark ni cierre terminal; revisión estática, primera CI causal pendiente, sin A5/LISTO. Revert ordinario dev.
 
