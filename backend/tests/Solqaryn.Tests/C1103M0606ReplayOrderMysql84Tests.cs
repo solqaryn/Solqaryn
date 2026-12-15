@@ -1,4 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Moq;
+using Solqaryn.Application.Exceptions;
+using Solqaryn.Application.Interfaces;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -112,6 +115,86 @@ public sealed class C1103M0606ReplayOrderMysql84Tests
         command.CommandText = "SELECT COUNT(*) FROM c1103_test_inbox WHERE tenant_id=@tenant";
         command.Parameters.AddWithValue("@tenant", tenant);
         return Convert.ToInt32(await command.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task RegistrationRejectsInvalidJsonBeforeStagingAndPreservesTenantReplay()
+    {
+        var raw = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+            ?? throw new InvalidOperationException("EPHEMERAL_MYSQL84_REQUIRED");
+        var bootstrap = new MySqlConnectionStringBuilder(raw);
+        if (bootstrap.Server is not ("127.0.0.1" or "localhost")
+            || bootstrap.Port != 3306 || bootstrap.UserID != "root")
+            throw new InvalidOperationException("EPHEMERAL_LOOPBACK_ONLY");
+        bootstrap.Database = "c1103_m0606_" + Guid.NewGuid().ToString("N");
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(bootstrap.ConnectionString,
+                opt => opt.MigrationsAssembly("Solqaryn.Infrastructure.Migrations"))
+            .Options;
+
+        try
+        {
+            await using var db = new AppDbContext(options);
+            await Phase7MySqlTestDatabase.InitializeFreshAsync(db);
+            var tenantA = new Empresa("C11 admission A");
+            var tenantB = new Empresa("C11 admission B");
+            db.Set<Empresa>().AddRange(tenantA, tenantB);
+            await db.SaveChangesAsync();
+
+            // Test-only server scope adapter; persistence uses the actual Oracle EF repository.
+            var scope = new Mock<IUsuarioScopeService>(MockBehavior.Strict);
+            scope.Setup(x => x.ObtenerActualAsync(tenantA.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new UsuarioTenantScopeActual(101, tenantA.Id, 1, "Admin", true));
+            scope.Setup(x => x.ObtenerActualAsync(tenantB.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new UsuarioTenantScopeActual(102, tenantB.Id, 2, "Admin", true));
+            var service = new MensajeOutboxService(new MensajeOutboxRepository(db), scope.Object);
+
+            foreach (int tenant in new[] { tenantA.Id, tenantB.Id })
+            {
+                foreach (string malformed in new[] { "{]", "{} {}", "[1,", "not-json" })
+                {
+                    var error = await Assert.ThrowsAsync<ArgumentException>(() =>
+                        service.RegistrarAsync(tenant,
+                            new RegistrarMensajeOutboxRequest("outbox.event", malformed),
+                            "c1103-invalid-json"));
+                    Assert.Equal("PayloadJson", error.ParamName);
+                    Assert.DoesNotContain(malformed, error.Message);
+                    Assert.Empty(db.ChangeTracker.Entries<MensajeOutbox>());
+                }
+            }
+            Assert.Equal(0, await db.MensajesOutbox.CountAsync());
+
+            const string key = "c1103-admission-key";
+            var inputA = new RegistrarMensajeOutboxRequest("outbox.event", "  {\"tenant\":\"A\"}  ");
+            var inputB = new RegistrarMensajeOutboxRequest("outbox.event", "true");
+            var a = await service.RegistrarAsync(tenantA.Id, inputA, key);
+            var b = await service.RegistrarAsync(tenantB.Id, inputB, key);
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            var replayA = await service.RegistrarAsync(tenantA.Id, inputA, key);
+            var replayB = await service.RegistrarAsync(tenantB.Id, inputB, key);
+            Assert.Equal(a.EventoId, replayA.EventoId);
+            Assert.Equal(b.EventoId, replayB.EventoId);
+            Assert.NotEqual(replayA.EventoId, replayB.EventoId);
+            Assert.Equal("{\"tenant\":\"A\"}", replayA.PayloadJson);
+            Assert.Equal("true", replayB.PayloadJson);
+
+            // A valid JSON document never substitutes for a current tenant scope.
+            scope.Setup(x => x.ObtenerActualAsync(tenantB.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new UsuarioTenantScopeActual(101, tenantA.Id, 1, "Admin", true));
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+                service.RegistrarAsync(tenantB.Id, inputB, "c1103-denied-scope"));
+            Assert.Empty(db.ChangeTracker.Entries<MensajeOutbox>());
+            Assert.Equal(2, await db.MensajesOutbox.CountAsync());
+            Assert.Equal(1, await db.MensajesOutbox.CountAsync(x => x.EmpresaId == tenantA.Id));
+            Assert.Equal(1, await db.MensajesOutbox.CountAsync(x => x.EmpresaId == tenantB.Id));
+        }
+        finally
+        {
+            await using var cleanup = new AppDbContext(options);
+            await cleanup.Database.EnsureDeletedAsync();
+        }
     }
 
     [Fact]

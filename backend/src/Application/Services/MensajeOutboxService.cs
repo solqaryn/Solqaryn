@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
@@ -68,6 +69,19 @@ public sealed class MensajeOutboxService : IMensajeOutboxService
             request.TipoAgregado,
             request.IdAgregado,
             request.CorrelationId);
+
+        // Reject malformed documents before staging an intent that both delivery
+        // paths would reject. Use the same accepted JSON value types and depth
+        // bound as the outbox batch preflight; never include parser data in errors.
+        try
+        {
+            using var document = JsonDocument.Parse(candidato.PayloadJson,
+                new JsonDocumentOptions { MaxDepth = MensajeOutbox.LongitudMaximaPayload });
+        }
+        catch (JsonException)
+        {
+            throw new ArgumentException("El payload debe contener un documento JSON válido.", nameof(request.PayloadJson));
+        }
 
         var existente = await _repository.GetByClaveIdempotenciaAsync(
             empresaId,
