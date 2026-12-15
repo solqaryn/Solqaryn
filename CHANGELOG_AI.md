@@ -1,5 +1,8 @@
 # CHANGELOG_AI
 
+## 2026-12-15 — DEV04 C03-03.M04.02 prueba HTTP positiva A/B y revocación
+- EVENT=DEV04-854B9C40-C0303-AB-HTTP; V17=2000000525. Amplía el ensayo MySQL 8.4 aislado existente para conceder y revocar exclusivamente el grant de la empresa B sintética, comprobar HTTP 200 de ambos tenants, sentinelas cruzados ausentes y no-store con el mismo JWT; preserva negativas originales y cuarentena. Sin cambio de runtime, roles reales ni configuración. A0 revisión estática; compilación y CI causal pendientes; no acredita Angular B, A5 ni LISTO. Revert ordinario DEV.
+
 ## 2026-12-15 — DEV02 C08-03.M03.06 cierre seguro de auditoría ausente
 - EVENT=DEV02-2BE17E01-C0803-AUDIT-FF; V17=2000001243. Deniega preparación y lectura aislada si el logger falta, está deshabilitado o falla al consultar disponibilidad; comprueba nuevamente antes de devolver resultado. Regresiones unitarias positivas/negativas, pérdida de disponibilidad durante lectura y MySQL aislado sin abrir conexión ante auditoría no disponible. Conserva negativas previas, owner DEV03 y ausencia de grant/DI productiva. A0 revisión estática; primera compilación/CI pendiente, no A5/LISTO ni prueba de persistencia durable del log. Revert ordinario dev.
 

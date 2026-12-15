@@ -780,6 +780,47 @@ public sealed class C0303M0303VerifiedAuditMysql84IntegrationTests
                     authorized.Body, StringComparison.Ordinal);
 
                 await AssertQuarantinedAsync(realJwt, tenantB.Id);
+
+                // A/B positive authorization with the same real JWT: B initially
+                // lacks its own grant. Provision only the disposable fixture role,
+                // exercise the existing DEV read pilot, then revoke it again.
+                // No runtime policy, UI capability or business permissions change.
+                db.RolPermisos.Add(new RolPermiso
+                {
+                    RolId = roleB.Id, PermisoId = permission.Id
+                });
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+                try
+                {
+                    var authorizedB = await GetAuditAsync(realJwt, tenantB.Id);
+                    Assert.Equal(HttpStatusCode.OK, authorizedB.Code);
+                    Assert.Contains("no-store", authorizedB.Cache, StringComparison.OrdinalIgnoreCase);
+                    Assert.Contains("C0303_TENANT_B_PRIVATE_SENTINEL",
+                        authorizedB.Body, StringComparison.Ordinal);
+                    Assert.DoesNotContain("C03-03.M03.03: acceso de auditoría validado",
+                        authorizedB.Body, StringComparison.Ordinal);
+
+                    var authorizedAAgain = await GetAuditAsync(realJwt, tenantA.Id);
+                    Assert.Equal(HttpStatusCode.OK, authorizedAAgain.Code);
+                    Assert.Contains("C03-03.M03.03: acceso de auditoría validado",
+                        authorizedAAgain.Body, StringComparison.Ordinal);
+                    Assert.DoesNotContain("C0303_TENANT_B_PRIVATE_SENTINEL",
+                        authorizedAAgain.Body, StringComparison.Ordinal);
+                }
+                finally
+                {
+                    var fixtureGrantB = await db.RolPermisos.IgnoreQueryFilters()
+                        .SingleAsync(r => r.RolId == roleB.Id &&
+                                          r.PermisoId == permission.Id);
+                    db.RolPermisos.Remove(fixtureGrantB);
+                    await db.SaveChangesAsync();
+                    db.ChangeTracker.Clear();
+                }
+                await AssertQuarantinedAsync(realJwt, tenantB.Id);
+                Assert.Equal(HttpStatusCode.OK,
+                    (await GetAuditAsync(realJwt, tenantA.Id)).Code);
+
                 await AssertQuarantinedAsync(realJwt, null, "invalid");
                 await AssertQuarantinedAsync(realJwt);
                 Assert.Equal(HttpStatusCode.Unauthorized,
